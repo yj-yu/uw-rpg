@@ -99,7 +99,7 @@ export function paintRacks(T,scene,plan,height,asset=null){
  // Illustrative steel surface mounts; their exact finish/fasteners are not surveyed.
  // Keep their radius within the planner's reserved single-hoop footprint.
  if(feet.length){
-  const plate=new T.InstancedMesh(new T.CylinderGeometry(.065,.065,.024,10),steel,feet.length);
+  const plate=new T.InstancedMesh(new T.CylinderGeometry(.05,.05,.024,10),steel,feet.length);
   plate.name='Single hoop ground plates';
   const sleeve=new T.InstancedMesh(new T.CylinderGeometry(.042,.042,1,10),steel,feet.length);
   sleeve.name='Single hoop ground sleeves';
