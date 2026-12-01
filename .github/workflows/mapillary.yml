@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/mapillary.yml']
+    paths: ['.github/workflows/mapillary.yml', 'tools/import_world.py']
   schedule:
     - cron: '20 16 * * 1'
 permissions:
@@ -30,6 +30,27 @@ jobs:
           d=json.load(open('data/world.json'))
           assert d['roads'] and d['buildings']
           print('Stored OSM roads:',len(d['roads']),'buildings:',len(d['buildings']))
+          PY
+      - name: Check secret delivery without exposing values
+        env:
+          MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
+          MAPILLARY_ACCESS_TOKEN: ${{ secrets.MAPILLARY_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          valid=False
+          for name in ('MAPILLARY_TOKEN','MAPILLARY_ACCESS_TOKEN'):
+              raw=os.environ.get(name,'')
+              token=raw.strip()
+              if not token:
+                  print(name+': empty or unavailable to this workflow')
+                  continue
+              if any(c.isspace() or ord(c)<33 or ord(c)>126 for c in token):
+                  print(name+': invalid internal characters')
+                  continue
+              print(name+': supplied; format check passed (authentication not verified)')
+              valid=True
+          if not valid: raise SystemExit('No usable Mapillary secret delivered. Check repository or organization Actions secrets and access policy.')
           PY
       - name: Collect street photo references
         env:
