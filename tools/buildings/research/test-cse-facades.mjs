@@ -28,9 +28,19 @@ for(const b of hits){
  if(p.profile.kind==='ieb'){
   assert(p.panels.some(a=>a.mat==='iebAccent'));
   assert(p.panels.some(a=>a.mat==='iebTrim'&&a.d>=.48));
+  const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);
+  const popouts=p.panels.filter(a=>a.mat==='iebTrim'&&a.d===.48);
+  assert.equal(returns.length,popouts.length*2);
+  for(const box of popouts){
+   const pair=returns.filter(a=>Math.abs(a.y-box.y)<1e-8&&Math.abs(a.angle-box.angle-Math.PI/2)<1e-8&&Math.hypot(a.x-box.x,a.z-box.z)<2.5);
+   assert.equal(pair.length,2);
+   const ux=Math.cos(box.angle),uz=-Math.sin(box.angle);
+   const sides=pair.map(a=>(a.x-box.x)*ux+(a.z-box.z)*uz);
+   assert(sides[0]*sides[1]<0);
+  }
  }
  if(p.profile.kind==='lsb'){
-  const fins=p.panels.filter(a=>a.mat==='pv');assert(fins.length>20);
+  const fins=p.panels.filter(a=>a.mat==='pv');assert(fins.length>=400);assert(fins.every(a=>a.w===.028&&a.d===.52));
   for(const a of fins){assert(Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30);assert(a.y-a.ht/2>=p.h/3);}
   assert.equal(new Set(fins.map(a=>a.y)).size,4);
  }
