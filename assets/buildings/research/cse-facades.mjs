@@ -93,7 +93,11 @@ export function researchPlan(b) {
     }else if(gates){
      // Pair consecutive stories into vertical rainscreen strips. Four finish variants
      // approximate the documented flat/grooved matte/gloss terracotta, not timber.
-     const tier=Math.floor((f-1)/2),solid=(f>0&&((column+tier)%3===0||(column+tier)%7===1))||(f===0&&cap&&!door&&column%3===0);
+     const tier=Math.floor((f-1)/2);
+     // The street panorama shows the curved end dominated by broad dark glazing,
+     // with isolated clay strips. Keep the denser alternating rhythm elsewhere.
+     const strip=cap?((column+tier)%5===0||(column+tier)%11===1):((column+tier)%3===0||(column+tier)%7===1);
+     const solid=(f>0&&strip)||(f===0&&cap&&!door&&column%3===0);
      if(solid){
       const w=bay-2*margin,finish=((column+tier)%4+4)%4,mat="clay"+finish;
       const depth=finish>=2?.23:.15;
@@ -116,7 +120,7 @@ export function researchPlan(b) {
       for(const k of (finish%2===0?[0]:[-1,0,1]))add("clayJoint",t+k*w/4,center,.018,panelHeight-.08,.018,depth+.052);
       for(const k of (short?[0]:[-.16,.17]))add("clayJoint",t,center+k*fh,w-.035,.016,.016,depth+.052);
      }else{
-      const w=bay-2*margin;
+      const w=bay-2*(cap&&f>0?Math.min(.045,margin):margin);
       // East-end photo: dark base below the recessed ground-floor glazing.
       const eastBase=cap&&f===0&&!door;
       const cy=y+fh*(eastBase?.65:f===0?.51:.57), gh=fh*(eastBase?.54:f===0?.88:.68);
@@ -129,6 +133,10 @@ export function researchPlan(b) {
        if(w>=1.65)for(const k of [-1,1])add("black",t+k*w*.26,cy,.042,gh,.075,.135);
       }
       // Shallow black horizontal eyebrows over upper glazing on the photographed curved end.
+      if(cap&&f>0){
+       // Thin continuous-looking horizontal glazing division, estimated from the curved end.
+       add("black",t,cy+gh*.26,w,.052,.10,.135);
+      }
       if(cap&&f>=2){
        add("black",t,y+fh*.94,w,.10,.42,.25);
        add("black",t,y+fh*.94,w,.14,.08,.46);
