@@ -1,0 +1,51 @@
+import {chromium} from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const page=await browser.newPage({viewport:{width:1280,height:800}});
+try{
+ await page.route('https://cdn.jsdelivr.net/npm/three@0.160.1/**',async route=>{
+  const rel=new URL(route.request().url()).pathname.split('/three@0.160.1/')[1];
+  const root=path.resolve('node_modules/three'),file=path.resolve(root,rel);
+  if(file.startsWith(root+path.sep)&&fs.existsSync(file))await route.fulfill({path:file,contentType:'application/javascript',headers:{'Access-Control-Allow-Origin':'*'}});else await route.abort();
+ });
+ await page.route('http://127.0.0.1:8000/rack-review.html',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>'}));
+ await page.goto('http://127.0.0.1:8000/rack-review.html');
+ const result=await page.evaluate(async()=>{
+  const T=await import('/node_modules/three/build/three.module.js');
+  const {GLTFLoader}=await import('/node_modules/three/examples/jsm/loaders/GLTFLoader.js');
+  const {makeTerrain}=await import('/systems/terrain.js');
+  const {buildStreets}=await import('/systems/streets.js');
+  const {createBuildingBatches}=await import('/systems/building-batches.js');
+  const {planRacks,paintRacks}=await import('/districts/udistrict/bike-racks.mjs');
+  const get=async p=>{const r=await fetch(p);if(!r.ok)throw Error(p+': '+r.status);return r.json()};
+  const world=await get('/data/world.json'),data=await get('/districts/udistrict/bike-racks.geojson');
+  const scene=new T.Scene();scene.background=new T.Color(0xb5c8dc);
+  scene.add(new T.HemisphereLight(0xffffff,0x65745b,2));
+  const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(100,250,80);scene.add(sun);
+  const terrain=makeTerrain(T,scene,await get('/data/terrain.json'));
+  const plan=planRacks(world,data,{wet:terrain.wet});
+  if(!plan.sites.length)throw Error('No safely aligned rack');
+  const asset=await new GLTFLoader().loadAsync('/assets/cc0/lib/bike_rack.glb');
+  const group=paintRacks(T,scene,plan,terrain.height,asset.scene);
+  if(group.userData.count!==plan.sites.length)throw Error('Missing rack geometry');
+  const target=plan.sites.find(s=>s.model==='snu-five-hoop')||plan.sites[0];
+  buildStreets(T,scene,world.roads,terrain.height);
+  const batches=createBuildingBatches(T,scene,terrain.height);
+  for(const b of world.buildings)if(b.points.some(p=>Math.hypot(p[0]-target.x,p[1]-target.z)<150))batches.add(b,parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2));
+  batches.finish();
+  const camera=new T.PerspectiveCamera(50,innerWidth/innerHeight,.2,1000),h=terrain.height(target.x,target.z);
+  camera.position.set(target.x+Math.cos(target.yaw)*3,h+2.5,target.z-Math.sin(target.yaw)*3+4);
+  camera.lookAt(target.x,h+.45,target.z);
+  const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);renderer.render(scene,camera);
+  return {target,...group.userData,inventory:data.features.length,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+ });
+ fs.writeFileSync('udistrict-racks-review.json',JSON.stringify(result,null,2));
+ await page.screenshot({path:'udistrict-racks-webgl.png'});
+ console.log(JSON.stringify(result));
+ await page.goto('http://127.0.0.1:8000/?review=1',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.querySelector('#loading')?.hidden||document.querySelector('#load-retry')?.hidden===false,{}, {timeout:120000});
+ const boot=await page.evaluate(()=>({ready:!!window.__uwReview,hidden:document.querySelector('#loading')?.hidden,status:document.querySelector('#status')?.textContent,canvas:!!document.querySelector('#world canvas')}));
+ if(!boot.ready||!boot.hidden||!boot.canvas||!/Seattle map loaded/.test(boot.status))throw Error('Mapped startup failed: '+JSON.stringify(boot));
+ await page.screenshot({path:'udistrict-racks-startup.png'});
+}finally{await browser.close();}
