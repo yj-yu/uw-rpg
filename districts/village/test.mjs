@@ -121,3 +121,28 @@ assert(matched.length>0,'No explicit paved promenades in committed OSM snapshot;
 const actualAreas=partitionVillageAreas(world);
 assert.equal(actualAreas.remaining.length+actualAreas.landscaped.length,(world.areas||[]).length);
 console.log('Mapped Village landcover candidates:',JSON.stringify(actualAreas.landscaped.map(a=>({id:a.id,tags:a.tags,vertices:a.points.length}))));
+
+// Verify the existing committed 3DEP mesh, not just a synthetic grid.
+const {makeTerrain}=await import('../../systems/terrain.js');
+const dem=JSON.parse(fs.readFileSync('data/terrain.json','utf8'));
+assert.deepEqual(dem.origin,world.origin);
+assert.deepEqual(dem.bounds,world.bounds);
+const demScene=new T.Scene(),realTerrain=makeTerrain(T,demScene,dem);
+const realDrape=promenadeDrape(realTerrain.ground.geometry);
+assert(realDrape,'Expected the rendered DEM grid');
+const areaOnly={...world,areas:actualAreas.landscaped,trees:[],treeRows:[]};
+const landscapeStats=addVillageLandcover(T,demScene,areaOnly,realTerrain.height,()=>false,realTerrain.ground.geometry,addLandcover);
+assert(actualAreas.landscaped.length>0,'No mapped landscape candidates');
+assert.equal(landscapeStats.villageDrapedAreas,actualAreas.landscaped.length);
+let actualTriangles=0,maxResidual=0;
+for(const mesh of demScene.children.filter(m=>m.name.startsWith('OSM ')&&m.name.endsWith(' area'))){
+ const p=mesh.geometry.attributes.position;actualTriangles+=p.count/3;
+ for(let i=0;i<p.count;i+=3){
+  const x=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3,z=(p.getZ(i)+p.getZ(i+1)+p.getZ(i+2))/3,y=(p.getY(i)+p.getY(i+1)+p.getY(i+2))/3;
+  maxResidual=Math.max(maxResidual,Math.abs(y-realDrape.height(x,z)-.045));
+ }
+}
+assert(maxResidual<.01,'Actual landscape triangle not aligned to DEM');
+const landscapeReview={replaced:landscapeStats.villageDrapedAreas,actualTriangles,maxResidual,grid:realTerrain.grid};
+fs.writeFileSync('village-review/landscape.json',JSON.stringify(landscapeReview,null,2));
+console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeReview));
