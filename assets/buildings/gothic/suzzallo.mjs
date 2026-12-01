@@ -1,6 +1,7 @@
 // Original UW procedural model; coordinates are metres (x east, z south, y up).
 // OSM relation 2955450; see docs/buildings/gothic-suzzallo.md for evidence and credits.
 import {suzzalloOrnaments,suzzalloTracery,suzzalloRoofline} from './suzzallo-ornaments.mjs';
+import {suzzalloPortals} from './suzzallo-portals.mjs';
 export function suzzalloPlan(b) {
   if (Number(b?.id)!==2955450 || b.osmType!=="relation" || b.tags?.name!=="Suzzallo Library") return null;
   const ring = p => {
@@ -47,7 +48,6 @@ export function suzzalloPlan(b) {
     arch(door?"door":"glass",t,door?.32:1.3,door?3.05:2.65,door?5.8:4.85,.21);
     block("trim",t,door?2.45:3.02,.12,door?4.1:3.4,.10,.28);
     if(door){
-      for(const off of [-.77,.77])block("copper",t+off,1.45,.065,.45,.09,.30);
       // Low-profile portal threshold; collision remains owned by the existing footprint.
       block("stone",t,.12,3.95,.24,.5,.16);
     }else block("stone",t,1.13,3.85,.23,.42,.16);
@@ -62,7 +62,8 @@ export function suzzalloPlan(b) {
   }
   const ornaments=suzzalloOrnaments(L,at,angle);
   const roofline=suzzalloRoofline(L,roof,at,angle);
-  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline],arches,ornaments,roofline,upperBays:11,doorBays:3,angle};
+  const portals=suzzalloPortals(L,at,angle);
+  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline,...portals],arches,ornaments,roofline,portals,upperBays:11,doorBays:3,angle};
 }
 
 export function createSuzzallo(T,b) {

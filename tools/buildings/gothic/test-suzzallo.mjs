@@ -16,7 +16,7 @@ for(const r of p.ornaments){
   const [x,z]=p.at(r.t);
   assert(Math.hypot(r.x-x,r.z-z)+r.d/2<.63);
 }
-assert.equal(p.rows.length,1023);assert.equal(p.arches.length,44);
+assert.equal(p.rows.length,1107);assert.equal(p.arches.length,44);
 assert.equal(p.roofline.length,234);
 assert.equal(p.roofline.filter(r=>r.role==='parapet').length,135);
 assert.equal(p.roofline.filter(r=>r.role==='ridge').length,99);
@@ -31,7 +31,24 @@ for(const r of p.roofline){
   const height=r.role==='ridge'?.48:.88;
   assert(r.y-halfY>=base-.04&&r.y+halfY<=base+height+.04);
 }
-const tracery=p.rows.filter(r=>r.roll!==undefined&&!p.ornaments.includes(r)&&!p.roofline.includes(r));
+assert.equal(p.portals.length,90);
+for(const i of [4,5,6]){
+  const a=p.portals.filter(r=>r.portal===i);
+  assert.equal(a.length,30);
+  assert.equal(a.filter(r=>r.role==='leaf').length,2);
+  assert.equal(a.filter(r=>r.role==='pointed-head').length,16);
+  assert.equal(a.filter(r=>r.role==='handle').length,2);
+  const center=(i+.5)*p.L/11;
+  for(const r of a){
+    assert([r.x,r.y,r.z,r.w,r.h,r.d,r.roll,r.angle].every(Number.isFinite));
+    assert(r.w>0&&r.h>0&&r.d>0&&Math.abs(r.t-center)<1.5);
+    const [x,z]=p.at(r.t);
+    assert(Math.hypot(r.x-x,r.z-z)+r.d/2<.5);
+    const halfY=(Math.abs(Math.sin(r.roll))*r.w+Math.abs(Math.cos(r.roll))*r.h)/2;
+    assert(r.y-halfY>=0&&r.y+halfY<4.7);
+  }
+}
+const tracery=p.rows.filter(r=>r.roll!==undefined&&!p.ornaments.includes(r)&&!p.roofline.includes(r)&&!p.portals.includes(r));
 assert.equal(tracery.length,583);
 assert.equal(tracery.filter(r=>r.mat==='lead').length,121);
 for(const r of tracery){
