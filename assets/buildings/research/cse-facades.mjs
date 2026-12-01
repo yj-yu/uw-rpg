@@ -4,6 +4,8 @@ export function researchProfile(b) {
  const id=String(b?.id), ref=b?.tags?.ref;
  if(id==="222825541" && ref==="CSE") return {kind:"allen",name:"Paul G. Allen Center",floors:6,estimatedHeight:22.2};
  if(id==="1491155067" && ref==="CSE2") return {kind:"gates",name:"Bill & Melinda Gates Center",floors:5,estimatedHeight:19.5};
+ if(id==="1256658649" && ref==="IEB") return {kind:"ieb",name:"Interdisciplinary Engineering Building",floors:5,estimatedHeight:19.5};
+ if(id==="522343055" && ref==="LSB") return {kind:"lsb",name:"Life Sciences Building",floors:6,estimatedHeight:23.4};
  return null;
 }
 
@@ -19,25 +21,45 @@ export function researchPlan(b) {
  if(area<0)ring.reverse();
  const tagHeight=Number(b.tags.height);
  const h=Number.isFinite(tagHeight)&&tagHeight>=8&&tagHeight<=70?tagHeight:profile.estimatedHeight;
- const gates=profile.kind==="gates",fh=h/profile.floors,panels=[];
+ const gates=profile.kind==="gates",ieb=profile.kind==="ieb",lsb=profile.kind==="lsb",fh=h/profile.floors,panels=[];
  const edges=ring.map((a,i)=>{const q=ring[(i+1)%ring.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
   return {a,q,len,ux:len?dx/len:0,uz:len?dz/len:0,nx:len?dz/len:0,nz:len?-dx/len:0};});
  // Exact shared vertices with ECE in the pinned Seattle world. No projecting fixtures on party walls.
  const joint=new Set(["140.3,172.41","143.78,166.61","173.94,177.56","175.1,174.75"]);
- const visible=edges.filter(e=>e.len>=1.4&&(gates||!(joint.has(e.a.join(","))&&joint.has(e.q.join(",")))));
+ const visible=edges.filter(e=>e.len>=1.4&&(profile.kind!=="allen"||!(joint.has(e.a.join(","))&&joint.has(e.q.join(",")))));
  const entry=visible.filter(e=>e.len>=4).sort((a,b)=>(b.len*(gates?-b.nx:b.nx))-(a.len*(gates?-a.nx:a.nx)))[0];
  let column=0;
  for(const e of visible){
   const {a,len,ux,uz,nx,nz}=e,angle=Math.atan2(nx,nz);
   const add=(mat,t,y,w,ht,d,offset)=>{if(w<=0||ht<=0||d<=0)return;panels.push({mat,x:a[0]+ux*t+nx*offset,y,z:a[1]+uz*t+nz*offset,w,ht,d,angle});};
-  const n=Math.max(1,Math.round(len/(gates?2.35:3.15))),bay=len/n,margin=Math.min(.12,bay*.07);
+  const n=Math.max(1,Math.round(len/(lsb?1.45:ieb?3.25:gates?2.35:3.15))),bay=len/n,margin=Math.min(.12,bay*.07);
+  const solar=lsb&&nx<-.30&&nz>.30;
   add(gates?"black":"plinth",len/2,.28,len-margin*2,.56,.12,.06);
   add(gates?"black":"metal",len/2,h-.18,len-margin*2,.36,.18,.09);
   for(let j=0;j<n;j++,column++){
    const t=(j+.5)*bay;
    for(let f=0;f<profile.floors;f++){
     const y=f*fh,door=f===0&&e===entry&&j===Math.floor(n/2);
-    if(gates){
+    if(ieb){
+     const broad=(column+2*f)%5===0, pop=broad&&f>1&&(column+f)%3===0;
+     const w=Math.min(bay-.24,door?bay*.9:broad?bay*.78:bay*(.19+.11*((column+f)%3)));
+     const ht=door?fh*.88:fh*(broad?.78:.70), cy=y+fh*.52;
+     const depth=pop?.48:.12;
+     add("iebTrim",t,cy,w+.08,ht+.08,depth,depth/2+.02);
+     add("glass",t,cy,w,ht,.055,depth+.025);
+     if(broad||door)add("iebTrim",t,cy,.045,ht,.07,depth+.065);
+     if(pop){add("iebTrim",t,cy+ht/2,w+.13,.10,.55,.29);add("iebTrim",t,cy-ht/2,w+.13,.10,.55,.29);}
+     // Sparse darker honed brick accents; not a measured brick-by-brick survey.
+     for(let k=0;k<3;k++){const yy=y+fh*(.15+.29*k);if((column*7+f*3+k)%4===0)add("iebAccent",t-bay*.39,yy,Math.min(.22,bay*.09),.075,.035,.026);}
+    }else if(lsb){
+     const podium=f===0,glassHeight=fh*(podium?.66:.88),w=bay-2*margin;
+     const copper=!solar&&nx<-.35&&((column%5)===0||column%5===1)&&f>0;
+     if(copper){add("lsbCopper",t,y+fh*.5,w,fh-.06,.12,.08);}
+     else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,.055,glassHeight,.16,.14);}
+     add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
+     if(solar&&!podium){add("pv",t-bay*.39,y+fh*.51,.065,fh*.90,.44,.25);}
+     if(door)add("metal",t,y+fh*.48,.06,fh*.76,.18,.16);
+    }else if(gates){
      // Staggered copper-toned fired clay, not timber; dark backing and spandrels.
      const solid=f>0&&((column+Math.floor(f/2))%3===0||(column+f*2)%7===1);
      if(solid){
@@ -70,7 +92,7 @@ export function researchPlan(b) {
   }
   if(e===entry){
    const t=(Math.floor(n/2)+.5)*bay;
-   add(gates?"black":"shade",t,Math.min(3.32,fh-.12),Math.min(len-.2,bay*1.8),.22,.72,.34);
+   add(gates||ieb?"black":"shade",t,Math.min(3.32,fh-.12),Math.min(len-.2,bay*1.8),.22,.72,.34);
   }
  }
  return {profile,ring,h,panels};
@@ -79,13 +101,13 @@ export function researchPlan(b) {
 export function createResearchBuilding(T,b,baseHeight) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
- const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);
- const palette={brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.87,0],clay1:[0xc48a59,.87,0],clay2:[0xa96842,.9,0],clay3:[0xb98255,.82,0],clayJoint:[0x82583e,.92,0],roof:[0x52595d,.9,0]};
+ const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h;
+ const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.78,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.78,.15],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x384b58,.38,.25],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.87,0],clay1:[0xc48a59,.87,0],clay2:[0xa96842,.9,0],clay3:[0xb98255,.82,0],clayJoint:[0x82583e,.92,0],roof:[0x52595d,.9,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness}));}return materials.get(key);};
  const shape=new T.Shape();ring.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
  const shell=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false});shell.rotateX(-Math.PI/2);
- group.add(new T.Mesh(shell,[mat("roof"),mat(profile.kind==="gates"?"black":"brick")]));
+ group.add(new T.Mesh(shell,[mat("roof"),mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick")]));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
  for(const p of panels){if(!rows.has(p.mat))rows.set(p.mat,[]);rows.get(p.mat).push(p);}
  const o=new T.Object3D();
