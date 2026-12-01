@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
-const source=readFileSync(new URL('../systems/terrain.js',import.meta.url),'utf8');
-const {triangleHeight,validateGrid}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+import {triangleHeight,validateGrid} from '../systems/terrain.js';
 const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
 validateGrid(g);
 for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
@@ -18,8 +17,7 @@ console.log('Terrain triangle orientation, noData rejection and Seattle extent p
 
 // KAIST surface clip regression: a polygon over a non-planar 2x2 Seattle DEM.
 // Every emitted triangle remains on one rendered terrain plane.
-const lc=readFileSync(new URL('../systems/landcover.js',import.meta.url),'utf8');
-const {terrainClip}=await import('data:text/javascript;base64,'+Buffer.from(lc).toString('base64'));
+import {terrainClip} from '../systems/landcover.js';
 const clip=terrainClip([10,-20,14,-16],{parameters:{widthSegments:1,heightSegments:1}});
 let pieces=[];clip([[10,-20],[14,-20],[14,-16],[10,-16]],p=>pieces.push(p));
 const area=p=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-a[1]*b[0]},0))/2;
