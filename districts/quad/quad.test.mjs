@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadTreeSites,quadRootSegments,createQuadDistrict,replaceQuadTrees}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,createQuadDistrict,replaceQuadTrees}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{genus:'Prunus'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -23,6 +23,17 @@ assert.equal(quadRootSegments(10,20,()=>NaN,()=>false,0).length,0);
 assert.equal(quadRootSegments(0,0,x=>x===0?0:NaN,()=>false,.1).length,0);
 assert.equal(quadRootSegments(0,0,x=>x===0?0:4,()=>false,.1).length,0);
 console.log('Root flares: finite bounds, DEM contact, clearance, invalid height and steep slopes checked');
+// Surface normals must match the actual grade and reject missing/steep terrain.
+const frame=quadPetalFrame(10,20,slope);
+assert(Math.abs(frame.p[1]-slope(10,20)-.065)<1e-9);
+assert(Math.abs(frame.normal[0]/frame.normal[1]+.2)<1e-9);
+assert(Math.abs(frame.normal[2]/frame.normal[1]-.1)<1e-9);
+assert.equal(quadPetalFrame(0,0,()=>0,()=>true),null);
+assert.equal(quadPetalFrame(0,0,x=>x===0?0:NaN),null);
+assert.equal(quadPetalFrame(0,0,x=>2*x),null);
+assert.notEqual(quadSiteSeed(1,2),quadSiteSeed(2,1));
+assert.equal(quadSiteSeed(1,2),quadSiteSeed(1,2));
+console.log('Petal terrain alignment and stable site seed checks passed');
 const worldPath=new URL('../../data/world.json',import.meta.url);
 if(existsSync(worldPath)){
  const real=JSON.parse(readFileSync(worldPath,'utf8')),sites=quadTreeSites(real);
@@ -44,6 +55,22 @@ if(T){
  assert(world.trees.some(t=>t.point[0]===85&&t.point[1]===10));
  const box=new T.Box3().setFromObject(group);assert(!box.isEmpty());assert(box.min.y>37&&box.max.y>45);
  assert.equal(createQuadDistrict(T,w,{}).userData.treeCount,0);
- assert.equal(createQuadDistrict(T,w,{heightAt,season:'winter'}).children.length,1);
+ const winter=createQuadDistrict(T,w,{heightAt,season:'winter'});
+ assert.equal(winter.children.length,1);
+ assert.deepEqual(winter.children[0].instanceMatrix.array,bark.instanceMatrix.array);
+ const autumn=createQuadDistrict(T,w,{heightAt,season:'autumn'});
+ assert.deepEqual(autumn.children[0].instanceMatrix.array,bark.instanceMatrix.array);
+ const crown=group.children.find(m=>m.name==='Yoshino seasonal crowns');
+ assert.equal(crown.geometry.attributes.position.count,7*60);
+ assert.equal(crown.geometry.attributes.color.count,7*60);
+ assert.equal(crown.count,22);
+ const petals=group.children.find(m=>m.name==='Fallen cherry petals');
+ assert.equal(petals.count,160);
+ const matrix=new T.Matrix4(),position=new T.Vector3(),rotation=new T.Quaternion(),scale=new T.Vector3();
+ petals.getMatrixAt(0,matrix);matrix.decompose(position,rotation,scale);
+ const up=new T.Vector3(0,1,0).applyQuaternion(rotation);
+ assert(Math.abs(up.x/up.y+.04)<1e-5&&Math.abs(up.z/up.y+.08)<1e-5);
+ assert(Math.abs(position.y-heightAt(position.x,position.z)-.065)<1e-5);
+ assert(scale.x<.041&&scale.z<.028);
  console.log('Three.js replacement, terrain and geometry checks passed');
 }
