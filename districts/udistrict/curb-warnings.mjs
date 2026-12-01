@@ -1,0 +1,62 @@
+// SDOT mapped detectable warning surfaces. Original geometry; no inferred ramp cut or changed collision.
+export function warningPlan(world,crossings,inventory){
+ const out=[],rejected={invalid:0,unmatched:0,ambiguous:0,duplicate:0};
+ if(!Array.isArray(world?.origin)||!Array.isArray(inventory?.features))return {sites:out,rejected};
+ const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180),ids=new Set();
+ const code=v=>String(v??'').trim().toUpperCase();
+ const colors={YELLOW:0xe7b731,YEL:0xe7b731,YLW:0xe7b731,Y:0xe7b731,RED:0x994a3d,BLACK:0x363636,BLK:0x363636,GRAY:0x777777,GREY:0x777777};
+ for(const f of inventory.features){
+  const a=f.properties||{},p=f.geometry?.coordinates,id=String(a.UNITID||a.OBJECTID||'');
+  if(!id||f.geometry?.type!=='Point'||!Array.isArray(p)||p.length<2||!p.slice(0,2).every(Number.isFinite)||code(a.CURRENT_STATUS)!=='INSVC'||code(a.CATEGORY)!=='SINGLE'||!['Y','YES'].includes(code(a.DETWARN_EXISTS))){rejected.invalid++;continue;}
+  if(ids.has(id)){rejected.duplicate++;continue;}ids.add(id);
+  const x=(p[0]-lon)*scale,z=(lat-p[1])*110574;
+  const candidates=[];
+  for(const s of crossings.sites||[]){
+   const dx=x-s.x,dz=z-s.z,across=-s.uz*dx+s.ux*dz,along=s.ux*dx+s.uz*dz;
+   const delta=Math.abs(across)-s.width/2;
+   if(Math.abs(along)>Math.min(1.25,s.depth/2)||delta<.32||delta>2.25)continue;
+   candidates.push({s,d:Math.hypot(delta,along),side:Math.sign(across)});
+  }
+  candidates.sort((a,b)=>a.d-b.d);
+  if(!candidates.length){rejected.unmatched++;continue;}
+  if(candidates[1]&&candidates[1].d-candidates[0].d<.75){rejected.ambiguous++;continue;}
+  const {s,side}=candidates[0];
+  if(out.some(r=>Math.hypot(r.x-x,r.z-z)<.55)){rejected.duplicate++;continue;}
+  const colorCode=code(a.DETWARN_COLOR);
+  out.push({id,x,z,ux:s.ux,uz:s.uz,side,crossingId:s.id,roadId:s.roadId,roadName:s.roadName,width:1.22,depth:.61,color:colors[colorCode]??0x88837a,colorCode});
+ }
+ return {sites:out,rejected};
+}
+
+export function warningGeometry(s,height){
+ const panel=[],panelIndex=[],domes=[],domeIndex=[];
+ const world=(u,v,h)=>{const x=s.x+s.ux*u-s.uz*v,z=s.z+s.uz*u+s.ux*v;return [x,height(x,z)+.14+h,z];};
+ // Both axes are tessellated; each vertex follows the active USGS DEM.
+ const nx=Math.ceil(s.width/.2),nz=Math.ceil(s.depth/.2);
+ for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)panel.push(...world(-s.width/2+i*s.width/nx,-s.depth/2+j*s.depth/nz,0));
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*(nx+1)+i;panelIndex.push(k,k+nx+1,k+1,k+1,k+nx+1,k+nx+2);}
+ // Truncated domes, batched; no individual meshes or additional colliders.
+ const spacing=.061,nU=Math.floor(s.width/spacing),nV=Math.floor(s.depth/spacing),sides=6;
+ for(let j=0;j<nV;j++)for(let i=0;i<nU;i++){
+  const u=(i-(nU-1)/2)*spacing,v=(j-(nV-1)/2)*spacing,base=domes.length/3;
+  for(let ring=0;ring<2;ring++)for(let k=0;k<sides;k++){const angle=k*2*Math.PI/sides,r=ring?.008:.013;domes.push(...world(u+Math.cos(angle)*r,v+Math.sin(angle)*r,ring?.005:0));}
+  for(let k=0;k<sides;k++){const n=(k+1)%sides;domeIndex.push(base+k,base+k+sides,base+n,base+n,base+k+sides,base+n+sides);}
+  for(let k=1;k<sides-1;k++)domeIndex.push(base+sides,base+sides+k+1,base+sides+k);
+ }
+ return {panel,panelIndex,domes,domeIndex};
+}
+
+export function paintWarnings(T,scene,plan,height){
+ const group=new T.Group();group.name='SDOT mapped detectable warning panels';group.userData={count:plan.sites.length,rejected:plan.rejected,source:'City of Seattle SDOT Curb Ramps'};
+ const bins=new Map();
+ for(const s of plan.sites){let b=bins.get(s.color);if(!b){b={p:[],i:[],d:[],di:[]};bins.set(s.color,b);}const g=warningGeometry(s,height);
+  const bp=b.p.length/3,bd=b.d.length/3;
+  for(const v of g.panel)b.p.push(v);for(const v of g.panelIndex)b.i.push(v+bp);
+  for(const v of g.domes)b.d.push(v);for(const v of g.domeIndex)b.di.push(v+bd);
+ }
+ for(const [color,b] of bins)for(const [p,i,c] of [[b.p,b.i,color],[b.d,b.di,color]]){
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setIndex(i);geo.computeVertexNormals();geo.computeBoundingSphere();
+  group.add(new T.Mesh(geo,new T.MeshStandardMaterial({color:c,roughness:.9,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})));
+ }
+ scene.add(group);return group;
+}
