@@ -4,7 +4,7 @@ import {createNorthlake,isNorthlake} from './northlake.mjs';
 // API stand-ins: exercise the actual model module without a Three.js install.
 class Group {children=[];add(x){this.children.push(x)}}
 class Shape {p=[];moveTo(...a){this.p.push(a)}lineTo(...a){this.p.push(a)}closePath(){}}
-class ExtrudeGeometry {constructor(shape,o){this.shape=shape;this.o=o}rotateX(a){this.rx=a}}
+class ExtrudeGeometry {constructor(shape,o){this.shape=shape;this.o=o}rotateX(a){this.rx=a}translate(...a){this.translation=a}}
 class MeshStandardMaterial {constructor(o){Object.assign(this,o)}}
 class Mesh {constructor(g,m){this.geometry=g;this.material=m}}
 class InstancedMesh extends Mesh {constructor(g,m,n){super(g,m);this.count=n;this.rows=[]}setMatrixAt(i,m){this.rows[i]=structuredClone(m)}computeBoundingBox(){this.box=true}computeBoundingSphere(){this.sphere=true}}
@@ -19,3 +19,6 @@ test('new grille, glazing frames, glulam fascia emitted',()=>{const g=createNort
 test('reverse and cyclic rings keep identical facade matrices',()=>{const expected=createNorthlake(T,building);const ring=building.points.slice(0,-1);const cyclic=[...ring.slice(2),...ring.slice(0,2),ring[2]];for(const points of [building.points.slice().reverse(),cyclic]){const b={...building,points};const before=structuredClone(b);const g=createNorthlake(T,b);assert.deepEqual(g.children[0].geometry.shape.p,expected.children[0].geometry.shape.p);assert.deepEqual(g.children.slice(1).map(x=>x.rows),expected.children.slice(1).map(x=>x.rows));assert.deepEqual(b,before)}});
 
 test('light roof, trail-side punched windows and street podium rails',()=>{const g=createNorthlake(T,building);assert.equal(g.children[0].material[0].color,0xc7cac6);const rows=g.children.slice(1).flatMap(b=>b.rows);assert(rows.some(r=>r[7]===.045&&r[8]===.065&&r[1]>4.8));assert(rows.some(r=>r[6]===.045&&r[7]===.49));assert(rows.some(r=>r[8]===.045&&r[7]>2));assert(rows.every(r=>r.every(Number.isFinite)))});
+
+test('DEM footing extends down without moving roof or footprint',()=>{const a=createNorthlake(T,building,0),b=createNorthlake(T,building,4);assert.deepEqual(a.children[0].geometry.shape.p,b.children[0].geometry.shape.p);assert.equal(b.children[0].geometry.o.depth,28);assert.deepEqual(b.children[0].geometry.translation,[0,-4,0]);assert.equal(b.userData.height,24);assert.equal(b.userData.foundationDepth,4);assert.equal(createNorthlake(T,building,NaN).userData.foundationDepth,0);assert.equal(createNorthlake(T,building,-2).userData.foundationDepth,0);assert.equal(createNorthlake(T,{...building,id:238213605}),null);});
+test('photo-inspired corner panes stay in existing facade batches',()=>{const g=createNorthlake(T,building);const rows=g.children.slice(1).flatMap(b=>b.rows);assert(rows.some(r=>r[6]===.075&&r[8]===.17&&r[7]>3));assert(rows.some(r=>r[7]===.045&&r[8]===.095));assert(g.children.length<=9);});
