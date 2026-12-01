@@ -28,6 +28,10 @@ loaded=true;status.textContent='Seattle map loaded · OSM footprints · estimate
 const real=new URLSearchParams(location.search).get('map')==='osm';
 const info=document.createElement('p');document.querySelector('#hud').append(info);
 const action=document.createElement('button');action.textContent='Enter / exit vehicle (E)';document.querySelector('#hud').append(action);
+const exitHint = document.createElement('span');
+exitHint.setAttribute('role', 'status');
+action.after(exitHint);
+let exitHintUntil = 0;
 const mini=document.createElement('div');mini.style.cssText='position:fixed;right:16px;bottom:16px;background:#241a39dd;padding:12px;border:1px solid #b7a57a;border-radius:10px;font:13px system-ui';document.body.append(mini);
 const stats=document.createElement('p');stats.setAttribute('aria-live','off');document.querySelector('#hud').append(stats);const notice=document.createElement('p');notice.setAttribute('role','status');document.querySelector('#hud').append(notice);
 const mat=(color)=>new THREE.MeshStandardMaterial({color});
@@ -35,7 +39,13 @@ function box(w,h,d,color,x,y,z,parent=scene){const m=new THREE.Mesh(new THREE.Bo
 function tree(x,z){const t=new THREE.Group();t.position.set(x,0,z);scene.add(t);const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.23,.4,4,7),mat(0x614337));trunk.position.y=2;t.add(trunk);for(let i=0;i<6;i++){const a=i*2.4;const c=new THREE.Mesh(new THREE.IcosahedronGeometry(2.5,1),mat(i%2?0xf5bbd4:0xffdce8));c.position.set(Math.cos(a)*1.8,4.5+i%3*.6,Math.sin(a)*1.8);t.add(c)}}
 function car(x,z,color,type='sedan'){const g=createVehicle(THREE,type,color);g.position.set(x,0,z);scene.add(g);cars.push(g);return g;}
 function blocked(x,z,r=.4){return Math.abs(x)>950||z< -550||z>420||obstacles.some(b=>x+r>=b.minX&&x-r<=b.maxX&&z+r>=b.minZ&&z-r<=b.maxZ&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.ring)))}
-function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));if(!p||Math.abs(speed)>2)return;player.position.set(p[0],.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){if(near.userData.borrowed!==true){wanted.report('Unauthorized vehicle use');near.userData.borrowed=true;}active=near;player.visible=false;speed=0;yaw=near.rotation.y;}}
+function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));
+if (Math.abs(speed) > 2) {
+  exitHint.textContent = 'Slow down to exit.';
+  exitHintUntil = performance.now() + 2500;
+  return;
+}
+if(!p)return;player.position.set(p[0],.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){if(near.userData.borrowed!==true){wanted.report('Unauthorized vehicle use');near.userData.borrowed=true;}active=near;player.visible=false;speed=0;yaw=near.rotation.y;}}
 action.onclick=interact;addEventListener('keydown',e=>{if(e.key.toLowerCase()==='e'&&!e.repeat)interact()});
 function preview(){previewMode=true;build(demoWorld());status.textContent='Hand-built Seattle preview · not surveyed geography';for(let z=-330;z<-155;z+=13){tree(-19,z);tree(19,z)}for(const [x,z,c] of [[110,-245,0x9b294d],[-170,-350,0x4b2e83],[650,-350,0xdaa84a],[-850,310,0x3c708a],[3,-245,0x663399]])car(x,z,c,['sedan','hatchback','suv','shuttle','sedan'][cars.length%5]);for(let x=-850;x<700;x+=35){box(.18,4,.18,0x555555,x,2,-94);box(.8,.25,.5,0xffe5a4,x,4,-94)}city=createCityLife(THREE,scene,blocked);}
 const loading=window.UWLoading;
@@ -72,4 +82,7 @@ if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*d
 else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!previewMode? !obstacles.some(b=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&inside(x,z,b.ring)):!blocked(x,z)){player.position.x=x;player.position.z=z}}
 if(!active){const moving=Math.hypot(f,s)>0;gait+=dt*(moving?11:0);student.userData.animate(gait,moving?1:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 camera.position.set(target.position.x+Math.sin(yaw)*(active?15:11),target.position.y+(active?8:7),target.position.z+Math.cos(yaw)*(active?15:11));camera.lookAt(target.position.x,target.position.y+1,target.position.z);
+if (exitHint.textContent && (!active || Math.abs(speed) <= 2 || performance.now() >= exitHintUntil)) {
+  exitHint.textContent = '';
+}
 info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · $'+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}renderer.render(scene,camera)}frame();
