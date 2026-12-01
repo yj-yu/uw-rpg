@@ -2,16 +2,18 @@ name: Review UW 3D landmark models
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, district/ai2-northlake-verified-shell]
     paths:
       - '.github/workflows/landmark-review.yml'
       - 'tools/capture_landmarks.cjs'
       - 'systems/landmark-buildings.js'
       - 'game.js'
+      - 'districts/ai2/northlake.mjs'
+      - 'districts/ai2/resolve-footprint.py'
 permissions:
-  contents: read
+  contents: write
 concurrency:
-  group: uw-landmark-review
+  group: uw-landmark-review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   render:
@@ -26,33 +28,48 @@ jobs:
         run: |
           npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
           npx playwright install --with-deps chromium
+      - name: Verify Ai2 exact-address footprint
+        if: github.ref == 'refs/heads/district/ai2-northlake-verified-shell'
+        run: python3 districts/ai2/resolve-footprint.py
       - name: Check real OSM building matches and geometry
         run: |
           node --input-type=module <<'JS'
           import * as T from 'three';
           import fs from 'node:fs';
-          const src=fs.readFileSync('systems/landmark-buildings.js','utf8');
-          const {createLandmark,landmarkType}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+          const {createLandmark,landmarkType}=await import('./systems/landmark-buildings.js');
+          const {verifiedWayId}=await import('./districts/ai2/verified-footprint.mjs');
           const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
           const matches=[];
           for(const b of world.buildings){
             const type=landmarkType(b.tags);
-            if(!type)continue;
             const m=createLandmark(T,b,12);
             if(!m)continue;
             const box=new T.Box3().setFromObject(m);
             if(box.isEmpty()||![box.min.x,box.min.y,box.min.z,box.max.x,box.max.y,box.max.z].every(Number.isFinite))throw Error('Invalid geometry '+b.id);
-            matches.push({id:b.id,name:b.tags.name||type,type});
+            matches.push({id:b.id,name:m.name,type:m.userData.landmarkType||type});
           }
           fs.mkdirSync('review-screenshots',{recursive:true});
           fs.writeFileSync('review-screenshots/geometry-matches.json',JSON.stringify(matches,null,2));
           console.log(JSON.stringify(matches));
           if(!matches.length)throw Error('No landmark matches in real map');
+          if(verifiedWayId!==null && !matches.some(m=>String(m.id)===String(verifiedWayId)&&m.name==='Northlake Commons (Ai2)'))throw Error('Verified Northlake did not replace the existing building');
           JS
       - name: Capture game screenshots
         run: |
           python3 -m http.server 8000 > /tmp/uw-http.log 2>&1 &
           node tools/capture_landmarks.cjs
+      - name: Save verified identity after rendering
+        if: github.ref == 'refs/heads/district/ai2-northlake-verified-shell'
+        run: |
+          test -f review-screenshots/northlake-footprint.json
+          node -e "const fs=require('fs');const e=require('./review-screenshots/northlake-footprint.json');const models=require('./review-screenshots/models.json');if(!models.some(m=>String(m.id)===String(e.osmWayId)))process.exit(1);if(!fs.readdirSync('review-screenshots').some(n=>n.endsWith('-'+e.osmWayId+'.png')))process.exit(2)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add districts/ai2/verified-footprint.mjs
+          if ! git diff --cached --quiet; then
+            git commit -m 'Verify Northlake Commons OSM identity after WebGL review'
+            git push origin HEAD:district/ai2-northlake-verified-shell
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
