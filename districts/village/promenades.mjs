@@ -156,14 +156,18 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    for(let j=1;j<=n;j++)rows.push([a[0]+dx*j/n,a[1]+dz*j/n,distance+len*j/n]);
    distance+=len;
   }
-  // Continuous joined sections. UV distance is measured in local metres,
-  // so a 24 x 12 cm illustrative unit does not stretch on longer ways.
+  // Unit segment normals prevent unequal-length segments from narrowing
+  // a corner. Limit mitres to twice the half-width at acute turns.
+  // UV distance remains in local metres, independent of DEM subdivision.
   const sections=rows.map((a,i)=>{
    const prev=rows[Math.max(0,i-1)],next=rows[Math.min(rows.length-1,i+1)];
-   let dx=next[0]-prev[0],dz=next[1]-prev[1];
-   if(Math.hypot(dx,dz)<.001){dx=a[0]-prev[0];dz=a[1]-prev[1]}
-   const l=Math.hypot(dx,dz)||1;
-   return [-w/2,-w/2+edge,w/2-edge,w/2].map(off=>[a[0]-dz/l*off,a[1]+dx/l*off,off/.24,a[2]/.24]);
+   const normal=(p,q)=>{const dx=q[0]-p[0],dz=q[1]-p[1],l=Math.hypot(dx,dz);return l>.001?[-dz/l,dx/l]:null};
+   const incoming=normal(prev,a),outgoing=normal(a,next);
+   const n=incoming||outgoing||[0,1],m=outgoing||n;
+   const sx=n[0]+m[0],sz=n[1]+m[1],len=Math.hypot(sx,sz);
+   const nx=len>.001?sx/len:m[0],nz=len>.001?sz/len:m[1];
+   const scale=Math.min(2,1/Math.max(.5,nx*m[0]+nz*m[1]));
+   return [-w/2,-w/2+edge,w/2-edge,w/2].map(off=>[a[0]+nx*off*scale,a[1]+nz*off*scale,off/.24,a[2]/.24]);
   });
   for(let i=1;i<sections.length;i++)for(let j=0;j<3;j++){
    const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=j===1?tint:0x858179;
@@ -190,11 +194,13 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry)
  const mesh=new T.Mesh(g,[plain,units]);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
 }
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
-export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
+export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r),center,height);
+ const drape=promenadeDrape(groundGeometry);
+ const exactHeight=(x,z)=>drape?.contains(x,z)?drape.height(x,z):height(x,z);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r),center,exactHeight);
 }
 
 
