@@ -1,0 +1,97 @@
+// UW-only, metric OSM shells and material-batched facade details.
+// No image textures or external model dependencies. See docs/RESEARCH_BUILDINGS.md.
+export function researchProfile(b) {
+ const id=String(b?.id), ref=b?.tags?.ref;
+ if(id==="222825541" && ref==="CSE") return {kind:"allen",name:"Paul G. Allen Center",floors:6,estimatedHeight:22.2};
+ if(id==="1491155067" && ref==="CSE2") return {kind:"gates",name:"Bill & Melinda Gates Center",floors:5,estimatedHeight:19.5};
+ return null;
+}
+
+export function researchPlan(b) {
+ const profile=researchProfile(b);
+ if(!profile || !Array.isArray(b.points)) return null;
+ const ring=b.points.map(p=>[p[0],p[1]]);
+ if(ring.some(p=>!p.every(Number.isFinite))) return null;
+ if(ring.length>2&&ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1])ring.pop();
+ if(ring.length<3)return null;
+ let area=0;for(let i=0;i<ring.length;i++){const a=ring[i],q=ring[(i+1)%ring.length];area+=a[0]*q[1]-q[0]*a[1];}
+ if(Math.abs(area)<2)return null;
+ if(area<0)ring.reverse();
+ const tagHeight=Number(b.tags.height);
+ const h=Number.isFinite(tagHeight)&&tagHeight>=8&&tagHeight<=70?tagHeight:profile.estimatedHeight;
+ const gates=profile.kind==="gates",fh=h/profile.floors,panels=[];
+ const edges=ring.map((a,i)=>{const q=ring[(i+1)%ring.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
+  return {a,q,len,ux:len?dx/len:0,uz:len?dz/len:0,nx:len?dz/len:0,nz:len?-dx/len:0};});
+ // Exact shared vertices with ECE in the pinned Seattle world. No projecting fixtures on party walls.
+ const joint=new Set(["140.3,172.41","143.78,166.61","173.94,177.56","175.1,174.75"]);
+ const visible=edges.filter(e=>e.len>=1.4&&(gates||!(joint.has(e.a.join(","))&&joint.has(e.q.join(",")))));
+ const entry=visible.filter(e=>e.len>=4).sort((a,b)=>(b.len*(gates?-b.nx:b.nx))-(a.len*(gates?-a.nx:a.nx)))[0];
+ let column=0;
+ for(const e of visible){
+  const {a,len,ux,uz,nx,nz}=e,angle=Math.atan2(nx,nz);
+  const add=(mat,t,y,w,ht,d,offset)=>{if(w<=0||ht<=0||d<=0)return;panels.push({mat,x:a[0]+ux*t+nx*offset,y,z:a[1]+uz*t+nz*offset,w,ht,d,angle});};
+  const n=Math.max(1,Math.round(len/(gates?2.35:3.15))),bay=len/n,margin=Math.min(.12,bay*.07);
+  add(gates?"black":"plinth",len/2,.28,len-margin*2,.56,.12,.06);
+  add(gates?"black":"metal",len/2,h-.18,len-margin*2,.36,.18,.09);
+  for(let j=0;j<n;j++,column++){
+   const t=(j+.5)*bay;
+   for(let f=0;f<profile.floors;f++){
+    const y=f*fh,door=f===0&&e===entry&&j===Math.floor(n/2);
+    if(gates){
+     // Staggered copper-toned fired clay, not timber; dark backing and spandrels.
+     const solid=f>0&&((column+Math.floor(f/2))%3===0||(column+f*2)%7===1);
+     if(solid){
+      const w=bay-2*margin,mat="clay"+((column+f)%4);
+      add(mat,t,y+fh*.5,w,fh-.14,.17,.115);
+      for(const k of [-1,0,1])add("clayJoint",t+k*w/4,y+fh*.5,.023,fh-.22,.022,.205);
+     }else{
+      const w=bay-2*margin;
+      add(f===0?"lobby":"glass",t,y+fh*(f===0?.51:.57),w,fh*(f===0?.88:.68),.085,.065);
+      if(f>0)add("black",t,y+fh*.13,w,fh*.24,.12,.08);
+      add("black",t,y+fh*.53,.055,fh*.87,.13,.12);
+      if(door){add("metal",t,y+2.1,.07,2.3,.15,.15);add("black",t,y+2.85,w,.15,.25,.16);}
+     }
+     add("black",t,y+fh-.045,bay-margin,.09,.18,.10);
+    }else{
+     const w=Math.min(bay*.72,2.35);
+     if(door){
+      add("metal",t,y+1.65,w+.22,3.1,.13,.075);add("lobby",t,y+1.65,w,2.95,.10,.13);
+      add("metal",t,y+1.58,.075,2.9,.18,.19);
+     }else{
+      add("metal",t,y+fh*.56,w+.10,fh*.62,.10,.065);
+      add("glass",t,y+fh*.56,w,fh*.57,.11,.12);
+      add("metal",t,y+fh*.56,.055,fh*.57,.16,.18);
+      if(f>0&&f<profile.floors-1)add("shade",t,y+fh*.91,w+.16,.13,.60,.29);
+      add("plinth",t,y+fh*.24,w+.14,.13,.20,.12);
+     }
+     if(f===profile.floors-1)add("metal",t,h-.52,bay-margin,.96,.16,.09);
+    }
+   }
+  }
+  if(e===entry){
+   const t=(Math.floor(n/2)+.5)*bay;
+   add(gates?"black":"shade",t,Math.min(3.32,fh-.12),Math.min(len-.2,bay*1.8),.22,.72,.34);
+  }
+ }
+ return {profile,ring,h,panels};
+}
+
+export function createResearchBuilding(T,b,baseHeight) {
+ const plan=researchPlan(b);if(!plan)return null;
+ const {profile,ring,h,panels}=plan;
+ const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);
+ const palette={brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.87,0],clay1:[0xc48a59,.87,0],clay2:[0xa96842,.9,0],clay3:[0xb98255,.82,0],clayJoint:[0x82583e,.92,0],roof:[0x52595d,.9,0]};
+ const materials=new Map();
+ const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness}));}return materials.get(key);};
+ const shape=new T.Shape();ring.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+ const shell=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false});shell.rotateX(-Math.PI/2);
+ group.add(new T.Mesh(shell,[mat("roof"),mat(profile.kind==="gates"?"black":"brick")]));
+ const cube=new T.BoxGeometry(1,1,1),rows=new Map();
+ for(const p of panels){if(!rows.has(p.mat))rows.set(p.mat,[]);rows.get(p.mat).push(p);}
+ const o=new T.Object3D();
+ for(const [key,batch] of rows){const m=new T.InstancedMesh(cube,mat(key),batch.length);
+  batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.y=p.angle;o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
+  m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);
+ }
+ return group;
+}
