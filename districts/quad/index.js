@@ -38,6 +38,21 @@ export function quadTreeSites(world,{blocked=()=>false}={}){
  return sites;
 }
 
+// Exposed for deterministic terrain and clearance regression tests.
+export function quadRootSegments(x,z,heightAt,blocked,phase){
+ const y=heightAt(x,z),roots=[];
+ if(!Number.isFinite(y))return roots;
+ for(let i=0;i<5;i++){
+  const angle=phase+i*Math.PI*2/5,dx=Math.cos(angle),dz=Math.sin(angle);
+  const tipX=x+dx*.67,tipZ=z+dz*.67,tipY=heightAt(tipX,tipZ);
+  const midX=x+dx*.37,midZ=z+dz*.37,midY=heightAt(midX,midZ);
+  if(!Number.isFinite(tipY)||!Number.isFinite(midY)||Math.abs(tipY-y)>.55||Math.abs(midY-y)>.4||blocked(tipX,tipZ,.12)||blocked(midX,midZ,.19))continue;
+  const a=[x+dx*.13,y+.37,z+dz*.13],b=[midX,midY+.14,midZ],c=[tipX,tipY+.025,tipZ];
+  roots.push([a,b,.16,0x51483b],[b,c,.095,0x56513c]);
+ }
+ return roots;
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring'}={}){
   const sites=typeof heightAt==='function'?quadTreeSites(world,{blocked}).filter(([x,z])=>Number.isFinite(heightAt(x,z))):[];
   const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,season};
@@ -51,7 +66,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   for(const [x,z] of sites){
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
-    const fork=[x+leanX,y+2.1,z+leanZ];branch([x,y-.03,z],fork,.35+rnd()*.12,0x473c34);
+    const fork=[x+leanX,y+2.1,z+leanZ];branch([x,y-.07,z],fork,.35+rnd()*.12,0x473c34);
+    // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
+    for(const [a,b,r,shade] of quadRootSegments(x,z,heightAt,blocked,spin))branch(a,b,r,shade);
     for(let i=0;i<5;i++){
       const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=3.0+rnd()*1.7;
       const joint=[x+Math.cos(a)*reach*.5,y+h*.49,z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,y+h*(.68+rnd()*.15),z+Math.sin(a)*reach];
@@ -67,11 +84,22 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   }
   function batch(name,geometry,rows,apply){
     if(!rows.length){geometry.dispose();return}
-    const m=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({color:0xffffff,roughness:.92}),rows.length);m.name=name;
+    const m=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({color:0xffffff,roughness:.92,vertexColors:!!geometry.attributes.color}),rows.length);m.name=name;
     rows.forEach((r,i)=>{apply(r,o);o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,new T.Color(r.color??r.shade));});
     m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.computeBoundingSphere();group.add(m);
   }
-  batch('Yoshino trunks and branches',new T.CylinderGeometry(.54,1,1,7),wood,(r,o)=>{o.position.copy(r.position);o.quaternion.copy(r.rotation);o.scale.set(...r.scale)});
+  const barkGeo=new T.CylinderGeometry(.54,1,1,12,4);const bp=barkGeo.attributes.position;
+  const barkColors=new Float32Array(bp.count*3);
+  for(let i=0;i<bp.count;i++){
+    const x=bp.getX(i),y=bp.getY(i),z=bp.getZ(i),a=Math.atan2(z,x);
+    const ridge=1+.10*Math.cos(a*5)+.045*Math.sin(a*9+y*13);
+    bp.setXYZ(i,x*ridge,y,z*ridge);
+    const shade=.82+.12*Math.sin(a*7+y*9)+.05*Math.cos(a*11-y*7);
+    const moss=(1-Math.max(0,Math.min(1,(y+.5)*2)))*Math.max(0,Math.sin(a*3+.4));
+    barkColors.set([shade*(1-.12*moss),shade*(1+.11*moss),shade*(1-.23*moss)],i*3);
+  }
+  bp.needsUpdate=true;barkGeo.setAttribute('color',new T.BufferAttribute(barkColors,3));barkGeo.computeVertexNormals();
+  batch('Yoshino trunks and branches',barkGeo,wood,(r,o)=>{o.position.copy(r.position);o.quaternion.copy(r.rotation);o.scale.set(...r.scale)});
   const blossomGeo=new T.IcosahedronGeometry(1,1),p=blossomGeo.attributes.position;
   for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),r=1+.13*Math.sin(x*17+y*9)*Math.cos(z*13-y*7);p.setXYZ(i,x*r,y*r,z*r)}p.needsUpdate=true;blossomGeo.computeVertexNormals();
   const apply=(r,o)=>{o.position.set(...r.p);o.rotation.set(0,r.a,0);o.scale.set(...r.s)};
