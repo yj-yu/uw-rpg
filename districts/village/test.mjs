@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,promenadeDrape} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -71,6 +71,39 @@ for(let i=0;i<dp.count;i+=3){
 }
 console.log('KAIST grid clipping and rendered terrain alignment fixture passed');
 
+// Reuse the actual shared landcover renderer, retaining the original OSM
+// polygon triangulation and mapped tree inventory before replacing geometry.
+const {addLandcover}=await import('../../systems/landcover.js');
+const areaOrigin=[-122.29892,47.66309];
+const areaPoints=[[1,1],[1,7],[7,1],[1,1]];
+const areaWorld={origin:areaOrigin,areas:[
+ {id:21,tags:{landuse:'grass'},points:areaPoints},
+ {id:22,tags:{natural:'water'},points:areaPoints},
+ {id:23,tags:{leisure:'garden'},points:[[1,1],[1,7],[260,1],[1,1]]}
+],trees:[{point:[2,2],tags:{}}],treeRows:[]};
+assert.deepEqual(partitionVillageAreas(areaWorld).landscaped.map(a=>a.id),[21]);
+const originalScene=new T.Scene();
+const originalStats=addLandcover(T,originalScene,areaWorld,()=>0,()=>false);
+const areaScene=new T.Scene();
+const areaStats=addVillageLandcover(T,areaScene,areaWorld,()=>0,()=>false,ground,addLandcover);
+assert.deepEqual(areaStats.areas,originalStats.areas);
+assert.equal(areaStats.trees,originalStats.trees);
+assert.equal(areaStats.villageDrapedAreas,1);
+const areaMesh=areaScene.children.find(m=>m.name==='OSM grass area');
+const areaPos=areaMesh.geometry.attributes.position;
+const originalMesh=originalScene.children.find(m=>m.name==='OSM grass area');
+assert(areaPos.count>originalMesh.geometry.attributes.position.count);
+let areaSum=0;
+for(let i=0;i<areaPos.count;i+=3){
+ const a=[areaPos.getX(i),areaPos.getZ(i)],b=[areaPos.getX(i+1),areaPos.getZ(i+1)],c=[areaPos.getX(i+2),areaPos.getZ(i+2)];
+ const x=(a[0]+b[0]+c[0])/3,z=(a[1]+b[1]+c[1])/3,y=(areaPos.getY(i)+areaPos.getY(i+1)+areaPos.getY(i+2))/3;
+ assert(Math.abs(y-drape.height(x,z)-.045)<.0001);
+ areaSum+=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
+}
+assert(Math.abs(areaSum-18)<.0001,'No OSM polygon area lost or added');
+assert.equal(drapeVillageAreaGeometry(T,areaScene.children.find(m=>m.name==='OSM garden area').geometry,drape),null);
+console.log('Village OSM polygon coverage, terrain and tree inventory fixture passed');
+
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
 p=partitionVillageRoads(world);assert.equal(p.remaining.length+p.promenades.length,world.roads.length);
 assert.equal(new Set([...p.remaining,...p.promenades].map(r=>r.id)).size,new Set(world.roads.map(r=>r.id)).size);
@@ -84,3 +117,7 @@ const textured=matched.filter(r=>['paving_stones','sett','bricks'].includes(r.su
 assert(textured.length>0,'No tagged unit pavers in snapshot');
 console.log('Tagged unit-paver ways:',JSON.stringify(textured));
 assert(matched.length>0,'No explicit paved promenades in committed OSM snapshot; inspect matches before integrating');
+
+const actualAreas=partitionVillageAreas(world);
+assert.equal(actualAreas.remaining.length+actualAreas.landscaped.length,(world.areas||[]).length);
+console.log('Mapped Village landcover candidates:',JSON.stringify(actualAreas.landscaped.map(a=>({id:a.id,tags:a.tags,vertices:a.points.length}))));
