@@ -1,3 +1,4 @@
+import {verifiedWayId} from './verified-footprint.mjs';
 // Northlake Commons, 3800 Latona Ave NE, Seattle.
 // Original geometry; visual reference only (no photograph pixels or upstream assets copied).
 // Exterior: Weber Thompson / Built Work Photography; Guardian Glass project page.
@@ -8,7 +9,7 @@ export function isNorthlake(tags={}) {
     (String(tags['addr:housenumber'])==='3800' && /^(?:latona (?:ave|avenue)(?:\.?\s+(?:ne|northeast))?\.?)$/i.test(tags['addr:street']||''));
 }
 export function createNorthlake(T,b){
-  if(!isNorthlake(b.tags))return null;
+  if(!isNorthlake(b.tags) && !(verifiedWayId!==null && String(b.id)===String(verifiedWayId)))return null;
   const p=b.points.map(q=>q.slice(0,2));
   if(p.length>3&&p[0].every((v,i)=>v===p.at(-1)[i]))p.pop();
   if(p.length<3||p.some(q=>q.length!==2||q.some(v=>!Number.isFinite(v))))return null;
