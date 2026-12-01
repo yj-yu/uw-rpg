@@ -24,3 +24,9 @@ const quadStreetResult=buildQuadStreets(THREE,scene,data,height,terrain?.ground.
 ```
 
 If another district already partitions the roads, pass its remaining road list in a non-mutating world copy. Do not draw the selected ways a second time. Keep original data for navigation/collision. No DEM => untouched generic street renderer. Please run `node districts/quad/paving.test.mjs` and capture the mapped Quad path in the existing review workflow after integration. The scoped PR does not modify game.js or workflow paths, and is not a deployment.
+
+## Border course and joint relief update — 2026-12-02
+
+Re-reviewed the 960×720 JPEG by Joe Mabel linked above. The foreground shows warm staggered brick units with a narrow edge against the grass rather than a raised sidewalk curb. The border is now a separate procedural transverse brick course with 3 mm bump strength, and its outer vertex lift tapers from 65 mm to 55 mm above the rendered DEM, just above the existing 45 mm landcover. Dimensions are illustrative, not measured. No added objects or collisions, unchanged OSM centerlines and path widths, one mesh and two material groups. The 2017 Joe Mabel CC BY-SA 4.0 reference thumbnail timed out; no Mapillary JPEG or GPS heading was verified this run. No photo pixels are copied.
+
+Executed 17 explicit checks in JavaScript using actual KAIST Three.js r160, the current UW world blob 8fbdced6341ee4fbaec95b0274edac3ab9a46336, DEM blob 9bef8f9ab233428dc3747e3715f9194958e43afa, and the original shared terrain sampler/clipper: 14 matched paths, 11170 triangles, center centroid residual 3.904e-6 m, overall centroid lift range 0.055003–0.065004 m. No browser/WebGL/Pages verification (DNS/fetch unavailable). Updated standalone Node regression test; that file itself was not executed in Node during this run.
