@@ -103,4 +103,4 @@ window.addEventListener('uw-ready',finish,{once:true});
 window.addEventListener('error',e=>{if(!done&&(e.target instanceof HTMLScriptElement||e instanceof ErrorEvent))fail()},true);
 window.addEventListener('unhandledrejection',fail);
 progress(5,'Preparing campus');
-import('./game.js').catch(fail);
+import('./game.js').catch(error=>{console.error('Campus module startup failed:',error?.name||'Error',error?.message||'Unknown error');fail()});

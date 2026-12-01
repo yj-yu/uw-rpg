@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
+const source=readFileSync(new URL('../systems/terrain.js',import.meta.url),'utf8');
+const {triangleHeight,validateGrid}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
+validateGrid(g);
+for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
+for(const change of [{dx:0},{dz:-4},{x:NaN},{nx:1},{heights:[0,1,2,-9999]}])assert.throws(()=>validateGrid({...g,...change}));
+const world=load('data/world.json'),dem=load('data/terrain.json'),grid=dem.grid;
+validateGrid(grid);assert.deepEqual(dem.origin,world.origin);assert.deepEqual(dem.bounds,world.bounds);
+const [south,west,north,east]=world.bounds,[lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180);
+const near=(a,b)=>assert(Math.abs(a-b)<.3,'Grid extent mismatch: '+a+' vs '+b);
+near(grid.x-grid.dx/2,(west-lon)*scale);near(grid.x+(grid.nx-.5)*grid.dx,(east-lon)*scale);
+near(grid.z-grid.dz/2,(lat-north)*110574);near(grid.z+(grid.nz-.5)*grid.dz,(lat-south)*110574);
+assert.equal(grid.verticalDatum,'NAVD88');
+console.log('Terrain triangle orientation, noData rejection and Seattle extent passed:',grid.nx,grid.nz);
