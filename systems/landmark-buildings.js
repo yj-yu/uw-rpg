@@ -30,6 +30,7 @@ export function createLandmark(T,b,baseHeight){
  const cube=new T.BoxGeometry(1,1,1);const batches=new Map();
  function block(m,x,y,z,w,v,d,angle){if(w<=0||v<=0||d<=0)return;if(!batches.has(m))batches.set(m,[]);batches.get(m).push([x,y,z,w,v,d,angle]);}
  const archCache=new Map();
+ function rod(a,b,r,m){const va=new T.Vector3(...a),vb=new T.Vector3(...b),d=vb.clone().sub(va);const mesh=new T.Mesh(new T.CylinderGeometry(r,r,d.length(),6),m);mesh.position.copy(va.add(vb).multiplyScalar(.5));mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());group.add(mesh)}
  function arch(w,ht,depth,m,x,y,z,angle){
   const key=[w.toFixed(2),ht.toFixed(2),depth].join(':');let g=archCache.get(key);
   if(!g){const s=new T.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w/2,ht*.65);s.quadraticCurveTo(w/2,ht*.86,0,ht);s.quadraticCurveTo(-w/2,ht*.86,-w/2,ht*.65);s.closePath();g=new T.ExtrudeGeometry(s,{depth,bevelEnabled:false,curveSegments:5});archCache.set(key,g)}
@@ -70,9 +71,21 @@ export function createLandmark(T,b,baseHeight){
      const t=(j+.5)*bay;panel(glass,t,y+fh*.53,bay*.91,fh*.80,.11,.09);
      panel(trim,t+bay*.48,y+fh*.53,.09,fh*.83,.20,.16);
      if(timber&&j%3===0)panel(wood,j*bay+.15,y+fh*.48,.24,fh*.9,.34,.20);
+     if(timber&&j%4===1){const p1=at(t-bay*.34,.28),p2=at(t+bay*.34,.28);rod([p1[0],y+.25,p1[1]],[p2[0],y+fh-.25,p2[1]],.075,trim);rod([p1[0],y+fh-.25,p1[1]],[p2[0],y+.25,p2[1]],.075,trim);}
+     if(timber&&(f===1||f===3)&&j%3===1){panel(glass,t,y+fh*.16,bay*.74,.5,.08,.28);panel(wood,t,y+fh*.34,bay*.74,.09,.12,.30);}
     }
    }
    panel(trim,l/2,h-.12,l,.24,.45,.18);
+  }
+ }
+ if(gothic){
+  // The street-photo evidence shows a deep arched entry with brick/stone returns.
+  let best=-1,edge=0;for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>best){best=l;edge=i}}
+  if(best>8){const a=p[edge],b=p[(edge+1)%p.length],dx=b[0]-a[0],dz=b[1]-a[1],ux=dx/best,uz=dz/best,nx=uz,nz=-ux,angle=Math.atan2(uz,-ux),x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+   arch(4.8,5.8,.24,stone,x,0.2,z,.0+angle);
+   arch(3.8,5.2,.12,glass,x,0.3,z+nz*.20,angle);
+   block(trim,x,2.55,z+nz*.34,.10,4.35,.12,angle);
+   block(stone,x,5.95,z+nz*.22,5.3,.34,.48,angle);
   }
  }
  if(timber){
