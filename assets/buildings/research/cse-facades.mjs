@@ -57,7 +57,7 @@ export function researchPlan(b) {
      if(copper){add("lsbCopper",t,y+fh*.5,w,fh-.06,.12,.08);}
      else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,.055,glassHeight,.16,.14);}
      add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
-     if(solar&&!podium){add("pv",t-bay*.39,y+fh*.51,.065,fh*.90,.44,.25);}
+     if(solar&&f>=2){add("pv",t-bay*.39,y+fh*.51,.065,fh*.90,.44,.25);}
      if(door)add("metal",t,y+fh*.48,.06,fh*.76,.18,.16);
     }else if(gates){
      // Staggered copper-toned fired clay, not timber; dark backing and spandrels.
