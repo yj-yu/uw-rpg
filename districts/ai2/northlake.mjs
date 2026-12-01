@@ -4,6 +4,8 @@ import {verifiedWayId} from './verified-footprint.mjs';
 // Exterior: Weber Thompson / Built Work Photography; Guardian Glass project page.
 // Street elevation reference: https://architizer.com/idea/4057768/ (Built Work Photography).
 // Courtyard reference: https://architizer.com/idea/3994635/ (Built Work Photography).
+// Roof and trail-side cladding reference: https://www.djc.com/news/ae/12169792.html
+// Developer facade photos (Built Work Photography): https://www.hcgreydev.com/projects/northlakecommons
 // No photo pixels are included. Column spacing and trim dimensions are visual approximations,
 // not a surveyed floor plan. Do not carve terraces until building:part geometry is verified.
 // Metres, original world x/z coordinates; collision remains the original footprint.
@@ -30,7 +32,7 @@ export function createNorthlake(T,b){
   const tagged=parseFloat(tags.height),h=Number.isFinite(tagged)&&tagged>12&&tagged<40?tagged:21;
   const g=new T.Group();g.name='Northlake Commons (Ai2)';g.userData={landmarkType:'timber',source:'OSM footprint; Weber Thompson exterior reference',height:h,heightEstimate:h!==tagged};
   const mat=(color,roughness=.75,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
-  const concrete=mat(0x92928a),roof=mat(0x41494c),charcoal=mat(0x303c45),glass=mat(0x426d85,.23,.30),glassDark=mat(0x284654,.30,.25),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
+  const concrete=mat(0x92928a),roof=mat(0xc7cac6),charcoal=mat(0x303c45),glass=mat(0x426d85,.23,.30),glassDark=mat(0x284654,.30,.25),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
   const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const core=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false});core.rotateX(-Math.PI/2);g.add(new T.Mesh(core,[roof,charcoal]));
   const batches=new Map();
@@ -42,6 +44,13 @@ export function createNorthlake(T,b){
     const panel=(m,t,y,w,v,d,o)=>box(m,a[0]+ux*t+nx*o,y,a[1]+uz*t+nz*o,w,v,d,angle);
     // South-facing street has a heavier concrete podium and dark metal screens.
     const south=nz>.35,n=Math.max(1,Math.ceil(l/2.6)),bay=l/n;
+    // The street elevation shows a continuous dark cap and slim rail above the concrete base.
+    // Keep relief on the wall; a real walkable deck requires surveyed building parts.
+    if(south){
+      panel(charcoal,l/2,base-.09,l,.18,.26,.15);
+      for(const y of [base+.20,base+.68])panel(metal,l/2,y,l,.045,.065,.27);
+      for(let t=.25;t<l;t+=1.4)panel(metal,t,base+.43,.045,.49,.065,.27);
+    }
     panel(concrete,l/2,base/2,l,base,.10,.06);
     for(let j=0;j<n;j++){
       const t=(j+.5)*bay;
@@ -63,7 +72,10 @@ export function createNorthlake(T,b){
       // Glulam fascia beneath the dark spandrel; small relief stays on the existing wall.
       if(f>0)panel(wood,l/2,y+.04,l,.16,.17,.19);
       for(let j=0;j<n;j++){
-        const t=(j+.5)*bay,clad=!south&&((j+2*i)%7===0||(j+2*i)%7===1);
+        const t=(j+.5)*bay;
+        // The trail-side photographs show broad charcoal rainscreen fields with narrow
+        // punched glazing, rather than an almost uninterrupted curtain wall.
+        const rhythm=(j+2*i)%7,clad=!south&&rhythm<5;
         if(clad){
           panel(charcoal,t,y+floor*.55,bay*.98,floor*.77,.13,.10);
           // Staggered rectangular rainscreen joints visible in Built Work Photography exterior views.
@@ -73,7 +85,14 @@ export function createNorthlake(T,b){
             const seamT=t+(row%2?-.19:.16)*bay;
             panel(metal,seamT,seamY+floor*.09,.018,floor*.18,.018,.18);
           }
-          if(j%2===0)panel(glass,t,y+floor*.55,bay*.55,floor*.67,.08,.20);
+          if(rhythm===1||rhythm===3){
+            const w=bay*.55, cy=y+floor*.55;
+            panel(glass,t,cy,w,floor*.67,.08,.20);
+            panel(metal,t-w*.50,cy,.048,floor*.69,.07,.25);
+            panel(metal,t+w*.50,cy,.048,floor*.69,.07,.25);
+            // Pale vertical infill beside the recessed blue glazing is visible in the trail views.
+            panel(concrete,t+w*.33,cy,w*.23,floor*.64,.045,.265);
+          }
         }else{
           panel((j+f)%5===0?glassDark:glass,t,y+floor*.56,bay*.94,floor*.76,.13,.11);
           panel(metal,t,y+floor*.56,.055,floor*.78,.13,.20);
