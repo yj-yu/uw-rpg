@@ -1,0 +1,43 @@
+name: UW Mapillary photo evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mapillary.yml']
+  schedule:
+    - cron: '20 16 * * 1'
+permissions:
+  contents: read
+concurrency:
+  group: uw-mapillary
+  cancel-in-progress: false
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate importer and stored OSM geometry
+        run: |
+          python -m py_compile tools/import_world.py
+          python - <<'PY'
+          import json
+          d=json.load(open('data/world.json'))
+          assert d['roads'] and d['buildings']
+          print('Stored OSM roads:',len(d['roads']),'buildings:',len(d['buildings']))
+          PY
+      - name: Collect street photo references
+        env:
+          MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
+          MAPILLARY_ACCESS_TOKEN: ${{ secrets.MAPILLARY_ACCESS_TOKEN }}
+        run: python tools/import_world.py mapillary --max-queries 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uw-mapillary-evidence
+          path: evidence/mapillary.json
+          retention-days: 30
