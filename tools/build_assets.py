@@ -104,7 +104,7 @@ def shell_mesh(name,points,z0,height,wallmat,roofmat):
     for i in range(n):
         j=(i+1)%n;faces.append((i,j,j+n,i+n))
     mesh=bpy.data.meshes.new(name);mesh.from_pydata(verts,[],faces);mesh.materials.append(wallmat);mesh.materials.append(roofmat);mesh.update()
-    for poly in mesh.polygons:poly.material_index=1 if len(poly.vertices)==n else 0
+    for idx,poly in enumerate(mesh.polygons):poly.material_index=1 if idx==1 else 0
     ob=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(ob);return ob
 
 def arch_wall(name,cx,cy,z0,w,h,depth,angle,offset,mat):
