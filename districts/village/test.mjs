@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,promenadeDrape} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -39,6 +39,38 @@ assert.equal(pixels[(40*64+32)*4],125,'Second row is staggered');
 const scene=new T.Scene();const mesh=addVillagePaving(T,scene,p.promenades,height);
 assert(mesh);assert.equal(scene.children.length,1);assert.equal(mesh.material[1].map.wrapS,T.RepeatWrapping);
 assert.equal(addVillagePaving(T,scene,[],height),null);
+
+// Non-planar 4 m grid: the interpolated surface must match the two rendered
+// triangles, not the bilinear elevation at the cell centre.
+const ground=new T.PlaneGeometry(8,8,2,2);
+ground.rotateX(-Math.PI/2);ground.translate(4,0,4);
+const gp=ground.attributes.position;
+[0,2,1,3,9,2,1,4,0].forEach((y,i)=>gp.setY(i,y));
+const drape=promenadeDrape(ground);assert(drape);
+assert.equal(drape.height(2,2),2.5);
+assert.equal(drape.height(3,3),5.75);
+assert.equal(drape.height(4,4),9);
+assert.equal(drape.split([[-1,0],[2,0],[2,2]],()=>{}),false);
+let cells=0;assert(drape.split([[1,1],[7,1],[1,7]],cell=>{assert(cell.length>=3);cells++}));
+assert(cells>3);
+const saddleRoad=road(10,{...base,width:'1'},[[1,1],[7,7]]);
+const draped=pavingGeometry(T,[saddleRoad],()=>-999,ground);
+const dp=draped.attributes.position,du=draped.attributes.uv,dn=draped.attributes.normal;
+assert(dp.count>pavingGeometry(T,[saddleRoad],()=>0).attributes.position.count);
+for(let i=0;i<dp.count;i++){
+ assert(Math.abs(dp.getY(i)-drape.height(dp.getX(i),dp.getZ(i))-.065)<.0001);
+ assert(Number.isFinite(du.getX(i))&&Number.isFinite(du.getY(i)));
+ assert(dn.getY(i)>0);
+}
+// Triangle interior, not just its vertices, stays above the actual terrain.
+for(let i=0;i<dp.count;i+=3){
+ const x=(dp.getX(i)+dp.getX(i+1)+dp.getX(i+2))/3;
+ const z=(dp.getZ(i)+dp.getZ(i+1)+dp.getZ(i+2))/3;
+ const y=(dp.getY(i)+dp.getY(i+1)+dp.getY(i+2))/3;
+ assert(Math.abs(y-drape.height(x,z)-.065)<.0001);
+}
+console.log('KAIST grid clipping and rendered terrain alignment fixture passed');
+
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
 p=partitionVillageRoads(world);assert.equal(p.remaining.length+p.promenades.length,world.roads.length);
 assert.equal(new Set([...p.remaining,...p.promenades].map(r=>r.id)).size,new Set(world.roads.map(r=>r.id)).size);
