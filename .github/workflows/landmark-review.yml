@@ -12,6 +12,8 @@ on:
       - 'assets/cc0/library.json'
       - 'systems/terrain.js'
       - 'systems/landmark-buildings.js'
+      - 'assets/buildings/research/**'
+      - 'tools/buildings/research/**'
       - 'game.js'
   push:
     branches: [main]
@@ -50,6 +52,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Verify DEM grid orientation and triangle sampling
         run: node tools/test_terrain.mjs
+      - name: Verify four exact research facade meshes and foundations
+        run: node tools/buildings/research/test-cse-facades.mjs
       - name: Check real OSM building matches and geometry
         run: |
           node --input-type=module <<'JS'
