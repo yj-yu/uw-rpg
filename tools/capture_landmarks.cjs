@@ -1,0 +1,32 @@
+const { chromium } = require('playwright');
+const fs = require('node:fs');
+const path = require('node:path');
+(async () => {
+  const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const out='review-screenshots';fs.mkdirSync(out,{recursive:true});
+  try{
+    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+    // Use the pinned npm package for the same CDN module to make CI independent of CDN access.
+    await page.route('https://cdn.jsdelivr.net/npm/three@0.160.1/**',async route=>{
+      const rel=new URL(route.request().url()).pathname.split('/three@0.160.1/')[1];
+      const root=path.resolve('node_modules/three'),file=path.resolve(root,rel);
+      if(file.startsWith(root+path.sep)&&fs.existsSync(file))await route.fulfill({path:file,contentType:'application/javascript',headers:{'Access-Control-Allow-Origin':'*'}});
+      else await route.abort();
+    });
+    page.on('pageerror',e=>console.error('Browser error:',e.message));
+    await page.goto('http://127.0.0.1:8000/?review=1',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>window.__uwReview&&document.querySelector('#loading')?.hidden,{timeout:120000});
+    const models=await page.evaluate(()=>window.__uwReview.models());
+    fs.writeFileSync(out+'/models.json',JSON.stringify(models,null,2));
+    if(!models.length)throw Error('No named OSM landmarks matched');
+    const priority=m=>/suzzallo|northlake|allen institute|gates center/i.test(m.name)?0:1;
+    models.sort((a,b)=>priority(a)-priority(b));
+    for(const m of models.slice(0,8)){
+      await page.evaluate(id=>window.__uwReview.focus(id),m.id);
+      await page.waitForTimeout(700);
+      const slug=m.name.replace(/[^a-z0-9]+/gi,'-').slice(0,70);
+      await page.screenshot({path:out+'/'+slug+'-'+m.id+'.png'});
+    }
+    console.log('Rendered landmark matches:',models.length);
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
