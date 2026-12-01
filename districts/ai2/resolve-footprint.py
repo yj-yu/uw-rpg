@@ -44,7 +44,6 @@ b=local[0]
 evidence={'osmWayId':b['id'],'source':source,'address':'3800 Latona Ave NE, Seattle, WA','originalTags':b['tags'],'points':b['points'],'origin':world['origin']}
 out=ROOT/'review-screenshots';out.mkdir(exist_ok=True)
 (out/'northlake-footprint.json').write_text(json.dumps(evidence,indent=2)+'\n')
-# Review checkout only; do not commit world edits or replace the footprint/collision.
-b['tags']={**b['tags'],'name':'Northlake Commons (Ai2)','addr:housenumber':'3800','addr:street':'Latona Avenue Northeast'}
-(ROOT/'data/world.json').write_text(json.dumps(world,separators=(',',':')))
+# Only persist the verified ID; never mutate world geometry or tags.
+(ROOT/'districts/ai2/verified-footprint.mjs').write_text('// Verified by exact-address OSM review.\nexport const verifiedWayId = '+str(int(b['id']))+';\n')
 print('Verified OSM way:',b['id'],'vertices:',len(b['points']),source)
