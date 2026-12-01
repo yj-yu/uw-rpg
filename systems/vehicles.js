@@ -265,22 +265,69 @@ function addVehicleFascia(T,root,type,color,w,l,h,low){
  }
 }
 
+// Tapered glazing and three-ring side mirror housings adapted from authorized
+// yj-yu/kaist-rpg fleet-models.js, blob bf9f1feb68272539593c306c5f7378d69ff7d2b3.
+// No photo-derived claim. The UW chassis, envelope, wheelbase and -Z-forward convention remain unchanged.
+export function buildVehicleUpperBody(w,l,h,cab,type){
+ const parts={paint:[],glass:[],trim:[],mirror:[]};
+ function tri(s,col,a,b,c){s[col].push(...a,...b,...c);}
+ function quad(s,col,a,b,c,d){tri(s,col,a,b,c);tri(s,col,a,c,d);}
+ // The loft triangulation is copied from KAIST fleet-models.js.
+ function loft(s,col,rings,cap=true){
+  for(let i=1;i<rings.length;i++){
+    const a=rings[i-1],b=rings[i];
+    for(let k=0;k<a.length;k++){const j=(k+1)%a.length;quad(s,col,a[k],b[k],b[j],a[j]);}
+  }
+  if(cap)for(const [i,reverse] of [[0,true],[rings.length-1,false]]){
+    const r=rings[i];for(let k=1;k<r.length-1;k++)tri(s,col,r[0],r[reverse?k+1:k],r[reverse?k:k+1]);
+  }
+ }
+ const bus=type==="shuttle",y0=h*(1-cab),y1=h;
+ const mid=l*.04,half=l*(bus?.42:.26),bottomF=mid-half,bottomR=mid+half;
+ const topF=bottomF+l*(bus?.025:.095),topR=bottomR-l*(bus?.025:.055);
+ const x0=w*.445,x1=w*(bus?.425:.365);
+ const ring=(y,x,f,r)=>[[-x,y,f],[x,y,f],[x,y,r],[-x,y,r]];
+ loft(parts,"glass",[ring(y0,x0,bottomF,bottomR),ring(y1,x1,topF,topR)]);
+ // Tapered painted roof, within the original roof height and width.
+ loft(parts,"paint",[ring(y1,x1+.009,topF-.012,topR+.012),ring(h+.07,x1*.97,topF+.025,topR-.025)]);
+ for(const side of [-1,1]){
+  // Belt line, A/B/C pillars and additional shuttle window mullions follow the actual glazing surface.
+  const sidePoint=(t,v)=>[side*(x0+(x1-x0)*v+.002),y0+(y1-y0)*v,bottomF+(bottomR-bottomF)*t+v*((topF-bottomF)+(topR-bottomR-topF+bottomF)*t)];
+  const strip=(col,a,b,v0,v1)=>quad(parts,col,sidePoint(a,v0),sidePoint(b,v0),sidePoint(b,v1),sidePoint(a,v1));
+  strip("trim",0,1,0,.045);
+  strip("trim",0,1,.955,1);
+  for(const t of (bus?[0,.25,.5,.75,1]:[0,.49,1]))strip("paint",Math.max(0,t-.023),Math.min(1,t+.023),0,1);
+  // Adapt KAIST's three-ring mirror housing to the UW -Z-forward body.
+  const mx=side*w*.55,my=h*.68,mz=-l*.16;
+  const mirrorRing=(z,x,y)=>[[mx-x,my-y,mz+z],[mx-x,my+y,mz+z],[mx+x,my+y,mz+z],[mx+x,my-y,mz+z]];
+  loft(parts,"paint",[-.073,.008,.070].map((off,i)=>mirrorRing(off,i===1?.108:.077,i===1?.073:.046)));
+  // A small rear-facing insert is the reflective surface, not a camera or a decal.
+  quad(parts,"mirror",...mirrorRing(.073,.066,.035));
+  const stem=(x,y,z)=>[[x,y-.018,z-.021],[x,y+.018,z-.021],[x,y+.018,z+.021],[x,y-.018,z+.021]];
+  loft(parts,"trim",[stem(side*x0,my-.025,mz),stem(side*(w*.55-.060),my-.025,mz)]);
+ }
+ return parts;
+}
+
+function addVehicleUpperBody(T,root,type,color,w,l,h,cab){
+ const data=buildVehicleUpperBody(w,l,h,cab,type);
+ const styles={paint:{color,roughness:.32,metalness:.38},glass:{color:0x344d60,roughness:.13,metalness:.2},trim:{color:0x20252b,roughness:.7},mirror:{color:0xa9b6bd,metalness:.65,roughness:.14}};
+ const names={paint:"Sculpted roof and pillars",glass:"Tapered cabin glazing",trim:"Window seals and mirror mounts",mirror:"Rear-facing mirror glass"};
+ for(const [key,p] of Object.entries(data)){
+  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.computeVertexNormals();g.computeBoundingSphere();
+  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({...styles[key],side:T.DoubleSide}));mesh.name=names[key];root.add(mesh);
+ }
+}
+
 export function createVehicle(T,type='sedan',color=0x4b2e83){
  const spec=VEHICLES[type]||VEHICLES.sedan,{width:w,length:l,height:h}=spec,root=new T.Group();
  const paint=new T.MeshStandardMaterial({color,roughness:.32,metalness:.38});
  const dark=new T.MeshStandardMaterial({color:0x20272e,roughness:.8});
- const glass=new T.MeshStandardMaterial({color:0x344d60,roughness:.13,metalness:.2});
- const chrome=new T.MeshStandardMaterial({color:0xa9b6bd,metalness:.7,roughness:.3});
  function box(name,sizes,position,material,parent=root){const o=new T.Mesh(new T.BoxGeometry(...sizes),material);o.name=name;o.position.set(...position);parent.add(o);return o}
  const low=type==='shuttle'?.36:.43, cab=type==='shuttle'?.84:.49;
  box('Body',[w,h*low,l],[0,.35+h*low/2,0],paint);
  box('Lower trim',[w*.99,.16,l*.99],[0,.36,0],dark);
- box('Cabin',[w*.89,h*cab,l*(type==='shuttle'?.84:.52)],[0,h*(1-cab/2),l*.04],glass);
- box('Roof',[w*.91,.10,l*(type==='shuttle'?.86:.54)],[0,h+.02,l*.04],paint);
- for(const side of [-1,1]){
-  box('Side pillar',[.09,h*cab,.13],[side*w*.445,h*(1-cab/2),l*.03],paint);
-  box('Mirror',[.23,.15,.15],[side*w*.55,h*.68,-l*.16],paint);
- }
+ addVehicleUpperBody(T,root,type,color,w,l,h,cab);
  addVehicleFascia(T,root,type,color,w,l,h,low);
  const wheels=[];
  for(const x of [-1,1])for(const z of [-1,1]){
