@@ -1,0 +1,220 @@
+/* 관악 오픈월드 UI 보강 (ui.css) — index.html의 기본 스타일 위에 덧씌운다.
+   방향: 게임 패널은 차분한 남색 그대로 두고, 눈에 띄는 한 곳은 "캠퍼스 안내판" 큰 지도(동 번호 배지).
+   색: --panel 남색, --amber 셔틀, 정류장 노랑, --teal 체력, --rose 경고, 지도 바탕 --map-ground */
+:root{--map-ground:#e3e7da;--map-wood:#bccca6;--map-road:#ffffff;--map-case:#c9c3b5;--map-bld:#c9bfae;--map-ink:#1b2733;--chip:#ffffff14;--r-lg:14px;--r-sm:7px}
+
+/* 상태판: 시계를 기준선으로 숫자를 정렬하고, 버튼 줄은 아이콘+글자로 */
+#hud{gap:7px;border-radius:var(--r-lg);box-shadow:0 6px 24px #0006}
+#hud h1{letter-spacing:-.01em}
+#hud .row>span:first-child{color:var(--muted)}
+#hud .bar{height:8px}
+#hud .bar>i{transition:width .4s ease,background .4s}
+#hud .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#hud .stats .row{flex-direction:column;gap:0;background:var(--chip);border-radius:var(--r-sm);padding:4px 7px}
+#hud .stats .row>span:first-child{font-size:10.5px}
+#hud .stats .row>span:last-child{font-family:var(--display);font-size:16px;line-height:1.15}
+#ui-next{display:flex;gap:8px;align-items:flex-start;background:#f0b33a1a;border:1px solid #f0b33a55;border-radius:var(--r-sm);padding:5px 8px;cursor:pointer;font-size:12px;line-height:1.35;color:var(--ink);text-align:left;width:100%}
+#ui-next b{color:var(--amber);font-weight:600}
+#ui-next .eta{margin-left:auto;font-family:var(--display);font-size:15px;color:var(--amber);white-space:nowrap}
+#ui-next.late{background:#e9776b22;border-color:#e9776b88}#ui-next.late b,#ui-next.late .eta{color:var(--rose)}
+#ui-role-unused{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:#5ec2b022;color:var(--teal);margin-left:6px;vertical-align:3px;font-family:var(--body)}
+.btns .ui-ico{display:inline-flex;align-items:center;gap:4px}
+.ui-ico svg{width:14px;height:14px;flex:none}
+
+/* 알림: 종류별 색 */
+.toast{box-shadow:0 4px 16px #0005}
+.toast.t-badge{background:linear-gradient(90deg,#f0b33a,#ffd98a);padding:8px 16px;font-size:14px}
+.toast.t-bad{background:var(--rose);color:#fff}
+.toast.t-good{background:var(--teal);color:#10221f}
+.toast.t-info{background:#f3ecd9}
+
+/* 미니맵: 누르면 큰 지도 */
+#mini{cursor:zoom-in;box-shadow:0 6px 20px #0006;border-radius:12px}
+#ui-minicap{position:fixed;left:max(10px,env(safe-area-inset-left,0px));bottom:calc(204px + env(safe-area-inset-bottom,0px));font-size:11px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:2px 9px;pointer-events:none}
+@media (max-width:760px){#ui-minicap{display:none}}
+
+/* 시간표: 과목마다 색 블록 */
+.tt td.ui-c{border-left:3px solid hsl(var(--h) 60% 62%);background:hsl(var(--h) 45% 40% / .28)}
+.tt td.ui-c.ui-now{outline:2px solid var(--amber);outline-offset:-2px}
+.tt th.ui-today{color:var(--amber)}
+
+/* 오버레이 공통 */
+.ui-ov{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#0d151dcc;padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+@media (prefers-reduced-motion:no-preference){.ui-ov>.ui-sheet{animation:uiIn .18s ease-out}}
+@keyframes uiIn{from{transform:translateY(10px);opacity:.4}}
+.ui-sheet{background:#17222c;border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:0 20px 60px #000a;color:var(--ink);display:flex;flex-direction:column;overflow:hidden;max-height:100%}
+.ui-head{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.ui-head h2{font-family:var(--display);font-weight:400;font-size:21px;margin:0;color:var(--amber);flex:none}
+.ui-head .sp{flex:1}
+.ui-x{font-size:15px;min-width:36px;min-height:32px}
+
+/* 큰 지도: 캠퍼스 안내판 */
+#ui-map .ui-sheet{width:min(1100px,100%);height:min(820px,100%)}
+#ui-map .ui-head{background:var(--map-ink)}
+#ui-search{flex:1;min-width:0;max-width:340px;font:inherit;font-size:14px;color:var(--ink);background:#ffffff12;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+#ui-search:focus{outline:2px solid var(--amber);outline-offset:0}
+.ui-mapwrap{position:relative;flex:1;min-height:0;background:var(--map-ground)}
+#ui-mapc{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#ui-mapc:active{cursor:grabbing}
+#ui-results{position:absolute;left:10px;top:10px;width:min(320px,calc(100% - 20px));max-height:60%;overflow:auto;background:#17222cf2;border:1px solid var(--line);border-radius:10px;padding:4px;display:flex;flex-direction:column}
+#ui-results button{display:flex;gap:8px;align-items:center;text-align:left;border:0;background:none;border-radius:7px;padding:7px 8px;font-size:13px}
+#ui-results button:hover,#ui-results button:focus-visible{background:#ffffff14}
+.ui-no{display:inline-grid;place-items:center;min-width:30px;height:22px;padding:0 5px;border-radius:999px;background:var(--map-ink);color:#fff;font-family:var(--display);font-size:13px;border:1.5px solid #fff}
+#ui-pick{position:absolute;right:10px;bottom:10px;width:min(330px,calc(100% - 20px));background:#17222cf5;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.5}
+#ui-pick h3{margin:0 0 2px;font-family:var(--display);font-weight:400;font-size:19px;display:flex;gap:8px;align-items:center}
+#ui-pick .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+#ui-pick .acts button{font-size:13px;padding:6px 12px}
+.ui-legend{position:absolute;left:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px 10px;max-width:calc(100% - 360px);font-size:11px;color:var(--map-ink);background:#ffffffd0;border-radius:8px;padding:5px 8px}
+.ui-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.ui-zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:4px}
+.ui-zoom button{background:#17222ce6;min-width:36px;min-height:36px;font-size:18px}
+@media (max-width:760px){.ui-legend{display:none}#ui-map .ui-sheet{height:100%}#ui-pick{left:10px;right:10px;width:auto}}
+
+/* 설정 */
+#ui-set .ui-sheet{width:min(460px,100%)}
+.ui-body{padding:12px 14px;overflow:auto;display:flex;flex-direction:column;gap:14px;font-size:13.5px}
+.ui-body h3{margin:0 0 6px;font-family:var(--display);font-weight:400;font-size:16px;color:var(--amber)}
+.ui-sl{display:grid;grid-template-columns:72px 1fr 38px;align-items:center;gap:10px;margin:4px 0}
+.ui-sl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.ui-sl input{accent-color:var(--amber);width:100%;height:28px}
+.ui-keys{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:0}
+.ui-keys dt{white-space:nowrap}.ui-keys dd{margin:0;color:var(--muted)}
+.ui-body .note{font-size:11px}
+
+/* 휴대폰 */
+@media (max-width:760px){
+  #hud .stats .row{padding:2px 6px}
+  #hud .stats .row>span:last-child{font-size:14px}
+  #ui-next{font-size:11.5px;padding:4px 7px}
+  #hud .btns button{min-height:34px}
+}
+body.touch #hint{border-radius:999px;border-color:var(--amber);box-shadow:0 6px 20px #0007}
+body.touch #hint::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--amber);margin-right:8px;vertical-align:0}
+#joy{box-shadow:inset 0 0 0 6px #ffffff10}
+
+#hud #pay{white-space:nowrap;font-size:15px}
+.ui-quick{display:none;gap:5px}
+@media (max-width:760px){
+  body:not(.ui-menu) #hud>:not(.ui-keep){display:none!important}
+  .ui-quick{display:flex}
+  .ui-quick{flex-wrap:wrap}
+  .ui-quick button{flex:1 1 auto;justify-content:center;padding:4px 6px}
+  .ui-quick #zin,.ui-quick #zout{flex:0 0 38px}
+  #hud .stats .row>span:last-child{font-size:13.5px}
+  #ui-map .ui-head{flex-wrap:wrap}
+  #ui-search{order:3;flex-basis:100%;max-width:none}
+}
+
+.ui-speed{display:none}
+@media (max-width:760px){.ui-speed{display:flex;gap:5px}.ui-speed button{flex:1 1 0;justify-content:center;padding:4px 6px;min-height:34px}}
+
+/* 화면 정리: 상태판 접기, 전체 숨김(H), 수첩 칸 접기 */
+#hud{position:fixed}
+.ui-fold{position:absolute;top:8px;right:8px;display:flex;gap:4px;z-index:1}
+.ui-fold button{min-width:28px;min-height:26px;padding:0 6px;font-size:13px;line-height:1;display:inline-grid;place-items:center;background:#ffffff10;border-color:#ffffff22}
+.ui-fold svg,#ui-eye svg{width:15px;height:15px}
+#hud>.ui-fold+div,#hud>.row:has(#clock){padding-right:66px}
+body:not(.ui-menu) #hud.ui-folded>:not(.ui-fold):not(.row:has(#clock)):not(:has(#stb)):not(.stats):not(#ui-next):not(#rpgHud):not(.btns):not(.ui-quick):not(.ui-speed){display:none!important}
+body:not(.ui-menu) #hud.ui-folded #rpgHud>:nth-child(n+3){display:none}
+@media (max-width:760px){
+  body:not(.ui-menu) #hud.ui-folded>:is(.stats,#ui-next,#rpgHud){display:none!important}
+}
+#side>section>h2[role=button]{cursor:pointer;user-select:none}
+#side>section>h2[role=button]::before{content:"▾";display:inline-block;width:14px;font-size:11px;color:var(--muted);transition:transform .15s}
+#side>section.ui-sfold>h2::before{transform:rotate(-90deg)}
+#side>section.ui-sfold>:not(h2){display:none!important}
+#side>section.ui-sfold>h2{margin-bottom:0}
+@media (min-width:761px){#sideToggle{display:inline-block}}
+body.ui-clean #hud,body.ui-clean #side,body.ui-clean #mini,body.ui-clean #ui-minicap,body.ui-clean #tour-stamp,body.ui-clean #net-chat,body.ui-clean #net-players,body.ui-clean .net-hud,body.ui-clean #rpgSec{display:none!important}
+#ui-eye{position:fixed;z-index:8;top:calc(10px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:#17222ce6;border:1px solid var(--line);color:var(--ink);font-size:13px;box-shadow:0 4px 14px #0006}
+#ui-eye kbd{font-size:11px}
+@media (max-width:760px){#ui-eye kbd{display:none}}
+
+/* ── 함께하기 창(net.js의 #net-*) 배치: net.js 기본 스타일 위에 덮어쓴다 (2026-11-29) ──
+   - 지도, 메뉴 같은 큰 창(z 20~25)이 채팅 위에 오도록 z를 낮춘다(로비 #net-lobby는 그대로)
+   - 💬 머리줄로 채팅을 접고 펼친다(body.ui-chat-min). 접어도 근처 사람 패널과 새 말 미리보기는 남는다
+   - 휴대폰: 오른쪽 아래, 조이스틱, 달리기, 행동 버튼 위. 키보드가 올라오면 --ui-kb 만큼 올린다 */
+html body #net-box{z-index:9}
+html body #net-event{z-index:9;cursor:pointer;box-shadow:0 4px 16px #0006;border:1px solid #ffffff1c}
+html body #net-event:hover{border-color:#f0b33a88}
+#net-event .ui-evgo{font-size:11px;color:#f0b33a;white-space:nowrap}
+.ui-chathead{display:flex;justify-content:flex-end;margin-bottom:4px;pointer-events:none}
+#ui-chatTog{pointer-events:auto;display:inline-flex;align-items:center;gap:5px;border-radius:999px;border:1px solid #ffffff2a;background:rgba(27,39,51,.88);color:#f3ecd9;padding:4px 11px;font:600 12.5px 'IBM Plex Sans KR',system-ui,sans-serif;cursor:pointer;min-height:30px;box-shadow:0 3px 12px #0005}
+#ui-chatTog:hover{border-color:#f0b33a}
+#ui-chatTog .n{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#e9776b;color:#fff;font-size:11px}
+#ui-chatTog .n:empty{display:none}
+#ui-chatPeek{pointer-events:auto;max-width:100%;margin:0 0 4px auto;width:max-content;background:rgba(27,39,51,.82);border-radius:10px;padding:4px 9px;font-size:12.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+#ui-chatPeek b{color:#9fd3ff;font-weight:600}#ui-chatPeek.sys{color:#f0b33a}
+#ui-chatPeek[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){#ui-chatPeek:not([hidden]){animation:uiIn .2s ease-out}}
+body.ui-chat-min #net-chat,body.ui-chat-min #net-input,body.ui-chat-min #net-box .net-emote{display:none!important}
+body:not(.ui-chat-min) #ui-chatPeek{display:none}
+body.ui-chat-min #net-box{width:auto!important;max-width:min(320px,calc(100vw - 24px))}
+#net-box:not(.ui-net-on) .ui-chathead{display:none}
+/* 휴대폰 */
+@media (max-width:760px){
+  html body #net-box{left:auto;right:max(8px,env(safe-area-inset-right,0px));bottom:calc(150px + env(safe-area-inset-bottom,0px));width:min(300px,calc(100vw - 16px));font-size:12.5px}
+  html body #net-chat{max-height:104px}
+  #net-box .net-emote{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  #net-box .net-emote::-webkit-scrollbar{display:none}
+  #net-box .net-emote button{flex:none;font-size:15px;padding:3px 6px}
+  #net-input select{max-width:62px}
+  #net-near{font-size:12px}
+  html body #net-event{top:calc(var(--ui-hud-b,140px) + 6px);left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));transform:none;max-width:none;flex-wrap:wrap;justify-content:center;gap:4px 8px;padding:5px 10px;font-size:12px;line-height:1.35}
+  #net-event .bar{width:70px}
+  /* 키보드가 올라오면 입력줄이 보이게: 화면 맨 아래(키보드 위)로 내리고 넓힌다 */
+  body.ui-typing #net-box{bottom:calc(var(--ui-kb,0px) + 8px);left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));width:auto;z-index:40}
+  body.ui-typing #joy,body.ui-typing #runBtn,body.ui-typing #hint,body.ui-typing #net-near{visibility:hidden}
+  /* 수첩(#side)을 펼치면 채팅은 접힌 머리줄만 */
+  body:has(#side:not([hidden])) #net-chat,body:has(#side:not([hidden])) #net-input,body:has(#side:not([hidden])) #net-box .net-emote,body:has(#side:not([hidden])) #ui-chatPeek{display:none!important}
+  body:has(#side:not([hidden])) #net-box{bottom:calc(64px + 45vh + env(safe-area-inset-bottom,0px))}
+}
+/* H(화면 정리)에는 채팅, 공동 이벤트 줄도 숨긴다 */
+body.ui-clean #net-box,body.ui-clean #net-event,body.ui-clean #net-notice,body.ui-clean #ui-miniov{display:none!important}
+
+/* 큰 지도: 공동 보스, 번개 모임 */
+#ui-mapev{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:5px;max-width:min(340px,calc(100% - 70px));z-index:1}
+#ui-mapev:empty{display:none}
+#ui-mapev button{display:flex;gap:8px;align-items:center;text-align:left;background:#17222cf0;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12.5px;line-height:1.35;color:var(--ink);box-shadow:0 3px 12px #0005}
+#ui-mapev button.boss{border-color:#e5534b99}#ui-mapev button.meet{border-color:#f0b33a99}
+#ui-mapev button:hover,#ui-mapev button:focus-visible{border-color:var(--amber)}
+#ui-mapev .ic{font-size:18px}
+#ui-mapev .left{margin-left:auto;font-family:var(--display);font-size:15px;color:var(--amber);white-space:nowrap;font-variant-numeric:tabular-nums}
+#ui-results{z-index:2}
+#ui-pick .hp{height:8px;border-radius:5px;background:#ffffff1c;overflow:hidden;margin:5px 0 2px}#ui-pick .hp i{display:block;height:100%;background:#e5534b}
+/* 미니맵 위 표시(보스, 모임, 접속자) */
+#ui-miniov{position:fixed;pointer-events:none;z-index:2}
+@media (max-width:760px){#ui-miniov{display:none}}
+
+/* 접근성: 글자 크기, 흔들림 줄이기 */
+body.ui-fs1 :is(#hud,#side,#net-box,#net-event,#toasts,#hint,#tour-stamp,.ui-sheet,#gm-menu .book,#gm-pause .box,#card){zoom:1.12}
+body.ui-fs2 :is(#hud,#side,#net-box,#net-event,#toasts,#hint,#tour-stamp,.ui-sheet,#gm-menu .book,#gm-pause .box,#card){zoom:1.25}
+body.ui-calm *,body.ui-calm *::before,body.ui-calm *::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
+.ui-seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.ui-seg button{border:0;border-radius:0;background:none;padding:5px 12px;font-size:13px}
+.ui-seg button.on{background:var(--amber);color:#1b2733}
+.ui-row{display:flex;align-items:center;gap:10px;margin:6px 0;flex-wrap:wrap}
+.ui-row>span:first-child{min-width:72px}
+.ui-chk{display:flex;gap:8px;align-items:center;margin:6px 0;cursor:pointer}
+.ui-chk input{accent-color:var(--amber);width:18px;height:18px}
+#net-event .ui-evsep{opacity:.45;padding:0 2px}
+@media (max-width:760px){
+  #net-event .ui-evsep{flex-basis:100%;height:0;overflow:hidden;padding:0}
+  /* 알림은 상태판, 이벤트 줄 아래로(상태판 글자를 덮지 않게) */
+  #toasts{top:calc(var(--ui-top-c,var(--ui-top-b,120px)) + 6px)}
+  /* 운영 공지 띠: 상태판, 이벤트 줄 아래 */
+  html body #net-notice{top:calc(var(--ui-top-b,var(--ui-hud-b,120px)) + 6px);z-index:9;max-width:calc(100vw - 16px);font-size:12.5px}
+  body.ui-clean #toasts{top:calc(10px + env(safe-area-inset-top,0px))}
+  /* 글자 크게(zoom)일 때 위치 값도 같이 커지므로 되돌린다 */
+  body.ui-fs1 #net-event{top:calc((var(--ui-hud-b,140px) + 6px)/1.12)}body.ui-fs2 #net-event{top:calc((var(--ui-hud-b,140px) + 6px)/1.25)}
+  body.ui-fs1.ui-typing #net-box{bottom:calc((var(--ui-kb,0px) + 8px)/1.12)}body.ui-fs2.ui-typing #net-box{bottom:calc((var(--ui-kb,0px) + 8px)/1.25)}
+  body.ui-fs1 #toasts{top:calc((var(--ui-top-c,120px) + 6px)/1.12)}body.ui-fs2 #toasts{top:calc((var(--ui-top-c,120px) + 6px)/1.25)}
+}
+
+/* 큰 지도 필터 칩(셔틀, 학식, 퀘스트, 친구, 명소) — ui.js MFL, 2026-11-29 UI 정리 */
+.ui-legend{align-items:center;max-width:calc(100% - 360px)}
+.ui-mf{display:inline-flex;gap:4px;flex-wrap:wrap}
+.ui-mf button{min-height:30px;padding:2px 9px;border-radius:999px;font-size:12px;background:#ffffff;color:#1b2733;border:1.5px solid var(--mc);opacity:.55}
+.ui-mf button.on{background:var(--mc);opacity:1;font-weight:600}
+.ui-lg2{display:inline-flex;flex-wrap:wrap;gap:4px 10px}
+@media (max-width:760px){.ui-legend{display:flex!important;left:8px;right:8px;bottom:auto;top:8px;max-width:none;background:#ffffffe0;overflow-x:auto;flex-wrap:nowrap}.ui-lg2{display:none}.ui-mf{flex-wrap:nowrap}.ui-mf button{flex:none;min-height:36px}#ui-mapev{top:58px}}
