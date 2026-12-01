@@ -19,6 +19,9 @@ export function researchPlan(b) {
  let area=0;for(let i=0;i<ring.length;i++){const a=ring[i],q=ring[(i+1)%ring.length];area+=a[0]*q[1]-q[0]*a[1];}
  if(Math.abs(area)<2)return null;
  if(area<0)ring.reverse();
+ // Canonical first vertex: facade patterns stay stable when OSM reverses or rotates a closed ring.
+ const start=ring.reduce((best,p,i)=>p[0]<ring[best][0]||(p[0]===ring[best][0]&&p[1]<ring[best][1])?i:best,0);
+ if(start)ring.push(...ring.splice(0,start));
  const tagHeight=Number(b.tags.height);
  const h=Number.isFinite(tagHeight)&&tagHeight>=8&&tagHeight<=70?tagHeight:profile.estimatedHeight;
  const gates=profile.kind==="gates",ieb=profile.kind==="ieb",lsb=profile.kind==="lsb",fh=h/profile.floors,panels=[];
@@ -27,7 +30,7 @@ export function researchPlan(b) {
  // Exact shared vertices with ECE in the pinned Seattle world. No projecting fixtures on party walls.
  const joint=new Set(["140.3,172.41","143.78,166.61","173.94,177.56","175.1,174.75"]);
  const visible=edges.filter(e=>e.len>=1.4&&(profile.kind!=="allen"||!(joint.has(e.a.join(","))&&joint.has(e.q.join(",")))));
- const entry=visible.filter(e=>e.len>=4).sort((a,b)=>(b.len*(gates?-b.nx:b.nx))-(a.len*(gates?-a.nx:a.nx)))[0];
+ const entry=visible.filter(e=>e.len>=4).sort((a,b)=>(b.len*(profile.kind==="allen"?b.nx:-b.nx))-(a.len*(profile.kind==="allen"?a.nx:-a.nx)))[0];
  let column=0;
  for(const e of visible){
   const {a,len,ux,uz,nx,nz}=e,angle=Math.atan2(nx,nz);
