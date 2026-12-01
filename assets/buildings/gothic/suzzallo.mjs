@@ -1,6 +1,6 @@
 // Original UW procedural model; coordinates are metres (x east, z south, y up).
 // OSM relation 2955450; see docs/buildings/gothic-suzzallo.md for evidence and credits.
-import {suzzalloOrnaments} from './suzzallo-ornaments.mjs';
+import {suzzalloOrnaments,suzzalloTracery} from './suzzallo-ornaments.mjs';
 export function suzzalloPlan(b) {
   if (Number(b?.id)!==2955450 || b.osmType!=="relation" || b.tags?.name!=="Suzzallo Library") return null;
   const ring = p => {
@@ -41,13 +41,7 @@ export function suzzalloPlan(b) {
     const t=(i+.5)*bay, door=i>=4&&i<=6, w=3.65, h=10.97, y=8.0;
     arch("stone",t,y-.13,w+.5,h+.3,.07);
     arch("glass",t,y,w,h,.20);
-    for(const off of [-w*.25,0,w*.25])block("trim",t+off,y+3.75,.085,7.5,.09,.25);
-    for(const dy of [2.2,4.55,6.9])block("lead",t,y+dy,w*.92,.055,.045,.26);
-    // Two smaller pointed tracery lights inside the head, with no photo textures.
-    for(const off of [-.72,.72]){
-      arch("trim",t+off,y+7.0,1.26,2.75,.23);
-      arch("glass",t+off,y+7.11,1.01,2.45,.27);
-    }
+    rows.push(...suzzalloTracery(t,y,w,h,at,angle));
     block("stone",t,y-.15,w+.6,.25,.40,.15);
     arch("stone",t,door?.22:1.15,door?3.75:3.45,door?6.35:5.4,.07);
     arch(door?"door":"glass",t,door?.32:1.3,door?3.05:2.65,door?5.8:4.85,.21);
