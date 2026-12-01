@@ -112,7 +112,11 @@ for(let i=0;i<areaPos.count;i+=3){
  areaSum+=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
 }
 assert(Math.abs(areaSum-18)<.0001,'No OSM polygon area lost or added');
-assert.equal(drapeVillageAreaGeometry(T,areaScene.children.find(m=>m.name==='OSM garden area').geometry,drape),null);
+// The unmodified source crosses the DEM boundary; the village clipper must reject it.
+assert.equal(drapeVillageAreaGeometry(T,originalScene.children.find(m=>m.name==='OSM garden area').geometry,drape),null);
+// Outside Village, the current shared renderer owns its own clipping and palette.
+const sharedScene=new T.Scene();addLandcover(T,sharedScene,areaWorld,()=>0,()=>false,ground);
+assert.deepEqual(Array.from(areaScene.children.find(m=>m.name==='OSM garden area').geometry.attributes.position.array),Array.from(sharedScene.children.find(m=>m.name==='OSM garden area').geometry.attributes.position.array));
 console.log('Village OSM polygon coverage, terrain and tree inventory fixture passed');
 
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
