@@ -16,7 +16,7 @@ for(const r of p.ornaments){
   const [x,z]=p.at(r.t);
   assert(Math.hypot(r.x-x,r.z-z)+r.d/2<.63);
 }
-assert.equal(p.rows.length,1107);assert.equal(p.arches.length,44);
+assert.equal(p.rows.length,1133);assert.equal(p.arches.length,44);
 assert.equal(p.roofline.length,234);
 assert.equal(p.roofline.filter(r=>r.role==='parapet').length,135);
 assert.equal(p.roofline.filter(r=>r.role==='ridge').length,99);
@@ -48,7 +48,24 @@ for(const i of [4,5,6]){
     assert(r.y-halfY>=0&&r.y+halfY<4.7);
   }
 }
-const tracery=p.rows.filter(r=>r.roll!==undefined&&!p.ornaments.includes(r)&&!p.roofline.includes(r)&&!p.portals.includes(r));
+assert.equal(p.towers.length,26);
+for(const t of [2.1,p.L-2.1]){
+  const rows=p.towers.filter(r=>r.tower===t);
+  assert.equal(rows.length,13);
+  assert.equal(rows.filter(r=>r.role==='pier').length,4);
+  assert.equal(rows.filter(r=>r.role==='lintel').length,4);
+  assert.equal(rows.filter(r=>r.kind==='pinnacle').length,1);
+  for(const r of rows){
+    assert([r.x,r.y,r.z,r.w,r.h,r.d,r.angle].every(Number.isFinite));
+    assert(r.w>0&&r.h>0&&r.d>0);
+    assert(r.y-r.h/2>=p.roof.eave-1e-8&&r.y+r.h/2<=27.05+1e-8);
+  }
+  const [x,z]=p.at(t,-1.7);
+  const piers=rows.filter(r=>r.role==='pier');
+  assert(piers.every(r=>Math.hypot(r.x-x,r.z-z)>.9));
+}
+assert.equal(suzzalloPlan({...b,points:b.points.slice().reverse()}).towers.length,26);
+const tracery=p.rows.filter(r=>r.roll!==undefined&&!p.ornaments.includes(r)&&!p.roofline.includes(r)&&!p.portals.includes(r)&&!p.towers.includes(r));
 assert.equal(tracery.length,583);
 assert.equal(tracery.filter(r=>r.mat==='lead').length,121);
 for(const r of tracery){
@@ -67,10 +84,10 @@ if(process.argv.includes('--three')){
   const T=await import('three');
   const model=createSuzzallo(T,b);
   const box=new T.Box3().setFromObject(model);
-  assert(!box.isEmpty());assert(Math.abs(box.min.y)<.001);assert(Math.abs(box.max.y-26.78)<.001);
+  assert(!box.isEmpty());assert(Math.abs(box.min.y)<.001);assert(Math.abs(box.max.y-27.05)<.001);
   assert(model.children.length<50);
   const tapered=model.children.filter(m=>m.name.startsWith('pinnacle:'));
-  assert.equal(tapered.reduce((sum,m)=>sum+m.count,0),38);
+  assert.equal(tapered.reduce((sum,m)=>sum+m.count,0),40);
   assert(tapered.every(m=>m.geometry.attributes.position.count>0));
   model.updateMatrixWorld(true);
   const core=model.children.find(m=>m.name==='OSM outer shell and open courtyard');
