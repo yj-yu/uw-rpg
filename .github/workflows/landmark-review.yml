@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/landmark-review.yml'
       - 'tools/capture_landmarks.cjs'
+      - 'tools/build_assets.py'
+      - 'tools/blender_bootstrap.py'
+      - 'assets/generated/**'
       - 'systems/landmark-buildings.js'
       - 'systems/terrain.js'
       - 'systems/landcover.js'
