@@ -20,6 +20,7 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  $('ui-layout-reset').onclick=()=>window.Panels?.resetAll();
  $('ui-return').onclick=()=>{$('game-options').close();reset()};
  $('mp-chat-form').onsubmit=e=>{e.preventDefault()};
+ addEventListener('keydown',e=>{if(e.repeat||e.target.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;if(e.code==='KeyO')window.__ui.openSettings();if(e.code==='KeyV')$('view-mode').click()});
  const menu=window.UWRPG.initGwanakUI(w);
  const hud=window.UWRPG.initGwanakPolish(w);
  const mini=$('mini'),c=mini.getContext('2d');
