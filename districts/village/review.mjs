@@ -6,7 +6,7 @@ import {villageCenter} from './promenades.mjs';
 const file='game.js', original=fs.readFileSync(file,'utf8');
 let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,villageCenter} from './districts/village/promenades.mjs';\n"+original;
 const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);game=game.replace(a,b)};
-replace('buildStreets(THREE,scene,data.roads,height);','const village=partitionVillageRoads(data);buildStreets(THREE,scene,village.remaining,height);addVillagePaving(THREE,scene,village.promenades,height);');
+replace('buildStreets(THREE,scene,data.roads,height);','const village=partitionVillageRoads(data);buildStreets(THREE,scene,village.remaining,height);addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry);');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
 replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height);\n      // Use mapped road segments for parked starter vehicles');
 replace("window.dispatchEvent(new Event('uw-ready'));","window.__villageView=(x,z,yaw)=>{player.position.set(x,height(x,z)+.85,z);orbit.yaw=yaw;orbit.pitch=.45;orbit.distance=7;};window.dispatchEvent(new Event('uw-ready'));");
@@ -15,8 +15,26 @@ const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use
 try{
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto('http://127.0.0.1:8000/?review=1');
- await page.waitForFunction(()=>typeof window.__villageView==='function',{},{timeout:120000});
+ // Serve the exact installed Three.js release; don't rely on the CDN during CI.
+ const prefix='https://cdn.jsdelivr.net/npm/three@0.160.1/';
+ await page.route(prefix+'**',async route=>{
+  const rel=route.request().url().slice(prefix.length);
+  if(!/^(build|examples\/jsm)\/[a-zA-Z0-9_./-]+\.js$/.test(rel)||rel.includes('..'))return route.abort();
+  const path='node_modules/three/'+rel;
+  if(!fs.existsSync(path))return route.abort();
+  await route.fulfill({path,contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}});
+ });
+ const diagnostics=[];
+ page.on('console',m=>{if(m.type()==='error')diagnostics.push(m.text().slice(0,500))});
+ fs.mkdirSync('village-review',{recursive:true});
+ try{
+  await page.goto('http://127.0.0.1:8000/?review=1',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>typeof window.__villageView==='function',{},{timeout:120000});
+ }catch(error){
+  fs.writeFileSync('village-review/startup-failure.json',JSON.stringify({errors,diagnostics,status:await page.locator('#status').innerText().catch(()=>null)},null,2));
+  await page.screenshot({path:'village-review/startup-failure.png',timeout:10000}).catch(()=>{});
+  throw error;
+ }
  assert.match(await page.locator('#status').innerText(),/USGS 3DEP terrain|DEM terrain/);
  const world=JSON.parse(fs.readFileSync('data/world.json','utf8')),center=villageCenter(world);
  const furniture=await page.evaluate(()=>window.__villageFurniture);console.log('SNU CC0 furniture placements:',furniture);
