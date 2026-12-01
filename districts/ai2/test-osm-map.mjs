@@ -31,3 +31,14 @@ test('relation courtyard preserved in evidence but not staged into ring-only col
 });
 test('open member chains cannot invent closing edges',()=>{assert.throws(()=>joinMemberRings([{type:'way',ref:1}],new Map([[1,{nodes:[10,11,12]}]])),/Open or branching/);});
 test('relation preview cannot hide overlapping way',()=>{const r=resolveMappedNorthlake(world,relationFixture());assert.throws(()=>resolveMappedNorthlake({...world,buildings:[{...r.candidate,id:81}]},relationFixture()),/overlaps existing/);});
+
+test('explicit CI courtyard review preserves rings without mutating map or bypassing gate',()=>{
+ const f=relationFixture();f.elements.push(...[[-122.32537,47.65475],[-122.32530,47.65475],[-122.32530,47.65468],[-122.32537,47.65468]].map(([lon,lat],i)=>({type:'node',id:20+i,lon,lat})));
+ f.elements.find(e=>e.type==='relation').members.push({type:'way',ref:83,role:'inner'});
+ f.elements.push({type:'way',id:83,nodes:[20,21,22,23,20]});
+ const r=resolveMappedNorthlake(world,f,()=>{},{courtyardReview:true});
+ assert.equal(r.stagedMissing,true);assert.equal(r.candidate.id,-1001);
+ assert.deepEqual(r.candidate.holes,r.relation.inner);assert.equal(world.buildings.length,0);
+ assert.throws(()=>resolveMappedNorthlake({...world,buildings:[r.candidate]},f,()=>{},{courtyardReview:true}),/shared collision support/);
+ assert.throws(()=>resolveMappedNorthlake({...world,buildings:[{...r.candidate,id:81}]},f,()=>{},{courtyardReview:true}),/overlaps existing/);
+});
