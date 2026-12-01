@@ -16,6 +16,8 @@ on:
       - 'systems/tree-geometry.js'
       - 'tools/test_woodland.mjs'
       - 'systems/landmark-buildings.js'
+      - 'assets/buildings/research/**'
+      - 'tools/buildings/research/**'
       - 'game.js'
   push:
     branches: [main]
@@ -56,6 +58,8 @@ jobs:
         run: node tools/test_terrain.mjs
       - name: Check mapped woodland and reused KAIST geometry
         run: node --experimental-default-type=module tools/test_woodland.mjs
+      - name: Verify four exact research facade meshes and foundations
+        run: node tools/buildings/research/test-cse-facades.mjs
       - name: Check real OSM building matches and geometry
         run: |
           node --input-type=module <<'JS'
