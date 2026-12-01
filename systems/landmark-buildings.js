@@ -20,7 +20,7 @@ export function createLandmark(T,b,baseHeight){
  const gothic=type==='suzzallo'||type==='gothic',timber=type==='timber';
  const tagged=parseFloat(b.tags.height),levels=parseFloat(b.tags['building:levels']);
  const h=Math.max(5,Math.min(80,Number.isFinite(tagged)&&tagged>0?tagged:Number.isFinite(levels)&&levels>0?levels*(gothic?4.6:3.9):type==='suzzallo'?28:timber?20:Math.max(12,baseHeight)));
- const group=new T.Group();group.name=b.landmark?.name||b.tags.name||type;group.userData.landmarkType=type;
+ const group=new T.Group();group.name=b.landmark?.name||b.tags.name||type;group.userData.landmarkType=type;group.userData.height=h;
  const material=(color,roughness=.8,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
  const stone=material(0xc5b69b),brick=material(0x886453),roof=material(0x53606a),glass=material(gothic?0x263e50:0x517687,.32,.2),trim=material(gothic?0xe1d3b8:0x303940),wood=material(0xb98a59),concrete=material(0xa6a6a1);
  const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
