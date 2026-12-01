@@ -27,43 +27,75 @@ export function partitionVillageRoads(world){
 export function promenadeWidth(road){
  const v=Number(road.tags?.width);return Number.isFinite(v)&&v>0&&v<50?v:width[road.tags.highway]||2.1;
 }
+// Original procedural material, not a copied photograph. The grey staggered
+// rectangular units are a visual reference from Another Believer's CC BY-SA
+// 4.0 photo (2024-04-06); the OSM surface tag decides where they are used.
+const unitPavers=new Set(['paving_stones','sett','bricks']);
+export function paverPixels(size=64){
+ const data=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const row=y<size/2?0:1, sx=(x+row*size/2)%size, sy=y%(size/2);
+  const joint=sx<2||sy<2, bevel=sx<4||sy<4||sx>=size-2||sy>=size/2-2;
+  const grain=((Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0)%13;
+  const v=joint?125:bevel?199:232+grain;
+  data.set([v,v,v,255],4*(y*size+x));
+ }
+ return data;
+}
 export function pavingGeometry(T,roads,height){
- const pos=[],colors=[],color=new T.Color();
- function tri(a,b,c,tint){
-  color.set(tint);
-  for(const [x,z] of [a,b,c]){pos.push(x,height(x,z)+.065,z);colors.push(color.r,color.g,color.b)}
+ const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color();
+ function tri(a,b,c,tint,kind){
+  const bin=bins[kind];color.set(tint);
+  for(const [x,z,u,v] of [a,b,c]){
+   bin.pos.push(x,height(x,z)+.065,z);bin.colors.push(color.r,color.g,color.b);bin.uv.push(u,v);
+  }
  }
  for(const road of roads){
-  const w=promenadeWidth(road),edge=Math.min(.16,w*.12),p=road.points;
-  const tint=road.tags.surface==='sett'||road.tags.surface==='bricks'?0xada095:0xbab5aa;
-  // Sample at <= 2m to follow the same DEM as the player and street meshes.
-  const rows=[];
+  const w=promenadeWidth(road),edge=Math.min(.16,w*.12);
+  const units=unitPavers.has(road.tags.surface);
+  const tint=road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:0xbab5aa;
+  // Remove duplicate nodes before densification; preserve actual endpoints.
+  const p=[];
+  for(const q of road.points)if(!p.length||Math.hypot(q[0]-p.at(-1)[0],q[1]-p.at(-1)[1])>.001)p.push(q);
+  if(p.length<2)continue;
+  const rows=[[...p[0],0]];let distance=0;
   for(let i=1;i<p.length;i++){
-   const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue;
-   const n=Math.ceil(len/2);
-   for(let j=0;j<n;j++){
-    if(!rows.length||Math.hypot(rows.at(-1)[0]-a[0]-dx*j/n,rows.at(-1)[1]-a[1]-dz*j/n)>.001)rows.push([a[0]+dx*j/n,a[1]+dz*j/n]);
-   }
-   if(i===p.length-1)rows.push(b);
+   const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),n=Math.ceil(len/2);
+   for(let j=1;j<=n;j++)rows.push([a[0]+dx*j/n,a[1]+dz*j/n,distance+len*j/n]);
+   distance+=len;
   }
-  if(rows.length<2)continue;
-  // Continuous joined cross sections, with bounded mitre at bends.
+  // Continuous joined sections. UV distance is measured in local metres,
+  // so a 24 x 12 cm illustrative unit does not stretch on longer ways.
   const sections=rows.map((a,i)=>{
    const prev=rows[Math.max(0,i-1)],next=rows[Math.min(rows.length-1,i+1)];
-   const dx=next[0]-prev[0],dz=next[1]-prev[1],l=Math.hypot(dx,dz)||1;
-   return [-w/2,-w/2+edge,w/2-edge,w/2].map(off=>[a[0]-dz/l*off,a[1]+dx/l*off]);
+   let dx=next[0]-prev[0],dz=next[1]-prev[1];
+   if(Math.hypot(dx,dz)<.001){dx=a[0]-prev[0];dz=a[1]-prev[1]}
+   const l=Math.hypot(dx,dz)||1;
+   return [-w/2,-w/2+edge,w/2-edge,w/2].map(off=>[a[0]-dz/l*off,a[1]+dx/l*off,off/.24,a[2]/.24]);
   });
   for(let i=1;i<sections.length;i++)for(let j=0;j<3;j++){
    const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=j===1?tint:0x858179;
-   tri(a,c,b,t);tri(b,c,d,t);
+   const kind=j===1&&units?1:0;
+   // +Z points south: use upward-facing winding.
+   tri(a,b,c,t,kind);tri(b,d,c,t,kind);
   }
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();if(pos.length)g.computeBoundingSphere();return g;
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(bins.flatMap(b=>b.pos),3));
+ g.setAttribute('color',new T.Float32BufferAttribute(bins.flatMap(b=>b.colors),3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(bins.flatMap(b=>b.uv),2));
+ let offset=0;bins.forEach((b,i)=>{const n=b.pos.length/3;if(n)g.addGroup(offset,n,i);offset+=n});
+ g.computeVertexNormals();if(offset)g.computeBoundingSphere();return g;
 }
 export function addVillagePaving(T,scene,promenades,height=()=>0){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height);if(!g.attributes.position.count){g.dispose();return null}
- const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide}));mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
+ const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
+ const map=new T.DataTexture(paverPixels(),64,64);
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
+ map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
+ const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide,map});
+ const mesh=new T.Mesh(g,[plain,units]);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
 }
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
