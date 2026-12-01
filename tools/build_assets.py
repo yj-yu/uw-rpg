@@ -45,7 +45,13 @@ def branch(a,b,r1,r2,mat):
     return ob
 
 def export(name):
-    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.select_all(action='DESELECT')
+    meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+    if meshes:
+        for ob in meshes:ob.select_set(True)
+        bpy.context.view_layer.objects.active=meshes[0]
+        if len(meshes)>1:bpy.ops.object.join()
+        bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
     bpy.ops.export_scene.gltf(filepath=str(OUT/(name+".glb")),export_format='GLB',use_selection=True,export_apply=True)
 
 def tree():
