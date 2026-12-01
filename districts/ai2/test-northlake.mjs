@@ -40,3 +40,12 @@ test('mapped courtyard cuts core and footing, with inward timber and glazing rel
  assert.deepEqual(rev.children.slice(1).map(x=>x.rows),g.children.slice(1).map(x=>x.rows));
  assert.equal(createNorthlake(T,{...b,holes:[[[1,1],[2,1],[2,2],[1,2]]]}),null);
 });
+
+test('courtyard timber lighting is thin relief, not extra floors',()=>{
+ const hole=[[104,203],[108,203],[108,207],[104,207],[104,203]];
+ const g=createNorthlake(T,{...building,holes:[hole]});
+ const lights=g.children.find(m=>m.material?.color===0xe8bb73);
+ assert(lights&&lights.rows.length>0);
+ assert(lights.rows.every(r=>r[7]===.028&&r[8]===.045&&r[0]>104&&r[0]<108&&r[2]>203&&r[2]<207));
+ assert.equal(g.userData.height,24);assert.equal(g.userData.courtyardCount,1);
+});
