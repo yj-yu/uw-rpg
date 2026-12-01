@@ -48,15 +48,32 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
  }
  return {sites,rejected};
 }
+// Fit a local support plane over the actual rack footprint using the shared DEM.
+// The inventory point is never moved. The rigid rack follows the local grade;
+// non-planar ground remains an approximation.
+export function rackGrounding(s,height){
+ const c=Math.cos(s.yaw),q=Math.sin(s.yaw),a=s.halfLength,b=s.halfDepth;
+ if(!(a>0&&b>0))return null;
+ const y=height(s.x,s.z);
+ const sample=(u,v)=>height(s.x+c*u+q*v,s.z-q*u+c*v);
+ const left=sample(-a,0),right=sample(a,0),back=sample(0,-b),front=sample(0,b);
+ if(![y,left,right,back,front].every(Number.isFinite))return null;
+ return {y,along:(right-left)/(2*a),across:(front-back)/(2*b)};
+}
 export function paintRacks(T,scene,plan,height,asset=null){
  const group=new T.Group();group.name='The Ave SDOT bicycle racks';
- const valid=plan.sites.map(s=>({...s,y:height(s.x,s.z)})).filter(s=>Number.isFinite(s.y));
+ const valid=plan.sites.map(s=>{const g=rackGrounding(s,height);return g?{...s,...g}:null;}).filter(Boolean);
  const single=valid.filter(s=>s.model==='single-hoop'),multi=valid.filter(s=>s.model==='snu-five-hoop');
- const dummy=new T.Object3D(),m=new T.Matrix4();
+ const dummy=new T.Object3D(),m=new T.Matrix4(),basis=new T.Matrix4();
+ const tangent=new T.Vector3(),normal=new T.Vector3(),cross=new T.Vector3();
  function batch(name,geometry,material,rows,offset=0,sourceMatrix=null){
   if(!rows.length)return;
   const mesh=new T.InstancedMesh(geometry,material,rows.length);mesh.name=name;
-  rows.forEach((s,i)=>{dummy.position.set(s.x,s.y+offset,s.z);dummy.rotation.set(0,s.yaw,0);dummy.updateMatrix();if(sourceMatrix){m.multiplyMatrices(dummy.matrix,sourceMatrix);mesh.setMatrixAt(i,m);}else mesh.setMatrixAt(i,dummy.matrix);});
+  rows.forEach((s,i)=>{dummy.position.set(s.x,s.y+offset,s.z);const c=Math.cos(s.yaw),q=Math.sin(s.yaw);
+   tangent.set(c,s.along,-q).normalize();
+   normal.set(-c*s.along-q*s.across,1,q*s.along-c*s.across).normalize();
+   cross.crossVectors(tangent,normal).normalize();
+   basis.makeBasis(tangent,normal,cross);dummy.quaternion.setFromRotationMatrix(basis);dummy.updateMatrix();if(sourceMatrix){m.multiplyMatrices(dummy.matrix,sourceMatrix);mesh.setMatrixAt(i,m);}else mesh.setMatrixAt(i,dummy.matrix);});
   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
  }
  // A single inverted-U loop is an original generic approximation; exact model unknown.
@@ -68,6 +85,6 @@ export function paintRacks(T,scene,plan,height,asset=null){
   asset.updateMatrixWorld(true);
   asset.traverse(src=>{if(src.isMesh&&src.geometry?.attributes?.position?.count){batch('SNU CC0 five-hoop rack',src.geometry,src.material,multi,.02,src.matrixWorld);imported++;}});
  }
- group.userData={count:single.length+(imported?multi.length:0),single:single.length,snu:imported?multi.length:0,missingSnu:imported?0:multi.length,rejected:plan.rejected};
+ group.userData={count:single.length+(imported?multi.length:0),single:single.length,snu:imported?multi.length:0,missingSnu:imported?0:multi.length,invalidGround:plan.sites.length-valid.length,rejected:plan.rejected};
  scene.add(group);return group;
 }
