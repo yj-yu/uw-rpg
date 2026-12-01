@@ -27,9 +27,11 @@ jobs:
       - run: npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
       - run: node districts/udistrict/crosswalks.test.mjs
       - run: node districts/udistrict/street-names.test.mjs
+      - run: node districts/udistrict/signals.test.mjs
       - run: python districts/udistrict/import_crosswalks.py
       - run: node districts/udistrict/crosswalks.test.mjs --real
       - run: node districts/udistrict/street-names.test.mjs --real
+      - run: node districts/udistrict/signals.test.mjs --real
       - run: npx playwright install --with-deps chromium
       - name: Review with game modules
         run: |
@@ -43,6 +45,7 @@ jobs:
             districts/udistrict/crosswalks.geojson
             districts/udistrict/curb-warnings.geojson
             districts/udistrict/street-names.geojson
+            districts/udistrict/signals.geojson
             udistrict-*.json
             udistrict-*.png
           if-no-files-found: warn
