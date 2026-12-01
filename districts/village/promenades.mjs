@@ -1,5 +1,6 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
+import {terrainClip as clipToTerrain} from '../../systems/landcover.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
@@ -43,60 +44,8 @@ export function paverPixels(size=64){
  return data;
 }
 
-// KAIST campus-surface-mesh.js, blob 4c60c67544ac3da492a296d1144c86561896028e, reused with maintainer authorization.
-// Adapt the UMD wrapper to this module; no KAIST coordinates, assets, or data.
-  function clip(p, distance) {
-    if (!p.length) return p;
-    const out = [];
-    let a = p[p.length - 1],
-      d = distance(a);
-    for (const b of p) {
-      const e = distance(b);
-      if (d < 0 !== e < 0) {
-        const t = d / (d - e);
-        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-      }
-      if (e >= 0) out.push(b);
-      a = b;
-      d = e;
-    }
-    return out;
-  }
-  function clipToTerrain(bounds, geometry) {
-    const [x0, z0, x1, z1] = bounds,
-      { widthSegments: nx, heightSegments: nz } = geometry.parameters;
-    const gx = (x1 - x0) / nx,
-      gz = (z1 - z0) / nz;
-    return function (p, emit) {
-      const xs = p.map((q) => q[0]),
-        zs = p.map((q) => q[1]);
-      const xmin = Math.min(...xs),
-        xmax = Math.max(...xs),
-        zmin = Math.min(...zs),
-        zmax = Math.max(...zs);
-      const startX = Math.max(0, Math.floor((xmin - x0) / gx)),
-        endX = Math.min(nx - 1, Math.floor((xmax - x0) / gx));
-      const startZ = Math.max(0, Math.floor((zmin - z0) / gz)),
-        endZ = Math.min(nz - 1, Math.floor((zmax - z0) / gz));
-      for (let z = startZ; z <= endZ; z++) {
-        const top = z0 + z * gz;
-        let row = zmin < top ? clip(p, (v) => v[1] - top) : p;
-        if (zmax > top + gz) row = clip(row, (v) => top + gz - v[1]);
-        if (row.length < 3) continue;
-        for (let x = startX; x <= endX; x++) {
-          const left = x0 + x * gx;
-          let cell = xmin < left ? clip(row, (v) => v[0] - left) : row;
-          if (xmax > left + gx) cell = clip(cell, (v) => left + gx - v[0]);
-          if (cell.length < 3) continue;
-          const diagonal = (v) => 1 - (v[0] - left) / gx - (v[1] - top) / gz;
-          if (cell.some((v) => diagonal(v) < -1e-7) && cell.some((v) => diagonal(v) > 1e-7)) {
-            emit(clip(cell, diagonal));
-            emit(clip(cell, (v) => -diagonal(v)));
-          } else emit(cell);
-        }
-      }
-    };
-  }
+// Reuse the identical KAIST clipping core already exported by UW landcover.js.
+// Source blob: 4c60c67544ac3da492a296d1144c86561896028e.
 
 // Sample the actual rendered grid (not a bilinear approximation). Three.js
 // PlaneGeometry has the same NW/SW/NE diagonal used by KAIST's clipper.
@@ -167,11 +116,14 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    const sx=n[0]+m[0],sz=n[1]+m[1],len=Math.hypot(sx,sz);
    const nx=len>.001?sx/len:m[0],nz=len>.001?sz/len:m[1];
    const scale=Math.min(2,1/Math.max(.5,nx*m[0]+nz*m[1]));
-   return [-w/2,-w/2+edge,w/2-edge,w/2].map(off=>[a[0]+nx*off*scale,a[1]+nz*off*scale,off/.24,a[2]/.24]);
+   // The attributed street photo shows continuous pavers to the storefronts.
+   // No untagged dark edging or raised curb on mapped unit-paver surfaces.
+   const offsets=units?[-w/2,w/2]:[-w/2,-w/2+edge,w/2-edge,w/2];
+   return offsets.map(off=>[a[0]+nx*off*scale,a[1]+nz*off*scale,off/.24,a[2]/.24]);
   });
-  for(let i=1;i<sections.length;i++)for(let j=0;j<3;j++){
-   const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=j===1?tint:0x858179;
-   const kind=j===1&&units?1:0;
+  for(let i=1;i<sections.length;i++)for(let j=0;j<sections[i].length-1;j++){
+   const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=units||j===1?tint:0x858179;
+   const kind=units?1:0;
    // +Z points south: use upward-facing winding.
    tri(a,b,c,t,kind);tri(b,d,c,t,kind);
   }
@@ -281,7 +233,9 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
  // All mapped tree nodes/rows still go through the original renderer once.
  // Use its usual height callback outside the district.
  const treeHeight=(x,z)=>inVillage(world,x,z)&&drape.contains(x,z)?drape.height(x,z):height(x,z);
- const general=addLandcover(T,scene,{...world,areas:remaining},treeHeight,blocked,groundGeometry);
+ // Do not leak the Village-only tree height callback into shared area meshes.
+ const general=addLandcover(T,scene,{...world,areas:remaining,trees:[],treeRows:[]},height,blocked,groundGeometry);
+ const treeStats=(world.trees?.length||world.treeRows?.length)?addLandcover(T,scene,{...world,areas:[]},treeHeight,blocked):{trees:0};
  const areas={...general.areas};
  let replaced=0,turfCount=0,turfMap=null;
  // Render each existing polygon through the shared renderer exactly once
@@ -306,5 +260,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount};
+ return {...general,trees:treeStats.trees,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount};
 }
