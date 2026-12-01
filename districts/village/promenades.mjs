@@ -42,13 +42,105 @@ export function paverPixels(size=64){
  }
  return data;
 }
-export function pavingGeometry(T,roads,height){
+
+// KAIST campus-surface-mesh.js, blob 4c60c67544ac3da492a296d1144c86561896028e, reused with maintainer authorization.
+// Adapt the UMD wrapper to this module; no KAIST coordinates, assets, or data.
+  function clip(p, distance) {
+    if (!p.length) return p;
+    const out = [];
+    let a = p[p.length - 1],
+      d = distance(a);
+    for (const b of p) {
+      const e = distance(b);
+      if (d < 0 !== e < 0) {
+        const t = d / (d - e);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+      if (e >= 0) out.push(b);
+      a = b;
+      d = e;
+    }
+    return out;
+  }
+  function clipToTerrain(bounds, geometry) {
+    const [x0, z0, x1, z1] = bounds,
+      { widthSegments: nx, heightSegments: nz } = geometry.parameters;
+    const gx = (x1 - x0) / nx,
+      gz = (z1 - z0) / nz;
+    return function (p, emit) {
+      const xs = p.map((q) => q[0]),
+        zs = p.map((q) => q[1]);
+      const xmin = Math.min(...xs),
+        xmax = Math.max(...xs),
+        zmin = Math.min(...zs),
+        zmax = Math.max(...zs);
+      const startX = Math.max(0, Math.floor((xmin - x0) / gx)),
+        endX = Math.min(nx - 1, Math.floor((xmax - x0) / gx));
+      const startZ = Math.max(0, Math.floor((zmin - z0) / gz)),
+        endZ = Math.min(nz - 1, Math.floor((zmax - z0) / gz));
+      for (let z = startZ; z <= endZ; z++) {
+        const top = z0 + z * gz;
+        let row = zmin < top ? clip(p, (v) => v[1] - top) : p;
+        if (zmax > top + gz) row = clip(row, (v) => top + gz - v[1]);
+        if (row.length < 3) continue;
+        for (let x = startX; x <= endX; x++) {
+          const left = x0 + x * gx;
+          let cell = xmin < left ? clip(row, (v) => v[0] - left) : row;
+          if (xmax > left + gx) cell = clip(cell, (v) => left + gx - v[0]);
+          if (cell.length < 3) continue;
+          const diagonal = (v) => 1 - (v[0] - left) / gx - (v[1] - top) / gz;
+          if (cell.some((v) => diagonal(v) < -1e-7) && cell.some((v) => diagonal(v) > 1e-7)) {
+            emit(clip(cell, diagonal));
+            emit(clip(cell, (v) => -diagonal(v)));
+          } else emit(cell);
+        }
+      }
+    };
+  }
+
+// Sample the actual rendered grid (not a bilinear approximation). Three.js
+// PlaneGeometry has the same NW/SW/NE diagonal used by KAIST's clipper.
+export function promenadeDrape(geometry){
+ const pos=geometry?.attributes?.position;
+ const nx=geometry?.parameters?.widthSegments,nz=geometry?.parameters?.heightSegments;
+ if(!pos||!Number.isInteger(nx)||!Number.isInteger(nz)||nx<1||nz<1||pos.count!==(nx+1)*(nz+1))return null;
+ const x0=pos.getX(0),z0=pos.getZ(0),x1=pos.getX(nx),z1=pos.getZ(nz*(nx+1));
+ if(!(x1>x0&&z1>z0))return null;
+ const gx=(x1-x0)/nx,gz=(z1-z0)/nz;
+ const subdivide=clipToTerrain([x0,z0,x1,z1],geometry);
+ function height(x,z){
+  const u=Math.min(nx,Math.max(0,(x-x0)/gx)),v=Math.min(nz,Math.max(0,(z-z0)/gz));
+  const i=Math.min(nx-1,Math.floor(u)),j=Math.min(nz-1,Math.floor(v)),a=u-i,b=v-j,k=j*(nx+1)+i;
+  const nw=pos.getY(k),ne=pos.getY(k+1),sw=pos.getY(k+nx+1),se=pos.getY(k+nx+2);
+  return a+b<=1?nw+(ne-nw)*a+(sw-nw)*b:se+(sw-se)*(1-a)+(ne-se)*(1-b);
+ }
+ return {height,split(points,emit){
+  // Fail back to the existing strip outside the validated DEM extent.
+  if(points.some(([x,z])=>x<x0||x>x1||z<z0||z>z1))return false;
+  subdivide(points,emit);return true;
+ }};
+}
+
+export function pavingGeometry(T,roads,height,groundGeometry){
+ const drape=promenadeDrape(groundGeometry);
  const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color();
  function tri(a,b,c,tint,kind){
   const bin=bins[kind];color.set(tint);
-  for(const [x,z,u,v] of [a,b,c]){
-   bin.pos.push(x,height(x,z)+.065,z);bin.colors.push(color.r,color.g,color.b);bin.uv.push(u,v);
+  const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+  const det=cross(a,b,c);if(Math.abs(det)<1e-8)return;
+  function emit(p,q,r,sample){
+   const winding=cross(p,q,r);if(Math.abs(winding)<1e-8)return;
+   // Preserve upward winding even if the clipper returns reversed vertices.
+   for(const point of winding<0?[p,q,r]:[p,r,q]){
+    const [x,z]=point,wb=cross(a,point,c)/det,wc=cross(a,b,point)/det,wa=1-wb-wc;
+    bin.pos.push(x,sample(x,z)+.065,z);bin.colors.push(color.r,color.g,color.b);
+    bin.uv.push(wa*a[2]+wb*b[2]+wc*c[2],wa*a[3]+wb*b[3]+wc*c[3]);
+   }
   }
+  if(drape?.split([a,b,c],cell=>{
+   for(let i=1;i+1<cell.length;i++)emit(cell[0],cell[i],cell[i+1],drape.height);
+  }))return;
+  emit(a,b,c,height);
  }
  for(const road of roads){
   const w=promenadeWidth(road),edge=Math.min(.16,w*.12);
@@ -87,9 +179,9 @@ export function pavingGeometry(T,roads,height){
  let offset=0;bins.forEach((b,i)=>{const n=b.pos.length/3;if(n)g.addGroup(offset,n,i);offset+=n});
  g.computeVertexNormals();if(offset)g.computeBoundingSphere();return g;
 }
-export function addVillagePaving(T,scene,promenades,height=()=>0){
+export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
  if(!promenades.length)return null;
- const g=pavingGeometry(T,promenades,height);if(!g.attributes.position.count){g.dispose();return null}
+ const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
  const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
  const map=new T.DataTexture(paverPixels(),64,64);
  map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
