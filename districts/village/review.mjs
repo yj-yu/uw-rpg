@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import path from 'node:path';
 import {chromium} from 'playwright';
 import {villageCenter} from './promenades.mjs';
 // Patch only the disposable CI checkout. Shared game.js is owned by integration.
@@ -10,7 +12,7 @@ const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);ga
 replace('buildStreets(THREE,scene,data.roads,height);','const village=partitionVillageRoads(data);buildStreets(THREE,scene,village.remaining,height);addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry);');
 replace('addLandcover(THREE,scene,data,height,blocked)','addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover)');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
-replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height);\n      // Use mapped road segments for parked starter vehicles');
+replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height,terrain?.ground.geometry);\n      // Use mapped road segments for parked starter vehicles');
 replace("window.dispatchEvent(new Event('uw-ready'));","window.__villageView=(x,z,yaw)=>{player.position.set(x,height(x,z)+.85,z);orbit.yaw=yaw;orbit.pitch=.45;orbit.distance=7;};window.dispatchEvent(new Event('uw-ready'));");
 fs.writeFileSync(file,game);
 // The production loader deliberately hides import failures. Log the reason only in this disposable checkout.
@@ -28,7 +30,26 @@ try{
   if(!fs.existsSync(path))return route.abort();
   await route.fulfill({path,contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}});
  });
- const diagnostics=[],failedRequests=[];
+ const diagnostics=[],failedRequests=[],parseFailures=[];
+ const cdp=await page.context().newCDPSession(page);
+ cdp.on('Debugger.scriptFailedToParse',event=>{
+  // Keep only public local/static module paths; never dump script source or queries.
+  if(!event.url)return;
+  try{const u=new URL(event.url);if(['127.0.0.1','cdn.jsdelivr.net'].includes(u.hostname))parseFailures.push({path:u.pathname,line:event.startLine,column:event.startColumn})}catch{}
+ });
+ await cdp.send('Debugger.enable');
+ // Syntax-check local ES modules before launching the browser. stdin forces
+ // module mode even in a static repository with no package.json.
+ function checkModule(file,seen=new Set()){
+  const full=path.resolve(file);
+  if(seen.has(full)||!fs.existsSync(full))return;
+  seen.add(full);
+  const source=fs.readFileSync(full,'utf8');
+  const check=spawnSync(process.execPath,['--input-type=module','--check'],{input:source,encoding:'utf8'});
+  if(check.status!==0)throw Error('Module syntax check failed: '+path.relative(process.cwd(),full)+'\n'+check.stderr);
+  for(const m of source.matchAll(/(?:from\s*|import\s*\(\s*|import\s*)['"](\.[^'"]+)['"]/g))checkModule(path.resolve(path.dirname(full),m[1]),seen);
+ }
+ checkModule('game.js');
  page.on('requestfailed',r=>{const url=new URL(r.url());if(['127.0.0.1','cdn.jsdelivr.net'].includes(url.hostname))failedRequests.push({path:url.pathname,reason:r.failure()?.errorText})});
  page.on('console',m=>{if(m.type()==='error')diagnostics.push(m.text().slice(0,500))});
  fs.mkdirSync('village-review',{recursive:true});
@@ -37,13 +58,15 @@ try{
   await page.waitForFunction(()=>typeof window.__villageView==='function'||document.querySelector('#load-retry')?.hidden===false,{},{timeout:120000,polling:500});
   assert(await page.evaluate(()=>typeof window.__villageView==='function'),'Game loader reported startup failure');
  }catch(error){
-  fs.writeFileSync('village-review/startup-failure.json',JSON.stringify({errors,diagnostics,failedRequests,status:await page.locator('#status').innerText({timeout:3000}).catch(()=>null),stage:await page.locator('#load-stage').innerText({timeout:3000}).catch(()=>null)},null,2));
+  fs.writeFileSync('village-review/startup-failure.json',JSON.stringify({errors,diagnostics,failedRequests,parseFailures,status:await page.locator('#status').innerText({timeout:3000}).catch(()=>null),stage:await page.locator('#load-stage').innerText({timeout:3000}).catch(()=>null)},null,2));
   await page.screenshot({path:'village-review/startup-failure.png',timeout:10000}).catch(()=>{});
+  console.error('Review startup diagnostics:',JSON.stringify({errors,diagnostics,failedRequests,parseFailures}));
   throw error;
  }
  assert.match(await page.locator('#status').innerText(),/USGS 3DEP terrain|DEM terrain/);
  const world=JSON.parse(fs.readFileSync('data/world.json','utf8')),center=villageCenter(world);
  const landcover=await page.evaluate(()=>window.__uwReview?.landcover);console.log('Village mapped landscape replacements:',landcover?.villageDrapedAreas);
+ assert(landcover?.villageDrapedAreas>0,'No mapped Village landcover replacements');
  const furniture=await page.evaluate(()=>window.__villageFurniture);console.log('SNU CC0 furniture placements:',furniture);
  const {partitionVillageRoads}=await import('./promenades.mjs');
  const {promenades}=partitionVillageRoads(world);
