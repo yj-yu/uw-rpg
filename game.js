@@ -37,7 +37,35 @@ function car(x,z,color,type='sedan'){const g=createVehicle(THREE,type,color);g.p
 function blocked(x,z,r=.4){return x<mapBounds[0]||z<mapBounds[1]||x>mapBounds[2]||z>mapBounds[3]||obstacles.some(b=>x+r>=b.minX&&x-r<=b.maxX&&z+r>=b.minZ&&z-r<=b.maxZ&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.ring)))}
 function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));if(!p||Math.abs(speed)>2)return;player.position.set(p[0],.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){if(near.userData.borrowed!==true){wanted.report('Unauthorized vehicle use');near.userData.borrowed=true;}active=near;player.visible=false;speed=0;yaw=near.rotation.y;}}
 action.onclick=interact;addEventListener('keydown',e=>{if(e.key.toLowerCase()==='e'&&!e.repeat)interact()});
-function preview(){previewMode=true;mapBounds=[-950,-550,950,420];build(demoWorld());status.textContent='Hand-built Seattle preview · not surveyed geography';for(let z=-330;z<-155;z+=13){tree(-19,z);tree(19,z)}for(const [x,z,c] of [[110,-245,0x9b294d],[-170,-350,0x4b2e83],[650,-350,0xdaa84a],[-850,310,0x3c708a],[3,-245,0x663399]])car(x,z,c,['sedan','hatchback','suv','shuttle','sedan'][cars.length%5]);for(let x=-850;x<700;x+=35){box(.18,4,.18,0x555555,x,2,-94);box(.8,.25,.5,0xffe5a4,x,4,-94)}city=createCityLife(THREE,scene,blocked);}
+function addQuadWayfinding(direction) {
+  const face = document.createElement('canvas');
+  face.width = 768;
+  face.height = 320;
+  const ink = face.getContext('2d');
+  ink.fillStyle = '#302344';
+  ink.fillRect(0, 0, face.width, face.height);
+  ink.fillStyle = '#cfb685';
+  ink.fillRect(0, 0, face.width, 12);
+  ink.font = 'bold 46px system-ui';
+  ink.fillText(direction, 32, 78);
+  ink.fillStyle = '#fffaf1';
+  ink.font = 'bold 78px system-ui';
+  ink.fillText('Red Square', 32, 180);
+  ink.font = '66px system-ui';
+  ink.fillText('Suzzallo Library', 32, 275);
+
+  const texture = new THREE.CanvasTexture(face);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const board = box(4.2, 1.75, 0.12, 0x302344, spawn[0] + 4, 2.65, spawn[1] - 3);
+  box(0.18, 2, 0.18, 0x655b54, spawn[0] + 4, 1, spawn[1] - 3);
+  const lettering = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.2, 1.75),
+    new THREE.MeshBasicMaterial({map: texture})
+  );
+  lettering.position.z = 0.065;
+  board.add(lettering);
+}
+function preview(){previewMode=true;mapBounds=[-950,-550,950,420];build(demoWorld());addQuadWayfinding('↓  SOUTH');status.textContent='Hand-built Seattle preview · not surveyed geography';for(let z=-330;z<-155;z+=13){tree(-19,z);tree(19,z)}for(const [x,z,c] of [[110,-245,0x9b294d],[-170,-350,0x4b2e83],[650,-350,0xdaa84a],[-850,310,0x3c708a],[3,-245,0x663399]])car(x,z,c,['sedan','hatchback','suv','shuttle','sedan'][cars.length%5]);for(let x=-850;x<700;x+=35){box(.18,4,.18,0x555555,x,2,-94);box(.8,.25,.5,0xffe5a4,x,4,-94)}city=createCityLife(THREE,scene,blocked);}
 const loading=window.UWLoading;
 async function initializeWorld(){
   loading?.progress(20,'Initializing Seattle renderer');
@@ -63,6 +91,7 @@ async function initializeWorld(){
       const spots=[origin];
       for(let r=4;r<=64;r+=4)for(let i=0;i<16;i++){const a=i*Math.PI/8;spots.push([origin[0]+Math.cos(a)*r,origin[1]+Math.sin(a)*r]);}
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
+      addQuadWayfinding('↙  SOUTHWEST');
       // Use mapped road segments for parked starter vehicles, not the dummy grid.
       const roads=data.roads.filter(r=>['residential','service','unclassified','tertiary','secondary'].includes(r.tags?.highway)&&r.tags?.access!=='private'&&r.tags?.tunnel!=='yes');
       const slots=[];
