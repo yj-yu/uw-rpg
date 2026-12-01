@@ -1,4 +1,5 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
 import {demoWorld,landmarks} from './demo-world.js';
 import {createStudent} from './systems/student.js';
 import {createVehicle} from './systems/vehicles.js';
@@ -11,13 +12,13 @@ import {createBuildingBatches} from './systems/building-batches.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
 import {makeTerrain} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
-let campusUI=null,worldData=null,terrain=null,landcoverStats=null;
+let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0;
 const height=(x,z)=>terrain?terrain.height(x,z):0;
 const status=document.querySelector('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xb5c8dc);scene.fog=new THREE.Fog(0xb5c8dc,250,1600);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.5,2500);
 const reviewMode=new URLSearchParams(location.search).get('review')==='1';
-// CI uses software WebGL. Render on demand in review mode, leaving normal gameplay untouched.
+// CI review renders only on demand; normal gameplay retains its animation loop.
 const renderer=new THREE.WebGLRenderer({antialias:!reviewMode,preserveDrawingBuffer:reviewMode});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.querySelector('#world').append(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff,0x65745b,2));const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(100,250,80);scene.add(sun);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:0x728d61}));ground.rotation.x=-Math.PI/2;scene.add(ground);
@@ -32,6 +33,24 @@ for(const b of document.querySelectorAll('[data-key]')){b.style.touchAction='non
 const orbit=orbitControls(renderer.domElement);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!=(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit}
+async function loadLandmarkAssets(){
+ try{
+  const response=await fetch('./assets/generated/landmarks.json',{signal:AbortSignal.timeout(12000)});
+  if(!response.ok)return 0;
+  const manifest=await response.json(),loader=new GLTFLoader();
+  for(const item of manifest.models||[]){
+   const entry=reviewBuildings.find(b=>String(b.id)===String(item.osm_id));if(!entry)continue;
+   try{
+    const gltf=await loader.loadAsync('./assets/generated/'+item.file),model=gltf.scene;
+    model.name=item.name;model.position.set(item.center[0],height(item.center[0],item.center[1]),item.center[1]);
+    scene.remove(entry.mesh);entry.mesh=model;scene.add(model);
+    const label=buildingLabels.find(b=>b.name===item.name);if(label)label.sprite.position.y=height(item.center[0],item.center[1])+item.height+2;
+    landmarkGlbCount++;
+   }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message)}
+  }
+ }catch(e){console.info('Using procedural landmark meshes:',e.message)}
+ return landmarkGlbCount;
+}
 function makeBuildingLabel(name,x,y,z){
  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;const ctx=canvas.getContext('2d');
  ctx.fillStyle='rgba(20,31,43,.88)';ctx.beginPath();ctx.roundRect(8,8,496,80,18);ctx.fill();
@@ -43,7 +62,11 @@ function makeBuildingLabel(name,x,y,z){
  buildingLabels.push({name,x,z,sprite,texture});
 }
 function build(data){worldData=data;if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}buildStreets(THREE,scene,data.roads,height);
-const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const cx=p.reduce((a,q)=>a+q[0]/p.length,0),cz=p.reduce((a,q)=>a+q[1]/p.length,0);const special=data.origin?createLandmark(THREE,b,h):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=b.landmark?.name||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
+const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const cx=p.reduce((a,q)=>a+q[0]/p.length,0),cz=p.reduce((a,q)=>a+q[1]/p.length,0);const base=height(cx,cz);let foundation=0;
+// Follow the original footprint: extend the shell down to its lowest sampled edge.
+// This is a visual plinth, not a surveyed foundation or a collision expansion.
+if(data.origin)for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length],n=Math.max(1,Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/4));for(let j=0;j<n;j++){const t=j/n;foundation=Math.max(foundation,base-height(a[0]+t*(q[0]-a[0]),a[1]+t*(q[1]-a[1])));}}
+const special=data.origin?createLandmark(THREE,b,h,foundation+.25):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=b.landmark?.name||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
 console.info('Batched building cells:',batches.finish());landcoverStats=addLandcover(THREE,scene,data,height,blocked);console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
@@ -81,6 +104,7 @@ async function initializeWorld(){
       try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=(data.waterways||[]).map(w=>({name:w.tags?.name||w.tags?.waterway||'OSM waterway',ftype:['canal','ditch'].includes(w.tags?.waterway)?336:460,order:1,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined,points:w.points}));
       terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]});ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
       build(data);
+      await loadLandmarkAssets();
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
       const origin=local(-122.3078,47.6572);
       const spots=[origin];
@@ -104,7 +128,7 @@ async function initializeWorld(){
   loading?.progress(90,'Rendering the first frame');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   if(reviewMode){
-    window.__uwReview={models:()=>reviewBuildings.map(({id,name})=>({id,name})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,buildingLabels:buildingLabels.length,focus(id){
+    window.__uwReview={models:()=>reviewBuildings.map(({id,name})=>({id,name})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,buildingLabels:buildingLabels.length,landmarkGlbs:landmarkGlbCount,focus(id){
       const entry=reviewBuildings.find(b=>b.id===id);if(!entry)return false;
       const box=new THREE.Box3().setFromObject(entry.mesh),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
       const r=Math.max(size.x,size.z,size.y,16);reviewTarget={center,r};frame(true);return true;

@@ -1,0 +1,28 @@
+{
+  "models": [
+    {
+      "osm_id": 222831554,
+      "name": "Suzzallo Library",
+      "type": "suzzallo",
+      "file": "suzzallo-library.glb",
+      "center": [
+        65.451,
+        -76.985
+      ],
+      "height": 26
+    },
+    {
+      "osm_id": 238213605,
+      "name": "Ai2 Northlake Commons",
+      "type": "timber",
+      "file": "northlake-commons.glb",
+      "center": [
+        -1372.039,
+        73.875
+      ],
+      "height": 19
+    }
+  ],
+  "coordinateSystem": "UW local metres",
+  "source": "OSM building footprints + Mapillary photo evidence; model geometry is photo-guided approximation"
+}

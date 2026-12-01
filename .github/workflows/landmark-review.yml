@@ -15,6 +15,9 @@ on:
     paths:
       - '.github/workflows/landmark-review.yml'
       - 'tools/capture_landmarks.cjs'
+      - 'tools/build_assets.py'
+      - 'tools/blender_bootstrap.py'
+      - 'assets/generated/**'
       - 'systems/landmark-buildings.js'
       - 'systems/terrain.js'
       - 'systems/landcover.js'
@@ -32,7 +35,7 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -66,7 +69,11 @@ jobs:
           fs.writeFileSync('review-screenshots/geometry-matches.json',JSON.stringify(matches,null,2));
           console.log(JSON.stringify(matches));
           if(!matches.length)throw Error('No landmark matches in real map');
-          if(!matches.some(m=>String(m.id)==='53533396'&&m.type==='marine'))throw Error('Marine Studies OSM replacement missing');
+          const marine=world.buildings.find(b=>String(b.id)==='53533396');
+          if(!marine||!matches.some(m=>String(m.id)==='53533396'&&m.type==='marine'))throw Error('Marine Studies OSM replacement missing');
+          const a=new T.Box3().setFromObject(createLandmark(T,marine,12,0));
+          const b=new T.Box3().setFromObject(createLandmark(T,marine,12,4));
+          if(Math.abs(a.max.y-b.max.y)>1e-4||Math.abs(a.min.y-b.min.y-4)>1e-4||a.min.x!==b.min.x||a.max.x!==b.max.x||a.min.z!==b.min.z||a.max.z!==b.max.z)throw Error('Foundation changed roof or footprint');
           JS
       - name: Capture game screenshots
         run: |
