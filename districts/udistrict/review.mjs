@@ -40,9 +40,11 @@ try {
   camera.position.set(site.x+site.ux*16+site.uz*4,h+11,site.z+site.uz*16-site.ux*4);
   camera.lookAt(site.x,h,site.z);
   const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);renderer.render(scene,camera);
+  if(target)window.__warningCloseup=()=>{const h=terrain.height(target.x,target.z);camera.position.set(target.x+target.ux*1.8-target.uz*1.8*target.side,h+1.55,target.z+target.uz*1.8+target.ux*1.8*target.side);camera.lookAt(target.x,h+.14,target.z);renderer.render(scene,camera);};
   return {site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,warningPanels:warnings.sites.length,warningTarget:target||null};
  });
  await page.screenshot({path:'udistrict-crosswalk-webgl.png'});
+ if(info.warningTarget){await page.evaluate(()=>window.__warningCloseup());await page.screenshot({path:'udistrict-warning-closeup-webgl.png'});}
  fs.writeFileSync('udistrict-render-review.json',JSON.stringify(info,null,2));
  console.log('Rendered real DEM and OSM road scene:',JSON.stringify(info));
  // Capture the district first so an independent startup failure cannot erase its evidence.
