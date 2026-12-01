@@ -16,27 +16,49 @@ export function isNorthlake(tags={}) {
   return /\bnorthlake commons\b/i.test(names) ||
     (String(tags['addr:housenumber'])==='3800' && /^(?:latona (?:ave|avenue)(?:\.?\s+(?:ne|northeast))?\.?)$/i.test(tags['addr:street']||''));
 }
-export function createNorthlake(T,b,foundationDepth=0){
-  if(['222831554','238213605'].includes(String(b.id)))return null;
-  const tags=b.tags||{};
-  if(!isNorthlake(tags) && !(verifiedWayId!==null && String(b.id)===String(verifiedWayId)))return null;
-  if(!Array.isArray(b.points)||b.points.some(q=>!Array.isArray(q)))return null;
-  const p=b.points.map(q=>q.slice(0,2));
+// OSM relation 16056550: one outer and one inner ring confirmed by review
+// run 46739061336. Shared collision must support holes before live integration.
+function normalizeRing(points,clockwise=false){
+  if(!Array.isArray(points)||points.some(q=>!Array.isArray(q)))return null;
+  const p=points.map(q=>q.slice(0,2));
   if(p.length>3&&p[0].every((v,i)=>v===p.at(-1)[i]))p.pop();
   if(p.length<3||p.some(q=>q.length!==2||q.some(v=>!Number.isFinite(v))))return null;
   let area=0;
   for(let i=0;i<p.length;i++){const a=p[i],v=p[(i+1)%p.length];area+=a[0]*v[1]-v[0]*a[1]}
-  if(Math.abs(area)<2)return null;
-  if(area<0)p.reverse();
+  if(Math.abs(area)<2||new Set(p.map(q=>q.join(','))).size!==p.length)return null;
+  if((area<0)!==clockwise)p.reverse();
   // Normalize the starting vertex so cyclic OSM node order does not change facade patterns.
   let start=0;
   for(let i=1;i<p.length;i++)if(p[i][0]<p[start][0]||(p[i][0]===p[start][0]&&p[i][1]<p[start][1]))start=i;
   p.push(...p.splice(0,start));
+  return p;
+}
+function contains(p,ring){
+  let hit=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[i],b=ring[j];
+    if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+  }
+  return hit;
+}
+export function createNorthlake(T,b,foundationDepth=0){
+  if(['222831554','238213605'].includes(String(b.id)))return null;
+  const tags=b.tags||{};
+  if(!isNorthlake(tags) && !(verifiedWayId!==null && String(b.id)===String(verifiedWayId)))return null;
+  const p=normalizeRing(b.points);
+  if(!p||b.holes!=null&&!Array.isArray(b.holes))return null;
+  const holes=(b.holes||[]).map(r=>normalizeRing(r,true));
+  if(holes.some(r=>!r||r.some(q=>!contains(q,p))))return null;
   const tagged=parseFloat(tags.height),h=Number.isFinite(tagged)&&tagged>12&&tagged<40?tagged:21;
   const g=new T.Group();g.name='Northlake Commons (Ai2)';g.userData={landmarkType:'timber',source:'OSM footprint; Weber Thompson exterior reference',height:h,heightEstimate:h!==tagged};
   const mat=(color,roughness=.75,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
   const concrete=mat(0x92928a),roof=mat(0xc7cac6),charcoal=mat(0x303c45),glass=mat(0x426d85,.23,.30),glassDark=mat(0x284654,.30,.25),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
   const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+  // Opposite winding leaves the mapped courtyard open through roof and footing.
+  for(const ring of holes){
+    const path=new T.Path();ring.forEach(([x,z],i)=>i?path.lineTo(x,-z):path.moveTo(x,-z));path.closePath();shape.holes.push(path);
+  }
+  g.userData.courtyardCount=holes.length;
   // The shared engine supplies a nonnegative DEM-derived visual footing depth.
   // Extend only downward; the roof, facade datum, x/z and collision polygon stay fixed.
   const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
@@ -134,6 +156,28 @@ export function createNorthlake(T,b,foundationDepth=0){
     panel(charcoal,l/2,h-.18,l,.36,.32,.16);
     panel(metal,l/2,h+.48,l,.07,.10,.03);
     for(let t=.5;t<l;t+=2.1)panel(metal,t,h+.22,.065,.50,.065,.03);
+  }
+  // Courtyard reference: Weber Thompson gallery, Built Work Photography / FLOR
+  // Photography. Charcoal fascia, blue glazing and exposed glulam columns.
+  // Relief only: no guessed bridges, decks, entrances or collision changes.
+  for(const ring of holes)for(let i=0;i<ring.length;i++){
+    const a=ring[i],q=ring[(i+1)%ring.length],dx=q[0]-a[0],dz=q[1]-a[1],l=Math.hypot(dx,dz);
+    if(l<.2)continue;
+    const ux=dx/l,uz=dz/l,nx=uz,nz=-ux,angle=Math.atan2(uz,-ux);
+    const panel=(m,t,y,w,v,d,o)=>box(m,a[0]+ux*t+nx*o,y,a[1]+uz*t+nz*o,w,v,d,angle);
+    const n=Math.max(1,Math.ceil(l/2.6)),bay=l/n;
+    panel(concrete,l/2,(base-footing)/2,l,base+footing,.10,.06);
+    for(let f=0;f<5;f++){
+      const y=f?base+(f-1)*floor:0,ht=f?floor:base;
+      panel(charcoal,l/2,y+ht-.22,l,.44,.18,.12);
+      panel(wood,l/2,y+ht-.48,l,.12,.18,.17);
+      for(let j=0;j<n;j++){
+        const t=(j+.5)*bay;
+        panel(glass,t,y+ht*.48,bay*.92,ht*.74,.12,.10);
+        panel(metal,t,y+ht*.48,.05,ht*.76,.11,.19);
+        if(j%2===0)panel(woodLight,j*bay+.12,y+ht*.48,.24,ht*.82,.20,.22);
+      }
+    }
   }
   const unit=new T.BoxGeometry(1,1,1),o=new T.Object3D();
   for(const [m,rows] of batches){const mesh=new T.InstancedMesh(unit,m,rows.length);rows.forEach(([x,y,z,w,v,d,a],i)=>{o.position.set(x,y,z);o.rotation.set(0,a,0);o.scale.set(w,v,d);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingBox();mesh.computeBoundingSphere();g.add(mesh)}
