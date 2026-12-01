@@ -1,5 +1,6 @@
 // Original UW procedural model; coordinates are metres (x east, z south, y up).
 // OSM relation 2955450; see docs/buildings/gothic-suzzallo.md for evidence and credits.
+import {suzzalloOrnaments} from './suzzallo-ornaments.mjs';
 export function suzzalloPlan(b) {
   if (Number(b?.id)!==2955450 || b.osmType!=="relation" || b.tags?.name!=="Suzzallo Library") return null;
   const ring = p => {
@@ -65,7 +66,8 @@ export function suzzalloPlan(b) {
     block("trim",t,20.52,.46,1.05,.42,.19);
     block("stone",t,7.55,.83,.37,.63,.25);
   }
-  return {outer,holes,at,L,roof,rows,arches,upperBays:11,doorBays:3,angle};
+  const ornaments=suzzalloOrnaments(L,at,angle);
+  return {outer,holes,at,L,roof,rows:[...rows,...ornaments],arches,ornaments,upperBays:11,doorBays:3,angle};
 }
 
 export function createSuzzallo(T,b) {
@@ -88,7 +90,13 @@ export function createSuzzallo(T,b) {
   roofMesh([[A,D,E],[B,F,C]],mats.brick,"Reading-room roof gables");
   const cube=new T.BoxGeometry(1,1,1), archGeometries=new Map(), batches=new Map();
   function batch(key,mat,g,r){if(!batches.has(key))batches.set(key,{mat,g,rows:[]});batches.get(key).rows.push(r);}
-  for(const r of p.rows)batch("box:"+r.mat,mats[r.mat],cube,r);
+  // Share one low-poly tapered geometry; all other trim uses the existing box batches.
+  const pinnacle=new T.CylinderGeometry(.07,Math.SQRT1_2,1,4,1,false);
+  pinnacle.rotateY(Math.PI/4);
+  for(const r of p.rows){
+    const tapered=r.kind==="pinnacle";
+    batch((tapered?"pinnacle:":"box:")+r.mat,mats[r.mat],tapered?pinnacle:cube,r);
+  }
   for(const r of p.arches){
     const key=r.w+":"+r.h;
     let g=archGeometries.get(key);
@@ -101,7 +109,7 @@ export function createSuzzallo(T,b) {
   }
   const obj=new T.Object3D();
   for(const [key,{mat,g,rows}] of batches){const mesh=new T.InstancedMesh(g,mat,rows.length);mesh.name=key;
-    rows.forEach((r,i)=>{obj.position.set(r.x,r.y,r.z);obj.rotation.set(0,r.angle,0);obj.scale.set(r.w,r.h,r.d);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);});
+    rows.forEach((r,i)=>{obj.position.set(r.x,r.y,r.z);obj.rotation.set(0,r.angle,0);if(r.roll)obj.rotateZ(r.roll);obj.scale.set(r.w,r.h,r.d);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);});
     mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);
   }
   return group;
