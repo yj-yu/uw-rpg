@@ -1,0 +1,19 @@
+/* UW integration overrides; layout and controls inherit the imported SNU styles. */
+:root{--display:system-ui,sans-serif;--body:system-ui,sans-serif}
+body{background:#22313d;color:var(--ink);font:13px var(--body)}
+#world canvas{position:fixed;inset:0;width:100%;height:100%}
+#mini,#ui-mapc{inset:auto;touch-action:none}
+#ui-mapc{position:absolute;inset:0;width:100%;height:100%}
+#hud{max-width:calc(100% - 20px);background:var(--panel);border:1px solid var(--line);z-index:4}
+#hud p{margin:2px 0}#hud p:empty{display:none}
+#hud>.note{font-size:10px}#hud>button{display:none}
+#hud a{font-size:10px}
+#net-box{position:fixed;bottom:78px;left:8px;width:min(320px,calc(100vw - 16px));padding:7px;z-index:4}
+#mp-chat-log{min-height:56px;max-height:160px;overflow:auto;color:var(--muted);padding:5px}
+#mp-chat-form{display:flex;gap:5px}#mp-chat{flex:1;min-width:0}
+#net-box.chat-fold .postech-chat-body,#qn-tracker.fold #postech-target-list{display:none}
+#qn-tracker{top:calc(var(--hud-right-b) + 10px)}
+#touch{z-index:6;bottom:84px}#touch button{padding:0}
+dialog{background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:20px;width:min(440px,94vw);max-height:85vh;overflow:auto}dialog::backdrop{background:#101b27aa}dialog label{display:block;margin:10px 0}dialog select,dialog input{max-width:100%}dialog form{margin:12px 0 0}
+body:has(#gm-title) #hud,body:has(#gm-title) #pn-mini,body:has(#gm-title) #hx-bar,body:has(#gm-title) #net-box,body:has(#gm-title) #qn-tracker,body:has(#gm-title) #hx-move,body:has(#gm-title) #hx-sug{visibility:hidden}
+@media(max-width:760px){#hud{width:150px;right:auto;padding:6px}#net-box{bottom:72px;width:175px}#hud>.note{display:none}}
