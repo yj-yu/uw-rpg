@@ -21,15 +21,21 @@ assert.equal(partitionVillageRoads({...fixture,origin:undefined}).promenades.len
 assert(inVillage(fixture,...center));assert(!inVillage(fixture,...pt(300,0)));
 const height=(x,z)=>.03*x-.02*z;
 const geom=pavingGeometry(T,p.promenades,height),v=geom.attributes.position;
-assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.getX(i),v.getZ(i))-.065)<.001);
+assert(v.count>=18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.getX(i),v.getZ(i))-.065)<.001);
 const normal=geom.attributes.normal,uv=geom.attributes.uv;
 for(let i=0;i<normal.count;i++){assert(normal.getY(i)>.9,'Surface normals must face up');assert(Number.isFinite(uv.getX(i))&&Number.isFinite(uv.getY(i)));}
-assert.equal(geom.groups.length,2);
-assert.equal(geom.groups.reduce((n,g)=>n+g.count,0),v.count);
-assert(geom.groups[1].count>0,'Paver material must cover path interior');
+assert.deepEqual(geom.groups.map(g=>g.materialIndex),[1]);
+assert.equal(geom.groups[0].count,v.count,'Pavers must cover the full mapped width');
 assert(Math.max(...uv.array)>8/.24,'UV uses local metres');
 const concrete=pavingGeometry(T,[road(8,{...base,surface:'concrete'},[pt(0,0),pt(0,8)])],height);
 assert.deepEqual(concrete.groups.map(g=>g.materialIndex),[0]);
+const mixed=pavingGeometry(T,[...p.promenades,road(81,{...base,surface:'concrete'},[pt(0,0),pt(0,8)])],height);
+assert.deepEqual(mixed.groups.map(g=>g.materialIndex),[0,1]);
+assert.equal(mixed.groups.reduce((n,g)=>n+g.count,0),mixed.attributes.position.count);
+const straight=pavingGeometry(T,[road(82,{...base,width:'2'},[[0,0],[0,8]])],()=>0);
+let pavingArea=0;const sp=straight.attributes.position;
+for(let i=0;i<sp.count;i+=3){const ax=sp.getX(i),az=sp.getZ(i),bx=sp.getX(i+1),bz=sp.getZ(i+1),cx=sp.getX(i+2),cz=sp.getZ(i+2);pavingArea+=Math.abs((bx-ax)*(cz-az)-(bz-az)*(cx-ax))/2;}
+assert(Math.abs(pavingArea-16)<1e-6,'Full-width pavers preserve the mapped path area');
 const repeated=pavingGeometry(T,[road(9,base,[pt(0,0),pt(0,8),pt(0,8)])],height);
 assert(repeated.attributes.position.count>0);
 assert(repeated.attributes.position.array.some((x,i)=>i%3===2&&Math.abs(x-pt(0,8)[1])<.001));
@@ -99,6 +105,9 @@ const areaScene=new T.Scene();
 const areaStats=addVillageLandcover(T,areaScene,areaWorld,()=>0,()=>false,ground,addLandcover);
 assert.deepEqual(areaStats.areas,originalStats.areas);
 assert.equal(areaStats.trees,originalStats.trees);
+const trunks=areaScene.children.find(m=>m.name==='OSM mapped tree trunks');
+assert(trunks);const trunkMatrix=new T.Matrix4();trunks.getMatrixAt(0,trunkMatrix);
+assert(Math.abs(trunkMatrix.elements[13]-(drape.height(2,2)+1.35))<.0001,'Mapped tree must retain exact Village ground contact');
 assert.equal(areaStats.villageDrapedAreas,1);
 const areaMesh=areaScene.children.find(m=>m.name==='OSM grass area');
 const areaPos=areaMesh.geometry.attributes.position;
