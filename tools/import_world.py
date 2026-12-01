@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Import OSM geometry and inventory Mapillary street-photo evidence."""
+import argparse, json, math, os
+from pathlib import Path
+from urllib.request import Request, urlopen
+from urllib.parse import urlencode
+from urllib.error import HTTPError, URLError
+
+# Initial rectangular coverage, not an official district boundary.
+BOUNDS=(47.642, -122.325, 47.671, -122.286)
+ORIGIN=(-122.308,47.655)
+def request(url, data=None, headers=None):
+    try:
+        with urlopen(Request(url,data=data,headers={"User-Agent":"UW-RPG-map-import/1.0", **(headers or {})}),timeout=150) as f:
+            return json.load(f)
+    except HTTPError as e:
+        raise SystemExit("Provider HTTP "+str(e.code)) from None
+    except URLError:
+        raise SystemExit("Provider network error") from None
+
+def xy(lon,lat):
+    return [round((lon-ORIGIN[0])*111320*math.cos(math.radians(ORIGIN[1])),2),round((ORIGIN[1]-lat)*110574,2)]
+
+def write(path,obj):
+    p=Path(path); p.parent.mkdir(parents=True,exist_ok=True)
+    p.write_text(json.dumps(obj,ensure_ascii=False,separators=(",",":"))+"\n")
+
+def osm(output):
+    bbox=",".join(map(str,BOUNDS))
+    q=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
+    raw=request("https://overpass-api.de/api/interpreter",urlencode({"data":q}).encode())
+    if raw.get("remark"): raise SystemExit("Incomplete Overpass response")
+    roads=[]; buildings=[]
+    for e in raw.get("elements",[]):
+        tags=e.get("tags",{}); geo=e.get("geometry",[])
+        points=[xy(p["lon"],p["lat"]) for p in geo]
+        if len(points)<2: continue
+        item={"id":e["id"],"points":points,"tags":tags}
+        if "highway" in tags: roads.append(item)
+        if "building" in tags and len(points)>=4 and points[0]==points[-1]: buildings.append(item)
+    if not roads or not buildings: raise SystemExit("Empty OSM layer")
+    write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
+    print(f"Imported {len(roads)} roads and {len(buildings)} building footprints")
+
+def evidence(map_path,output,max_queries):
+    token=os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
+    if not token or any(c.isspace() or ord(c)<33 or ord(c)>126 for c in token):
+        raise SystemExit("Missing or malformed MAPILLARY_ACCESS_TOKEN secret")
+    world=json.loads(Path(map_path).read_text())
+    samples={}
+    for road in world["roads"]:
+        if road["tags"].get("highway") not in {"primary","secondary","tertiary","residential","service","footway","pedestrian","cycleway","unclassified"}: continue
+        for a,b in zip(road["points"],road["points"][1:]):
+            n=max(1,math.ceil(math.dist(a,b)/60))
+            for i in range(n+1):
+                x,z=[a[j]+(b[j]-a[j])*i/n for j in range(2)]
+                samples.setdefault((round(x/80),round(z/80)),(x,z))
+    # Round-robin across geographic grid, with deterministic ordering.
+    ordered=sorted(samples.values(),key=lambda p:(p[0],p[1]))
+    if not ordered: raise SystemExit("No road samples")
+    count=min(max_queries,len(ordered))
+    selected=[ordered[i*len(ordered)//count] for i in range(count)]
+    images={}
+    for x,z in selected:
+        lon=ORIGIN[0]+x/(111320*math.cos(math.radians(ORIGIN[1])))
+        lat=ORIGIN[1]-z/110574
+        params=urlencode({"bbox":f"{lon-.00065},{lat-.00045},{lon+.00065},{lat+.00045}","limit":100,"fields":"id,computed_geometry,geometry,computed_compass_angle,captured_at,camera_type"})
+        raw=request("https://graph.mapillary.com/images?"+params,headers={"Authorization":"OAuth "+token})
+        if "data" not in raw: raise SystemExit("Missing Mapillary data")
+        for row in raw["data"]:
+            ident=str(row.get("id",""))
+            if ident.isdigit():
+                images[ident]={**row,"url":"https://www.mapillary.com/app/?pKey="+ident,"review":"unreviewed"}
+    write(output,{"provider":"Mapillary","query_count":len(selected),"images":list(images.values()),"note":"Photo references only; verify visibility and image licensing before use."})
+    print(f"Collected {len(images)} image references")
+if __name__=="__main__":
+    p=argparse.ArgumentParser(); p.add_argument("mode",choices=["osm","mapillary"]); p.add_argument("--map",default="data/world.json"); p.add_argument("--output"); p.add_argument("--max-queries",type=int,default=30); a=p.parse_args()
+    if not 1<=a.max_queries<=100: p.error("max-queries must be 1..100")
+    if a.mode=="osm": osm(a.output or a.map)
+    else: evidence(a.map,a.output or "evidence/mapillary.json",a.max_queries)
