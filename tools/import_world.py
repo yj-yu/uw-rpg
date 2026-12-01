@@ -51,9 +51,9 @@ def osm(output):
     print(f"Imported {len(roads)} roads and {len(buildings)} building footprints")
 
 def evidence(map_path,output,max_queries):
-    token=os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
+    token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
     if not token or any(c.isspace() or ord(c)<33 or ord(c)>126 for c in token):
-        raise SystemExit("Missing or malformed MAPILLARY_ACCESS_TOKEN secret")
+        raise SystemExit("Missing or malformed Mapillary secret (MAPILLARY_TOKEN or MAPILLARY_ACCESS_TOKEN)")
     world=json.loads(Path(map_path).read_text())
     samples={}
     for road in world["roads"]:
