@@ -14,7 +14,7 @@ export function makeTerrain(T,scene,data){
  for(let i=0;i<pos.count;i++){const px=pos.getX(i),pz=pos.getZ(i);pos.setY(i,height(px,pz))}
  geo.computeVertexNormals();
  const normals=geo.attributes.normal,sun=new T.Vector3(-.42,.82,.38).normalize();
- const minH=Math.min(...heights),maxH=Math.max(...heights),span=Math.max(1,maxH-minH);
+ const range=heights.reduce((r,v)=>[Math.min(r[0],v),Math.max(r[1],v)],[Infinity,-Infinity]);const minH=range[0],maxH=range[1],span=Math.max(1,maxH-minH);
  const low=new T.Color(0x617b58),mid=new T.Color(0x789568),high=new T.Color(0x98a27b),c=new T.Color();
  for(let i=0;i<pos.count;i++){
   const px=pos.getX(i),pz=pos.getZ(i),h=pos.getY(i),n=new T.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i));
