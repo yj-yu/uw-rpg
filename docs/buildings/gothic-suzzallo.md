@@ -1,0 +1,24 @@
+# Suzzallo Library: plaza facade model
+
+## Identity and integration contract
+
+UW campus marker SUZ / 975267: https://map.uw.edu/?id=2099#!m/975267?share
+OSM relation 2955450 (outer way 222831555; inner way 222831556): https://www.openstreetmap.org/relation/2955450
+The current way-only importer omits this relation. PR #19 provides a real relation snapshot and hole-aware collision; PR #18 documents why Allen Library (way 222831554) must not be renamed. The test fixture is copied from PR #19 commit bce823b7fde6bb7118a34d1ddf3fc355ddcb6bb3, © OpenStreetMap contributors, ODbL https://www.openstreetmap.org/copyright. It is not a second runtime footprint. Map coordinates are metres, origin [-122.308,47.655], east +X, south +Z.
+
+Integration worker: reconcile #19 with current main first, insert the verified relation only once (do not insert either member as a separate building), preserve its holes in obstacle tests and minimap. Import createSuzzallo from assets/buildings/gothic/suzzallo.mjs. In the existing landmark dispatch, call createSuzzallo(T,b) before generic createLandmark; use its result **instead of**, not in addition to, any old render. Keep the existing centroid terrain offset and collision ring. If the relation or plaza-facing edge no longer matches, the module returns null; do not silently substitute a different footprint or fill the courtyard. The public entrypoint and Pages workflow are intentionally unchanged. Assets are already copied by Pages.
+
+## Observations and estimates
+
+Official UW Facilities front-view photograph viewed: https://facilities.uw.edu/projects/current (photograph used as visual reference only; no copy or texture). UW Libraries documents brick, sandstone, terra-cotta, slate and stained/leaded glass: https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/. SAH Archipedia describes 11 upper 36-foot pointed windows and a three-bay entrance: https://sah-archipedia.org/buildings/WA-01-033-0085-11. The model uses those counts, visible pointed arches, mullions, buttresses and a slate reading-room ridge. The actual OSM plaza-facing pair of edges measures about 66 m. Eave, ridge, bay widths, brick colors, tracery and roof width are illustrative estimates, not a survey. Steps, statues, shields, corner towers and secondary elevations still need refinement. All geometry is original; no photographs embedded, no generic model duplicated. Uses the existing Three.js instancing approach already used in UW building batches and landmark geometry; upstream SNU CC0 asset manifest remains unchanged.
+
+Mapillary run 46682433162 artifact 15506235649 contained 24 downloaded JPEGs. Four campus-area JPEGs visually inspected on 2026-12-02 KST:
+- dankoop, https://www.mapillary.com/app/?pKey=617984216421832, [-122.3088247036,47.656361712898], compass 219.76°, spherical, plaza context, distant building silhouettes.
+- kevatwork, https://www.mapillary.com/app/?pKey=303442252108522, [-122.30753156764,47.65505921819], compass 340.75°, spherical, brick facade and service-side context.
+- dankoop, https://www.mapillary.com/app/?pKey=1418756768942992, [-122.30829265771,47.654554243293], compass 329.01°, spherical, campus path and brick masses.
+- Zakronia, https://www.mapillary.com/app/?pKey=1536588290841239, [-122.30763987949,47.656655009503], compass 235.78°, perspective, Gothic-style vertical window groups and path.
+CC BY-SA per artifact metadata. These images do not independently establish exact Suzzallo front bay dimensions, and are not reused as textures. No tokens or image files committed.
+
+## Tests
+
+Run node tools/buildings/gothic/test-suzzallo.mjs for numeric plan checks. With three@0.160.1 installed, append --three for actual mesh bounds and courtyard roof ray checks. The pinned OSM fixture exercises identity, both boundary windings, missing hole, altered coordinates and neighboring Allen rejection. The pure plan was exercised before commit; actual Three.js render and GLB export remain pending. After integration, use the existing landmark review workflow and verify the Pages model list contains exactly one Suzzallo and Allen remains unchanged. The courtyard collision test belongs to integration because this module only supplies geometry.
