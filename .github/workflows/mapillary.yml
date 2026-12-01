@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/mapillary.yml', 'tools/import_world.py']
+    paths: ['.github/workflows/mapillary.yml', 'tools/import_world.py', 'tools/review_mapillary.py']
   schedule:
     - cron: '20 16 * * 1'
 permissions:
@@ -57,8 +57,15 @@ jobs:
           MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
           MAPILLARY_ACCESS_TOKEN: ${{ secrets.MAPILLARY_ACCESS_TOKEN }}
         run: python tools/import_world.py mapillary --max-queries 30
+      - name: Rank facade candidates and download review images
+        env:
+          MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
+          MAPILLARY_ACCESS_TOKEN: ${{ secrets.MAPILLARY_ACCESS_TOKEN }}
+        run: |
+          python -m py_compile tools/review_mapillary.py
+          python tools/review_mapillary.py --limit 24
       - uses: actions/upload-artifact@v4
         with:
           name: uw-mapillary-evidence
-          path: evidence/mapillary.json
+          path: evidence/
           retention-days: 30
