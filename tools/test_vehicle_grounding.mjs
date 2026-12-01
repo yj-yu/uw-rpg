@@ -53,3 +53,33 @@ function verifyWheelGeometry(T,createVehicle,VEHICLES){
 // Run with Three.js r160 installed (npm install --no-save --no-package-lock three@0.160.1).
 const T=await import('three');
 console.log(verifyWheelGeometry(T,createVehicle,VEHICLES)+' vehicle wheel geometry checks passed');
+
+function verifyFascia(T,createVehicle,VEHICLES,seatVehicleOnRoad){
+ let count=0;const check=(ok,msg)=>{if(!ok)throw Error(msg);count++};
+ for(const type of Object.keys(VEHICLES)){
+  const root=createVehicle(T,type),spec=VEHICLES[type];
+  const meshes=root.children.filter(o=>["Layered vehicle fascia","Vehicle lens strips"].includes(o.name));
+  check(meshes.length===2,type+" two replacement meshes");
+  check(!root.children.some(o=>["Headlight","Tail light","Front grille","License plate"].includes(o.name)),type+" old meshes removed");
+  for(const m of meshes){
+   const p=m.geometry.attributes.position,c=m.geometry.attributes.color;
+   check(p.count>30&&p.count===c.count,type+" vertex counts");
+   check(p.array.every(Number.isFinite)&&m.geometry.attributes.normal.array.every(Number.isFinite)&&c.array.every(Number.isFinite),type+" finite geometry");
+   let front=0,rear=0;
+   for(let i=0;i<p.count;i++){
+    const z=p.getZ(i),x=p.getX(i),y=p.getY(i);
+    if(z<0)front++;else rear++;
+    if(Math.abs(x)>spec.width/2+.002||Math.abs(z)>spec.length/2+.065||y<.35||y>.35+spec.height*(type==="shuttle"?.36:.43)+.05)throw Error(type+" fascia outside chassis bounds");
+   }
+   check(front>0&&rear>0,type+" both ends");
+  }
+  check(root.userData.spec===spec,type+" collision dimensions");
+  root.position.set(7,0,9);root.rotation.y=.25;
+  seatVehicleOnRoad(root,(x,z)=>2+x*.04-z*.1);
+  check(root.position.x===7&&root.position.z===9&&root.rotation.y===.25,type+" road coordinates");
+  root.userData.animate(.1,3.4,1);
+  check(root.children.filter(o=>o.isGroup).every(w=>Math.abs(w.children[0].rotation.x+1)<1e-8),type+" wheel animation");
+ }
+ return count;
+}
+console.log(verifyFascia(T,createVehicle,VEHICLES,seatVehicleOnRoad)+' vehicle fascia checks passed');
