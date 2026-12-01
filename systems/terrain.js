@@ -29,7 +29,7 @@ export function makeTerrain(T,scene,data){
  for(const p of polygons){const s=makePath(p.outer,new T.Shape());for(const h of p.holes)s.holes.push(makePath(h,new T.Path()));const g=new T.ShapeGeometry(s);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,waterMat);m.position.y=p.level;m.name=p.name||'NHD waterbody';scene.add(m)}
  // Flowline widths are cartographic approximations; centreline geometry is from WA Ecology NHD.
  const streamPos=[],streamIndex=[];
- for(const line of data.waterways||[]){const pts=line.points;if(pts.length<2)continue;const order=Math.max(1,Math.min(8,line.order||1)),width=line.ftype===336?2.8:Math.min(5,.65*Math.pow(1.65,order-1));
+ for(const line of data.waterways||[]){const pts=line.points;if(pts.length<2)continue;const order=Math.max(1,Math.min(8,line.order||1)),width=Number(line.width)|| (line.ftype===336?2.8:Math.min(5,.65*Math.pow(1.65,order-1)));
   const start=streamPos.length/3;
   for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1,nx=-dz/len*width/2,nz=dx/len*width/2,p=pts[i],surface=waterAt(p[0],p[1])?.level??(height(p[0],p[1])+.14);streamPos.push(p[0]+nx,surface,p[1]+nz,p[0]-nx,surface,p[1]-nz)}
   for(let i=0;i<pts.length-1;i++){const k=start+i*2;streamIndex.push(k,k+1,k+2,k+1,k+3,k+2)}
