@@ -27,26 +27,44 @@ export function crosswalkPlan(world,inventory){
   if(!s||candidates.some(q=>q.d<s.d+1.2&&Math.abs(q.ux*s.ux+q.uz*s.uz)<.8)){rejected++;continue;}
   if(sites.some(q=>Math.hypot(q.x-s.x,q.z-s.z)<1.2)){rejected++;continue;}
   const depth=3; // inventory WIDTH units are not documented here; use a conservative render approximation.
-  const mark=String(a.MARKING_TYPE||'').toUpperCase();
-  sites.push({id,x:s.x,z:s.z,ux:s.ux,uz:s.uz,width:s.w,depth,roadId:s.id,roadName:s.name,style:/LADDER|ZEBRA|CONTINENTAL|HIGH VIS|HV/.test(mark)?'bars':'edges',sourcePoint:[px,pz],mark});
+  const mark=String(a.MARKING_TYPE||'').trim().toUpperCase();
+  sites.push({id,x:s.x,z:s.z,ux:s.ux,uz:s.uz,width:s.w,depth,roadId:s.id,roadName:s.name,style:mark==='LADER'||mark==='LADDER'?'ladder':/ZEBRA|CONTINENTAL|HIGH VIS|HV/.test(mark)?'bars':'edges',sourcePoint:[px,pz],mark});
  }
  return {sites,rejected};
+}
+// SDOT's inventory uses LADER and PARSL, not the English display labels.
+// Two transverse edge lines plus longitudinal rungs form a Seattle ladder.
+// Dimensions are render approximations, not measured paint polygons.
+export function markingRectangles(s){
+ const w=s.width-.22,l=s.depth,edge=.15,out=[];
+ if(!Number.isFinite(w)||!Number.isFinite(l)||w<=0||l<=edge*2)return out;
+ if(s.style==='ladder'||s.style==='edges'){
+  for(const side of [-1,1])out.push({across:0,along:side*(l-edge)/2,w,l:edge});
+ }
+ if(s.style==='ladder'||s.style==='bars'){
+  const spacing=1.52,bar=Math.min(.61,w*.22),n=Math.floor((w-bar)/2/spacing);
+  for(let j=-n;j<=n;j++)out.push({across:j*spacing,along:0,w:bar,l:s.style==='ladder'?l-edge*2:l});
+ }
+ return out;
 }
 export function paintCrosswalks(T,scene,plan,height=()=>0){
  const positions=[],indices=[];
  function rect(s,across,along,w,l){
+  // Subdivide both axes so long edge lines and rungs follow nonlinear DEM
+  // changes. Retain the existing road-paint clearance and matched location.
+  const nx=Math.max(1,Math.ceil(w/.65)),nz=Math.max(1,Math.ceil(l/.65));
   const base=positions.length/3;
-  for(const [a,b] of [[across-w/2,along-l/2],[across+w/2,along-l/2],[across+w/2,along+l/2],[across-w/2,along+l/2]]){
+  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+   const a=across-w/2+w*i/nx,b=along-l/2+l*j/nz;
    const x=s.x-s.uz*a+s.ux*b,z=s.z+s.ux*a+s.uz*b;
    positions.push(x,height(x,z)+.14,z);
   }
-  indices.push(base,base+1,base+2,base,base+2,base+3);
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+   const k=base+j*(nx+1)+i;indices.push(k,k+1,k+nx+2,k,k+nx+2,k+nx+1);
+  }
  }
  for(const s of plan.sites){
-  // Short strips across the road follow the DEM independently; no floating slab.
-  const w=s.width-.22,n=Math.ceil(w/.7);
-  if(s.style==='bars'){for(let j=0;j<n;j+=2)rect(s,-w/2+(j+.5)*w/n,0,w/n*.8,s.depth);}
-  else for(const edge of [-1,1])for(let j=0;j<n;j++)rect(s,-w/2+(j+.5)*w/n,edge*(s.depth-.15)/2,w/n,.15);
+  for(const r of markingRectangles(s))rect(s,r.across,r.along,r.w,r.l);
  }
  const group=new T.Group();group.name='U District SDOT marked crosswalks';group.userData={count:plan.sites.length,rejected:plan.rejected,source:'City of Seattle SDOT Marked Crosswalks'};
  if(positions.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();group.add(new T.Mesh(g,new T.MeshStandardMaterial({color:0xf2efe7,roughness:.95,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))); }
