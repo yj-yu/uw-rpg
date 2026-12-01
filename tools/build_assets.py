@@ -132,7 +132,7 @@ def landmark_geometry(building):
     raw=building["points"]
     if len(raw)>3 and raw[0]==raw[-1]:raw=raw[:-1]
     cx=sum(p[0] for p in raw)/len(raw);cy=sum(p[1] for p in raw)/len(raw)
-    pts=[(p[0]-cx,p[1]-cy) for p in raw]
+    pts=[(p[0]-cx,cy-p[1]) for p in raw]
     area=sum(pts[i][0]*pts[(i+1)%len(pts)][1]-pts[(i+1)%len(pts)][0]*pts[i][1] for i in range(len(pts)))
     if area<0:pts.reverse()
     tags=building.get("tags",{});levels=float(str(tags.get("building:levels",0) or 0).replace("m","").strip() or 0);tagged=float(str(tags.get("height",0) or 0).replace("m","").strip() or 0)
