@@ -19,10 +19,30 @@ for(const b of hits){
  if(p.profile.kind==='gates'){
   const clay=p.panels.filter(a=>/^clay[0-3]$/.test(a.mat));
   for(const a of clay){
-   const f=Math.floor(a.y/(p.h/5)),dy=(f%2===1?1:-1)*p.h/5;
-   assert(clay.some(q=>q.mat===a.mat&&Math.abs(q.x-a.x)<1e-8&&Math.abs(q.z-a.z)<1e-8&&Math.abs(q.y-a.y-dy)<1e-8));
+   const f=Math.floor(a.y/(p.h/5));if(f===0)continue;
+   const dy=(f%2===1?1:-1)*p.h/5;
+   assert(clay.some(q=>q.mat===a.mat&&q.edge===a.edge&&Math.abs(q.t-a.t)<1e-8&&Math.abs(q.y-a.y-dy)<1e-8));
   }
   assert.equal(new Set(clay.map(a=>a.mat)).size,4);
+  assert.equal(p.lowerRing.length,p.ring.length);
+  const shifts=p.lowerRing.map((q,i)=>Math.hypot(q[0]-p.ring[i][0],q[1]-p.ring[i][1]));
+  assert(shifts.some(d=>d>1.2));assert(shifts.every(d=>d<=1.250001));
+  assert(shifts.some(d=>d===0));assert.equal(p.splitY,p.h*2/5);
+  assert(clay.some(a=>a.y<p.h/5));
+  const lamps=p.panels.filter(a=>a.mat==='soffitLight');assert(lamps.length>0);
+  assert(lamps.every(a=>a.y+a.ht/2<p.splitY&&a.y>p.splitY-.1));
+  // Verify each shifted edge stays within the authoritative polygon (including its boundary).
+  const inside=([x,z])=>{
+   let hit=false;
+   for(let i=0,j=p.ring.length-1;i<p.ring.length;j=i++){
+    const a=p.ring[j],b=p.ring[i],dx=b[0]-a[0],dz=b[1]-a[1];
+    const k=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));
+    if(Math.hypot(x-a[0]-k*dx,z-a[1]-k*dz)<1e-6)return true;
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+   }
+   return hit;
+  };
+  p.lowerRing.forEach((a,i)=>{const b=p.lowerRing[(i+1)%p.lowerRing.length];for(let k=0;k<=20;k++)assert(inside([a[0]+(b[0]-a[0])*k/20,a[1]+(b[1]-a[1])*k/20]));});
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.d===.075).length,2);
  }
  if(p.profile.kind==='ieb'){
@@ -54,6 +74,7 @@ for(const b of hits){
  const xs=p.ring.map(q=>q[0]),zs=p.ring.map(q=>q[1]);
  assert(bounds.min.x>=Math.min(...xs)-.8&&bounds.max.x<=Math.max(...xs)+.8);
  assert(bounds.min.z>=Math.min(...zs)-.8&&bounds.max.z<=Math.max(...zs)+.8);
+ if(p.profile.kind==='gates')assert.equal(m.children.filter(c=>!c.isInstancedMesh).length,2);
  assert(m.children.length<=14);assert(m.children.some(c=>c.isInstancedMesh));
  console.log(b.id,p.profile.kind,p.panels.length,'instances',m.children.length,'draw objects');
 }
