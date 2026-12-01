@@ -57,7 +57,7 @@ jobs:
           const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
           const matches=[];
           for(const b of world.buildings){
-            const type=landmarkType(b.tags,b.landmark);
+            const type=landmarkType(b.tags,b.landmark,b.id);
             if(!type)continue;
             const m=createLandmark(T,b,12);
             if(!m)continue;
@@ -69,6 +69,7 @@ jobs:
           fs.writeFileSync('review-screenshots/geometry-matches.json',JSON.stringify(matches,null,2));
           console.log(JSON.stringify(matches));
           if(!matches.length)throw Error('No landmark matches in real map');
+          if(matches.some(m=>['222831554','238213605'].includes(String(m.id))))throw Error('Misidentified legacy landmark rendered');
           const marine=world.buildings.find(b=>String(b.id)==='53533396');
           if(!marine||!matches.some(m=>String(m.id)==='53533396'&&m.type==='marine'))throw Error('Marine Studies OSM replacement missing');
           const a=new T.Box3().setFromObject(createLandmark(T,marine,12,0));
