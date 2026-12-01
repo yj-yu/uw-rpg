@@ -58,18 +58,69 @@ export function quadRootSegments(x,z,heightAt,blocked,phase){
  return roots;
 }
 
+// Pure helpers are exported for terrain and seasonal regression tests.
+export function quadSiteSeed(x,z){
+ return (Math.imul(Math.round(x*100),73856093)^Math.imul(Math.round(z*100),19349663)^2901962)>>>0;
+}
+
+export function quadPetalFrame(x,z,heightAt,blocked=()=>false){
+ if(blocked(x,z,.04))return null;
+ const h=heightAt(x,z),d=.12;
+ const a=heightAt(x-d,z),b=heightAt(x+d,z),c=heightAt(x,z-d),e=heightAt(x,z+d);
+ if(![h,a,b,c,e].every(Number.isFinite))return null;
+ const dx=(b-a)/(2*d),dz=(e-c)/(2*d);
+ if(Math.hypot(dx,dz)>1.2)return null;
+ const n=Math.hypot(dx,1,dz);
+ return {p:[x,h+.065,z],normal:[-dx/n,1/n,-dz/n]};
+}
+
+function quadCrownGeometry(T){
+ // Open, overlapping clusters rather than a single solid ball. Local dimensions
+ // are normalized so the existing crown instances retain their envelope.
+ const lobes=[
+  [0,.02,0,.62,.68,.62],
+  [-.52,.06,.04,.52,.55,.49],
+  [.47,-.14,.17,.51,.51,.49],
+  [.08,.31,-.43,.50,.52,.49],
+  [-.16,-.24,.51,.47,.47,.47],
+  [.43,.23,-.31,.46,.48,.43],
+  [-.36,.26,-.31,.44,.46,.45]
+ ];
+ const positions=[],colors=[];
+ for(let i=0;i<lobes.length;i++){
+  const [cx,cy,cz,rx,ry,rz]=lobes[i];
+  const geo=new T.IcosahedronGeometry(1,0);
+  geo.rotateY(i*1.71);
+  const p=geo.attributes.position;
+  for(let j=0;j<p.count;j++){
+   const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
+   const ripple=1+.08*Math.sin(x*11+y*7+i)*Math.cos(z*9-y*5);
+   positions.push(cx+x*rx*ripple,cy+y*ry*ripple,cz+z*rz*ripple);
+   const shade=.90+.07*y+.025*Math.sin(x*12+z*8+i);
+   colors.push(shade,shade,shade);
+  }
+  geo.dispose();
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ g.computeVertexNormals();g.computeBoundingSphere();
+ return g;
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring'}={}){
   const sites=typeof heightAt==='function'?quadTreeSites(world,{blocked}).filter(([x,z])=>Number.isFinite(heightAt(x,z))):[];
   const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,season};
   if(!sites.length)return group;
   const seedRand=(seed)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
-  const rnd=seedRand(2901962),wood=[],crown=[],petals=[];
+  const wood=[],crown=[],petals=[];
   const up=new T.Vector3(0,1,0),o=new T.Object3D();
   const colors={spring:[0xffe2e9,0xf5c2d0,0xfff0f0,0xe9b2c7],summer:[0x587e3e,0x76954b,0x426b37],autumn:[0xcf8848,0xb75236,0xf2ad59],winter:[]};
   const hues=colors[season]||colors.spring;
   function branch(a,b,r,shade){const start=new T.Vector3(...a),end=new T.Vector3(...b),axis=end.clone().sub(start);wood.push({position:start.clone().lerp(end,.5),rotation:new T.Quaternion().setFromUnitVectors(up,axis.clone().normalize()),scale:[r,axis.length(),r],shade})}
   for(const [x,z] of sites){
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
+    const rnd=seedRand(quadSiteSeed(x,z));
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
     const fork=[x+leanX,y+2.1,z+leanZ];branch([x,y-.07,z],fork,.35+rnd()*.12,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
@@ -83,11 +134,16 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       for(let k=0;k<2;k++){
         const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85,tip[1]+.55+rnd()*.55,tip[2]+Math.sin(angle)*.85];
         branch(tip,end,.04,0x806a5e);
-        if(hues.length)crown.push({p:end,s:[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85],a:rnd()*6.28,color:hues[Math.floor(rnd()*hues.length)]});
+        const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85],rotation=rnd()*6.28,paletteIndex=rnd();
+        if(hues.length)crown.push({p:end,s,a:rotation,color:hues[Math.floor(paletteIndex*hues.length)]});
       }
     }
     if(hues.length)crown.push({p:[x+leanX,y+h,z+leanZ],s:[2.05,.95,1.9],a:spin,color:hues[0]});
-    if(season==='spring')for(let i=0;i<20;i++){const a=rnd()*6.28,r=1+rnd()*3.1,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r,py=heightAt(px,pz);if(Number.isFinite(py))petals.push({p:[px,py+.028,pz],s:[.06+rnd()*.07,.012,.04+rnd()*.035],a:rnd()*6.28,color:hues[i%hues.length]})}
+    if(season==='spring')for(let i=0;i<80;i++){
+      const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*4.2,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
+      const frame=quadPetalFrame(px,pz,heightAt,blocked),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
+      if(frame)petals.push({...frame,s,a:rotation,color:hues[i%hues.length]});
+    }
   }
   function batch(name,geometry,rows,apply){
     if(!rows.length){geometry.dispose();return}
@@ -107,11 +163,24 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   }
   bp.needsUpdate=true;barkGeo.setAttribute('color',new T.BufferAttribute(barkColors,3));barkGeo.computeVertexNormals();
   batch('Yoshino trunks and branches',barkGeo,wood,(r,o)=>{o.position.copy(r.position);o.quaternion.copy(r.rotation);o.scale.set(...r.scale)});
-  const blossomGeo=new T.IcosahedronGeometry(1,1),p=blossomGeo.attributes.position;
-  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),r=1+.13*Math.sin(x*17+y*9)*Math.cos(z*13-y*7);p.setXYZ(i,x*r,y*r,z*r)}p.needsUpdate=true;blossomGeo.computeVertexNormals();
-  const apply=(r,o)=>{o.position.set(...r.p);o.rotation.set(0,r.a,0);o.scale.set(...r.s)};
+  const blossomGeo=quadCrownGeometry(T);
+  const normal=new T.Vector3();
+  const apply=(r,o)=>{
+    o.position.set(...r.p);
+    if(r.normal){o.quaternion.setFromUnitVectors(up,normal.set(...r.normal));o.rotateY(r.a)}
+    else o.rotation.set(0,r.a,0);
+    o.scale.set(...r.s);
+  };
   batch('Yoshino seasonal crowns',blossomGeo,crown,apply);
-  batch('Fallen cherry petals',new T.BoxGeometry(1,1,1),petals,apply);
+  // A notched oval silhouette, flat against the DEM instead of a floating box.
+  const petal=new T.Shape();
+  petal.moveTo(0,-.5);
+  petal.bezierCurveTo(-.52,-.35,-.62,.22,-.32,.46);
+  petal.quadraticCurveTo(-.12,.60,0,.36);
+  petal.quadraticCurveTo(.12,.60,.32,.46);
+  petal.bezierCurveTo(.62,.22,.52,-.35,0,-.5);
+  const petalGeo=new T.ShapeGeometry(petal,4);petalGeo.rotateX(-Math.PI/2);
+  batch('Fallen cherry petals',petalGeo,petals,apply);
   return group;
 }
 
