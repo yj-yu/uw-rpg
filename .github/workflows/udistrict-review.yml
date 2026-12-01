@@ -39,6 +39,7 @@ jobs:
           name: udistrict-sdot-review
           path: |
             districts/udistrict/crosswalks.geojson
+            districts/udistrict/curb-warnings.geojson
             udistrict-*.json
             udistrict-*.png
           if-no-files-found: warn

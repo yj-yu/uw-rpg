@@ -66,7 +66,7 @@ if __name__ == "__main__":
     # Same bounded/paginated public SDOT inventory acquisition and validation.
     ramps = acquire(
         url="https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Curb_Ramps_CDL/FeatureServer/0/query",
-        fields="OBJECTID,UNITID,CURRENT_STATUS,CATEGORY,DETWARN_EXISTS,DETWARN_COLOR",
+        fields="OBJECTID,UNITID,CURRENT_STATUS,CATEGORY,DIRECTION,RAMP_WIDTH,DETWARN_EXISTS,DETWARN_COLOR",
         where="CURRENT_STATUS = 'INSVC' AND CATEGORY = 'SINGLE' AND DETWARN_EXISTS = 'Y'")
     ramp_path = ROOT / "curb-warnings.geojson"
     tmp = ramp_path.with_suffix(".tmp")

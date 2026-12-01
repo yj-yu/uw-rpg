@@ -4,17 +4,28 @@ export function warningPlan(world,crossings,inventory){
  if(!Array.isArray(world?.origin)||!Array.isArray(inventory?.features))return {sites:out,rejected};
  const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180),ids=new Set();
  const code=v=>String(v??'').trim().toUpperCase();
- const colors={YELLOW:0xe7b731,YEL:0xe7b731,YLW:0xe7b731,Y:0xe7b731,RED:0x994a3d,BLACK:0x363636,BLK:0x363636,GRAY:0x777777,GREY:0x777777};
+ const colors={YELLOW:0xe7b731,YEL:0xe7b731,YLW:0xe7b731,Y:0xe7b731,'FL-YLW':0xece53c,RED:0x994a3d,BLACK:0x363636,BLK:0x363636,GRAY:0x777777,GREY:0x777777,GRY:0x777777,WHT:0xe2dfd6,BRN:0x735442,BLU:0x456989,GRN:0x52754b,ORG:0xd78139,AMBER:0xd8a342};
+ const directions={N:[0,-1],NE:[1,-1],E:[1,0],SE:[1,1],S:[0,1],SW:[-1,1],W:[-1,0],NW:[-1,-1]};
  for(const f of inventory.features){
   const a=f.properties||{},p=f.geometry?.coordinates,id=String(a.UNITID||a.OBJECTID||'');
   if(!id||f.geometry?.type!=='Point'||!Array.isArray(p)||p.length<2||!p.slice(0,2).every(Number.isFinite)||code(a.CURRENT_STATUS)!=='INSVC'||code(a.CATEGORY)!=='SINGLE'||!['Y','YES'].includes(code(a.DETWARN_EXISTS))){rejected.invalid++;continue;}
   if(ids.has(id)){rejected.duplicate++;continue;}ids.add(id);
   const x=(p[0]-lon)*scale,z=(lat-p[1])*110574;
+  // SDOT direction is the pedestrian's direction when leaving the sidewalk.
+  // Its width field is in inches; only credible positive widths are used.
+  const directionCode=code(a.DIRECTION),dir=directions[directionCode];
+  const inches=Number(a.RAMP_WIDTH),measuredWidth=Number.isFinite(inches)&&inches>=24&&inches<=144;
+  const width=measuredWidth?inches*.0254:1.22;
   const candidates=[];
   for(const s of crossings.sites||[]){
    const dx=x-s.x,dz=z-s.z,across=-s.uz*dx+s.ux*dz,along=s.ux*dx+s.uz*dz;
    const delta=Math.abs(across)-s.width/2;
    if(Math.abs(along)>Math.min(1.25,s.depth/2)||delta<.32||delta>2.25)continue;
+   // Reject known directions pointing away from or along the carriageway.
+   const side=Math.sign(across);
+   if(dir&&(-side*(-s.uz*dir[0]+s.ux*dir[1]))/Math.hypot(...dir)<.64)continue;
+   // Width should fit the crossing, with 0.5 m tolerance for point/OSM uncertainty.
+   if(measuredWidth&&Math.abs(along)+width/2>s.depth/2+.5)continue;
    candidates.push({s,d:Math.hypot(delta,along),side:Math.sign(across)});
   }
   candidates.sort((a,b)=>a.d-b.d);
@@ -23,7 +34,7 @@ export function warningPlan(world,crossings,inventory){
   const {s,side}=candidates[0];
   if(out.some(r=>Math.hypot(r.x-x,r.z-z)<.55)){rejected.duplicate++;continue;}
   const colorCode=code(a.DETWARN_COLOR);
-  out.push({id,x,z,ux:s.ux,uz:s.uz,side,crossingId:s.id,roadId:s.roadId,roadName:s.roadName,width:1.22,depth:.61,color:colors[colorCode]??0x88837a,colorCode});
+  out.push({id,x,z,ux:s.ux,uz:s.uz,side,crossingId:s.id,roadId:s.roadId,roadName:s.roadName,width,widthSource:measuredWidth?'SDOT ramp width (inches)':'illustrative fallback',directionCode,depth:.61,color:colors[colorCode]??0x88837a,colorCode});
  }
  return {sites:out,rejected};
 }

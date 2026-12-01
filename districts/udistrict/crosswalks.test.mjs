@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
+import {makeTerrain} from '../../systems/terrain.js';
 import {crosswalkPlan,paintCrosswalks,markingRectangles} from './crosswalks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const point=(x,z,id,props={})=>({geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]},properties:{OBJECTID:id,CATEGORY:'XWK',CURRENT_STATUS:'INSVC',APPROACH:'N',...props}});
@@ -46,8 +47,12 @@ if(process.argv.includes('--real')){
  const parallel=plan.sites.filter(s=>s.mark==='PARSL');
  assert(parallel.every(s=>s.style==='edges'&&markingRectangles(s).length===2));
  console.log('SDOT ladder:',ladder.length,'parallel:',parallel.length);
- const group=paintCrosswalks(T,new T.Scene(),plan);
- assert(group.children[0].geometry.attributes.position.count>0);
+ const realScene=new T.Scene();
+ const terrain=makeTerrain(T,realScene,JSON.parse(fs.readFileSync('data/terrain.json','utf8')));
+ const group=paintCrosswalks(T,realScene,plan,terrain.height);
+ const realPos=group.children[0].geometry.attributes.position;
+ assert(realPos.count>0);
+ for(let i=0;i<realPos.count;i++)assert(Math.abs(realPos.getY(i)-terrain.height(realPos.getX(i),realPos.getZ(i))-.14)<.003,'Crosswalk must follow actual DEM');
  fs.writeFileSync('udistrict-crosswalk-review.json',JSON.stringify({source:data.source,records:data.features.length,matched:plan.sites.length,rejected:plan.rejected,sites:plan.sites},null,2));
  console.log('Live inventory:',data.features.length,'matched:',plan.sites.length,'rejected:',plan.rejected);
 }
@@ -62,6 +67,20 @@ assert(Math.abs(wp.sites[0].x-5.4)<1e-7);
 assert.equal(wp.sites[0].side,-1);
 assert.equal(wp.sites[1].side,1);
 assert.equal(warningPlan(world,{sites:[crossing,{...crossing,id:'X2',z:.1}]},{features:[ramp(5.4,0,8)]}).rejected.ambiguous,1);
+// Positive X is east. A ramp east of a north/south road must face west.
+const directionPlan=warningPlan(world,{sites:[crossing]},{features:[
+ ramp(5.4,0,10,{DIRECTION:'W',RAMP_WIDTH:60,DETWARN_COLOR:'GRY'}),
+ ramp(-5.4,0,11,{DIRECTION:'W',RAMP_WIDTH:48}),
+ ramp(-5.4,0,12,{DIRECTION:'E',RAMP_WIDTH:48,DETWARN_COLOR:'FL-YLW'}),
+ ramp(5.4,1,13,{DIRECTION:'W',RAMP_WIDTH:144})
+]});
+assert.equal(directionPlan.sites.length,2);
+assert.equal(directionPlan.rejected.unmatched,2);
+assert.equal(directionPlan.sites[0].width,60*.0254);
+assert.equal(directionPlan.sites[0].color,0x777777);
+assert.equal(directionPlan.sites[1].color,0xece53c);
+assert.equal(directionPlan.sites[0].widthSource,'SDOT ramp width (inches)');
+assert.equal(wp.sites[0].widthSource,'illustrative fallback');
 const wg=warningGeometry(wp.sites[0],height);
 for(let i=0;i<wg.panel.length;i+=3)assert(Math.abs(wg.panel[i+1]-height(wg.panel[i],wg.panel[i+2])-.14)<1e-8);
 for(let i=0;i<wg.domes.length;i+=3){const y=wg.domes[i+1]-height(wg.domes[i],wg.domes[i+2]);assert(Math.abs(y-.14)<1e-8||Math.abs(y-.145)<1e-8);}
@@ -76,8 +95,20 @@ if(process.argv.includes('--real')){
  const p=warningPlan(w,crosswalkPlan(w,c),ramps);
  assert.equal(p.sites.length+Object.values(p.rejected).reduce((a,b)=>a+b,0),ramps.features.length);
  assert(p.sites.length>0,'No unambiguous in-service warning panel aligned to a mapped marked crossing');
- const group=paintWarnings(T,new T.Scene(),p);
+ const realScene=new T.Scene();
+ const terrain=makeTerrain(T,realScene,JSON.parse(fs.readFileSync('data/terrain.json','utf8')));
+ const group=paintWarnings(T,realScene,p,terrain.height);
  assert(group.children.length>0);
+ let vertices=0;
+ for(const mesh of group.children){
+  const attr=mesh.geometry.attributes.position;
+  vertices+=attr.count;
+  for(let i=0;i<attr.count;i++){
+   const dy=attr.getY(i)-terrain.height(attr.getX(i),attr.getZ(i));
+   assert(Math.min(Math.abs(dy-.14),Math.abs(dy-.145))<.003,'Warning vertices must follow actual DEM');
+  }
+ }
+ console.log('Warning geometry vertices:',vertices,'inventory-width sites:',p.sites.filter(s=>s.widthSource.startsWith('SDOT')).length);
  fs.writeFileSync('udistrict-warning-review.json',JSON.stringify({source:ramps.source,records:ramps.features.length,matched:p.sites.length,rejected:p.rejected,sites:p.sites},null,2));
  console.log('SDOT warning panels:',ramps.features.length,'matched:',p.sites.length,'rejections:',JSON.stringify(p.rejected));
 }
