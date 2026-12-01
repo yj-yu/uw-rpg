@@ -1,3 +1,4 @@
+import suzzallo from './data/suzzallo.js';
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {demoWorld,landmarks} from './demo-world.js';
 import {createStudent} from './systems/student.js';
@@ -24,7 +25,12 @@ const orbit=orbitControls(renderer.domElement);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!=(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit}
 function build(data){if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}buildStreets(THREE,scene,data.roads);
-const palette=[0xb4a394,0x9e6655,0xe4d1ae,0x8b929b];for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const shape=new THREE.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const g=new THREE.ExtrudeGeometry(shape,{depth:Math.max(2,Math.min(h,150)),bevelEnabled:false});g.rotateX(-Math.PI/2);scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:palette[b.id%4]||palette[0]})));obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
+const palette=[0xb4a394,0x9e6655,0xe4d1ae,0x8b929b];for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const shape=new THREE.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));for (const ring of b.holes || []) {
+  const hole = new THREE.Path();
+  ring.forEach(([x,z],i) => i ? hole.lineTo(x,-z) : hole.moveTo(x,-z));
+  shape.holes.push(hole);
+}
+const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const g=new THREE.ExtrudeGeometry(shape,{depth:Math.max(2,Math.min(h,150)),bevelEnabled:false});g.rotateX(-Math.PI/2);scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:palette[b.id%4]||palette[0]})));obstacles.push({ring:p,holes:b.holes,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
 loaded=true;status.textContent='Seattle map loaded · OSM footprints · estimated heights · flat terrain';const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
@@ -36,7 +42,7 @@ const mat=(color)=>new THREE.MeshStandardMaterial({color});
 function box(w,h,d,color,x,y,z,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);parent.add(m);return m}
 function tree(x,z){const t=new THREE.Group();t.position.set(x,0,z);scene.add(t);const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.23,.4,4,7),mat(0x614337));trunk.position.y=2;t.add(trunk);for(let i=0;i<6;i++){const a=i*2.4;const c=new THREE.Mesh(new THREE.IcosahedronGeometry(2.5,1),mat(i%2?0xf5bbd4:0xffdce8));c.position.set(Math.cos(a)*1.8,4.5+i%3*.6,Math.sin(a)*1.8);t.add(c)}}
 function car(x,z,color,type='sedan'){const g=createVehicle(THREE,type,color);g.position.set(x,0,z);scene.add(g);cars.push(g);return g;}
-function blocked(x,z,r=.4){return x<mapBounds[0]||z<mapBounds[1]||x>mapBounds[2]||z>mapBounds[3]||obstacles.some(b=>x+r>=b.minX&&x-r<=b.maxX&&z+r>=b.minZ&&z-r<=b.maxZ&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.ring)))}
+function blocked(x,z,r=.4){return x<mapBounds[0]||z<mapBounds[1]||x>mapBounds[2]||z>mapBounds[3]||obstacles.some(b=>x+r>=b.minX&&x-r<=b.maxX&&z+r>=b.minZ&&z-r<=b.maxZ&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.ring) && !b.holes?.some(hole => inside(...p,hole))))}
 function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));if(!p||Math.abs(speed)>2)return;player.position.set(p[0],.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){if(near.userData.borrowed!==true){wanted.report('Unauthorized vehicle use');near.userData.borrowed=true;}active=near;player.visible=false;speed=0;orbit.yaw=near.rotation.y;yaw=orbit.yaw;}}
 action.onclick=interact;addEventListener('keydown',e=>{if(e.key.toLowerCase()==='e'&&!e.repeat)interact()});
 function preview(){previewMode=true;mapBounds=[-950,-550,950,420];build(demoWorld());status.textContent='Hand-built Seattle preview · not surveyed geography';for(let z=-330;z<-155;z+=13){tree(-19,z);tree(19,z)}for(const [x,z,c] of [[110,-245,0x9b294d],[-170,-350,0x4b2e83],[650,-350,0xdaa84a],[-850,310,0x3c708a],[3,-245,0x663399]])car(x,z,c,['sedan','hatchback','suv','shuttle','sedan'][cars.length%5]);for(let x=-850;x<700;x+=35){box(.18,4,.18,0x555555,x,2,-94);box(.8,.25,.5,0xffe5a4,x,4,-94)}city=createCityLife(THREE,scene,blocked);}
@@ -59,6 +65,7 @@ async function initializeWorld(){
     loading?.progress(65,data?'Building Seattle streets':'Preparing hand-built preview');
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     if(data){
+      data.buildings.push(suzzallo);
       build(data);
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
       const origin=local(-122.3078,47.6572);
