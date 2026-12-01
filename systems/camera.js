@@ -16,3 +16,36 @@ export function orbitControls(canvas){
  addEventListener('blur',()=>pointers.clear());
  return state;
 }
+
+// KAIST RPG player.js @ 39c6ee514e4fb74944348f688f30322d05aa93e4:
+// Reuse vehicle framing and terrain eye-clearance math under maintainer authorization.
+// UW DEM and footprint collision adaptation; no upstream saves or endpoints.
+export function chasePose(orbit,target,height,obstacles=[],vehicleSpec=null){
+ const focus={x:target.x,y:target.y+(vehicleSpec?vehicleSpec.height*.8:1),z:target.z};
+ const dist=vehicleSpec?Math.max(orbit.distance,vehicleSpec.length+4):orbit.distance;
+ const hd=Math.cos(orbit.pitch)*dist,dx=Math.sin(orbit.yaw)*hd,dz=Math.cos(orbit.yaw)*hd;
+ const ground=(x,z)=>{const y=height(x,z);return Number.isFinite(y)?y:-Infinity};
+ const desiredY=Math.max(focus.y+.1+Math.sin(orbit.pitch)*dist,ground(focus.x+dx,focus.z+dz)+1.2);
+ const dy=desiredY-focus.y,span=Math.hypot(dx,dz);
+ let limit=1;
+ // Check intermediate DEM samples, not only the camera eye.
+ const steps=Math.max(1,Math.ceil(span));
+ for(let i=1;i<steps;i++){const t=i/steps;if(focus.y+dy*t<ground(focus.x+dx*t,focus.z+dz*t)+.25){limit=t;break}}
+ // Exact segment/footprint edge intersections, with bounding-box broad phase.
+ const endX=focus.x+dx,endZ=focus.z+dz;
+ for(const b of obstacles){
+  if(b.minX>Math.max(focus.x,endX)||b.maxX<Math.min(focus.x,endX)||b.minZ>Math.max(focus.z,endZ)||b.maxZ<Math.min(focus.z,endZ))continue;
+  const ring=b.ring;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+   const a=ring[j],c=ring[i],ex=c[0]-a[0],ez=c[1]-a[1],det=dx*ez-dz*ex;
+   if(Math.abs(det)<1e-9)continue;
+   const ax=a[0]-focus.x,az=a[1]-focus.z;
+   const t=(ax*ez-az*ex)/det,u=(ax*dz-az*dx)/det;
+   if(t>0&&t<limit&&u>=0&&u<=1&&focus.y+dy*t<=(b.topY??Infinity)+.3)limit=t;
+  }
+ }
+ const t=limit<1?Math.max(0,limit-.65/Math.max(span,.01)):1;
+ const x=focus.x+dx*t,z=focus.z+dz*t;
+ const y=Math.max(focus.y+dy*t,ground(x,z)+1.2,t===0?focus.y+.8:-Infinity);
+ return {eye:{x,y,z},focus,occluded:t<1};
+}
