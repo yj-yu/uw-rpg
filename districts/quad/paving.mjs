@@ -66,15 +66,68 @@ export function quadDrape(geometry){
  }};
 }
 
+
+// Convex clipping follows the existing KAIST terrainClip half-plane method.
+// Claim field triangles before border triangles to suppress overlaps at junctions.
+function polygonArea(p){
+ if(p.length<3)return 0;
+ let a=0;for(let i=1;i+1<p.length;i++)a+=(p[i][0]-p[0][0])*(p[i+1][1]-p[0][1])-(p[i][1]-p[0][1])*(p[i+1][0]-p[0][0]);
+ return Math.abs(a)/2;
+}
+function halfPlane(p,distance){
+ const inside=[],outside=[];let a=p.at(-1),d=distance(a);
+ for(const b of p){const e=distance(b);
+  if((d<0)!==(e<0)){const t=d/(d-e),q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];inside.push(q);outside.push(q);}
+  (e<0?outside:inside).push(b);a=b;d=e;
+ }
+ return [inside,outside];
+}
+function subtractTriangle(p,t){
+ const sign=Math.sign((t[1][0]-t[0][0])*(t[2][1]-t[0][1])-(t[1][1]-t[0][1])*(t[2][0]-t[0][0]));
+ if(!sign)return [p];
+ let overlap=p;const outside=[];
+ for(let i=0;i<3;i++){
+  const a=t[i],b=t[(i+1)%3],dx=b[0]-a[0],dz=b[1]-a[1];
+  const [inPart,outPart]=halfPlane(overlap,q=>sign*(dx*(q[1]-a[1])-dz*(q[0]-a[0])));
+  if(polygonArea(outPart)>1e-9)outside.push(outPart);
+  if(polygonArea(inPart)<=1e-9)return [p];
+  overlap=inPart;
+ }
+ return outside;
+}
+function pavingCoverage(cellSize=4){
+ const cells=new Map();let overlaps=0;
+ function keys(p){
+  const x=p.map(q=>q[0]),z=p.map(q=>q[1]),out=[];
+  for(let i=Math.floor(Math.min(...x)/cellSize);i<=Math.floor(Math.max(...x)/cellSize);i++)
+   for(let j=Math.floor(Math.min(...z)/cellSize);j<=Math.floor(Math.max(...z)/cellSize);j++)out.push(i+','+j);
+  return out;
+ }
+ return {claim(points){
+  const p=points.map(q=>q.slice(0,2));
+  if(polygonArea(p)<=1e-9)return [];
+  const k=keys(p),cutters=new Set(k.flatMap(key=>cells.get(key)||[]));
+  let pieces=[p];
+  for(const cutter of cutters){pieces=pieces.flatMap(q=>subtractTriangle(q,cutter));if(!pieces.length)break;}
+  if(polygonArea(p)-pieces.reduce((n,q)=>n+polygonArea(q),0)>1e-7)overlaps++;
+  // Index original triangles: their union equals that of visible pieces.
+  for(const key of k){if(!cells.has(key))cells.set(key,[]);cells.get(key).push(p);}
+  return pieces;
+ },get overlaps(){return overlaps;}};
+}
+export {pavingCoverage};
+
 export function quadPavingGeometry(T,roads,height,groundGeometry){
  const drape=quadDrape(groundGeometry);
  const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color();
+ const coverage=pavingCoverage(),pending=[];
  function tri(a,b,c,tint,kind){
   const bin=bins[kind];color.set(tint);
   const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
   const det=cross(a,b,c);if(Math.abs(det)<1e-8)return;
   function emit(p,q,r,sample){
-   const winding=cross(p,q,r);if(Math.abs(winding)<1e-8)return;
+   // Reject triangles collapsed by the GPU Float32 vertex format.
+   const winding=cross(p.map(Math.fround),q.map(Math.fround),r.map(Math.fround));if(Math.abs(winding)<1e-8)return;
    // Preserve upward winding even if the clipper returns reversed vertices.
    for(const point of winding<0?[p,q,r]:[p,r,q]){
     const [x,z]=point,wb=cross(a,point,c)/det,wc=cross(a,b,point)/det,wa=1-wb-wc;
@@ -85,10 +138,12 @@ export function quadPavingGeometry(T,roads,height,groundGeometry){
     bin.uv.push(wa*a[2]+wb*b[2]+wc*c[2],wa*a[3]+wb*b[3]+wc*c[3]);
    }
   }
-  if(drape?.split([a,b,c],cell=>{
-   for(let i=1;i+1<cell.length;i++)emit(cell[0],cell[i],cell[i+1],drape.height);
-  }))return;
-  emit(a,b,c,height);
+  for(const piece of coverage.claim([a,b,c])){
+   if(drape?.split(piece,cell=>{
+    for(let i=1;i+1<cell.length;i++)emit(cell[0],cell[i],cell[i+1],drape.height);
+   }))continue;
+   for(let i=1;i+1<piece.length;i++)emit(piece[0],piece[i],piece[i+1],height);
+  }
  }
  for(const road of roads){
   const w=promenadeWidth(road),edge=Math.min(.16,w*.12);
@@ -128,10 +183,12 @@ export function quadPavingGeometry(T,roads,height,groundGeometry){
    }
    const kind=j===1&&units?1:0;
    // +Z points south: use upward-facing winding.
-   tri(a,b,c,t,kind);tri(b,d,c,t,kind);
+   pending.push([a,b,c,t,kind],[b,d,c,t,kind]);
   }
  }
- const g=new T.BufferGeometry();
+ // Stable field-first order; retain source-way ordering inside each class.
+ pending.sort((a,b)=>b[4]-a[4]);for(const item of pending)tri(...item);
+ const g=new T.BufferGeometry();g.userData.clippedOverlapTriangles=coverage.overlaps;
  g.setAttribute('position',new T.Float32BufferAttribute(bins.flatMap(b=>b.pos),3));
  g.setAttribute('color',new T.Float32BufferAttribute(bins.flatMap(b=>b.colors),3));
  g.setAttribute('uv',new T.Float32BufferAttribute(bins.flatMap(b=>b.uv),2));
