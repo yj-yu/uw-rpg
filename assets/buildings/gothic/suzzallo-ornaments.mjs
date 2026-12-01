@@ -72,3 +72,37 @@ export function suzzalloTracery(t,y,w,h,at,angle){
   for(let i=0;i<16;i++)line(point(i*Math.PI/8),point((i+1)*Math.PI/8));
   return rows;
 }
+
+/**
+ * Openwork terrace balustrade and ridge crest. Geometry is original, not measured.
+ * The official UW CIP plaza and aerial photographs establish the two silhouettes.
+ * All rows use the existing instanced box/material batches.
+ */
+export function suzzalloRoofline(L,roof,at,angle) {
+  const rows=[];
+  const add=(role,mat,t,y,w,h,d,out,roll=0)=>{
+    const [x,z]=at(t,out);
+    rows.push({role,mat,t,x,y,z,w,h,d,angle,roll});
+  };
+  const railing=(role,mat,start,end,base,height,out,n,depth,bar)=>{
+    const pitch=(end-start)/n;
+    add(role,mat,(start+end)/2,base+bar/2,end-start,bar,depth,out);
+    add(role,mat,(start+end)/2,base+height-bar/2,end-start,bar,depth,out);
+    for(let i=0;i<=n;i++){
+      const t=start+i*pitch;
+      add(role,mat,t,base+height/2,bar,height,depth,out);
+    }
+    // Crossed slender diagonal bars leave real openings, not opaque panels.
+    const dt=pitch-bar,dy=height-2*bar;
+    for(let i=0;i<n;i++){
+      const t=start+(i+.5)*pitch;
+      for(const s of [-1,1])
+        add(role,mat,t,base+height/2,Math.hypot(dt,dy),bar*.65,depth*.65,out,Math.atan2(s*dy,-dt));
+    }
+  };
+  // Front parapet sits on the OSM shell, inside the existing narrow facade relief.
+  railing('parapet','trim',.45,L-.45,roof.eave,.88,.035,44,.19,.09);
+  // Patinated metal silhouette atop the inset reading-room ridge, not a solid wall.
+  railing('ridge','copper',roof.start+.18,roof.end-.18,roof.ridge,.48,-(roof.near+roof.far)/2,32,.11,.045);
+  return rows;
+}
