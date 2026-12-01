@@ -1,21 +1,31 @@
-# Quad Yoshino grove
+# Quad mapped cherry tree replacement
 
-The default mapped UW world does not yet call its demo-only cherry tree builder. This district supplies a reusable Three.js group, without modifying the shared entrypoint.
+The previous illustrative 29-tree perimeter generator is removed. This module renders only individual OSM tree nodes with compatible cherry species/genus tags inside the mapped hall envelope. No coordinates are generated, shifted or extrapolated from rows. Untagged tree nodes and other species remain generic. UW identifies the grove as Yoshino; the map does not verify individual trees' species or coordinates, so do not report a surveyed count or call an unverified Prunus node a confirmed Yoshino. Missing nodes yield zero replacements rather than a fictitious grove.
+
+## Shared integration contract
+
+The integration owner should replace the existing landcover call in mapped mode only, after road/building collisions are established:
 
 ```js
-import { createQuadDistrict } from './districts/quad/index.js';
-// Inside the successful OSM initialization path, after build(data):
-scene.add(createQuadDistrict(THREE, data, { blocked, season: 'spring' }));
+import { replaceQuadTrees } from './districts/quad/index.js';
+// In build(data), instead of addLandcover(T, scene, data, height, blocked):
+const quad = terrain ? replaceQuadTrees(THREE, scene, data, {
+  heightAt: terrain.height, blocked, season: 'spring'
+}) : { world: data };
+landcoverStats = addLandcover(THREE, scene, quad.world, height, blocked);
+if (quad.group) landcoverStats.quadCherries = quad.group.userData.treeCount;
 ```
 
-Use the engine's real terrain sampler as `heightAt(x,z)` once Seattle elevation is available. Spring is an artistic preview, not live bloom status. Supported seasons: spring, summer, autumn, winter. The module uses three instanced batches at most, no additional assets, network calls or animation loop. It does not add tree collisions; the integration owner may choose a trunk-only collision layer. The returned group's `userData.treeCount` records accepted placement sites; no placement if the named hall geometry is missing. Actual locations are approximations; the 29-tree target may be reduced for path and building clearance. Do not claim a survey.
+Do not add a second cherry group after generic landcover. The wrapper returns a non-mutating landcover-only copy, expands rows exactly as the current shared renderer does and filters only occupied 4m cells. Existing tree coordinates, building geometry, ground and collision behavior remain unchanged. The actual tree count is exposed on the group. No DEM means no replacement. A broad spreading low-branch silhouette, dark bark, pale seasonal crown and fallen petals use up to three instanced batches. Spring is an artistic season, not live bloom status.
 
 ## Verification
 
-Run `node districts/quad/quad.test.mjs` from a checkout. The fixture exercises count, determinism, blocked locations and missing halls; the checkout test also checks the bundled OSM map. The synthetic fixture placement was executed and passed during implementation. Actual map and browser checks remain necessary before integration.
+Run `node districts/quad/quad.test.mjs` from a checkout; install `three@0.160.1` for mesh and slope tests. The deterministic placement fixture was executed during development (two mapped nodes, rejected road overlap, duplicates, missing data and incompatible tags). The actual world and DEM exceed the connector's file content limits; no actual tree count, JPEG inspection or browser rendering is claimed in this revision. The real-data test reports the count without asserting an invented minimum. The shared integration owner can capture the Quad in the existing landmark-review workflow once wired.
 
 ## Provenance
 
-- [UW campus cherry tree map](https://www.washington.edu/cherryblossoms/campus-map-of-cherry-trees/) and [UW cherry tree history](https://www.washington.edu/cherryblossoms/behind-the-blossoms/): species, count, enclosing halls. No photos or map images copied.
-- [KAIST campus-planting.js](https://github.com/yj-yu/kaist-rpg/blob/ba5a1bd93c4a059b4e1b3095538da167f47fe014/campus-planting.js): reviewed instanced vegetation, clearance, terrain-height and crown geometry interfaces. No explicit source license found at repo root.
-- [SNU zone-assets.js](https://github.com/yj-yu/gwanak-rpg/blob/72ebb5d4d7104e2900860d3f5fe7193cd121c8f2/zone-assets.js): reviewed seasonal cherry props and palette approach. No explicit source license found at repo root; existing CC0 furniture remains available via UW campus-furniture.js, but the audited CC0 manifest contained no cherry tree asset. Original compatible geometry therefore avoids copying unlicensed source or unrelated geography.
+- [UW cherry tree map](https://www.washington.edu/cherryblossoms/campus-map-of-cherry-trees/) identifies the surrounding halls and species; does not provide surveyed coordinates here.
+- OSM world.json trees, roads, buildings and treeRows; USGS 3DEP NAVD88 height sampler. [UW Facilities GIS](https://facilities.uw.edu/catalog/gis-maps) and [UW tree inventory map index](https://sites.google.com/uw.edu/schoolofenvironmentalandforest/more-tree-resources/seattle-area-tree-maps) are candidates for future exact licensed planting records; no records copied.
+- [UW Magazine Quad ground-level image](https://magazine.washington.edu/feature/a-place-apart-10-of-the-uws-greatest-settings/) visually reviewed: broad low pale crowns, dark mature branching trunks and narrow brick paths. Visual reference only; no image pixels copied or distributed.
+- [Joe Mabel, 2017 Quad photo](https://commons.wikimedia.org/wiki/File:University_of_Washington_Quad_cherry_blossoms_2017_-_17.jpg), CC BY-SA 4.0, license/creator verified but JPEG not inspected. No texture use.
+- [KAIST campus-planting.js](https://github.com/yj-yu/kaist-rpg/blob/ba5a1bd93c4a059b4e1b3095538da167f47fe014/campus-planting.js), [SNU zone-assets.js](https://github.com/yj-yu/gwanak-rpg/blob/72ebb5d4d7104e2900860d3f5fe7193cd121c8f2/zone-assets.js), and current SNU streetscape.js: reviewed instancing, terrain and clearance interfaces; no explicit source license found in previous root audit. Existing CC0 furniture remains shared. This module uses original compatible geometry; no upstream production data or credentials.
