@@ -63,7 +63,8 @@ function footprintTouches(v,obstacle) {
 }
 
 function vehicleClear(v,groundBlocked,obstacles,fleet) {
-  if(obstacles.some(b=>footprintTouches(v,b)))return false;
+  const radius=Math.hypot(v.spec.width,v.spec.length)/2;
+  if(obstacles.some(b=>v.x+radius>=b.minX&&v.x-radius<=b.maxX&&v.z+radius>=b.minZ&&v.z-radius<=b.maxZ&&footprintTouches(v,b)))return false;
   const w=v.spec.width/2,l=v.spec.length/2;
   // Ground/shoreline samples are <= 0.5 m apart across the actual chassis.
   const nx=Math.max(1,Math.ceil(w*4)),nz=Math.max(1,Math.ceil(l*4));
