@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from urllib.error import HTTPError, URLError
 
 # Initial rectangular coverage, not an official district boundary.
-BOUNDS=(47.642, -122.325, 47.671, -122.286)
+BOUNDS=(47.647, -122.330, 47.669, -122.291)
 ORIGIN=(-122.308,47.655)
 def request(url, data=None, headers=None):
     try:
@@ -28,8 +28,16 @@ def write(path,obj):
 def osm(output):
     bbox=",".join(map(str,BOUNDS))
     q=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
-    raw=request("https://overpass-api.de/api/interpreter",urlencode({"data":q}).encode())
-    if raw.get("remark"): raise SystemExit("Incomplete Overpass response")
+    raw=None
+    for endpoint in ("https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter"):
+        try:
+            candidate=request(endpoint,urlencode({"data":q}).encode(),{"Content-Type":"application/x-www-form-urlencoded"})
+            if not candidate.get("remark") and candidate.get("elements"):
+                raw=candidate
+                break
+        except SystemExit as exc:
+            print("Overpass mirror failed:",exc)
+    if raw is None: raise SystemExit("All Overpass mirrors failed")
     roads=[]; buildings=[]
     for e in raw.get("elements",[]):
         tags=e.get("tags",{}); geo=e.get("geometry",[])
