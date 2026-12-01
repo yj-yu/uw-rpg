@@ -65,6 +65,7 @@ async function initializeWorld(){
       const spots=[origin];
       for(let r=4;r<=64;r+=4)for(let i=0;i<16;i++){const a=i*Math.PI/8;spots.push([origin[0]+Math.cos(a)*r,origin[1]+Math.sin(a)*r]);}
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
+      import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn)).then(n=>console.info('CC0 campus furniture placements:',n)).catch(()=>console.warn('Optional campus assets unavailable'));
       // Use mapped road segments for parked starter vehicles, not the dummy grid.
       const roads=data.roads.filter(r=>['residential','service','unclassified','tertiary','secondary'].includes(r.tags?.highway)&&r.tags?.access!=='private'&&r.tags?.tunnel!=='yes');
       const slots=[];
