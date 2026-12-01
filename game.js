@@ -1,4 +1,5 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
 import {demoWorld,landmarks} from './demo-world.js';
 import {createStudent} from './systems/student.js';
 import {createVehicle} from './systems/vehicles.js';
@@ -11,7 +12,7 @@ import {createBuildingBatches} from './systems/building-batches.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
 import {makeTerrain} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
-let campusUI=null,worldData=null,terrain=null,landcoverStats=null;
+let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0;
 const height=(x,z)=>terrain?terrain.height(x,z):0;
 const status=document.querySelector('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xb5c8dc);scene.fog=new THREE.Fog(0xb5c8dc,250,1600);
@@ -30,6 +31,24 @@ for(const b of document.querySelectorAll('[data-key]')){b.style.touchAction='non
 const orbit=orbitControls(renderer.domElement);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!=(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit}
+async function loadLandmarkAssets(){
+ try{
+  const response=await fetch('./assets/generated/landmarks.json',{signal:AbortSignal.timeout(12000)});
+  if(!response.ok)return 0;
+  const manifest=await response.json(),loader=new GLTFLoader();
+  for(const item of manifest.models||[]){
+   const entry=reviewBuildings.find(b=>String(b.id)===String(item.osm_id));if(!entry)continue;
+   try{
+    const gltf=await loader.loadAsync('./assets/generated/'+item.file),model=gltf.scene;
+    model.name=item.name;model.position.set(item.center[0],height(item.center[0],item.center[1]),item.center[1]);
+    scene.remove(entry.mesh);entry.mesh=model;scene.add(model);
+    const label=buildingLabels.find(b=>b.name===item.name);if(label)label.sprite.position.y=height(item.center[0],item.center[1])+item.height+2;
+    landmarkGlbCount++;
+   }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message)}
+  }
+ }catch(e){console.info('Using procedural landmark meshes:',e.message)}
+ return landmarkGlbCount;
+}
 function makeBuildingLabel(name,x,y,z){
  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;const ctx=canvas.getContext('2d');
  ctx.fillStyle='rgba(20,31,43,.88)';ctx.beginPath();ctx.roundRect(8,8,496,80,18);ctx.fill();
@@ -79,6 +98,7 @@ async function initializeWorld(){
       try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=(data.waterways||[]).map(w=>({name:w.tags?.name||w.tags?.waterway||'OSM waterway',ftype:['canal','ditch'].includes(w.tags?.waterway)?336:460,order:1,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined,points:w.points}));
       terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]});ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
       build(data);
+      await loadLandmarkAssets();
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
       const origin=local(-122.3078,47.6572);
       const spots=[origin];
@@ -102,7 +122,7 @@ async function initializeWorld(){
   loading?.progress(90,'Rendering the first frame');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   if(new URLSearchParams(location.search).get('review')==='1'){
-    window.__uwReview={models:()=>reviewBuildings.map(({id,name})=>({id,name})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,buildingLabels:buildingLabels.length,focus(id){
+    window.__uwReview={models:()=>reviewBuildings.map(({id,name})=>({id,name})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,buildingLabels:buildingLabels.length,landmarkGlbs:landmarkGlbCount,focus(id){
       const entry=reviewBuildings.find(b=>b.id===id);if(!entry)return false;
       const box=new THREE.Box3().setFromObject(entry.mesh),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
       const r=Math.max(size.x,size.z,size.y,16);reviewTarget={center,r};return true;
