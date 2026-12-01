@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as T from 'three';
+import {woodlandProxyPoints} from '../systems/woodland.js';
+import {stemGeometry,crownGeometry} from '../systems/tree-geometry.js';
+
+const a={id:7,tags:{natural:'wood',leaf_type:'broadleaved'},points:[[-48,-48],[48,-48],[48,48],[-48,48],[-48,-48]]};
+const road={tags:{highway:'residential'},points:[[-50,0],[50,0]]};
+const occupied=[[12,24]],blocked=(x,z)=>x<0;
+const points=woodlandProxyPoints([a],[road],blocked,occupied);
+assert(points.length>0);
+assert(points.every(p=>p.point[0]>=0&&Math.abs(p.point[1])>=7));
+assert(points.every(p=>Math.hypot(p.point[0]-12,p.point[1]-24)>=8));
+assert(points.every(p=>p.areaId===7&&p.kind==='deciduous'));
+assert.deepEqual(points,woodlandProxyPoints([a],[road],blocked,occupied));
+assert.equal(woodlandProxyPoints([{...a,tags:{leisure:'park'}}],[],()=>false,[]).length,0);
+assert.equal(woodlandProxyPoints([{...a,points:a.points.slice(0,4)}],[],()=>false,[]).length,0);
+for(const make of [stemGeometry,crownGeometry]){
+ const g=make(T,false);
+ assert(g.attributes.position.count>0);
+ assert.equal(g.attributes.position.count,g.attributes.normal.count);
+ assert(g.attributes.position.array.every(Number.isFinite));
+ g.computeBoundingBox();assert(!g.boundingBox.isEmpty());g.dispose();
+}
+const w=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+const source=w.areas.filter(a=>a.tags?.natural==='wood'||a.tags?.landuse==='forest');
+const actual=woodlandProxyPoints(w.areas,w.roads,()=>false,(w.trees||[]).map(t=>t.point));
+assert(source.length>0&&actual.length>0);
+assert(actual.every(p=>source.some(a=>a.id===p.areaId)));
+console.log('OSM woodland polygon placement and KAIST geometry checks passed:',source.length,'source polygons,',actual.length,'candidate proxies before collision rejection (not surveyed trees)');
