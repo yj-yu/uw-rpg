@@ -17,7 +17,7 @@ export function createBuildingBatches(T,scene,height=()=>0){
   const p=b.points.slice();if(p.length>2&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1])p.pop();if(p.length<3)return;
   let area=0;for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length];area+=a[0]*q[1]-q[0]*a[1]}if(Math.abs(area)<.1)return;if(area<0)p.reverse();
   const cx=p.reduce((s,v)=>s+v[0],0)/p.length,cz=p.reduce((s,v)=>s+v[1],0)/p.length;
-  const base=Math.max(...p.map(q=>height(...q)));const key=Math.floor(cx/200)+','+Math.floor(cz/200);
+  const base=height(cx,cz);const key=Math.floor(cx/200)+','+Math.floor(cz/200);
   if(!cells.has(key))cells.set(key,{wall:[],uv:[],wc:[],roof:[],rc:[]});const v=cells.get(key),tags=b.tags||{};
   const seed=Math.abs(Number(b.id)||0);let col=new T.Color(palette[seed%palette.length]),rc=new T.Color(roofPalette[seed%roofPalette.length]);
   if(tags['building:material']==='brick')col.set(0xa77864);if(tags['building:material']==='concrete')col.set(0xc5c1ba);
