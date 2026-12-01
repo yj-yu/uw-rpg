@@ -15,6 +15,34 @@ BBOX = (-122.322, 47.651, -122.309, 47.669)
 FIELDS = "OBJECTID,UNITID,UNITDESC,CURRENT_STATUS,RACK_CAPACITY,MODEL_TYPE,UNITTYPE"
 WHERE = "CURRENT_STATUS = 'INSVC'"
 
+def normalize_features(features, multipoint=False, bbox=BBOX):
+    """Clip ArcGIS projected-envelope results in WGS84 without moving points."""
+    accepted, seen = [], set()
+    outside = 0
+    for row in features:
+        geom = row["geometry"]
+        kind = geom["type"]
+        if kind != "Point" and not (multipoint and kind == "MultiPoint"):
+            raise RuntimeError("Unexpected SDOT geometry: " + str(kind))
+        points = [geom["coordinates"]] if kind == "Point" else geom["coordinates"]
+        if not points or not all(len(p) >= 2 and all(math.isfinite(v) for v in p[:2]) for p in points):
+            raise RuntimeError("Invalid SDOT coordinates")
+        ident = row["properties"]["OBJECTID"]
+        if ident in seen:
+            raise RuntimeError("Duplicate SDOT OBJECTID: " + str(ident))
+        seen.add(ident)
+        inside = [p for p in points if bbox[0] <= p[0] <= bbox[2]
+                  and bbox[1] <= p[1] <= bbox[3]]
+        if not inside:
+            outside += 1
+            continue
+        if kind == "MultiPoint":
+            row = {**row, "geometry": {**geom, "coordinates": inside}}
+        accepted.append(row)
+    if not accepted:
+        raise RuntimeError("Empty bounded in-service SDOT inventory; preserve prior snapshot")
+    return accepted, {"returned": len(features), "accepted": len(accepted), "outside_bbox": outside}
+
 def acquire(url=URL, fields=FIELDS, where=WHERE, multipoint=False):
     features = []
     offset = 0
@@ -39,26 +67,10 @@ def acquire(url=URL, fields=FIELDS, where=WHERE, multipoint=False):
             break
         if offset > 3000:
             raise RuntimeError("Unexpected inventory extent")
-    seen = set()
-    for row in features:
-        geom = row["geometry"]
-        kind = geom["type"]
-        assert kind == "Point" or (multipoint and kind == "MultiPoint")
-        points = [geom["coordinates"]] if kind == "Point" else geom["coordinates"]
-        assert points and all(len(p) >= 2 and all(math.isfinite(v) for v in p[:2]) for p in points)
-        inside = [p for p in points if BBOX[0] - 1e-6 <= p[0] <= BBOX[2] + 1e-6
-                  and BBOX[1] - 1e-6 <= p[1] <= BBOX[3] + 1e-6]
-        assert inside
-        if kind == "MultiPoint":
-            geom["coordinates"] = inside
-        ident = row["properties"]["OBJECTID"]
-        assert ident not in seen
-        seen.add(ident)
-    if not features:
-        raise RuntimeError("Empty in-service SDOT inventory; preserve prior snapshot")
+    features, counts = normalize_features(features, multipoint=multipoint)
     return {"type": "FeatureCollection", "features": features, "source": url,
             "license": "PDDL-1.0", "retrieved": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "bbox": BBOX}
+            "bbox": BBOX, "acquisition_counts": counts}
 
 if __name__ == "__main__":
     data = acquire()
@@ -66,4 +78,4 @@ if __name__ == "__main__":
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, separators=(",", ":")) + "\n")
     tmp.replace(path)
-    print("SDOT in-service bicycle racks:", len(data["features"]))
+    print("SDOT in-service bicycle racks:", json.dumps(data["acquisition_counts"], sort_keys=True))
