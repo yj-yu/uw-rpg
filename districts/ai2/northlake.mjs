@@ -18,7 +18,7 @@ export function createNorthlake(T,b){
   if(Math.abs(area)<2)return null;
   if(area<0)p.reverse();
   const tagged=parseFloat(b.tags.height),h=Number.isFinite(tagged)&&tagged>12&&tagged<40?tagged:21;
-  const g=new T.Group();g.name='Northlake Commons (Ai2)';g.userData={landmarkType:'timber',source:'OSM footprint; Weber Thompson exterior reference',heightEstimate:!Number.isFinite(tagged)};
+  const g=new T.Group();g.name='Northlake Commons (Ai2)';g.userData={landmarkType:'timber',source:'OSM footprint; Weber Thompson exterior reference',height:h,heightEstimate:h!==tagged};
   const mat=(color,roughness=.75,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
   const concrete=mat(0x777a76),roof=mat(0x41494c),charcoal=mat(0x303c45),glass=mat(0x426d85,.23,.30),glassDark=mat(0x284654,.30,.25),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
   const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
@@ -43,15 +43,24 @@ export function createNorthlake(T,b){
       const y=base+floor*f;
       panel(charcoal,l/2,y+.22,l,.44,.25,.15);
       panel(wood,l/2,y+.48,l,.13,.24,.19);
+      // Warm exposed timber soffit trim, not a guessed terrace or collision extension.
+      panel(woodLight,l/2,y+.53,l,.055,.19,.23);
       for(let j=0;j<n;j++){
         const t=(j+.5)*bay,clad=!south&&((j+2*i)%7===0||(j+2*i)%7===1);
         if(clad){
           panel(charcoal,t,y+floor*.55,bay*.98,floor*.77,.13,.10);
-          for(let row=1;row<4;row++)panel(metal,t,y+floor*(.2+row*.17),bay*.96,.025,.025,.19);
+          // Staggered rectangular rainscreen joints visible in Built Work Photography exterior views.
+          for(let row=1;row<4;row++){
+            const seamY=y+floor*(.18+row*.18);
+            panel(metal,t,seamY,bay*.96,.018,.018,.18);
+            const seamT=t+(row%2?-.19:.16)*bay;
+            panel(metal,seamT,seamY+floor*.09,.018,floor*.18,.018,.18);
+          }
           if(j%2===0)panel(glass,t,y+floor*.55,bay*.55,floor*.67,.08,.20);
         }else{
           panel((j+f)%5===0?glassDark:glass,t,y+floor*.56,bay*.94,floor*.76,.13,.11);
           panel(metal,t,y+floor*.56,.055,floor*.78,.13,.20);
+          panel(metal,t,y+floor*.66,bay*.93,.045,.09,.20);
         }
         panel(metal,j*bay+.04,y+floor*.54,.075,floor*.88,.19,.20);
       }
