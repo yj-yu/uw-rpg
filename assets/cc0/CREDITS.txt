@@ -1,0 +1,21 @@
+models/cc0 — 외부 무료 에셋 출처 (모두 CC0 1.0, 저작자 표시 의무 없음. 그래도 기록해 둔다)
+
+basketball.json  농구공 로우폴리(112삼각형, 텍스처 128px)
+  원본: "Basketball lowpoly" by NephthysGameDev — https://opengameart.org/content/basketball-lowpoly (CC0)
+  변환: basketball.dae → glTF 2.0 JSON(버퍼·텍스처 base64 내장, Z-up→Y-up). 스크립트는 저장소 밖 작업 폴더에서 직접 작성(COLLADA 삼각형 → glTF).
+  사용: sports.js (공 차는 사람·슛 미니게임 농구공). 못 불러오면 주황 공 도형으로 대신한다.
+
+net.png          육각 그물 알파 텍스처 1024×360 PNG (원본 2031×714, 선을 5px 굵혀 줄임)
+  원본: "Soccer goal" by almaPerdida — https://opengameart.org/content/soccergoal (CC0, 압축 파일 안 soccerGoal/net.png)
+  사용: sports.js 골대 그물·농구 그물·테니스 네트·철망 펜스(alphaTest). 시설 220m 안에 들어가면 그때 불러온다.
+
+
+lib/*.glb, library.json  CC0 에셋 라이브러리 43종 (2026-11-29, asset-lib.js가 지연 로딩)
+  출처(모두 CC0 1.0):
+    Kay Lousberg KayKit Furniture Bits 1.0, City Builder Bits 1.0  https://github.com/KayKit-Game-Assets
+    Kenney Furniture Kit, Food Kit, Car Kit 3.1, Fantasy Town Kit 2.0, Mini Shop 2.1, City Kit Suburban 2.0, Holiday Kit  (opengameart.org의 Kenney 공식 업로드)
+    Quaternius Animal Pack Vol.2, Animals Pack, LowPoly Public Transport  (opengameart.org)
+    Teh_Bucket "fancy motorcycle", Saraskau "Low Poly Camping Assets"  (opengameart.org)
+    parasol, canopy, banner_frame, bike_rack: 이 저장소에서 코드 도형으로 직접 만듦(CC0)
+  변환: tools/asset_lib_build.py. 메시 하나로 합침, 팔레트 텍스처를 정점색으로 구움(텍스처 없음), 단위 m, 바닥 y=0, 앞 +Z.
+        까치, 비둘기, 강아지, 자전거, 오토바이는 재질 색을 새로 칠했다. 모델별 원본 파일, 크기, 삼각형 수는 library.json과 project/docs/asset-sources.md.
