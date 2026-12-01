@@ -53,7 +53,7 @@ def raster_dem(world):
     x0=(tr.c+tr.a*.5-lon0)*111320*math.cos(math.radians(lat0));z0=(lat0-(tr.f+tr.e*.5))*110574
     dx=tr.a*111320*math.cos(math.radians(lat0));dz=-tr.e*110574
     if dx<=0 or dz<=0:raise RuntimeError('Unexpected 3DEP raster axes')
-    return {'grid':{'x':round(x0,3),'z':round(z0,3),'dx':round(dx,4),'dz':round(dz,4),'nx':int(arr.shape[1]),'nz':int(arr.shape[0]),'heights':np.round(arr,2).tolist(),'resolution':'USGS 3DEP source, ~4 m output grid','verticalDatum':'NAVD88'}},float(np.nanmin(arr)),float(np.nanmax(arr)),float(valid.mean())
+    return {'grid':{'x':round(x0,3),'z':round(z0,3),'dx':round(dx,4),'dz':round(dz,4),'nx':int(arr.shape[1]),'nz':int(arr.shape[0]),'heights':np.round(arr,2).ravel().tolist(),'resolution':'USGS 3DEP source, ~4 m output grid','verticalDatum':'NAVD88'}},float(np.nanmin(arr)),float(np.nanmax(arr)),float(valid.mean())
 def geo_query(layer,where,bounds):
     south,west,north,east=bounds
     params={'f':'geojson','where':where,'geometry':f'{west},{south},{east},{north}','geometryType':'esriGeometryEnvelope','inSR':4326,'outSR':4326,'outFields':'*','returnGeometry':'true','returnZ':'true','geometryPrecision':7,'spatialRel':'esriSpatialRelIntersects'}
