@@ -1,3 +1,4 @@
+import {createNorthlake} from '../districts/ai2/northlake.mjs';
 // First-pass landmark geometry on real OSM footprints.
 // Reference: https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/
 // https://www.northlakecommonsseattle.com/ and Guardian Glass Northlake Commons project.
@@ -11,6 +12,7 @@ export function landmarkType(tags={}){
  return null;
 }
 export function createLandmark(T,b,baseHeight){
+ const northlake=createNorthlake(T,b);if(northlake)return northlake;
  const type=landmarkType(b.tags);if(!type)return null;
  const p=b.points.slice();if(p.length>2&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1])p.pop();
  if(p.length<3)return null;
