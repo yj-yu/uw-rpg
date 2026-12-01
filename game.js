@@ -21,7 +21,7 @@ function build(data){const roadMat=new THREE.MeshStandardMaterial({color:0x45494
 const palette=[0xb4a394,0x9e6655,0xe4d1ae,0x8b929b];for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const shape=new THREE.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const g=new THREE.ExtrudeGeometry(shape,{depth:Math.max(2,Math.min(h,150)),bevelEnabled:false});g.rotateX(-Math.PI/2);scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:palette[b.id%4]||palette[0]})));obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
 loaded=true;status.textContent='Seattle map loaded · OSM footprints · estimated heights · flat terrain';const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
-const real=new URLSearchParams(location.search).get('map')==='osm';
+let real=new URLSearchParams(location.search).get('map')==='osm';
 const info=document.createElement('p');document.querySelector('#hud').append(info);
 const action=document.createElement('button');action.textContent='Enter / exit vehicle (E)';document.querySelector('#hud').append(action);
 const mini=document.createElement('div');mini.style.cssText='position:fixed;right:16px;bottom:16px;background:#241a39dd;padding:12px;border:1px solid #b7a57a;border-radius:10px;font:13px system-ui';document.body.append(mini);
@@ -47,6 +47,8 @@ async function initializeWorld(){
       data=await response.json();
       if(!Array.isArray(data.roads)||!Array.isArray(data.buildings))throw Error('Invalid map');
     }catch{
+      real=false;
+      data=undefined;
       spawn=[0,-245];reset();
     }
     loading?.progress(65,data?'Building Seattle streets':'Preparing hand-built preview');
