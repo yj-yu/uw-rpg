@@ -60,12 +60,22 @@ export function rackGrounding(s,height){
  if(![y,left,right,back,front].every(Number.isFinite))return null;
  return {y,along:(right-left)/(2*a),across:(front-back)/(2*b)};
 }
+// Base plates and short sleeves bridge the small gap between a rigid hoop
+// and the actual DEM at each foot. No change to the inventory origin or yaw.
+// Foot coordinates are the transformed tube endpoints, not a second estimate.
+export function rackFootSupport(x,y,z,height){
+ const ground=height(x,z);
+ if(![x,y,z,ground].every(Number.isFinite))return null;
+ const plateY=ground+.012,top=Math.max(ground+.024,y+.018);
+ return {x,z,ground,plateY,top,sleeveY:(ground+top)/2,sleeveHeight:top-ground};
+}
 export function paintRacks(T,scene,plan,height,asset=null){
  const group=new T.Group();group.name='The Ave SDOT bicycle racks';
  const valid=plan.sites.map(s=>{const g=rackGrounding(s,height);return g?{...s,...g}:null;}).filter(Boolean);
  const single=valid.filter(s=>s.model==='single-hoop'),multi=valid.filter(s=>s.model==='snu-five-hoop');
  const dummy=new T.Object3D(),m=new T.Matrix4(),basis=new T.Matrix4();
  const tangent=new T.Vector3(),normal=new T.Vector3(),cross=new T.Vector3();
+ const feet=[],foot=new T.Vector3();
  function batch(name,geometry,material,rows,offset=0,sourceMatrix=null){
   if(!rows.length)return;
   const mesh=new T.InstancedMesh(geometry,material,rows.length);mesh.name=name;
@@ -73,18 +83,39 @@ export function paintRacks(T,scene,plan,height,asset=null){
    tangent.set(c,s.along,-q).normalize();
    normal.set(-c*s.along-q*s.across,1,q*s.along-c*s.across).normalize();
    cross.crossVectors(tangent,normal).normalize();
-   basis.makeBasis(tangent,normal,cross);dummy.quaternion.setFromRotationMatrix(basis);dummy.updateMatrix();if(sourceMatrix){m.multiplyMatrices(dummy.matrix,sourceMatrix);mesh.setMatrixAt(i,m);}else mesh.setMatrixAt(i,dummy.matrix);});
+   basis.makeBasis(tangent,normal,cross);dummy.quaternion.setFromRotationMatrix(basis);dummy.updateMatrix();if(sourceMatrix){m.multiplyMatrices(dummy.matrix,sourceMatrix);mesh.setMatrixAt(i,m);}else mesh.setMatrixAt(i,dummy.matrix);
+   if(name==='Original single hoop')for(const u of [-.4,.4]){
+    foot.set(u,0,0).applyMatrix4(dummy.matrix);
+    const support=rackFootSupport(foot.x,foot.y,foot.z,height);
+    if(support)feet.push({...support,yaw:s.yaw});
+   }
+  });
   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
  }
  // A single inverted-U loop is an original generic approximation; exact model unknown.
  const steel=new T.MeshStandardMaterial({color:0x687176,metalness:.7,roughness:.42});
  const curve=new T.CatmullRomCurve3([new T.Vector3(-.4,0,0),new T.Vector3(-.4,.58,0),new T.Vector3(-.3,.77,0),new T.Vector3(0,.82,0),new T.Vector3(.3,.77,0),new T.Vector3(.4,.58,0),new T.Vector3(.4,0,0)],false,'centripetal');
  batch('Original single hoop',new T.TubeGeometry(curve,24,.035,8,false),steel,single,.02);
+ // Illustrative steel surface mounts; their exact finish/fasteners are not surveyed.
+ // Keep their radius within the planner's reserved single-hoop footprint.
+ if(feet.length){
+  const plate=new T.InstancedMesh(new T.CylinderGeometry(.065,.065,.024,10),steel,feet.length);
+  plate.name='Single hoop ground plates';
+  const sleeve=new T.InstancedMesh(new T.CylinderGeometry(.042,.042,1,10),steel,feet.length);
+  sleeve.name='Single hoop ground sleeves';
+  const o=new T.Object3D();
+  feet.forEach((f,i)=>{
+   o.position.set(f.x,f.plateY,f.z);o.scale.set(1,1,1);o.updateMatrix();plate.setMatrixAt(i,o.matrix);
+   o.position.y=f.sleeveY;o.scale.y=f.sleeveHeight;o.updateMatrix();sleeve.setMatrixAt(i,o.matrix);
+  });
+  for(const mesh of [plate,sleeve]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);}
+ }
+
  let imported=0;
  if(asset&&multi.length){
   asset.updateMatrixWorld(true);
   asset.traverse(src=>{if(src.isMesh&&src.geometry?.attributes?.position?.count){batch('SNU CC0 five-hoop rack',src.geometry,src.material,multi,.02,src.matrixWorld);imported++;}});
  }
- group.userData={count:single.length+(imported?multi.length:0),single:single.length,snu:imported?multi.length:0,missingSnu:imported?0:multi.length,invalidGround:plan.sites.length-valid.length,rejected:plan.rejected};
+ group.userData={count:single.length+(imported?multi.length:0),single:single.length,snu:imported?multi.length:0,missingSnu:imported?0:multi.length,invalidGround:plan.sites.length-valid.length,groundPlates:feet.length,rejected:plan.rejected};
  scene.add(group);return group;
 }
