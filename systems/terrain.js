@@ -36,5 +36,5 @@ export function makeTerrain(T,scene,data){
  }
  if(streamPos.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(streamPos,3));g.setIndex(streamIndex);g.computeVertexNormals();const mesh=new T.Mesh(g,waterMat);mesh.name='Washington Ecology NHD stream and canal centreline surfaces (estimated widths)';scene.add(mesh)}
  const defaultLevel=polygons.find(p=>/lake washington/i.test(p.name))?.level??5.1;
- return {height,wet,waterAt,waterLevel:defaultLevel,polygons,ground};
+ return {height,wet,waterAt,waterLevel:defaultLevel,polygons,ground,grid:{nx,nz,dx,dz},flowlines:(data.waterways||[]).length};
 }
