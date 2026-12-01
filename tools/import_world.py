@@ -11,7 +11,7 @@ BOUNDS=(47.647, -122.330, 47.669, -122.291)
 ORIGIN=(-122.308,47.655)
 def request(url, data=None, headers=None):
     try:
-        with urlopen(Request(url,data=data,headers={"User-Agent":"UW-RPG-map-import/1.0", **(headers or {})}),timeout=150) as f:
+        with urlopen(Request(url,data=data,headers={"User-Agent":"UW-RPG-map-import/1.0", **(headers or {})}),timeout=210) as f:
             return json.load(f)
     except HTTPError as e:
         raise SystemExit("Provider HTTP "+str(e.code)) from None
@@ -27,39 +27,47 @@ def write(path,obj):
 
 def osm(output):
     bbox=",".join(map(str,BOUNDS))
-    q=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox});way["landuse"]({bbox});way["natural"]({bbox});way["leisure"]({bbox});way["water"]({bbox});way["waterway"]({bbox});node["natural"="tree"]({bbox});way["natural"="tree_row"]({bbox}););out tags geom;'
-    raw=None
-    for endpoint in ("https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter"):
-        try:
-            candidate=request(endpoint,urlencode({"data":q}).encode(),{"Content-Type":"application/x-www-form-urlencoded"})
-            if not candidate.get("remark") and candidate.get("elements"):
-                raw=candidate
-                break
-        except SystemExit as exc:
-            print("Overpass mirror failed:",exc)
-    if raw is None: raise SystemExit("All Overpass mirrors failed")
-    roads=[]; buildings=[]; areas=[]; trees=[]; tree_rows=[]; waterways=[]
-    for e in raw.get("elements",[]):
+    endpoints=("https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter")
+    def run_query(q,required=False):
+        for endpoint in endpoints:
+            try:
+                candidate=request(endpoint,urlencode({"data":q}).encode(),{"Content-Type":"application/x-www-form-urlencoded"})
+                if not candidate.get("remark") and candidate.get("elements") is not None:return candidate.get("elements",[])
+                print("Overpass returned a remark; trying another mirror")
+            except (SystemExit,TimeoutError) as exc:print("Overpass mirror failed:",exc)
+        if required:raise SystemExit("All Overpass mirrors failed for required map geometry")
+        print("Optional OSM layer unavailable; continuing without it")
+        return []
+    core=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
+    land=f'[out:json][timeout:90];(way["landuse"]({bbox});way["natural"]({bbox});way["leisure"]({bbox});way["water"]({bbox}););out tags geom;'
+    vegetation=f'[out:json][timeout:90];(node["natural"="tree"]({bbox});way["natural"="tree_row"]({bbox}););out tags geom;'
+    water=f'[out:json][timeout:90];way["waterway"]({bbox});out tags geom;'
+    roads=[];buildings=[];areas=[];trees=[];tree_rows=[];waterways=[]
+    def parse_ways(elements,layer):
+        for e in elements:
+            tags=e.get("tags",{});geo=e.get("geometry",[])
+            points=[xy(p["lon"],p["lat"]) for p in geo]
+            if len(points)<2:continue
+            item={"id":e["id"],"points":points,"tags":tags}
+            if layer=="core":
+                if "highway" in tags:roads.append(item)
+                if "building" in tags and len(points)>=4 and points[0]==points[-1]:buildings.append(item)
+            elif layer=="land":
+                if len(points)>=4 and points[0]==points[-1] and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
+            elif layer=="vegetation" and tags.get("natural")=="tree_row":tree_rows.append(item)
+            elif layer=="water" and tags.get("waterway") in {"river","stream","canal","ditch"}:waterways.append(item)
+    parse_ways(run_query(core,True),"core")
+    parse_ways(run_query(land),"land")
+    vegetation_elements=run_query(vegetation)
+    for e in vegetation_elements:
         tags=e.get("tags",{})
-        if e.get("type")=="node":
-            if tags.get("natural")=="tree" and "lon" in e and "lat" in e:
-                trees.append({"id":e["id"],"point":xy(e["lon"],e["lat"]),"tags":tags})
-            continue
-        geo=e.get("geometry",[])
-        points=[xy(p["lon"],p["lat"]) for p in geo]
-        if len(points)<2: continue
-        item={"id":e["id"],"points":points,"tags":tags}
-        if "highway" in tags: roads.append(item)
-        if "building" in tags and len(points)>=4 and points[0]==points[-1]: buildings.append(item)
-        if tags.get("natural")=="tree_row" and len(points)>=2: tree_rows.append(item)
-        if tags.get("waterway") in {"river","stream","canal","ditch"} and len(points)>=2:
-            waterways.append({"id":e["id"],"points":points,"tags":tags})
-        area_keys={"landuse","natural","leisure","water"}
-        if len(points)>=4 and points[0]==points[-1] and area_keys.intersection(tags) and "building" not in tags:
-            if tags.get("natural") not in {"tree","tree_row","coastline"}: areas.append(item)
-    if not roads or not buildings: raise SystemExit("Empty OSM layer")
+        if e.get("type")=="node" and tags.get("natural")=="tree" and "lon" in e and "lat" in e:
+            trees.append({"id":e["id"],"point":xy(e["lon"],e["lat"]),"tags":tags})
+    parse_ways(vegetation_elements,"vegetation")
+    parse_ways(run_query(water),"water")
+    if not roads or not buildings:raise SystemExit("Empty OSM core layer")
     write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"waterways":waterways,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
-    print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees and {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")
+    print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees, {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")
 
 def evidence(map_path,output,max_queries):
     token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
