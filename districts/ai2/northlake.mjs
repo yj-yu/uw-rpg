@@ -1,0 +1,65 @@
+// Northlake Commons, 3800 Latona Ave NE, Seattle.
+// Original geometry; visual reference only (no photograph pixels or upstream assets copied).
+// Exterior: Weber Thompson / Built Work Photography; Guardian Glass project page.
+// Metres, original world x/z coordinates; collision remains the original footprint.
+export function isNorthlake(tags={}) {
+  const names=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
+  return /\bnorthlake commons\b/i.test(names) ||
+    (String(tags['addr:housenumber'])==='3800' && /^(?:latona (?:ave|avenue)(?:\.?\s+(?:ne|northeast))?\.?)$/i.test(tags['addr:street']||''));
+}
+export function createNorthlake(T,b){
+  if(!isNorthlake(b.tags))return null;
+  const p=b.points.map(q=>q.slice(0,2));
+  if(p.length>3&&p[0].every((v,i)=>v===p.at(-1)[i]))p.pop();
+  if(p.length<3||p.some(q=>q.length!==2||q.some(v=>!Number.isFinite(v))))return null;
+  let area=0;
+  for(let i=0;i<p.length;i++){const a=p[i],v=p[(i+1)%p.length];area+=a[0]*v[1]-v[0]*a[1]}
+  if(Math.abs(area)<2)return null;
+  if(area<0)p.reverse();
+  const tagged=parseFloat(b.tags.height),h=Number.isFinite(tagged)&&tagged>12&&tagged<40?tagged:21;
+  const g=new T.Group();g.name='Northlake Commons (Ai2)';g.userData={landmarkType:'timber',source:'OSM footprint; Weber Thompson exterior reference',heightEstimate:!Number.isFinite(tagged)};
+  const mat=(color,roughness=.75,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
+  const concrete=mat(0x777a76),roof=mat(0x41494c),charcoal=mat(0x303c45),glass=mat(0x426d85,.23,.30),glassDark=mat(0x284654,.30,.25),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
+  const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+  const core=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false});core.rotateX(-Math.PI/2);g.add(new T.Mesh(core,[roof,charcoal]));
+  const batches=new Map();
+  const box=(m,x,y,z,w,v,d,a)=>{if(w<=0||v<=0||d<=0)return;let list=batches.get(m);if(!list)batches.set(m,list=[]);list.push([x,y,z,w,v,d,a])};
+  const base=h*.20, floor=(h-base)/4;
+  for(let i=0;i<p.length;i++){
+    const a=p[i],q=p[(i+1)%p.length],dx=q[0]-a[0],dz=q[1]-a[1],l=Math.hypot(dx,dz);if(l<.2)continue;
+    const ux=dx/l,uz=dz/l,nx=uz,nz=-ux,angle=Math.atan2(uz,-ux);
+    const panel=(m,t,y,w,v,d,o)=>box(m,a[0]+ux*t+nx*o,y,a[1]+uz*t+nz*o,w,v,d,angle);
+    // South-facing street has a heavier concrete podium and dark metal screens.
+    const south=nz>.35,n=Math.max(1,Math.ceil(l/2.6)),bay=l/n;
+    panel(concrete,l/2,base/2,l,base,.10,.06);
+    for(let j=0;j<n;j++){
+      const t=(j+.5)*bay;
+      if(!south||j%3===1)panel(glassDark,t,base*.51,bay*.89,base*.75,.13,.13);
+      else{panel(metal,t,base*.5,bay*.85,base*.73,.10,.13);for(let k=1;k<=3;k++)panel(concrete,t+(k-2)*bay*.21,base*.50,.075,base*.72,.15,.21)}
+      if(j%2===0)panel(woodLight,j*bay+.12,base*.5,.25,base*.92,.23,.23);
+    }
+    for(let f=0;f<4;f++){
+      const y=base+floor*f;
+      panel(charcoal,l/2,y+.22,l,.44,.25,.15);
+      panel(wood,l/2,y+.48,l,.13,.24,.19);
+      for(let j=0;j<n;j++){
+        const t=(j+.5)*bay,clad=!south&&((j+2*i)%7===0||(j+2*i)%7===1);
+        if(clad){
+          panel(charcoal,t,y+floor*.55,bay*.98,floor*.77,.13,.10);
+          for(let row=1;row<4;row++)panel(metal,t,y+floor*(.2+row*.17),bay*.96,.025,.025,.19);
+          if(j%2===0)panel(glass,t,y+floor*.55,bay*.55,floor*.67,.08,.20);
+        }else{
+          panel((j+f)%5===0?glassDark:glass,t,y+floor*.56,bay*.94,floor*.76,.13,.11);
+          panel(metal,t,y+floor*.56,.055,floor*.78,.13,.20);
+        }
+        panel(metal,j*bay+.04,y+floor*.54,.075,floor*.88,.19,.20);
+      }
+    }
+    panel(charcoal,l/2,h-.18,l,.36,.32,.16);
+    panel(metal,l/2,h+.48,l,.07,.10,.03);
+    for(let t=.5;t<l;t+=2.1)panel(metal,t,h+.22,.065,.50,.065,.03);
+  }
+  const unit=new T.BoxGeometry(1,1,1),o=new T.Object3D();
+  for(const [m,rows] of batches){const mesh=new T.InstancedMesh(unit,m,rows.length);rows.forEach(([x,y,z,w,v,d,a],i)=>{o.position.set(x,y,z);o.rotation.set(0,a,0);o.scale.set(w,v,d);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();g.add(mesh)}
+  return g;
+}
