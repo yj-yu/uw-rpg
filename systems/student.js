@@ -1,0 +1,32 @@
+// Original UW character rig, inspired by articulated campus RPG avatars.
+export function createStudent(T, jacket=0x4b2e83){
+ const root=new T.Group(), body=new T.Group(); root.add(body);
+ const mats=new Map(), geo=new Map();
+ function mesh(key,make,color,parent,x,y,z){
+  if(!mats.has(color))mats.set(color,new T.MeshStandardMaterial({color,roughness:.82}));
+  if(!geo.has(key))geo.set(key,make());
+  const m=new T.Mesh(geo.get(key),mats.get(color));m.position.set(x,y,z);parent.add(m);return m;
+ }
+ const ball=(r)=>()=>new T.SphereGeometry(r,12,8), capsule=(r,l)=>()=>new T.CapsuleGeometry(r,l,4,8);
+ mesh('torso',capsule(.25,.38),jacket,body,0,1.07,0);
+ mesh('head',ball(.19),0xe9ba98,body,0,1.62,0);
+ mesh('hair',()=>new T.SphereGeometry(.20,12,8,0,Math.PI*2,0,Math.PI*.55),0x302622,body,0,1.66,0);
+ mesh('bag',()=>new T.BoxGeometry(.36,.43,.19),0xa78f67,body,0,1.12,.24);
+ for(const x of [-.075,.075])mesh('eye',ball(.023),0x322a2b,body,x,1.65,-.174);
+ const limbs=[];
+ for(const side of [-1,1]){
+  const leg=new T.Group();leg.position.set(side*.13,.76,0);body.add(leg);
+  mesh('leg',capsule(.095,.40),0x293340,leg,0,-.29,0);
+  mesh('shoe',()=>new T.BoxGeometry(.18,.13,.31),0xeee8df,leg,0,-.69,-.06);
+  const arm=new T.Group();arm.position.set(side*.29,1.38,0);body.add(arm);
+  mesh('arm',capsule(.09,.35),jacket,arm,0,-.23,0);
+  mesh('hand',ball(.075),0xe9ba98,arm,0,-.46,0);
+  limbs.push({leg,arm,side});
+ }
+ root.userData.animate=(phase,amount)=>{
+  const swing=Math.sin(phase)*.65*amount;
+  for(const {leg,arm,side} of limbs){leg.rotation.x=swing*side;arm.rotation.x=-swing*side*.8}
+  body.position.y=Math.abs(Math.sin(phase))*.045*amount;
+ };
+ return root;
+}
