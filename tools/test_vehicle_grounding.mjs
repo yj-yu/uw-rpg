@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../systems/vehicles.js',import.meta.url),'utf8');
-const {vehicleRoadPose,seatVehicleOnRoad}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const {vehicleRoadPose,seatVehicleOnRoad,createVehicle,VEHICLES}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 function verifyGrounding(poseFn,seatFn){
   let count=0;const near=(a,b,name)=>{if(!Number.isFinite(a)||Math.abs(a-b)>1e-9)throw Error(name+": "+a+" != "+b);count++};
   const spec={width:1.84,length:4.55},p=(yaw,h)=>poseFn(10,20,yaw,spec,h);
@@ -17,3 +17,39 @@ function verifyGrounding(poseFn,seatFn){
   return count;
 }
 console.log(verifyGrounding(vehicleRoadPose,seatVehicleOnRoad)+' vehicle ground contact checks passed');
+
+function verifyWheelGeometry(T,createVehicle,VEHICLES){
+ let count=0;
+ const check=(ok,msg)=>{if(!ok)throw Error(msg);count++};
+ const near=(a,b,msg)=>check(Math.abs(a-b)<1e-6,msg);
+ for(const type of Object.keys(VEHICLES)){
+  const root=createVehicle(T,type),spec=VEHICLES[type],wheels=[];
+  root.traverse(o=>{if(o.name==="Detailed wheel")wheels.push(o)});
+  check(wheels.length===4,type+" replaces four wheel assemblies");
+  for(const wheel of wheels){
+   const pivot=wheel.parent.parent,g=wheel.geometry,p=g.attributes.position,c=g.attributes.color;
+   near(Math.abs(pivot.position.x),spec.width*.49,type+" unchanged track");
+   near(Math.abs(pivot.position.z),spec.length*.32,type+" unchanged axle");
+   near(pivot.position.y,.35,type+" unchanged axle height");
+   check(p.count===c.count&&p.count>200,type+" vertex-colour mesh");
+   check(p.array.every(Number.isFinite)&&c.array.every(Number.isFinite)&&g.attributes.normal.array.every(Number.isFinite),type+" finite geometry");
+   let radius=0,halfWidth=0;
+   for(let i=0;i<p.count;i++){radius=Math.max(radius,Math.hypot(p.getY(i),p.getZ(i)));halfWidth=Math.max(halfWidth,Math.abs(p.getX(i)));}
+   near(radius,.34,type+" unchanged rolling radius");
+   check(halfWidth<=.12501,type+" fits old hub width");
+  }
+  const other=createVehicle(T,type),otherWheels=[];
+  other.traverse(o=>{if(o.name==="Detailed wheel")otherWheels.push(o)});
+  check(wheels.every((w,i)=>w.geometry===otherWheels[i].geometry),type+" shared geometry");
+  root.userData.animate(.1,3.4,1);
+  for(const w of wheels){
+   near(w.parent.rotation.x,-1,type+" wheel rolls");
+   near(w.parent.parent.rotation.y,w.parent.parent.position.z<0?-.42:0,type+" steering unchanged");
+  }
+ }
+ return count;
+}
+
+// Run with Three.js r160 installed (npm install --no-save --no-package-lock three@0.160.1).
+const T=await import('three');
+console.log(verifyWheelGeometry(T,createVehicle,VEHICLES)+' vehicle wheel geometry checks passed');
