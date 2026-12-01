@@ -44,6 +44,15 @@ for(const b of hits){
   };
   p.lowerRing.forEach((a,i)=>{const b=p.lowerRing[(i+1)%p.lowerRing.length];for(let k=0;k<=20;k++)assert(inside([a[0]+(b[0]-a[0])*k/20,a[1]+(b[1]-a[1])*k/20]));});
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.d===.075).length,2);
+  const capTransoms=p.panels.filter(a=>a.mat==='black'&&a.ht===.052&&a.d===.10);
+  assert(capTransoms.length>0);
+  const maxX=Math.max(...p.ring.map(q=>q[0]));
+  for(const a of capTransoms){
+   const q=p.ring[a.edge],r=p.ring[(a.edge+1)%p.ring.length];
+   assert((q[0]+r[0])/2>maxX-16&&Math.sin(a.angle)>.35&&a.y>p.h/5);
+   const glazing=p.panels.filter(g=>g.mat==='glass'&&g.edge===a.edge&&Math.abs(g.t-a.t)<1e-8&&Math.abs(g.y-a.y)<g.ht/2);
+   assert.equal(glazing.length,1);assert.equal(glazing[0].w,a.w);
+  }
   const eyebrows=p.panels.filter(a=>a.mat==='black'&&a.d===.42);
   assert(eyebrows.length>0);assert(eyebrows.every(a=>a.y>p.splitY));
   assert.equal(p.panels.filter(a=>a.mat==='black'&&a.d===.08&&a.ht===.14).length,eyebrows.length);
