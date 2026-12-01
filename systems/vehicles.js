@@ -321,14 +321,62 @@ function addVehicleUpperBody(T,root,type,color,w,l,h,cab){
  }
 }
 
+// Wheel arch arc sampling and sculpted side sections adapted directly from
+// KAIST fleet-models.js blob bf9f1feb68272539593c306c5f7378d69ff7d2b3 (authorized).
+// Keep the UW axle centers, rolling radius, collision envelope and -Z forward.
+export function buildVehicleLowerBody(w,l,h,low){
+ const paint=[],trim=[],L=l/2,W=w/2,R=.34,axleY=.35,rocker=.35,rad=R+.060,top=.35+h*low;
+ const rearAxle=-l*.32,frontAxle=l*.32;
+ // Donor low(z) and cosine cuts, expressed in UW metres rather than normalized z.
+ function lower(z){
+  for(const axle of [rearAxle,frontAxle]){
+   const dx=Math.abs(z-axle);
+   if(dx<rad)return Math.max(rocker,axleY+Math.sqrt(Math.max(0,rad*rad-dx*dx)));
+  }
+  return rocker;
+ }
+ const cuts=[-L,-L*.9,-L*.78,0,L*.78,L*.9,L];
+ for(const axle of [frontAxle,rearAxle])for(let i=0;i<=12;i++)cuts.push(axle+Math.cos(Math.PI*i/12)*rad);
+ const zz=[...new Set(cuts.filter(z=>z>=-L&&z<=L).map(z=>+z.toFixed(9)))].sort((a,b)=>a-b);
+ const stations=zz.map(z=>({z,bottom:lower(z)}));
+ // A full-width shoulder supports the existing fascia; the inset rocker gives
+ // the wheel a real cutout instead of overlaying a tyre onto a solid box.
+ function ring(z){
+  const y=lower(z),mid=y+(top-y)*.35;
+  return [[-W*.94,y,z],[-W,mid,z],[-W,top-.045,z],[-W*.96,top,z],
+          [W*.96,top,z],[W,top-.045,z],[W,mid,z],[W*.94,y,z]];
+ }
+ const tri=(s,a,b,c)=>s.push(...a,...b,...c);
+ const quad=(s,a,b,c,d)=>{tri(s,a,b,c);tri(s,a,c,d);};
+ for(let i=1;i<zz.length;i++){
+  const a=ring(zz[i-1]),b=ring(zz[i]);
+  for(let k=0;k<8;k++){
+   const j=(k+1)%8;
+   quad(k===0||k===6||k===7?trim:paint,a[k],b[k],b[j],a[j]);
+  }
+ }
+ for(const z of [-L,L]){
+  const r=ring(z),center=[0,(lower(z)+top)/2,z];
+  for(let k=0;k<8;k++){const j=(k+1)%8;tri(paint,center,r[k],r[j]);}
+ }
+ return {paint,trim,stations};
+}
+function addVehicleLowerBody(T,root,w,l,h,low,paint,dark){
+ const data=buildVehicleLowerBody(w,l,h,low);
+ for(const [key,name,mat] of [["paint","Sculpted chassis with wheel arches",paint],["trim","Wheel arch and rocker trim",dark]]){
+  const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(data[key],3));
+  geo.computeVertexNormals();geo.computeBoundingSphere();
+  mat.side=T.DoubleSide;
+  const mesh=new T.Mesh(geo,mat);mesh.name=name;root.add(mesh);
+ }
+}
+
 export function createVehicle(T,type='sedan',color=0x4b2e83){
  const spec=VEHICLES[type]||VEHICLES.sedan,{width:w,length:l,height:h}=spec,root=new T.Group();
  const paint=new T.MeshStandardMaterial({color,roughness:.32,metalness:.38});
  const dark=new T.MeshStandardMaterial({color:0x20272e,roughness:.8});
- function box(name,sizes,position,material,parent=root){const o=new T.Mesh(new T.BoxGeometry(...sizes),material);o.name=name;o.position.set(...position);parent.add(o);return o}
  const low=type==='shuttle'?.36:.43, cab=type==='shuttle'?.84:.49;
- box('Body',[w,h*low,l],[0,.35+h*low/2,0],paint);
- box('Lower trim',[w*.99,.16,l*.99],[0,.36,0],dark);
+ addVehicleLowerBody(T,root,w,l,h,low,paint,dark);
  addVehicleUpperBody(T,root,type,color,w,l,h,cab);
  addVehicleFascia(T,root,type,color,w,l,h,low);
  const wheels=[];

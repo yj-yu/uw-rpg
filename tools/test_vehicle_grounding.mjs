@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../systems/vehicles.js',import.meta.url),'utf8');
-const {vehicleRoadPose,seatVehicleOnRoad,createVehicle,VEHICLES,buildVehicleUpperBody}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const {vehicleRoadPose,seatVehicleOnRoad,createVehicle,VEHICLES,buildVehicleUpperBody,buildVehicleLowerBody}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 function verifyGrounding(poseFn,seatFn){
   let count=0;const near=(a,b,name)=>{if(!Number.isFinite(a)||Math.abs(a-b)>1e-9)throw Error(name+": "+a+" != "+b);count++};
   const spec={width:1.84,length:4.55},p=(yaw,h)=>poseFn(10,20,yaw,spec,h);
@@ -114,3 +114,43 @@ for(const type of Object.keys(VEHICLES)){
  for(const name of names){const m=root.children.find(o=>o.name===name);if(!m?.isMesh||!m.geometry.attributes.normal.array.every(Number.isFinite))throw Error(type+" missing/invalid "+name);}
  if(root.children.some(o=>["Cabin","Roof","Side pillar","Mirror"].includes(o.name)))throw Error(type+" old upper body retained");
 }
+
+function verifyLowerBody(T,createVehicle,VEHICLES,buildVehicleLowerBody){
+ let count=0;const check=(ok,msg)=>{if(!ok)throw Error(msg);count++};
+ for(const [type,spec] of Object.entries(VEHICLES)){
+  const {width:w,length:l,height:h}=spec,low=type==="shuttle"?.36:.43;
+  const {paint,trim,stations}=buildVehicleLowerBody(w,l,h,low);
+  for(const p of [paint,trim]){
+   check(p.length>90&&p.length%9===0,type+" triangle data");
+   check(p.every(Number.isFinite),type+" finite positions");
+   let bounds=true,nondegenerate=true;
+   for(let i=0;i<p.length;i+=3)if(Math.abs(p[i])>w/2+1e-8||Math.abs(p[i+2])>l/2+1e-8||p[i+1]<.35-1e-8||p[i+1]>.35+h*low+1e-8)bounds=false;
+   for(let i=0;i<p.length;i+=9){
+    const a=p.slice(i,i+3),b=p.slice(i+3,i+6),c=p.slice(i+6,i+9),u=b.map((v,j)=>v-a[j]),v=c.map((v,j)=>v-a[j]);
+    if(Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])<1e-12)nondegenerate=false;
+   }
+   check(bounds,type+" unchanged chassis bounds");check(nondegenerate,type+" nondegenerate shell");
+  }
+  const edge=z=>{let i=1;while(i<stations.length-1&&stations[i].z<z)i++;const a=stations[i-1],b=stations[i],t=(z-a.z)/(b.z-a.z);return a.bottom+(b.bottom-a.bottom)*t;};
+  // Conservative projected radius includes the original hub half-width, even
+  // when the front wheels steer. Check the rendered piecewise-linear arch.
+  const r=Math.hypot(.34,.125);
+  for(const axle of [-l*.32,l*.32]){
+   let gap=Infinity;
+   for(let i=0;i<=120;i++){
+    const dx=-r+2*r*i/120;
+    gap=Math.min(gap,edge(axle+dx)-(.35+Math.sqrt(Math.max(0,r*r-dx*dx))));
+   }
+   check(gap>.02,type+" wheel clearance, including steering");
+  }
+  const root=createVehicle(T,type);
+  check(!root.children.some(o=>o.name==="Body"||o.name==="Lower trim"),type+" original box removed");
+  for(const name of ["Sculpted chassis with wheel arches","Wheel arch and rocker trim"]){
+   const m=root.children.find(o=>o.name===name);
+   check(m?.isMesh&&m.geometry.attributes.normal.array.every(Number.isFinite),type+" actual mesh and normals");
+  }
+  check(root.userData.spec===spec,type+" collision identity unchanged");
+ }
+ return count;
+}
+console.log(verifyLowerBody(T,createVehicle,VEHICLES,buildVehicleLowerBody)+' lower body and wheel clearance checks passed');

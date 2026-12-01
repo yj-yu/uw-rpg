@@ -12,7 +12,7 @@ import {createBuildingBatches} from './systems/building-batches.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
 import {makeTerrain} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
-let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0;
+let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0,furniturePlacements=0;
 const height=(x,z)=>terrain?terrain.height(x,z):0;
 const status=document.querySelector('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xb5c8dc);scene.fog=new THREE.Fog(0xb5c8dc,250,1600);
@@ -133,7 +133,9 @@ async function initializeWorld(){
       const spots=[origin];
       for(let r=4;r<=64;r+=4)for(let i=0;i<16;i++){const a=i*Math.PI/8;spots.push([origin[0]+Math.cos(a)*r,origin[1]+Math.sin(a)*r]);}
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
-      import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height)).then(n=>console.info('CC0 campus furniture placements:',n)).catch(()=>console.warn('Optional campus assets unavailable'));
+      const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
+      // Review must include the same CC0 geometry as Pages; normal play remains nonblocking.
+      if(reviewMode)await furniture;
       // Use mapped road segments for parked starter vehicles, not the dummy grid.
       const roads=data.roads.filter(r=>['residential','service','unclassified','tertiary','secondary'].includes(r.tags?.highway)&&r.tags?.access!=='private'&&r.tags?.tunnel!=='yes');
       const slots=[];
@@ -151,7 +153,7 @@ async function initializeWorld(){
   loading?.progress(90,'Rendering the first frame');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   if(reviewMode){
-    window.__uwReview={models:()=>reviewBuildings.map(({id,name})=>({id,name})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,buildingLabels:buildingLabels.length,landmarkGlbs:landmarkGlbCount,focus(id){
+    window.__uwReview={models:()=>reviewBuildings.map(({id,name})=>({id,name})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,buildingLabels:buildingLabels.length,landmarkGlbs:landmarkGlbCount,furniturePlacements,focus(id){
       const entry=reviewBuildings.find(b=>b.id===id);if(!entry)return false;
       const box=new THREE.Box3().setFromObject(entry.mesh),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
       const r=Math.max(size.x,size.z,size.y,16);reviewTarget={center,r};frame(true);return true;
