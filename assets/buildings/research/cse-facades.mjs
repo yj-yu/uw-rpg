@@ -95,18 +95,29 @@ export function researchPlan(b) {
      // approximate the documented flat/grooved matte/gloss terracotta, not timber.
      const tier=Math.floor((f-1)/2),solid=(f>0&&((column+tier)%3===0||(column+tier)%7===1))||(f===0&&cap&&!door&&column%3===0);
      if(solid){
-      const w=bay-2*margin,finish=(column+tier)%4,mat="clay"+finish;
+      const w=bay-2*margin,finish=((column+tier)%4+4)%4,mat="clay"+finish;
       const depth=finish>=2?.23:.15;
-      add(mat,t,y+fh*.5,w,fh-.14,depth,depth/2+.045);
-      for(const k of (finish%2===0?[0]:[-1,0,1]))add("clayJoint",t+k*w/4,y+fh*.5,.018,fh-.22,.018,depth+.052);
-      for(const k of [.34,.67])add("clayJoint",t,y+fh*k,w-.035,.016,.016,depth+.052);
+      // The east-end street panorama shows isolated short clay blocks below the
+      // tall recessed glazing. Alternate their estimated position at ground level,
+      // without altering the paired upper-story rainscreen or the collision shell.
+      const short=cap&&f===0, panelHeight=short?fh*.40:fh-.14;
+      const center=short?y+fh*(Math.floor(column/3)%2===0?.23:.76):y+fh*.5;
+      add(mat,t,center,w,panelHeight,depth,depth/2+.045);
+      for(const k of (finish%2===0?[0]:[-1,0,1]))add("clayJoint",t+k*w/4,center,.018,panelHeight-.08,.018,depth+.052);
+      for(const k of (short?[0]:[-.16,.17]))add("clayJoint",t,center+k*fh,w-.035,.016,.016,depth+.052);
      }else{
       const w=bay-2*margin;
       // East-end photo: dark base below the recessed ground-floor glazing.
       const eastBase=cap&&f===0&&!door;
       const cy=y+fh*(eastBase?.65:f===0?.51:.57), gh=fh*(eastBase?.54:f===0?.88:.68);
       add(f===0?"lobby":"glass",t,cy,w,gh,.085,.065);
-      if(eastBase)add("black",t,fh*.19,w,fh*.36,.14,.085);
+      if(eastBase){
+       add("black",t,fh*.19,w,fh*.36,.14,.085);
+       // Recessed dark glazing has narrow vertical divisions and a horizontal
+       // transom; these are decorative metal profiles, not a transparent interior.
+       add("black",t,cy+gh*.20,w,.045,.085,.135);
+       if(w>=1.65)for(const k of [-1,1])add("black",t+k*w*.26,cy,.042,gh,.075,.135);
+      }
       // Shallow black horizontal eyebrows over upper glazing on the photographed curved end.
       if(cap&&f>=2){
        add("black",t,y+fh*.94,w,.10,.42,.25);

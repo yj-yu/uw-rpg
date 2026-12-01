@@ -42,11 +42,12 @@ const path = require('node:path');
     await screenshot('settings.png');
     await page.evaluate(()=>document.querySelector('#game-options').close());
     await screenshot('play-hud.png');
-    const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landmarkGlbs:window.__uwReview.landmarkGlbs,buildingLabels:window.__uwReview.buildingLabels}));
+    const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
     if(!diagnostics.terrain||diagnostics.terrain.nx<500||diagnostics.terrain.nz<500)throw Error('High-resolution DEM did not load in browser');
     if(!diagnostics.terrain.water?.some(n=>/Lake Union/i.test(n||''))||!diagnostics.terrain.water?.some(n=>/Lake Washington/i.test(n||'')))throw Error('Real lake surfaces missing in browser');
     fs.writeFileSync(out+'/terrain-landcover.json',JSON.stringify(diagnostics,null,2));
     if(!diagnostics.landcover||!diagnostics.landcover.areas||diagnostics.buildingLabels<1)throw Error('OSM landcover or building nameplates did not load');
+    if(!Number.isInteger(diagnostics.furniturePlacements)||diagnostics.furniturePlacements<1)throw Error('No licensed campus furniture rendered; inspect CC0 staging and placement');
     const models=await page.evaluate(()=>window.__uwReview.models());
     // Missing exact-identity landmarks remain tracked by PRs #19/#31 and #28.
     // Reject wrong OSM features instead of counting their images as evidence.

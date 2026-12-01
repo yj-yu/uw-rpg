@@ -98,8 +98,14 @@ export function createLandmark(T,b,baseHeight,foundationDepth=0){
     panel(trim,t,h*.22,w,.055,.12,.17);
     // Visible precast seams in the parapet and the three-step pier crown.
     panel(joint,t,h*.87,.028,h*.24,.025,.145);
-    const pier=j*bay+.12,pw=Math.min(.42,bay*.13);
+    // The two reviewed street views show broader projecting lower pier bases
+    // and pale horizontal glazing rails. Dimensions are visual estimates.
+    const pier=j*bay+.12,pw=Math.min(.62,bay*.15);
     panel(concrete,pier,h*.44,pw,h*.88,.34,.20);
+    panel(concrete,pier,h*.20,pw*1.18,h*.40,.43,.245);
+    panel(trim,t,h*.14,w,.065,.12,.17);
+    panel(trim,t,h*.61,w,.055,.12,.17);
+    panel(joint,t,h*.46,.025,h*.14,.025,.225);
     panel(concrete,pier,h*.895,pw*.80,h*.03,.32,.20);
     panel(concrete,pier,h*.918,pw*.58,h*.016,.30,.20);
     panel(concrete,pier,h*.932,pw*.38,h*.012,.28,.20);

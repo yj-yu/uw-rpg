@@ -48,6 +48,18 @@ for(const b of hits){
   assert(eyebrows.length>0);assert(eyebrows.every(a=>a.y>p.splitY));
   assert.equal(p.panels.filter(a=>a.mat==='black'&&a.d===.08&&a.ht===.14).length,eyebrows.length);
   assert(p.panels.some(a=>a.mat==='black'&&a.d===.14&&a.y<p.h/5));
+  const fh=p.h/5,blocks=clay.filter(a=>a.y<fh&&Math.abs(a.ht-fh*.40)<1e-8);
+  assert(blocks.length>0);
+  assert(blocks.every(a=>[.23,.76].some(k=>Math.abs(a.y-k*fh)<1e-8)));
+  assert(blocks.every(a=>a.y-a.ht/2>=0&&a.y+a.ht/2<fh));
+  for(const a of blocks){
+   const joints=p.panels.filter(j=>j.mat==='clayJoint'&&j.edge===a.edge&&Math.abs(j.t-a.t)<1e-8&&Math.abs(j.y-a.y)<1e-8);
+   assert(joints.some(j=>Math.abs(j.ht-(a.ht-.08))<1e-8));
+  }
+  const transoms=p.panels.filter(a=>a.mat==='black'&&a.ht===.045&&a.d===.085);
+  const sideMullions=p.panels.filter(a=>a.mat==='black'&&a.w<.05&&a.d===.075);
+  assert(transoms.length>0);assert(sideMullions.length>0);
+  assert(transoms.every(a=>a.y<fh));assert(sideMullions.every(a=>a.y<fh));
  }
  if(p.profile.kind==='ieb'){
   assert(p.panels.some(a=>a.mat==='iebAccent'));
