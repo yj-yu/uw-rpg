@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {planRacks,paintRacks,rackGrounding} from './bike-racks.mjs';
+import {planRacks,paintRacks,rackGrounding,rackFootSupport} from './bike-racks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const f=(id,x,z,cap,status='INSVC')=>({properties:{UNITID:id,CURRENT_STATUS:status,RACK_CAPACITY:cap},geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]}});
 const w={origin,roads:[{id:1,tags:{highway:'residential',name:'University Way NE'},points:[[0,-50],[0,50]]}],buildings:[]};
@@ -37,6 +37,29 @@ for(const yaw of [0,Math.PI/2,-Math.PI/3,Math.PI]){
  }
  assert.equal(layer.userData.invalidGround,0);
 }
+// On a curved grade the rigid hoop remains unchanged, while each surface
+// mount is anchored independently to the actual shared terrain sampler.
+const curved=(x,z)=>17+.025*x*x+.06*z+.03*z*z;
+const singleSite=plan.sites[0],curvedGroup=paintRacks(T,new T.Scene(),{sites:[singleSite],rejected:{}},curved);
+assert.equal(curvedGroup.userData.groundPlates,2);
+const hoop=curvedGroup.children.find(c=>c.name==='Original single hoop');
+const plates=curvedGroup.children.find(c=>c.name==='Single hoop ground plates');
+const sleeves=curvedGroup.children.find(c=>c.name==='Single hoop ground sleeves');
+assert.equal(plates.count,2);assert.equal(sleeves.count,2);
+const pmat=new T.Matrix4(),smat=new T.Matrix4(),pos=new T.Vector3(),tip=new T.Vector3(),base=new T.Vector3();
+hoop.getMatrixAt(0,m);
+for(let i=0;i<2;i++){
+ tip.set(i===0?-.4:.4,0,0).applyMatrix4(m);
+ plates.getMatrixAt(i,pmat);pos.setFromMatrixPosition(pmat);
+ assert(Math.hypot(pos.x-tip.x,pos.z-tip.z)<1e-5);
+ assert(Math.abs(pos.y-curved(pos.x,pos.z)-.012)<1e-5);
+ sleeves.getMatrixAt(i,smat);
+ base.set(0,-.5,0).applyMatrix4(smat);
+ assert(Math.abs(base.y-curved(base.x,base.z))<1e-5);
+ base.set(0,.5,0).applyMatrix4(smat);
+ assert(base.y>=tip.y+.018-1e-5);
+}
+assert.equal(rackFootSupport(0,0,0,()=>NaN),null);
 const invalid=paintRacks(T,new T.Scene(),plan,()=>NaN,gl.scene);
 assert.equal(invalid.userData.invalidGround,plan.sites.length);
 assert.equal(invalid.userData.count,0);
