@@ -26,3 +26,6 @@ Audit and adapt compatible code from yj-yu/gwanak-rpg, yj-yu/kaist-rpg and yj-yu
 A player can walk from the Quad to The Ave, enter a vehicle, drive along a connected road network to University Village, park and exit without loading a separate world. Verify geometry, collision, performance and input; document remaining approximations. Never represent synthetic geometry as surveyed data.
 
 This document defines scope only; implementation and testing remain pending.
+
+## Compact western extension
+Include Ai2 at Northlake Commons (3800 Latona Ave NE; https://allenai.org/contact) as the western research destination. Keep the world bounded by the Ai2–University Village corridor; avoid expanding farther into Seattle. Initial import rectangle: south 47.647, west -122.330, north 47.669, east -122.291. Refine playable boundaries after validating map coverage. Prioritize street fidelity over area.
