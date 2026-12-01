@@ -11,7 +11,7 @@ body{background:#22313d;color:var(--ink);font:13px var(--body)}
 #net-box{position:fixed;bottom:78px;left:8px;width:min(320px,calc(100vw - 16px));padding:7px;z-index:4}
 #mp-chat-log{min-height:56px;max-height:160px;overflow:auto;color:var(--muted);padding:5px}
 #mp-chat-form{display:flex;gap:5px}#mp-chat{flex:1;min-width:0}
-#net-box.chat-fold .postech-chat-body,#qn-tracker.fold #postech-target-list{display:none}
+#net-box.chat-fold .uw-chat-body,#qn-tracker.fold #uw-target-list{display:none}
 #qn-tracker{top:calc(var(--hud-right-b) + 10px)}
 #touch{z-index:6;bottom:84px}#touch button{padding:0}
 dialog{background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:20px;width:min(440px,94vw);max-height:85vh;overflow:auto}dialog::backdrop{background:#101b27aa}dialog label{display:block;margin:10px 0}dialog select,dialog input{max-width:100%}dialog form{margin:12px 0 0}
