@@ -16,7 +16,7 @@ for(const r of p.ornaments){
   const [x,z]=p.at(r.t);
   assert(Math.hypot(r.x-x,r.z-z)+r.d/2<.63);
 }
-assert.equal(p.rows.length,1133+p.ashlar.length);assert.equal(p.arches.length,44);
+assert.equal(p.rows.length,1133-8+p.ashlar.length+p.lowerTracery.length);assert.equal(p.arches.length,44);
 assert.equal(p.roofline.length,234);
 assert.equal(p.roofline.filter(r=>r.role==='parapet').length,135);
 assert.equal(p.roofline.filter(r=>r.role==='ridge').length,99);
@@ -86,7 +86,26 @@ for(let edge=0;edge<2;edge++){
   }
 }
 assert.equal(suzzalloPlan({...b,points:b.points.slice().reverse()}).ashlar.length,p.ashlar.length);
-const tracery=p.rows.filter(r=>r.roll!==undefined&&!p.ornaments.includes(r)&&!p.roofline.includes(r)&&!p.portals.includes(r)&&!p.towers.includes(r));
+// Eight non-entrance lower bays, paired pointed lights and open ornamental heads.
+assert.equal(p.lowerTracery.length,392);
+for(const i of [0,1,2,3,7,8,9,10]){
+  const rows=p.lowerTracery.filter(r=>r.bay===i),t=(i+.5)*p.L/11;
+  assert.equal(rows.length,49);
+  assert.equal(rows.filter(r=>r.role==='lancet').length,20);
+  assert.equal(rows.filter(r=>r.role==='jamb').length,4);
+  assert.equal(rows.filter(r=>r.role==='rosette').length,16);
+  assert.equal(rows.filter(r=>r.role==='came').length,8);
+  for(const r of rows){
+    assert([r.x,r.y,r.z,r.w,r.h,r.d,r.angle,r.roll].every(Number.isFinite));
+    assert(r.w>0&&r.h>0&&r.d>0&&Math.abs(r.t-t)<1.325);
+    const [x,z]=p.at(r.t);
+    assert(Math.hypot(x-r.x,z-r.z)+r.d/2<.34);
+    const halfY=(Math.abs(Math.sin(r.roll))*r.w+Math.abs(Math.cos(r.roll))*r.h)/2;
+    assert(r.y-halfY>=1.3&&r.y+halfY<6.15);
+  }
+}
+assert.equal(suzzalloPlan({...b,points:b.points.slice().reverse()}).lowerTracery.length,392);
+const tracery=p.rows.filter(r=>r.roll!==undefined&&!p.ornaments.includes(r)&&!p.roofline.includes(r)&&!p.portals.includes(r)&&!p.towers.includes(r)&&!p.lowerTracery.includes(r));
 assert.equal(tracery.length,583);
 assert.equal(tracery.filter(r=>r.mat==='lead').length,121);
 for(const r of tracery){

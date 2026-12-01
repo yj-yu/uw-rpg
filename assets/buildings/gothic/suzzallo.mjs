@@ -4,6 +4,7 @@ import {suzzalloOrnaments,suzzalloTracery,suzzalloRoofline} from './suzzallo-orn
 import {suzzalloTowers} from './suzzallo-towers.mjs';
 import {suzzalloAshlar} from './suzzallo-ashlar.mjs';
 import {suzzalloPortals} from './suzzallo-portals.mjs';
+import {suzzalloLowerTracery} from './suzzallo-lower-tracery.mjs';
 export function suzzalloPlan(b) {
   if (Number(b?.id)!==2955450 || b.osmType!=="relation" || b.tags?.name!=="Suzzallo Library") return null;
   const ring = p => {
@@ -33,7 +34,7 @@ export function suzzalloPlan(b) {
   for(let t=roof.start;t<=roof.end;t+=.5)for(let d=roof.near;d<=roof.far;d+=.5)if(!solid(at(t,-d)))return null;
   for(const t of [roof.start,roof.end])for(const d of [roof.near,roof.far])if(!solid(at(t,-d)))return null;
   const bay=L/11, angle=Math.atan2(normal[0],normal[1]);
-  const rows=[], arches=[];
+  const rows=[], arches=[], lowerTracery=[];
   const block=(mat,t,y,w,h,d,out)=>{const [x,z]=at(t,out);rows.push({mat,x,y,z,w,h,d,angle});};
   const arch=(mat,t,y,w,h,out)=>{const [x,z]=at(t,out);arches.push({mat,x,y,z,w,h,angle});};
   block("stone",L/2,.6,L,1.2,.26,.12);
@@ -48,7 +49,8 @@ export function suzzalloPlan(b) {
     block("stone",t,y-.15,w+.6,.25,.40,.15);
     arch("stone",t,door?.22:1.15,door?3.75:3.45,door?6.35:5.4,.07);
     arch(door?"door":"glass",t,door?.32:1.3,door?3.05:2.65,door?5.8:4.85,.21);
-    block("trim",t,door?2.45:3.02,.12,door?4.1:3.4,.10,.28);
+    if(door)block("trim",t,2.45,.12,4.1,.10,.28);
+    else lowerTracery.push(...suzzalloLowerTracery(t,1.3,2.65,4.85,at,angle,i));
     if(door){
       // Low-profile portal threshold; collision remains owned by the existing footprint.
       block("stone",t,.12,3.95,.24,.5,.16);
@@ -67,7 +69,7 @@ export function suzzalloPlan(b) {
   const portals=suzzalloPortals(L,at,angle);
   const towers=suzzalloTowers(L,roof,at,angle,solid);
   const ashlar=suzzalloAshlar([a,mid,c]);
-  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline,...portals,...towers,...ashlar],arches,ornaments,roofline,portals,towers,ashlar,upperBays:11,doorBays:3,angle};
+  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline,...portals,...towers,...ashlar,...lowerTracery],arches,ornaments,roofline,portals,towers,ashlar,lowerTracery,upperBays:11,doorBays:3,angle};
 }
 
 export function createSuzzallo(T,b) {
