@@ -304,7 +304,9 @@ export function buildVehicleUpperBody(w,l,h,cab,type){
   // A small rear-facing insert is the reflective surface, not a camera or a decal.
   quad(parts,"mirror",...mirrorRing(.073,.066,.035));
   const stem=(x,y,z)=>[[x,y-.018,z-.021],[x,y+.018,z-.021],[x,y+.018,z+.021],[x,y-.018,z+.021]];
-  loft(parts,"trim",[stem(side*x0,my-.025,mz),stem(side*(w*.55-.060),my-.025,mz)]);
+  const mountV=Math.max(0,Math.min(1,(my-.025-y0)/(y1-y0)));
+  const mountX=x0+(x1-x0)*mountV-.006;
+  loft(parts,"trim",[stem(side*mountX,my-.025,mz),stem(side*(w*.55-.060),my-.025,mz)]);
  }
  return parts;
 }
