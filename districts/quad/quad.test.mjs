@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,createQuadDistrict,replaceQuadTrees}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,createQuadDistrict,replaceQuadTrees}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{genus:'Prunus'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -34,6 +34,19 @@ assert.equal(quadPetalFrame(0,0,x=>2*x),null);
 assert.notEqual(quadSiteSeed(1,2),quadSiteSeed(2,1));
 assert.equal(quadSiteSeed(1,2),quadSiteSeed(1,2));
 console.log('Petal terrain alignment and stable site seed checks passed');
+const tip=[2,5,3],flat=()=>0,grade=(x,z)=>.2*x+.3*z;
+const twigs=quadHangingTwigs(tip,.6,grade);
+assert.equal(twigs.length,2);
+assert.deepEqual(twigs,quadHangingTwigs(tip,.6,grade));
+for(const t of twigs){
+ assert(Math.abs(Math.hypot(t.end[0]-tip[0],t.end[2]-tip[2])-.52)<1e-9);
+ assert(t.end[1]<t.joint[1]&&t.joint[1]<tip[1]);
+}
+assert.equal(quadHangingTwigs(tip,.6,()=>4).length,0);
+assert.equal(quadHangingTwigs(tip,.6,()=>NaN).length,0);
+assert.equal(quadHangingTwigs(tip,.6,flat,()=>true).length,0);
+assert.equal(quadHangingTwigs(tip,.6,flat,(x,z)=>z>3.1).length,1);
+console.log('Hanging branchlet determinism and ground/obstacle clearance checks passed');
 const worldPath=new URL('../../data/world.json',import.meta.url);
 if(existsSync(worldPath)){
  const real=JSON.parse(readFileSync(worldPath,'utf8')),sites=quadTreeSites(real);
@@ -63,7 +76,9 @@ if(T){
  const crown=group.children.find(m=>m.name==='Yoshino seasonal crowns');
  assert.equal(crown.geometry.attributes.position.count,7*60);
  assert.equal(crown.geometry.attributes.color.count,7*60);
- assert.equal(crown.count,22);
+ assert.equal(crown.count,62);
+ assert.equal(autumn.children.find(m=>m.name==='Yoshino seasonal crowns').count,22);
+ assert(bark.count>=122);
  const petals=group.children.find(m=>m.name==='Fallen cherry petals');
  assert.equal(petals.count,160);
  const matrix=new T.Matrix4(),position=new T.Vector3(),rotation=new T.Quaternion(),scale=new T.Vector3();
