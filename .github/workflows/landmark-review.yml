@@ -1,0 +1,61 @@
+name: Review UW 3D landmark models
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/landmark-review.yml'
+      - 'tools/capture_landmarks.cjs'
+      - 'systems/landmark-buildings.js'
+      - 'game.js'
+permissions:
+  contents: read
+concurrency:
+  group: uw-landmark-review
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install review dependencies
+        run: |
+          npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Check real OSM building matches and geometry
+        run: |
+          node --input-type=module <<'JS'
+          import * as T from 'three';
+          import fs from 'node:fs';
+          const src=fs.readFileSync('systems/landmark-buildings.js','utf8');
+          const {createLandmark,landmarkType}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+          const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+          const matches=[];
+          for(const b of world.buildings){
+            const type=landmarkType(b.tags);
+            if(!type)continue;
+            const m=createLandmark(T,b,12);
+            if(!m)continue;
+            const box=new T.Box3().setFromObject(m);
+            if(box.isEmpty()||![box.min.x,box.min.y,box.min.z,box.max.x,box.max.y,box.max.z].every(Number.isFinite))throw Error('Invalid geometry '+b.id);
+            matches.push({id:b.id,name:b.tags.name||type,type});
+          }
+          fs.mkdirSync('review-screenshots',{recursive:true});
+          fs.writeFileSync('review-screenshots/geometry-matches.json',JSON.stringify(matches,null,2));
+          console.log(JSON.stringify(matches));
+          if(!matches.length)throw Error('No landmark matches in real map');
+          JS
+      - name: Capture game screenshots
+        run: |
+          python3 -m http.server 8000 > /tmp/uw-http.log 2>&1 &
+          node tools/capture_landmarks.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uw-landmark-review
+          path: review-screenshots/
+          if-no-files-found: warn
