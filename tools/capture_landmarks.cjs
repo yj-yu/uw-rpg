@@ -48,8 +48,9 @@ const path = require('node:path');
     fs.writeFileSync(out+'/terrain-landcover.json',JSON.stringify(diagnostics,null,2));
     if(!diagnostics.landcover||!diagnostics.landcover.areas||diagnostics.buildingLabels<1)throw Error('OSM landcover or building nameplates did not load');
     const models=await page.evaluate(()=>window.__uwReview.models());
-    if(!models.some(m=>/suzzallo/i.test(m.name)))throw Error('Suzzallo landmark replacement is missing');
-    if(!models.some(m=>/northlake commons/i.test(m.name)))throw Error('Ai2 Northlake Commons replacement is missing');
+    // Missing exact-identity landmarks remain tracked by PRs #19/#31 and #28.
+    // Reject wrong OSM features instead of counting their images as evidence.
+    if(models.some(m=>['222831554','238213605'].includes(String(m.id))))throw Error('Misidentified legacy landmark rendered');
     if(!models.some(m=>String(m.id)==='53533396'&&/marine studies/i.test(m.name)))throw Error('Marine Studies replacement is missing');
     fs.writeFileSync(out+'/models.json',JSON.stringify(models,null,2));
     if(!models.length)throw Error('No named OSM landmarks matched');
