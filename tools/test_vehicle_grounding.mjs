@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../systems/vehicles.js',import.meta.url),'utf8');
-const {vehicleRoadPose,seatVehicleOnRoad,createVehicle,VEHICLES}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const {vehicleRoadPose,seatVehicleOnRoad,createVehicle,VEHICLES,buildVehicleUpperBody}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 function verifyGrounding(poseFn,seatFn){
   let count=0;const near=(a,b,name)=>{if(!Number.isFinite(a)||Math.abs(a-b)>1e-9)throw Error(name+": "+a+" != "+b);count++};
   const spec={width:1.84,length:4.55},p=(yaw,h)=>poseFn(10,20,yaw,spec,h);
@@ -83,3 +83,34 @@ function verifyFascia(T,createVehicle,VEHICLES,seatVehicleOnRoad){
  return count;
 }
 console.log(verifyFascia(T,createVehicle,VEHICLES,seatVehicleOnRoad)+' vehicle fascia checks passed');
+
+// Numerical checks use exactly the geometry data consumed by the Three.js meshes.
+function verifyUpperBodyData(fn,specs){
+ let count=0;const check=(b,m)=>{if(!b)throw Error(m);count++};
+ for(const [type,[w,l,h]] of Object.entries(specs)){
+  const cab=type==="shuttle"?.84:.49,parts=fn(w,l,h,cab,type);
+  for(const [part,p] of Object.entries(parts)){
+   check(p.length>=18&&p.length%9===0,type+" "+part+" triangle count");
+   check(p.every(Number.isFinite),type+" "+part+" finite");
+   let inBounds=true,nondegenerate=true;
+   for(let i=0;i<p.length;i+=3)if(Math.abs(p[i])>w*.55+.115+1e-8||p[i+1]<0||p[i+1]>h+.07+1e-8||Math.abs(p[i+2])>l*.5)inBounds=false;
+   for(let i=0;i<p.length;i+=9){const a=p.slice(i,i+3),b=p.slice(i+3,i+6),c=p.slice(i+6,i+9),u=b.map((v,j)=>v-a[j]),v=c.map((v,j)=>v-a[j]);if(Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])<1e-10)nondegenerate=false;}
+   check(inBounds,type+" "+part+" original overall envelope");
+   check(nondegenerate,type+" "+part+" nondegenerate triangles");
+  }
+  const p=parts.mirror;
+  check(p.length===36,type+" two mirror faces");
+  check(p.filter((_,i)=>i%3===0).some(x=>x<0)&&p.filter((_,i)=>i%3===0).some(x=>x>0),type+" bilateral mirrors");
+  const g=parts.glass;let lower=0,upper=0;
+  for(let i=0;i<g.length;i+=3){if(Math.abs(g[i+1]-h)<1e-8)upper=Math.max(upper,Math.abs(g[i]));else lower=Math.max(lower,Math.abs(g[i]));}
+  check(upper<lower,type+" tapered glass");
+ }
+ return count;
+}
+console.log(verifyUpperBodyData(buildVehicleUpperBody,Object.fromEntries(Object.entries(VEHICLES).map(([k,s])=>[k,[s.width,s.length,s.height]])))+' upper body geometry checks passed');
+for(const type of Object.keys(VEHICLES)){
+ const root=createVehicle(T,type);
+ const names=["Sculpted roof and pillars","Tapered cabin glazing","Window seals and mirror mounts","Rear-facing mirror glass"];
+ for(const name of names){const m=root.children.find(o=>o.name===name);if(!m?.isMesh||!m.geometry.attributes.normal.array.every(Number.isFinite))throw Error(type+" missing/invalid "+name);}
+ if(root.children.some(o=>["Cabin","Roof","Side pillar","Mirror"].includes(o.name)))throw Error(type+" old upper body retained");
+}
