@@ -17,6 +17,18 @@ for(const r of p.ornaments){
   assert(Math.hypot(r.x-x,r.z-z)+r.d/2<.63);
 }
 assert.equal(p.rows.length,1133-8+p.ashlar.length+p.lowerTracery.length);assert.equal(p.arches.length,44);
+// Every glazing/door panel is matched to a hollow, projecting stone surround.
+for(let i=0;i<p.arches.length;i+=2){
+  const [frame,panel]=p.arches.slice(i,i+2),a=frame.aperture;
+  assert.equal(frame.mat,'stone');assert(a);assert(!panel.aperture);
+  assert.equal(a.w,panel.w);assert.equal(a.h,panel.h);
+  assert(Math.abs(frame.y+a.y-panel.y)<1e-8);
+  assert(frame.w>a.w&&a.y>0&&frame.h>a.y+a.h);
+  const offset=Math.hypot(panel.x-frame.x,panel.z-frame.z);
+  assert(offset>0&&offset+panel.depth<frame.depth);
+  assert.equal(frame.angle,panel.angle);
+}
+assert.equal(p.arches.filter(r=>r.aperture).length,22);
 assert.equal(p.roofline.length,234);
 assert.equal(p.roofline.filter(r=>r.role==='parapet').length,135);
 assert.equal(p.roofline.filter(r=>r.role==='ridge').length,99);
@@ -129,6 +141,16 @@ if(process.argv.includes('--three')){
   const tapered=model.children.filter(m=>m.name.startsWith('pinnacle:'));
   assert.equal(tapered.reduce((sum,m)=>sum+m.count,0),40);
   assert(tapered.every(m=>m.geometry.attributes.position.count>0));
+  // Geometry-local rays verify the stone meshes have true apertures, not dark overlays.
+  for(const m of model.children.filter(m=>m.name.startsWith('arch:stone:'))){
+    const [w,h,depth,aw,ah,ay]=m.name.split(':').slice(2).map(Number);
+    const proxy=new T.Mesh(m.geometry,new T.MeshBasicMaterial({side:T.DoubleSide}));
+    proxy.updateMatrixWorld(true);
+    const ray=(x,y)=>new T.Raycaster(new T.Vector3(x,y,depth+1),new T.Vector3(0,0,-1)).intersectObject(proxy).length;
+    assert.equal(ray(0,ay+ah*.4),0);
+    assert(ray((w+aw)/4,ay+ah*.4)>0);
+    proxy.material.dispose();
+  }
   model.updateMatrixWorld(true);
   const core=model.children.find(m=>m.name==='OSM outer shell and open courtyard');
   const ray=(x,z)=>new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(core).length;
