@@ -62,7 +62,7 @@ export function relationGeometry(relation,raw,xy){
  if(!outer.length||[...outer,...inner].some(r=>area(r)<2))throw Error('Empty or degenerate relation polygon');
  return {osmType:'relation',osmRelationId:relation.id,originalTags:relation.tags,outer,inner,memberWayIds:relation.members.map(m=>m.ref)};
 }
-export function resolveMappedNorthlake(world,raw,onRelation=()=>{}){
+export function resolveMappedNorthlake(world,raw,onRelation=()=>{},{courtyardReview=false}={}){
  const [lon0,lat0]=world.origin,[south,west,north,east]=world.bounds;
  const nodes=new Map(raw.elements.filter(e=>e.type==='node').map(n=>[n.id,n]));
  const poi=nodes.get(poiId);
@@ -81,7 +81,7 @@ export function resolveMappedNorthlake(world,raw,onRelation=()=>{}){
   if(!containsTenant)throw Error('Exact relation does not contain tenant node');
   if(ways.some(q=>!relation.memberWayIds.includes(q.id)))throw Error('Conflicting exact building way and relation');
   // Preserve all rings in evidence; the shared game has single-ring collision.
-  if(relation.outer.length!==1||relation.inner.length)throw Error('Relation '+relation.osmRelationId+' needs hole/multi-shell collision support; evidence only');
+  if(relation.outer.length!==1||(relation.inner.length&&!courtyardReview))throw Error('Relation '+relation.osmRelationId+' needs hole/multi-shell collision support; evidence only');
   // Negative IDs are reserved for relation preview, never OSM way IDs.
   w={id:-relation.osmRelationId,tags:relation.originalTags};
   points=relation.outer[0];
@@ -92,10 +92,13 @@ export function resolveMappedNorthlake(world,raw,onRelation=()=>{}){
   points=ids.map(id=>xy(nodes.get(id)));
  }
  if(area(points)<10||!inside(anchor,points))throw Error('Exact building footprint does not contain tenant node');
- const candidate={id:w.id,tags:w.tags,points,...(relation?{osmType:'relation',osmRelationId:relation.osmRelationId}:{})};
+ const candidate={id:w.id,tags:w.tags,points,...(relation?{osmType:'relation',osmRelationId:relation.osmRelationId,holes:relation.inner}:{})};
  const local=world.buildings.filter(b=>String(b.id)===String(w.id));
  if(local.length>1)throw Error('Duplicate mapped way ID');
  if(local.length===1){
+  // A permanent courtyard must be integrated with shared collision first. The
+  // temporary review option cannot bypass the merge gate for an existing ID.
+  if(relation?.inner.length)throw Error('Existing courtyard requires shared collision support');
   const score=samples(local[0].points,points);
   if(score<.85||!inside(anchor,local[0].points))throw Error('Local OSM footprint differs; refresh required');
   return {building:local[0],candidate,stagedMissing:false,score,relation};
@@ -115,11 +118,14 @@ async function main(){
  const result=resolveMappedNorthlake(world,raw,evidence=>{
   fs.writeFileSync(out+'/northlake-relation.json',JSON.stringify({...evidence,source:mapURL,origin:world.origin,osmTenantNode:poiId,attribution:'© OpenStreetMap contributors (ODbL)'},null,2));
   console.log('Northlake relation:',evidence.osmRelationId,'outer rings:',evidence.outer.map(r=>r.length),'inner rings:',evidence.inner.map(r=>r.length),'tenant contained:',evidence.containsTenant);
- });
- fs.writeFileSync(out+'/northlake-footprint.json',JSON.stringify({osmWayId:result.building.id,gameId:result.building.id,osmType:result.relation?'relation':'way',osmRelationId:result.relation?.osmRelationId??null,legacyOsmWayIdIsGameId:true,osmTenantNode:poiId,source:mapURL,address:'3800 Latona Ave NE, Seattle',originalTags:result.candidate.tags,points:result.candidate.points,origin:world.origin,stagedMissing:result.stagedMissing,localIoU:result.score,attribution:'© OpenStreetMap contributors (ODbL)'},null,2));
+ },{courtyardReview:process.env.GITHUB_ACTIONS==='true'&&process.argv.includes('--stage-missing')});
+ fs.writeFileSync(out+'/northlake-footprint.json',JSON.stringify({osmWayId:result.building.id,gameId:result.building.id,osmType:result.relation?'relation':'way',osmRelationId:result.relation?.osmRelationId??null,legacyOsmWayIdIsGameId:true,osmTenantNode:poiId,source:mapURL,address:'3800 Latona Ave NE, Seattle',originalTags:result.candidate.tags,points:result.candidate.points,holes:result.candidate.holes||[],reviewOnlyCourtyard:!!result.relation?.inner.length,origin:world.origin,stagedMissing:result.stagedMissing,localIoU:result.score,attribution:'© OpenStreetMap contributors (ODbL)'},null,2));
  if(result.stagedMissing){
   if(!process.argv.includes('--stage-missing'))throw Error('Verified new footprint absent in main; artifact only');
-  // Temporary CI checkout only. Do not commit generated world or identity automatically.
+  // Temporary CI checkout only. A courtyard review uses conservative outer-ring
+  // collision until the integration owner ports hole-aware collision. The existing
+  // stagedMissing merge gate must fail, even if the screenshot succeeds.
+  // Do not commit generated world or identity automatically.
   fs.writeFileSync('data/world.json',JSON.stringify({...world,buildings:[...world.buildings,result.candidate]}));
  }
  fs.writeFileSync('districts/ai2/verified-footprint.mjs','// Temporary verified OSM review identity.\nexport const verifiedWayId = '+result.building.id+';\n');
