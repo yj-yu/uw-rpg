@@ -13,10 +13,25 @@ const path = require('node:path');
       if(file.startsWith(root+path.sep)&&fs.existsSync(file))await route.fulfill({path:file,contentType:'application/javascript',headers:{'Access-Control-Allow-Origin':'*'}});
       else await route.abort();
     });
-    const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Browser error:',e.message)});
+    const errors=[],events=[];
+    const safe=s=>String(s).replace(/https?:\/\/[^\s]+/g,u=>u.split('?')[0]).slice(0,500);
+    const log=(kind,message)=>{const record={kind,message:safe(message)};events.push(record);console.log(kind+': '+record.message);};
+    page.on('pageerror',e=>{errors.push(safe(e.message));log('pageerror',e.message)});
+    page.on('console',m=>{if(['info','warning','error'].includes(m.type()))log(m.type(),m.text())});
+    page.on('requestfailed',req=>log('requestfailed',req.url()+' '+req.failure()?.errorText));
+    page.on('response',res=>{if(res.status()>=400)log('http',res.status()+' '+res.url())});
     const screenshot=file=>page.screenshot({path:out+'/'+file,timeout:90000,animations:'disabled'});
     await page.goto('http://127.0.0.1:8000/?review=1',{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>window.__uwReview&&document.querySelector('#loading')?.hidden,null,{timeout:120000});
+    try{
+      await page.waitForFunction(()=>document.querySelector('#loading')?.hidden||document.querySelector('#load-retry')?.hidden===false,null,{timeout:120000,polling:250});
+      const state=await page.evaluate(()=>({stage:document.querySelector('#load-stage')?.textContent,percent:document.querySelector('#load-percent')?.textContent,ready:!!window.__uwReview,hidden:document.querySelector('#loading')?.hidden}));
+      if(!state.ready||!state.hidden)throw Error('Campus startup failed: '+JSON.stringify(state));
+    }catch(error){
+      const state=await page.evaluate(()=>({stage:document.querySelector('#load-stage')?.textContent,percent:document.querySelector('#load-percent')?.textContent,ready:!!window.__uwReview,hidden:document.querySelector('#loading')?.hidden})).catch(()=>null);
+      fs.writeFileSync(out+'/startup-diagnostics.json',JSON.stringify({state,events},null,2));
+      await screenshot('startup-failure.png').catch(()=>{});
+      throw error;
+    }
     const hud=page.locator('#hx-bar');await hud.waitFor({state:'visible',timeout:15000});
     await page.locator('#hx-menu').click();await page.locator('#gm-menu').waitFor({state:'visible'});
     await screenshot('game-menu.png');
