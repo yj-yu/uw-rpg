@@ -1,0 +1,55 @@
+name: Review actual Seattle OSM vegetation
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/refresh_vegetation.py'
+      - '.github/workflows/vegetation-review.yml'
+permissions:
+  contents: read
+jobs:
+  vegetation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate parser and rejection of missing nodes
+        run: |
+          PYTHONPATH=tools python - <<'PY'
+          from refresh_vegetation import parse, xy, ORIGIN
+          node = {"id": 1, "type": "node", "lon": ORIGIN[0], "lat": ORIGIN[1], "tags": {"natural": "tree"}}
+          row = {"id": 2, "type": "way", "tags": {"natural": "tree_row"}, "geometry": [{"lon": ORIGIN[0], "lat": ORIGIN[1]}, {"lon": ORIGIN[0]+.0001, "lat": ORIGIN[1]}]}
+          trees, rows = parse([node, node], [row])
+          assert len(trees)==1 and trees[0]["point"]==[0,0] and len(rows)==1
+          for bad in [[], [{k:v for k,v in node.items() if k!="lat"}]]:
+              try:
+                  parse(bad, [])
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Missing actual tree nodes accepted")
+          print("OSM node and row parser tests passed")
+          PY
+      - name: Retrieve actual tree nodes and rows (no repository writes)
+        run: python tools/refresh_vegetation.py
+      - name: Verify other layers are unchanged
+        run: |
+          python - <<'PY'
+          import json
+          old=json.load(open('data/world.json'))
+          new=json.load(open('evidence/vegetation-world.json'))
+          for key in old:
+              if key not in {'trees','treeRows','vegetationProvenance'}:
+                  assert new[key]==old[key], key
+          assert new['trees']
+          print(new['vegetationProvenance'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uw-osm-vegetation-candidate
+          path: evidence/vegetation-world.json
+          retention-days: 30
