@@ -73,3 +73,14 @@ if __name__ == "__main__":
     tmp.write_text(json.dumps(ramps, separators=(",", ":")) + "\n")
     tmp.replace(ramp_path)
     print("SDOT in-service single ramps with detectable warnings:", len(ramps["features"]))
+
+    # Street-name signs only: retain actual inventory text, facing and point.
+    names = acquire(
+        url="https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/SDOT_Street_Signs/FeatureServer/1/query",
+        fields="OBJECTID,UNITID,CATEGORY,CURRENT_STATUS,TEXT,FACING,SIGNSZ,SUPPORTID",
+        where="CURRENT_STATUS = 'INSVC' AND CATEGORY = 'SNS' AND TEXT IS NOT NULL")
+    names_path = ROOT / "street-names.geojson"
+    tmp = names_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(names, separators=(",", ":")) + "\n")
+    tmp.replace(names_path)
+    print("SDOT in-service street-name signs:", len(names["features"]))
