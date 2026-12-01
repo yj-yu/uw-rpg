@@ -23,6 +23,10 @@ export function createNorthlake(T,b){
   for(let i=0;i<p.length;i++){const a=p[i],v=p[(i+1)%p.length];area+=a[0]*v[1]-v[0]*a[1]}
   if(Math.abs(area)<2)return null;
   if(area<0)p.reverse();
+  // Normalize the starting vertex so cyclic OSM node order does not change facade patterns.
+  let start=0;
+  for(let i=1;i<p.length;i++)if(p[i][0]<p[start][0]||(p[i][0]===p[start][0]&&p[i][1]<p[start][1]))start=i;
+  p.push(...p.splice(0,start));
   const tagged=parseFloat(tags.height),h=Number.isFinite(tagged)&&tagged>12&&tagged<40?tagged:21;
   const g=new T.Group();g.name='Northlake Commons (Ai2)';g.userData={landmarkType:'timber',source:'OSM footprint; Weber Thompson exterior reference',height:h,heightEstimate:h!==tagged};
   const mat=(color,roughness=.75,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
