@@ -64,6 +64,10 @@ export function createNorthlake(T,b,foundationDepth=0){
   const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
   const core=new T.ExtrudeGeometry(shape,{depth:h+footing,bevelEnabled:false});core.rotateX(-Math.PI/2);if(footing)core.translate(0,-footing,0);g.add(new T.Mesh(core,[roof,charcoal]));
   g.userData.foundationDepth=footing;
+  // BWP_Northlake Commons-3 (Built Work Photography / Weber Thompson): warm
+  // linear lighting under exposed timber. Model only thin wall-mounted strips,
+  // not unsurveyed bridges, walkable decks or actual luminaire locations.
+  const light=mat(0xe8bb73,.55);light.emissive?.setHex(0xffbd65);light.emissiveIntensity=.65;
   const batches=new Map();
   const box=(m,x,y,z,w,v,d,a)=>{if(w<=0||v<=0||d<=0)return;let list=batches.get(m);if(!list)batches.set(m,list=[]);list.push([x,y,z,w,v,d,a])};
   const base=h*.20, floor=(h-base)/4;
@@ -171,6 +175,10 @@ export function createNorthlake(T,b,foundationDepth=0){
       const y=f?base+(f-1)*floor:0,ht=f?floor:base;
       panel(charcoal,l/2,y+ht-.22,l,.44,.18,.12);
       panel(wood,l/2,y+ht-.48,l,.12,.18,.17);
+      if(l>1.2)for(let t=bay*.5;t<l;t+=bay){
+        const w=Math.min(bay*.60,1.5);
+        if(w>.3)panel(light,t,y+ht-.56,w,.028,.045,.23);
+      }
       for(let j=0;j<n;j++){
         const t=(j+.5)*bay;
         panel(glass,t,y+ht*.48,bay*.92,ht*.74,.12,.10);
