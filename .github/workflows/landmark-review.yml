@@ -8,6 +8,7 @@ on:
       - 'tools/capture_landmarks.cjs'
       - 'tools/test_terrain.mjs'
       - 'systems/terrain.js'
+      - 'systems/landmark-buildings.js'
       - 'game.js'
   push:
     branches: [main]
@@ -65,6 +66,7 @@ jobs:
           fs.writeFileSync('review-screenshots/geometry-matches.json',JSON.stringify(matches,null,2));
           console.log(JSON.stringify(matches));
           if(!matches.length)throw Error('No landmark matches in real map');
+          if(!matches.some(m=>String(m.id)==='53533396'&&m.type==='marine'))throw Error('Marine Studies OSM replacement missing');
           JS
       - name: Capture game screenshots
         run: |
