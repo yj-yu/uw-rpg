@@ -7,6 +7,9 @@ on:
       - '.github/workflows/landmark-review.yml'
       - 'tools/capture_landmarks.cjs'
       - 'tools/test_terrain.mjs'
+      - 'tools/stage_cc0.py'
+      - 'systems/campus-furniture.js'
+      - 'assets/cc0/library.json'
       - 'systems/terrain.js'
       - 'systems/landmark-buildings.js'
       - 'game.js'
@@ -76,6 +79,8 @@ jobs:
           const b=new T.Box3().setFromObject(createLandmark(T,marine,12,4));
           if(Math.abs(a.max.y-b.max.y)>1e-4||Math.abs(a.min.y-b.min.y-4)>1e-4||a.min.x!==b.min.x||a.max.x!==b.max.x||a.min.z!==b.min.z||a.max.z!==b.max.z)throw Error('Foundation changed roof or footprint');
           JS
+      - name: Stage the same licensed assets as Pages
+        run: python3 tools/stage_cc0.py assets/cc0
       - name: Capture game screenshots
         run: |
           python3 -m http.server 8000 > /tmp/uw-http.log 2>&1 &
