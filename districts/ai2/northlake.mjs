@@ -2,6 +2,10 @@ import {verifiedWayId} from './verified-footprint.mjs';
 // Northlake Commons, 3800 Latona Ave NE, Seattle.
 // Original geometry; visual reference only (no photograph pixels or upstream assets copied).
 // Exterior: Weber Thompson / Built Work Photography; Guardian Glass project page.
+// Street elevation reference: https://architizer.com/idea/4057768/ (Built Work Photography).
+// Courtyard reference: https://architizer.com/idea/3994635/ (Built Work Photography).
+// No photo pixels are included. Column spacing and trim dimensions are visual approximations,
+// not a surveyed floor plan. Do not carve terraces until building:part geometry is verified.
 // Metres, original world x/z coordinates; collision remains the original footprint.
 export function isNorthlake(tags={}) {
   const names=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
@@ -9,7 +13,9 @@ export function isNorthlake(tags={}) {
     (String(tags['addr:housenumber'])==='3800' && /^(?:latona (?:ave|avenue)(?:\.?\s+(?:ne|northeast))?\.?)$/i.test(tags['addr:street']||''));
 }
 export function createNorthlake(T,b){
-  if(!isNorthlake(b.tags) && !(verifiedWayId!==null && String(b.id)===String(verifiedWayId)))return null;
+  const tags=b.tags||{};
+  if(!isNorthlake(tags) && !(verifiedWayId!==null && String(b.id)===String(verifiedWayId)))return null;
+  if(!Array.isArray(b.points)||b.points.some(q=>!Array.isArray(q)))return null;
   const p=b.points.map(q=>q.slice(0,2));
   if(p.length>3&&p[0].every((v,i)=>v===p.at(-1)[i]))p.pop();
   if(p.length<3||p.some(q=>q.length!==2||q.some(v=>!Number.isFinite(v))))return null;
@@ -17,10 +23,10 @@ export function createNorthlake(T,b){
   for(let i=0;i<p.length;i++){const a=p[i],v=p[(i+1)%p.length];area+=a[0]*v[1]-v[0]*a[1]}
   if(Math.abs(area)<2)return null;
   if(area<0)p.reverse();
-  const tagged=parseFloat(b.tags.height),h=Number.isFinite(tagged)&&tagged>12&&tagged<40?tagged:21;
+  const tagged=parseFloat(tags.height),h=Number.isFinite(tagged)&&tagged>12&&tagged<40?tagged:21;
   const g=new T.Group();g.name='Northlake Commons (Ai2)';g.userData={landmarkType:'timber',source:'OSM footprint; Weber Thompson exterior reference',height:h,heightEstimate:h!==tagged};
   const mat=(color,roughness=.75,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
-  const concrete=mat(0x777a76),roof=mat(0x41494c),charcoal=mat(0x303c45),glass=mat(0x426d85,.23,.30),glassDark=mat(0x284654,.30,.25),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
+  const concrete=mat(0x92928a),roof=mat(0x41494c),charcoal=mat(0x303c45),glass=mat(0x426d85,.23,.30),glassDark=mat(0x284654,.30,.25),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
   const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const core=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false});core.rotateX(-Math.PI/2);g.add(new T.Mesh(core,[roof,charcoal]));
   const batches=new Map();
@@ -36,7 +42,12 @@ export function createNorthlake(T,b){
     for(let j=0;j<n;j++){
       const t=(j+.5)*bay;
       if(!south||j%3===1)panel(glassDark,t,base*.51,bay*.89,base*.75,.13,.13);
-      else{panel(metal,t,base*.5,bay*.85,base*.73,.10,.13);for(let k=1;k<=3;k++)panel(concrete,t+(k-2)*bay*.21,base*.50,.075,base*.72,.15,.21)}
+      else{
+        // Photo-visible dark vertical metal grille over the concrete podium.
+        panel(metal,t,base*.5,bay*.85,base*.73,.10,.13);
+        for(let k=0;k<7;k++)panel(charcoal,t+(k-3)*bay*.115,base*.50,.035,base*.72,.10,.21);
+        panel(concrete,t,base*.13,bay*.88,.14,.14,.19);
+      }
       if(j%2===0)panel(woodLight,j*bay+.12,base*.5,.25,base*.92,.23,.23);
     }
     for(let f=0;f<4;f++){
@@ -45,6 +56,8 @@ export function createNorthlake(T,b){
       panel(wood,l/2,y+.48,l,.13,.24,.19);
       // Warm exposed timber soffit trim, not a guessed terrace or collision extension.
       panel(woodLight,l/2,y+.53,l,.055,.19,.23);
+      // Glulam fascia beneath the dark spandrel; small relief stays on the existing wall.
+      if(f>0)panel(wood,l/2,y+.04,l,.16,.17,.19);
       for(let j=0;j<n;j++){
         const t=(j+.5)*bay,clad=!south&&((j+2*i)%7===0||(j+2*i)%7===1);
         if(clad){
@@ -61,6 +74,14 @@ export function createNorthlake(T,b){
           panel((j+f)%5===0?glassDark:glass,t,y+floor*.56,bay*.94,floor*.76,.13,.11);
           panel(metal,t,y+floor*.56,.055,floor*.78,.13,.20);
           panel(metal,t,y+floor*.66,bay*.93,.045,.09,.20);
+          // Narrow operable window frame nested in the blue curtain wall, not a fake opening.
+          if(j%3===1&&bay>.8){
+            const w=bay*.29,cy=y+floor*.54,wh=floor*.48;
+            for(const s of [-1,1]){
+              panel(metal,t+s*w/2,cy,.034,wh,.065,.21);
+              panel(metal,t,cy+s*wh/2,w,.034,.065,.21);
+            }
+          }
         }
         panel(metal,j*bay+.04,y+floor*.54,.075,floor*.88,.19,.20);
       }
@@ -70,6 +91,6 @@ export function createNorthlake(T,b){
     for(let t=.5;t<l;t+=2.1)panel(metal,t,h+.22,.065,.50,.065,.03);
   }
   const unit=new T.BoxGeometry(1,1,1),o=new T.Object3D();
-  for(const [m,rows] of batches){const mesh=new T.InstancedMesh(unit,m,rows.length);rows.forEach(([x,y,z,w,v,d,a],i)=>{o.position.set(x,y,z);o.rotation.set(0,a,0);o.scale.set(w,v,d);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();g.add(mesh)}
+  for(const [m,rows] of batches){const mesh=new T.InstancedMesh(unit,m,rows.length);rows.forEach(([x,y,z,w,v,d,a],i)=>{o.position.set(x,y,z);o.rotation.set(0,a,0);o.scale.set(w,v,d);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingBox();mesh.computeBoundingSphere();g.add(mesh)}
   return g;
 }
