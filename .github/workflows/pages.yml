@@ -20,7 +20,7 @@ jobs:
           node-version: '22'
       - name: Check JavaScript syntax
         run: |
-          for f in game.js demo-world.js loading.js; do
+          for f in game.js demo-world.js loading.js systems/*.js; do
             node --input-type=module --check < "$f"
           done
       - name: Verify preview geometry
