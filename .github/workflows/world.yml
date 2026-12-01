@@ -23,6 +23,17 @@ jobs:
       - run: python -m py_compile tools/import_world.py tools/match_landmarks.py
       - run: python tools/import_world.py osm
       - run: python tools/match_landmarks.py
+      - name: Audit real UW geography
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          w=json.load(open('data/world.json'))
+          report={'roads':len(w.get('roads',[])),'buildings':len(w.get('buildings',[])),'landcover_polygons':len(w.get('areas',[])),'mapped_trees':len(w.get('trees',[])),'tree_rows':len(w.get('treeRows',[])),'osm_waterways':len(w.get('waterways',[])),'priority_landmarks':[{'id':b['id'],**b['landmark']} for b in w['buildings'] if b.get('landmark')]}
+          pathlib.Path('evidence').mkdir(exist_ok=True)
+          pathlib.Path('evidence/world-audit.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          if not report['priority_landmarks']: raise SystemExit('No priority landmark footprints matched')
+          PY
       - name: Publish geometry
         run: |
           git config user.name "github-actions[bot]"
@@ -33,6 +44,11 @@ jobs:
             git pull --rebase origin main
             git push origin HEAD:main
           fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uw-world-audit
+          path: evidence/world-audit.json
+          retention-days: 30
       - name: Trigger Pages deployment for refreshed real geography
         env:
           GH_TOKEN: ${{ github.token }}
