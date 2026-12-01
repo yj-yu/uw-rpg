@@ -1,0 +1,260 @@
+{
+  "source": "https://github.com/yj-yu/gwanak-rpg/tree/1bbb8da791a2687b64f6bec4e692ebb23f2e967a/models/cc0",
+  "items": {
+    "bench_park": {
+      "file": "lib/bench_park.glb",
+      "name": "공원 벤치",
+      "cat": "outdoor",
+      "size": [
+        1.8,
+        0.45,
+        0.675
+      ],
+      "tris": 44,
+      "verts": 112,
+      "bytes": 4512,
+      "source": "KayKit City Builder Bits 1.0",
+      "license": "CC0-1.0",
+      "author": "Kay Lousberg (KayKit)",
+      "url": "https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0",
+      "orig": "bench.gltf"
+    },
+    "bench_wood": {
+      "file": "lib/bench_wood.glb",
+      "name": "나무 벤치",
+      "cat": "outdoor",
+      "size": [
+        1.6,
+        1.043,
+        0.902
+      ],
+      "tris": 160,
+      "verts": 369,
+      "bytes": 12404,
+      "source": "Kenney Holiday Kit",
+      "license": "CC0-1.0",
+      "author": "Kenney (kenney.nl)",
+      "url": "https://opengameart.org/content/holiday-kit",
+      "orig": "bench.glb"
+    },
+    "bike_rack": {
+      "file": "lib/bike_rack.glb",
+      "name": "자전거 거치대",
+      "cat": "outdoor",
+      "size": [
+        3.7,
+        0.803,
+        0.688
+      ],
+      "tris": 492,
+      "verts": 984,
+      "bytes": 31620,
+      "source": "관악 RPG 직접 제작(코드 도형)",
+      "license": "CC0-1.0",
+      "author": "이 저장소",
+      "url": "",
+      "orig": "gen:bikerack",
+      "note": "U자 5칸, 칸 간격 0.8m, x축 방향"
+    },
+    "bicycle": {
+      "file": "lib/bicycle.glb",
+      "name": "자전거",
+      "cat": "vehicle",
+      "size": [
+        0.441,
+        0.929,
+        1.72
+      ],
+      "tris": 2976,
+      "verts": 5555,
+      "bytes": 174520,
+      "source": "Quaternius LowPoly Public Transport",
+      "license": "CC0-1.0",
+      "author": "Quaternius",
+      "url": "https://opengameart.org/content/lowpoly-public-transport",
+      "orig": "Bicycle.obj"
+    },
+    "trash_bin": {
+      "file": "lib/trash_bin.glb",
+      "name": "쓰레기통",
+      "cat": "outdoor",
+      "size": [
+        0.437,
+        0.9,
+        0.492
+      ],
+      "tris": 68,
+      "verts": 126,
+      "bytes": 5048,
+      "source": "Kenney Furniture Kit 1.0",
+      "license": "CC0-1.0",
+      "author": "Kenney (kenney.nl)",
+      "url": "https://opengameart.org/content/furniture-kit",
+      "orig": "trashcan.obj"
+    },
+    "planter": {
+      "file": "lib/planter.glb",
+      "name": "꽃 화단 상자",
+      "cat": "plant",
+      "size": [
+        1.4,
+        0.62,
+        1.05
+      ],
+      "tris": 204,
+      "verts": 336,
+      "bytes": 11740,
+      "source": "Kenney City Kit Suburban 2.0",
+      "license": "CC0-1.0",
+      "author": "Kenney (kenney.nl)",
+      "url": "https://opengameart.org/content/city-kit-suburban",
+      "orig": "planter.glb"
+    },
+    "flower_stand": {
+      "file": "lib/flower_stand.glb",
+      "name": "꽃 진열대",
+      "cat": "plant",
+      "size": [
+        1.392,
+        1.1,
+        1.393
+      ],
+      "tris": 1712,
+      "verts": 3692,
+      "bytes": 114776,
+      "source": "Kenney Mini Shop 2.1",
+      "license": "CC0-1.0",
+      "author": "Kenney (kenney.nl)",
+      "url": "https://opengameart.org/content/mini-shop",
+      "orig": "display-flowers.glb"
+    },
+    "parasol": {
+      "file": "lib/parasol.glb",
+      "name": "파라솔",
+      "cat": "outdoor",
+      "size": [
+        2.5,
+        2.47,
+        2.5
+      ],
+      "tris": 148,
+      "verts": 312,
+      "bytes": 10676,
+      "source": "관악 RPG 직접 제작(코드 도형)",
+      "license": "CC0-1.0",
+      "author": "이 저장소",
+      "url": "",
+      "orig": "gen:parasol"
+    },
+    "cafe_table": {
+      "file": "lib/cafe_table.glb",
+      "name": "둥근 탁자",
+      "cat": "outdoor",
+      "size": [
+        0.75,
+        0.75,
+        0.75
+      ],
+      "tris": 168,
+      "verts": 348,
+      "bytes": 11800,
+      "source": "KayKit Furniture Bits 1.0",
+      "license": "CC0-1.0",
+      "author": "Kay Lousberg (KayKit)",
+      "url": "https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0",
+      "orig": "table_small.gltf"
+    },
+    "dog": {
+      "file": "lib/dog.glb",
+      "name": "강아지",
+      "cat": "animal",
+      "size": [
+        0.232,
+        0.427,
+        0.7
+      ],
+      "tris": 602,
+      "verts": 1206,
+      "bytes": 38492,
+      "source": "Quaternius Animal Pack Vol.2",
+      "license": "CC0-1.0",
+      "author": "Quaternius",
+      "url": "https://opengameart.org/content/animated-animales-low-poly",
+      "orig": "Dog.obj",
+      "note": "단색 모델이라 instanceColor로 털색을 바꿔 쓰기 좋다"
+    },
+    "pigeon": {
+      "file": "lib/pigeon.glb",
+      "name": "비둘기",
+      "cat": "animal",
+      "size": [
+        0.257,
+        0.138,
+        0.32
+      ],
+      "tris": 158,
+      "verts": 362,
+      "bytes": 12188,
+      "source": "Quaternius Animals Pack",
+      "license": "CC0-1.0",
+      "author": "Quaternius",
+      "url": "https://opengameart.org/content/5-low-poly-animals",
+      "orig": "bird.obj"
+    },
+    "bush": {
+      "file": "lib/bush.glb",
+      "name": "덤불",
+      "cat": "plant",
+      "size": [
+        0.448,
+        0.9,
+        0.471
+      ],
+      "tris": 72,
+      "verts": 158,
+      "bytes": 5960,
+      "source": "KayKit City Builder Bits 1.0",
+      "license": "CC0-1.0",
+      "author": "Kay Lousberg (KayKit)",
+      "url": "https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0",
+      "orig": "bush.gltf"
+    },
+    "stall": {
+      "file": "lib/stall.glb",
+      "name": "나무 노점 부스",
+      "cat": "outdoor",
+      "size": [
+        2.6,
+        3.216,
+        2.6
+      ],
+      "tris": 540,
+      "verts": 996,
+      "bytes": 32240,
+      "source": "Kenney Fantasy Town Kit 2.0",
+      "license": "CC0-1.0",
+      "author": "Kenney (kenney.nl)",
+      "url": "https://opengameart.org/content/fantasy-town-kit",
+      "orig": "stall-red.glb"
+    },
+    "canopy": {
+      "file": "lib/canopy.glb",
+      "name": "축제 천막",
+      "cat": "outdoor",
+      "size": [
+        3.16,
+        2.85,
+        3.16
+      ],
+      "tris": 168,
+      "verts": 344,
+      "bytes": 11748,
+      "source": "관악 RPG 직접 제작(코드 도형)",
+      "license": "CC0-1.0",
+      "author": "이 저장소",
+      "url": "",
+      "orig": "gen:canopy",
+      "note": "3x3m 접이식 천막. 앞 가림막에 글씨는 쓰는 쪽에서 붙인다"
+    }
+  }
+}
