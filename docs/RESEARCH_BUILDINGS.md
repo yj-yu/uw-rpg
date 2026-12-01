@@ -1,4 +1,4 @@
-# Research buildings — CSE pair
+# Research buildings — CSE, engineering and life sciences
 
 Scope: original procedural Three.js geometry, no imported photos or textures. Retains the existing metric OSM footprints and follows the existing landmark instancing approach (KAIST-derived batching already in the UW engine). No upstream files are modified.
 
@@ -18,6 +18,32 @@ Mapillary run 46681480736, artifact 15503294992: inspected a contact sheet of al
 
 ## Integration handoff
 
-Integration owner: in game.js import `createResearchBuilding` from `./assets/buildings/research/cse-facades.mjs` and replace the existing special assignment with `data.origin ? (createResearchBuilding(THREE,b,h) ?? createLandmark(THREE,b,h)) : null`. Preserve the existing terrain translation, reviewBuildings push, obstacles and generic fallback. No edits to shared engine or Ai2 files in this PR. Keep this behind PR review until the integration owner tests the combined branch. The model is procedural, not GLB, so it follows live OSM changes without duplicate binary assets.
+Integration owner: in game.js import `createResearchBuilding` from `./assets/buildings/research/cse-facades.mjs` and replace the existing special assignment with `data.origin ? (createResearchBuilding(THREE,b,h) ?? createLandmark(THREE,b,h)) : null`. Preserve the existing terrain translation, reviewBuildings push, obstacles and generic fallback. No edits to shared engine or Ai2 files in this PR. Keep this behind PR review until the integration owner tests the combined branch. The adapter now also matches IEB and LSB; do not introduce a second generic shell for those records. `userData.height` is the actual model height for labels. Northlake Commons remains the Ai2 district worker’s scope. The model is procedural, not GLB, so it follows live OSM changes without duplicate binary assets.
 
-Validation: pure plan evaluated on the pinned actual world, exact matches, finite positive instances, vertical limits, reversal and input preservation checks passed. Real Three.js test supplied: install three@0.160.1 and run `node tools/buildings/research/test-cse-facades.mjs` from the repository root. Actual render and Pages deployment not performed in this branch; run existing landmark capture after integration, including both CSE names. Shared workflow currently only triggers on its existing paths.
+Validation: pure plan evaluated on the pinned actual world, exact matches, finite positive instances, vertical limits, reversal and input preservation checks passed. Real Three.js test supplied: install three@0.160.1 and run `node tools/buildings/research/test-cse-facades.mjs` from the repository root. Actual render and Pages deployment not performed in this branch; run existing landmark capture after integration, including all four research names. Shared workflow currently only triggers on its existing paths.
+
+## Engineering and life sciences expansion — 2026-12-02 KST
+
+Latest inspected main: e857544d0106e2ee256327bc95191bba703cdaca, world blob 8fbdced6341ee4fbaec95b0274edac3ab9a46336 (© OpenStreetMap contributors, ODbL). Exact ID/ref matches: [IEB, way 1256658649](https://www.openstreetmap.org/way/1256658649), ref IEB, 14 unique vertices and five tagged levels; [Life Sciences Building, way 522343055](https://www.openstreetmap.org/way/522343055), ref LSB, 20 unique vertices and six tagged levels. Bicycle parking way 762382399 is deliberately excluded. Both use the same metric, ground-based extruded shell and batched material geometry as the CSE pair. No duplicate general assets or image textures. Ring winding and start vertex are normalized so facade patterns survive reversed/rotated OSM input. No changes to original coordinates or collision rings.
+
+### IEB
+Observed in UW College of Engineering exterior and pop-out window JPEGs, and project photographs: dark mixed masonry, narrow staggered vertical windows, occasional wide cantilevered black-framed windows. KieranTimberlake describes the five-story east facade, hillside entrances, three-level bridging volume and honed brick accents. This implementation approximates the masonry accents, staggered windows, projecting glazing and west entry cue; 19.5 m height, window spacing, placement and projection depth are estimates. It does not reconstruct the surveyed grade, bridge opening, actual courtyard access, roof solar array or interiors. The existing collision envelope is unchanged.
+- UW College of Engineering (Mark Stone/University of Washington): https://www.engr.washington.edu/news/article/2025-06-17/ieb-opens-doors ; https://www.engr.washington.edu/sites/default/files/news/imgs/gallery-popoutwindow_ieb_open_850x700.jpg
+- KieranTimberlake, photographs credited to Lara Swimmer/Esto: https://kierantimberlake.com/work/interdisciplinary-engineering-building/
+
+### LSB
+Observed project photos show a blue-grey glazed wall, vertical fins, silver horizontal bands, a warm-toned west volume and clear stair glazing. AIA and Perkins&Will identify the southwest photovoltaic facade, and the glazing contractor documents 496 real fins serving four office floors. The model uses a direction-gated approximation with 332 fins over four upper floors, not a surveyed count; 23.4 m height, cladding palette, glazing divisions and west entry cue are estimates. No separate greenhouse, stair interior or stepped cantilever is reconstructed here. No photo pixels are redistributed.
+- UW News: https://www.washington.edu/news/2018/09/07/new-life-sciences-building-is-a-nexus-for-modern-age-teaching-and-research-at-the-university-of-washington/
+- Perkins&Will: https://perkinswill.com/project/university-of-washington-life-sciences-building/
+- AIA: https://www.aia.org/design-excellence/award-winners/university-washington-life-sciences-building
+- Mission Glass project gallery: https://mission-glass.com/projects/uw-life-sciences/
+- Skanska exterior gallery: https://www.skanska.com/us/en/construction/buildings/higher-education/university-of-washington-life-sciences-building
+- Vitro exterior gallery: https://projects.vitroglazings.com/university-of-washington-life-sciences-building
+
+Reference photographs were visually inspected for architectural features only; copyright remains with their respective owners. They are not texture assets or an assertion of a redistribution license.
+
+### Current Mapillary review
+Run 46684746350, artifact 15507947990 (3,938,436 bytes): downloaded and inspected all 48 actual review JPEGs as a contact sheet. Eight Gates candidate records occur in building-candidates.json, but none of those IDs is in the downloaded review set; no candidate records for Allen, IEB or LSB in this artifact. No selected target facade is confirmed from these JPEGs, so no camera heading, image creator or imagery is falsely assigned to it. Mapillary photos remain subject to their recorded CC BY-SA license and creator attribution; no pixels or credentials were copied. Artifact: https://github.com/yj-yu/uw-rpg/actions/runs/46684746350/artifacts/15507947990
+
+### Validation and deployment
+Node syntax check and pure plan assertions executed against the four actual rings from the inspected world; source Git blob 362ca1e016f0a4d9a9f9c8811ff524c2c8fe8bce matched the locally tested source byte-for-byte. Verified finite positive instance sizes, y bounds, horizontal AABB tolerance, input preservation, reversal/rotation invariance, exact ID exclusion, projecting IEB windows and four upper southwest PV levels. Counts: Allen 1,660 panels, Gates 2,384, IEB 1,001, LSB 4,323 (including 332 PV fins). Real Three.js bounds test extended to all four; it was not executed because Three.js is unavailable in the local environment. No GLB export, WebGL render, or game deployment claimed. Existing Pages and landmark workflows on main had recent failures; leave branch unmerged pending integration and successful combined smoke tests.
