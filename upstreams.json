@@ -1,0 +1,14 @@
+{
+  "snu": {
+    "repository": "https://github.com/yj-yu/gwanak-rpg",
+    "branch": "main",
+    "handoff": "HANDOFF.md",
+    "usage": "Read-only upstream reference for graphics, weather, terrain pipeline, CC0 assets and game systems."
+  },
+  "kaist": {
+    "repository": "https://github.com/yj-yu/kaist-rpg",
+    "branch": "main",
+    "handoff": "HANDOFF.md",
+    "usage": "Read-only upstream reference for player, camera, vehicles and traffic."
+  }
+}
