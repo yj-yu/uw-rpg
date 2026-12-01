@@ -51,3 +51,33 @@ if(process.argv.includes('--real')){
  fs.writeFileSync('udistrict-crosswalk-review.json',JSON.stringify({source:data.source,records:data.features.length,matched:plan.sites.length,rejected:plan.rejected,sites:plan.sites},null,2));
  console.log('Live inventory:',data.features.length,'matched:',plan.sites.length,'rejected:',plan.rejected);
 }
+
+import {warningPlan,warningGeometry,paintWarnings} from './curb-warnings.mjs';
+const ramp=(x,z,id,props={})=>point(x,z,id,{CATEGORY:'SINGLE',DETWARN_EXISTS:'Y',DETWARN_COLOR:'YELLOW',...props});
+const crossing={x:0,z:0,ux:0,uz:1,width:9,depth:3,id:'X1',roadId:1,roadName:'University Way NE'};
+const wp=warningPlan(world,{sites:[crossing]},{features:[ramp(5.4,0,1),ramp(5.4,0,1),ramp(-5.4,0,2),ramp(4.1,0,3),ramp(5.4,3,4),ramp(5.4,0,5,{DETWARN_EXISTS:'N'}),ramp(5.4,0,6,{CATEGORY:'SHARED'}),ramp(5.4,.1,7)]});
+assert.equal(wp.sites.length,2);
+assert.deepEqual(wp.rejected,{invalid:2,unmatched:2,ambiguous:0,duplicate:2});
+assert(Math.abs(wp.sites[0].x-5.4)<1e-7);
+assert.equal(wp.sites[0].side,-1);
+assert.equal(wp.sites[1].side,1);
+assert.equal(warningPlan(world,{sites:[crossing,{...crossing,id:'X2',z:.1}]},{features:[ramp(5.4,0,8)]}).rejected.ambiguous,1);
+const wg=warningGeometry(wp.sites[0],height);
+for(let i=0;i<wg.panel.length;i+=3)assert(Math.abs(wg.panel[i+1]-height(wg.panel[i],wg.panel[i+2])-.14)<1e-8);
+for(let i=0;i<wg.domes.length;i+=3){const y=wg.domes[i+1]-height(wg.domes[i],wg.domes[i+2]);assert(Math.abs(y-.14)<1e-8||Math.abs(y-.145)<1e-8);}
+assert(wg.panelIndex.every(i=>i>=0&&i<wg.panel.length/3));
+assert(wg.domeIndex.every(i=>i>=0&&i<wg.domes.length/3));
+assert.equal(paintWarnings(T,new T.Scene(),wp,height).children.length,2);
+console.log('Detectable warning fixture passed: real point preservation, side, rejection, dome geometry, DEM and Three.js batching.');
+if(process.argv.includes('--real')){
+ const w=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+ const c=JSON.parse(fs.readFileSync(new URL('./crosswalks.geojson',import.meta.url),'utf8'));
+ const ramps=JSON.parse(fs.readFileSync(new URL('./curb-warnings.geojson',import.meta.url),'utf8'));
+ const p=warningPlan(w,crosswalkPlan(w,c),ramps);
+ assert.equal(p.sites.length+Object.values(p.rejected).reduce((a,b)=>a+b,0),ramps.features.length);
+ assert(p.sites.length>0,'No unambiguous in-service warning panel aligned to a mapped marked crossing');
+ const group=paintWarnings(T,new T.Scene(),p);
+ assert(group.children.length>0);
+ fs.writeFileSync('udistrict-warning-review.json',JSON.stringify({source:ramps.source,records:ramps.features.length,matched:p.sites.length,rejected:p.rejected,sites:p.sites},null,2));
+ console.log('SDOT warning panels:',ramps.features.length,'matched:',p.sites.length,'rejections:',JSON.stringify(p.rejected));
+}
