@@ -2,7 +2,12 @@
 // Reference: https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/
 // https://www.northlakecommonsseattle.com/ and Guardian Glass Northlake Commons project.
 // Architectural details are approximations, not a surveyed or photogrammetric reconstruction.
-export function landmarkType(tags={},landmark=null){
+// The legacy manifest maps these two aliases onto different named OSM
+// features. Do not render or label them as the proposed landmarks. See
+// UW PRs #19/#31 (Suzzallo relation 2955450) and #28 (Northlake identity).
+export function rejectedLandmarkAlias(id){return ['222831554','238213605'].includes(String(id))}
+export function landmarkType(tags={},landmark=null,osmId=null){
+ if(rejectedLandmarkAlias(osmId))return null;
  if(landmark?.type)return landmark.type;
  const name=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
  if(/suzzallo/i.test(name))return 'suzzallo';
@@ -13,7 +18,7 @@ export function landmarkType(tags={},landmark=null){
  return null;
 }
 export function createLandmark(T,b,baseHeight,foundationDepth=0){
- const type=landmarkType(b.tags,b.landmark);if(!type||type==='marine'&&String(b.id)!=='53533396')return null;
+ const type=landmarkType(b.tags,b.landmark,b.id);if(!type||type==='marine'&&String(b.id)!=='53533396')return null;
  const p=b.points.slice();if(p.length>2&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1])p.pop();
  if(p.length<3)return null;
  let area=0;for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length];area+=a[0]*q[1]-q[0]*a[1]}
