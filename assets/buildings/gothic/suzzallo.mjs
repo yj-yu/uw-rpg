@@ -1,6 +1,6 @@
 // Original UW procedural model; coordinates are metres (x east, z south, y up).
 // OSM relation 2955450; see docs/buildings/gothic-suzzallo.md for evidence and credits.
-import {suzzalloOrnaments,suzzalloTracery} from './suzzallo-ornaments.mjs';
+import {suzzalloOrnaments,suzzalloTracery,suzzalloRoofline} from './suzzallo-ornaments.mjs';
 export function suzzalloPlan(b) {
   if (Number(b?.id)!==2955450 || b.osmType!=="relation" || b.tags?.name!=="Suzzallo Library") return null;
   const ring = p => {
@@ -61,7 +61,8 @@ export function suzzalloPlan(b) {
     block("stone",t,7.55,.83,.37,.63,.25);
   }
   const ornaments=suzzalloOrnaments(L,at,angle);
-  return {outer,holes,at,L,roof,rows:[...rows,...ornaments],arches,ornaments,upperBays:11,doorBays:3,angle};
+  const roofline=suzzalloRoofline(L,roof,at,angle);
+  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline],arches,ornaments,roofline,upperBays:11,doorBays:3,angle};
 }
 
 export function createSuzzallo(T,b) {
