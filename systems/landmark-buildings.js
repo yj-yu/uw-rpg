@@ -51,11 +51,13 @@ export function createLandmark(T,b,baseHeight){
     let [x,z]=at(t,.06);arch(w+.34,wh+.22,.14,stone,x,base-.12,z,angle);
     [x,z]=at(t,.22);arch(w,wh,.075,glass,x,base,z,angle);
     for(const off of [-w*.21,0,w*.21])panel(trim,t+off,base+wh*.32,.075,wh*.64,.10,.31);
+    panel(trim,t,base+wh*.60,w*.72,.075,.11,.32);
     panel(stone,t,base-.12,w+.45,.24,.38,.14);
+    const rose=new T.Mesh(new T.TorusGeometry(Math.min(.22,w*.09),.045,5,12),stone);const rp=at(t, .34);rose.position.set(rp[0],base+wh*.88,rp[1]);rose.rotation.y=angle;group.add(rose);
     if(h>10){[x,z]=at(t,.09);arch(w*.72,h*.24,.12,stone,x,1.6,z,angle);[x,z]=at(t,.23);arch(w*.62,h*.215,.07,glass,x,1.7,z,angle)}
     const end=j*bay+.18;
-    panel(stone,end,h*.48,.40,h*.91,.48,.20);
-    panel(trim,end,h-.25,.63,.5,.62,.22);
+    panel(stone,end,h*.48,.62,h*.91,.72,.20);
+    panel(trim,end,h-.25,.78,.5,.78,.22);
     const [px,pz]=at(end,.23);
     const pin=new T.Mesh(new T.ConeGeometry(.36,1.3,4),trim);pin.position.set(px,h+.57,pz);pin.rotation.y=angle;group.add(pin);
    }
@@ -72,6 +74,13 @@ export function createLandmark(T,b,baseHeight){
    }
    panel(trim,l/2,h-.12,l,.24,.45,.18);
   }
+ }
+ if(timber){
+  // Northlake Commons uses a prominent exposed mass-timber roof/eave.
+  const cx=p.reduce((a,q)=>a+q[0]/p.length,0),cz=p.reduce((a,q)=>a+q[1]/p.length,0);
+  const roofShape=new T.Shape();p.map(([x,z])=>[cx+(x-cx)*1.045,cz+(z-cz)*1.045]).forEach(([x,z],i)=>i?roofShape.lineTo(x,-z):roofShape.moveTo(x,-z));roofShape.closePath();
+  const roofGeo=new T.ExtrudeGeometry(roofShape,{depth:.42,bevelEnabled:false});roofGeo.rotateX(-Math.PI/2);
+  const eave=new T.Mesh(roofGeo,wood);eave.position.y=h-.2;group.add(eave);
  }
  const o=new T.Object3D();
  for(const [mat,rows] of batches){const inst=new T.InstancedMesh(cube,mat,rows.length);rows.forEach(([x,y,z,w,ht,d,a],i)=>{o.position.set(x,y,z);o.rotation.y=a;o.scale.set(w,ht,d);o.updateMatrix();inst.setMatrixAt(i,o.matrix)});inst.computeBoundingSphere();group.add(inst)}
