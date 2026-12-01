@@ -74,11 +74,23 @@ def evidence(map_path,output,max_queries):
             for i in range(n+1):
                 x,z=[a[j]+(b[j]-a[j])*i/n for j in range(2)]
                 samples.setdefault((round(x/80),round(z/80)),(x,z))
-    # Round-robin across geographic grid, with deterministic ordering.
+    # Guarantee dedicated photo searches around the two priority landmarks.
+    priority=[]
+    targets=[('Suzzallo Library',-122.3081,47.6557),('Ai2 Northlake Commons',-122.325460,47.654030)]
+    for name,lon,lat in targets:
+        cx,cz=xy(lon,lat)
+        offsets=[(0,0),(55,0),(-55,0),(0,55),(0,-55)]
+        for ox,oz in offsets:priority.append((cx+ox,cz+oz))
     ordered=sorted(samples.values(),key=lambda p:(p[0],p[1]))
     if not ordered: raise SystemExit("No road samples")
-    count=min(max_queries,len(ordered))
-    selected=[ordered[i*len(ordered)//count] for i in range(count)]
+    selected=[];seen=set()
+    for p in priority:
+        k=(round(p[0]/40),round(p[1]/40))
+        if k not in seen and len(selected)<max_queries:seen.add(k);selected.append(p)
+    remaining=[p for p in ordered if (round(p[0]/40),round(p[1]/40)) not in seen]
+    count=min(max(0,max_queries-len(selected)),len(remaining))
+    if count:selected.extend(remaining[i*len(remaining)//count] for i in range(count))
+    print('Priority photo query points:',len(priority),'selected:',min(len(priority),len(selected)))
     images={}
     for x,z in selected:
         lon=ORIGIN[0]+x/(111320*math.cos(math.radians(ORIGIN[1])))
