@@ -2,7 +2,8 @@
 // Reference: https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/
 // https://www.northlakecommonsseattle.com/ and Guardian Glass Northlake Commons project.
 // Architectural details are approximations, not a surveyed or photogrammetric reconstruction.
-export function landmarkType(tags={}){
+export function landmarkType(tags={},landmark=null){
+ if(landmark?.type)return landmark.type;
  const name=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
  if(/suzzallo/i.test(name))return 'suzzallo';
  if(/northlake commons|allen institute for artificial intelligence/i.test(name)||(String(tags['addr:housenumber'])==='3800'&&/latona/i.test(tags['addr:street']||'')))return 'timber';
@@ -11,15 +12,15 @@ export function landmarkType(tags={}){
  return null;
 }
 export function createLandmark(T,b,baseHeight){
- const type=landmarkType(b.tags);if(!type)return null;
+ const type=landmarkType(b.tags,b.landmark);if(!type)return null;
  const p=b.points.slice();if(p.length>2&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1])p.pop();
  if(p.length<3)return null;
  let area=0;for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length];area+=a[0]*q[1]-q[0]*a[1]}
  if(Math.abs(area)<2)return null;if(area<0)p.reverse();
  const gothic=type==='suzzallo'||type==='gothic',timber=type==='timber';
  const tagged=parseFloat(b.tags.height),levels=parseFloat(b.tags['building:levels']);
- const h=Math.max(5,Math.min(80,Number.isFinite(tagged)&&tagged>0?tagged:Number.isFinite(levels)&&levels>0?levels*(gothic?4.6:3.9):type==='suzzallo'?22:timber?18:Math.max(12,baseHeight)));
- const group=new T.Group();group.name=b.tags.name||type;group.userData.landmarkType=type;
+ const h=Math.max(5,Math.min(80,Number.isFinite(tagged)&&tagged>0?tagged:Number.isFinite(levels)&&levels>0?levels*(gothic?4.6:3.9):type==='suzzallo'?28:timber?20:Math.max(12,baseHeight)));
+ const group=new T.Group();group.name=b.landmark?.name||b.tags.name||type;group.userData.landmarkType=type;
  const material=(color,roughness=.8,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
  const stone=material(0xc5b69b),brick=material(0x886453),roof=material(0x53606a),glass=material(gothic?0x263e50:0x517687,.32,.2),trim=material(gothic?0xe1d3b8:0x303940),wood=material(0xb98a59),concrete=material(0xa6a6a1);
  const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
