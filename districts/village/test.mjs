@@ -69,6 +69,17 @@ for(let i=0;i<dp.count;i+=3){
  const y=(dp.getY(i)+dp.getY(i+1)+dp.getY(i+2))/3;
  assert(Math.abs(y-drape.height(x,z)-.065)<.0001);
 }
+// A 90-degree turn with unequal segment lengths retains the declared
+// width along both legs, instead of pinching the walk at the corner.
+const bend=pavingGeometry(T,[road(101,{...base,width:'2'},[[1,1],[5,1],[5,4]])],()=>0);
+const bendP=bend.attributes.position;
+const hasCorner=(x,z)=>Array.from({length:bendP.count},(_,i)=>i).some(i=>Math.abs(bendP.getX(i)-x)<.0001&&Math.abs(bendP.getZ(i)-z)<.0001);
+assert(hasCorner(4,2),'Inside mitre must meet both offset edges');
+assert(hasCorner(6,0),'Outside mitre must meet both offset edges');
+const reverse=pavingGeometry(T,[road(102,{...base,width:'2'},[[1,1],[5,1],[1,1]])],()=>0);
+assert(reverse.attributes.position.array.every(Number.isFinite),'Reversals must not generate infinite mitres');
+console.log('Bounded full-width promenade corner fixture passed');
+
 console.log('KAIST grid clipping and rendered terrain alignment fixture passed');
 
 // Reuse the actual shared landcover renderer, retaining the original OSM
