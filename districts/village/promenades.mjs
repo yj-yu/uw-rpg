@@ -248,6 +248,32 @@ export function drapeVillageAreaGeometry(T,source,drape){
  g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
 
+// Original tileable fine-grain texture for explicitly mapped synthetic lawn.
+// Design reference: Land Morphology, "A Stroll Around the Green" (2020-11-19).
+// No source photo pixels, surveyed pile lengths or untagged lawn inference.
+export function turfPixels(size=64){
+ const data=new Uint8Array(size*size*4);
+ for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+  const hash=(Math.imul(x+1,73856093)^Math.imul(z+1,19349663))>>>0;
+  const value=198+hash%48;
+  data.set([value,value,value,255],(z*size+x)*4);
+ }
+ return data;
+}
+function applyVillageTurf(T,mesh,map){
+ const g=mesh.geometry,p=g.attributes.position,c=g.attributes.color;
+ const uv=new Float32Array(p.count*2),green=new T.Color(0x638b49);
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i);
+  uv[i*2]=x/.5;uv[i*2+1]=z/.5;
+  c.setXYZ(i,green.r,green.g,green.b);
+ }
+ g.setAttribute('uv',new T.BufferAttribute(uv,2));c.needsUpdate=true;
+ // Each polygon retains its original shared material unless the OSM tag
+ // explicitly identifies artificial turf. Do not modify other grass.
+ mesh.material.map=map;mesh.material.roughness=.98;mesh.material.needsUpdate=true;
+ mesh.name='OSM grass area (artificial turf)';
+}
 export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover){
  const drape=promenadeDrape(groundGeometry);
  const {remaining,landscaped}=partitionVillageAreas(world);
@@ -255,17 +281,30 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
  // All mapped tree nodes/rows still go through the original renderer once.
  // Use its usual height callback outside the district.
  const treeHeight=(x,z)=>inVillage(world,x,z)&&drape.contains(x,z)?drape.height(x,z):height(x,z);
- const general=addLandcover(T,scene,{...world,areas:remaining},treeHeight,blocked);
- const start=scene.children.length;
- const village=addLandcover(T,scene,{...world,areas:landscaped,trees:[],treeRows:[]},height,blocked);
- let replaced=0;
- for(const mesh of scene.children.slice(start)){
-  if(!mesh.isMesh||!mesh.geometry)continue;
-  const g=drapeVillageAreaGeometry(T,mesh.geometry,drape);
-  if(!g)continue;
-  mesh.geometry.dispose();mesh.geometry=g;replaced++;
- }
+ const general=addLandcover(T,scene,{...world,areas:remaining},treeHeight,blocked,groundGeometry);
  const areas={...general.areas};
- for(const [kind,count] of Object.entries(village.areas))areas[kind]=(areas[kind]||0)+count;
- return {...general,areas,villageDrapedAreas:replaced};
+ let replaced=0,turfCount=0,turfMap=null;
+ // Render each existing polygon through the shared renderer exactly once
+ // so the material is associated with its authoritative OSM surface tag.
+ for(const area of landscaped){
+  const start=scene.children.length;
+  const village=addLandcover(T,scene,{...world,areas:[area],trees:[],treeRows:[]},height,blocked);
+  for(const [kind,count] of Object.entries(village.areas))areas[kind]=(areas[kind]||0)+count;
+  for(const mesh of scene.children.slice(start)){
+   if(!mesh.isMesh||!mesh.geometry)continue;
+   const g=drapeVillageAreaGeometry(T,mesh.geometry,drape);
+   if(!g)continue;
+   mesh.geometry.dispose();mesh.geometry=g;replaced++;
+   if(area.tags?.surface==='artificial_turf'&&mesh.name==='OSM grass area'){
+    if(!turfMap){
+     turfMap=new T.DataTexture(turfPixels(),64,64);
+     turfMap.wrapS=turfMap.wrapT=T.RepeatWrapping;
+     turfMap.magFilter=T.LinearFilter;turfMap.minFilter=T.LinearMipmapLinearFilter;
+     turfMap.generateMipmaps=true;turfMap.needsUpdate=true;
+    }
+    applyVillageTurf(T,mesh,turfMap);mesh.userData.osmAreaId=area.id;turfCount++;
+   }
+  }
+ }
+ return {...general,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount};
 }

@@ -2,29 +2,36 @@
 // Reference: https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/
 // https://www.northlakecommonsseattle.com/ and Guardian Glass Northlake Commons project.
 // Architectural details are approximations, not a surveyed or photogrammetric reconstruction.
-export function landmarkType(tags={},landmark=null){
+// The legacy manifest maps these two aliases onto different named OSM
+// features. Do not render or label them as the proposed landmarks. See
+// UW PRs #19/#31 (Suzzallo relation 2955450) and #28 (Northlake identity).
+export function rejectedLandmarkAlias(id){return ['222831554','238213605'].includes(String(id))}
+export function landmarkType(tags={},landmark=null,osmId=null){
+ if(rejectedLandmarkAlias(osmId))return null;
  if(landmark?.type)return landmark.type;
  const name=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
  if(/suzzallo/i.test(name))return 'suzzallo';
  if(/northlake commons|allen institute for artificial intelligence/i.test(name)||(String(tags['addr:housenumber'])==='3800'&&/latona/i.test(tags['addr:street']||'')))return 'timber';
  if(/\b(raitt|savery|miller|smith|guggenheim|anderson|hansee) hall\b/i.test(name))return 'gothic';
+ if(/^Marine Studies Building$/i.test(tags.name||''))return 'marine';
  if(/paul g\.? allen center|gates center|bill.*melinda gates/i.test(name))return 'research';
  return null;
 }
-export function createLandmark(T,b,baseHeight){
- const type=landmarkType(b.tags,b.landmark);if(!type)return null;
+export function createLandmark(T,b,baseHeight,foundationDepth=0){
+ const type=landmarkType(b.tags,b.landmark,b.id);if(!type||type==='marine'&&String(b.id)!=='53533396')return null;
  const p=b.points.slice();if(p.length>2&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1])p.pop();
  if(p.length<3)return null;
  let area=0;for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length];area+=a[0]*q[1]-q[0]*a[1]}
  if(Math.abs(area)<2)return null;if(area<0)p.reverse();
- const gothic=type==='suzzallo'||type==='gothic',timber=type==='timber';
+ const gothic=type==='suzzallo'||type==='gothic',timber=type==='timber',marine=type==='marine';
  const tagged=parseFloat(b.tags.height),levels=parseFloat(b.tags['building:levels']);
  const h=Math.max(5,Math.min(80,Number.isFinite(tagged)&&tagged>0?tagged:Number.isFinite(levels)&&levels>0?levels*(gothic?4.6:3.9):type==='suzzallo'?28:timber?20:Math.max(12,baseHeight)));
  const group=new T.Group();group.name=b.landmark?.name||b.tags.name||type;group.userData.landmarkType=type;group.userData.height=h;
  const material=(color,roughness=.8,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
- const stone=material(0xc5b69b),brick=material(0x886453),roof=material(0x53606a),glass=material(gothic?0x263e50:0x517687,.32,.2),trim=material(gothic?0xe1d3b8:0x303940),wood=material(0xb98a59),concrete=material(0xa6a6a1);
+ const stone=material(0xc5b69b),brick=material(0x886453),roof=material(0x53606a),glass=material(gothic?0x263e50:marine?0x63888a:0x517687,.32,.2),trim=material(gothic?0xe1d3b8:marine?0xc7c9c6:0x303940),wood=material(0xb98a59),concrete=material(marine?0xb8b4a8:0xa6a6a1);
  const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
- const shell=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false});shell.rotateX(-Math.PI/2);
+ const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
+ const shell=new T.ExtrudeGeometry(shape,{depth:h+footing,bevelEnabled:false});shell.rotateX(-Math.PI/2);shell.translate(0,-footing,0);
  const core=new T.Mesh(shell,[roof,gothic?brick:timber?trim:concrete]);group.add(core);
  // Shared geometry per landmark to limit allocations.
  const cube=new T.BoxGeometry(1,1,1);const batches=new Map();
@@ -61,6 +68,41 @@ export function createLandmark(T,b,baseHeight){
     panel(trim,end,h-.25,.78,.5,.78,.22);
     const [px,pz]=at(end,.23);
     const pin=new T.Mesh(new T.ConeGeometry(.36,1.3,4),trim);pin.position.set(px,h+.57,pz);pin.rotation.y=angle;group.add(pin);
+   }
+  }else if(marine){
+   // Mapillary photo 273565434473017 (cmiles, 2020-11-07, CC BY-SA 4.0):
+   // GPS [-122.31542767673,47.652186234615], heading 20.612 degrees.
+   // Also reviewed Mapillary 701571962990786 (julievu, 2025-10-29, CC BY-SA 4.0),
+   // GPS [-122.31564475873,47.652317756719], spherical heading 100.985 degrees.
+   // https://www.mapillary.com/app/?pKey=273565434473017
+   // https://www.mapillary.com/app/?pKey=701571962990786
+   // observed facade has a deep blank parapet, upper ribbon glazing,
+   // substantial concrete spandrels, stepped projecting piers and tall lower glazing.
+   // Repeat the architectural vocabulary around the OSM shell; unseen sides are approximate.
+   // Keep collision footprint and ground elevation unchanged. No image pixels are used.
+   const n=Math.max(1,Math.round(l/5.6)),bay=l/n;
+   panel(concrete,l/2,h*.87,l,h*.26,.12,.07);
+   panel(concrete,l/2,h*.46,l,h*.17,.19,.12);
+   // Recess-like shadow under the upper concrete spandrel; pale sill above.
+   const reveal=material(0x555953),joint=material(0x96948d);
+   panel(reveal,l/2,h*.367,l,.065,.12,.17);
+   panel(trim,l/2,h*.375,l,.085,.16,.20);
+   for(let j=0;j<n;j++){
+    const t=(j+.5)*bay,w=bay*.88;
+    panel(glass,t,h*.65,w,h*.15,.10,.09);
+    panel(glass,t,h*.22,w,h*.31,.10,.09);
+    for(const off of [-w/3,0,w/3]){
+     panel(trim,t+off,h*.65,.045,h*.15,.12,.17);
+     panel(trim,t+off,h*.22,.055,h*.31,.12,.17);
+    }
+    panel(trim,t,h*.22,w,.055,.12,.17);
+    // Visible precast seams in the parapet and the three-step pier crown.
+    panel(joint,t,h*.87,.028,h*.24,.025,.145);
+    const pier=j*bay+.12,pw=Math.min(.42,bay*.13);
+    panel(concrete,pier,h*.44,pw,h*.88,.34,.20);
+    panel(concrete,pier,h*.895,pw*.80,h*.03,.32,.20);
+    panel(concrete,pier,h*.918,pw*.58,h*.016,.30,.20);
+    panel(concrete,pier,h*.932,pw*.38,h*.012,.28,.20);
    }
   }else{
    const floors=Math.max(2,Math.round(h/3.9)),fh=h/floors,n=Math.max(1,Math.ceil(l/2.8)),bay=l/n;

@@ -1,6 +1,15 @@
 name: Review UW 3D landmark models
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/landmark-review.yml'
+      - 'tools/capture_landmarks.cjs'
+      - 'tools/test_terrain.mjs'
+      - 'systems/terrain.js'
+      - 'systems/landmark-buildings.js'
+      - 'game.js'
   push:
     branches: [main]
     paths:
@@ -21,12 +30,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: uw-landmark-review
+  group: uw-landmark-review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,6 +45,8 @@ jobs:
         run: |
           npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
           npx playwright install --with-deps chromium
+      - name: Verify DEM grid orientation and triangle sampling
+        run: node tools/test_terrain.mjs
       - name: Check real OSM building matches and geometry
         run: |
           node --input-type=module <<'JS'
@@ -46,7 +57,7 @@ jobs:
           const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
           const matches=[];
           for(const b of world.buildings){
-            const type=landmarkType(b.tags);
+            const type=landmarkType(b.tags,b.landmark,b.id);
             if(!type)continue;
             const m=createLandmark(T,b,12);
             if(!m)continue;
@@ -58,6 +69,12 @@ jobs:
           fs.writeFileSync('review-screenshots/geometry-matches.json',JSON.stringify(matches,null,2));
           console.log(JSON.stringify(matches));
           if(!matches.length)throw Error('No landmark matches in real map');
+          if(matches.some(m=>['222831554','238213605'].includes(String(m.id))))throw Error('Misidentified legacy landmark rendered');
+          const marine=world.buildings.find(b=>String(b.id)==='53533396');
+          if(!marine||!matches.some(m=>String(m.id)==='53533396'&&m.type==='marine'))throw Error('Marine Studies OSM replacement missing');
+          const a=new T.Box3().setFromObject(createLandmark(T,marine,12,0));
+          const b=new T.Box3().setFromObject(createLandmark(T,marine,12,4));
+          if(Math.abs(a.max.y-b.max.y)>1e-4||Math.abs(a.min.y-b.min.y-4)>1e-4||a.min.x!==b.min.x||a.max.x!==b.max.x||a.min.z!==b.min.z||a.max.z!==b.max.z)throw Error('Foundation changed roof or footprint');
           JS
       - name: Capture game screenshots
         run: |

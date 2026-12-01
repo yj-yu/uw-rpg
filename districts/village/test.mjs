@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -129,6 +129,9 @@ assert(textured.length>0,'No tagged unit pavers in snapshot');
 console.log('Tagged unit-paver ways:',JSON.stringify(textured));
 assert(matched.length>0,'No explicit paved promenades in committed OSM snapshot; inspect matches before integrating');
 
+const turf=turfPixels();assert.equal(turf.length,64*64*4);
+assert(new Set(turf.filter((_,i)=>i%4===0)).size>16);
+for(let i=0;i<turf.length;i+=4){assert.equal(turf[i],turf[i+1]);assert.equal(turf[i],turf[i+2]);assert.equal(turf[i+3],255);}
 const actualAreas=partitionVillageAreas(world);
 assert.equal(actualAreas.remaining.length+actualAreas.landscaped.length,(world.areas||[]).length);
 console.log('Mapped Village landcover candidates:',JSON.stringify(actualAreas.landscaped.map(a=>({id:a.id,tags:a.tags,vertices:a.points.length}))));
@@ -145,8 +148,19 @@ const areaOnly={...world,areas:actualAreas.landscaped,trees:[],treeRows:[]};
 const landscapeStats=addVillageLandcover(T,demScene,areaOnly,realTerrain.height,()=>false,realTerrain.ground.geometry,addLandcover);
 assert(actualAreas.landscaped.length>0,'No mapped landscape candidates');
 assert.equal(landscapeStats.villageDrapedAreas,actualAreas.landscaped.length);
+const actualTurf=actualAreas.landscaped.filter(a=>a.tags?.surface==='artificial_turf');
+const turfMeshes=demScene.children.filter(m=>m.name==='OSM grass area (artificial turf)');
+assert(actualTurf.length>0);
+assert.equal(landscapeStats.villageTurfAreas,actualTurf.length);
+assert.deepEqual(turfMeshes.map(m=>m.userData.osmAreaId).sort(),actualTurf.map(a=>a.id).sort());
+for(const m of turfMeshes){
+ assert(m.material.map?.isDataTexture);
+ const p=m.geometry.attributes.position,uv=m.geometry.attributes.uv;
+ assert.equal(p.count,uv.count);
+ for(let i=0;i<p.count;i++){assert(Math.abs(uv.getX(i)-p.getX(i)*2)<.001);assert(Math.abs(uv.getY(i)-p.getZ(i)*2)<.001);}
+}
 let actualTriangles=0,maxResidual=0;
-for(const mesh of demScene.children.filter(m=>m.name.startsWith('OSM ')&&m.name.endsWith(' area'))){
+for(const mesh of demScene.children.filter(m=>m.name.startsWith('OSM ')&&(m.name.endsWith(' area')||m.name.endsWith(' (artificial turf)')))){
  const p=mesh.geometry.attributes.position;actualTriangles+=p.count/3;
  for(let i=0;i<p.count;i+=3){
   const x=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3,z=(p.getZ(i)+p.getZ(i+1)+p.getZ(i+2))/3,y=(p.getY(i)+p.getY(i+1)+p.getY(i+2))/3;
@@ -154,6 +168,6 @@ for(const mesh of demScene.children.filter(m=>m.name.startsWith('OSM ')&&m.name.
  }
 }
 assert(maxResidual<.01,'Actual landscape triangle not aligned to DEM');
-const landscapeReview={replaced:landscapeStats.villageDrapedAreas,actualTriangles,maxResidual,grid:realTerrain.grid};
+const landscapeReview={replaced:landscapeStats.villageDrapedAreas,actualTriangles,maxResidual,turfAreas:turfMeshes.length,grid:realTerrain.grid};
 fs.writeFileSync('village-review/landscape.json',JSON.stringify(landscapeReview,null,2));
 console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeReview));

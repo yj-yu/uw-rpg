@@ -38,6 +38,8 @@ jobs:
           }
           console.log('Preview geometry:',world.roads.length,'roads,',world.buildings.length,'buildings');
           JS
+      - name: Verify DEM grid orientation and triangle sampling
+        run: node tools/test_terrain.mjs
       - name: Verify actual Seattle DEM and hydrography
         run: |
           node --input-type=module <<'JS'

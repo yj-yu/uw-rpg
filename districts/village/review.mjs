@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
@@ -10,10 +11,14 @@ const loadingFile='loading.js',originalLoading=fs.readFileSync(loadingFile,'utf8
 let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,villageCenter,addVillageLandcover} from './districts/village/promenades.mjs';\n"+original;
 const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);game=game.replace(a,b)};
 replace('buildStreets(THREE,scene,data.roads,height);','const village=partitionVillageRoads(data);buildStreets(THREE,scene,village.remaining,height);addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry);');
-replace('addLandcover(THREE,scene,data,height,blocked)','addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover)');
+const landcoverHook=game.includes('addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)')?'addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)':'addLandcover(THREE,scene,data,height,blocked)';
+replace(landcoverHook,'addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover)');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
 replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height,terrain?.ground.geometry);\n      // Use mapped road segments for parked starter vehicles');
-replace("window.dispatchEvent(new Event('uw-ready'));","window.__villageView=(x,z,yaw)=>{player.position.set(x,height(x,z)+.85,z);orbit.yaw=yaw;orbit.pitch=.45;orbit.distance=7;};window.dispatchEvent(new Event('uw-ready'));");
+// Current main freezes rendering in review mode; moving the avatar alone
+// does not update the canvas. Force exactly one frame on that version.
+const forceFrame=game.includes('function frame(force=false)')?'frame(true);':'';
+replace("window.dispatchEvent(new Event('uw-ready'));","window.__villageView=(x,z,yaw)=>{reviewTarget=null;player.position.set(x,height(x,z)+.85,z);orbit.yaw=yaw;orbit.pitch=.45;orbit.distance=7;"+forceFrame+"};window.__villageCamera=()=>({x:camera.position.x,z:camera.position.z,px:player.position.x,pz:player.position.z});window.dispatchEvent(new Event('uw-ready'));");
 fs.writeFileSync(file,game);
 // The production loader deliberately hides import failures. Log the reason only in this disposable checkout.
 fs.writeFileSync(loadingFile,originalLoading.replace("import('./game.js').catch(fail)","import('./game.js').catch(error=>{console.error('Review module import:',error.message);fail()})"));
@@ -67,6 +72,7 @@ try{
  const world=JSON.parse(fs.readFileSync('data/world.json','utf8')),center=villageCenter(world);
  const landcover=await page.evaluate(()=>window.__uwReview?.landcover);console.log('Village mapped landscape replacements:',landcover?.villageDrapedAreas);
  assert(landcover?.villageDrapedAreas>0,'No mapped Village landcover replacements');
+ assert(landcover?.villageTurfAreas>0,'No mapped artificial turf replacements');
  const furniture=await page.evaluate(()=>window.__villageFurniture);console.log('SNU CC0 furniture placements:',furniture);
  const {partitionVillageRoads}=await import('./promenades.mjs');
  const {promenades}=partitionVillageRoads(world);
@@ -87,11 +93,24 @@ const positions=selected.map(r=>{const i=Math.max(1,Math.floor(r.points.length/2
 const photoProximity=selected.map(r=>({id:r.id,metres:distance(r)}));
 console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.stringify(photoProximity));
  if(!positions.length)positions.push(center);
+ const lawn=world.areas.find(a=>a.tags?.name==='Village Green'&&a.tags?.surface==='artificial_turf');
+ assert(lawn,'Mapped Village Green not found');
+ const ring=lawn.points.slice(0,-1);
+ const lawnCenter=ring.reduce((p,q)=>[p[0]+q[0]/ring.length,p[1]+q[1]/ring.length],[0,0]);
+ const shots=[...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'}];
+ const captures=[],hashes=new Set();
  fs.mkdirSync('village-review',{recursive:true});
- for(let i=0;i<positions.length;i++){
-  const [x,z]=positions[i];await page.evaluate(([x,z])=>window.__villageView(x,z,.5),[x,z]);
-  await page.waitForTimeout(800);await page.screenshot({path:'village-review/promenade-'+i+'.png'});
+ for(const {p:[x,z],name} of shots){
+  await page.evaluate(([x,z])=>window.__villageView(x,z,.5),[x,z]);
+  await page.waitForTimeout(800);
+  const camera=await page.evaluate(()=>window.__villageCamera());
+  assert(Math.hypot(camera.px-x,camera.pz-z)<.1,'Player not at mapped target');
+  assert(Math.hypot(camera.x-x,camera.z-z)<10,'Camera not at mapped target');
+  const bytes=await page.screenshot({path:'village-review/'+name+'.png'});
+  const sha256=createHash('sha256').update(bytes).digest('hex');
+  assert(!hashes.has(sha256),'Repeated screenshot: '+name);hashes.add(sha256);
+  captures.push({name,target:[x,z],camera,sha256});
  }
  assert.deepEqual(errors,[]);assert(furniture>0,'No CC0 furniture rendered');
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,landcover,errors},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,landcover,errors,captures},null,2));
 }finally{await browser.close();fs.writeFileSync(file,original);fs.writeFileSync(loadingFile,originalLoading)}
