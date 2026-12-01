@@ -21,6 +21,7 @@ jobs:
       - run: npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
       - run: python3 tools/stage_cc0.py assets/cc0
       - run: node districts/udistrict/bike-racks.test.mjs
+      - run: python3 districts/udistrict/bike-racks-import.test.py
       - run: python3 districts/udistrict/import_bike_racks.py
       - run: node districts/udistrict/bike-racks.test.mjs --real
       - run: npx playwright install --with-deps chromium
