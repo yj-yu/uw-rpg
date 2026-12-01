@@ -55,7 +55,9 @@ const path = require('node:path');
     if(!models.some(m=>String(m.id)==='53533396'&&/marine studies/i.test(m.name)))throw Error('Marine Studies replacement is missing');
     fs.writeFileSync(out+'/models.json',JSON.stringify(models,null,2));
     if(!models.length)throw Error('No named OSM landmarks matched');
-    const priority=m=>/suzzallo|northlake|allen institute|gates center|marine studies/i.test(m.name)?0:1;
+    const researchIds=['222825541','1491155067','1256658649','522343055'];
+    for(const id of researchIds)if(!models.some(m=>String(m.id)===id&&m.source==='research-facade'))throw Error('Live research facade missing: '+id);
+    const priority=m=>researchIds.includes(String(m.id))?0:/suzzallo|northlake|allen institute|marine studies/i.test(m.name)?1:2;
     models.sort((a,b)=>priority(a)-priority(b));
     for(const m of models.slice(0,8)){
       if(!await page.evaluate(id=>window.__uwReview.focus(id),m.id))throw Error('Missing landmark '+m.id);
