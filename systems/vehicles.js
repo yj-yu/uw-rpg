@@ -38,3 +38,31 @@ export function createVehicle(T,type='sedan',color=0x4b2e83){
  root.userData.animate=(dt,speed,steer)=>{for(const w of wheels){w.spin.rotation.x-=speed*dt/.34;w.pivot.rotation.y=w.front?-steer*.42:0}};
  return root;
 }
+
+// Four-contact roadPose/place adapted from yj-yu/kaist-rpg vehicles.js
+// blob 99dafefe20460c7aabde114fa58ea81396c28a6f, lines 176–199;
+// maintainer-authorized reuse. UW uses -Z forward and its own vehicle geometry/DEM.
+export function vehicleRoadPose(x,z,yaw,spec,height) {
+  const half=spec.width*.49, front=-spec.length*.32, rear=spec.length*.32;
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  const axleHeight=(side,along)=>height(x+side*c+along*s,z-side*s+along*c);
+  const fl=axleHeight(-half,front),fr=axleHeight(half,front);
+  const rl=axleHeight(-half,rear),rr=axleHeight(half,rear);
+  if(![fl,fr,rl,rr].every(Number.isFinite)){
+    const y=height(x,z);
+    return {y:Number.isFinite(y)?y:0,pitch:0,roll:0};
+  }
+  const frontY=(fl+fr)/2,rearY=(rl+rr)/2,wheelbase=rear-front;
+  // UW's nose is -Z (KAIST's is +Z), and all four wheels share one rigid chassis.
+  // Derive an orthonormal plane fit in YXZ order; no collision X/Z or yaw changes.
+  const pitch=Math.atan2(frontY-rearY,wheelbase);
+  const roll=Math.atan2((fr+rr-fl-rl)/(4*half)*Math.cos(pitch),1);
+  return {y:(frontY+rearY)/2+.035,pitch,roll};
+}
+export function seatVehicleOnRoad(mesh,height) {
+  const {x,z}=mesh.position,yaw=mesh.rotation.y;
+  const pose=vehicleRoadPose(x,z,yaw,mesh.userData.spec,height);
+  mesh.position.y=pose.y;
+  mesh.rotation.set(pose.pitch,yaw,pose.roll,"YXZ");
+  return pose;
+}
