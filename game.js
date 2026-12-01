@@ -14,7 +14,7 @@ const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerW
 scene.add(new THREE.HemisphereLight(0xffffff,0x65745b,2));const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(100,250,80);scene.add(sun);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:0x728d61}));ground.rotation.x=-Math.PI/2;scene.add(ground);
 const player=new THREE.Group();const student=createStudent(THREE);student.position.y=-.85;player.add(student);scene.add(player);let gait=0;
-const keys=new Set();let yaw=0,drag=false,loaded=false;const obstacles=[];
+const keys=new Set();let yaw=0,drag=false,loaded=false;const obstacles=[];const reviewBuildings=[];let reviewTarget=null;
 function local(lon,lat){return [(lon+122.308)*111320*Math.cos(47.655*Math.PI/180),(47.655-lat)*110574]}
 let spawn=[0,-245]; let active=null,speed=0; const cars=[]; const wanted=createWanted(),progress=createProgress(landmarks);let city=null,previewMode=false;let mapBounds=[-950,-550,950,420];
 function reset(){active=null;speed=0;wanted.reset();player.visible=true;player.position.set(spawn[0],.85,spawn[1]);}reset();
@@ -25,7 +25,7 @@ const orbit=orbitControls(renderer.domElement);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!=(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit}
 function build(data){if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}buildStreets(THREE,scene,data.roads);
-const palette=[0xb4a394,0x9e6655,0xe4d1ae,0x8b929b];for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const shape=new THREE.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const special=data.origin?createLandmark(THREE,b,h):null;if(special){scene.add(special);console.info('Landmark model:',b.id,b.tags.name||special.userData.landmarkType);}else{const g=new THREE.ExtrudeGeometry(shape,{depth:Math.max(2,Math.min(h,150)),bevelEnabled:false});g.rotateX(-Math.PI/2);scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:palette[b.id%4]||palette[0]})));}obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
+const palette=[0xb4a394,0x9e6655,0xe4d1ae,0x8b929b];for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const shape=new THREE.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const special=data.origin?createLandmark(THREE,b,h):null;if(special){scene.add(special);reviewBuildings.push({id:b.id,name:b.tags.name||special.name,mesh:special});console.info('Landmark model:',b.id,b.tags.name||special.userData.landmarkType);}else{const g=new THREE.ExtrudeGeometry(shape,{depth:Math.max(2,Math.min(h,150)),bevelEnabled:false});g.rotateX(-Math.PI/2);scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:palette[b.id%4]||palette[0]})));}obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
 loaded=true;status.textContent='Seattle map loaded · OSM footprints · estimated heights · flat terrain';const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
@@ -81,6 +81,13 @@ async function initializeWorld(){
   }
   loading?.progress(90,'Rendering the first frame');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  if(new URLSearchParams(location.search).get('review')==='1'){
+    window.__uwReview={models:()=>reviewBuildings.map(({id,name})=>({id,name})),focus(id){
+      const entry=reviewBuildings.find(b=>b.id===id);if(!entry)return false;
+      const box=new THREE.Box3().setFromObject(entry.mesh),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
+      const r=Math.max(size.x,size.z,size.y,16);reviewTarget={center,r};return true;
+    }};
+  }
   window.dispatchEvent(new Event('uw-ready'));
 }
 initializeWorld().catch(error=>{console.error(error);loading?.fail()});
@@ -89,4 +96,4 @@ if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*d
 else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){player.position.x=x;player.position.z=z}}
 if(!active){const moving=Math.hypot(f,s)>0;gait+=dt*(moving?11:0);student.userData.animate(gait,moving?1:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 const d=orbit.distance,flat=Math.cos(orbit.pitch)*d;camera.position.set(target.position.x+Math.sin(orbit.yaw)*flat,target.position.y+1+Math.sin(orbit.pitch)*d,target.position.z+Math.cos(orbit.yaw)*flat);camera.lookAt(target.position.x,target.position.y+1,target.position.z);
-info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}renderer.render(scene,camera)}frame();
+info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}if(reviewTarget){const {center,r}=reviewTarget;camera.position.set(center.x-r*.95,center.y+r*.48,center.z+r*.70);camera.lookAt(center);}renderer.render(scene,camera)}frame();
