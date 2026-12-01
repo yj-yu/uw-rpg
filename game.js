@@ -66,7 +66,7 @@ async function initializeWorld(){
     loading?.progress(65,data?'Building Seattle streets':'Preparing hand-built preview');
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     if(data){
-      try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=(data.waterways||[]).map(w=>({name:w.tags?.name||w.tags?.waterway||'OSM waterway',ftype:['canal','ditch'].includes(w.tags?.waterway)?336:460,order:1,width:Math.max(.5,Math.min(12,parseFloat(w.tags?.width)||0)),points:w.points}));
+      try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=(data.waterways||[]).map(w=>({name:w.tags?.name||w.tags?.waterway||'OSM waterway',ftype:['canal','ditch'].includes(w.tags?.waterway)?336:460,order:1,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined,points:w.points}));
       terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]});ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
       build(data);
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
