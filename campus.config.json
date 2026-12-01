@@ -4,15 +4,25 @@
   "name": "University of Washington — Seattle",
   "language": "en",
   "map": {
-    "status": "schematic",
+    "status": "import-pending",
     "coordinateSystem": "local-meters-x-east-z-south",
-    "origin": null,
-    "source": "OpenStreetMap planned"
+    "origin": [
+      -122.308,
+      47.655
+    ],
+    "bounds": [
+      47.642,
+      -122.325,
+      47.671,
+      -122.286
+    ],
+    "source": "OpenStreetMap / Overpass",
+    "file": "data/world.json"
   },
   "imagery": {
     "provider": "Mapillary",
-    "secret": "MAPILLARY_TOKEN",
-    "status": "not configured"
+    "secret": "MAPILLARY_ACCESS_TOKEN",
+    "status": "unverified"
   },
   "game": {
     "onlineSpeed": 1,
