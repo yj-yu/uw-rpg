@@ -2,7 +2,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.m
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
 import {demoWorld,landmarks} from './demo-world.js';
 import {createStudent} from './systems/student.js';
-import {createVehicle} from './systems/vehicles.js';
+import {createVehicle,seatVehicleOnRoad} from './systems/vehicles.js';
 import {createCityLife} from './systems/city-life.js';
 import {createProgress,createWanted} from './systems/progression.js';
 import {orbitControls} from './systems/camera.js';
@@ -71,7 +71,7 @@ const stats=document.createElement('p');stats.setAttribute('aria-live','off');do
 const mat=(color)=>new THREE.MeshStandardMaterial({color});
 function box(w,h,d,color,x,y,z,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);parent.add(m);return m}
 function tree(x,z){const t=new THREE.Group();t.position.set(x,height(x,z),z);scene.add(t);const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.23,.4,4,7),mat(0x614337));trunk.position.y=2;t.add(trunk);for(let i=0;i<6;i++){const a=i*2.4;const c=new THREE.Mesh(new THREE.IcosahedronGeometry(2.5,1),mat(i%2?0xf5bbd4:0xffdce8));c.position.set(Math.cos(a)*1.8,4.5+i%3*.6,Math.sin(a)*1.8);t.add(c)}}
-function car(x,z,color,type='sedan'){const g=createVehicle(THREE,type,color);g.position.set(x,height(x,z),z);scene.add(g);cars.push(g);return g;}
+function car(x,z,color,type='sedan'){const g=createVehicle(THREE,type,color);g.position.set(x,height(x,z),z);seatVehicleOnRoad(g,height);scene.add(g);cars.push(g);return g;}
 function blocked(x,z,r=.4){return (terrain?.wet(x,z)||false)||x<mapBounds[0]||z<mapBounds[1]||x>mapBounds[2]||z>mapBounds[3]||obstacles.some(b=>x+r>=b.minX&&x-r<=b.maxX&&z+r>=b.minZ&&z-r<=b.maxZ&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.ring)))}
 function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));if(!p||Math.abs(speed)>2)return;player.position.set(p[0],height(...p)+.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){if(near.userData.borrowed!==true){wanted.report('Unauthorized vehicle use');near.userData.borrowed=true;}active=near;player.visible=false;speed=0;orbit.yaw=near.rotation.y;yaw=orbit.yaw;}}
 action.onclick=interact;addEventListener('keydown',e=>{if(!campusUI?.paused&&!e.target.matches?.('input,textarea,select,button')&&e.key.toLowerCase()==='e'&&!e.repeat)interact()});
@@ -110,7 +110,7 @@ async function initializeWorld(){
       const slots=[];
       for(const r of roads)for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<8)continue;const x=(a[0]+b[0])/2-dz/l*2,z=(a[1]+b[1])/2+dx/l*2;if(!blocked(x,z,2.5))slots.push({x,z,yaw:Math.atan2(-dx,-dz),d:Math.hypot(x-spawn[0],z-spawn[1])});}
       slots.sort((a,b)=>a.d-b.d);
-      for(const p of slots){if(cars.length>=12)break;if(cars.some(c=>Math.hypot(c.position.x-p.x,c.position.z-p.z)<35))continue;const c=car(p.x,p.z,[0x4b2e83,0x967b55,0x4e7490][cars.length%3],['sedan','hatchback','suv'][cars.length%3]);c.rotation.y=p.yaw;}
+      for(const p of slots){if(cars.length>=12)break;if(cars.some(c=>Math.hypot(c.position.x-p.x,c.position.z-p.z)<35))continue;const c=car(p.x,p.z,[0x4b2e83,0x967b55,0x4e7490][cars.length%3],['sedan','hatchback','suv'][cars.length%3]);c.rotation.y=p.yaw;seatVehicleOnRoad(c,height);}
     }else preview();
   }else{
     loading?.progress(65,'Planting cherry blossoms and building streets');
@@ -132,7 +132,7 @@ async function initializeWorld(){
 }
 initializeWorld().catch(error=>{console.error(error);loading?.fail()});
 const clock=new THREE.Clock();function frame(){requestAnimationFrame(frame);const dt=campusUI?.paused?0:Math.min(clock.getDelta(),.05);if(campusUI?.paused){clock.getDelta();keys.clear();}let f=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')),s=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));let target=player;yaw=orbit.yaw;
-if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*dt*(spec?.accel||6),-8,spec?.maxSpeed||30);if(!f)speed*=Math.exp(-dt*1.6);if(Math.abs(speed)>.2)active.rotation.y-=s*dt*(active.userData.spec?.turn||1.5)*Math.sign(speed);const x=active.position.x-Math.sin(active.rotation.y)*speed*dt,z=active.position.z-Math.cos(active.rotation.y)*speed*dt;if(!blocked(x,z,2)){active.position.x=x;active.position.z=z;active.position.y=height(x,z)}else speed=0;active.userData.animate?.(dt,speed,s);target=active;}
+if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*dt*(spec?.accel||6),-8,spec?.maxSpeed||30);if(!f)speed*=Math.exp(-dt*1.6);if(Math.abs(speed)>.2)active.rotation.y-=s*dt*(active.userData.spec?.turn||1.5)*Math.sign(speed);const x=active.position.x-Math.sin(active.rotation.y)*speed*dt,z=active.position.z-Math.cos(active.rotation.y)*speed*dt;if(!blocked(x,z,2)){active.position.x=x;active.position.z=z}else speed=0;seatVehicleOnRoad(active,height);active.userData.animate?.(dt,speed,s);target=active;}
 else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){player.position.x=x;player.position.z=z;player.position.y=height(x,z)+.85}}
 if(!active){const moving=Math.hypot(f,s)>0;gait+=dt*(moving?11:0);student.userData.animate(gait,moving?1:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 const d=orbit.distance,flat=Math.cos(orbit.pitch)*d;camera.position.set(target.position.x+Math.sin(orbit.yaw)*flat,target.position.y+1+Math.sin(orbit.pitch)*d,target.position.z+Math.cos(orbit.yaw)*flat);camera.lookAt(target.position.x,target.position.y+1,target.position.z);
