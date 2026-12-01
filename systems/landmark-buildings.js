@@ -1,0 +1,78 @@
+// First-pass landmark geometry on real OSM footprints.
+// Reference: https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/
+// https://www.northlakecommonsseattle.com/ and Guardian Glass Northlake Commons project.
+// Architectural details are approximations, not a surveyed or photogrammetric reconstruction.
+export function landmarkType(tags={}){
+ const name=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
+ if(/suzzallo/i.test(name))return 'suzzallo';
+ if(/northlake commons|allen institute for artificial intelligence/i.test(name)||(String(tags['addr:housenumber'])==='3800'&&/latona/i.test(tags['addr:street']||'')))return 'timber';
+ if(/\b(raitt|savery|miller|smith|guggenheim|anderson|hansee) hall\b/i.test(name))return 'gothic';
+ if(/paul g\.? allen center|gates center|bill.*melinda gates/i.test(name))return 'research';
+ return null;
+}
+export function createLandmark(T,b,baseHeight){
+ const type=landmarkType(b.tags);if(!type)return null;
+ const p=b.points.slice();if(p.length>2&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1])p.pop();
+ if(p.length<3)return null;
+ let area=0;for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length];area+=a[0]*q[1]-q[0]*a[1]}
+ if(Math.abs(area)<2)return null;if(area<0)p.reverse();
+ const gothic=type==='suzzallo'||type==='gothic',timber=type==='timber';
+ const tagged=parseFloat(b.tags.height),levels=parseFloat(b.tags['building:levels']);
+ const h=Math.max(5,Math.min(80,Number.isFinite(tagged)&&tagged>0?tagged:Number.isFinite(levels)&&levels>0?levels*(gothic?4.6:3.9):type==='suzzallo'?22:timber?18:Math.max(12,baseHeight)));
+ const group=new T.Group();group.name=b.tags.name||type;group.userData.landmarkType=type;
+ const material=(color,roughness=.8,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
+ const stone=material(0xc5b69b),brick=material(0x886453),roof=material(0x53606a),glass=material(gothic?0x263e50:0x517687,.32,.2),trim=material(gothic?0xe1d3b8:0x303940),wood=material(0xb98a59),concrete=material(0xa6a6a1);
+ const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+ const shell=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false});shell.rotateX(-Math.PI/2);
+ const core=new T.Mesh(shell,[roof,gothic?brick:timber?trim:concrete]);group.add(core);
+ // Shared geometry per landmark to limit allocations.
+ const cube=new T.BoxGeometry(1,1,1);const batches=new Map();
+ function block(m,x,y,z,w,v,d,angle){if(w<=0||v<=0||d<=0)return;if(!batches.has(m))batches.set(m,[]);batches.get(m).push([x,y,z,w,v,d,angle]);}
+ const archCache=new Map();
+ function arch(w,ht,depth,m,x,y,z,angle){
+  const key=[w.toFixed(2),ht.toFixed(2),depth].join(':');let g=archCache.get(key);
+  if(!g){const s=new T.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w/2,ht*.65);s.quadraticCurveTo(w/2,ht*.86,0,ht);s.quadraticCurveTo(-w/2,ht*.86,-w/2,ht*.65);s.closePath();g=new T.ExtrudeGeometry(s,{depth,bevelEnabled:false,curveSegments:5});archCache.set(key,g)}
+  const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);mesh.rotation.y=angle;group.add(mesh);
+ }
+ for(let i=0;i<p.length;i++){
+  const a=p[i],b=p[(i+1)%p.length],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<2)continue;
+  const ux=dx/l,uz=dz/l,nx=uz,nz=-ux,angle=Math.atan2(uz,-ux);
+  // Local +Z points outwards; x axis follows the wall up to sign.
+  const at=(t,offset)=>[a[0]+ux*t+nx*offset,a[1]+uz*t+nz*offset];
+  function panel(m,t,y,w,ht,d,offset){const [x,z]=at(t,offset);block(m,x,y,z,w,ht,d,angle)}
+  if(gothic){
+   const n=Math.max(1,Math.floor(l/(type==='suzzallo'?5.5:4.4))),bay=l/n;
+   panel(stone,l/2,.65,l,1.3,.22,.09);
+   panel(stone,l/2,h*.37,l,.28,.26,.12);panel(stone,l/2,h-.22,l,.45,.35,.12);
+   for(let j=0;j<n;j++){
+    const t=(j+.5)*bay,w=Math.min(bay*.66,3.7),base=h*.40,wh=h*.49;
+    if(w<.55)continue;
+    let [x,z]=at(t,.06);arch(w+.34,wh+.22,.14,stone,x,base-.12,z,angle);
+    [x,z]=at(t,.22);arch(w,wh,.075,glass,x,base,z,angle);
+    for(const off of [-w*.21,0,w*.21])panel(trim,t+off,base+wh*.32,.075,wh*.64,.10,.31);
+    panel(stone,t,base-.12,w+.45,.24,.38,.14);
+    if(h>10){[x,z]=at(t,.09);arch(w*.72,h*.24,.12,stone,x,1.6,z,angle);[x,z]=at(t,.23);arch(w*.62,h*.215,.07,glass,x,1.7,z,angle)}
+    const end=j*bay+.18;
+    panel(stone,end,h*.48,.40,h*.91,.48,.20);
+    panel(trim,end,h-.25,.63,.5,.62,.22);
+    const [px,pz]=at(end,.23);
+    const pin=new T.Mesh(new T.ConeGeometry(.36,1.3,4),trim);pin.position.set(px,h+.57,pz);pin.rotation.y=angle;group.add(pin);
+   }
+  }else{
+   const floors=Math.max(2,Math.round(h/3.9)),fh=h/floors,n=Math.max(1,Math.ceil(l/2.8)),bay=l/n;
+   for(let f=0;f<floors;f++){
+    const y=f*fh;
+    panel(timber?wood:concrete,l/2,y+.18,l,.36,.35,.12);
+    for(let j=0;j<n;j++){
+     const t=(j+.5)*bay;panel(glass,t,y+fh*.53,bay*.91,fh*.80,.11,.09);
+     panel(trim,t+bay*.48,y+fh*.53,.09,fh*.83,.20,.16);
+     if(timber&&j%3===0)panel(wood,j*bay+.15,y+fh*.48,.24,fh*.9,.34,.20);
+    }
+   }
+   panel(trim,l/2,h-.12,l,.24,.45,.18);
+  }
+ }
+ const o=new T.Object3D();
+ for(const [mat,rows] of batches){const inst=new T.InstancedMesh(cube,mat,rows.length);rows.forEach(([x,y,z,w,ht,d,a],i)=>{o.position.set(x,y,z);o.rotation.y=a;o.scale.set(w,ht,d);o.updateMatrix();inst.setMatrixAt(i,o.matrix)});inst.computeBoundingSphere();group.add(inst)}
+ return group;
+}
