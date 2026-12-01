@@ -63,18 +63,27 @@ export function researchPlan(b) {
      if(solar&&f>=2){add("pv",t-bay*.39,y+fh*.51,.065,fh*.90,.44,.25);}
      if(door)add("metal",t,y+fh*.48,.06,fh*.76,.18,.16);
     }else if(gates){
-     // Staggered copper-toned fired clay, not timber; dark backing and spandrels.
-     const solid=f>0&&((column+Math.floor(f/2))%3===0||(column+f*2)%7===1);
+     // Pair consecutive stories into vertical rainscreen strips. Four finish variants
+     // approximate the documented flat/grooved matte/gloss terracotta, not timber.
+     const tier=Math.floor((f-1)/2),solid=f>0&&((column+tier)%3===0||(column+tier)%7===1);
      if(solid){
-      const w=bay-2*margin,mat="clay"+((column+f)%4);
-      add(mat,t,y+fh*.5,w,fh-.14,.17,.115);
-      for(const k of [-1,0,1])add("clayJoint",t+k*w/4,y+fh*.5,.023,fh-.22,.022,.205);
+      const w=bay-2*margin,finish=(column+tier)%4,mat="clay"+finish;
+      const depth=finish>=2?.23:.15;
+      add(mat,t,y+fh*.5,w,fh-.14,depth,depth/2+.045);
+      for(const k of (finish%2===0?[0]:[-1,0,1]))add("clayJoint",t+k*w/4,y+fh*.5,.018,fh-.22,.018,depth+.052);
+      for(const k of [.34,.67])add("clayJoint",t,y+fh*k,w-.035,.016,.016,depth+.052);
      }else{
       const w=bay-2*margin;
       add(f===0?"lobby":"glass",t,y+fh*(f===0?.51:.57),w,fh*(f===0?.88:.68),.085,.065);
       if(f>0)add("black",t,y+fh*.13,w,fh*.24,.12,.08);
       add("black",t,y+fh*.53,.055,fh*.87,.13,.12);
-      if(door){add("metal",t,y+2.1,.07,2.3,.15,.15);add("black",t,y+2.85,w,.15,.25,.16);}
+      if(door){
+       const dh=Math.min(2.55,fh*.84),dw=Math.min(1.9,w*.9);
+       add("lobby",t,dh/2+.06,dw,dh,.09,.135);
+       for(const k of [-1,0,1])add("black",t+k*dw/2,dh/2+.06,.055,dh,.15,.19);
+       for(const k of [-1,1])add("metal",t+k*.12,dh*.48,.045,Math.min(.55,dh*.32),.075,.29);
+       add("black",t,dh+.09,dw+.08,.09,.19,.18);
+      }
      }
      add("black",t,y+fh-.045,bay-margin,.09,.18,.10);
     }else{
@@ -82,14 +91,29 @@ export function researchPlan(b) {
      if(door){
       add("metal",t,y+1.65,w+.22,3.1,.13,.075);add("lobby",t,y+1.65,w,2.95,.10,.13);
       add("metal",t,y+1.58,.075,2.9,.18,.19);
+     }else if(e===entry&&j===Math.floor(n/2)){
+      // The Allen facade has a tall metal-framed glazed entrance bay. Position
+      // is a street-facing approximation, not a surveyed atrium reconstruction.
+      const aw=bay*.86;
+      add("glass",t,y+fh*.5,aw,fh-.10,.11,.10);
+      for(const k of [-1,0,1])add("metal",t+k*aw/2,y+fh*.5,.075,fh-.05,.22,.18);
+      add("metal",t,y+fh*.5,aw,.06,.20,.18);
+      add("metal",t,y+fh-.055,aw,.11,.22,.18);
      }else{
       add("metal",t,y+fh*.56,w+.10,fh*.62,.10,.065);
       add("glass",t,y+fh*.56,w,fh*.57,.11,.12);
       add("metal",t,y+fh*.56,.055,fh*.57,.16,.18);
-      if(f>0&&f<profile.floors-1)add("shade",t,y+fh*.91,w+.16,.13,.60,.29);
+      if(f>0&&f<profile.floors-1){
+       add("shade",t,y+fh*.91,w+.16,.13,.60,.29);
+       for(const k of [-1,1])add("metal",t+k*w*.43,y+fh*.88,.09,.12,.56,.29);
+       add("metal",t,y+fh*.91,w+.18,.10,.08,.59);
+      }
       add("plinth",t,y+fh*.24,w+.14,.13,.20,.12);
      }
-     if(f===profile.floors-1)add("metal",t,h-.52,bay-margin,.96,.16,.09);
+     if(f===profile.floors-1){
+      add("metal",t,h-.52,bay-margin,.96,.16,.09);
+      for(const k of [-.3,0,.3])add("shade",t+k*bay,h-.52,.035,.88,.045,.19);
+     }
     }
    }
   }
@@ -105,7 +129,7 @@ export function createResearchBuilding(T,b,baseHeight) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
  const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h;
- const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.78,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.78,.15],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x384b58,.38,.25],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.87,0],clay1:[0xc48a59,.87,0],clay2:[0xa96842,.9,0],clay3:[0xb98255,.82,0],clayJoint:[0x82583e,.92,0],roof:[0x52595d,.9,0]};
+ const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.78,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.78,.15],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x384b58,.38,.25],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],roof:[0x52595d,.9,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness}));}return materials.get(key);};
  const shape=new T.Shape();ring.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();

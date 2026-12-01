@@ -11,6 +11,20 @@ for(const b of hits){
  assert.deepEqual(researchPlan({...b,points:[...b.points].reverse()}),p);
  const rotated=[...p.ring.slice(1),p.ring[0],p.ring[1]];
  assert.deepEqual(researchPlan({...b,points:rotated}),p);
+ if(p.profile.kind==='allen'){
+  const atrium=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.ht-(p.h/6-.10))<1e-6);
+  assert.equal(atrium.length,5);assert.equal(new Set(atrium.map(a=>`${a.x},${a.z}`)).size,1);
+  assert(p.panels.some(a=>a.mat==='metal'&&a.d===.56));
+ }
+ if(p.profile.kind==='gates'){
+  const clay=p.panels.filter(a=>/^clay[0-3]$/.test(a.mat));
+  for(const a of clay){
+   const f=Math.floor(a.y/(p.h/5)),dy=(f%2===1?1:-1)*p.h/5;
+   assert(clay.some(q=>q.mat===a.mat&&Math.abs(q.x-a.x)<1e-8&&Math.abs(q.z-a.z)<1e-8&&Math.abs(q.y-a.y-dy)<1e-8));
+  }
+  assert.equal(new Set(clay.map(a=>a.mat)).size,4);
+  assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.d===.075).length,2);
+ }
  if(p.profile.kind==='ieb'){
   assert(p.panels.some(a=>a.mat==='iebAccent'));
   assert(p.panels.some(a=>a.mat==='iebTrim'&&a.d>=.48));
