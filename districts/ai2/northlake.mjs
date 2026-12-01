@@ -59,6 +59,12 @@ export function createNorthlake(T,b,foundationDepth=0){
       for(let t=.25;t<l;t+=1.4)panel(metal,t,base+.43,.045,.49,.065,.27);
     }
     panel(concrete,l/2,(base-footing)/2,l,base+footing,.10,.06);
+    // Precast podium panel joints visible in Built Work Photography's Northlake Commons-4
+    // exterior (https://architizer.com/idea/4057768/); approximate spacing, relief only.
+    if(south){
+      panel(concrete,l/2,base-.40,l,.22,.18,.13);
+      for(let t=1.2;t<l-.12;t+=2.4)panel(charcoal,t,base*.48,.022,base*.89,.023,.124);
+    }
     for(let j=0;j<n;j++){
       const t=(j+.5)*bay;
       if(!south||j%3===1)panel(glassDark,t,base*.51,bay*.89,base*.75,.13,.13);
