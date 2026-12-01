@@ -38,6 +38,23 @@ jobs:
           }
           console.log('Preview geometry:',world.roads.length,'roads,',world.buildings.length,'buildings');
           JS
+      - name: Verify DEM grid orientation and triangle sampling
+        run: node tools/test_terrain.mjs
+      - name: Verify actual Seattle DEM and hydrography
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const t=JSON.parse(fs.readFileSync('data/terrain.json','utf8'));
+          const g=t.grid;
+          if(g.nx<500||g.nz<500||g.heights.length!==g.nx*g.nz)throw Error('High-resolution DEM missing or malformed');
+          if(g.verticalDatum!=='NAVD88')throw Error('Expected NAVD88 terrain datum');
+          if(!t.water.some(w=>/Lake Union/i.test(w.name))||!t.water.some(w=>/Lake Washington/i.test(w.name)))throw Error('Missing real lake polygons');
+          if(!Array.isArray(t.waterways))throw Error('Missing NHD flowline layer');
+          const range=g.heights.reduce((r,v)=>[Math.min(r[0],v),Math.max(r[1],v)],[Infinity,-Infinity]);const [min,max]=range;
+          if(min< -100||max>300)throw Error('Seattle DEM elevation range invalid');
+          console.log('USGS 3DEP:',g.nx+'x'+g.nz,'grid',g.dx+'m x '+g.dz+'m','range',min,max,'NAVD88');
+          console.log('WA NHD waterbodies:',t.water.length,'flowlines:',t.waterways.length);
+          JS
       - name: Assemble public files
         run: |
           mkdir -p _site

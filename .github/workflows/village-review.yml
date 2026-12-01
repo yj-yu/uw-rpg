@@ -1,0 +1,51 @@
+name: Review University Village promenades
+on:
+  pull_request:
+    paths:
+      - 'districts/village/**'
+      - '.github/workflows/village-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Test real map and synthetic terrain
+        run: node districts/village/test.mjs
+      - name: Fetch pinned CC0 assets
+        if: success()
+        run: |
+          python3 - <<'PY'
+          import json,pathlib,urllib.request
+          root=pathlib.Path('assets/cc0')
+          manifest=json.loads((root/'library.json').read_text())
+          for item in manifest['items'].values():
+              rel=item['file']
+              assert item['license']=='CC0-1.0' and rel.startswith('lib/') and '..' not in rel
+              p=root/rel
+              p.parent.mkdir(parents=True,exist_ok=True)
+              url='https://raw.githubusercontent.com/yj-yu/gwanak-rpg/1bbb8da791a2687b64f6bec4e692ebb23f2e967a/models/cc0/'+rel
+              with urllib.request.urlopen(url,timeout=30) as response:
+                  data=response.read()
+              assert data[:4]==b'glTF'
+              p.write_bytes(data)
+          PY
+      - name: Capture actual game
+        run: |
+          python3 -m http.server 8000 > /tmp/village-http.log 2>&1 &
+          node districts/village/review.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: village-review
+          path: village-review/
+          if-no-files-found: warn

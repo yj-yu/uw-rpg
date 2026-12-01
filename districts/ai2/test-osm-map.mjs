@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {resolveMappedNorthlake,poiId} from './resolve-osm-map.mjs';
+const world={origin:[-122.308,47.655],bounds:[47.647,-122.33,47.669,-122.291],buildings:[]};
+const tags={name:'Northlake Commons',building:'commercial','addr:housenumber':'3800','addr:street':'Latona Avenue Northeast'};
+const fixture=()=>({elements:[{type:'node',id:poiId,lon:-122.32505,lat:47.65456,tags:{name:'Allen Institute for Artificial Intelligence','addr:housenumber':'3800','addr:street':'Latona Avenue Northeast'}},...[[-122.3254,47.6548],[-122.3247,47.6548],[-122.3247,47.6543],[-122.3254,47.6543]].map(([lon,lat],i)=>({type:'node',id:i+1,lon,lat})),{type:'way',id:12345,tags:{...tags},nodes:[1,2,3,4,1]}]});
+test('missing exact footprint is a candidate, not a mutated world',()=>{const a=resolveMappedNorthlake(world,fixture());assert.equal(a.stagedMissing,true);assert.equal(a.candidate.id,12345);assert.equal(a.candidate.points.length,5);assert.equal(world.buildings.length,0)});
+test('identical existing way preserves original collision',()=>{const a=resolveMappedNorthlake(world,fixture()),local={...a.candidate};const b=resolveMappedNorthlake({...world,buildings:[local]},fixture());assert.equal(b.stagedMissing,false);assert.equal(b.building,local);assert.equal(b.score,1)});
+test('wrong tenant address rejected',()=>{const f=fixture();f.elements[0].tags['addr:housenumber']='3801';assert.throws(()=>resolveMappedNorthlake(world,f),/tenant node/)});
+test('wrong building address/name rejected',()=>{const f=fixture();f.elements.at(-1).tags={name:'Dunn Lumber',building:'retail','addr:housenumber':'3801','addr:street':'Latona Avenue Northeast'};assert.throws(()=>resolveMappedNorthlake(world,f),/one exact/)});
+test('multiple exact buildings or relation require review',()=>{const f=fixture();f.elements.push({...f.elements.at(-1),id:12346});assert.throws(()=>resolveMappedNorthlake(world,f),/one exact/);const g=fixture();g.elements.push({type:'relation',id:1,tags});assert.throws(()=>resolveMappedNorthlake(world,g),/multipolygon/)});
+test('open or missing-node footprint rejected',()=>{const f=fixture();f.elements.at(-1).nodes.pop();assert.throws(()=>resolveMappedNorthlake(world,f),/closed/);const g=fixture();g.elements.at(-1).nodes[1]=99;assert.throws(()=>resolveMappedNorthlake(world,g),/missing node/)});
+test('clashing existing different way cannot be silently replaced',()=>{const a=resolveMappedNorthlake(world,fixture());assert.throws(()=>resolveMappedNorthlake({...world,buildings:[{...a.candidate,id:77}]},fixture()),/overlaps existing/)});
+test('stale matching ID with different polygon rejected',()=>{const a=resolveMappedNorthlake(world,fixture());const local={...a.candidate,points:a.candidate.points.map(([x,z])=>[x+50,z])};assert.throws(()=>resolveMappedNorthlake({...world,buildings:[local]},fixture()),/differs/)});

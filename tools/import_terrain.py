@@ -53,7 +53,7 @@ def raster_dem(world):
     x0=(tr.c+tr.a*.5-lon0)*111320*math.cos(math.radians(lat0));z0=(lat0-(tr.f+tr.e*.5))*110574
     dx=tr.a*111320*math.cos(math.radians(lat0));dz=-tr.e*110574
     if dx<=0 or dz<=0:raise RuntimeError('Unexpected 3DEP raster axes')
-    return {'grid':{'x':round(x0,3),'z':round(z0,3),'dx':round(dx,4),'dz':round(dz,4),'nx':int(arr.shape[1]),'nz':int(arr.shape[0]),'heights':np.round(arr,2).tolist(),'resolution':'USGS 3DEP source, ~4 m output grid','verticalDatum':'NAVD88'}},float(np.nanmin(arr)),float(np.nanmax(arr)),float(valid.mean())
+    return {'grid':{'x':round(x0,3),'z':round(z0,3),'dx':round(dx,4),'dz':round(dz,4),'nx':int(arr.shape[1]),'nz':int(arr.shape[0]),'heights':np.round(arr,2).ravel().tolist(),'resolution':'USGS 3DEP source, ~4 m output grid','verticalDatum':'NAVD88'}},float(np.nanmin(arr)),float(np.nanmax(arr)),float(valid.mean())
 def geo_query(layer,where,bounds):
     south,west,north,east=bounds
     params={'f':'geojson','where':where,'geometry':f'{west},{south},{east},{north}','geometryType':'esriGeometryEnvelope','inSR':4326,'outSR':4326,'outFields':'*','returnGeometry':'true','returnZ':'true','geometryPrecision':7,'spatialRel':'esriSpatialRelIntersects'}
@@ -83,7 +83,7 @@ def hydrography(world):
 def main():
     world=json.loads((ROOT/'data/world.json').read_text());terrain,lo,hi,coverage=raster_dem(world);water,flowlines=hydrography(world)
     out={'origin':world['origin'],'bounds':world['bounds'],**terrain,'water':water,'waterways':flowlines,
-      'sources':['USGS 3DEP Bare Earth DEM ImageServer (~4 m output grid; source resolution varies)','Washington State Department of Ecology TCP/EDAT State NHD: Waterbody layer 49 and Flowline layer 48 (locally improved to 1:4,800)','USACE Lake Washington Ship Canal seasonal levels converted to NAVD88; Lake Union published 18.6 ft NAVD88'],
+      'generatedAt':datetime.now(timezone.utc).isoformat(),'waterLevelDatum':'NAVD88','sources':['USGS 3DEP Bare Earth DEM ImageServer (~4 m output grid; source resolution varies)','Washington State Department of Ecology TCP/EDAT NHD: Waterbody layer 49 and Flowline layer 48; mapping scale varies by feature','USACE Lake Washington Ship Canal seasonal levels converted to NAVD88; Lake Union published 18.6 ft NAVD88'],
       'attribution':'USGS 3DEP; Washington State Department of Ecology NHD; USACE Seattle District',
       'notes':['DEM values are NAVD88 metres. 3DEP source resolution varies; output grid spacing is approximately 4 m.','Waterbody polygons and stream centerlines are official hydrography; stream widths and underwater bathymetry are not supplied by these layers.','Lake Washington uses the seasonal 20–22 ft USACE project datum cycle; Lake Union is set to published 18.6 ft NAVD88.']}
     (ROOT/'data/terrain.json').write_text(json.dumps(out,separators=(',',':'))+'\n')

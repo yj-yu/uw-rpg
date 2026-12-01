@@ -1,24 +1,42 @@
 name: Review UW 3D landmark models
 on:
   workflow_dispatch:
-  push:
-    branches: [main, district/ai2-northlake-verified-shell]
+  pull_request:
+    branches: [main]
     paths:
       - '.github/workflows/landmark-review.yml'
       - 'tools/capture_landmarks.cjs'
+      - 'districts/ai2/**'
+      - 'tools/test_terrain.mjs'
+      - 'systems/terrain.js'
       - 'systems/landmark-buildings.js'
       - 'game.js'
-      - 'districts/ai2/northlake.mjs'
-      - 'districts/ai2/resolve-footprint.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/landmark-review.yml'
+      - 'tools/capture_landmarks.cjs'
+      - 'tools/build_assets.py'
+      - 'tools/blender_bootstrap.py'
+      - 'assets/generated/**'
+      - 'systems/landmark-buildings.js'
+      - 'systems/terrain.js'
+      - 'systems/landcover.js'
+      - 'systems/building-batches.js'
+      - 'systems/ui/**'
+      - 'data/world.json'
+      - 'data/terrain.json'
+      - 'index.html'
+      - 'game.js'
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: uw-landmark-review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,48 +46,50 @@ jobs:
         run: |
           npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
           npx playwright install --with-deps chromium
-      - name: Verify Ai2 exact-address footprint
-        if: github.ref == 'refs/heads/district/ai2-northlake-verified-shell'
-        run: python3 districts/ai2/resolve-footprint.py
+      - name: Verify DEM grid orientation and triangle sampling
+        run: node tools/test_terrain.mjs
+      - name: Test Ai2 model and exact OSM API resolver
+        run: node --test districts/ai2/test-northlake.mjs districts/ai2/test-osm-map.mjs
+      - name: Resolve Ai2 exact address for PR review
+        id: ai2
+        if: github.head_ref == 'district/ai2-northlake-verified-shell' || github.ref_name == 'district/ai2-northlake-verified-shell'
+        continue-on-error: true
+        run: node districts/ai2/resolve-osm-map.mjs --stage-missing || python3 districts/ai2/resolve-footprint.py
       - name: Check real OSM building matches and geometry
         run: |
           node --input-type=module <<'JS'
           import * as T from 'three';
           import fs from 'node:fs';
           const {createLandmark,landmarkType}=await import('./systems/landmark-buildings.js');
-          const {verifiedWayId}=await import('./districts/ai2/verified-footprint.mjs');
           const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
           const matches=[];
           for(const b of world.buildings){
-            const type=landmarkType(b.tags);
+            const type=landmarkType(b.tags,b.landmark,b.id);
             const m=createLandmark(T,b,12);
             if(!m)continue;
             const box=new T.Box3().setFromObject(m);
             if(box.isEmpty()||![box.min.x,box.min.y,box.min.z,box.max.x,box.max.y,box.max.z].every(Number.isFinite))throw Error('Invalid geometry '+b.id);
-            matches.push({id:b.id,name:m.name,type:m.userData.landmarkType||type});
+            matches.push({id:b.id,name:m.name||b.tags.name||type,type:m.userData.landmarkType||type});
           }
           fs.mkdirSync('review-screenshots',{recursive:true});
           fs.writeFileSync('review-screenshots/geometry-matches.json',JSON.stringify(matches,null,2));
           console.log(JSON.stringify(matches));
           if(!matches.length)throw Error('No landmark matches in real map');
-          if(verifiedWayId!==null && !matches.some(m=>String(m.id)===String(verifiedWayId)&&m.name==='Northlake Commons (Ai2)'))throw Error('Verified Northlake did not replace the existing building');
+          if(matches.some(m=>['222831554','238213605'].includes(String(m.id))))throw Error('Misidentified legacy landmark rendered');
+          const marine=world.buildings.find(b=>String(b.id)==='53533396');
+          if(!marine||!matches.some(m=>String(m.id)==='53533396'&&m.type==='marine'))throw Error('Marine Studies OSM replacement missing');
+          const a=new T.Box3().setFromObject(createLandmark(T,marine,12,0));
+          const b=new T.Box3().setFromObject(createLandmark(T,marine,12,4));
+          if(Math.abs(a.max.y-b.max.y)>1e-4||Math.abs(a.min.y-b.min.y-4)>1e-4||a.min.x!==b.min.x||a.max.x!==b.max.x||a.min.z!==b.min.z||a.max.z!==b.max.z)throw Error('Foundation changed roof or footprint');
           JS
       - name: Capture game screenshots
         run: |
           python3 -m http.server 8000 > /tmp/uw-http.log 2>&1 &
           node tools/capture_landmarks.cjs
-      - name: Save verified identity after rendering
-        if: github.ref == 'refs/heads/district/ai2-northlake-verified-shell'
+      - name: Gate Ai2 merge on real footprint and screenshot
+        if: steps.ai2.outcome != 'skipped' && (github.head_ref == 'district/ai2-northlake-verified-shell' || github.ref_name == 'district/ai2-northlake-verified-shell')
         run: |
-          test -f review-screenshots/northlake-footprint.json
-          node -e "const fs=require('fs');const e=require('./review-screenshots/northlake-footprint.json');const models=require('./review-screenshots/models.json');if(!models.some(m=>String(m.id)===String(e.osmWayId)))process.exit(1);if(!fs.readdirSync('review-screenshots').some(n=>n.endsWith('-'+e.osmWayId+'.png')))process.exit(2)"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add districts/ai2/verified-footprint.mjs
-          if ! git diff --cached --quiet; then
-            git commit -m 'Verify Northlake Commons OSM identity after WebGL review'
-            git push origin HEAD:district/ai2-northlake-verified-shell
-          fi
+          node -e "const fs=require('fs');const e=require('./review-screenshots/northlake-footprint.json');const models=require('./review-screenshots/models.json');if(!models.some(m=>String(m.id)===String(e.osmWayId)))throw Error('Northlake replacement missing');if(!fs.readdirSync('review-screenshots').some(n=>n.endsWith('-'+e.osmWayId+'.png')))throw Error('Northlake screenshot missing');if(e.stagedMissing)throw Error('Preview used new OSM way: integrate reviewed footprint into main map before merging')"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

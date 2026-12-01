@@ -1,4 +1,5 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
 import {demoWorld,landmarks} from './demo-world.js';
 import {createStudent} from './systems/student.js';
 import {createVehicle} from './systems/vehicles.js';
@@ -6,21 +7,23 @@ import {createCityLife} from './systems/city-life.js';
 import {createProgress,createWanted} from './systems/progression.js';
 import {orbitControls} from './systems/camera.js';
 import {buildStreets} from './systems/streets.js';
-import {createLandmark} from './systems/landmark-buildings.js';
+import {createLandmark,rejectedLandmarkAlias} from './systems/landmark-buildings.js';
 import {createBuildingBatches} from './systems/building-batches.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
 import {makeTerrain} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
-let campusUI=null,worldData=null,terrain=null;
+let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0;
 const height=(x,z)=>terrain?terrain.height(x,z):0;
 const status=document.querySelector('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xb5c8dc);scene.fog=new THREE.Fog(0xb5c8dc,250,1600);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.5,2500);
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.querySelector('#world').append(renderer.domElement);
+const reviewMode=new URLSearchParams(location.search).get('review')==='1';
+// CI review renders only on demand; normal gameplay retains its animation loop.
+const renderer=new THREE.WebGLRenderer({antialias:!reviewMode,preserveDrawingBuffer:reviewMode});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.querySelector('#world').append(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff,0x65745b,2));const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(100,250,80);scene.add(sun);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:0x728d61}));ground.rotation.x=-Math.PI/2;scene.add(ground);
 const player=new THREE.Group();const student=createStudent(THREE);student.position.y=-.85;player.add(student);scene.add(player);let gait=0;
-const keys=new Set();let yaw=0,drag=false,loaded=false;const obstacles=[];const reviewBuildings=[];let reviewTarget=null;
+const keys=new Set();let yaw=0,drag=false,loaded=false;const obstacles=[];const reviewBuildings=[];const buildingLabels=[];let reviewTarget=null;
 function local(lon,lat){return [(lon+122.308)*111320*Math.cos(47.655*Math.PI/180),(47.655-lat)*110574]}
 let spawn=[0,-245]; let active=null,speed=0; const cars=[]; const wanted=createWanted(),progress=createProgress(landmarks);let city=null,previewMode=false;let mapBounds=[-950,-550,950,420];
 function reset(){active=null;speed=0;wanted.reset();player.visible=true;player.position.set(spawn[0],height(...spawn)+.85,spawn[1]);}reset();
@@ -30,9 +33,64 @@ for(const b of document.querySelectorAll('[data-key]')){b.style.touchAction='non
 const orbit=orbitControls(renderer.domElement);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!=(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit}
-function build(data){worldData=data;if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}buildStreets(THREE,scene,data.roads,height);
-const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const special=data.origin?createLandmark(THREE,b,h):null;if(special){special.position.y=height(p.reduce((a,q)=>[a[0]+q[0]/p.length,a[1]+q[1]/p.length],[0,0])[0],p.reduce((a,q)=>[a[0]+q[0]/p.length,a[1]+q[1]/p.length],[0,0])[1]);scene.add(special);reviewBuildings.push({id:b.id,name:b.tags.name||special.name,mesh:special});console.info('Landmark model:',b.id,b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
-console.info('Batched building cells:',batches.finish());const cover=addLandcover(THREE,scene,data,height,blocked);console.info('OSM landcover and mapped trees:',cover);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
+async function loadLandmarkAssets(){
+ try{
+  const response=await fetch('./assets/generated/landmarks.json',{signal:AbortSignal.timeout(12000)});
+  if(!response.ok)return 0;
+  const manifest=await response.json(),loader=new GLTFLoader();
+  for(const item of manifest.models||[]){
+   const entry=reviewBuildings.find(b=>String(b.id)===String(item.osm_id));if(!entry)continue;
+   try{
+    // Generated assets are optional. Bound the network wait and keep the mapped
+    // procedural replacement if the self-contained GLB is missing or invalid.
+    if(!/^[a-z0-9-]+\.glb$/i.test(item.file)||!Array.isArray(item.center)||item.center.length!==2||!item.center.every(Number.isFinite)||!Number.isFinite(item.height))throw Error('Invalid landmark manifest');
+    const asset=await fetch('./assets/generated/'+item.file,{signal:AbortSignal.timeout(15000)});
+    if(!asset.ok)throw Error('Landmark asset HTTP '+asset.status);
+    const bytes=await asset.arrayBuffer();
+    const gltf=await loader.parseAsync(bytes,'./assets/generated/'),model=gltf.scene;
+    const bounds=new THREE.Box3().setFromObject(model);
+    if(bounds.isEmpty()||![...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite))throw Error('Invalid landmark bounds');
+    model.name=item.name;model.position.set(item.center[0],height(item.center[0],item.center[1]),item.center[1]);
+    // The GLB replaces the facade, not the OSM collision polygon. Retain a
+    // footprint-shaped plinth below the asset datum on sloping ground.
+    const {footprint,foundationBottom}=entry,datum=model.position.y;
+    if(footprint&&Number.isFinite(foundationBottom)&&datum>foundationBottom){
+      const shape=new THREE.Shape();
+      footprint.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+      const geo=new THREE.ExtrudeGeometry(shape,{depth:datum-foundationBottom+.08,bevelEnabled:false});geo.rotateX(-Math.PI/2);
+      const plinth=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x85837b,roughness:.95}));
+      plinth.name='Mapped footprint foundation (visual approximation)';
+      plinth.position.set(-model.position.x,foundationBottom-datum,-model.position.z);model.add(plinth);
+    }
+    scene.remove(entry.mesh);entry.mesh=model;scene.add(model);
+    const label=buildingLabels.find(b=>b.name===item.name);if(label)label.sprite.position.y=height(item.center[0],item.center[1])+item.height+2;
+    landmarkGlbCount++;
+   }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message)}
+  }
+ }catch(e){console.info('Using procedural landmark meshes:',e.message)}
+ return landmarkGlbCount;
+}
+function makeBuildingLabel(name,x,y,z){
+ const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;const ctx=canvas.getContext('2d');
+ ctx.fillStyle='rgba(20,31,43,.88)';ctx.beginPath();ctx.roundRect(8,8,496,80,18);ctx.fill();
+ ctx.strokeStyle='#d9b66e';ctx.lineWidth=4;ctx.stroke();
+ ctx.font='bold 36px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff4dc';ctx.fillText(name.slice(0,38),256,49,460);
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+ const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
+ sprite.position.set(x,y,z);sprite.scale.set(Math.max(6,Math.min(21,name.length*.43+4)),2.8,1);scene.add(sprite);
+ buildingLabels.push({name,x,z,sprite,texture});
+}
+function build(data){
+ // Remove rejected aliases from the runtime copy, including the imported
+ // Gwanak HUD/minimap. Preserve source OSM tags and every footprint.
+ data={...data,buildings:data.buildings.map(b=>rejectedLandmarkAlias(b.id)?{...b,landmark:null}:b)};
+ worldData=data;if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}buildStreets(THREE,scene,data.roads,height);
+const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const cx=p.reduce((a,q)=>a+q[0]/p.length,0),cz=p.reduce((a,q)=>a+q[1]/p.length,0);const base=height(cx,cz);let foundation=0;
+// Follow the original footprint: extend the shell down to its lowest sampled edge.
+// This is a visual plinth, not a surveyed foundation or a collision expansion.
+if(data.origin)for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length],n=Math.max(1,Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/4));for(let j=0;j<n;j++){const t=j/n;foundation=Math.max(foundation,base-height(a[0]+t*(q[0]-a[0]),a[1]+t*(q[1]-a[1])));}}
+const special=data.origin?createLandmark(THREE,b,h,foundation+.25):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,footprint:p,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=(!rejectedLandmarkAlias(b.id)&&b.landmark?.name)||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
+console.info('Batched building cells:',batches.finish());landcoverStats=addLandcover(THREE,scene,data,height,blocked);console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
 const info=document.createElement('p');document.querySelector('#hud').append(info);
@@ -66,8 +124,10 @@ async function initializeWorld(){
     loading?.progress(65,data?'Building Seattle streets':'Preparing hand-built preview');
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     if(data){
-      try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');terrain=makeTerrain(THREE,scene,dem);ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
+      try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=(data.waterways||[]).map(w=>({name:w.tags?.name||w.tags?.waterway||'OSM waterway',ftype:['canal','ditch'].includes(w.tags?.waterway)?336:460,order:1,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined,points:w.points}));
+      terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]});ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
       build(data);
+      await loadLandmarkAssets();
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
       const origin=local(-122.3078,47.6572);
       const spots=[origin];
@@ -90,19 +150,20 @@ async function initializeWorld(){
   if(worldData){campusUI=mountCampusUI({world:worldData,player,orbit,keys,progress,landmarks,renderer,reset,interact});mini.hidden=true;}
   loading?.progress(90,'Rendering the first frame');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  if(new URLSearchParams(location.search).get('review')==='1'){
-    window.__uwReview={models:()=>reviewBuildings.map(({id,name})=>({id,name})),focus(id){
+  if(reviewMode){
+    window.__uwReview={models:()=>reviewBuildings.map(({id,name})=>({id,name})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,buildingLabels:buildingLabels.length,landmarkGlbs:landmarkGlbCount,focus(id){
       const entry=reviewBuildings.find(b=>b.id===id);if(!entry)return false;
       const box=new THREE.Box3().setFromObject(entry.mesh),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
-      const r=Math.max(size.x,size.z,size.y,16);reviewTarget={center,r};return true;
+      const r=Math.max(size.x,size.z,size.y,16);reviewTarget={center,r};frame(true);return true;
     }};
   }
+  if(reviewMode)frame(true);
   window.dispatchEvent(new Event('uw-ready'));
 }
 initializeWorld().catch(error=>{console.error(error);loading?.fail()});
-const clock=new THREE.Clock();function frame(){requestAnimationFrame(frame);const dt=campusUI?.paused?0:Math.min(clock.getDelta(),.05);if(campusUI?.paused){clock.getDelta();keys.clear();}let f=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')),s=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));let target=player;yaw=orbit.yaw;
+const clock=new THREE.Clock();function frame(force=false){if(!reviewMode)requestAnimationFrame(()=>frame());else if(!force)return;const dt=reviewMode||campusUI?.paused?0:Math.min(clock.getDelta(),.05);if(campusUI?.paused){clock.getDelta();keys.clear();}let f=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')),s=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));let target=player;yaw=orbit.yaw;
 if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*dt*(spec?.accel||6),-8,spec?.maxSpeed||30);if(!f)speed*=Math.exp(-dt*1.6);if(Math.abs(speed)>.2)active.rotation.y-=s*dt*(active.userData.spec?.turn||1.5)*Math.sign(speed);const x=active.position.x-Math.sin(active.rotation.y)*speed*dt,z=active.position.z-Math.cos(active.rotation.y)*speed*dt;if(!blocked(x,z,2)){active.position.x=x;active.position.z=z;active.position.y=height(x,z)}else speed=0;active.userData.animate?.(dt,speed,s);target=active;}
 else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){player.position.x=x;player.position.z=z;player.position.y=height(x,z)+.85}}
 if(!active){const moving=Math.hypot(f,s)>0;gait+=dt*(moving?11:0);student.userData.animate(gait,moving?1:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 const d=orbit.distance,flat=Math.cos(orbit.pitch)*d;camera.position.set(target.position.x+Math.sin(orbit.yaw)*flat,target.position.y+1+Math.sin(orbit.pitch)*d,target.position.z+Math.cos(orbit.yaw)*flat);camera.lookAt(target.position.x,target.position.y+1,target.position.z);
-info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);}if(loaded&&dt>0){progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}if(reviewTarget){const {center,r}=reviewTarget;camera.position.set(center.x-r*.95,center.y+r*.48,center.z+r*.70);camera.lookAt(center);}campusUI?.update(performance.now());renderer.render(scene,camera)}frame();
+let nearestBuilding=null,nearestBuildingDistance=Infinity;for(const label of buildingLabels){const d=Math.hypot(label.x-target.position.x,label.z-target.position.z);label.sprite.visible=d<95;if(d<nearestBuildingDistance){nearestBuildingDistance=d;nearestBuilding=label}}info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';if(nearestBuilding&&nearestBuildingDistance<55)info.textContent+=' · '+nearestBuilding.name;const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);}if(loaded&&dt>0){progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}if(reviewTarget){const {center,r}=reviewTarget;camera.position.set(center.x-r*.95,center.y+r*.48,center.z+r*.70);camera.lookAt(center);}campusUI?.update(performance.now());renderer.render(scene,camera);if(reviewMode)renderer.getContext().finish()}frame();
