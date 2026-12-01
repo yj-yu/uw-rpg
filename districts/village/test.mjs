@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -40,10 +40,22 @@ const repeated=pavingGeometry(T,[road(9,base,[pt(0,0),pt(0,8),pt(0,8)])],height)
 assert(repeated.attributes.position.count>0);
 assert(repeated.attributes.position.array.some((x,i)=>i%3===2&&Math.abs(x-pt(0,8)[1])<.001));
 const pixels=paverPixels();assert.equal(pixels.length,64*64*4);
-assert.equal(pixels[0],125);assert(pixels[(8*64+8)*4]>220);
+assert.equal(pixels[0],125);assert(pixels[(8*64+8)*4]>=204);
 assert.equal(pixels[(40*64+32)*4],125,'Second row is staggered');
+const relief=paverReliefPixels();
+assert.equal(relief.length,64*64*4);
+assert.equal(relief[0],0);
+assert.equal(relief[(8*64+1)*4],128);
+assert.equal(relief[(8*64+8)*4],255);
+assert.equal(relief[(40*64+32)*4],0);
+assert.equal(relief[(40*64+8)*4],255);
+for(let i=0;i<relief.length;i+=4)assert.equal(relief[i+3],255);
 const scene=new T.Scene();const mesh=addVillagePaving(T,scene,p.promenades,height);
 assert(mesh);assert.equal(scene.children.length,1);assert.equal(mesh.material[1].map.wrapS,T.RepeatWrapping);
+assert.equal(mesh.material[1].map.colorSpace,T.SRGBColorSpace);
+assert.equal(mesh.material[1].bumpMap.colorSpace,T.NoColorSpace);
+assert.equal(mesh.material[1].bumpMap.wrapT,T.RepeatWrapping);
+assert.equal(mesh.material[1].bumpScale,.004);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 
 // Non-planar 4 m grid: the interpolated surface must match the two rendered

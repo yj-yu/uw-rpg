@@ -36,9 +36,22 @@ export function paverPixels(size=64){
  const data=new Uint8Array(size*size*4);
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
   const row=y<size/2?0:1, sx=(x+row*size/2)%size, sy=y%(size/2);
-  const joint=sx<2||sy<2, bevel=sx<4||sy<4||sx>=size-2||sy>=size/2-2;
+  const joint=sx<1||sy<1, bevel=sx<3||sy<3||sx>=size-1||sy>=size/2-1;
   const grain=((Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0)%13;
-  const v=joint?125:bevel?199:232+grain;
+  const v=joint?125:bevel?174:204+grain;
+  data.set([v,v,v,255],4*(y*size+x));
+ }
+ return data;
+}
+
+// Separate linear height texture: mortar is recessed, never a raised ridge.
+// The same UV repeat covers 0.24 m by 0.24 m (two staggered courses).
+export function paverReliefPixels(size=64){
+ const data=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const row=y<size/2?0:1,sx=(x+row*size/2)%size,sy=y%(size/2);
+  const d=Math.min(sx,size-sx,sy,size/2-sy);
+  const v=d===0?0:d===1?128:255;
   data.set([v,v,v,255],4*(y*size+x));
  }
  return data;
@@ -141,8 +154,13 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry)
  const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
  const map=new T.DataTexture(paverPixels(),64,64);
  map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
- map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
- const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide,map});
+ map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
+ // Authored pixel values describe display-referred greys, not linear light.
+ map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true;
+ const bumpMap=new T.DataTexture(paverReliefPixels(),64,64);
+ bumpMap.wrapS=bumpMap.wrapT=T.RepeatWrapping;bumpMap.magFilter=T.LinearFilter;
+ bumpMap.minFilter=T.LinearMipmapLinearFilter;bumpMap.generateMipmaps=true;bumpMap.needsUpdate=true;
+ const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide,map,bumpMap,bumpScale:.004});
  const mesh=new T.Mesh(g,[plain,units]);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
 }
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
