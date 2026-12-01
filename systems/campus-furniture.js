@@ -2,7 +2,7 @@ import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/js
 
 // Reuse the pinned, CC0-licensed SNU Online assets shipped by Pages.
 // Placement is procedural scenery, not a claim about surveyed furniture.
-export async function addCampusFurniture(T,scene,world,blocked,origin){
+export async function addCampusFurniture(T,scene,world,blocked,origin,height=()=>0){
  const response=await fetch('./assets/cc0/library.json');if(!response.ok)return 0;
  const {items}=await response.json();
  const loader=new GLTFLoader(),group=new T.Group();group.name='SNU CC0 campus furniture';scene.add(group);
@@ -25,7 +25,7 @@ export async function addCampusFurniture(T,scene,world,blocked,origin){
   const entry=items[id],sites=slots.filter(p=>p.type===id);if(!entry||entry.license!=='CC0-1.0'||!sites.length)return;
   try{const gl=await loader.loadAsync('./assets/cc0/'+entry.file);gl.scene.updateMatrixWorld(true);
    gl.scene.traverse(src=>{if(!src.isMesh)return;const inst=new T.InstancedMesh(src.geometry,src.material,sites.length),o=new T.Object3D(),m=new T.Matrix4();
-    sites.forEach((p,i)=>{o.position.set(p.x,.05,p.z);o.rotation.y=p.yaw;o.updateMatrix();m.multiplyMatrices(o.matrix,src.matrixWorld);inst.setMatrixAt(i,m)});inst.computeBoundingSphere();group.add(inst);});count+=sites.length;
+    sites.forEach((p,i)=>{o.position.set(p.x,height(p.x,p.z)+.05,p.z);o.rotation.y=p.yaw;o.updateMatrix();m.multiplyMatrices(o.matrix,src.matrixWorld);inst.setMatrixAt(i,m)});inst.computeBoundingSphere();group.add(inst);});count+=sites.length;
   }catch(e){console.warn('Optional CC0 model unavailable:',id);}
  }));
  return count;
