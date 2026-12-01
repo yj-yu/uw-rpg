@@ -8,6 +8,7 @@ import {orbitControls} from './systems/camera.js';
 import {buildStreets} from './systems/streets.js';
 import {createLandmark} from './systems/landmark-buildings.js';
 import {createBuildingBatches} from './systems/building-batches.js';
+import {addDennyRoof} from './systems/denny-roof.js';
 const status=document.querySelector('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xb5c8dc);scene.fog=new THREE.Fog(0xb5c8dc,250,1600);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.5,2500);
@@ -26,7 +27,9 @@ const orbit=orbitControls(renderer.domElement);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!=(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit}
 function build(data){if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}buildStreets(THREE,scene,data.roads);
-const batches=createBuildingBatches(THREE,scene);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const special=data.origin?createLandmark(THREE,b,h):null;if(special){scene.add(special);reviewBuildings.push({id:b.id,name:b.tags.name||special.name,mesh:special});console.info('Landmark model:',b.id,b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
+const batches=createBuildingBatches(THREE,scene);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const special=data.origin?createLandmark(THREE,b,h):null;if(special){scene.add(special);reviewBuildings.push({id:b.id,name:b.tags.name||special.name,mesh:special});console.info('Landmark model:',b.id,b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);
+  if (data.origin && b.id === 30861157 && b.tags.ref === 'DEN') addDennyRoof(THREE, scene, h);
+}obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
 console.info('Batched building cells:',batches.finish());loaded=true;status.textContent='Seattle map loaded · OSM footprints · estimated heights · flat terrain';const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
