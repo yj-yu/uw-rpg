@@ -1,3 +1,4 @@
+import {createBloomNotebook} from './systems/bloom-notebook.js';
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {demoWorld,landmarks} from './demo-world.js';
 import {createStudent} from './systems/student.js';
@@ -28,6 +29,7 @@ loaded=true;status.textContent='Seattle map loaded · OSM footprints · estimate
 const real=new URLSearchParams(location.search).get('map')==='osm';
 const info=document.createElement('p');document.querySelector('#hud').append(info);
 const action=document.createElement('button');action.textContent='Enter / exit vehicle (E)';document.querySelector('#hud').append(action);
+const updateBloomNotebook = createBloomNotebook(document.querySelector('#hud'), landmarks, progress);
 const mini=document.createElement('div');mini.style.cssText='position:fixed;right:16px;bottom:16px;background:#241a39dd;padding:12px;border:1px solid #b7a57a;border-radius:10px;font:13px system-ui';document.body.append(mini);
 const stats=document.createElement('p');stats.setAttribute('aria-live','off');document.querySelector('#hud').append(stats);const notice=document.createElement('p');notice.setAttribute('role','status');document.querySelector('#hud').append(notice);
 const mat=(color)=>new THREE.MeshStandardMaterial({color});
@@ -72,5 +74,6 @@ if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*d
 else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!previewMode? !obstacles.some(b=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&inside(x,z,b.ring)):!blocked(x,z)){player.position.x=x;player.position.z=z}}
 if(!active){const moving=Math.hypot(f,s)>0;gait+=dt*(moving?11:0);student.userData.animate(gait,moving?1:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 camera.position.set(target.position.x+Math.sin(yaw)*(active?15:11),target.position.y+(active?8:7),target.position.z+Math.cos(yaw)*(active?15:11));camera.lookAt(target.position.x,target.position.y+1,target.position.z);
+if (previewMode) updateBloomNotebook(target.position);
 info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · 
 +progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}renderer.render(scene,camera)}frame();
