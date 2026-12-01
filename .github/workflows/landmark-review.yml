@@ -7,6 +7,13 @@ on:
       - '.github/workflows/landmark-review.yml'
       - 'tools/capture_landmarks.cjs'
       - 'systems/landmark-buildings.js'
+      - 'systems/terrain.js'
+      - 'systems/landcover.js'
+      - 'systems/building-batches.js'
+      - 'systems/ui/**'
+      - 'data/world.json'
+      - 'data/terrain.json'
+      - 'index.html'
       - 'game.js'
 permissions:
   contents: read
