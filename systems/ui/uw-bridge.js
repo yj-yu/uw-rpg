@@ -1,0 +1,39 @@
+// UW engine bridge for the directly imported Gwanak/POSTECH UI shells.
+export function mountCampusUI({world,player,orbit,keys,progress,landmarks,renderer,reset,interact}){
+ const $=id=>document.getElementById(id);
+ const center=p=>{const a=p.length>3&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]?p.slice(0,-1):p;return [a.reduce((s,q)=>s+q[0],0)/a.length,a.reduce((s,q)=>s+q[1],0)/a.length]};
+ const D={r:world.roads.map(r=>({p:r.points,t:r.tags?.highway,tu:r.tags?.tunnel==='yes'})),b:world.buildings.filter(b=>b.points.length>=3).map(b=>({p:b.points,c:center(b.points),n:b.tags?.name||b.tags?.['name:en']||'',d:b.tags?.ref||'',fl:b.tags?.['building:levels']})),a:[],poi:landmarks.map(l=>({n:l.name,c:[l.x,l.z]}))};
+ const w={D,avatar:player,uiPaused:false,view:{get dist(){return orbit.distance},set dist(v){orbit.distance=v}},multiplayer:null};
+ const targetNames=landmarks.map(l=>l.name);
+ Object.assign(window.UWRPG,{keys,buildingName:b=>b.n,getVisited:()=>new Set(progress.state.visited),questProgress:v=>targetNames.map(name=>({name:'Discover '+name,story:'Explore the campus landmark',count:v.has(name)?1:0,places:[name],reward:100,complete:v.has(name)}))});
+ const show=id=>$(id).showModal();
+ $('settings-open').onclick=()=>show('game-options');
+ $('b-multi').onclick=()=>show('multiplayer');
+ $('view-mode').onclick=()=>{orbit.distance=orbit.distance>8?5:14};
+ $('quest-open').onclick=()=>window.GameMenu.open('quests');
+ $('research-open').onclick=()=>show('research-dialog');
+ $('letter-open').onclick=()=>show('letter-dialog');
+ $('action').onclick=interact;
+ $('camera-distance').oninput=e=>orbit.distance=Number(e.target.value);
+ $('graphics-quality').onchange=e=>{const v=e.target.value;renderer.setPixelRatio(v==='low'?1:v==='high'?Math.min(2,devicePixelRatio):Math.min(1.5,devicePixelRatio));renderer.setSize(innerWidth,innerHeight)};
+ $('ui-layout-edit').onclick=()=>{$('game-options').close();window.Panels?.edit(true)};
+ $('ui-layout-reset').onclick=()=>window.Panels?.resetAll();
+ $('ui-return').onclick=()=>{$('game-options').close();reset()};
+ $('mp-chat-form').onsubmit=e=>{e.preventDefault()};
+ const menu=window.UWRPG.initGwanakUI(w);
+ const hud=window.UWRPG.initGwanakPolish(w);
+ const mini=$('mini'),c=mini.getContext('2d');
+ let last=-Infinity;const R=150;
+ function drawMini(){
+  const x=player.position.x,z=player.position.z,S=mini.width/(2*R),X=a=>(a-x)*S+mini.width/2,Z=b=>(b-z)*S+mini.height/2;
+  c.fillStyle='#304537';c.fillRect(0,0,mini.width,mini.height);
+  function path(p){c.beginPath();p.forEach((q,i)=>i?c.lineTo(X(q[0]),Z(q[1])):c.moveTo(X(q[0]),Z(q[1])))}
+  for(const r of D.r){if(r.tu||!r.p.length||!r.p.some(p=>Math.abs(p[0]-x)<R+80&&Math.abs(p[1]-z)<R+80))continue;path(r.p);c.strokeStyle=/foot|path|steps/.test(r.t)?'#acae91':'#dfd8b9';c.lineWidth=/foot|path|steps/.test(r.t)?1.1:2.5;c.stroke()}
+  for(const b of D.b){if(Math.abs(b.c[0]-x)>R+60||Math.abs(b.c[1]-z)>R+60)continue;path(b.p);c.closePath();c.fillStyle='#c1b59b';c.fill()}
+  c.fillStyle='#ffcd58';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(mini.width/2,mini.height/2,5,0,Math.PI*2);c.fill();c.stroke();
+ }
+ return {get paused(){return w.uiPaused||!!document.querySelector('dialog[open]')||document.body.classList.contains('pn-edit')},update(t){
+   menu(t);hud(t);if(t-last<350)return;last=t;
+   $('ui-level').textContent='Lv '+progress.rank;$('ui-cash').textContent=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(progress.state.cash);$('ui-visited').textContent=progress.state.visited.length;$('xp-fill').style.width=(progress.state.xp%200)/2+'%';$('ui-xp').textContent=progress.state.xp+' XP';drawMini();
+ }};
+}
