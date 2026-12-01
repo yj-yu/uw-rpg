@@ -1,6 +1,14 @@
 name: Review UW 3D landmark models
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/landmark-review.yml'
+      - 'tools/capture_landmarks.cjs'
+      - 'tools/test_terrain.mjs'
+      - 'systems/terrain.js'
+      - 'game.js'
   push:
     branches: [main]
     paths:
@@ -18,7 +26,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: uw-landmark-review
+  group: uw-landmark-review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   render:
@@ -33,6 +41,8 @@ jobs:
         run: |
           npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
           npx playwright install --with-deps chromium
+      - name: Verify DEM grid orientation and triangle sampling
+        run: node tools/test_terrain.mjs
       - name: Check real OSM building matches and geometry
         run: |
           node --input-type=module <<'JS'
@@ -43,7 +53,7 @@ jobs:
           const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
           const matches=[];
           for(const b of world.buildings){
-            const type=landmarkType(b.tags);
+            const type=landmarkType(b.tags,b.landmark);
             if(!type)continue;
             const m=createLandmark(T,b,12);
             if(!m)continue;
