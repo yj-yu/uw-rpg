@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "uw-seattle",
+  "name": "University of Washington — Seattle",
+  "language": "en",
+  "map": {
+    "status": "schematic",
+    "coordinateSystem": "local-meters-x-east-z-south",
+    "origin": null,
+    "source": "OpenStreetMap planned"
+  },
+  "imagery": {
+    "provider": "Mapillary",
+    "secret": "MAPILLARY_TOKEN",
+    "status": "not configured"
+  },
+  "game": {
+    "onlineSpeed": 1,
+    "lockOnlineSpeed": true
+  },
+  "signature": "The Quad cherry blossoms"
+}
