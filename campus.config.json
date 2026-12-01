@@ -11,13 +11,29 @@
       47.655
     ],
     "bounds": [
-      47.642,
-      -122.325,
-      47.671,
-      -122.286
+      47.647,
+      -122.33,
+      47.669,
+      -122.291
     ],
     "source": "OpenStreetMap / Overpass",
-    "file": "data/world.json"
+    "file": "data/world.json",
+    "landmarks": [
+      {
+        "name": "Ai2 — Northlake Commons",
+        "address": "3800 Latona Ave NE, Seattle, WA",
+        "source": "https://allenai.org/contact"
+      },
+      {
+        "name": "The Quad"
+      },
+      {
+        "name": "The Ave"
+      },
+      {
+        "name": "University Village"
+      }
+    ]
   },
   "imagery": {
     "provider": "Mapillary",
