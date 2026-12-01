@@ -1,0 +1,62 @@
+name: Publish playable UW preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: uw-pages
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: |
+          for f in game.js demo-world.js loading.js; do
+            node --input-type=module --check < "$f"
+          done
+      - name: Verify preview geometry
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          const src=readFileSync('demo-world.js','utf8');
+          const {demoWorld,landmarks}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+          const world=demoWorld();
+          assert(world.roads.length>0 && world.buildings.length>0);
+          assert(landmarks.length>=4);
+          for(const feature of [...world.roads,...world.buildings]){
+            assert(feature.points.every(p=>p.length===2 && p.every(Number.isFinite)));
+          }
+          console.log('Preview geometry:',world.roads.length,'roads,',world.buildings.length,'buildings');
+          JS
+      - name: Assemble public files
+        run: |
+          mkdir -p _site
+          cp index.html style.css loading.js game.js demo-world.js _site/
+          for dir in data assets districts systems vendor; do
+            if [ -d "$dir" ]; then cp -R "$dir" _site/; fi
+          done
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Deploy preview
+        id: deployment
+        uses: actions/deploy-pages@v4
