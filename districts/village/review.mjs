@@ -9,7 +9,7 @@ const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);ga
 replace('buildStreets(THREE,scene,data.roads,height);','const village=partitionVillageRoads(data);buildStreets(THREE,scene,village.remaining,height);addVillagePaving(THREE,scene,village.promenades,height);');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
 replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height);\n      // Use mapped road segments for parked starter vehicles');
-replace("window.dispatchEvent(new Event('uw-ready'));","window.__villageView=(x,z,yaw)=>{player.position.set(x,height(x,z)+.85,z);orbit.yaw=yaw;orbit.pitch=.45;orbit.distance=18;};window.dispatchEvent(new Event('uw-ready'));");
+replace("window.dispatchEvent(new Event('uw-ready'));","window.__villageView=(x,z,yaw)=>{player.position.set(x,height(x,z)+.85,z);orbit.yaw=yaw;orbit.pitch=.45;orbit.distance=7;};window.dispatchEvent(new Event('uw-ready'));");
 fs.writeFileSync(file,game);
 const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
@@ -17,12 +17,27 @@ try{
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:8000/?review=1');
  await page.waitForFunction(()=>typeof window.__villageView==='function',{},{timeout:120000});
- assert.match(await page.locator('#status').innerText(),/DEM terrain/);
+ assert.match(await page.locator('#status').innerText(),/USGS 3DEP terrain|DEM terrain/);
  const world=JSON.parse(fs.readFileSync('data/world.json','utf8')),center=villageCenter(world);
  const furniture=await page.evaluate(()=>window.__villageFurniture);console.log('SNU CC0 furniture placements:',furniture);
  const {partitionVillageRoads}=await import('./promenades.mjs');
  const {promenades}=partitionVillageRoads(world);
- const positions=promenades.slice(0,3).map(r=>r.points[Math.floor(r.points.length/2)]);
+ // Review actual OSM-tagged pavers closest to the geotagged reference photo.
+const [lon,lat]=world.origin;
+const camera=[(-122.299164-lon)*111320*Math.cos(lat*Math.PI/180),(lat-47.661858)*110574];
+function distance(r){
+ let best=Infinity;
+ for(let i=1;i<r.points.length;i++){
+  const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[1]-a[1],ll=dx*dx+dz*dz;
+  const t=ll?Math.max(0,Math.min(1,((camera[0]-a[0])*dx+(camera[1]-a[1])*dz)/ll)):0;
+  best=Math.min(best,Math.hypot(camera[0]-a[0]-t*dx,camera[1]-a[1]-t*dz));
+ }
+ return best;
+}
+const selected=promenades.filter(r=>['paving_stones','sett','bricks'].includes(r.tags.surface)).sort((a,b)=>distance(a)-distance(b)).slice(0,3);
+const positions=selected.map(r=>{const i=Math.max(1,Math.floor(r.points.length/2)),a=r.points[i-1],b=r.points[i];return [(a[0]+b[0])/2,(a[1]+b[1])/2]});
+const photoProximity=selected.map(r=>({id:r.id,metres:distance(r)}));
+console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.stringify(photoProximity));
  if(!positions.length)positions.push(center);
  fs.mkdirSync('village-review',{recursive:true});
  for(let i=0;i<positions.length;i++){
@@ -30,5 +45,5 @@ try{
   await page.waitForTimeout(800);await page.screenshot({path:'village-review/promenade-'+i+'.png'});
  }
  assert.deepEqual(errors,[]);assert(furniture>0,'No CC0 furniture rendered');
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,errors},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,errors},null,2));
 }finally{await browser.close();fs.writeFileSync(file,original)}
