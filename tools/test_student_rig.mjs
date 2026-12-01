@@ -1,0 +1,43 @@
+// Run: npm install --no-save --no-package-lock three@0.160.1; node tools/test_student_rig.mjs
+import * as T from 'three';
+import {readFileSync} from 'node:fs';
+const source = readFileSync(new URL('../systems/student.js', import.meta.url), 'utf8');
+const {createStudent} = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+function verifyStudent(T, createStudent) {
+  let checks = 0;
+  const check = (ok, message) => { if (!ok) throw Error(message); checks++; };
+  const student = createStudent(T), other = createStudent(T, 0x123456);
+  const rig = student.userData, second = other.userData;
+  const box = new T.Box3().setFromObject(student);
+  check(T.REVISION === '160', 'Expected Three.js r160');
+  check(Math.abs(box.min.y) < .015, 'Neutral feet near ground');
+  check(box.max.y > 1.70 && box.max.y < 1.80, 'Human-scale model');
+  check(box.max.x - box.min.x < .8, 'Existing pedestrian footprint');
+  check(rig.bag.getWorldPosition(new T.Vector3()).z > .15, 'Backpack is behind -Z-facing student');
+  check(rig.body.material.color.getHex() === 0x4b2e83, 'UW purple');
+  check(second.body.material.color.getHex() === 0x123456, 'NPC jacket override');
+  check(rig.body.geometry === second.body.geometry, 'Shared body geometry');
+  check(rig.legL !== second.legL && rig.knees[0] !== rig.knees[1], 'Independent joints');
+  let meshCount = 0, valid = true;
+  student.traverse(o => { if (!o.isMesh) return; meshCount++;
+    const p = o.geometry.getAttribute('position');
+    const n = o.geometry.getAttribute('normal');
+    valid &&= !!p && !!n && p.array.every(Number.isFinite) && n.array.every(Number.isFinite);
+  });
+  check(meshCount === 34, 'All original anatomical and clothing mesh parts retained');
+  check(valid, 'Finite geometry and normals');
+  student.position.set(100, .85, -50); student.rotation.y = .4;
+  rig.animate(Math.PI/2, 1);
+  check(rig.legL.rotation.x < 0 && rig.legR.rotation.x > 0, 'Alternating walking stride');
+  check(rig.knees[1].rotation.x > rig.knees[0].rotation.x, 'Independent knee flexion');
+  check(second.knees.every(k => k.rotation.x === 0), 'No cross-avatar animation');
+  rig.animate(-Math.PI/2, 1);
+  check(rig.knees[0].rotation.x > rig.knees[1].rotation.x, 'Opposite knee flexion');
+  rig.animate(Math.PI/2, 1, true);
+  check(Math.abs(rig.legL.rotation.x) > .7, 'Optional running animation');
+  rig.animate(0, 0);
+  check(rig.legL.rotation.x === 0 && rig.knees.every(k => k.rotation.x === 0), 'Idle restores limbs');
+  check(student.position.x === 100 && student.position.y === .85 && student.position.z === -50 && student.rotation.y === .4, 'Preserved collision anchor and heading');
+  return checks;
+}
+console.log(verifyStudent(T, createStudent) + ' student geometry and animation checks passed');
