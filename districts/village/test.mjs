@@ -117,9 +117,11 @@ const areaScene=new T.Scene();
 const areaStats=addVillageLandcover(T,areaScene,areaWorld,()=>0,()=>false,ground,addLandcover);
 assert.deepEqual(areaStats.areas,originalStats.areas);
 assert.equal(areaStats.trees,originalStats.trees);
-const trunks=areaScene.children.find(m=>m.name==='OSM mapped tree trunks');
-assert(trunks);const trunkMatrix=new T.Matrix4();trunks.getMatrixAt(0,trunkMatrix);
-assert(Math.abs(trunkMatrix.elements[13]-(drape.height(2,2)+1.35))<.0001,'Mapped tree must retain exact Village ground contact');
+const trunks=areaScene.children.find(m=>m.isInstancedMesh&&m.name.endsWith('tree trunks'));
+const originalTrunks=originalScene.children.find(m=>m.isInstancedMesh&&m.name.endsWith('tree trunks'));
+assert(trunks&&originalTrunks);const trunkMatrix=new T.Matrix4(),originalTrunkMatrix=new T.Matrix4();
+trunks.getMatrixAt(0,trunkMatrix);originalTrunks.getMatrixAt(0,originalTrunkMatrix);
+assert(Math.abs(trunkMatrix.elements[13]-originalTrunkMatrix.elements[13]-drape.height(2,2))<.0001,'Mapped tree must retain exact Village ground contact with shared KAIST stem geometry');
 assert.equal(areaStats.villageDrapedAreas,1);
 const areaMesh=areaScene.children.find(m=>m.name==='OSM grass area');
 const areaPos=areaMesh.geometry.attributes.position;
@@ -139,6 +141,34 @@ assert.equal(drapeVillageAreaGeometry(T,originalScene.children.find(m=>m.name===
 const sharedScene=new T.Scene();addLandcover(T,sharedScene,areaWorld,()=>0,()=>false,ground);
 assert.deepEqual(Array.from(areaScene.children.find(m=>m.name==='OSM garden area').geometry.attributes.position.array),Array.from(sharedScene.children.find(m=>m.name==='OSM garden area').geometry.attributes.position.array));
 console.log('Village OSM polygon coverage, terrain and tree inventory fixture passed');
+
+// Current main's woodland proxy generator must see all mapped tree nodes,
+// overlapping forest polygons and roads in one pass. No duplicate instances,
+// no missing canopy, and no new surface meshes from the vegetation pass.
+const forestWorld={origin:areaOrigin,roads:[{tags:{highway:'footway'},points:[[0,24],[110,24]]}],areas:[
+ {id:31,tags:{natural:'wood'},points:[[12,12],[12,60],[60,60],[60,12],[12,12]]},
+ {id:32,tags:{landuse:'forest'},points:[[36,36],[36,84],[84,84],[84,36],[36,36]]},
+ {id:33,tags:{natural:'wood'},points:[[250,12],[250,60],[310,60],[310,12],[250,12]]}
+],trees:[{point:[36,36],tags:{genus:'Acer'}}],treeRows:[]};
+const flatGround=new T.PlaneGeometry(320,100,80,25);
+flatGround.rotateX(-Math.PI/2);flatGround.translate(160,0,50);
+const forestBaseline=new T.Scene(),forestScene=new T.Scene();
+const baseForest=addLandcover(T,forestBaseline,forestWorld,()=>0,()=>false,flatGround);
+const nextForest=addVillageLandcover(T,forestScene,forestWorld,()=>0,()=>false,flatGround,addLandcover);
+assert(baseForest.woodlandProxyTrees>0);
+assert.equal(nextForest.woodlandProxyTrees,baseForest.woodlandProxyTrees);
+assert.equal(nextForest.trees,baseForest.trees);
+assert.deepEqual(nextForest.areas,baseForest.areas);
+assert.equal(forestScene.children.filter(m=>!m.isInstancedMesh).length,3);
+function instancePositions(scene){
+ const matrix=new T.Matrix4(),out=[];
+ for(const m of scene.children.filter(m=>m.isInstancedMesh)){
+  for(let i=0;i<m.count;i++){m.getMatrixAt(i,matrix);out.push([m.name,matrix.elements[12],matrix.elements[14]]);}
+ }
+ return out;
+}
+assert.deepEqual(instancePositions(forestScene),instancePositions(forestBaseline),'Shared tree placement must be unchanged by Village area partitioning');
+console.log('Woodland proxy and mapped tree instance parity fixture passed',nextForest.woodlandProxyTrees);
 
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
 p=partitionVillageRoads(world);assert.equal(p.remaining.length+p.promenades.length,world.roads.length);

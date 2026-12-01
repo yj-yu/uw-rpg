@@ -1,3 +1,5 @@
+import {stemGeometry,crownGeometry} from './tree-geometry.js';
+import {woodlandProxyPoints} from './woodland.js';
 // OSM-mapped parks, grass, woodland and tree inventory, draped over USGS DEM.
 // Directly adapted from authorized KAIST campus-surface-mesh.js, blob 4c60c67544ac3da492a296d1144c86561896028e.
 // The original grid clipping algorithm is preserved; the ES-module adapter
@@ -100,15 +102,28 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  const unique=[],cell=new Set();for(const t of locations){const [x,z]=t.point,k=Math.round(x/4)+','+Math.round(z/4);if(cell.has(k)||blocked(x,z,.8))continue;cell.add(k);unique.push(t)}
  const treeKinds={evergreen:[],deciduous:[],cherry:[]};
  for(const t of unique){const species=String(t.tags.species||t.tags.genus||t.tags['taxon:species']||'').toLowerCase();const kind=/cherry|prunus/.test(species)?'cherry':/fir|pine|cedar|spruce|hemlock|conifer/.test(species)?'evergreen':'deciduous';treeKinds[kind].push(t.point)}
- const trunkGeo=new T.CylinderGeometry(.11,.19,2.7,7),canopyGeo=new T.IcosahedronGeometry(1,1);
+ // Wood/forest polygons supply visual canopy coverage when individual OSM nodes are sparse.
+ // Keep the source counts separate: proxy trees must never be reported as mapped nodes.
+ const proxies=woodlandProxyPoints(data.areas,data.roads,blocked,unique.map(t=>t.point));
+ for(const p of proxies)treeKinds[p.kind].push(p.point);
+ const cherryTrunk=new T.CylinderGeometry(.11,.19,2.7,7),cherryCrown=new T.IcosahedronGeometry(1,1);
+ const branchTrunk=stemGeometry(T,false),branchCrown=crownGeometry(T,false);
  const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
  for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
-  const colors={evergreen:0x315d45,deciduous:0x527e4d,cherry:0xe9aeca};const canopyMat=new T.MeshStandardMaterial({color:colors[kind],roughness:.95});
-  const trunks=new T.InstancedMesh(trunkGeo,trunkMat,pts.length),crowns=new T.InstancedMesh(canopyGeo,canopyMat,pts.length),o=new T.Object3D();
-  pts.forEach(([x,z],i)=>{const y=height(x,z);const scale=kind==='cherry'?1.25:kind==='evergreen'?1.05:1.15;
-   o.position.set(x,y+1.35,z);o.scale.set(1,1,1);o.rotation.y=(i*2.399)%6.28;o.updateMatrix();trunks.setMatrixAt(i,o.matrix);
-   o.position.set(x,y+(kind==='evergreen'?5.1:4.3),z);o.scale.set(kind==='evergreen'?.85:1.25,kind==='evergreen'?1.75:1.05,kind==='evergreen'?.85:1.2);o.rotation.y=(i*1.618)%6.28;o.updateMatrix();crowns.setMatrixAt(i,o.matrix);
-  });trunks.computeBoundingSphere();crowns.computeBoundingSphere();trunks.name='OSM mapped tree trunks';crowns.name='OSM mapped '+kind+' canopies';scene.add(trunks,crowns);
+  const cherry=kind==='cherry',evergreen=kind==='evergreen';
+  const colors={evergreen:0x315d45,deciduous:0x527e4d,cherry:0xe9aeca};
+  const canopyMat=new T.MeshStandardMaterial({color:colors[kind],vertexColors:!cherry,roughness:.95});
+  const trunks=new T.InstancedMesh(cherry?cherryTrunk:branchTrunk,trunkMat,pts.length);
+  const crowns=new T.InstancedMesh(cherry?cherryCrown:branchCrown,canopyMat,pts.length),o=new T.Object3D();
+  pts.forEach(([x,z],i)=>{const y=height(x,z);
+   const variation=.8+.35*(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1);
+   const size=cherry?1:variation*(evergreen?1.35:1.1);
+   o.position.set(x,y+(cherry?1.35:-.035),z);o.scale.set(size,size,size);o.rotation.y=(i*2.399)%6.28;o.updateMatrix();trunks.setMatrixAt(i,o.matrix);
+   o.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
+   o.scale.set(cherry?1.25:evergreen?1.85*size:2.6*size,cherry?1.05:evergreen?3.7*size:2.3*size,cherry?1.2:evergreen?1.85*size:2.4*size);
+   o.updateMatrix();crowns.setMatrixAt(i,o.matrix);
+  });trunks.computeBoundingSphere();crowns.computeBoundingSphere();trunks.name='Woodland and mapped tree trunks';crowns.name='Woodland and mapped '+kind+' canopies';scene.add(trunks,crowns);
  }
- return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.length};
+
+ return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.length,woodlandProxyTrees:proxies.length};
 }

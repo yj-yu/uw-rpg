@@ -247,20 +247,36 @@ function applyVillageTurf(T,mesh,map){
 export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover){
  const drape=promenadeDrape(groundGeometry);
  const {remaining,landscaped}=partitionVillageAreas(world);
- if(!drape||!landscaped.length)return {...addLandcover(T,scene,world,height,blocked),villageDrapedAreas:0};
+ if(!drape||!landscaped.length)return {...addLandcover(T,scene,world,height,blocked,groundGeometry),villageDrapedAreas:0};
  // All mapped tree nodes/rows still go through the original renderer once.
  // Use its usual height callback outside the district.
  const treeHeight=(x,z)=>inVillage(world,x,z)&&drape.contains(x,z)?drape.height(x,z):height(x,z);
- // Do not leak the Village-only tree height callback into shared area meshes.
- const general=addLandcover(T,scene,{...world,areas:remaining,trees:[],treeRows:[]},height,blocked,groundGeometry);
- const treeStats=(world.trees?.length||world.treeRows?.length)?addLandcover(T,scene,{...world,areas:[]},treeHeight,blocked):{trees:0};
+ // The shared renderer now derives woodland proxies from forest polygons
+ // and deduplicates them against mapped trees globally. Render vegetation
+ // exactly once with the full tree inventory, original road clearance and
+ // original woodland order. Area-only passes must not emit proxy trees.
+ const noTrees=()=>true;
+ const general=addLandcover(T,scene,{...world,areas:remaining,trees:[],treeRows:[]},height,noTrees,groundGeometry);
+ const woodland=(world.areas||[]).filter(a=>a.tags?.natural==='wood'||a.tags?.landuse==='forest');
+ const vegetationScene=new T.Scene();
+ const treeStats=addLandcover(T,vegetationScene,{...world,areas:woodland},treeHeight,blocked);
+ // The shared renderer also emits flat forest surfaces in this pass.
+ // Keep its real instanced stem/canopy geometry, discard only those extra
+ // surfaces (their original DEM-draped equivalents are rendered separately).
+ for(const object of [...vegetationScene.children]){
+  if(object.isInstancedMesh){scene.add(object);continue;}
+  vegetationScene.remove(object);
+  object.geometry?.dispose();
+  if(Array.isArray(object.material))object.material.forEach(m=>m.dispose());
+  else object.material?.dispose();
+ }
  const areas={...general.areas};
  let replaced=0,turfCount=0,turfMap=null;
  // Render each existing polygon through the shared renderer exactly once
  // so the material is associated with its authoritative OSM surface tag.
  for(const area of landscaped){
   const start=scene.children.length;
-  const village=addLandcover(T,scene,{...world,areas:[area],trees:[],treeRows:[]},height,blocked);
+  const village=addLandcover(T,scene,{...world,areas:[area],trees:[],treeRows:[]},height,noTrees);
   for(const [kind,count] of Object.entries(village.areas))areas[kind]=(areas[kind]||0)+count;
   for(const mesh of scene.children.slice(start)){
    if(!mesh.isMesh||!mesh.geometry)continue;
@@ -278,5 +294,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,trees:treeStats.trees,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount};
+ return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount};
 }
