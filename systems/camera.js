@@ -2,7 +2,16 @@
 export function orbitControls(canvas){
  const state={yaw:0,pitch:.42,distance:14},pointers=new Map();
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
- const zoom=f=>state.distance=clamp(state.distance*f,4,120);
+ const minDistance = 4, maxDistance = 120;
+ const zoomIn = document.querySelector('#zoom-in');
+ const zoomOut = document.querySelector('#zoom-out');
+ function zoom(factor) {
+  state.distance = clamp(state.distance * factor, minDistance, maxDistance);
+  zoomIn.disabled = state.distance === minDistance;
+  zoomOut.disabled = state.distance === maxDistance;
+ }
+ zoomIn.onclick = () => zoom(1 / 1.5);
+ zoomOut.onclick = () => zoom(1.5);
  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-300,300)*.0018))},{passive:false});
  canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;pointers.set(e.pointerId,[e.clientX,e.clientY]);canvas.setPointerCapture(e.pointerId)});
  canvas.addEventListener('pointermove',e=>{
