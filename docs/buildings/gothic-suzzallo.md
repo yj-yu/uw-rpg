@@ -19,6 +19,14 @@ Mapillary run 46682433162 artifact 15506235649 contained 24 downloaded JPEGs. Fo
 - Zakronia, https://www.mapillary.com/app/?pKey=1536588290841239, [-122.30763987949,47.656655009503], compass 235.78°, perspective, Gothic-style vertical window groups and path.
 CC BY-SA per artifact metadata. These images do not independently establish exact Suzzallo front bay dimensions, and are not reused as textures. No tokens or image files committed.
 
+A newer successful run 46682595670, artifact 15507441267, was downloaded and checked before the handoff. It contains 48 downloaded JPEGs; seven campus-nearby JPEGs were viewed, including two already seen above. Five additional images (CC BY-SA per artifact) are:
+- Zakronia, https://www.mapillary.com/app/?pKey=3763822743917806, [-122.30823771,47.656401720963], compass 128.61°, perspective: tall vertical stone facade beside a path.
+- dankoop, https://www.mapillary.com/app/?pKey=3393243187601199, [-122.30886296999,47.656328895533], compass 217.25°, spherical: plaza context, distant silhouettes.
+- kevatwork, https://www.mapillary.com/app/?pKey=753963893085688, [-122.30759487402,47.655238548836], compass 94.17°, spherical: steps and brick building backs.
+- kevatwork, https://www.mapillary.com/app/?pKey=2291341864399308, [-122.30907722801,47.655160540369], compass 46.29°, spherical: rounded stone frontage and landscaped paths.
+- dankoop, https://www.mapillary.com/app/?pKey=1351583252307508, [-122.30716040139,47.655533576406], compass 57.90°, spherical: covered brick arcade and glazing.
+Nine unique JPEGs viewed across both runs. The new photographs are contextual and not asserted to be identifiable Suzzallo facade close-ups. No image assets copied.
+
 ## Tests
 
 Run node tools/buildings/gothic/test-suzzallo.mjs for numeric plan checks. With three@0.160.1 installed, append --three for actual mesh bounds and courtyard roof ray checks. The pinned OSM fixture exercises identity, both boundary windings, missing hole, altered coordinates and neighboring Allen rejection. The pure plan was exercised before commit; actual Three.js render and GLB export remain pending. After integration, use the existing landmark review workflow and verify the Pages model list contains exactly one Suzzallo and Allen remains unchanged. The courtyard collision test belongs to integration because this module only supplies geometry.
