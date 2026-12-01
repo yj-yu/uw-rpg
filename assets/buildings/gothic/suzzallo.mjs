@@ -2,6 +2,7 @@
 // OSM relation 2955450; see docs/buildings/gothic-suzzallo.md for evidence and credits.
 import {suzzalloOrnaments,suzzalloTracery,suzzalloRoofline} from './suzzallo-ornaments.mjs';
 import {suzzalloTowers} from './suzzallo-towers.mjs';
+import {suzzalloAshlar} from './suzzallo-ashlar.mjs';
 import {suzzalloPortals} from './suzzallo-portals.mjs';
 export function suzzalloPlan(b) {
   if (Number(b?.id)!==2955450 || b.osmType!=="relation" || b.tags?.name!=="Suzzallo Library") return null;
@@ -65,14 +66,15 @@ export function suzzalloPlan(b) {
   const roofline=suzzalloRoofline(L,roof,at,angle);
   const portals=suzzalloPortals(L,at,angle);
   const towers=suzzalloTowers(L,roof,at,angle,solid);
-  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline,...portals,...towers],arches,ornaments,roofline,portals,towers,upperBays:11,doorBays:3,angle};
+  const ashlar=suzzalloAshlar([a,mid,c]);
+  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline,...portals,...towers,...ashlar],arches,ornaments,roofline,portals,towers,ashlar,upperBays:11,doorBays:3,angle};
 }
 
 export function createSuzzallo(T,b) {
   const p=suzzalloPlan(b);if(!p)return null;
   const group=new T.Group();group.name="Suzzallo Library";
   group.userData={landmarkType:"suzzallo",osmType:"relation",osmId:2955450,upperBays:p.upperBays,doorBays:p.doorBays};
-  const colors={stone:0xc2b39d,trim:0xd8c9b0,brick:0x986c51,glass:0x334b53,door:0x302722,lead:0x77817b,copper:0x54736a,slate:0x4b5a60};
+  const colors={stone:0xc2b39d,mortar:0xb4a58e,trim:0xd8c9b0,brick:0x986c51,glass:0x334b53,door:0x302722,lead:0x77817b,copper:0x54736a,slate:0x4b5a60};
   const mats=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshStandardMaterial({color,roughness:k==="glass"?.38:.85,metalness:k==="glass"?.12:0})]));
   const path=(r,shape)=>{r.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();return shape;};
   const shape=path(p.outer,new T.Shape());shape.holes=p.holes.map(r=>path(r,new T.Path()));

@@ -16,7 +16,7 @@ for(const r of p.ornaments){
   const [x,z]=p.at(r.t);
   assert(Math.hypot(r.x-x,r.z-z)+r.d/2<.63);
 }
-assert.equal(p.rows.length,1133);assert.equal(p.arches.length,44);
+assert.equal(p.rows.length,1133+p.ashlar.length);assert.equal(p.arches.length,44);
 assert.equal(p.roofline.length,234);
 assert.equal(p.roofline.filter(r=>r.role==='parapet').length,135);
 assert.equal(p.roofline.filter(r=>r.role==='ridge').length,99);
@@ -65,6 +65,27 @@ for(const t of [2.1,p.L-2.1]){
   assert(piers.every(r=>Math.hypot(r.x-x,r.z-z)>.9));
 }
 assert.equal(suzzalloPlan({...b,points:b.points.slice().reverse()}).towers.length,26);
+// Actual two-edge facing: shallow, staggered and behind all arch overlays.
+assert.equal(p.ashlar.filter(r=>r.role==='mortar').length,2);
+const anchors=[[-57.78,-62.76],[-51.95,-95.58],[-46.34,-127.68]];
+for(let edge=0;edge<2;edge++){
+  const a=anchors[edge], b=anchors[edge+1], len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const ux=(b[0]-a[0])/len, uz=(b[1]-a[1])/len;
+  for(let course=0;course<6;course++){
+    const row=p.ashlar.filter(r=>r.edge===edge&&r.course===course);
+    assert.equal(row.length,Math.ceil(len/1.65)+(course%2));
+    assert(row[0].left<.02&&row.at(-1).right>len-.02);
+    for(let i=0;i<row.length;i++){
+      const r=row[i], t=(r.left+r.right)/2;
+      assert(Math.abs(r.x-a[0]-ux*t-uz*.021)<1e-8);
+      assert(Math.abs(r.z-a[1]-uz*t+ux*.021)<1e-8);
+      assert(r.w>0&&r.h>0&&r.d>0&&r.y-r.h/2>=1.18&&r.y+r.h/2<=7.01);
+      assert(.021+r.d/2<.05);
+      if(i)assert(Math.abs(r.left-row[i-1].right-.018)<1e-8);
+    }
+  }
+}
+assert.equal(suzzalloPlan({...b,points:b.points.slice().reverse()}).ashlar.length,p.ashlar.length);
 const tracery=p.rows.filter(r=>r.roll!==undefined&&!p.ornaments.includes(r)&&!p.roofline.includes(r)&&!p.portals.includes(r)&&!p.towers.includes(r));
 assert.equal(tracery.length,583);
 assert.equal(tracery.filter(r=>r.mat==='lead').length,121);

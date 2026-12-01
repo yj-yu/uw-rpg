@@ -38,6 +38,8 @@ jobs:
           }
           console.log('Preview geometry:',world.roads.length,'roads,',world.buildings.length,'buildings');
           JS
+      - name: Verify DEM grid orientation and triangle sampling
+        run: node tools/test_terrain.mjs
       - name: Verify actual Seattle DEM and hydrography
         run: |
           node --input-type=module <<'JS'
@@ -62,24 +64,7 @@ jobs:
           done
           touch _site/.nojekyll
       - name: Fetch licensed SNU RPG CC0 assets
-        run: |
-          python3 - <<'PY'
-          import json, pathlib, urllib.request, hashlib
-          root=pathlib.Path('_site/assets/cc0')
-          manifest=json.loads((root/'library.json').read_text())
-          base='https://raw.githubusercontent.com/yj-yu/gwanak-rpg/1bbb8da791a2687b64f6bec4e692ebb23f2e967a/models/cc0/'
-          for item in manifest['items'].values():
-              assert item['license']=='CC0-1.0'
-              rel=item['file']
-              assert rel.startswith('lib/') and '..' not in rel
-              target=root/rel
-              target.parent.mkdir(parents=True,exist_ok=True)
-              with urllib.request.urlopen(base+rel, timeout=30) as response:
-                  data=response.read()
-              assert data[:4]==b'glTF',rel
-              target.write_bytes(data)
-              print(rel,len(data),hashlib.sha256(data).hexdigest())
-          PY
+        run: python3 tools/stage_cc0.py _site/assets/cc0
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

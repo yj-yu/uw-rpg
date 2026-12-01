@@ -5,9 +5,12 @@ on:
     branches: [main]
     paths:
       - tools/build_assets.py
+      - tools/blender_bootstrap.py
+      - data/world.json
       - .github/workflows/blender.yml
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: blender-assets
   cancel-in-progress: false
@@ -19,13 +22,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Blender
         run: sudo apt-get update && sudo apt-get install -y blender python3-numpy
+      - name: Check Blender Python NumPy support
+        run: blender --background --factory-startup --python-expr "import sys; sys.path.append('/usr/lib/python3/dist-packages'); import numpy; print('Blender NumPy:', numpy.__version__)"
       - name: Generate models
-        run: blender --background --factory-startup --python-exit-code 1 --python tools/build_assets.py
+        run: blender --background --factory-startup --python-exit-code 1 --python tools/blender_bootstrap.py
       - name: Validate GLB headers
         run: |
           python3 - <<'PY'
           import pathlib,struct,json
-          for name in ('cherry-tree','gothic-hall'):
+          for name in ('cherry-tree','gothic-hall','suzzallo-library','northlake-commons'):
               p=pathlib.Path('assets/generated')/(name+'.glb')
               b=p.read_bytes()
               magic,version,size=struct.unpack_from('<4sII',b)
@@ -36,17 +41,28 @@ jobs:
               assert d.get('meshes') and d.get('materials'),p
               print(p,len(b),'bytes',len(d['meshes']),'meshes')
           PY
+      - name: Verify landmark manifest
+        run: |
+          python3 - <<'PY'
+          import json
+          m=json.load(open('assets/generated/landmarks.json'))
+          names={x['name'] for x in m['models']}
+          assert 'Suzzallo Library' in names and 'Ai2 Northlake Commons' in names, names
+          print('Footprint-specific GLB models:', names)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: blender-glb
-          path: assets/generated/*.glb
+          path: assets/generated/*
       - name: Publish generated assets
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add assets/generated/*.glb
+          git add assets/generated/*.glb assets/generated/landmarks.json
           if ! git diff --cached --quiet; then
             git commit -m 'Build original UW preview assets'
             git pull --rebase origin main
             git push origin HEAD:main
           fi
+          GH_TOKEN=${{ github.token }} gh workflow run pages.yml --ref main
+          GH_TOKEN=${{ github.token }} gh workflow run landmark-review.yml --ref main

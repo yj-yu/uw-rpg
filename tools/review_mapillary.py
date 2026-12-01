@@ -55,6 +55,7 @@ def main():
     root=Path("evidence");root.mkdir(exist_ok=True)
     world=json.loads(Path("data/world.json").read_text())
     images=json.loads((root/"mapillary.json").read_text())["images"]
+    image_by_id={str(row.get("id")):row for row in images}
     matches=candidates(world,images)
     (root/"building-candidates.json").write_text(json.dumps({"note":"Unreviewed geometric candidates; not verified facade visibility.","buildings":matches},ensure_ascii=False))
     print("Buildings with nearby photo candidates:",len(matches))
@@ -74,16 +75,22 @@ def main():
             if not q: del buckets[k];continue
             ident=q.pop(0);seen.add(ident);selected.append(ident)
             if len(selected)>=a.limit:break
+    nearby=defaultdict(list)
+    for building in matches:
+        for c in building["candidates"]:
+            nearby[c["id"]].append({"osm_id":building["osm_id"],"name":building.get("name"),"landmark":building.get("landmark"),"distance_m":c["distance_to_center_m"]})
     token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
     if not token: raise SystemExit("Mapillary secret unavailable")
     photos=root/"photos";photos.mkdir(exist_ok=True);report=[]
     for ident in selected:
-        item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA","review":"unreviewed"}
+        source=image_by_id.get(ident,{})
+        point=(source.get("computed_geometry") or source.get("geometry") or {}).get("coordinates")
+        item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","review":"unreviewed","location":point,"heading":source.get("computed_compass_angle"),"camera_type":source.get("camera_type"),"captured_at":source.get("captured_at"),"nearby_buildings":nearby.get(ident,[])[:8]}
         try:
             m=fetch_metadata(ident,token)
             creator=m.get("creator") or {}
             item["creator"]=creator.get("username") if isinstance(creator,dict) else None
-            item["captured_at"]=m.get("captured_at")
+            item["captured_at"]=item.get("captured_at") or m.get("captured_at")
             url=m.get("thumb_1024_url")
             if not url or urlparse(url).scheme!="https":
                 item["status"]="thumbnail unavailable"

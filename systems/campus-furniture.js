@@ -24,8 +24,9 @@ export async function addCampusFurniture(T,scene,world,blocked,origin,height=()=
  await Promise.all(types.map(async id=>{
   const entry=items[id],sites=slots.filter(p=>p.type===id);if(!entry||entry.license!=='CC0-1.0'||!sites.length)return;
   try{const gl=await loader.loadAsync('./assets/cc0/'+entry.file);gl.scene.updateMatrixWorld(true);
-   gl.scene.traverse(src=>{if(!src.isMesh)return;const inst=new T.InstancedMesh(src.geometry,src.material,sites.length),o=new T.Object3D(),m=new T.Matrix4();
-    sites.forEach((p,i)=>{o.position.set(p.x,height(p.x,p.z)+.05,p.z);o.rotation.y=p.yaw;o.updateMatrix();m.multiplyMatrices(o.matrix,src.matrixWorld);inst.setMatrixAt(i,m)});inst.computeBoundingSphere();group.add(inst);});count+=sites.length;
+   let renderedMeshes=0;
+   gl.scene.traverse(src=>{if(!src.isMesh||!src.geometry?.attributes?.position?.count)return;const inst=new T.InstancedMesh(src.geometry,src.material,sites.length),o=new T.Object3D(),m=new T.Matrix4();
+    sites.forEach((p,i)=>{o.position.set(p.x,height(p.x,p.z)+.05,p.z);o.rotation.y=p.yaw;o.updateMatrix();m.multiplyMatrices(o.matrix,src.matrixWorld);inst.setMatrixAt(i,m)});inst.computeBoundingSphere();group.add(inst);renderedMeshes++;});if(renderedMeshes)count+=sites.length;
   }catch(e){console.warn('Optional CC0 model unavailable:',id);}
  }));
  return count;
