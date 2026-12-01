@@ -15,16 +15,16 @@ BBOX = (-122.322, 47.651, -122.309, 47.669)
 FIELDS = "OBJECTID,UNITID,UNITDESC,CATEGORY,CURRENT_STATUS,APPROACH,MARKING_TYPE"
 WHERE = "CATEGORY IN ('XWK','XWK-STBR') AND CURRENT_STATUS = 'INSVC'"
 
-def acquire():
+def acquire(url=URL, fields=FIELDS, where=WHERE):
     features = []
     offset = 0
     while True:
-        params = dict(f="geojson", where=WHERE, geometry=",".join(map(str, BBOX)),
+        params = dict(f="geojson", where=where, geometry=",".join(map(str, BBOX)),
                       geometryType="esriGeometryEnvelope", inSR=4326, outSR=4326,
-                      spatialRel="esriSpatialRelIntersects", outFields=FIELDS,
+                      spatialRel="esriSpatialRelIntersects", outFields=fields,
                       returnGeometry="true", orderByFields="OBJECTID",
                       resultOffset=offset, resultRecordCount=500)
-        req = urllib.request.Request(URL + "?" + urllib.parse.urlencode(params),
+        req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params),
                                      headers={"User-Agent": "UW-RPG/SDOT-crosswalk-import"})
         with urllib.request.urlopen(req, timeout=60) as response:
             data = json.load(response)
@@ -51,7 +51,7 @@ def acquire():
         seen.add(ident)
     if not features:
         raise RuntimeError("Empty in-service SDOT inventory; preserve prior snapshot")
-    return {"type": "FeatureCollection", "features": features, "source": URL,
+    return {"type": "FeatureCollection", "features": features, "source": url,
             "license": "PDDL-1.0", "retrieved": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "bbox": BBOX}
 
@@ -62,3 +62,14 @@ if __name__ == "__main__":
     tmp.write_text(json.dumps(data, separators=(",", ":")) + "\n")
     tmp.replace(path)
     print("SDOT in-service point records:", len(data["features"]))
+
+    # Same bounded/paginated public SDOT inventory acquisition and validation.
+    ramps = acquire(
+        url="https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Curb_Ramps_CDL/FeatureServer/0/query",
+        fields="OBJECTID,UNITID,CURRENT_STATUS,CATEGORY,DETWARN_EXISTS,DETWARN_COLOR",
+        where="CURRENT_STATUS = 'INSVC' AND CATEGORY = 'SINGLE' AND DETWARN_EXISTS = 'Y'")
+    ramp_path = ROOT / "curb-warnings.geojson"
+    tmp = ramp_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(ramps, separators=(",", ":")) + "\n")
+    tmp.replace(ramp_path)
+    print("SDOT in-service single ramps with detectable warnings:", len(ramps["features"]))
