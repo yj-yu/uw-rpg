@@ -12,6 +12,13 @@ scene.add(new THREE.HemisphereLight(0xffffff,0x65745b,2));const sun=new THREE.Di
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:0x728d61}));ground.rotation.x=-Math.PI/2;scene.add(ground);
 const player=new THREE.Group();const student=createStudent(THREE);student.position.y=-.85;player.add(student);scene.add(player);let gait=0;
 const keys=new Set();let yaw=0,drag=false,loaded=false;const obstacles=[];
+// Approximate Red Square arrival area around the shared endpoint of bundled
+// OSM paving-stone footways 50779401 and 343397334, in local map meters.
+const redSquareJunction = {x: -89.64, z: -102.29};
+function mappedLocationLabel(position) {
+  const distance = Math.hypot(position.x - redSquareJunction.x, position.z - redSquareJunction.z);
+  return distance <= 18 ? 'Red Square · OSM mode' : 'OSM mode';
+}
 function local(lon,lat){return [(lon+122.308)*111320*Math.cos(47.655*Math.PI/180),(47.655-lat)*110574]}
 let spawn=[0,-245]; let active=null,speed=0; const cars=[]; const wanted=createWanted(),progress=createProgress(landmarks);let city=null,previewMode=false;let mapBounds=[-950,-550,950,420];
 function reset(){active=null;speed=0;wanted.reset();player.visible=true;player.position.set(spawn[0],.85,spawn[1]);}reset();
@@ -85,4 +92,4 @@ if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*d
 else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){player.position.x=x;player.position.z=z}}
 if(!active){const moving=Math.hypot(f,s)>0;gait+=dt*(moving?11:0);student.userData.animate(gait,moving?1:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 camera.position.set(target.position.x+Math.sin(yaw)*(active?15:11),target.position.y+(active?8:7),target.position.z+Math.cos(yaw)*(active?15:11));camera.lookAt(target.position.x,target.position.y+1,target.position.z);
-info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}renderer.render(scene,camera)}frame();
+info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?mappedLocationLabel(target.position):nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}renderer.render(scene,camera)}frame();
