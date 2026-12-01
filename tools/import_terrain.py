@@ -1,61 +1,91 @@
 #!/usr/bin/env python3
-"""Generate Seattle DEM and hydrography for the existing game coordinate system."""
-import json, math, io, functools
+"""Build Seattle terrain and hydrography from USGS 3DEP + Washington Ecology NHD."""
+import json, math
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
-from PIL import Image
+import numpy as np
+import rasterio
+from rasterio.io import MemoryFile
+from rasterio.fill import fillnodata
 from shapely.geometry import shape, box
 
 ROOT=Path(__file__).resolve().parents[1]
-BASE='https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer'
-def get(url):
-    with urlopen(Request(url,headers={'User-Agent':'UW-RPG terrain import/1.0'}),timeout=60) as r:return r.read()
-def query(url,params):return json.loads(get(url+'?'+urlencode(params)))
-world=json.loads((ROOT/'data/world.json').read_text())
-lon0,lat0=world['origin']; south,west,north,east=world['bounds']
-scale=111320*math.cos(math.radians(lat0))
-def xy(lon,lat):return ((lon-lon0)*scale,(lat0-lat)*110574)
-xmin,zmin=xy(west,north);xmax,zmax=xy(east,south)
-# Sample on a regular local grid, roughly 10 metres apart.
-nx=math.ceil((xmax-xmin)/10)+1;nz=math.ceil((zmax-zmin)/10)+1
-dx=(xmax-xmin)/(nx-1);dz=(zmax-zmin)/(nz-1);zoom=15;size=256*2**zoom
-@functools.lru_cache(maxsize=64)
-def tile(x,y):
-    return Image.open(io.BytesIO(get(f'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{zoom}/{x}/{y}.png'))).convert('RGB')
-def pixel(x,y):
-    r,g,b=tile(x//256,y//256).getpixel((x%256,y%256));return r*256+g+b/256-32768
-def dem(lon,lat):
-    u=(lon+180)/360*size-.5;v=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*size-.5
-    i,j=math.floor(u),math.floor(v);a,b=u-i,v-j
-    return (pixel(i,j)*(1-a)+pixel(i+1,j)*a)*(1-b)+(pixel(i,j+1)*(1-a)+pixel(i+1,j+1)*a)*b
-heights=[round(dem(lon0+(xmin+i*dx)/scale,lat0-(zmin+j*dz)/110574),2) for j in range(nz) for i in range(nx)]
-assert max(heights)-min(heights)>15 and all(-200<h<300 for h in heights),'Invalid terrain'
-layers=query(BASE,{'f':'json'})['layers']
-candidates=[l for l in layers if 'waterbody' in l['name'].lower().replace(' ','') or l['name'].lower().replace(' ','')=='nhdarea']
-# Pick the most detailed queryable waterbody layer and area layer.
-water=[]
-for family in ('waterbody','area'):
-    ls=[l for l in candidates if family in l['name'].lower().replace(' ','')]
-    ls.sort(key=lambda l: (l.get('minScale') or 0,l['id']))
-    for layer in ls:
-        meta=query(BASE+'/'+str(layer['id']),{'f':'json'})
-        if meta.get('geometryType')!='esriGeometryPolygon':continue
-        result=query(BASE+'/'+str(layer['id'])+'/query',{'f':'geojson','where':'1=1','geometry':f'{west},{south},{east},{north}','geometryType':'esriGeometryEnvelope','inSR':4326,'outSR':4326,'spatialRel':'esriSpatialRelIntersects','outFields':'*','returnGeometry':'true'})
-        if 'features' not in result:continue
-        for f in result['features']:
-            if not f.get('geometry'):continue
-            g=shape(f['geometry']).buffer(0).intersection(box(west,south,east,north)).simplify(.000008,preserve_topology=True)
-            props={k.lower():v for k,v in f.get('properties',{}).items()}
-            # Exclude wetlands and other non-open-water categories.
-            code=str(props.get('ftype') or props.get('fcode') or '')
-            if code.startswith(('466','361','336')):continue
-            for p in ([g] if g.geom_type=='Polygon' else getattr(g,'geoms',[])):
-                if p.geom_type!='Polygon' or p.area<1e-10:continue
-                ring=lambda pts:[[round(a,2),round(b,2)] for a,b in (xy(*q[:2]) for q in pts)]
-                water.append({'name':props.get('gnis_name') or props.get('gnisname') or '','outer':ring(p.exterior.coords),'holes':[ring(h.coords) for h in p.interiors]})
-        break
-assert water,'No hydrography polygons returned'
-out={'origin':world['origin'],'bounds':world['bounds'],'grid':{'x':xmin,'z':zmin,'dx':dx,'dz':dz,'nx':nx,'nz':nz,'heights':heights},'water':water,'waterLevel':5.4,'sources':['Mapzen / AWS Terrain Tiles (Terrarium zoom 15)','USGS National Hydrography Dataset','USGS SIR 2026-5050: typical managed water surface 5.1–5.7 m NAVD88; midpoint used for illustration; DEM datum may differ']}
-p=ROOT/'data/terrain.json';p.write_text(json.dumps(out,separators=(',',':'))+'\n')
-print('DEM',nx,nz,'range',min(heights),max(heights),'water polygons',len(water))
+USGS='https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage'
+HYDRO='https://gis.ecology.wa.gov/serverext/rest/services/TCP/EDAT/MapServer'
+def fetch(url,timeout=180):
+    with urlopen(Request(url,headers={'User-Agent':'UW-RPG geographic terrain builder/1.0'}),timeout=timeout) as r:return r.read()
+def json_url(url,params):
+    data=json.loads(fetch(url+'?'+urlencode(params),90))
+    if 'error' in data:raise RuntimeError(str(data['error']))
+    return data
+def xy(lon,lat,origin):
+    lon0,lat0=origin
+    return [round((lon-lon0)*111320*math.cos(math.radians(lat0)),3),round((lat0-lat)*110574,3)]
+def project_water_level(name,when):
+    n=(name or '').lower()
+    if 'lake union' in n or 'portage' in n:return 18.6*0.3048
+    winter=16.75*0.3048;summer=18.75*0.3048
+    def ordinal(month,day):return datetime(when.year,month,day,tzinfo=timezone.utc).timetuple().tm_yday
+    day=when.timetuple().tm_yday;refill0,refill1=ordinal(2,15),ordinal(4,1);draw0,draw1=ordinal(10,1),ordinal(12,1)
+    if day<refill0 or day>=draw1:return winter
+    if day<refill1:return winter+(summer-winter)*(day-refill0)/(refill1-refill0)
+    if day<draw0:return summer
+    return summer-(summer-winter)*(day-draw0)/(draw1-draw0)
+def raster_dem(world):
+    south,west,north,east=world['bounds'];lon0,lat0=world['origin']
+    mx=(east-west)*111320*math.cos(math.radians(lat0));mz=(north-south)*110574;spacing=4.0
+    width=max(2,math.ceil(mx/spacing)+1);height=max(2,math.ceil(mz/spacing)+1)
+    if width>8000 or height>8000:raise RuntimeError('3DEP export exceeds service dimensions')
+    params={'bbox':f'{west},{south},{east},{north}','bboxSR':4326,'imageSR':4326,'size':f'{width},{height}','format':'tiff','pixelType':'F32','interpolation':'RSP_Bilinear','returnSquarePixels':'false','f':'image'}
+    raw=fetch(USGS+'?'+urlencode(params),240)
+    if len(raw)<1000 or raw[:4] not in (b'II*\x00',b'MM\x00*'):raise RuntimeError('USGS 3DEP did not return TIFF')
+    with MemoryFile(raw) as mem:
+        with mem.open() as ds:arr=ds.read(1).astype('float32');tr=ds.transform;nodata=ds.nodata
+    valid=np.isfinite(arr)
+    if nodata is not None:valid &= arr!=nodata
+    valid &= (arr>-1000)&(arr<10000)
+    if valid.mean()<.90:raise RuntimeError(f'3DEP valid coverage too low: {valid.mean():.1%}')
+    if not valid.all():arr=fillnodata(arr,mask=valid.astype('uint8'),max_search_distance=32,smoothing_iterations=1)
+    x0=(tr.c+tr.a*.5-lon0)*111320*math.cos(math.radians(lat0));z0=(lat0-(tr.f+tr.e*.5))*110574
+    dx=tr.a*111320*math.cos(math.radians(lat0));dz=-tr.e*110574
+    if dx<=0 or dz<=0:raise RuntimeError('Unexpected 3DEP raster axes')
+    return {'grid':{'x':round(x0,3),'z':round(z0,3),'dx':round(dx,4),'dz':round(dz,4),'nx':int(arr.shape[1]),'nz':int(arr.shape[0]),'heights':np.round(arr,2).tolist(),'resolution':'USGS 3DEP source, ~4 m output grid','verticalDatum':'NAVD88'}},float(np.nanmin(arr)),float(np.nanmax(arr)),float(valid.mean())
+def geo_query(layer,where,bounds):
+    south,west,north,east=bounds
+    params={'f':'geojson','where':where,'geometry':f'{west},{south},{east},{north}','geometryType':'esriGeometryEnvelope','inSR':4326,'outSR':4326,'outFields':'*','returnGeometry':'true','returnZ':'true','geometryPrecision':7,'spatialRel':'esriSpatialRelIntersects'}
+    return json_url(HYDRO+'/'+str(layer)+'/query',params).get('features',[])
+def rings_from_polygon(poly,origin):
+    def conv(coords):return [xy(a,b,origin) for a,b,*_ in coords]
+    return {'outer':conv(poly.exterior.coords),'holes':[conv(r.coords) for r in poly.interiors]}
+def hydrography(world):
+    bounds=world['bounds'];origin=world['origin'];clip=box(bounds[1],bounds[0],bounds[3],bounds[2]);water=[];lines=[]
+    for feature in geo_query(49,'FType IN (390,493)',bounds):
+        if not feature.get('geometry'):continue
+        geom=shape(feature['geometry']).buffer(0).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {};name=props.get('GNIS_Name') or ''
+        polys=[geom] if geom.geom_type=='Polygon' else list(geom.geoms) if geom.geom_type=='MultiPolygon' else []
+        for poly in polys:
+            if poly.area<1e-10:continue
+            row=rings_from_polygon(poly,origin);row.update({'name':name,'level':round(project_water_level(name,datetime.now(timezone.utc)),3),'ftype':props.get('FType')});water.append(row)
+    for feature in geo_query(48,'FType IN (460,336)',bounds):
+        if not feature.get('geometry'):continue
+        geom=shape(feature['geometry']).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {}
+        geoms=[geom] if geom.geom_type=='LineString' else list(geom.geoms) if geom.geom_type=='MultiLineString' else []
+        for line in geoms:
+            if line.length<.000015:continue
+            pts=[xy(a,b,origin) for a,b,*_ in line.coords]
+            if len(pts)>=2:lines.append({'name':props.get('GNIS_Name') or ('Canal' if int(props.get('FType') or 460)==336 else 'Stream'),'ftype':int(props.get('FType') or 460),'order':int(props.get('KnownStreamOrder') or 1),'points':pts})
+    if not water:raise RuntimeError('Washington Ecology waterbody query returned no polygons')
+    return water,lines
+def main():
+    world=json.loads((ROOT/'data/world.json').read_text());terrain,lo,hi,coverage=raster_dem(world);water,flowlines=hydrography(world)
+    out={'origin':world['origin'],'bounds':world['bounds'],**terrain,'water':water,'waterways':flowlines,
+      'sources':['USGS 3DEP Bare Earth DEM ImageServer (~4 m output grid; source resolution varies)','Washington State Department of Ecology TCP/EDAT State NHD: Waterbody layer 49 and Flowline layer 48 (locally improved to 1:4,800)','USACE Lake Washington Ship Canal seasonal levels converted to NAVD88; Lake Union published 18.6 ft NAVD88'],
+      'attribution':'USGS 3DEP; Washington State Department of Ecology NHD; USACE Seattle District',
+      'notes':['DEM values are NAVD88 metres. 3DEP source resolution varies; output grid spacing is approximately 4 m.','Waterbody polygons and stream centerlines are official hydrography; stream widths and underwater bathymetry are not supplied by these layers.','Lake Washington uses the seasonal 20–22 ft USACE project datum cycle; Lake Union is set to published 18.6 ft NAVD88.']}
+    (ROOT/'data/terrain.json').write_text(json.dumps(out,separators=(',',':'))+'\n')
+    print(f'USGS 3DEP grid {terrain["grid"]["nx"]}x{terrain["grid"]["nz"]}; elevation {lo:.2f}..{hi:.2f} m NAVD88; valid {coverage:.1%}')
+    print('Washington Ecology NHD waterbodies:',len(water),'flowlines:',len(flowlines))
+    print('Waterbody names:',', '.join(sorted(set(x['name'] or '(unnamed)' for x in water))))
+if __name__=='__main__':main()
