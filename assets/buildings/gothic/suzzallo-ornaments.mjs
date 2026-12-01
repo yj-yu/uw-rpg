@@ -39,3 +39,36 @@ export function suzzalloOrnaments(L, at, angle) {
   }
   return rows;
 }
+
+export function suzzalloTracery(t,y,w,h,at,angle){
+  // Original stylized stone tracery and lead cames, not a surveyed window pattern.
+  const rows=[];
+  const add=(mat,a,b,thickness,out,depth)=>{
+    const dt=b[0]-a[0],dy=b[1]-a[1];
+    const [x,z]=at(t+(a[0]+b[0])/2,out);
+    rows.push({mat,x,y:y+(a[1]+b[1])/2,z,w:Math.hypot(dt,dy),h:thickness,d:depth,angle,roll:Math.atan2(dy,-dt)});
+  };
+  const line=(a,b)=>add('trim',a,b,.105,.28,.075);
+  const lead=(a,b)=>add('lead',a,b,.034,.254,.025);
+  // Three vertical lights with stone mullions, and smaller leaded panes.
+  for(const off of [-w/6,w/6])line([off,.12],[off,h*.68]);
+  for(const off of [-w/3,0,w/3])lead([off,.13],[off,h*.62]);
+  for(let i=1;i<=8;i++){const v=h*.075*i;lead([-w*.46,v],[w*.46,v]);}
+  // Pointed heads follow quadratic arcs, avoiding solid inset panels over glass.
+  for(const j of [-1,0,1]){
+    const c=j*w/3,half=w*.145,base=h*.62,shoulder=h*.69,tip=h*(j===0?.845:.78);
+    for(const s of [-1,1]){
+      let prev=[c+s*half,base];
+      for(let k=1;k<=4;k++){
+        const q=k/4, r=1-q;
+        const next=[r*r*(c+s*half)+2*r*q*(c+s*half)+q*q*c,r*r*base+2*r*q*shoulder+q*q*tip];
+        line(prev,next);prev=next;
+      }
+    }
+  }
+  // Small quatrefoil-like rosette in the central pointed head.
+  const center=h*.886,radius=w*.105;
+  const point=a=>{const r=radius*(.84+.16*Math.cos(4*a));return [Math.cos(a)*r,center+Math.sin(a)*r];};
+  for(let i=0;i<16;i++)line(point(i*Math.PI/8),point((i+1)*Math.PI/8));
+  return rows;
+}
