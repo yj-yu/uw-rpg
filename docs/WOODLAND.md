@@ -11,3 +11,11 @@ Street-photo visual references inspected from Mapillary review artifact 15507947
 These views support general silhouette and spacing choices only; they do not locate individual trees within OSM polygons. Heights, density and road clearances are visual estimates. The geometry is authored from the upstream code and does not use photo textures. OSM contributors / ODbL attribution remains in the world and public HUD.
 
 The separate vegetation refresh tool retrieves only actual OSM nodes/rows and writes an updated candidate map, never replacing the checked-in map automatically. A missing or failed node query is an error, not an empty successful inventory. Review the candidate count and footprint alignment before committing data through a PR.
+
+## Pinned actual OSM inventory — December 2, 2026
+
+Reviewed candidate: [run 46744233368, artifact 15539737342](https://github.com/yj-yu/uw-rpg/actions/runs/46744233368/artifacts/15539737342), 2,352 tree nodes and 19 tree-row ways. Node OSM base 2026-12-01T21:04:20Z; row OSM base 2026-07-15T15:22:01Z. The one-off installer checks SHA-256, Seattle origin/extent, IDs, finite points and layer counts, and writes only vegetation fields to the feature branch. The artifact is not a runtime dependency: the resulting world.json is versioned and deployed normally after review. Do not merge before the snapshot commit and its browser verification.
+
+The existing KAIST-derived stem/crown and arc-length row renderer are retained. Exact distinct nodes no longer disappear merely because they occupy the same four-metre bucket; coincident nodes, invalid coordinates and existing building/water collisions are excluded. Row estimates yield to nodes within 4m. OSM leaf_type and botanical genus guide conifer selection without claiming surveyed species for untagged nodes. Review diagnostics distinguish inventory, rendered node count, estimated row samples and woodland proxies.
+
+Mapillary [1147345062441854](https://www.mapillary.com/app/?pKey=1147345062441854), uwrapid, CC BY-SA 4.0, GPS 47.652609391084, -122.30379475636, heading 29.206 degrees: re-inspected the actual panorama of Gates Center and the opposite lawn with bare deciduous and narrow evergreen silhouettes. The photo supports differentiated silhouettes only, not precise individual positions; those are from OSM. No photo pixels are used.
