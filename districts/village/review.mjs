@@ -4,13 +4,17 @@ import {chromium} from 'playwright';
 import {villageCenter} from './promenades.mjs';
 // Patch only the disposable CI checkout. Shared game.js is owned by integration.
 const file='game.js', original=fs.readFileSync(file,'utf8');
-let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,villageCenter} from './districts/village/promenades.mjs';\n"+original;
+const loadingFile='loading.js',originalLoading=fs.readFileSync(loadingFile,'utf8');
+let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,villageCenter,addVillageLandcover} from './districts/village/promenades.mjs';\n"+original;
 const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);game=game.replace(a,b)};
 replace('buildStreets(THREE,scene,data.roads,height);','const village=partitionVillageRoads(data);buildStreets(THREE,scene,village.remaining,height);addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry);');
+replace('addLandcover(THREE,scene,data,height,blocked)','addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover)');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
 replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height);\n      // Use mapped road segments for parked starter vehicles');
 replace("window.dispatchEvent(new Event('uw-ready'));","window.__villageView=(x,z,yaw)=>{player.position.set(x,height(x,z)+.85,z);orbit.yaw=yaw;orbit.pitch=.45;orbit.distance=7;};window.dispatchEvent(new Event('uw-ready'));");
 fs.writeFileSync(file,game);
+// The production loader deliberately hides import failures. Log the reason only in this disposable checkout.
+fs.writeFileSync(loadingFile,originalLoading.replace("import('./game.js').catch(fail)","import('./game.js').catch(error=>{console.error('Review module import:',error.message);fail()})"));
 const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
@@ -24,19 +28,22 @@ try{
   if(!fs.existsSync(path))return route.abort();
   await route.fulfill({path,contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}});
  });
- const diagnostics=[];
+ const diagnostics=[],failedRequests=[];
+ page.on('requestfailed',r=>{const url=new URL(r.url());if(['127.0.0.1','cdn.jsdelivr.net'].includes(url.hostname))failedRequests.push({path:url.pathname,reason:r.failure()?.errorText})});
  page.on('console',m=>{if(m.type()==='error')diagnostics.push(m.text().slice(0,500))});
  fs.mkdirSync('village-review',{recursive:true});
  try{
   await page.goto('http://127.0.0.1:8000/?review=1',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>typeof window.__villageView==='function',{},{timeout:120000});
+  await page.waitForFunction(()=>typeof window.__villageView==='function'||document.querySelector('#load-retry')?.hidden===false,{},{timeout:120000,polling:500});
+  assert(await page.evaluate(()=>typeof window.__villageView==='function'),'Game loader reported startup failure');
  }catch(error){
-  fs.writeFileSync('village-review/startup-failure.json',JSON.stringify({errors,diagnostics,status:await page.locator('#status').innerText().catch(()=>null)},null,2));
+  fs.writeFileSync('village-review/startup-failure.json',JSON.stringify({errors,diagnostics,failedRequests,status:await page.locator('#status').innerText({timeout:3000}).catch(()=>null),stage:await page.locator('#load-stage').innerText({timeout:3000}).catch(()=>null)},null,2));
   await page.screenshot({path:'village-review/startup-failure.png',timeout:10000}).catch(()=>{});
   throw error;
  }
  assert.match(await page.locator('#status').innerText(),/USGS 3DEP terrain|DEM terrain/);
  const world=JSON.parse(fs.readFileSync('data/world.json','utf8')),center=villageCenter(world);
+ const landcover=await page.evaluate(()=>window.__uwReview?.landcover);console.log('Village mapped landscape replacements:',landcover?.villageDrapedAreas);
  const furniture=await page.evaluate(()=>window.__villageFurniture);console.log('SNU CC0 furniture placements:',furniture);
  const {partitionVillageRoads}=await import('./promenades.mjs');
  const {promenades}=partitionVillageRoads(world);
@@ -63,5 +70,5 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
   await page.waitForTimeout(800);await page.screenshot({path:'village-review/promenade-'+i+'.png'});
  }
  assert.deepEqual(errors,[]);assert(furniture>0,'No CC0 furniture rendered');
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,errors},null,2));
-}finally{await browser.close();fs.writeFileSync(file,original)}
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,landcover,errors},null,2));
+}finally{await browser.close();fs.writeFileSync(file,original);fs.writeFileSync(loadingFile,originalLoading)}
