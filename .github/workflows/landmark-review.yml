@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/landmark-review.yml'
       - 'tools/capture_landmarks.cjs'
+      - 'districts/ai2/**'
       - 'tools/test_terrain.mjs'
       - 'tools/stage_cc0.py'
       - 'systems/campus-furniture.js'
@@ -50,23 +51,28 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Verify DEM grid orientation and triangle sampling
         run: node tools/test_terrain.mjs
+      - name: Test Ai2 model and exact OSM API resolver
+        run: node --test districts/ai2/test-northlake.mjs districts/ai2/test-osm-map.mjs
+      - name: Resolve Ai2 exact address for PR review
+        id: ai2
+        if: github.head_ref == 'district/ai2-northlake-verified-shell' || github.ref_name == 'district/ai2-northlake-verified-shell'
+        continue-on-error: true
+        run: node districts/ai2/resolve-osm-map.mjs --stage-missing || python3 districts/ai2/resolve-footprint.py
       - name: Check real OSM building matches and geometry
         run: |
           node --input-type=module <<'JS'
           import * as T from 'three';
           import fs from 'node:fs';
-          const src=fs.readFileSync('systems/landmark-buildings.js','utf8');
-          const {createLandmark,landmarkType}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+          const {createLandmark,landmarkType}=await import('./systems/landmark-buildings.js');
           const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
           const matches=[];
           for(const b of world.buildings){
             const type=landmarkType(b.tags,b.landmark,b.id);
-            if(!type)continue;
             const m=createLandmark(T,b,12);
             if(!m)continue;
             const box=new T.Box3().setFromObject(m);
             if(box.isEmpty()||![box.min.x,box.min.y,box.min.z,box.max.x,box.max.y,box.max.z].every(Number.isFinite))throw Error('Invalid geometry '+b.id);
-            matches.push({id:b.id,name:b.tags.name||type,type});
+            matches.push({id:b.id,name:m.name||b.tags.name||type,type:m.userData.landmarkType||type});
           }
           fs.mkdirSync('review-screenshots',{recursive:true});
           fs.writeFileSync('review-screenshots/geometry-matches.json',JSON.stringify(matches,null,2));
@@ -85,6 +91,10 @@ jobs:
         run: |
           python3 -m http.server 8000 > /tmp/uw-http.log 2>&1 &
           node tools/capture_landmarks.cjs
+      - name: Gate Ai2 merge on real footprint and screenshot
+        if: steps.ai2.outcome != 'skipped' && (github.head_ref == 'district/ai2-northlake-verified-shell' || github.ref_name == 'district/ai2-northlake-verified-shell')
+        run: |
+          node -e "const fs=require('fs');const e=require('./review-screenshots/northlake-footprint.json');const models=require('./review-screenshots/models.json');if(!models.some(m=>String(m.id)===String(e.osmWayId)))throw Error('Northlake replacement missing');if(!fs.readdirSync('review-screenshots').some(n=>n.endsWith('-'+e.osmWayId+'.png')))throw Error('Northlake screenshot missing');if(e.stagedMissing)throw Error('Preview used new OSM way: integrate reviewed footprint into main map before merging')"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
