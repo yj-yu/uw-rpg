@@ -100,8 +100,18 @@ export function researchPlan(b) {
       // The east-end street panorama shows isolated short clay blocks below the
       // tall recessed glazing. Alternate their estimated position at ground level,
       // without altering the paired upper-story rainscreen or the collision shell.
-      const short=cap&&f===0, panelHeight=short?fh*.40:fh-.14;
-      const center=short?y+fh*(Math.floor(column/3)%2===0?.23:.76):y+fh*.5;
+      const short=cap&&f===0, low=short&&Math.floor(column/3)%2===0;
+      // Street panorama: short base panels alternate with substantially taller
+      // hanging clay strips, with dark glazed bays above the lower blocks.
+      // Heights and bay assignments are visual estimates, not measured dimensions.
+      const panelHeight=short?fh*(low?.36:.64):fh-.14;
+      const center=short?y+fh*(low?.20:.64):y+fh*.5;
+      if(low){
+       const cy=y+fh*.68, gh=fh*.52;
+       add("lobby",t,cy,w,gh,.085,.065);
+       add("black",t,cy,w,.045,.085,.135);
+       for(const side of [-1,1])add("black",t+side*w*.26,cy,.042,gh,.075,.135);
+      }
       add(mat,t,center,w,panelHeight,depth,depth/2+.045);
       for(const k of (finish%2===0?[0]:[-1,0,1]))add("clayJoint",t+k*w/4,center,.018,panelHeight-.08,.018,depth+.052);
       for(const k of (short?[0]:[-.16,.17]))add("clayJoint",t,center+k*fh,w-.035,.016,.016,depth+.052);
