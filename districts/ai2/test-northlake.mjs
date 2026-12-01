@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import {createNorthlake,isNorthlake} from './northlake.mjs';
 // API stand-ins: exercise the actual model module without a Three.js install.
 class Group {children=[];add(x){this.children.push(x)}}
-class Shape {p=[];moveTo(...a){this.p.push(a)}lineTo(...a){this.p.push(a)}closePath(){}}
+class Shape {p=[];holes=[];moveTo(...a){this.p.push(a)}lineTo(...a){this.p.push(a)}closePath(){}}
 class ExtrudeGeometry {constructor(shape,o){this.shape=shape;this.o=o}rotateX(a){this.rx=a}translate(...a){this.translation=a}}
 class MeshStandardMaterial {constructor(o){Object.assign(this,o)}}
 class Mesh {constructor(g,m){this.geometry=g;this.material=m}}
 class InstancedMesh extends Mesh {constructor(g,m,n){super(g,m);this.count=n;this.rows=[]}setMatrixAt(i,m){this.rows[i]=structuredClone(m)}computeBoundingBox(){this.box=true}computeBoundingSphere(){this.sphere=true}}
 class Object3D {position={set:(...a)=>this.p=a};rotation={set:(...a)=>this.r=a};scale={set:(...a)=>this.s=a};updateMatrix(){this.matrix=[...this.p,...this.r,...this.s]}}
-const T={Group,Shape,ExtrudeGeometry,MeshStandardMaterial,Mesh,InstancedMesh,Object3D,BoxGeometry:class{}};
+const T={Group,Shape,Path:Shape,ExtrudeGeometry,MeshStandardMaterial,Mesh,InstancedMesh,Object3D,BoxGeometry:class{}};
 const building={tags:{name:'Northlake Commons',height:'24'},points:[[100,200],[112,200],[112,210],[100,210],[100,200]]};
 test('exact name or address, unrelated rejected',()=>{assert(isNorthlake({name:'Northlake Commons'}));assert(isNorthlake({'addr:housenumber':3800,'addr:street':'Latona Ave NE'}));assert(!isNorthlake({'addr:housenumber':3801,'addr:street':'Latona Ave NE'}));assert.equal(createNorthlake(T,{tags:{name:'Ai2'},points:building.points}),null)});
 test('malformed and degenerate geometry rejected',()=>{for(const points of [null,[],[null],[[0,0],[1,1],[2,2]],[[0,0],[4,0],[NaN,4]]])assert.equal(createNorthlake(T,{...building,points}),null)});
@@ -24,3 +24,19 @@ test('DEM footing extends down without moving roof or footprint',()=>{const a=cr
 test('photo-inspired corner panes stay in existing facade batches',()=>{const g=createNorthlake(T,building);const rows=g.children.slice(1).flatMap(b=>b.rows);assert(rows.some(r=>r[6]===.075&&r[8]===.17&&r[7]>3));assert(rows.some(r=>r[7]===.045&&r[8]===.095));assert(g.children.length<=9);});
 
 test('street podium precast joints use existing instance batches',()=>{const g=createNorthlake(T,building);const rows=g.children.slice(1).flatMap(b=>b.rows);assert(rows.some(r=>r[6]===.022&&r[8]===.023));assert(rows.some(r=>r[7]===.22&&r[8]===.18));assert(g.children.length<=9);});
+
+test('mapped courtyard cuts core and footing, with inward timber and glazing relief',()=>{
+ const hole=[[104,203],[108,203],[108,207],[104,207],[104,203]];
+ const b={...building,id:-16056550,holes:[hole]},before=structuredClone(b);
+ const g=createNorthlake(T,b,3),core=g.children[0].geometry;
+ assert.equal(g.userData.courtyardCount,1);
+ assert.deepEqual(core.shape.holes[0].p,[[104,-203],[104,-207],[108,-207],[108,-203]]);
+ assert.equal(core.o.depth,27);assert.deepEqual(core.translation,[0,-3,0]);
+ const rows=g.children.slice(1).flatMap(x=>x.rows);
+ assert(rows.some(r=>r[0]>104&&r[0]<108&&r[2]>203&&r[2]<207&&r[6]===.24));
+ assert(rows.some(r=>r[0]>104&&r[0]<108&&r[2]>203&&r[2]<207&&r[8]===.12));
+ assert.deepEqual(b,before);
+ const rev=createNorthlake(T,{...b,holes:[hole.slice().reverse()]},3);
+ assert.deepEqual(rev.children.slice(1).map(x=>x.rows),g.children.slice(1).map(x=>x.rows));
+ assert.equal(createNorthlake(T,{...b,holes:[[[1,1],[2,1],[2,2],[1,2]]]}),null);
+});
