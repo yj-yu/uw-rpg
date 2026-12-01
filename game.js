@@ -33,7 +33,35 @@ function blocked(x,z,r=.4){return Math.abs(x)>950||z< -550||z>420||obstacles.som
 function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));if(!p||Math.abs(speed)>2)return;player.position.set(p[0],.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){active=near;player.visible=false;speed=0;yaw=near.rotation.y;}}
 action.onclick=interact;addEventListener('keydown',e=>{if(e.key.toLowerCase()==='e'&&!e.repeat)interact()});
 function preview(){build(demoWorld());status.textContent='Hand-built Seattle preview · not surveyed geography';for(let z=-330;z<-155;z+=13){tree(-19,z);tree(19,z)}for(const [x,z,c] of [[110,-245,0x9b294d],[-170,-350,0x4b2e83],[650,-350,0xdaa84a],[-850,310,0x3c708a],[3,-245,0x663399]])car(x,z,c);for(let x=-850;x<700;x+=35){box(.18,4,.18,0x555555,x,2,-94);box(.8,.25,.5,0xffe5a4,x,4,-94)}}
-if(real){spawn=local(-122.3078,47.6572);reset();fetch('./data/world.json').then(r=>{if(!r.ok)throw Error('Map unavailable');return r.json()}).then(build).catch(()=>{spawn=[0,-245];reset();preview()})}else preview();
+const loading=window.UWLoading;
+async function initializeWorld(){
+  loading?.progress(20,'Initializing Seattle renderer');
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  if(real){
+    spawn=local(-122.3078,47.6572);reset();
+    loading?.progress(35,'Fetching OpenStreetMap geometry');
+    let data;
+    try{
+      const response=await fetch('./data/world.json',{signal:AbortSignal.timeout(30000)});
+      if(!response.ok)throw Error('Map unavailable');
+      data=await response.json();
+      if(!Array.isArray(data.roads)||!Array.isArray(data.buildings))throw Error('Invalid map');
+    }catch{
+      spawn=[0,-245];reset();
+    }
+    loading?.progress(65,data?'Building Seattle streets':'Preparing hand-built preview');
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    if(data)build(data);else preview();
+  }else{
+    loading?.progress(65,'Planting cherry blossoms and building streets');
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    preview();
+  }
+  loading?.progress(90,'Rendering the first frame');
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  window.dispatchEvent(new Event('uw-ready'));
+}
+initializeWorld().catch(error=>{console.error(error);loading?.fail()});
 const clock=new THREE.Clock();function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05);let f=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')),s=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));let target=player;
 if(active){speed=THREE.MathUtils.clamp(speed+f*dt*11,-8,30);if(!f)speed*=Math.exp(-dt*1.6);if(Math.abs(speed)>.2)active.rotation.y-=s*dt*1.5*Math.sign(speed);const x=active.position.x-Math.sin(active.rotation.y)*speed*dt,z=active.position.z-Math.cos(active.rotation.y)*speed*dt;if(!blocked(x,z,2)){active.position.x=x;active.position.z=z}else speed=0;target=active;yaw=active.rotation.y;}
 else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(real? !obstacles.some(b=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&inside(x,z,b.ring)):!blocked(x,z)){player.position.x=x;player.position.z=z}}
