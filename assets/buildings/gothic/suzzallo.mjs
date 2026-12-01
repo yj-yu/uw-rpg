@@ -36,19 +36,24 @@ export function suzzalloPlan(b) {
   const bay=L/11, angle=Math.atan2(normal[0],normal[1]);
   const rows=[], arches=[], lowerTracery=[];
   const block=(mat,t,y,w,h,d,out)=>{const [x,z]=at(t,out);rows.push({mat,x,y,z,w,h,d,angle});};
-  const arch=(mat,t,y,w,h,out)=>{const [x,z]=at(t,out);arches.push({mat,x,y,z,w,h,angle});};
+  // A hollow stone surround projects in front of its inset glazing, not a flat plaque.
+  const archPair=(mat,t,y,w,h,out,frameY,frameW,frameH)=>{
+    const [x,z]=at(t,.07),[gx,gz]=at(t,out);
+    arches.push({mat:"stone",x,y:frameY,z,w:frameW,h:frameH,angle,depth:.20,
+      aperture:{w,h,y:y-frameY}});
+    arches.push({mat,x:gx,y,z:gz,w,h,angle,depth:.045});
+  };
   block("stone",L/2,.6,L,1.2,.26,.12);
   block("stone",L/2,7.25,L,.55,.32,.17);
   block("stone",L/2,20.15,L,.48,.32,.17);
   block("copper",L/2,20.5,L,.17,.2,.07);
   for(let i=0;i<11;i++){
     const t=(i+.5)*bay, door=i>=4&&i<=6, w=3.65, h=10.97, y=8.0;
-    arch("stone",t,y-.13,w+.5,h+.3,.07);
-    arch("glass",t,y,w,h,.20);
+    archPair("glass",t,y,w,h,.20,y-.13,w+.5,h+.3);
     rows.push(...suzzalloTracery(t,y,w,h,at,angle));
     block("stone",t,y-.15,w+.6,.25,.40,.15);
-    arch("stone",t,door?.22:1.15,door?3.75:3.45,door?6.35:5.4,.07);
-    arch(door?"door":"glass",t,door?.32:1.3,door?3.05:2.65,door?5.8:4.85,.21);
+    archPair(door?"door":"glass",t,door?.32:1.3,door?3.05:2.65,door?5.8:4.85,.21,
+      door?.22:1.15,door?3.75:3.45,door?6.35:5.4);
     if(door)block("trim",t,2.45,.12,4.1,.10,.28);
     else lowerTracery.push(...suzzalloLowerTracery(t,1.3,2.65,4.85,at,angle,i));
     if(door){
@@ -100,12 +105,18 @@ export function createSuzzallo(T,b) {
     batch((tapered?"pinnacle:":"box:")+r.mat,mats[r.mat],tapered?pinnacle:cube,r);
   }
   for(const r of p.arches){
-    const key=r.w+":"+r.h;
+    const a=r.aperture;
+    const key=[r.w,r.h,r.depth,a?.w,a?.h,a?.y].join(":");
     let g=archGeometries.get(key);
     if(!g){
-      const s=new T.Shape(),w=r.w,h=r.h;s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w/2,h*.76);
-      s.quadraticCurveTo(w*.47,h*.91,0,h);s.quadraticCurveTo(-w*.47,h*.91,-w/2,h*.76);s.closePath();
-      g=new T.ExtrudeGeometry(s,{depth:.045,bevelEnabled:false,curveSegments:8});archGeometries.set(key,g);
+      const outline=(s,w,h,y=0)=>{
+        s.moveTo(-w/2,y);s.lineTo(w/2,y);s.lineTo(w/2,y+h*.76);
+        s.quadraticCurveTo(w*.47,y+h*.91,0,y+h);
+        s.quadraticCurveTo(-w*.47,y+h*.91,-w/2,y+h*.76);s.closePath();return s;
+      };
+      const s=outline(new T.Shape(),r.w,r.h);
+      if(a)s.holes.push(outline(new T.Path(),a.w,a.h,a.y));
+      g=new T.ExtrudeGeometry(s,{depth:r.depth,bevelEnabled:false,curveSegments:8});archGeometries.set(key,g);
     }
     batch("arch:"+r.mat+":"+key,mats[r.mat],g,{...r,w:1,h:1,d:1});
   }
