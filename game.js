@@ -6,6 +6,7 @@ import {createCityLife} from './systems/city-life.js';
 import {createProgress,createWanted} from './systems/progression.js';
 import {orbitControls} from './systems/camera.js';
 import {buildStreets} from './systems/streets.js';
+import {addHubAtrium} from './systems/hub-atrium.js';
 const status=document.querySelector('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xb5c8dc);scene.fog=new THREE.Fog(0xb5c8dc,250,1600);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.5,2500);
@@ -60,6 +61,7 @@ async function initializeWorld(){
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     if(data){
       build(data);
+      addHubAtrium(THREE, scene, data.buildings);
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
       const origin=local(-122.3078,47.6572);
       const spots=[origin];
