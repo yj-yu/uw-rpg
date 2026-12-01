@@ -10,9 +10,20 @@ export function makeTerrain(T,scene,data){
  const wet=(px,pz)=>!!waterAt(px,pz);
  const height=(px,pz)=>{const w=waterAt(px,pz);if(!w)return raw(px,pz);const v=raw(px,pz);return Number.isFinite(v)&&v>-1000&&v<10000?Math.min(v,w.level-.7):w.level-6};
  const geo=new T.PlaneGeometry(dx*(nx-1),dz*(nz-1),nx-1,nz-1);geo.rotateX(-Math.PI/2);geo.translate(x+dx*(nx-1)/2,0,z+dz*(nz-1)/2);
- const pos=geo.attributes.position,colors=new Float32Array(pos.count*3),c=new T.Color();
- for(let i=0;i<pos.count;i++){const px=pos.getX(i),pz=pos.getZ(i),h=height(px,pz);pos.setY(i,h);c.set(wet(px,pz)?0x567071:0x728d61);const f=.94+.06*Math.sin(px*.06)*Math.cos(pz*.08);colors.set([c.r*f,c.g*f,c.b*f],i*3)}
- geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeVertexNormals();geo.computeBoundingSphere();const ground=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.name='USGS 3DEP bare-earth terrain';scene.add(ground);
+ const pos=geo.attributes.position,colors=new Float32Array(pos.count*3);
+ for(let i=0;i<pos.count;i++){const px=pos.getX(i),pz=pos.getZ(i);pos.setY(i,height(px,pz))}
+ geo.computeVertexNormals();
+ const normals=geo.attributes.normal,sun=new T.Vector3(-.42,.82,.38).normalize();
+ const minH=Math.min(...heights),maxH=Math.max(...heights),span=Math.max(1,maxH-minH);
+ const low=new T.Color(0x617b58),mid=new T.Color(0x789568),high=new T.Color(0x98a27b),c=new T.Color();
+ for(let i=0;i<pos.count;i++){
+  const px=pos.getX(i),pz=pos.getZ(i),h=pos.getY(i),n=new T.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i));
+  const t=Math.max(0,Math.min(1,(h-minH)/span));c.copy(t<.55?low:mid).lerp(t<.55?mid:high,t<.55?t/.55:(t-.55)/.45);
+  const shade=.58+.42*Math.max(0,n.dot(sun)),noise=.975+.025*Math.sin(px*.09+Math.cos(pz*.04))*Math.cos(pz*.07);
+  if(wet(px,pz))c.set(0x536b70);
+  colors.set([c.r*shade*noise,c.g*shade*noise,c.b*shade*noise],i*3);
+ }
+ geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeBoundingSphere();const ground=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.name='USGS 3DEP bare-earth terrain';scene.add(ground);
  const waterMat=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide});
  const makePath=(points,shape)=>{points.forEach(([a,b],i)=>i?shape.lineTo(a,-b):shape.moveTo(a,-b));shape.closePath();return shape};
  for(const p of polygons){const s=makePath(p.outer,new T.Shape());for(const h of p.holes)s.holes.push(makePath(h,new T.Path()));const g=new T.ShapeGeometry(s);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,waterMat);m.position.y=p.level;m.name=p.name||'NHD waterbody';scene.add(m)}
