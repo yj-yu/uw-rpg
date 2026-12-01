@@ -16,7 +16,15 @@ for(const r of p.ornaments){
   const [x,z]=p.at(r.t);
   assert(Math.hypot(r.x-x,r.z-z)+r.d/2<.63);
 }
-assert.equal(p.rows.length,272);assert.equal(p.arches.length,88);
+assert.equal(p.rows.length,789);assert.equal(p.arches.length,44);
+const tracery=p.rows.filter(r=>r.roll!==undefined&&!p.ornaments.includes(r));
+assert.equal(tracery.length,583);
+assert.equal(tracery.filter(r=>r.mat==='lead').length,121);
+for(const r of tracery){
+  assert([r.roll,r.d].every(Number.isFinite));
+  assert(r.y>=8&&r.y<=18.97);
+  assert(r.w>0&&r.h>0&&r.d>0);
+}
 for(const r of [...p.rows,...p.arches]){assert([r.x,r.y,r.z,r.angle,r.w,r.h].every(Number.isFinite));assert(r.w>0&&r.h>0);}
 assert.equal(suzzalloPlan({...b,id:222831554}),null);
 assert.equal(suzzalloPlan({...b,holes:[]}),null);
