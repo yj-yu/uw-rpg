@@ -74,6 +74,19 @@ export function quadPetalFrame(x,z,heightAt,blocked=()=>false){
  return {p:[x,h+.065,z],normal:[-dx/n,1/n,-dz/n]};
 }
 
+// Small drooping branchlets at existing branch ends, never new tree sites.
+export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false){
+ const result=[];
+ for(let i=0;i<2;i++){
+  const a=angle+(i===0?-.63:.63),dx=Math.cos(a),dz=Math.sin(a);
+  const joint=[tip[0]+dx*.24,tip[1]-.14,tip[2]+dz*.24];
+  const end=[tip[0]+dx*.52,tip[1]-.49-i*.11,tip[2]+dz*.52];
+  const safe=p=>{const y=heightAt(p[0],p[2]);return Number.isFinite(y)&&p[1]-y>=2.5&&!blocked(p[0],p[2],.12)};
+  if(safe(joint)&&safe(end))result.push({joint,end});
+ }
+ return result;
+}
+
 function quadCrownGeometry(T){
  // Open, overlapping clusters rather than a single solid ball. Local dimensions
  // are normalized so the existing crown instances retain their envelope.
@@ -136,6 +149,13 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
         branch(tip,end,.04,0x806a5e);
         const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85],rotation=rnd()*6.28,paletteIndex=rnd();
         if(hues.length)crown.push({p:end,s,a:rotation,color:hues[Math.floor(paletteIndex*hues.length)]});
+        // Keep the woody silhouette identical across seasons. Use the existing
+        // crown batch for smaller pendant blossom clusters, not more draw calls.
+        for(const twig of quadHangingTwigs(end,angle,heightAt,blocked)){
+          branch(end,twig.joint,.023,0x786357);
+          branch(twig.joint,twig.end,.012,0x877164);
+          if(season==='spring')crown.push({p:twig.end,s:[.28,.24,.28],a:rotation,color:hues[Math.floor(paletteIndex*hues.length)]});
+        }
       }
     }
     if(hues.length)crown.push({p:[x+leanX,y+h,z+leanZ],s:[2.05,.95,1.9],a:spin,color:hues[0]});
