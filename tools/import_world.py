@@ -32,7 +32,7 @@ def osm(output):
         for endpoint in endpoints:
             try:
                 candidate=request(endpoint,urlencode({"data":q}).encode(),{"Content-Type":"application/x-www-form-urlencoded"})
-                if not candidate.get("remark") and candidate.get("elements") is not None:return candidate.get("elements",[])
+                if not candidate.get("remark") and candidate.get("elements") is not None and (candidate.get("elements") or not required):return candidate.get("elements",[])
                 print("Overpass returned a remark; trying another mirror")
             except (SystemExit,TimeoutError) as exc:print("Overpass mirror failed:",exc)
         if required:raise SystemExit("All Overpass mirrors failed for required map geometry")
