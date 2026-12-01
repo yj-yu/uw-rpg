@@ -15,7 +15,7 @@ BBOX = (-122.322, 47.651, -122.309, 47.669)
 FIELDS = "OBJECTID,UNITID,UNITDESC,CATEGORY,CURRENT_STATUS,APPROACH,MARKING_TYPE"
 WHERE = "CATEGORY IN ('XWK','XWK-STBR') AND CURRENT_STATUS = 'INSVC'"
 
-def acquire(url=URL, fields=FIELDS, where=WHERE):
+def acquire(url=URL, fields=FIELDS, where=WHERE, multipoint=False):
     features = []
     offset = 0
     while True:
@@ -41,11 +41,16 @@ def acquire(url=URL, fields=FIELDS, where=WHERE):
             raise RuntimeError("Unexpected inventory extent")
     seen = set()
     for row in features:
-        p = row["geometry"]["coordinates"]
-        assert row["geometry"]["type"] == "Point" and len(p) >= 2
-        assert all(math.isfinite(v) for v in p[:2])
-        assert BBOX[0] - 1e-6 <= p[0] <= BBOX[2] + 1e-6
-        assert BBOX[1] - 1e-6 <= p[1] <= BBOX[3] + 1e-6
+        geom = row["geometry"]
+        kind = geom["type"]
+        assert kind == "Point" or (multipoint and kind == "MultiPoint")
+        points = [geom["coordinates"]] if kind == "Point" else geom["coordinates"]
+        assert points and all(len(p) >= 2 and all(math.isfinite(v) for v in p[:2]) for p in points)
+        inside = [p for p in points if BBOX[0] - 1e-6 <= p[0] <= BBOX[2] + 1e-6
+                  and BBOX[1] - 1e-6 <= p[1] <= BBOX[3] + 1e-6]
+        assert inside
+        if kind == "MultiPoint":
+            geom["coordinates"] = inside
         ident = row["properties"]["OBJECTID"]
         assert ident not in seen
         seen.add(ident)
@@ -84,3 +89,15 @@ if __name__ == "__main__":
     tmp.write_text(json.dumps(names, separators=(",", ":")) + "\n")
     tmp.replace(names_path)
     print("SDOT in-service street-name signs:", len(names["features"]))
+
+    # Full city signal assemblies are multipoint intersection records, not pole surveys.
+    signals = acquire(
+        url="https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Traffic_Signal_Assemblies_CDL/FeatureServer/0/query",
+        fields="OBJECTID,UNITID,UNITDESC,CURRENT_STATUS,INT_SIGNAL_TYPE_CD",
+        where="CURRENT_STATUS = 'INSVC' AND INT_SIGNAL_TYPE_CD = 'CITY'",
+        multipoint=True)
+    signal_path = ROOT / "signals.geojson"
+    tmp = signal_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(signals, separators=(",", ":")) + "\n")
+    tmp.replace(signal_path)
+    print("SDOT in-service full signal assemblies:", len(signals["features"]))
