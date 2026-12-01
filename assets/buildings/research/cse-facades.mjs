@@ -102,9 +102,18 @@ export function researchPlan(b) {
       for(const k of [.34,.67])add("clayJoint",t,y+fh*k,w-.035,.016,.016,depth+.052);
      }else{
       const w=bay-2*margin;
-      add(f===0?"lobby":"glass",t,y+fh*(f===0?.51:.57),w,fh*(f===0?.88:.68),.085,.065);
+      // East-end photo: dark base below the recessed ground-floor glazing.
+      const eastBase=cap&&f===0&&!door;
+      const cy=y+fh*(eastBase?.65:f===0?.51:.57), gh=fh*(eastBase?.54:f===0?.88:.68);
+      add(f===0?"lobby":"glass",t,cy,w,gh,.085,.065);
+      if(eastBase)add("black",t,fh*.19,w,fh*.36,.14,.085);
+      // Shallow black horizontal eyebrows over upper glazing on the photographed curved end.
+      if(cap&&f>=2){
+       add("black",t,y+fh*.94,w,.10,.42,.25);
+       add("black",t,y+fh*.94,w,.14,.08,.46);
+      }
       if(f>0)add("black",t,y+fh*.13,w,fh*.24,.12,.08);
-      add("black",t,y+fh*.53,.055,fh*.87,.13,.12);
+      add("black",t,eastBase?cy:y+fh*.53,.055,eastBase?gh:fh*.87,.13,.12);
       if(door){
        const dh=Math.min(2.55,fh*.84),dw=Math.min(1.9,w*.9);
        add("lobby",t,dh/2+.06,dw,dh,.09,.135);
@@ -155,9 +164,10 @@ export function researchPlan(b) {
  return {profile,ring,h,panels,...(gates?{lowerRing,splitY}:{})};
 }
 
-export function createResearchBuilding(T,b,baseHeight) {
+export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
+ const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
  const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h;
  const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.78,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.78,.15],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0]};
  const materials=new Map();
@@ -169,9 +179,9 @@ export function createResearchBuilding(T,b,baseHeight) {
   const mesh=new T.Mesh(shell,[cap,wall]);mesh.position.y=base;group.add(mesh);
  };
  if(plan.lowerRing){
-  addShell(plan.lowerRing,0,plan.splitY,wall);
+  addShell(plan.lowerRing,-footing,plan.splitY+footing,wall);
   addShell(ring,plan.splitY,h-plan.splitY,mat("roof"));
- }else addShell(ring,0,h,mat("roof"));
+ }else addShell(ring,-footing,h+footing,mat("roof"));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
  for(const p of panels){if(!rows.has(p.mat))rows.set(p.mat,[]);rows.get(p.mat).push(p);}
  const o=new T.Object3D();

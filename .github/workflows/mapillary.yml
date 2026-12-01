@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/mapillary.yml', 'tools/import_world.py', 'tools/review_mapillary.py']
+    paths: ['.github/workflows/mapillary.yml', 'tools/import_world.py', 'tools/review_mapillary.py', 'data/world.json']
   schedule:
     - cron: '20 16 * * 1'
 permissions:
@@ -63,7 +63,7 @@ jobs:
           MAPILLARY_ACCESS_TOKEN: ${{ secrets.MAPILLARY_ACCESS_TOKEN }}
         run: |
           python -m py_compile tools/review_mapillary.py
-          python tools/review_mapillary.py --limit 24
+          python tools/review_mapillary.py --limit 48
       - uses: actions/upload-artifact@v4
         with:
           name: uw-mapillary-evidence

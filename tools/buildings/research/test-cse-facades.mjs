@@ -44,6 +44,10 @@ for(const b of hits){
   };
   p.lowerRing.forEach((a,i)=>{const b=p.lowerRing[(i+1)%p.lowerRing.length];for(let k=0;k<=20;k++)assert(inside([a[0]+(b[0]-a[0])*k/20,a[1]+(b[1]-a[1])*k/20]));});
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.d===.075).length,2);
+  const eyebrows=p.panels.filter(a=>a.mat==='black'&&a.d===.42);
+  assert(eyebrows.length>0);assert(eyebrows.every(a=>a.y>p.splitY));
+  assert.equal(p.panels.filter(a=>a.mat==='black'&&a.d===.08&&a.ht===.14).length,eyebrows.length);
+  assert(p.panels.some(a=>a.mat==='black'&&a.d===.14&&a.y<p.h/5));
  }
  if(p.profile.kind==='ieb'){
   assert(p.panels.some(a=>a.mat==='iebAccent'));
@@ -76,6 +80,13 @@ for(const b of hits){
  assert(bounds.min.z>=Math.min(...zs)-.8&&bounds.max.z<=Math.max(...zs)+.8);
  if(p.profile.kind==='gates')assert.equal(m.children.filter(c=>!c.isInstancedMesh).length,2);
  assert(m.children.length<=14);assert(m.children.some(c=>c.isInstancedMesh));
+ const grounded=createResearchBuilding(T,b,12,4.25);grounded.updateMatrixWorld(true);
+ const gb=new T.Box3().setFromObject(grounded);
+ assert(Math.abs(gb.min.y+4.25)<.001);assert(Math.abs(gb.max.y-p.h)<.001);
+ assert(Math.abs(gb.min.x-bounds.min.x)<.001&&Math.abs(gb.max.x-bounds.max.x)<.001);
+ assert(Math.abs(gb.min.z-bounds.min.z)<.001&&Math.abs(gb.max.z-bounds.max.z)<.001);
+ assert.equal(grounded.children.length,m.children.length);
+ assert.equal(grounded.userData.height,m.userData.height);
  console.log(b.id,p.profile.kind,p.panels.length,'instances',m.children.length,'draw objects');
 }
 assert.equal(createResearchBuilding(T,{id:222719074,tags:{ref:'LAW'},points:hits[0].points},12),null);
