@@ -11,6 +11,10 @@ on:
       - 'systems/campus-furniture.js'
       - 'assets/cc0/library.json'
       - 'systems/terrain.js'
+      - 'systems/landcover.js'
+      - 'systems/woodland.js'
+      - 'systems/tree-geometry.js'
+      - 'tools/test_woodland.mjs'
       - 'systems/landmark-buildings.js'
       - 'game.js'
   push:
@@ -50,6 +54,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Verify DEM grid orientation and triangle sampling
         run: node tools/test_terrain.mjs
+      - name: Check mapped woodland and reused KAIST geometry
+        run: node --experimental-default-type=module tools/test_woodland.mjs
       - name: Check real OSM building matches and geometry
         run: |
           node --input-type=module <<'JS'
