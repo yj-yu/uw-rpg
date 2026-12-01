@@ -114,7 +114,7 @@ export function promenadeDrape(geometry){
   const nw=pos.getY(k),ne=pos.getY(k+1),sw=pos.getY(k+nx+1),se=pos.getY(k+nx+2);
   return a+b<=1?nw+(ne-nw)*a+(sw-nw)*b:se+(sw-se)*(1-a)+(ne-se)*(1-b);
  }
- return {height,split(points,emit){
+ return {height,contains(x,z){return x>=x0&&x<=x1&&z>=z0&&z<=z1},split(points,emit){
   // Fail back to the existing strip outside the validated DEM extent.
   if(points.some(([x,z])=>x<x0||x>x1||z<z0||z>z1))return false;
   subdivide(points,emit);return true;
@@ -195,4 +195,71 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r),center,height);
+}
+
+
+// Preserve the shared landcover renderer's palette, triangulation, tree
+// inventory and materials. Only replace selected existing area meshes with
+// triangles clipped to the same rendered Seattle DEM grid as the promenades.
+const plantedKinds=new Set(['grass','meadow','forest','wood','scrub','heath','wetland','park','garden','pitch','recreation_ground','playground','orchard','allotments','cemetery']);
+export function partitionVillageAreas(world){
+ const remaining=[],landscaped=[];
+ for(const area of world.areas||[]){
+  const t=area.tags||{},p=area.points||[],kind=t.leisure||t.landuse||t.natural;
+  const eligible=plantedKinds.has(kind)&&p.length>=4&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]&&p.every(q=>inVillage(world,...q));
+  (eligible?landscaped:remaining).push(area);
+ }
+ return {remaining,landscaped};
+}
+
+export function drapeVillageAreaGeometry(T,source,drape){
+ const p=source.attributes.position,c=source.attributes.color;
+ if(!drape||!p||!c||c.count!==p.count)return null;
+ const positions=[],colors=[],index=source.index;
+ const n=index?index.count:p.count;
+ const cross=(a,b,d)=>(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]);
+ for(let i=0;i+2<n;i+=3){
+  const ids=[0,1,2].map(k=>index?index.getX(i+k):i+k);
+  const [a,b,d]=ids.map(k=>[p.getX(k),p.getZ(k)]);
+  const det=cross(a,b,d);if(Math.abs(det)<1e-8)continue;
+  const emit=(u,v,w)=>{
+   const winding=cross(u,v,w);if(Math.abs(winding)<1e-8)return;
+   for(const q of winding<0?[u,v,w]:[u,w,v]){
+    const wb=cross(a,q,d)/det,wc=cross(a,b,q)/det,wa=1-wb-wc;
+    positions.push(q[0],drape.height(...q)+.045,q[1]);
+    for(const get of ['getX','getY','getZ'])colors.push(wa*c[get](ids[0])+wb*c[get](ids[1])+wc*c[get](ids[2]));
+   }
+  };
+  // Never silently truncate an OSM polygon outside the verified DEM.
+  if(!drape.split([a,b,d],cell=>{
+   for(let j=1;j+1<cell.length;j++)emit(cell[0],cell[j],cell[j+1]);
+  }))return null;
+ }
+ if(!positions.length)return null;
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ g.computeVertexNormals();g.computeBoundingSphere();return g;
+}
+
+export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover){
+ const drape=promenadeDrape(groundGeometry);
+ const {remaining,landscaped}=partitionVillageAreas(world);
+ if(!drape||!landscaped.length)return {...addLandcover(T,scene,world,height,blocked),villageDrapedAreas:0};
+ // All mapped tree nodes/rows still go through the original renderer once.
+ // Use its usual height callback outside the district.
+ const treeHeight=(x,z)=>inVillage(world,x,z)&&drape.contains(x,z)?drape.height(x,z):height(x,z);
+ const general=addLandcover(T,scene,{...world,areas:remaining},treeHeight,blocked);
+ const start=scene.children.length;
+ const village=addLandcover(T,scene,{...world,areas:landscaped,trees:[],treeRows:[]},height,blocked);
+ let replaced=0;
+ for(const mesh of scene.children.slice(start)){
+  if(!mesh.isMesh||!mesh.geometry)continue;
+  const g=drapeVillageAreaGeometry(T,mesh.geometry,drape);
+  if(!g)continue;
+  mesh.geometry.dispose();mesh.geometry=g;replaced++;
+ }
+ const areas={...general.areas};
+ for(const [kind,count] of Object.entries(village.areas))areas[kind]=(areas[kind]||0)+count;
+ return {...general,areas,villageDrapedAreas:replaced};
 }
