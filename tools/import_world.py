@@ -27,7 +27,7 @@ def write(path,obj):
 
 def osm(output):
     bbox=",".join(map(str,BOUNDS))
-    q=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox});way["landuse"]({bbox});way["natural"]({bbox});way["leisure"]({bbox});way["water"]({bbox});node["natural"="tree"]({bbox});way["natural"="tree_row"]({bbox}););out tags geom;'
+    q=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox});way["landuse"]({bbox});way["natural"]({bbox});way["leisure"]({bbox});way["water"]({bbox});way["waterway"]({bbox});node["natural"="tree"]({bbox});way["natural"="tree_row"]({bbox}););out tags geom;'
     raw=None
     for endpoint in ("https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter"):
         try:
@@ -38,7 +38,7 @@ def osm(output):
         except SystemExit as exc:
             print("Overpass mirror failed:",exc)
     if raw is None: raise SystemExit("All Overpass mirrors failed")
-    roads=[]; buildings=[]; areas=[]; trees=[]; tree_rows=[]
+    roads=[]; buildings=[]; areas=[]; trees=[]; tree_rows=[]; waterways=[]
     for e in raw.get("elements",[]):
         tags=e.get("tags",{})
         if e.get("type")=="node":
@@ -52,12 +52,14 @@ def osm(output):
         if "highway" in tags: roads.append(item)
         if "building" in tags and len(points)>=4 and points[0]==points[-1]: buildings.append(item)
         if tags.get("natural")=="tree_row" and len(points)>=2: tree_rows.append(item)
+        if tags.get("waterway") in {"river","stream","canal","ditch"} and len(points)>=2:
+            waterways.append({"id":e["id"],"points":points,"tags":tags})
         area_keys={"landuse","natural","leisure","water"}
         if len(points)>=4 and points[0]==points[-1] and area_keys.intersection(tags) and "building" not in tags:
             if tags.get("natural") not in {"tree","tree_row","coastline"}: areas.append(item)
     if not roads or not buildings: raise SystemExit("Empty OSM layer")
-    write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
-    print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees and {len(tree_rows)} tree rows")
+    write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"waterways":waterways,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
+    print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees and {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")
 
 def evidence(map_path,output,max_queries):
     token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
