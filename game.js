@@ -6,6 +6,7 @@ import {createCityLife} from './systems/city-life.js';
 import {createProgress,createWanted} from './systems/progression.js';
 import {orbitControls} from './systems/camera.js';
 import {buildStreets} from './systems/streets.js';
+import {createLandmark} from './systems/landmark-buildings.js';
 const status=document.querySelector('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xb5c8dc);scene.fog=new THREE.Fog(0xb5c8dc,250,1600);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.5,2500);
@@ -24,7 +25,7 @@ const orbit=orbitControls(renderer.domElement);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!=(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit}
 function build(data){if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}buildStreets(THREE,scene,data.roads);
-const palette=[0xb4a394,0x9e6655,0xe4d1ae,0x8b929b];for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const shape=new THREE.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const g=new THREE.ExtrudeGeometry(shape,{depth:Math.max(2,Math.min(h,150)),bevelEnabled:false});g.rotateX(-Math.PI/2);scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:palette[b.id%4]||palette[0]})));obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
+const palette=[0xb4a394,0x9e6655,0xe4d1ae,0x8b929b];for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const shape=new THREE.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const special=data.origin?createLandmark(THREE,b,h):null;if(special){scene.add(special);console.info('Landmark model:',b.id,b.tags.name||special.userData.landmarkType);}else{const g=new THREE.ExtrudeGeometry(shape,{depth:Math.max(2,Math.min(h,150)),bevelEnabled:false});g.rotateX(-Math.PI/2);scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:palette[b.id%4]||palette[0]})));}obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
 loaded=true;status.textContent='Seattle map loaded · OSM footprints · estimated heights · flat terrain';const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
