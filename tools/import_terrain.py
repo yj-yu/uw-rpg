@@ -38,11 +38,13 @@ def raster_dem(world):
     mx=(east-west)*111320*math.cos(math.radians(lat0));mz=(north-south)*110574;spacing=4.0
     width=max(2,math.ceil(mx/spacing)+1);height=max(2,math.ceil(mz/spacing)+1)
     if width>8000 or height>8000:raise RuntimeError('3DEP export exceeds service dimensions')
-    params={'bbox':f'{west},{south},{east},{north}','bboxSR':4326,'imageSR':4326,'size':f'{width},{height}','format':'tiff','pixelType':'F32','interpolation':'RSP_Bilinear','returnSquarePixels':'false','f':'image'}
+    params={'bbox':f'{west},{south},{east},{north}','bboxSR':4326,'imageSR':4326,'size':f'{width},{height}','format':'tiff','pixelType':'F32','interpolation':'RSP_Bilinear','adjustAspectRatio':'false','f':'image'}
     raw=fetch(USGS+'?'+urlencode(params),240)
     if len(raw)<1000 or raw[:4] not in (b'II*\x00',b'MM\x00*'):raise RuntimeError('USGS 3DEP did not return TIFF')
     with MemoryFile(raw) as mem:
-        with mem.open() as ds:arr=ds.read(1).astype('float32');tr=ds.transform;nodata=ds.nodata
+        with mem.open() as ds:arr=ds.read(1).astype('float32');nodata=ds.nodata;actual_width=ds.width;actual_height=ds.height
+    from rasterio.transform import from_bounds
+    tr=from_bounds(west,south,east,north,actual_width,actual_height)
     valid=np.isfinite(arr)
     if nodata is not None:valid &= arr!=nodata
     valid &= (arr>-1000)&(arr<10000)
