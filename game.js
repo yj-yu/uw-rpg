@@ -7,7 +7,7 @@ import {createCityLife} from './systems/city-life.js';
 import {createProgress,createWanted} from './systems/progression.js';
 import {orbitControls} from './systems/camera.js';
 import {buildStreets} from './systems/streets.js';
-import {createLandmark} from './systems/landmark-buildings.js';
+import {createLandmark,rejectedLandmarkAlias} from './systems/landmark-buildings.js';
 import {createBuildingBatches} from './systems/building-batches.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
 import {makeTerrain} from './systems/terrain.js';
@@ -85,7 +85,7 @@ const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buil
 // Follow the original footprint: extend the shell down to its lowest sampled edge.
 // This is a visual plinth, not a surveyed foundation or a collision expansion.
 if(data.origin)for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length],n=Math.max(1,Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/4));for(let j=0;j<n;j++){const t=j/n;foundation=Math.max(foundation,base-height(a[0]+t*(q[0]-a[0]),a[1]+t*(q[1]-a[1])));}}
-const special=data.origin?createLandmark(THREE,b,h,foundation+.25):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,footprint:p,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=b.landmark?.name||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
+const special=data.origin?createLandmark(THREE,b,h,foundation+.25):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,footprint:p,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=(!rejectedLandmarkAlias(b.id)&&b.landmark?.name)||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
 console.info('Batched building cells:',batches.finish());landcoverStats=addLandcover(THREE,scene,data,height,blocked);console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
