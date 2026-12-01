@@ -1,5 +1,12 @@
 ﻿// Quad-specific mapped tree replacement. No invented tree coordinates.
 // See README.md for sources and integration.
+const quadSegmentDistance=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*dz,t=d?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/d)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dz)};
+const quadRoadWidths={footway:2.2,path:1.8,pedestrian:4,steps:3,cycleway:3,service:4,residential:6,primary:11,secondary:9,tertiary:7};
+function quadRoadSegments(world,origin,radius){
+ const paths=[];
+ for(const r of world.roads||[]){if(r.tags?.tunnel==='yes'||r.tags?.bridge==='yes')continue;const w=parseFloat(r.tags?.width)||quadRoadWidths[r.tags?.highway]||4;for(let i=1;i<(r.points?.length||0);i++){const a=r.points[i-1],b=r.points[i];if(quadSegmentDistance(origin,a,b)<radius)paths.push([a,b,Math.min(20,Math.max(1,w))/2]);}}
+ return paths;
+}
 export function quadTreeSites(world,{blocked=()=>false}={}){
  const names=['Savery Hall','Raitt Hall','Smith Hall','Miller Hall'];
  const halls=names.map(name=>world.buildings?.find(b=>b.points?.length>=3&&[b.landmark?.name,b.tags?.name,b.tags?.['name:en'],b.tags?.official_name].includes(name)));
@@ -14,13 +21,11 @@ export function quadTreeSites(world,{blocked=()=>false}={}){
  const low=Math.max(Math.min(...nw.map(p=>proj(p,u))),Math.min(...se.map(p=>proj(p,u)))),high=Math.min(Math.max(...nw.map(p=>proj(p,u))),Math.max(...se.map(p=>proj(p,u))));
  const left=Math.max(...nw.map(p=>proj(p,v))),right=Math.min(...se.map(p=>proj(p,v)));
  if(![low,high,left,right].every(Number.isFinite)||high-low<35||right-left<12||high-low>240||right-left>100)return [];
- const dist=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*dz,t=d?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/d)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dz)};
+ const dist=quadSegmentDistance;
  const inside=(p,ring)=>{let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit};
  const radius=Math.hypot(high-low,right-left)/2+35;
  const buildings=(world.buildings||[]).map(b=>b.points||[]).filter(p=>p.length>=3);
- const widths={footway:2.2,path:1.8,pedestrian:4,steps:3,cycleway:3,service:4,residential:6,primary:11,secondary:9,tertiary:7};
- const paths=[];
- for(const r of world.roads||[]){if(r.tags?.tunnel==='yes'||r.tags?.bridge==='yes')continue;const w=parseFloat(r.tags?.width)||widths[r.tags?.highway]||4;for(let i=1;i<(r.points?.length||0);i++){const a=r.points[i-1],b=r.points[i];if(dist(origin,a,b)<radius)paths.push([a,b,Math.min(20,Math.max(1,w))/2+.5]);}}
+ const paths=quadRoadSegments(world,origin,radius);
  const sites=[],cells=new Set();
  // Use only individually mapped OSM tree nodes. Never interpolate rows or shift coordinates.
  // The official UW cherry inventory identifies the Quad's perimeter grove as Yoshino.
@@ -31,7 +36,7 @@ export function quadTreeSites(world,{blocked=()=>false}={}){
    if(a<low||a>high||b<left+1||b>right-1)continue;
    const species=[t.tags?.species,t.tags?.genus,t.tags?.['taxon:species'],t.tags?.['species:en'],t.tags?.name].filter(Boolean).join(' ').toLowerCase();
    if(!/cherry|prunus|yoshino/.test(species)||/laurel|plum|peach|apricot|almond/.test(species))continue;
-   if(blocked(p[0],p[1],.8)||buildings.some(r=>inside(p,r)||r.some((q,i)=>dist(p,q,r[(i+1)%r.length])<.8))||paths.some(([q,r,w])=>dist(p,q,r)<w))continue;
+   if(blocked(p[0],p[1],.8)||buildings.some(r=>inside(p,r)||r.some((q,i)=>dist(p,q,r[(i+1)%r.length])<.8))||paths.some(([q,r,w])=>dist(p,q,r)<w+.5))continue;
    const cell=Math.round(p[0]/4)+','+Math.round(p[1]/4);
    if(cells.has(cell))continue;cells.add(cell);sites.push(p.slice());
  }
@@ -68,7 +73,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
     const fork=[x+leanX,y+2.1,z+leanZ];branch([x,y-.07,z],fork,.35+rnd()*.12,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
-    for(const [a,b,r,shade] of quadRootSegments(x,z,heightAt,blocked,spin))branch(a,b,r,shade);
+    const roads=quadRoadSegments(world,[x,z],16);
+    const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(([a,b,w])=>quadSegmentDistance([px,pz],a,b)<w+r);
+    for(const [a,b,r,shade] of quadRootSegments(x,z,heightAt,rootBlocked,spin))branch(a,b,r,shade);
     for(let i=0;i<5;i++){
       const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=3.0+rnd()*1.7;
       const joint=[x+Math.cos(a)*reach*.5,y+h*.49,z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,y+h*(.68+rnd()*.15),z+Math.sin(a)*reach];
