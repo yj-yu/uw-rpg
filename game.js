@@ -41,8 +41,27 @@ async function loadLandmarkAssets(){
   for(const item of manifest.models||[]){
    const entry=reviewBuildings.find(b=>String(b.id)===String(item.osm_id));if(!entry)continue;
    try{
-    const gltf=await loader.loadAsync('./assets/generated/'+item.file),model=gltf.scene;
+    // Generated assets are optional. Bound the network wait and keep the mapped
+    // procedural replacement if the self-contained GLB is missing or invalid.
+    if(!/^[a-z0-9-]+\.glb$/i.test(item.file)||!Array.isArray(item.center)||item.center.length!==2||!item.center.every(Number.isFinite)||!Number.isFinite(item.height))throw Error('Invalid landmark manifest');
+    const asset=await fetch('./assets/generated/'+item.file,{signal:AbortSignal.timeout(15000)});
+    if(!asset.ok)throw Error('Landmark asset HTTP '+asset.status);
+    const bytes=await asset.arrayBuffer();
+    const gltf=await loader.parseAsync(bytes,'./assets/generated/'),model=gltf.scene;
+    const bounds=new THREE.Box3().setFromObject(model);
+    if(bounds.isEmpty()||![...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite))throw Error('Invalid landmark bounds');
     model.name=item.name;model.position.set(item.center[0],height(item.center[0],item.center[1]),item.center[1]);
+    // The GLB replaces the facade, not the OSM collision polygon. Retain a
+    // footprint-shaped plinth below the asset datum on sloping ground.
+    const {footprint,foundationBottom}=entry,datum=model.position.y;
+    if(footprint&&Number.isFinite(foundationBottom)&&datum>foundationBottom){
+      const shape=new THREE.Shape();
+      footprint.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+      const geo=new THREE.ExtrudeGeometry(shape,{depth:datum-foundationBottom+.08,bevelEnabled:false});geo.rotateX(-Math.PI/2);
+      const plinth=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x85837b,roughness:.95}));
+      plinth.name='Mapped footprint foundation (visual approximation)';
+      plinth.position.set(-model.position.x,foundationBottom-datum,-model.position.z);model.add(plinth);
+    }
     scene.remove(entry.mesh);entry.mesh=model;scene.add(model);
     const label=buildingLabels.find(b=>b.name===item.name);if(label)label.sprite.position.y=height(item.center[0],item.center[1])+item.height+2;
     landmarkGlbCount++;
@@ -66,7 +85,7 @@ const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buil
 // Follow the original footprint: extend the shell down to its lowest sampled edge.
 // This is a visual plinth, not a surveyed foundation or a collision expansion.
 if(data.origin)for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length],n=Math.max(1,Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/4));for(let j=0;j<n;j++){const t=j/n;foundation=Math.max(foundation,base-height(a[0]+t*(q[0]-a[0]),a[1]+t*(q[1]-a[1])));}}
-const special=data.origin?createLandmark(THREE,b,h,foundation+.25):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=b.landmark?.name||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
+const special=data.origin?createLandmark(THREE,b,h,foundation+.25):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,footprint:p,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=b.landmark?.name||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
 console.info('Batched building cells:',batches.finish());landcoverStats=addLandcover(THREE,scene,data,height,blocked);console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
