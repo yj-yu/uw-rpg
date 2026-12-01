@@ -48,10 +48,18 @@ for(const b of hits){
   assert(eyebrows.length>0);assert(eyebrows.every(a=>a.y>p.splitY));
   assert.equal(p.panels.filter(a=>a.mat==='black'&&a.d===.08&&a.ht===.14).length,eyebrows.length);
   assert(p.panels.some(a=>a.mat==='black'&&a.d===.14&&a.y<p.h/5));
-  const fh=p.h/5,blocks=clay.filter(a=>a.y<fh&&Math.abs(a.ht-fh*.40)<1e-8);
-  assert(blocks.length>0);
-  assert(blocks.every(a=>[.23,.76].some(k=>Math.abs(a.y-k*fh)<1e-8)));
+  const fh=p.h/5,blocks=clay.filter(a=>a.y<fh&&[.36,.64].some(k=>Math.abs(a.ht-fh*k)<1e-8));
+  const low=blocks.filter(a=>Math.abs(a.ht-fh*.36)<1e-8),tall=blocks.filter(a=>Math.abs(a.ht-fh*.64)<1e-8);
+  assert(low.length>0&&tall.length>0);
+  assert(low.every(a=>Math.abs(a.y-fh*.20)<1e-8));
+  assert(tall.every(a=>Math.abs(a.y-fh*.64)<1e-8));
   assert(blocks.every(a=>a.y-a.ht/2>=0&&a.y+a.ht/2<fh));
+  for(const a of low){
+   const glass=p.panels.filter(j=>j.mat==='lobby'&&j.edge===a.edge&&Math.abs(j.t-a.t)<1e-8);
+   assert.equal(glass.length,1);
+   assert(glass[0].y-glass[0].ht/2>a.y+a.ht/2);
+   assert(glass[0].y+glass[0].ht/2<fh);
+  }
   for(const a of blocks){
    const joints=p.panels.filter(j=>j.mat==='clayJoint'&&j.edge===a.edge&&Math.abs(j.t-a.t)<1e-8&&Math.abs(j.y-a.y)<1e-8);
    assert(joints.some(j=>Math.abs(j.ht-(a.ht-.08))<1e-8));
