@@ -71,6 +71,11 @@ export function createLandmark(T,b,baseHeight,foundationDepth=0){
    }
   }else if(marine){
    // Mapillary photo 273565434473017 (cmiles, 2020-11-07, CC BY-SA 4.0):
+   // GPS [-122.31542767673,47.652186234615], heading 20.612 degrees.
+   // Also reviewed Mapillary 701571962990786 (julievu, 2025-10-29, CC BY-SA 4.0),
+   // GPS [-122.31564475873,47.652317756719], spherical heading 100.985 degrees.
+   // https://www.mapillary.com/app/?pKey=273565434473017
+   // https://www.mapillary.com/app/?pKey=701571962990786
    // observed facade has a deep blank parapet, upper ribbon glazing,
    // substantial concrete spandrels, stepped projecting piers and tall lower glazing.
    // Repeat the architectural vocabulary around the OSM shell; unseen sides are approximate.
@@ -78,6 +83,10 @@ export function createLandmark(T,b,baseHeight,foundationDepth=0){
    const n=Math.max(1,Math.round(l/5.6)),bay=l/n;
    panel(concrete,l/2,h*.87,l,h*.26,.12,.07);
    panel(concrete,l/2,h*.46,l,h*.17,.19,.12);
+   // Recess-like shadow under the upper concrete spandrel; pale sill above.
+   const reveal=material(0x555953),joint=material(0x96948d);
+   panel(reveal,l/2,h*.367,l,.065,.12,.17);
+   panel(trim,l/2,h*.375,l,.085,.16,.20);
    for(let j=0;j<n;j++){
     const t=(j+.5)*bay,w=bay*.88;
     panel(glass,t,h*.65,w,h*.15,.10,.09);
@@ -87,9 +96,13 @@ export function createLandmark(T,b,baseHeight,foundationDepth=0){
      panel(trim,t+off,h*.22,.055,h*.31,.12,.17);
     }
     panel(trim,t,h*.22,w,.055,.12,.17);
-    const pier=j*bay+.12;
-    panel(concrete,pier,h*.45,Math.min(.42,bay*.13),h*.90,.34,.20);
-    panel(concrete,pier,h*.91,Math.min(.30,bay*.10),h*.04,.30,.20);
+    // Visible precast seams in the parapet and the three-step pier crown.
+    panel(joint,t,h*.87,.028,h*.24,.025,.145);
+    const pier=j*bay+.12,pw=Math.min(.42,bay*.13);
+    panel(concrete,pier,h*.44,pw,h*.88,.34,.20);
+    panel(concrete,pier,h*.895,pw*.80,h*.03,.32,.20);
+    panel(concrete,pier,h*.918,pw*.58,h*.016,.30,.20);
+    panel(concrete,pier,h*.932,pw*.38,h*.012,.28,.20);
    }
   }else{
    const floors=Math.max(2,Math.round(h/3.9)),fh=h/floors,n=Math.max(1,Math.ceil(l/2.8)),bay=l/n;
