@@ -1,0 +1,89 @@
+// SDOT signal assemblies identify signalized locations, not surveyed pole points.
+// Original Seattle visual adapter; shared DEM and existing collision remain authoritative.
+export function signalPlan(world,crossings,inventory,warnings={sites:[]},names={sites:[]}){
+ const sites=[],rejected={invalid:0,noAssembly:0,noClearance:0};
+ if(!Array.isArray(world?.origin)||!Array.isArray(inventory?.features))return {sites,rejected};
+ const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180);
+ const assemblies=[],ids=new Set();
+ for(const f of inventory.features){
+  const a=f.properties||{},id=String(a.UNITID||a.OBJECTID||''),g=f.geometry;
+  if(!id||ids.has(id)||a.CURRENT_STATUS!=='INSVC'||a.INT_SIGNAL_TYPE_CD!=='CITY'||!['Point','MultiPoint'].includes(g?.type)){rejected.invalid++;continue;}
+  const pts=(g.type==='Point'?[g.coordinates]:g.coordinates);
+  if(!Array.isArray(pts)||!pts.length||!pts.every(p=>Array.isArray(p)&&p.length>=2&&p.slice(0,2).every(Number.isFinite))){rejected.invalid++;continue;}
+  ids.add(id);
+  assemblies.push({id,points:pts.map(p=>[(p[0]-lon)*scale,(lat-p[1])*110574])});
+ }
+ const widths={primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:1.6,path:1.6,pedestrian:2,cycleway:2,steps:1.6};
+ const segments=[];
+ for(const r of world.roads||[]){
+  const t=r.tags||{},k=String(t.highway||'').replace(/_link$/,'');
+  if(!Object.hasOwn(widths,k)||t.bridge==='yes'||t.tunnel==='yes'||Number(t.layer||0)!==0)continue;
+  const w=parseFloat(t.width),width=Number.isFinite(w)&&w>=1&&w<=30?w:widths[k];
+  for(let i=1;i<r.points.length;i++){
+   const [x,z]=r.points[i-1],dx=r.points[i][0]-x,dz=r.points[i][1]-z,l=Math.hypot(dx,dz);
+   if(l>.2)segments.push({x,z,ux:dx/l,uz:dz/l,l,width});
+  }
+ }
+ const distance=(x,z,s)=>{const u=Math.max(0,Math.min(s.l,(x-s.x)*s.ux+(z-s.z)*s.uz));return Math.hypot(x-s.x-u*s.ux,z-s.z-u*s.uz);};
+ const inBuilding=(x,z)=> (world.buildings||[]).some(b=>{
+  const p=b.points||[];let inside=false;
+  for(let i=0,j=p.length-1;i<p.length;j=i++){
+   const a=p[i],q=p[j],dx=q[0]-a[0],dz=q[1]-a[1],l=Math.hypot(dx,dz);
+   if(l>.01&&distance(x,z,{x:a[0],z:a[1],ux:dx/l,uz:dz/l,l})<.6)return true;
+   if((a[1]>z)!==(q[1]>z)&&x<(q[0]-a[0])*(z-a[1])/(q[1]-a[1])+a[0])inside=!inside;
+  }
+  return inside;
+ });
+ const obstacles=[...(warnings.sites||[]),...(names.sites||[])];
+ for(const c of crossings.sites||[]){
+  if(![c.x,c.z,c.ux,c.uz,c.width,c.depth].every(Number.isFinite)||c.width<3||c.width>30||Math.abs(Math.hypot(c.ux,c.uz)-1)>.01){rejected.invalid++;continue;}
+  const near=assemblies.map(a=>({id:a.id,d:Math.min(...a.points.map(p=>Math.hypot(p[0]-c.x,p[1]-c.z)))})).filter(a=>a.d<=22).sort((a,b)=>a.d-b.d);
+  // Assembly points identify the intersection, never individual pole locations.
+  if(!near.length||(near[1]&&near[1].d-near[0].d<4)){rejected.noAssembly++;continue;}
+  for(const side of [-1,1]){
+   let chosen=null;
+   // Place at the far-side end of the crossing, with curb/path clearance.
+   for(const extra of [.9,1.3,1.8]){
+    const across=side*(c.width/2+extra),along=side*(c.depth/2+1.15);
+    const x=c.x-c.uz*across+c.ux*along,z=c.z+c.ux*across+c.uz*along;
+    if(segments.some(s=>distance(x,z,s)<s.width/2+.38)||inBuilding(x,z)||obstacles.some(s=>Math.hypot(s.x-x,s.z-z)<1.2)||sites.some(s=>Math.hypot(s.x-x,s.z-z)<2.2))continue;
+    chosen={id:c.id+':'+side,assemblyId:near[0].id,crossingId:c.id,x,z,roadName:c.roadName,armYaw:Math.atan2(c.uz*side,-c.ux*side),vehicleYaw:Math.atan2(-c.ux*side,-c.uz*side),pedYaw:Math.atan2(c.uz*side,-c.ux*side),sourceDistance:near[0].d,placement:'inferred curb-side visualization'};
+    break;
+   }
+   if(chosen)sites.push(chosen);else rejected.noClearance++;
+  }
+ }
+ return {sites,rejected};
+}
+export function paintSignals(T,scene,plan,height){
+ const group=new T.Group();group.name='U District SDOT signalized crossing props';group.userData={count:plan.sites.length,rejected:plan.rejected,placement:'inferred; no live phase'};
+ if(!plan.sites.length){scene.add(group);return group;}
+ const batches=new Map(),dummy=new T.Object3D();
+ const part=(key,geo,color,x,y,z,yaw=0,metalness=.1)=>{
+  if(!batches.has(key))batches.set(key,{geo:geo(),mat:new T.MeshStandardMaterial({color,metalness,roughness:.65}),rows:[]});
+  batches.get(key).rows.push([x,y,z,yaw]);
+ };
+ const box=(w,h,d)=>()=>new T.BoxGeometry(w,h,d),cyl=(r1,r2,h)=>()=>new T.CylinderGeometry(r1,r2,h,10);
+ const offset=(s,yaw,d)=>[s.x+Math.sin(yaw)*d,s.z+Math.cos(yaw)*d];
+ for(const s of plan.sites){
+  const base=height(s.x,s.z);if(!Number.isFinite(base))continue;
+  part('pole',cyl(.105,.15,5.6),0x858e8e,s.x,base+2.8,s.z,0,.65);
+  const arm=offset(s,s.armYaw,1.25),head=offset(s,s.armYaw,2.35);
+  part('arm',box(.12,.13,2.5),0x858e8e,arm[0],base+5.35,arm[1],s.armYaw,.65);
+  part('housing',box(.38,1.04,.24),0x24282b,head[0],base+4.88,head[1],s.vehicleYaw);
+  for(const [i,color] of [0x792724,0x866324,0x245d3e].entries()){
+   const x=head[0]+Math.sin(s.vehicleYaw)*.13,z=head[1]+Math.cos(s.vehicleYaw)*.13;
+   part('lens'+i,()=>new T.SphereGeometry(.125,12,8),color,x,base+5.18-i*.30,z,s.vehicleYaw);
+  }
+  const ped=offset(s,s.pedYaw,.19);
+  part('ped',box(.34,.43,.23),0x262b2e,ped[0],base+2.45,ped[1],s.pedYaw);
+  const face=offset(s,s.pedYaw,.315);
+  part('pedFace',box(.28,.34,.025),0x45494b,face[0],base+2.45,face[1],s.pedYaw);
+ }
+ for(const [name,b] of batches){
+  const m=new T.InstancedMesh(b.geo,b.mat,b.rows.length);m.name=name;
+  b.rows.forEach(([x,y,z,yaw],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,yaw,0);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);});
+  m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);
+ }
+ scene.add(group);return group;
+}
