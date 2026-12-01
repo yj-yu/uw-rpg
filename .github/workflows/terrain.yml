@@ -1,0 +1,42 @@
+name: Import real Seattle terrain and water
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/import_terrain.py
+      - .github/workflows/terrain.yml
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: uw-terrain-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install Pillow==11.3.0 shapely==2.1.1
+      - run: python tools/import_terrain.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uw-real-terrain
+          path: data/terrain.json
+      - name: Save verified geography and trigger Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/terrain.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Import Seattle elevation and actual water boundaries"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+          gh workflow run pages.yml --ref main
