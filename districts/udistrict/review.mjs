@@ -14,17 +14,20 @@ try {
  await page.route('http://127.0.0.1:8000/udistrict-review.html',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><title>U District review</title><style>body{margin:0}canvas{display:block}</style>'}));
  await page.goto('http://127.0.0.1:8000/udistrict-review.html');
  const info=await page.evaluate(async()=>{
-  const T=await import('/node_modules/three/build/three.module.js');
-  const {buildStreets}=await import('/systems/streets.js');
-  const {createBuildingBatches}=await import('/systems/building-batches.js');
-  const {makeTerrain}=await import('/systems/terrain.js');
-  const {crosswalkPlan,paintCrosswalks}=await import('/districts/udistrict/crosswalks.mjs');
-  const {warningPlan,paintWarnings}=await import('/districts/udistrict/curb-warnings.mjs');
+  const load=async(url)=>{try{return await import(url)}catch(e){throw Error('Review module '+url+': '+String(e))}};
+  const T=await load('/node_modules/three/build/three.module.js');
+  const {buildStreets}=await load('/systems/streets.js');
+  const {createBuildingBatches}=await load('/systems/building-batches.js');
+  const {makeTerrain}=await load('/systems/terrain.js');
+  const {crosswalkPlan,paintCrosswalks}=await load('/districts/udistrict/crosswalks.mjs');
+  const {warningPlan,paintWarnings}=await load('/districts/udistrict/curb-warnings.mjs');
+  const {streetNamePlan,paintStreetNames}=await load('/districts/udistrict/street-names.mjs');
   const world=await (await fetch('/data/world.json')).json();
   const inventory=await (await fetch('/districts/udistrict/crosswalks.geojson')).json();
   const plan=crosswalkPlan(world,inventory);
   if(!plan.sites.length)throw Error('No aligned crosswalk');
   const warnings=warningPlan(world,plan,await (await fetch('/districts/udistrict/curb-warnings.geojson')).json());
+  const names=streetNamePlan(world,await (await fetch('/districts/udistrict/street-names.geojson')).json());
   const target=warnings.sites.find(s=>/University Way/i.test(s.roadName))||warnings.sites[0];
   const site=plan.sites.find(s=>s.id===target?.crossingId)||plan.sites.find(s=>/University Way/i.test(s.roadName))||plan.sites[0];
   const scene=new T.Scene();scene.background=new T.Color(0xb5c8dc);
@@ -34,17 +37,20 @@ try {
   buildStreets(T,scene,world.roads,terrain.height);
   const batches=createBuildingBatches(T,scene,terrain.height);
   for(const b of world.buildings)if(b.points.some(p=>Math.hypot(p[0]-site.x,p[1]-site.z)<200))batches.add(b,parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2));
-  batches.finish();paintCrosswalks(T,scene,plan,terrain.height);paintWarnings(T,scene,warnings,terrain.height);
+  batches.finish();paintCrosswalks(T,scene,plan,terrain.height);paintWarnings(T,scene,warnings,terrain.height);paintStreetNames(T,scene,names,terrain.height);
   const camera=new T.PerspectiveCamera(50,innerWidth/innerHeight,.2,1000);
   const h=terrain.height(site.x,site.z);
   camera.position.set(site.x+site.ux*16+site.uz*4,h+11,site.z+site.uz*16-site.ux*4);
   camera.lookAt(site.x,h,site.z);
   const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);renderer.render(scene,camera);
   if(target)window.__warningCloseup=()=>{const h=terrain.height(target.x,target.z);camera.position.set(target.x+target.ux*1.8-target.uz*1.8*target.side,h+1.55,target.z+target.uz*1.8+target.ux*1.8*target.side);camera.lookAt(target.x,h+.14,target.z);renderer.render(scene,camera);};
-  return {site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,warningPanels:warnings.sites.length,warningTarget:target||null};
+  const sign=names.sites.find(s=>/University Way/i.test(s.text))||names.sites[0];
+  if(sign)window.__streetNameCloseup=()=>{const y=terrain.height(sign.x,sign.z)+2.6;camera.position.set(sign.x+Math.sin(sign.yaw)*4,y+.3,sign.z+Math.cos(sign.yaw)*4);camera.lookAt(sign.x,y,sign.z);renderer.render(scene,camera);};
+  return {streetNames:names.sites.length,streetNameTarget:sign||null,site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,warningPanels:warnings.sites.length,warningTarget:target||null};
  });
  await page.screenshot({path:'udistrict-crosswalk-webgl.png'});
  if(info.warningTarget){await page.evaluate(()=>window.__warningCloseup());await page.screenshot({path:'udistrict-warning-closeup-webgl.png'});}
+ if(info.streetNameTarget){await page.evaluate(()=>window.__streetNameCloseup());await page.screenshot({path:'udistrict-street-name-webgl.png'});}
  fs.writeFileSync('udistrict-render-review.json',JSON.stringify(info,null,2));
  console.log('Rendered real DEM and OSM road scene:',JSON.stringify(info));
  // Capture the district first so an independent startup failure cannot erase its evidence.
