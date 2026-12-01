@@ -8,13 +8,16 @@ import {verifiedWayId} from './verified-footprint.mjs';
 // Developer facade photos (Built Work Photography): https://www.hcgreydev.com/projects/northlakecommons
 // No photo pixels are included. Column spacing and trim dimensions are visual approximations,
 // not a surveyed floor plan. Do not carve terraces until building:part geometry is verified.
+// Developer photo BWP_Northlake Commons-2 and -6 (Built Work Photography): tall corner
+// glazing and visible timber columns at the trail/plaza. Bay locations are approximate.
 // Metres, original world x/z coordinates; collision remains the original footprint.
 export function isNorthlake(tags={}) {
   const names=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
   return /\bnorthlake commons\b/i.test(names) ||
     (String(tags['addr:housenumber'])==='3800' && /^(?:latona (?:ave|avenue)(?:\.?\s+(?:ne|northeast))?\.?)$/i.test(tags['addr:street']||''));
 }
-export function createNorthlake(T,b){
+export function createNorthlake(T,b,foundationDepth=0){
+  if(['222831554','238213605'].includes(String(b.id)))return null;
   const tags=b.tags||{};
   if(!isNorthlake(tags) && !(verifiedWayId!==null && String(b.id)===String(verifiedWayId)))return null;
   if(!Array.isArray(b.points)||b.points.some(q=>!Array.isArray(q)))return null;
@@ -34,7 +37,11 @@ export function createNorthlake(T,b){
   const mat=(color,roughness=.75,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
   const concrete=mat(0x92928a),roof=mat(0xc7cac6),charcoal=mat(0x303c45),glass=mat(0x426d85,.23,.30),glassDark=mat(0x284654,.30,.25),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
   const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
-  const core=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false});core.rotateX(-Math.PI/2);g.add(new T.Mesh(core,[roof,charcoal]));
+  // The shared engine supplies a nonnegative DEM-derived visual footing depth.
+  // Extend only downward; the roof, facade datum, x/z and collision polygon stay fixed.
+  const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
+  const core=new T.ExtrudeGeometry(shape,{depth:h+footing,bevelEnabled:false});core.rotateX(-Math.PI/2);if(footing)core.translate(0,-footing,0);g.add(new T.Mesh(core,[roof,charcoal]));
+  g.userData.foundationDepth=footing;
   const batches=new Map();
   const box=(m,x,y,z,w,v,d,a)=>{if(w<=0||v<=0||d<=0)return;let list=batches.get(m);if(!list)batches.set(m,list=[]);list.push([x,y,z,w,v,d,a])};
   const base=h*.20, floor=(h-base)/4;
@@ -51,7 +58,7 @@ export function createNorthlake(T,b){
       for(const y of [base+.20,base+.68])panel(metal,l/2,y,l,.045,.065,.27);
       for(let t=.25;t<l;t+=1.4)panel(metal,t,base+.43,.045,.49,.065,.27);
     }
-    panel(concrete,l/2,base/2,l,base,.10,.06);
+    panel(concrete,l/2,(base-footing)/2,l,base+footing,.10,.06);
     for(let j=0;j<n;j++){
       const t=(j+.5)*bay;
       if(!south||j%3===1)panel(glassDark,t,base*.51,bay*.89,base*.75,.13,.13);
@@ -76,7 +83,16 @@ export function createNorthlake(T,b){
         // The trail-side photographs show broad charcoal rainscreen fields with narrow
         // punched glazing, rather than an almost uninterrupted curtain wall.
         const rhythm=(j+2*i)%7,clad=!south&&rhythm<5;
-        if(clad){
+        // Tall corner panes and dark frame returns visible in the exterior photo.
+        // This is facade relief, not a change to surveyed openings or massing.
+        const corner=!south&&n>=3&&j===n-1;
+        if(corner){
+          panel(glass,t,y+floor*.55,bay*.97,floor*.84,.13,.13);
+          panel(metal,t-bay*.48,y+floor*.55,.055,floor*.86,.15,.23);
+          panel(metal,t+bay*.46,y+floor*.55,.075,floor*.86,.17,.23);
+          panel(metal,t,y+floor*.55,.045,floor*.86,.10,.22);
+          panel(metal,t,y+floor*.70,bay*.94,.045,.095,.22);
+        }else if(clad){
           panel(charcoal,t,y+floor*.55,bay*.98,floor*.77,.13,.10);
           // Staggered rectangular rainscreen joints visible in Built Work Photography exterior views.
           for(let row=1;row<4;row++){
