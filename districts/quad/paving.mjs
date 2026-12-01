@@ -34,6 +34,17 @@ export function quadPaverPixels(size=64){
  return data;
 }
 
+// A single transverse border course: one brick across, repeated along the path.
+export function quadBorderPixels(size=64){
+ const data=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const edge=Math.min(x,y,size-1-x,size-1-y);
+  const grain=((Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0)%13;
+  const v=edge<1?125:edge<3?199:232+grain;
+  data.set([v,v,v,255],4*(y*size+x));
+ }
+ return data;
+}
 export function quadDrape(geometry){
  const pos=geometry?.attributes?.position;
  const nx=geometry?.parameters?.widthSegments,nz=geometry?.parameters?.heightSegments;
@@ -67,7 +78,10 @@ export function quadPavingGeometry(T,roads,height,groundGeometry){
    // Preserve upward winding even if the clipper returns reversed vertices.
    for(const point of winding<0?[p,q,r]:[p,r,q]){
     const [x,z]=point,wb=cross(a,point,c)/det,wc=cross(a,b,point)/det,wa=1-wb-wc;
-    bin.pos.push(x,sample(x,z)+.065,z);bin.colors.push(color.r,color.g,color.b);
+    // Keep the border almost flush with the lawn layer (+45 mm), without
+    // changing the DEM or creating a raised collision curb.
+    const lift=wa*a[4]+wb*b[4]+wc*c[4];
+    bin.pos.push(x,sample(x,z)+lift,z);bin.colors.push(color.r,color.g,color.b);
     bin.uv.push(wa*a[2]+wb*b[2]+wc*c[2],wa*a[3]+wb*b[3]+wc*c[3]);
    }
   }
@@ -101,10 +115,17 @@ export function quadPavingGeometry(T,roads,height,groundGeometry){
    const sx=n[0]+m[0],sz=n[1]+m[1],len=Math.hypot(sx,sz);
    const nx=len>.001?sx/len:m[0],nz=len>.001?sz/len:m[1];
    const scale=Math.min(2,1/Math.max(.5,nx*m[0]+nz*m[1]));
-   return [-w/2,-w/2+edge,w/2-edge,w/2].map(off=>[a[0]+nx*off*scale,a[1]+nz*off*scale,off/.24,a[2]/.24]);
+   return [-w/2,-w/2+edge,w/2-edge,w/2].map((off,j)=>[a[0]+nx*off*scale,a[1]+nz*off*scale,off/.24,a[2]/.24,j===0||j===3?.055:.065]);
   });
   for(let i=1;i<sections.length;i++)for(let j=0;j<3;j++){
-   const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=j===1?tint:0x94786b;
+   let a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1];
+   const t=j===1?tint:0xa78b7b;
+   if(j!==1){
+    // The soldier course runs across the narrow border, not along the
+    // running-bond field. UVs remain continuous through DEM clipping.
+    const border=(p,v)=>[p[0],p[1],p[3]*2,v,p[4]];
+    [a,b,c,d]=[border(a,0),border(b,1),border(c,0),border(d,1)];
+   }
    const kind=j===1&&units?1:0;
    // +Z points south: use upward-facing winding.
    tri(a,b,c,t,kind);tri(b,d,c,t,kind);
@@ -132,11 +153,14 @@ export function buildQuadStreets(T,scene,world,height,groundGeometry,buildStreet
  })))return fallback();
  const g=quadPavingGeometry(T,pavers,height,groundGeometry);
  if(!g.attributes.position.count){g.dispose();return fallback();}
- const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
- const map=new T.DataTexture(quadPaverPixels(),64,64);
- map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
- map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
- const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide,map});
+ const brickMaterial=(pixels)=>{
+  const map=new T.DataTexture(pixels,64,64);
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
+  return new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide,map,bumpMap:map,bumpScale:.003});
+ };
+ const plain=brickMaterial(quadBorderPixels());
+ const units=brickMaterial(quadPaverPixels());
  const mesh=new T.Mesh(g,[plain,units]);mesh.name='Quad mapped brick paths';
  mesh.userData.osmWayIds=pavers.map(r=>r.id);
  const streets=buildStreets(T,scene,remaining,height);
