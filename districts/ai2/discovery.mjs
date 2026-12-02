@@ -170,9 +170,19 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
   return result;
 }
 // Append once after the integration worker's landmark rebuild and before mountCampusUI.
+// Pass the actual makeTerrain() result from systems/terrain.js, not game's height()
+// wrapper: the latter returns 0 when the Seattle DEM fails to load. The shared
+// terrain loader already validates the USGS/NAVD88 and NHD dataset; do not
+// recreate it or enable field observations in the flat OSM/demo fallback.
 // createProgress already holds this array by reference and persists visited names.
-export function appendAi2DiscoveryTargets(landmarks, world, blocked, height) {
-  const added=ai2DiscoveryTargets(world,blocked,height,landmarks);
+export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
+  if(!Array.isArray(landmarks) || typeof blocked!=='function' ||
+     !terrain?.grid || typeof terrain.height!=='function' ||
+     typeof terrain.wet!=='function' || typeof terrain.waterAt!=='function') return [];
+  // Reuse both live collision and the same NHD water predicate even if a
+  // caller's collision callback omits water. No fabricated bathymetry.
+  const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
+    (x,z)=>terrain.height(x,z),landmarks);
   landmarks.push(...added);
   return added;
 }
