@@ -44,3 +44,20 @@ test('existing progression rewards each appended checkpoint exactly once and res
     assert.equal(restored.state.xp,200);assert.equal(restored.state.cash,50);
   }finally{delete globalThis.localStorage;}
 });
+
+test('shoreline clearance probes reject a dry center with a wet shoulder',()=>{
+  const [p]=ai2DiscoveryTargets(world,open);
+  // A tiny wet region on the east shoulder, not at the original center.
+  const wet=(x,z)=>Math.hypot(x-(p.x+1),z-p.z)<.1;
+  assert.equal(wet(p.x,p.z),false);
+  const [next]=ai2DiscoveryTargets(world,wet);
+  assert(next);assert.notEqual(next.x,p.x);
+  for(let i=0;i<8;i++)assert.equal(wet(next.x+Math.cos(i*Math.PI/4),next.z+Math.sin(i*Math.PI/4)),false);
+});
+test('conditional access and cycleways without explicit foot permission fail closed',()=>{
+  for(const tags of [
+    {...trail.tags,'foot:conditional':'no @ (sunset-sunrise)'},
+    {...trail.tags,'access:conditional':'private @ (Mo-Fr)'},
+    {...trail.tags,foot:undefined}
+  ]) assert.deepEqual(ai2DiscoveryTargets({...world,roads:[{...trail,tags}]},open),[]);
+});
