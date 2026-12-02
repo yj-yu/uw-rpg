@@ -79,6 +79,18 @@ for(const b of hits){
   assert(transoms.every(a=>a.y<fh));assert(sideMullions.every(a=>a.y<fh));
  }
  if(p.profile.kind==='ieb'){
+  // The entry cue uses two ground-based glass leaves, a transom, and hardware.
+  const leaves=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065&&Math.abs(a.y-a.ht/2-.04)<1e-8);
+  assert.equal(leaves.length,2);
+  assert.equal(leaves[0].angle,leaves[1].angle);
+  assert.equal(leaves[0].ht,leaves[1].ht);
+  assert(Math.hypot(leaves[0].x-leaves[1].x,leaves[0].z-leaves[1].z)>0.5);
+  const entryGlass=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065);
+  assert.equal(entryGlass.length,3);
+  const transom=entryGlass.find(a=>!leaves.includes(a));
+  assert(transom.y-transom.ht/2>leaves[0].y+leaves[0].ht/2);
+  assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.46&&a.d===.075).length,2);
+  assert(p.panels.some(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07));
   assert(p.panels.some(a=>a.mat==='iebAccent'));
   assert(p.panels.some(a=>a.mat==='iebTrim'&&a.d>=.48));
   const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);
