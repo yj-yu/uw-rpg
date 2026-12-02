@@ -236,7 +236,19 @@ for(const b of hits){
     assert(Math.abs(q.y+q.ht/2-(a.y-v*Math.tan(a.pitch)-a.ht/2/Math.cos(a.pitch)))<1e-8);
    }
   }
-  const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);
+  // Narrow glazing receives one projecting sill; it must meet the pane bottom
+  // and extend beyond the glass without covering it or changing the roof.
+  const sills=p.panels.filter(a=>a.mat==='iebTrim'&&a.ht===.07&&a.d===.21);
+  assert(sills.length>0);
+  for(const a of sills){
+   const panes=p.panels.filter(g=>g.mat==='glass'&&g.d===.055&&g.angle===a.angle&&
+    Math.abs(g.x-a.x-.03*Math.sin(a.angle))<1e-7&&Math.abs(g.z-a.z-.03*Math.cos(a.angle))<1e-7&&
+    Math.abs(g.y-g.ht/2-a.y-a.ht/2)<1e-7);
+   assert.equal(panes.length,1);
+   assert(a.w>=panes[0].w&&a.w<=panes[0].w+.14+1e-8);
+   assert(a.d/2>panes[0].d/2+.03);
+  }
+    const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);
   const popouts=p.panels.filter(a=>a.mat==='iebTrim'&&a.d===.48);
   assert.equal(returns.length,popouts.length*2);
   for(const box of popouts){
