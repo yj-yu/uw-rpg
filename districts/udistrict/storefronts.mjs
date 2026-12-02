@@ -106,9 +106,16 @@ export function storefrontVertices(plans,height){
    // Adjacent panels partition the face; no stacked coplanar polygons.
    quad(l,l+f,glassBottom,glassBottom,band,band,palette.frame);
    quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
-   quad(l+f,r-f,glassBottom,glassBottom,glassTop-mullion,glassTop-mullion,palette.glass);
-   quad(l+f,r-f,glassTop-mullion,glassTop-mullion,glassTop,glassTop,palette.frame);
-   quad(l+f,r-f,glassTop,glassTop,band,band,palette.transom);
+   // Split wide glazing into two panes with a continuous central metal stile.
+   // Partition rather than overlay the original rectangles: no z-fighting,
+   // no new depth or collision and the transom aligns with the lower glass.
+   const mid=(l+r)/2,half=mullion/2;
+   for(const [left,right] of [[l+f,mid-half],[mid+half,r-f]]){
+    quad(left,right,glassBottom,glassBottom,glassTop-mullion,glassTop-mullion,palette.glass);
+    quad(left,right,glassTop-mullion,glassTop-mullion,glassTop,glassTop,palette.frame);
+    quad(left,right,glassTop,glassTop,band,band,palette.transom);
+   }
+   quad(mid-half,mid+half,glassBottom,glassBottom,band,band,palette.frame);
    quad(l,r,band,band,top,top,palette.header);
    if(!ids.includes(p.id))ids.push(p.id);
   }
