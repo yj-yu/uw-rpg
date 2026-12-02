@@ -80,8 +80,11 @@ if(T){
  const autumn=createQuadDistrict(T,w,{heightAt,season:'autumn'});
  assert.deepEqual(autumn.children[0].instanceMatrix.array,bark.instanceMatrix.array);
  const crown=group.children.find(m=>m.name==='Yoshino seasonal crowns');
- assert.equal(crown.geometry.attributes.position.count,7*60);
- assert.equal(crown.geometry.attributes.color.count,7*60);
+ assert.equal(crown.geometry.attributes.position.count,960);
+ const normals=crown.geometry.attributes.normal;
+ assert.equal(normals.count,960);
+ for(let i=0;i<normals.count;i++)assert(Math.abs(Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i))-1)<1e-6);
+ assert.equal(crown.geometry.attributes.color.count,960);
  assert.equal(crown.count,62);
  assert.equal(autumn.children.find(m=>m.name==='Yoshino seasonal crowns').count,22);
  assert(bark.count>=122);
