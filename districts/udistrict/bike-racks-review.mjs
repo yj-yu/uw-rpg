@@ -18,6 +18,7 @@ try{
   const {buildStreets}=await import('/systems/streets.js');
   const {createBuildingBatches}=await import('/systems/building-batches.js');
   const {addCampusFurniture}=await import('/systems/campus-furniture.js');
+  const {addLandcover}=await import('/systems/landcover.js');
   const {planRacks,paintRacks}=await import('/districts/udistrict/bike-racks.mjs');
   const get=async p=>{const r=await fetch(p);if(!r.ok)throw Error(p+': '+r.status);return r.json()};
   const world=await get('/data/world.json'),data=await get('/districts/udistrict/bike-racks.geojson');
@@ -43,6 +44,9 @@ try{
   const group=paintRacks(T,scene,plan,terrain.height,asset.scene);
   if(group.userData.count!==plan.sites.length)throw Error('Missing rack geometry');
   const target=plan.sites.find(s=>s.model==='snu-five-hoop')||plan.sites[0];
+  // Use the actual shared tree renderer and exact OSM nodes near the review camera.
+  // Preserve mapped row geometry; omit unrelated landcover polygons for this close-up.
+  const vegetation=addLandcover(T,scene,{...world,areas:[],trees:(world.trees||[]).filter(t=>Array.isArray(t.point)&&Math.hypot(t.point[0]-target.x,t.point[1]-target.z)<150)},terrain.height,blocked,terrain.ground.geometry);
   buildStreets(T,scene,world.roads,terrain.height);
   const batches=createBuildingBatches(T,scene,terrain.height);
   for(const b of world.buildings)if(b.points.some(p=>Math.hypot(p[0]-target.x,p[1]-target.z)<150))batches.add(b,parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2));
@@ -51,7 +55,7 @@ try{
   camera.position.set(target.x+Math.cos(target.yaw)*3,h+2.5,target.z-Math.sin(target.yaw)*3+4);
   camera.lookAt(target.x,h+.45,target.z);
   const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);renderer.render(scene,camera);
-  return {target,...group.userData,proceduralCount,inventory:data.features.length,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+  return {target,...group.userData,proceduralCount,vegetation,inventory:data.features.length,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
  });
  fs.writeFileSync('udistrict-racks-review.json',JSON.stringify(result,null,2));
  await page.screenshot({path:'udistrict-racks-webgl.png'});
