@@ -297,3 +297,17 @@ const mappedGardenSites=gardenCoverSites(actualAreas.landscaped,world.roads,real
 assert(mappedGardenSites.length>0&&mappedGardenSites.length<=256);
 assert(mappedGardenSites.every(s=>actualAreas.landscaped.some(a=>a.id===s.areaId&&a.tags.leisure==='garden')));
 console.log('Mapped garden cover proxies (not mapped plants):',mappedGardenSites.length);
+
+// The instance budget must not starve later mapped gardens; preserve tree collars.
+const broadGarden=(id,x)=>({id,tags:{leisure:'garden'},points:[[x,0],[x,50],[x+50,50],[x+50,0],[x,0]]});
+const flatDrape={contains:()=>true,height:(x,z)=>x*.01};
+const broad=[broadGarden(101,0),broadGarden(102,60)];
+const rootLocations=[{point:[1.45,1.45]}];
+const balanced=gardenCoverSites(broad,[],flatDrape,()=>false,rootLocations);
+assert.equal(balanced.length,256);
+assert.equal(balanced.filter(s=>s.areaId===101).length,128);
+assert.equal(balanced.filter(s=>s.areaId===102).length,128);
+assert(balanced.every(s=>Math.hypot(s.x-1.45,s.z-1.45)>=.8+s.radius));
+assert.deepEqual(balanced,gardenCoverSites(broad,[],flatDrape,()=>false,rootLocations));
+assert.equal(gardenCoverSites(broad,[],null).length,0);
+console.log('Balanced garden budget and mapped root clearance passed');
