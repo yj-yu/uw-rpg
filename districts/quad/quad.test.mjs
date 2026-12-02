@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -498,4 +498,30 @@ if(T){
   assert.deepEqual(quadTreeSites({...park,buildings:[{points:square(12,0,.5)}]}),[[9.9,0]]);
   assert.deepEqual(quadTreeSites({...park,buildings:[{points:square(0,0,30)}]}),[]);
   console.log('Quad building broad phase: clearance margin, enclosing and crossing polygons');
+ }
+
+ // Grounded trunk bases: keep the mapped centre and existing fork height,
+ // extending only below the downhill edge of the original bark footprint.
+ {
+  const h=(x,z)=>30+.3*x-.4*z,r=.4;
+  assert.equal(quadTrunkBase(0,0,()=>30,r),29.93);
+  const base=quadTrunkBase(0,0,h,r);
+  assert(base<29.93);
+  assert(base>=30-.5*r*1.145-.07-1e-9);
+  assert(Number.isNaN(quadTrunkBase(0,0,()=>NaN,r)));
+  assert.equal(quadTrunkBase(0,0,()=>NaN,r,30),29.93);
+  if(T){
+   const g=createQuadDistrict(T,w,{heightAt:h,season:'winter',crownLod:true});
+   const wood=g.getObjectByName('Yoshino trunks and branches'),m=new T.Matrix4();
+   wood.getMatrixAt(0,m);
+   const bottom=new T.Vector3(0,-.5,0).applyMatrix4(m);
+   const top=new T.Vector3(0,.5,0).applyMatrix4(m);
+   const radius=new T.Vector3().setFromMatrixColumn(m,0).length();
+   const [x,z]=g.userData.sites[0];
+   assert(Math.hypot(bottom.x-x,bottom.z-z)<1e-5);
+   assert(Math.abs(bottom.y-quadTrunkBase(x,z,h,radius))<1e-5);
+   assert(Math.abs(top.y-h(x,z)-2.1)<1e-5);
+   assert.deepEqual(g.getObjectByName(wood.name+' distant').instanceMatrix.array,wood.instanceMatrix.array);
+  }
+  console.log('Quad trunk base: downhill DEM contact, mapped centre, unchanged fork and shared LOD transform');
  }
