@@ -382,10 +382,15 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
         if(hues.length)crown.push({p:end,s,a:rotation,color:hues[Math.floor(paletteIndex*hues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
         // crown batch for smaller pendant blossom clusters, not more draw calls.
-        for(const twig of quadHangingTwigs(end,angle,heightAt,blocked)){
+        for(const [twigIndex,twig] of quadHangingTwigs(end,angle,heightAt,blocked).entries()){
           branch(end,twig.joint,.023,0x786357);
           branch(twig.joint,twig.end,.012,0x877164);
-          if(season==='spring')crown.push({p:twig.end,s:[.28,.24,.28],a:rotation,color:hues[Math.floor(paletteIndex*hues.length)]});
+          // Keep the existing KAIST-derived crown geometry/material for all leafy seasons.
+          // Summer retains fine terminal foliage; autumn sheds half of these clusters.
+          if(season==='spring'||season==='summer'||(season==='autumn'&&twigIndex===0)){
+            const s=season==='autumn'?[.22,.19,.22]:[.28,.24,.28];
+            crown.push({p:twig.end,s,a:rotation,color:hues[Math.floor(paletteIndex*hues.length)]});
+          }
         }
       }
     }
