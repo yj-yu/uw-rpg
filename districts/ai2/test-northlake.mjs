@@ -49,3 +49,12 @@ test('courtyard timber lighting is thin relief, not extra floors',()=>{
  assert(lights.rows.every(r=>r[7]===.028&&r[8]===.045&&r[0]>104&&r[0]<108&&r[2]>203&&r[2]<207));
  assert.equal(g.userData.height,24);assert.equal(g.userData.courtyardCount,1);
 });
+
+test('trail cladding is not crossed by continuous timber stripes',()=>{
+ const g=createNorthlake(T,building),north=g.children.slice(1).filter(m=>[0xb88855,0xd0a16c].includes(m.material.color)).flatMap(m=>m.rows).filter(r=>r[2]<200&&r[1]>4.8);
+ assert(north.length>0);
+ assert(north.every(r=>r[6]<3));
+ assert(g.children.slice(1).some(m=>m.material.color===0x4a5157));
+ assert(g.children.slice(1).some(m=>m.material.color===0x527f9b));
+ assert.equal(g.userData.height,24);
+});
