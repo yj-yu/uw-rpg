@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,30);
+assert.ok(denny);assert.equal(LORE.length,33);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -156,3 +156,25 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Plan a Club Game Night'));
  console.log('HUB community rally, visit gate and persistence tests passed');
+
+ // The audio notebook uses the existing Odegaard visit and staged review.
+ button('Campus quests');button('Follow Campus Audio Notebook');
+ progress.state.visited=progress.state.visited.filter(n=>n!=='Odegaard Undergraduate Library');
+ assert.equal(ui.nextTarget.name,'Odegaard Undergraduate Library');
+ button('Next quest step');button('To give classmates timely access');
+ assert.ok(has('Visit Odegaard'));const beforeAudio=ui.count;
+ progress.state.visited.push('Odegaard Undergraduate Library');
+ button('To give classmates timely access');assert.equal(ui.count,beforeAudio+1);
+ button('Next quest step');button('Audio recording and editing');assert.equal(ui.count,beforeAudio+2);
+ button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ const audioBrief=LORE.find(c=>c.id==='campus-audio-brief');
+ button(audioBrief.exercise[0].options[0]);assert.ok(has('Try a more'));
+ for(let i=0;i<audioBrief.exercise.length;i++){
+  const q=audioBrief.exercise[i];button(q.options[q.answer]);
+  if(i<audioBrief.exercise.length-1){assert.equal(ui.count,beforeAudio+2);button('Next review');}
+ }
+ assert.equal(ui.count,beforeAudio+3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['campus-audio-brief'],true);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Make a Campus Audio Brief'));
+ console.log('Campus audio notebook, visit gate and persistence tests passed');
