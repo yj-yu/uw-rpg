@@ -1,0 +1,22 @@
+# UW campus codex rallies
+
+The existing Husky History Codex is extended, not replaced. Its storage key and original fourteen card IDs remain unchanged; two fictional stamp rallies derive completion from existing saved stamps. No new reward balance, role, network or save format. The two rallies are game activities, not official events or invitations.
+
+## Upstream provenance
+Maintainer-authorized reuse: Gwanak `tour.js` blob `1a934fa0902e5bef400b2d58c1711ec6aa6a7a91`, routeProg (line 275 at review), adapted by passing the UW stamp dictionary. The existing codex already follows the tour fact/quiz/stamp pattern. Reviewed `explore.js` (d13bcf98adf08720e8b3e49916d3379f00288d09), `codex-plus.js` (81ea2d7d01596e0182a604029bf9101e17a6d680), `jobquests.js` (9f708ba30e67301fde3ff20a86aa3d414b0eaf4e), `rpg-story.js` (a0c39462c77758f39a0b1fa1e44b52f247bffd35), and KAIST `lore.js` (c634e7a714005dd07ab53bffa08241902dcf45ad). Their Korean content, role progression, server hooks and coordinate bindings are not compatible with this scoped feature. Gwanak wiki/README.md was not found; no upstream wiki text copied. No upstream license is asserted beyond the explicit project maintainer's code-port authorization.
+
+## Original English fact cards
+Reviewed UW [Wikipedia overview](https://en.wikipedia.org/wiki/University_of_Washington) and [Student Resource Guide](https://www.washington.edu/students/). New cards link directly to their fact sources:
+- [Odegaard](https://lib.uw.edu/location/odegaard-undergraduate-library/)
+- [HUB student organization directory](https://hub.washington.edu/get-involved/sao/rso-directory/)
+- [Allen School history/facilities](https://www.cs.washington.edu/who-we-are/) (both computing buildings)
+- [Undergraduate Research Symposium](https://www.washington.edu/urs/about/)
+- [Ai2 about](https://allenai.org/about)
+
+No real event times or interior access promises. Ai2 remains knowledge-only until a verified map stop is integrated. Existing Suzzallo card correctly shows its stop unavailable if absent from mapped discoveries.
+
+## Map
+Current world blob 6a85f1d41e39b659189af704ff68e03350ef584b: Odegaard 26447602, HUB 222822705, Allen Center 222825541, Gates Center 1491155067. Sample mapped pedestrian segments, reject restricted/indoor/elevated ways and use existing runtime collision/water predicate. Points are approaches, not surveyed doors. Existing name-based save compatibility is preserved; replace existing mapped targets by name, do not add duplicates. Runtime uses real map and loaded terrain only. OSM/DEM data files, collision geometry, credentials and other repositories unchanged.
+
+## Verification
+Run `node tests/campus-codex.mjs`. The exact fetched code and test body ran in isolated JavaScript with mock DOM/storage and actual world JSON: 71 checks passed, four approaches identified, including footprint collision and save reload checks. Native Node and live browser are not yet verified. Direct GitHub git and Pages DNS unavailable locally. Integration owner: keep the two small game.js/uw-bridge.js changes when reconciling pending UI/geometry PRs, then run browser startup and actual walking/quiz verification before merge.
