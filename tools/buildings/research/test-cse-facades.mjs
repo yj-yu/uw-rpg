@@ -165,6 +165,24 @@ for(const b of hits){
    assert(glass[0].y-glass[0].ht/2>a.y+a.ht/2);
    assert(glass[0].y+glass[0].ht/2<fh);
   }
+  // The tall clay blocks keep a dark framed recess entirely below their base.
+  for(const a of tall){
+   const pane=p.panels.filter(g=>g.mat==='glass'&&g.edge===a.edge&&Math.abs(g.t-a.t)<1e-8&&g.y<fh);
+   assert.equal(pane.length,1);
+   const g=pane[0];
+   assert(Math.abs(g.y-g.ht/2-.10)<1e-8);
+   assert(Math.abs(g.y+g.ht/2-(a.y-a.ht/2-.08))<1e-8);
+   assert(g.w<a.w);
+   const along=q=>(q.x-g.x)*Math.cos(g.angle)-(q.z-g.z)*Math.sin(g.angle);
+   const normal=q=>(q.x-g.x)*Math.sin(g.angle)+(q.z-g.z)*Math.cos(g.angle);
+   const frame=p.panels.filter(q=>q.mat==='black'&&q.d===.105&&q.edge===g.edge&&Math.abs(q.y-g.y)<g.ht/2+1e-8&&Math.abs(along(q))<=g.w/2+1e-8&&Math.abs(normal(q)-.07)<1e-8);
+   assert.equal(frame.length,4);
+   const jambs=frame.filter(q=>Math.abs(q.y-g.y)<1e-8),rails=frame.filter(q=>Math.abs(q.y-g.y)>1e-8);
+   assert.equal(jambs.length,2);assert.equal(rails.length,2);
+   assert(along(jambs[0])*along(jambs[1])<0);
+   assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
+   for(const q of frame){assert(Math.abs(q.y-g.y)+q.ht/2<=g.ht/2+1e-8);assert(Math.abs(along(q))+q.w/2<=g.w/2+1e-8);}
+  }
   for(const a of blocks){
    const rows=p.panels.filter(j=>j.mat==='clayJoint'&&j.ht===.016&&j.edge===a.edge&&Math.abs(j.t-a.t)<1e-8&&Math.abs(j.y-a.y)<a.ht/2).sort((j,k)=>j.y-k.y);
    const courses=Math.max(2,Math.ceil(a.ht/.65));
