@@ -42,6 +42,15 @@ const path = require('node:path');
     await screenshot('settings.png');
     await page.evaluate(()=>document.querySelector('#game-options').close());
     await screenshot('play-hud.png');
+    // The menu previously replaced the game clock with the real Pacific clock.
+    // Exercise the menu refresh twice and ensure both HUDs still mirror the sky.
+    await page.waitForTimeout(650);
+    const sky=await page.evaluate(()=>({...window.__uwReview.sky(),miniClock:document.querySelector('#hx-clk')?.textContent,day:document.querySelector('#day')?.textContent}));
+    if(sky.miniClock!=='12:00'||sky.day!=='2026-03-21 · Game PST')throw Error('SNU HUD does not mirror the Seattle game clock: '+JSON.stringify(sky));
+    if(!sky.shader||!sky.centered||sky.name!=='SNU Seattle procedural sky'||sky.clock!=='12:00'||Math.abs(Math.hypot(...sky.solar)-1)>1e-6||sky.solar[1]<.5)throw Error('Seattle sky or deterministic review clock missing: '+JSON.stringify(sky));
+    if(!Array.isArray(sky.lunar)||Math.abs(Math.hypot(...sky.lunar)-1)>1e-6)throw Error('Lunar shader uniform missing: '+JSON.stringify(sky));
+    fs.writeFileSync(out+'/sky.json',JSON.stringify(sky,null,2));
+
     const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
     if(!diagnostics.terrain||diagnostics.terrain.nx<500||diagnostics.terrain.nz<500)throw Error('High-resolution DEM did not load in browser');
     if(!diagnostics.terrain.water?.some(n=>/Lake Union/i.test(n||''))||!diagnostics.terrain.water?.some(n=>/Lake Washington/i.test(n||'')))throw Error('Real lake surfaces missing in browser');

@@ -195,3 +195,38 @@ test('vertex fallback does not select an unmapped continuation at a way endpoint
   const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
   assert.deepEqual(select(w,open,()=>0,[{x:48.1,z:0}]),[]);
 });
+
+// Exact alternate same-name trail segment from main data/world.json.
+const west={"id":163631468,"points":[[-1408.27,68.46],[-1393.35,57.52],[-1375.58,46.02],[-1352.26,33.71],[-1337.86,27.63]],"tags":{"bicycle":"designated","foot":"designated","highway":"cycleway","name":"Burke-Gilman Trail","railtrail":"yes","segregated":"no","surface":"asphalt"}};
+test('primary trail is preferred even when an alternate mapped way is available',()=>{
+  const w={...world,roads:[west,...world.roads]};
+  assert.deepEqual(ai2DiscoveryTargets(w,open),ai2DiscoveryTargets(world,open));
+});
+test('unavailable primary trail falls back to the verified west segment without changing save identity',()=>{
+  const w={...world,roads:[west,...world.roads]};
+  const [primary]=ai2DiscoveryTargets(world,open);
+  const [fallback]=ai2DiscoveryTargets(w,x=>x>-1330);
+  assert(fallback);assert.equal(fallback.osmId,west.id);assert.equal(fallback.name,primary.name);
+  assert.deepEqual(ai2DiscoveryTargets({...w,roads:[west,water]},open)[0],fallback);
+});
+test('alternate way obeys the same access, collision, height and reward spacing checks',()=>{
+  const w={...world,roads:[west]};
+  for(const tags of [{...west.tags,foot:'no'},{...west.tags,bridge:'yes'},{...west.tags,name:'Unknown'}])
+    assert.deepEqual(ai2DiscoveryTargets({...w,roads:[{...west,tags}]},open),[]);
+  assert.deepEqual(select(w,open,()=>NaN),[]);
+  assert.deepEqual(select(w,()=>true,()=>0),[]);
+  assert.deepEqual(select(w,open,()=>0,[{x:-1373,z:48}]),[]);
+});
+test('shared progression does not reward a previously visited trail after fallback relocation',async()=>{
+  const {createProgress}=await import('../../systems/progression.js');
+  const saved=new Map();globalThis.localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+  try{
+    const primary=ai2DiscoveryTargets({...world,roads:[trail]},open);
+    const fallback=ai2DiscoveryTargets({...world,roads:[west]},open);
+    assert.equal(primary.length,1);assert.equal(fallback.length,1);
+    const p=createProgress(primary);p.update(.1,primary[0]);
+    const restored=createProgress(fallback);restored.update(.1,fallback[0]);
+    assert.equal(restored.state.xp,100);assert.equal(restored.state.cash,25);
+    assert.equal(restored.state.visited.length,1);
+  }finally{delete globalThis.localStorage;}
+});

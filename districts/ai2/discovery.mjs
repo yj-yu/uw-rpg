@@ -1,12 +1,12 @@
 // Ai2 district adapter for systems/progression.js and the existing campus journal.
 // Way IDs from UW data/world.json (main 6e9f1eb), © OpenStreetMap contributors.
-// https://www.openstreetmap.org/way/163631482 ; https://www.openstreetmap.org/way/66775791
+// https://www.openstreetmap.org/way/163631482 ; https://www.openstreetmap.org/way/163631468 ; https://www.openstreetmap.org/way/66775791
 // https://kingcounty.gov/en/dept/dnrp/nature-recreation/parks-recreation/king-county-parks/trails/leafline-trails/burke-gilman
 // https://www.weberthompson.com/ai-research-institute-northlake-commons/
 // Original adapter only: no upstream source copied, no new XP, UI or storage system.
 const sites = [
-  {id:163631482, road:'Burke-Gilman Trail', name:'Ai2 Research Walk — Burke-Gilman Trail', highway:'cycleway'},
-  {id:66775791, road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway'}
+  {ids:[163631482,163631468], road:'Burke-Gilman Trail', name:'Ai2 Research Walk — Burke-Gilman Trail', highway:'cycleway'},
+  {ids:[66775791], road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway'}
 ];
 const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
 // Only public through-access is eligible for a discovery walk. Unknown or
@@ -64,47 +64,52 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
   const result=[];
   for (const site of sites) {
     if(reserved.some(q=>q?.name===site.name))continue;
-    const matches=world.roads.filter(r=>String(r.id)===String(site.id));
-    if(matches.length!==1)continue;
-    const r=matches[0], t=r.tags||{};
-    if(t.name!==site.road || t.highway!==site.highway || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || t['access:conditional'] || t['foot:conditional'] ||
-        (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
-        (t.bridge && t.bridge!=='no') || (t.tunnel && t.tunnel!=='no') || Number(t.layer||0)!==0 ||
-        !Array.isArray(r.points) || !r.points.every(point)) continue;
-    const candidates=[], fallback=[];
-    for(let i=1;i<r.points.length;i++){
-      const a=r.points[i-1], b=r.points[i], length=Math.hypot(b[0]-a[0],b[1]-a[1]);
-      if(!Number.isFinite(length)||length<.5)continue;
-      // Sample on the mapped centerline, not a guessed shoreline or building center.
-      // Canonicalize segment orientation so an OSM way reversal does not move
-      // a checkpoint, including ties and obstructed midpoints. Retain the
-      // original segment index for the live approach traversal.
-      const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
-      const candidate=(f,priority)=>({x:start[0]+(end[0]-start[0])*f,z:start[1]+(end[1]-start[1])*f,length,segment:i,priority});
-      for(const f of [.5,.25,.75]) candidates.push(candidate(f,f===.5?0:1));
-      // Retain all preferred checkpoints for stable saves. Only when every
-      // preferred sample fails, search the rest of the real centerline at
-      // roughly four-metre intervals (bounded for malformed long segments).
-      const divisions=Math.min(256,Math.ceil(length/4));
-      for(let j=1;j<divisions;j++){
-        const f=j/divisions;
-        if(f!==.25&&f!==.5&&f!==.75)fallback.push(candidate(f,2));
+    // OSM can split or retag a trail. Keep the primary way first to preserve
+    // existing checkpoints; only try independently verified same-name ways
+    // if no safe primary candidate exists. The saved discovery name is stable.
+    for (const wayId of site.ids) {
+      const matches=world.roads.filter(r=>String(r.id)===String(wayId));
+      if(matches.length!==1)continue;
+      const r=matches[0], t=r.tags||{};
+      if(t.name!==site.road || t.highway!==site.highway || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || t['access:conditional'] || t['foot:conditional'] ||
+          (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
+          (t.bridge && t.bridge!=='no') || (t.tunnel && t.tunnel!=='no') || Number(t.layer||0)!==0 ||
+          !Array.isArray(r.points) || !r.points.every(point)) continue;
+      const candidates=[], fallback=[];
+      for(let i=1;i<r.points.length;i++){
+        const a=r.points[i-1], b=r.points[i], length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        if(!Number.isFinite(length)||length<.5)continue;
+        // Sample on the mapped centerline, not a guessed shoreline or building center.
+        // Canonicalize segment orientation so an OSM way reversal does not move
+        // a checkpoint, including ties and obstructed midpoints. Retain the
+        // original segment index for the live approach traversal.
+        const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
+        const candidate=(f,priority)=>({x:start[0]+(end[0]-start[0])*f,z:start[1]+(end[1]-start[1])*f,length,segment:i,priority});
+        for(const f of [.5,.25,.75]) candidates.push(candidate(f,f===.5?0:1));
+        // Retain all preferred checkpoints for stable saves. Only when every
+        // preferred sample fails, search the rest of the real centerline at
+        // roughly four-metre intervals (bounded for malformed long segments).
+        const divisions=Math.min(256,Math.ceil(length/4));
+        for(let j=1;j<divisions;j++){
+          const f=j/divisions;
+          if(f!==.25&&f!==.5&&f!==.75)fallback.push(candidate(f,2));
+        }
       }
+      const order=(a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z;
+      const eligible=p=>occupied.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
+        (clearApproach(p,r.points,blocked,height,1)||clearApproach(p,r.points,blocked,height,-1));
+      // Internal OSM vertices may be the only unreserved point at a bend.
+      // Try them last so existing fractional checkpoints keep their position.
+      // Do not use way endpoints, which can be incomplete or dead ends.
+      const vertices=[];
+      for(let i=1;i<r.points.length-1;i++){
+        const [x,z]=r.points[i], a=r.points[i-1], b=r.points[i+1];
+        const length=Math.max(Math.hypot(x-a[0],z-a[1]),Math.hypot(x-b[0],z-b[1]));
+        if(Number.isFinite(length)&&length>=.5)vertices.push({x,z,length,segment:i,priority:3});
+      }
+      const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible) || vertices.sort(order).find(eligible);
+      if(p){result.push({name:site.name,x:p.x,z:p.z,osmId:wayId});break;}
     }
-    const order=(a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z;
-    const eligible=p=>occupied.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
-      (clearApproach(p,r.points,blocked,height,1)||clearApproach(p,r.points,blocked,height,-1));
-    // Internal OSM vertices may be the only unreserved point at a bend.
-    // Try them last so existing fractional checkpoints keep their position.
-    // Do not use way endpoints, which can be incomplete or dead ends.
-    const vertices=[];
-    for(let i=1;i<r.points.length-1;i++){
-      const [x,z]=r.points[i], a=r.points[i-1], b=r.points[i+1];
-      const length=Math.max(Math.hypot(x-a[0],z-a[1]),Math.hypot(x-b[0],z-b[1]));
-      if(Number.isFinite(length)&&length>=.5)vertices.push({x,z,length,segment:i,priority:3});
-    }
-    const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible) || vertices.sort(order).find(eligible);
-    if(p)result.push({name:site.name,x:p.x,z:p.z,osmId:site.id});
   }
   return result;
 }
