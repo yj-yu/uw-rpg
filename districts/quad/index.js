@@ -179,7 +179,8 @@ function quadCrownGeometry(T, distant = false) {
       normals = [],
       colors = [],
       v = new T.Vector3(),
-      n = new T.Vector3();
+      n = new T.Vector3(),
+      grad = new T.Vector3();
     // The seven existing Quad cluster envelopes; refine only the three main lobes.
     const lobes = [
       [0,.02,0,.62,.68,.62],
@@ -195,13 +196,22 @@ function quadCrownGeometry(T, distant = false) {
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i);
-        const ripple = Math.sin(v.x * 12 + v.y * 7 + cx * 21) * Math.cos(v.z * 8 - v.y * 6 + cz * 13);
-        v.multiplyScalar(1 + 0.085 * ripple);
+        const a = v.x * 12 + v.y * 7 + cx * 21, b = v.z * 8 - v.y * 6 + cz * 13;
+        const ripple = Math.sin(a) * Math.cos(b);
+        const radial = 1 + 0.085 * ripple;
+        // Keep the KAIST-derived radial displacement and lobe scales. Its
+        // original ellipsoid normal ignores the ripple slope, giving highlights
+        // that disagree with the surface. Differentiate the same displacement
+        // on the unit sphere, then apply the inverse-transpose lobe scale.
+        const da = 0.085 * Math.cos(a) * Math.cos(b), db = -0.085 * Math.sin(a) * Math.sin(b);
+        grad.set(12 * da, 7 * da - 6 * db, 8 * db);
+        n.copy(v).multiplyScalar(radial + grad.dot(v)).sub(grad);
+        n.set(n.x / rx, n.y / ry, n.z / rz).normalize();
+        v.multiplyScalar(radial);
         const y = v.y * ry + cy,
           shade = 0.91 + 0.07 * y + 0.06 * ripple;
         positions.push(v.x * rx + cx, y, v.z * rz + cz);
         colors.push(shade, shade, shade);
-        n.set(v.x / rx, v.y / ry, v.z / rz).normalize();
         normals.push(n.x, n.y, n.z);
       }
       geo.dispose();
