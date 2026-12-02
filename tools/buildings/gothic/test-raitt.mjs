@@ -58,5 +58,25 @@ if(process.argv.includes('--three')){
  assert.equal(new T.Raycaster(arch.localToWorld(new T.Vector3(0,2,1)),dir).intersectObject(arch).length,0);
  assert.ok(new T.Raycaster(arch.localToWorld(new T.Vector3(1.65,2,1)),dir).intersectObject(arch).length);
  assert.ok(Math.abs(new T.Box3().setFromObject(createRaittHall(T,fixture,{foundationDepth:2})).min.y+2)<1e-5);
+ // New portal bay and LOD must preserve the mapped shell and expose the upper glazing.
+ const low=createRaittHall(T,fixture,{detail:'low'});low.updateMatrixWorld(true);
+ assert.equal(model.children.filter(x=>x.isInstancedMesh).reduce((n,x)=>n+x.count,0),1075);
+ assert.equal(low.children.filter(x=>x.isInstancedMesh).reduce((n,x)=>n+x.count,0),406);
+ for(const m of [model,low]){
+   const bounds=new T.Box3().setFromObject(m);
+   assert.ok(Math.abs(bounds.min.y)<1e-5&&Math.abs(bounds.max.y-plan.ridge)<1e-5);
+   const portal=m.getObjectByName('Chamfered portal bay');
+   assert.ok(portal.geometry.attributes.position.array.every(Number.isFinite));
+   assert.ok(portal.geometry.attributes.normal.array.every(Number.isFinite));
+   const [x,z]=plan.end.at(plan.end.L/2+.20,2);
+   const ray=new T.Raycaster(new T.Vector3(x,11.55,z),new T.Vector3(-plan.end.n[0],0,-plan.end.n[1]));
+   assert.equal(ray.intersectObject(m,true)[0].object.name,'raitt:glass','upper portal glazing is visible');
+   const [xx,zz]=plan.end.at(plan.end.L/2+2.58,2);
+   const hit=new T.Raycaster(new T.Vector3(xx,10.3,zz),new T.Vector3(-plan.end.n[0],0,-plan.end.n[1])).intersectObject(portal)[0];
+   assert.ok(hit);
+   const offset=(hit.point.x-xx)*plan.end.n[0]+(hit.point.z-zz)*plan.end.n[1]+2;
+   assert.ok(offset>.02&&offset<.15,'shoulder is chamfered');
+ }
+
 }
 console.log('Raitt Hall checks passed:',plan.rows.length,'instances',plan.arches.length,'arch meshes');
