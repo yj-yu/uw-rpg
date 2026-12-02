@@ -1,0 +1,117 @@
+// Maintainer-authorized SNU render.js port (yj-yu/gwanak-rpg, blob 42a3da0e77727df1e62d1993ad7aacd905754a99).
+// Reuse solar approximation, sky shader, color keys and interpolation.
+// Seattle coordinates and fixed Pacific standard game time; no live weather claim.
+// The upstream renderer's global hooks, postprocessing, save keys and moon are not imported.
+export function sunAt(doy,h){const dec=23.44*Math.sin(2*Math.PI*(284+doy)/365)*Math.PI/180,B=2*Math.PI*(doy-81)/364,eot=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B);
+  const st=h+(4*(-122.308-(-120))+eot)/60,H=(st-12)*15*Math.PI/180,lat=47.655*Math.PI/180;
+  const el=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(H));
+  const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(lat)-Math.tan(dec)*Math.cos(lat))+Math.PI;
+  return {el,az,x:Math.sin(az)*Math.cos(el),y:Math.sin(el),z:-Math.cos(az)*Math.cos(el)};}
+const SKY_VS="varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0);gl_Position=p;}";
+const SKY_FS=`uniform vec3 top,hor,sunDir,sunCol,uSunHaze,uMoonDir,uCloudLit,uCloudDark,uMoonCol;
+uniform vec4 uCloud;uniform float uScat,uNight,uTime,uOct,uSunSize;
+varying vec3 vD;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float h31(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float a=0.5,s=0.0;mat2 rot=mat2(0.8,-0.6,0.6,0.8);for(int i=0;i<5;i++){if(float(i)>=uOct)break;s+=a*vn(p);p=rot*p*2.04+vec2(1.7,9.2);a*=0.5;}return s;}
+void main(){
+  vec3 d=normalize(vD);float h=max(d.y,0.0);
+  float s=max(dot(d,sunDir),0.0);
+  vec3 hz=mix(hor,uSunHaze,uScat*pow(s,4.5));
+  vec3 c=mix(hz,top,pow(h,0.46));
+  c=mix(c,hz*1.06+vec3(0.028),pow(1.0-h,8.0)*(1.0-uNight*0.75)*0.55);
+  c+=uSunHaze*uScat*(pow(s,3.0)*0.22+pow(s,14.0)*0.18)*(1.0-h*0.85);
+  if(uNight>0.01){vec3 q=d*165.0;vec3 cell=floor(q);float r=h31(cell);
+    if(r>0.974){vec3 sp=cell+0.5+(vec3(h31(cell+7.1),h31(cell+3.3),h31(cell+1.7))-0.5)*0.62;float dd=length(q-sp);
+      float tw=0.7+0.3*sin(uTime*(1.8+r*2.8)+r*60.0);float mag=pow((r-0.974)/0.026,1.6);
+      vec3 scol=mix(vec3(1.0,0.88,0.76),vec3(0.76,0.86,1.0),h31(cell+11.3));
+      c+=scol*smoothstep(0.28,0.0,dd)*uNight*tw*(0.35+1.35*mag)*smoothstep(0.04,0.32,d.y);}}
+  float md=dot(d,uMoonDir);float mR=0.0105;
+  if(md>0.999&&uMoonDir.y>-0.05){vec3 up=abs(uMoonDir.y)<0.99?vec3(0,1,0):vec3(1,0,0);vec3 rt=normalize(cross(up,uMoonDir));vec3 u2=cross(uMoonDir,rt);
+    vec3 o=d-uMoonDir;vec2 l=vec2(dot(o,rt),dot(o,u2))/mR;float rr=dot(l,l);
+    if(rr<1.0){vec3 n=normalize(l.x*rt+l.y*u2-sqrt(1.0-rr)*uMoonDir);float lit=smoothstep(-0.05,0.12,dot(n,sunDir));
+      float mare=0.82+0.18*vn(l*3.0+4.0);c=mix(c,c*0.6+uMoonCol*(0.04+lit*mare*1.6),smoothstep(1.0,0.86,rr));}
+    c+=uMoonCol*0.12*pow(max(md,0.0),1800.0)*uNight;}
+  c+=uMoonCol*0.06*pow(max(md,0.0),55.0)*uNight;
+  if(uCloud.x>0.01&&d.y>0.0){vec2 uv=d.xz/(d.y+0.15)*2.1+uCloud.yz;
+    vec2 warp=vec2(vn(uv*0.8+vec2(2.3,5.1)),vn(uv*0.8+vec2(8.7,1.4)))-0.5;
+    float n=fbm(uv+warp*0.65);float cov=uCloud.x;
+    float den=smoothstep(1.0-cov-0.14,1.0-cov+0.26,n)*smoothstep(0.0,0.14,d.y);
+    float thick=smoothstep(0.38,0.92,n);
+    vec3 cc=mix(uCloudLit,uCloudDark,thick*uCloud.w);
+    cc+=sunCol*(0.32*pow(s,6.0)+0.45*pow(s,24.0))*(1.0-thick*0.75);
+    cc=mix(cc,mix(cc,uSunHaze*1.12,0.45),uScat*(1.0-thick*0.5)*0.55);
+    c=mix(c,cc,den*0.88);}
+  if(uOct>3.5&&d.y>0.02&&uNight<0.55){vec2 cu=d.xz/(d.y+0.24)*1.65+uCloud.yz*0.55+vec2(3.1,7.7);
+    vec2 cw=vec2(vn(cu*1.2),vn(cu*1.2+vec2(5.2,1.3)))-0.5;
+    float ci=fbm(cu*vec2(1.0,1.9)+cw*0.9);
+    float cm=smoothstep(0.54,0.82,ci)*smoothstep(0.05,0.34,d.y)*(1.0-uCloud.x*0.65)*(1.0-uNight*1.8);
+    vec3 ciCol=mix(uCloudLit*1.04,uSunHaze*1.15,uScat*0.55);
+    c=mix(c,ciCol,cm*0.26);}
+  c+=sunCol*(smoothstep(1.0-uSunSize,1.0-uSunSize*0.6,s)*14.0+pow(s,1400.0)*3.0+pow(s,90.0)*0.35);
+  if(d.y<0.0)c=mix(hz,hz*0.85,clamp(-d.y*4.0,0.0,1.0));
+  gl_FragColor=vec4(c,1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const KEYS=[
+  [-18,"#070d1d","#15203b","#18233e","#a8beff",0.0,"#586fa6","#252936",0.84,1.62,0.0],
+  [-9, "#0d1a3d","#24325c","#3b3356","#a8beff",0.0,"#667bb5","#2b2e3a",0.88,1.54,0.25],
+  [-3.5,"#1f3168","#596090","#de7e5c","#ff8248",0.12,"#8090c4","#433b34",0.92,1.44,0.88],
+  [0.5,"#305294","#b598a8","#ff9452","#ff8e47",0.72,"#a6b6e0","#64503c",0.98,1.3,1.0],
+  [5,  "#4270b8","#cbbec0","#ffb87a","#ffbc78",1.75,"#c0d0ee","#70634c",0.95,1.15,0.9],
+  [14, "#3a78c8","#b4cce6","#f4dec2","#ffe6c8",2.6,"#d4e4fa","#7d7e63",0.93,1.04,0.55],
+  [32, "#3071cc","#a4c4e6","#e2ebf2","#fff4e6",3.05,"#dceaff","#828968",0.96,1.02,0.3],
+  [70, "#2c6ac6","#a0c2e6","#e4ecf4","#fff9f0",3.2,"#dceaff","#848b6a",0.96,1.02,0.25]];
+const lerp=(a,b,t)=>a+(b-a)*t;
+function sample(tab,deg,i,out){let a=tab[0],b=tab[tab.length-1];if(deg<=a[0])a=b=tab[0];else if(deg>=b[0])a=b;else for(let j=1;j<tab.length;j++){if(deg<=tab[j][0]){a=tab[j-1];b=tab[j];break;}}
+  const t=a===b?0:(deg-a[0])/(b[0]-a[0]);if(out)return out.copy(a[i]).lerp(b[i],t);return lerp(a[i],b[i],t);}
+export function gameDate(now=new Date()){
+ const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now);
+ const get=type=>Number(parts.find(p=>p.type===type).value);
+ return Date.UTC(get('year'),get('month')-1,get('day'),12);
+}
+export function clockParts(ms){
+ const d=new Date(ms),year=d.getUTCFullYear();
+ const doy=1+Math.floor((Date.UTC(year,d.getUTCMonth(),d.getUTCDate())-Date.UTC(year,0,1))/86400000);
+ const hour=d.getUTCHours()+d.getUTCMinutes()/60;
+ return {doy,hour,clock:String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0'),day:d.toISOString().slice(0,10)};
+}
+export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=false,now=new Date(),onClock=()=>{}}={}){
+ const initial=review?Date.UTC(2026,2,21,12):gameDate(now);
+ let ms=initial,previousMinute=-1,elapsed=0;
+ const KC=KEYS.map(k=>k.map(v=>typeof v==='string'?new T.Color(v):v));
+ const color=()=>({value:new T.Color()});
+ const U={top:color(),hor:color(),sunDir:{value:new T.Vector3()},sunCol:color(),uSunHaze:color(),
+   uMoonDir:{value:new T.Vector3(0,0,0)},uCloudLit:color(),uCloudDark:color(),uMoonCol:{value:new T.Color('#dfe6ff')},
+   uCloud:{value:new T.Vector4(overcast?.85:.34,0,0,.6)},uScat:{value:.5},uNight:{value:0},
+   uTime:{value:0},uOct:{value:3},uSunSize:{value:.00008}};
+ const sky=new T.Mesh(new T.SphereGeometry(2200,32,16),new T.ShaderMaterial({
+  side:T.BackSide,depthWrite:false,fog:false,uniforms:U,vertexShader:SKY_VS,fragmentShader:SKY_FS}));
+ sky.frustumCulled=false;sky.renderOrder=-1000;sky.name='SNU Seattle procedural sky';scene.add(sky);
+ const rain=new T.Color('#7f8a93'),rainNight=new T.Color('#1e2329'),temp=new T.Color();
+ function update(dt=0){
+  // 1 real second = 24 game seconds; paused/review frames do not advance.
+  if(!review&&Number.isFinite(dt)&&dt>0){ms+=dt*24000;elapsed+=dt;}
+  sky.position.copy(camera.position);
+  U.uTime.value=elapsed;U.uCloud.value.y=elapsed*.006;U.uCloud.value.z=elapsed*.003;
+  const minute=Math.floor(ms/60000);if(minute===previousMinute)return;previousMinute=minute;
+  const {doy,hour,clock,day}=clockParts(ms),S=sunAt(doy,hour),deg=S.el*180/Math.PI;
+  const daylight=Math.max(0,Math.min(1,(deg+6)/12)),k=overcast?.65:0;
+  sample(KC,deg,1,U.top.value);sample(KC,deg,2,U.hor.value);sample(KC,deg,3,U.uSunHaze.value);
+  sample(KC,deg,4,sun.color);sample(KC,deg,6,hemi.color);sample(KC,deg,7,hemi.groundColor);
+  let sunI=sample(KC,deg,5),hemiI=sample(KC,deg,8),scat=sample(KC,deg,10);
+  if(k){const g=temp.copy(rainNight).lerp(rain,daylight);U.top.value.lerp(g,k*.85);U.hor.value.lerp(g,k*.85);U.uSunHaze.value.lerp(g,k*.9);sunI*=1-.85*k;hemiI*=1-.12*k;scat*=1-k;hemi.color.lerp(g,k*.5);}
+  U.sunDir.value.set(S.x,S.y,S.z);U.sunCol.value.copy(sun.color).multiplyScalar(daylight*(1-k*.95)*1.2);
+  U.uCloudLit.value.copy(sun.color).multiplyScalar(.55*daylight+.04).add(temp.copy(hemi.color).multiplyScalar(.55));
+  U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.52);
+  U.uScat.value=scat;U.uNight.value=1-daylight;
+  sun.position.set(S.x*400,S.y*400,S.z*400);sun.intensity=sunI;
+  // Until UW has complete night street lights, retain the donor's minimum hemi illumination.
+  hemi.intensity=hemiI;scene.fog?.color.copy(U.hor.value);
+  onClock(clock,day+' · Game PST');
+ }
+ update();
+ return {sky,update,uniforms:U};
+}
