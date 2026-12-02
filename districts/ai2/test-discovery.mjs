@@ -283,3 +283,24 @@ test('research checkpoints provide unique English field tasks and source links w
   assert.equal(new Set(t.map(p=>p.story)).size,3);
   assert(t.every(p=>p.story.length>40&&p.source.startsWith('https://')));
 });
+
+test('field observation reports the gentler validated approach, independent of OSM direction',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const h=x=>12+(x<=10?(x-10)*.04:(x-10)*.18);
+  const [p]=select(w,open,h);
+  assert.deepEqual(p.observation,{approachMetres:6,maxSampledGradePercent:4,groundElevationMetres:12});
+  const reverse={...w,roads:[{...w.roads[0],points:[[20,0],[0,0]]}]};
+  assert.deepEqual(select(reverse,open,h),[p]);
+});
+test('field observation does not use a gentler approach if blocked',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const h=x=>12+(x<=10?(x-10)*.04:(x-10)*.18);
+  const [p]=select(w,x=>x<8,h);
+  assert.equal(p.x,10);
+  assert.equal(p.observation.maxSampledGradePercent,18);
+  assert.deepEqual(select(w,()=>true,h),[]);
+});
+test('flat ground is a valid zero-grade observation, not a failed approach',()=>{
+  const [p]=select(gradeWorld,open,()=>5.678);
+  assert.deepEqual(p.observation,{approachMetres:6,maxSampledGradePercent:0,groundElevationMetres:5.7});
+});
