@@ -23,12 +23,15 @@ class El{
  replaceChildren(...els){this.children=els}
  showModal(){this.open=true}
  close(){this.open=false}
+ focus(){document.activeElement=this}
 }
 const store=new Map([['uw-campus-codex-v1',JSON.stringify({founding:true,unknown:true})]]);
 globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
 globalThis.document={body:new El('body'),createElement:t=>new El(t)};
 const progress={state:{visited:[]}};
 let ui=mountCodex({progress,landmarks});ui.open();
+assert.equal(document.activeElement.tag,'input');
+assert.equal(document.activeElement.type,'search');
 const all=(el)=>[el,...el.children.flatMap(all)];
 const button=t=>{const b=all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent===t);assert.ok(b,'Missing button '+t);b.onclick()};
 const has=t=>all(document.body.children.at(-1)).some(e=>e.textContent.includes(t));
