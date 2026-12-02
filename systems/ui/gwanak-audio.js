@@ -509,7 +509,7 @@ async function renderMood(m,sec,seed,solo,bar0){SOLO=solo||null;const AC=window.
 
 /* Seattle adapter: no SNU building IDs, network state, or festival coordinates. */
 let moodT=0,want=null,wantAt=0,hold=0,zCache={t:-Infinity,z:null,px:1e9,pz:0};
-function zoneOf(b){const n=String(b?.n||b?.name||"");return /library/i.test(n)?"study":/engineering|computer science|research|laboratory|paul g\. allen/i.test(n)?"eng":/art|music|theatre|theater/i.test(n)?"arts":null;}
+function zoneOf(b){const n=String(b?.n||b?.name||"");return /library/i.test(n)?"study":/engineering|computer science|research|laboratory|paul g\. allen/i.test(n)?"eng":/\b(?:art|arts|music|theatre|theater)\b/i.test(n)?"arts":null;}
 function pickMood(g,h){const P=g.P,night=h>=21||h<5;softNow=night||h>=20;
   if(g.rain&&!P.riding)return "rain";
   if(!P.riding&&!night&&S.college!==false){const now=performance.now();if(now-zCache.t>2000||Math.hypot(P.x-zCache.px,P.z-zCache.pz)>15){zCache={t:now,z:null,px:P.x,pz:P.z};let nd=45;for(const b of g.NAMED||[]){if(!b.c)continue;const d=Math.hypot(b.c[0]-P.x,b.c[1]-P.z);if(d<nd){nd=d;zCache.z=zoneOf(b);}}}if(zCache.z)return zCache.z;}
