@@ -62,6 +62,25 @@ for(const b of hits){
   }
   const atrium=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.ht-(p.h/6-.10))<1e-6);
   assert.equal(atrium.length,5);assert.equal(new Set(atrium.map(a=>`${a.x},${a.z}`)).size,1);
+  const braces=p.panels.filter(a=>a.atriumBrace),story=p.h/6;
+  assert.equal(braces.length,6);
+  for(const pane of atrium){
+   const along=q=>(q.x-pane.x)*Math.cos(pane.angle)-(q.z-pane.z)*Math.sin(pane.angle);
+   const outward=q=>(q.x-pane.x)*Math.sin(pane.angle)+(q.z-pane.z)*Math.cos(pane.angle);
+   const rails=p.panels.filter(q=>q.mat==='metal'&&q.ht===.045&&q.d===.12&&q.angle===pane.angle&&Math.abs(along(q))<1e-7&&Math.abs(outward(q)-.09)<1e-7&&Math.abs(q.y-pane.y)<story/2);
+   assert.equal(rails.length,2);
+   assert(rails.every(q=>Math.abs(Math.abs(q.y-pane.y)-story*.25)<1e-8&&q.w<pane.w));
+   const pair=braces.filter(q=>Math.abs(q.y-pane.y)<1e-8);
+   assert.equal(pair.length,pane.y<story*4?2:0);
+   for(const q of pair){
+    assert.equal(q.angle,pane.angle);
+    assert(Math.abs(outward(q)-.23)<1e-7);
+    assert(Math.abs(Math.abs(along(q))-pane.w*.22)<1e-7);
+    assert(Math.abs(Math.cos(q.roll)*q.w-pane.w*.44)<1e-7);
+    assert(Math.abs(Math.abs(Math.sin(q.roll))*q.w-story*.76)<1e-7);
+    assert(Math.sign(q.roll)===Math.sign(along(q)));
+   }
+  }
   const fins=p.panels.filter(a=>a.mat==='shade'&&a.w===.095&&a.d===.27);
   assert.equal(fins.length,2);
   const g=atrium[0],along=a=>(a.x-g.x)*Math.cos(g.angle)-(a.z-g.z)*Math.sin(g.angle);
@@ -358,7 +377,7 @@ for(const b of hits){
    assert.equal(mullions.length,1);
   }
  }
- for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?.29:.001));}
+ for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?.29:.001));}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
  assert.equal(m.userData.height,p.h);
@@ -368,7 +387,14 @@ for(const b of hits){
   const batch=m.children[1+keys.indexOf('shade')],shadePanels=p.panels.filter(a=>a.mat==='shade');
   const matrix=new T.Matrix4();
   for(let i=0;i<shadePanels.length;i++){
-   const a=shadePanels[i];if(!a.pitch)continue;
+   const a=shadePanels[i];
+   if(a.atriumBrace){
+    batch.getMatrixAt(i,matrix);
+    const left=new T.Vector3(-.5,0,0).applyMatrix4(matrix),right=new T.Vector3(.5,0,0).applyMatrix4(matrix);
+    assert(Math.abs(right.y-left.y-a.w*Math.sin(a.roll))<1e-5);
+    assert(Math.abs((right.x-left.x)*Math.cos(a.angle)-(right.z-left.z)*Math.sin(a.angle)-a.w*Math.cos(a.roll))<1e-5);
+   }
+   if(!a.pitch)continue;
    batch.getMatrixAt(i,matrix);
    const outer=new T.Vector3(0,0,.5).applyMatrix4(matrix);
    assert(Math.abs(outer.y-(a.y-a.d*.5*Math.sin(a.pitch)))<1e-5);
