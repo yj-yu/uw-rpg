@@ -1,0 +1,108 @@
+// Original photo-referenced Raitt Hall model. Metric campus coordinates: +X east, +Y up, +Z south.
+// OSM way 26447626; see docs/buildings/gothic-raitt.md for attribution and integration.
+export function raittPlan(b) {
+  if(Number(b?.id)!==26447626 || (b.osmType&&b.osmType!=="way") || b.tags?.name!=="Raitt Hall" || b.holes?.length)return null;
+  const pts=b.points;
+  if(!Array.isArray(pts)||pts.length<4||pts.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))return null;
+  const near=(a,c,eps=.08)=>Math.hypot(a[0]-c[0],a[1]-c[1])<eps;
+  if(!near(pts[0],pts.at(-1),1e-6))return null;
+  const outer=pts.slice(0,-1);
+  // These three OSM corners define the south end and Quad-facing side; reject stale coordinates.
+  const anchors=[[25.9,-307.79],[41.68,-291.9],[85.86,-335.21]];
+  const matched=anchors.map(a=>outer.find(p=>near(p,a)));
+  if(matched.some(p=>!p))return null;
+  const inside=([x,z])=>{let hit=false;for(let i=0,j=outer.length-1;i<outer.length;j=i++){const a=outer[i],c=outer[j];if((a[1]>z)!==(c[1]>z)&&x<(c[0]-a[0])*(z-a[1])/(c[1]-a[1])+a[0])hit=!hit;}return hit;};
+  function edge(a,c) {
+    const L=Math.hypot(c[0]-a[0],c[1]-a[1]),u=[(c[0]-a[0])/L,(c[1]-a[1])/L],n=[-u[1],u[0]];
+    const at=(t,out=0)=>[a[0]+t*u[0]+out*n[0],a[1]+t*u[1]+out*n[1]];
+    // Require intermediate vertices on the real facade and check both sides.
+    const ia=outer.indexOf(a),ic=outer.indexOf(c);
+    const follows=[1,-1].some(dir=>{for(let i=(ia+dir+outer.length)%outer.length;i!==ic;i=(i+dir+outer.length)%outer.length){const p=outer[i],t=(p[0]-a[0])*u[0]+(p[1]-a[1])*u[1],d=(p[0]-a[0])*n[0]+(p[1]-a[1])*n[1];if(t<0||t>L||Math.abs(d)>.12)return false;}return true;});
+    if(!follows)return null;
+    for(let t=.8;t<L-.5;t+=.5)if(!inside(at(t,-.35))||inside(at(t,.35)))return null;
+    return {L,u,n,at,angle:Math.atan2(n[0],n[1])};
+  }
+  const end=edge(matched[0],matched[1]),side=edge(matched[1],matched[2]);
+  if(!end||!side||end.L<21||end.L>24||side.L<60||side.L>64)return null;
+  const eave=15.8, ridge=21.2, rows=[], arches=[], faces=[];
+  const block=(e,mat,t,y,w,h,d,out=.08,role="trim")=>{const [x,z]=e.at(t,out);rows.push({x,y,z,w,h,d,angle:e.angle,mat,role});};
+  function window(e,t,y,w,h,low=false){
+    block(e,"stone",t,y,w+.32,h+.32,.16,.09,"surround");
+    block(e,"glass",t,y,w,h,.055,.19,"glazing");
+    for(const f of [-1/6,1/6])block(e,"stone",t+f*w,y,.13,h,.13,.23,"mullion");
+    block(e,"stone",t,y+h*.26,w,.13,.12,.23,"transom");
+    block(e,"stone",t,y-h*.51,w+.48,.17,.28,.15,"sill");
+    if(!low)for(const f of [-1/3,0,1/3])for(let k=0;k<3;k++)block(e,"lead",t+f*w,y+h*(k-1)*.19,w/3-.12,.035,.035,.235,"came");
+  }
+  function bay(e,t,w,low=false){
+    window(e,t,5.25,w,4.1,low);window(e,t,11.3,w,4.5,low);
+    block(e,"stone",t,8.24,w+.30,.8,.17,.10,"spandrel");
+    for(const f of [-.30,0,.30])block(e,"trim",t+f*w,8.24,.28,.44,.08,.22,"relief");
+    window(e,t,1.15,w*.78,1.5,true);
+  }
+  for(const e of [end,side]) {
+    block(e,"stone",e.L/2,1.4,e.L-.12,2.8,.19,.08,"base");
+    // Base must precede glazing in depth, with horizontal sill/cornice bands.
+    block(e,"stone",e.L/2,2.8,e.L-.10,.22,.30,.16,"band");
+    block(e,"stone",e.L/2,14.32,e.L-.10,.38,.35,.18,"cornice");
+    block(e,"stone",e.L/2,15.35,e.L-.10,.86,.20,.09,"parapet");
+    const count=e===end?3:10, spacing=e.L/count;
+    for(let i=0;i<count;i++){
+      const t=(i+.5)*spacing;
+      if(e===end&&i===1)continue;
+      bay(e,t,Math.min(4.35,spacing-.9));
+    }
+    for(let i=0;i<=count;i++){
+      const t=Math.min(e.L-.23,Math.max(.23,i*spacing));
+      block(e,"stone",t,8.45,.43,10.9,.24,.16,"pier");
+    }
+  }
+  // South entrance: the observed projecting central stone bay, arched opening and tall upper window.
+  const t=end.L/2;
+  block(end,"stone",t,7.8,5.3,15.2,.30,.12,"portal-tower");
+  window(end,t,11.4,3.55,4.5);
+  block(end,"trim",t,8.15,4.4,.62,.20,.31,"portal-frieze");
+  for(const f of [-1,1]){
+    block(end,"trim",t+f*2.18,4.5,.38,7.1,.23,.33,"portal-jamb");
+    block(end,"stone",t+f*2.18,13.2,.46,2.0,.24,.30,"portal-crown");
+  }
+  const [px,pz]=end.at(t,.285);
+  arches.push({x:px,z:pz,y:.75,w:3.6,h:5.95,angle:end.angle,depth:.22,mat:"trim",aperture:{w:2.98,h:5.49,y:.12}});
+  const [gx,gz]=end.at(t,.32);
+  arches.push({x:gx,z:gz,y:.87,w:2.98,h:5.49,angle:end.angle,depth:.035,mat:"door"});
+  // Inset hipped slate roof checked against the actual outline (not a surveyed roof plan).
+  const start=1.1,finish=side.L-1.1,nearD=.8,farD=14.0;
+  for(let s=start;s<=finish;s+=.35)for(let d=nearD;d<=farD;d+=.35)if(!inside(side.at(s,-d)))return null;
+  for(const s of [start,finish])for(const d of [nearD,farD])if(!inside(side.at(s,-d)))return null;
+  const v=(s,d,y)=>{const [x,z]=side.at(s,-d);return [x,y,z];};
+  const A=v(start,nearD,eave),B=v(finish,nearD,eave),C=v(finish,farD,eave),D=v(start,farD,eave),E=v(start+5.4,(nearD+farD)/2,ridge),F=v(finish-5.4,(nearD+farD)/2,ridge);
+  faces.push([A,B,F],[A,F,E],[B,C,F],[C,D,E],[C,E,F],[D,A,E]);
+  // Small front gable follows the short end, inset so it cannot become a second footprint.
+  const g=(s,y)=>{const [x,z]=end.at(s,-.18);return [x,y,z];};
+  const gable=[g(t-2.5,eave),g(t+2.5,eave),g(t,ridge-.6)];
+  return {outer,end,side,eave,ridge,rows,arches,faces,gable};
+}
+
+export function createRaittHall(T,b,{foundationDepth=0}={}) {
+  const p=raittPlan(b);if(!p)return null;
+  if(!Number.isFinite(foundationDepth)||foundationDepth<0)throw new RangeError("Invalid visual foundation");
+  const root=new T.Group();root.name="Raitt Hall";
+  root.userData={landmarkType:"raitt",osmType:"way",osmId:26447626,height:p.ridge};
+  const colors={brick:0x886453,stone:0xc5b69b,trim:0xe1d3b8,glass:0x354956,lead:0x68716f,slate:0x526b65,door:0x302924};
+  const mats=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshStandardMaterial({color,roughness:k==="glass"?.36:.83,metalness:k==="glass"?.12:0,side:k==="slate"?T.DoubleSide:T.FrontSide})]));
+  const shape=new T.Shape();p.outer.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+  const shell=new T.ExtrudeGeometry(shape,{depth:p.eave+foundationDepth,bevelEnabled:false});shell.rotateX(-Math.PI/2);shell.translate(0,-foundationDepth,0);
+  const core=new T.Mesh(shell,[mats.slate,mats.brick]);core.name="Mapped OSM shell";root.add(core);
+  const faceMesh=(tri,mat,name)=>{const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(tri.flat(2),3));g.computeVertexNormals();const m=new T.Mesh(g,mat);m.name=name;root.add(m);};
+  faceMesh(p.faces,mats.slate,"Inset hipped roof");
+  // Use both windings for the small gable, without making the wall material double-sided.
+  faceMesh([p.gable,[p.gable[2],p.gable[1],p.gable[0]]],mats.brick,"South gable");
+  const cube=new T.BoxGeometry(1,1,1),obj=new T.Object3D();
+  for(const mat of new Set(p.rows.map(r=>r.mat))){
+    const rows=p.rows.filter(r=>r.mat===mat), mesh=new T.InstancedMesh(cube,mats[mat],rows.length);mesh.name="raitt:"+mat;
+    rows.forEach((r,i)=>{obj.position.set(r.x,r.y,r.z);obj.rotation.set(0,r.angle,0);obj.scale.set(r.w,r.h,r.d);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);});mesh.computeBoundingBox();mesh.computeBoundingSphere();root.add(mesh);
+  }
+  const outline=(s,w,h,y=0)=>{s.moveTo(-w/2,y);s.lineTo(w/2,y);s.lineTo(w/2,y+h*.77);s.quadraticCurveTo(w*.49,y+h*.91,0,y+h);s.quadraticCurveTo(-w*.49,y+h*.91,-w/2,y+h*.77);s.closePath();return s;};
+  for(const r of p.arches){const sh=outline(new T.Shape(),r.w,r.h);if(r.aperture)sh.holes.push(outline(new T.Path(),r.aperture.w,r.aperture.h,r.aperture.y));const geo=new T.ExtrudeGeometry(sh,{depth:r.depth,bevelEnabled:false,curveSegments:8});const mesh=new T.Mesh(geo,mats[r.mat]);mesh.name=r.aperture?"Portal arch surround":"Inset door panel";mesh.position.set(r.x,r.y,r.z);mesh.rotation.y=r.angle;root.add(mesh);}
+  return root;
+}
