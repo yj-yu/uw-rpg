@@ -8,7 +8,7 @@ assert.ok(matchesSavery({...fixture,points:[...fixture.points].reverse()}));
 const changed=JSON.parse(JSON.stringify(fixture));changed.points[3][0]+=.25;
 assert.equal(createSaveryHall(T,changed),null);assert.equal(createSaveryHall(T,{...fixture,id:26447626}),null);
 const high=saveryPlan(fixture),low=saveryPlan(fixture,'low');
-assert.equal(high.outer.length,31);assert.equal(high.roofs.length,12);assert.equal(high.portals.length,1);assert.ok(high.gables.length>=4);assert.ok(high.rows.length>low.rows.length);
+assert.equal(high.outer.length,31);assert.equal(high.roofs.length,16);assert.equal(high.roofDecks.length,4);assert.equal(high.portals.length,1);assert.ok(high.gables.length>=4);assert.ok(high.rows.length>low.rows.length);
 for(const p of [high,low])for(const r of p.rows){assert.ok([r.x,r.y,r.z,r.w,r.h,r.d,r.angle].every(Number.isFinite));assert.ok(r.w>0&&r.h>0&&r.d>0);}
 for(const detail of ['high','low']){
  const model=createSaveryHall(T,fixture,{detail});model.updateMatrixWorld(true);
@@ -56,3 +56,29 @@ for(const detail of ['high','low']){
  }
 }
 console.log('Savery layered portal ray checks passed');
+
+// Broad low-slope roof centres are bounded by shared slate edges, not floating slabs.
+for(const detail of ['high','low']){
+ const p=saveryPlan(fixture,detail),model=createSaveryHall(T,fixture,{detail});
+ model.updateMatrixWorld(true);
+ assert.equal(p.roofs.length,16);assert.equal(p.roofDecks.length,4);
+ const deck=model.getObjectByName('Low-slope roof centres');
+ assert.ok(deck);assert.equal(deck.geometry.attributes.position.count,12);
+ assert.notEqual(deck.material,model.getObjectByName('Two inset hipped roofs').material);
+ for(let i=0;i<deck.geometry.attributes.normal.count;i++)assert.ok(deck.geometry.attributes.normal.getY(i)>.999);
+ const key=a=>a.map(x=>x.toFixed(6)).join(',');
+ const edge=(a,b)=>[key(a),key(b)].sort().join('|');
+ const counts=faces=>{const m=new Map();for(const tri of faces)for(let i=0;i<3;i++){const k=edge(tri[i],tri[(i+1)%3]);m.set(k,(m.get(k)??0)+1);}return m;};
+ const slopes=counts(p.roofs),flat=counts(p.roofDecks);
+ let seams=0;
+ for(const [k,n] of flat)if(n===1){assert.equal(slopes.get(k),1);seams++;}
+ assert.equal(seams,8);
+ for(const tri of p.roofDecks){
+  const center=new T.Vector3(...tri[0]).add(new T.Vector3(...tri[1])).add(new T.Vector3(...tri[2])).multiplyScalar(1/3);
+  const ray=new T.Raycaster(center.clone().add(new T.Vector3(0,10,0)),new T.Vector3(0,-1,0));
+  const hit=ray.intersectObject(model,true)[0];
+  assert.equal(hit?.object.name,'Low-slope roof centres');
+  assert.ok(Math.abs(hit.point.y-p.ridge)<1e-4);
+ }
+}
+console.log('Savery low-slope roof centre checks passed');
