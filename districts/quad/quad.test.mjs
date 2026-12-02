@@ -4,6 +4,17 @@ const {quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwi
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
+
+const extra=[
+ {id:81,point:[-18,15],tags:{species:'Cherry'}},
+ {id:82,point:[18,15],tags:{species:'Sweet cherry'}},
+ {id:83,point:[-18,-15],tags:{genus:'Prunus',species:'Prunus avium'}},
+ {id:84,point:[18,-15],tags:{'species:en':'Yoshino Cherry'}},
+ {id:85,point:[18,25],tags:{'species:wikidata':'Q163078'}},
+ {id:86,point:[-18,25],tags:{species:'Prunus x yedoensis'}}
+];
+assert.deepEqual(quadTreeSites({...w,trees:[...w.trees,...extra]}),[[-20,10],[20,-10],[18,-15],[18,25],[-18,25]]);
+
 assert.deepEqual(quadTreeSites(w),quadTreeSites(w));
 assert.deepEqual(quadTreeSites(w,{blocked:()=>true}),[]);
 assert.deepEqual(quadTreeSites({...w,trees:[]}),[]);
@@ -167,4 +178,21 @@ if(T){
  camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);assert(near.visible&&!far.visible);
  for(const season of ['winter','summer','autumn'])assert(!createQuadDistrict(T,w,{heightAt,crownLod:true,season}).getObjectByName(lod.name));
  console.log('Petal LOD: unchanged ground placement, empty distant level, hysteresis and seasonal opt-out passed');
+}
+
+if(T){
+ const scene=new T.Scene(),heightAt=(x,z)=>50+x*.01+z*.02;
+ const map={...w,trees:[
+  {id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+  {id:2,point:[-19,10],tags:{species:'Sweet cherry'}},
+  {id:3,point:[-21,10],tags:{species:'Cherry'}},null
+ ]};
+ const {group,world,landcoverBlocked}=replaceQuadTrees(T,scene,map,{heightAt,blocked:(x,z)=>x===-21&&z===10});
+ assert.equal(group.userData.treeCount,1);
+ assert.deepEqual(world.trees,map.trees.slice(1));
+ assert.equal(landcoverBlocked(-19,10,.8),false);
+ assert.equal(landcoverBlocked(-21,10,.8),true);
+ assert.equal(landcoverBlocked(-20,11,.8),true);
+ assert.equal(landcoverBlocked(-20,10,.8),true);
+ assert.equal(landcoverBlocked(30,30,.8),false);
 }
