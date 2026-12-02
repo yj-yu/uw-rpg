@@ -79,6 +79,19 @@ const path = require('node:path');
       const slug=m.name.replace(/[^a-z0-9]+/gi,'-').slice(0,70);
       await screenshot(slug+'-'+m.id+'.png');
     }
+    // Render the actual donor line segments on the same mapped campus, not a concept image.
+    const dry=await page.evaluate(()=>window.__uwReview.rain());
+    if(dry.visible)throw Error('Rain is visible in clear weather');
+    if(!await page.evaluate(()=>window.__uwReview.weather('overcast')))throw Error('Overcast preset missing');
+    const overcastRain=await page.evaluate(()=>window.__uwReview.rain());
+    if(overcastRain.visible)throw Error('Overcast must not imply falling rain');
+    if(!await page.evaluate(()=>window.__uwReview.weather('rain')))throw Error('Rain preset missing');
+    const wet=await page.evaluate(()=>({rain:window.__uwReview.rain(),sky:window.__uwReview.sky()}));
+    if(!wet.rain.visible||wet.rain.streaks!==1600||Math.abs(wet.rain.opacity-.39)>1e-6||Math.abs(wet.sky.fog[1]-982.5)>1e-6||wet.rain.anchor[0]!==wet.rain.camera[0]||wet.rain.anchor[2]!==wet.rain.camera[2])throw Error('SNU rain renderer or fog not applied: '+JSON.stringify(wet));
+    fs.writeFileSync(out+'/rain.json',JSON.stringify({dry,overcastRain,wet},null,2));
+    await screenshot('campus-rain.png');
+    await page.evaluate(()=>window.__uwReview.weather('clear'));
+    if(await page.evaluate(()=>window.__uwReview.rain().visible))throw Error('Rain did not clear');
     if(errors.length)throw Error('Browser errors: '+errors.join('; '));
     console.log('Rendered landmark matches:',models.length);
   }finally{await browser.close()}
