@@ -75,6 +75,15 @@ const KEYS=[
   [32, "#3071cc","#a4c4e6","#e2ebf2","#fff4e6",3.05,"#dceaff","#828968",0.96,1.02,0.3],
   [70, "#2c6ac6","#a0c2e6","#e4ecf4","#fff9f0",3.2,"#dceaff","#848b6a",0.96,1.02,0.25]];
 const lerp=(a,b,t)=>a+(b-a)*t;
+// SNU render.js daily cloud cover, wind drift and rain fog interpolation.
+// Clear fog range retains UW's compact map; overcast is a simulated preset.
+export function weatherProfile(doy,k=0){
+ k=Math.max(0,Math.min(1,k));
+ const r=Math.sin(doy*12.9898)*43758.5453,dayCover=0.18+0.4*(r-Math.floor(r));
+ return {cover:lerp(dayCover,.97,k),thickness:.45+.5*k,
+  driftX:.004*(1+k*2),driftZ:.0025*(1+k*2),
+  fogNear:lerp(250,90,k),fogFar:lerp(1600,650,k)};
+}
 function sample(tab,deg,i,out){let a=tab[0],b=tab[tab.length-1];if(deg<=a[0])a=b=tab[0];else if(deg>=b[0])a=b;else for(let j=1;j<tab.length;j++){if(deg<=tab[j][0]){a=tab[j-1];b=tab[j];break;}}
   const t=a===b?0:(deg-a[0])/(b[0]-a[0]);if(out)return out.copy(a[i]).lerp(b[i],t);return lerp(a[i],b[i],t);}
 export function gameDate(now=new Date()){
@@ -91,6 +100,7 @@ export function clockParts(ms){
 export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=false,now=new Date(),onClock=()=>{}}={}){
  const initial=review?Date.UTC(2026,2,21,12):gameDate(now);
  let ms=initial,previousMinute=-1,elapsed=0;
+ const k=overcast?.65:0;
  const KC=KEYS.map(k=>k.map(v=>typeof v==='string'?new T.Color(v):v));
  const color=()=>({value:new T.Color()});
  const U={top:color(),hor:color(),sunDir:{value:new T.Vector3()},sunCol:color(),uSunHaze:color(),
@@ -105,10 +115,11 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   // 1 real second = 24 game seconds; paused/review frames do not advance.
   if(!review&&Number.isFinite(dt)&&dt>0){ms+=dt*24000;elapsed+=dt;}
   sky.position.copy(camera.position);
-  U.uTime.value=elapsed;U.uCloud.value.y=elapsed*.006;U.uCloud.value.z=elapsed*.003;
+  U.uTime.value=elapsed;U.uCloud.value.y=elapsed*.004*(1+k*2);U.uCloud.value.z=elapsed*.0025*(1+k*2);
   const minute=Math.floor(ms/60000);if(minute===previousMinute)return;previousMinute=minute;
   const {doy,hour,clock,day}=clockParts(ms),S=sunAt(doy,hour),deg=S.el*180/Math.PI;
-  const daylight=Math.max(0,Math.min(1,(deg+6)/12)),k=overcast?.65:0;
+  const daylight=Math.max(0,Math.min(1,(deg+6)/12)),weather=weatherProfile(doy,k);
+  U.uCloud.value.x=weather.cover;U.uCloud.value.w=weather.thickness;
   sample(KC,deg,1,U.top.value);sample(KC,deg,2,U.hor.value);sample(KC,deg,3,U.uSunHaze.value);
   sample(KC,deg,4,sun.color);sample(KC,deg,6,hemi.color);sample(KC,deg,7,hemi.groundColor);
   let sunI=sample(KC,deg,5),hemiI=sample(KC,deg,8),scat=sample(KC,deg,10);
@@ -117,10 +128,12 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   U.sunDir.value.set(S.x,S.y,S.z);U.sunCol.value.copy(sun.color).multiplyScalar(daylight*(1-k*.95)*1.2);
   U.uCloudLit.value.copy(sun.color).multiplyScalar(.55*daylight+.04).add(temp.copy(hemi.color).multiplyScalar(.55));
   U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.52);
-  U.uScat.value=scat;U.uNight.value=1-daylight;
+  U.uScat.value=scat;U.uNight.value=(1-daylight)*(1-k)*(1-.6*Math.max(0,M.y));
+  U.uMoonCol.value.set('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*(1-daylight)));
   sun.position.set(S.x*400,S.y*400,S.z*400);sun.intensity=sunI;
   // Until UW has complete night street lights, retain the donor's minimum hemi illumination.
-  hemi.intensity=hemiI;scene.fog?.color.copy(U.hor.value);
+  hemi.intensity=hemiI;
+  if(scene.fog){scene.fog.color.copy(U.hor.value);scene.fog.near=weather.fogNear;scene.fog.far=weather.fogFar;}
   onClock(clock,day+' · Game PST');
  }
  update();

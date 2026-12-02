@@ -146,3 +146,22 @@ const lunarDot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
 assert(lunarDot(moonAt(Date.UTC(2024,3,8,10,17)),sunAt(99,10+17/60))>.98);
 assert(lunarDot(moonAt(Date.UTC(2024,2,24,23)),sunAt(84,23))<-.98);
 console.log('SNU lunar ephemeris: unit vectors, altitude and broad phase checks passed');
+
+// SNU weather profile: stable daily cover, rain-biased cloud thickness/drift
+// and compact Seattle visibility, without implying a live weather forecast.
+import {weatherProfile} from '../systems/seattle-sky.js';
+const clear=weatherProfile(80),overcast=weatherProfile(80,.65),heavy=weatherProfile(80,1);
+assert.deepEqual(clear,weatherProfile(80));
+assert.notEqual(clear.cover,weatherProfile(81).cover);
+assert.equal(clear.fogNear,250);assert.equal(clear.fogFar,1600);
+assert.equal(heavy.fogNear,90);assert.equal(heavy.fogFar,650);
+assert.equal(heavy.cover,.97);
+assert.deepEqual(weatherProfile(80,-1),clear);assert.deepEqual(weatherProfile(80,2),heavy);
+for(let day=1;day<=366;day++){
+ const a=weatherProfile(day),b=weatherProfile(day,.65);
+ assert(a.cover>=.18&&a.cover<.58);
+ assert(b.cover>a.cover&&b.thickness>a.thickness);
+ assert(b.driftX>a.driftX&&b.driftZ>a.driftZ);
+ assert(b.fogNear<a.fogNear&&b.fogFar<a.fogFar&&b.fogFar>b.fogNear);
+}
+console.log('SNU simulated weather: deterministic daily cover, cloud drift and visibility limits passed');
