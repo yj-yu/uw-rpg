@@ -8,7 +8,7 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  const targetNames=landmarks.map(l=>l.name);
  Object.assign(window.UWRPG,{keys,buildingName:b=>b.n,getVisited:()=>new Set(progress.state.visited),questProgress:v=>targetNames.map(name=>({name:'Discover '+name,story:'Explore the campus landmark',count:v.has(name)?1:0,places:[name],reward:100,complete:v.has(name)}))});
  const show=id=>$(id).showModal();
- const codex=mountCodex({progress}); const codexButton=document.createElement('button');codexButton.id='codex-open';codexButton.type='button';codexButton.textContent='Husky History Codex';codexButton.onclick=()=>codex.open();$('side').querySelector('section').append(codexButton);
+ const codex=mountCodex({progress,landmarks}); const codexButton=document.createElement('button');codexButton.id='codex-open';codexButton.type='button';codexButton.textContent='Husky History Codex';codexButton.onclick=()=>codex.open();$('side').querySelector('section').append(codexButton);
  $('settings-open').onclick=()=>show('game-options');
  $('b-multi').onclick=()=>show('multiplayer');
  $('view-mode').onclick=()=>{orbit.distance=orbit.distance>8?5:14};
