@@ -275,3 +275,25 @@ function bridgeRegression(createBridgeDecks,advanceBridgeWalk,triangleHeight,wor
 }
 
 console.log('KAIST endpoint deck and landing assertions passed:',bridgeRegression(createBridgeDecks,advanceBridgeWalk,triangleHeight,world,dem,assert));
+
+import {vehicleGroundPose,placeVehicleOnGround} from '../systems/vehicles.js';
+function vehiclePoseRegression(vehicleGroundPose,placeVehicleOnGround,assert){
+  let n=0;const check=(v,msg)=>{assert(v,msg);n++};
+  const spec={width:1.84,length:4.55},close=(a,b)=>Math.abs(a-b)<1e-9;
+  for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2,.63]){
+    const flat=vehicleGroundPose(10,-5,yaw,spec,()=>12);
+    check(close(flat.y,12.035)&&close(flat.pitch,0)&&close(flat.roll,0),'flat axle pose');
+    const slope=(x,z)=>20+.12*x-.18*z;
+    const p=vehicleGroundPose(10,-5,yaw,spec,slope);
+    check(close(p.y,slope(10,-5)+.035),'axle mean on planar DEM');
+    check(close(Math.tan(p.pitch),-.12*Math.sin(yaw)+.18*Math.cos(yaw)),'forward slope for negative-Z model');
+    check(close(Math.tan(p.roll),.12*Math.cos(yaw)+.18*Math.sin(yaw)),'cross slope for negative-Z model');
+    check(p.x===10&&p.z===-5,'no horizontal movement from grounding');
+    const mesh={userData:{spec},position:{set(...a){this.args=a}},rotation:{set(...a){this.args=a}}};
+    placeVehicleOnGround(mesh,10,-5,yaw,slope);
+    check(mesh.position.args.every((v,i)=>close(v,[10,p.y,-5][i])),'mesh position uses axle pose');
+    check(mesh.rotation.args[0]===p.pitch&&mesh.rotation.args[1]===yaw&&mesh.rotation.args[2]===p.roll&&mesh.rotation.args[3]==='YXZ','mesh orientation preserves yaw and rotation order');
+  }
+  return n;
+}
+console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegression(vehicleGroundPose,placeVehicleOnGround,assert));
