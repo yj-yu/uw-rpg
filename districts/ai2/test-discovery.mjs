@@ -153,3 +153,24 @@ test('already appended targets keep their original reward circle when selecting 
   assert.deepEqual(appendAi2DiscoveryTargets(targets,w,open),[]);
   assert.equal(targets.length,1);
 });
+
+test('dense fallback finds a clear approach when all preferred fractions are blocked',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[120,0]]}]};
+  const blocked=(x,z)=>x>=28&&x<=92;
+  const [p]=ai2DiscoveryTargets(w,blocked);
+  assert(p);assert.equal(p.x,4);
+  const reverse={...w,roads:[{...w.roads[0],points:[[120,0],[0,0]]}]};
+  assert.deepEqual(ai2DiscoveryTargets(reverse,blocked),[p]);
+  assert.equal(ai2DiscoveryTargets(w,open)[0].x,60);
+});
+test('dense fallback respects reserved reward circles even on a long segment',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[240,0]]}]};
+  const reserved=[60,120,180].map(x=>({name:'Building '+x,x,z:0}));
+  const [p]=select(w,open,()=>0,reserved);
+  assert(p);assert(reserved.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>48));
+});
+test('dense fallback cannot bypass terrain and clearance requirements',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[120,0]]}]};
+  assert.deepEqual(select(w,x=>x>=28&&x<=92,x=>x*.3),[]);
+  assert.deepEqual(select(w,x=>x>=28&&x<=92,()=>NaN),[]);
+});
