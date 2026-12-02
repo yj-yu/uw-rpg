@@ -44,7 +44,12 @@ const path = require('node:path');
     await screenshot('play-hud.png');
     // Actual browser UI: choose a fictional rally, gate a mapped stamp,
     // complete a knowledge-only quiz and retain the active selection.
-    await page.locator('#codex-open').click();
+    // The legacy #codex-open button lives in the normally hidden side panel.
+    // Exercise the visible SNU menu entry used by players, not a forced click.
+    await page.locator('#hx-menu').click();
+    const campusMenu=page.locator('#gm-menu');
+    await campusMenu.getByRole('tab',{name:'Campus life',exact:true}).click();
+    await campusMenu.getByRole('button',{name:'Husky History Codex',exact:true}).click();
     const codex=page.locator('#campus-codex');
     await codex.waitFor({state:'visible'});
     const clickCodex=name=>codex.getByRole('button',{name,exact:true}).click();
