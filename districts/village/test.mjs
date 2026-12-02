@@ -626,3 +626,15 @@ console.log('Mapped Village garden, turf and plaza furniture clearance passed');
  assert(mappedVillageTrees.length>0,'Expected current mapped Village tree nodes');
  for(const {point} of mappedVillageTrees)assert(mappedPropGuard(...point,1.4));
  console.log('Mapped Village tree furniture clearance passed:',mappedVillageTrees.length);
+
+
+// Furniture uses the same road envelope as the existing garden clearance.
+// The shared street renderer adds 1.7 m sidewalks beyond the carriageway.
+const propStreet=road(990,{highway:'residential',width:'6',sidewalk:'left'},[pt(-10,0),pt(10,0)]);
+const leftPropGuard=villageFurnitureClearance({origin,roads:[propStreet]});
+for(const [x,z,r,expected] of [[0,5.5,1.4,true],[0,-5.5,1.4,false],[0,6.2,1.4,false],[0,-4.3,1.4,true],[0,0,0,true]])assert.equal(leftPropGuard(...pt(x,z),r),expected);
+for(const [side,z,expected] of [['right',-5.5,true],['right',5.5,false],['separate',5.5,false],['no',5.5,false]]){
+ const guard=villageFurnitureClearance({origin,roads:[{...propStreet,tags:{...propStreet.tags,sidewalk:side}}]});
+ assert.equal(guard(...pt(0,z),1.4),expected);
+}
+console.log('Village furniture shared sidewalk and carriageway clearance passed');

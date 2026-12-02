@@ -257,6 +257,35 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
     return {inside,edge};
  };
 
+// Shared KAIST-derived street envelope: match the current UW road widths
+// and one-sided sidewalks for both decorative shrubs and SNU furniture.
+function surfaceClearanceSegments(roads){
+ const segments=[];
+ for(const road of roads||[]){
+  const t=road.tags||{};
+  if(!t.highway||t.tunnel==='yes'||(t.bridge&&t.bridge!=='no'))continue;
+  // Mirror the current shared KAIST-derived street renderer's widths and
+  // sidewalk offsets (systems/streets.js, blob 317921e73e4e9ed47ae371f3a53e60066acc6a0f).
+  // Decorative meshes must not occupy rendered sidewalks.
+  const fallback={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
+  const width=parseFloat(t.width);
+  const half=(Number.isFinite(width)&&width>0&&width<50?width:fallback[t.highway]||fallback[t.highway.replace(/_link$/,'')]||3)/2;
+  const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(t.highway);
+  const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway)&&t.sidewalk!=='no'&&t.sidewalk!=='separate';
+  for(let i=1;i<(road.points||[]).length;i++){
+   const a=road.points[i-1],b=road.points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   if(len<.05)continue;
+   segments.push([a,b,half]);
+   if(sidewalk)for(const sign of [-1,1]){
+    if(t.sidewalk==='left'&&sign!==1||t.sidewalk==='right'&&sign!==-1)continue;
+    const off=sign*(half+.85),ox=-dz/len*off,oz=dx/len*off;
+    segments.push([[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85]);
+   }
+  }
+ }
+ return segments;
+}
+
 export function villageFurnitureClearance(world,blocked=()=>false){
  const beds=partitionVillageAreas(world).landscaped.filter(a=>
   a.tags?.leisure==='garden'||a.tags?.landuse==='grass');
@@ -267,9 +296,12 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  // renderer. Preserve its global deduplication and original collision filter;
  // do not add fictional tree positions or feed furniture clearance back into it.
  const trees=selectTreeLocations(world.trees,world.treeRows,blocked,walkLine);
+ // The generic SNU loader checks road centerlines but not the extra sidewalks
+ // drawn by the shared renderer. Use its existing footprint radius here.
+ const segments=surfaceClearanceSegments(world.roads);
  return (x,z,radius=0)=>{
   const margin=Math.max(0,radius);
-  return trees.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+margin)||rings.some(ring=>{
+  return segments.some(([a,b,h])=>segmentDistance(x,z,a,b)<h+margin)||trees.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+margin)||rings.some(ring=>{
    const hit=ringClearance(x,z,ring);
    return hit.inside||hit.edge<margin;
   });
@@ -418,29 +450,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),margin=radius+.08;
   exclusions.push({ring,minX:Math.min(...xs)-margin,maxX:Math.max(...xs)+margin,minZ:Math.min(...zs)-margin,maxZ:Math.max(...zs)+margin});
  }
- const segments=[];
- for(const road of roads||[]){
-  const t=road.tags||{};
-  if(!t.highway||t.tunnel==='yes'||(t.bridge&&t.bridge!=='no'))continue;
-  // Mirror the current shared KAIST-derived street renderer's widths and
-  // sidewalk offsets (systems/streets.js, blob 317921e73e4e9ed47ae371f3a53e60066acc6a0f).
-  // Shrub meshes are decorative; do not let them occupy rendered sidewalks.
-  const fallback={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
-  const width=parseFloat(t.width);
-  const half=(Number.isFinite(width)&&width>0&&width<50?width:fallback[t.highway]||fallback[t.highway.replace(/_link$/,'')]||3)/2;
-  const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(t.highway);
-  const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway)&&t.sidewalk!=='no'&&t.sidewalk!=='separate';
-  for(let i=1;i<(road.points||[]).length;i++){
-   const a=road.points[i-1],b=road.points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-   if(len<.05)continue;
-   segments.push([a,b,half]);
-   if(sidewalk)for(const sign of [-1,1]){
-    if(t.sidewalk==='left'&&sign!==1||t.sidewalk==='right'&&sign!==-1)continue;
-    const off=sign*(half+.85),ox=-dz/len*off,oz=dx/len*off;
-    segments.push([[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85]);
-   }
-  }
- }
+ const segments=surfaceClearanceSegments(roads);
  for(const area of areas){
   if(area.tags?.leisure!=='garden')continue;
   const ring=area.points;
