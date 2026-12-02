@@ -297,3 +297,32 @@ function vehiclePoseRegression(vehicleGroundPose,placeVehicleOnGround,assert){
   return n;
 }
 console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegression(vehicleGroundPose,placeVehicleOnGround,assert));
+
+{
+ // Exact KAIST emitFace port: no degenerate faces on Seattle DEM grid seams.
+ const seamClip=terrainClip([10,-20,18,-12],{parameters:{widthSegments:2,heightSegments:2}});
+ const twice=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const cases=[
+  {ring:[[10,-20],[12,-20],[14,-20],[14,-20],[14,-16],[10,-16],[10,-20]],area:16},
+  {ring:[[10,-20],[14,-20],[18,-20],[18,-12],[10,-12]],area:64},
+  {ring:[[14,-20],[14,-16],[14,-12]],area:0},
+  {ring:[[10,-20],[12,-18],[14,-16]],area:0},
+  {ring:[[8,-22],[14,-22],[14,-16],[8,-16]],area:16},
+  {ring:[[10,-20],[10,-16],[14,-16],[14,-20],[10,-20]],area:16}
+ ];
+ for(const {ring,area} of cases){
+  const before=JSON.stringify(ring),faces=[];seamClip(ring,p=>faces.push(p));
+  assert.equal(JSON.stringify(ring),before,'Source coordinates must remain unchanged');
+  let total=0;
+  for(const face of faces){
+   assert(face.length>=3);
+   for(let i=0;i<face.length;i++)assert(Math.hypot(face[i][0]-face[(i+1)%face.length][0],face[i][1]-face[(i+1)%face.length][1])>1e-9);
+   for(let i=1;i+1<face.length;i++){
+    const a=twice(face[0],face[i],face[i+1]);assert(Math.abs(a)>1e-10,'Degenerate fan triangle');total+=Math.abs(a)/2;
+   }
+  }
+  assert(Math.abs(total-area)<1e-8,`Expected ${area}, got ${total}`);
+  if(area===0)assert.equal(faces.length,0);
+ }
+ console.log('KAIST surface face cleanup: 6 grid seam, duplicate, winding and area cases passed');
+}
