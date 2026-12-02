@@ -21,6 +21,25 @@ function clearCheckpoint(p, blocked) {
   }
   return true;
 }
+// Require a sampled six-metre approach along the mapped way, in at least
+// one direction. Follow bends and short segments rather than cutting across
+// water or buildings. This is local clearance, not a full routing guarantee.
+function clearApproach(p, points, blocked, direction) {
+  let x=p.x,z=p.z,remaining=6;
+  for(let i=direction>0?p.segment:p.segment-1;i>=0&&i<points.length;i+=direction){
+    const [bx,bz]=points[i], length=Math.hypot(bx-x,bz-z);
+    if(length<1e-9)continue;
+    const travel=Math.min(length,remaining), steps=Math.ceil(travel);
+    for(let j=1;j<=steps;j++){
+      const f=(travel*j/steps)/length;
+      if(!clearCheckpoint({x:x+(bx-x)*f,z:z+(bz-z)*f},blocked))return false;
+    }
+    remaining-=travel;
+    if(remaining<=1e-9)return true;
+    x=bx;z=bz;
+  }
+  return false;
+}
 export function ai2DiscoveryTargets(world, blocked) {
   // The demo world is not geographic. The collision callback must be the shared
   // live one (terrain.wet + buildings + bounds), after build() completes.
@@ -40,10 +59,11 @@ export function ai2DiscoveryTargets(world, blocked) {
       const a=r.points[i-1], b=r.points[i], length=Math.hypot(b[0]-a[0],b[1]-a[1]);
       if(length<.5)continue;
       // Sample on the mapped centerline, not a guessed shoreline or building center.
-      for(const f of [.5,.25,.75]) candidates.push({x:a[0]+(b[0]-a[0])*f,z:a[1]+(b[1]-a[1])*f,length});
+      for(const f of [.5,.25,.75]) candidates.push({x:a[0]+(b[0]-a[0])*f,z:a[1]+(b[1]-a[1])*f,length,segment:i});
     }
     candidates.sort((a,b)=>b.length-a.length);
-    const p=candidates.find(p=>clearCheckpoint(p,blocked) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48));
+    const p=candidates.find(p=>result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
+      (clearApproach(p,r.points,blocked,1)||clearApproach(p,r.points,blocked,-1)));
     if(p)result.push({name:site.name,x:p.x,z:p.z,osmId:site.id});
   }
   return result;
