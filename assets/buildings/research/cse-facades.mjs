@@ -221,6 +221,14 @@ export function researchPlan(b) {
       for(const k of [-1,0,1])add("metal",t+k*aw/2,y+fh*.5,.075,fh-.05,.22,.18);
       add("metal",t,y+fh*.5,aw,.06,.20,.18);
       add("metal",t,y+fh-.055,aw,.11,.22,.18);
+      // UW-hosted Ed LaCasse exterior: two prominent continuous silver vertical
+      // profiles stand proud of the tall glazed bay. Their location and size are
+      // illustrative; start above the entry and stop below the roof edge.
+      if(f===1){
+       const bottom=fh+.06,top=h-.35;
+       for(const side of [-1,1])
+        add("shade",t+side*aw*.19,(bottom+top)/2,.095,top-bottom,.27,.29);
+      }
      }else if(f===0){
       // Ed LaCasse's Allen street elevation shows taller lower glazing below
       // broad light-metal headers, narrow mullions and a concrete base.
