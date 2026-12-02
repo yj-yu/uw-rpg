@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadRemainingTrees,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -305,3 +305,28 @@ console.log('Exact DEM triangle normal, diagonal seam and legacy fallback checks
   for(const invalid of [[NaN,0],[0,Infinity],[0],[2,0]])assert.equal(quadPetalFrame(1,1,height,()=>false,.045,()=>invalid),null);
  }
  console.log('Exact DEM grade: single height query, valid edge samples, rejected invalid normals');
+
+
+// The grove-wide strip pass is reused for all trees; the finite local strips
+// cover the maximum 4.7 m petal radius, including wide roads and curb corners.
+{
+ const roadWorld={roads:[
+  {tags:{highway:'residential',sidewalk:'left'},points:[[-35,0],[35,0]]},
+  {tags:{highway:'footway'},points:[[-7,-20],[-7,20]]},
+  {tags:{highway:'service',width:'18'},points:[[15,-25],[15,25]]},
+  {tags:{highway:'footway',bridge:'yes'},points:[[-50,-2],[50,-2]]}
+ ]};
+ const sites=[[-12,3],[5,-4],[17,12]];
+ let scans=0;
+ const local=quadGroveRoadSurfaces({get roads(){scans++;return roadWorld.roads;}},sites);
+ assert.equal(scans,1);
+ assert.deepEqual(quadGroveRoadSurfaces(roadWorld,[]),[]);
+ for(const [i,[x,z]] of sites.entries()){
+  const legacy=quadRoadSegments(roadWorld,[x,z],16,true);
+  for(let j=0;j<360;j+=5)for(const r of [0,.67,2,4.7]){
+   const a=j*Math.PI/180,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
+   assert.equal(quadPetalLift(px,pz,local[i]),quadPetalLift(px,pz,legacy));
+  }
+ }
+ console.log('Grove-wide mapped road pass: one scan, unchanged petal contact heights');
+}
