@@ -176,7 +176,7 @@ function baySamples(l,r,point,height,wallBottom,grid){
 
 export function storefrontVertices(plans,height,grid){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
- const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],header:[.37,.31,.27]};
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],header:[.37,.31,.27]};
  for(const p of plans){
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
@@ -248,6 +248,9 @@ export function storefrontVertices(plans,height,grid){
    for(const [left,right] of [[l+f,mid-half],[mid+half,r-f]]){
     quad(left,right,glassBottom,glassBottom,glassTop-mullion,glassTop-mullion,palette.glass);
     quad(left,right,glassTop-mullion,glassTop-mullion,glassTop,glassTop,palette.frame);
+    // Raised horizontal transom rail, inset from the side frames and
+    // center stile so perpendicular metal pieces never intersect.
+    metalProjection(left+.006,right-.006,glassTop-mullion+.006,glassTop-.006,.055,palette.railDepth);
     quad(left,right,glassTop,glassTop,band,band,palette.transom);
    }
    quad(mid-half,mid+half,glassBottom,glassBottom,band,band,palette.frame);
