@@ -20,6 +20,17 @@ export function planStorefronts(world){
  }return yes;};
  // Include the candidate itself: another arm of a concave footprint can hide a frontage.
  const blockedRay=(start,end)=>rings.some(r=>r.minX<=Math.max(start[0],end[0])&&r.maxX>=Math.min(start[0],end[0])&&r.minZ<=Math.max(start[1],end[1])&&r.maxZ>=Math.min(start[1],end[1])&&(inside(start,r.p)||inside(end,r.p)||r.p.some((v,j)=>intersects(start,end,v,r.p[(j+1)%r.p.length]))));
+ // A thin mapped building may lie entirely between sample rays. Test the
+ // swept bay-to-road corridor against the full footprint rings, including
+ // the candidate's own concave arms. Touching boundaries count as blocked.
+ const blockedStrip=strip=>{
+  const minX=Math.min(...strip.map(p=>p[0])),maxX=Math.max(...strip.map(p=>p[0]));
+  const minZ=Math.min(...strip.map(p=>p[1])),maxZ=Math.max(...strip.map(p=>p[1]));
+  return rings.some(r=>r.minX<=maxX&&r.maxX>=minX&&r.minZ<=maxZ&&r.maxZ>=minZ&&(
+   strip.some(p=>inside(p,r.p))||r.p.some(p=>inside(p,strip))||
+   strip.some((p,i)=>r.p.some((q,j)=>intersects(p,strip[(i+1)%strip.length],q,r.p[(j+1)%r.p.length])))
+  ));
+ };
  const result=[];
  const protectedTypes=new Set(['university','school','college','kindergarten','hospital','civic','public','church','chapel','cathedral','mosque','synagogue','temple','dormitory','house','detached','semidetached_house','terrace','residential','apartments']);
  for(const {b,p} of rings){
@@ -60,15 +71,26 @@ export function planStorefronts(world){
     };
     if(clip(((x-s.a[0])*sx+(z-s.a[1])*sz)/(sl*sl),(wx*sx+wz*sz)/(sl*sl),0,1)&&
        clip((s.a[0]-x)*nx+(s.a[1]-z)*nz,-wx*nx-wz*nz,6-.08,32-.08))
-     intervals.push([lo,hi]);
+     intervals.push({lo,hi,s,sx,sz,sl});
    }
-   intervals.sort((a,b)=>a[0]-b[0]);
+   intervals.sort((a,b)=>a.lo-b.lo);
    const covered=(l,r)=>{
     let end=l;
-    for(const [lo,hi] of intervals){
-     if(hi<end)continue;
+    const startAt=u=>[a[0]+dx/len*u+n[0]*.08,a[1]+dz/len*u+n[1]*.08];
+    for(const {lo,hi,s,sx,sz,sl} of intervals){
+     if(hi<=end+1e-7)continue;
      if(lo>end+1e-7)return false;
-     end=Math.max(end,hi);
+     const left=Math.max(l,lo),right=Math.min(r,hi);
+     if(right-left<=1e-7)continue;
+     const startL=startAt(left),startR=startAt(right);
+     const project=p=>{
+      const t=Math.max(0,Math.min(1,((p[0]-s.a[0])*sx+(p[1]-s.a[1])*sz)/(sl*sl)));
+      return [s.a[0]+t*sx,s.a[1]+t*sz];
+     };
+     // Preserve only fully unobstructed coverage; do not invent a frontage
+     // across a narrow obstruction that the old three sample rays miss.
+     if(blockedStrip([startL,startR,project(startR),project(startL)]))continue;
+     end=Math.max(end,right);
      if(end>=r-1e-7)return true;
     }
     return false;
