@@ -1,0 +1,5 @@
+# SNU mobile chat sheet
+
+Directly reuses authorized SNU Online [ui-phone.js](https://github.com/yj-yu/gwanak-rpg/blob/main/ui-phone.js) CSS and markup, blob `b49924e649dcdc4987b3600eadb317de8e3a1be2`. UW colors follow existing SNU-derived CSS variables. The existing chat log and form are moved, not cloned, while the sheet is open; closing restores the same elements and listeners. No server, secret, saved player data, or production endpoint is copied. No new persistence namespace is needed.
+
+Run `node tests/snu-phone-chat.test.mjs`. Mock-DOM assertions passed; actual mobile WebGL and Pages require integration smoke tests. Current UW bridge has no online chat transport; offline join uses its existing lobby and the composer stays hidden while the input is disabled. Nearby chat, unread previews and emotes require a UW transport and event API. Coordinate the bridge import, mount and paused getter with UI PRs #51, #55, #57, #59, #61 and #63; do not replace their changes. No game.js or geography files changed.
