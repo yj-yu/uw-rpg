@@ -44,6 +44,16 @@ const treePlan=planRacks({...w,trees:[{id:123,point:[plan.sites[0].x,plan.sites[
 assert.equal(treePlan.sites.length,1);
 assert.equal(treePlan.rejected.trees,1);
 assert.deepEqual(treePlan.sites[0],plan.sites[1]);
+// A tree row near the corner of the rack's expanded AABB may still be clear.
+assert.equal(row([[10.88,20.49],[10.88,20.51]]),false);
+assert.equal(row([[10.76,20.29],[10.76,20.31]]),true);
+// Two SDOT racks on parallel alignments can sit beside each other without
+// overlapping; the former center-radius heuristic incorrectly discarded one.
+const parallel=planRacks(w,{features:[f('p1',5,0,10),f('p2',6,0,10),f('p3',5,1,10)]});
+assert.deepEqual(parallel.sites.map(s=>s.id),['p1','p2']);
+assert.equal(parallel.rejected.duplicate,1);
+assert.ok(Math.abs(parallel.sites[1].x-6)<1e-6);
+assert.equal(rackFootprintsOverlap(parallel.sites[0],parallel.sites[1],.25),false);
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
 const scene=new T.Scene(),height=(x,z)=>17+x*.01+z*.02;
