@@ -17,7 +17,9 @@ export function saveryPlan(b,detail='high'){
  const rows=[],roofs=[],gables=[],portals=[];
  function edge(a,b){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),ux=dx/l,uz=dz/l,nx=Math.sign(area)*uz,nz=-Math.sign(area)*ux;return {l,nx,nz,angle:Math.atan2(nx,nz),at:(t,o=0)=>[a[0]+ux*t+nx*o,a[1]+uz*t+nz*o]};}
  function block(e,mat,t,y,w,h,d,o,role){const [x,z]=e.at(t,o);rows.push({mat,x,y,z,w,h,d,angle:e.angle,role});}
- function window(e,t,y,w,h,basement=false){
+ function window(e,t,y,w,h,basement=false,offset=0){
+  // Offset the entire window assembly from its supporting wall, not just the glass.
+  const face=e; e={...face,at:(t,o=0)=>face.at(t,o+offset)};
   block(e,'stone',t,y,w+.24,h+.27,.16,.09,'surround');block(e,'glass',t,y,w,h,.05,.195,'glazing');
   for(const f of [-1/6,1/6])block(e,'stone',t+f*w,y,.12,h,.13,.23,'mullion');
   if(!basement){block(e,'stone',t,y+h*.28,w,.13,.13,.23,'transom');
@@ -33,7 +35,18 @@ export function saveryPlan(b,detail='high'){
   const n=Math.max(1,Math.round(len/5.25)),spacing=len/n,main=j===2,portalIndex=main?Math.floor(n/2):-1;
   for(let k=0;k<n;k++){
    const t=(k+.5)*spacing,w=Math.min(4.2,spacing-.60);if(w<.75)continue;
-   if(k===portalIndex){block(e,'stone',t,8.4,w+.48,11.1,.22,.16,'portal-pavilion');window(e,t,11.0,w*.82,4.5);portals.push({origin:e.at(t,.30),angle:e.angle,w:Math.min(3.5,w-.22),h:5.5});block(e,'trim',t,7.0,w+.48,.44,.28,.34,'portal-frieze');}
+   if(k===portalIndex){block(e,'stone',t,8.4,w+.48,11.1,.22,.16,'portal-pavilion');window(e,t,11.0,w*.82,4.5,false,.22);portals.push({origin:e.at(t,.30),angle:e.angle,w:Math.min(3.5,w-.22),h:5.5});
+    // UW News 2009 entrance photograph: raised upper window, projecting layered
+    // stone cornice and relief panels to each side of the arch. Dimensions estimated.
+    for(const [y,h,d,o] of [[6.82,.20,.30,.34],[7.08,.32,.42,.38],[7.35,.16,.48,.39]])block(e,'trim',t,y,w+.48,h,d,o,'portal-cornice');
+    for(const sign of [-1,1]){
+      const x=t+sign*(w*.5+.01);
+      block(e,'stone',x,3.95,.24,4.7,.22,.35,'portal-jamb');
+      block(e,'trim',x,6.05,.33,.50,.30,.38,'portal-capital');
+      if(detail==='high')for(const y of [3.3,4.15,5.0])block(e,'trim',x,y,.13,.35,.11,.49,'portal-relief');
+    }
+    // Three small lights in the principal gable, not repeated on minor gables.
+    window(e,t,eave+.66,Math.min(1.55,w*.43),.88,true,.18);}
    else{window(e,t,5.4,w,4.25);window(e,t,11.15,w,4.6);window(e,t,1.35,w*.74,1.52,true);block(e,'stone',t,8.23,w+.20,.86,.13,.10,'relief-band');if(detail==='high')for(const f of [-1/3,0,1/3])block(e,'trim',t+f*w,8.23,.29,.42,.08,.19,'relief');}
    block(e,'stone',t,15.75,w*.88,.58,.11,.23,'parapet-panel');
    if(main&&(k%2===0||k===portalIndex))gables.push({origin:e.at(t,-.07),angle:e.angle,w:Math.min(4.4,spacing-.20),h:k===portalIndex?3.35:1.75});
