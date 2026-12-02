@@ -108,6 +108,22 @@ export function quadTreeRecords(world,{blocked=()=>false}={}){
 }
 export function quadTreeSites(world,options){return quadTreeRecords(world,options).map(t=>t.point.slice());}
 
+// Ground-relative placement follows SNU streetscape.js and the existing
+// KAIST-derived stem geometry. Extend only the buried trunk base on slopes;
+// the mapped centre, fork, roots and terrain are unchanged. Sample the widest
+// deformed bark footprint, including the downhill side of a DEM triangle.
+export function quadTrunkBase(x,z,heightAt,radius,center=heightAt(x,z)){
+ if(!Number.isFinite(center))return NaN;
+ if(!Number.isFinite(radius)||radius<=0)return center-.07;
+ let low=center;
+ for(let i=0;i<16;i++){
+  const angle=i*Math.PI/8;
+  const h=heightAt(x+Math.cos(angle)*radius*1.145,z+Math.sin(angle)*radius*1.145);
+  if(Number.isFinite(h))low=Math.min(low,h);
+ }
+ return low-.07;
+}
+
 // Exposed for deterministic terrain and clearance regression tests.
 export function quadRootSegments(x,z,heightAt,blocked,phase){
  const y=heightAt(x,z),roots=[];
@@ -349,7 +365,8 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
     const rnd=seedRand(quadSiteSeed(x,z));
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
-    const fork=[x+leanX,y+2.1,z+leanZ];branch([x,y-.07,z],fork,.35+rnd()*.12,0x473c34);
+    const fork=[x+leanX,y+2.1,z+leanZ],trunkRadius=.35+rnd()*.12;
+    branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y),z],fork,trunkRadius,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
     const roads=groveRoads[siteIndex];
     const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(([a,b,w])=>quadSegmentDistance([px,pz],a,b)<w+r);
