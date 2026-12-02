@@ -122,8 +122,11 @@ export function pavingGeometry(T,roads,height,groundGeometry){
  for(const road of roads){
   const w=promenadeWidth(road),edge=Math.min(.16,w*.12);
   const units=unitPavers.has(road.tags.surface),asphalt=road.tags.surface==='asphalt';
+  // Match the shared KAIST-derived path renderer: explicit concrete is a
+  // continuous full-width surface, not a decorative dark border.
+  const concrete=['concrete','concrete:plates'].includes(road.tags.surface);
   const kind=asphalt?2:units?1:0,before=bins[kind].pos.length;
-  const tint=asphalt?0x8b9097:road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:0xbab5aa;
+  const tint=asphalt?0x8b9097:road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:concrete?0xa7a298:0xbab5aa;
   // Remove duplicate nodes before densification; preserve actual endpoints.
   const p=[];
   for(const q of road.points)if(!p.length||Math.hypot(q[0]-p.at(-1)[0],q[1]-p.at(-1)[1])>.001)p.push(q);
@@ -165,14 +168,14 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    const scale=Math.min(2,1/Math.max(.5,nx*m[0]+nz*m[1]));
    // The attributed street photo shows continuous pavers to the storefronts.
    // No untagged dark edging or raised curb on mapped unit-paver surfaces.
-   const offsets=units||asphalt?[-w/2,w/2]:[-w/2,-w/2+edge,w/2-edge,w/2];
+   const offsets=units||asphalt||concrete?[-w/2,w/2]:[-w/2,-w/2+edge,w/2-edge,w/2];
    return offsets.map(off=>{
     const x=a[0]+nx*off*scale,z=a[1]+nz*off*scale;
     return [x,z,asphalt?x*.5:off/.24,asphalt?z*.5:a[2]/.24];
    });
   });
   for(let i=1;i<sections.length;i++)for(let j=0;j<sections[i].length-1;j++){
-   const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=units||asphalt||j===1?tint:0x858179;
+   const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=units||asphalt||concrete||j===1?tint:0x858179;
    // +Z points south: use upward-facing winding.
    tri(a,b,c,t,kind);tri(b,d,c,t,kind);
   }
