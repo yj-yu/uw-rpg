@@ -153,6 +153,18 @@ for(const b of hits){
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
  assert.equal(m.userData.height,p.h);
+ if(p.profile.kind==='allen'){
+  // Inspect the actual instance matrix: the local outward edge must be lower.
+  const keys=[...new Set(p.panels.map(a=>a.mat))];
+  const batch=m.children[1+keys.indexOf('shade')],shadePanels=p.panels.filter(a=>a.mat==='shade');
+  const matrix=new T.Matrix4();
+  for(let i=0;i<shadePanels.length;i++){
+   const a=shadePanels[i];if(!a.pitch)continue;
+   batch.getMatrixAt(i,matrix);
+   const outer=new T.Vector3(0,0,.5).applyMatrix4(matrix);
+   assert(Math.abs(outer.y-(a.y-a.d*.5*Math.sin(a.pitch)))<1e-5);
+  }
+ }
  const bounds=new T.Box3().setFromObject(m);
  assert(!bounds.isEmpty());assert([...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite));
  assert(Math.abs(bounds.min.y)<.001);assert(Math.abs(bounds.max.y-p.h)<.001);
