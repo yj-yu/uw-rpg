@@ -27,7 +27,7 @@ let S={mute:{},snd:{},dnd:false,log:[],seen:0};
 try{const o=JSON.parse(localStorage.getItem(KEY)||"null");if(o)S=Object.assign(S,o);}catch(_){}
 S.log=(S.log||[]).slice(0,120);
 let sT=0;const save=()=>{clearTimeout(sT);sT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({mute:S.mute,snd:S.snd,dnd:S.dnd,seen:S.seen,log:S.log.slice(0,120).map(x=>({id:x.id,type:x.type,title:x.title,text:x.text,icon:x.icon,priority:x.priority,at:x.at,n:x.n,read:x.read,act:typeof x.action==="string"?x.action:undefined}))}));}catch(_){}},500);};
-let seq=Date.now()%1e6;const subs=[];const busyR=new Set();
+let seq=Math.max(Date.now()%1e6,...S.log.map(x=>Number(x.id)||0));const subs=[];const busyR=new Set();
 const calm=()=>!!(window.__uiPrefs&&__uiPrefs.calm);
 const snd=n=>{try{window.__audio&&__audio.play(n);}catch(_){}};
 const autoBusy=()=>{const b=document.body;if(!b)return false;return b.classList.contains("smash")||b.classList.contains("tut-on")||b.classList.contains("racing")||busyR.size>0;};
@@ -137,16 +137,16 @@ const unread=()=>S.log.reduce((a,x)=>a+(x.read?0:1),0);
 function bell(){const n=unread();for(const b of document.querySelectorAll(".nt-bell")){const nb=b.querySelector(".nb");if(nb)nb.textContent=n?(n>99?"99+":String(n)):"";b.classList.toggle("dnd",quiet());b.title="Notification center"+(n?`, ${n} unread`:"")+(quiet()?", Do not disturb":"");}}
 function bellBtn(cls){const b=document.createElement("button");b.type="button";b.className="nt-bell "+(cls||"");b.innerHTML=`<span aria-hidden="true">🔔</span><span class="nb"></span>`;b.setAttribute("aria-label","Notification center");b.onclick=e=>{e.stopPropagation();centerOpen?close():open();};setTimeout(bell,0);return b;}
 
-let centerEl=null,centerOpen=false,tab="all",showSet=false;
-function open(t){css();if(t)tab=t;if(!centerEl){centerEl=document.createElement("div");centerEl.id="nt-center";centerEl.className="ui-ov";centerEl.setAttribute("role","dialog");centerEl.setAttribute("aria-label","Notification center");
+let centerEl=null,centerOpen=false,tab="all",showSet=false,returnFocus=null;
+function open(t){css();if(!centerOpen)returnFocus=document.activeElement;if(t)tab=t;if(!centerEl){centerEl=document.createElement("div");centerEl.id="nt-center";centerEl.className="ui-ov";centerEl.setAttribute("role","dialog");centerEl.setAttribute("aria-label","Notification center");
     centerEl.innerHTML=`<div class="ui-sheet"><div class="ui-head"><h2>🔔 Notifications</h2><span class="sp"></span><button type="button" id="nt-dnd" aria-pressed="false">🌙 Do not disturb</button><button type="button" class="ui-x" id="nt-x" aria-label="Close notification">✕</button></div>
       <div class="nt-tabs" role="tablist"></div><div id="nt-list"></div><div id="nt-set" hidden></div>
       <div class="nt-foot"><button type="button" id="nt-all">Mark all read</button><button type="button" id="nt-clear">Clear history</button><span style="flex:1"></span><button type="button" id="nt-setb">⚙ Notification settings</button></div></div>`;
     document.body.appendChild(centerEl);centerEl.addEventListener("click",e=>{if(e.target===centerEl)close();});$("nt-x").onclick=close;
     $("nt-all").onclick=readAll;$("nt-clear").onclick=()=>{S.log=[];save();bell();renderList();};
     $("nt-setb").onclick=()=>{showSet=!showSet;renderSet();};$("nt-dnd").onclick=()=>{dnd(!S.dnd);};}
-  centerEl.hidden=false;centerOpen=true;renderList();renderSet();snd("open");}
-function close(){if(!centerEl||!centerOpen)return;centerEl.hidden=true;centerOpen=false;readAll();snd("close");}
+  centerEl.hidden=false;centerOpen=true;renderList();renderSet();$("nt-x").focus();snd("open");}
+function close(){if(!centerEl||!centerOpen)return;centerEl.hidden=true;centerOpen=false;readAll();returnFocus?.focus();returnFocus=null;snd("close");}
 function renderList(){if(!centerEl)return;const tabs=centerEl.querySelector(".nt-tabs");const cnt=t=>S.log.filter(x=>!x.read&&(t==="all"||x.type===t)).length;
   tabs.innerHTML=[["all","📋","All"],...TYPES].map(t=>`<button type="button" role="tab" data-t="${t[0]}" class="${tab===t[0]?"on":""}" aria-selected="${tab===t[0]}">${t[1]} ${t[2]}${cnt(t[0])?`<span class="c">${cnt(t[0])}</span>`:""}</button>`).join("");
   tabs.querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;renderList();});
@@ -157,11 +157,11 @@ function renderList(){if(!centerEl)return;const tabs=centerEl.querySelector(".nt
   el.innerHTML=L.slice(0,80).map(x=>`<button type="button" class="nt-r${x.read?"":" new"} p${x.priority}" data-id="${x.id}"><span class="ic">${E(x.icon||ICON[x.type])}</span><span class="tx">${E(x.title)}${x.n>1?` <b style="color:var(--amber)">×${x.n}</b>`:""}${x.text?`<br><span class="s">${E(x.text)}</span>`:""}</span><span class="tm">${ago(x.at)}</span></button>`).join("");
   el.querySelectorAll(".nt-r").forEach(b=>b.onclick=()=>{const x=S.log.find(l=>l.id===+b.dataset.id);if(!x)return;markRead(x.id);close();defAction({type:x.type,action:x.action||x.act});});}
 function renderSet(){if(!centerEl)return;const el=$("nt-set");el.hidden=!showSet;if(!showSet)return;
-  el.innerHTML=`<b style="grid-column:1/-1;margin-top:6px">Notification settings</b><span></span><span class="note">Popups</span><span class="note">Sound</span>`+TYPES.map(t=>`<span>${t[1]} ${t[2]}</span><label><input type="checkbox" data-m="${t[0]}" ${S.mute[t[0]]?"":"checked"}>Show</label><label><input type="checkbox" data-s="${t[0]}" ${S.snd[t[0]]?"":"checked"}>Sound</label>`).join("")+`<p class="note" style="grid-column:1/-1;margin:4px 0 0">끈 종류도 Notification center 기록에는 남아요. 긴급 알림(보스 등장)은 방해 금지에서도 보여요.</p>`;
+  el.innerHTML=`<b style="grid-column:1/-1;margin-top:6px">Notification settings</b><span></span><span class="note">Popups</span><span class="note">Sound</span>`+TYPES.map(t=>`<span>${t[1]} ${t[2]}</span><label><input type="checkbox" data-m="${t[0]}" ${S.mute[t[0]]?"":"checked"}>Show</label><label><input type="checkbox" data-s="${t[0]}" ${S.snd[t[0]]?"":"checked"}>Sound</label>`).join("")+`<p class="note" style="grid-column:1/-1;margin:4px 0 0">Muted categories remain in history. Urgent notifications are still shown in Do not disturb mode.</p>`;
   el.querySelectorAll("[data-m]").forEach(i=>i.onchange=()=>{S.mute[i.dataset.m]=!i.checked;save();});
   el.querySelectorAll("[data-s]").forEach(i=>i.onchange=()=>{S.snd[i.dataset.s]=!i.checked;save();});}
 function dnd(on){S.dnd=on===undefined?!S.dnd:!!on;save();bell();if(centerOpen)renderList();return S.dnd;}
-addEventListener("keydown",e=>{if(!centerOpen)return;if(e.key==="Escape"){close();e.preventDefault();e.stopImmediatePropagation();}else if(/^(Key[WASDQECMOV]|Arrow(Up|Down|Left|Right)|F[12])$/.test(e.code)){e.stopImmediatePropagation();}},true);
+addEventListener("keydown",e=>{if(!centerOpen)return;if(e.key==="Escape"){close();e.preventDefault();e.stopImmediatePropagation();}else if(/^(Tab|Key[WASDQECMOV]|Arrow(Up|Down|Left|Right)|F[12])$/.test(e.code)){e.stopImmediatePropagation();}},true);
 
 // UW publishes explicit typed notifications. No upstream toast, server or player hooks.
 function boot(){css();stackEl();}
