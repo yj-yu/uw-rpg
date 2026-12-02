@@ -1,6 +1,7 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
-import {terrainClip as clipToTerrain} from '../../systems/landcover.js';
+import {terrainClip as clipToTerrain,walkLine} from '../../systems/landcover.js';
+import {selectTreeLocations} from '../../systems/tree-placement.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
@@ -289,8 +290,9 @@ export function addVillageSeating(T,scene,areas,drape){
 // Low ornamental groundcover proxies, not surveyed plants or tree nodes.
 // Reuse the KAIST n10-forecourt.js shrub sphere (blob b8903776b4d6a7f112372e0f136d24f28ce9533d),
 // with a smaller decorative scale and instancing. Only Seattle OSM garden polygons seed sites.
-export function gardenCoverSites(areas,roads,drape,blocked=()=>false){
- const sites=[],radius=.32,step=1.45;
+export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocations=[]){
+ if(!drape)return [];
+ const sites=[],pools=[],radius=.32,step=1.45;
  const segmentDistance=(x,z,a,b)=>{
   const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
   const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
@@ -308,7 +310,8 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false){
  for(const area of areas){
   if(area.tags?.leisure!=='garden')continue;
   const ring=area.points;
-  if(ring.length<4||!ring.every(p=>drape.contains(...p)))continue;
+  if(!Array.isArray(ring)||ring.length<4||!ring.every(p=>drape.contains(...p)))continue;
+  const pool=[];
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
   for(let x=Math.ceil(Math.min(...xs)/step)*step;x<Math.max(...xs);x+=step){
    for(let z=Math.ceil(Math.min(...zs)/step)*step;z<Math.max(...zs);z+=step){
@@ -320,16 +323,31 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false){
     }
     if(!inside||edge<radius+.08||blocked(x,z,radius))continue;
     if(segments.some(([a,b,h])=>segmentDistance(x,z,a,b)<h+radius+.15))continue;
-    if(sites.some(s=>Math.hypot(x-s.x,z-s.z)<step*.85))continue;
-    sites.push({x,z,y:drape.height(x,z),areaId:area.id,radius});
-    if(sites.length>=256)return sites;
+    // Leave a clear root collar around shared mapped tree/row locations.
+    if(treeLocations.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+radius))continue;
+    pool.push({x,z,y:drape.height(x,z),areaId:area.id,radius});
    }
   }
+  if(pool.length)pools.push({pool,next:0});
+ }
+ // Allocate the existing 256-instance budget across gardens rather than
+ // exhausting it in the first large polygon. Overlapping beds still dedupe.
+ while(sites.length<256){
+  let progressed=false;
+  for(const entry of pools){
+   while(entry.next<entry.pool.length){
+    const s=entry.pool[entry.next++];
+    if(sites.some(p=>Math.hypot(s.x-p.x,s.z-p.z)<step*.85))continue;
+    sites.push(s);progressed=true;break;
+   }
+   if(sites.length===256)break;
+  }
+  if(!progressed)break;
  }
  return sites;
 }
-export function addVillageGardenCover(T,scene,areas,roads,drape,blocked){
- const sites=gardenCoverSites(areas,roads,drape,blocked);
+export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[]){
+ const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations);
  if(!sites.length)return 0;
  const geometry=new T.SphereGeometry(1,10,7);
  const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.95});
@@ -401,5 +419,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked)};
+ return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,selectTreeLocations(world.trees,world.treeRows,blocked,walkLine))};
 }
