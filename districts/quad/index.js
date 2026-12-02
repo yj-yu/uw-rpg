@@ -397,6 +397,33 @@ export function quadRemainingTrees(trees,sites){
   return !isMappedCherry(t)||!sites.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.05);
  });
 }
+// Adapt the shared KAIST-derived systems/tree-placement.js 4 m grid
+// (blob d28b71552fbf9f0fc412572daca7b218d092d14f). A fixed 3x3 neighborhood covers the
+// strict four-metre proxy exclusion radius, including negative coordinates.
+// Keep the original collision callback and exact mapped-node precedence.
+export function quadLandcoverBlocker(trees,sites,blocked=()=>false){
+ const cellSize=4,grid=new Map();
+ const key=(gx,gz)=>gx+','+gz;
+ const pointKey=(x,z)=>`${x},${z}`;
+ const preserved=new Set(trees.filter(t=>validPoint(t?.point)).map(t=>pointKey(...t.point)));
+ for(const p of sites){
+  const k=key(Math.floor(p[0]/cellSize),Math.floor(p[1]/cellSize));
+  if(!grid.has(k))grid.set(k,[]);
+  grid.get(k).push(p);
+ }
+ return (x,z,r)=>{
+  if(blocked(x,z,r))return true;
+  if(preserved.has(pointKey(x,z)))return false;
+  if(!Number.isFinite(x)||!Number.isFinite(z))return false;
+  const gx=Math.floor(x/cellSize),gz=Math.floor(z/cellSize);
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+   const points=grid.get(key(gx+dx,gz+dz));
+   if(points?.some(p=>Math.hypot(p[0]-x,p[1]-z)<4))return true;
+  }
+  return false;
+ };
+}
+
 export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season,leafMaterial,crownLod=false,ground}={}){
  const group=createQuadDistrict(T,world,{heightAt,blocked,season,leafMaterial,crownLod,ground});
  if(!group.userData.treeCount)return {world,group,landcoverBlocked:blocked};
@@ -404,13 +431,7 @@ export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,seaso
  const trees=quadRemainingTrees(world.trees,sites);
  // Mapped nodes take precedence. A nearby row/proxy can be suppressed without
  // removing a distinct mapped neighbour from the generic pass.
- const pointKey=(x,z)=>`${x},${z}`;
- const preserved=new Set(trees.filter(t=>validPoint(t?.point)).map(t=>pointKey(...t.point)));
- const landcoverBlocked=(x,z,r)=>{
-  if(blocked(x,z,r))return true;
-  if(preserved.has(pointKey(x,z)))return false;
-  return sites.some(p=>Math.hypot(p[0]-x,p[1]-z)<4);
- };
+ const landcoverBlocked=quadLandcoverBlocker(trees,sites,blocked);
  scene.add(group);
  return {world:{...world,trees},group,landcoverBlocked};
 }
