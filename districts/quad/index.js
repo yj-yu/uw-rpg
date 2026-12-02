@@ -36,6 +36,19 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
  }
  return paths;
 }
+// Reuse the existing mapped street-strip calculation once for the entire
+// compact grove, rather than scanning every Seattle road for each tree.
+// A petal is at most 4.7 m from its tree; roots are within 0.8 m.
+// Six metres plus strip half-width conservatively includes either footprint.
+export function quadGroveRoadSurfaces(world,sites){
+ if(!sites.length)return [];
+ const center=[(Math.min(...sites.map(p=>p[0]))+Math.max(...sites.map(p=>p[0])))/2,
+  (Math.min(...sites.map(p=>p[1]))+Math.max(...sites.map(p=>p[1])))/2];
+ const radius=Math.max(...sites.map(p=>Math.hypot(p[0]-center[0],p[1]-center[1])));
+ const strips=quadRoadSegments(world,center,radius+16,true);
+ return sites.map(site=>strips.filter(([a,b,w])=>quadSegmentDistance(site,a,b)<=6+w));
+}
+
 // Use the mapped Quad park polygon rather than a rectangle inferred from four halls.
 // OSM species tags describe map records, not an independently surveyed inventory.
 const quadParkId=253552729;
@@ -242,13 +255,14 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   const colors={spring:[0xffe2e9,0xf5c2d0,0xfff0f0,0xe9b2c7],summer:[0x587e3e,0x76954b,0x426b37],autumn:[0xcf8848,0xb75236,0xf2ad59],winter:[]};
   const hues=colors[season]||colors.spring;
   function branch(a,b,r,shade){const start=new T.Vector3(...a),end=new T.Vector3(...b),axis=end.clone().sub(start);wood.push({position:start.clone().lerp(end,.5),rotation:new T.Quaternion().setFromUnitVectors(up,axis.clone().normalize()),scale:[r,axis.length(),r],shade})}
-  for(const [x,z] of sites){
+  const groveRoads=quadGroveRoadSurfaces(world,sites);
+  for(const [siteIndex,[x,z]] of sites.entries()){
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
     const rnd=seedRand(quadSiteSeed(x,z));
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
     const fork=[x+leanX,y+2.1,z+leanZ];branch([x,y-.07,z],fork,.35+rnd()*.12,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
-    const roads=quadRoadSegments(world,[x,z],16,true);
+    const roads=groveRoads[siteIndex];
     const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(([a,b,w])=>quadSegmentDistance([px,pz],a,b)<w+r);
     for(const [a,b,r,shade] of quadRootSegments(x,z,heightAt,rootBlocked,spin))branch(a,b,r,shade);
     for(let i=0;i<5;i++){
