@@ -92,6 +92,18 @@ export function createSaveryHall(T,b,{detail='high',foundationDepth=0}={}){
  function arch(s,w,h,y=0){s.moveTo(-w/2,y);s.lineTo(w/2,y);s.lineTo(w/2,y+h*.78);s.quadraticCurveTo(w*.48,y+h*.92,0,y+h);s.quadraticCurveTo(-w*.48,y+h*.92,-w/2,y+h*.78);s.closePath();return s;}
  for(const r of p.portals){const [x,z]=r.origin,n=[Math.sin(r.angle),Math.cos(r.angle)],s=arch(new T.Shape(),r.w,r.h);s.holes.push(arch(new T.Path(),r.w*.79,r.h-.34,.08));
  // Visual door panel, not an enterable opening.
- solid(s,.22,'trim',x,.65,z,r.angle,'Pointed portal surround');solid(arch(new T.Shape(),r.w*.79,r.h-.34),.04,'door',x+n[0]*.02,.73,z+n[1]*.02,r.angle,'Inset entrance');}
+ solid(s,.22,'trim',x,.65,z,r.angle,'Pointed portal surround');
+ // Layered stone reveal, observed on UW News's entrance photograph. Dimensions estimated.
+ // All tiers stay within the original visual envelope and retain a closed collision shell.
+ const tiers=[
+   {outer:.79,outerH:r.h-.34,outerY:.08,inner:.70,innerH:r.h-.55,innerY:.13,offset:.14,depth:.08,mat:'stone',name:'Outer portal reveal'},
+   {outer:.70,outerH:r.h-.55,outerY:.13,inner:.61,innerH:r.h-.78,innerY:.18,offset:.075,depth:.065,mat:'trim',name:'Inner portal reveal'}
+ ];
+ for(const a of tiers){
+  const frame=arch(new T.Shape(),r.w*a.outer,a.outerH,a.outerY);
+  frame.holes.push(arch(new T.Path(),r.w*a.inner,a.innerH,a.innerY));
+  solid(frame,a.depth,a.mat,x+n[0]*a.offset,.65,z+n[1]*a.offset,r.angle,a.name);
+ }
+ solid(arch(new T.Shape(),r.w*.61,r.h-.78),.04,'door',x+n[0]*.02,.83,z+n[1]*.02,r.angle,'Inset entrance');}
  return root;
 }
