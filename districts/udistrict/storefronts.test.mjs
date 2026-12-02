@@ -207,3 +207,41 @@ for(const p of [fixture,reverse]){
  assert.ok(verts.every(([x,y,z])=>Math.abs(x-p.len/2)<=.0245+1e-9&&y>=.515-1e-9&&y<=2.815+1e-9&&z>=-.060-1e-9&&z<=-.035+1e-9));
  assert.ok(verts.some(v=>Math.abs(v[2]+.060)<1e-9));
 }
+
+
+// With a surveyed grid, split at every actual grid/diagonal edge rather
+// than missing a peak between regular half-metre samples.
+const peakGrid={nx:4,nz:2,x:.13,z:-1,dx:1,dz:2,heights:[0,1.3,0,0,0,1.3,0,0]};
+const peakHeight=(x,z)=>triangleHeight(peakGrid,peakGrid.heights,x,z);
+const exactPeak=storefrontVertices([fixture],peakHeight,peakGrid);
+const approximatePeak=storefrontVertices([fixture],peakHeight);
+const glassFloor=mesh=>Math.min(...mesh.positions.filter((_,i)=>i%3===1&&mesh.colors[i-1]===.16));
+assert.ok(Math.abs(glassFloor(exactPeak)-1.8)<1e-9);
+assert.ok(glassFloor(approximatePeak)<glassFloor(exactPeak));
+assert.ok(exactPeak.positions.some((x,i)=>i%3===0&&Math.abs(x-1.13)<1e-9&&Math.abs(exactPeak.positions[i+1]-1.42)<1e-9));
+// The diagonal, not just the axis-aligned cell edge, can contain a ridge.
+const diagonalGrid={nx:2,nz:2,x:0,z:-1,dx:4,dz:2,heights:[0,1,1,0]};
+const diagonalHeight=(x,z)=>triangleHeight(diagonalGrid,diagonalGrid.heights,x,z);
+const diag=storefrontVertices([fixture],diagonalHeight,diagonalGrid);
+assert.ok(Math.abs(glassFloor(diag)-1.5)<1e-9);
+assert.ok(diag.positions.some((x,i)=>i%3===0&&Math.abs(x-2.07)<1e-9&&Math.abs(diag.positions[i+1]-1.12)<1e-9));
+const reversedExact=storefrontVertices([reverse],diagonalHeight,diagonalGrid);
+assert.ok(Math.abs(glassFloor(reversedExact)-glassFloor(diag))<1e-9);
+assert.equal(reversedExact.positions.length,diag.positions.length);
+assert.deepEqual(storefrontVertices([fixture],diagonalHeight,{...diagonalGrid,dx:0}),storefrontVertices([fixture],diagonalHeight));
+assert.deepEqual(storefrontVertices([fixture],()=>NaN,diagonalGrid).ids,[]);
+// The actual OSM world and shared NAVD88 grid drive the exact mesh path.
+const exact=storefrontVertices(plans,h,dem.grid);
+assert.deepEqual(exact.ids,v.ids);
+assert.ok(exact.positions.every(Number.isFinite));
+assert.ok(exact.positions.length<v.positions.length);
+assert.equal(exact.materialIndices.flat().length,exact.positions.length/3);
+if(process.argv.includes('--three')){
+ const T=await import('three'),scene=new T.Scene();
+ const r=addStorefronts(T,scene,world,h,dem.grid);
+ assert.equal(r.count,exact.ids.length);
+ assert.equal(r.mesh.geometry.index.count,exact.positions.length/3);
+ assert.equal(r.mesh.geometry.groups.length,3);
+ assert.ok(r.mesh.geometry.boundingSphere.radius>0);
+}
+console.log(JSON.stringify({exactBuildings:exact.ids.length,exactTriangles:exact.positions.length/9}));
