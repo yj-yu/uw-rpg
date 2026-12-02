@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {matchesRaittGLB,createRaittGLBLOD} from '../../../assets/buildings/gothic/raitt-glb.mjs';
+import {matchesRaittGLB,createRaittGLBLOD,createRaittTerrainSkirt} from '../../../assets/buildings/gothic/raitt-glb.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./raitt-fixture.json',import.meta.url)));
 const read=async detail=>{const b=readFileSync(new URL('../../../assets/buildings/gothic/raitt-'+detail+'.glb',import.meta.url));return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');};
 
@@ -30,3 +30,31 @@ at(90);assert.ok(!high.scene.visible&&low.scene.visible);
 at(70);assert.ok(high.scene.visible&&!low.scene.visible);
 assert.ok(skirt.visible);
 console.log('Raitt binary GLB round trip and terrain LOD checks passed');
+
+// Terrain-following foundation: synthetic slope exercises geometry, not surveyed elevation.
+const anchor=[55.88,-321.175],height=(x,z)=>12+(x-anchor[0])*.08+(z-anchor[1])*.02;
+const slope=createRaittTerrainSkirt(T,12,height);
+const vertices=slope.geometry.attributes.position,normals=slope.geometry.attributes.normal;
+assert.equal(slope.userData.perimeterSamples,101);
+assert.equal(vertices.count/3,202);
+assert.ok(vertices.array.every(Number.isFinite)&&normals.array.every(Number.isFinite));
+assert.ok(slope.geometry.boundingBox.min.y< -2);
+assert.ok(Math.abs(slope.geometry.boundingBox.max.y-.08)<1e-6);
+for(let i=0;i<vertices.count;i++){
+  const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
+  if(y<0)assert.ok(Math.abs(y-Math.min(-.02,height(x+anchor[0],z+anchor[1])-12-.08))<1e-5);
+  assert.ok(Math.abs(normals.getY(i))<1e-6);
+}
+const h2=await read('high'),l2=await read('low');
+assert.throws(()=>createRaittGLBLOD(T,fixture,h2,l2,{baseHeight:12,terrainHeightAt:()=>NaN}),RangeError);
+assert.equal(h2.scene.parent,null);assert.equal(l2.scene.parent,null);
+const graded=createRaittGLBLOD(T,fixture,h2,l2,{baseHeight:12,foundationDepth:3,terrainHeightAt:height});
+graded.updateMatrixWorld(true);
+assert.equal(graded.children.length,2);
+assert.deepEqual(graded.position.toArray(),[55.88,12,-321.175]);
+const skirt2=graded.getObjectByName('Mapped Raitt terrain foundation');
+assert.equal(skirt2.userData.perimeterSamples,101);
+camera.position.copy(graded.position).add(new T.Vector3(0,0,130));camera.updateMatrixWorld(true);
+graded.children[0].update(camera);
+assert.ok(!h2.scene.visible&&l2.scene.visible&&skirt2.visible);
+console.log('Raitt terrain-following skirt checks passed');
