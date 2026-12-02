@@ -390,6 +390,28 @@ if(T){
   assert(r===g&&r===b&&a===255);if(r<190)dark++;
  }
  assert(dark>0&&dark<128*128);
+ // Exercise the actual Three r160 standard shader source; GPU compilation
+ // still belongs to the browser smoke test.
+ const shader={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ near.material.onBeforeCompile(shader);
+ assert(T.ShaderChunk.uv_vertex.includes('vMapUv ='));
+ assert(shader.vertexShader.includes('#include <uv_vertex>\n#if defined( USE_MAP ) && defined( USE_INSTANCING )'));
+ assert(shader.vertexShader.includes('length(instanceMatrix[0].xyz)'));
+ assert(shader.vertexShader.includes('length(instanceMatrix[1].xyz)'));
+ assert(shader.vertexShader.includes('vMapUv*=barkRepeat;'));
+ assert.equal(shader.fragmentShader,T.ShaderLib.standard.fragmentShader);
+ assert.equal(near.instanceMatrix,far.instanceMatrix);
+ const matrix=new T.Matrix4(),axis=new T.Vector3();
+ let trunkRepeats=0,twigRepeats=0;
+ for(let i=0;i<near.count;i++){
+  near.getMatrixAt(i,matrix);
+  const radius=axis.setFromMatrixColumn(matrix,0).length(),length=axis.setFromMatrixColumn(matrix,1).length();
+  const u=Math.max(1,Math.floor(6.2831853*.77*radius/.55+.5)),v=Math.max(1,length/.55);
+  assert(Number.isInteger(u)&&u>=1&&Number.isFinite(v)&&v>=1);
+  if(radius>.34){assert(u>=3&&v>=3);trunkRepeats++;}
+  if(radius<.025){assert.equal(u,1);twigRepeats++;}
+ }
+ assert.equal(trunkRepeats,2);assert(twigRepeats>0);
  console.log('Yoshino bark: repeatable grayscale lenticels, preserved UVs and shared LOD material');
 }
 
