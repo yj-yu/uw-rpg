@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadRoadSegments,quadPetalLift,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -246,3 +246,20 @@ for(const [x,z,lift] of [[0,10,.055],[-3.075,10,.11],[-4,10,.085],[4,10,.045],[1
  assert(Math.abs(p.normal[0]/p.normal[1]+.2)<1e-9);
 }
 console.log('Fallen petals clear mapped surface overlays without extending past strip ends');
+
+// A non-coplanar 4m DEM cell: even close to its diagonal, use the exact
+// rendered triangle normal rather than averaging the adjacent triangle.
+const seamGround={parameters:{widthSegments:1,heightSegments:1},attributes:{position:{count:4,getX:i=>[0,4,0,4][i],getZ:i=>[0,0,4,4][i],getY:i=>[50,51,52,54.5][i]}}};
+const seamGrade=quadTerrainGrade(seamGround),seamHeight=(x,z)=>x+z<=4?50+x/4+z/2:54.5-(4-x)*.625-(4-z)*.875;
+for(const [x,z,dx,dz] of [[1,1,.25,.5],[3,3,.625,.875],[2,2,.25,.5],[1.99,2,.25,.5],[2.01,2,.625,.875]]){
+ const p=quadPetalFrame(x,z,seamHeight,()=>false,.065,seamGrade);
+ assert(Math.abs(p.normal[0]/p.normal[1]+dx)<1e-10);
+ assert(Math.abs(p.normal[2]/p.normal[1]+dz)<1e-10);
+ assert(Math.abs(p.p[1]-seamHeight(x,z)-.085)<1e-10);
+}
+assert.equal(seamGrade(-1,0),null);
+assert.equal(quadTerrainGrade({}),null);
+assert.equal(quadTerrainGrade({geometry:seamGround})(3,3)[0],.625);
+assert.equal(quadPetalFrame(3,3,seamHeight,()=>true,.065,seamGrade),null);
+assert.equal(quadPetalFrame(1,1,seamHeight,()=>false,.065,()=>[2,0]),null);
+console.log('Exact DEM triangle normal, diagonal seam and legacy fallback checks passed');
