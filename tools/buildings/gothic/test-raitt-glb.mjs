@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {matchesRaittGLB,createRaittGLBLOD,createRaittTerrainSkirt} from '../../../assets/buildings/gothic/raitt-glb.mjs';
+import {matchesRaittGLB,createRaittGLBLOD,createRaittTerrainSkirt,raittTerrainSections} from '../../../assets/buildings/gothic/raitt-glb.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./raitt-fixture.json',import.meta.url)));
 const read=async detail=>{const b=readFileSync(new URL('../../../assets/buildings/gothic/raitt-'+detail+'.glb',import.meta.url));return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');};
 
@@ -58,3 +58,31 @@ camera.position.copy(graded.position).add(new T.Vector3(0,0,130));camera.updateM
 graded.children[0].update(camera);
 assert.ok(!h2.scene.visible&&l2.scene.visible&&skirt2.visible);
 console.log('Raitt terrain-following skirt checks passed');
+
+// Use the shipped Seattle terrain and the same affine triangle sampler as game.js.
+const {triangleHeight}=await import('../../../systems/terrain.js');
+const {grid}=JSON.parse(readFileSync(new URL('../../../data/terrain.json',import.meta.url)));
+const points=fixture.points;
+const datum=triangleHeight(grid,grid.heights,points.reduce((a,p)=>a+p[0]/points.length,0),points.reduce((a,p)=>a+p[1]/points.length,0));
+const realHeight=(x,z)=>triangleHeight(grid,grid.heights,x,z);
+const exact=createRaittTerrainSkirt(T,datum,realHeight,grid);
+let sections=0;
+for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],cuts=raittTerrainSections(a,b,grid);
+  const h=t=>realHeight(a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]));
+  sections+=cuts.length-1;
+  for(let j=1;j<cuts.length;j++){
+    const s=cuts[j-1],e=cuts[j],A=h(s),B=h(e);
+    for(let k=1;k<32;k++){
+      const u=k/32,actual=h(s+(e-s)*u);
+      assert.ok(Math.abs(A+(B-A)*u-actual)<1e-8,'DEM edge crosses a triangle without a cut');
+      const bottom=(1-u)*Math.min(-.02,A-datum-.08)+u*Math.min(-.02,B-datum-.08);
+      assert.ok(bottom<=actual-datum+1e-8,'Foundation bottom above terrain');
+    }
+  }
+}
+assert.equal(exact.userData.perimeterSamples,sections);
+assert.equal(exact.geometry.attributes.position.count/3,2*sections);
+assert.ok(exact.geometry.attributes.normal.array.every(Number.isFinite));
+assert.throws(()=>createRaittTerrainSkirt(T,datum,realHeight,{...grid,dx:0}),RangeError);
+console.log('Raitt exact Seattle DEM triangle seam checks passed');
