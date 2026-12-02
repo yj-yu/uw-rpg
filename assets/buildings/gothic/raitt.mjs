@@ -92,8 +92,15 @@ export function raittPlan(b) {
   }
   const [px,pz]=end.at(t,.285);
   arches.push({x:px,z:pz,y:.75,w:3.6,h:5.95,angle:end.angle,depth:.22,mat:"trim",aperture:{w:2.98,h:5.49,y:.12}});
-  const [gx,gz]=end.at(t,.32);
-  arches.push({x:gx,z:gz,y:.87,w:2.98,h:5.49,angle:end.angle,depth:.035,mat:"door"});
+  // The official southwest photograph shows concentric stone mouldings around
+  // the pointed entrance. Recess each successive face; dimensions are estimates.
+  // The door remains a visual panel in front of the unchanged collision shell.
+  const [mx,mz]=end.at(t,.32);
+  arches.push({x:mx,z:mz,y:.87,w:2.98,h:5.49,angle:end.angle,depth:.15,mat:"stone",name:"Portal middle moulding",aperture:{w:2.70,h:5.25,y:.08}});
+  const [ix,iz]=end.at(t,.315);
+  arches.push({x:ix,z:iz,y:.95,w:2.70,h:5.25,angle:end.angle,depth:.075,mat:"trim",name:"Portal inner moulding",aperture:{w:2.43,h:5.02,y:.08}});
+  const [gx,gz]=end.at(t,.285);
+  arches.push({x:gx,z:gz,y:1.03,w:2.43,h:5.02,angle:end.angle,depth:.035,mat:"door"});
   // Inset hipped slate roof checked against the actual outline (not a surveyed roof plan).
   const start=1.1,finish=side.L-1.1,nearD=.8,farD=14.0;
   for(let s=start;s<=finish;s+=.35)for(let d=nearD;d<=farD;d+=.35)if(!inside(side.at(s,-d)))return null;
@@ -171,6 +178,6 @@ export function createRaittHall(T,b,{foundationDepth=0,detail="high"}={}) {
     rows.forEach((r,i)=>{obj.position.set(r.x,r.y,r.z);obj.rotation.set(0,r.angle,0);obj.scale.set(r.w,r.h,r.d);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);});mesh.computeBoundingBox();mesh.computeBoundingSphere();root.add(mesh);
   }
   const outline=(s,w,h,y=0)=>{s.moveTo(-w/2,y);s.lineTo(w/2,y);s.lineTo(w/2,y+h*.77);s.quadraticCurveTo(w*.49,y+h*.91,0,y+h);s.quadraticCurveTo(-w*.49,y+h*.91,-w/2,y+h*.77);s.closePath();return s;};
-  for(const r of p.arches){const sh=outline(new T.Shape(),r.w,r.h);if(r.aperture)sh.holes.push(outline(new T.Path(),r.aperture.w,r.aperture.h,r.aperture.y));const geo=new T.ExtrudeGeometry(sh,{depth:r.depth,bevelEnabled:false,curveSegments:8});const mesh=new T.Mesh(geo,mats[r.mat]);mesh.name=r.aperture?"Portal arch surround":"Inset door panel";mesh.position.set(r.x,r.y,r.z);mesh.rotation.y=r.angle;root.add(mesh);}
+  for(const r of p.arches){const sh=outline(new T.Shape(),r.w,r.h);if(r.aperture)sh.holes.push(outline(new T.Path(),r.aperture.w,r.aperture.h,r.aperture.y));const geo=new T.ExtrudeGeometry(sh,{depth:r.depth,bevelEnabled:false,curveSegments:8});const mesh=new T.Mesh(geo,mats[r.mat]);mesh.name=r.name??(r.aperture?"Portal arch surround":"Inset door panel");mesh.position.set(r.x,r.y,r.z);mesh.rotation.y=r.angle;root.add(mesh);}
   return root;
 }

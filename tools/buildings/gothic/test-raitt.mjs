@@ -11,6 +11,8 @@ assert.equal(raittPlan({...fixture,id:26447622}),null);
 assert.equal(raittPlan({...fixture,points:fixture.points.map(([x,z])=>[x+1,z])}),null);
 assert.ok(plan.rows.every(r=>[r.x,r.y,r.z,r.w,r.h,r.d,r.angle].every(Number.isFinite)&&r.w>0&&r.h>0&&r.d>0&&r.y-r.h/2>=-1e-8));
 assert.equal(plan.faces.length,6);
+assert.equal(plan.arches.length,4);
+assert.deepEqual(plan.arches.slice(0,3).map(a=>a.aperture.w),[2.98,2.70,2.43]);
 const slate=raittSlateCourses(plan);
 assert.ok(slate.tiles>1000&&slate.tiles<10000);
 assert.equal(slate.positions.length,slate.shades.length*3);
@@ -81,6 +83,20 @@ if(process.argv.includes('--three')){
  for(const m of [model,low]){
    const bounds=new T.Box3().setFromObject(m);
    assert.ok(Math.abs(bounds.min.y)<1e-5&&Math.abs(bounds.max.y-plan.ridge)<1e-5);
+   // The three concentric stone faces must reveal successively deeper surfaces.
+   const names=['Portal arch surround','Portal middle moulding','Portal inner moulding','Inset door panel'];
+   const rings=names.map(name=>m.getObjectByName(name));
+   for(const ring of rings){
+     assert.ok(ring);
+     assert.ok(ring.geometry.attributes.position.array.every(Number.isFinite));
+     assert.ok(ring.geometry.attributes.normal.array.every(Number.isFinite));
+   }
+   const [rx,rz]=plan.end.at(plan.end.L/2,2),n=plan.end.n,u=plan.end.u;
+   const hits=[1.65,1.42,1.28,0].map(t=>new T.Raycaster(
+     new T.Vector3(rx+u[0]*t,3,rz+u[1]*t),new T.Vector3(-n[0],0,-n[1])
+   ).intersectObjects(rings,false)[0]);
+   assert.deepEqual(hits.map(h=>h?.object.name),names);
+   assert.ok(hits.every((h,i)=>i===0||h.distance>hits[i-1].distance));
    const portal=m.getObjectByName('Chamfered portal bay');
    assert.ok(portal.geometry.attributes.position.array.every(Number.isFinite));
    assert.ok(portal.geometry.attributes.normal.array.every(Number.isFinite));
