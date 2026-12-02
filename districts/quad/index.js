@@ -90,39 +90,49 @@ export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false){
  return result;
 }
 
-function quadCrownGeometry(T){
- // Open, overlapping clusters rather than a single solid ball. Local dimensions
- // are normalized so the existing crown instances retain their envelope.
- const lobes=[
-  [0,.02,0,.62,.68,.62],
-  [-.52,.06,.04,.52,.55,.49],
-  [.47,-.14,.17,.51,.51,.49],
-  [.08,.31,-.43,.50,.52,.49],
-  [-.16,-.24,.51,.47,.47,.47],
-  [.43,.23,-.31,.46,.48,.43],
-  [-.36,.26,-.31,.44,.46,.45]
- ];
- const positions=[],colors=[];
- for(let i=0;i<lobes.length;i++){
-  const [cx,cy,cz,rx,ry,rz]=lobes[i];
-  const geo=new T.IcosahedronGeometry(1,0);
-  geo.rotateY(i*1.71);
-  const p=geo.attributes.position;
-  for(let j=0;j<p.count;j++){
-   const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
-   const ripple=1+.08*Math.sin(x*11+y*7+i)*Math.cos(z*9-y*5);
-   positions.push(cx+x*rx*ripple,cy+y*ry*ripple,cz+z*rz*ripple);
-   const shade=.90+.07*y+.025*Math.sin(x*12+z*8+i);
-   colors.push(shade,shade,shade);
+// Direct adaptation of the authorized KAIST crown geometry in systems/tree-geometry.js
+// (campus-planting.js blob 6236eff7aced5291577c7d4d029bfebc2f53d5b4).
+function quadCrownGeometry(T) {
+    const positions = [],
+      normals = [],
+      colors = [],
+      v = new T.Vector3(),
+      n = new T.Vector3();
+    // The seven existing Quad cluster envelopes; refine only the three main lobes.
+    const lobes = [
+      [0,.02,0,.62,.68,.62],
+      [-.52,.06,.04,.52,.55,.49],
+      [.47,-.14,.17,.51,.51,.49],
+      [.08,.31,-.43,.50,.52,.49],
+      [-.16,-.24,.51,.47,.47,.47],
+      [.43,.23,-.31,.46,.48,.43],
+      [-.36,.26,-.31,.44,.46,.45]
+    ];
+    for (const [i, [cx, cy, cz, rx, ry, rz]] of lobes.entries()) {
+      const geo = new T.IcosahedronGeometry(1, i < 3 ? 1 : 0).rotateY(i * 1.71);
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        const ripple = Math.sin(v.x * 12 + v.y * 7 + cx * 21) * Math.cos(v.z * 8 - v.y * 6 + cz * 13);
+        v.multiplyScalar(1 + 0.085 * ripple);
+        const y = v.y * ry + cy,
+          shade = 0.91 + 0.07 * y + 0.06 * ripple;
+        positions.push(v.x * rx + cx, y, v.z * rz + cz);
+        colors.push(shade, shade, shade);
+        n.set(v.x / rx, v.y / ry, v.z / rz).normalize();
+        normals.push(n.x, n.y, n.z);
+      }
+      geo.dispose();
+    }
+    const geometry = new T.BufferGeometry();
+    for (const [name, list] of [
+      ["position", positions],
+      ["normal", normals],
+      ["color", colors]
+    ])
+      geometry.setAttribute(name, new T.Float32BufferAttribute(list, 3));
+    return geometry;
   }
-  geo.dispose();
- }
- const g=new T.BufferGeometry();
- g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
- g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
- g.computeVertexNormals();g.computeBoundingSphere();
- return g;
-}
 
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring'}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
