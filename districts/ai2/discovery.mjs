@@ -178,7 +178,22 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
 // Describe the existing rendered lake polygon, not a surveyed shoreline,
 // live gauge reading, or bathymetry. Use its own NAVD88 level, not the
 // terrain.waterLevel convenience value (which defaults to Lake Washington).
-function attachWaterEvidence(target, terrain) {
+// The NHD importer clips polygons to world.bounds before simplification.
+// A nearer shoreline might lie outside that crop. Only report a nearest
+// boundary if it is strictly nearer than every edge of the loaded extent.
+// Use the same local projection as tools/import_terrain.py (metre rounding
+// there is 1 mm). This is a coverage guard, not a second shoreline model.
+function distanceToCoverageEdge(target, world) {
+  const bounds=world?.bounds, origin=world?.origin;
+  if(!Array.isArray(bounds)||bounds.length!==4||!bounds.every(Number.isFinite)||
+     !Array.isArray(origin)||origin.length!==2||!origin.every(Number.isFinite))return NaN;
+  const [south,west,north,east]=bounds,[lon,lat]=origin;
+  if(!(south>=-90&&north<=90&&west>=-180&&east<=180&&south<lat&&lat<north&&west<lon&&lon<east))return NaN;
+  const scale=111320*Math.cos(lat*Math.PI/180);
+  return Math.min(target.x-(west-lon)*scale,(east-lon)*scale-target.x,
+    target.z-(lat-north)*110574,(lat-south)*110574-target.z);
+}
+function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
@@ -205,7 +220,8 @@ function attachWaterEvidence(target, terrain) {
       }
     }
   }
-  if(!nearest || !Number.isFinite(distance))return;
+  const coverage=distanceToCoverageEdge(target,world);
+  if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
   target.waterEvidence={
@@ -229,7 +245,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   // caller's collision callback omits water. No fabricated bathymetry.
   const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
     (x,z)=>terrain.height(x,z),landmarks);
-  for(const target of added)attachWaterEvidence(target,terrain);
+  for(const target of added)attachWaterEvidence(target,terrain,world);
   landmarks.push(...added);
   return added;
 }

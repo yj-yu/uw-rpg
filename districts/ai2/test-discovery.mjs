@@ -8,7 +8,7 @@ const appendAi2DiscoveryTargets=(l,w,b)=>append(l,w,b,terrainStub());
 // Exact excerpts from UW main data/world.json; not surveyed heights or synthetic roads.
 const trail={id:163631482,tags:{name:'Burke-Gilman Trail',highway:'cycleway',foot:'designated'},points:[[-1311.61,21.75],[-1308.77,21.57],[-1244.81,3.09],[-1241.81,2.23],[-1235.37,.35],[-1204.39,-8.64],[-1146.94,-24.98],[-1106.98,-37.05]]};
 const water={id:66775791,tags:{name:'Waterway 15 Path',highway:'footway',foot:'yes'},points:[[-1241.43,162.5],[-1240.38,160.63],[-1240.66,157.8],[-1242.87,155.3],[-1245.88,152.82],[-1246.71,150.13],[-1246.95,146.79],[-1245.53,144.27],[-1244.35,142.18],[-1242.38,140.38],[-1241.9,137.81]]};
-const world={origin:[-122.308,47.655],roads:[trail,water]};
+const world={origin:[-122.308,47.655],bounds:[47.64,-122.34,47.67,-122.29],roads:[trail,water]};
 const open=()=>false;
 test('exact mapped ways produce two separate checkpoints without mutating data',()=>{
   const before=structuredClone(world), t=ai2DiscoveryTargets(world,open);
@@ -434,4 +434,31 @@ test('an observation on a mapped boundary does not invent a compass bearing',()=
   assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,0);
   assert.deepEqual(p.waterEvidence.nearestMappedBoundaryXZ,[10,0]);
   assert.equal(p.waterEvidence.boundaryBearingDegrees,null);
+});
+
+// Geographic crop fixtures exercise the same Seattle projection as the importer.
+const cropBounds=(x0,z0,x1,z1)=>{
+  const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180);
+  return [lat-z1/110574,lon+x0/scale,lat-z0/110574,lon+x1/scale];
+};
+const cropLake={name:'Lake Union',level:5.669,outer:[[-20,8],[30,8],[30,20],[-20,20],[-20,8]],holes:[]};
+const cropTerrain={...terrainStub(()=>7),polygons:[cropLake]};
+test('shoreline observation is withheld when the mapped extent is nearer than the lake edge',()=>{
+  const w={...world,bounds:cropBounds(-20,-3,30,20),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,cropTerrain);
+  assert(p);assert.equal(p.waterEvidence,undefined);
+  assert.equal(p.observation.groundElevationMetres,7);
+});
+test('shoreline observation survives clipping when every extent edge is farther away',()=>{
+  const w={...world,bounds:cropBounds(-20,-25,30,20),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,cropTerrain);
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+  assert.deepEqual(p.waterEvidence.nearestMappedBoundaryXZ,[10,8]);
+});
+test('tied coverage edge, missing bounds and malformed bounds do not imply a nearest shoreline',()=>{
+  const base={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  for(const bounds of [cropBounds(-20,-8,30,20),undefined,[0,0,0,0],[47,-123,48,NaN]]){
+    const [p]=append([],{...base,bounds},open,cropTerrain);
+    assert(p);assert.equal(p.waterEvidence,undefined);
+  }
 });
