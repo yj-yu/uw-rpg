@@ -258,6 +258,20 @@ for(const b of hits){
   const fins=p.panels.filter(a=>a.mat==='pv');assert(fins.length>=400);assert(fins.every(a=>a.w===.028&&a.d===.52));
   for(const a of fins){assert(Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30);assert(a.y-a.ht/2>=p.h/3);}
   assert.equal(new Set(fins.map(a=>a.y)).size,4);
+  const transoms=p.panels.filter(a=>a.mat==='metal'&&a.ht===.045&&a.d===.10);
+  assert.equal(transoms.length,fins.length);
+  for(const a of transoms){
+   assert(Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30);
+   assert(a.y-a.ht/2>=p.h/3);
+   const g=p.panels.filter(q=>q.mat==='lsbGlass'&&q.angle===a.angle&&Math.abs(q.y-a.y)<1e-8&&
+    Math.abs(a.x-q.x-.06*Math.sin(a.angle))<1e-7&&Math.abs(a.z-q.z-.06*Math.cos(a.angle))<1e-7);
+   assert.equal(g.length,1);
+   assert.equal(a.w,g[0].w);
+   assert(a.ht<g[0].ht);
+   const mullions=p.panels.filter(q=>q.mat==='metal'&&q.w===.055&&q.d===.16&&q.angle===a.angle&&
+    Math.abs(q.y-a.y)<1e-8&&Math.abs(q.x-a.x-.01*Math.sin(a.angle))<1e-7&&Math.abs(q.z-a.z-.01*Math.cos(a.angle))<1e-7);
+   assert.equal(mullions.length,1);
+  }
  }
  for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?.29:.001));}
  const m=createResearchBuilding(T,b,12);
