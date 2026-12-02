@@ -291,7 +291,7 @@ export function addVillageSeating(T,scene,areas,drape){
 // Low ornamental groundcover proxies, not surveyed plants or tree nodes.
 // Reuse the KAIST n10-forecourt.js shrub sphere (blob b8903776b4d6a7f112372e0f136d24f28ce9533d),
 // with a smaller decorative scale and instancing. Only Seattle OSM garden polygons seed sites.
-export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocations=[]){
+export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocations=[],mappedAreas=[]){
  if(!drape)return [];
  const sites=[],pools=[],radius=.32,step=1.45;
  const segmentDistance=(x,z,a,b)=>{
@@ -299,6 +299,29 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
   const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
   return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
  };
+ // Ground-level mapped hardscape takes precedence over illustrative plants.
+ // Reuse the original garden ring and edge distance test.
+ const ringClearance=(x,z,ring)=>{
+    let inside=false,edge=Infinity;
+    for(let i=1;i<ring.length;i++){
+     const a=ring[i-1],b=ring[i];
+     if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+     edge=Math.min(edge,segmentDistance(x,z,a,b));
+    }
+    return {inside,edge};
+ };
+ const exclusions=[];
+ for(const area of mappedAreas){
+  const t=area.tags||{},ring=area.points;
+  if(t.location==='underground'||t.parking==='underground'||t.indoor==='yes'||(t.layer&&t.layer!=='0')||(t.level&&t.level!=='0'))continue;
+  const hardscape=t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
+   (t.area==='yes'&&['pedestrian','footway','path'].includes(t.highway));
+  const water=t.natural==='water'||t.waterway==='riverbank'||t.landuse==='reservoir';
+  if(!(hardscape||water)||!Array.isArray(ring)||ring.length<4||!ring.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))||
+   ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])continue;
+  const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),margin=radius+.08;
+  exclusions.push({ring,minX:Math.min(...xs)-margin,maxX:Math.max(...xs)+margin,minZ:Math.min(...zs)-margin,maxZ:Math.max(...zs)+margin});
+ }
  const segments=[];
  for(const road of roads||[]){
   const t=road.tags||{};
@@ -330,13 +353,12 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
   for(let x=Math.ceil(Math.min(...xs)/step)*step;x<Math.max(...xs);x+=step){
    for(let z=Math.ceil(Math.min(...zs)/step)*step;z<Math.max(...zs);z+=step){
-    let inside=false,edge=Infinity;
-    for(let i=1;i<ring.length;i++){
-     const a=ring[i-1],b=ring[i];
-     if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
-     edge=Math.min(edge,segmentDistance(x,z,a,b));
-    }
+    const {inside,edge}=ringClearance(x,z,ring);
     if(!inside||edge<radius+.08||blocked(x,z,radius))continue;
+    if(exclusions.some(({ring,minX,maxX,minZ,maxZ})=>{
+     if(x<minX||x>maxX||z<minZ||z>maxZ)return false;
+     const c=ringClearance(x,z,ring);return c.inside||c.edge<radius+.08;
+    }))continue;
     if(segments.some(([a,b,h])=>segmentDistance(x,z,a,b)<h+radius+.15))continue;
     // Leave a clear root collar around shared mapped tree/row locations.
     if(treeLocations.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+radius))continue;
@@ -377,8 +399,8 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  }
  return sites;
 }
-export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[]){
- const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations);
+export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[]){
+ const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas);
  if(!sites.length)return 0;
  // Reuse the KAIST multi-lobed crown geometry already shared by UW.
  // Normalize the proxy footprint and height to the previous sphere envelope;
@@ -462,5 +484,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,selectTreeLocations(world.trees,world.treeRows,blocked,walkLine))};
+ return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,selectTreeLocations(world.trees,world.treeRows,blocked,walkLine),world.areas||[])};
 }
