@@ -420,3 +420,41 @@ if(T){
   }
   console.log('Quad crown ripple normals agree with numerical tangents at both LODs');
  }
+
+
+// The curled petal uses the same projected silhouette, index buffer and
+// instance transforms as the established flat petal; no new triangles.
+if(T){
+ const {quadPetalGeometry}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const shape=new T.Shape();
+ shape.moveTo(0,-.5);shape.bezierCurveTo(-.52,-.35,-.62,.22,-.32,.46);
+ shape.quadraticCurveTo(-.12,.60,0,.36);shape.quadraticCurveTo(.12,.60,.32,.46);
+ shape.bezierCurveTo(.62,.22,.52,-.35,0,-.5);
+ const flat=new T.ShapeGeometry(shape,4).rotateX(-Math.PI/2),curved=quadPetalGeometry(T);
+ assert.deepEqual(curved.index.array,flat.index.array);
+ const p=curved.attributes.position,n=curved.attributes.normal,c=curved.attributes.color;
+ let curl=0,lo=1,hi=0;
+ for(let i=0;i<p.count;i++){
+  assert.equal(p.getX(i),flat.attributes.position.getX(i));
+  assert.equal(p.getZ(i),flat.attributes.position.getZ(i));
+  assert(p.getY(i)>=0&&p.getY(i)<=.0045);curl=Math.max(curl,p.getY(i));
+  assert(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<1e-6&&n.getY(i)>0);
+  assert(c.getX(i)===c.getY(i)&&c.getX(i)===c.getZ(i));
+  assert(c.getX(i)>=.83999&&c.getX(i)<=1);
+  lo=Math.min(lo,c.getX(i));hi=Math.max(hi,c.getX(i));
+ }
+ assert(curl>0&&hi>lo);
+ const grove=createQuadDistrict(T,w,{heightAt:slope,season:'spring',crownLod:true});
+ const petals=grove.getObjectByName('Fallen cherry petals');
+ assert.equal(petals.material.vertexColors,true);assert.equal(petals.count,160);
+ assert.deepEqual(petals.geometry.attributes.position.array,p.array);
+ const matrix=new T.Matrix4(),v=new T.Vector3();
+ for(let i=0;i<petals.count;i++){
+  petals.getMatrixAt(i,matrix);
+  for(let j=0;j<p.count;j++){
+   v.fromBufferAttribute(p,j).applyMatrix4(matrix);
+   assert(v.y>slope(v.x,v.z));
+  }
+ }
+ console.log('Curled petal geometry: unchanged silhouette, upward curl, vertex tint and terrain clearance');
+}
