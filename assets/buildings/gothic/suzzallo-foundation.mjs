@@ -39,13 +39,15 @@ export function suzzalloTerrainSections(a,b,grid){
 export function planSuzzalloFoundation(b,baseHeight,terrainHeightAt,terrainGrid){
   if(!matchesSuzzalloFoundation(b))return null;
   if(!Number.isFinite(baseHeight)||typeof terrainHeightAt!=='function')throw RangeError('Invalid Suzzallo terrain sampler');
-  const positions=[],counts=[];
+  const positions=[],counts=[],edgeCounts=[];
   for(const [ring,hole] of [[outer,false],[inner,true]]){
     const samples=[];let area=0;
     for(let i=0;i<ring.length;i++){
       const a=ring[i],c=ring[(i+1)%ring.length];
       area+=a[0]*c[1]-c[0]*a[1];
-      for(const t of suzzalloTerrainSections(a,c,terrainGrid).slice(0,-1)){
+      const sections=suzzalloTerrainSections(a,c,terrainGrid).slice(0,-1);
+      edgeCounts.push(sections.length);
+      for(const t of sections){
         const x=a[0]+(c[0]-a[0])*t,z=a[1]+(c[1]-a[1])*t,y=terrainHeightAt(x,z);
         if(!Number.isFinite(y))throw RangeError('Missing Suzzallo perimeter terrain height');
         samples.push([x-anchor[0],Math.min(-.02,y-baseHeight-.08),z-anchor[1]]);
@@ -60,13 +62,35 @@ export function planSuzzalloFoundation(b,baseHeight,terrainHeightAt,terrainGrid)
       else positions.push(...ta,...c,...tc,...ta,...a,...c);
     }
   }
-  return {positions,counts};
+  return {positions,counts,edgeCounts};
+}
+// Share vertices along each straight OSM edge only. Separate edges keep hard
+// stone corners; the triangle order and the original terrain profile are unchanged.
+export function indexSuzzalloFoundation(plan){
+  const positions=[],indices=[];
+  let offset=0;
+  for(const count of plan.edgeCounts){
+    const edgeVertices=new Map();
+    for(let i=0;i<count*6;i++){
+      const p=plan.positions.slice(offset,offset+3);offset+=3;
+      const key=p.join(',');
+      let index=edgeVertices.get(key);
+      if(index===undefined){
+        index=positions.length/3;edgeVertices.set(key,index);positions.push(...p);
+      }
+      indices.push(index);
+    }
+  }
+  if(offset!==plan.positions.length)throw Error('Invalid Suzzallo edge partition');
+  return {positions,indices};
 }
 export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid){
   const p=planSuzzalloFoundation(b,baseHeight,terrainHeightAt,terrainGrid);
   if(!p)return null;
   const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(p.positions,3));
+  const indexed=indexSuzzalloFoundation(p);
+  geo.setAttribute('position',new T.Float32BufferAttribute(indexed.positions,3));
+  geo.setIndex(indexed.indices);
   geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
   const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x85837b,roughness:.95}));
   mesh.name='Suzzallo mapped outer and courtyard foundation';
