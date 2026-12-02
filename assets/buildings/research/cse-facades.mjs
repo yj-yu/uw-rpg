@@ -41,6 +41,21 @@ export function researchPlan(b) {
  const joint=new Set(["140.3,172.41","143.78,166.61","173.94,177.56","175.1,174.75"]);
  const visible=edges.filter(e=>e.len>=1.4&&(profile.kind!=="allen"||!(joint.has(e.a.join(","))&&joint.has(e.q.join(",")))));
  const entry=visible.filter(e=>e.len>=4).sort((a,b)=>(b.len*(profile.kind==="allen"?b.nx:-b.nx))-(a.len*(profile.kind==="allen"?a.nx:-a.nx)))[0];
+ // LSB project reports 496 individual fins in 62 eight-segment stacks.
+ // Preserve the existing short-edge placements; distribute the small count
+ // correction on the longest solar edge, avoiding a cluster of extra fins.
+ const solarEdges=lsb?visible.filter(e=>e.nx<-.30&&e.nz>.30):[];
+ const solarLongest=solarEdges.reduce((best,e)=>!best||e.len>best.len?e:best,null);
+ const solarBayCount=e=>Math.max(1,Math.round(e.len));
+ const defaultStacks=solarEdges.reduce((sum,e)=>sum+Math.ceil(solarBayCount(e)/2),0);
+ const longBays=solarLongest?solarBayCount(solarLongest):0;
+ const correctedStacks=Math.ceil(longBays/2)+(62-defaultStacks);
+ // If the footprint is substantially revised, retain the ordinary rhythm
+ // instead of forcing a historical count onto incompatible geometry.
+ const longStackBays=new Set();
+ if(longBays&&Math.abs(62-defaultStacks)<=2&&correctedStacks>0&&correctedStacks<=longBays){
+  for(let k=0;k<correctedStacks;k++)longStackBays.add(Math.floor((k+.5)*longBays/correctedStacks));
+ }
  let column=0;
  for(const e of visible){
   const {a,len,ux,uz,nx,nz}=e,angle=Math.atan2(nx,nz);
@@ -141,11 +156,16 @@ export function researchPlan(b) {
       // eight vertically stacked across four levels, held by custom mullions.
       // Alternate existing bays to approximate the documented column count;
       // retain every curtain-wall pane/transom and align roots with its mullion.
-      // Module height, 25 mm joint and 520 mm projection are estimates.
-      if(j%2===0){
+      // Module height, 25 mm joint and projected dimensions are estimates.
+      const finBay=e===solarLongest&&longStackBays.size?longStackBays.has(j):j%2===0;
+      if(finBay){
        const moduleHeight=fh*.90, gap=.025, segmentHeight=(moduleHeight-gap)/2;
+       // Project reports 6412 square feet total fin area. Estimate projection
+       // from one broad face per segment, not a surveyed glass dimension.
+       const depth=Math.min(.70,Math.max(.45,6412*.09290304/496/segmentHeight));
+       const root=.15;
        for(const side of [-1,1])
-        add("pv",t,y+fh*.51+side*(segmentHeight+gap)/2,.028,segmentHeight,.52,.45);
+        add("pv",t,y+fh*.51+side*(segmentHeight+gap)/2,.028,segmentHeight,depth,root+depth/2);
       }
      }
      if(entryLeaf)add("metal",t,.025,w,.05,.20,.17);
