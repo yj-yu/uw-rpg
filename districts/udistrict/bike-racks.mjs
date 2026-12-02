@@ -137,8 +137,18 @@ export function singleRackLift(s,height){
 export function rackFootSupport(x,y,z,height){
  const ground=height(x,z);
  if(![x,y,z,ground].every(Number.isFinite))return null;
- const plateY=ground+.012,top=Math.max(ground+.024,y+.018);
- return {x,z,ground,plateY,top,sleeveY:(ground+top)/2,sleeveHeight:top-ground};
+ // Reuse the rack's existing plane sampler at the actual 50 mm mount radius.
+ // A plate follows its own local surface, independently of the rigid hoop.
+ // If adjacent samples are unavailable, retain the previous flat mount;
+ // the center itself must still be valid.
+ const grade=rackGrounding({x,z,yaw:0,halfLength:.05,halfDepth:.05},height);
+ const along=grade?.along??0,across=grade?.across??0;
+ const n=Math.hypot(1,along,across);
+ const plateNormal=[-along/n,1/n,-across/n];
+ // The bottom plane, not the cylinder center, meets the sampled ground.
+ // Preserve the mounting X/Z; the vertical sleeve bridges to the tube.
+ const plateY=ground+.012*n,top=Math.max(ground+.024*n,y+.018);
+ return {x,z,ground,plateY,plateNormal,top,sleeveY:(ground+top)/2,sleeveHeight:top-ground};
 }
 // The pinned SNU CC0 rack footprint is 3.7 x 0.688 m (library.json).
 export function rackFootprintsOverlap(a,b,margin=.1){
@@ -270,10 +280,13 @@ export function paintRacks(T,scene,plan,height,asset=null){
   plate.name='Single hoop ground plates';
   const sleeve=new T.InstancedMesh(new T.CylinderGeometry(.042,.042,1,10),steel,feet.length);
   sleeve.name='Single hoop ground sleeves';
-  const o=new T.Object3D();
+  const o=new T.Object3D(),up=new T.Vector3(0,1,0),mountNormal=new T.Vector3();
   feet.forEach((f,i)=>{
-   o.position.set(f.x,f.plateY,f.z);o.scale.set(1,1,1);o.updateMatrix();plate.setMatrixAt(i,o.matrix);
-   o.position.y=f.sleeveY;o.scale.y=f.sleeveHeight;o.updateMatrix();sleeve.setMatrixAt(i,o.matrix);
+   o.position.set(f.x,f.plateY,f.z);o.scale.set(1,1,1);
+   o.quaternion.setFromUnitVectors(up,mountNormal.fromArray(f.plateNormal));
+   o.updateMatrix();plate.setMatrixAt(i,o.matrix);
+   o.position.y=f.sleeveY;o.scale.y=f.sleeveHeight;o.quaternion.identity();
+   o.updateMatrix();sleeve.setMatrixAt(i,o.matrix);
   });
   for(const mesh of [plate,sleeve]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);}
  }
