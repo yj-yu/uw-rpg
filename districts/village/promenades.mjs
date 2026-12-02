@@ -209,6 +209,19 @@ export function applyVillagePavementGrain(material,grain){
    '#include <color_fragment>\nfloat villageGrit=texture2D(villageRoadGrain,villageGroundXZ/2.15).r-.50;\ndiffuseColor.rgb*=1.+villageGrit*.37;');
  };
 }
+// Share the existing KAIST grain allocation across Village surfaces in a
+// single scene; old scenes are not held alive by the cache.
+const villageGrainByScene=new WeakMap();
+function villageGrain(T,scene){
+ let grain=villageGrainByScene.get(scene);
+ if(!grain){
+  const {size,bytes}=roadGrain();grain=new T.DataTexture(bytes,size,size);
+  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;
+  grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
+  villageGrainByScene.set(scene,grain);
+ }
+ return grain;
+}
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,wetness=null){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
@@ -228,9 +241,7 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
  const materials=[plain,units];
  const hasPlain=g.groups.some(group=>group.materialIndex===0);
  if(hasPlain||g.userData.osmAsphaltIds.length){
-  const {size,bytes}=roadGrain(),grain=new T.DataTexture(bytes,size,size);
-  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;
-  grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
+  const grain=villageGrain(T,scene);
   if(hasPlain)applyVillagePavementGrain(plain,grain);
   if(g.userData.osmAsphaltIds.length)
    materials.push(new T.MeshStandardMaterial({vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
@@ -405,7 +416,7 @@ export function partitionVillageSeating(world){
  }
  return {seating,remaining};
 }
-export function addVillageSeating(T,scene,areas,drape){
+export function addVillageSeating(T,scene,areas,drape,wetness=null){
  if(!drape)return 0;
  let count=0,material=null;
  for(const area of areas){
@@ -422,7 +433,13 @@ export function addVillageSeating(T,scene,areas,drape){
   source.setAttribute('color',new T.BufferAttribute(c,3));
   const geometry=drapeVillageAreaGeometry(T,source,drape);source.dispose();
   if(!geometry)continue;
-  material??=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide});
+  // Neutral illustrative finish, not a surveyed surface. Reuse the existing
+  // pavement shader, one scene texture and one rain-responsive material.
+  if(!material){
+   material=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide});
+   applyVillagePavementGrain(material,villageGrain(T,scene));
+   wetness?.register('walk',material);
+  }
   const mesh=new T.Mesh(geometry,material);
   mesh.name='OSM outdoor seating area';mesh.userData.osmAreaId=area.id;
   mesh.userData.surfaceEvidence=area.tags?.surface||'unspecified';
@@ -544,14 +561,14 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
  scene.add(mesh);return sites.length;
 }
 
-export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover){
+export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover,wetness=null){
  const drape=promenadeDrape(groundGeometry);
  const {remaining:otherAreas,landscaped}=partitionVillageAreas(world);
  const {remaining,seating}=partitionVillageSeating({...world,areas:otherAreas});
  if(!drape)return {...addLandcover(T,scene,world,height,blocked,groundGeometry),villageDrapedAreas:0,villageSeatingAreas:0};
  if(!landscaped.length){
   const stats=addLandcover(T,scene,{...world,areas:remaining},height,blocked,groundGeometry);
-  return {...stats,villageDrapedAreas:0,villageTurfAreas:0,villageSeatingAreas:addVillageSeating(T,scene,seating,drape)};
+  return {...stats,villageDrapedAreas:0,villageTurfAreas:0,villageSeatingAreas:addVillageSeating(T,scene,seating,drape,wetness)};
  }
  // All mapped tree nodes/rows still go through the original renderer once.
  // Use its usual height callback outside the district.
@@ -599,5 +616,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,selectTreeLocations(world.trees,world.treeRows,blocked,walkLine),world.areas||[])};
+ return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape,wetness),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,selectTreeLocations(world.trees,world.treeRows,blocked,walkLine),world.areas||[])};
 }

@@ -17,7 +17,8 @@ const hasWetness=game.includes(bridgeHook)||game.includes(wetHook);
 const streetHook=game.includes(bridgeHook)?bridgeHook:game.includes(wetHook)?wetHook:game.includes('buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);')?'buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);':'buildStreets(THREE,scene,data.roads,height);';
 replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry'+(hasWetness?',streetWetness':'')+');');
 const landcoverHook=game.includes('addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)')?'addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)':'addLandcover(THREE,scene,data,height,blocked)';
-replace(landcoverHook,'addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover)');
+replace(landcoverHook,'addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover'+(hasWetness?',streetWetness':'')+')');
+replace("console.info('OSM landcover and mapped trees:',landcoverStats);","window.__villageSeats=scene.children.filter(m=>m.name==='OSM outdoor seating area');console.info('OSM landcover and mapped trees:',landcoverStats);");
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
 replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height,terrain?.ground.geometry);\n      // Use mapped road segments for parked starter vehicles');
 // Current main freezes rendering in review mode; moving the avatar alone
@@ -151,7 +152,8 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
  }
  let wetness=null;
  if(hasWetness){
-  const read=()=>page.evaluate(()=>window.__villagePaving.material.map(m=>({color:m.color.r,roughness:m.roughness})));
+  const read=()=>page.evaluate(()=>[...window.__villagePaving.material,...new Set(window.__villageSeats.map(m=>m.material))].map(m=>({color:m.color.r,roughness:m.roughness})));
+  assert(await page.evaluate(()=>window.__villageSeats.length>0&&window.__villageSeats.every(m=>m.material.userData.uwVillageGrain)),'Mapped seating grain missing');
   const dry=await read();
   await page.evaluate(()=>{window.__uwReview.weather('rain');window.__uwReview.advanceWetness(10);});
   const wet=await read();
@@ -161,6 +163,11 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
   const sha256=createHash('sha256').update(bytes).digest('hex');
   assert(!hashes.has(sha256),'Rain view identical to previous screenshot');
   captures.push({name:'rain-'+asphaltShot.name,target:asphaltShot.p,camera:await page.evaluate(()=>window.__villageCamera()),sha256});
+  await page.evaluate(([x,z])=>window.__villageView(x,z,.5),centers[0]);
+  const seatRain=await page.screenshot({path:'village-review/rain-outdoor-seating.png'});
+  const seatHash=createHash('sha256').update(seatRain).digest('hex');
+  assert(!hashes.has(seatHash)&&seatHash!==sha256,'Wet seating view identical to previous capture');
+  captures.push({name:'rain-outdoor-seating',target:centers[0],camera:await page.evaluate(()=>window.__villageCamera()),sha256:seatHash});
   await page.evaluate(()=>{window.__uwReview.weather('clear');window.__uwReview.advanceWetness(100);});
   const restored=await read();
   assert(restored.every((m,i)=>Math.abs(m.color-dry[i].color)<1e-8&&Math.abs(m.roughness-dry[i].roughness)<1e-8),'Village surfaces did not dry');

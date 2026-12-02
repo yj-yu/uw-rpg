@@ -407,6 +407,22 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
  const seatingFixtureScene=new T.Scene();
  assert.equal(addVillageSeating(T,seatingFixtureScene,partitionVillageSeating(seatingFixture).seating,drape),1);
  const seated=seatingFixtureScene.children[0],seatPos=seated.geometry.attributes.position;
+ assert.equal(seated.material.userData.uwVillageGrain,true);
+ const seatShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+ seated.material.onBeforeCompile(seatShader);
+ assert.deepEqual(seatShader.uniforms.villageRoadGrain.value.image.data,roadGrain().bytes);
+ assert(seatShader.fragmentShader.includes('villageGroundXZ/2.15'));
+ const sharedPavement=addVillagePaving(T,seatingFixtureScene,[asphaltRoad],()=>0);
+ assert.equal(seatShader.uniforms.villageRoadGrain.value,sharedPavement.material[2].map,'One grain texture per scene');
+ const seatingWetness=createStreetWetness(),wetSeatScene=new T.Scene();
+ assert.equal(addVillageSeating(T,wetSeatScene,[...partitionVillageSeating(seatingFixture).seating,...partitionVillageSeating(seatingFixture).seating],drape,seatingWetness),2);
+ const wetSeatMaterial=wetSeatScene.children[0].material;
+ assert.equal(wetSeatMaterial,wetSeatScene.children[1].material);
+ assert.equal(seatingWetness.stats().materials.length,1);
+ seatingWetness.update(10,.65);
+ assert(wetSeatMaterial.color.r<1&&wetSeatMaterial.roughness<1);
+ seatingWetness.update(100,0);
+ assert.equal(wetSeatMaterial.color.r,1);assert.equal(wetSeatMaterial.roughness,1);
  assert.equal(seated.userData.surfaceEvidence,'unspecified');
  let seatArea=0;
  for(let i=0;i<seatPos.count;i+=3){
@@ -418,10 +434,13 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
  assert(Math.abs(seatArea-18)<.0001);
  const actualSeats=partitionVillageSeating(world).seating;
  assert(actualSeats.length>0,'Expected mapped outdoor seating polygons');
- const seatScene=new T.Scene(),seatStats=addVillageLandcover(T,seatScene,{...world,areas:[...actualAreas.landscaped,...actualSeats],trees:[],treeRows:[]},realTerrain.height,()=>false,realTerrain.ground.geometry,addLandcover);
+ const seatScene=new T.Scene(),mappedSeatWetness=createStreetWetness();
+ const seatStats=addVillageLandcover(T,seatScene,{...world,areas:[...actualAreas.landscaped,...actualSeats],trees:[],treeRows:[]},realTerrain.height,()=>false,realTerrain.ground.geometry,addLandcover,mappedSeatWetness);
  assert.equal(seatStats.villageDrapedAreas,actualAreas.landscaped.length);
  assert.equal(seatStats.villageSeatingAreas,actualSeats.length);
  const seatMeshes=seatScene.children.filter(m=>m.name==='OSM outdoor seating area');
+ assert(seatMeshes.every(m=>m.material===seatMeshes[0].material&&m.material.userData.uwVillageGrain));
+ assert.equal(mappedSeatWetness.stats().materials.length,1);
  assert.deepEqual(seatMeshes.map(m=>m.userData.osmAreaId).sort(),actualSeats.map(a=>a.id).sort());
  let seatTriangles=0,seatResidual=0;
  for(const mesh of seatMeshes){
