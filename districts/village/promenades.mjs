@@ -16,13 +16,21 @@ export function villageCenter(world){
 export function inVillage(world,x,z){
  const c=villageCenter(world);return !!c&&Math.hypot(x-c[0],z-c[1])<=RADIUS;
 }
+// OSM pedestrian area ways are closed rings, not looped centerlines.
+export function isVillagePlaza(road){
+ const t=road.tags||{},p=road.points||[];
+ return t.area==='yes'&&pedestrian.has(t.highway)&&paved.has(t.surface)&&
+  !t.level&&!t.indoor&&p.length>=4&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite))&&
+  p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]&&
+  Math.abs(p.slice(1).reduce((sum,b,i)=>sum+(p[i][0]-p[0][0])*(b[1]-p[0][1])-(b[0]-p[0][0])*(p[i][1]-p[0][1]),0))>1e-6;
+}
 export function partitionVillageRoads(world){
  const remaining=[],promenades=[];
  for(const road of world.roads||[]){
   const t=road.tags||{},p=road.points||[];
   // Explicit paved materials only: unknown surfaces keep the existing street.
   // No bridges, stairs, crossings, tunnels, elevated ways or private access.
-  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&!t.bridge&&!t.tunnel&&!t.layer&&!t.crossing&&t.footway!=='crossing'&&t.footway!=='sidewalk'&&t.access!=='private'&&t.foot!=='no'&&t.area!=='yes'&&p.length>=2&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
+  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&!t.bridge&&!t.tunnel&&!t.layer&&!t.crossing&&t.footway!=='crossing'&&t.footway!=='sidewalk'&&t.access!=='private'&&t.foot!=='no'&&(t.area!=='yes'||isVillagePlaza(road))&&p.length>=2&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
   (eligible?promenades:remaining).push(road);
  }
  return {remaining,promenades};
@@ -87,8 +95,8 @@ export function promenadeDrape(geometry){
 
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
- const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color();
- function tri(a,b,c,tint,kind){
+ const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color(),plazaIds=[];
+ function tri(a,b,c,tint,kind,lift=.065){
   const bin=bins[kind];color.set(tint);
   const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
   const det=cross(a,b,c);if(Math.abs(det)<1e-8)return;
@@ -97,7 +105,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    // Preserve upward winding even if the clipper returns reversed vertices.
    for(const point of winding<0?[p,q,r]:[p,r,q]){
     const [x,z]=point,wb=cross(a,point,c)/det,wc=cross(a,b,point)/det,wa=1-wb-wc;
-    bin.pos.push(x,sample(x,z)+.065,z);bin.colors.push(color.r,color.g,color.b);
+    bin.pos.push(x,sample(x,z)+lift,z);bin.colors.push(color.r,color.g,color.b);
     bin.uv.push(wa*a[2]+wb*b[2]+wc*c[2],wa*a[3]+wb*b[3]+wc*c[3]);
    }
   }
@@ -114,6 +122,21 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   const p=[];
   for(const q of road.points)if(!p.length||Math.hypot(q[0]-p.at(-1)[0],q[1]-p.at(-1)[1])>.001)p.push(q);
   if(p.length<2)continue;
+  if(road.tags.area==='yes'){
+   if(!isVillagePlaza(road))continue;
+   // Reuse Three.js polygon triangulation and the existing KAIST DEM clipper.
+   // Remove the closing duplicate; preserve the concave surveyed OSM outline.
+   // World-metre UVs keep the same 0.24 m paver repeat across the entire plaza.
+   const ring=p.slice(0,-1).map(([x,z])=>new T.Vector2(x,z));
+   const vertices=ring.map(({x,y:z})=>[x,z,x/.24,z/.24]);
+   const kind=units?1:0,before=bins[kind].pos.length;
+   // Keep the surface below the existing 65 mm path overlays, avoiding coplanar
+   // depth fighting where mapped centerlines cross the pedestrian area.
+   for(const [a,b,c] of T.ShapeUtils.triangulateShape(ring,[]))
+    tri(vertices[a],vertices[b],vertices[c],tint,kind,.052);
+   if(bins[kind].pos.length>before)plazaIds.push(road.id);
+   continue;
+  }
   const rows=[[...p[0],0]];let distance=0;
   for(let i=1;i<p.length;i++){
    const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),n=Math.ceil(len/2);
@@ -148,7 +171,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
  g.setAttribute('color',new T.Float32BufferAttribute(bins.flatMap(b=>b.colors),3));
  g.setAttribute('uv',new T.Float32BufferAttribute(bins.flatMap(b=>b.uv),2));
  let offset=0;bins.forEach((b,i)=>{const n=b.pos.length/3;if(n)g.addGroup(offset,n,i);offset+=n});
- g.computeVertexNormals();if(offset)g.computeBoundingSphere();return g;
+ g.computeVertexNormals();if(offset)g.computeBoundingSphere();g.userData.osmPlazaIds=plazaIds;return g;
 }
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
  if(!promenades.length)return null;
@@ -311,7 +334,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     return {inside,edge};
  };
  const exclusions=[];
- for(const area of mappedAreas){
+ for(const area of [...mappedAreas,...(roads||[]).filter(isVillagePlaza)]){
   const t=area.tags||{},ring=area.points;
   if(t.location==='underground'||t.parking==='underground'||t.indoor==='yes'||(t.layer&&t.layer!=='0')||(t.level&&t.level!=='0'))continue;
   const hardscape=t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||

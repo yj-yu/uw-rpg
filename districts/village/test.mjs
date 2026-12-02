@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -96,6 +96,24 @@ for(let i=0;i<dp.count;i+=3){
  const y=(dp.getY(i)+dp.getY(i+1)+dp.getY(i+2))/3;
  assert(Math.abs(y-drape.height(x,z)-.065)<.0001);
 }
+// A concave pedestrian area must fill its footprint, not stroke the perimeter.
+const plazaFixture=road(201,{...base,highway:'pedestrian',area:'yes'},[[1,1],[7,1],[7,3],[3,3],[3,7],[1,7],[1,1]]);
+assert(isVillagePlaza(plazaFixture));
+const plazaGeom=pavingGeometry(T,[plazaFixture],()=>-999,ground),plazaPos=plazaGeom.attributes.position;
+assert.deepEqual(plazaGeom.userData.osmPlazaIds,[201]);
+let plazaArea=0;
+for(let i=0;i<plazaPos.count;i+=3){
+ const a=[plazaPos.getX(i),plazaPos.getZ(i)],b=[plazaPos.getX(i+1),plazaPos.getZ(i+1)],c=[plazaPos.getX(i+2),plazaPos.getZ(i+2)];
+ const x=(a[0]+b[0]+c[0])/3,z=(a[1]+b[1]+c[1])/3;
+ plazaArea+=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
+ assert(x<=3.00001||z<=3.00001,'Concave notch must remain empty');
+ assert(Math.abs((plazaPos.getY(i)+plazaPos.getY(i+1)+plazaPos.getY(i+2))/3-drape.height(x,z)-.052)<.0001);
+}
+assert(Math.abs(plazaArea-20)<.0001);
+assert(!isVillagePlaza({...plazaFixture,points:plazaFixture.points.slice(0,-1)}));
+assert(!isVillagePlaza({...plazaFixture,tags:{...plazaFixture.tags,level:'1'}}));
+const actualPlazaFixture={origin:[-122.29892,47.66309],roads:[plazaFixture,{...plazaFixture,id:202,tags:{...plazaFixture.tags,access:'private'}}]};
+assert.deepEqual(partitionVillageRoads(actualPlazaFixture).promenades.map(r=>r.id),[201]);
 // A 90-degree turn with unequal segment lengths retains the declared
 // width along both legs, instead of pinching the walk at the corner.
 const bend=pavingGeometry(T,[road(101,{...base,width:'2'},[[1,1],[5,1],[5,4]])],()=>0);
@@ -196,6 +214,9 @@ assert(matched.length>0,'No explicit paved promenades in committed OSM snapshot;
 const turf=turfPixels();assert.equal(turf.length,64*64*4);
 assert(new Set(turf.filter((_,i)=>i%4===0)).size>16);
 for(let i=0;i<turf.length;i+=4){assert.equal(turf[i],turf[i+1]);assert.equal(turf[i],turf[i+2]);assert.equal(turf[i+3],255);}
+const actualPlazas=p.promenades.filter(isVillagePlaza);
+assert.deepEqual(actualPlazas.map(r=>r.id).sort(),[1270570454,1270571113]);
+assert.deepEqual(realGeom.userData.osmPlazaIds.slice().sort(),actualPlazas.map(r=>r.id).sort());
 const actualAreas=partitionVillageAreas(world);
 assert.equal(actualAreas.remaining.length+actualAreas.landscaped.length,(world.areas||[]).length);
 console.log('Mapped Village landcover candidates:',JSON.stringify(actualAreas.landscaped.map(a=>({id:a.id,tags:a.tags,vertices:a.points.length}))));

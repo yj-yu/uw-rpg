@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {chromium} from 'playwright';
+import * as T from 'three';
 import {villageCenter} from './promenades.mjs';
 // Patch only the disposable CI checkout. Shared game.js is owned by integration.
 const file='game.js', original=fs.readFileSync(file,'utf8');
@@ -11,7 +12,7 @@ const loadingFile='loading.js',originalLoading=fs.readFileSync(loadingFile,'utf8
 let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,villageCenter,addVillageLandcover} from './districts/village/promenades.mjs';\n"+original;
 const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);game=game.replace(a,b)};
 const streetHook=game.includes('buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);')?'buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);':'buildStreets(THREE,scene,data.roads,height);';
-replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry);');
+replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry);');
 const landcoverHook=game.includes('addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)')?'addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)':'addLandcover(THREE,scene,data,height,blocked)';
 replace(landcoverHook,'addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover)');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
@@ -76,7 +77,7 @@ try{
  assert(landcover?.villageTurfAreas>0,'No mapped artificial turf replacements');
  assert(landcover?.villageSeatingAreas>0,'No mapped outdoor seating polygons rendered');
  const furniture=await page.evaluate(()=>window.__villageFurniture);console.log('SNU CC0 furniture placements:',furniture);
- const {partitionVillageRoads,partitionVillageSeating}=await import('./promenades.mjs');
+ const {partitionVillageRoads,partitionVillageSeating,isVillagePlaza,pavingGeometry}=await import('./promenades.mjs');
  const {promenades}=partitionVillageRoads(world);
  // Review actual OSM-tagged pavers closest to the geotagged reference photo.
 const [lon,lat]=world.origin;
@@ -90,7 +91,7 @@ function distance(r){
  }
  return best;
 }
-const selected=promenades.filter(r=>['paving_stones','sett','bricks'].includes(r.tags.surface)).sort((a,b)=>distance(a)-distance(b)).slice(0,3);
+const selected=promenades.filter(r=>!isVillagePlaza(r)&&['paving_stones','sett','bricks'].includes(r.tags.surface)).sort((a,b)=>distance(a)-distance(b)).slice(0,3);
 const positions=selected.map(r=>{const i=Math.max(1,Math.floor(r.points.length/2)),a=r.points[i-1],b=r.points[i];return [(a[0]+b[0])/2,(a[1]+b[1])/2]});
 const photoProximity=selected.map(r=>({id:r.id,metres:distance(r)}));
 console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.stringify(photoProximity));
@@ -103,7 +104,21 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
  const centers=seatAreas.map(a=>{const ring=a.points.slice(0,-1);return ring.reduce((p,q)=>[p[0]+q[0]/ring.length,p[1]+q[1]/ring.length],[0,0])});
  centers.sort((a,b)=>Math.hypot(a[0]-camera[0],a[1]-camera[1])-Math.hypot(b[0]-camera[0],b[1]-camera[1]));
  assert(centers.length,'Mapped outdoor seating target missing');
- const shots=[...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'},{p:centers[0],name:'outdoor-seating'}];
+ const plazas=promenades.filter(isVillagePlaza);
+ const plazaIds=await page.evaluate(()=>window.__villagePaving?.geometry.userData.osmPlazaIds);
+ assert.deepEqual(plazaIds.slice().sort(),plazas.map(r=>r.id).sort());
+ const plazaShots=plazas.map(r=>{
+  // Select a triangle interior, not an average that could land outside a concave area.
+  const g=pavingGeometry(T,[r],()=>0),p=g.attributes.position;
+  let best=-1,target=null;
+  for(let i=0;i<p.count;i+=3){
+   const a=[p.getX(i),p.getZ(i)],b=[p.getX(i+1),p.getZ(i+1)],c=[p.getX(i+2),p.getZ(i+2)];
+   const area=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));
+   if(area>best){best=area;target=[(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3];}
+  }
+  g.dispose();assert(target);return {p:target,name:'plaza-'+r.id};
+ });
+ const shots=[...plazaShots,...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'},{p:centers[0],name:'outdoor-seating'}];
  const captures=[],hashes=new Set();
  fs.mkdirSync('village-review',{recursive:true});
  for(const {p:[x,z],name} of shots){
@@ -118,5 +133,5 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
   captures.push({name,target:[x,z],camera,sha256});
  }
  assert.deepEqual(errors,[]);assert(furniture>0,'No CC0 furniture rendered');
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,landcover,errors,captures},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,plazaIds,landcover,errors,captures},null,2));
 }finally{await browser.close();fs.writeFileSync(file,original);fs.writeFileSync(loadingFile,originalLoading)}
