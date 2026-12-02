@@ -38,6 +38,19 @@ assert.equal(geom.groups[0].count,v.count,'Pavers must cover the full mapped wid
 assert(Math.max(...uv.array)>8/.24,'UV uses local metres');
 const concrete=pavingGeometry(T,[road(8,{...base,surface:'concrete'},[pt(0,0),pt(0,8)])],height);
 assert.deepEqual(concrete.groups.map(g=>g.materialIndex),[0]);
+for(const surface of ['concrete','concrete:plates']){
+ const g=pavingGeometry(T,[road(84,{...base,surface,width:'2'},[[0,0],[0,8]])],()=>0);
+ const p=g.attributes.position,col=g.attributes.color,expected=new T.Color(0xa7a298);
+ assert.equal(p.count,24,'No fabricated edge strips');
+ let area=0;
+ for(let i=0;i<p.count;i++){
+  assert(Math.abs(col.getX(i)-expected.r)<1e-6&&Math.abs(col.getY(i)-expected.g)<1e-6&&Math.abs(col.getZ(i)-expected.b)<1e-6);
+  if(i%3===0)area+=Math.abs((p.getX(i+1)-p.getX(i))*(p.getZ(i+2)-p.getZ(i))-(p.getZ(i+1)-p.getZ(i))*(p.getX(i+2)-p.getX(i)))/2;
+ }
+ assert(Math.abs(area-16)<1e-6);
+ g.dispose();
+}
+
 // Explicit asphalt uses the same KAIST-derived road grain and full-width
 // world-space UVs, not the generic concrete material or invented edging.
 const asphaltRoad=road(83,{...base,surface:'asphalt',width:'2'},[[0,0],[0,8]]);
@@ -484,3 +497,15 @@ console.log('Garden proxy clearance from shared street sidewalks passed');
   assert(Math.abs(e[2]+Math.sin(yaw)*p.radius)<.0001);
  }
  console.log('Mapped hardscape exclusions and deterministic crown rotations passed',unguarded.length,guarded.length);
+
+const concreteWays=partitionVillageRoads(world).promenades.filter(r=>['concrete','concrete:plates'].includes(r.tags.surface)&&!isVillagePlaza(r));
+assert(concreteWays.length>0);
+const actualConcrete=pavingGeometry(T,concreteWays,realTerrain.height,realTerrain.ground.geometry);
+const concreteColor=new T.Color(0xa7a298),cp=actualConcrete.attributes.position,cc=actualConcrete.attributes.color;
+assert(cp.count>0);
+for(let i=0;i<cp.count;i++){
+ assert(Math.abs(cc.getX(i)-concreteColor.r)<1e-6&&Math.abs(cc.getY(i)-concreteColor.g)<1e-6&&Math.abs(cc.getZ(i)-concreteColor.b)<1e-6);
+ assert(Math.abs(cp.getY(i)-realDrape.height(cp.getX(i),cp.getZ(i))-.065)<.01);
+}
+console.log('Full-width mapped concrete paths:',concreteWays.length);
+actualConcrete.dispose();
