@@ -1,0 +1,75 @@
+// Original mapped Suzzallo foundation; OSM contributors, ODbL 1.0.
+// Exact rings pinned to PR #19; metres, east +X, south +Z.
+// DEM split technique reused from scoped Raitt Hall worker, not a new terrain system.
+const outer=[[39.2,-58.17],[7.66,-64.01],[8.08,-66.85],[5.51,-67.3],[5.02,-65.68],[-6.43,-60.21],[-4.91,-56.97],[-7.55,-55.75],[-9.1,-55.03],[-10.47,-54.4],[-11.97,-57.61],[-48.17,-40.57],[-49.83,-41.35],[-53.83,-49.75],[-55.1,-52.4],[-57.06,-55.82],[-57.33,-56.88],[-57.54,-59.41],[-57.78,-62.76],[-51.95,-95.58],[-46.34,-127.68],[-42.46,-127.04],[-42.34,-128.07],[-38.64,-131.63],[-33.65,-130.69],[-31.45,-126.13],[-31.59,-125.23],[-27.38,-124.43],[-27.56,-123.39],[-26.36,-123.2],[-25.85,-123.12],[-25.76,-123.52],[8.47,-117.44],[6.53,-105.58],[46.69,-98.38]];
+const inner=[[-19.9,-75.52],[-24.01,-76.1],[-24.73,-72.12],[-32.51,-73.43],[-31.63,-78.58],[-35.12,-81.17],[-35.64,-83.42],[-39.17,-63.71],[-38.26,-63.55],[-38.78,-60.23],[-17.34,-70.24]];
+const anchor=[-5.545,-86.1];
+const same=(a,b)=>Array.isArray(a)&&a.length===2&&a.every((v,i)=>Number.isFinite(v)&&Math.abs(v-b[i])<1e-4);
+function match(p,r){
+  const n=r.length;
+  if(!Array.isArray(p)||p.length!==n+1||!same(p[0],p[n]))return false;
+  const start=r.findIndex(q=>same(p[0],q));
+  return start>=0&&[1,-1].some(d=>p.slice(0,n).every((q,i)=>same(q,r[(start+d*i+n)%n])));
+}
+export function matchesSuzzalloFoundation(b){
+  return Number(b?.id)===2955450&&b.osmType==='relation'&&b.tags?.name==='Suzzallo Library'&&
+    Array.isArray(b.holes)&&b.holes.length===1&&match(b.points,outer)&&match(b.holes[0],inner);
+}
+export function suzzalloTerrainSections(a,b,grid){
+  const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
+  const cuts=Array.from({length:n+1},(_,i)=>i/n);
+  if(grid!==undefined){
+    const {x,z,dx,dz,nx,nz}=grid??{};
+    if(![x,z,dx,dz].every(Number.isFinite)||dx<=0||dz<=0||
+       !Number.isInteger(nx)||!Number.isInteger(nz)||nx<2||nz<2)throw RangeError('Invalid Suzzallo DEM grid');
+    const uv=p=>[(p[0]-x)/dx,(p[1]-z)/dz];
+    const [u,v]=uv(a),[U,V]=uv(b);
+    if([u,U].some(k=>k<0||k>nx-1)||[v,V].some(k=>k<0||k>nz-1))throw RangeError('Suzzallo perimeter outside DEM');
+    const cross=(p,q)=>{
+      if(Math.abs(q-p)<1e-10)return;
+      for(let k=Math.floor(Math.min(p,q))+1;k<Math.max(p,q);k++){
+        const t=(k-p)/(q-p);if(t>1e-9&&t<1-1e-9)cuts.push(t);
+      }
+    };
+    cross(u,U);cross(v,V);cross(u+v,U+V);
+  }
+  return cuts.sort((a,b)=>a-b).filter((t,i,all)=>!i||t-all[i-1]>1e-9);
+}
+
+export function planSuzzalloFoundation(b,baseHeight,terrainHeightAt,terrainGrid){
+  if(!matchesSuzzalloFoundation(b))return null;
+  if(!Number.isFinite(baseHeight)||typeof terrainHeightAt!=='function')throw RangeError('Invalid Suzzallo terrain sampler');
+  const positions=[],counts=[];
+  for(const [ring,hole] of [[outer,false],[inner,true]]){
+    const samples=[];let area=0;
+    for(let i=0;i<ring.length;i++){
+      const a=ring[i],c=ring[(i+1)%ring.length];
+      area+=a[0]*c[1]-c[0]*a[1];
+      for(const t of suzzalloTerrainSections(a,c,terrainGrid).slice(0,-1)){
+        const x=a[0]+(c[0]-a[0])*t,z=a[1]+(c[1]-a[1])*t,y=terrainHeightAt(x,z);
+        if(!Number.isFinite(y))throw RangeError('Missing Suzzallo perimeter terrain height');
+        samples.push([x-anchor[0],Math.min(-.02,y-baseHeight-.08),z-anchor[1]]);
+      }
+    }
+    counts.push(samples.length);
+    // Outer faces point away from the solid; hole faces point into the courtyard.
+    const forward=(area>0)!==hole;
+    for(let i=0;i<samples.length;i++){
+      const a=samples[i],c=samples[(i+1)%samples.length],ta=[a[0],.08,a[2]],tc=[c[0],.08,c[2]];
+      if(forward)positions.push(...ta,...tc,...c,...ta,...c,...a);
+      else positions.push(...ta,...c,...tc,...ta,...a,...c);
+    }
+  }
+  return {positions,counts};
+}
+export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid){
+  const p=planSuzzalloFoundation(b,baseHeight,terrainHeightAt,terrainGrid);
+  if(!p)return null;
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(p.positions,3));
+  geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+  const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x85837b,roughness:.95}));
+  mesh.name='Suzzallo mapped outer and courtyard foundation';
+  mesh.userData.perimeterSamples=p.counts;
+  return mesh;
+}
