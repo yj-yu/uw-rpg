@@ -32,3 +32,20 @@ const move=(d,expected,zoom=1)=>{
 };
 move(20,0);move(100,1);move(90,1);move(80,0);move(150,0,2);move(200,1,2);
 console.log('Suzzallo LOD: one visible level, stable anchor, ground/courtyard and zoom/hysteresis checks passed');
+
+const terrainLOD=createSuzzalloLOD(T,b,{baseHeight:5,
+  terrainHeightAt:(x,z)=>2+.02*x+.01*z,terrainGrid:{x:-100,z:-160,dx:5,dz:5,nx:40,nz:40}});
+assert(terrainLOD.isLOD);assert.equal(terrainLOD.position.y,5);
+assert.equal(terrainLOD.children.length,3);assert.equal(terrainLOD.levels.length,2);
+const skirt=terrainLOD.children.find(m=>m.name==='Suzzallo mapped outer and courtyard foundation');
+assert(skirt?.isMesh);
+for(const [distance,index] of [[20,0],[100,1],[80,0]]){
+  camera.zoom=1;camera.position.set(terrainLOD.position.x+distance,5,terrainLOD.position.z);
+  camera.updateMatrixWorld(true);terrainLOD.update(camera);
+  assert.equal(terrainLOD.getCurrentLevel(),index);
+  assert(terrainLOD.levels[index].object.visible);
+  assert(!terrainLOD.levels[1-index].object.visible);assert(skirt.visible);
+}
+const courtyardRay=new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0));
+assert.equal(courtyardRay.intersectObject(skirt).length,0);
+assert.equal(createSuzzalloLOD(T,{...b,holes:[]},{terrainHeightAt:()=>0}),null);
