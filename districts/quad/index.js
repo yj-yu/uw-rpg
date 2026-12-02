@@ -5,24 +5,32 @@ const quadSegmentDistance=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*d
 // systems/streets.js (317921e73e4e9ed47ae371f3a53e60066acc6a0f), not survey widths.
 const quadRoadWidths={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
 const quadMotor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
-export function quadRoadSegments(world,origin,radius){
+export function quadRoadSegments(world,origin,radius,withSurfaces=false){
  const paths=[];
  for(const r of world.roads||[]){
   const t=r?.tags||{},kind=t.highway;
   if(!kind||t.tunnel==='yes'||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
   const tagged=parseFloat(t.width);
   const w=Number.isFinite(tagged)&&tagged>0&&tagged<50?tagged:quadRoadWidths[kind]||quadRoadWidths[kind.replace(/_link$/,'')]||3;
-  const side=t.sidewalk,sidewalk=quadMotor.test(kind)&&(/primary|secondary|tertiary|residential/.test(kind))&&side!=='no'&&side!=='separate';
+  const motor=quadMotor.test(kind);
+  const side=t.sidewalk,sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind))&&side!=='no'&&side!=='separate';
   for(let i=1;i<(r.points?.length||0);i++){
    const a=r.points[i-1],b=r.points[i];if(!validPoint(a)||!validPoint(b))continue;
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(len<.05||quadSegmentDistance(origin,a,b)>radius+w/2+1.7)continue;
-   paths.push([a,b,w/2]);
+   // Main streets.js drapes asphalt at +.055 m and paths at +.062 m.
+   // Allow the +.065 m brick replacement from Quad PR #42 too.
+   paths.push(withSurfaces?[a,b,w/2,motor?.055:.065]:[a,b,w/2]);
    // Same directed sidewalk offsets as the actual renderer; include curb within the strip.
    if(sidewalk)for(const sign of [-1,1]){
     if(side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;
     const d=sign*(w/2+.85),ox=-dz/len*d,oz=dx/len*d;
-    paths.push([[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85]);
+    const strip=[[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85];
+    paths.push(withSurfaces?[...strip,.085]:strip);
+    if(withSurfaces){
+     const curb=sign*(w/2+.075),cx=-dz/len*curb,cz=dx/len*curb;
+     paths.push([[a[0]+cx,a[1]+cz],[b[0]+cx,b[1]+cz],.075,.11]);
+    }
    }
   }
  }
@@ -87,7 +95,21 @@ export function quadSiteSeed(x,z){
  return (Math.imul(Math.round(x*100),73856093)^Math.imul(Math.round(z*100),19349663)^2901962)>>>0;
 }
 
-export function quadPetalFrame(x,z,heightAt,blocked=()=>false){
+// Existing rendered surface offsets, not measured curb elevations. Use the
+// actual finite rectangular strips rather than extending them past endpoints.
+export function quadPetalLift(x,z,surfaces=[]){
+ let lift=.045; // shared landcover turf
+ for(const [a,b,w,h] of surfaces){
+  const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+  if(!Number.isFinite(h)||len<.05)continue;
+  const along=((x-a[0])*dx+(z-a[1])*dz)/len;
+  const across=Math.abs((x-a[0])*dz-(z-a[1])*dx)/len;
+  // Include the small petal footprint at the edge of the strip.
+  if(along>=-.025&&along<=len+.025&&across<=w+.025)lift=Math.max(lift,h);
+ }
+ return lift;
+}
+export function quadPetalFrame(x,z,heightAt,blocked=()=>false,surfaceLift=.045){
  if(blocked(x,z,.04))return null;
  const h=heightAt(x,z),d=.12;
  const a=heightAt(x-d,z),b=heightAt(x+d,z),c=heightAt(x,z-d),e=heightAt(x,z+d);
@@ -95,7 +117,7 @@ export function quadPetalFrame(x,z,heightAt,blocked=()=>false){
  const dx=(b-a)/(2*d),dz=(e-c)/(2*d);
  if(Math.hypot(dx,dz)>1.2)return null;
  const n=Math.hypot(dx,1,dz);
- return {p:[x,h+.065,z],normal:[-dx/n,1/n,-dz/n]};
+ return {p:[x,h+surfaceLift+.02,z],normal:[-dx/n,1/n,-dz/n]};
 }
 
 // Small drooping branchlets at existing branch ends, never new tree sites.
@@ -200,7 +222,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
     const fork=[x+leanX,y+2.1,z+leanZ];branch([x,y-.07,z],fork,.35+rnd()*.12,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
-    const roads=quadRoadSegments(world,[x,z],16);
+    const roads=quadRoadSegments(world,[x,z],16,true);
     const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(([a,b,w])=>quadSegmentDistance([px,pz],a,b)<w+r);
     for(const [a,b,r,shade] of quadRootSegments(x,z,heightAt,rootBlocked,spin))branch(a,b,r,shade);
     for(let i=0;i<5;i++){
@@ -224,7 +246,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     if(hues.length)crown.push({p:[x+leanX,y+h,z+leanZ],s:[2.05,.95,1.9],a:spin,color:hues[0]});
     if(season==='spring')for(let i=0;i<80;i++){
       const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*4.2,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
-      const frame=quadPetalFrame(px,pz,heightAt,blocked),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
+      const frame=quadPetalFrame(px,pz,heightAt,blocked,quadPetalLift(px,pz,roads)),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
       if(frame)petals.push({...frame,s,a:rotation,color:hues[i%hues.length]});
     }
   }
