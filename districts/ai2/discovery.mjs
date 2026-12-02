@@ -175,6 +175,39 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
 // terrain loader already validates the USGS/NAVD88 and NHD dataset; do not
 // recreate it or enable field observations in the flat OSM/demo fallback.
 // createProgress already holds this array by reference and persists visited names.
+// Describe the existing rendered lake polygon, not a surveyed shoreline,
+// live gauge reading, or bathymetry. Use its own NAVD88 level, not the
+// terrain.waterLevel convenience value (which defaults to Lake Washington).
+function attachWaterEvidence(target, terrain) {
+  if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
+  const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
+  if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
+  let distance=Infinity;
+  for(const lake of lakes){
+    if(!Array.isArray(lake.holes))return;
+    for(const ring of [lake.outer,...lake.holes]){
+      if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
+        ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])return;
+      for(let i=1;i<ring.length;i++){
+        const [ax,az]=ring[i-1], [bx,bz]=ring[i];
+        const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+        if(!Number.isFinite(len2)||len2===0)continue;
+        const t=Math.max(0,Math.min(1,((target.x-ax)*dx+(target.z-az)*dz)/len2));
+        distance=Math.min(distance,Math.hypot(target.x-ax-t*dx,target.z-az-t*dz));
+      }
+    }
+  }
+  if(!Number.isFinite(distance))return;
+  const ground=terrain.height(target.x,target.z);
+  if(!Number.isFinite(ground))return;
+  target.waterEvidence={
+    waterBody:'Lake Union',verticalDatum:'NAVD88',
+    modelWaterLevelMetres:lakes[0].level,
+    mappedBoundaryDistanceMetres:Math.round(distance*10)/10 || 0,
+    modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
+    source:'Washington Ecology NHD / USACE Seattle District'
+  };
+}
 export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   if(!Array.isArray(landmarks) || typeof blocked!=='function' ||
      !terrain?.grid || typeof terrain.height!=='function' ||
@@ -183,6 +216,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   // caller's collision callback omits water. No fabricated bathymetry.
   const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
     (x,z)=>terrain.height(x,z),landmarks);
+  for(const target of added)attachWaterEvidence(target,terrain);
   landmarks.push(...added);
   return added;
 }
