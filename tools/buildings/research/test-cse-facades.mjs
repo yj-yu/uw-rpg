@@ -24,6 +24,15 @@ for(const b of hits){
    assert(nearby.some(g=>g.along>0&&g.along>(a.w+g.g.w)/2));
    assert(nearby.some(g=>g.along<0&&-g.along>(a.w+g.g.w)/2));
   }
+  const shades=p.panels.filter(a=>a.mat==='shade'&&a.d===.60);
+  assert(shades.length>0);
+  for(const a of shades){
+   assert.equal(a.pitch,Math.PI/22);
+   const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+   const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+   const lips=p.panels.filter(q=>q.mat==='metal'&&q.d===.08&&q.pitch===a.pitch&&q.angle===a.angle&&Math.abs(along(q))<1e-7&&Math.abs(outward(q)-.30*Math.cos(a.pitch))<1e-7&&Math.abs(q.y-a.y+.30*Math.sin(a.pitch))<1e-7);
+   assert.equal(lips.length,1);
+  }
   const atrium=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.ht-(p.h/6-.10))<1e-6);
   assert.equal(atrium.length,5);assert.equal(new Set(atrium.map(a=>`${a.x},${a.z}`)).size,1);
   assert(p.panels.some(a=>a.mat==='metal'&&a.d===.56));
@@ -140,7 +149,7 @@ for(const b of hits){
   for(const a of fins){assert(Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30);assert(a.y-a.ht/2>=p.h/3);}
   assert.equal(new Set(fins.map(a=>a.y)).size,4);
  }
- for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+.001);}
+ for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+.001);}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
  assert.equal(m.userData.height,p.h);
