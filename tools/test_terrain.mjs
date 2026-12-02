@@ -195,3 +195,105 @@ function rainRegression(createSeattleRain,assert){
 }
 rainRegression(createSeattleRain,assert);
 console.log('SNU Seattle rain: desktop/mobile budgets, motion, recycling, pause and terrain anchor passed');
+
+import {createStreetWetness} from '../systems/street-wetness.js';
+function wetRegression(createStreetWetness,assert){
+ let n=0;const check=(b)=>{assert(b,"wetness assertion "+(n+1));n++};const near=(a,b)=>Math.abs(a-b)<1e-9;
+ class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+ const c=createStreetWetness(),mat=()=>({color:new Color(.8),roughness:.95});
+ const a=mat(),b=mat(),w=mat(),l=mat(),p=mat();
+ for(const [k,m] of [['asphalt',a],['asphalt',b],['walk',w],['yellow',l],['path',p]])c.register(k,m);
+ check(c.stats().materials.length===4);
+ c.update(.4,.65);check(near(c.stats().wet,.04));
+ c.update(9.6,.65);check(near(c.stats().wet,1));
+ check(near(a.roughness,.35)&&near(b.roughness,.35));check(near(w.roughness,.5));check(near(l.roughness,.95));check(near(p.roughness,.95));
+ check(near(a.color.v,.8*.62)&&near(w.color.v,.8*.7)&&near(l.color.v,.8*.85));
+ const frozen=c.stats().wet;c.update(0,0);check(c.stats().wet===frozen);
+ c.update(.4,0);check(near(c.stats().wet,.996));
+ c.update(100,0);check(c.stats().wet===0);check(near(a.roughness,.95)&&near(a.color.v,.8));
+ c.update(1,0);check(c.stats().wet===0);
+ c.update(NaN,1);check(c.stats().wet===0);
+ c.update(20,.2);check(near(c.stats().wet,.6));
+ return n;
+}
+console.log('SNU street wetness assertions passed:',wetRegression(createStreetWetness,assert));
+
+
+import {createSeattleSnow} from '../systems/seattle-snow.js';
+function snowRegression(createSeattleSnow,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ class Geometry{constructor(){this.attributes={}}setAttribute(k,v){this.attributes[k]=v}}
+ class Attr{constructor(array,size){this.array=array;this.count=array.length/size;this.needsUpdate=false}}
+ class Material{constructor(o){Object.assign(this,o)}}
+ class Points{constructor(geometry,material){this.geometry=geometry;this.material=material;this.position={set:(...v)=>{this.anchor=v}}}}
+ const T={BufferGeometry:Geometry,BufferAttribute:Attr,Points,PointsMaterial:Material,CanvasTexture:class{}};
+ const canvasFactory=()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})});
+ for(const mobile of [false,true]){
+  const scene={add(m){this.mesh=m}}, {mesh,update}=createSeattleSnow(T,scene,{mobile,random:()=>.5,canvasFactory});
+  const a=mesh.geometry.attributes.position,cam={x:12,y:60,z:-4};
+  check(a.count===(mobile?700:1500),"snow budget");check(scene.mesh===mesh&&!mesh.visible&&!mesh.material.depthWrite,"hidden default");
+  update(0,.65,cam,()=>20);check(mesh.visible&&Math.abs(mesh.material.opacity-.78)<1e-9,"opacity");check(mesh.anchor.join(",")==="12,48,-4","elevated anchor");
+  const y=a.array[1];update(1,.65,cam,()=>20,.2,.1);check(Math.abs(a.array[1]-(y-.05*(1.1+.5*Math.sin(Math.fround(3.14)))))<1e-5,"donor fall rate and delta clamp");check(a.needsUpdate,"GPU update");
+  a.array[1]=-3.99;update(.05,.65,cam,()=>20);check(a.array[1]===29.5,"recycling");
+  a.array[0]=40.01;update(.05,.65,cam,()=>20,1,0);check(a.array[0]<0&&a.array[0]>=-40,"horizontal wrap");
+  const frozen=a.array.slice(0,3);update(0,.65,{x:0,y:25,z:0},()=>20);check(frozen.every((v,i)=>v===a.array[i])&&mesh.anchor[1]===20,"pause and floor");
+  update(.05,0,cam,()=>20);check(!mesh.visible&&frozen.every((v,i)=>v===a.array[i]),"clear weather");
+ }return count;
+}
+console.log('SNU snow assertions passed:',snowRegression(createSeattleSnow,assert));
+
+import {createBridgeDecks,advanceBridgeWalk} from '../systems/bridge-decks.js';
+
+function bridgeRegression(createBridgeDecks,advanceBridgeWalk,triangleHeight,world,dem,assert){
+ let n=0;const check=(v,msg)=>{assert(v,msg);n++};
+ const grid=dem.grid,h=(x,z)=>triangleHeight(grid,grid.heights,x,z),decks=createBridgeDecks(world.roads,h);
+ check(decks.size===3,'three exact OSM span IDs');
+ for(const id of ['4921383','160546651','4704942']){
+  const d=decks.get(id);check(!!d,'known OSM span '+id);
+  const point=(s,off=0)=>{const a=d.first,b=d.last,dx=(b[0]-a[0])/d.length,dz=(b[1]-a[1])/d.length;return [a[0]+dx*s-dz*off,a[1]+dz*s+dx*off]};
+  const near=(a,b)=>Math.abs(a-b)<1e-6,mid=point(d.length/2);
+  check(near(d.deck(...d.first),h(...d.first))&&near(d.deck(...d.last),h(...d.last)),'endpoints share DEM');
+  check(near(d.deck(...mid),(d.start+d.end)/2)&&near(d.deck(...point(d.length/2,.4)),d.deck(...mid)),'linear deck and common rail elevation');
+  check(near(d.deck(...point(-3)),d.start)&&near(d.deck(...point(d.length+3)),d.end),'projection clamped');
+  const below=advanceBridgeWalk(decks,null,point(d.length/2,.2),mid,h);
+  check(below.id===null&&near(below.y,h(...mid)),'underpass never snaps up');
+  const on=advanceBridgeWalk(decks,null,d.first,point(.3),h);
+  check(on.id===id&&!on.blocked,'enter at landing');
+  const continued=advanceBridgeWalk(decks,id,point(.3),mid,h);
+  check(continued.id===id&&near(continued.y,d.deck(...mid)+.062),'shared deck walking surface');
+  const side=advanceBridgeWalk(decks,id,mid,point(d.length/2,d.width),h);
+  check(side.blocked&&side.id===id,'rail side exit blocked');
+  const exit=advanceBridgeWalk(decks,id,point(d.length-.2),point(d.length+.2),h);
+  check(exit.id===null&&!exit.blocked&&near(exit.y,h(...point(d.length+.2))),'return to ground at landing');
+  const reverse=advanceBridgeWalk(decks,null,d.last,point(d.length-.3),h);
+  check(reverse.id===id,'reverse landing entry');
+  const r=world.roads.find(r=>String(r.id)===id);
+  check(createBridgeDecks([{...r,tags:{...r.tags,access:'private'}}],h).size===0,'private span rejected');
+ }
+ check(createBridgeDecks([{id:999,tags:{bridge:'yes',highway:'footway',layer:'1'},points:[[0,0],[10,0]]}],()=>0).size===0,'unreviewed bridge unchanged');
+ return n;
+}
+
+console.log('KAIST endpoint deck and landing assertions passed:',bridgeRegression(createBridgeDecks,advanceBridgeWalk,triangleHeight,world,dem,assert));
+
+import {vehicleGroundPose,placeVehicleOnGround} from '../systems/vehicles.js';
+function vehiclePoseRegression(vehicleGroundPose,placeVehicleOnGround,assert){
+  let n=0;const check=(v,msg)=>{assert(v,msg);n++};
+  const spec={width:1.84,length:4.55},close=(a,b)=>Math.abs(a-b)<1e-9;
+  for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2,.63]){
+    const flat=vehicleGroundPose(10,-5,yaw,spec,()=>12);
+    check(close(flat.y,12.035)&&close(flat.pitch,0)&&close(flat.roll,0),'flat axle pose');
+    const slope=(x,z)=>20+.12*x-.18*z;
+    const p=vehicleGroundPose(10,-5,yaw,spec,slope);
+    check(close(p.y,slope(10,-5)+.035),'axle mean on planar DEM');
+    check(close(Math.tan(p.pitch),-.12*Math.sin(yaw)+.18*Math.cos(yaw)),'forward slope for negative-Z model');
+    check(close(Math.tan(p.roll),.12*Math.cos(yaw)+.18*Math.sin(yaw)),'cross slope for negative-Z model');
+    check(p.x===10&&p.z===-5,'no horizontal movement from grounding');
+    const mesh={userData:{spec},position:{set(...a){this.args=a}},rotation:{set(...a){this.args=a}}};
+    placeVehicleOnGround(mesh,10,-5,yaw,slope);
+    check(mesh.position.args.every((v,i)=>close(v,[10,p.y,-5][i])),'mesh position uses axle pose');
+    check(mesh.rotation.args[0]===p.pitch&&mesh.rotation.args[1]===yaw&&mesh.rotation.args[2]===p.roll&&mesh.rotation.args[3]==='YXZ','mesh orientation preserves yaw and rotation order');
+  }
+  return n;
+}
+console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegression(vehicleGroundPose,placeVehicleOnGround,assert));
