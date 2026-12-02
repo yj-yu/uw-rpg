@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const load=async p=>import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL(p,import.meta.url),'utf8')).toString('base64'));
+const {appendCodexTargets,CODEX_SITES}=await load('../systems/codex-targets.js');
+const {LORE,RALLIES,routeProg,mountCodex}=await load('../systems/campus-codex.js');
+const world=JSON.parse(readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
+const rings=world.buildings.map(b=>({p:b.points,x0:Math.min(...b.points.map(p=>p[0])),x1:Math.max(...b.points.map(p=>p[0])),z0:Math.min(...b.points.map(p=>p[1])),z1:Math.max(...b.points.map(p=>p[1]))}));
+function inside(x,z,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ins=!ins}return ins}
+const blocked=(x,z,r)=>rings.some(b=>x+r>=b.x0&&x-r<=b.x1&&z+r>=b.z0&&z-r<=b.z1&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.p)));
+const landmarks=[{name:'The Quad',x:0,z:0},{name:'Paul G. Allen Center',x:99999,z:99999}];
+const got=appendCodexTargets(landmarks,world,blocked);
+assert.equal(got.length,CODEX_SITES.length);assert.equal(landmarks.length,5);
+for(const v of got){assert.ok(!blocked(v.x,v.z,1));assert.ok(world.roads.some(r=>r.id===v.roadId))}
+assert.equal(appendCodexTargets(landmarks,{...world,origin:null},blocked).length,0);
+assert.equal(appendCodexTargets([],world,()=>true).length,0);
+assert.equal(new Set(LORE.map(x=>x.id)).size,LORE.length);
+for(const card of LORE)assert.ok(card.options[card.answer]&&card.source.startsWith('https://'));
+for(const route of RALLIES){assert.ok(route.stops.every(s=>LORE.some(c=>c.id===s)));assert.equal(routeProg(route,{}),0);assert.equal(routeProg(route,Object.fromEntries(route.stops.map(s=>[s,true]))),route.stops.length)}
+class El{
+ constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';}
+ setAttribute(k,v){this[k]=v}
+ append(...els){this.children.push(...els)}
+ replaceChildren(...els){this.children=els}
+ showModal(){this.open=true}
+ close(){this.open=false}
+}
+const store=new Map([['uw-campus-codex-v1',JSON.stringify({founding:true,unknown:true})]]);
+globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+globalThis.document={body:new El('body'),createElement:t=>new El(t)};
+const progress={state:{visited:[]}};
+let ui=mountCodex({progress,landmarks});ui.open();
+const all=(el)=>[el,...el.children.flatMap(all)];
+const button=t=>{const b=all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent===t);assert.ok(b,'Missing button '+t);b.onclick()};
+const has=t=>all(document.body.children.at(-1)).some(e=>e.textContent.includes(t));
+assert.equal(ui.count,1);
+button('Campus quests');assert.ok(has('Fictional activity'));
+button('Tools for the Quarter');assert.ok(has('Real campus fact:'));
+button('A boat repair shop');assert.ok(has('Not quite'));
+button('Writing and research help');assert.ok(has('Visit Odegaard'));assert.equal(ui.count,1);
+progress.state.visited.push('Odegaard Undergraduate Library');
+button('Writing and research help');assert.equal(ui.count,2);button('Writing and research help');assert.equal(ui.count,2);
+button('Campus quests');assert.ok(has('1 / 3 stamps'));
+for(const [name,title,answer] of [['The Quad','A Grove in Bloom','Washington Park Arboretum'],['Husky Union Building','Find Your People','Huskylink']]){
+ progress.state.visited.push(name);button(title);button(answer);button('Campus quests');
+}
+assert.ok(has('Quest complete!'));assert.equal(ui.count,4);
+button('All cards');button('The Library at the Heart of Campus');button('1926');assert.ok(has('Map stop unavailable'));assert.equal(ui.count,4);
+ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,4);assert.ok(has('✓ Tools for the Quarter'));
+assert.equal(JSON.parse(store.get('uw-campus-codex-v1')).unknown,undefined);
+console.log('Codex real-world footprint, stamp persistence, and UI state tests passed');
