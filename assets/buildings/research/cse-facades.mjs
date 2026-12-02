@@ -182,8 +182,14 @@ export function researchPlan(b) {
        add("black",t,cy+gh*.26,w,.052,.10,.135);
        // Mapillary 1021371153329516: dark frame surrounds the broad end glazing.
        // Approximate the narrow jambs using the existing black metal batch.
-       if(w>.42)for(const side of [-1,1])
-        add("black",t+side*(w/2-.035),cy,.055,gh,.11,.14);
+       if(w>.42){
+        for(const side of [-1,1])
+         add("black",t+side*(w/2-.035),cy,.055,gh,.11,.14);
+        // Complete the dark perimeter visible around the projecting curved-end
+        // glazing (Mapillary 1021371153329516). Estimated 55 mm head/sill rails.
+        for(const side of [-1,1])
+         add("black",t,cy+side*(gh/2-.0275),w-.07,.055,.11,.14);
+       }
       }
       if(cap&&f>=2){
        add("black",t,y+fh*.94,w,.10,.42,.25);

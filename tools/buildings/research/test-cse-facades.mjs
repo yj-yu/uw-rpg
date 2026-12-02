@@ -118,6 +118,16 @@ for(const b of hits){
     const along=j=>(j.x-g.x)*Math.cos(g.angle)-(j.z-g.z)*Math.sin(g.angle);
     const normal=j=>(j.x-g.x)*Math.sin(g.angle)+(j.z-g.z)*Math.cos(g.angle);
     assert(along(jambs[0])*along(jambs[1])<0);
+    const rails=p.panels.filter(j=>j.mat==='black'&&j.ht===.055&&j.d===.11&&j.edge===g.edge&&Math.abs(j.t-g.t)<1e-8&&Math.abs(j.y-g.y)<g.ht/2);
+    assert.equal(rails.length,2);
+    assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
+    const edgeLength=ring=>{const a=ring[g.edge],b=ring[(g.edge+1)%ring.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);};
+    const scale=g.y+g.ht/2<=p.splitY+1e-8?edgeLength(p.lowerRing)/edgeLength(p.ring):1;
+    for(const j of rails){
+     assert(Math.abs(j.w-(g.w-.07*scale))<1e-8);
+     assert(Math.abs(Math.abs(j.y-g.y)+j.ht/2-g.ht/2)<1e-8);
+     assert(Math.abs(normal(j)-.075)<1e-7);
+    }
     for(const j of jambs){
      assert(Math.abs(j.ht-g.ht)<1e-8);
      assert(Math.abs(normal(j)-.075)<1e-7);
