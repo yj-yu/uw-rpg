@@ -699,3 +699,38 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(mappedPond?.tags.natural==='water','Mapped OSM pond missing');
  assert(mappedPropGuard(...mappedPond.points[0],0),'Mapped pond boundary unprotected');
  console.log('Village ground-level hardscape, mapped pond and turf filtering passed');
+
+
+// Explicit negative/zero OSM tags still describe ground-level surfaces.
+// Relative layer alone is not proof that a path is underground.
+{
+ const line=[pt(-10,0),pt(10,0)], ring=propRing(0,0);
+ const zero={bridge:'no',tunnel:'no',layer:'0',level:'0',indoor:'no'};
+ const tagged=[road(1101,{...base,...zero,width:'2.5 m'},line),
+  road(1102,{...base,level:'1'},line),road(1103,{...base,indoor:'yes'},line),
+  road(1104,{...base,location:'underground'},line),
+  road(1105,{...base,area:'yes',...zero},ring),road(1106,{...base},[line[0],null])];
+ const result=partitionVillageRoads({origin,roads:tagged});
+ assert.deepEqual(result.promenades.map(r=>r.id),[1101,1105]);
+ assert(isVillagePlaza(tagged[4]));
+ const geom=pavingGeometry(T,[tagged[0]],()=>0),pos=geom.attributes.position;
+ let lo=Infinity,hi=-Infinity;
+ for(let i=0;i<pos.count;i++){lo=Math.min(lo,pos.getZ(i));hi=Math.max(hi,pos.getZ(i));}
+ assert(Math.abs(hi-lo-2.5)<.001,'Match shared tagged width parsing');
+ geom.dispose();
+ for(const [tags,expected] of [
+  [{highway:'construction'},false],[{highway:'proposed'},false],
+  [{highway:'footway',level:'1'},false],[{highway:'footway',location:'underground'},false],
+  [{highway:'footway',layer:'-1'},true],[{highway:'footway',tunnel:'building_passage'},true],
+  [{highway:'footway',...zero},true]
+ ]){
+  assert.equal(villageFurnitureClearance({origin,roads:[road(1110,tags,line)]})(...pt(0,0),.1),expected);
+ }
+ const taggedAreas=[{id:1120,tags:{leisure:'garden',...zero},points:ring},
+  {id:1121,tags:{leisure:'garden',level:'1'},points:ring},
+  {id:1122,tags:{leisure:'outdoor_seating',...zero},points:ring},
+  {id:1123,tags:{leisure:'outdoor_seating',bridge:'yes'},points:ring}];
+ assert.deepEqual(partitionVillageAreas({origin,areas:taggedAreas}).landscaped.map(a=>a.id),[1120]);
+ assert.deepEqual(partitionVillageSeating({origin,areas:taggedAreas}).seating.map(a=>a.id),[1122]);
+ console.log('Explicit ground-level tags, relative layer clearance and tagged width passed');
+}

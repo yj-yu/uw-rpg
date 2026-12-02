@@ -22,6 +22,32 @@ import {woodlandProxyPoints} from './woodland.js';
     }
     return out;
   }
+// Face cleanup directly reused from the same authorized KAIST module, blob 3586ccb62d9d28436bc0ba0078d309ef1946ca07.
+  // OSM-derived parking/road boundaries may land exactly on grid edges.
+  // Keep only real convex faces; repeated endpoints otherwise create zero-area
+  // triangles in the ground-marking fan. No terrain heights or source coordinates
+  // are changed. Data attribution: https://www.openstreetmap.org/copyright (ODbL).
+  function emitFace(p, emit) {
+    const clean = [];
+    for (const v of p) {
+      const last = clean[clean.length - 1];
+      if (!last || Math.hypot(v[0] - last[0], v[1] - last[1]) > 1e-9) clean.push(v);
+    }
+    if (clean.length > 1 && Math.hypot(clean[0][0] - clean.at(-1)[0], clean[0][1] - clean.at(-1)[1]) <= 1e-9) clean.pop();
+    if (clean.length < 3) return;
+    // Remove intermediate collinear points before downstream fan triangulation.
+    for (let i = clean.length - 1; i >= 0 && clean.length >= 3; i--) {
+      const a = clean[(i + clean.length - 1) % clean.length], b = clean[i], c = clean[(i + 1) % clean.length];
+      const abx = b[0] - a[0], abz = b[1] - a[1], bcx = c[0] - b[0], bcz = c[1] - b[1];
+      if (Math.abs(abx * bcz - abz * bcx) <= 1e-10 && abx * bcx + abz * bcz >= 0) clean.splice(i, 1);
+    }
+    if (clean.length < 3) return;
+    const a = clean[0];
+    let twiceArea = 0;
+    for (let i = 1; i + 1 < clean.length; i++)
+      twiceArea += (clean[i][0] - a[0]) * (clean[i+1][1] - a[1]) - (clean[i][1] - a[1]) * (clean[i+1][0] - a[0]);
+    if (Math.abs(twiceArea) > 1e-10) emit(clean);
+  }
   export function terrainClip(bounds, geometry) {
     const [x0, z0, x1, z1] = bounds,
       { widthSegments: nx, heightSegments: nz } = geometry.parameters;
@@ -50,9 +76,9 @@ import {woodlandProxyPoints} from './woodland.js';
           if (cell.length < 3) continue;
           const diagonal = (v) => 1 - (v[0] - left) / gx - (v[1] - top) / gz;
           if (cell.some((v) => diagonal(v) < -1e-7) && cell.some((v) => diagonal(v) > 1e-7)) {
-            emit(clip(cell, diagonal));
-            emit(clip(cell, (v) => -diagonal(v)));
-          } else emit(cell);
+            emitFace(clip(cell, diagonal), emit);
+            emitFace(clip(cell, (v) => -diagonal(v)), emit);
+          } else emitFace(cell, emit);
         }
       }
     };

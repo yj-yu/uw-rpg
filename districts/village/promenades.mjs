@@ -8,6 +8,14 @@ const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks','asphalt']);
 const width={footway:2.1,pedestrian:4,path:1.4};
+// OSM layer is relative ordering, not surveyed height. For replacement
+// meshes require ground-level tags; explicit no/zero tags are not elevation.
+function isGroundTagged(t){
+ return t.location!=='underground'&&t.parking!=='underground'&&
+  (!t.indoor||t.indoor==='no')&&(!t.bridge||t.bridge==='no')&&
+  (!t.tunnel||t.tunnel==='no')&&(!t.layer||String(t.layer)==='0')&&
+  (!t.level||String(t.level)==='0');
+}
 export function villageCenter(world){
  if(!Array.isArray(world?.origin)||world.origin.length!==2)return null;
  const [lon,lat]=world.origin;
@@ -21,7 +29,7 @@ export function inVillage(world,x,z){
 export function isVillagePlaza(road){
  const t=road.tags||{},p=road.points||[];
  return t.area==='yes'&&pedestrian.has(t.highway)&&paved.has(t.surface)&&
-  !t.level&&!t.indoor&&p.length>=4&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite))&&
+  isGroundTagged(t)&&p.length>=4&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite))&&
   p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]&&
   Math.abs(p.slice(1).reduce((sum,b,i)=>sum+(p[i][0]-p[0][0])*(b[1]-p[0][1])-(b[0]-p[0][0])*(p[i][1]-p[0][1]),0))>1e-6;
 }
@@ -31,13 +39,13 @@ export function partitionVillageRoads(world){
   const t=road.tags||{},p=road.points||[];
   // Explicit paved materials only: unknown surfaces keep the existing street.
   // No bridges, stairs, crossings, tunnels, elevated ways or private access.
-  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&!t.bridge&&!t.tunnel&&!t.layer&&!t.crossing&&t.footway!=='crossing'&&t.footway!=='sidewalk'&&t.access!=='private'&&t.foot!=='no'&&(t.area!=='yes'||isVillagePlaza(road))&&p.length>=2&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
+  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!t.crossing&&t.footway!=='crossing'&&t.footway!=='sidewalk'&&t.access!=='private'&&t.foot!=='no'&&(t.area!=='yes'||isVillagePlaza(road))&&p.length>=2&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
   (eligible?promenades:remaining).push(road);
  }
  return {remaining,promenades};
 }
 export function promenadeWidth(road){
- const v=Number(road.tags?.width);return Number.isFinite(v)&&v>0&&v<50?v:width[road.tags.highway]||2.1;
+ const v=parseFloat(road.tags?.width);return Number.isFinite(v)&&v>0&&v<50?v:width[road.tags.highway]||2.1;
 }
 // Original procedural material, not a copied photograph. The grey staggered
 // rectangular units are a visual reference from Another Believer's CC BY-SA
@@ -289,9 +297,7 @@ const validClosedRing=ring=>Array.isArray(ring)&&ring.length>=4&&
  ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1];
 function isGroundExclusion(area){
  const t=area.tags||{};
- if(t.location==='underground'||t.parking==='underground'||t.indoor==='yes'||
-   (t.layer&&t.layer!=='0')||(t.level&&t.level!=='0')||
-   (t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no'))return false;
+ if(!isGroundTagged(t))return false;
  return t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
   (t.area==='yes'&&pedestrian.has(t.highway))||
   t.natural==='water'||t.waterway==='riverbank'||t.landuse==='reservoir';
@@ -303,7 +309,12 @@ function surfaceClearanceSegments(roads){
  const segments=[];
  for(const road of roads||[]){
   const t=road.tags||{};
-  if(!t.highway||t.tunnel==='yes'||(t.bridge&&t.bridge!=='no'))continue;
+  // Match the non-rendered highway categories in the current shared
+  // KAIST-derived streets.js. Retain passages and relative layer-only ways:
+  // a negative OSM layer can still be a ground path under a bridge.
+  if(!t.highway||['proposed','construction','raceway','corridor','elevator'].includes(t.highway)||
+   t.tunnel==='yes'||(t.bridge&&t.bridge!=='no')||t.location==='underground'||
+   (t.indoor&&t.indoor!=='no')||(t.level&&String(t.level)!=='0'))continue;
   // Mirror the current shared KAIST-derived street renderer's widths and
   // sidewalk offsets (systems/streets.js, blob 317921e73e4e9ed47ae371f3a53e60066acc6a0f).
   // Decorative meshes must not occupy rendered sidewalks.
@@ -370,7 +381,7 @@ export function partitionVillageAreas(world){
  const remaining=[],landscaped=[];
  for(const area of world.areas||[]){
   const t=area.tags||{},p=area.points||[],kind=t.leisure||t.landuse||t.natural;
-  const eligible=plantedKinds.has(kind)&&p.length>=4&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]&&p.every(q=>inVillage(world,...q));
+  const eligible=plantedKinds.has(kind)&&isGroundTagged(t)&&validClosedRing(p)&&p.every(q=>inVillage(world,...q));
   (eligible?landscaped:remaining).push(area);
  }
  return {remaining,landscaped};
@@ -442,7 +453,7 @@ export function partitionVillageSeating(world){
  const seating=[],remaining=[];
  for(const area of world.areas||[]){
   const t=area.tags||{},p=area.points||[];
-  const match=t.leisure==='outdoor_seating'&&t.access!=='private'&&t.indoor!=='yes'&&!t.layer&&!t.level&&
+  const match=t.leisure==='outdoor_seating'&&t.access!=='private'&&isGroundTagged(t)&&
    p.length>=4&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite))&&
    p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]&&p.every(q=>inVillage(world,...q));
   (match?seating:remaining).push(area);
