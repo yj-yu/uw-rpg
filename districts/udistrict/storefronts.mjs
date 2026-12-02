@@ -1,0 +1,92 @@
+// District-only enhancement of the existing UW building batches. OSM mapped retail footprints, not photo-reconstructed facades.
+export function planStorefronts(world){
+ const ave=(world.roads||[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&!r.tags?.bridge&&!r.tags?.tunnel);
+ if(!Array.isArray(world.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
+ const segments=ave.flatMap(r=>r.points.slice(1).map((b,i)=>({a:r.points[i],b,id:r.id}))).filter(s=>Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])>1);
+ const rings=(world.buildings||[]).filter(b=>Array.isArray(b.points)&&b.points.length>=4&&b.points.every(p=>p.length===2&&p.every(Number.isFinite))).map(b=>({b,p:b.points.slice(0,-1),minX:Math.min(...b.points.map(p=>p[0])),maxX:Math.max(...b.points.map(p=>p[0])),minZ:Math.min(...b.points.map(p=>p[1])),maxZ:Math.max(...b.points.map(p=>p[1]))}));
+ const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const intersects=(a,b,c,d)=>{const e=1e-8;return cross(a,b,c)*cross(a,b,d)<-e&&cross(c,d,a)*cross(c,d,b)<-e;};
+ const result=[];
+ for(const {b,p} of rings){
+  const t=b.tags||{};
+  if(b.landmark||t['building:part']||t['building:use']==='residential'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery'].includes(t.amenity)))continue;
+  if(b.points[0][0]!==b.points.at(-1)[0]||b.points[0][1]!==b.points.at(-1)[1])continue;
+  const area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
+  if(Math.abs(area)<1)continue;
+  const center=p.map((_,i)=>p[i]).reduce((s,a)=>[s[0]+a[0]/p.length,s[1]+a[1]/p.length],[0,0]);
+  const h=Math.max(2,Math.min(150,parseFloat(t.height)||(parseFloat(t['building:levels'])||3)*3.2));
+  let best=null;
+  for(let i=0;i<p.length;i++){
+   const a=p[i],q=p[(i+1)%p.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
+   if(len<4)continue;
+   const n=[Math.sign(area)*dz/len,-Math.sign(area)*dx/len],mid=[(a[0]+q[0])/2,(a[1]+q[1])/2];
+   for(const s of segments){
+    const sx=s.b[0]-s.a[0],sz=s.b[1]-s.a[1],sl=Math.hypot(sx,sz);
+    if(Math.abs((dx*sx+dz*sz)/(len*sl))<.85)continue;
+    const u=((mid[0]-s.a[0])*sx+(mid[1]-s.a[1])*sz)/(sl*sl);
+    if(u<0||u>1)continue;
+    const near=[s.a[0]+u*sx,s.a[1]+u*sz],dist=Math.hypot(near[0]-mid[0],near[1]-mid[1]);
+    if(dist<6||dist>32||((near[0]-mid[0])*n[0]+(near[1]-mid[1])*n[1])/dist<.9)continue;
+    const start=[mid[0]+n[0]*.08,mid[1]+n[1]*.08];
+    const obscured=rings.some(r=>r.b!==b&&r.minX<=Math.max(start[0],near[0])&&r.maxX>=Math.min(start[0],near[0])&&r.minZ<=Math.max(start[1],near[1])&&r.maxZ>=Math.min(start[1],near[1])&&r.p.some((v,j)=>intersects(start,near,v,r.p[(j+1)%r.p.length])));
+    if(obscured)continue;
+    const score=dist-Math.min(len,18)*.14;
+    if(!best||score<best.score)best={id:b.id,roadId:s.id,a,q,n,len,center,h,dist,score};
+   }
+  }
+  if(best)result.push(best);
+ }
+ return result;
+}
+
+export function storefrontVertices(plans,height){
+ const positions=[],colors=[],ids=[];
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],header:[.37,.31,.27]};
+ for(const p of plans){
+  const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
+  if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
+  const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
+  const point=u=>[p.a[0]+dx*u+p.n[0]*.035,p.a[1]+dz*u+p.n[1]*.035];
+  const usable=p.len-2*margin,n=Math.max(1,Math.floor(usable/2.4)),w=usable/n;
+  // All triangles follow the existing footprint wall; no canopy, door or collision changes.
+  for(let i=0;i<n;i++){
+   const l=margin+i*w,r=l+w,pl=point(l),pr=point(r);
+   const lowL=height(...pl)+.12,lowR=height(...pr)+.12;
+   if(!Number.isFinite(lowL)||!Number.isFinite(lowR)||top-Math.max(lowL,lowR)<1.6)continue;
+   const before=positions.length;
+   function quad(u,v,yl,yr,ytl,ytr,c){
+    const a=point(u),b=point(v);
+    for(const xyz of [[a[0],yl,a[1]],[b[0],yr,b[1]],[b[0],ytr,b[1]],[a[0],yl,a[1]],[b[0],ytr,b[1]],[a[0],ytl,a[1]]]){positions.push(...xyz);colors.push(...c);}
+   }
+   const interp=u=>lowL+(lowR-lowL)*(u-l)/w;
+   const band=top-.32,glassTop=band-.42,glassBottom=Math.max(lowL,lowR)+.38,f=.07;
+   if(glassTop<=glassBottom+.25)continue;
+   quad(l,r,lowL,lowR,glassBottom,glassBottom,palette.base);
+   quad(l,r,glassBottom,glassBottom,glassTop,glassTop,palette.glass);
+   quad(l,r,glassTop,glassTop,band,band,palette.transom);
+   quad(l,r,band,band,top,top,palette.header);
+   // Frame strips are coplanar with non-overlapping glass sections only at the outer margins.
+   // Glass is split below by replacing its width with the interior interval.
+   // A narrow second depth (3 mm) prevents coplanar frame z-fighting.
+   const start=positions.length;
+   for(const [u,v] of [[l,l+f],[r-f,r]]){
+    quad(u,v,glassBottom,glassBottom,band,band,palette.frame);
+   }
+   for(let k=start;k<positions.length;k+=3){positions[k]+=p.n[0]*.003;positions[k+2]+=p.n[1]*.003;}
+   if(positions.length>before&&!ids.includes(p.id))ids.push(p.id);
+  }
+ }
+ return {positions,colors,ids};
+}
+
+export function addStorefronts(T,scene,world,height){
+ const data=storefrontVertices(planStorefronts(world),height);
+ if(!data.ids.length)return {count:0,mesh:null,ids:[]};
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(data.colors,3));
+ g.computeVertexNormals();g.computeBoundingSphere();
+ const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide}));
+ mesh.name='The Ave OSM retail frontage detail';scene.add(mesh);
+ return {count:data.ids.length,mesh,ids:data.ids};
+}
