@@ -304,3 +304,29 @@ test('flat ground is a valid zero-grade observation, not a failed approach',()=>
   const [p]=select(gradeWorld,open,()=>5.678);
   assert.deepEqual(p.observation,{approachMetres:6,maxSampledGradePercent:0,groundElevationMetres:5.7});
 });
+
+
+test('validated approach exports the actual bent mapped path in walking order',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[0,4],[0,4],[4,4],[4,8]]}]};
+  const [p]=select(w,open,()=>5);
+  assert.deepEqual(p.approach,{points:[[4,4],[0,4],[0,2]],entryElevationMetres:5,netRiseMetres:0});
+  let metres=0;for(let i=1;i<p.approach.points.length;i++)metres+=Math.hypot(p.approach.points[i][0]-p.approach.points[i-1][0],p.approach.points[i][1]-p.approach.points[i-1][1]);
+  assert.equal(metres,6);
+  const reverse={...w,roads:[{...w.roads[0],points:[...w.roads[0].points].reverse()}]};
+  assert.deepEqual(select(reverse,open,()=>5),[p]);
+});
+test('approach cue follows the gentler direction and reports signed net rise',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const h=x=>12+(x<=10?(x-10)*.04:(x-10)*.18);
+  const [p]=select(w,open,h);
+  assert.deepEqual(p.approach,{points:[[4,0],[10,0]],entryElevationMetres:11.8,netRiseMetres:.2});
+  const [other]=select(w,x=>x<8,h);
+  assert.deepEqual(other.approach,{points:[[16,0],[10,0]],entryElevationMetres:13.1,netRiseMetres:-1.1});
+});
+test('flat approaches choose a stable entry coordinate and never emit negative zero',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const [p]=select(w,open,()=>0);
+  assert.deepEqual(p.approach,{points:[[4,0],[10,0]],entryElevationMetres:0,netRiseMetres:0});
+  const reverse={...w,roads:[{...w.roads[0],points:[[20,0],[0,0]]}]};
+  assert.deepEqual(select(reverse,open,()=>0),[p]);
+});

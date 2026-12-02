@@ -46,9 +46,11 @@ const maxApproachGrade=.25;
 // Half-metre samples reduce the chance of averaging out a short steep rise
 // and fall across a DEM triangle boundary. This is not a survey guarantee.
 const approachSampleSpacing=.5;
-function approachGrade(p, points, blocked, height, direction) {
+function validatedApproach(p, points, blocked, height, direction) {
   let x=p.x,z=p.z,remaining=6,previous=height(x,z),maxGrade=0;
   if(!Number.isFinite(previous))return null;
+  const checkpointElevation=previous, route=[[x,z]];
+  let last=route[0];
   for(let i=direction>0?p.segment:p.segment-1;i>=0&&i<points.length;i+=direction){
     const [bx,bz]=points[i], length=Math.hypot(bx-x,bz-z);
     if(length<1e-9)continue;
@@ -61,9 +63,13 @@ function approachGrade(p, points, blocked, height, direction) {
       if(!Number.isFinite(y)||Math.abs(y-previous)>maxApproachGrade*travel/steps+1e-6)return null;
       maxGrade=Math.max(maxGrade,Math.abs(y-previous)/(travel/steps));
       previous=y;
+      last=[sample.x,sample.z];
     }
+    // Keep mapped bends and the actual final sample, not a straight-line
+    // shortcut. Return the route in walking order, entry to checkpoint.
+    route.push(last);
     remaining-=travel;
-    if(remaining<=1e-9)return maxGrade;
+    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,points:route.reverse()};
     x=bx;z=bz;
   }
   return null;
@@ -117,13 +123,20 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
            !result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) || !clearCheckpoint(p,blocked))return false;
         // Report the gentler of the two independently validated approaches.
         // This is invariant to OSM way reversal; null means no safe approach.
-        const grades=[approachGrade(p,r.points,blocked,height,1),approachGrade(p,r.points,blocked,height,-1)].filter(g=>g!==null);
-        if(!grades.length)return false;
+        const approaches=[validatedApproach(p,r.points,blocked,height,1),validatedApproach(p,r.points,blocked,height,-1)].filter(g=>g!==null);
+        if(!approaches.length)return false;
+        // Ties use the entry coordinates, then the mapped route itself, so
+        // reversing OSM node order cannot flip the suggested entry direction.
+        const chosen=approaches.sort((a,b)=>a.maxGrade-b.maxGrade || a.points[0][0]-b.points[0][0] || a.points[0][1]-b.points[0][1] || (JSON.stringify(a.points)<JSON.stringify(b.points)?-1:JSON.stringify(a.points)>JSON.stringify(b.points)?1:0))[0];
         const y=height(p.x,p.z);
         if(!Number.isFinite(y))return false;
         // Values describe the rendered dry-ground model, not a survey, water
         // depth or accessibility rating. The shared terrain loader validates NAVD88.
-        p.observation={approachMetres:6,maxSampledGradePercent:Math.round(Math.min(...grades)*1000)/10,groundElevationMetres:Math.round(y*10)/10};
+        p.observation={approachMetres:6,maxSampledGradePercent:Math.round(chosen.maxGrade*1000)/10,groundElevationMetres:Math.round(y*10)/10};
+        // A local six-metre approach cue for the shared journal/map; not a
+        // full route from the player, nor a surveyed accessibility claim.
+        const roundMetre=v=>Math.round(v*10)/10 || 0;
+        p.approach={points:chosen.points,entryElevationMetres:roundMetre(chosen.entryElevation),netRiseMetres:roundMetre(chosen.netRise)};
         return true;
       };
       // Internal OSM vertices may be the only unreserved point at a bend.
@@ -136,7 +149,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(Number.isFinite(length)&&length>=.5)vertices.push({x,z,length,segment:i,priority:3});
       }
       const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible) || vertices.sort(order).find(eligible);
-      if(p){result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation});break;}
+      if(p){result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach});break;}
     }
   }
   return result;
