@@ -287,3 +287,21 @@ console.log('Exact DEM triangle normal, diagonal seam and legacy fallback checks
  }
  console.log('Close mapped non-Yoshino neighbours preserved; duplicate and proxy suppression retained');
 }
+
+
+ // Exact terrain gradients do not require height reads across the DEM boundary.
+ {
+  let reads=0;
+  const height=(x,z)=>{reads++;return x<0||z<0||x>4||z>4?NaN:seamHeight(x,z)};
+  for(const [x,z,dx,dz] of [[0,0,.25,.5],[4,4,.625,.875],[1,1,.25,.5],[3,3,.625,.875],[2,2,.25,.5],[1.99,2,.25,.5],[2.01,2,.625,.875]]){
+   reads=0;
+   const p=quadPetalFrame(x,z,height,()=>false,.065,seamGrade);
+   assert(p);assert.equal(reads,1);
+   assert(Math.abs(p.normal[0]/p.normal[1]+dx)<1e-10);
+   assert(Math.abs(p.normal[2]/p.normal[1]+dz)<1e-10);
+  }
+  reads=0;assert(quadPetalFrame(1,1,height));assert.equal(reads,5);
+  assert.equal(quadPetalFrame(0,0,height),null);
+  for(const invalid of [[NaN,0],[0,Infinity],[0],[2,0]])assert.equal(quadPetalFrame(1,1,height,()=>false,.045,()=>invalid),null);
+ }
+ console.log('Exact DEM grade: single height query, valid edge samples, rejected invalid normals');
