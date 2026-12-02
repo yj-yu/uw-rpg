@@ -133,3 +133,16 @@ assert.equal(clockParts(gameDate(new Date('2026-12-02T05:00:00Z'))).day,'2026-12
 assert.equal(clockParts(Date.UTC(2028,11,31,23,59)).doy,366);
 assert.equal(clockParts(Date.UTC(2026,11,31,23,59)+60000).day,'2027-01-01');
 console.log('SNU Seattle solar direction, seasonal altitude and Pacific game clock passed');
+
+// SNU lunar approximation uses an absolute epoch and fixed Seattle PST, not the donor calendar.
+import {moonAt} from '../systems/seattle-sky.js';
+for(const year of [2024,2026,2028])for(const month of [0,3,6,9])for(const hour of [0,6,12,18]){
+ const m=moonAt(Date.UTC(year,month,15,hour));
+ assert(Math.abs(Math.hypot(m.x,m.y,m.z)-1)<1e-12);
+ assert(Math.abs(Math.sin(m.el)-m.y)<1e-12);
+}
+const lunarDot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+// Broad phase checks, not a precision eclipse or rise/set prediction.
+assert(lunarDot(moonAt(Date.UTC(2024,3,8,10,17)),sunAt(99,10+17/60))>.98);
+assert(lunarDot(moonAt(Date.UTC(2024,2,24,23)),sunAt(84,23))<-.98);
+console.log('SNU lunar ephemeris: unit vectors, altitude and broad phase checks passed');

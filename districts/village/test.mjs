@@ -107,9 +107,25 @@ for(let i=0;i<plazaPos.count;i+=3){
  const x=(a[0]+b[0]+c[0])/3,z=(a[1]+b[1]+c[1])/3;
  plazaArea+=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
  assert(x<=3.00001||z<=3.00001,'Concave notch must remain empty');
- assert(Math.abs((plazaPos.getY(i)+plazaPos.getY(i+1)+plazaPos.getY(i+2))/3-drape.height(x,z)-.052)<.0001);
+ assert(Math.abs((plazaPos.getY(i)+plazaPos.getY(i+1)+plazaPos.getY(i+2))/3-drape.height(x,z)-.078)<.0001);
 }
 assert(Math.abs(plazaArea-20)<.0001);
+// Return all material/height hits at a point on the actual triangle geometry.
+function surfaceHits(g,x,z){
+ const p=g.attributes.position,hits=[];
+ for(const group of g.groups)for(let i=group.start;i<group.start+group.count;i+=3){
+  const ax=p.getX(i),az=p.getZ(i),bx=p.getX(i+1),bz=p.getZ(i+1),cx=p.getX(i+2),cz=p.getZ(i+2);
+  const det=(bx-ax)*(cz-az)-(bz-az)*(cx-ax);if(Math.abs(det)<1e-8)continue;
+  const b=((x-ax)*(cz-az)-(z-az)*(cx-ax))/det,c=((bx-ax)*(z-az)-(bz-az)*(x-ax))/det;
+  if(b>=-1e-6&&c>=-1e-6&&b+c<=1+1e-6)hits.push({kind:group.materialIndex,y:(1-b-c)*p.getY(i)+b*p.getY(i+1)+c*p.getY(i+2)});
+ }
+ return hits;
+}
+const overlap=pavingGeometry(T,[plazaFixture,road(203,{...base,surface:'concrete',width:'1'},[[1,2],[7,2]])],()=>-999,ground);
+const overlapHits=surfaceHits(overlap,4.1,2.1);
+assert(overlapHits.some(h=>h.kind===0)&&overlapHits.some(h=>h.kind===1));
+assert.equal(overlapHits.sort((a,b)=>b.y-a.y)[0].kind,1,'Mapped plaza material must be visible above overlapping centerline');
+assert(Math.abs(overlapHits[0].y-drape.height(4.1,2.1)-.078)<.0001);
 assert(!isVillagePlaza({...plazaFixture,points:plazaFixture.points.slice(0,-1)}));
 assert(!isVillagePlaza({...plazaFixture,tags:{...plazaFixture.tags,level:'1'}}));
 const actualPlazaFixture={origin:[-122.29892,47.66309],roads:[plazaFixture,{...plazaFixture,id:202,tags:{...plazaFixture.tags,access:'private'}}]};
@@ -123,7 +139,16 @@ assert(hasCorner(4,2),'Inside mitre must meet both offset edges');
 assert(hasCorner(6,0),'Outside mitre must meet both offset edges');
 const reverse=pavingGeometry(T,[road(102,{...base,width:'2'},[[1,1],[5,1],[1,1]])],()=>0);
 assert(reverse.attributes.position.array.every(Number.isFinite),'Reversals must not generate infinite mitres');
-console.log('Bounded full-width promenade corner fixture passed');
+// Start and end cross sections must be geometrically identical for a closed loop.
+function assertLoopSeam(way){
+ const g=pavingGeometry(T,[way],()=>0),p=g.attributes.position,uv=g.attributes.uv;
+ const distance=way.points.slice(1).reduce((n,q,i)=>n+Math.hypot(q[0]-way.points[i][0],q[1]-way.points[i][1]),0);
+ const ends=[0,distance/.24].map(v=>new Set(Array.from({length:p.count},(_,i)=>i).filter(i=>Math.abs(uv.getY(i)-v)<.0001).map(i=>`${p.getX(i).toFixed(3)},${p.getZ(i).toFixed(3)}`)));
+ assert(ends[0].size>=2);assert.deepEqual(ends[0],ends[1],'Closed loop endpoint cross sections must meet');
+ g.dispose();
+}
+assertLoopSeam(road(103,{...base,width:'2'},[[0,0],[8,0],[8,8],[0,8],[0,0]]));
+console.log('Bounded full-width promenade corner and closed-loop fixtures passed');
 
 console.log('KAIST grid clipping and rendered terrain alignment fixture passed');
 
@@ -217,6 +242,16 @@ for(let i=0;i<turf.length;i+=4){assert.equal(turf[i],turf[i+1]);assert.equal(tur
 const actualPlazas=p.promenades.filter(isVillagePlaza);
 assert.deepEqual(actualPlazas.map(r=>r.id).sort(),[1270570454,1270571113]);
 assert.deepEqual(realGeom.userData.osmPlazaIds.slice().sort(),actualPlazas.map(r=>r.id).sort());
+// Actual OSM route 114714427 lies inside the more detailed mapped paver area.
+const villageLane=p.promenades.find(r=>r.id===114714427);
+assert(villageLane&&villageLane.tags.surface==='concrete');
+const [laneA,laneB]=villageLane.points.slice(1,3);
+const laneHits=surfaceHits(realGeom,(laneA[0]+laneB[0])/2,(laneA[1]+laneB[1])/2);
+assert(laneHits.some(h=>h.kind===0)&&laneHits.some(h=>h.kind===1));
+assert.equal(laneHits.sort((a,b)=>b.y-a.y)[0].kind,1);
+const villageGreenLoop=p.promenades.find(r=>r.id===913605367);
+assert(villageGreenLoop);assertLoopSeam(villageGreenLoop);
+console.log('Actual OSM Village Lane plaza material priority and Village Green loop seam passed');
 const actualAreas=partitionVillageAreas(world);
 assert.equal(actualAreas.remaining.length+actualAreas.landscaped.length,(world.areas||[]).length);
 console.log('Mapped Village landcover candidates:',JSON.stringify(actualAreas.landscaped.map(a=>({id:a.id,tags:a.tags,vertices:a.points.length}))));

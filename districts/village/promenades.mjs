@@ -42,6 +42,10 @@ export function promenadeWidth(road){
 // rectangular units are a visual reference from Another Believer's CC BY-SA
 // 4.0 photo (2024-04-06); the OSM surface tag decides where they are used.
 const unitPavers=new Set(['paving_stones','sett','bricks']);
+// Visual depth bias only: area surface tags describe the whole plaza, while
+// centerline tags describe navigation routes. Keep explicit plaza paving above
+// 65 mm Village strips and 62 mm shared ground-level path strips, below curbs.
+const PLAZA_LIFT=.078;
 export function paverPixels(size=64){
  const data=new Uint8Array(size*size*4);
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
@@ -130,10 +134,10 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    const ring=p.slice(0,-1).map(([x,z])=>new T.Vector2(x,z));
    const vertices=ring.map(({x,y:z})=>[x,z,x/.24,z/.24]);
    const kind=units?1:0,before=bins[kind].pos.length;
-   // Keep the surface below the existing 65 mm path overlays, avoiding coplanar
-   // depth fighting where mapped centerlines cross the pedestrian area.
+   // The more specific mapped area finish wins over coincident route strips.
+   // The 13 mm difference is a rendering bias, not a surveyed elevation.
    for(const [a,b,c] of T.ShapeUtils.triangulateShape(ring,[]))
-    tri(vertices[a],vertices[b],vertices[c],tint,kind,.052);
+    tri(vertices[a],vertices[b],vertices[c],tint,kind,PLAZA_LIFT);
    if(bins[kind].pos.length>before)plazaIds.push(road.id);
    continue;
   }
@@ -146,8 +150,12 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // Unit segment normals prevent unequal-length segments from narrowing
   // a corner. Limit mitres to twice the half-width at acute turns.
   // UV distance remains in local metres, independent of DEM subdivision.
+  // Closed OSM walk loops (including Village Green) need a cyclic mitre at
+  // their duplicated endpoint. Keep cumulative metre UVs, but use identical
+  // incoming/outgoing tangents at both sides of the closure.
+  const last=rows.length-1,closed=last>2&&Math.hypot(rows[0][0]-rows[last][0],rows[0][1]-rows[last][1])<.001;
   const sections=rows.map((a,i)=>{
-   const prev=rows[Math.max(0,i-1)],next=rows[Math.min(rows.length-1,i+1)];
+   const prev=rows[closed&&i===0?last-1:Math.max(0,i-1)],next=rows[closed&&i===last?1:Math.min(last,i+1)];
    const normal=(p,q)=>{const dx=q[0]-p[0],dz=q[1]-p[1],l=Math.hypot(dx,dz);return l>.001?[-dz/l,dx/l]:null};
    const incoming=normal(prev,a),outgoing=normal(a,next);
    const n=incoming||outgoing||[0,1],m=outgoing||n;

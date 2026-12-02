@@ -1,12 +1,22 @@
 // Maintainer-authorized SNU render.js port (yj-yu/gwanak-rpg, blob 42a3da0e77727df1e62d1993ad7aacd905754a99).
 // Reuse solar approximation, sky shader, color keys and interpolation.
 // Seattle coordinates and fixed Pacific standard game time; no live weather claim.
-// The upstream renderer's global hooks, postprocessing, save keys and moon are not imported.
+// The upstream renderer's global hooks, postprocessing, save keys are not imported.
 export function sunAt(doy,h){const dec=23.44*Math.sin(2*Math.PI*(284+doy)/365)*Math.PI/180,B=2*Math.PI*(doy-81)/364,eot=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B);
   const st=h+(4*(-122.308-(-120))+eot)/60,H=(st-12)*15*Math.PI/180,lat=47.655*Math.PI/180;
   const el=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(H));
   const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(lat)-Math.tan(dec)*Math.cos(lat))+Math.PI;
   return {el,az,x:Math.sin(az)*Math.cos(el),y:Math.sin(el),z:-Math.cos(az)*Math.cos(el)};}
+// SNU low-precision lunar ephemeris; ms encodes fixed PST game wall time, converted to UTC.
+export function moonAt(ms){const R=Math.PI/180,n=ms/86400000+2440587.5+8/24-2451545.0;
+  const L=218.316+13.176396*n,M=134.963+13.064993*n,F=93.272+13.22935*n;
+  const lam=(L+6.289*Math.sin(M*R))*R,bet=5.128*Math.sin(F*R)*R,eps=23.439*R;
+  const dec=Math.asin(Math.sin(bet)*Math.cos(eps)+Math.cos(bet)*Math.sin(eps)*Math.sin(lam));
+  const ra=Math.atan2(Math.sin(lam)*Math.cos(eps)-Math.tan(bet)*Math.sin(eps),Math.cos(lam));
+  const H=(280.46061837+360.98564736629*n+(-122.308))*R-ra,lat=47.655*R;
+  const el=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(H));
+  const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(lat)-Math.tan(dec)*Math.cos(lat))+Math.PI;
+  return {el,x:Math.sin(az)*Math.cos(el),y:Math.sin(el),z:-Math.cos(az)*Math.cos(el)};}
 const SKY_VS="varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0);gl_Position=p;}";
 const SKY_FS=`uniform vec3 top,hor,sunDir,sunCol,uSunHaze,uMoonDir,uCloudLit,uCloudDark,uMoonCol;
 uniform vec4 uCloud;uniform float uScat,uNight,uTime,uOct,uSunSize;
@@ -84,7 +94,7 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
  const KC=KEYS.map(k=>k.map(v=>typeof v==='string'?new T.Color(v):v));
  const color=()=>({value:new T.Color()});
  const U={top:color(),hor:color(),sunDir:{value:new T.Vector3()},sunCol:color(),uSunHaze:color(),
-   uMoonDir:{value:new T.Vector3(0,0,0)},uCloudLit:color(),uCloudDark:color(),uMoonCol:{value:new T.Color('#dfe6ff')},
+   uMoonDir:{value:new T.Vector3(0,-1,0)},uCloudLit:color(),uCloudDark:color(),uMoonCol:{value:new T.Color('#dfe6ff')},
    uCloud:{value:new T.Vector4(overcast?.85:.34,0,0,.6)},uScat:{value:.5},uNight:{value:0},
    uTime:{value:0},uOct:{value:3},uSunSize:{value:.00008}};
  const sky=new T.Mesh(new T.SphereGeometry(2200,32,16),new T.ShaderMaterial({
@@ -103,6 +113,7 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   sample(KC,deg,4,sun.color);sample(KC,deg,6,hemi.color);sample(KC,deg,7,hemi.groundColor);
   let sunI=sample(KC,deg,5),hemiI=sample(KC,deg,8),scat=sample(KC,deg,10);
   if(k){const g=temp.copy(rainNight).lerp(rain,daylight);U.top.value.lerp(g,k*.85);U.hor.value.lerp(g,k*.85);U.uSunHaze.value.lerp(g,k*.9);sunI*=1-.85*k;hemiI*=1-.12*k;scat*=1-k;hemi.color.lerp(g,k*.5);}
+  const M=moonAt(minute*60000);U.uMoonDir.value.set(M.x,M.y,M.z);
   U.sunDir.value.set(S.x,S.y,S.z);U.sunCol.value.copy(sun.color).multiplyScalar(daylight*(1-k*.95)*1.2);
   U.uCloudLit.value.copy(sun.color).multiplyScalar(.55*daylight+.04).add(temp.copy(hemi.color).multiplyScalar(.55));
   U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.52);
