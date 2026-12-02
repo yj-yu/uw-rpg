@@ -135,3 +135,18 @@ if(T){
  assert(!createQuadDistrict(T,w,{heightAt,crownLod:true,season:'winter'}).getObjectByName('Yoshino crown LOD'));
  console.log('Shared-buffer crown LOD switches by camera distance with unchanged instance transforms');
 }
+
+if(T){
+ const scene=new T.Scene(),heightAt=(x,z)=>50+x*.01+z*.02;
+ const group=createQuadDistrict(T,w,{heightAt,crownLod:true});scene.add(group);scene.updateMatrixWorld(true);
+ const lod=group.getObjectByName('Yoshino wood LOD'),near=lod.levels[0].object,far=lod.levels[1].object;
+ assert.equal(near.geometry.index.count/3,120);assert.equal(far.geometry.index.count/3,24);
+ assert.equal(near.count,far.count);assert.equal(near.instanceMatrix,far.instanceMatrix);assert.equal(near.instanceColor,far.instanceColor);assert.equal(near.material,far.material);
+ assert(near.getWorldPosition(new T.Vector3()).length()<1e-8);assert(far.getWorldPosition(new T.Vector3()).length()<1e-8);
+ const camera=new T.PerspectiveCamera();camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);assert(near.visible&&!far.visible);
+ camera.position.x+=lod.levels[1].distance+20;camera.updateMatrixWorld(true);lod.update(camera);assert(!near.visible&&far.visible);
+ camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);assert(near.visible&&!far.visible);
+ const fixed=createQuadDistrict(T,w,{heightAt,crownLod:false});assert(!fixed.getObjectByName(lod.name));assert.deepEqual(fixed.getObjectByName(near.name).instanceMatrix.array,near.instanceMatrix.array);
+ const winter=createQuadDistrict(T,w,{heightAt,crownLod:true,season:'winter'});assert.equal(winter.children.length,1);assert.deepEqual(winter.getObjectByName(near.name).instanceMatrix.array,near.instanceMatrix.array);
+ console.log('Woody LOD: shared transforms, 80% fewer distant triangles, winter and camera switching passed');
+}
