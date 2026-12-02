@@ -61,6 +61,26 @@ function insideRing(p,ring){
  }
  return hit;
 }
+// Broad-phase footprint rejection follows the existing UW blocked() AABB
+// check and KAIST world.js building-grid pattern. Keep exact ring/edge tests
+// for every potentially intersecting building, including a building outside
+// the park whose edge is within trunk clearance.
+export function quadBuildingRings(world,bounds,clearance=.8){
+ const [x0,z0,x1,z1]=bounds;
+ const rings=[];
+ for(const building of world.buildings||[]){
+  const ring=building?.points;
+  if(!Array.isArray(ring)||ring.length<3||!ring.every(validPoint))continue;
+  let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+  for(const [x,z] of ring){
+   minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+   minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+  }
+  if(maxX<x0-clearance||minX>x1+clearance||maxZ<z0-clearance||minZ>z1+clearance)continue;
+  rings.push(ring);
+ }
+ return rings;
+}
 function isMappedCherry(t){
  const tags=t.tags||{},s=[tags.species,tags['species:en'],tags['taxon:species']].filter(Boolean).join(' ').toLowerCase();
  return (tags['species:wikidata']==='Q163078'||/\byedoensis\b|\byoshino\b/.test(s))&&!/laurel|plum|peach|apricot|almond|cerasifera/.test(s);
@@ -73,7 +93,7 @@ export function quadTreeRecords(world,{blocked=()=>false}={}){
  const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))];
  const center=[(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2];
  const paths=quadRoadSegments(world,center,Math.hypot(bounds[2]-bounds[0],bounds[3]-bounds[1])/2+30);
- const buildings=(world.buildings||[]).map(b=>b.points||[]).filter(p=>p.length>=3&&p.every(validPoint));
+ const buildings=quadBuildingRings(world,bounds);
  const records=[],ids=new Set();
  for(const t of world.trees||[]){
   if(!t||!validPoint(t.point)||!isMappedCherry(t)||!insideRing(t.point,ring))continue;
