@@ -176,7 +176,7 @@ function baySamples(l,r,point,height,wallBottom,grid){
 
 export function storefrontVertices(plans,height,grid){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
- const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],header:[.37,.31,.27]};
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],header:[.37,.31,.27]};
  for(const p of plans){
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
@@ -241,6 +241,10 @@ export function storefrontVertices(plans,height,grid){
    // Adjacent panels partition the face; no stacked coplanar polygons.
    quad(l,l+f,glassBottom,glassBottom,band,band,palette.frame);
    quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
+   // Side jambs reuse the existing metal extrusion and remain inside the backing frame.
+   for(const [left,right] of [[l+.006,l+f-.006],[r-f+.006,r-.006]]){
+    metalProjection(left,right,glassBottom+.015,band-.015,.055,palette.jambDepth);
+   }
    // Split wide glazing into two panes with a continuous central metal stile.
    // Partition rather than overlay the original rectangles: no z-fighting,
    // no new depth or collision and the transom aligns with the lower glass.
