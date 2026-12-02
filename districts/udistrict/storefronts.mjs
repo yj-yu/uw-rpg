@@ -1,11 +1,25 @@
 // District-only enhancement of the existing UW building batches. OSM mapped retail footprints, not photo-reconstructed facades.
+// Keep the planner and mesh generator on identical bay boundaries.
+function bayLayout(len){
+ const margin=.25,usable=len-2*margin,count=Math.max(1,Math.floor(usable/2.4));
+ return {margin,count,width:usable/count};
+}
 export function planStorefronts(world){
  const ave=(world.roads||[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&!r.tags?.bridge&&!r.tags?.tunnel);
  if(!Array.isArray(world.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
  const segments=ave.flatMap(r=>r.points.slice(1).map((b,i)=>({a:r.points[i],b,id:r.id}))).filter(s=>Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])>1);
- const rings=(world.buildings||[]).filter(b=>Array.isArray(b.points)&&b.points.length>=4&&b.points.every(p=>p.length===2&&p.every(Number.isFinite))).map(b=>({b,p:b.points.slice(0,-1),minX:Math.min(...b.points.map(p=>p[0])),maxX:Math.max(...b.points.map(p=>p[0])),minZ:Math.min(...b.points.map(p=>p[1])),maxZ:Math.max(...b.points.map(p=>p[1]))}));
+ const rings=(world.buildings||[]).filter(b=>Array.isArray(b.points)&&b.points.length>=4&&b.points.every(p=>p.length===2&&p.every(Number.isFinite))).map(b=>({b,p:b.points[0][0]===b.points.at(-1)[0]&&b.points[0][1]===b.points.at(-1)[1]?b.points.slice(0,-1):b.points.slice(),minX:Math.min(...b.points.map(p=>p[0])),maxX:Math.max(...b.points.map(p=>p[0])),minZ:Math.min(...b.points.map(p=>p[1])),maxZ:Math.max(...b.points.map(p=>p[1]))}));
  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
- const intersects=(a,b,c,d)=>{const e=1e-8;return cross(a,b,c)*cross(a,b,d)<-e&&cross(c,d,a)*cross(c,d,b)<-e;};
+ const intersects=(a,b,c,d)=>{
+  const e=1e-8,abC=cross(a,b,c),abD=cross(a,b,d),cdA=cross(c,d,a),cdB=cross(c,d,b);
+  const on=(p,q,r,v)=>Math.abs(v)<=e&&r[0]>=Math.min(p[0],q[0])-e&&r[0]<=Math.max(p[0],q[0])+e&&r[1]>=Math.min(p[1],q[1])-e&&r[1]<=Math.max(p[1],q[1])+e;
+  return ((abC>e&&abD< -e||abC< -e&&abD>e)&&(cdA>e&&cdB< -e||cdA< -e&&cdB>e))||on(a,b,c,abC)||on(a,b,d,abD)||on(c,d,a,cdA)||on(c,d,b,cdB);
+ };
+ const inside=(p,ring)=>{let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;
+ }return yes;};
+ // Include the candidate itself: another arm of a concave footprint can hide a frontage.
+ const blockedRay=(start,end)=>rings.some(r=>r.minX<=Math.max(start[0],end[0])&&r.maxX>=Math.min(start[0],end[0])&&r.minZ<=Math.max(start[1],end[1])&&r.maxZ>=Math.min(start[1],end[1])&&(inside(start,r.p)||inside(end,r.p)||r.p.some((v,j)=>intersects(start,end,v,r.p[(j+1)%r.p.length]))));
  const result=[];
  for(const {b,p} of rings){
   const t=b.tags||{};
@@ -27,11 +41,22 @@ export function planStorefronts(world){
     if(u<0||u>1)continue;
     const near=[s.a[0]+u*sx,s.a[1]+u*sz],dist=Math.hypot(near[0]-mid[0],near[1]-mid[1]);
     if(dist<6||dist>32||((near[0]-mid[0])*n[0]+(near[1]-mid[1])*n[1])/dist<.9)continue;
-    const start=[mid[0]+n[0]*.08,mid[1]+n[1]*.08];
-    const obscured=rings.some(r=>r.b!==b&&r.minX<=Math.max(start[0],near[0])&&r.maxX>=Math.min(start[0],near[0])&&r.minZ<=Math.max(start[1],near[1])&&r.maxZ>=Math.min(start[1],near[1])&&r.p.some((v,j)=>intersects(start,near,v,r.p[(j+1)%r.p.length])));
-    if(obscured)continue;
-    const score=dist-Math.min(len,18)*.14;
-    if(!best||score<best.score)best={id:b.id,roadId:s.id,a,q,n,len,center,h,dist,score};
+    // The midpoint alone cannot tell whether individual storefront bays face the street.
+    // Check both bay ends and the midpoint against actual footprint polygons.
+    const {margin,count,width}=bayLayout(len),visibleBays=[];
+    for(let bay=0;bay<count;bay++){
+     const clear=[0,.5,1].every(f=>{
+      const along=margin+(bay+f)*width;
+      const start=[a[0]+dx/len*along+n[0]*.08,a[1]+dz/len*along+n[1]*.08];
+      const ru=Math.max(0,Math.min(1,((start[0]-s.a[0])*sx+(start[1]-s.a[1])*sz)/(sl*sl)));
+      const end=[s.a[0]+ru*sx,s.a[1]+ru*sz];
+      return !blockedRay(start,end);
+     });
+     if(clear)visibleBays.push(bay);
+    }
+    if(!visibleBays.length)continue;
+    const score=dist-Math.min(len,18)*.14+4*(1-visibleBays.length/count);
+    if(!best||score<best.score)best={id:b.id,roadId:s.id,a,q,n,len,center,h,dist,score,visibleBays};
    }
   }
   if(best)result.push(best);
@@ -47,7 +72,7 @@ export function storefrontVertices(plans,height){
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
   const point=u=>[p.a[0]+dx*u+p.n[0]*.035,p.a[1]+dz*u+p.n[1]*.035];
-  const usable=p.len-2*margin,n=Math.max(1,Math.floor(usable/2.4)),w=usable/n;
+  const {count:n,width:w}=bayLayout(p.len);
   // Normalize winding to the outward OSM footprint normal, independent of ring order.
   const reverse=(-dz*p.n[0]+dx*p.n[1])<0;
   function quad(u,v,yl,yr,ytl,ytr,c){
@@ -56,6 +81,7 @@ export function storefrontVertices(plans,height){
    for(const i of reverse?[0,2,1,0,3,2]:[0,1,2,0,2,3]){positions.push(...corners[i]);colors.push(...c);}
   }
   for(let i=0;i<n;i++){
+   if(p.visibleBays&&!p.visibleBays.includes(i))continue;
    const l=margin+i*w,r=l+w,steps=Math.ceil(w/.5);
    // Sample the whole bay, not just its endpoints. The sill stays level
    // while the base follows the shared DEM at intervals of at most 0.5 m.
