@@ -74,8 +74,16 @@ export function raittPlan(b) {
   }
   // South entrance: the observed projecting central stone bay, arched opening and tall upper window.
   const t=end.L/2;
-  block(end,"stone",t,7.8,5.3,15.2,.30,.12,"portal-tower");
+  // The photographs show a projecting central bay with angled stone shoulders.
+  // Its depth and chamfer are estimates. Keep the footprint and collision unchanged.
+  const portal={origin:end.at(t),angle:end.angle,y:.2,height:15.2,
+    profile:[[-2.65,-.03],[2.65,-.03],[2.65,.02],[2.35,.27],[-2.35,.27],[-2.65,.02]]};
+  // The upper portal glazing must sit OUTSIDE the projecting stone bay, not be buried in it.
+  const firstPortalWindow=rows.length;
   window(end,t,11.4,3.55,4.5);
+  for(const r of rows.slice(firstPortalWindow)){
+    r.x+=end.n[0]*.20;r.z+=end.n[1]*.20;
+  }
   block(end,"trim",t,8.15,4.4,.62,.20,.31,"portal-frieze");
   for(const f of [-1,1]){
     block(end,"trim",t+f*2.18,4.5,.38,7.1,.23,.33,"portal-jamb");
@@ -109,14 +117,16 @@ export function raittPlan(b) {
     block(end,"glass",t+f*.64,16.35,.38,.51,.035,.111,"gable-panel-inset");
   }
   block(end,"stone",t,15.98,2.15,.15,.23,.055,"gable-sill");
-  return {outer,end,side,eave,ridge,rows,arches,faces,gable};
+  return {outer,end,side,eave,ridge,rows,arches,faces,gable,portal};
 }
 
-export function createRaittHall(T,b,{foundationDepth=0}={}) {
+export function createRaittHall(T,b,{foundationDepth=0,detail="high"}={}) {
   const p=raittPlan(b);if(!p)return null;
+  if(detail!=="high"&&detail!=="low")throw new RangeError("Invalid Raitt detail");
+  const detailRows=detail==="high"?p.rows:p.rows.filter(r=>!r.role.startsWith("came-")&&r.role!=="parapet-frame");
   if(!Number.isFinite(foundationDepth)||foundationDepth<0)throw new RangeError("Invalid visual foundation");
   const root=new T.Group();root.name="Raitt Hall";
-  root.userData={landmarkType:"raitt",osmType:"way",osmId:26447626,height:p.ridge};
+  root.userData={landmarkType:"raitt",osmType:"way",osmId:26447626,height:p.ridge,detail};
   const colors={brick:0x886453,stone:0xc5b69b,trim:0xe1d3b8,glass:0x354956,lead:0x68716f,slate:0x526b65,door:0x302924};
   const mats=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshStandardMaterial({color,roughness:k==="glass"?.36:.83,metalness:k==="glass"?.12:0,side:k==="slate"?T.DoubleSide:T.FrontSide})]));
   const shape=new T.Shape();p.outer.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
@@ -124,6 +134,17 @@ export function createRaittHall(T,b,{foundationDepth=0}={}) {
   const core=new T.Mesh(shell,[mats.slate,mats.brick]);core.name="Mapped OSM shell";root.add(core);
   const faceMesh=(tri,mat,name)=>{const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(tri.flat(2),3));g.computeVertexNormals();const m=new T.Mesh(g,mat);m.name=name;root.add(m);};
   faceMesh(p.faces,mats.slate,"Inset hipped roof");
+  // Extrude a horizontal chamfered bay section vertically. The door remains a visual
+  // inset panel, not an accessible interior; the mapped collision shell is untouched.
+  const portalShape=new T.Shape();
+  p.portal.profile.forEach(([x,z],i)=>i?portalShape.lineTo(x,-z):portalShape.moveTo(x,-z));
+  portalShape.closePath();
+  const portalGeo=new T.ExtrudeGeometry(portalShape,{depth:p.portal.height,bevelEnabled:false});
+  portalGeo.rotateX(-Math.PI/2);
+  const portalMesh=new T.Mesh(portalGeo,mats.stone);
+  portalMesh.name="Chamfered portal bay";
+  portalMesh.position.set(p.portal.origin[0],p.portal.y,p.portal.origin[1]);
+  portalMesh.rotation.y=p.portal.angle;root.add(portalMesh);
   // Extruded gable and coping are actual solid geometry, not a two-sided billboard.
   const gableShape=pts=>{const s=new T.Shape();pts.forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));s.closePath();return s;};
   const gableMesh=(profiles,mat,name,depth,offset)=>{
@@ -134,8 +155,8 @@ export function createRaittHall(T,b,{foundationDepth=0}={}) {
   gableMesh([p.gable.profile],mats.brick,"South gable",p.gable.depth,0);
   gableMesh(p.gable.coping,mats.trim,"Stepped stone gable coping",.24,-.015);
   const cube=new T.BoxGeometry(1,1,1),obj=new T.Object3D();
-  for(const mat of new Set(p.rows.map(r=>r.mat))){
-    const rows=p.rows.filter(r=>r.mat===mat), mesh=new T.InstancedMesh(cube,mats[mat],rows.length);mesh.name="raitt:"+mat;
+  for(const mat of new Set(detailRows.map(r=>r.mat))){
+    const rows=detailRows.filter(r=>r.mat===mat), mesh=new T.InstancedMesh(cube,mats[mat],rows.length);mesh.name="raitt:"+mat;
     rows.forEach((r,i)=>{obj.position.set(r.x,r.y,r.z);obj.rotation.set(0,r.angle,0);obj.scale.set(r.w,r.h,r.d);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);});mesh.computeBoundingBox();mesh.computeBoundingSphere();root.add(mesh);
   }
   const outline=(s,w,h,y=0)=>{s.moveTo(-w/2,y);s.lineTo(w/2,y);s.lineTo(w/2,y+h*.77);s.quadraticCurveTo(w*.49,y+h*.91,0,y+h);s.quadraticCurveTo(-w*.49,y+h*.91,-w/2,y+h*.77);s.closePath();return s;};
