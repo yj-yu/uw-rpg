@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadRoadSegments,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -227,3 +227,11 @@ if(T){
  }finally{if(saved===undefined)delete globalThis.document;else globalThis.document=saved;}
  console.log('Spring blossom canvas detail: deterministic, shared LOD material, fallback and unchanged geometry passed');
 }
+
+
+ // Match rendered street width, one-sided sidewalks, tagged widths and bridge/tunnel exclusions.
+ const quadRoadFixture={"roads":[{"tags":{"highway":"residential","sidewalk":"left"},"points":[[0,0],[0,20]]},{"tags":{"highway":"footway","bridge":"viaduct"},"points":[[0,0],[20,0]]},{"tags":{"highway":"steps"},"points":[[5,0],[5,20]]},{"tags":{"highway":"construction"},"points":[[0,0],[20,0]]},{"tags":{"highway":"service","width":"8"},"points":[[9,0],[9,20]]},{"tags":{"highway":"path","width":"-2"},"points":[[12,0],[12,20]]},{"tags":{"highway":"footway","tunnel":"yes"},"points":[[15,0],[15,20]]}]};
+ assert.deepEqual(quadRoadSegments(quadRoadFixture,[0,0],100),[[[0,0],[0,20],3],[[-3.85,0],[-3.85,20],0.85],[[5,0],[5,20],0.9],[[9,0],[9,20],4],[[12,0],[12,20],0.7]]);
+ const quadSidewalkFixture={"origin":[-122.308,47.655],"areas":[{"id":253552729,"tags":{"leisure":"park"},"points":[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]]}],"roads":[{"tags":{"highway":"residential","sidewalk":"left"},"points":[[0,0],[0,20]]}],"trees":[{"id":1,"point":[-4,10],"tags":{"species":"Yoshino Cherry"}},{"id":2,"point":[4,10],"tags":{"species":"Yoshino Cherry"}}]};
+ assert.deepEqual(quadTreeSites(quadSidewalkFixture),[[4,10]]);
+ console.log('Quad road and sidewalk footprint clearance passed');
