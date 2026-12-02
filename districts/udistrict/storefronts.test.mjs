@@ -112,3 +112,19 @@ for(const group of twin.materialIndices)for(let i=0;i<group.length;i+=3){
 const sillYs=twin.positions.filter((_,i)=>i%3===1&&twin.colors[i-1]===.23);
 assert.equal(sillYs.length,6);
 assert.ok(Math.abs(Math.max(...sillYs)-Math.min(...sillYs)-.10)<1e-9);
+
+// Institutional workshops and residential shells can carry a shop tag;
+// preserve their mapped building class even when a frontage faces The Ave.
+const tagFixture=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags}]});
+for(const tags of [
+ {building:'university',shop:'clothes'},
+ {building:'yes',shop:'clothes','operator:abbr':'UW'},
+ {building:'retail',operator:'University of Washington'},
+ {building:'apartments',shop:'convenience'},
+ {building:'yes','building:use':'residential',shop:'convenience'},
+ {building:'hospital',amenity:'cafe'},
+])assert.deepEqual(planStorefronts(tagFixture(tags)),[]);
+assert.equal(planStorefronts(tagFixture({building:'commercial',shop:'convenience'})).length,1);
+assert.equal(planStorefronts(tagFixture({building:'retail',shop:'vacant'})).length,1);
+// Real mapped UW Drama Scene Shop is an institutional workshop, not retail.
+assert.ok(!plans.some(p=>p.id===1099920520));
