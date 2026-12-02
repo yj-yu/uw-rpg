@@ -43,6 +43,36 @@ export function planStorefronts(world){
     const sx=s.b[0]-s.a[0],sz=s.b[1]-s.a[1],sl=Math.hypot(sx,sz);
     return {s,sx,sz,sl};
    }).filter(({sx,sz,sl})=>Math.abs((dx*sx+dz*sz)/(len*sl))>=.85);
+   // Clip projected road coverage to the same setback and outward-facing
+   // constraints as target(). Three sample rays can miss a narrow gap.
+   const intervals=[];
+   for(const {s,sx,sz,sl} of aligned){
+    let nx=-sz/sl,nz=sx/sl;
+    if(nx*n[0]+nz*n[1]<0){nx=-nx;nz=-nz;}
+    if(nx*n[0]+nz*n[1]<.9)continue;
+    const x=a[0]+n[0]*.08,z=a[1]+n[1]*.08,wx=dx/len,wz=dz/len;
+    let lo=0,hi=len;
+    const clip=(v,k,min,max)=>{
+     if(Math.abs(k)<1e-12)return v>=min&&v<=max;
+     const l=(min-v)/k,r=(max-v)/k;
+     lo=Math.max(lo,Math.min(l,r));hi=Math.min(hi,Math.max(l,r));
+     return lo<=hi;
+    };
+    if(clip(((x-s.a[0])*sx+(z-s.a[1])*sz)/(sl*sl),(wx*sx+wz*sz)/(sl*sl),0,1)&&
+       clip((s.a[0]-x)*nx+(s.a[1]-z)*nz,-wx*nx-wz*nz,6-.08,32-.08))
+     intervals.push([lo,hi]);
+   }
+   intervals.sort((a,b)=>a[0]-b[0]);
+   const covered=(l,r)=>{
+    let end=l;
+    for(const [lo,hi] of intervals){
+     if(hi<end)continue;
+     if(lo>end+1e-7)return false;
+     end=Math.max(end,hi);
+     if(end>=r-1e-7)return true;
+    }
+    return false;
+   };
    const target=along=>{
     const start=[a[0]+dx/len*along+n[0]*.08,a[1]+dz/len*along+n[1]*.08];
     let nearest=null;
@@ -59,6 +89,7 @@ export function planStorefronts(world){
    };
    const {margin,count,width}=bayLayout(len),visibleBays=[],matches=[];
    for(let bay=0;bay<count;bay++){
+    if(!covered(margin+bay*width,margin+(bay+1)*width))continue;
     const rays=[0,.5,1].map(f=>target(margin+(bay+f)*width));
     if(rays.every(ray=>ray&&!blockedRay(ray.start,ray.end))){
      visibleBays.push(bay);matches.push(rays[1]);
