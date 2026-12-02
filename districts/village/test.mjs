@@ -95,6 +95,13 @@ assert.equal(plainShader.uniforms.villageRoadGrain.value,wetMesh.material[2].map
 assert.match(plainShader.vertexShader,/villageGroundXZ=position\.xz/);
 assert.match(plainShader.fragmentShader,/villageGroundXZ\/2\.15/);
 assert.match(plainShader.fragmentShader,/diffuseColor\.rgb\*=1\.\+villageGrit\*\.37/);
+// Verify actual material textures at the renderer boundary, without a GPU.
+const filteringTextures=[wetMesh.material[1].map,wetMesh.material[1].bumpMap,wetMesh.material[2].map];
+const versions=filteringTextures.map(t=>t.version);
+for(const [limit,value,increment] of [[4,4,1],[4,4,1],[16,8,2],[0,1,3]]){
+ wetMesh.onBeforeRender({capabilities:{getMaxAnisotropy:()=>limit}});
+ filteringTextures.forEach((t,i)=>{assert.equal(t.anisotropy,value);assert.equal(t.version,versions[i]+increment);});
+}
 assert.equal(wetMesh.material[0].map,null,'Do not multiply concrete by a dark asphalt map');
 assert.equal(wetMesh.material[1].userData.uwVillageGrain,undefined);
 assert.equal(asphaltMesh.material[0].userData.uwVillageGrain,undefined);
@@ -424,6 +431,12 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
  seatingWetness.update(100,0);
  assert.equal(wetSeatMaterial.color.r,1);assert.equal(wetSeatMaterial.roughness,1);
  assert.equal(seated.userData.surfaceEvidence,'unspecified');
+ const seatShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+ seated.material.onBeforeCompile(seatShader);
+ const seatGrain=seatShader.uniforms.villageRoadGrain.value;
+ seated.onBeforeRender({capabilities:{getMaxAnisotropy:()=>6}});
+ assert.equal(seatGrain.anisotropy,6);
+ assert.equal(sharedPavement.material[2].map,seatGrain);
  let seatArea=0;
  for(let i=0;i<seatPos.count;i+=3){
   const a=[seatPos.getX(i),seatPos.getZ(i)],b=[seatPos.getX(i+1),seatPos.getZ(i+1)],c=[seatPos.getX(i+2),seatPos.getZ(i+2)];

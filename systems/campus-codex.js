@@ -14,21 +14,74 @@ export const LORE=[
  {id:'daily',title:'The Student Newsroom',category:'Campus life',fact:'The Daily of the University of Washington is a student newspaper.',question:'What is the UW student newspaper called?',options:['The Daily','The Husky Times','The Quad Review'],answer:0,source:S.wiki},
  {id:'myplan',title:'Planning the Quarter',category:'Academics',fact:'MyPlan is an academic planning resource, while Canvas is UW’s learning management system.',question:'Which tool helps plan academic courses?',options:['Dawg Daze','MyPlan','Rainier Vista'],answer:1,source:S.guide},
  {id:'rowing',title:'Opening Day on Montlake Cut',category:'Traditions',fact:'The Windermere Cup rowing tradition started in 1987 on Montlake Cut.',question:'Which sport is central to the Windermere Cup?',options:['Rowing','Basketball','Track'],answer:0,source:S.traditions},
- {id:'applecup',title:'The Apple Cup',category:'Traditions',fact:'The Apple Cup is the football rivalry between UW and Washington State University.',question:'Which university is UW’s Apple Cup rival?',options:['University of Oregon','Washington State University','Stanford University'],answer:1,source:S.traditions}
+ {id:'applecup',title:'The Apple Cup',category:'Traditions',fact:'The Apple Cup is the football rivalry between UW and Washington State University.',question:'Which university is UW’s Apple Cup rival?',options:['University of Oregon','Washington State University','Stanford University'],answer:1,source:S.traditions},
+ {id:'odegaard',title:'Tools for the Quarter',category:'Libraries',place:'Odegaard Undergraduate Library',fact:'Odegaard offers study space, technology resources and writing support for UW learners.',question:'Which resource is offered at Odegaard?',options:['Writing and research help','A boat repair shop','A stadium ticket office'],answer:0,source:'https://lib.uw.edu/location/odegaard-undergraduate-library/'},
+ {id:'hub-rso',title:'Find Your People',category:'Student organizations',place:'Husky Union Building',fact:'The HUB Student Activities Office maintains Huskylink, the directory for registered student organizations and their events.',question:'Where can students look up registered organizations?',options:['MyPlan','Huskylink','The DEM grid'],answer:1,source:'https://hub.washington.edu/get-involved/sao/rso-directory/'},
+ {id:'allen-center',title:'A Home for Computing',category:'Research',place:'Paul G. Allen Center',fact:'UW computer science and engineering moved to the Paul G. Allen Center in 2003.',question:'When did the Allen Center open?',options:['1987','2019','2003'],answer:2,source:'https://www.cs.washington.edu/who-we-are/'},
+ {id:'gates-center',title:'Computing Across the Street',category:'Research',place:'Bill & Melinda Gates Center',fact:'The Gates Center was dedicated in 2019, expanding the Allen School on the opposite side of Stevens Way.',question:'When was the Gates Center dedicated?',options:['2019','2003','1995'],answer:0,source:'https://www.cs.washington.edu/who-we-are/'},
+ {id:'symposium',title:'Sharing Research',category:'Campus events',fact:'The Undergraduate Research Symposium gives student researchers an opportunity to present their work to a wider audience.',question:'Who presents research at this symposium?',options:['Only visiting professors','Undergraduate researchers','Only professional athletes'],answer:1,source:'https://www.washington.edu/urs/about/'},
+ {id:'ai2-open',title:'Open AI in Seattle',category:'Research',fact:'Ai2 is a Seattle nonprofit research institute founded in 2014 that develops open AI research.',question:'In which year was Ai2 founded?',options:['1861','2003','2014'],answer:2,source:'https://allenai.org/about'}
+ ,{id:'denny-hall-history',title:'The First Building on the Hill',category:'History',fact:'Denny Hall was the first building of the present Seattle campus, opening in 1895 when UW moved from downtown.',question:'Which building came first on the present campus?',options:['Denny Hall','Odegaard Library','Gates Center'],answer:0,source:'https://www.washington.edu/visit/campus-highlights-guide/'}
+ ,{id:'burke-collections',title:'A Museum of Living Research',category:'Research',fact:'The Burke Museum on the northwest corner of campus focuses on natural history and cultural collections.',question:'Which museum on campus focuses on natural history and culture?',options:['Henry Art Gallery','Burke Museum','Husky Stadium'],answer:1,source:'https://www.burkemuseum.org/visit/directions-and-parking'}
 ];
-const KEY='uw-campus-codex-v1';
-export function mountCodex({progress}){
+// Directly adapted from Gwanak tour.js routeProg (blob 1a934fa0902e5bef400b2d58c1711ec6aa6a7a91).
+export function routeProg(R,stamps){return R.stops.filter(s=>stamps[s]).length;}
+export const RALLIES=[
+ {id:'welcome',name:'Welcome Week Walk',story:'Fictional activity: prepare a welcome-week field notebook by collecting three campus stamps.',stops:['quad','odegaard','hub-rso']},
+ {id:'research',name:'Postdoc Poster Trail',story:'Fictional activity: collect two computing-site stamps and complete the research symposium quiz to prepare a mock poster. No real lab access or event registration is implied.',stops:['allen-center','gates-center','symposium']}
+];
+// Gwanak tour.js nextStop: first unfinished mapped stop; UW also supports knowledge-only cards.
+export function nextRallyCard(route,stamps,landmarks){
+ if(!route)return null;
+ const id=route.stops.find(s=>!stamps[s]&&LORE.some(c=>c.id===s&&(!c.place||landmarks.some(p=>p.name===c.place))));
+ return LORE.find(c=>c.id===id)||null;
+}
+// Adapted from Gwanak codex-plus.js applyFilter (blob 81ea2d7d01596e0182a604029bf9101e17a6d680):
+// normalized substring matching and collection-state filters, without upstream Wild/PlayKit globals.
+export function matchesCodexCard(card,stamps,ready,searchQ='',statusFilter='all'){
+ const q=searchQ.trim().toLowerCase();
+ const reg=!!stamps[card.id];let ok=true;
+ if(statusFilter==='collected')ok=reg;
+ else if(statusFilter==='missing')ok=!reg;
+ else if(statusFilter==='ready')ok=!reg&&ready;
+ if(ok&&q){const hay=card.title+' '+card.category+' '+(card.place||'')+' '+card.fact;ok=hay.toLowerCase().includes(q);}
+ return ok;
+}
+const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
+export function mountCodex({progress,landmarks=[]}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  let stamps={};try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');if(s&&typeof s==='object')for(const card of LORE)if(s[card.id]===true)stamps[card.id]=true;}catch{}
+ let active=null;try{active=RALLIES.find(r=>r.id===localStorage.getItem(ACTIVE))||null;}catch{}
+ const setActive=route=>{active=route;try{localStorage.setItem(ACTIVE,route?.id||'')}catch{}};
+ const next=()=>nextRallyCard(active,stamps,landmarks);
  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(stamps))}catch{}};
  const dialog=create('dialog');dialog.id='campus-codex';dialog.setAttribute('aria-label','Husky History Codex');dialog.style.width='min(620px,94vw)';
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();dialog.append(title,status,body,back,close);document.body.append(dialog);
+ const filters=create('div'),search=create('input'),filter=create('select'),results=create('p');
+ search.type='search';search.placeholder='Search campus facts';search.setAttribute('aria-label','Search campus facts');filter.setAttribute('aria-label','Filter history stamps');
+ for(const [value,label] of [['all','All stamps'],['collected','Collected'],['missing','Not collected'],['ready','Ready to collect']]){const opt=create('option',label);opt.value=value;filter.append(opt)}
+ filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,results);
+ let cardRows=[];
+ function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
+ search.oninput=filter.onchange=applyFilter;
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};dialog.append(title,status,routes,guidance,resume,filters,body,back,close);document.body.append(dialog);
+ const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
- function home(){body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.place&&!visited(card)?' · Visit '+card.place+' to earn its stamp':'') ));body.append(row);}
+ const canEarn=card=>available(card)&&visited(card);
+ const instruction=card=>!available(card)?'Map stop unavailable in this build':!visited(card)?'Visit '+card.place+' to earn its stamp':'Ready to answer';
+ function refreshGuidance(){
+  const card=next();resume.hidden=!card;
+  guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
  }
- function detail(card){body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p',card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!visited(card)){feedback.textContent='Correct! Visit '+card.place+' before collecting this stamp.';return;}const earned=!stamps[card.id];stamps[card.id]=true;save();feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
+ function routeList(){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+  for(const route of RALLIES){const row=create('div');row.className='gm-sec';const n=routeProg(route,stamps);row.append(create('h3',route.name),create('p',route.story),create('p',n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'')));
+   const follow=create('button',active===route?'Stop following':'Follow '+route.name);follow.type='button';follow.onclick=()=>{setActive(active===route?null:route);routeList()};row.append(follow);
+   for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',card.place?card.place+' · '+(stamps[id]?'Collected':instruction(card)):'Knowledge quiz'));}body.append(row);}
+ }
+ function home(){filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.place?' · '+instruction(card):'') ));body.append(row);cardRows.push([card,row]);}applyFilter();
+ }
+ function detail(card){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
  back.onclick=home;
- return {open(){home();if(!dialog.open)dialog.showModal()},get count(){return Object.keys(stamps).length}};
+ return {open(){home();if(!dialog.open)dialog.showModal();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
 }

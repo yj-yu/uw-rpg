@@ -8,7 +8,7 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  const targetNames=landmarks.map(l=>l.name);
  Object.assign(window.UWRPG,{keys,buildingName:b=>b.n,getVisited:()=>new Set(progress.state.visited),questProgress:v=>targetNames.map(name=>({name:'Discover '+name,story:'Explore the campus landmark',count:v.has(name)?1:0,places:[name],reward:100,complete:v.has(name)}))});
  const show=id=>$(id).showModal();
- const codex=mountCodex({progress}); const codexButton=document.createElement('button');codexButton.id='codex-open';codexButton.type='button';codexButton.textContent='Husky History Codex';codexButton.onclick=()=>codex.open();$('side').querySelector('section').append(codexButton);
+ const codex=mountCodex({progress,landmarks}); const codexButton=document.createElement('button');codexButton.id='codex-open';codexButton.type='button';codexButton.textContent='Husky History Codex';codexButton.onclick=()=>codex.open();$('side').querySelector('section').append(codexButton);
  $('settings-open').onclick=()=>show('game-options');
  $('b-multi').onclick=()=>show('multiplayer');
  $('view-mode').onclick=()=>{orbit.distance=orbit.distance>8?5:14};
@@ -33,6 +33,10 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
   function path(p){c.beginPath();p.forEach((q,i)=>i?c.lineTo(X(q[0]),Z(q[1])):c.moveTo(X(q[0]),Z(q[1])))}
   for(const r of D.r){if(r.tu||!r.p.length||!r.p.some(p=>Math.abs(p[0]-x)<R+80&&Math.abs(p[1]-z)<R+80))continue;path(r.p);c.strokeStyle=/foot|path|steps/.test(r.t)?'#acae91':'#dfd8b9';c.lineWidth=/foot|path|steps/.test(r.t)?1.1:2.5;c.stroke()}
   for(const b of D.b){if(Math.abs(b.c[0]-x)>R+60||Math.abs(b.c[1]-z)>R+60)continue;path(b.p);c.closePath();c.fillStyle='#c1b59b';c.fill()}
+  // Only the active, unvisited mapped rally stop is marked; clamp to the edge
+  // when off-screen without claiming a walkable route or distance.
+  const target=codex.nextTarget;
+  if(target){const mx=Math.max(9,Math.min(mini.width-9,X(target.x))),mz=Math.max(9,Math.min(mini.height-9,Z(target.z)));c.beginPath();c.moveTo(mx,mz-7);c.lineTo(mx+7,mz);c.lineTo(mx,mz+7);c.lineTo(mx-7,mz);c.closePath();c.fillStyle='#bfa1ff';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();}
   c.fillStyle='#ffcd58';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(mini.width/2,mini.height/2,5,0,Math.PI*2);c.fill();c.stroke();
  }
  return {get paused(){return w.uiPaused||!!document.querySelector('dialog[open]')||document.body.classList.contains('pn-edit')},update(t){

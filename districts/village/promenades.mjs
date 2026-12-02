@@ -222,6 +222,19 @@ function villageGrain(T,scene){
  }
  return grain;
 }
+// SNU roads.js (10b3e55eac56fd62236f246efd866e08157995a1) and KAIST
+// campus-roads.js (5cb227c85e1e7312c2d4a200917fa165273721f0) cap
+// road texture anisotropy at eight and respect the renderer capability.
+// Resolve it at draw time so the integration entrypoint stays unchanged.
+export function setVillageAnisotropy(renderer,textures){
+ const limit=renderer?.capabilities?.getMaxAnisotropy?.()||1;
+ const anisotropy=Math.max(1,Math.min(8,limit));
+ for(const texture of textures){
+  if(texture.anisotropy!==anisotropy){
+   texture.anisotropy=anisotropy;texture.needsUpdate=true;
+  }
+ }
+}
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,wetness=null){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
@@ -238,10 +251,10 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
  // Reuse the authorized KAIST aggregate and repair-seal texture already
  // exposed by UW streets.js. Same two-metre world UV scale and road tint;
  // do not infer asphalt from generic 'paved' or untagged footways.
- const materials=[plain,units];
+ const materials=[plain,units],textures=[map,bumpMap];
  const hasPlain=g.groups.some(group=>group.materialIndex===0);
  if(hasPlain||g.userData.osmAsphaltIds.length){
-  const grain=villageGrain(T,scene);
+  const grain=villageGrain(T,scene);textures.push(grain);
   if(hasPlain)applyVillagePavementGrain(plain,grain);
   if(g.userData.osmAsphaltIds.length)
    materials.push(new T.MeshStandardMaterial({vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
@@ -249,7 +262,9 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
  // Use the SNU-derived shared street wetness controller; register only
  // material groups actually rendered. No separate rain timer or weather state.
  for(const group of g.groups)wetness?.register(group.materialIndex===2?'asphalt':'walk',materials[group.materialIndex]);
- const mesh=new T.Mesh(g,materials);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
+ const mesh=new T.Mesh(g,materials);mesh.name='University Village mapped paved promenades';
+ mesh.onBeforeRender=renderer=>setVillageAnisotropy(renderer,textures);
+ scene.add(mesh);return mesh;
 }
 // Shared by the garden and furniture adapters: use the actual closed OSM ring,
 // not its bounding rectangle. Distance allows for the prop's existing radius.
@@ -418,7 +433,7 @@ export function partitionVillageSeating(world){
 }
 export function addVillageSeating(T,scene,areas,drape,wetness=null){
  if(!drape)return 0;
- let count=0,material=null;
+ let count=0,material=null,grain=null;
  for(const area of areas){
   if(!area.points.every(q=>drape.contains(...q)))continue;
   // Same ShapeGeometry orientation as shared landcover; reuse the existing
@@ -437,12 +452,14 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
   // pavement shader, one scene texture and one rain-responsive material.
   if(!material){
    material=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide});
-   applyVillagePavementGrain(material,villageGrain(T,scene));
+   grain=villageGrain(T,scene);
+   applyVillagePavementGrain(material,grain);
    wetness?.register('walk',material);
   }
   const mesh=new T.Mesh(geometry,material);
   mesh.name='OSM outdoor seating area';mesh.userData.osmAreaId=area.id;
   mesh.userData.surfaceEvidence=area.tags?.surface||'unspecified';
+  mesh.onBeforeRender=renderer=>setVillageAnisotropy(renderer,[grain]);
   scene.add(mesh);count++;
  }
  return count;
