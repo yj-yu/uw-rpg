@@ -19,7 +19,11 @@ export const LORE=[
  {"id":"huskylink","title":"Beyond the Club Tables","category":"Campus life","place":"The Quad","fact":"HuskyLink is a UW platform where registered student groups share activities and connect with the campus community.","question":"Which platform helps you find student organizations?","options":["MyPlan","Canvas","HuskyLink"],"answer":2,"source":"https://hub.washington.edu/get-involved/sao/rso-registration/"},
  {"id":"reading-room","title":"A Quiet Place to Think","category":"Academics","place":"Suzzallo Library","fact":"The Suzzallo Reading Room is on the third floor. UW Libraries also offers research assistance at the Allen North information desk.","question":"Where is the Suzzallo Reading Room?","options":["Third floor","Basement","First floor"],"answer":0,"source":"https://lib.uw.edu/location/suzzallo-and-allen-libraries/"},
  {"id":"research-symposium","title":"From Notebook to Poster","category":"Research","place":"Suzzallo Library","fact":"The May 15, 2026 Undergraduate Research Symposium included presentations across campus, including the Allen Library Research Commons.","question":"Which nearby space was a symposium venue?","options":["University Village","Allen Library Research Commons","Husky Stadium"],"answer":1,"source":"https://www.washington.edu/urs/visitors/"},
- {"id":"field-note","title":"The Missing Research Note","category":"Research","place":"Suzzallo Library","fiction":true,"fact":"Fictional game activity: a student has misplaced notes for a simulated poster. You find conflicting observations in the notebook. Prepare a trustworthy field note before the imaginary presentation.","question":"How should you handle the conflicting observations?","options":["Erase the inconvenient result","Invent a replacement result","Keep both observations and describe the uncertainty"],"answer":2}
+ {"id":"field-note","title":"The Missing Research Note","category":"Research","place":"Suzzallo Library","fiction":true,"fact":"Fictional game activity: a student has misplaced notes for a simulated poster. You find conflicting observations in the notebook. Prepare a trustworthy field note before the imaginary presentation.","question":"How should you handle the conflicting observations?","options":["Erase the inconvenient result","Invent a replacement result","Keep both observations and describe the uncertainty"],"answer":2},
+ {"id":"research-opportunities","title":"Find a Research Mentor","category":"Research","place":"The Quad","fact":"UW's Office of Undergraduate Research maintains a database of projects recruiting undergraduates in Seattle. It is a starting point, not a complete list of available projects.","question":"What is a useful first step in finding a project?","options":["Browse research opportunities and learn about potential mentors","Send the same message to every professor","Assume the database contains every project"],"answer":0,"source":"https://www.washington.edu/undergradresearch/find/"},
+ {"id":"research-cafe","title":"Research Over Coffee","category":"Campus life","place":"The Quad","fact":"Research Café brings UW undergraduates together to exchange research experiences and questions. The autumn 2026 sessions were scheduled at Mary Gates Hall, suite 171. The Quad is only this game's information stop.","question":"What is the purpose of Research Café?","options":["A compulsory final exam","Meeting peers and discussing research","Applying for a parking permit"],"answer":1,"source":"https://www.washington.edu/undergradresearch/student-resources/research-cafe/"},
+ {"id":"research-commons","title":"A Place to Collaborate","category":"Research","place":"Suzzallo Library","fact":"The Research Commons in Allen Library South provides collaborative study space and hosts research support, workshops and presentations. The game's library stamp represents the nearby library complex.","question":"Where is the actual Research Commons?","options":["The Quad","Husky Stadium","Allen Library South, ground floor"],"answer":2,"source":"https://lib.uw.edu/location/research-commons/"},
+ {"id":"poster-review","title":"Reviewer Two Returns","category":"Research","place":"Suzzallo Library","fiction":true,"fact":"A fictional lab group asks you to review a simulated poster. Choose a concrete revision for each of three reviewer comments. No real study, data or academic credit is involved.","exercise":[{"question":"The chart has no units. What revision helps readers?","options":["Label the axes and give the measurement units","Make the chart brighter","Remove the chart caption"],"answer":0,"explain":"Clear labels allow readers to interpret the result."},{"question":"Only one trial is reported. What can you honestly say?","options":["Claim ten trials were run","Report the single trial and propose further replication","Hide the sample size"],"answer":1,"explain":"Distinguish observed results from planned work."},{"question":"The poster does not mention a limitation. How do you respond?","options":["Say the method has no limitations","Promise a perfect result next time","Describe the limitation and narrow the claim"],"answer":2,"explain":"A bounded claim is more informative than an unsupported one."}]}
 ];
 const KEY='uw-campus-codex-v1';
 
@@ -28,7 +32,8 @@ const KEY='uw-campus-codex-v1';
 // Keep the existing flat stamp save; no parallel progression or rewards.
 export const ROUTES=[
  {id:'welcome',name:'Welcome to the Quad',sub:'Fictional orientation stamp rally',stops:['quad','rso-fair','huskylink'],badge:'Campus Connector'},
- {id:'research',name:'Research Notebook',sub:'Fictional research stamp rally',stops:['reading-room','research-symposium','field-note'],badge:'Research Notebook Complete'}
+ {id:'research',name:'Research Notebook',sub:'Fictional research stamp rally',stops:['reading-room','research-symposium','field-note'],badge:'Research Notebook Complete'},
+ {id:'research-community',name:'From Mentor to Poster',sub:'Fictional research community stamp rally',stops:['research-opportunities','research-cafe','research-commons','poster-review'],badge:'Research Community Builder'}
 ];
 export function mountCodex({progress,landmarks}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
@@ -63,9 +68,28 @@ export function mountCodex({progress,landmarks}){
   const n=route.stops.filter(id=>stamps[id]).length;body.append(create('p',n===route.stops.length?'✓ Rally complete: '+route.badge:n+' / '+route.stops.length+' stamps collected'));
   for(const id of route.stops){const c=byId(id);const b=create('button',(stamps[id]?'✓ ':'')+c.title);b.type='button';b.onclick=()=>detail(c,route);body.append(b,create('p',hint(c)||'Stamp ready or collected'));}
  }
+ // Adapt the staged feedback pattern from SNU researchgames.js reviewerGame (blob d545e9dd4a67b08538caca1818bb4eb208b56593).
+ // The original canvas MiniGames, global RPG and timers are not available here. Use the existing codex dialog and stamp key.
+ function exercise(c,route){
+  const panel=create('section'),feedback=create('p');feedback.setAttribute('role','status');
+  body.append(panel,feedback);let step=0;
+  function draw(){panel.replaceChildren();const q=c.exercise[step];if(!q)return;
+   panel.append(create('p','Review '+(step+1)+' / '+c.exercise.length),create('h4',q.question));
+   const choices=[];let answered=false;
+   for(const [i,opt] of q.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';choices.push(b);panel.append(b);
+    b.onclick=()=>{if(answered)return;if(i!==q.answer){feedback.textContent='Try a more specific, honest revision.';return;}
+     if(!stamps[c.id]&&!visited(c)){feedback.textContent=available(c)?'Visit '+visitLabel(c)+' before completing this exercise.':'This exercise is not available on the current map.';return;}
+     answered=true;choices.forEach(x=>x.disabled=true);feedback.textContent=q.explain;
+     const final=step===c.exercise.length-1;
+     if(final){if(stamps[c.id])feedback.textContent+=' Stamp already collected.';else{stamps[c.id]=true;save();updateStatus();feedback.textContent+=' Research stamp collected.';}return;}
+     const next=create('button','Next review');next.type='button';next.onclick=()=>{if(next.disabled)return;next.disabled=true;step++;feedback.textContent='';draw();};panel.append(next);
+    };}
+  }draw();
+ }
  function detail(c,route){body.replaceChildren();back.hidden=false;body.append(create('h3',c.title),create('p',c.fiction?'Fictional game activity':'Real UW fact'),create('p',c.fact));
   if(c.source){const a=create('a','Source: '+new URL(c.source).hostname);a.href=c.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
   if(route){const r=create('button','Back to '+route.name);r.type='button';r.onclick=()=>routeView(route);body.append(r);}
+  if(c.exercise){exercise(c,route);return;}
   body.append(create('h4',c.question));const feedback=create('p');feedback.setAttribute('role','status');
   for(const [i,opt] of c.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{
    if(i!==c.answer){feedback.textContent='Not quite. Read the story and try again.';return;}
