@@ -347,3 +347,19 @@ const overlappingCover=gardenCoverSites([broadGarden(103,0),broadGarden(104,0)],
 assert.equal(overlappingCover.length,256);
 assert.equal(new Set(overlappingCover.map(s=>s.x+','+s.z)).size,256);
 console.log('Spatially distributed garden cover and overlap deduplication passed');
+
+
+// Match the actual shared street's one-sided sidewalks, not just its carriageway.
+const sidewalkBed={id:110,tags:{leisure:'garden'},points:[[0,0],[0,20],[20,20],[20,0],[0,0]]};
+const sidewalkRoad={tags:{highway:'residential',width:'6',sidewalk:'left'},points:[[0,10],[20,10]]};
+const leftCover=gardenCoverSites([sidewalkBed],[sidewalkRoad],flatDrape);
+assert(leftCover.length>0);
+assert(leftCover.every(s=>s.z<=6.53||s.z>=15.17));
+assert(leftCover.some(s=>s.z<6.53));
+const rightCover=gardenCoverSites([sidewalkBed],[{...sidewalkRoad,tags:{...sidewalkRoad.tags,sidewalk:'right'}}],flatDrape);
+assert(rightCover.every(s=>s.z<=4.83||s.z>=13.47));
+assert(rightCover.some(s=>s.z>13.47));
+const noSidewalk=gardenCoverSites([sidewalkBed],[{...sidewalkRoad,tags:{...sidewalkRoad.tags,sidewalk:'separate'}}],flatDrape);
+assert(noSidewalk.some(s=>s.z>13.47&&s.z<15.17));
+assert(noSidewalk.length>leftCover.length);
+console.log('Garden proxy clearance from shared street sidewalks passed');
