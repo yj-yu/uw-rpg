@@ -174,3 +174,24 @@ test('dense fallback cannot bypass terrain and clearance requirements',()=>{
   assert.deepEqual(select(w,x=>x>=28&&x<=92,x=>x*.3),[]);
   assert.deepEqual(select(w,x=>x>=28&&x<=92,()=>NaN),[]);
 });
+
+test('internal mapped vertex can rescue a narrow gap between reserved reward circles',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0],[40,0]]}]};
+  const reserved=[{name:'West building',x:-28.1,z:0},{name:'East building',x:68.1,z:0}];
+  const [p]=select(w,open,()=>0,reserved);
+  assert(p);assert.deepEqual([p.x,p.z],[20,0]);
+  const reverse={...w,roads:[{...w.roads[0],points:[...w.roads[0].points].reverse()}]};
+  assert.deepEqual(select(reverse,open,()=>0,reserved),[p]);
+  assert.equal(select(w,open,()=>0)[0].x,10);
+});
+test('vertex fallback cannot bypass collision, terrain grade or missing height',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0],[40,0]]}]};
+  const reserved=[{x:-28.1,z:0},{x:68.1,z:0}];
+  assert.deepEqual(select(w,(x,z)=>Math.abs(x-20)<.1,()=>0,reserved),[]);
+  assert.deepEqual(select(w,open,x=>x*.3,reserved),[]);
+  assert.deepEqual(select(w,open,()=>NaN,reserved),[]);
+});
+test('vertex fallback does not select an unmapped continuation at a way endpoint',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  assert.deepEqual(select(w,open,()=>0,[{x:48.1,z:0}]),[]);
+});
