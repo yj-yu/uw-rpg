@@ -2,7 +2,7 @@
 UWRPG.initGwanakUI=function(w){
  const $=id=>document.getElementById(id),E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])),snd=()=>{};
  const G={get speed(){return w.uiPaused?0:1},setSpeed(v){w.uiPaused=!v;UWRPG.keys.clear()}};
- const TABS=[{id:"char",n:"Character",k:"C",c:"#f0b33a"},{id:"quests",n:"Quests",k:"Q",c:"#7f9cff"},{id:"campus",n:"Campus life",k:"",c:"#5ec2b0"},{id:"lobby",n:"Multiplayer",k:"",c:"#6fd69a"},{id:"settings",n:"Settings",k:"O",c:"#a7b3bd"}];
+ const TABS=[{id:"char",n:"Character",k:"C",c:"#f0b33a"},{id:"quests",n:"Quests",k:"Q",c:"#7f9cff"},{id:"campus",n:"Campus life",k:"",c:"#5ec2b0"},{id:"lobby",n:"Multiplayer",k:"",c:"#6fd69a"},{id:"save",n:"Save / Load",k:"",c:"#a7b3bd"},{id:"settings",n:"Settings",k:"O",c:"#a7b3bd"}];
  let titleEl=null,pauseEl=null,menuEl=null,cur="char",menuSpeed=null;
  function hideTitle(){if(titleEl){titleEl.remove();titleEl=null;G.setSpeed(1)}}
  function resume(){if(pauseEl){pauseEl.remove();pauseEl=null;G.setSpeed(1)}}
@@ -33,6 +33,7 @@ const btn=(label,fn,pri)=>{const b=document.createElement("button");b.type="butt
  quests(body){for(const q of UWRPG.questProgress(UWRPG.getVisited())){const row=document.createElement("div");row.className="gm-q"+(q.complete?" done":"");row.innerHTML='<span class="ck">'+(q.complete?"✓":"")+'</span><div><div class="t">'+E(q.name)+'</div><div class="src">'+E(q.story)+' · '+q.count+'/'+q.places.length+'</div><div class="pg"><i style="width:'+(100*q.count/q.places.length)+'%"></i></div></div>';body.append(row)}body.append(btn("Journal",()=>go("quest-open"),true))},
  campus(body){body.append(btn("Campus life panel",()=>{close();$("side").hidden=false},true),btn("Research activities",()=>go("research-open")),btn("Letter to players",()=>go("letter-open")));const l=document.createElement("a");l.href="https://github.com/yj-yu/uw-rpg/issues/new";l.target="_blank";l.rel="noopener noreferrer";l.textContent="Suggestions";body.append(document.createElement("p"),l)},
  lobby(body){body.append(btn("Multiplayer lobby",()=>go("b-multi"),true));const p=document.createElement("p");p.className="note";p.textContent=w.multiplayer?.you?"Online":"A dedicated UW server is required to play together.";body.append(p)},
+ save(body){UWRPG.renderSaveSlots(body,{sub,btn,rerender,close,E})},
  settings(body){body.append(btn("Display and camera",()=>go("settings-open"),true))}
  };
  // Campus map: Gwanak map structure and colour/road palette, actual UW footprints.
