@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -483,4 +483,19 @@ if(T){
    scene.traverse(mesh=>{if(mesh.isInstancedMesh){assert.equal(mesh.castShadow,false);assert.equal(mesh.receiveShadow,false);}});
   }
   console.log('Quad shadow policy: matched LOD flags, receive-only petals, low-quality opt-out, unchanged geometry');
+ }
+
+ // Broad-phase footprint rejection must not miss a nearby outside edge or
+ // a large polygon intersecting/enclosing the park with no vertex inside it.
+ {
+  const square=(x,z,r)=>[[x-r,z-r],[x+r,z-r],[x+r,z+r],[x-r,z+r],[x-r,z-r]];
+  const buildings=[{points:square(0,0,2)},{points:square(11.3,0,.6)},{points:square(12,0,.5)},
+   {points:square(0,0,30)},{points:[[-50,-.1],[50,-.1],[50,.1],[-50,.1]]},null,{points:[[0,0],[0,1],[NaN,1]]}];
+  assert.deepEqual(quadBuildingRings({buildings},[-10,-10,10,10]),[buildings[0].points,buildings[1].points,buildings[3].points,buildings[4].points]);
+  const park={...w,areas:[{id:253552729,tags:{leisure:'park'},points:square(0,0,10)}],
+   roads:[],trees:[{point:[9.9,0],tags:{species:'Yoshino Cherry'}}]};
+  assert.deepEqual(quadTreeSites({...park,buildings:[{points:square(11.3,0,.7)}]}),[]);
+  assert.deepEqual(quadTreeSites({...park,buildings:[{points:square(12,0,.5)}]}),[[9.9,0]]);
+  assert.deepEqual(quadTreeSites({...park,buildings:[{points:square(0,0,30)}]}),[]);
+  console.log('Quad building broad phase: clearance margin, enclosing and crossing polygons');
  }
