@@ -147,8 +147,22 @@ export function rackFootSupport(x,y,z,height){
  const plateNormal=[-along/n,1/n,-across/n];
  // The bottom plane, not the cylinder center, meets the sampled ground.
  // Preserve the mounting X/Z; the vertical sleeve bridges to the tube.
- const plateY=ground+.012*n,top=Math.max(ground+.024*n,y+.018);
- return {x,z,ground,plateY,plateNormal,top,sleeveY:(ground+top)/2,sleeveHeight:top-ground};
+ // The DEM or sidewalk may change grade within the mount (triangle seam or
+ // pavement edge). Sample the actual lower disk vertices, using the same
+ // shortest-arc Y-to-normal rotation and ten-sided cylinder as paintRacks.
+ // Translate vertically only; the sleeve still reaches the center ground.
+ const [nx,ny,nz]=plateNormal,den=1+ny,baseY=ground+.012*n;
+ let plateLift=0;
+ for(let i=-1;i<10;i++){
+  const theta=i*2*Math.PI/10,u=i<0?0:.05*Math.sin(theta),v=i<0?0:.05*Math.cos(theta);
+  const px=x-.012*nx+(1-nx*nx/den)*u-nx*nz/den*v;
+  const pz=z-.012*nz-nx*nz/den*u+(1-nz*nz/den)*v;
+  const py=baseY-.012*ny-nx*u-nz*v;
+  const surface=height(px,pz);
+  if(Number.isFinite(surface))plateLift=Math.max(plateLift,surface-py);
+ }
+ const plateY=baseY+plateLift,top=Math.max(ground+.024*n+plateLift,y+.018);
+ return {x,z,ground,plateY,plateNormal,plateLift,top,sleeveY:(ground+top)/2,sleeveHeight:top-ground};
 }
 // The pinned SNU CC0 rack footprint is 3.7 x 0.688 m (library.json).
 export function rackFootprintsOverlap(a,b,margin=.1){
