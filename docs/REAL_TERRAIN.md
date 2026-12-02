@@ -32,3 +32,7 @@ The playable map uses real public geographic datasets in one local metre coordin
 ## Rebuild and validation
 
 Run python tools/import_terrain.py in the terrain.yml workflow. The Pages workflow refuses to publish if the high-resolution NAVD88 grid or the Lake Union/Lake Washington polygons are missing. Browser review captures verify that the DEM and lake surfaces actually load in Three.js.
+
+## Initial mapped bridge decks
+
+The KAIST endpoint-projection formula (campus-roads.js blob `9f3e6d386c000bc8283ef6a1266e20759e704d7d`, lines 601–613) is reused for three explicit straight OSM spans: [Whatcom Overpass](https://www.openstreetmap.org/way/4921383), [Wahkiakum Overpass](https://www.openstreetmap.org/way/160546651), and [Burke-Gilman Trail](https://www.openstreetmap.org/way/4704942). The deck and rail heights interpolate the existing NAVD88 DEM at their endpoints; this is an approximation, not a measured deck, clearance or structural survey. Existing mapped centerlines and cartographic widths are retained. Pedestrian deck entry is restricted to landings, with existing obstacle and water checks preserved; underpass users remain on the DEM. Other spans, multi-layer roads, movable bridges and vehicle grounding remain unchanged pending evidence. CI records the exact IDs and endpoint heights and captures a WebGL view of Wahkiakum Overpass.

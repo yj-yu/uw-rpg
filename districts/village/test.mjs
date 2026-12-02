@@ -552,3 +552,26 @@ for(let i=0;i<cp.count;i++){
 }
 console.log('Full-width mapped concrete paths:',concreteWays.length);
 actualConcrete.dispose();
+
+// Generic paved routes are not surveyed concrete or pavers. Preserve the
+// neutral tint and complete width without decorative dark border strips.
+const genericFixture=road(801,{...base,surface:'paved',width:'2'},[[0,0],[0,8]]);
+const genericFlat=pavingGeometry(T,[genericFixture],()=>0);
+assert.equal(genericFlat.attributes.position.count,24);
+assert.deepEqual(genericFlat.groups.map(g=>g.materialIndex),[0]);
+const genericColor=new T.Color(0xbab5aa);
+function checkGeneric(g,sample){
+ const p=g.attributes.position,c=g.attributes.color;
+ assert(p.count>0);
+ for(let i=0;i<p.count;i++){
+  assert(Math.abs(c.getX(i)-genericColor.r)<1e-6&&Math.abs(c.getY(i)-genericColor.g)<1e-6&&Math.abs(c.getZ(i)-genericColor.b)<1e-6);
+  assert(Math.abs(p.getY(i)-sample(p.getX(i),p.getZ(i))-.065)<.01);
+ }
+}
+checkGeneric(genericFlat,()=>0);
+const genericMapped=partitionVillageRoads(world).promenades.filter(r=>r.tags.surface==='paved'&&!isVillagePlaza(r));
+assert(genericMapped.some(r=>r.id===913605367),'Mapped Village Green loop missing');
+const genericReal=pavingGeometry(T,genericMapped,realTerrain.height,realTerrain.ground.geometry);
+checkGeneric(genericReal,realDrape.height);
+console.log('Full-width neutral mapped paved paths:',genericMapped.length,'triangles:',genericReal.attributes.position.count/3);
+genericFlat.dispose();genericReal.dispose();

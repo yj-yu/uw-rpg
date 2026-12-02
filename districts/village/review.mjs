@@ -12,8 +12,9 @@ const loadingFile='loading.js',originalLoading=fs.readFileSync(loadingFile,'utf8
 let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,villageCenter,addVillageLandcover} from './districts/village/promenades.mjs';\n"+original;
 const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);game=game.replace(a,b)};
 const wetHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness);';
-const hasWetness=game.includes(wetHook);
-const streetHook=hasWetness?wetHook:game.includes('buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);')?'buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);':'buildStreets(THREE,scene,data.roads,height);';
+const bridgeHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks);';
+const hasWetness=game.includes(bridgeHook)||game.includes(wetHook);
+const streetHook=game.includes(bridgeHook)?bridgeHook:game.includes(wetHook)?wetHook:game.includes('buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);')?'buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);':'buildStreets(THREE,scene,data.roads,height);';
 replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry'+(hasWetness?',streetWetness':'')+');');
 const landcoverHook=game.includes('addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)')?'addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)':'addLandcover(THREE,scene,data,height,blocked)';
 replace(landcoverHook,'addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover)');
@@ -130,7 +131,11 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
  assert(concreteWay,'Expected mapped Village Terrace concrete path');
  const ci=Math.max(1,Math.floor(concreteWay.points.length/2)),ca=concreteWay.points[ci-1],cb=concreteWay.points[ci];
  const concreteShot={p:[(ca[0]+cb[0])/2,(ca[1]+cb[1])/2],name:'concrete-'+concreteWay.id};
- const shots=[concreteShot,asphaltShot,...plazaShots,...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'},{p:centers[0],name:'outdoor-seating'}];
+ const genericWay=promenades.find(r=>r.id===913605367&&r.tags.surface==='paved');
+ assert(genericWay,'Mapped Village Green paved loop missing');
+ const gi=Math.max(1,Math.floor(genericWay.points.length/2)),ga=genericWay.points[gi-1],gb=genericWay.points[gi];
+ const genericShot={p:[(ga[0]+gb[0])/2,(ga[1]+gb[1])/2],name:'generic-paved-'+genericWay.id};
+ const shots=[genericShot,concreteShot,asphaltShot,...plazaShots,...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'},{p:centers[0],name:'outdoor-seating'}];
  const captures=[],hashes=new Set();
  fs.mkdirSync('village-review',{recursive:true});
  for(const {p:[x,z],name} of shots){
