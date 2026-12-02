@@ -21,9 +21,12 @@ export function planStorefronts(world){
  // Include the candidate itself: another arm of a concave footprint can hide a frontage.
  const blockedRay=(start,end)=>rings.some(r=>r.minX<=Math.max(start[0],end[0])&&r.maxX>=Math.min(start[0],end[0])&&r.minZ<=Math.max(start[1],end[1])&&r.maxZ>=Math.min(start[1],end[1])&&(inside(start,r.p)||inside(end,r.p)||r.p.some((v,j)=>intersects(start,end,v,r.p[(j+1)%r.p.length]))));
  const result=[];
+ const protectedTypes=new Set(['university','school','college','kindergarten','hospital','civic','public','church','chapel','cathedral','mosque','synagogue','temple','dormitory','house','detached','semidetached_house','terrace','residential','apartments']);
  for(const {b,p} of rings){
   const t=b.tags||{};
-  if(b.landmark||t['building:part']||t['building:use']==='residential'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery'].includes(t.amenity)))continue;
+  // A shop tag can describe an institutional workshop or a business inside
+  // a residential building. Preserve the mapped institutional or residential shell.
+  if(b.landmark||t['building:part']||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery'].includes(t.amenity)))continue;
   if(b.points[0][0]!==b.points.at(-1)[0]||b.points[0][1]!==b.points.at(-1)[1])continue;
   const area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
   if(Math.abs(area)<1)continue;
