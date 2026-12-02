@@ -2,6 +2,7 @@
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine} from '../../systems/landcover.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
+import {crownGeometry} from '../../systems/tree-geometry.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
@@ -349,8 +350,19 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
 export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[]){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations);
  if(!sites.length)return 0;
- const geometry=new T.SphereGeometry(1,10,7);
- const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.95});
+ // Reuse the KAIST multi-lobed crown geometry already shared by UW.
+ // Normalize the proxy footprint and height to the previous sphere envelope;
+ // the candidate spacing, road clearance and collision contract are unchanged.
+ const geometry=crownGeometry(T,false);
+ const p=geometry.attributes.position;
+ let radius=0,minY=Infinity,maxY=-Infinity;
+ for(let i=0;i<p.count;i++){
+  radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
+  minY=Math.min(minY,p.getY(i));maxY=Math.max(maxY,p.getY(i));
+ }
+ geometry.translate(0,-(minY+maxY)/2,0);
+ geometry.scale(1/radius,2/(maxY-minY),1/radius);
+ const material=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.95});
  const mesh=new T.InstancedMesh(geometry,material,sites.length),o=new T.Object3D(),color=new T.Color();
  sites.forEach(({x,z,y,radius},i)=>{
   // Low ornamental cover does not create a new collision obstacle.

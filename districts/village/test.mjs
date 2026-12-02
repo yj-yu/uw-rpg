@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
+// The shared KAIST leaf material now draws its procedural canvas in the browser.
+// Reuse the headless canvas-interface approach in tools/test_woodland.mjs.
+// This verifies geometry and material construction, not pixels or GPU shaders.
+if(typeof globalThis.document==='undefined'){
+ globalThis.document={createElement(tag){
+  assert.equal(tag,'canvas');
+  return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
+ }};
+}
 import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
@@ -286,6 +295,14 @@ assert.equal(addVillageGardenCover(T,gardenScene,[gardenFixture],[gardenRoad],dr
 const groundCover=gardenScene.children[0],gardenMatrix=new T.Matrix4();
 assert(groundCover.isInstancedMesh);
 assert.equal(groundCover.count,gardenSites.length);
+assert(groundCover.material.vertexColors);
+const coverVertices=groundCover.geometry.attributes.position;
+assert.equal(groundCover.geometry.attributes.color.count,coverVertices.count);
+assert(groundCover.geometry.attributes.normal.array.every(Number.isFinite));
+for(let i=0;i<coverVertices.count;i++){
+ assert(Math.hypot(coverVertices.getX(i),coverVertices.getZ(i))<=1.000001,'Shared crown must stay inside the prior horizontal clearance envelope');
+ assert(Math.abs(coverVertices.getY(i))<=1.000001,'Shared crown must stay inside the prior height envelope');
+}
 assert.deepEqual(groundCover.userData.osmGardenIds,[91]);
 for(let i=0;i<gardenSites.length;i++){
  groundCover.getMatrixAt(i,gardenMatrix);
