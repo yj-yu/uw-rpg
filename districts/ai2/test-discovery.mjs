@@ -30,3 +30,17 @@ test('append keeps shared array identity, stable names and avoids duplicate rewa
   const targets=[{name:'The Quad',x:0,z:0}];assert.equal(appendAi2DiscoveryTargets(targets,world,open).length,2);
   assert.equal(appendAi2DiscoveryTargets(targets,world,open).length,0);assert.equal(targets.length,3);
 });
+
+test('existing progression rewards each appended checkpoint exactly once and restores saves', async()=>{
+  const {createProgress}=await import('../../systems/progression.js');
+  const saved=new Map();globalThis.localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+  try{
+    const targets=[],progress=createProgress(targets);
+    appendAi2DiscoveryTargets(targets,world,open);
+    for(const p of targets){progress.update(.1,p);progress.update(.1,p);}
+    assert.equal(progress.state.xp,200);assert.equal(progress.state.cash,50);
+    assert.equal(progress.state.visited.length,2);
+    const restored=createProgress(targets);for(const p of targets)restored.update(.1,p);
+    assert.equal(restored.state.xp,200);assert.equal(restored.state.cash,50);
+  }finally{delete globalThis.localStorage;}
+});
