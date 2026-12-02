@@ -42,7 +42,11 @@ const path = require('node:path');
     await screenshot('settings.png');
     await page.evaluate(()=>document.querySelector('#game-options').close());
     await screenshot('play-hud.png');
-    const sky=await page.evaluate(()=>window.__uwReview.sky());
+    // The menu previously replaced the game clock with the real Pacific clock.
+    // Exercise the menu refresh twice and ensure both HUDs still mirror the sky.
+    await page.waitForTimeout(650);
+    const sky=await page.evaluate(()=>({...window.__uwReview.sky(),miniClock:document.querySelector('#hx-clk')?.textContent,day:document.querySelector('#day')?.textContent}));
+    if(sky.miniClock!=='12:00'||sky.day!=='2026-03-21 · Game PST')throw Error('SNU HUD does not mirror the Seattle game clock: '+JSON.stringify(sky));
     if(!sky.shader||!sky.centered||sky.name!=='SNU Seattle procedural sky'||sky.clock!=='12:00'||Math.abs(Math.hypot(...sky.solar)-1)>1e-6||sky.solar[1]<.5)throw Error('Seattle sky or deterministic review clock missing: '+JSON.stringify(sky));
     fs.writeFileSync(out+'/sky.json',JSON.stringify(sky,null,2));
 
