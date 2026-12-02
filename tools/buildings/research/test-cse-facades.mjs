@@ -289,13 +289,16 @@ for(const b of hits){
     assert(Math.abs(b.y-b.ht/2-(a.y+a.ht/2)-.025)<1e-8);
     assert(Math.abs(b.y+b.ht/2-(a.y-a.ht/2)-fh*.90)<1e-8);
     const rootDelta=.15+a.d/2-.14;
-    const support=p.panels.filter(q=>q.mat==='metal'&&q.w===.055&&q.d===.16&&q.angle===a.angle&&
+    const support=p.panels.filter(q=>q.mat==='metal'&&q.w===.105&&q.d===.22&&q.angle===a.angle&&
      Math.abs(q.y-cy-fh*.01)<1e-8&&
      Math.abs(a.x-q.x-rootDelta*Math.sin(a.angle))<1e-7&&Math.abs(a.z-q.z-rootDelta*Math.cos(a.angle))<1e-7);
     assert.equal(support.length,1);
     assert(rootDelta-a.d/2<support[0].d/2);
    }
   }
+  const custom=p.panels.filter(a=>a.mat==='metal'&&a.w===.105&&a.d===.22);
+  assert.equal(custom.length,62*4);
+  assert(custom.every(a=>Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30&&a.y-a.ht/2>=p.h/3));
   const transoms=p.panels.filter(a=>a.mat==='metal'&&a.ht===.045&&a.d===.10);
   assert(transoms.length>=400);
   assert.equal(transoms.length,p.panels.filter(a=>a.mat==='lsbGlass'&&a.y>p.h/3&&Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30).length);
@@ -307,7 +310,7 @@ for(const b of hits){
    assert.equal(g.length,1);
    assert.equal(a.w,g[0].w);
    assert(a.ht<g[0].ht);
-   const mullions=p.panels.filter(q=>q.mat==='metal'&&q.w===.055&&q.d===.16&&q.angle===a.angle&&
+   const mullions=p.panels.filter(q=>q.mat==='metal'&&((q.w===.055&&q.d===.16)||(q.w===.105&&q.d===.22))&&q.angle===a.angle&&
     Math.abs(q.y-a.y)<1e-8&&Math.abs(q.x-a.x-.01*Math.sin(a.angle))<1e-7&&Math.abs(q.z-a.z-.01*Math.cos(a.angle))<1e-7);
    assert.equal(mullions.length,1);
   }
