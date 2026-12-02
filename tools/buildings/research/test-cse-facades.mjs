@@ -144,6 +144,14 @@ for(const b of hits){
    assert(glass[0].y+glass[0].ht/2<fh);
   }
   for(const a of blocks){
+   const rows=p.panels.filter(j=>j.mat==='clayJoint'&&j.ht===.016&&j.edge===a.edge&&Math.abs(j.t-a.t)<1e-8&&Math.abs(j.y-a.y)<a.ht/2).sort((j,k)=>j.y-k.y);
+   const courses=Math.max(2,Math.ceil(a.ht/.65));
+   assert.equal(rows.length,courses-1);
+   for(let k=0;k<rows.length;k++){
+    assert(Math.abs(rows[k].y-(a.y+a.ht*((k+1)/courses-.5)))<1e-8);
+    assert(rows[k].w<a.w);
+    assert(rows[k].y-rows[k].ht/2>a.y-a.ht/2&&rows[k].y+rows[k].ht/2<a.y+a.ht/2);
+   }
    const joints=p.panels.filter(j=>j.mat==='clayJoint'&&j.edge===a.edge&&Math.abs(j.t-a.t)<1e-8&&Math.abs(j.y-a.y)<1e-8);
    assert(joints.some(j=>Math.abs(j.ht-(a.ht-.08))<1e-8));
   }
