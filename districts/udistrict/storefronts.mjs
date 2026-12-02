@@ -274,10 +274,27 @@ export function addStorefronts(T,scene,world,height,grid){
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
  g.setAttribute('color',new T.Float32BufferAttribute(data.colors,3));
- g.computeVertexNormals();g.computeBoundingSphere();
+ g.computeVertexNormals();
+ // The planner emits triangle soup so its outward winding remains easy to test.
+ // Weld only identical Float32 position, normal and color tuples. Preserve
+ // hard metal edges, material seams, and the exact existing triangle order.
+ const attrs=['position','normal','color'].map(name=>g.getAttribute(name).array);
+ const lookup=new Map(),remap=[],unique=[[],[],[]];
+ for(let i=0;i<attrs[0].length;i+=3){
+  const tuple=attrs.flatMap(a=>Array.from(a.subarray(i,i+3)));
+  const key=tuple.join(',');
+  let id=lookup.get(key);
+  if(id===undefined){
+   id=unique[0].length/3;lookup.set(key,id);
+   for(let k=0;k<3;k++)unique[k].push(...tuple.slice(k*3,k*3+3));
+  }
+  remap.push(id);
+ }
+ ['position','normal','color'].forEach((name,k)=>g.setAttribute(name,new T.Float32BufferAttribute(unique[k],3)));
+ g.computeBoundingSphere();
  // Group indices by surface, not by bay: at most three draw calls for the district.
  // Opaque glazing avoids showing the solid original wall through transparent glass.
- g.setIndex(data.materialIndices.flat());
+ g.setIndex(data.materialIndices.flat().map(i=>remap[i]));
  let start=0;
  data.materialIndices.forEach((indices,i)=>{if(indices.length)g.addGroup(start,indices.length,i);start+=indices.length;});
  const materials=[{roughness:.85,metalness:0},{roughness:.36,metalness:.45},{roughness:.22,metalness:0}]
