@@ -244,12 +244,24 @@ function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
     'Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.'];
+  // Give the player a local fieldwork cue using the already validated path.
+  // The compass points from the checkpoint toward its entry, not along a
+  // straight-line shortcut or a complete route from the player's position.
+  const a=target.approach, entry=a?.points?.[0];
+  if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
+    const dx=entry[0]-target.x,dz=entry[1]-target.z;
+    const direction=Math.hypot(dx,dz)>=1?
+      ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
+    const rise=a.netRiseMetres;
+    const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
+    notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
+  }
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
   if(typeof mapped.surface==='string' && /^[a-z][a-z_]{0,39}$/.test(mapped.surface))
     attributes.push('surface '+mapped.surface.replace(/_/g,' '));
-  if(typeof mapped.width==='string' && /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(mapped.width) && parseFloat(mapped.width)>0)
+  if(typeof mapped.width==='string' && /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(mapped.width) && Number.isFinite(parseFloat(mapped.width)) && parseFloat(mapped.width)>0)
     attributes.push('width '+parseFloat(mapped.width)+' m');
   if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
     attributes.push('way incline '+mapped.incline);

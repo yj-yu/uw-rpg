@@ -510,3 +510,26 @@ test('shoreline notes give model bearing and signed elevation difference, never 
   assert.equal(onEdge.waterEvidence.boundaryBearingDegrees,null);
   assert(!onEdge.story.includes('degrees from north'));
 });
+
+test('local field notes guide the player from the validated entry without promising a full route',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6+x*.1));
+  assert(p.story.includes('entry elevation 6.4 m NAVD88; net rise 0.6 m toward the checkpoint.'));
+  assert(p.story.includes('Entry bearing from the checkpoint: 270° (north = 0°).'));
+  assert(p.story.includes('Follow the mapped path, not a straight-line shortcut.'));
+  const [reversed]=append([], {...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:[...r.points].reverse()}))},open,terrainStub(x=>6+x*.1));
+  assert.equal(reversed.story,p.story);
+});
+test('local field notes distinguish net descent from a flat approach',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6-x*.1));
+  const [flat]=append([],gradeWorld,open,terrainStub(()=>6));
+  assert(p.story.includes('net descent 0.6 m toward the checkpoint.'));
+  assert(flat.story.includes('no net elevation change toward the checkpoint.'));
+});
+test('overflowing mapped width stays raw and is not displayed as a measured number',()=>{
+  const width='9'.repeat(400);
+  const w={...world,roads:[{...trail,tags:{...trail.tags,width}}]};
+  const [p]=append([],w,open,terrainStub(()=>6));
+  assert.equal(p.mapEvidence.width,width);
+  assert(!p.story.includes('Infinity'));
+  assert(!p.story.includes('width '));
+});
