@@ -11,6 +11,32 @@ export function matchesRaittGLB(b){
   const start=ring.findIndex(q=>samePoint(p[0],q));
   return start>=0&&[1,-1].some(dir=>p.slice(0,n).every((q,i)=>samePoint(q,ring[(start+dir*i+n)%n])));
 }
+// Visual terrain closure: sample only the verified perimeter, in campus metres.
+// Densify long edges so the skirt tracks the existing DEM rather than a flat plinth.
+export function createRaittTerrainSkirt(T,baseHeight,terrainHeightAt){
+  if(!Number.isFinite(baseHeight)||typeof terrainHeightAt!=='function')throw RangeError('Invalid terrain sampler');
+  const samples=[];
+  let area=0;
+  for(let i=0;i<ring.length;i++){
+    const a=ring[i],b=ring[(i+1)%ring.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
+    area+=a[0]*b[1]-b[0]*a[1];
+    for(let j=0;j<n;j++){
+      const t=j/n,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t,y=terrainHeightAt(x,z);
+      if(!Number.isFinite(y))throw RangeError('Missing Raitt perimeter terrain height');
+      samples.push([x-anchor[0],Math.min(-.02,y-baseHeight-.08),z-anchor[1]]);
+    }
+  }
+  const positions=[],tri=(a,b,c)=>positions.push(...a,...b,...c);
+  for(let i=0;i<samples.length;i++){
+    const a=samples[i],b=samples[(i+1)%samples.length],ta=[a[0],.08,a[2]],tb=[b[0],.08,b[2]];
+    if(area>0){tri(ta,tb,b);tri(ta,b,a);}else{tri(ta,b,tb);tri(ta,a,b);}
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+  const skirt=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x85837b,roughness:.95}));
+  skirt.name='Mapped Raitt terrain foundation';skirt.userData.perimeterSamples=samples.length;
+  return skirt;
+}
 function checkedScene(T,gltf,detail,count){
   const scene=gltf?.scene;
   if(!scene?.isObject3D||scene.parent||scene.children.length!==1)throw Error('Expected detached Raitt GLB scene');
@@ -24,9 +50,12 @@ function checkedScene(T,gltf,detail,count){
 }
 // Caller supplies two freshly parsed GLTFLoader results. Until this returns, the
 // existing procedural visual stays untouched. Use the original terrain datum.
-export function createRaittGLBLOD(T,b,high,low,{baseHeight=0,foundationDepth=0}={}){
+export function createRaittGLBLOD(T,b,high,low,{baseHeight=0,foundationDepth=0,terrainHeightAt}={}){
   if(!matchesRaittGLB(b))return null;
   if(!Number.isFinite(baseHeight)||!Number.isFinite(foundationDepth)||foundationDepth<0)throw RangeError('Invalid terrain datum');
+  // Build and validate before attaching either GLB scene. A failed DEM sample
+  // leaves both parsed scenes detached and the old visual available.
+  const sampled=terrainHeightAt===undefined?null:createRaittTerrainSkirt(T,baseHeight,terrainHeightAt);
   const h=checkedScene(T,high,'high',1075),l=checkedScene(T,low,'low',406);
   if(h===l)throw Error('LOD scenes must be distinct');
   const root=new T.Group();root.name='Raitt Hall';root.position.set(anchor[0],baseHeight,anchor[1]);
@@ -34,7 +63,8 @@ export function createRaittGLBLOD(T,b,high,low,{baseHeight=0,foundationDepth=0}=
   const lod=new T.LOD();lod.name='Raitt detail levels';lod.addLevel(h,0);lod.addLevel(l,95,.15);l.visible=false;root.add(lod);
   // Same footprint extrusion technique as the shared landmark loader. One skirt
   // outside the LOD, so both detail levels meet the same sloping terrain.
-  if(foundationDepth>0){
+  if(sampled)root.add(sampled);
+  else if(foundationDepth>0){
     const s=new T.Shape();ring.forEach(([x,z],i)=>i?s.lineTo(x-anchor[0],-(z-anchor[1])):s.moveTo(x-anchor[0],-(z-anchor[1])));s.closePath();
     const geo=new T.ExtrudeGeometry(s,{depth:foundationDepth+.08,bevelEnabled:false});geo.rotateX(-Math.PI/2);
     const skirt=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x85837b,roughness:.95}));
