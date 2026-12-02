@@ -1,4 +1,5 @@
 // UW engine bridge for the directly imported Gwanak/POSTECH UI shells.
+import {mountOptions} from './gwanak-options.mjs';
 export function mountCampusUI({world,player,orbit,keys,progress,landmarks,renderer,reset,interact}){
  const $=id=>document.getElementById(id);
  const center=p=>{const a=p.length>3&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]?p.slice(0,-1):p;return [a.reduce((s,q)=>s+q[0],0)/a.length,a.reduce((s,q)=>s+q[1],0)/a.length]};
@@ -23,6 +24,9 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  addEventListener('keydown',e=>{if(e.repeat||e.target.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;if(e.code==='KeyO')window.__ui.openSettings();if(e.code==='KeyV')$('view-mode').click()});
  const menu=window.UWRPG.initGwanakUI(w);
  const hud=window.UWRPG.initGwanakPolish(w);
+ // Mount only after the Gwanak minimap panel exists. Keep shared entrypoint unchanged.
+ let storage;try{storage=window.localStorage}catch(_){}
+ window.UIOpt=mountOptions({orbit,dialog:$('game-options'),distance:$('camera-distance'),panel:()=>window.Panels?.get('mini'),storage});
  const mini=$('mini'),c=mini.getContext('2d');
  let last=-Infinity;const R=150;
  function drawMini(){
