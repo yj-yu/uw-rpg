@@ -244,9 +244,23 @@ function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
     'Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.'];
+  // Way tags are mapper-supplied, not measurements of the DEM approach.
+  // Accept only plain, unambiguous display values; raw evidence remains intact.
+  const mapped=target.mapEvidence||{}, attributes=[];
+  if(typeof mapped.surface==='string' && /^[a-z][a-z_]{0,39}$/.test(mapped.surface))
+    attributes.push('surface '+mapped.surface.replace(/_/g,' '));
+  if(typeof mapped.width==='string' && /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(mapped.width) && parseFloat(mapped.width)>0)
+    attributes.push('width '+parseFloat(mapped.width)+' m');
+  if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
+    attributes.push('way incline '+mapped.incline);
+  if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
   if(target.waterEvidence){
     const w=target.waterEvidence;
     notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
+    if(w.boundaryBearingDegrees!==null)
+      notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
+    const difference=w.modelGroundMinusWaterMetres;
+    notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
   }
