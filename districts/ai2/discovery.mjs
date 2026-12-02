@@ -94,7 +94,16 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
     const order=(a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z;
     const eligible=p=>occupied.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
       (clearApproach(p,r.points,blocked,height,1)||clearApproach(p,r.points,blocked,height,-1));
-    const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible);
+    // Internal OSM vertices may be the only unreserved point at a bend.
+    // Try them last so existing fractional checkpoints keep their position.
+    // Do not use way endpoints, which can be incomplete or dead ends.
+    const vertices=[];
+    for(let i=1;i<r.points.length-1;i++){
+      const [x,z]=r.points[i], a=r.points[i-1], b=r.points[i+1];
+      const length=Math.max(Math.hypot(x-a[0],z-a[1]),Math.hypot(x-b[0],z-b[1]));
+      if(Number.isFinite(length)&&length>=.5)vertices.push({x,z,length,segment:i,priority:3});
+    }
+    const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible) || vertices.sort(order).find(eligible);
     if(p)result.push({name:site.name,x:p.x,z:p.z,osmId:site.id});
   }
   return result;
