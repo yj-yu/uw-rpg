@@ -2,7 +2,7 @@
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine} from '../../systems/landcover.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
-import {crownGeometry} from '../../systems/tree-geometry.js';
+import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
@@ -362,7 +362,8 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
  }
  geometry.translate(0,-(minY+maxY)/2,0);
  geometry.scale(1/radius,2/(maxY-minY),1/radius);
- const material=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.95});
+ // Use the existing KAIST-derived procedural leaf shader, not a second foliage texture.
+ const material=leafMaterial(T,0xffffff);
  const mesh=new T.InstancedMesh(geometry,material,sites.length),o=new T.Object3D(),color=new T.Color();
  sites.forEach(({x,z,y,radius},i)=>{
   // Low ornamental cover does not create a new collision obstacle.

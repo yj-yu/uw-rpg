@@ -51,3 +51,26 @@ for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(in
 const osmLines=(world.waterways||[]).map(w=>({points:w.points,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined}));
 validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
 console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/OSM centerlines passed');
+
+
+import {appendStreetTriangles} from '../systems/streets.js';
+const street={position:[],uv:[],index:[]};
+const streetOffset=.055;
+const streetHeight=(x,z)=>triangleHeight(g,g.heights,x,z);
+appendStreetTriangles(street,[[10,-20],[14,-20],[14,-16],[10,-16]],streetHeight,streetOffset,clip);
+assert.equal(street.index.length,6);
+assert.equal(street.uv.length,street.position.length/3*2);
+for(let i=0;i<street.index.length;i+=3){
+ const [a,b,c]=street.index.slice(i,i+3).map(n=>street.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Street triangle must face up');
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-streetHeight(...center)-streetOffset)<1e-8);
+}
+const reversed={position:[],uv:[],index:[]};
+appendStreetTriangles(reversed,[[10,-20],[10,-16],[14,-16],[14,-20]],streetHeight,streetOffset,clip);
+assert.equal(reversed.index.length,6);
+const outside={position:[],uv:[],index:[]};
+appendStreetTriangles(outside,[[0,0],[1,0],[1,1],[0,1]],streetHeight,streetOffset,clip);
+assert.equal(outside.index.length,0);
+console.log('DEM road ribbon: upward winding, exact triangle heights and out-of-grid clipping passed');
