@@ -217,3 +217,27 @@ function wetRegression(createStreetWetness,assert){
  return n;
 }
 console.log('SNU street wetness assertions passed:',wetRegression(createStreetWetness,assert));
+
+
+import {createSeattleSnow} from '../systems/seattle-snow.js';
+function snowRegression(createSeattleSnow,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ class Geometry{constructor(){this.attributes={}}setAttribute(k,v){this.attributes[k]=v}}
+ class Attr{constructor(array,size){this.array=array;this.count=array.length/size;this.needsUpdate=false}}
+ class Material{constructor(o){Object.assign(this,o)}}
+ class Points{constructor(geometry,material){this.geometry=geometry;this.material=material;this.position={set:(...v)=>{this.anchor=v}}}}
+ const T={BufferGeometry:Geometry,BufferAttribute:Attr,Points,PointsMaterial:Material,CanvasTexture:class{}};
+ const canvasFactory=()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})});
+ for(const mobile of [false,true]){
+  const scene={add(m){this.mesh=m}}, {mesh,update}=createSeattleSnow(T,scene,{mobile,random:()=>.5,canvasFactory});
+  const a=mesh.geometry.attributes.position,cam={x:12,y:60,z:-4};
+  check(a.count===(mobile?700:1500),"snow budget");check(scene.mesh===mesh&&!mesh.visible&&!mesh.material.depthWrite,"hidden default");
+  update(0,.65,cam,()=>20);check(mesh.visible&&Math.abs(mesh.material.opacity-.78)<1e-9,"opacity");check(mesh.anchor.join(",")==="12,48,-4","elevated anchor");
+  const y=a.array[1];update(1,.65,cam,()=>20,.2,.1);check(Math.abs(a.array[1]-(y-.05*(1.1+.5*Math.sin(Math.fround(3.14)))))<1e-5,"donor fall rate and delta clamp");check(a.needsUpdate,"GPU update");
+  a.array[1]=-3.99;update(.05,.65,cam,()=>20);check(a.array[1]===29.5,"recycling");
+  a.array[0]=40.01;update(.05,.65,cam,()=>20,1,0);check(a.array[0]<0&&a.array[0]>=-40,"horizontal wrap");
+  const frozen=a.array.slice(0,3);update(0,.65,{x:0,y:25,z:0},()=>20);check(frozen.every((v,i)=>v===a.array[i])&&mesh.anchor[1]===20,"pause and floor");
+  update(.05,0,cam,()=>20);check(!mesh.visible&&frozen.every((v,i)=>v===a.array[i]),"clear weather");
+ }return count;
+}
+console.log('SNU snow assertions passed:',snowRegression(createSeattleSnow,assert));
