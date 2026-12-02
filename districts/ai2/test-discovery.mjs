@@ -230,3 +230,24 @@ test('shared progression does not reward a previously visited trail after fallba
     assert.equal(restored.state.visited.length,1);
   }finally{delete globalThis.localStorage;}
 });
+
+test('crossings, fords and indoor or non-ground ways are not research destinations',()=>{
+  for(const tag of [{crossing_link:'yes'},{footway:'crossing'},{cycleway:'crossing'},{crossing:'marked'},{ford:'yes'},{indoor:'yes'},{area:'yes'},{level:'1'},{location:'underground'}]){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,...tag}}]};
+    assert.deepEqual(ai2DiscoveryTargets(w,open),[]);
+  }
+});
+test('explicit pedestrian one-way restrictions fail closed without treating vehicle one-way as foot access',()=>{
+  for(const tag of [{'oneway:foot':'yes'},{'oneway:foot':'-1'},{'foot:oneway':'yes'},{'oneway:foot:conditional':'yes @ (Mo-Fr)'}]){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,...tag}}]};
+    assert.deepEqual(ai2DiscoveryTargets(w,open),[]);
+  }
+  const w={...world,roads:[{...trail,tags:{...trail.tags,oneway:'yes','oneway:foot':'no',level:'0',ford:'no',indoor:'no'}}]};
+  assert.deepEqual(ai2DiscoveryTargets(w,open),ai2DiscoveryTargets({...world,roads:[trail]},open));
+});
+test('a retagged crossing cannot suppress the ordinary verified west trail alternative',()=>{
+  const w={...world,roads:[{...trail,tags:{...trail.tags,crossing_link:'yes'}},west]};
+  const [p]=ai2DiscoveryTargets(w,open);
+  assert(p);assert.equal(p.osmId,west.id);
+  assert.equal(p.name,ai2DiscoveryTargets({...world,roads:[trail]},open)[0].name);
+});
