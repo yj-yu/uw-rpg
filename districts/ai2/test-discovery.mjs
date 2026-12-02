@@ -484,3 +484,29 @@ test('runtime refuses malformed grid dimensions even if callback stubs return va
     assert.deepEqual(append([],world,open,{...terrainStub(()=>7),grid}),[]);
   }
 });
+
+
+test('field notes distinguish plain mapped road attributes from sampled grades',()=>{
+  const w={...world,roads:[{...trail,tags:{...trail.tags,surface:'paving_stones',width:'2.5 m',incline:'-0.7%'}}]};
+  const [p]=append([],w,open,terrainStub(()=>6));
+  assert(p.story.includes('OpenStreetMap way tags: surface paving stones; width 2.5 m; way incline -0.7%.'));
+  assert(p.story.includes('maximum sampled grade 0.0%'));
+  assert(p.story.includes('not field measurements'));
+});
+test('field notes omit ambiguous or markup-containing tags without losing raw map evidence',()=>{
+  const w={...world,roads:[{...trail,tags:{...trail.tags,surface:'<img>',width:'2;3',incline:'up'}}]};
+  const [p]=append([],w,open,terrainStub(()=>6));
+  assert(!p.story.includes('OpenStreetMap way tags'));
+  assert(!p.story.includes('<img>'));
+  assert.equal(p.mapEvidence.width,'2;3');
+});
+test('shoreline notes give model bearing and signed elevation difference, never depth',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,{...cropTerrain,height:()=>5});
+  assert(p.story.includes('180 degrees from north'));
+  assert(p.story.includes('Model ground minus water elevation: -0.7 m. This is not water depth.'));
+  const lake={...cropLake,outer:[[-20,0],[30,0],[30,20],[-20,20],[-20,0]]};
+  const [onEdge]=append([],w,open,{...cropTerrain,polygons:[lake]});
+  assert.equal(onEdge.waterEvidence.boundaryBearingDegrees,null);
+  assert(!onEdge.story.includes('degrees from north'));
+});
