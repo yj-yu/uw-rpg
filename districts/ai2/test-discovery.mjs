@@ -376,3 +376,35 @@ test('runtime append respects both live collision and nonfinite DEM samples',()=
   assert.deepEqual(append([],world,open,terrainStub(()=>NaN)),[]);
   assert.deepEqual(append([],world,open,terrainStub(()=>6,()=>true)),[]);
 });
+
+test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const terrain={...terrainStub(()=>7),waterLevel:5.105,polygons:[
+    {name:'Lake Washington',level:5.105,outer:[[0,2],[20,2],[20,4],[0,4],[0,2]],holes:[]},
+    {name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]}
+  ]};
+  const [p]=append([],w,open,terrain);
+  assert.deepEqual(p.waterEvidence,{waterBody:'Lake Union',verticalDatum:'NAVD88',
+    modelWaterLevelMetres:5.669,mappedBoundaryDistanceMetres:8,modelGroundMinusWaterMetres:1.3,
+    source:'Washington Ecology NHD / USACE Seattle District'});
+});
+test('waterfront evidence includes mapped polygon holes and does not infer depth',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const terrain={...terrainStub(()=>5),polygons:[{name:'Lake Union',level:5.669,
+    outer:[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]],
+    holes:[[[0,-5],[20,-5],[20,5],[0,5],[0,-5]]]}]};
+  const [p]=append([],w,open,terrain);
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,5);
+  assert.equal(p.waterEvidence.modelGroundMinusWaterMetres,-.7);
+  assert.equal('depth' in p.waterEvidence,false);
+});
+test('missing, malformed or inconsistent lake polygons never invent water evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const polygons of [undefined,[],[{...lake,level:NaN}],[{...lake,holes:null}],[{...lake,outer:[[0,8],[20,8]]}],[lake,{...lake,level:6}]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence,undefined);
+  }
+  const t=append([],world,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(t.find(p=>p.osmId===trail.id).waterEvidence,undefined);
+});
