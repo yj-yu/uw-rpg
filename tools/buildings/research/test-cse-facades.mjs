@@ -175,6 +175,36 @@ for(const b of hits){
   assert(p.panels.some(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07));
   assert(p.panels.some(a=>a.mat==='iebAccent'));
   assert(p.panels.some(a=>a.mat==='iebTrim'&&a.d>=.48));
+  const roof=p.panels.filter(a=>a.roofFixture),modules=roof.filter(a=>a.mat==='pv');
+  assert(modules.length>0);assert.equal(roof.length,modules.length*3);
+  const inside=(x,z)=>{
+   let hit=false;
+   for(let i=0,j=p.ring.length-1;i<p.ring.length;j=i++){
+    const a=p.ring[j],b=p.ring[i];
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+   }
+   return hit;
+  };
+  for(const a of modules){
+   assert.equal(a.pitch,.10);assert.equal(a.w,1.05);assert.equal(a.d,1.70);
+   const ux=Math.cos(a.angle),uz=-Math.sin(a.angle),nx=Math.sin(a.angle),nz=Math.cos(a.angle);
+   for(const u of [-a.w/2,a.w/2])for(const v of [-a.d/2,a.d/2]){
+    const x=a.x+u*ux+v*nx,z=a.z+u*uz+v*nz;
+    assert(inside(x,z));
+    for(let i=0;i<p.ring.length;i++){
+     const q=p.ring[i],s=p.ring[(i+1)%p.ring.length],dx=s[0]-q[0],dz=s[1]-q[1],l=dx*dx+dz*dz;
+     const k=l?Math.max(0,Math.min(1,((x-q[0])*dx+(z-q[1])*dz)/l)):0;
+     assert(Math.hypot(x-q[0]-k*dx,z-q[1]-k*dz)>.60);
+    }
+   }
+   const supports=roof.filter(q=>q.mat==='iebTrim'&&Math.hypot(q.x-a.x,q.z-a.z)<.7);
+   assert.equal(supports.length,2);
+   for(const q of supports){
+    const v=(q.x-a.x)*nx+(q.z-a.z)*nz;
+    assert(Math.abs(Math.abs(v)-.55)<1e-8);assert(Math.abs(q.y-q.ht/2-p.h)<1e-8);
+    assert(Math.abs(q.y+q.ht/2-(a.y-v*Math.tan(a.pitch)-a.ht/2/Math.cos(a.pitch)))<1e-8);
+   }
+  }
   const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);
   const popouts=p.panels.filter(a=>a.mat==='iebTrim'&&a.d===.48);
   assert.equal(returns.length,popouts.length*2);
@@ -198,7 +228,7 @@ for(const b of hits){
   for(const a of fins){assert(Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30);assert(a.y-a.ht/2>=p.h/3);}
   assert.equal(new Set(fins.map(a=>a.y)).size,4);
  }
- for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+.001);}
+ for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?.26:.001));}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
  assert.equal(m.userData.height,p.h);
@@ -214,9 +244,11 @@ for(const b of hits){
    assert(Math.abs(outer.y-(a.y-a.d*.5*Math.sin(a.pitch)))<1e-5);
   }
  }
+ const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
+ if(p.profile.kind!=='ieb')assert.equal(roofTop,p.h);
  const bounds=new T.Box3().setFromObject(m);
  assert(!bounds.isEmpty());assert([...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite));
- assert(Math.abs(bounds.min.y)<.001);assert(Math.abs(bounds.max.y-p.h)<.001);
+ assert(Math.abs(bounds.min.y)<.001);assert(Math.abs(bounds.max.y-roofTop)<.001);
  const xs=p.ring.map(q=>q[0]),zs=p.ring.map(q=>q[1]);
  assert(bounds.min.x>=Math.min(...xs)-.8&&bounds.max.x<=Math.max(...xs)+.8);
  assert(bounds.min.z>=Math.min(...zs)-.8&&bounds.max.z<=Math.max(...zs)+.8);
@@ -224,7 +256,7 @@ for(const b of hits){
  assert(m.children.length<=14);assert(m.children.some(c=>c.isInstancedMesh));
  const grounded=createResearchBuilding(T,b,12,4.25);grounded.updateMatrixWorld(true);
  const gb=new T.Box3().setFromObject(grounded);
- assert(Math.abs(gb.min.y+4.25)<.001);assert(Math.abs(gb.max.y-p.h)<.001);
+ assert(Math.abs(gb.min.y+4.25)<.001);assert(Math.abs(gb.max.y-roofTop)<.001);
  assert(Math.abs(gb.min.x-bounds.min.x)<.001&&Math.abs(gb.max.x-bounds.max.x)<.001);
  assert(Math.abs(gb.min.z-bounds.min.z)<.001&&Math.abs(gb.max.z-bounds.max.z)<.001);
  assert.equal(grounded.children.length,m.children.length);
