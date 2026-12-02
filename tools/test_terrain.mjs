@@ -103,3 +103,19 @@ appendFlowlineSurface(lakeRibbon,[[10,-18],[14,-18]],1,()=>5.08,clip);
 assert(lakeRibbon.index.length>0);
 for(let i=1;i<lakeRibbon.position.length;i+=3)assert.equal(lakeRibbon.position[i],5.08);
 console.log('Flowline ribbon: DEM triangles, winding, clipping, duplicate nodes and constant lake level passed');
+
+// Direct donor aggregate/repair algorithm, baked for the existing opaque UW material.
+import {roadGrain} from '../systems/streets.js';
+const grain=roadGrain(),repeat=roadGrain();
+assert.equal(grain.size,256);
+assert.equal(grain.bytes.length,256*256*4);
+assert.deepEqual(grain.bytes,repeat.bytes);
+let minGray=255,maxGray=0,meanGray=0;
+for(let i=0;i<grain.bytes.length;i+=4){
+ const [r,g,b,a]=grain.bytes.subarray(i,i+4);
+ assert(r===g&&g===b&&a===255,'Road grain must be opaque grayscale');
+ minGray=Math.min(minGray,r);maxGray=Math.max(maxGray,r);meanGray+=r;
+}
+assert(minGray<60&&maxGray>200,'Aggregate and repair variation missing');
+assert(Math.abs(meanGray/(grain.size**2)-125.65083312988281)<1e-8,'Pinned deterministic donor grain changed');
+console.log('KAIST road grain: 256x256, deterministic opaque aggregate and repaired crack variation passed');
