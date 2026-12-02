@@ -9,7 +9,13 @@ export function createProgress(landmarks){
   ttl=Math.max(0,ttl-dt);
   for(const p of landmarks){if(state.visited.includes(p.name)||Math.hypot(pos.x-p.x,pos.z-p.z)>24)continue;state.visited.push(p.name);state.cash+=25;state.xp+=100;notice='Discovered '+p.name+' · +100 XP · +$25';ttl=5;save()}
  }
- return {update,get state(){return state},get notice(){return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
+ function restore(snapshot){
+  if(!snapshot||!Array.isArray(snapshot.visited)||snapshot.visited.some(n=>typeof n!=='string')||!Number.isFinite(snapshot.cash)||snapshot.cash<0||!Number.isFinite(snapshot.xp)||snapshot.xp<0)throw Error('Invalid exploration snapshot');
+  const next={visited:[...new Set(snapshot.visited)],cash:snapshot.cash,xp:snapshot.xp};
+  // Persist first: a failed storage write must leave the current game untouched.
+  localStorage.setItem(KEY,JSON.stringify(next));state=next;notice='Exploration progress restored';ttl=5;
+ }
+ return {update,restore,get state(){return state},get notice(){return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
 }
 export function createWanted(){
  let level=0,quiet=0,reason='';
