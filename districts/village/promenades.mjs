@@ -285,6 +285,67 @@ export function addVillageSeating(T,scene,areas,drape){
  return count;
 }
 
+
+// Low ornamental groundcover proxies, not surveyed plants or tree nodes.
+// Reuse the KAIST n10-forecourt.js shrub sphere (blob b8903776b4d6a7f112372e0f136d24f28ce9533d),
+// with a smaller decorative scale and instancing. Only Seattle OSM garden polygons seed sites.
+export function gardenCoverSites(areas,roads,drape,blocked=()=>false){
+ const sites=[],radius=.32,step=1.45;
+ const segmentDistance=(x,z,a,b)=>{
+  const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+  const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+  return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
+ };
+ const segments=[];
+ for(const road of roads||[]){
+  const t=road.tags||{};
+  if(!t.highway||t.tunnel==='yes'||(t.bridge&&t.bridge!=='no'))continue;
+  const fallback={footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,service:4.2,residential:6,secondary:9,primary:11,tertiary:7};
+  const width=Number(t.width);
+  const half=(Number.isFinite(width)&&width>0&&width<50?width:fallback[t.highway]||6)/2;
+  for(let i=1;i<(road.points||[]).length;i++)segments.push([road.points[i-1],road.points[i],half]);
+ }
+ for(const area of areas){
+  if(area.tags?.leisure!=='garden')continue;
+  const ring=area.points;
+  if(ring.length<4||!ring.every(p=>drape.contains(...p)))continue;
+  const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+  for(let x=Math.ceil(Math.min(...xs)/step)*step;x<Math.max(...xs);x+=step){
+   for(let z=Math.ceil(Math.min(...zs)/step)*step;z<Math.max(...zs);z+=step){
+    let inside=false,edge=Infinity;
+    for(let i=1;i<ring.length;i++){
+     const a=ring[i-1],b=ring[i];
+     if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+     edge=Math.min(edge,segmentDistance(x,z,a,b));
+    }
+    if(!inside||edge<radius+.08||blocked(x,z,radius))continue;
+    if(segments.some(([a,b,h])=>segmentDistance(x,z,a,b)<h+radius+.15))continue;
+    if(sites.some(s=>Math.hypot(x-s.x,z-s.z)<step*.85))continue;
+    sites.push({x,z,y:drape.height(x,z),areaId:area.id,radius});
+    if(sites.length>=256)return sites;
+   }
+  }
+ }
+ return sites;
+}
+export function addVillageGardenCover(T,scene,areas,roads,drape,blocked){
+ const sites=gardenCoverSites(areas,roads,drape,blocked);
+ if(!sites.length)return 0;
+ const geometry=new T.SphereGeometry(1,10,7);
+ const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.95});
+ const mesh=new T.InstancedMesh(geometry,material,sites.length),o=new T.Object3D(),color=new T.Color();
+ sites.forEach(({x,z,y,radius},i)=>{
+  // Low ornamental cover does not create a new collision obstacle.
+  // Sink the base slightly to maintain terrain contact on sloping beds.
+  o.position.set(x,y+radius*.36,z);
+  o.scale.set(radius,radius*.48,radius);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
+  color.set(i%3===0?0x3f6b33:i%3===1?0x4d7a3c:0x567a40);mesh.setColorAt(i,color);
+ });
+ mesh.computeBoundingSphere();mesh.name='Village garden groundcover proxies';
+ mesh.userData.osmGardenIds=[...new Set(sites.map(s=>s.areaId))];
+ scene.add(mesh);return sites.length;
+}
+
 export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover){
  const drape=promenadeDrape(groundGeometry);
  const {remaining:otherAreas,landscaped}=partitionVillageAreas(world);
@@ -340,5 +401,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape)};
+ return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked)};
 }
