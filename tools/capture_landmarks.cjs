@@ -111,6 +111,11 @@ const path = require('node:path');
     await page.evaluate(()=>window.__uwReview.weather('clear'));
     if(await page.evaluate(()=>window.__uwReview.snow().visible))throw Error('Snow did not clear');
     fs.writeFileSync(out+'/snow.json',JSON.stringify(snow,null,2));
+    const bridges=await page.evaluate(()=>window.__uwReview.bridges());
+    if(bridges.length!==3||!['4921383','160546651','4704942'].every(id=>bridges.some(d=>d.id===id&&Number.isFinite(d.start)&&Number.isFinite(d.end))))throw Error('Mapped bridge profiles missing');
+    fs.writeFileSync(out+'/bridge-decks.json',JSON.stringify(bridges,null,2));
+    if(!await page.evaluate(()=>window.__uwReview.focusBridge('160546651')))throw Error('Wahkiakum Overpass review camera missing');
+    await screenshot('wahkiakum-overpass-deck.png');
     if(errors.length)throw Error('Browser errors: '+errors.join('; '));
     console.log('Rendered landmark matches:',models.length);
   }finally{await browser.close()}
