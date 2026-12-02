@@ -293,6 +293,22 @@ export function researchPlan(b) {
       for(const k of [-1,0,1])add("metal",t+k*aw/2,y+fh*.5,.075,fh-.05,.22,.18);
       add("metal",t,y+fh*.5,aw,.06,.20,.18);
       add("metal",t,y+fh-.055,aw,.11,.22,.18);
+      // UW-hosted Ed LaCasse LMN_UW_039: the atrium glazing has a fine
+      // horizontal grid and visible diagonal members behind it. Approximate
+      // two intermediate rails and a paired diagonal cue in the lower stories.
+      // These are decorative profiles, not surveyed structural members.
+      for(const side of [-1,1])
+       add("metal",t,y+fh*(.5+side*.25),aw-.075,.045,.12,.19);
+      if(f<=3){
+       const dx=aw*.44,dy=fh*.76;
+       for(const side of [-1,1]){
+        const u=side*dx/2,offset=.33;
+        panels.push({mat:"shade",x:a[0]+ux*(t+u)+nx*offset,
+         y:y+fh*.5,z:a[1]+uz*(t+u)+nz*offset,
+         w:Math.hypot(dx,dy),ht:.045,d:.055,angle,
+         roll:-Math.atan2(side*dy,dx),atriumBrace:true});
+       }
+      }
       // UW-hosted Ed LaCasse exterior: two prominent continuous silver vertical
       // profiles stand proud of the tall glazed bay. Their location and size are
       // illustrative; start above the entry and stop below the roof edge.
@@ -409,7 +425,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  for(const p of panels){if(!rows.has(p.mat))rows.set(p.mat,[]);rows.get(p.mat).push(p);}
  const o=new T.Object3D();
  for(const [key,batch] of rows){const m=new T.InstancedMesh(cube,mat(key),batch.length);
-  batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(p.pitch||0,p.angle,0,'YXZ');o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
+  batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(p.pitch||0,p.angle,p.roll||0,'YXZ');o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
   m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);
  }
  return group;
