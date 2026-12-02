@@ -1,3 +1,4 @@
+import {mountPhoneChat} from './snu-phone-chat.mjs';
 // UW engine bridge for the directly imported Gwanak/POSTECH UI shells.
 export function mountCampusUI({world,player,orbit,keys,progress,landmarks,renderer,reset,interact}){
  const $=id=>document.getElementById(id);
@@ -23,6 +24,7 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  addEventListener('keydown',e=>{if(e.repeat||e.target.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;if(e.code==='KeyO')window.__ui.openSettings();if(e.code==='KeyV')$('view-mode').click()});
  const menu=window.UWRPG.initGwanakUI(w);
  const hud=window.UWRPG.initGwanakPolish(w);
+ const phoneChat=mountPhoneChat({keys});
  const mini=$('mini'),c=mini.getContext('2d');
  let last=-Infinity;const R=150;
  function drawMini(){
@@ -33,7 +35,7 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
   for(const b of D.b){if(Math.abs(b.c[0]-x)>R+60||Math.abs(b.c[1]-z)>R+60)continue;path(b.p);c.closePath();c.fillStyle='#c1b59b';c.fill()}
   c.fillStyle='#ffcd58';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(mini.width/2,mini.height/2,5,0,Math.PI*2);c.fill();c.stroke();
  }
- return {get paused(){return w.uiPaused||!!document.querySelector('dialog[open]')||document.body.classList.contains('pn-edit')},update(t){
+ return {get paused(){return w.uiPaused||phoneChat?.opened||!!document.querySelector('dialog[open]')||document.body.classList.contains('pn-edit')},update(t){
    menu(t);hud(t);if(t-last<350)return;last=t;
    $('ui-level').textContent='Lv '+progress.rank;$('ui-cash').textContent=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(progress.state.cash);$('ui-visited').textContent=progress.state.visited.length;$('xp-fill').style.width=(progress.state.xp%200)/2+'%';$('ui-xp').textContent=progress.state.xp+' XP';drawMini();
  }};
