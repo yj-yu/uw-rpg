@@ -130,7 +130,7 @@ export function planStorefronts(world){
 
 export function storefrontVertices(plans,height){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
- const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],header:[.37,.31,.27]};
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],header:[.37,.31,.27]};
  for(const p of plans){
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
@@ -155,11 +155,10 @@ export function storefrontVertices(plans,height){
   // A generic shallow metal drip edge gives the level sill a real silhouette.
   // This is a small visual approximation, not a photo-surveyed projection.
   // Keep its ends inset so neighboring bays cannot produce coplanar end caps.
-  function sillLedge(l,r,y){
-   l+=.025;r-=.025;
-   if(r<=l)return;
+  function metalProjection(l,r,low,high,front,color){
+   if(r<=l||high<=low)return;
    const vertex=(u,v,offset)=>{const [x,z]=point(u,offset);return [x,v,z];};
-   const low=y-.082,high=y-.018,back=.035,front=.075;
+   const back=.035;
    const a=vertex(l,low,back),b=vertex(r,low,back),c=vertex(r,high,back),d=vertex(l,high,back);
    const A=vertex(l,low,front),B=vertex(r,low,front),C=vertex(r,high,front),D=vertex(l,high,front);
    function face(corners,normal){
@@ -168,10 +167,10 @@ export function storefrontVertices(plans,height){
     const cross=[x[1]*z[2]-x[2]*z[1],x[2]*z[0]-x[0]*z[2],x[0]*z[1]-x[1]*z[0]];
     const flip=cross.reduce((s,q,i)=>s+q*normal[i],0)<0;
     for(const i of flip?[0,2,1,0,3,2]:[0,1,2,0,2,3]){
-     materialIndices[1].push(positions.length/3);positions.push(...corners[i]);colors.push(...palette.ledge);
+     materialIndices[1].push(positions.length/3);positions.push(...corners[i]);colors.push(...color);
     }
    }
-   // Existing flat sill closes the back; five faces, no duplicate rear quad.
+   // The existing flat frame/sill closes the back; no duplicate rear quad.
    face([A,B,C,D],[p.n[0],0,p.n[1]]);
    face([d,D,C,c],[0,1,0]);face([a,b,B,A],[0,-1,0]);
    face([a,A,D,d],[-dx,0,-dz]);face([b,c,C,B],[dx,0,dz]);
@@ -195,7 +194,7 @@ export function storefrontVertices(plans,height){
    // A continuous level metal sill partitions the base without protruding
    // into the sidewalk or overlapping the existing glazing.
    quad(l,r,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,palette.sill);
-   sillLedge(l,r,glassBottom);
+   metalProjection(l+.025,r-.025,glassBottom-.082,glassBottom-.018,.075,palette.ledge);
    // Adjacent panels partition the face; no stacked coplanar polygons.
    quad(l,l+f,glassBottom,glassBottom,band,band,palette.frame);
    quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
@@ -209,6 +208,9 @@ export function storefrontVertices(plans,height){
     quad(left,right,glassTop,glassTop,band,band,palette.transom);
    }
    quad(mid-half,mid+half,glassBottom,glassBottom,band,band,palette.frame);
+   // Reuse the sill extrusion for a shallow raised center stile. Keep it
+   // inside the mapped bay and clear of the sill/header; no new collision.
+   metalProjection(mid-half+.003,mid+half-.003,glassBottom+.015,band-.015,.060,palette.stileDepth);
    quad(l,r,band,band,top,top,palette.header);
    if(!ids.includes(p.id))ids.push(p.id);
   }
