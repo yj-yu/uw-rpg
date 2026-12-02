@@ -2,7 +2,7 @@
 UWRPG.initGwanakUI=function(w){
  const $=id=>document.getElementById(id),E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])),snd=()=>{};
  const G={get speed(){return w.uiPaused?0:1},setSpeed(v){w.uiPaused=!v;UWRPG.keys.clear()}};
- const TABS=[{id:"char",n:"Character",k:"C",c:"#f0b33a"},{id:"quests",n:"Quests",k:"Q",c:"#7f9cff"},{id:"campus",n:"Campus life",k:"",c:"#5ec2b0"},{id:"lobby",n:"Multiplayer",k:"",c:"#6fd69a"},{id:"settings",n:"Settings",k:"O",c:"#a7b3bd"}];
+ const TABS=[{id:"char",n:"Character",k:"C",c:"#f0b33a"},{id:"quests",n:"Quests",k:"Q",c:"#7f9cff"},{id:"ach",n:"Achievements",k:"",c:"#f0b33a"},{id:"campus",n:"Campus life",k:"",c:"#5ec2b0"},{id:"lobby",n:"Multiplayer",k:"",c:"#6fd69a"},{id:"settings",n:"Settings",k:"O",c:"#a7b3bd"}];
  let titleEl=null,pauseEl=null,menuEl=null,cur="char",menuSpeed=null;
  function hideTitle(){if(titleEl){titleEl.remove();titleEl=null;G.setSpeed(1)}}
  function resume(){if(pauseEl){pauseEl.remove();pauseEl=null;G.setSpeed(1)}}
@@ -29,6 +29,20 @@ const btn=(label,fn,pri)=>{const b=document.createElement("button");b.type="butt
 
 
  const R={
+
+ // SNU menus.js ach(body), upstream 508148e95e010fa36327b0ed1cd8001e073ad68b (blob 9a00e5c50ea8aba2c02463572f72eb2ef9a530a3).
+ // Keep the original achievement grid; derive progress from existing UW discoveries only.
+ ach(body){
+   const names=new Set((w.D.poi||[]).map(p=>p?.n).filter(n=>typeof n==="string"&&n.trim()));
+   const visited=UWRPG.getVisited(),count=[...names].filter(n=>visited.has(n)).length,total=names.size;
+   const milestones=[[1,"First discovery"],[3,"Campus wanderer"],[5,"Campus explorer"],[10,"Campus cartographer"]].filter(([goal])=>goal<total);
+   if(total>0)milestones.push([total,"Beyond the Quad"]);
+   const out=milestones.map(([goal,n])=>({got:count>=goal,n,d:`${Math.min(count,goal)}/${goal} mapped landmarks discovered`}));
+   const got=out.filter(o=>o.got).length;sub(`${got}/${out.length} earned`);
+   if(!out.length){body.innerHTML=`<p class="gm-empty">No mapped achievements are available yet.</p>`;return;}
+   out.sort((p,q)=>q.got-p.got);
+   const g=document.createElement("div");g.className="gm-ach";g.innerHTML=out.map(o=>`<div class="${o.got?"got":""}"><b>${o.got?"🏅 ":""}${E(o.n)}</b><span>${E(o.d)}</span></div>`).join("");body.appendChild(g);
+ },
  char(body){const v=UWRPG.getVisited(),qs=UWRPG.questProgress(v),xp=v.size*10+qs.filter(q=>q.complete).reduce((s,q)=>s+q.reward,0),level=1+Math.floor(xp/100);body.innerHTML='<div class="gm-id"><div class="gm-avatar">🎓</div><div><div class="nm">'+E(w.multiplayer?.you?.name||"UW student")+'</div><div class="meta">Lv '+level+' · '+xp+' XP</div><div class="gm-xp"><i style="width:'+(xp%100)+'%"></i></div></div></div><div class="gm-sec"><h3>Campus exploration</h3><dl class="gm-kv"><dt>Visited places</dt><dd>'+v.size+'/'+w.D.poi.length+'</dd><dt>Completed quests</dt><dd>'+qs.filter(q=>q.complete).length+'/'+qs.length+'</dd></dl></div>';body.append(btn("Campus map",()=>{close();openMap()},true));},
  quests(body){for(const q of UWRPG.questProgress(UWRPG.getVisited())){const row=document.createElement("div");row.className="gm-q"+(q.complete?" done":"");row.innerHTML='<span class="ck">'+(q.complete?"✓":"")+'</span><div><div class="t">'+E(q.name)+'</div><div class="src">'+E(q.story)+' · '+q.count+'/'+q.places.length+'</div><div class="pg"><i style="width:'+(100*q.count/q.places.length)+'%"></i></div></div>';body.append(row)}body.append(btn("Journal",()=>go("quest-open"),true))},
  campus(body){body.append(btn("Campus life panel",()=>{close();$("side").hidden=false},true),btn("Research activities",()=>go("research-open")),btn("Letter to players",()=>go("letter-open")));const l=document.createElement("a");l.href="https://github.com/yj-yu/uw-rpg/issues/new";l.target="_blank";l.rel="noopener noreferrer";l.textContent="Suggestions";body.append(document.createElement("p"),l)},
