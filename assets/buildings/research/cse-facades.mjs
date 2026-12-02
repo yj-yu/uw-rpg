@@ -63,6 +63,23 @@ export function researchPlan(b) {
    for(let f=0;f<profile.floors;f++){
     const y=f*fh,door=f===0&&e===entry&&j===Math.floor(n/2);
     if(ieb){
+     if(door){
+      // UW Engineering's entrance photo shows dark metal-framed glass.
+      // Ground-level paired leaves and transom are estimated decorative geometry.
+      const dw=Math.min(1.90,bay-.36),dh=Math.min(2.65,fh*.68),sill=.04,top=fh*.90;
+      add("iebTrim",t,(top+sill)/2,dw+.16,top-sill,.16,.10);
+      for(const side of [-1,1]){
+       add("lobby",t+side*dw/4,sill+dh/2,dw/2-.075,dh,.065,.205);
+       add("metal",t+side*.12,sill+dh*.48,.035,.46,.075,.28);
+       add("iebTrim",t+side*dw/2,(top+sill)/2,.06,top-sill,.18,.23);
+      }
+      add("iebTrim",t,sill+dh/2,.06,dh,.18,.23);
+      add("lobby",t,(top+sill+dh)/2,dw-.10,top-sill-dh-.10,.065,.205);
+      add("iebTrim",t,sill+dh,dw+.10,.08,.18,.23);
+      add("iebTrim",t,top-.035,dw+.16,.07,.18,.23);
+      add("metal",t,.035,dw+.10,.07,.20,.19);
+      continue;
+     }
      const broad=(column+2*f)%5===0, pop=broad&&f>1&&(column+f)%3===0;
      const w=Math.min(bay-.24,door?bay*.9:broad?bay*.78:bay*(.19+.11*((column+f)%3)));
      const ht=door?fh*.88:fh*(broad?.78:.70), cy=y+fh*.52;
