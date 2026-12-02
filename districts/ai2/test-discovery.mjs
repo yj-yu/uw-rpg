@@ -1,0 +1,32 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {ai2DiscoveryTargets,appendAi2DiscoveryTargets} from './discovery.mjs';
+// Exact excerpts from UW main data/world.json; not surveyed heights or synthetic roads.
+const trail={id:163631482,tags:{name:'Burke-Gilman Trail',highway:'cycleway',foot:'designated'},points:[[-1311.61,21.75],[-1308.77,21.57],[-1244.81,3.09],[-1241.81,2.23],[-1235.37,.35],[-1204.39,-8.64],[-1146.94,-24.98],[-1106.98,-37.05]]};
+const water={id:66775791,tags:{name:'Waterway 15 Path',highway:'footway',foot:'yes'},points:[[-1241.43,162.5],[-1240.38,160.63],[-1240.66,157.8],[-1242.87,155.3],[-1245.88,152.82],[-1246.71,150.13],[-1246.95,146.79],[-1245.53,144.27],[-1244.35,142.18],[-1242.38,140.38],[-1241.9,137.81]]};
+const world={origin:[-122.308,47.655],roads:[trail,water]};
+const open=()=>false;
+test('exact mapped ways produce two separate checkpoints without mutating data',()=>{
+  const before=structuredClone(world), t=ai2DiscoveryTargets(world,open);
+  assert.equal(t.length,2);assert.deepEqual(t.map(p=>p.osmId),[163631482,66775791]);
+  assert(Math.hypot(t[0].x-t[1].x,t[0].z-t[1].z)>48);
+  assert.equal(t[0].x,(-1308.77-1244.81)/2);assert.deepEqual(world,before);
+});
+test('demo, wrong origin, absent callback and missing ways fail closed',()=>{
+  for(const w of [{roads:world.roads},{...world,origin:[0,0]},{...world,roads:[]}])assert.deepEqual(ai2DiscoveryTargets(w,open),[]);
+  assert.deepEqual(ai2DiscoveryTargets(world),[]);
+});
+test('private, bridge, invalid and duplicate identities rejected',()=>{
+  for(const tags of [{...trail.tags,access:'private'},{...trail.tags,foot:'no'},{...trail.tags,bridge:'yes'},{...trail.tags,layer:'1'},{...trail.tags,name:'other'}])assert.equal(ai2DiscoveryTargets({...world,roads:[{...trail,tags}]},open).length,0);
+  assert.deepEqual(ai2DiscoveryTargets({...world,roads:[trail,trail]},open),[]);
+  assert.deepEqual(ai2DiscoveryTargets({...world,roads:[{...trail,points:[[NaN,1],[2,3]]}]},open),[]);
+});
+test('shared collision callback excludes wet or obstructed points and requires clearance',()=>{
+  const checks=[];const t=ai2DiscoveryTargets(world,(x,z,r)=>{checks.push(r);return z>100});
+  assert.equal(t.length,1);assert.equal(t[0].osmId,trail.id);assert(checks.every(r=>r===1));
+  assert.deepEqual(ai2DiscoveryTargets(world,()=>true),[]);
+});
+test('append keeps shared array identity, stable names and avoids duplicate rewards',()=>{
+  const targets=[{name:'The Quad',x:0,z:0}];assert.equal(appendAi2DiscoveryTargets(targets,world,open).length,2);
+  assert.equal(appendAi2DiscoveryTargets(targets,world,open).length,0);assert.equal(targets.length,3);
+});
