@@ -45,12 +45,12 @@ export function researchPlan(b) {
  for(const e of visible){
   const {a,len,ux,uz,nx,nz}=e,angle=Math.atan2(nx,nz);
   const cap=gates&&(a[0]+e.q[0])/2>maxX-16&&nx>.35;
-  const add=(mat,t,y,w,ht,d,offset,rotation=angle,fixedUpper=false)=>{
+  const add=(mat,t,y,w,ht,d,offset,rotation=angle,fixedUpper=false,pitch=0)=>{
    if(w<=0||ht<=0||d<=0)return;
    if(gates&&!fixedUpper&&y+ht/2<=splitY+1e-8&&e.ll>0){
     const f=t/len,lnx=e.luz,lnz=-e.lux;
     panels.push({mat,x:e.la[0]+e.lux*e.ll*f+lnx*offset,y,z:e.la[1]+e.luz*e.ll*f+lnz*offset,w:w*e.ll/len,ht,d,angle:rotation+Math.atan2(lnx,lnz)-angle,edge:e.i,t});
-   }else panels.push({mat,x:a[0]+ux*t+nx*offset,y,z:a[1]+uz*t+nz*offset,w,ht,d,angle:rotation,...(gates?{edge:e.i,t}:{})});
+   }else panels.push({mat,x:a[0]+ux*t+nx*offset,y,z:a[1]+uz*t+nz*offset,w,ht,d,angle:rotation,...(pitch?{pitch}:{}),...(gates?{edge:e.i,t}:{})});
   };
   const solar=lsb&&nx<-.30&&nz>.30;
   // Align the thin photovoltaic glass fins with the more closely spaced solar curtain-wall bays.
@@ -222,9 +222,12 @@ export function researchPlan(b) {
       add("glass",t,y+fh*.56,w,fh*.57,.11,.12);
       add("metal",t,y+fh*.56,.055,fh*.57,.16,.18);
       if(f>0&&f<profile.floors-1){
-       add("shade",t,y+fh*.91,w+.16,.13,.60,.29);
-       for(const k of [-1,1])add("metal",t+k*w*.43,y+fh*.88,.09,.12,.56,.29);
-       add("metal",t,y+fh*.91,w+.18,.10,.08,.59);
+       // Ed LaCasse street elevation: projecting silver sunshades tilt down toward the street.
+       // Eight degrees is an estimated slope; preserve existing depth and facade footprint.
+       const pitch=Math.PI/22,drop=.30*Math.sin(pitch);
+       add("shade",t,y+fh*.91,w+.16,.13,.60,.29,angle,false,pitch);
+       for(const k of [-1,1])add("metal",t+k*w*.43,y+fh*.88,.09,.12,.56,.29,angle,false,pitch);
+       add("metal",t,y+fh*.91-drop,w+.18,.10,.08,.29+.30*Math.cos(pitch),angle,false,pitch);
       }
       add("plinth",t,y+fh*.24,w+.14,.13,.20,.12);
      }
@@ -265,7 +268,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  for(const p of panels){if(!rows.has(p.mat))rows.set(p.mat,[]);rows.get(p.mat).push(p);}
  const o=new T.Object3D();
  for(const [key,batch] of rows){const m=new T.InstancedMesh(cube,mat(key),batch.length);
-  batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.y=p.angle;o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
+  batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(p.pitch||0,p.angle,0,'YXZ');o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
   m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);
  }
  return group;
