@@ -128,3 +128,16 @@ assert.equal(planStorefronts(tagFixture({building:'commercial',shop:'convenience
 assert.equal(planStorefronts(tagFixture({building:'retail',shop:'vacant'})).length,1);
 // Real mapped UW Drama Scene Shop is an institutional workshop, not retail.
 assert.ok(!plans.some(p=>p.id===1099920520));
+
+
+// OSM road splits must not hide a continuous frontage. A real unmapped
+// gap, however, must not be bridged by extrapolating a centerline.
+const splitRoad=(id,x0,x1)=>({...partialWorld.roads[0],id,points:[[x0,-12],[x1,-12]]});
+const split=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,5),splitRoad(11,5,32)]});
+assert.deepEqual(split[0].visibleBays,clear[0].visibleBays);
+assert.deepEqual(storefrontVertices(split,()=>0).positions,storefrontVertices(clear,()=>0).positions);
+const gap=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,5),splitRoad(11,7,32)]});
+assert.deepEqual(gap[0].visibleBays,[0,3]);
+assert.ok(storefrontVertices(gap,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
+const ending=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,5)]});
+assert.deepEqual(ending[0].visibleBays,[0]);
