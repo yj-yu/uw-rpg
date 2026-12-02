@@ -58,6 +58,13 @@ export function researchPlan(b) {
   const n=Math.max(1,Math.round(len/(solar?1.0:lsb?1.45:ieb?3.25:gates?2.35:3.15))),bay=len/n,margin=Math.min(.12,bay*.07);
   add(gates?"black":"plinth",len/2,.28,len-margin*2,.56,.12,.06);
   add(gates?"black":"metal",len/2,h-.18,len-margin*2,.36,.18,.09);
+  // Allen's street elevation has projecting brick piers between the window bays.
+  // Estimated relief and spacing, restricted to long visible non-entry edges.
+  // Keep the crown, concrete plinth, party walls and collision outline unchanged.
+  if(profile.kind==="allen"&&e!==entry&&len>=8){
+   const bottom=.56,top=h-1.05,pierWidth=Math.min(.45,bay*.15);
+   for(let j=1;j<n;j++)add("brick",j*bay,(top+bottom)/2,pierWidth,top-bottom,.34,.16);
+  }
   for(let j=0;j<n;j++,column++){
    const t=(j+.5)*bay;
    for(let f=0;f<profile.floors;f++){
