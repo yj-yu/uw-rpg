@@ -106,10 +106,11 @@ export function createSuzzallo(T,b,{detail='high'}={}) {
   const v=(t,d,y)=>{const [x,z]=p.at(t,-d);return [x,y,z];};
   const d=(near+far)/2, A=v(start,near,eave),B=v(end,near,eave),C=v(end,d,ridge),D=v(start,d,ridge),E=v(start,far,eave),F=v(end,far,eave);
   const roofMesh=(tri,mat,name)=>{const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(tri.flat(2),3));g.computeVertexNormals();const m=new T.Mesh(g,mat);m.name=name;group.add(m);};
-  // Both sides visible, with separate materials for the two brick gable ends.
+  // Counter-clockwise from outside: upward slate normals and outward gable normals.
+  // Retain shared two-sided materials for the existing shell and facade batches.
   mats.slate.side=T.DoubleSide;mats.brick.side=T.DoubleSide;
-  roofMesh([[A,B,C],[A,C,D],[D,C,F],[D,F,E]],mats.slate,"Inset slate reading-room roof");
-  roofMesh([[A,D,E],[B,F,C]],mats.brick,"Reading-room roof gables");
+  roofMesh([[A,C,B],[A,D,C],[D,F,C],[D,E,F]],mats.slate,"Inset slate reading-room roof");
+  roofMesh([[A,E,D],[B,C,F]],mats.brick,"Reading-room roof gables");
   const cube=new T.BoxGeometry(1,1,1), archGeometries=new Map(), batches=new Map();
   function batch(key,mat,g,r){if(!batches.has(key))batches.set(key,{mat,g,rows:[]});batches.get(key).rows.push(r);}
   // Share one low-poly tapered geometry; all other trim uses the existing box batches.
