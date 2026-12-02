@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {planRacks,paintRacks,rackGrounding,singleRackLift,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks,createRackTreeGuard,rackSegmentDistance} from './bike-racks.mjs';
+import {rackSurfaceHeight,planRacks,paintRacks,rackGrounding,singleRackLift,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks,createRackTreeGuard,rackSegmentDistance} from './bike-racks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const f=(id,x,z,cap,status='INSVC')=>({properties:{UNITID:id,CURRENT_STATUS:status,RACK_CAPACITY:cap},geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]}});
 const w={origin,roads:[{id:1,tags:{highway:'residential',name:'University Way NE'},points:[[0,-50],[0,50]]}],buildings:[]};
@@ -122,6 +122,23 @@ const missingFoot=(x,z)=>Math.abs(x-9.6)<.001?NaN:17;
 assert.equal(paintRacks(T,new T.Scene(),{sites:[ridgeSite],rejected:{}},missingFoot).userData.invalidGround,1);
 assert.equal(singleRackLift({...ridgeSite,...ridgeGround},missingFoot),null);
 
+// Mounts sit on the existing sidewalk mesh, not below its raised surface.
+const pavedScene=new T.Scene();
+const pavement=new T.Mesh(new T.PlaneGeometry(3,3),new T.MeshBasicMaterial());
+pavement.rotation.x=-Math.PI/2;pavement.position.set(10,17.085,20);
+pavement.name='DEM-draped street walk';pavedScene.add(pavement);
+const unrelated=pavement.clone();unrelated.name='Building roof';unrelated.position.y=17.2;pavedScene.add(unrelated);
+const surface=rackSurfaceHeight(T,pavedScene,()=>17);
+assert(Math.abs(surface(10,20)-17.085)<1e-6);
+assert.equal(surface(15,20),17);
+assert.equal(rackSurfaceHeight(T,pavedScene,()=>NaN)(10,20),NaN);
+const pavedRacks=paintRacks(T,pavedScene,{sites:[ridgeSite],rejected:{}},()=>17);
+const pavedPlates=pavedRacks.children.find(c=>c.name==='Single hoop ground plates');
+assert.equal(pavedPlates.count,2);
+for(let i=0;i<2;i++){
+ pavedPlates.getMatrixAt(i,m);v.setFromMatrixPosition(m);
+ assert(Math.abs(v.y-17.097)<1e-5);
+}
 // Simulate the exact existing addCampusFurniture instancing convention with
 // independently loaded GLB buffers, not object-identity or guessed mesh names.
 const overlapFixture=new T.Scene(),generic=new T.Group();

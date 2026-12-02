@@ -208,7 +208,31 @@ export function replaceOverlappingGenericRacks(T,scene,rendered,asset){
  }
  return n-kept.length;
 }
+// Use the existing rendered sidewalk top rather than burying a rack's feet in
+// the raised pavement. Raw USGS terrain remains the fallback off sidewalks.
+// The shared street renderer emits these names; no duplicate road geometry,
+// width inference, or change to Seattle coordinates is required.
+export function rackSurfaceHeight(T,scene,terrainHeight){
+ const walks=scene.children.filter(o=>o.isMesh&&['DEM-draped street walk','Street walk'].includes(o.name));
+ if(!walks.length)return terrainHeight;
+ scene.updateMatrixWorld(true);
+ const ray=new T.Raycaster(),origin=new T.Vector3(),down=new T.Vector3(0,-1,0);
+ ray.near=0;ray.far=.25;
+ const cache=new Map();
+ return (x,z)=>{
+  const key=x+','+z;
+  if(cache.has(key))return cache.get(key);
+  const ground=terrainHeight(x,z);
+  if(!Number.isFinite(ground))return ground;
+  // Only the surface immediately above this DEM sample is eligible.
+  ray.set(origin.set(x,ground+.25,z),down);
+  const hits=ray.intersectObjects(walks,false);
+  const y=hits.reduce((h,p)=>Number.isFinite(p.point.y)&&p.point.y<=ground+.25?Math.max(h,p.point.y):h,ground);
+  cache.set(key,y);return y;
+ };
+}
 export function paintRacks(T,scene,plan,height,asset=null){
+ height=rackSurfaceHeight(T,scene,height);
  const group=new T.Group();group.name='The Ave SDOT bicycle racks';
  const valid=plan.sites.map(s=>{
   const g=rackGrounding(s,height);if(!g)return null;
