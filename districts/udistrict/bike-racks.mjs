@@ -32,6 +32,29 @@ export function createRackTreeGuard(world, clearance=.45){
  };
 }
 
+// Exact distance from a mapped segment to the oriented rack rectangle.
+// A thin crossing between the old nine probes must still reserve clearance.
+export function rackSegmentDistance(site,p0,p1){
+ const c=Math.cos(site.yaw),s=Math.sin(site.yaw),a=site.halfLength,b=site.halfDepth;
+ const local=p=>{const x=p[0]-site.x,z=p[1]-site.z;return [c*x-s*z,s*x+c*z];};
+ const p=local(p0),q=local(p1),d=[q[0]-p[0],q[1]-p[1]];
+ let lo=0,hi=1;
+ for(const [k,limit] of [[0,a],[1,b]]){
+  if(Math.abs(d[k])<1e-12){if(Math.abs(p[k])>limit){lo=1;hi=0;break;}continue;}
+  const t0=(-limit-p[k])/d[k],t1=(limit-p[k])/d[k];
+  lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+ }
+ if(lo<=hi)return 0;
+ const rectDistance=v=>Math.hypot(Math.max(0,Math.abs(v[0])-a),Math.max(0,Math.abs(v[1])-b));
+ let best=Math.min(rectDistance(p),rectDistance(q));
+ const len=d[0]*d[0]+d[1]*d[1];
+ for(const x of [-a,a])for(const z of [-b,b]){
+  const t=len?Math.max(0,Math.min(1,((x-p[0])*d[0]+(z-p[1])*d[1])/len)):0;
+  best=Math.min(best,Math.hypot(x-p[0]-t*d[0],z-p[1]-t*d[1]));
+ }
+ return best;
+}
+
 export function planRacks(world, inventory, {wet=()=>false}={}){
  const sites=[],rejected={invalid:0,offAve:0,clearance:0,duplicate:0,trees:0};
  if(!Array.isArray(world?.origin)||!Array.isArray(inventory?.features))return {sites,rejected};
@@ -76,8 +99,18 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
   // Local +X lies along the road; this is an inferred orientation, not surveyed.
   const yaw=Math.atan2(-near.uz,near.ux),points=[];
   for(const u of [-halfLength,0,halfLength])for(const v of [-halfDepth,0,halfDepth])points.push([x+near.ux*u-near.uz*v,z+near.uz*u+near.ux*v]);
-  if(points.some(([px,pz])=>wet(px,pz)||inBuilding(px,pz)||local.some(s=>distance(px,pz,s)<s.width/2+.18))){rejected.clearance++;continue;}
-  if(treeConflict({x,z,yaw,halfLength,halfDepth})){rejected.trees++;continue;}
+  const footprint={x,z,yaw,halfLength,halfDepth};
+  // The road strip uses the same centerline and width as before, but test its
+  // entire capsule against the rectangle. For buildings test every mapped
+  // boundary edge, plus center containment (a footprint wholly inside a ring).
+  const radius=Math.hypot(halfLength,halfDepth)+.3;
+  const buildingConflict=inBuilding(x,z)||buildings.some(b=>
+   x+radius>=b.minX&&x-radius<=b.maxX&&z+radius>=b.minZ&&z-radius<=b.maxZ&&
+   b.p.some((p,i)=>rackSegmentDistance(footprint,p,b.p[(i+1)%b.p.length])<=.3));
+  const roadConflict=local.some(s=>rackSegmentDistance(footprint,[s.x,s.z],[s.x+s.ux*s.l,s.z+s.uz*s.l])<s.width/2+.18);
+  // The wet callback exposes point samples, not polygon topology.
+  if(buildingConflict||roadConflict||points.some(([px,pz])=>wet(px,pz))){rejected.clearance++;continue;}
+  if(treeConflict(footprint)){rejected.trees++;continue;}
   if(sites.some(s=>Math.hypot(s.x-x,s.z-z)<s.halfLength+halfLength+.25)){rejected.duplicate++;continue;}
   sites.push({id,x,z,yaw,model,capacity:known,modelType:a.MODEL_TYPE||null,roadId:near.id,halfLength,halfDepth,placement:'inventory point; inferred road-parallel orientation'});
  }
