@@ -78,3 +78,63 @@ export function stemGeometry(T, low, far = false) {
     geo.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
     return geo;
   }
+
+// Directly adapted from KAIST campus-planting.js leafMaterial, blob 6236eff7aced5291577c7d4d029bfebc2f53d5b4.
+// Procedural grayscale leaf detail; no source photo pixels or campus coordinates.
+export function leafMaterial(T, color, canvas = document.createElement("canvas")) {
+    const size = 256;
+    canvas.width = canvas.height = size;
+    const pen = canvas.getContext("2d");
+    pen.fillStyle = "#a8a8a8";
+    pen.fillRect(0, 0, size, size);
+    let seed = 19;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    // Layer shaded foliage and bright small leaves into a repeating two-metre pattern.
+    for (const [count, radius] of [
+      [470, 9],
+      [2200, 2.2],
+      [3700, 0.85]
+    ]) {
+      for (let i = 0; i < count; i++) {
+        const x = random() * size,
+          y = random() * size,
+          r = radius * (0.42 + random()),
+          angle = random() * Math.PI;
+        const light = Math.round(139 + random() * 95);
+        pen.fillStyle = "rgb(" + light + "," + light + "," + light + ")";
+        // Repeat leaves crossing a texture edge on the opposite side.
+        const dx = x < r ? size : x > size - r ? -size : 0,
+          dy = y < r ? size : y > size - r ? -size : 0;
+        for (const u of dx ? [0, dx] : [0])
+          for (const v of dy ? [0, dy] : [0]) {
+            pen.beginPath();
+            pen.ellipse(x + u, y + v, r, r * 0.48, angle, 0, Math.PI * 2);
+            pen.fill();
+          }
+      }
+    }
+    const texture = new T.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = T.RepeatWrapping;
+    const material = new T.MeshStandardMaterial({ color, vertexColors: true, roughness: .95 });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.leafDetail = { value: texture };
+      shader.vertexShader =
+        "varying vec3 foliagePosition;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nfoliagePosition=position;\n#ifdef USE_INSTANCING\nfoliagePosition=(instanceMatrix*vec4(position,1.)).xyz;\n#endif"
+        );
+      shader.fragmentShader =
+        "varying vec3 foliagePosition; uniform sampler2D leafDetail;\n" +
+        shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+        vec2 tile=(foliagePosition.xz+foliagePosition.y*vec2(.47,.71))*.55;
+        float grain=texture2D(leafDetail,tile).r;
+        float patchiness=texture2D(leafDetail,tile*.27+vec2(.3,.6)).r;
+        diffuseColor.rgb*=clamp(1.+(grain-.72)*1.72+(patchiness-.72)*.52,.48,1.46);`
+        );
+    };
+    material.userData.uwLeafDetail = true;
+    return material;
+  }
