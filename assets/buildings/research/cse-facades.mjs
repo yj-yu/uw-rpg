@@ -102,11 +102,26 @@ export function researchPlan(b) {
     }else if(lsb){
      const podium=f===0,glassHeight=fh*(podium?.66:.88),w=bay-2*margin;
      const copper=!solar&&nx<-.35&&((column%5)===0||column%5===1)&&f>0;
-     if(copper){add("lsbCopper",t,y+fh*.5,w,fh-.06,.12,.08);}
+     // Two adjacent storefront bays form a ground-based glazed entry.
+     // Reference photo: dark framed leaves, upper glazing and metal pull handles.
+     // Bay choice, hardware and dimensions are illustrative, not surveyed.
+     const entryLeaf=podium&&e===entry&&(j===Math.floor(n/2)||j===Math.floor(n/2)-1);
+     if(entryLeaf){
+      const sill=.045,dh=Math.min(2.55,fh*.66),top=fh*.88,dw=w-.10;
+      add("black",t,(top+sill)/2,w,top-sill,.13,.09);
+      add("lobby",t,sill+dh/2,dw-.10,dh-.12,.065,.18);
+      add("black",t,sill+.09,dw,.18,.11,.20);
+      for(const side of [-1,1])add("black",t+side*dw/2,sill+dh/2,.055,dh,.12,.20);
+      add("black",t,sill+dh,dw+.06,.09,.13,.20);
+      add("lobby",t,(top+sill+dh)/2,dw-.09,top-sill-dh-.09,.065,.18);
+      add("black",t,top-.035,w,.07,.13,.20);
+      const inner=j===Math.floor(n/2)?-1:1;
+      add("metal",t+inner*dw*.32,sill+dh*.48,.04,.60,.075,.27);
+     }else if(copper){add("lsbCopper",t,y+fh*.5,w,fh-.06,.12,.08);}
      else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,.055,glassHeight,.16,.14);}
      add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
      if(solar&&f>=2){add("pv",t-bay*.5+margin*.5,y+fh*.51,.028,fh*.90,.52,.29);}
-     if(door)add("metal",t,y+fh*.48,.06,fh*.76,.18,.16);
+     if(entryLeaf)add("metal",t,.025,w,.05,.20,.17);
     }else if(gates){
      // Pair consecutive stories into vertical rainscreen strips. Four finish variants
      // approximate the documented flat/grooved matte/gloss terracotta, not timber.

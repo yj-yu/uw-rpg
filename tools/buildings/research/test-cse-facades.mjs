@@ -117,6 +117,13 @@ for(const b of hits){
   }
  }
  if(p.profile.kind==='lsb'){
+  const leaves=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065&&a.y<p.h/6*.5);
+  assert.equal(leaves.length,2);
+  assert(leaves.every(a=>Math.abs(a.y-a.ht/2-.105)<1e-8));
+  assert.equal(leaves[0].angle,leaves[1].angle);
+  assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.60&&a.d===.075).length,2);
+  assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
+  assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
   const fins=p.panels.filter(a=>a.mat==='pv');assert(fins.length>=400);assert(fins.every(a=>a.w===.028&&a.d===.52));
   for(const a of fins){assert(Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30);assert(a.y-a.ht/2>=p.h/3);}
   assert.equal(new Set(fins.map(a=>a.y)).size,4);
