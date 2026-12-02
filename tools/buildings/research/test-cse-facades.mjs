@@ -112,6 +112,20 @@ for(const b of hits){
    assert((q[0]+r[0])/2>maxX-16&&Math.sin(a.angle)>.35&&a.y>p.h/5);
    const glazing=p.panels.filter(g=>g.mat==='glass'&&g.edge===a.edge&&Math.abs(g.t-a.t)<1e-8&&Math.abs(g.y-a.y)<g.ht/2);
    assert.equal(glazing.length,1);assert.equal(glazing[0].w,a.w);
+   const g=glazing[0],jambs=p.panels.filter(j=>j.mat==='black'&&j.d===.11&&j.edge===g.edge&&Math.abs(j.y-g.y)<1e-8&&Math.abs(j.t-g.t)<g.w/2+.10);
+   if(g.w>.42){
+    assert.equal(jambs.length,2);
+    const along=j=>(j.x-g.x)*Math.cos(g.angle)-(j.z-g.z)*Math.sin(g.angle);
+    const normal=j=>(j.x-g.x)*Math.sin(g.angle)+(j.z-g.z)*Math.cos(g.angle);
+    assert(along(jambs[0])*along(jambs[1])<0);
+    for(const j of jambs){
+     assert(Math.abs(j.ht-g.ht)<1e-8);
+     assert(Math.abs(normal(j)-.075)<1e-7);
+     assert(Math.abs(along(j))+j.w/2<=g.w/2+1e-7);
+     assert(Math.abs(along(j))>g.w*.35);
+    }
+   }
+
   }
   const eyebrows=p.panels.filter(a=>a.mat==='black'&&a.d===.42);
   assert(eyebrows.length>0);assert(eyebrows.every(a=>a.y>p.splitY));
