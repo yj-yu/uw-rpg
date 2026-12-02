@@ -244,6 +244,37 @@ export function quadBlossomMaterial(T,leafMaterial,canvas){
  return material;
 }
 
+// Adapt the KAIST leafDetail seeded grayscale repeat pattern (see README).
+// Yoshino bark has horizontal lenticel-like marks; these are illustrative,
+// not measured from a particular trunk. UVs already exist on the cylinders.
+export function quadBarkMaterial(T){
+ const size=128,data=new Uint8Array(size*size*4);
+ let seed=2901962;
+ const rnd=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+ for(let i=0;i<data.length;i+=4){
+  const tone=226+Math.floor(rnd()*22);
+  data[i]=data[i+1]=data[i+2]=tone;data[i+3]=255;
+ }
+ // Repeat across both texture edges; no vertical UV seam in the pattern.
+ for(let i=0;i<180;i++){
+  const x=Math.floor(rnd()*size),y=Math.floor(rnd()*size);
+  const rx=2+Math.floor(rnd()*9),ry=.65+rnd()*.75,tone=126+Math.floor(rnd()*66);
+  for(let dy=-Math.ceil(ry);dy<=Math.ceil(ry);dy++)for(let dx=-rx;dx<=rx;dx++){
+   const q=(dx/rx)**2+(dy/ry)**2;if(q>1)continue;
+   const at=(((y+dy+size)%size)*size+(x+dx+size)%size)*4;
+   const value=Math.round(data[at]+(tone-data[at])*(1-.65*q));
+   data[at]=data[at+1]=data[at+2]=value;
+  }
+ }
+ const map=new T.DataTexture(data,size,size,T.RGBAFormat);
+ map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;
+ const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.92,vertexColors:true,map});
+ material.userData.uwYoshinoBark=true;
+ return material;
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
@@ -327,7 +358,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   normals.needsUpdate=true;
   return barkGeo;
   }
-  const nearWood=batch('Yoshino trunks and branches',barkGeometry(),wood,(r,o)=>{o.position.copy(r.position);o.quaternion.copy(r.rotation);o.scale.set(...r.scale)});
+  const nearWood=batch('Yoshino trunks and branches',barkGeometry(),wood,(r,o)=>{o.position.copy(r.position);o.quaternion.copy(r.rotation);o.scale.set(...r.scale)},()=>quadBarkMaterial(T));
   const blossomGeo=quadCrownGeometry(T);
   const normal=new T.Vector3();
   const apply=(r,o)=>{
