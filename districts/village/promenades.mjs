@@ -240,6 +240,35 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
  for(const group of g.groups)wetness?.register(group.materialIndex===2?'asphalt':'walk',materials[group.materialIndex]);
  const mesh=new T.Mesh(g,materials);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
 }
+// Shared by the garden and furniture adapters: use the actual closed OSM ring,
+// not its bounding rectangle. Distance allows for the prop's existing radius.
+ const segmentDistance=(x,z,a,b)=>{
+  const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+  const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+  return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
+ };
+ const ringClearance=(x,z,ring)=>{
+    let inside=false,edge=Infinity;
+    for(let i=1;i<ring.length;i++){
+     const a=ring[i-1],b=ring[i];
+     if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+     edge=Math.min(edge,segmentDistance(x,z,a,b));
+    }
+    return {inside,edge};
+ };
+
+export function villageFurnitureClearance(world){
+ const beds=partitionVillageAreas(world).landscaped.filter(a=>
+  a.tags?.leisure==='garden'||a.tags?.landuse==='grass');
+ const plazas=partitionVillageRoads(world).promenades.filter(isVillagePlaza);
+ const rings=[...beds,...plazas].map(a=>a.points).filter(ring=>
+  ring.length>=4&&ring.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)));
+ return (x,z,radius=0)=>rings.some(ring=>{
+  const hit=ringClearance(x,z,ring);
+  return hit.inside||hit.edge<Math.max(0,radius);
+ });
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
@@ -247,7 +276,8 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,gro
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const drape=promenadeDrape(groundGeometry);
  const exactHeight=(x,z)=>drape?.contains(x,z)?drape.height(x,z):height(x,z);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r),center,exactHeight);
+ const mappedClearance=villageFurnitureClearance(world);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||mappedClearance(x,z,r),center,exactHeight);
 }
 
 
@@ -369,22 +399,6 @@ export function addVillageSeating(T,scene,areas,drape){
 export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocations=[],mappedAreas=[]){
  if(!drape)return [];
  const sites=[],pools=[],radius=.32,step=1.45;
- const segmentDistance=(x,z,a,b)=>{
-  const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
-  const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
-  return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
- };
- // Ground-level mapped hardscape takes precedence over illustrative plants.
- // Reuse the original garden ring and edge distance test.
- const ringClearance=(x,z,ring)=>{
-    let inside=false,edge=Infinity;
-    for(let i=1;i<ring.length;i++){
-     const a=ring[i-1],b=ring[i];
-     if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
-     edge=Math.min(edge,segmentDistance(x,z,a,b));
-    }
-    return {inside,edge};
- };
  const exclusions=[];
  for(const area of [...mappedAreas,...(roads||[]).filter(isVillagePlaza)]){
   const t=area.tags||{},ring=area.points;

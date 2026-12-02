@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,villageFurnitureClearance} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -595,3 +595,20 @@ const genericReal=pavingGeometry(T,genericMapped,realTerrain.height,realTerrain.
 checkGeneric(genericReal,realDrape.height);
 console.log('Full-width neutral mapped paved paths:',genericMapped.length,'triangles:',genericReal.attributes.position.count/3);
 genericFlat.dispose();genericReal.dispose();
+
+// SNU's existing furniture loader calls blocked(x,z,1.4) before selecting a slot.
+// Keep illustrative props out of surveyed planted footprints and pedestrian plazas.
+const propRing=(x,z)=>[pt(x,z),pt(x,z+6),pt(x+6,z+6),pt(x+6,z),pt(x,z)];
+const propWorld={origin,areas:[
+ {id:901,tags:{leisure:'garden'},points:propRing(0,0)},
+ {id:902,tags:{landuse:'grass',surface:'artificial_turf'},points:propRing(10,0)},
+ {id:903,tags:{leisure:'outdoor_seating'},points:propRing(30,0)}
+],roads:[road(904,{highway:'pedestrian',area:'yes',surface:'paving_stones'},propRing(20,0))]};
+const propGuard=villageFurnitureClearance(propWorld);
+for(const [x,z,r,expected] of [[3,3,0,true],[6.5,3,1.4,true],[8,3,1.4,false],[13,3,0,true],[23,3,0,true],[33,3,0,false],[40,3,1.4,false]])assert.equal(propGuard(...pt(x,z),r),expected);
+const mappedPropGuard=villageFurnitureClearance(world);
+for(const area of partitionVillageAreas(world).landscaped){
+ if(area.tags.leisure==='garden'||area.tags.landuse==='grass')assert(mappedPropGuard(...area.points[0],1.4));
+}
+for(const plaza of partitionVillageRoads(world).promenades.filter(isVillagePlaza))assert(mappedPropGuard(...plaza.points[0],1.4));
+console.log('Mapped Village garden, turf and plaza furniture clearance passed');
