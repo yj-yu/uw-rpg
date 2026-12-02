@@ -105,3 +105,30 @@ test('short segment grades are measured with actual sample spacing',()=>{
   const w={...world,roads:[{...trail,points:[[0,0],[.8,0],[1.6,0],[8,0],[9,0]]}]};
   assert.deepEqual(select(w,open,x=>x*.26),[]);
 });
+
+test('restricted through-access, directional tags and explicit non-walking foot tags fail closed',()=>{
+  for(const tags of [
+    {...water.tags,access:'destination'},
+    {...water.tags,access:'delivery'},
+    {...water.tags,access:'agricultural'},
+    {...water.tags,foot:'use_sidepath'},
+    {...water.tags,'foot:forward':'no'},
+    {...water.tags,'access:backward:conditional':'no @ (sunset-sunrise)'}
+  ]) assert.deepEqual(ai2DiscoveryTargets({...world,roads:[{...water,tags}]},open),[]);
+  const tags={name:water.tags.name,highway:'footway'};
+  assert.equal(ai2DiscoveryTargets({...world,roads:[{...water,tags}]},open).length,1);
+});
+test('reversing the actual OSM way excerpts leaves both discovery targets unchanged',()=>{
+  const reverse={...world,roads:world.roads.map(r=>({...r,points:[...r.points].reverse()})).reverse()};
+  assert.deepEqual(ai2DiscoveryTargets(reverse,open),ai2DiscoveryTargets(world,open));
+});
+test('equal-length segments and blocked midpoint keep deterministic fallback when reversed',()=>{
+  const points=[[0,0],[20,0],[40,0]];
+  const w={...world,roads:[{...trail,points}]};
+  const reverse={...world,roads:[{...trail,points:[...points].reverse()}]};
+  for(const blocked of [open,(x,z)=>Math.abs(x-10)<1.5 && Math.abs(z)<1.5]){
+    const targets=ai2DiscoveryTargets(w,blocked);
+    assert.equal(targets.length,1);
+    assert.deepEqual(ai2DiscoveryTargets(reverse,blocked),targets);
+  }
+});
