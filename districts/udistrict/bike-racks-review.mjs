@@ -17,6 +17,7 @@ try{
   const {makeTerrain}=await import('/systems/terrain.js');
   const {buildStreets}=await import('/systems/streets.js');
   const {createBuildingBatches}=await import('/systems/building-batches.js');
+  const {addCampusFurniture}=await import('/systems/campus-furniture.js');
   const {planRacks,paintRacks}=await import('/districts/udistrict/bike-racks.mjs');
   const get=async p=>{const r=await fetch(p);if(!r.ok)throw Error(p+': '+r.status);return r.json()};
   const world=await get('/data/world.json'),data=await get('/districts/udistrict/bike-racks.geojson');
@@ -27,6 +28,18 @@ try{
   const plan=planRacks(world,data,{wet:terrain.wet});
   if(!plan.sites.length)throw Error('No safely aligned rack');
   const asset=await new GLTFLoader().loadAsync('/assets/cc0/lib/bike_rack.glb');
+  // Build the real procedural CC0 layer first, using the same mapped spawn
+  // and collision convention as game.js. No synthetic rack locations here.
+  const [lon,lat]=world.origin,local=(a,b)=>[(a-lon)*111320*Math.cos(lat*Math.PI/180),(lat-b)*110574];
+  const [south,west,north,east]=world.bounds,lo=local(west,north),hi=local(east,south);
+  const buildings=world.buildings.map(b=>({ring:b.points,minX:Math.min(...b.points.map(p=>p[0])),maxX:Math.max(...b.points.map(p=>p[0])),minZ:Math.min(...b.points.map(p=>p[1])),maxZ:Math.max(...b.points.map(p=>p[1]))}));
+  function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;}
+  const blocked=(x,z,r=.4)=>terrain.wet(x,z)||x<lo[0]||z<lo[1]||x>hi[0]||z>hi[1]||buildings.some(b=>x+r>=b.minX&&x-r<=b.maxX&&z+r>=b.minZ&&z-r<=b.maxZ&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.ring)));
+  const origin=local(-122.3078,47.6572),spots=[origin];
+  for(let r=4;r<=64;r+=4)for(let i=0;i<16;i++){const a=i*Math.PI/8;spots.push([origin[0]+Math.cos(a)*r,origin[1]+Math.sin(a)*r]);}
+  const spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;
+  const proceduralCount=await addCampusFurniture(T,scene,world,blocked,spawn,terrain.height);
+  if(!proceduralCount)throw Error('Existing CC0 furniture layer unavailable');
   const group=paintRacks(T,scene,plan,terrain.height,asset.scene);
   if(group.userData.count!==plan.sites.length)throw Error('Missing rack geometry');
   const target=plan.sites.find(s=>s.model==='snu-five-hoop')||plan.sites[0];
@@ -38,7 +51,7 @@ try{
   camera.position.set(target.x+Math.cos(target.yaw)*3,h+2.5,target.z-Math.sin(target.yaw)*3+4);
   camera.lookAt(target.x,h+.45,target.z);
   const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);renderer.render(scene,camera);
-  return {target,...group.userData,inventory:data.features.length,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+  return {target,...group.userData,proceduralCount,inventory:data.features.length,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
  });
  fs.writeFileSync('udistrict-racks-review.json',JSON.stringify(result,null,2));
  await page.screenshot({path:'udistrict-racks-webgl.png'});
