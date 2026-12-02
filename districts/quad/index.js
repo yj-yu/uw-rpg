@@ -313,7 +313,7 @@ export function quadPetalGeometry(T){
  return geo;
 }
 
-export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground}={}){
+export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
   const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),season};
@@ -364,7 +364,13 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const material=makeMaterial?makeMaterial():new T.MeshStandardMaterial({color:0xffffff,roughness:.92,vertexColors:!!geometry.attributes.color});
     const m=new T.InstancedMesh(geometry,material,rows.length);m.name=name;
     rows.forEach((r,i)=>{apply(r,o);o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,new T.Color(r.color??r.shade));});
-    m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.computeBoundingSphere();group.add(m);return m;
+    m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.computeBoundingSphere();
+    // Match KAIST campus-planting.js: canopy and wood participate in the
+    // existing renderer's shadow map, if enabled. Petals receive shadows
+    // but never cast them; their tiny silhouettes need no shadow pass.
+    m.castShadow=!!shadows&&name!=='Fallen cherry petals';
+    m.receiveShadow=!!shadows;
+    group.add(m);return m;
   }
   // Same taper, color function and transforms at both detail levels.
   function barkGeometry(distant=false){
@@ -419,6 +425,8 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       far.count=near.count;
       far.instanceMatrix=near.instanceMatrix;
       far.instanceColor=near.instanceColor;
+      // Reuse KAIST's matching shadow state at both LODs, avoiding popping.
+      far.castShadow=near.castShadow;far.receiveShadow=near.receiveShadow;
       far.computeBoundingSphere();
     }
     far.name=near.name+' distant';
@@ -486,8 +494,8 @@ export function quadLandcoverBlocker(trees,sites,blocked=()=>false){
  };
 }
 
-export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season,leafMaterial,crownLod=false,ground}={}){
- const group=createQuadDistrict(T,world,{heightAt,blocked,season,leafMaterial,crownLod,ground});
+export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season,leafMaterial,crownLod=false,ground,shadows=true}={}){
+ const group=createQuadDistrict(T,world,{heightAt,blocked,season,leafMaterial,crownLod,ground,shadows});
  if(!group.userData.treeCount)return {world,group,landcoverBlocked:blocked};
  const sites=group.userData.sites;
  const trees=quadRemainingTrees(world.trees,sites);
@@ -500,10 +508,10 @@ export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,seaso
 
 // One-call adapter for the existing landcover pass, not a second renderer.
 // Preserve review diagnostics for the original inventory and replaced nodes.
-export function buildQuadLandcover(T,scene,world,{heightAt,blocked=()=>false,ground,season='spring',addLandcover,leafMaterial,crownLod=true}={}){
+export function buildQuadLandcover(T,scene,world,{heightAt,blocked=()=>false,ground,season='spring',addLandcover,leafMaterial,crownLod=true,shadows=true}={}){
  if(typeof addLandcover!=='function')throw new TypeError('Existing addLandcover is required');
  if(!ground||typeof heightAt!=='function')return addLandcover(T,scene,world,heightAt,blocked,ground);
- const replacement=replaceQuadTrees(T,scene,world,{heightAt,blocked,season,leafMaterial,crownLod,ground});
+ const replacement=replaceQuadTrees(T,scene,world,{heightAt,blocked,season,leafMaterial,crownLod,ground,shadows});
  const stats=addLandcover(T,scene,replacement.world,heightAt,replacement.landcoverBlocked,ground);
  const count=replacement.group.userData.treeCount;
  return {...stats,trees:(stats.trees||0)+count,treeNodeInventory:(world.trees||[]).length,treeRowInventory:(world.treeRows||[]).length,quadCherries:count};
