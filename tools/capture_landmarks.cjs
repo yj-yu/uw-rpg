@@ -49,6 +49,7 @@ const path = require('node:path');
     if(sky.miniClock!=='12:00'||sky.day!=='2026-03-21 · Game PST')throw Error('SNU HUD does not mirror the Seattle game clock: '+JSON.stringify(sky));
     if(!sky.shader||!sky.centered||sky.name!=='SNU Seattle procedural sky'||sky.clock!=='12:00'||Math.abs(Math.hypot(...sky.solar)-1)>1e-6||sky.solar[1]<.5)throw Error('Seattle sky or deterministic review clock missing: '+JSON.stringify(sky));
     if(!Array.isArray(sky.lunar)||Math.abs(Math.hypot(...sky.lunar)-1)>1e-6)throw Error('Lunar shader uniform missing: '+JSON.stringify(sky));
+    if(!Array.isArray(sky.cloud)||sky.cloud.length!==4||Math.abs(sky.cloud[0]-0.47355177651450503)>1e-6||sky.cloud[3]!==.45||sky.fog?.[0]!==250||sky.fog?.[1]!==1600)throw Error('SNU daily cloud or UW clear fog missing: '+JSON.stringify(sky));
     fs.writeFileSync(out+'/sky.json',JSON.stringify(sky,null,2));
 
     const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));

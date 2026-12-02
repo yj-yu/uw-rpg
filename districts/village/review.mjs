@@ -118,7 +118,13 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
   }
   g.dispose();assert(target);return {p:target,name:'plaza-'+r.id};
  });
- const shots=[...plazaShots,...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'},{p:centers[0],name:'outdoor-seating'}];
+ const asphaltWays=promenades.filter(r=>r.tags.surface==='asphalt');
+ const asphaltIds=await page.evaluate(()=>window.__villagePaving?.geometry.userData.osmAsphaltIds);
+ assert.deepEqual(asphaltIds.slice().sort(),asphaltWays.map(r=>r.id).sort());
+ assert(asphaltWays.length>0);
+ const asphaltWay=asphaltWays[0],ai=Math.max(1,Math.floor(asphaltWay.points.length/2)),aa=asphaltWay.points[ai-1],ab=asphaltWay.points[ai];
+ const asphaltShot={p:[(aa[0]+ab[0])/2,(aa[1]+ab[1])/2],name:'asphalt-'+asphaltWay.id};
+ const shots=[asphaltShot,...plazaShots,...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'},{p:centers[0],name:'outdoor-seating'}];
  const captures=[],hashes=new Set();
  fs.mkdirSync('village-review',{recursive:true});
  for(const {p:[x,z],name} of shots){
@@ -133,5 +139,5 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
   captures.push({name,target:[x,z],camera,sha256});
  }
  assert.deepEqual(errors,[]);assert(furniture>0,'No CC0 furniture rendered');
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,plazaIds,landcover,errors,captures},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,plazaIds,asphaltIds,landcover,errors,captures},null,2));
 }finally{await browser.close();fs.writeFileSync(file,original);fs.writeFileSync(loadingFile,originalLoading)}

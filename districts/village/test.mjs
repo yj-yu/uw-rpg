@@ -38,6 +38,24 @@ assert.equal(geom.groups[0].count,v.count,'Pavers must cover the full mapped wid
 assert(Math.max(...uv.array)>8/.24,'UV uses local metres');
 const concrete=pavingGeometry(T,[road(8,{...base,surface:'concrete'},[pt(0,0),pt(0,8)])],height);
 assert.deepEqual(concrete.groups.map(g=>g.materialIndex),[0]);
+// Explicit asphalt uses the same KAIST-derived road grain and full-width
+// world-space UVs, not the generic concrete material or invented edging.
+const asphaltRoad=road(83,{...base,surface:'asphalt',width:'2'},[[0,0],[0,8]]);
+const asphaltGeom=pavingGeometry(T,[asphaltRoad],()=>0);
+assert.deepEqual(asphaltGeom.groups.map(g=>g.materialIndex),[2]);
+assert.deepEqual(asphaltGeom.userData.osmAsphaltIds,[83]);
+const ap=asphaltGeom.attributes.position,au=asphaltGeom.attributes.uv;
+let asphaltArea=0;
+for(let i=0;i<ap.count;i++){
+ assert(Math.abs(au.getX(i)-ap.getX(i)*.5)<1e-6);
+ assert(Math.abs(au.getY(i)-ap.getZ(i)*.5)<1e-6);
+ if(i%3===0)asphaltArea+=Math.abs((ap.getX(i+1)-ap.getX(i))*(ap.getZ(i+2)-ap.getZ(i))-(ap.getZ(i+1)-ap.getZ(i))*(ap.getX(i+2)-ap.getX(i)))/2;
+}
+assert(Math.abs(asphaltArea-16)<1e-6);
+const asphaltMesh=addVillagePaving(T,new T.Scene(),[asphaltRoad],()=>0);
+const {roadGrain}=await import('../../systems/streets.js');
+assert.deepEqual(asphaltMesh.material[2].map.image.data,roadGrain().bytes);
+assert.equal(asphaltMesh.material[2].map.wrapS,T.RepeatWrapping);
 const mixed=pavingGeometry(T,[...p.promenades,road(81,{...base,surface:'concrete'},[pt(0,0),pt(0,8)])],height);
 assert.deepEqual(mixed.groups.map(g=>g.materialIndex),[0,1]);
 assert.equal(mixed.groups.reduce((n,g)=>n+g.count,0),mixed.attributes.position.count);
@@ -231,6 +249,8 @@ for(const value of realGeom.attributes.position.array)assert(Number.isFinite(val
 fs.mkdirSync('village-review',{recursive:true});
 fs.writeFileSync('village-review/matches.json',JSON.stringify({matched,vertices:realGeom.attributes.position.count},null,2));
 console.log('Fixture checks passed; real mapped matches:',JSON.stringify(matched));
+assert.deepEqual(realGeom.userData.osmAsphaltIds.slice().sort((a,b)=>a-b),[607273315,607284762,607284766]);
+console.log('Actual explicitly tagged Village asphalt paths:',realGeom.userData.osmAsphaltIds);
 const textured=matched.filter(r=>['paving_stones','sett','bricks'].includes(r.surface));
 assert(textured.length>0,'No tagged unit pavers in snapshot');
 console.log('Tagged unit-paver ways:',JSON.stringify(textured));
@@ -264,6 +284,13 @@ assert.deepEqual(dem.bounds,world.bounds);
 const demScene=new T.Scene(),realTerrain=makeTerrain(T,demScene,dem);
 const realDrape=promenadeDrape(realTerrain.ground.geometry);
 assert(realDrape,'Expected the rendered DEM grid');
+const realAsphalt=pavingGeometry(T,p.promenades.filter(r=>r.tags.surface==='asphalt'),realTerrain.height,realTerrain.ground.geometry);
+const rap=realAsphalt.attributes.position;
+for(let i=0;i<rap.count;i+=3){
+ const x=(rap.getX(i)+rap.getX(i+1)+rap.getX(i+2))/3,z=(rap.getZ(i)+rap.getZ(i+1)+rap.getZ(i+2))/3,y=(rap.getY(i)+rap.getY(i+1)+rap.getY(i+2))/3;
+ assert(Math.abs(y-realDrape.height(x,z)-.065)<.01,'Asphalt triangle must follow the committed DEM');
+}
+assert(rap.count>0);
 const areaOnly={...world,areas:actualAreas.landscaped,trees:[],treeRows:[]};
 const landscapeStats=addVillageLandcover(T,demScene,areaOnly,realTerrain.height,()=>false,realTerrain.ground.geometry,addLandcover);
 assert(actualAreas.landscaped.length>0,'No mapped landscape candidates');

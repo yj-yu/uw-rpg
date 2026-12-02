@@ -1,11 +1,12 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine} from '../../systems/landcover.js';
+import {roadGrain} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
-const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
+const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks','asphalt']);
 const width={footway:2.1,pedestrian:4,path:1.4};
 export function villageCenter(world){
  if(!Array.isArray(world?.origin)||world.origin.length!==2)return null;
@@ -99,7 +100,7 @@ export function promenadeDrape(geometry){
 
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
- const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color(),plazaIds=[];
+ const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color(),plazaIds=[],asphaltIds=[];
  function tri(a,b,c,tint,kind,lift=.065){
   const bin=bins[kind];color.set(tint);
   const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
@@ -120,8 +121,9 @@ export function pavingGeometry(T,roads,height,groundGeometry){
  }
  for(const road of roads){
   const w=promenadeWidth(road),edge=Math.min(.16,w*.12);
-  const units=unitPavers.has(road.tags.surface);
-  const tint=road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:0xbab5aa;
+  const units=unitPavers.has(road.tags.surface),asphalt=road.tags.surface==='asphalt';
+  const kind=asphalt?2:units?1:0,before=bins[kind].pos.length;
+  const tint=asphalt?0x8b9097:road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:0xbab5aa;
   // Remove duplicate nodes before densification; preserve actual endpoints.
   const p=[];
   for(const q of road.points)if(!p.length||Math.hypot(q[0]-p.at(-1)[0],q[1]-p.at(-1)[1])>.001)p.push(q);
@@ -132,13 +134,12 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    // Remove the closing duplicate; preserve the concave surveyed OSM outline.
    // World-metre UVs keep the same 0.24 m paver repeat across the entire plaza.
    const ring=p.slice(0,-1).map(([x,z])=>new T.Vector2(x,z));
-   const vertices=ring.map(({x,y:z})=>[x,z,x/.24,z/.24]);
-   const kind=units?1:0,before=bins[kind].pos.length;
+   const vertices=ring.map(({x,y:z})=>[x,z,asphalt?x*.5:x/.24,asphalt?z*.5:z/.24]);
    // The more specific mapped area finish wins over coincident route strips.
    // The 13 mm difference is a rendering bias, not a surveyed elevation.
    for(const [a,b,c] of T.ShapeUtils.triangulateShape(ring,[]))
     tri(vertices[a],vertices[b],vertices[c],tint,kind,PLAZA_LIFT);
-   if(bins[kind].pos.length>before)plazaIds.push(road.id);
+   if(bins[kind].pos.length>before){plazaIds.push(road.id);if(asphalt)asphaltIds.push(road.id);}
    continue;
   }
   const rows=[[...p[0],0]];let distance=0;
@@ -164,22 +165,25 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    const scale=Math.min(2,1/Math.max(.5,nx*m[0]+nz*m[1]));
    // The attributed street photo shows continuous pavers to the storefronts.
    // No untagged dark edging or raised curb on mapped unit-paver surfaces.
-   const offsets=units?[-w/2,w/2]:[-w/2,-w/2+edge,w/2-edge,w/2];
-   return offsets.map(off=>[a[0]+nx*off*scale,a[1]+nz*off*scale,off/.24,a[2]/.24]);
+   const offsets=units||asphalt?[-w/2,w/2]:[-w/2,-w/2+edge,w/2-edge,w/2];
+   return offsets.map(off=>{
+    const x=a[0]+nx*off*scale,z=a[1]+nz*off*scale;
+    return [x,z,asphalt?x*.5:off/.24,asphalt?z*.5:a[2]/.24];
+   });
   });
   for(let i=1;i<sections.length;i++)for(let j=0;j<sections[i].length-1;j++){
-   const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=units||j===1?tint:0x858179;
-   const kind=units?1:0;
+   const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=units||asphalt||j===1?tint:0x858179;
    // +Z points south: use upward-facing winding.
    tri(a,b,c,t,kind);tri(b,d,c,t,kind);
   }
+  if(asphalt&&bins[kind].pos.length>before)asphaltIds.push(road.id);
  }
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(bins.flatMap(b=>b.pos),3));
  g.setAttribute('color',new T.Float32BufferAttribute(bins.flatMap(b=>b.colors),3));
  g.setAttribute('uv',new T.Float32BufferAttribute(bins.flatMap(b=>b.uv),2));
  let offset=0;bins.forEach((b,i)=>{const n=b.pos.length/3;if(n)g.addGroup(offset,n,i);offset+=n});
- g.computeVertexNormals();if(offset)g.computeBoundingSphere();g.userData.osmPlazaIds=plazaIds;return g;
+ g.computeVertexNormals();if(offset)g.computeBoundingSphere();g.userData.osmPlazaIds=plazaIds;g.userData.osmAsphaltIds=asphaltIds;return g;
 }
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
  if(!promenades.length)return null;
@@ -194,7 +198,17 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry)
  bumpMap.wrapS=bumpMap.wrapT=T.RepeatWrapping;bumpMap.magFilter=T.LinearFilter;
  bumpMap.minFilter=T.LinearMipmapLinearFilter;bumpMap.generateMipmaps=true;bumpMap.needsUpdate=true;
  const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide,map,bumpMap,bumpScale:.004});
- const mesh=new T.Mesh(g,[plain,units]);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
+ // Reuse the authorized KAIST aggregate and repair-seal texture already
+ // exposed by UW streets.js. Same two-metre world UV scale and road tint;
+ // do not infer asphalt from generic 'paved' or untagged footways.
+ const materials=[plain,units];
+ if(g.userData.osmAsphaltIds.length){
+  const {size,bytes}=roadGrain(),grain=new T.DataTexture(bytes,size,size);
+  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;
+  grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
+  materials.push(new T.MeshStandardMaterial({vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
+ }
+ const mesh=new T.Mesh(g,materials);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
 }
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
