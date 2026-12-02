@@ -9,7 +9,11 @@ const sites = [
   {id:66775791, road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway'}
 ];
 const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
-const closed = v => ['no','private','customers','permit'].includes(v);
+// Only public through-access is eligible for a discovery walk. Unknown or
+// restricted explicit access tags fail closed; an untagged footway is allowed.
+const publicAccess = v => v==null || ['yes','designated','permissive','public'].includes(v);
+const publicFoot = v => v==null || ['yes','designated','permissive'].includes(v);
+const directionalAccess = t => Object.keys(t).some(k=>/^(foot|access):(forward|backward)(:|$)/.test(k));
 // The shared blocked() only checks water and map bounds at its center, not
 // at the requested collision radius. Probe the surrounding player clearance
 // too, without inventing shoreline geometry or another collision engine.
@@ -58,7 +62,7 @@ export function ai2DiscoveryTargets(world, blocked, height) {
     const matches=world.roads.filter(r=>String(r.id)===String(site.id));
     if(matches.length!==1)continue;
     const r=matches[0], t=r.tags||{};
-    if(t.name!==site.road || t.highway!==site.highway || closed(t.access) || closed(t.foot) || t['access:conditional'] || t['foot:conditional'] ||
+    if(t.name!==site.road || t.highway!==site.highway || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || t['access:conditional'] || t['foot:conditional'] ||
         (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
         (t.bridge && t.bridge!=='no') || (t.tunnel && t.tunnel!=='no') || Number(t.layer||0)!==0 ||
         !Array.isArray(r.points) || !r.points.every(point)) continue;
@@ -67,9 +71,13 @@ export function ai2DiscoveryTargets(world, blocked, height) {
       const a=r.points[i-1], b=r.points[i], length=Math.hypot(b[0]-a[0],b[1]-a[1]);
       if(length<.5)continue;
       // Sample on the mapped centerline, not a guessed shoreline or building center.
-      for(const f of [.5,.25,.75]) candidates.push({x:a[0]+(b[0]-a[0])*f,z:a[1]+(b[1]-a[1])*f,length,segment:i});
+      // Canonicalize segment orientation so an OSM way reversal does not move
+      // a checkpoint, including ties and obstructed midpoints. Retain the
+      // original segment index for the live approach traversal.
+      const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
+      for(const f of [.5,.25,.75]) candidates.push({x:start[0]+(end[0]-start[0])*f,z:start[1]+(end[1]-start[1])*f,length,segment:i,priority:f===.5?0:1});
     }
-    candidates.sort((a,b)=>b.length-a.length);
+    candidates.sort((a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z);
     const p=candidates.find(p=>result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
       (clearApproach(p,r.points,blocked,height,1)||clearApproach(p,r.points,blocked,height,-1)));
     if(p)result.push({name:site.name,x:p.x,z:p.z,osmId:site.id});
