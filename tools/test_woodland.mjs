@@ -28,3 +28,16 @@ const actual=woodlandProxyPoints(w.areas,w.roads,()=>false,(w.trees||[]).map(t=>
 assert(source.length>0&&actual.length>0);
 assert(actual.every(p=>source.some(a=>a.id===p.areaId)));
 console.log('OSM woodland polygon placement and KAIST geometry checks passed:',source.length,'source polygons,',actual.length,'candidate proxies before collision rejection (not surveyed trees)');
+
+// Segment subdivision must not change the visible row spacing.
+const {walkLine}=await import('../systems/landcover.js');
+const samples=(p,s=8)=>{const out=[];walkLine(p,s,(x,z)=>out.push([x,z]));return out};
+assert.deepEqual(samples([[0,0],[24,0]]),[[4,0],[12,0],[20,0]]);
+assert.deepEqual(samples([[0,0],[3,0],[7,0],[24,0]]),[[4,0],[12,0],[20,0]]);
+assert.deepEqual(samples([[0,0],[4,0],[4,12]]),[[4,0],[4,8]]);
+assert.deepEqual(samples([[0,0],[0,0],[16,0]]),[[4,0],[12,0]]);
+assert.deepEqual(samples([[0,0],[3,0]]),[]);
+assert.deepEqual(samples([[0,0],[NaN,0],[20,0]]),[]);
+assert.deepEqual(samples([[0,0]]),[]);
+assert.throws(()=>samples([[0,0],[10,0]],0),RangeError);
+console.log('Eight continuous tree-row sampling checks passed');

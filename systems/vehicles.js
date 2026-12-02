@@ -369,6 +369,56 @@ function addVehicleLowerBody(T,root,w,l,h,low,paint,dark){
   mat.side=T.DoubleSide;
   const mesh=new T.Mesh(geo,mat);mesh.name=name;root.add(mesh);
  }
+ return data.stations;
+}
+
+// Side door shut lines and pull handles adapt KAIST fleet-models.js (blob
+// bf9f1feb68272539593c306c5f7378d69ff7d2b3, authorized source reuse).
+// These are cosmetic closed door details, not simulated opening doors.
+export function buildVehicleSideDetails(w,l,h,low,stations,type){
+ const seam=[],handles=[],W=w/2,top=.35+h*low;
+ const tri=(s,a,b,c)=>s.push(...a,...b,...c);
+ const quad=(s,a,b,c,d)=>{tri(s,a,b,c);tri(s,a,c,d);};
+ // KAIST fleet-models.js box() topology, directly reused for the pull handles.
+ function box(s,x,y,z,w,h,d){
+  const p=[];for(const i of [-1,1])for(const j of [-1,1])for(const k of [-1,1])p.push([x+i*w/2,y+j*h/2,z+k*d/2]);
+  for(const [a,b,c,d] of [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]])quad(s,p[a],p[b],p[c],p[d]);
+ }
+ // Use the exact same sampled lower shell edge, rather than painting through an arch.
+ function bottom(z){
+  let i=1;while(i<stations.length-1&&stations[i].z<z)i++;
+  const a=stations[i-1],b=stations[i],t=(z-a.z)/(b.z-a.z);
+  return a.bottom+(b.bottom-a.bottom)*t;
+ }
+ const edges=type==="hatchback"?[-.19,0,.19]:type==="shuttle"?[-.18,0,.18]:[-.20,0,.20];
+ const half=.006;
+ for(const side of [-1,1]){
+  for(const f of edges){
+   const z=f*l;
+   // Split at the actual shell's rocker shoulder, so each seam stays on its surface.
+   const point=(zz,v)=>{
+    const y=bottom(zz),mid=y+(top-y)*.35;
+    const yy=v===0?y+.035:v===1?mid:top-.060;
+    const x=yy<mid?W*(.94+.06*(yy-y)/(mid-y)):W;
+    return [side*(x+.003),yy,zz];
+   };
+   for(let k=0;k<2;k++)quad(seam,point(z-half,k),point(z+half,k),point(z+half,k+1),point(z-half,k+1));
+  }
+  for(let i=1;i<edges.length;i++){
+   const a=edges[i-1]*l,b=edges[i]*l;
+   // The original donor places handles at 17% of the door span; reverse along Z for UW.
+   const z=b-.17*(b-a);
+   box(handles,side*(W+.007),top-.118,z,.026,.031,Math.min(.16,(b-a)*.26));
+  }
+ }
+ return {seam,handles};
+}
+function addVehicleSideDetails(T,root,w,l,h,low,type,stations){
+ const data=buildVehicleSideDetails(w,l,h,low,stations,type);
+ for(const [key,name,style] of [["seam","Door shut lines",{color:0x42484c,roughness:.85}],["handles","Door pull handles",{color:0xb7c4c9,roughness:.35,metalness:.55}]]){
+  const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(data[key],3));geo.computeVertexNormals();geo.computeBoundingSphere();
+  const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({...style,side:T.DoubleSide}));mesh.name=name;root.add(mesh);
+ }
 }
 
 export function createVehicle(T,type='sedan',color=0x4b2e83){
@@ -376,7 +426,8 @@ export function createVehicle(T,type='sedan',color=0x4b2e83){
  const paint=new T.MeshStandardMaterial({color,roughness:.32,metalness:.38});
  const dark=new T.MeshStandardMaterial({color:0x20272e,roughness:.8});
  const low=type==='shuttle'?.36:.43, cab=type==='shuttle'?.84:.49;
- addVehicleLowerBody(T,root,w,l,h,low,paint,dark);
+ const stations=addVehicleLowerBody(T,root,w,l,h,low,paint,dark);
+ addVehicleSideDetails(T,root,w,l,h,low,type,stations);
  addVehicleUpperBody(T,root,type,color,w,l,h,cab);
  addVehicleFascia(T,root,type,color,w,l,h,low);
  const wheels=[];

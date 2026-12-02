@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../systems/vehicles.js',import.meta.url),'utf8');
-const {vehicleRoadPose,seatVehicleOnRoad,createVehicle,VEHICLES,buildVehicleUpperBody,buildVehicleLowerBody}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const {vehicleRoadPose,seatVehicleOnRoad,createVehicle,VEHICLES,buildVehicleUpperBody,buildVehicleLowerBody,buildVehicleSideDetails}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 function verifyGrounding(poseFn,seatFn){
   let count=0;const near=(a,b,name)=>{if(!Number.isFinite(a)||Math.abs(a-b)>1e-9)throw Error(name+": "+a+" != "+b);count++};
   const spec={width:1.84,length:4.55},p=(yaw,h)=>poseFn(10,20,yaw,spec,h);
@@ -154,3 +154,28 @@ function verifyLowerBody(T,createVehicle,VEHICLES,buildVehicleLowerBody){
  return count;
 }
 console.log(verifyLowerBody(T,createVehicle,VEHICLES,buildVehicleLowerBody)+' lower body and wheel clearance checks passed');
+
+function checkSideDetails(fn,lower,specs){
+ let count=0;const check=(ok,msg)=>{if(!ok)throw Error(msg);count++};
+ for(const [type,{width:w,length:l,height:h}] of Object.entries(specs)){
+  const low=type==="shuttle"?.36:.43,top=.35+h*low,stations=lower(w,l,h,low).stations;
+  const {seam,handles}=fn(w,l,h,low,stations,type);
+  check(seam.length===216,type+" six segmented door seams");
+  check(handles.length===432,type+" four cuboid pull handles");
+  for(const [name,p] of [["seam",seam],["handles",handles]]){
+   check(p.every(Number.isFinite),type+" "+name+" finite");
+   for(let i=0;i<p.length;i+=3){
+    if(Math.abs(p[i])>w/2+.021||p[i+1]<.35||p[i+1]>top||Math.abs(p[i+2])>l*.23)throw Error(type+" "+name+" envelope");
+   }count++;
+   for(let i=0;i<p.length;i+=9){
+    const a=p.slice(i,i+3),b=p.slice(i+3,i+6),c=p.slice(i+6,i+9),u=b.map((v,j)=>v-a[j]),v=c.map((v,j)=>v-a[j]);
+    if(Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])<1e-10)throw Error(type+" "+name+" degenerate");
+   }count++;
+  }
+ }return count;
+}
+console.log(checkSideDetails(buildVehicleSideDetails,buildVehicleLowerBody,VEHICLES)+' door detail geometry checks passed');
+for(const type of Object.keys(VEHICLES)){
+ const root=createVehicle(T,type);
+ for(const name of ['Door shut lines','Door pull handles']){const m=root.children.find(o=>o.name===name);if(!m?.isMesh||!m.geometry.attributes.normal.array.every(Number.isFinite))throw Error(type+' missing '+name);}
+}
