@@ -65,8 +65,8 @@ export function planStorefronts(world){
 }
 
 export function storefrontVertices(plans,height){
- const positions=[],colors=[],ids=[];
- const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],header:[.37,.31,.27]};
+ const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],header:[.37,.31,.27]};
  for(const p of plans){
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
@@ -85,7 +85,8 @@ export function storefrontVertices(plans,height){
   function quad(u,v,yl,yr,ytl,ytr,c){
    const a=point(u),b=point(v);
    const corners=[[a[0],yl,a[1]],[b[0],yr,b[1]],[b[0],ytr,b[1]],[a[0],ytl,a[1]]];
-   for(const i of reverse?[0,2,1,0,3,2]:[0,1,2,0,2,3]){positions.push(...corners[i]);colors.push(...c);}
+   const indices=materialIndices[c===palette.glass||c===palette.transom?2:c===palette.frame||c===palette.sill?1:0];
+   for(const i of reverse?[0,2,1,0,3,2]:[0,1,2,0,2,3]){indices.push(positions.length/3);positions.push(...corners[i]);colors.push(...c);}
   }
   for(let i=0;i<n;i++){
    if(p.visibleBays&&!p.visibleBays.includes(i))continue;
@@ -101,8 +102,11 @@ export function storefrontVertices(plans,height){
    if(glassTop<=glassBottom+.25||w<=2*f)continue;
    for(let j=0;j<steps;j++){
     const a=samples[j],b=samples[j+1];
-    quad(a.u,b.u,a.y,b.y,glassBottom,glassBottom,palette.base);
+    quad(a.u,b.u,a.y,b.y,glassBottom-.10,glassBottom-.10,palette.base);
    }
+   // A continuous level metal sill partitions the base without protruding
+   // into the sidewalk or overlapping the existing glazing.
+   quad(l,r,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,palette.sill);
    // Adjacent panels partition the face; no stacked coplanar polygons.
    quad(l,l+f,glassBottom,glassBottom,band,band,palette.frame);
    quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
@@ -120,7 +124,7 @@ export function storefrontVertices(plans,height){
    if(!ids.includes(p.id))ids.push(p.id);
   }
  }
- return {positions,colors,ids};
+ return {positions,colors,ids,materialIndices};
 }
 
 export function addStorefronts(T,scene,world,height){
@@ -130,7 +134,14 @@ export function addStorefronts(T,scene,world,height){
  g.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
  g.setAttribute('color',new T.Float32BufferAttribute(data.colors,3));
  g.computeVertexNormals();g.computeBoundingSphere();
- const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide}));
+ // Group indices by surface, not by bay: at most three draw calls for the district.
+ // Opaque glazing avoids showing the solid original wall through transparent glass.
+ g.setIndex(data.materialIndices.flat());
+ let start=0;
+ data.materialIndices.forEach((indices,i)=>{if(indices.length)g.addGroup(start,indices.length,i);start+=indices.length;});
+ const materials=[{roughness:.85,metalness:0},{roughness:.36,metalness:.45},{roughness:.22,metalness:0}]
+  .map(p=>new T.MeshStandardMaterial({...p,vertexColors:true,side:T.DoubleSide}));
+ const mesh=new T.Mesh(g,materials);
  mesh.name='The Ave OSM retail frontage detail';scene.add(mesh);
  return {count:data.ids.length,mesh,ids:data.ids};
 }
