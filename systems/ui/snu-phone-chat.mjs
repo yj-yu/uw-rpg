@@ -32,7 +32,16 @@ export function mountPhoneChat({keys,win=window}={}){
  btn.onclick=()=>chat(!opened);closeBtn.onclick=()=>chat(false);
  chatEl.querySelector(".go").onclick=()=>{chat(false);$("b-multi")?.click();};
  doc.addEventListener("keydown",e=>{if(!opened)return;if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();chat(false);}
-   else if(e.key!=="Tab"&&!chatEl.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();}},true);
+   else if(e.key==="Tab"){
+     // The upstream GameMenu also binds Tab; keep focus within the mobile sheet.
+     e.preventDefault();e.stopImmediatePropagation();
+     const focusable=[closeBtn,...(off.hidden?[input,form.querySelector("button")]:[chatEl.querySelector(".go")])].filter(el=>el&&!el.disabled);
+     const i=focusable.indexOf(doc.activeElement);
+     focusable[(i<0?(e.shiftKey?focusable.length-1:0):(i+(e.shiftKey?-1:1)+focusable.length)%focusable.length)].focus({preventScroll:true});
+   }else{
+     e.stopImmediatePropagation();
+     if(!chatEl.contains(e.target))e.preventDefault();
+   }},true);
  if(win.MutationObserver)new win.MutationObserver(render).observe(input,{attributes:true,attributeFilter:["disabled"]});
  mq.addEventListener("change",mode);land.addEventListener("change",mode);
  win.visualViewport?.addEventListener("resize",kb);win.visualViewport?.addEventListener("scroll",kb);
