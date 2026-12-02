@@ -1,0 +1,45 @@
+// Ai2 district adapter for systems/progression.js and the existing campus journal.
+// Way IDs from UW data/world.json (main 6e9f1eb), © OpenStreetMap contributors.
+// https://www.openstreetmap.org/way/163631482 ; https://www.openstreetmap.org/way/66775791
+// https://kingcounty.gov/en/dept/dnrp/nature-recreation/parks-recreation/king-county-parks/trails/leafline-trails/burke-gilman
+// https://www.weberthompson.com/ai-research-institute-northlake-commons/
+// Original adapter only: no upstream source copied, no new XP, UI or storage system.
+const sites = [
+  {id:163631482, road:'Burke-Gilman Trail', name:'Ai2 Research Walk — Burke-Gilman Trail', highway:'cycleway'},
+  {id:66775791, road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway'}
+];
+const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
+const closed = v => ['no','private','customers','permit'].includes(v);
+export function ai2DiscoveryTargets(world, blocked) {
+  // The demo world is not geographic. The collision callback must be the shared
+  // live one (terrain.wet + buildings + bounds), after build() completes.
+  if (world?.origin?.[0]!==-122.308 || world.origin[1]!==47.655 ||
+      !Array.isArray(world.roads) || typeof blocked!=='function') return [];
+  const result=[];
+  for (const site of sites) {
+    const matches=world.roads.filter(r=>String(r.id)===String(site.id));
+    if(matches.length!==1)continue;
+    const r=matches[0], t=r.tags||{};
+    if(t.name!==site.road || t.highway!==site.highway || closed(t.access) || closed(t.foot) ||
+        (t.bridge && t.bridge!=='no') || (t.tunnel && t.tunnel!=='no') || Number(t.layer||0)!==0 ||
+        !Array.isArray(r.points) || !r.points.every(point)) continue;
+    const candidates=[];
+    for(let i=1;i<r.points.length;i++){
+      const a=r.points[i-1], b=r.points[i], length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if(length<.5)continue;
+      // Sample on the mapped centerline, not a guessed shoreline or building center.
+      for(const f of [.5,.25,.75]) candidates.push({x:a[0]+(b[0]-a[0])*f,z:a[1]+(b[1]-a[1])*f,length});
+    }
+    candidates.sort((a,b)=>b.length-a.length);
+    const p=candidates.find(p=>!blocked(p.x,p.z,1) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48));
+    if(p)result.push({name:site.name,x:p.x,z:p.z,osmId:site.id});
+  }
+  return result;
+}
+// Append once after the integration worker's landmark rebuild and before mountCampusUI.
+// createProgress already holds this array by reference and persists visited names.
+export function appendAi2DiscoveryTargets(landmarks, world, blocked) {
+  const added=ai2DiscoveryTargets(world,blocked).filter(p=>!landmarks.some(q=>q.name===p.name));
+  landmarks.push(...added);
+  return added;
+}
