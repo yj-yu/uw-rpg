@@ -52,7 +52,7 @@ export function createNorthlake(T,b,foundationDepth=0){
   const tagged=parseFloat(tags.height),h=Number.isFinite(tagged)&&tagged>12&&tagged<40?tagged:21;
   const g=new T.Group();g.name='Northlake Commons (Ai2)';g.userData={landmarkType:'timber',source:'OSM footprint; Weber Thompson exterior reference',height:h,heightEstimate:h!==tagged};
   const mat=(color,roughness=.75,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
-  const concrete=mat(0x92928a),roof=mat(0xc7cac6),charcoal=mat(0x303c45),glass=mat(0x426d85,.23,.30),glassDark=mat(0x284654,.30,.25),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
+  const concrete=mat(0x92928a),roof=mat(0xc7cac6),charcoal=mat(0x4a5157),glass=mat(0x527f9b,.25,.18),glassDark=mat(0x345667,.32,.15),wood=mat(0xb88855,.83),woodLight=mat(0xd0a16c,.8),metal=mat(0x202a31,.5,.35);
   const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   // Opposite winding leaves the mapped courtyard open through roof and footing.
   for(const ring of holes){
@@ -105,11 +105,15 @@ export function createNorthlake(T,b,foundationDepth=0){
     for(let f=0;f<4;f++){
       const y=base+floor*f;
       panel(charcoal,l/2,y+.22,l,.44,.25,.15);
-      panel(wood,l/2,y+.48,l,.13,.24,.19);
-      // Warm exposed timber soffit trim, not a guessed terrace or collision extension.
-      panel(woodLight,l/2,y+.53,l,.055,.19,.23);
-      // Glulam fascia beneath the dark spandrel; small relief stays on the existing wall.
-      if(f>0)panel(wood,l/2,y+.04,l,.16,.17,.19);
+      // BWP_Northlake Commons-2 and -6 (Built Work Photography / developer gallery):
+      // the trail elevation has uninterrupted grey rainscreen fields, not continuous
+      // bright timber stripes. Keep exposed timber on the glazed bays only.
+      // The street-side podium/terrace vocabulary remains as before.
+      if(south){
+        panel(wood,l/2,y+.48,l,.13,.24,.19);
+        panel(woodLight,l/2,y+.53,l,.055,.19,.23);
+        if(f>0)panel(wood,l/2,y+.04,l,.16,.17,.19);
+      }
       for(let j=0;j<n;j++){
         const t=(j+.5)*bay;
         // The trail-side photographs show broad charcoal rainscreen fields with narrow
@@ -118,6 +122,12 @@ export function createNorthlake(T,b,foundationDepth=0){
         // Tall corner panes and dark frame returns visible in the exterior photo.
         // This is facade relief, not a change to surveyed openings or massing.
         const corner=!south&&n>=3&&j===n-1;
+        if(!south&&(corner||!clad)){
+          // Short soffit and glulam accents in glazed bays. No new walkable mass.
+          panel(wood,t,y+.48,bay*.92,.13,.24,.19);
+          panel(woodLight,t,y+.53,bay*.92,.055,.19,.23);
+          if(f>0)panel(wood,t,y+.04,bay*.92,.16,.17,.19);
+        }
         if(corner){
           panel(glass,t,y+floor*.55,bay*.97,floor*.84,.13,.13);
           panel(metal,t-bay*.48,y+floor*.55,.055,floor*.86,.15,.23);
