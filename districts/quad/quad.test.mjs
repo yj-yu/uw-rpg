@@ -97,7 +97,11 @@ if(T){
  for(let i=0;i<normals.count;i++)assert(Math.abs(Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i))-1)<1e-6);
  assert.equal(crown.geometry.attributes.color.count,960);
  assert.equal(crown.count,62);
- assert.equal(autumn.children.find(m=>m.name==='Yoshino seasonal crowns').count,22);
+ assert.equal(autumn.children.find(m=>m.name==='Yoshino seasonal crowns').count,42);
+ const summer=createQuadDistrict(T,w,{heightAt,season:'summer'});
+ assert.equal(summer.children.find(m=>m.name==='Yoshino seasonal crowns').count,62);
+ assert.deepEqual(summer.children[0].instanceMatrix.array,bark.instanceMatrix.array);
+ assert.equal(winter.getObjectByName('Yoshino seasonal crowns'),undefined);
  assert(bark.count>=122);
  const petals=group.children.find(m=>m.name==='Fallen cherry petals');
  assert.equal(petals.count,160);
