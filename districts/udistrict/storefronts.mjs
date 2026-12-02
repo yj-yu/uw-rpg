@@ -128,7 +128,53 @@ export function planStorefronts(world){
  return result;
 }
 
-export function storefrontVertices(plans,height){
+// Split a wall-parallel line at the exact shared terrain triangle edges.
+// The grid's diagonal is a+b=1, so normalized x+z is integral there.
+// The supplied runtime height callback remains authoritative.
+function baySamples(l,r,point,height,wallBottom,grid){
+ const g=grid;
+ const valid=g&&Number.isInteger(g.nx)&&Number.isInteger(g.nz)&&g.nx>=2&&g.nz>=2&&
+  [g.x,g.z,g.dx,g.dz].every(Number.isFinite)&&g.dx>0&&g.dz>0;
+ const norm=u=>{const [x,z]=point(u);return [(x-g.x)/g.dx,(z-g.z)/g.dz];};
+ const inside=([x,z])=>x>=0&&z>=0&&x<=g.nx-1&&z<=g.nz-1;
+ const exact=valid&&inside(norm(l))&&inside(norm(r));
+ let cuts=[l,r];
+ if(exact){
+  const [x0,z0]=norm(l),[x1,z1]=norm(r);
+  function split(a,b,min,max){
+   if(Math.abs(b-a)<1e-12)return;
+   for(let k=Math.max(min,Math.ceil(Math.min(a,b)));k<=Math.min(max,Math.floor(Math.max(a,b)));k++){
+    const t=(k-a)/(b-a);
+    if(t>1e-9&&t<1-1e-9)cuts.push(l+(r-l)*t);
+   }
+  }
+  split(x0,x1,1,g.nx-2);split(z0,z1,1,g.nz-2);
+  split(x0+z0,x1+z1,1,g.nx+g.nz-3);
+ }else{
+  const steps=Math.ceil((r-l)/.5);
+  cuts=Array.from({length:steps+1},(_,j)=>l+(r-l)*j/steps);
+ }
+ cuts.sort((a,b)=>a-b);
+ cuts=cuts.filter((u,i)=>!i||u-cuts[i-1]>1e-8);
+ const raw=cuts.map(u=>({u,ground:height(...point(u))+.12,wall:wallBottom(u)}));
+ if(raw.some(s=>!Number.isFinite(s.ground)||!Number.isFinite(s.wall)))return [];
+ const samples=[];
+ for(let j=0;j<raw.length;j++){
+  const a=raw[j],b=raw[j+1];samples.push({u:a.u,y:Math.max(a.ground,a.wall)});
+  // Both surfaces are linear within a terrain triangle; insert their
+  // intersection so the maximum follows both without an unsupported chord.
+  if(exact&&b){
+   const d0=a.ground-a.wall,d1=b.ground-b.wall;
+   if(d0*d1<0){
+    const t=d0/(d0-d1),u=a.u+(b.u-a.u)*t;
+    if(u-a.u>1e-8&&b.u-u>1e-8)samples.push({u,y:wallBottom(u)});
+   }
+  }
+ }
+ return samples;
+}
+
+export function storefrontVertices(plans,height,grid){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
  const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],header:[.37,.31,.27]};
  for(const p of plans){
@@ -177,13 +223,10 @@ export function storefrontVertices(plans,height){
   }
   for(let i=0;i<n;i++){
    if(p.visibleBays&&!p.visibleBays.includes(i))continue;
-   const l=margin+i*w,r=l+w,steps=Math.ceil(w/.5);
-   // Sample the whole bay, not just its endpoints. The sill stays level
-   // while the base follows the shared DEM at intervals of at most 0.5 m.
-   const samples=Array.from({length:steps+1},(_,j)=>{
-    const u=l+w*j/steps;return {u,y:Math.max(height(...point(u))+.12,wallBottom(u))};
-   });
-   if(samples.some(s=>!Number.isFinite(s.y)))continue;
+   const l=margin+i*w,r=l+w;
+   const samples=baySamples(l,r,point,height,wallBottom,grid);
+   if(samples.length<2)continue;
+   const steps=samples.length-1;
    const high=Math.max(...samples.map(s=>s.y));
    const band=top-.32,glassTop=band-.42,glassBottom=high+.38,f=.07,mullion=.055;
    if(glassTop<=glassBottom+.25||w<=2*f)continue;
@@ -218,8 +261,8 @@ export function storefrontVertices(plans,height){
  return {positions,colors,ids,materialIndices};
 }
 
-export function addStorefronts(T,scene,world,height){
- const data=storefrontVertices(planStorefronts(world),height);
+export function addStorefronts(T,scene,world,height,grid){
+ const data=storefrontVertices(planStorefronts(world),height,grid);
  if(!data.ids.length)return {count:0,mesh:null,ids:[]};
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
