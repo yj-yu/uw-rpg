@@ -118,6 +118,19 @@ export function rackGrounding(s,height){
  if(![y,left,right,back,front].every(Number.isFinite))return null;
  return {y,along:(right-left)/(2*a),across:(front-back)/(2*b)};
 }
+// Raise a rigid single hoop only enough to keep both actual tube endpoints
+// above the sampled DEM. On a planar grade this adds zero; no X/Z is moved.
+export function singleRackLift(s,height){
+ const c=Math.cos(s.yaw),q=Math.sin(s.yaw),n=Math.hypot(1,s.along);
+ let lift=0;
+ for(const u of [-.4,.4]){
+  const x=s.x+c*u/n,z=s.z-q*u/n,tip=s.y+s.along*u/n+.02;
+  const ground=height(x,z);
+  if(!Number.isFinite(ground))return null;
+  lift=Math.max(lift,ground+.02-tip);
+ }
+ return lift;
+}
 // Base plates and short sleeves bridge the small gap between a rigid hoop
 // and the actual DEM at each foot. No change to the inventory origin or yaw.
 // Foot coordinates are the transformed tube endpoints, not a second estimate.
@@ -197,7 +210,11 @@ export function replaceOverlappingGenericRacks(T,scene,rendered,asset){
 }
 export function paintRacks(T,scene,plan,height,asset=null){
  const group=new T.Group();group.name='The Ave SDOT bicycle racks';
- const valid=plan.sites.map(s=>{const g=rackGrounding(s,height);return g?{...s,...g}:null;}).filter(Boolean);
+ const valid=plan.sites.map(s=>{
+  const g=rackGrounding(s,height);if(!g)return null;
+  const row={...s,...g},lift=s.model==='single-hoop'?singleRackLift(row,height):0;
+  return lift===null?null:{...row,lift};
+ }).filter(Boolean);
  const single=valid.filter(s=>s.model==='single-hoop'),multi=valid.filter(s=>s.model==='snu-five-hoop');
  const dummy=new T.Object3D(),m=new T.Matrix4(),basis=new T.Matrix4();
  const tangent=new T.Vector3(),normal=new T.Vector3(),cross=new T.Vector3();
@@ -205,7 +222,7 @@ export function paintRacks(T,scene,plan,height,asset=null){
  function batch(name,geometry,material,rows,offset=0,sourceMatrix=null){
   if(!rows.length)return;
   const mesh=new T.InstancedMesh(geometry,material,rows.length);mesh.name=name;
-  rows.forEach((s,i)=>{dummy.position.set(s.x,s.y+offset,s.z);const c=Math.cos(s.yaw),q=Math.sin(s.yaw);
+  rows.forEach((s,i)=>{dummy.position.set(s.x,s.y+offset+s.lift,s.z);const c=Math.cos(s.yaw),q=Math.sin(s.yaw);
    tangent.set(c,s.along,-q).normalize();
    normal.set(-c*s.along-q*s.across,1,q*s.along-c*s.across).normalize();
    cross.crossVectors(tangent,normal).normalize();

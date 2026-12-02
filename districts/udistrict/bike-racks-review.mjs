@@ -47,7 +47,7 @@ try{
   // Use the actual shared tree renderer and exact OSM nodes near the review camera.
   // Preserve mapped row geometry; omit unrelated landcover polygons for this close-up.
   const vegetation=addLandcover(T,scene,{...world,areas:[],trees:(world.trees||[]).filter(t=>Array.isArray(t.point)&&Math.hypot(t.point[0]-target.x,t.point[1]-target.z)<150)},terrain.height,blocked,terrain.ground.geometry);
-  buildStreets(T,scene,world.roads,terrain.height);
+  buildStreets(T,scene,world.roads,terrain.height,terrain.ground.geometry);
   const batches=createBuildingBatches(T,scene,terrain.height);
   for(const b of world.buildings)if(b.points.some(p=>Math.hypot(p[0]-target.x,p[1]-target.z)<150))batches.add(b,parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2));
   batches.finish();

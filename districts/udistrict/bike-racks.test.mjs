@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {planRacks,paintRacks,rackGrounding,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks,createRackTreeGuard,rackSegmentDistance} from './bike-racks.mjs';
+import {planRacks,paintRacks,rackGrounding,singleRackLift,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks,createRackTreeGuard,rackSegmentDistance} from './bike-racks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const f=(id,x,z,cap,status='INSVC')=>({properties:{UNITID:id,CURRENT_STATUS:status,RACK_CAPACITY:cap},geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]}});
 const w={origin,roads:[{id:1,tags:{highway:'residential',name:'University Way NE'},points:[[0,-50],[0,50]]}],buildings:[]};
@@ -102,6 +102,25 @@ for(let i=0;i<2;i++){
  assert(base.y>=tip.y+.018-1e-5);
 }
 assert.equal(rackFootSupport(0,0,0,()=>NaN),null);
+// A ridge at the tube endpoints must not bury the rigid loop; translate only
+// vertically and retain independent ground sleeves on the actual grade.
+const ridgeSite={...singleSite,x:10,z:20,yaw:0};
+const ridge=(x,z)=>17+2*(x-10)**2;
+const ridgeGround=rackGrounding(ridgeSite,ridge);
+assert(Math.abs(singleRackLift({...ridgeSite,...ridgeGround},ridge)-.32)<1e-9);
+const ridgeGroup=paintRacks(T,new T.Scene(),{sites:[ridgeSite],rejected:{}},ridge);
+const ridgeHoop=ridgeGroup.children.find(c=>c.name==='Original single hoop');
+ridgeHoop.getMatrixAt(0,m);
+v.setFromMatrixPosition(m);
+assert(Math.abs(v.x-10)<1e-6&&Math.abs(v.z-20)<1e-6);
+for(const u of [-.4,.4]){
+ v.set(u,0,0).applyMatrix4(m);
+ assert(Math.abs(v.y-ridge(v.x,v.z)-.02)<1e-5);
+}
+assert.equal(ridgeGroup.userData.groundPlates,2);
+const missingFoot=(x,z)=>Math.abs(x-9.6)<.001?NaN:17;
+assert.equal(paintRacks(T,new T.Scene(),{sites:[ridgeSite],rejected:{}},missingFoot).userData.invalidGround,1);
+assert.equal(singleRackLift({...ridgeSite,...ridgeGround},missingFoot),null);
 
 // Simulate the exact existing addCampusFurniture instancing convention with
 // independently loaded GLB buffers, not object-identity or guessed mesh names.
