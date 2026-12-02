@@ -188,7 +188,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
  let offset=0;bins.forEach((b,i)=>{const n=b.pos.length/3;if(n)g.addGroup(offset,n,i);offset+=n});
  g.computeVertexNormals();if(offset)g.computeBoundingSphere();g.userData.osmPlazaIds=plazaIds;g.userData.osmAsphaltIds=asphaltIds;return g;
 }
-export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
+export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,wetness=null){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
  const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
@@ -211,6 +211,9 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry)
   grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
   materials.push(new T.MeshStandardMaterial({vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
  }
+ // Use the SNU-derived shared street wetness controller; register only
+ // material groups actually rendered. No separate rain timer or weather state.
+ for(const group of g.groups)wetness?.register(group.materialIndex===2?'asphalt':'walk',materials[group.materialIndex]);
  const mesh=new T.Mesh(g,materials);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
 }
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.

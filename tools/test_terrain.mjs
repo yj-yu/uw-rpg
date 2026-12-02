@@ -195,3 +195,25 @@ function rainRegression(createSeattleRain,assert){
 }
 rainRegression(createSeattleRain,assert);
 console.log('SNU Seattle rain: desktop/mobile budgets, motion, recycling, pause and terrain anchor passed');
+
+import {createStreetWetness} from '../systems/street-wetness.js';
+function wetRegression(createStreetWetness,assert){
+ let n=0;const check=(b)=>{assert(b,"wetness assertion "+(n+1));n++};const near=(a,b)=>Math.abs(a-b)<1e-9;
+ class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+ const c=createStreetWetness(),mat=()=>({color:new Color(.8),roughness:.95});
+ const a=mat(),b=mat(),w=mat(),l=mat(),p=mat();
+ for(const [k,m] of [['asphalt',a],['asphalt',b],['walk',w],['yellow',l],['path',p]])c.register(k,m);
+ check(c.stats().materials.length===4);
+ c.update(.4,.65);check(near(c.stats().wet,.04));
+ c.update(9.6,.65);check(near(c.stats().wet,1));
+ check(near(a.roughness,.35)&&near(b.roughness,.35));check(near(w.roughness,.5));check(near(l.roughness,.95));check(near(p.roughness,.95));
+ check(near(a.color.v,.8*.62)&&near(w.color.v,.8*.7)&&near(l.color.v,.8*.85));
+ const frozen=c.stats().wet;c.update(0,0);check(c.stats().wet===frozen);
+ c.update(.4,0);check(near(c.stats().wet,.996));
+ c.update(100,0);check(c.stats().wet===0);check(near(a.roughness,.95)&&near(a.color.v,.8));
+ c.update(1,0);check(c.stats().wet===0);
+ c.update(NaN,1);check(c.stats().wet===0);
+ c.update(20,.2);check(near(c.stats().wet,.6));
+ return n;
+}
+console.log('SNU street wetness assertions passed:',wetRegression(createStreetWetness,assert));

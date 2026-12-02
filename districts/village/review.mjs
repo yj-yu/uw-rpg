@@ -11,8 +11,10 @@ const file='game.js', original=fs.readFileSync(file,'utf8');
 const loadingFile='loading.js',originalLoading=fs.readFileSync(loadingFile,'utf8');
 let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,villageCenter,addVillageLandcover} from './districts/village/promenades.mjs';\n"+original;
 const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);game=game.replace(a,b)};
-const streetHook=game.includes('buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);')?'buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);':'buildStreets(THREE,scene,data.roads,height);';
-replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry);');
+const wetHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness);';
+const hasWetness=game.includes(wetHook);
+const streetHook=hasWetness?wetHook:game.includes('buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);')?'buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);':'buildStreets(THREE,scene,data.roads,height);';
+replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry'+(hasWetness?',streetWetness':'')+');');
 const landcoverHook=game.includes('addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)')?'addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)':'addLandcover(THREE,scene,data,height,blocked)';
 replace(landcoverHook,'addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover)');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
@@ -142,6 +144,23 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
   assert(!hashes.has(sha256),'Repeated screenshot: '+name);hashes.add(sha256);
   captures.push({name,target:[x,z],camera,sha256});
  }
+ let wetness=null;
+ if(hasWetness){
+  const read=()=>page.evaluate(()=>window.__villagePaving.material.map(m=>({color:m.color.r,roughness:m.roughness})));
+  const dry=await read();
+  await page.evaluate(()=>{window.__uwReview.weather('rain');window.__uwReview.advanceWetness(10);});
+  const wet=await read();
+  assert(wet.every((m,i)=>m.color<dry[i].color&&m.roughness<dry[i].roughness),'Village surfaces did not respond to shared rain');
+  await page.evaluate(([x,z])=>window.__villageView(x,z,.5),asphaltShot.p);
+  const bytes=await page.screenshot({path:'village-review/rain-'+asphaltShot.name+'.png'});
+  const sha256=createHash('sha256').update(bytes).digest('hex');
+  assert(!hashes.has(sha256),'Rain view identical to previous screenshot');
+  captures.push({name:'rain-'+asphaltShot.name,target:asphaltShot.p,camera:await page.evaluate(()=>window.__villageCamera()),sha256});
+  await page.evaluate(()=>{window.__uwReview.weather('clear');window.__uwReview.advanceWetness(100);});
+  const restored=await read();
+  assert(restored.every((m,i)=>Math.abs(m.color-dry[i].color)<1e-8&&Math.abs(m.roughness-dry[i].roughness)<1e-8),'Village surfaces did not dry');
+  wetness={dry,wet,restored};
+ }
  assert.deepEqual(errors,[]);assert(furniture>0,'No CC0 furniture rendered');
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,plazaIds,asphaltIds,landcover,errors,captures},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,plazaIds,asphaltIds,landcover,errors,captures,wetness},null,2));
 }finally{await browser.close();fs.writeFileSync(file,original);fs.writeFileSync(loadingFile,originalLoading)}

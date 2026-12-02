@@ -69,6 +69,32 @@ const asphaltMesh=addVillagePaving(T,new T.Scene(),[asphaltRoad],()=>0);
 const {roadGrain}=await import('../../systems/streets.js');
 assert.deepEqual(asphaltMesh.material[2].map.image.data,roadGrain().bytes);
 assert.equal(asphaltMesh.material[2].map.wrapS,T.RepeatWrapping);
+// The same shared weather controller used by game.js must darken all three
+// rendered materials while retaining the surveyed geometry and dry settings.
+const {createStreetWetness}=await import('../../systems/street-wetness.js');
+const villageWetness=createStreetWetness();
+const wetMesh=addVillagePaving(T,new T.Scene(),[...p.promenades,asphaltRoad,road(85,{...base,surface:'concrete'},[[0,0],[0,8]])],()=>0,undefined,villageWetness);
+const dryMaterials=wetMesh.material.map(m=>({color:m.color.clone(),roughness:m.roughness}));
+const wetPositions=wetMesh.geometry.attributes.position.array.slice();
+assert.deepEqual(villageWetness.stats().materials.map(m=>m.kind),['walk','walk','asphalt']);
+villageWetness.update(10,.65);
+assert.equal(villageWetness.stats().wet,1);
+for(let i=0;i<3;i++){
+ const m=wetMesh.material[i],dry=dryMaterials[i];
+ assert(Math.abs(m.color.r-dry.color.r*(i===2?.62:.7))<1e-8);
+ assert(Math.abs(m.roughness-(dry.roughness-(i===2?.6:.45)))<1e-8);
+}
+assert.deepEqual(wetMesh.geometry.attributes.position.array,wetPositions);
+const late=addVillagePaving(T,new T.Scene(),[asphaltRoad],()=>0,undefined,villageWetness);
+assert.equal(villageWetness.stats().materials.length,4,'Only rendered groups register');
+assert(Math.abs(late.material[2].color.r-.62)<1e-8);
+villageWetness.update(100,0);
+assert.equal(villageWetness.stats().wet,0);
+for(let i=0;i<3;i++){
+ assert(wetMesh.material[i].color.equals(dryMaterials[i].color));
+ assert.equal(wetMesh.material[i].roughness,dryMaterials[i].roughness);
+}
+console.log('Village shared rain wetness: three material groups, late registration and drying passed');
 const mixed=pavingGeometry(T,[...p.promenades,road(81,{...base,surface:'concrete'},[pt(0,0),pt(0,8)])],height);
 assert.deepEqual(mixed.groups.map(g=>g.materialIndex),[0,1]);
 assert.equal(mixed.groups.reduce((n,g)=>n+g.count,0),mixed.attributes.position.count);
