@@ -35,7 +35,19 @@ const normal=geom.attributes.normal,uv=geom.attributes.uv;
 for(let i=0;i<normal.count;i++){assert(normal.getY(i)>.9,'Surface normals must face up');assert(Number.isFinite(uv.getX(i))&&Number.isFinite(uv.getY(i)));}
 assert.deepEqual(geom.groups.map(g=>g.materialIndex),[1]);
 assert.equal(geom.groups[0].count,v.count,'Pavers must cover the full mapped width');
-assert(Math.max(...uv.array)>8/.24,'UV uses local metres');
+function assertWorldPaverUV(g){
+ const p=g.attributes.position,uv=g.attributes.uv;
+ let count=0;
+ for(const group of g.groups)if(group.materialIndex===1){
+  for(let i=group.start;i<group.start+group.count;i++){
+   assert(Math.abs(uv.getX(i)-p.getX(i)/.24)<.002);
+   assert(Math.abs(uv.getY(i)-p.getZ(i)/.24)<.002);
+   count++;
+  }
+ }
+ assert(count>0,'Expected actual unit-paver vertices');return count;
+}
+assertWorldPaverUV(geom);
 const concrete=pavingGeometry(T,[road(8,{...base,surface:'concrete'},[pt(0,0),pt(0,8)])],height);
 assert.deepEqual(concrete.groups.map(g=>g.materialIndex),[0]);
 for(const surface of ['concrete','concrete:plates']){
@@ -184,6 +196,8 @@ for(let i=0;i<plazaPos.count;i+=3){
  assert(Math.abs((plazaPos.getY(i)+plazaPos.getY(i+1)+plazaPos.getY(i+2))/3-drape.height(x,z)-.078)<.0001);
 }
 assert(Math.abs(plazaArea-20)<.0001);
+assertWorldPaverUV(plazaGeom);
+assertWorldPaverUV(draped);
 // Return all material/height hits at a point on the actual triangle geometry.
 function surfaceHits(g,x,z){
  const p=g.attributes.position,hits=[];
@@ -221,7 +235,12 @@ function assertLoopSeam(way){
  assert(ends[0].size>=2);assert.deepEqual(ends[0],ends[1],'Closed loop endpoint cross sections must meet');
  g.dispose();
 }
-assertLoopSeam(road(103,{...base,width:'2'},[[0,0],[8,0],[8,8],[0,8],[0,0]]));
+const loopFixture=road(103,{...base,width:'2'},[[0,0],[8,0],[8,8],[0,8],[0,0]]);
+assertLoopSeam({...loopFixture,tags:{...loopFixture.tags,surface:'paved'}});
+assertWorldPaverUV(pavingGeometry(T,[loopFixture],()=>0));
+// Oppositely digitized ways share one paver grid at junctions; no UV reset.
+const opposite=road(104,base,[[0,8],[0,0]]);
+assertWorldPaverUV(pavingGeometry(T,[loopFixture,opposite],()=>0));
 console.log('Bounded full-width promenade corner and closed-loop fixtures passed');
 
 console.log('KAIST grid clipping and rendered terrain alignment fixture passed');
@@ -310,6 +329,7 @@ console.log('Actual explicitly tagged Village asphalt paths:',realGeom.userData.
 const textured=matched.filter(r=>['paving_stones','sett','bricks'].includes(r.surface));
 assert(textured.length>0,'No tagged unit pavers in snapshot');
 console.log('Tagged unit-paver ways:',JSON.stringify(textured));
+console.log('Shared plaza/path world-grid paver vertices:',assertWorldPaverUV(realGeom));
 assert(matched.length>0,'No explicit paved promenades in committed OSM snapshot; inspect matches before integrating');
 
 const turf=turfPixels();assert.equal(turf.length,64*64*4);

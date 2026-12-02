@@ -38,3 +38,24 @@ export function createVehicle(T,type='sedan',color=0x4b2e83){
  root.userData.animate=(dt,speed,steer)=>{for(const w of wheels){w.spin.rotation.x-=speed*dt/.34;w.pivot.rotation.y=w.front?-steer*.42:0}};
  return root;
 }
+
+// Maintainer-authorized reuse: KAIST vehicles.js blob 99dafefe20460c7aabde114fa58ea81396c28a6f, lines 175–188.
+// Four contact samples use the actual UW wheel placement (.49 width, .32 length).
+// The donor axle average and roll formula are retained; pitch sign is reversed for the UW -Z vehicle front.
+export function vehicleGroundPose(x,z,yaw,spec,height){
+  const half=spec.width*.49,front=spec.length*.32,rear=-front;
+  const sin=Math.sin(yaw),cos=Math.cos(yaw);
+  // UW's model faces local -Z; KAIST's donor faces +Z.
+  const axleHeight=(side,along)=>height(x+side*cos-along*sin,z-side*sin-along*cos);
+  const fl=axleHeight(-half,front),rl=axleHeight(-half,rear);
+  const fr=half?axleHeight(half,front):fl,rr=half?axleHeight(half,rear):rl;
+  const frontY=(fl+fr)/2,rearY=(rl+rr)/2,wheelbase=front-rear;
+  return {x,z,y:rearY+(frontY-rearY)*(-rear/wheelbase)+.035,
+    pitch:Math.atan2(frontY-rearY,wheelbase),roll:half?Math.atan2(fr+rr-fl-rl,4*half):0};
+}
+export function placeVehicleOnGround(mesh,x,z,yaw,height){
+  const pose=vehicleGroundPose(x,z,yaw,mesh.userData.spec,height);
+  mesh.position.set(pose.x,pose.y,pose.z);
+  mesh.rotation.set(pose.pitch,yaw,pose.roll,'YXZ');
+  return pose;
+}

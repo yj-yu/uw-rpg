@@ -153,9 +153,12 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   }
   // Unit segment normals prevent unequal-length segments from narrowing
   // a corner. Limit mitres to twice the half-width at acute turns.
-  // UV distance remains in local metres, independent of DEM subdivision.
+  // Use a common world-metre grid for unit pavers and plazas, matching
+  // the shared KAIST-derived street renderer's world-coordinate UV approach.
+  // This is an illustrative course orientation, not a surveyed bearing.
+  // Plain pavement retains its local metre coordinates.
   // Closed OSM walk loops (including Village Green) need a cyclic mitre at
-  // their duplicated endpoint. Keep cumulative metre UVs, but use identical
+  // their duplicated endpoint. Keep cumulative distance for plain paths, but use identical
   // incoming/outgoing tangents at both sides of the closure.
   const last=rows.length-1,closed=last>2&&Math.hypot(rows[0][0]-rows[last][0],rows[0][1]-rows[last][1])<.001;
   const sections=rows.map((a,i)=>{
@@ -173,7 +176,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    const offsets=[-w/2,w/2];
    return offsets.map(off=>{
     const x=a[0]+nx*off*scale,z=a[1]+nz*off*scale;
-    return [x,z,asphalt?x*.5:off/.24,asphalt?z*.5:a[2]/.24];
+    return [x,z,asphalt?x*.5:units?x/.24:off/.24,asphalt?z*.5:units?z/.24:a[2]/.24];
    });
   });
   for(let i=1;i<sections.length;i++)for(let j=0;j<sections[i].length-1;j++){
