@@ -64,3 +64,21 @@ PR #48 is merged; current main contains the reviewed OSM world blob 6a85f1d41e39
 Re-inspected the 960x541 JPEG of [Anemonemma's Cherry Blossoms at the Quad 2026](https://commons.wikimedia.org/wiki/File:Cherry_Blossoms_at_the_Quad_2026.jpg), photographed March 21, 2026, camera 47.657470/-122.307080, heading 197.63 degrees, CC BY-SA 4.0. It shows rounded blossom clusters with irregular canopy edges rather than planar facets. No pixels copied. Mapillary JPEG was not available in this run.
 
 Executed 1,938 explicit comparisons and attribute assertions using the real SNU-vendored MIT Three.js r160, actual main OSM and USGS DEM (blob 9bef8f9ab233428dc3747e3715f9194958e43afa), and shared triangleHeight. All 28 mapped sites, 2,324 remaining tree nodes, row/building/road references, 1,986 woody, 868 crown and 2,240 petal instance transforms and colors were unchanged relative to the preceding branch; all 960 new crown vertex normals are unit length, attributes finite, winter wood identical. Test source updated for the new geometry. This is CPU-side Three.js geometry testing, not WebGL. Live collision callback and shared integration remain unverified; Pages retrieval failed, and no completed WebGL screenshots were captured. Integration owner retains the shared entrypoint.
+
+## 2026-12-02: shared landcover composition after #49
+
+Main at 7dffad9df03d4cf6116a091645e7655d773e633a now includes the authorized KAIST leaf-detail shader (UW systems/tree-geometry.js blob 9b1f29079efbcb84d7d6fa9e17bdaae2e7c5ba19, original KAIST campus-planting.js blob 6236eff7aced5291577c7d4d029bfebc2f53d5b4). Do not duplicate the shader or copy upstream data. The new adapter supersedes the earlier integration snippet:
+
+```js
+import {buildQuadLandcover} from './districts/quad/index.js';
+import {leafMaterial} from './systems/tree-geometry.js';
+// In the existing mapped-mode build function, replace only the addLandcover call:
+landcoverStats = buildQuadLandcover(THREE, scene, data, {
+  heightAt: height, blocked, ground: terrain?.ground.geometry,
+  season: 'spring', addLandcover, leafMaterial
+});
+```
+
+The adapter calls the existing renderer once with the filtered tree inventory, retains distinct mapped neighbors and row ways, and restores original inventory totals in the review diagnostics. The rendered mapped-node count includes Quad replacements exactly once; quadCherries records the subset. This prevents the existing screenshot workflow from rejecting the filtered inventory. No DEM ground means the original renderer is called with the unmodified world. Summer/autumn crowns use the shared KAIST material factory when supplied; spring blossoms retain their pale procedural vertex colors and winter has no crowns. No extra draw calls, planting coordinates or colliders are added.
+
+Executed 15 checks with the actual KAIST-distributed Three.js r160 UMD, current shared leafMaterial and a two-cherry/one-neighbor sloped synthetic fixture. Verified material shader source hooks with a stub canvas, one renderer invocation, tree counts, preserved neighbor, untouched input, spring/winter material behavior and fallback. Added Node regression assertions; this run did not execute the complete Node suite, load the complete Seattle DEM, inspect new JPEG/Mapillary evidence or compile/render the shader in WebGL. Pages retrieval failed. Main still uses its generic renderer; integration owner must wire the adapter and capture the result. Existing photo attribution above remains applicable to the unchanged spring shape. No new photograph pixels or claims of measured geometry.
