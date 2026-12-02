@@ -69,6 +69,74 @@ export function rackFootSupport(x,y,z,height){
  const plateY=ground+.012,top=Math.max(ground+.024,y+.018);
  return {x,z,ground,plateY,top,sleeveY:(ground+top)/2,sleeveHeight:top-ground};
 }
+// The pinned SNU CC0 rack footprint is 3.7 x 0.688 m (library.json).
+export function rackFootprintsOverlap(a,b,margin=.1){
+ const axes=r=>{const c=Math.cos(r.yaw),s=Math.sin(r.yaw);return [[c,-s],[s,c]];};
+ const aa=axes(a),bb=axes(b),dx=b.x-a.x,dz=b.z-a.z;
+ const radius=(r,rs,u)=>r.halfLength*Math.abs(rs[0][0]*u[0]+rs[0][1]*u[1])+r.halfDepth*Math.abs(rs[1][0]*u[0]+rs[1][1]*u[1]);
+ return [...aa,...bb].every(u=>Math.abs(dx*u[0]+dz*u[1])<=radius(a,aa,u)+radius(b,bb,u)+margin);
+}
+export function replaceOverlappingGenericRacks(T,scene,rendered,asset){
+ if(!rendered.length||!asset)return 0;
+ // Match only the exact CC0 rack primitive(s) in the existing campus layer.
+ // No shared generator changes; fail closed if its layout changes.
+ const groups=scene.children.filter(g=>g.name==='SNU CC0 campus furniture');
+ if(groups.length!==1)return 0;
+ const group=groups[0],sources=[];
+ asset.updateMatrixWorld(true);
+ asset.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position?.count)sources.push(o);});
+ if(!sources.length)return 0;
+ function sameAttribute(a,b){
+  if(!a||!b)return a===b;
+  if(a.count!==b.count||a.itemSize!==b.itemSize||a.normalized!==b.normalized)return false;
+  for(let i=0;i<a.count;i++)for(let k=0;k<a.itemSize;k++){
+   const getter=['getX','getY','getZ','getW'][k];
+   if(!getter||a[getter](i)!==b[getter](i))return false;
+  }
+  return true;
+ }
+ function sameGeometry(a,b){
+  return sameAttribute(a.attributes.position,b.attributes.position)&&
+   sameAttribute(a.attributes.normal,b.attributes.normal)&&sameAttribute(a.index,b.index);
+ }
+ const pairs=[];
+ for(const src of sources){
+  const matches=group.children.filter(o=>o.isInstancedMesh&&!o.instanceColor&&sameGeometry(o.geometry,src.geometry));
+  if(matches.length!==1||pairs.some(p=>p.mesh===matches[0]))return 0;
+  pairs.push({mesh:matches[0],inverse:new T.Matrix4().copy(src.matrixWorld).invert()});
+ }
+ const n=pairs[0].mesh.count;
+ if(!n||pairs.some(p=>p.mesh.count!==n))return 0;
+ scene.updateMatrixWorld(true);
+ const raw=new T.Matrix4(),placed=new T.Matrix4(),pos=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3(),kept=[];
+ const sites=[];
+ // Shared generator stores placement * source matrix in the same slot order.
+ // Verify matching origins and headings across primitives before touching any.
+ for(let i=0;i<n;i++){
+  let ref=null;
+  for(const {mesh,inverse} of pairs){
+   mesh.getMatrixAt(i,raw);
+   placed.multiplyMatrices(mesh.matrixWorld,raw).multiply(inverse);
+   placed.decompose(pos,q,scale);
+   if(![pos.x,pos.y,pos.z,q.x,q.y,q.z,q.w,scale.x,scale.y,scale.z].every(Number.isFinite)||
+      Math.abs(q.x)>1e-4||Math.abs(q.z)>1e-4||
+      [scale.x,scale.y,scale.z].some(v=>Math.abs(v-1)>1e-4))return 0;
+   const yaw=Math.atan2(-placed.elements[2],placed.elements[0]);
+   const site={x:pos.x,z:pos.z,yaw,halfLength:1.85,halfDepth:.344};
+   if(ref&&(Math.hypot(ref.x-site.x,ref.z-site.z)>1e-4||Math.abs(Math.sin((ref.yaw-site.yaw)/2))>1e-4))return 0;
+   ref=site;
+  }
+  sites.push(ref);
+ }
+ for(let i=0;i<n;i++)if(!rendered.some(s=>rackFootprintsOverlap(s,sites[i])))kept.push(i);
+ if(kept.length===n)return 0;
+ for(const {mesh} of pairs){
+  kept.forEach((old,i)=>{mesh.getMatrixAt(old,raw);mesh.setMatrixAt(i,raw);});
+  mesh.count=kept.length;mesh.instanceMatrix.needsUpdate=true;
+  mesh.computeBoundingBox();mesh.computeBoundingSphere();
+ }
+ return n-kept.length;
+}
 export function paintRacks(T,scene,plan,height,asset=null){
  const group=new T.Group();group.name='The Ave SDOT bicycle racks';
  const valid=plan.sites.map(s=>{const g=rackGrounding(s,height);return g?{...s,...g}:null;}).filter(Boolean);
@@ -116,6 +184,7 @@ export function paintRacks(T,scene,plan,height,asset=null){
   asset.updateMatrixWorld(true);
   asset.traverse(src=>{if(src.isMesh&&src.geometry?.attributes?.position?.count){batch('SNU CC0 five-hoop rack',src.geometry,src.material,multi,.02,src.matrixWorld);imported++;}});
  }
- group.userData={count:single.length+(imported?multi.length:0),single:single.length,snu:imported?multi.length:0,missingSnu:imported?0:multi.length,invalidGround:plan.sites.length-valid.length,groundPlates:feet.length,rejected:plan.rejected};
+ const replacedGeneric=replaceOverlappingGenericRacks(T,scene,imported?[...single,...multi]:single,asset);
+ group.userData={replacedGeneric,count:single.length+(imported?multi.length:0),single:single.length,snu:imported?multi.length:0,missingSnu:imported?0:multi.length,invalidGround:plan.sites.length-valid.length,groundPlates:feet.length,rejected:plan.rejected};
  scene.add(group);return group;
 }
