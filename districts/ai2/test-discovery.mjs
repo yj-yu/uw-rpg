@@ -251,3 +251,22 @@ test('a retagged crossing cannot suppress the ordinary verified west trail alter
   assert(p);assert.equal(p.osmId,west.id);
   assert.equal(p.name,ai2DiscoveryTargets({...world,roads:[trail]},open)[0].name);
 });
+
+// Exact unnamed public sidewalk from UW main 67645ec data/world.json.
+const sidewalk={id:607520191,tags:{footway:'sidewalk',highway:'footway',surface:'concrete'},points:[[-1237.43,120.7],[-1237.83,120.4],[-1237.73,111.06],[-1237.53,91.86],[-1236.88,27.67],[-1236.79,19.84],[-1239.33,19.81]]};
+test('Northlake sidewalk adds a research walk checkpoint without relocating existing targets',()=>{
+  const t=ai2DiscoveryTargets({...world,roads:[...world.roads,sidewalk]},open);
+  assert.equal(t.length,3);assert.deepEqual(t.slice(0,2),ai2DiscoveryTargets(world,open));
+  assert.deepEqual([t[2].osmId,t[2].x,t[2].z],[607520191,-1237.205,59.765]);
+  assert(t.slice(0,2).every(p=>Math.hypot(p.x-t[2].x,p.z-t[2].z)>48));
+});
+test('unnamed sidewalk requires the exact OSM identity and sidewalk type',()=>{
+  for(const changes of [{footway:'crossing'},{footway:undefined},{name:'Unverified road'},{access:'private'},{foot:'no'}])
+    assert.deepEqual(ai2DiscoveryTargets({...world,roads:[{...sidewalk,tags:{...sidewalk.tags,...changes}}]},open),[]);
+  assert.deepEqual(ai2DiscoveryTargets({...world,roads:[{...sidewalk,id:123}]},open),[]);
+});
+test('the third checkpoint uses the existing clearance, grade and reward separation',()=>{
+  const w={...world,roads:[sidewalk]};
+  assert.deepEqual(select(w,()=>true,()=>0),[]);assert.deepEqual(select(w,open,(x,z)=>z*.4),[]);
+  assert.deepEqual(select(w,open,()=>0,[{x:-1237,z:70},{x:-1237,z:110},{x:-1237,z:30}]),[]);
+});

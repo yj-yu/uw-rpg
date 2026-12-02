@@ -1,12 +1,14 @@
 // Ai2 district adapter for systems/progression.js and the existing campus journal.
 // Way IDs from UW data/world.json (main 6e9f1eb), © OpenStreetMap contributors.
-// https://www.openstreetmap.org/way/163631482 ; https://www.openstreetmap.org/way/163631468 ; https://www.openstreetmap.org/way/66775791
+// https://www.openstreetmap.org/way/163631482 ; https://www.openstreetmap.org/way/163631468 ; https://www.openstreetmap.org/way/66775791 ; https://www.openstreetmap.org/way/607520191
 // https://kingcounty.gov/en/dept/dnrp/nature-recreation/parks-recreation/king-county-parks/trails/leafline-trails/burke-gilman
 // https://www.weberthompson.com/ai-research-institute-northlake-commons/
 // Original adapter only: no upstream source copied, no new XP, UI or storage system.
 const sites = [
   {ids:[163631482,163631468], road:'Burke-Gilman Trail', name:'Ai2 Research Walk — Burke-Gilman Trail', highway:'cycleway'},
-  {ids:[66775791], road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway'}
+  {ids:[66775791], road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway'},
+  // Unnamed mapped public sidewalk between the trail and waterfront.
+  {ids:[607520191], road:null, name:'Ai2 Research Walk — Northlake Sidewalk', highway:'footway', footway:'sidewalk'}
 ];
 const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
 // Only public through-access is eligible for a discovery walk. Unknown or
@@ -81,7 +83,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
       const matches=world.roads.filter(r=>String(r.id)===String(wayId));
       if(matches.length!==1)continue;
       const r=matches[0], t=r.tags||{};
-      if(t.name!==site.road || t.highway!==site.highway || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || t['access:conditional'] || t['foot:conditional'] ||
+      if((t.name??null)!==site.road || t.highway!==site.highway || (site.footway && t.footway!==site.footway) || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || t['access:conditional'] || t['foot:conditional'] ||
           (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
           nonGroundWalk(t) ||
           !Array.isArray(r.points) || !r.points.every(point)) continue;
