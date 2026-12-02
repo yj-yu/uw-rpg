@@ -132,3 +132,24 @@ test('equal-length segments and blocked midpoint keep deterministic fallback whe
     assert.deepEqual(ai2DiscoveryTargets(reverse,blocked),targets);
   }
 });
+
+test('existing landmark reward circles cannot overlap new research checkpoints',()=>{
+  const [first]=ai2DiscoveryTargets(world,open);
+  const targets=[{name:'Existing research building',x:first.x,z:first.z}];
+  const added=appendAi2DiscoveryTargets(targets,world,open);
+  assert.equal(added.length,2);
+  assert(added.every(p=>Math.hypot(p.x-first.x,p.z-first.z)>48));
+  assert.equal(appendAi2DiscoveryTargets(targets,world,open).length,0);
+});
+test('a reserved reward circle suppresses a path with no disjoint candidate',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const targets=[{name:'Existing building',x:10,z:0}];
+  assert.deepEqual(appendAi2DiscoveryTargets(targets,w,open),[]);
+  assert.equal(targets.length,1);
+});
+test('already appended targets keep their original reward circle when selecting another site',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const targets=[{name:'Ai2 Research Walk — Burke-Gilman Trail',x:10,z:0}];
+  assert.deepEqual(appendAi2DiscoveryTargets(targets,w,open),[]);
+  assert.equal(targets.length,1);
+});
