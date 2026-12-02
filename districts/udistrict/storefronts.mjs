@@ -73,6 +73,13 @@ export function storefrontVertices(plans,height){
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
   const point=u=>[p.a[0]+dx*u+p.n[0]*.035,p.a[1]+dz*u+p.n[1]*.035];
   const {count:n,width:w}=bayLayout(p.len);
+  // Match the existing UW building-batches wall: its lower edge is the
+  // straight line between DEM heights at the two mapped footprint endpoints
+  // minus 0.3 m. A local terrain dip can be below that wall, so a purely
+  // terrain-following overlay would otherwise hang unsupported in midair.
+  const wallA=height(...p.a)-.3,wallB=height(...p.q)-.3;
+  if(!Number.isFinite(wallA)||!Number.isFinite(wallB))continue;
+  const wallBottom=u=>wallA+(wallB-wallA)*u/p.len+.01;
   // Normalize winding to the outward OSM footprint normal, independent of ring order.
   const reverse=(-dz*p.n[0]+dx*p.n[1])<0;
   function quad(u,v,yl,yr,ytl,ytr,c){
@@ -86,7 +93,7 @@ export function storefrontVertices(plans,height){
    // Sample the whole bay, not just its endpoints. The sill stays level
    // while the base follows the shared DEM at intervals of at most 0.5 m.
    const samples=Array.from({length:steps+1},(_,j)=>{
-    const u=l+w*j/steps;return {u,y:height(...point(u))+.12};
+    const u=l+w*j/steps;return {u,y:Math.max(height(...point(u))+.12,wallBottom(u))};
    });
    if(samples.some(s=>!Number.isFinite(s.y)))continue;
    const high=Math.max(...samples.map(s=>s.y));

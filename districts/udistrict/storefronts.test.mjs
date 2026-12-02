@@ -61,3 +61,20 @@ assert.deepEqual(partial[0].visibleBays,[1,2,3]);
 assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
 assert.deepEqual(withBlocker([[-1,-6],[13,-6],[13,-3],[-1,-3],[-1,-6]]),[]);
 assert.deepEqual(withBlocker([[-1,-1],[13,-1],[13,1],[-1,1],[-1,-1]]),[]);
+
+
+// A hollow in the terrain must not leave a storefront hanging beneath the
+// straight lower edge of its existing batched wall.
+const hollow={id:3,a:[0,0],q:[4.9,0],n:[0,-1],len:4.9,center:[2.45,5],h:8};
+const hollowHeight=(x,z)=>z===0?1.1:0;
+const hv=storefrontVertices([hollow],hollowHeight);
+assert.deepEqual(hv.ids,[3]);
+assert.ok(hv.positions.filter((_,i)=>i%3===1).every(y=>y>=.81-1e-9));
+assert.deepEqual(storefrontVertices([hollow],(x,z)=>z===0?NaN:0).ids,[]);
+const tiltHeight=(x,z)=>z===0?.2+x*.2:0;
+const tv=storefrontVertices([hollow],tiltHeight);
+assert.deepEqual(tv.ids,[3]);
+for(let i=0;i<tv.positions.length;i+=3){
+ const [x,y]=tv.positions.slice(i,i+2);
+ assert.ok(y>=.2+x*.2-.29-1e-9);
+}
