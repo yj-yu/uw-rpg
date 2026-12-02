@@ -54,6 +54,17 @@ assert.deepEqual(parallel.sites.map(s=>s.id),['p1','p2']);
 assert.equal(parallel.rejected.duplicate,1);
 assert.ok(Math.abs(parallel.sites[1].x-6)<1e-6);
 assert.equal(rackFootprintsOverlap(parallel.sites[0],parallel.sites[1],.25),false);
+// Each mount follows its own local sidewalk grade while retaining inventory X/Z.
+const mountGrade=(x,z)=>17+.2*x-.1*z;
+const mount=rackFootSupport(10,20,20,mountGrade);
+const mountN=Math.hypot(1,.2,.1);
+assert.ok(Math.abs(mount.plateNormal[0]+.2/mountN)<1e-9);
+assert.ok(Math.abs(mount.plateNormal[1]-1/mountN)<1e-9);
+assert.ok(Math.abs(mount.plateNormal[2]-.1/mountN)<1e-9);
+assert.ok(Math.abs(mount.plateY-mountGrade(10,20)-.012*mountN)<1e-9);
+assert.deepEqual([mount.x,mount.z],[10,20]);
+assert.ok(mount.top>=mountGrade(10,20)+.024*mountN);
+assert.deepEqual(rackFootSupport(10,20,20,(x,z)=>x===10&&z===20?17:NaN).plateNormal,[-0,1,-0]);
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
 const scene=new T.Scene(),height=(x,z)=>17+x*.01+z*.02;
@@ -61,6 +72,20 @@ const g=paintRacks(T,scene,plan,height,gl.scene);
 assert.equal(g.userData.count,2);
 assert.equal(g.userData.snu,1);
 assert.equal(g.userData.single,1);
+// Real Three.js instance matrices: the entire lower disk lies on a planar
+// grade, not only its center. The sleeve must stay vertical.
+const mountPlates=g.children.find(c=>c.name==='Single hoop ground plates');
+const mountSleeves=g.children.find(c=>c.name==='Single hoop ground sleeves');
+const mountMatrix=new T.Matrix4(),mountVertex=new T.Vector3();
+for(let i=0;i<mountPlates.count;i++){
+ mountPlates.getMatrixAt(i,mountMatrix);
+ for(const [x,z] of [[0,0],[.05,0],[-.05,0],[0,.05],[0,-.05]]){
+  mountVertex.set(x,-.012,z).applyMatrix4(mountMatrix);
+  assert.ok(Math.abs(mountVertex.y-height(mountVertex.x,mountVertex.z))<1e-5);
+ }
+ mountSleeves.getMatrixAt(i,mountMatrix);
+ assert.ok(Math.abs(mountMatrix.elements[4])<1e-8&&Math.abs(mountMatrix.elements[6])<1e-8);
+}
 const m=new T.Matrix4(),v=new T.Vector3();
 g.children.find(c=>c.name==='Original single hoop').getMatrixAt(0,m);v.setFromMatrixPosition(m);
 assert(Math.abs(v.y-height(plan.sites[0].x,plan.sites[0].z)-.02)<1e-5);
@@ -94,7 +119,8 @@ for(let i=0;i<2;i++){
  tip.set(i===0?-.4:.4,0,0).applyMatrix4(m);
  plates.getMatrixAt(i,pmat);pos.setFromMatrixPosition(pmat);
  assert(Math.hypot(pos.x-tip.x,pos.z-tip.z)<1e-5);
- assert(Math.abs(pos.y-curved(pos.x,pos.z)-.012)<1e-5);
+ const expected=rackFootSupport(tip.x,tip.y,tip.z,curved);
+ assert(Math.abs(pos.y-expected.plateY)<1e-5);
  sleeves.getMatrixAt(i,smat);
  base.set(0,-.5,0).applyMatrix4(smat);
  assert(Math.abs(base.y-curved(base.x,base.z))<1e-5);
