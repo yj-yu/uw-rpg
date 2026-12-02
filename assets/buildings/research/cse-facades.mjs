@@ -258,6 +258,37 @@ export function researchPlan(b) {
    add(gates||ieb?"black":"shade",t,Math.min(3.32,fh-.12),Math.min(len-.2,bay*1.8),.22,.72,.34);
   }
  }
+ // UW Engineering documents a rooftop solar array on the IEB. This is an
+ // illustrative low-profile rack layout, not a surveyed array or panel count.
+ // Orient to the longest actual roof edge, leave clearance around the OSM roof,
+ // and keep the shell, structural height, collision and terrain placement intact.
+ if(ieb){
+  const axis=edges.reduce((best,e)=>e.len>best.len?e:best,edges[0]);
+  const ux=axis.ux,uz=axis.uz,nx=-uz,nz=ux,angle=Math.atan2(nx,nz);
+  const local=ring.map(([x,z])=>[x*ux+z*uz,x*nx+z*nz]);
+  const roofClear=(x,z)=>{
+   let inside=false,min=Infinity;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+    const k=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+    min=Math.min(min,Math.hypot(x-a[0]-k*dx,z-a[1]-k*dz));
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside&&min>=1.65;
+  };
+  const amin=Math.min(...local.map(p=>p[0])),amax=Math.max(...local.map(p=>p[0]));
+  const bmin=Math.min(...local.map(p=>p[1])),bmax=Math.max(...local.map(p=>p[1]));
+  for(let u=amin+2.2;u<amax-1.65;u+=4.4)for(let v=bmin+1.7;v<bmax-1.65;v+=3.4){
+   const x=u*ux+v*nx,z=u*uz+v*nz;
+   if(!roofClear(x,z))continue;
+   const pitch=.10;
+   panels.push({mat:"pv",x,y:h+.15,z,w:1.05,ht:.06,d:1.70,angle,pitch,roofFixture:true});
+   for(const s of [-.55,.55]){
+    const ht=.15-s*Math.tan(pitch)-.03/Math.cos(pitch);
+    panels.push({mat:"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:.96,ht,d:.12,angle,roofFixture:true});
+   }
+  }
+ }
  return {profile,ring,h,panels,...(gates?{lowerRing,splitY}:{})};
 }
 
