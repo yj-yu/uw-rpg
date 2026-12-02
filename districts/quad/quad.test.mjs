@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,createQuadDistrict,replaceQuadTrees}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -97,4 +97,25 @@ if(T){
  assert(Math.abs(position.y-heightAt(position.x,position.z)-.065)<1e-5);
  assert(scale.x<.041&&scale.z<.028);
  console.log('Three.js replacement, terrain and geometry checks passed');
+}
+
+if(T){
+ const scene=new T.Scene(),heightAt=(x,z)=>50+x*.01+z*.02,ground={};
+ const map={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},{id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}},{id:3,point:[-20,11],tags:{species:'fir'}}]};
+ let calls=0,leafCalls=0;
+ const generic=(t,s,data,h,b,g)=>{
+  calls++;assert.equal(t,T);assert.equal(s,scene);assert.equal(h,heightAt);assert.equal(g,ground);
+  assert.deepEqual(data.trees.map(t=>t.id),[3]);assert(b(-20,10,.8));assert(!b(-20,11,.8));
+  assert.equal(data.treeRows,map.treeRows);
+  return {trees:1,treeNodeInventory:1,treeRowInventory:0,areas:{park:1}};
+ };
+ const leafMaterial=(t,color)=>{leafCalls++;const m=new t.MeshStandardMaterial({color,vertexColors:true});m.userData.uwLeafDetail=true;return m};
+ const stats=buildQuadLandcover(T,scene,map,{heightAt,ground,season:'summer',addLandcover:generic,leafMaterial});
+ assert.deepEqual(stats,{trees:3,treeNodeInventory:3,treeRowInventory:map.treeRows.length,areas:{park:1},quadCherries:2});
+ assert.equal(calls,1);assert.equal(leafCalls,1);assert.equal(map.trees.length,3);assert.equal(scene.children.length,1);
+ assert.equal(scene.children[0].children.find(m=>m.name==='Yoshino seasonal crowns').material.userData.uwLeafDetail,true);
+ createQuadDistrict(T,map,{heightAt,season:'spring',leafMaterial});
+ createQuadDistrict(T,map,{heightAt,season:'winter',leafMaterial});assert.equal(leafCalls,1);
+ const fallback={trees:3};assert.equal(buildQuadLandcover(T,new T.Scene(),map,{heightAt,addLandcover:(t,s,d)=>{assert.equal(d,map);return fallback}}),fallback);
+ console.log('Shared landcover composition, preserved inventory diagnostics, season-specific material and flat fallback passed');
 }
