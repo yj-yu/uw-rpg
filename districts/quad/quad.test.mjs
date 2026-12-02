@@ -458,3 +458,29 @@ if(T){
  }
  console.log('Curled petal geometry: unchanged silhouette, upward curl, vertex tint and terrain clearance');
 }
+
+ // KAIST-style shadow settings must be carried through both LODs and the
+ // existing one-call landcover adapter, without changing geometry or placement.
+ if(T){
+  const heightAt=(x,z)=>40+.04*x+.08*z;
+  for(const season of ['spring','summer','autumn','winter'])for(const crownLod of [true,false]){
+   const on=createQuadDistrict(T,w,{heightAt,season,crownLod});
+   const off=createQuadDistrict(T,w,{heightAt,season,crownLod,shadows:false});
+   on.traverse(mesh=>{
+    if(!mesh.isInstancedMesh)return;
+    const other=off.getObjectByName(mesh.name);
+    assert.equal(mesh.receiveShadow,true);
+    assert.equal(mesh.castShadow,!mesh.name.startsWith('Fallen'));
+    assert.equal(other.receiveShadow,false);
+    assert.equal(other.castShadow,false);
+    assert.deepEqual(mesh.instanceMatrix.array,other.instanceMatrix.array);
+    assert.deepEqual(mesh.instanceColor.array,other.instanceColor.array);
+    assert.deepEqual(mesh.geometry.attributes.position.array,other.geometry.attributes.position.array);
+   });
+   const scene=new T.Scene();
+   const stats=buildQuadLandcover(T,scene,w,{heightAt,season,crownLod,shadows:false,ground:{},addLandcover:()=>({trees:1})});
+   assert.equal(stats.quadCherries,2);
+   scene.traverse(mesh=>{if(mesh.isInstancedMesh){assert.equal(mesh.castShadow,false);assert.equal(mesh.receiveShadow,false);}});
+  }
+  console.log('Quad shadow policy: matched LOD flags, receive-only petals, low-quality opt-out, unchanged geometry');
+ }
