@@ -48,32 +48,36 @@ export function storefrontVertices(plans,height){
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
   const point=u=>[p.a[0]+dx*u+p.n[0]*.035,p.a[1]+dz*u+p.n[1]*.035];
   const usable=p.len-2*margin,n=Math.max(1,Math.floor(usable/2.4)),w=usable/n;
-  // All triangles follow the existing footprint wall; no canopy, door or collision changes.
+  // Normalize winding to the outward OSM footprint normal, independent of ring order.
+  const reverse=(-dz*p.n[0]+dx*p.n[1])<0;
+  function quad(u,v,yl,yr,ytl,ytr,c){
+   const a=point(u),b=point(v);
+   const corners=[[a[0],yl,a[1]],[b[0],yr,b[1]],[b[0],ytr,b[1]],[a[0],ytl,a[1]]];
+   for(const i of reverse?[0,2,1,0,3,2]:[0,1,2,0,2,3]){positions.push(...corners[i]);colors.push(...c);}
+  }
   for(let i=0;i<n;i++){
-   const l=margin+i*w,r=l+w,pl=point(l),pr=point(r);
-   const lowL=height(...pl)+.12,lowR=height(...pr)+.12;
-   if(!Number.isFinite(lowL)||!Number.isFinite(lowR)||top-Math.max(lowL,lowR)<1.6)continue;
-   const before=positions.length;
-   function quad(u,v,yl,yr,ytl,ytr,c){
-    const a=point(u),b=point(v);
-    for(const xyz of [[a[0],yl,a[1]],[b[0],yr,b[1]],[b[0],ytr,b[1]],[a[0],yl,a[1]],[b[0],ytr,b[1]],[a[0],ytl,a[1]]]){positions.push(...xyz);colors.push(...c);}
+   const l=margin+i*w,r=l+w,steps=Math.ceil(w/.5);
+   // Sample the whole bay, not just its endpoints. The sill stays level
+   // while the base follows the shared DEM at intervals of at most 0.5 m.
+   const samples=Array.from({length:steps+1},(_,j)=>{
+    const u=l+w*j/steps;return {u,y:height(...point(u))+.12};
+   });
+   if(samples.some(s=>!Number.isFinite(s.y)))continue;
+   const high=Math.max(...samples.map(s=>s.y));
+   const band=top-.32,glassTop=band-.42,glassBottom=high+.38,f=.07,mullion=.055;
+   if(glassTop<=glassBottom+.25||w<=2*f)continue;
+   for(let j=0;j<steps;j++){
+    const a=samples[j],b=samples[j+1];
+    quad(a.u,b.u,a.y,b.y,glassBottom,glassBottom,palette.base);
    }
-   const interp=u=>lowL+(lowR-lowL)*(u-l)/w;
-   const band=top-.32,glassTop=band-.42,glassBottom=Math.max(lowL,lowR)+.38,f=.07;
-   if(glassTop<=glassBottom+.25)continue;
-   quad(l,r,lowL,lowR,glassBottom,glassBottom,palette.base);
-   quad(l,r,glassBottom,glassBottom,glassTop,glassTop,palette.glass);
-   quad(l,r,glassTop,glassTop,band,band,palette.transom);
+   // Adjacent panels partition the face; no stacked coplanar polygons.
+   quad(l,l+f,glassBottom,glassBottom,band,band,palette.frame);
+   quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
+   quad(l+f,r-f,glassBottom,glassBottom,glassTop-mullion,glassTop-mullion,palette.glass);
+   quad(l+f,r-f,glassTop-mullion,glassTop-mullion,glassTop,glassTop,palette.frame);
+   quad(l+f,r-f,glassTop,glassTop,band,band,palette.transom);
    quad(l,r,band,band,top,top,palette.header);
-   // Frame strips are coplanar with non-overlapping glass sections only at the outer margins.
-   // Glass is split below by replacing its width with the interior interval.
-   // A narrow second depth (3 mm) prevents coplanar frame z-fighting.
-   const start=positions.length;
-   for(const [u,v] of [[l,l+f],[r-f,r]]){
-    quad(u,v,glassBottom,glassBottom,band,band,palette.frame);
-   }
-   for(let k=start;k<positions.length;k+=3){positions[k]+=p.n[0]*.003;positions[k+2]+=p.n[1]*.003;}
-   if(positions.length>before&&!ids.includes(p.id))ids.push(p.id);
+   if(!ids.includes(p.id))ids.push(p.id);
   }
  }
  return {positions,colors,ids};
