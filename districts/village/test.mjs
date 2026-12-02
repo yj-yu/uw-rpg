@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -267,3 +267,33 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
  const seatingReview={ids:actualSeats.map(a=>a.id),triangles:seatTriangles,maxResidual:seatResidual};
  fs.writeFileSync('village-review/seating.json',JSON.stringify(seatingReview,null,2));
  console.log('Actual mapped outdoor seating DEM alignment:',JSON.stringify(seatingReview));
+
+// KAIST-derived low shrub proxies are illustrative, not mapped tree nodes.
+const gardenFixture={id:91,tags:{leisure:'garden'},points:[[1,1],[1,7],[7,7],[7,1],[1,1]]};
+const gardenRoad={tags:{highway:'footway',width:'2'},points:[[4,0],[4,8]]};
+const gardenSites=gardenCoverSites([gardenFixture],[gardenRoad],drape,(x,z)=>z<2);
+assert(gardenSites.length>0);
+assert.deepEqual(gardenSites,gardenCoverSites([gardenFixture],[gardenRoad],drape,(x,z)=>z<2));
+for(const s of gardenSites){
+ assert(s.x>1.4&&s.x<6.6&&s.z>=2&&s.z<6.6);
+ assert(Math.abs(s.x-4)>=1+s.radius+.15-1e-6);
+ assert.equal(s.y,drape.height(s.x,s.z));
+}
+assert.equal(gardenCoverSites([gardenFixture],[],drape,()=>true).length,0);
+assert.equal(gardenCoverSites([{...gardenFixture,tags:{landuse:'grass'}}],[],drape).length,0);
+const gardenScene=new T.Scene();
+assert.equal(addVillageGardenCover(T,gardenScene,[gardenFixture],[gardenRoad],drape,(x,z)=>z<2),gardenSites.length);
+const groundCover=gardenScene.children[0],gardenMatrix=new T.Matrix4();
+assert(groundCover.isInstancedMesh);
+assert.equal(groundCover.count,gardenSites.length);
+assert.deepEqual(groundCover.userData.osmGardenIds,[91]);
+for(let i=0;i<gardenSites.length;i++){
+ groundCover.getMatrixAt(i,gardenMatrix);
+ const s=gardenSites[i],e=gardenMatrix.elements;
+ assert(Math.abs(e[12]-s.x)<.001&&Math.abs(e[14]-s.z)<.001);
+ assert(Math.abs(e[13]-s.y-s.radius*.36)<.001);
+}
+const mappedGardenSites=gardenCoverSites(actualAreas.landscaped,world.roads,realDrape);
+assert(mappedGardenSites.length>0&&mappedGardenSites.length<=256);
+assert(mappedGardenSites.every(s=>actualAreas.landscaped.some(a=>a.id===s.areaId&&a.tags.leisure==='garden')));
+console.log('Mapped garden cover proxies (not mapped plants):',mappedGardenSites.length);
