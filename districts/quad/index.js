@@ -129,10 +129,18 @@ export function quadTerrainGrade(ground){
 }
 export function quadPetalFrame(x,z,heightAt,blocked=()=>false,surfaceLift=.045,terrainGrade=null){
  if(blocked(x,z,.04))return null;
- const h=heightAt(x,z),d=.12;
- const a=heightAt(x-d,z),b=heightAt(x+d,z),c=heightAt(x,z-d),e=heightAt(x,z+d);
- if(![h,a,b,c,e].every(Number.isFinite))return null;
- const [dx,dz]=terrainGrade?.(x,z)||[(b-a)/(2*d),(e-c)/(2*d)];
+ const h=heightAt(x,z);
+ if(!Number.isFinite(h))return null;
+ // The KAIST-derived exact triangle grade already contains both derivatives.
+ // Do not sample across a DEM edge (or do four redundant height lookups).
+ let grade=terrainGrade?.(x,z);
+ if(grade==null){
+  const d=.12,a=heightAt(x-d,z),b=heightAt(x+d,z),c=heightAt(x,z-d),e=heightAt(x,z+d);
+  if(![a,b,c,e].every(Number.isFinite))return null;
+  grade=[(b-a)/(2*d),(e-c)/(2*d)];
+ }
+ if(!Array.isArray(grade)||grade.length!==2||!grade.every(Number.isFinite))return null;
+ const [dx,dz]=grade;
  if(Math.hypot(dx,dz)>1.2)return null;
  const n=Math.hypot(dx,1,dz);
  return {p:[x,h+surfaceLift+.02,z],normal:[-dx/n,1/n,-dz/n]};
