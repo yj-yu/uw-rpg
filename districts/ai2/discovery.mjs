@@ -15,6 +15,13 @@ const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
 // restricted explicit access tags fail closed; an untagged footway is allowed.
 const publicAccess = v => v==null || ['yes','designated','permissive','public'].includes(v);
 const publicFoot = v => v==null || ['yes','designated','permissive'].includes(v);
+// A static exploration checkpoint cannot model timed or seasonal closures.
+// Do not assume a path is open merely because its foot access is public.
+const unavailableWalk = t =>
+  (t.opening_hours!=null && t.opening_hours!=='24/7') ||
+  (t.seasonal!=null && t.seasonal!=='no') ||
+  t.smoothness==='impassable' || t.status==='closed' ||
+  (t.construction!=null && t.construction!=='no');
 const directionalAccess = t => Object.keys(t).some(k=>/^(foot|access):(forward|backward)(:|$)/.test(k));
 // The shared terrain renderer cannot establish grade-separated or indoor
 // pedestrian connectivity. Keep discovery checkpoints off mapped crossings,
@@ -95,7 +102,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
       const r=matches[0], t=r.tags||{};
       if((t.name??null)!==site.road || t.highway!==site.highway || (site.footway && t.footway!==site.footway) || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || t['access:conditional'] || t['foot:conditional'] ||
           (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
-          nonGroundWalk(t) ||
+          nonGroundWalk(t) || unavailableWalk(t) ||
           !Array.isArray(r.points) || !r.points.every(point)) continue;
       const candidates=[], fallback=[];
       for(let i=1;i<r.points.length;i++){
@@ -149,7 +156,15 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(Number.isFinite(length)&&length>=.5)vertices.push({x,z,length,segment:i,priority:3});
       }
       const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible) || vertices.sort(order).find(eligible);
-      if(p){result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach});break;}
+      if(p){
+        // Keep mapped attributes separate from DEM observations: OSM incline
+        // is a way-level tag, not a measured grade at this checkpoint.
+        const mapEvidence={url:'https://www.openstreetmap.org/way/'+wayId};
+        for(const key of ['surface','width','incline']){
+          if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
+        }
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,mapEvidence});break;
+      }
     }
   }
   return result;

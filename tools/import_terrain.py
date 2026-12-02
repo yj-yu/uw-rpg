@@ -5,10 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
-import numpy as np
-import rasterio
 from rasterio.io import MemoryFile
-from rasterio.fill import fillnodata
+from dem_raster import read_dem
 from shapely.geometry import shape, box
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -42,18 +40,9 @@ def raster_dem(world):
     raw=fetch(USGS+'?'+urlencode(params),240)
     if len(raw)<1000 or raw[:4] not in (b'II*\x00',b'MM\x00*'):raise RuntimeError('USGS 3DEP did not return TIFF')
     with MemoryFile(raw) as mem:
-        with mem.open() as ds:arr=ds.read(1).astype('float32');nodata=ds.nodata;actual_width=ds.width;actual_height=ds.height
-    from rasterio.transform import from_bounds
-    tr=from_bounds(west,south,east,north,actual_width,actual_height)
-    valid=np.isfinite(arr)
-    if nodata is not None:valid &= arr!=nodata
-    valid &= (arr>-1000)&(arr<10000)
-    if valid.mean()<.90:raise RuntimeError(f'3DEP valid coverage too low: {valid.mean():.1%}')
-    if not valid.all():arr=fillnodata(arr,mask=valid.astype('uint8'),max_search_distance=32,smoothing_iterations=1)
-    x0=(tr.c+tr.a*.5-lon0)*111320*math.cos(math.radians(lat0));z0=(lat0-(tr.f+tr.e*.5))*110574
-    dx=tr.a*111320*math.cos(math.radians(lat0));dz=-tr.e*110574
-    if dx<=0 or dz<=0:raise RuntimeError('Unexpected 3DEP raster axes')
-    return {'grid':{'x':round(x0,3),'z':round(z0,3),'dx':round(dx,4),'dz':round(dz,4),'nx':int(arr.shape[1]),'nz':int(arr.shape[0]),'heights':np.round(arr,2).ravel().tolist(),'resolution':'USGS 3DEP source, ~4 m output grid','verticalDatum':'NAVD88'}},float(np.nanmin(arr)),float(np.nanmax(arr)),float(valid.mean())
+        with mem.open() as ds:
+            return read_dem(ds, world['bounds'], world['origin'])
+
 def geo_query(layer,where,bounds):
     south,west,north,east=bounds
     params={'f':'geojson','where':where,'geometry':f'{west},{south},{east},{north}','geometryType':'esriGeometryEnvelope','inSR':4326,'outSR':4326,'outFields':'*','returnGeometry':'true','returnZ':'true','geometryPrecision':7,'spatialRel':'esriSpatialRelIntersects'}

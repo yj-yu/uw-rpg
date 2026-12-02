@@ -330,3 +330,27 @@ test('flat approaches choose a stable entry coordinate and never emit negative z
   const reverse={...w,roads:[{...w.roads[0],points:[[20,0],[0,0]]}]};
   assert.deepEqual(select(reverse,open,()=>0),[p]);
 });
+
+test('mapped way evidence distinguishes OSM attributes from terrain observations',()=>{
+  const w={...world,roads:[{...trail,tags:{...trail.tags,surface:'asphalt',incline:'0.7%'}},{...water,tags:{...water.tags,surface:'gravel',width:'2'}},sidewalk]};
+  const targets=select(w,open,()=>5);
+  assert.deepEqual(targets.map(p=>p.mapEvidence),[
+    {url:'https://www.openstreetmap.org/way/163631482',surface:'asphalt',incline:'0.7%'},
+    {url:'https://www.openstreetmap.org/way/66775791',surface:'gravel',width:'2'},
+    {url:'https://www.openstreetmap.org/way/607520191',surface:'concrete'}
+  ]);
+  assert(targets.every(p=>p.observation.maxSampledGradePercent===0));
+});
+test('alternate trail exposes its own OSM evidence, never the primary way URL',()=>{
+  const [p]=select({...world,roads:[west]},open,()=>0);
+  assert.deepEqual(p.mapEvidence,{url:'https://www.openstreetmap.org/way/163631468',surface:'asphalt'});
+  assert.equal(p.name,select({...world,roads:[trail]},open,()=>0)[0].name);
+});
+test('scheduled closure, seasonal restriction, impassability and construction fail closed',()=>{
+  for(const tag of [{opening_hours:'Mo-Fr 09:00-17:00'},{seasonal:'yes'},{smoothness:'impassable'},{status:'closed'},{construction:'footway'}]){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,...tag}}]};
+    assert.deepEqual(select(w,open,()=>0),[]);
+  }
+  const w={...world,roads:[{...trail,tags:{...trail.tags,opening_hours:'24/7',seasonal:'no',construction:'no'}}]};
+  assert.deepEqual(select(w,open,()=>0),select({...world,roads:[trail]},open,()=>0));
+});
