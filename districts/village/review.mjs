@@ -124,7 +124,11 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
  assert(asphaltWays.length>0);
  const asphaltWay=asphaltWays[0],ai=Math.max(1,Math.floor(asphaltWay.points.length/2)),aa=asphaltWay.points[ai-1],ab=asphaltWay.points[ai];
  const asphaltShot={p:[(aa[0]+ab[0])/2,(aa[1]+ab[1])/2],name:'asphalt-'+asphaltWay.id};
- const shots=[asphaltShot,...plazaShots,...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'},{p:centers[0],name:'outdoor-seating'}];
+ const concreteWay=promenades.find(r=>r.id===114714438&&r.tags.surface==='concrete');
+ assert(concreteWay,'Expected mapped Village Terrace concrete path');
+ const ci=Math.max(1,Math.floor(concreteWay.points.length/2)),ca=concreteWay.points[ci-1],cb=concreteWay.points[ci];
+ const concreteShot={p:[(ca[0]+cb[0])/2,(ca[1]+cb[1])/2],name:'concrete-'+concreteWay.id};
+ const shots=[concreteShot,asphaltShot,...plazaShots,...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'},{p:centers[0],name:'outdoor-seating'}];
  const captures=[],hashes=new Set();
  fs.mkdirSync('village-review',{recursive:true});
  for(const {p:[x,z],name} of shots){
