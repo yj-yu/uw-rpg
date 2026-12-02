@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=async p=>import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL(p,import.meta.url),'utf8')).toString('base64'));
 const {appendCodexTargets,CODEX_SITES}=await load('../systems/codex-targets.js');
-const {LORE,RALLIES,routeProg,nextRallyCard,mountCodex}=await load('../systems/campus-codex.js');
+const {LORE,RALLIES,routeProg,nextRallyCard,matchesCodexCard,mountCodex}=await load('../systems/campus-codex.js');
 const world=JSON.parse(readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
 const rings=world.buildings.map(b=>({p:b.points,x0:Math.min(...b.points.map(p=>p[0])),x1:Math.max(...b.points.map(p=>p[0])),z0:Math.min(...b.points.map(p=>p[1])),z1:Math.max(...b.points.map(p=>p[1]))}));
 function inside(x,z,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ins=!ins}return ins}
@@ -64,3 +64,28 @@ assert.equal(nextRallyCard(RALLIES[0],{},[]),null);
 assert.equal(nextRallyCard(RALLIES[1],{},[]).id,'symposium');
 assert.equal(nextRallyCard(null,{},landmarks),null);
 console.log('Codex real-world footprint, stamp persistence, active rally and UI state tests passed');
+
+// Gwanak codex-plus search and collection-state filter regression.
+const denny=LORE.find(c=>c.id==='denny-hall-history');
+assert.ok(denny);assert.equal(LORE.length,22);
+for(const [q,status,stamps,ready,expected] of [
+ ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
+ ['gates','all',{},true,false],['','collected',{},true,false],
+ ['','collected',{[denny.id]:true},true,true],['','missing',{[denny.id]:true},true,false],
+ ['','ready',{},false,false],['','ready',{},true,true],['','ready',{[denny.id]:true},true,false]
+])assert.equal(matchesCodexCard(denny,stamps,ready,q,status),expected);
+button('All cards');
+const root=document.body.children.at(-1);
+const input=all(root).find(e=>e.tag==='input');
+const filter=all(root).find(e=>e.tag==='select');
+const filters=all(root).find(e=>e.children.includes(input));
+const visibleRows=()=>all(root).filter(e=>e.className==='gm-sec'&&e.style.display!=='none');
+assert.equal(visibleRows().length,LORE.length);
+input.value='denny';input.oninput();assert.equal(visibleRows().length,1);
+filter.value='collected';filter.onchange();assert.equal(visibleRows().length,0);
+filter.value='ready';filter.onchange();assert.equal(visibleRows().length,1);
+button(denny.title);assert.equal(filters.hidden,true);button('Denny Hall');
+button('All cards');assert.equal(visibleRows().length,0);
+filter.value='collected';filter.onchange();assert.equal(visibleRows().length,1);
+assert.equal(JSON.parse(store.get('uw-campus-codex-v1')).founding,true);
+console.log('Codex live search and collection filters passed');
