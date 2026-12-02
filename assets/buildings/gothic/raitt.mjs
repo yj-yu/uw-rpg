@@ -1,6 +1,7 @@
 // Original photo-referenced Raitt Hall model. Metric campus coordinates: +X east, +Y up, +Z south.
 // OSM way 26447626; see docs/buildings/gothic-raitt.md for attribution and integration.
 import {raittMasonryDetails} from './raitt-masonry.mjs';
+import {raittSlateCourses} from './raitt-slate.mjs';
 export function raittPlan(b) {
   if(Number(b?.id)!==26447626 || (b.osmType&&b.osmType!=="way") || b.tags?.name!=="Raitt Hall" || b.holes?.length)return null;
   const pts=b.points;
@@ -134,6 +135,16 @@ export function createRaittHall(T,b,{foundationDepth=0,detail="high"}={}) {
   const core=new T.Mesh(shell,[mats.slate,mats.brick]);core.name="Mapped OSM shell";root.add(core);
   const faceMesh=(tri,mat,name)=>{const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(tri.flat(2),3));g.computeVertexNormals();const m=new T.Mesh(g,mat);m.name=name;root.add(m);};
   faceMesh(p.faces,mats.slate,"Inset hipped roof");
+  if(detail==="high"){
+    const tiles=raittSlateCourses(p),g=new T.BufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute(tiles.positions,3));
+    const {r,g:green,b:blue}=mats.slate.color;
+    g.setAttribute("color",new T.Float32BufferAttribute(tiles.shades.flatMap(s=>[r*s,green*s,blue*s]),3));
+    g.computeVertexNormals();g.computeBoundingSphere();
+    const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.85,side:T.FrontSide});
+    const roofTiles=new T.Mesh(g,material);roofTiles.name="Staggered slate roof courses";
+    roofTiles.userData.tileCount=tiles.tiles;root.add(roofTiles);
+  }
   // Extrude a horizontal chamfered bay section vertically. The door remains a visual
   // inset panel, not an accessible interior; the mapped collision shell is untouched.
   const portalShape=new T.Shape();

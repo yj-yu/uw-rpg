@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {raittPlan,createRaittHall} from '../../../assets/buildings/gothic/raitt.mjs';
+import {raittSlateCourses} from '../../../assets/buildings/gothic/raitt-slate.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./raitt-fixture.json',import.meta.url),'utf8'));
 const plan=raittPlan(fixture);
 assert.ok(plan);
@@ -10,6 +11,12 @@ assert.equal(raittPlan({...fixture,id:26447622}),null);
 assert.equal(raittPlan({...fixture,points:fixture.points.map(([x,z])=>[x+1,z])}),null);
 assert.ok(plan.rows.every(r=>[r.x,r.y,r.z,r.w,r.h,r.d,r.angle].every(Number.isFinite)&&r.w>0&&r.h>0&&r.d>0&&r.y-r.h/2>=-1e-8));
 assert.equal(plan.faces.length,6);
+const slate=raittSlateCourses(plan);
+assert.ok(slate.tiles>1000&&slate.tiles<10000);
+assert.equal(slate.positions.length,slate.shades.length*3);
+assert.equal(slate.positions.length%9,0);
+assert.ok(slate.positions.every(Number.isFinite));
+assert.ok(slate.positions.every((v,i)=>i%3!==1||v<=plan.ridge+1e-8));
 // Fine glazing grids: each full-size window has three lights and 7 cames per light.
 const leads=plan.rows.filter(r=>r.role.startsWith('came-'));
 const vertical=leads.filter(r=>r.role==='came-vertical'), horizontal=leads.filter(r=>r.role==='came-horizontal');
@@ -60,6 +67,15 @@ if(process.argv.includes('--three')){
  assert.ok(Math.abs(new T.Box3().setFromObject(createRaittHall(T,fixture,{foundationDepth:2})).min.y+2)<1e-5);
  // New portal bay and LOD must preserve the mapped shell and expose the upper glazing.
  const low=createRaittHall(T,fixture,{detail:'low'});low.updateMatrixWorld(true);
+ const tileMesh=model.getObjectByName('Staggered slate roof courses');
+ assert.ok(tileMesh&&!low.getObjectByName(tileMesh.name));
+ assert.equal(tileMesh.userData.tileCount,slate.tiles);
+ assert.ok(tileMesh.geometry.attributes.normal.array.every((v,i)=>Number.isFinite(v)&&(i%3!==1||v>0)));
+ for(let i=0;i<slate.positions.length;i+=9*97){
+   const a=slate.positions.slice(i,i+9);
+   const x=(a[0]+a[3]+a[6])/3,z=(a[2]+a[5]+a[8])/3;
+   assert.ok(new T.Raycaster(new T.Vector3(x,40,z),new T.Vector3(0,-1,0)).intersectObject(tileMesh).length);
+ }
  assert.equal(model.children.filter(x=>x.isInstancedMesh).reduce((n,x)=>n+x.count,0),1075);
  assert.equal(low.children.filter(x=>x.isInstancedMesh).reduce((n,x)=>n+x.count,0),406);
  for(const m of [model,low]){
