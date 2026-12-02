@@ -281,8 +281,17 @@ export function researchPlan(b) {
   for(let u=amin+2.2;u<amax-1.65;u+=4.4)for(let v=bmin+1.7;v<bmax-1.65;v+=3.4){
    const x=u*ux+v*nx,z=u*uz+v*nz;
    if(!roofClear(x,z))continue;
-   const pitch=.10;
+   // +Z is south in the UW map. Keep the existing rack grid, but tilt toward
+   // the southern half-plane rather than following an arbitrary ring direction.
+   const pitch=nz>=0?.10:-.10;
    panels.push({mat:"pv",x,y:h+.15,z,w:1.05,ht:.06,d:1.70,angle,pitch,roofFixture:true});
+   // Estimated aluminum edge rails sit flush on the sloping module surface.
+   // Transform the local rail centers with the same pitch as the PV module.
+   const rail=(u,v,w,d)=>{
+    const up=.036,along=v*Math.cos(pitch)+up*Math.sin(pitch);
+    panels.push({mat:"metal",x:x+ux*u+nx*along,y:h+.15+up*Math.cos(pitch)-v*Math.sin(pitch),z:z+uz*u+nz*along,w,ht:.018,d,angle,pitch,roofFixture:true});
+   };
+   for(const s of [-1,1]){rail(s*.513,0,.024,1.70);rail(0,s*.838,1.002,.024);}
    for(const s of [-.55,.55]){
     const ht=.15-s*Math.tan(pitch)-.03/Math.cos(pitch);
     panels.push({mat:"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:.96,ht,d:.12,angle,roofFixture:true});
