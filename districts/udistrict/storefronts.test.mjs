@@ -141,3 +141,13 @@ assert.deepEqual(gap[0].visibleBays,[0,3]);
 assert.ok(storefrontVertices(gap,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
 const ending=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,5)]});
 assert.deepEqual(ending[0].visibleBays,[0]);
+
+ // A narrow gap between original sample rays still excludes its bay.
+ const narrowGap=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,3.6),splitRoad(11,3.8,32)]});
+ assert.deepEqual(narrowGap[0].visibleBays,[0,2,3]);
+ const reversedRoad=planStorefronts({...partialWorld,roads:[splitRoad(10,5,-20),splitRoad(11,32,5)]});
+ assert.deepEqual(reversedRoad[0].visibleBays,clear[0].visibleBays);
+ // A parallel road outside the permitted setback cannot fill the gap.
+ const far={...splitRoad(12,2,5),points:[[2,-45],[5,-45]]};
+ const farGap=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,3.6),splitRoad(11,3.8,32),far]});
+ assert.deepEqual(farGap[0].visibleBays,narrowGap[0].visibleBays);
