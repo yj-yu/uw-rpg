@@ -363,3 +363,28 @@ if(T){
  assert.equal(quadLandcoverBlocker([],[])(0,0,.8),false);
  console.log('Quad proxy suppression: indexed four-metre radius matches original predicate');
 }
+
+
+// Procedural bark detail is deterministic, repeatable and shared between LODs.
+if(T){
+ const group=createQuadDistrict(T,w,{heightAt:slope,crownLod:true});
+ const lod=group.getObjectByName('Yoshino wood LOD');
+ const near=lod.levels[0].object,far=lod.levels[1].object;
+ const map=near.material.map,again=createQuadDistrict(T,w,{heightAt:slope}).getObjectByName(near.name).material.map;
+ assert.equal(near.material,far.material);
+ assert.equal(near.material.userData.uwYoshinoBark,true);
+ assert.equal(near.material.vertexColors,true);
+ assert(map.isDataTexture&&map.generateMipmaps);
+ assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
+ assert.equal(map.minFilter,T.LinearMipmapLinearFilter);
+ assert.equal(map.image.width,128);assert.equal(map.image.height,128);
+ assert.deepEqual(map.image.data,again.image.data);
+ assert.equal(near.geometry.attributes.uv.count,near.geometry.attributes.position.count);
+ let dark=0;
+ for(let i=0;i<map.image.data.length;i+=4){
+  const [r,g,b,a]=map.image.data.subarray(i,i+4);
+  assert(r===g&&r===b&&a===255);if(r<190)dark++;
+ }
+ assert(dark>0&&dark<128*128);
+ console.log('Yoshino bark: repeatable grayscale lenticels, preserved UVs and shared LOD material');
+}
