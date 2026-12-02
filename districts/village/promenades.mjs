@@ -329,17 +329,33 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     pool.push({x,z,y:drape.height(x,z),areaId:area.id,radius});
    }
   }
-  if(pool.length)pools.push({pool,next:0});
+  if(pool.length)pools.push({pool,used:new Uint8Array(pool.length),nearest:new Float64Array(pool.length).fill(Infinity),cx:(Math.min(...xs)+Math.max(...xs))/2,cz:(Math.min(...zs)+Math.max(...zs))/2,placed:0,left:pool.length});
  }
- // Allocate the existing 256-instance budget across gardens rather than
- // exhausting it in the first large polygon. Overlapping beds still dedupe.
+ // Round-robin between beds; within each bed use farthest-point sampling.
+ // A capped budget should cover the entire mapped polygon, not its first
+ // scan-line columns. This changes illustrative proxies only, not OSM data.
  while(sites.length<256){
   let progressed=false;
   for(const entry of pools){
-   while(entry.next<entry.pool.length){
-    const s=entry.pool[entry.next++];
+   while(entry.left){
+    let best=-1,score=-Infinity;
+    for(let i=0;i<entry.pool.length;i++){
+     if(entry.used[i])continue;
+     const p=entry.pool[i];
+     const value=entry.placed?entry.nearest[i]:-((p.x-entry.cx)**2+(p.z-entry.cz)**2);
+     if(best<0||value>score){best=i;score=value;}
+    }
+    if(best<0)break;
+    entry.used[best]=1;entry.left--;
+    const s=entry.pool[best];
     if(sites.some(p=>Math.hypot(s.x-p.x,s.z-p.z)<step*.85))continue;
-    sites.push(s);progressed=true;break;
+    sites.push(s);progressed=true;entry.placed++;
+    for(let i=0;i<entry.pool.length;i++){
+     if(entry.used[i])continue;
+     const p=entry.pool[i];
+     entry.nearest[i]=Math.min(entry.nearest[i],(p.x-s.x)**2+(p.z-s.z)**2);
+    }
+    break;
    }
    if(sites.length===256)break;
   }

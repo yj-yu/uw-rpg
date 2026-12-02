@@ -335,3 +335,15 @@ assert(balanced.every(s=>Math.hypot(s.x-1.45,s.z-1.45)>=.8+s.radius));
 assert.deepEqual(balanced,gardenCoverSites(broad,[],flatDrape,()=>false,rootLocations));
 assert.equal(gardenCoverSites(broad,[],null).length,0);
 console.log('Balanced garden budget and mapped root clearance passed');
+
+// A capped budget must span the whole bed, not just the first scan lines.
+for(const [index,bed] of broad.entries()){
+ const samples=balanced.filter(s=>s.areaId===bed.id);
+ const quadrants=[0,0,0,0];
+ for(const s of samples)quadrants[(s.x>index*60+25?1:0)+(s.z>25?2:0)]++;
+ assert(quadrants.every(n=>n>=20),JSON.stringify(quadrants));
+}
+const overlappingCover=gardenCoverSites([broadGarden(103,0),broadGarden(104,0)],[],flatDrape);
+assert.equal(overlappingCover.length,256);
+assert.equal(new Set(overlappingCover.map(s=>s.x+','+s.z)).size,256);
+console.log('Spatially distributed garden cover and overlap deduplication passed');
