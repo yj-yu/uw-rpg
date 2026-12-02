@@ -157,7 +157,12 @@ export function researchPlan(b) {
       }
       add(mat,t,center,w,panelHeight,depth,depth/2+.045);
       for(const k of (finish%2===0?[0]:[-1,0,1]))add("clayJoint",t+k*w/4,center,.018,panelHeight-.08,.018,depth+.052);
-      for(const k of (short?[0]:[-.16,.17]))add("clayJoint",t,center+k*fh,w-.035,.016,.016,depth+.052);
+      // The curved-end panorama shows horizontal courses across the lower clay blocks.
+      // Approximate a maximum 0.65 m course height, leaving the upper rainscreen unchanged.
+      if(short){
+       const courses=Math.max(2,Math.ceil(panelHeight/.65));
+       for(let k=1;k<courses;k++)add("clayJoint",t,center+panelHeight*(k/courses-.5),w-.035,.016,.016,depth+.052);
+      }else for(const k of [-.16,.17])add("clayJoint",t,center+k*fh,w-.035,.016,.016,depth+.052);
      }else{
       const w=bay-2*(cap&&f>0?Math.min(.045,margin):margin);
       // East-end photo: dark base below the recessed ground-floor glazing.
