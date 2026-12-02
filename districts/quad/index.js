@@ -317,6 +317,19 @@ export function quadBarkMaterial(T){
  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
  map.generateMipmaps=true;map.needsUpdate=true;
  const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.92,vertexColors:true,map});
+ // The authorized KAIST leaf-detail shader uses instanceMatrix to keep
+ // detail in world units. Apply that same principle to the existing bark UVs:
+ // a long trunk must not stretch the same tile as a small twig. Round the
+ // circumference repeat to a whole number to preserve the cylindrical seam.
+ material.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+#if defined( USE_MAP ) && defined( USE_INSTANCING )
+  float barkRadius=length(instanceMatrix[0].xyz);
+  float barkLength=length(instanceMatrix[1].xyz);
+  vec2 barkRepeat=vec2(max(1.0,floor(6.2831853*0.77*barkRadius/0.55+0.5)),max(1.0,barkLength/0.55));
+  vMapUv*=barkRepeat;
+#endif`);
+ };
  material.userData.uwYoshinoBark=true;
  return material;
 }
