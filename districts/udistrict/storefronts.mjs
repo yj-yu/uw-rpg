@@ -37,30 +37,38 @@ export function planStorefronts(world){
    const a=p[i],q=p[(i+1)%p.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
    if(len<4)continue;
    const n=[Math.sign(area)*dz/len,-Math.sign(area)*dx/len],mid=[(a[0]+q[0])/2,(a[1]+q[1])/2];
-   for(const s of segments){
+   // The Ave is split into many OSM ways. Match each bay to the actual
+   // aligned centerline, not to a single way chosen by the wall midpoint.
+   const aligned=segments.map(s=>{
     const sx=s.b[0]-s.a[0],sz=s.b[1]-s.a[1],sl=Math.hypot(sx,sz);
-    if(Math.abs((dx*sx+dz*sz)/(len*sl))<.85)continue;
-    const u=((mid[0]-s.a[0])*sx+(mid[1]-s.a[1])*sz)/(sl*sl);
-    if(u<0||u>1)continue;
-    const near=[s.a[0]+u*sx,s.a[1]+u*sz],dist=Math.hypot(near[0]-mid[0],near[1]-mid[1]);
-    if(dist<6||dist>32||((near[0]-mid[0])*n[0]+(near[1]-mid[1])*n[1])/dist<.9)continue;
-    // The midpoint alone cannot tell whether individual storefront bays face the street.
-    // Check both bay ends and the midpoint against actual footprint polygons.
-    const {margin,count,width}=bayLayout(len),visibleBays=[];
-    for(let bay=0;bay<count;bay++){
-     const clear=[0,.5,1].every(f=>{
-      const along=margin+(bay+f)*width;
-      const start=[a[0]+dx/len*along+n[0]*.08,a[1]+dz/len*along+n[1]*.08];
-      const ru=Math.max(0,Math.min(1,((start[0]-s.a[0])*sx+(start[1]-s.a[1])*sz)/(sl*sl)));
-      const end=[s.a[0]+ru*sx,s.a[1]+ru*sz];
-      return !blockedRay(start,end);
-     });
-     if(clear)visibleBays.push(bay);
+    return {s,sx,sz,sl};
+   }).filter(({sx,sz,sl})=>Math.abs((dx*sx+dz*sz)/(len*sl))>=.85);
+   const target=along=>{
+    const start=[a[0]+dx/len*along+n[0]*.08,a[1]+dz/len*along+n[1]*.08];
+    let nearest=null;
+    for(const {s,sx,sz,sl} of aligned){
+     const u=((start[0]-s.a[0])*sx+(start[1]-s.a[1])*sz)/(sl*sl);
+     // Do not extend a mapped street across gaps or around a corner.
+     if(u< -1e-9||u>1+1e-9)continue;
+     const ru=Math.max(0,Math.min(1,u)),end=[s.a[0]+ru*sx,s.a[1]+ru*sz];
+     const vx=end[0]-start[0],vz=end[1]-start[1],d=Math.hypot(vx,vz);
+     if(d+.08<6||d+.08>32||(vx*n[0]+vz*n[1])/d<.9)continue;
+     if(!nearest||d<nearest.d)nearest={start,end,d,id:s.id};
     }
-    if(!visibleBays.length)continue;
-    const score=dist-Math.min(len,18)*.14+4*(1-visibleBays.length/count);
-    if(!best||score<best.score)best={id:b.id,roadId:s.id,a,q,n,len,center,h,dist,score,visibleBays};
+    return nearest;
+   };
+   const {margin,count,width}=bayLayout(len),visibleBays=[],matches=[];
+   for(let bay=0;bay<count;bay++){
+    const rays=[0,.5,1].map(f=>target(margin+(bay+f)*width));
+    if(rays.every(ray=>ray&&!blockedRay(ray.start,ray.end))){
+     visibleBays.push(bay);matches.push(rays[1]);
+    }
    }
+   if(!visibleBays.length)continue;
+   const dist=matches.reduce((sum,m)=>sum+m.d+.08,0)/matches.length;
+   const representative=matches.reduce((a,b)=>a.d<=b.d?a:b);
+   const score=dist-Math.min(len,18)*.14+4*(1-visibleBays.length/count);
+   if(!best||score<best.score)best={id:b.id,roadId:representative.id,a,q,n,len,center,h,dist,score,visibleBays};
   }
   if(best)result.push(best);
  }
