@@ -221,6 +221,9 @@ export function researchPlan(b) {
       add("metal",t,y+fh*.56,w+.10,fh*.62,.10,.065);
       add("glass",t,y+fh*.56,w,fh*.57,.11,.12);
       add("metal",t,y+fh*.56,.055,fh*.57,.16,.18);
+      // The UW-hosted Allen exterior shows horizontal divisions in upper glazing.
+      // Estimated 45 mm transom, kept inside the existing glass opening and metal batch.
+      add("metal",t,y+fh*.70,w,.045,.16,.18);
       if(f>0&&f<profile.floors-1){
        // Ed LaCasse street elevation: projecting silver sunshades tilt down toward the street.
        // Eight degrees is an estimated slope; preserve existing depth and facade footprint.
