@@ -1,8 +1,42 @@
 // SDOT point inventory + shared Seattle road/terrain contracts. No surveyed yaw claimed.
+// Respect mapped tree nodes and continuous mapped tree-row corridors. The
+// clearance is a conservative visual allowance, not a measured trunk radius.
+export function createRackTreeGuard(world, clearance=.45){
+ const valid=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+ const nodes=(world.trees||[]).map(t=>t?.point).filter(valid);
+ const edges=[];
+ for(const row of world.treeRows||[]){
+  const p=row?.points;
+  if(!Array.isArray(p))continue;
+  for(let i=1;i<p.length;i++)if(valid(p[i-1])&&valid(p[i]))edges.push([p[i-1],p[i]]);
+ }
+ return s=>{
+  const c=Math.cos(s.yaw),q=Math.sin(s.yaw),a=s.halfLength,b=s.halfDepth;
+  const local=p=>{const dx=p[0]-s.x,dz=p[1]-s.z;return [c*dx-q*dz,q*dx+c*dz];};
+  // Circle versus oriented rectangle: inspect the whole footprint, not nine probes.
+  if(nodes.some(p=>{const [u,v]=local(p);return Math.hypot(Math.max(0,Math.abs(u)-a),Math.max(0,Math.abs(v)-b))<=clearance;}))return true;
+  // Conservative rectangle expansion for mapped rows, including long segments
+  // whose endpoints are both outside the rack. No invented tree positions.
+  return edges.some(([p0,p1])=>{
+   const p=local(p0),r=local(p1),limits=[a+clearance,b+clearance];
+   let lo=0,hi=1;
+   for(let k=0;k<2;k++){
+    const d=r[k]-p[k],lim=limits[k];
+    if(Math.abs(d)<1e-10){if(Math.abs(p[k])>lim)return false;continue;}
+    const t0=(-lim-p[k])/d,t1=(lim-p[k])/d;
+    lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+    if(lo>hi)return false;
+   }
+   return true;
+  });
+ };
+}
+
 export function planRacks(world, inventory, {wet=()=>false}={}){
- const sites=[],rejected={invalid:0,offAve:0,clearance:0,duplicate:0};
+ const sites=[],rejected={invalid:0,offAve:0,clearance:0,duplicate:0,trees:0};
  if(!Array.isArray(world?.origin)||!Array.isArray(inventory?.features))return {sites,rejected};
  const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180);
+ const treeConflict=createRackTreeGuard(world);
  const widths={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
  const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)$/;
  const segments=[];
@@ -43,6 +77,7 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
   const yaw=Math.atan2(-near.uz,near.ux),points=[];
   for(const u of [-halfLength,0,halfLength])for(const v of [-halfDepth,0,halfDepth])points.push([x+near.ux*u-near.uz*v,z+near.uz*u+near.ux*v]);
   if(points.some(([px,pz])=>wet(px,pz)||inBuilding(px,pz)||local.some(s=>distance(px,pz,s)<s.width/2+.18))){rejected.clearance++;continue;}
+  if(treeConflict({x,z,yaw,halfLength,halfDepth})){rejected.trees++;continue;}
   if(sites.some(s=>Math.hypot(s.x-x,s.z-z)<s.halfLength+halfLength+.25)){rejected.duplicate++;continue;}
   sites.push({id,x,z,yaw,model,capacity:known,modelType:a.MODEL_TYPE||null,roadId:near.id,halfLength,halfDepth,placement:'inventory point; inferred road-parallel orientation'});
  }
