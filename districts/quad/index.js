@@ -216,12 +216,14 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   // Reuse KAIST campus-planting.js's shared-buffer LOD pattern for this single
   // compact mapped grove. The low-detail lobes retain the same envelopes.
   function attachDetailLod(near,geometry,name,distance){
-    const lod=new T.LOD(),far=new T.InstancedMesh(geometry,near.material,0);
-    far.count=near.count;
-    far.instanceMatrix=near.instanceMatrix;
-    far.instanceColor=near.instanceColor;
+    const lod=new T.LOD(),far=geometry?new T.InstancedMesh(geometry,near.material,0):new T.Group();
+    if(geometry){
+      far.count=near.count;
+      far.instanceMatrix=near.instanceMatrix;
+      far.instanceColor=near.instanceColor;
+      far.computeBoundingSphere();
+    }
     far.name=near.name+' distant';
-    far.computeBoundingSphere();
     lod.name=name;
     lod.position.copy(near.boundingSphere.center);
     near.position.copy(lod.position).negate();
@@ -243,7 +245,11 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   petal.quadraticCurveTo(.12,.60,.32,.46);
   petal.bezierCurveTo(.62,.22,.52,-.35,0,-.5);
   const petalGeo=new T.ShapeGeometry(petal,4);petalGeo.rotateX(-Math.PI/2);
-  batch('Fallen cherry petals',petalGeo,petals,apply);
+  const nearPetals=batch('Fallen cherry petals',petalGeo,petals,apply);
+  // SNU streetscape.js hides tiny props at distance; use the already ported
+  // KAIST LOD pattern here. An empty far level avoids submitting tiny petals.
+  // The sphere radius makes this conservative for both ends of the grove.
+  if(crownLod&&nearPetals)attachDetailLod(nearPetals,null,'Yoshino petal LOD',30);
   return group;
 }
 

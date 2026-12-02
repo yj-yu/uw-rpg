@@ -150,3 +150,21 @@ if(T){
  const winter=createQuadDistrict(T,w,{heightAt,crownLod:true,season:'winter'});assert.equal(winter.children.length,1);assert.deepEqual(winter.getObjectByName(near.name).instanceMatrix.array,near.instanceMatrix.array);
  console.log('Woody LOD: shared transforms, 80% fewer distant triangles, winter and camera switching passed');
 }
+
+if(T){
+ const scene=new T.Scene(),heightAt=(x,z)=>50+x*.01+z*.02;
+ const group=createQuadDistrict(T,w,{heightAt,crownLod:true});scene.add(group);scene.updateMatrixWorld(true);
+ const lod=group.getObjectByName('Yoshino petal LOD'),near=lod.levels[0].object,far=lod.levels[1].object;
+ const fixed=createQuadDistrict(T,w,{heightAt,crownLod:false});
+ const original=fixed.getObjectByName('Fallen cherry petals');
+ assert.equal(near.count,160);assert.deepEqual(near.instanceMatrix.array,original.instanceMatrix.array);
+ assert.deepEqual(near.instanceColor.array,original.instanceColor.array);
+ assert(near.getWorldPosition(new T.Vector3()).length()<1e-8);
+ assert(far.isGroup&&far.children.length===0);assert(near.visible&&!far.visible);
+ const camera=new T.PerspectiveCamera();camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);assert(near.visible&&!far.visible);
+ camera.position.x+=lod.levels[1].distance+10;camera.updateMatrixWorld(true);lod.update(camera);assert(!near.visible&&far.visible);
+ camera.position.copy(lod.position);camera.position.x+=lod.levels[1].distance*.95;camera.updateMatrixWorld(true);lod.update(camera);assert(!near.visible&&far.visible);
+ camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);assert(near.visible&&!far.visible);
+ for(const season of ['winter','summer','autumn'])assert(!createQuadDistrict(T,w,{heightAt,crownLod:true,season}).getObjectByName(lod.name));
+ console.log('Petal LOD: unchanged ground placement, empty distant level, hysteresis and seasonal opt-out passed');
+}
