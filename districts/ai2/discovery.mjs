@@ -14,6 +14,16 @@ const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
 const publicAccess = v => v==null || ['yes','designated','permissive','public'].includes(v);
 const publicFoot = v => v==null || ['yes','designated','permissive'].includes(v);
 const directionalAccess = t => Object.keys(t).some(k=>/^(foot|access):(forward|backward)(:|$)/.test(k));
+// The shared terrain renderer cannot establish grade-separated or indoor
+// pedestrian connectivity. Keep discovery checkpoints off mapped crossings,
+// fords, indoor/area routes, and directional pedestrian ways. Ordinary bicycle
+// or vehicle one-way tags do not imply a pedestrian restriction.
+const nonGroundWalk = t => ['bridge','tunnel','ford','indoor','area','crossing_link'].some(k=>t[k]!=null && t[k]!=='no') ||
+  (t.level!=null && Number(t.level)!==0) || (t.layer!=null && Number(t.layer)!==0) ||
+  ['underground','overground','underwater','roof'].includes(t.location) ||
+  t.footway==='crossing' || t.cycleway==='crossing' || t.crossing!=null ||
+  ['oneway:foot','foot:oneway'].some(k=>t[k]!=null && t[k]!=='no') ||
+  Object.keys(t).some(k=>/^(oneway:foot|foot:oneway):conditional$/.test(k));
 // The shared blocked() only checks water and map bounds at its center, not
 // at the requested collision radius. Probe the surrounding player clearance
 // too, without inventing shoreline geometry or another collision engine.
@@ -73,7 +83,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
       const r=matches[0], t=r.tags||{};
       if(t.name!==site.road || t.highway!==site.highway || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || t['access:conditional'] || t['foot:conditional'] ||
           (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
-          (t.bridge && t.bridge!=='no') || (t.tunnel && t.tunnel!=='no') || Number(t.layer||0)!==0 ||
+          nonGroundWalk(t) ||
           !Array.isArray(r.points) || !r.points.every(point)) continue;
       const candidates=[], fallback=[];
       for(let i=1;i<r.points.length;i++){
