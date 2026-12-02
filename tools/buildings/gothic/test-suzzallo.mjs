@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {suzzalloPlan,createSuzzallo} from '../../../assets/buildings/gothic/suzzallo.mjs';
+import {suzzalloPlan,createSuzzallo,suzzalloDetailRows} from '../../../assets/buildings/gothic/suzzallo.mjs';
 const b=JSON.parse(readFileSync(new URL('./suzzallo-fixture.json',import.meta.url)));
 const p=suzzalloPlan(b);
 assert(p);assert.equal(p.upperBays,11);assert.equal(p.doorBays,3);
@@ -131,6 +131,11 @@ assert.equal(suzzalloPlan({...b,holes:[]}),null);
 assert.equal(suzzalloPlan({...b,points:b.points.map(([x,z])=>[x+10,z])}),null);
 assert(suzzalloPlan({...b,points:b.points.slice().reverse()}));
 assert(suzzalloPlan({...b,holes:b.holes.map(h=>h.slice().reverse())}));
+const farRows=suzzalloDetailRows(p,'low');
+assert(farRows.length<p.rows.length*.4);
+assert.equal(farRows.filter(r=>r.role==='mullion').length,30);
+assert.equal(farRows.filter(r=>r.role==='ashlar').length,0);
+assert.equal(suzzalloDetailRows(p,'high'),p.rows);
 console.log('Plan:',p.L.toFixed(2),'m facade;',p.rows.length,'boxes;',p.arches.length,'arches');
 if(process.argv.includes('--three')){
   const T=await import('three');
@@ -155,5 +160,23 @@ if(process.argv.includes('--three')){
   const core=model.children.find(m=>m.name==='OSM outer shell and open courtyard');
   const ray=(x,z)=>new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(core).length;
   assert(ray(-55,-67)>0);assert.equal(ray(-35,-75),0);
+
+  // Both detail levels use the same building, shell, hollow surrounds and height.
+  const low=createSuzzallo(T,b,{detail:'low'});low.updateMatrixWorld(true);
+  const lowBox=new T.Box3().setFromObject(low);
+  assert(Math.abs(lowBox.min.y)<.001&&Math.abs(lowBox.max.y-27.05)<.001);
+  assert.equal(low.userData.osmId,model.userData.osmId);
+  assert.equal(low.children.filter(m=>m.name.startsWith('arch:')).reduce((n,m)=>n+m.count,0),44);
+  const lowCore=low.children.find(m=>m.name==='OSM outer shell and open courtyard');
+  const lowRay=(x,z)=>new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(lowCore).length;
+  assert(lowRay(-55,-67)>0);assert.equal(lowRay(-35,-75),0);
+  const {createSuzzalloAsset,inspectSuzzalloGLB}=await import('./export-suzzallo.mjs');
+  for(const detail of ['high','low']){
+    const asset=createSuzzalloAsset(T,b,detail);
+    const bytes=readFileSync(new URL('../../../assets/buildings/gothic/suzzallo-'+detail+'.glb',import.meta.url));
+    const result=inspectSuzzalloGLB(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+    assert.equal(result.count,asset.children.reduce((n,m)=>n+(m.isInstancedMesh?m.count:0),0));
+    assert(result.json.nodes.some(n=>n.extras?.osmId===2955450&&n.extras?.detail===detail));
+  }
   console.log('Three.js bounds, courtyard roof ray and draw-call budget passed',model.children.length);
 }

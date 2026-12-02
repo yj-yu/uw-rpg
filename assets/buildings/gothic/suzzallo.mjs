@@ -34,7 +34,7 @@ export function suzzalloPlan(b) {
   for(let t=roof.start;t<=roof.end;t+=.5)for(let d=roof.near;d<=roof.far;d+=.5)if(!solid(at(t,-d)))return null;
   for(const t of [roof.start,roof.end])for(const d of [roof.near,roof.far])if(!solid(at(t,-d)))return null;
   const bay=L/11, angle=Math.atan2(normal[0],normal[1]);
-  const rows=[], arches=[], lowerTracery=[];
+  const rows=[], arches=[], lowerTracery=[], upperTracery=[];
   const block=(mat,t,y,w,h,d,out)=>{const [x,z]=at(t,out);rows.push({mat,x,y,z,w,h,d,angle});};
   // A hollow stone surround projects in front of its inset glazing, not a flat plaque.
   const archPair=(mat,t,y,w,h,out,frameY,frameW,frameH)=>{
@@ -50,7 +50,8 @@ export function suzzalloPlan(b) {
   for(let i=0;i<11;i++){
     const t=(i+.5)*bay, door=i>=4&&i<=6, w=3.65, h=10.97, y=8.0;
     archPair("glass",t,y,w,h,.20,y-.13,w+.5,h+.3);
-    rows.push(...suzzalloTracery(t,y,w,h,at,angle));
+    const upper=suzzalloTracery(t,y,w,h,at,angle);
+    upperTracery.push(...upper);rows.push(...upper);
     block("stone",t,y-.15,w+.6,.25,.40,.15);
     archPair(door?"door":"glass",t,door?.32:1.3,door?3.05:2.65,door?5.8:4.85,.21,
       door?.22:1.15,door?3.75:3.45,door?6.35:5.4);
@@ -74,13 +75,27 @@ export function suzzalloPlan(b) {
   const portals=suzzalloPortals(L,at,angle);
   const towers=suzzalloTowers(L,roof,at,angle,solid);
   const ashlar=suzzalloAshlar([a,mid,c]);
-  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline,...portals,...towers,...ashlar,...lowerTracery],arches,ornaments,roofline,portals,towers,ashlar,lowerTracery,upperBays:11,doorBays:3,angle};
+  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline,...portals,...towers,...ashlar,...lowerTracery],arches,ornaments,roofline,portals,towers,ashlar,lowerTracery,upperTracery,upperBays:11,doorBays:3,angle};
 }
 
-export function createSuzzallo(T,b) {
+// Distant preview retains the mapped shell, all arch apertures and silhouette.
+// Do not add a second building for LOD: replace the visual child, not the collision.
+export function suzzalloDetailRows(p,detail='high') {
+  if(detail==='high')return p.rows;
+  if(detail!=='low')throw new RangeError('Unknown Suzzallo detail level');
+  const omit=new Set([
+    ...p.upperTracery.filter(r=>r.role!=='mullion'),
+    ...p.lowerTracery.filter(r=>r.role!=='mullion'&&r.role!=='jamb'),
+    ...p.ashlar.filter(r=>r.role==='ashlar')
+  ]);
+  return p.rows.filter(r=>!omit.has(r)).map(r=>r.role==='mortar'?{...r,mat:'stone'}:r);
+}
+
+export function createSuzzallo(T,b,{detail='high'}={}) {
   const p=suzzalloPlan(b);if(!p)return null;
+  const detailRows=suzzalloDetailRows(p,detail);
   const group=new T.Group();group.name="Suzzallo Library";
-  group.userData={landmarkType:"suzzallo",osmType:"relation",osmId:2955450,upperBays:p.upperBays,doorBays:p.doorBays};
+  group.userData={landmarkType:"suzzallo",osmType:"relation",osmId:2955450,upperBays:p.upperBays,doorBays:p.doorBays,detail};
   const colors={stone:0xc2b39d,mortar:0xb4a58e,trim:0xd8c9b0,brick:0x986c51,glass:0x334b53,door:0x302722,lead:0x77817b,copper:0x54736a,slate:0x4b5a60};
   const mats=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshStandardMaterial({color,roughness:k==="glass"?.38:.85,metalness:k==="glass"?.12:0})]));
   const path=(r,shape)=>{r.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();return shape;};
@@ -100,7 +115,7 @@ export function createSuzzallo(T,b) {
   // Share one low-poly tapered geometry; all other trim uses the existing box batches.
   const pinnacle=new T.CylinderGeometry(.07,Math.SQRT1_2,1,4,1,false);
   pinnacle.rotateY(Math.PI/4);
-  for(const r of p.rows){
+  for(const r of detailRows){
     const tapered=r.kind==="pinnacle";
     batch((tapered?"pinnacle:":"box:")+r.mat,mats[r.mat],tapered?pinnacle:cube,r);
   }
