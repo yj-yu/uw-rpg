@@ -257,16 +257,23 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
     return {inside,edge};
  };
 
-export function villageFurnitureClearance(world){
+export function villageFurnitureClearance(world,blocked=()=>false){
  const beds=partitionVillageAreas(world).landscaped.filter(a=>
   a.tags?.leisure==='garden'||a.tags?.landuse==='grass');
  const plazas=partitionVillageRoads(world).promenades.filter(isVillagePlaza);
  const rings=[...beds,...plazas].map(a=>a.points).filter(ring=>
   ring.length>=4&&ring.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)));
- return (x,z,radius=0)=>rings.some(ring=>{
-  const hit=ringClearance(x,z,ring);
-  return hit.inside||hit.edge<Math.max(0,radius);
- });
+ // Same mapped nodes and row samples as the shared KAIST-derived landcover
+ // renderer. Preserve its global deduplication and original collision filter;
+ // do not add fictional tree positions or feed furniture clearance back into it.
+ const trees=selectTreeLocations(world.trees,world.treeRows,blocked,walkLine);
+ return (x,z,radius=0)=>{
+  const margin=Math.max(0,radius);
+  return trees.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+margin)||rings.some(ring=>{
+   const hit=ringClearance(x,z,ring);
+   return hit.inside||hit.edge<margin;
+  });
+ };
 }
 
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
@@ -276,7 +283,7 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,gro
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const drape=promenadeDrape(groundGeometry);
  const exactHeight=(x,z)=>drape?.contains(x,z)?drape.height(x,z):height(x,z);
- const mappedClearance=villageFurnitureClearance(world);
+ const mappedClearance=villageFurnitureClearance(world,blocked);
  return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||mappedClearance(x,z,r),center,exactHeight);
 }
 

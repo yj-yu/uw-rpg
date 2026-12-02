@@ -612,3 +612,17 @@ for(const area of partitionVillageAreas(world).landscaped){
 }
 for(const plaza of partitionVillageRoads(world).promenades.filter(isVillagePlaza))assert(mappedPropGuard(...plaza.points[0],1.4));
 console.log('Mapped Village garden, turf and plaza furniture clearance passed');
+
+ // Reuse the exact shared node/row sampler, including collision exclusions.
+ const treeFixture={origin,roads:[],areas:[],trees:[
+  {id:1,point:pt(0,0)},{id:2,point:pt(30,0)}
+ ],treeRows:[{id:3,points:[pt(0,20),pt(16,20)]}]};
+ const treeBlocked=(x,z)=>Math.hypot(x-pt(30,0)[0],z-pt(30,0)[1])<.01;
+ const treeGuard=villageFurnitureClearance(treeFixture,treeBlocked);
+ for(const [x,z,r,expected] of [[0,0,0,true],[2.1,0,1.4,true],[2.3,0,1.4,false],[30,0,1.4,false],[4,20,0,true],[12,20,0,true],[8,20,1.4,false]])assert.equal(treeGuard(...pt(x,z),r),expected);
+ const {selectTreeLocations}=await import('../../systems/tree-placement.js');
+ const {walkLine}=await import('../../systems/landcover.js');
+ const mappedVillageTrees=selectTreeLocations(world.trees,world.treeRows,()=>false,walkLine).filter(({point})=>inVillage(world,...point));
+ assert(mappedVillageTrees.length>0,'Expected current mapped Village tree nodes');
+ for(const {point} of mappedVillageTrees)assert(mappedPropGuard(...point,1.4));
+ console.log('Mapped Village tree furniture clearance passed:',mappedVillageTrees.length);
