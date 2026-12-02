@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {ai2DiscoveryTargets as select,appendAi2DiscoveryTargets as append} from './discovery.mjs';
 // Flat terrain is an explicit unit-test stub, not a runtime default.
 const ai2DiscoveryTargets=(w,b)=>select(w,b,()=>0);
-const appendAi2DiscoveryTargets=(l,w,b)=>append(l,w,b,()=>0);
+const terrainStub=(height=()=>0,wet=()=>false)=>({grid:{nx:2,nz:2,dx:4,dz:4},height,wet,waterAt:(x,z)=>wet(x,z)?{level:5}:undefined});
+const appendAi2DiscoveryTargets=(l,w,b)=>append(l,w,b,terrainStub());
 // Exact excerpts from UW main data/world.json; not surveyed heights or synthetic roads.
 const trail={id:163631482,tags:{name:'Burke-Gilman Trail',highway:'cycleway',foot:'designated'},points:[[-1311.61,21.75],[-1308.77,21.57],[-1244.81,3.09],[-1241.81,2.23],[-1235.37,.35],[-1204.39,-8.64],[-1146.94,-24.98],[-1106.98,-37.05]]};
 const water={id:66775791,tags:{name:'Waterway 15 Path',highway:'footway',foot:'yes'},points:[[-1241.43,162.5],[-1240.38,160.63],[-1240.66,157.8],[-1242.87,155.3],[-1245.88,152.82],[-1246.71,150.13],[-1246.95,146.79],[-1245.53,144.27],[-1244.35,142.18],[-1242.38,140.38],[-1241.9,137.81]]};
@@ -353,4 +354,25 @@ test('scheduled closure, seasonal restriction, impassability and construction fa
   }
   const w={...world,roads:[{...trail,tags:{...trail.tags,opening_hours:'24/7',seasonal:'no',construction:'no'}}]};
   assert.deepEqual(select(w,open,()=>0),select({...world,roads:[trail]},open,()=>0));
+});
+
+test('runtime append refuses the flat height fallback and incomplete terrain objects',()=>{
+  for(const terrain of [null,undefined,()=>0,{height:()=>0},{grid:{},height:()=>0,wet:()=>false}]){
+    const landmarks=[{name:'Existing landmark',x:0,z:0}];
+    assert.deepEqual(append(landmarks,world,open,terrain),[]);
+    assert.equal(landmarks.length,1);
+  }
+});
+test('runtime append uses the shared wet predicate even when collision omits water',()=>{
+  const landmarks=[];
+  const added=append(landmarks,world,open,terrainStub(()=>6,(x,z)=>z>100));
+  assert.equal(added.length,1);
+  assert.equal(added[0].osmId,trail.id);
+  assert.equal(added[0].observation.groundElevationMetres,6);
+  assert.deepEqual(landmarks,added);
+});
+test('runtime append respects both live collision and nonfinite DEM samples',()=>{
+  assert.deepEqual(append([],world,()=>true,terrainStub(()=>6)),[]);
+  assert.deepEqual(append([],world,open,terrainStub(()=>NaN)),[]);
+  assert.deepEqual(append([],world,open,terrainStub(()=>6,()=>true)),[]);
 });
