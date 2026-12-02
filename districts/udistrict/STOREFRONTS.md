@@ -28,3 +28,8 @@ Continuous road coverage now uses clipped projected intervals rather than relyin
 
 
 Swept frontage visibility now checks the complete clipped wall-to-road corridor against mapped footprint rings, not just three rays. Narrow closed/unclosed obstacles and a split centerline regression exclude the blocked bay without changing building footprint, height, or collision. Reuses existing building batch substrate and shared DEM sampler; SNU streetscape.js and KAIST district-buildings.js reviewed read-only, root LICENSE files not found, no further upstream code copied. On main 67645ecce51e0802263f5c234c0e05bb403f1bb2, world blob 6a85f1d41e39b659189af704ff68e03350ef584b and DEM blob 9bef8f9ab233428dc3747e3715f9194958e43afa, isolated JavaScript test body using actual MIT Three.js r160 passed 4963 assertions: 26 to 26 rendered buildings, 4552 to 4552 triangles. This is CPU geometry; full Node filesystem test, browser startup/WebGL and new Mapillary JPEG inspection remain unverified.
+
+
+## Raised center stiles (2026-12-03)
+
+The existing five-face sill extrusion is now reused for a 25 mm raised center stile inside each visible glazing bay. The flat frame remains its backing; the metal projection is inset horizontally and vertically to avoid the sill, header and glass. No new material batch, building footprint, collision, height or invented storefront identity. Tested against main `a5e8d74d93ca67cd23e60d03d1eac6ec6a70bd33`: 26 existing mapped buildings, 137 raised stiles, 5922 → 7292 triangles, 5221 isolated JavaScript assertions including actual SNU Three.js r160 CPU geometry. These are generic details, not photo-measured. New Mapillary JPEGs, browser WebGL and public Pages are not verified. The integration owner retains shared startup ownership.
