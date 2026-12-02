@@ -1,0 +1,9 @@
+# UW exploration save slots
+
+Source: authorized SNU Online `menus.js` save(body), lines 214–232, at [34a26c4](https://github.com/yj-yu/gwanak-rpg/blob/34a26c406a81962fd9b2b65ca9fc917cc4f4e896/menus.js#L214-L232); save/read/load/del pattern in [rpg-deep.js](https://github.com/yj-yu/gwanak-rpg/blob/34a26c406a81962fd9b2b65ca9fc917cc4f4e896/rpg-deep.js#L193-L219). Existing `systems/ui/gwanak-menus.css` is byte-identical to upstream `menus.css` (blob 15b8c0240ac734111271b6f7fa16e86a9e8dc35a). Both upstream repositories report no root license; only expressly authorized source is reused, no third-party assets or records copied.
+
+The UW active exploration save remains `uw-rpg-exploration-v1`. Three manual snapshots use `uw.exploration.slot.v1.{1,2,3}`; auto is the live exploration state and is not a second copy. Loading persists before replacing in-memory data, resets the old discovery notice, and does not change coordinates, role, inventory, settings, or multiplayer. Invalid snapshots, foreign save formats and denied writes fail safely. Overwrite/load/delete require explicit confirmation. No file import/export or cross-device save is claimed. Existing role and inventory proposals have independent state; coordinate a versioned full-save schema before extending this. No server endpoints or records are copied.
+
+Integration: menu adapter edits overlap open menu PRs #59, #68, #70, #72, and bridge edits overlap other UI PRs. Preserve each tab and the `w.progress` bridge property when integrating; keep the active exploration key and existing HUD/rank logic. No game.js or index.html changes.
+
+Checks: dependency-free test `node tests/uw-exploration-slots.mjs`; 23 synthetic assertions passed against the exact proposed progression source in V8. Menu and bridge parse in V8. Browser rendering and direct Pages HTTP verification blocked by DNS in this execution environment; main's Pages workflow is successful (run 46875820632). Draft pending browser testing.
