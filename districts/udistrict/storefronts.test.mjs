@@ -151,3 +151,19 @@ assert.deepEqual(ending[0].visibleBays,[0]);
  const far={...splitRoad(12,2,5),points:[[2,-45],[5,-45]]};
  const farGap=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,3.6),splitRoad(11,3.8,32),far]});
  assert.deepEqual(farGap[0].visibleBays,narrowGap[0].visibleBays);
+
+
+// A thin obstruction entirely between the old sample rays must remove only
+// its bay. Check both a closed footprint and an unclosed mapped neighbor.
+const thin=[[.8,-6],[1.1,-6],[1.1,-4],[.8,-4]];
+for(const points of [thin,[...thin,thin[0]]]){
+ const result=withBlocker(points);
+ assert.deepEqual(result[0].visibleBays,[1,2,3]);
+ assert.ok(storefrontVertices(result,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
+}
+// A building outside the wall-to-road corridor must not suppress glazing.
+const behind=withBlocker([[.8,-16],[1.1,-16],[1.1,-14],[.8,-14]]);
+assert.deepEqual(behind[0].visibleBays,clear[0].visibleBays);
+// Splitting the OSM centerline inside the bay must not hide an obstruction.
+const splitThin=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,1),splitRoad(11,1,32)],buildings:[...partialWorld.buildings,{...blocker,points:thin}]});
+assert.deepEqual(splitThin[0].visibleBays,[1,2,3]);
