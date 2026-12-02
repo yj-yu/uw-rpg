@@ -74,6 +74,23 @@ assert.equal(asphaltMesh.material[2].map.wrapS,T.RepeatWrapping);
 const {createStreetWetness}=await import('../../systems/street-wetness.js');
 const villageWetness=createStreetWetness();
 const wetMesh=addVillagePaving(T,new T.Scene(),[...p.promenades,asphaltRoad,road(85,{...base,surface:'concrete'},[[0,0],[0,8]])],()=>0,undefined,villageWetness);
+// Plain pavement uses the donor's neutral-centered, world-space grit and
+// the same grain allocation as asphalt; pavers keep their own color/bump maps.
+const plainShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+assert.equal(wetMesh.material[0].userData.uwVillageGrain,true);
+wetMesh.material[0].onBeforeCompile(plainShader);
+assert.equal(plainShader.uniforms.villageRoadGrain.value,wetMesh.material[2].map);
+assert.match(plainShader.vertexShader,/villageGroundXZ=position\.xz/);
+assert.match(plainShader.fragmentShader,/villageGroundXZ\/2\.15/);
+assert.match(plainShader.fragmentShader,/diffuseColor\.rgb\*=1\.\+villageGrit\*\.37/);
+assert.equal(wetMesh.material[0].map,null,'Do not multiply concrete by a dark asphalt map');
+assert.equal(wetMesh.material[1].userData.uwVillageGrain,undefined);
+assert.equal(asphaltMesh.material[0].userData.uwVillageGrain,undefined);
+const plainOnly=addVillagePaving(T,new T.Scene(),[road(86,{...base,surface:'concrete'},[[0,0],[0,8]])],()=>0);
+const soloShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+plainOnly.material[0].onBeforeCompile(soloShader);
+assert.deepEqual(soloShader.uniforms.villageRoadGrain.value.image.data,roadGrain().bytes);
+assert.equal(plainOnly.material.length,2);
 const dryMaterials=wetMesh.material.map(m=>({color:m.color.clone(),roughness:m.roughness}));
 const wetPositions=wetMesh.geometry.attributes.position.array.slice();
 assert.deepEqual(villageWetness.stats().materials.map(m=>m.kind),['walk','walk','asphalt']);

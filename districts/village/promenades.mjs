@@ -188,6 +188,22 @@ export function pavingGeometry(T,roads,height,groundGeometry){
  let offset=0;bins.forEach((b,i)=>{const n=b.pos.length/3;if(n)g.addGroup(offset,n,i);offset+=n});
  g.computeVertexNormals();if(offset)g.computeBoundingSphere();g.userData.osmPlazaIds=plazaIds;g.userData.osmAsphaltIds=asphaltIds;return g;
 }
+// KAIST campus-roads.js (blob 9f3e6d386c000bc8283ef6a1266e20759e704d7d):
+// reuse its world-space aggregate sample and concrete grit coefficient.
+// UW's shared roadGrain is baked grayscale, so use only its red channel.
+// No joints or surveyed finish inferred for generic paved or concrete ways.
+export function applyVillagePavementGrain(material,grain){
+ material.userData.uwVillageGrain=true;
+ material.onBeforeCompile=s=>{
+  s.uniforms.villageRoadGrain={value:grain};
+  s.vertexShader='varying vec2 villageGroundXZ;\n'+s.vertexShader;
+  s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\nvillageGroundXZ=position.xz;');
+  s.fragmentShader='uniform sampler2D villageRoadGrain; varying vec2 villageGroundXZ;\n'+s.fragmentShader;
+  s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',
+   '#include <color_fragment>\nfloat villageGrit=texture2D(villageRoadGrain,villageGroundXZ/2.15).r-.50;\ndiffuseColor.rgb*=1.+villageGrit*.37;');
+ };
+}
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,wetness=null){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
@@ -205,11 +221,14 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
  // exposed by UW streets.js. Same two-metre world UV scale and road tint;
  // do not infer asphalt from generic 'paved' or untagged footways.
  const materials=[plain,units];
- if(g.userData.osmAsphaltIds.length){
+ const hasPlain=g.groups.some(group=>group.materialIndex===0);
+ if(hasPlain||g.userData.osmAsphaltIds.length){
   const {size,bytes}=roadGrain(),grain=new T.DataTexture(bytes,size,size);
   grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;
   grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
-  materials.push(new T.MeshStandardMaterial({vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
+  if(hasPlain)applyVillagePavementGrain(plain,grain);
+  if(g.userData.osmAsphaltIds.length)
+   materials.push(new T.MeshStandardMaterial({vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
  }
  // Use the SNU-derived shared street wetness controller; register only
  // material groups actually rendered. No separate rain timer or weather state.

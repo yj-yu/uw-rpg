@@ -162,5 +162,7 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
   wetness={dry,wet,restored};
  }
  assert.deepEqual(errors,[]);assert(furniture>0,'No CC0 furniture rendered');
+ assert(await page.evaluate(()=>window.__villagePaving.material[0].userData.uwVillageGrain===true),'Village plain pavement grain missing');
+ assert.deepEqual(diagnostics.filter(message=>/WebGLProgram|shader error|VALIDATE_STATUS/i.test(message)),[],'WebGL shader diagnostics');
  fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,photoProximity,plazaIds,asphaltIds,landcover,errors,captures,wetness},null,2));
 }finally{await browser.close();fs.writeFileSync(file,original);fs.writeFileSync(loadingFile,originalLoading)}
