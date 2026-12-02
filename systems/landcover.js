@@ -81,6 +81,27 @@ export function drapeTriangles(T,geometry,ground,height){
  }
  const out=new T.BufferGeometry();out.setAttribute('position',new T.Float32BufferAttribute(vertices,3));out.setIndex(indices);return out;
 }
+// Arc-length tree-row sampling adapted directly from KAIST campus-planting.js,
+// blob 6236eff7aced5291577c7d4d029bfebc2f53d5b4 (maintainer-authorized).
+// Validate input, omit single-point ways, retain Seattle coordinates. Row samples
+// are visual estimates; OSM tree nodes are separately counted and preferred.
+export function walkLine(points, spacing, place) {
+  if (!Number.isFinite(spacing) || spacing<=0) throw new RangeError("Invalid tree spacing");
+  if (!Array.isArray(points) || points.length<2 || !points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))) return;
+  let next = spacing * 0.5;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i],
+      dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      len = Math.hypot(dx, dz);
+    if (len < 0.01) continue;
+    for (; next < len; next += spacing)
+      place(a[0] + (next * dx) / len, a[1] + (next * dz) / len, -dz / len, dx / len);
+    next -= len;
+  }
+}
+
 export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  const palette={grass:0x719568,meadow:0x829d68,forest:0x496d50,wood:0x527756,scrub:0x788e5d,heath:0x8c9b66,wetland:0x587d6c,park:0x7d9b69,garden:0x7b9a66,pitch:0x6d9669,recreation_ground:0x77976b,playground:0x9a9a71,orchard:0x6b8d5b,allotments:0x8ba36e,cemetery:0x6b8864};
  const groups=new Map();
@@ -98,7 +119,7 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  }
  const locations=[];
  for(const t of data.trees||[])if(t.point)locations.push({point:t.point,tags:t.tags||{}});
- for(const row of data.treeRows||[]){const pts=row.points||[],tags=row.tags||{};for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.floor(l/8);for(let k=0;k<=n;k++){const f=k/Math.max(1,n);locations.push({point:[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],tags})}}}
+ for(const row of data.treeRows||[])walkLine(row.points,8,(x,z)=>locations.push({point:[x,z],tags:row.tags||{},rowSample:true}));
  const unique=[],cell=new Set();for(const t of locations){const [x,z]=t.point,k=Math.round(x/4)+','+Math.round(z/4);if(cell.has(k)||blocked(x,z,.8))continue;cell.add(k);unique.push(t)}
  const treeKinds={evergreen:[],deciduous:[],cherry:[]};
  for(const t of unique){const species=String(t.tags.species||t.tags.genus||t.tags['taxon:species']||'').toLowerCase();const kind=/cherry|prunus/.test(species)?'cherry':/fir|pine|cedar|spruce|hemlock|conifer/.test(species)?'evergreen':'deciduous';treeKinds[kind].push(t.point)}
@@ -125,5 +146,5 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
   });trunks.computeBoundingSphere();crowns.computeBoundingSphere();trunks.name='Woodland and mapped tree trunks';crowns.name='Woodland and mapped '+kind+' canopies';scene.add(trunks,crowns);
  }
 
- return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.length,woodlandProxyTrees:proxies.length};
+ return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length};
 }

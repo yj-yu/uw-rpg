@@ -73,8 +73,9 @@ try{
  const landcover=await page.evaluate(()=>window.__uwReview?.landcover);console.log('Village mapped landscape replacements:',landcover?.villageDrapedAreas);
  assert(landcover?.villageDrapedAreas>0,'No mapped Village landcover replacements');
  assert(landcover?.villageTurfAreas>0,'No mapped artificial turf replacements');
+ assert(landcover?.villageSeatingAreas>0,'No mapped outdoor seating polygons rendered');
  const furniture=await page.evaluate(()=>window.__villageFurniture);console.log('SNU CC0 furniture placements:',furniture);
- const {partitionVillageRoads}=await import('./promenades.mjs');
+ const {partitionVillageRoads,partitionVillageSeating}=await import('./promenades.mjs');
  const {promenades}=partitionVillageRoads(world);
  // Review actual OSM-tagged pavers closest to the geotagged reference photo.
 const [lon,lat]=world.origin;
@@ -97,7 +98,11 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
  assert(lawn,'Mapped Village Green not found');
  const ring=lawn.points.slice(0,-1);
  const lawnCenter=ring.reduce((p,q)=>[p[0]+q[0]/ring.length,p[1]+q[1]/ring.length],[0,0]);
- const shots=[...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'}];
+ const seatAreas=partitionVillageSeating(world).seating;
+ const centers=seatAreas.map(a=>{const ring=a.points.slice(0,-1);return ring.reduce((p,q)=>[p[0]+q[0]/ring.length,p[1]+q[1]/ring.length],[0,0])});
+ centers.sort((a,b)=>Math.hypot(a[0]-camera[0],a[1]-camera[1])-Math.hypot(b[0]-camera[0],b[1]-camera[1]));
+ assert(centers.length,'Mapped outdoor seating target missing');
+ const shots=[...positions.map((p,i)=>({p,name:'promenade-'+i})),{p:lawnCenter,name:'village-green'},{p:centers[0],name:'outdoor-seating'}];
  const captures=[],hashes=new Set();
  fs.mkdirSync('village-review',{recursive:true});
  for(const {p:[x,z],name} of shots){

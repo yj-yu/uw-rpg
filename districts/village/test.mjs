@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -226,3 +226,44 @@ assert(maxResidual<.01,'Actual landscape triangle not aligned to DEM');
 const landscapeReview={replaced:landscapeStats.villageDrapedAreas,actualTriangles,maxResidual,turfAreas:turfMeshes.length,grid:realTerrain.grid};
 fs.writeFileSync('village-review/landscape.json',JSON.stringify(landscapeReview,null,2));
 console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeReview));
+
+ // Actual outdoor seating footprints: no surface or furniture inventory inferred.
+ const seatingFixture={origin:areaOrigin,areas:[
+  {id:41,tags:{leisure:'outdoor_seating'},points:areaPoints},
+  {id:42,tags:{leisure:'outdoor_seating',access:'private'},points:areaPoints},
+  {id:43,tags:{leisure:'outdoor_seating',level:'1'},points:areaPoints},
+  {id:44,tags:{leisure:'outdoor_seating'},points:[[1,1],[1,7],[260,1],[1,1]]},
+  {id:45,tags:{natural:'water'},points:areaPoints}
+ ]};
+ assert.deepEqual(partitionVillageSeating(seatingFixture).seating.map(a=>a.id),[41]);
+ const seatingFixtureScene=new T.Scene();
+ assert.equal(addVillageSeating(T,seatingFixtureScene,partitionVillageSeating(seatingFixture).seating,drape),1);
+ const seated=seatingFixtureScene.children[0],seatPos=seated.geometry.attributes.position;
+ assert.equal(seated.userData.surfaceEvidence,'unspecified');
+ let seatArea=0;
+ for(let i=0;i<seatPos.count;i+=3){
+  const a=[seatPos.getX(i),seatPos.getZ(i)],b=[seatPos.getX(i+1),seatPos.getZ(i+1)],c=[seatPos.getX(i+2),seatPos.getZ(i+2)];
+  const x=(a[0]+b[0]+c[0])/3,z=(a[1]+b[1]+c[1])/3,y=(seatPos.getY(i)+seatPos.getY(i+1)+seatPos.getY(i+2))/3;
+  assert(Math.abs(y-drape.height(x,z)-.045)<.0001);
+  seatArea+=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
+ }
+ assert(Math.abs(seatArea-18)<.0001);
+ const actualSeats=partitionVillageSeating(world).seating;
+ assert(actualSeats.length>0,'Expected mapped outdoor seating polygons');
+ const seatScene=new T.Scene(),seatStats=addVillageLandcover(T,seatScene,{...world,areas:[...actualAreas.landscaped,...actualSeats],trees:[],treeRows:[]},realTerrain.height,()=>false,realTerrain.ground.geometry,addLandcover);
+ assert.equal(seatStats.villageDrapedAreas,actualAreas.landscaped.length);
+ assert.equal(seatStats.villageSeatingAreas,actualSeats.length);
+ const seatMeshes=seatScene.children.filter(m=>m.name==='OSM outdoor seating area');
+ assert.deepEqual(seatMeshes.map(m=>m.userData.osmAreaId).sort(),actualSeats.map(a=>a.id).sort());
+ let seatTriangles=0,seatResidual=0;
+ for(const mesh of seatMeshes){
+  const p=mesh.geometry.attributes.position;seatTriangles+=p.count/3;
+  for(let i=0;i<p.count;i+=3){
+   const x=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3,z=(p.getZ(i)+p.getZ(i+1)+p.getZ(i+2))/3,y=(p.getY(i)+p.getY(i+1)+p.getY(i+2))/3;
+   seatResidual=Math.max(seatResidual,Math.abs(y-realDrape.height(x,z)-.045));
+  }
+ }
+ assert(seatResidual<.01);
+ const seatingReview={ids:actualSeats.map(a=>a.id),triangles:seatTriangles,maxResidual:seatResidual};
+ fs.writeFileSync('village-review/seating.json',JSON.stringify(seatingReview,null,2));
+ console.log('Actual mapped outdoor seating DEM alignment:',JSON.stringify(seatingReview));

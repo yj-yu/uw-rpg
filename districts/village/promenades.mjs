@@ -244,10 +244,56 @@ function applyVillageTurf(T,mesh,map){
  mesh.material.map=map;mesh.material.roughness=.98;mesh.material.needsUpdate=true;
  mesh.name='OSM grass area (artificial turf)';
 }
+
+ // Outdoor seating polygons are actual OSM features, not inferred plazas.
+ // Their surface is unspecified: neutral rendering is illustrative, not a
+ // surveyed material. No furniture, water, or collision coordinates added.
+export function partitionVillageSeating(world){
+ const seating=[],remaining=[];
+ for(const area of world.areas||[]){
+  const t=area.tags||{},p=area.points||[];
+  const match=t.leisure==='outdoor_seating'&&t.access!=='private'&&t.indoor!=='yes'&&!t.layer&&!t.level&&
+   p.length>=4&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite))&&
+   p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]&&p.every(q=>inVillage(world,...q));
+  (match?seating:remaining).push(area);
+ }
+ return {seating,remaining};
+}
+export function addVillageSeating(T,scene,areas,drape){
+ if(!drape)return 0;
+ let count=0,material=null;
+ for(const area of areas){
+  if(!area.points.every(q=>drape.contains(...q)))continue;
+  // Same ShapeGeometry orientation as shared landcover; reuse the existing
+  // KAIST terrain-clipped triangle adapter, including its vertical offset.
+  const shape=new T.Shape();
+  area.points.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));
+  shape.closePath();
+  const source=new T.ShapeGeometry(shape);source.rotateX(-Math.PI/2);
+  const p=source.attributes.position,c=new Float32Array(p.count*3);
+  const neutral=new T.Color(0x9d9b91);
+  for(let i=0;i<p.count;i++)c.set([neutral.r,neutral.g,neutral.b],i*3);
+  source.setAttribute('color',new T.BufferAttribute(c,3));
+  const geometry=drapeVillageAreaGeometry(T,source,drape);source.dispose();
+  if(!geometry)continue;
+  material??=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide});
+  const mesh=new T.Mesh(geometry,material);
+  mesh.name='OSM outdoor seating area';mesh.userData.osmAreaId=area.id;
+  mesh.userData.surfaceEvidence=area.tags?.surface||'unspecified';
+  scene.add(mesh);count++;
+ }
+ return count;
+}
+
 export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover){
  const drape=promenadeDrape(groundGeometry);
- const {remaining,landscaped}=partitionVillageAreas(world);
- if(!drape||!landscaped.length)return {...addLandcover(T,scene,world,height,blocked,groundGeometry),villageDrapedAreas:0};
+ const {remaining:otherAreas,landscaped}=partitionVillageAreas(world);
+ const {remaining,seating}=partitionVillageSeating({...world,areas:otherAreas});
+ if(!drape)return {...addLandcover(T,scene,world,height,blocked,groundGeometry),villageDrapedAreas:0,villageSeatingAreas:0};
+ if(!landscaped.length){
+  const stats=addLandcover(T,scene,{...world,areas:remaining},height,blocked,groundGeometry);
+  return {...stats,villageDrapedAreas:0,villageTurfAreas:0,villageSeatingAreas:addVillageSeating(T,scene,seating,drape)};
+ }
  // All mapped tree nodes/rows still go through the original renderer once.
  // Use its usual height callback outside the district.
  const treeHeight=(x,z)=>inVillage(world,x,z)&&drape.contains(x,z)?drape.height(x,z):height(x,z);
@@ -294,5 +340,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount};
+ return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape)};
 }
