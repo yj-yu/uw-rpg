@@ -20,3 +20,6 @@ Current world blob 6a85f1d41e39b659189af704ff68e03350ef584b: Odegaard 26447602, 
 
 ## Verification
 Run `node tests/campus-codex.mjs`. The exact fetched code and test body ran in isolated JavaScript with mock DOM/storage and actual world JSON: 71 checks passed, four approaches identified, including footprint collision and save reload checks. Native Node and live browser are not yet verified. Direct GitHub git and Pages DNS unavailable locally. Integration owner: keep the two small game.js/uw-bridge.js changes when reconciling pending UI/geometry PRs, then run browser startup and actual walking/quiz verification before merge.
+
+## Active rally guidance
+The same Gwanak `tour.js` blob cited above provides the first-unfinished-stop selection (`nextStop`). Adapted to mapped UW landmarks and knowledge-only cards: following a rally selects the next obtainable card, shows its instruction in the existing codex and marks only an unvisited mapped stop on the existing minimap. The marker is a target, not a route. A separate optional `uw-campus-codex-active-v1` key stores the selected rally; legacy stamp data stays unchanged. No additional panel, reward, server or real event schedule is introduced.
