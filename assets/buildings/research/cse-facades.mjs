@@ -129,6 +129,9 @@ export function researchPlan(b) {
     }else if(lsb){
      const podium=f===0,glassHeight=fh*(podium?.66:.88),w=bay-2*margin;
      const copper=!solar&&nx<-.35&&((column%5)===0||column%5===1)&&f>0;
+     // Kawneer documents wider custom mullions for the PV-bearing bays.
+     // Estimated 105 mm face and 220 mm depth; preserve the glazing and fin roots.
+     const finBay=solar&&f>=2&&(e===solarLongest&&longStackBays.size?longStackBays.has(j):j%2===0);
      // Two adjacent storefront bays form a ground-based glazed entry.
      // Reference photo: dark framed leaves, upper glazing and metal pull handles.
      // Bay choice, hardware and dimensions are illustrative, not surveyed.
@@ -145,7 +148,7 @@ export function researchPlan(b) {
       const inner=j===Math.floor(n/2)?-1:1;
       add("metal",t+inner*dw*.32,sill+dh*.48,.04,.60,.075,.27);
      }else if(copper){add("lsbCopper",t,y+fh*.5,w,fh-.06,.12,.08);}
-     else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,.055,glassHeight,.16,.14);}
+     else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,finBay?.105:.055,glassHeight,finBay?.22:.16,.14);}
      add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
      if(solar&&f>=2){
       // Project solar-fin close-up: slender horizontal glass
@@ -157,7 +160,6 @@ export function researchPlan(b) {
       // Alternate existing bays to approximate the documented column count;
       // retain every curtain-wall pane/transom and align roots with its mullion.
       // Module height, 25 mm joint and projected dimensions are estimates.
-      const finBay=e===solarLongest&&longStackBays.size?longStackBays.has(j):j%2===0;
       if(finBay){
        const moduleHeight=fh*.90, gap=.025, segmentHeight=(moduleHeight-gap)/2;
        // Project reports 6412 square feet total fin area. Estimate projection
