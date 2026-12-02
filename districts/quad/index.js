@@ -299,7 +299,8 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   }
   // Same taper, color function and transforms at both detail levels.
   function barkGeometry(distant=false){
-  const barkGeo=new T.CylinderGeometry(.54,1,1,distant?6:12,distant?1:4);const bp=barkGeo.attributes.position;
+  const radialSegments=distant?6:12,heightSegments=distant?1:4;
+  const barkGeo=new T.CylinderGeometry(.54,1,1,radialSegments,heightSegments);const bp=barkGeo.attributes.position;
   const barkColors=new Float32Array(bp.count*3);
   for(let i=0;i<bp.count;i++){
     const x=bp.getX(i),y=bp.getY(i),z=bp.getZ(i),a=Math.atan2(z,x);
@@ -310,6 +311,20 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     barkColors.set([shade*(1-.12*moss),shade*(1+.11*moss),shade*(1-.23*moss)],i*3);
   }
   bp.needsUpdate=true;barkGeo.setAttribute('color',new T.BufferAttribute(barkColors,3));barkGeo.computeVertexNormals();
+  // CylinderGeometry splits its side at the UV seam. After the irregular bark
+  // deformation, independently computed normals leave a visible vertical line.
+  // Smooth only the two coincident side vertices per ring; keep caps sharp.
+  // Normalize the shared normal, as in the existing KAIST crown geometry.
+  const normals=barkGeo.attributes.normal;
+  const seamNormal=new T.Vector3();
+  for(let row=0;row<=heightSegments;row++){
+    const first=row*(radialSegments+1),last=first+radialSegments;
+    seamNormal.set(normals.getX(first)+normals.getX(last),
+      normals.getY(first)+normals.getY(last),normals.getZ(first)+normals.getZ(last)).normalize();
+    normals.setXYZ(first,seamNormal.x,seamNormal.y,seamNormal.z);
+    normals.setXYZ(last,seamNormal.x,seamNormal.y,seamNormal.z);
+  }
+  normals.needsUpdate=true;
   return barkGeo;
   }
   const nearWood=batch('Yoshino trunks and branches',barkGeometry(),wood,(r,o)=>{o.position.copy(r.position);o.quaternion.copy(r.rotation);o.scale.set(...r.scale)});
