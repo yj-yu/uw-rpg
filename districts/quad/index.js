@@ -21,7 +21,7 @@ function insideRing(p,ring){
 }
 function isMappedCherry(t){
  const tags=t.tags||{},s=[tags.species,tags['species:en'],tags['taxon:species']].filter(Boolean).join(' ').toLowerCase();
- return (tags['species:wikidata']==='Q163078'||/yedoensis|yoshino|\bcherry\b/.test(s))&&!/laurel|plum|peach|apricot|almond|cerasifera/.test(s);
+ return (tags['species:wikidata']==='Q163078'||/\byedoensis\b|\byoshino\b/.test(s))&&!/laurel|plum|peach|apricot|almond|cerasifera/.test(s);
 }
 export function quadTreeRecords(world,{blocked=()=>false}={}){
  const origin=world?.origin;
@@ -262,13 +262,14 @@ export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,seaso
  if(!group.userData.treeCount)return {world,group,landcoverBlocked:blocked};
  const sites=group.userData.sites;
  const covered=p=>validPoint(p)&&sites.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.05);
- const trees=(world.trees||[]).filter(t=>!covered(t.point));
+ const trees=(world.trees||[]).filter(t=>!covered(t?.point));
  // Mapped nodes take precedence. A nearby row/proxy can be suppressed without
  // removing a distinct mapped neighbour from the generic pass.
- const preserved=trees.filter(t=>validPoint(t.point)).map(t=>t.point);
+ const pointKey=(x,z)=>`${x},${z}`;
+ const preserved=new Set(trees.filter(t=>validPoint(t?.point)).map(t=>pointKey(...t.point)));
  const landcoverBlocked=(x,z,r)=>{
   if(blocked(x,z,r))return true;
-  if(preserved.some(p=>p[0]===x&&p[1]===z))return false;
+  if(preserved.has(pointKey(x,z)))return false;
   return sites.some(p=>Math.hypot(p[0]-x,p[1]-z)<4);
  };
  scene.add(group);
