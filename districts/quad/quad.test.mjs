@@ -113,9 +113,25 @@ if(T){
  const stats=buildQuadLandcover(T,scene,map,{heightAt,ground,season:'summer',addLandcover:generic,leafMaterial});
  assert.deepEqual(stats,{trees:3,treeNodeInventory:3,treeRowInventory:map.treeRows.length,areas:{park:1},quadCherries:2});
  assert.equal(calls,1);assert.equal(leafCalls,1);assert.equal(map.trees.length,3);assert.equal(scene.children.length,1);
- assert.equal(scene.children[0].children.find(m=>m.name==='Yoshino seasonal crowns').material.userData.uwLeafDetail,true);
+ assert.equal(scene.children[0].getObjectByName('Yoshino seasonal crowns').material.userData.uwLeafDetail,true);
  createQuadDistrict(T,map,{heightAt,season:'spring',leafMaterial});
  createQuadDistrict(T,map,{heightAt,season:'winter',leafMaterial});assert.equal(leafCalls,1);
  const fallback={trees:3};assert.equal(buildQuadLandcover(T,new T.Scene(),map,{heightAt,addLandcover:(t,s,d)=>{assert.equal(d,map);return fallback}}),fallback);
  console.log('Shared landcover composition, preserved inventory diagnostics, season-specific material and flat fallback passed');
+}
+
+if(T){
+ const scene=new T.Scene(),heightAt=(x,z)=>50+x*.01+z*.02;
+ const group=createQuadDistrict(T,w,{heightAt,crownLod:true});scene.add(group);
+ const lod=group.getObjectByName('Yoshino crown LOD'),near=lod.levels[0].object,far=lod.levels[1].object;
+ assert.equal(near.count,far.count);assert.equal(near.instanceMatrix,far.instanceMatrix);assert.equal(near.instanceColor,far.instanceColor);assert.equal(near.material,far.material);
+ assert.equal(near.geometry.attributes.position.count,960);assert.equal(far.geometry.attributes.position.count,420);
+ assert(near.visible&&!far.visible);scene.updateMatrixWorld(true);
+ assert(near.getWorldPosition(new T.Vector3()).length()<1e-8);assert(far.getWorldPosition(new T.Vector3()).length()<1e-8);
+ const camera=new T.PerspectiveCamera();camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);assert(near.visible&&!far.visible);
+ camera.position.x+=lod.levels[1].distance+10;camera.updateMatrixWorld(true);lod.update(camera);assert(!near.visible&&far.visible);
+ camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);assert(near.visible&&!far.visible);
+ const fixed=createQuadDistrict(T,w,{heightAt,crownLod:false});assert.deepEqual(fixed.getObjectByName(near.name).instanceMatrix.array,near.instanceMatrix.array);
+ assert(!createQuadDistrict(T,w,{heightAt,crownLod:true,season:'winter'}).getObjectByName('Yoshino crown LOD'));
+ console.log('Shared-buffer crown LOD switches by camera distance with unchanged instance transforms');
 }

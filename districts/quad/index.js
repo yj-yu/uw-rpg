@@ -92,7 +92,7 @@ export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false){
 
 // Direct adaptation of the authorized KAIST crown geometry in systems/tree-geometry.js
 // (campus-planting.js blob 6236eff7aced5291577c7d4d029bfebc2f53d5b4).
-function quadCrownGeometry(T) {
+function quadCrownGeometry(T, distant = false) {
     const positions = [],
       normals = [],
       colors = [],
@@ -109,7 +109,7 @@ function quadCrownGeometry(T) {
       [-.36,.26,-.31,.44,.46,.45]
     ];
     for (const [i, [cx, cy, cz, rx, ry, rz]] of lobes.entries()) {
-      const geo = new T.IcosahedronGeometry(1, i < 3 ? 1 : 0).rotateY(i * 1.71);
+      const geo = new T.IcosahedronGeometry(1, !distant && i < 3 ? 1 : 0).rotateY(i * 1.71);
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i);
@@ -134,7 +134,7 @@ function quadCrownGeometry(T) {
     return geometry;
   }
 
-export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial}={}){
+export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
   const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),season};
@@ -184,7 +184,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const material=makeMaterial?makeMaterial():new T.MeshStandardMaterial({color:0xffffff,roughness:.92,vertexColors:!!geometry.attributes.color});
     const m=new T.InstancedMesh(geometry,material,rows.length);m.name=name;
     rows.forEach((r,i)=>{apply(r,o);o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,new T.Color(r.color??r.shade));});
-    m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.computeBoundingSphere();group.add(m);
+    m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.computeBoundingSphere();group.add(m);return m;
   }
   const barkGeo=new T.CylinderGeometry(.54,1,1,12,4);const bp=barkGeo.attributes.position;
   const barkColors=new Float32Array(bp.count*3);
@@ -208,7 +208,25 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   };
   // Reuse the shared authorized KAIST leaf shader for leafy seasons only.
   const leafy=season==='summer'||season==='autumn';
-  batch('Yoshino seasonal crowns',blossomGeo,crown,apply,leafy&&typeof leafMaterial==='function'?()=>leafMaterial(T,0xffffff):undefined);
+  const nearCrown=batch('Yoshino seasonal crowns',blossomGeo,crown,apply,leafy&&typeof leafMaterial==='function'?()=>leafMaterial(T,0xffffff):undefined);
+  // Reuse KAIST campus-planting.js's shared-buffer LOD pattern for this single
+  // compact mapped grove. The low-detail lobes retain the same envelopes.
+  if(crownLod&&nearCrown){
+    const lod=new T.LOD(),far=new T.InstancedMesh(quadCrownGeometry(T,true),nearCrown.material,0);
+    far.count=nearCrown.count;
+    far.instanceMatrix=nearCrown.instanceMatrix;
+    far.instanceColor=nearCrown.instanceColor;
+    far.name=nearCrown.name+' distant';
+    far.computeBoundingSphere();
+    lod.name='Yoshino crown LOD';
+    lod.position.copy(nearCrown.boundingSphere.center);
+    nearCrown.position.copy(lod.position).negate();
+    far.position.copy(nearCrown.position);
+    lod.addLevel(nearCrown,0);
+    lod.addLevel(far,nearCrown.boundingSphere.radius+110,.12);
+    far.visible=false;
+    group.add(lod);
+  }
   // A notched oval silhouette, flat against the DEM instead of a floating box.
   const petal=new T.Shape();
   petal.moveTo(0,-.5);
@@ -225,8 +243,8 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
 // trees intact; never promote estimated row samples into the mapped inventory.
 // Integration owner must use the returned landcoverBlocked callback ONLY for
 // generic landcover, never for player/building collisions.
-export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season,leafMaterial}={}){
- const group=createQuadDistrict(T,world,{heightAt,blocked,season,leafMaterial});
+export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season,leafMaterial,crownLod=false}={}){
+ const group=createQuadDistrict(T,world,{heightAt,blocked,season,leafMaterial,crownLod});
  if(!group.userData.treeCount)return {world,group,landcoverBlocked:blocked};
  const sites=group.userData.sites;
  const covered=p=>validPoint(p)&&sites.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.05);
@@ -245,10 +263,10 @@ export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,seaso
 
 // One-call adapter for the existing landcover pass, not a second renderer.
 // Preserve review diagnostics for the original inventory and replaced nodes.
-export function buildQuadLandcover(T,scene,world,{heightAt,blocked=()=>false,ground,season='spring',addLandcover,leafMaterial}={}){
+export function buildQuadLandcover(T,scene,world,{heightAt,blocked=()=>false,ground,season='spring',addLandcover,leafMaterial,crownLod=true}={}){
  if(typeof addLandcover!=='function')throw new TypeError('Existing addLandcover is required');
  if(!ground||typeof heightAt!=='function')return addLandcover(T,scene,world,heightAt,blocked,ground);
- const replacement=replaceQuadTrees(T,scene,world,{heightAt,blocked,season,leafMaterial});
+ const replacement=replaceQuadTrees(T,scene,world,{heightAt,blocked,season,leafMaterial,crownLod});
  const stats=addLandcover(T,scene,replacement.world,heightAt,replacement.landcoverBlocked,ground);
  const count=replacement.group.userData.treeCount;
  return {...stats,trees:(stats.trees||0)+count,treeNodeInventory:(world.trees||[]).length,treeRowInventory:(world.treeRows||[]).length,quadCherries:count};
