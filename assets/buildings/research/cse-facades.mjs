@@ -127,7 +127,13 @@ export function researchPlan(b) {
      }else if(copper){add("lsbCopper",t,y+fh*.5,w,fh-.06,.12,.08);}
      else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,.055,glassHeight,.16,.14);}
      add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
-     if(solar&&f>=2){add("pv",t-bay*.5+margin*.5,y+fh*.51,.028,fh*.90,.52,.29);}
+     if(solar&&f>=2){
+      // Project solar-fin close-up: slender horizontal glass
+      // divisions behind the vertical fins. Estimated 45 mm metal profile,
+      // kept behind the existing center mullion and inside each glass bay.
+      add("metal",t,y+fh*.52,w,.045,.10,.13);
+      add("pv",t-bay*.5+margin*.5,y+fh*.51,.028,fh*.90,.52,.29);
+     }
      if(entryLeaf)add("metal",t,.025,w,.05,.20,.17);
     }else if(gates){
      // Pair consecutive stories into vertical rainscreen strips. Four finish variants
