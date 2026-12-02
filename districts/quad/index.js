@@ -1,10 +1,31 @@
 ﻿// Quad-specific mapped tree replacement. No invented tree coordinates.
 // See README.md for sources and integration.
 const quadSegmentDistance=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*dz,t=d?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/d)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dz)};
-const quadRoadWidths={footway:2.2,path:1.8,pedestrian:4,steps:3,cycleway:3,service:4,residential:6,primary:11,secondary:9,tertiary:7};
-function quadRoadSegments(world,origin,radius){
+// Ground-road widths and sidewalk rules adapted from the existing UW
+// systems/streets.js (317921e73e4e9ed47ae371f3a53e60066acc6a0f), not survey widths.
+const quadRoadWidths={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
+const quadMotor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
+export function quadRoadSegments(world,origin,radius){
  const paths=[];
- for(const r of world.roads||[]){if(r.tags?.tunnel==='yes'||r.tags?.bridge==='yes')continue;const w=parseFloat(r.tags?.width)||quadRoadWidths[r.tags?.highway]||4;for(let i=1;i<(r.points?.length||0);i++){const a=r.points[i-1],b=r.points[i];if(quadSegmentDistance(origin,a,b)<radius)paths.push([a,b,Math.min(20,Math.max(1,w))/2]);}}
+ for(const r of world.roads||[]){
+  const t=r?.tags||{},kind=t.highway;
+  if(!kind||t.tunnel==='yes'||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
+  const tagged=parseFloat(t.width);
+  const w=Number.isFinite(tagged)&&tagged>0&&tagged<50?tagged:quadRoadWidths[kind]||quadRoadWidths[kind.replace(/_link$/,'')]||3;
+  const side=t.sidewalk,sidewalk=quadMotor.test(kind)&&(/primary|secondary|tertiary|residential/.test(kind))&&side!=='no'&&side!=='separate';
+  for(let i=1;i<(r.points?.length||0);i++){
+   const a=r.points[i-1],b=r.points[i];if(!validPoint(a)||!validPoint(b))continue;
+   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   if(len<.05||quadSegmentDistance(origin,a,b)>radius+w/2+1.7)continue;
+   paths.push([a,b,w/2]);
+   // Same directed sidewalk offsets as the actual renderer; include curb within the strip.
+   if(sidewalk)for(const sign of [-1,1]){
+    if(side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;
+    const d=sign*(w/2+.85),ox=-dz/len*d,oz=dx/len*d;
+    paths.push([[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85]);
+   }
+  }
+ }
  return paths;
 }
 // Use the mapped Quad park polygon rather than a rectangle inferred from four halls.
