@@ -109,12 +109,30 @@ export function quadPetalLift(x,z,surfaces=[]){
  }
  return lift;
 }
-export function quadPetalFrame(x,z,heightAt,blocked=()=>false,surfaceLift=.045){
+// Match the exact PlaneGeometry triangle split in UW systems/terrain.js
+// (KAIST-derived triangleHeight), not an averaged normal across a DEM seam.
+// Read only the existing ground vertex buffer; never alter terrain vertices.
+export function quadTerrainGrade(ground){
+ const geo=ground?.geometry||ground,p=geo?.attributes?.position;
+ const nx=geo?.parameters?.widthSegments+1,nz=geo?.parameters?.heightSegments+1;
+ if(!p||!Number.isInteger(nx)||!Number.isInteger(nz)||nx<2||nz<2||p.count!==nx*nz)return null;
+ const x0=p.getX(0),z0=p.getZ(0),dx=(p.getX(nx-1)-x0)/(nx-1),dz=(p.getZ(p.count-1)-z0)/(nz-1);
+ if(![x0,z0,dx,dz].every(Number.isFinite)||dx<=0||dz<=0)return null;
+ return (x,z)=>{
+  const u=(x-x0)/dx,v=(z-z0)/dz;
+  if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||v<0||u>nx-1||v>nz-1)return null;
+  const i=Math.min(nx-2,Math.floor(u)),j=Math.min(nz-2,Math.floor(v)),k=j*nx+i;
+  const nw=p.getY(k),ne=p.getY(k+1),sw=p.getY(k+nx),se=p.getY(k+nx+1);
+  if(![nw,ne,sw,se].every(Number.isFinite))return null;
+  return u-i+v-j<=1?[(ne-nw)/dx,(sw-nw)/dz]:[(se-sw)/dx,(se-ne)/dz];
+ };
+}
+export function quadPetalFrame(x,z,heightAt,blocked=()=>false,surfaceLift=.045,terrainGrade=null){
  if(blocked(x,z,.04))return null;
  const h=heightAt(x,z),d=.12;
  const a=heightAt(x-d,z),b=heightAt(x+d,z),c=heightAt(x,z-d),e=heightAt(x,z+d);
  if(![h,a,b,c,e].every(Number.isFinite))return null;
- const dx=(b-a)/(2*d),dz=(e-c)/(2*d);
+ const [dx,dz]=terrainGrade?.(x,z)||[(b-a)/(2*d),(e-c)/(2*d)];
  if(Math.hypot(dx,dz)>1.2)return null;
  const n=Math.hypot(dx,1,dz);
  return {p:[x,h+surfaceLift+.02,z],normal:[-dx/n,1/n,-dz/n]};
@@ -205,13 +223,13 @@ export function quadBlossomMaterial(T,leafMaterial,canvas){
  return material;
 }
 
-export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false}={}){
+export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
   const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),season};
   if(!sites.length)return group;
   const seedRand=(seed)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
-  const wood=[],crown=[],petals=[];
+  const wood=[],crown=[],petals=[],terrainGrade=quadTerrainGrade(ground);
   const up=new T.Vector3(0,1,0),o=new T.Object3D();
   const colors={spring:[0xffe2e9,0xf5c2d0,0xfff0f0,0xe9b2c7],summer:[0x587e3e,0x76954b,0x426b37],autumn:[0xcf8848,0xb75236,0xf2ad59],winter:[]};
   const hues=colors[season]||colors.spring;
@@ -246,7 +264,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     if(hues.length)crown.push({p:[x+leanX,y+h,z+leanZ],s:[2.05,.95,1.9],a:spin,color:hues[0]});
     if(season==='spring')for(let i=0;i<80;i++){
       const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*4.2,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
-      const frame=quadPetalFrame(px,pz,heightAt,blocked,quadPetalLift(px,pz,roads)),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
+      const frame=quadPetalFrame(px,pz,heightAt,blocked,quadPetalLift(px,pz,roads),terrainGrade),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
       if(frame)petals.push({...frame,s,a:rotation,color:hues[i%hues.length]});
     }
   }
@@ -331,8 +349,8 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
 // trees intact; never promote estimated row samples into the mapped inventory.
 // Integration owner must use the returned landcoverBlocked callback ONLY for
 // generic landcover, never for player/building collisions.
-export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season,leafMaterial,crownLod=false}={}){
- const group=createQuadDistrict(T,world,{heightAt,blocked,season,leafMaterial,crownLod});
+export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season,leafMaterial,crownLod=false,ground}={}){
+ const group=createQuadDistrict(T,world,{heightAt,blocked,season,leafMaterial,crownLod,ground});
  if(!group.userData.treeCount)return {world,group,landcoverBlocked:blocked};
  const sites=group.userData.sites;
  const covered=p=>validPoint(p)&&sites.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.05);
@@ -355,7 +373,7 @@ export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,seaso
 export function buildQuadLandcover(T,scene,world,{heightAt,blocked=()=>false,ground,season='spring',addLandcover,leafMaterial,crownLod=true}={}){
  if(typeof addLandcover!=='function')throw new TypeError('Existing addLandcover is required');
  if(!ground||typeof heightAt!=='function')return addLandcover(T,scene,world,heightAt,blocked,ground);
- const replacement=replaceQuadTrees(T,scene,world,{heightAt,blocked,season,leafMaterial,crownLod});
+ const replacement=replaceQuadTrees(T,scene,world,{heightAt,blocked,season,leafMaterial,crownLod,ground});
  const stats=addLandcover(T,scene,replacement.world,heightAt,replacement.landcoverBlocked,ground);
  const count=replacement.group.userData.treeCount;
  return {...stats,trees:(stats.trees||0)+count,treeNodeInventory:(world.trees||[]).length,treeRowInventory:(world.treeRows||[]).length,quadCherries:count};
