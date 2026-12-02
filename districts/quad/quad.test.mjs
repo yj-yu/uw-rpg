@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -195,4 +195,35 @@ if(T){
  assert.equal(landcoverBlocked(-20,11,.8),true);
  assert.equal(landcoverBlocked(-20,10,.8),true);
  assert.equal(landcoverBlocked(30,30,.8),false);
+}
+
+if(T){
+ // Exercise the same canvas passed to the shared KAIST material factory.
+ // A stub 2D context verifies deterministic drawing without requiring WebGL.
+ const ops=[],pen={fillRect(...v){ops.push(['rect',...v])},beginPath(){},ellipse(...v){assert(v.every(Number.isFinite));ops.push(['ellipse',...v])},fill(){}};
+ const canvas={getContext:()=>pen};
+ let calls=0;
+ const factory=(t,c,source)=>{
+  calls++;assert.equal(t,T);assert.equal(c,0xffffff);assert.equal(source,canvas);
+  source.width=source.height=256;
+  return new t.MeshStandardMaterial({color:c,vertexColors:true});
+ };
+ const material=quadBlossomMaterial(T,factory,canvas);
+ assert(material.userData.uwBlossomDetail);assert.equal(calls,1);
+ const first=JSON.stringify(ops);assert(ops.filter(v=>v[0]==='ellipse').length>=7500);
+ ops.length=0;quadBlossomMaterial(T,factory,canvas);assert.equal(JSON.stringify(ops),first);
+ assert(!quadBlossomMaterial(T,factory,null).userData.uwBlossomDetail);assert.equal(calls,2);
+ const saved=globalThis.document;
+ try{
+  globalThis.document={createElement:()=>canvas};
+  const heightAt=(x,z)=>50+x*.01+z*.02;
+  const g=createQuadDistrict(T,w,{heightAt,crownLod:true,leafMaterial:factory});
+  const near=g.getObjectByName('Yoshino seasonal crowns'),far=g.getObjectByName('Yoshino seasonal crowns distant');
+  assert(near.material.userData.uwBlossomDetail);assert.equal(near.material,far.material);
+  const plain=createQuadDistrict(T,w,{heightAt,crownLod:true});
+  assert.deepEqual(near.instanceMatrix.array,plain.getObjectByName(near.name).instanceMatrix.array);
+  assert.deepEqual(near.instanceColor.array,plain.getObjectByName(near.name).instanceColor.array);
+  assert.equal(g.children.length,3);assert.equal(calls,3);
+ }finally{if(saved===undefined)delete globalThis.document;else globalThis.document=saved;}
+ console.log('Spring blossom canvas detail: deterministic, shared LOD material, fallback and unchanged geometry passed');
 }
