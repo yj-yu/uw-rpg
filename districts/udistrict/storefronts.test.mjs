@@ -27,3 +27,23 @@ if(process.argv.includes('--three')){
  assert.equal(scene.children.length,1);
 }
 console.log(JSON.stringify({planned:plans.length,rendered:v.ids.length,triangles:v.positions.length/9}));
+
+// A DEM ridge inside a storefront bay must raise its level sill.
+const fixture={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[0,5],h:8};
+const ridge=(x,z)=>z===5?0:Math.max(0,1.1-Math.abs(x-1.21)*2);
+const rv=storefrontVertices([fixture],ridge);
+assert.equal(rv.ids.length,1);
+let glassMin=Infinity;
+for(let i=0;i<rv.positions.length;i+=3)if(rv.colors[i]===.16)glassMin=Math.min(glassMin,rv.positions[i+1]);
+assert.ok(glassMin>=1.59);
+assert.deepEqual(storefrontVertices([fixture],(x,z)=>z===5?0:5).ids,[]);
+const reverse={...fixture,a:fixture.q,q:fixture.a};
+assert.equal(storefrontVertices([reverse],ridge).positions.length,rv.positions.length);
+for(const p of [...plans,fixture,reverse]){
+ const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
+ for(let i=0;i<a.positions.length;i+=9){
+  const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
+  const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
+  assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
+ }
+}
