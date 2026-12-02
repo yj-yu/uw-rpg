@@ -48,6 +48,10 @@ const path = require('node:path');
     fs.writeFileSync(out+'/terrain-landcover.json',JSON.stringify(diagnostics,null,2));
     if(!diagnostics.landcover||!diagnostics.landcover.areas||diagnostics.buildingLabels<1)throw Error('OSM landcover or building nameplates did not load');
     if(!Number.isInteger(diagnostics.furniturePlacements)||diagnostics.furniturePlacements<1)throw Error('No licensed campus furniture rendered; inspect CC0 staging and placement');
+    const map=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+    if(map.trees?.length){
+      if(diagnostics.landcover.treeNodeInventory!==map.trees.length||diagnostics.landcover.treeRowInventory!==(map.treeRows||[]).length||diagnostics.landcover.trees<1)throw Error('Actual OSM vegetation inventory did not render');
+    }
     if(!Number.isInteger(diagnostics.landcover.woodlandProxyTrees)||diagnostics.landcover.woodlandProxyTrees<1)throw Error('No visual woodland canopy rendered from mapped wood/forest areas');
     const models=await page.evaluate(()=>window.__uwReview.models());
     // Missing exact-identity landmarks remain tracked by PRs #19/#31 and #28.

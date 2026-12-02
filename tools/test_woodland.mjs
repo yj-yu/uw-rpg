@@ -41,3 +41,17 @@ assert.deepEqual(samples([[0,0],[NaN,0],[20,0]]),[]);
 assert.deepEqual(samples([[0,0]]),[]);
 assert.throws(()=>samples([[0,0],[10,0]],0),RangeError);
 console.log('Eight continuous tree-row sampling checks passed');
+
+const {selectTreeLocations,treeKind}=await import('../systems/tree-placement.js');
+assert.equal(treeKind({leaf_type:'needleleaved'}),'evergreen');
+assert.equal(treeKind({genus:'Pseudotsuga'}),'evergreen');
+assert.equal(treeKind({species:'Prunus serrulata'}),'cherry');
+assert.equal(treeKind({leaf_type:'broadleaved',leaf_cycle:'evergreen'}),'deciduous');
+assert.equal(treeKind({}),'deciduous');
+const exact=[{id:1,point:[0,0]},{id:2,point:[1,0]},{id:1,point:[20,0]},{id:3,point:[NaN,0]},{id:4,point:[9,0]}];
+const selected=selectTreeLocations(exact,[{id:8,points:[[0,0],[24,0]]}],x=>x===9,walkLine);
+assert.deepEqual(selected.filter(t=>!t.rowSample).map(t=>t.id),[1,2]);
+assert.deepEqual(selected.filter(t=>t.rowSample).map(t=>t.point),[[12,0],[20,0]]);
+assert(selected.some(t=>t.point[0]===1));
+assert(selected.every(t=>Number.isFinite(t.point[0])));
+console.log('Mapped node priority and tree tag classification passed');
