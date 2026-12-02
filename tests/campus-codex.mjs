@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,33);
+assert.ok(denny);assert.equal(LORE.length,36);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -178,3 +178,34 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Make a Campus Audio Brief'));
  console.log('Campus audio notebook, visit gate and persistence tests passed');
+
+ // Commute trail: three distinct existing stops; each must be visited.
+ button('Campus quests');button('Follow Husky Commute Trail');
+ const startCommute=ui.count;
+ const trip=RALLIES.find(r=>r.id==='campus-commute');
+ assert.equal(new Set(trip.stops.map(id=>LORE.find(c=>c.id===id).place)).size,3);
+ for(const [id,answer] of [['uw-upass-transit','Link light rail'],['hub-bike-walk','Walk the bicycle']]){
+  const card=LORE.find(c=>c.id===id);
+  progress.state.visited=progress.state.visited.filter(n=>n!==card.place);
+  assert.equal(ui.nextTarget.name,card.place);
+  button('Next quest step');const prior=ui.count;
+  button(answer);assert.ok(has('Visit '+card.place));assert.equal(ui.count,prior);
+  progress.state.visited.push(card.place);button(answer);assert.equal(ui.count,prior+1);
+ }
+ const commute=LORE.find(c=>c.id==='campus-commute-check');
+ progress.state.visited=progress.state.visited.filter(n=>n!==commute.place);
+ assert.equal(ui.nextTarget.name,commute.place);button('Next quest step');
+ assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ button(commute.exercise[0].options[commute.exercise[0].answer]);assert.ok(has('Visit The Quad'));
+ assert.equal(ui.count,startCommute+2);
+ progress.state.visited.push(commute.place);
+ button(commute.exercise[0].options[0]);assert.ok(has('Try a more'));
+ for(let i=0;i<commute.exercise.length;i++){
+  const q=commute.exercise[i];button(q.options[q.answer]);
+  if(i<commute.exercise.length-1){assert.equal(ui.count,startCommute+2);button('Next review');}
+ }
+ assert.equal(ui.count,startCommute+3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['campus-commute-check'],true);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Plan a Car-Free Campus Day'));
+ console.log('Commute trail: visit gates, staged checklist, guidance, persistence passed');
