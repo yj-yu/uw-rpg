@@ -65,6 +65,14 @@ assert.ok(Math.abs(mount.plateY-mountGrade(10,20)-.012*mountN)<1e-9);
 assert.deepEqual([mount.x,mount.z],[10,20]);
 assert.ok(mount.top>=mountGrade(10,20)+.024*mountN);
 assert.deepEqual(rackFootSupport(10,20,20,(x,z)=>x===10&&z===20?17:NaN).plateNormal,[-0,1,-0]);
+// A local DEM seam can rise between the four slope probes. The lower
+// decagonal disk must not intersect a sampled high point; preserve X/Z.
+const seam=(x,z)=>17+Math.max(0,Math.min(x-10,z-20))*2;
+const seamMount=rackFootSupport(10,17.02,20,seam);
+assert.ok(seamMount.plateLift>.05);
+assert.deepEqual([seamMount.x,seamMount.z],[10,20]);
+assert.ok(seamMount.top>=seamMount.plateY+.012);
+assert.ok(Math.abs(mount.plateLift)<1e-9);
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
 const scene=new T.Scene(),height=(x,z)=>17+x*.01+z*.02;
@@ -164,6 +172,20 @@ assert.equal(pavedPlates.count,2);
 for(let i=0;i<2;i++){
  pavedPlates.getMatrixAt(i,m);v.setFromMatrixPosition(m);
  assert(Math.abs(v.y-17.097)<1e-5);
+}
+// Actual Three.js cylinder vertices: both mounts clear an oblique DEM seam.
+const footSeam=(x,z)=>17+Math.max(0,Math.min(x-9.6,z-20))*2;
+const seamGroup=paintRacks(T,new T.Scene(),{sites:[ridgeSite],rejected:{}},footSeam);
+const seamPlates=seamGroup.children.find(c=>c.name==='Single hoop ground plates');
+assert.equal(seamPlates.count,2);
+const disk=seamPlates.geometry.attributes.position;
+for(let i=0;i<seamPlates.count;i++){
+ seamPlates.getMatrixAt(i,m);
+ for(let j=0;j<disk.count;j++){
+  if(Math.abs(disk.getY(j)+.012)>1e-6)continue;
+  v.fromBufferAttribute(disk,j).applyMatrix4(m);
+  assert.ok(v.y>=footSeam(v.x,v.z)-1e-5);
+ }
 }
 // Simulate the exact existing addCampusFurniture instancing convention with
 // independently loaded GLB buffers, not object-identity or guessed mesh names.
