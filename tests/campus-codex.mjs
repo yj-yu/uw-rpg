@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,27);
+assert.ok(denny);assert.equal(LORE.length,30);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -100,7 +100,7 @@ console.log('Codex live search and collection filters passed');
 const category=all(root).find(e=>e['aria-label']==='Filter campus fact categories');
 input.value='';filter.value='all';category.value='Campus events';category.onchange();
 assert.equal(visibleRows().length,LORE.filter(c=>c.category==='Campus events').length);
-input.value='club';input.oninput();assert.equal(visibleRows().length,1);
+input.value='meet the campus clubs';input.oninput();assert.equal(visibleRows().length,1);
 button('Meet the Campus Clubs');button('Meeting student organizations');
 assert.ok(has('History stamp collected'));
 const otherTab=JSON.parse(store.get('uw-campus-codex-v1'));otherTab['future-feature']=true;otherTab['research-opportunities']=true;store.set('uw-campus-codex-v1',JSON.stringify(otherTab));
@@ -133,3 +133,26 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ The Mystery of the Unlabeled Photograph'));
  console.log('Staged archive review, visit gate and persistence tests passed');
+
+ // HUB campus-life rally uses the existing mapped HUB, with no real reservations.
+ button('All cards');input.value='';filter.value='all';category.value='all';input.oninput();
+ progress.state.visited=progress.state.visited.filter(n=>n!=='Husky Union Building');
+ button('Campus quests');button('Follow HUB Community Night');
+ assert.equal(ui.nextTarget.name,'Husky Union Building');
+ button('Next quest step');button('Twelve');assert.ok(has('Visit Husky Union Building'));
+ const beforeHub=ui.count;
+ progress.state.visited.push('Husky Union Building');
+ button('Twelve');assert.equal(ui.count,beforeHub+1);
+ button('Next quest step');button('Student government');assert.equal(ui.count,beforeHub+2);
+ button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ const hub=LORE.find(c=>c.id==='hub-welcome-planner');
+ button(hub.exercise[0].options[0]);assert.ok(has('Try a more'));
+ for(let i=0;i<hub.exercise.length;i++){
+  const q=hub.exercise[i];button(q.options[q.answer]);
+  if(i<hub.exercise.length-1){assert.equal(ui.count,beforeHub+2);button('Next review');}
+ }
+ assert.equal(ui.count,beforeHub+3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['hub-welcome-planner'],true);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Plan a Club Game Night'));
+ console.log('HUB community rally, visit gate and persistence tests passed');
