@@ -119,3 +119,17 @@ for(let i=0;i<grain.bytes.length;i+=4){
 assert(minGray<60&&maxGray>200,'Aggregate and repair variation missing');
 assert(Math.abs(meanGray/(grain.size**2)-125.65083312988281)<1e-8,'Pinned deterministic donor grain changed');
 console.log('KAIST road grain: 256x256, deterministic opaque aggregate and repaired crack variation passed');
+
+
+// SNU solar algorithm, adapted to Seattle and a fixed Pacific game clock.
+import {sunAt,gameDate,clockParts} from '../systems/seattle-sky.js';
+for(const day of [1,80,172,266,355,366])for(const hour of [0,6,12,18,23.99]){
+ const s=sunAt(day,hour);assert(Math.abs(Math.hypot(s.x,s.y,s.z)-1)<1e-12);
+}
+assert(sunAt(80,6).x>.9&&sunAt(80,18).x<-.9,'Sun must rise east and set west');
+assert(sunAt(172,12).el>sunAt(355,12).el,'Seattle seasonal solar elevation');
+assert(sunAt(80,12).z>0&&sunAt(80,0).y<0,'South at noon, below horizon at midnight');
+assert.equal(clockParts(gameDate(new Date('2026-12-02T05:00:00Z'))).day,'2026-12-01');
+assert.equal(clockParts(Date.UTC(2028,11,31,23,59)).doy,366);
+assert.equal(clockParts(Date.UTC(2026,11,31,23,59)+60000).day,'2027-01-01');
+console.log('SNU Seattle solar direction, seasonal altitude and Pacific game clock passed');
