@@ -241,3 +241,37 @@ function snowRegression(createSeattleSnow,assert){
  }return count;
 }
 console.log('SNU snow assertions passed:',snowRegression(createSeattleSnow,assert));
+
+import {createBridgeDecks,advanceBridgeWalk} from '../systems/bridge-decks.js';
+
+function bridgeRegression(createBridgeDecks,advanceBridgeWalk,triangleHeight,world,dem,assert){
+ let n=0;const check=(v,msg)=>{assert(v,msg);n++};
+ const grid=dem.grid,h=(x,z)=>triangleHeight(grid,grid.heights,x,z),decks=createBridgeDecks(world.roads,h);
+ check(decks.size===3,'three exact OSM span IDs');
+ for(const id of ['4921383','160546651','4704942']){
+  const d=decks.get(id);check(!!d,'known OSM span '+id);
+  const point=(s,off=0)=>{const a=d.first,b=d.last,dx=(b[0]-a[0])/d.length,dz=(b[1]-a[1])/d.length;return [a[0]+dx*s-dz*off,a[1]+dz*s+dx*off]};
+  const near=(a,b)=>Math.abs(a-b)<1e-6,mid=point(d.length/2);
+  check(near(d.deck(...d.first),h(...d.first))&&near(d.deck(...d.last),h(...d.last)),'endpoints share DEM');
+  check(near(d.deck(...mid),(d.start+d.end)/2)&&near(d.deck(...point(d.length/2,.4)),d.deck(...mid)),'linear deck and common rail elevation');
+  check(near(d.deck(...point(-3)),d.start)&&near(d.deck(...point(d.length+3)),d.end),'projection clamped');
+  const below=advanceBridgeWalk(decks,null,point(d.length/2,.2),mid,h);
+  check(below.id===null&&near(below.y,h(...mid)),'underpass never snaps up');
+  const on=advanceBridgeWalk(decks,null,d.first,point(.3),h);
+  check(on.id===id&&!on.blocked,'enter at landing');
+  const continued=advanceBridgeWalk(decks,id,point(.3),mid,h);
+  check(continued.id===id&&near(continued.y,d.deck(...mid)+.062),'shared deck walking surface');
+  const side=advanceBridgeWalk(decks,id,mid,point(d.length/2,d.width),h);
+  check(side.blocked&&side.id===id,'rail side exit blocked');
+  const exit=advanceBridgeWalk(decks,id,point(d.length-.2),point(d.length+.2),h);
+  check(exit.id===null&&!exit.blocked&&near(exit.y,h(...point(d.length+.2))),'return to ground at landing');
+  const reverse=advanceBridgeWalk(decks,null,d.last,point(d.length-.3),h);
+  check(reverse.id===id,'reverse landing entry');
+  const r=world.roads.find(r=>String(r.id)===id);
+  check(createBridgeDecks([{...r,tags:{...r.tags,access:'private'}}],h).size===0,'private span rejected');
+ }
+ check(createBridgeDecks([{id:999,tags:{bridge:'yes',highway:'footway',layer:'1'},points:[[0,0],[10,0]]}],()=>0).size===0,'unreviewed bridge unchanged');
+ return n;
+}
+
+console.log('KAIST endpoint deck and landing assertions passed:',bridgeRegression(createBridgeDecks,advanceBridgeWalk,triangleHeight,world,dem,assert));
