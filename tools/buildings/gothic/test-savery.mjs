@@ -37,3 +37,22 @@ for(const detail of ['high','low']){
 }
 
 console.log('Savery geometry checks passed');
+
+// Both sides of the nested portal have three distinct stone depths before the door.
+for(const detail of ['high','low']){
+ const p=saveryPlan(fixture,detail),port=p.portals[0],model=createSaveryHall(T,fixture,{detail});
+ model.updateMatrixWorld(true);
+ const n=new T.Vector3(Math.sin(port.angle),0,Math.cos(port.angle));
+ const u=new T.Vector3(Math.cos(port.angle),0,-Math.sin(port.angle));
+ for(const sign of [-1,1]){
+  let previous=Infinity;
+  for(const [frac,name] of [[0,'Inset entrance'],[.3275,'Inner portal reveal'],[.3725,'Outer portal reveal'],[.4475,'Pointed portal surround']]){
+   const ray=new T.Raycaster(new T.Vector3(port.origin[0],3.3,port.origin[1]).addScaledVector(n,3).addScaledVector(u,port.w*frac*sign),n.clone().negate());
+   const hit=ray.intersectObject(model,true)[0];
+   assert.equal(hit?.object.name,name);
+   assert.ok(hit.distance<previous-.02,'Portal reveal must step toward the exterior');
+   previous=hit.distance;
+  }
+ }
+}
+console.log('Savery layered portal ray checks passed');
