@@ -152,6 +152,33 @@ for(const b of hits){
   };
   p.lowerRing.forEach((a,i)=>{const b=p.lowerRing[(i+1)%p.lowerRing.length];for(let k=0;k<=20;k++)assert(inside([a[0]+(b[0]-a[0])*k/20,a[1]+(b[1]-a[1])*k/20]));});
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.d===.075).length,2);
+  // The upper east clay strips receive paired dark reveals, in the bay
+  // margins and behind the clay face. Check shifted lower-ring geometry too.
+  const eastMax=Math.max(...p.ring.map(q=>q[0]));
+  const reveals=p.panels.filter(a=>a.mat==='black'&&a.d===.095);
+  let expectedReveals=0;
+  for(const a of clay){
+   const q=p.ring[a.edge],r=p.ring[(a.edge+1)%p.ring.length],len=Math.hypot(r[0]-q[0],r[1]-q[1]);
+   if(a.y<p.h/5||(q[0]+r[0])/2<=eastMax-16||(r[1]-q[1])/len<=.35)continue;
+   const n=Math.max(1,Math.round(len/2.35)),margin=Math.min(.12,len/n*.07);
+   if(margin<.064)continue;
+   const lower=a.y+a.ht/2<=p.splitY+1e-8;
+   const lq=p.lowerRing[a.edge],lr=p.lowerRing[(a.edge+1)%p.lowerRing.length];
+   const scale=lower?Math.hypot(lr[0]-lq[0],lr[1]-lq[1])/len:1;
+   const along=j=>(j.x-a.x)*Math.cos(a.angle)-(j.z-a.z)*Math.sin(a.angle);
+   const normal=j=>(j.x-a.x)*Math.sin(a.angle)+(j.z-a.z)*Math.cos(a.angle);
+   const pair=reveals.filter(j=>j.edge===a.edge&&Math.abs(j.y-a.y)<1e-8&&Math.abs(Math.abs(along(j))-a.w/2-.032*scale)<1e-7);
+   assert.equal(pair.length,2);expectedReveals+=2;
+   assert(along(pair[0])*along(pair[1])<0);
+   for(const j of pair){
+    assert(Math.abs(j.w-.064*scale)<1e-8);
+    assert(Math.abs(j.ht-a.ht+.08)<1e-8);
+    assert(Math.abs(normal(j)-(.075-(a.d/2+.045)))<1e-7);
+    assert(normal(j)+j.d/2<a.d/2);
+    assert(Math.abs(along(j))+j.w/2<=a.w/2+margin*scale+1e-8);
+   }
+  }
+  assert(expectedReveals>0);assert.equal(reveals.length,expectedReveals);
   const capTransoms=p.panels.filter(a=>a.mat==='black'&&a.ht===.052&&a.d===.10);
   assert(capTransoms.length>0);
   const maxX=Math.max(...p.ring.map(q=>q[0]));
