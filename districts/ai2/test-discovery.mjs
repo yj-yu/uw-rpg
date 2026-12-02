@@ -61,3 +61,25 @@ test('conditional access and cycleways without explicit foot permission fail clo
     {...trail.tags,foot:undefined}
   ]) assert.deepEqual(ai2DiscoveryTargets({...world,roads:[{...trail,tags}]},open),[]);
 });
+
+test('isolated dry pocket is not a walkable checkpoint',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const blocked=(x,z)=>Math.hypot(x-10,z)>2;
+  assert.deepEqual(ai2DiscoveryTargets(w,blocked),[]);
+});
+test('one unobstructed approach suffices even when the opposite direction is blocked',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const [p]=ai2DiscoveryTargets(w,x=>x>12);
+  assert.equal(p.x,10);
+});
+test('approach follows short bent segments instead of crossing the corner',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[0,4],[0,4],[4,4],[4,8]]}]};
+  // A narrow dry corridor follows the path; the diagonal shortcuts are wet.
+  const blocked=(x,z)=>!(Math.abs(x)<=1.01&&z>=-1.01&&z<=5.01 || Math.abs(z-4)<=1.01&&x>=-1.01&&x<=5.01 || Math.abs(x-4)<=1.01&&z>=2.99&&z<=9.01);
+  const [p]=ai2DiscoveryTargets(w,blocked);
+  assert.deepEqual([p.x,p.z],[0,2]);
+});
+test('a way shorter than the required approach fails closed',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[3,0],[5,0]]}]};
+  assert.deepEqual(ai2DiscoveryTargets(w,open),[]);
+});
