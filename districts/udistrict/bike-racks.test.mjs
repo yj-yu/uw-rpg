@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {planRacks,paintRacks,rackGrounding,rackFootSupport} from './bike-racks.mjs';
+import {planRacks,paintRacks,rackGrounding,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks} from './bike-racks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const f=(id,x,z,cap,status='INSVC')=>({properties:{UNITID:id,CURRENT_STATUS:status,RACK_CAPACITY:cap},geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]}});
 const w={origin,roads:[{id:1,tags:{highway:'residential',name:'University Way NE'},points:[[0,-50],[0,50]]}],buildings:[]};
@@ -60,6 +60,41 @@ for(let i=0;i<2;i++){
  assert(base.y>=tip.y+.018-1e-5);
 }
 assert.equal(rackFootSupport(0,0,0,()=>NaN),null);
+
+// Simulate the exact existing addCampusFurniture instancing convention with
+// independently loaded GLB buffers, not object-identity or guessed mesh names.
+const overlapFixture=new T.Scene(),generic=new T.Group();
+generic.name='SNU CC0 campus furniture';overlapFixture.add(generic);
+const other=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial(),1);
+generic.add(other);
+const syntheticSource=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
+syntheticSource.scene.updateMatrixWorld(true);
+const genericBatches=[],keepMatrices=[];
+const p=new T.Object3D(),mm=new T.Matrix4(),keep=new T.Matrix4();
+syntheticSource.scene.traverse(src=>{
+ if(!src.isMesh||!src.geometry?.attributes?.position?.count)return;
+ const mesh=new T.InstancedMesh(src.geometry,src.material,3);
+ for(let i=0;i<3;i++){
+  p.position.set(singleSite.x+i*15,17,singleSite.z);p.rotation.y=singleSite.yaw;p.updateMatrix();
+  mm.multiplyMatrices(p.matrix,src.matrixWorld);mesh.setMatrixAt(i,mm);
+ }
+ mesh.getMatrixAt(1,keep);keepMatrices.push(keep.clone());
+ generic.add(mesh);genericBatches.push(mesh);
+});
+assert(genericBatches.length>0);
+const replaced=paintRacks(T,overlapFixture,{sites:[singleSite],rejected:{}},()=>17,gl.scene);
+assert.equal(replaced.userData.replacedGeneric,1);
+assert.equal(other.count,1);
+for(let i=0;i<genericBatches.length;i++){
+ assert.equal(genericBatches[i].count,2);
+ genericBatches[i].getMatrixAt(0,mm);
+ assert.deepEqual(mm.elements,keepMatrices[i].elements);
+}
+assert.equal(replaceOverlappingGenericRacks(T,overlapFixture,[singleSite],gl.scene),0);
+assert.equal(replaceOverlappingGenericRacks(T,overlapFixture,[singleSite],null),0);
+assert.equal(rackFootprintsOverlap({x:0,z:0,yaw:0,halfLength:1.85,halfDepth:.344},{x:0,z:.6,yaw:0,halfLength:.45,halfDepth:.07}),false);
+assert.equal(rackFootprintsOverlap({x:0,z:0,yaw:0,halfLength:1.85,halfDepth:.344},{x:0,z:.6,yaw:Math.PI/2,halfLength:.45,halfDepth:.07}),true);
+
 const invalid=paintRacks(T,new T.Scene(),plan,()=>NaN,gl.scene);
 assert.equal(invalid.userData.invalidGround,plan.sites.length);
 assert.equal(invalid.userData.count,0);
