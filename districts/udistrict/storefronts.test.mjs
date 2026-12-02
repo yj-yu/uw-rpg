@@ -26,6 +26,13 @@ if(process.argv.includes('--three')){
  const r=addStorefronts(T,scene,world,h);
  assert.equal(r.count,v.ids.length);assert.ok(r.mesh.geometry.boundingSphere.radius>0);
  assert.equal(scene.children.length,1);
+ const g=r.mesh.geometry;
+ assert.equal(r.mesh.material.length,3);
+ assert.equal(g.groups.length,3);
+ assert.equal(g.index.count,v.positions.length/3);
+ assert.deepEqual(Array.from(g.index.array),v.materialIndices.flat());
+ assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),g.index.count);
+ assert.ok(r.mesh.material[2].roughness<r.mesh.material[0].roughness);
 }
 console.log(JSON.stringify({planned:plans.length,rendered:v.ids.length,triangles:v.positions.length/9}));
 
@@ -92,3 +99,16 @@ assert.equal(paneTriangles.filter(xs=>Math.max(...xs)<fixture.len/2).length,2);
 assert.equal(paneTriangles.filter(xs=>Math.min(...xs)>fixture.len/2).length,2);
 const stile=twin.positions.filter((_,i)=>i%3===0&&Math.abs(Math.abs(twin.positions[i]-fixture.len/2)-.0275)<1e-8&&twin.colors[i]===.13);
 assert.ok(stile.length>=6);
+
+// Material batches partition every vertex exactly once and preserve triangle order.
+const all=twin.materialIndices.flat();
+assert.equal(all.length,twin.positions.length/3);
+assert.equal(new Set(all).size,all.length);
+assert.ok(twin.materialIndices.every(group=>group.length%3===0&&group.length>0));
+for(let i=0;i<all.length;i++)assert.ok(all[i]>=0&&all[i]<all.length);
+for(const group of twin.materialIndices)for(let i=0;i<group.length;i+=3){
+ assert.equal(group[i+1],group[i]+1);assert.equal(group[i+2],group[i]+2);
+}
+const sillYs=twin.positions.filter((_,i)=>i%3===1&&twin.colors[i-1]===.23);
+assert.equal(sillYs.length,6);
+assert.ok(Math.abs(Math.max(...sillYs)-Math.min(...sillYs)-.10)<1e-9);
