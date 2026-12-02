@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -363,3 +363,41 @@ const noSidewalk=gardenCoverSites([sidewalkBed],[{...sidewalkRoad,tags:{...sidew
 assert(noSidewalk.some(s=>s.z>13.47&&s.z<15.17));
 assert(noSidewalk.length>leftCover.length);
 console.log('Garden proxy clearance from shared street sidewalks passed');
+
+ // Explicit mapped hardscape and water polygons must exclude ornamental proxies;
+ // underground parking must not erase ground-level planting.
+ const exclusionRect=(id,tags,x,z,w,h)=>({id,tags,points:[[x,z],[x,z+h],[x+w,z+h],[x+w,z],[x,z]]});
+ const exclusionBed=exclusionRect(120,{leisure:'garden'},0,0,20,20);
+ const exclusionZones=[
+  exclusionRect(121,{leisure:'outdoor_seating'},3,3,6,6),
+  exclusionRect(122,{amenity:'parking'},11,3,6,6),
+  exclusionRect(123,{natural:'water'},3,11,6,6),
+  exclusionRect(124,{landuse:'construction'},11,11,6,6),
+  exclusionRect(125,{amenity:'parking',parking:'underground'},0,0,20,20)
+ ];
+ const unguarded=gardenCoverSites([exclusionBed],[],flatDrape);
+ const guarded=gardenCoverSites([exclusionBed],[],flatDrape,()=>false,[],exclusionZones);
+ assert(guarded.length>0&&guarded.length<unguarded.length);
+ for(const p of guarded)for(const zone of exclusionZones.slice(0,4)){
+  const [a,,b]=zone.points;
+  const dx=Math.max(a[0]-p.x,0,p.x-b[0]),dz=Math.max(a[1]-p.z,0,p.z-b[1]);
+  assert(Math.hypot(dx,dz)>=p.radius+.08-1e-8,'Proxy overlaps a mapped exclusion');
+ }
+ assert.deepEqual(unguarded,gardenCoverSites([exclusionBed],[],flatDrape,()=>false,[],[exclusionZones[4]]));
+ // The existing asymmetric KAIST crown rotates by the reused SNU coordinate
+ // hash. Its instance center and circular clearance envelope do not move.
+ const yaws=Array.from({length:32},(_,i)=>gardenCoverYaw(i*1.45,2.9));
+ assert.equal(new Set(yaws).size,32);
+ assert(yaws.every(v=>v>=0&&v<Math.PI*2));
+ assert.deepEqual(yaws,Array.from({length:32},(_,i)=>gardenCoverYaw(i*1.45,2.9)));
+ const rotatedScene=new T.Scene();
+ assert.equal(addVillageGardenCover(T,rotatedScene,[exclusionBed],[],flatDrape,()=>false,[],exclusionZones),guarded.length);
+ for(let i=0;i<guarded.length;i++){
+  const p=guarded[i],yaw=gardenCoverYaw(p.x,p.z);
+  rotatedScene.children[0].getMatrixAt(i,gardenMatrix);
+  const e=gardenMatrix.elements;
+  assert(Math.abs(e[12]-p.x)<.001&&Math.abs(e[14]-p.z)<.001);
+  assert(Math.abs(e[0]-Math.cos(yaw)*p.radius)<.0001);
+  assert(Math.abs(e[2]+Math.sin(yaw)*p.radius)<.0001);
+ }
+ console.log('Mapped hardscape exclusions and deterministic crown rotations passed',unguarded.length,guarded.length);
