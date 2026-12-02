@@ -330,3 +330,21 @@ console.log('Exact DEM triangle normal, diagonal seam and legacy fallback checks
  }
  console.log('Grove-wide mapped road pass: one scan, unchanged petal contact heights');
 }
+
+if(T){
+ // Irregular bark has a UV seam: both side vertices must have the same unit
+ // normal at every ring, without smoothing the separate top and bottom caps.
+ const g=createQuadDistrict(T,w,{heightAt:slope,crownLod:true});
+ const lod=g.getObjectByName('Yoshino wood LOD');
+ for(const [mesh,radial,vertical] of [[lod.levels[0].object,12,4],[lod.levels[1].object,6,1]]){
+  const geo=mesh.geometry,p=geo.attributes.position,n=geo.attributes.normal;
+  for(let row=0;row<=vertical;row++){
+   const a=row*(radial+1),b=a+radial;
+   assert(Math.hypot(p.getX(a)-p.getX(b),p.getY(a)-p.getY(b),p.getZ(a)-p.getZ(b))<1e-6);
+   assert.deepEqual([n.getX(a),n.getY(a),n.getZ(a)],[n.getX(b),n.getY(b),n.getZ(b)]);
+   assert(Math.abs(Math.hypot(n.getX(a),n.getY(a),n.getZ(a))-1)<1e-6);
+  }
+  for(let i=(radial+1)*(vertical+1);i<n.count;i++)assert(Math.abs(n.getY(i))>.99999);
+ }
+ console.log('Bark UV seam normals: continuous near/far sides and sharp cylinder caps');
+}
