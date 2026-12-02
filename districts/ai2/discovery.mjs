@@ -237,15 +237,35 @@ function attachWaterEvidence(target, terrain, world) {
     source:'Washington Ecology NHD / USACE Seattle District'
   };
 }
+// Use the existing quest story slot so the journal does not need a second
+// renderer, save schema or reward path. These are virtual field notes, not
+// live measurements; all numbers come from the already validated approach.
+function withFieldNotes(target) {
+  const o=target.observation;
+  const notes=[target.story,
+    'Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.'];
+  if(target.waterEvidence){
+    const w=target.waterEvidence;
+    notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
+  }else if(target.osmId===66775791){
+    notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
+  }
+  return notes.join(' ');
+}
 export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   if(!Array.isArray(landmarks) || typeof blocked!=='function' ||
-     !terrain?.grid || typeof terrain.height!=='function' ||
+     !terrain?.grid || ![terrain.grid.nx,terrain.grid.nz].every(n=>Number.isInteger(n)&&n>=2) ||
+     ![terrain.grid.dx,terrain.grid.dz].every(n=>Number.isFinite(n)&&n>0) ||
+     typeof terrain.height!=='function' ||
      typeof terrain.wet!=='function' || typeof terrain.waterAt!=='function') return [];
   // Reuse both live collision and the same NHD water predicate even if a
   // caller's collision callback omits water. No fabricated bathymetry.
   const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
     (x,z)=>terrain.height(x,z),landmarks);
-  for(const target of added)attachWaterEvidence(target,terrain,world);
+  for(const target of added){
+    attachWaterEvidence(target,terrain,world);
+    target.story=withFieldNotes(target);
+  }
   landmarks.push(...added);
   return added;
 }

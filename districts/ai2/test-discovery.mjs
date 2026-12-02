@@ -462,3 +462,25 @@ test('tied coverage edge, missing bounds and malformed bounds do not imply a nea
     assert(p);assert.equal(p.waterEvidence,undefined);
   }
 });
+
+test('runtime quest story includes modeled field notes and reuses existing reward identity',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6+x*.1));
+  assert.equal(p.name,select(gradeWorld,open,()=>0)[0].name);
+  assert(p.story.includes('Model field notes (NAVD88): ground 7.0 m; maximum sampled grade 10.0% along the 6 m approach.'));
+  assert(!p.story.includes('Lake Union'));
+});
+test('runtime shoreline story describes available or missing evidence without inventing observations',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,cropTerrain);
+  assert(p.story.includes('Mapped Lake Union boundary: 8.0 m away; model water level 5.669 m NAVD88.'));
+  assert(p.story.includes('Not a walking route or live gauge reading.'));
+  const [missing]=append([],w,open,terrainStub(()=>7));
+  assert(missing.story.includes('Mapped shoreline observation unavailable'));
+  assert(!missing.story.includes('model water level'));
+  assert.equal(missing.name,p.name);
+});
+test('runtime refuses malformed grid dimensions even if callback stubs return valid elevations',()=>{
+  for(const grid of [{},{nx:1,nz:2,dx:4,dz:4},{nx:2,nz:2,dx:0,dz:4},{nx:2,nz:2,dx:4,dz:Infinity}]){
+    assert.deepEqual(append([],world,open,{...terrainStub(()=>7),grid}),[]);
+  }
+});
