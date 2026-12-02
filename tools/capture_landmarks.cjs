@@ -42,6 +42,16 @@ const path = require('node:path');
     await screenshot('settings.png');
     await page.evaluate(()=>document.querySelector('#game-options').close());
     await screenshot('play-hud.png');
+    // The menu previously replaced the game clock with the real Pacific clock.
+    // Exercise the menu refresh twice and ensure both HUDs still mirror the sky.
+    await page.waitForTimeout(650);
+    const sky=await page.evaluate(()=>({...window.__uwReview.sky(),miniClock:document.querySelector('#hx-clk')?.textContent,day:document.querySelector('#day')?.textContent}));
+    if(sky.miniClock!=='12:00'||sky.day!=='2026-03-21 · Game PST')throw Error('SNU HUD does not mirror the Seattle game clock: '+JSON.stringify(sky));
+    if(!sky.shader||!sky.centered||sky.name!=='SNU Seattle procedural sky'||sky.clock!=='12:00'||Math.abs(Math.hypot(...sky.solar)-1)>1e-6||sky.solar[1]<.5)throw Error('Seattle sky or deterministic review clock missing: '+JSON.stringify(sky));
+    if(!Array.isArray(sky.lunar)||Math.abs(Math.hypot(...sky.lunar)-1)>1e-6)throw Error('Lunar shader uniform missing: '+JSON.stringify(sky));
+    if(!Array.isArray(sky.cloud)||sky.cloud.length!==4||Math.abs(sky.cloud[0]-0.47355177651450503)>1e-6||sky.cloud[3]!==.45||sky.fog?.[0]!==250||sky.fog?.[1]!==1600)throw Error('SNU daily cloud or UW clear fog missing: '+JSON.stringify(sky));
+    fs.writeFileSync(out+'/sky.json',JSON.stringify(sky,null,2));
+
     const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
     if(!diagnostics.terrain||diagnostics.terrain.nx<500||diagnostics.terrain.nz<500)throw Error('High-resolution DEM did not load in browser');
     if(!diagnostics.terrain.water?.some(n=>/Lake Union/i.test(n||''))||!diagnostics.terrain.water?.some(n=>/Lake Washington/i.test(n||'')))throw Error('Real lake surfaces missing in browser');
@@ -69,6 +79,31 @@ const path = require('node:path');
       const slug=m.name.replace(/[^a-z0-9]+/gi,'-').slice(0,70);
       await screenshot(slug+'-'+m.id+'.png');
     }
+    // Render the actual donor line segments on the same mapped campus, not a concept image.
+    const dry=await page.evaluate(()=>window.__uwReview.rain());
+    const dryRoad=await page.evaluate(()=>window.__uwReview.streetWetness());
+    if(dryRoad.wet!==0||!dryRoad.materials.some(m=>m.kind==='asphalt')||!dryRoad.materials.some(m=>m.kind==='walk'))throw Error('Dry street materials missing');
+    if(dry.visible)throw Error('Rain is visible in clear weather');
+    if(!await page.evaluate(()=>window.__uwReview.weather('overcast')))throw Error('Overcast preset missing');
+    const overcastRain=await page.evaluate(()=>window.__uwReview.rain());
+    if(overcastRain.visible)throw Error('Overcast must not imply falling rain');
+    if(!await page.evaluate(()=>window.__uwReview.weather('rain')))throw Error('Rain preset missing');
+    const wet=await page.evaluate(()=>({rain:window.__uwReview.rain(),sky:window.__uwReview.sky()}));
+    if(!wet.rain.visible||wet.rain.streaks!==1600||Math.abs(wet.rain.opacity-.39)>1e-6||Math.abs(wet.sky.fog[1]-982.5)>1e-6||wet.rain.anchor[0]!==wet.rain.camera[0]||wet.rain.anchor[2]!==wet.rain.camera[2])throw Error('SNU rain renderer or fog not applied: '+JSON.stringify(wet));
+    fs.writeFileSync(out+'/rain.json',JSON.stringify({dry,overcastRain,wet},null,2));
+    await screenshot('campus-rain.png');
+    if(!await page.evaluate(()=>window.__uwReview.advanceWetness(10)))throw Error('Review wetness clock missing');
+    const soaked=await page.evaluate(()=>window.__uwReview.streetWetness());
+    if(Math.abs(soaked.wet-1)>1e-6||!soaked.materials.filter(m=>m.kind==='asphalt').every(m=>Math.abs(m.roughness-(m.dryRoughness-.6))<1e-6&&m.color.every((c,i)=>Math.abs(c-.62*m.dryColor[i])<1e-6)))throw Error('SNU wet asphalt material response missing');
+    await screenshot('campus-wet-streets.png');
+    await page.evaluate(()=>window.__uwReview.weather('clear'));
+    if(await page.evaluate(()=>window.__uwReview.rain().visible))throw Error('Rain did not clear');
+    const residual=await page.evaluate(()=>window.__uwReview.streetWetness());
+    if(Math.abs(residual.wet-1)>1e-6)throw Error('Road dried instantly');
+    await page.evaluate(()=>window.__uwReview.advanceWetness(101));
+    const recovered=await page.evaluate(()=>window.__uwReview.streetWetness());
+    if(recovered.wet!==0||recovered.materials.some(m=>Math.abs(m.roughness-m.dryRoughness)>1e-6||m.color.some((c,i)=>Math.abs(c-m.dryColor[i])>1e-6)))throw Error('Dry street material did not recover');
+    fs.writeFileSync(out+'/street-wetness.json',JSON.stringify({dryRoad,soaked,residual,recovered},null,2));
     if(errors.length)throw Error('Browser errors: '+errors.join('; '));
     console.log('Rendered landmark matches:',models.length);
   }finally{await browser.close()}

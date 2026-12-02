@@ -119,3 +119,101 @@ for(let i=0;i<grain.bytes.length;i+=4){
 assert(minGray<60&&maxGray>200,'Aggregate and repair variation missing');
 assert(Math.abs(meanGray/(grain.size**2)-125.65083312988281)<1e-8,'Pinned deterministic donor grain changed');
 console.log('KAIST road grain: 256x256, deterministic opaque aggregate and repaired crack variation passed');
+
+
+// SNU solar algorithm, adapted to Seattle and a fixed Pacific game clock.
+import {sunAt,gameDate,clockParts} from '../systems/seattle-sky.js';
+for(const day of [1,80,172,266,355,366])for(const hour of [0,6,12,18,23.99]){
+ const s=sunAt(day,hour);assert(Math.abs(Math.hypot(s.x,s.y,s.z)-1)<1e-12);
+}
+assert(sunAt(80,6).x>.9&&sunAt(80,18).x<-.9,'Sun must rise east and set west');
+assert(sunAt(172,12).el>sunAt(355,12).el,'Seattle seasonal solar elevation');
+assert(sunAt(80,12).z>0&&sunAt(80,0).y<0,'South at noon, below horizon at midnight');
+assert.equal(clockParts(gameDate(new Date('2026-12-02T05:00:00Z'))).day,'2026-12-01');
+assert.equal(clockParts(Date.UTC(2028,11,31,23,59)).doy,366);
+assert.equal(clockParts(Date.UTC(2026,11,31,23,59)+60000).day,'2027-01-01');
+console.log('SNU Seattle solar direction, seasonal altitude and Pacific game clock passed');
+
+// SNU lunar approximation uses an absolute epoch and fixed Seattle PST, not the donor calendar.
+import {moonAt} from '../systems/seattle-sky.js';
+for(const year of [2024,2026,2028])for(const month of [0,3,6,9])for(const hour of [0,6,12,18]){
+ const m=moonAt(Date.UTC(year,month,15,hour));
+ assert(Math.abs(Math.hypot(m.x,m.y,m.z)-1)<1e-12);
+ assert(Math.abs(Math.sin(m.el)-m.y)<1e-12);
+}
+const lunarDot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+// Broad phase checks, not a precision eclipse or rise/set prediction.
+assert(lunarDot(moonAt(Date.UTC(2024,3,8,10,17)),sunAt(99,10+17/60))>.98);
+assert(lunarDot(moonAt(Date.UTC(2024,2,24,23)),sunAt(84,23))<-.98);
+console.log('SNU lunar ephemeris: unit vectors, altitude and broad phase checks passed');
+
+// SNU weather profile: stable daily cover, rain-biased cloud thickness/drift
+// and compact Seattle visibility, without implying a live weather forecast.
+import {weatherProfile} from '../systems/seattle-sky.js';
+const clear=weatherProfile(80),overcast=weatherProfile(80,.65),heavy=weatherProfile(80,1);
+assert.deepEqual(clear,weatherProfile(80));
+assert.notEqual(clear.cover,weatherProfile(81).cover);
+assert.equal(clear.fogNear,250);assert.equal(clear.fogFar,1600);
+assert.equal(heavy.fogNear,90);assert.equal(heavy.fogFar,650);
+assert.equal(heavy.cover,.97);
+assert.deepEqual(weatherProfile(80,-1),clear);assert.deepEqual(weatherProfile(80,2),heavy);
+for(let day=1;day<=366;day++){
+ const a=weatherProfile(day),b=weatherProfile(day,.65);
+ assert(a.cover>=.18&&a.cover<.58);
+ assert(b.cover>a.cover&&b.thickness>a.thickness);
+ assert(b.driftX>a.driftX&&b.driftZ>a.driftZ);
+ assert(b.fogNear<a.fogNear&&b.fogFar<a.fogFar&&b.fogFar>b.fogNear);
+}
+console.log('SNU simulated weather: deterministic daily cover, cloud drift and visibility limits passed');
+
+// SNU precipitation particle buffers and frame-delta handling.
+import {createSeattleRain} from '../systems/seattle-rain.js';
+function rainRegression(createSeattleRain,assert){
+  class Attr{constructor(array,size){this.array=array;this.count=array.length/size;this.needsUpdate=false;}getY(i){return this.array[i*3+1]}setX(i,v){this.array[i*3]=v}setY(i,v){this.array[i*3+1]=v}setZ(i,v){this.array[i*3+2]=v}}
+  class Geometry{constructor(){this.attributes={}}setAttribute(k,v){this.attributes[k]=v}}
+  class Material{constructor(options){Object.assign(this,options)}}
+  class Lines{constructor(geometry,material){this.geometry=geometry;this.material=material;this.position={set:(x,y,z)=>{this.anchor=[x,y,z]}}}}
+  const T={BufferGeometry:Geometry,BufferAttribute:Attr,LineSegments:Lines,LineBasicMaterial:Material};
+  const scene={add(m){this.mesh=m}};
+  for(const mobile of [false,true]){
+    const {mesh,update}=createSeattleRain(T,scene,{mobile,random:()=>.5});
+    const a=mesh.geometry.attributes.position,cam={x:12,y:60,z:-4};
+    assert(a.count===(mobile?1400:3200),"particle budget");
+    assert(scene.mesh===mesh&&!mesh.visible&&!mesh.material.depthWrite,"clear default");
+    update(0,.65,cam,()=>20);
+    assert(mesh.visible&&Math.abs(mesh.material.opacity-.39)<1e-12,"rain opacity");
+    assert(mesh.anchor.join(",")==="12,48,-4","camera-aligned elevated anchor");
+    const before=a.getY(0);update(1,.65,cam,()=>20);
+    assert(Math.abs(a.getY(0)-(before-1.9))<1e-5,"real delta clamp");
+    assert(Math.abs(a.getY(1)-a.getY(0)-1.1)<1e-5&&a.needsUpdate,"donor streak shape and GPU update");
+    a.setY(0,-3.9);update(.05,.65,cam,()=>20);
+    assert(a.getY(0)===28&&Math.abs(a.getY(1)-29.1)<1e-5,"donor drop recycling");
+    const frozen=a.getY(0);update(0,.65,{x:0,y:25,z:0},()=>20);
+    assert(a.getY(0)===frozen&&mesh.anchor[1]===20,"paused particles and terrain anchor");
+    update(.05,0,cam,()=>20);assert(!mesh.visible&&a.getY(0)===frozen,"clear weather hidden");
+  }
+}
+rainRegression(createSeattleRain,assert);
+console.log('SNU Seattle rain: desktop/mobile budgets, motion, recycling, pause and terrain anchor passed');
+
+import {createStreetWetness} from '../systems/street-wetness.js';
+function wetRegression(createStreetWetness,assert){
+ let n=0;const check=(b)=>{assert(b,"wetness assertion "+(n+1));n++};const near=(a,b)=>Math.abs(a-b)<1e-9;
+ class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+ const c=createStreetWetness(),mat=()=>({color:new Color(.8),roughness:.95});
+ const a=mat(),b=mat(),w=mat(),l=mat(),p=mat();
+ for(const [k,m] of [['asphalt',a],['asphalt',b],['walk',w],['yellow',l],['path',p]])c.register(k,m);
+ check(c.stats().materials.length===4);
+ c.update(.4,.65);check(near(c.stats().wet,.04));
+ c.update(9.6,.65);check(near(c.stats().wet,1));
+ check(near(a.roughness,.35)&&near(b.roughness,.35));check(near(w.roughness,.5));check(near(l.roughness,.95));check(near(p.roughness,.95));
+ check(near(a.color.v,.8*.62)&&near(w.color.v,.8*.7)&&near(l.color.v,.8*.85));
+ const frozen=c.stats().wet;c.update(0,0);check(c.stats().wet===frozen);
+ c.update(.4,0);check(near(c.stats().wet,.996));
+ c.update(100,0);check(c.stats().wet===0);check(near(a.roughness,.95)&&near(a.color.v,.8));
+ c.update(1,0);check(c.stats().wet===0);
+ c.update(NaN,1);check(c.stats().wet===0);
+ c.update(20,.2);check(near(c.stats().wet,.6));
+ return n;
+}
+console.log('SNU street wetness assertions passed:',wetRegression(createStreetWetness,assert));
