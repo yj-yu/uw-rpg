@@ -155,6 +155,11 @@ export function researchPlan(b) {
       // divisions behind the vertical fins. Estimated 45 mm metal profile,
       // kept behind the existing center mullion and inside each glass bay.
       add("metal",t,y+fh*.52,w,.045,.10,.13);
+      // Project detail shows several horizontal curtain-wall divisions between
+      // the broad silver spandrels. Two slim intermediate rails, not fin frames.
+      // Their positions and 40 mm profile are illustrative, not surveyed.
+      for(const side of [-1,1])
+       add("metal",t,y+fh*.52+side*glassHeight*.28,w,.04,.10,.13);
       // The project documents two frameless glass segments per story/module,
       // eight vertically stacked across four levels, held by custom mullions.
       // Alternate existing bays to approximate the documented column count;

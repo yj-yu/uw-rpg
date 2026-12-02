@@ -302,6 +302,14 @@ for(const b of hits){
   const transoms=p.panels.filter(a=>a.mat==='metal'&&a.ht===.045&&a.d===.10);
   assert(transoms.length>=400);
   assert.equal(transoms.length,p.panels.filter(a=>a.mat==='lsbGlass'&&a.y>p.h/3&&Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30).length);
+  const intermediate=p.panels.filter(a=>a.mat==='metal'&&a.ht===.04&&a.d===.10);
+  assert.equal(intermediate.length,transoms.length*2);
+  for(const a of transoms){
+   const pair=intermediate.filter(q=>q.angle===a.angle&&q.w===a.w&&Math.abs(q.x-a.x)<1e-7&&Math.abs(q.z-a.z)<1e-7&&Math.abs(Math.abs(q.y-a.y)-fh*.88*.28)<1e-7);
+   assert.equal(pair.length,2);
+   assert((pair[0].y-a.y)*(pair[1].y-a.y)<0);
+   assert(pair.every(q=>Math.abs(q.y-a.y)+q.ht/2<fh*.88/2));
+  }
   for(const a of transoms){
    assert(Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30);
    assert(a.y-a.ht/2>=p.h/3);
