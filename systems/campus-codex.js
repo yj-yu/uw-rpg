@@ -14,21 +14,66 @@ export const LORE=[
  {id:'daily',title:'The Student Newsroom',category:'Campus life',fact:'The Daily of the University of Washington is a student newspaper.',question:'What is the UW student newspaper called?',options:['The Daily','The Husky Times','The Quad Review'],answer:0,source:S.wiki},
  {id:'myplan',title:'Planning the Quarter',category:'Academics',fact:'MyPlan is an academic planning resource, while Canvas is UW’s learning management system.',question:'Which tool helps plan academic courses?',options:['Dawg Daze','MyPlan','Rainier Vista'],answer:1,source:S.guide},
  {id:'rowing',title:'Opening Day on Montlake Cut',category:'Traditions',fact:'The Windermere Cup rowing tradition started in 1987 on Montlake Cut.',question:'Which sport is central to the Windermere Cup?',options:['Rowing','Basketball','Track'],answer:0,source:S.traditions},
- {id:'applecup',title:'The Apple Cup',category:'Traditions',fact:'The Apple Cup is the football rivalry between UW and Washington State University.',question:'Which university is UW’s Apple Cup rival?',options:['University of Oregon','Washington State University','Stanford University'],answer:1,source:S.traditions}
+ {id:'applecup',title:'The Apple Cup',category:'Traditions',fact:'The Apple Cup is the football rivalry between UW and Washington State University.',question:'Which university is UW’s Apple Cup rival?',options:['University of Oregon','Washington State University','Stanford University'],answer:1,source:S.traditions},
+ {"id":"rso-fair","title":"Find Your People","category":"Campus life","place":"The Quad","fact":"The 2026 Student Activities Fair took place on September 30 and October 1 in Red Square and the Quad. Registered student organizations use the fair to meet prospective members during Dawg Daze.","question":"What is the fair mainly for?","options":["Course registration","Meeting student organizations","Graduation rehearsals"],"answer":1,"source":"https://hub.washington.edu/whats-happening/hub-events/student-activities-fair/"},
+ {"id":"huskylink","title":"Beyond the Club Tables","category":"Campus life","place":"The Quad","fact":"HuskyLink is a UW platform where registered student groups share activities and connect with the campus community.","question":"Which platform helps you find student organizations?","options":["MyPlan","Canvas","HuskyLink"],"answer":2,"source":"https://hub.washington.edu/get-involved/sao/rso-registration/"},
+ {"id":"reading-room","title":"A Quiet Place to Think","category":"Academics","place":"Suzzallo Library","fact":"The Suzzallo Reading Room is on the third floor. UW Libraries also offers research assistance at the Allen North information desk.","question":"Where is the Suzzallo Reading Room?","options":["Third floor","Basement","First floor"],"answer":0,"source":"https://lib.uw.edu/location/suzzallo-and-allen-libraries/"},
+ {"id":"research-symposium","title":"From Notebook to Poster","category":"Research","place":"Suzzallo Library","fact":"The May 15, 2026 Undergraduate Research Symposium included presentations across campus, including the Allen Library Research Commons.","question":"Which nearby space was a symposium venue?","options":["University Village","Allen Library Research Commons","Husky Stadium"],"answer":1,"source":"https://www.washington.edu/urs/visitors/"},
+ {"id":"field-note","title":"The Missing Research Note","category":"Research","place":"Suzzallo Library","fiction":true,"fact":"Fictional game activity: a student has misplaced notes for a simulated poster. You find conflicting observations in the notebook. Prepare a trustworthy field note before the imaginary presentation.","question":"How should you handle the conflicting observations?","options":["Erase the inconvenient result","Invent a replacement result","Keep both observations and describe the uncertainty"],"answer":2}
 ];
 const KEY='uw-campus-codex-v1';
-export function mountCodex({progress}){
+
+// SNU tour.js ROUTES stop-ID pattern, reviewed blob 1a934fa0902e5bef400b2d58c1711ec6aa6a7a91.
+// Original UW routes and content; SNU jobquests/rpg-story and KAIST lore inform the adaptation.
+// Keep the existing flat stamp save; no parallel progression or rewards.
+export const ROUTES=[
+ {id:'welcome',name:'Welcome to the Quad',sub:'Fictional orientation stamp rally',stops:['quad','rso-fair','huskylink'],badge:'Campus Connector'},
+ {id:'research',name:'Research Notebook',sub:'Fictional research stamp rally',stops:['reading-room','research-symposium','field-note'],badge:'Research Notebook Complete'}
+];
+export function mountCodex({progress,landmarks}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  let stamps={};try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');if(s&&typeof s==='object')for(const card of LORE)if(s[card.id]===true)stamps[card.id]=true;}catch{}
  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(stamps))}catch{}};
+ const names=Array.isArray(landmarks)?new Set(landmarks.map(l=>l.name)):null;
+ // Preview fallback: Red Square is the mapped approach to the library.
+ const target=c=>!c.place?null:(!names||names.has(c.place))?c.place:c.place==='Suzzallo Library'&&names.has('Red Square')?'Red Square':null;
+ const visited=c=>!c.place||!!target(c)&&progress.state.visited.includes(target(c));
+ const available=c=>!c.place||!!target(c)||stamps[c.id]===true;
+ const visitLabel=c=>target(c)==='Red Square'?'Red Square (library approach)':target(c)||c.place;
+ const hint=c=>!c.place||stamps[c.id]?'':!available(c)?' · Not a discovery target on this map':!visited(c)?' · Visit '+visitLabel(c)+' to earn its stamp':'';
  const dialog=create('dialog');dialog.id='campus-codex';dialog.setAttribute('aria-label','Husky History Codex');dialog.style.width='min(620px,94vw)';
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();dialog.append(title,status,body,back,close);document.body.append(dialog);
- const visited=card=>!card.place||progress.state.visited.includes(card.place);
- function home(){body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.place&&!visited(card)?' · Visit '+card.place+' to earn its stamp':'') ));body.append(row);}
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');
+ close.type=back.type='button';close.onclick=()=>dialog.close();dialog.append(title,status,body,back,close);document.body.append(dialog);
+ const byId=id=>LORE.find(c=>c.id===id),count=()=>LORE.filter(c=>stamps[c.id]).length;
+ const updateStatus=()=>{status.textContent=count()+' / '+LORE.length+' history stamps';};
+ let filter='All';
+ function home(){body.replaceChildren();updateStatus();back.hidden=true;
+  const filters=create('div');filters.className='gm-sec';
+  const label=create('label','Filter cards '),select=create('select');select.setAttribute('aria-label','Filter codex cards');
+  for(const category of ['All',...new Set(LORE.map(c=>c.category))]){const o=create('option',category);o.value=category;select.append(o);}
+  select.value=filter;select.onchange=()=>{filter=select.value;home();};label.append(select);filters.append(label);body.append(filters);
+  const routes=create('div');routes.className='gm-sec';routes.append(create('h3','Campus stamp rallies'));
+  for(const route of ROUTES){const n=route.stops.filter(id=>stamps[id]).length;const b=create('button',route.name+' · '+n+'/'+route.stops.length);b.type='button';b.onclick=()=>routeView(route);routes.append(b);}
+  body.append(routes);
+  for(const c of LORE){if(filter!=='All'&&c.category!==filter)continue;
+   const row=create('div');row.className='gm-sec';const b=create('button',(stamps[c.id]?'✓ ':'')+c.title);b.type='button';b.onclick=()=>detail(c);
+   row.append(b,create('p',c.category+(c.fiction?' · Fictional game activity':' · Real UW fact')+hint(c)));body.append(row);}
  }
- function detail(card){body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p',card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!visited(card)){feedback.textContent='Correct! Visit '+card.place+' before collecting this stamp.';return;}const earned=!stamps[card.id];stamps[card.id]=true;save();feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
+ function routeView(route){body.replaceChildren();back.hidden=false;updateStatus();body.append(create('h3',route.name),create('p',route.sub+' — not an official UW activity.'));
+  const n=route.stops.filter(id=>stamps[id]).length;body.append(create('p',n===route.stops.length?'✓ Rally complete: '+route.badge:n+' / '+route.stops.length+' stamps collected'));
+  for(const id of route.stops){const c=byId(id);const b=create('button',(stamps[id]?'✓ ':'')+c.title);b.type='button';b.onclick=()=>detail(c,route);body.append(b,create('p',hint(c)||'Stamp ready or collected'));}
+ }
+ function detail(c,route){body.replaceChildren();back.hidden=false;body.append(create('h3',c.title),create('p',c.fiction?'Fictional game activity':'Real UW fact'),create('p',c.fact));
+  if(c.source){const a=create('a','Source: '+new URL(c.source).hostname);a.href=c.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
+  if(route){const r=create('button','Back to '+route.name);r.type='button';r.onclick=()=>routeView(route);body.append(r);}
+  body.append(create('h4',c.question));const feedback=create('p');feedback.setAttribute('role','status');
+  for(const [i,opt] of c.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{
+   if(i!==c.answer){feedback.textContent='Not quite. Read the story and try again.';return;}
+   if(stamps[c.id]){feedback.textContent='Correct! Stamp already collected.';return;}
+   if(!available(c)){feedback.textContent='Correct! This stamp is not available on the current map.';return;}
+   if(!visited(c)){feedback.textContent='Correct! Visit '+visitLabel(c)+' before collecting this stamp.';return;}
+   stamps[c.id]=true;save();feedback.textContent='Correct! History stamp collected.';updateStatus();
+  };body.append(b);}body.append(feedback);}
  back.onclick=home;
- return {open(){home();if(!dialog.open)dialog.showModal()},get count(){return Object.keys(stamps).length}};
+ return {open(){home();if(!dialog.open)dialog.showModal()},get count(){return count()}};
 }
