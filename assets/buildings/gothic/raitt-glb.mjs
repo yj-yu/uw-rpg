@@ -13,15 +13,37 @@ export function matchesRaittGLB(b){
 }
 // Visual terrain closure: sample only the verified perimeter, in campus metres.
 // Densify long edges so the skirt tracks the existing DEM rather than a flat plinth.
-export function createRaittTerrainSkirt(T,baseHeight,terrainHeightAt){
+// Split at the rendered DEM's X/Z grid lines and NE/SW diagonals.
+// The terrain sampler is affine between these breakpoints (see systems/terrain.js).
+export function raittTerrainSections(a,b,grid){
+  const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
+  const cuts=Array.from({length:n+1},(_,i)=>i/n);
+  if(grid!==undefined){
+    const {x,z,dx,dz,nx,nz}=grid??{};
+    if(![x,z,dx,dz].every(Number.isFinite)||dx<=0||dz<=0||
+       !Number.isInteger(nx)||!Number.isInteger(nz)||nx<2||nz<2)throw RangeError('Invalid Raitt DEM grid');
+    const uv=p=>[(p[0]-x)/dx,(p[1]-z)/dz];
+    const [u,v]=uv(a),[U,V]=uv(b);
+    if([u,U].some(k=>k<0||k>nx-1)||[v,V].some(k=>k<0||k>nz-1))throw RangeError('Raitt perimeter outside DEM');
+    const cross=(p,q)=>{
+      if(Math.abs(q-p)<1e-10)return;
+      for(let k=Math.floor(Math.min(p,q))+1;k<Math.max(p,q);k++){
+        const t=(k-p)/(q-p);if(t>1e-9&&t<1-1e-9)cuts.push(t);
+      }
+    };
+    cross(u,U);cross(v,V);cross(u+v,U+V);
+  }
+  return cuts.sort((a,b)=>a-b).filter((t,i,all)=>!i||t-all[i-1]>1e-9);
+}
+export function createRaittTerrainSkirt(T,baseHeight,terrainHeightAt,terrainGrid){
   if(!Number.isFinite(baseHeight)||typeof terrainHeightAt!=='function')throw RangeError('Invalid terrain sampler');
   const samples=[];
   let area=0;
   for(let i=0;i<ring.length;i++){
-    const a=ring[i],b=ring[(i+1)%ring.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
+    const a=ring[i],b=ring[(i+1)%ring.length],cuts=raittTerrainSections(a,b,terrainGrid);
     area+=a[0]*b[1]-b[0]*a[1];
-    for(let j=0;j<n;j++){
-      const t=j/n,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t,y=terrainHeightAt(x,z);
+    for(const t of cuts.slice(0,-1)){
+      const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t,y=terrainHeightAt(x,z);
       if(!Number.isFinite(y))throw RangeError('Missing Raitt perimeter terrain height');
       samples.push([x-anchor[0],Math.min(-.02,y-baseHeight-.08),z-anchor[1]]);
     }
@@ -50,12 +72,12 @@ function checkedScene(T,gltf,detail,count){
 }
 // Caller supplies two freshly parsed GLTFLoader results. Until this returns, the
 // existing procedural visual stays untouched. Use the original terrain datum.
-export function createRaittGLBLOD(T,b,high,low,{baseHeight=0,foundationDepth=0,terrainHeightAt}={}){
+export function createRaittGLBLOD(T,b,high,low,{baseHeight=0,foundationDepth=0,terrainHeightAt,terrainGrid}={}){
   if(!matchesRaittGLB(b))return null;
   if(!Number.isFinite(baseHeight)||!Number.isFinite(foundationDepth)||foundationDepth<0)throw RangeError('Invalid terrain datum');
   // Build and validate before attaching either GLB scene. A failed DEM sample
   // leaves both parsed scenes detached and the old visual available.
-  const sampled=terrainHeightAt===undefined?null:createRaittTerrainSkirt(T,baseHeight,terrainHeightAt);
+  const sampled=terrainHeightAt===undefined?null:createRaittTerrainSkirt(T,baseHeight,terrainHeightAt,terrainGrid);
   const h=checkedScene(T,high,'high',1075),l=checkedScene(T,low,'low',406);
   if(h===l)throw Error('LOD scenes must be distinct');
   const root=new T.Group();root.name='Raitt Hall';root.position.set(anchor[0],baseHeight,anchor[1]);
