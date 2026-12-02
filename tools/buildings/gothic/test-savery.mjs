@@ -20,4 +20,20 @@ for(const detail of ['high','low']){
 }
 const foundation=createSaveryHall(T,fixture,{foundationDepth:2});assert.ok(Math.abs(new T.Box3().setFromObject(foundation).min.y+2)<1e-5);
 
+// Front-facing rays verify that the projecting entrance pavilion does not hide
+// the upper glazing, and that the principal gable has actual visible glazing.
+for(const detail of ['high','low']){
+ const p=saveryPlan(fixture,detail),port=p.portals[0],model=createSaveryHall(T,fixture,{detail});
+ model.updateMatrixWorld(true);
+ const n=new T.Vector3(Math.sin(port.angle),0,Math.cos(port.angle));
+ for(const y of [12.6,17.46]){
+  const ray=new T.Raycaster(new T.Vector3(port.origin[0],y,port.origin[1]).addScaledVector(n,3),n.clone().negate());
+  const hit=ray.intersectObject(model,true)[0];
+  assert.equal(hit?.object.name,'savery:glass',detail+' visible glazing at '+y);
+ }
+ assert.equal(p.rows.filter(r=>r.role==='portal-cornice').length,3);
+ assert.equal(p.rows.filter(r=>r.role==='portal-jamb').length,2);
+ assert.equal(p.rows.filter(r=>r.role==='portal-relief').length,detail==='high'?6:0);
+}
+
 console.log('Savery geometry checks passed');
