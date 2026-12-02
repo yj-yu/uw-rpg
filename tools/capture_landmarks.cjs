@@ -42,6 +42,31 @@ const path = require('node:path');
     await screenshot('settings.png');
     await page.evaluate(()=>document.querySelector('#game-options').close());
     await screenshot('play-hud.png');
+    // Actual browser UI: choose a fictional rally, gate a mapped stamp,
+    // complete a knowledge-only quiz and retain the active selection.
+    // The legacy #codex-open button lives in the normally hidden side panel.
+    // Exercise the visible SNU menu entry used by players, not a forced click.
+    await page.locator('#hx-menu').click();
+    const campusMenu=page.locator('#gm-menu');
+    await campusMenu.getByRole('tab',{name:'Campus life',exact:true}).click();
+    await campusMenu.getByRole('button',{name:'Husky History Codex',exact:true}).click();
+    const codex=page.locator('#campus-codex');
+    await codex.waitFor({state:'visible'});
+    const clickCodex=name=>codex.getByRole('button',{name,exact:true}).click();
+    await clickCodex('Campus quests');
+    await clickCodex('Follow Postdoc Poster Trail');
+    await clickCodex('Next quest step');
+    await clickCodex('2003');
+    if(!(await codex.innerText()).includes('Visit Paul G. Allen Center'))throw Error('Mapped stamp must require discovery');
+    await clickCodex('Campus quests');
+    await clickCodex('Sharing Research');
+    await clickCodex('Undergraduate researchers');
+    const codexState=await page.evaluate(()=>({active:localStorage.getItem('uw-campus-codex-active-v1'),stamps:JSON.parse(localStorage.getItem('uw-campus-codex-v1')||'{}')}));
+    if(codexState.active!=='research'||codexState.stamps.symposium!==true||codexState.stamps['allen-center'])throw Error('Codex save or mapped discovery gating failed');
+    await clickCodex('Campus quests');
+    await screenshot('campus-codex-rally.png');
+    fs.writeFileSync(out+'/campus-codex.json',JSON.stringify(codexState,null,2));
+    await clickCodex('Close');
     // The menu previously replaced the game clock with the real Pacific clock.
     // Exercise the menu refresh twice and ensure both HUDs still mirror the sky.
     await page.waitForTimeout(650);
