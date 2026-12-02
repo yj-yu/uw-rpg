@@ -19,6 +19,50 @@ export function appendStreetTriangles(dest,poly,height,offset,drape){
  };
  drape(poly,emit);
 }
+// Maintainer-authorized reuse: yj-yu/kaist-rpg campus-roads.js,
+// blob 540a997d362ac091fdeb71bc826bbce32d9b979f, pavementMaterial procedural aggregate + repair seal.
+// No donor photo, texture, coordinates, or other data are copied.
+export function roadGrain(){
+    const size = 256,
+      bytes = new Uint8Array(size * size * 4);
+    let state = 0x31415926;
+    const random = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+    for (let i = 0; i < bytes.length; i += 4) {
+      const v = random(),
+        g = 81 + 90 * (random() + random()) * 0.5 + (v > 0.94 ? 45 : v < 0.08 ? -32 : 0);
+      bytes[i] = g;
+      bytes[i + 1] = random() * 255;
+      bytes[i + 2] = random() * 255;
+      bytes[i + 3] = 255;
+    }
+    // A few repaired hairline cracks per tile, fading to the original aggregate at their ends.
+    for (let n = 0; n < 7; n++) {
+      let x = 25 + random() * 204,
+        y = 25 + random() * 204,
+        angle = random() * Math.PI * 2;
+      for (let i = 0; i < 29; i++) {
+        angle += (random() - 0.5) * 0.83;
+        for (let j = 0; j < 3; j++) {
+          x += Math.cos(angle) * 0.37;
+          y += Math.sin(angle) * 0.37;
+          const px = Math.floor(x),
+            py = Math.floor(y);
+          if (px > 1 && px < size - 2 && py > 1 && py < size - 2)
+            bytes[(py * size + px) * 4 + 3] = 255 - Math.min(i, 29 - i, 6) * 21;
+        }
+      }
+    }
+    // Bake KAIST's grayscale aggregate and repair seal into an opaque map.
+    // UW uses a shared MeshStandardMaterial instead of the donor shader.
+    for(let i=0;i<bytes.length;i+=4){
+      const gray=Math.round(bytes[i]*(.70+.30*bytes[i+3]/255));
+      bytes[i]=bytes[i+1]=bytes[i+2]=gray;bytes[i+3]=255;
+    }
+    return {size,bytes};
+}
 const WIDTH={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
 export function buildStreets(T,scene,roads,height=()=>0,ground=null){
  const bins={asphalt:[],path:[],curb:[],walk:[],yellow:[],white:[],rail:[]};
@@ -26,9 +70,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null){
  const drape=gp?terrainClip([gp.getX(0),gp.getZ(0),gp.getX(gp.count-1),gp.getZ(gp.count-1)],ground):null;
  const surfaces=Object.fromEntries(Object.keys(bins).map(k=>[k,{position:[],uv:[],index:[]}]));
  const car=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
- const texture=new Uint8Array(128*128*4);let seed=123;
- for(let i=0;i<texture.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const c=105+(seed%52);texture.set([c,c,c,255],i)}
- const tex=new T.DataTexture(texture,128,128);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.needsUpdate=true;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;
+ const {size,bytes}=roadGrain();
+ const tex=new T.DataTexture(bytes,size,size);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.needsUpdate=true;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;
  function strip(type,a,b,width,offset=0,y=.035,tags={}){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.05)return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=height(ax,az,tags),hb=height(bx,bz,tags);if(drape&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
   const wx=-dz/l*width/2,wz=dx/l*width/2;
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
