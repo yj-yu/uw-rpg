@@ -74,3 +74,32 @@ const outside={position:[],uv:[],index:[]};
 appendStreetTriangles(outside,[[0,0],[1,0],[1,1],[0,1]],streetHeight,streetOffset,clip);
 assert.equal(outside.index.length,0);
 console.log('DEM road ribbon: upward winding, exact triangle heights and out-of-grid clipping passed');
+
+
+// Actual flowline renderer reuses the same terrain triangles as roads and lawns.
+import {appendFlowlineSurface} from '../systems/terrain.js';
+const ribbon={position:[],uv:[],index:[]};
+const flowHeight=(x,z)=>triangleHeight(g,g.heights,x,z)+.14;
+appendFlowlineSurface(ribbon,[[8,-18],[8,-18],[16,-18]],1,flowHeight,clip);
+assert(ribbon.index.length>0);
+let ribbonArea=0;
+for(let i=0;i<ribbon.index.length;i+=3){
+ const [a,b,c]=ribbon.index.slice(i,i+3).map(n=>ribbon.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Flowline triangle must face up');
+ ribbonArea-=cross/2;
+ for(const v of [a,b,c])assert(v[0]>=10-1e-7&&v[0]<=14+1e-7&&v[2]>=-20-1e-7&&v[2]<=-16+1e-7);
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-flowHeight(...center))<1e-8);
+}
+assert(Math.abs(ribbonArea-4)<1e-7,'Clipped ribbon retains its cartographic width');
+const emptyRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(emptyRibbon,[[10,-18],[10,-18]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+appendFlowlineSurface(emptyRibbon,[[0,0],[1,1]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+const lakeRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(lakeRibbon,[[10,-18],[14,-18]],1,()=>5.08,clip);
+assert(lakeRibbon.index.length>0);
+for(let i=1;i<lakeRibbon.position.length;i+=3)assert.equal(lakeRibbon.position[i],5.08);
+console.log('Flowline ribbon: DEM triangles, winding, clipping, duplicate nodes and constant lake level passed');

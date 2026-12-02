@@ -1,3 +1,5 @@
+import {terrainClip} from './landcover.js';
+import {appendStreetTriangles} from './streets.js';
 // Shared USGS DEM sampler and Washington Ecology NHD hydrography renderer.
 // The NW/NE/SW and NE/SW/SE split follows Three.js PlaneGeometry and
 // the diagonal used by KAIST campus-surface-mesh.js (yj-yu/kaist-rpg).
@@ -36,6 +38,24 @@ export function validateTerrainDataset(data){
  if(!['Lake Washington','Lake Union'].every(name=>data.water.some(p=>p.name===name)))throw Error('Missing Seattle lake polygons');
  if(!Array.isArray(data.waterways)||data.waterways.some(w=>!w||!Array.isArray(w.points)||w.points.length<2||!w.points.every(point)||(w.width!=null&&(!Number.isFinite(w.width)||w.width<=0))))throw Error('Invalid Seattle waterway centerline');
 }
+// Reuse the KAIST-derived terrain triangle clipper and road fan for NHD/OSM
+// centerline ribbons. Widths remain visual estimates, not surveyed banks.
+export function appendFlowlineSurface(dest,points,width,surfaceHeight,drape){
+ const pts=points.filter((p,i)=>!i||Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1])>1e-5);
+ if(pts.length<2)return;
+ const sides=pts.map((p,i)=>{
+  const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];
+  let dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+  if(len<1e-5){const q=pts[Math.min(pts.length-1,i+1)];dx=q[0]-p[0];dz=q[1]-p[1];len=Math.hypot(dx,dz)||1;}
+  const ox=-dz/len*width/2,oz=dx/len*width/2;
+  return [[p[0]+ox,p[1]+oz],[p[0]-ox,p[1]-oz]];
+ });
+ for(let i=1;i<sides.length;i++){
+  const [a,b]=sides[i-1],[c,d]=sides[i];
+  appendStreetTriangles(dest,[a,b,c],surfaceHeight,0,drape);
+  appendStreetTriangles(dest,[b,d,c],surfaceHeight,0,drape);
+ }
+}
 export function makeTerrain(T,scene,data){
  validateTerrainDataset(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
@@ -70,13 +90,16 @@ export function makeTerrain(T,scene,data){
  const makePath=(points,shape)=>{points.forEach(([a,b],i)=>i?shape.lineTo(a,-b):shape.moveTo(a,-b));shape.closePath();return shape};
  for(const p of polygons){const s=makePath(p.outer,new T.Shape());for(const h of p.holes)s.holes.push(makePath(h,new T.Path()));const g=new T.ShapeGeometry(s);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,waterMat);m.position.y=p.level;m.name=p.name||'NHD waterbody';scene.add(m)}
  // Flowline widths are cartographic approximations; centreline geometry is from WA Ecology NHD.
- const streamPos=[],streamIndex=[];
- for(const line of data.waterways||[]){const pts=line.points;if(pts.length<2)continue;const order=Math.max(1,Math.min(8,line.order||1)),width=Number(line.width)|| (line.ftype===336?2.8:Math.min(5,.65*Math.pow(1.65,order-1)));
-  const start=streamPos.length/3;
-  for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1,nx=-dz/len*width/2,nz=dx/len*width/2,p=pts[i],surface=waterAt(p[0],p[1])?.level??(height(p[0],p[1])+.14);streamPos.push(p[0]+nx,surface,p[1]+nz,p[0]-nx,surface,p[1]-nz)}
-  for(let i=0;i<pts.length-1;i++){const k=start+i*2;streamIndex.push(k,k+1,k+2,k+1,k+3,k+2)}
+ const stream={position:[],uv:[],index:[]};
+ const drape=terrainClip([x,z,x+dx*(nx-1),z+dz*(nz-1)],geo);
+ // Lake polygons retain the published NAVD88 level. Keep overlapping
+ // ribbons just below the lake mesh to avoid coplanar flicker.
+ const streamHeight=(px,pz)=>{const lake=waterAt(px,pz);return lake?lake.level-.02:height(px,pz)+.14;};
+ for(const line of data.waterways||[]){
+  const order=Math.max(1,Math.min(8,line.order||1)),width=Number(line.width)||(line.ftype===336?2.8:Math.min(5,.65*Math.pow(1.65,order-1)));
+  appendFlowlineSurface(stream,line.points,width,streamHeight,drape);
  }
- if(streamPos.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(streamPos,3));g.setIndex(streamIndex);g.computeVertexNormals();const mesh=new T.Mesh(g,waterMat);mesh.name='Washington Ecology NHD stream and canal centreline surfaces (estimated widths)';scene.add(mesh)}
+ if(stream.index.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(stream.position,3));g.setIndex(stream.index);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,waterMat);mesh.name='Washington Ecology NHD and OSM centerline surfaces (estimated widths)';scene.add(mesh)}
  const defaultLevel=polygons.find(p=>/lake washington/i.test(p.name))?.level??5.1;
  return {height,wet,waterAt,waterLevel:defaultLevel,polygons,ground,grid:{nx,nz,dx,dz},flowlines:(data.waterways||[]).length};
 }
