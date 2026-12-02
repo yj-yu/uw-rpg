@@ -14,7 +14,10 @@ for(const v of got){assert.ok(!blocked(v.x,v.z,1));assert.ok(world.roads.some(r=
 assert.equal(appendCodexTargets(landmarks,{...world,origin:null},blocked).length,0);
 assert.equal(appendCodexTargets([],world,()=>true).length,0);
 assert.equal(new Set(LORE.map(x=>x.id)).size,LORE.length);
-for(const card of LORE)assert.ok(card.options[card.answer]&&card.source.startsWith('https://'));
+for(const card of LORE){
+ if(card.exercise){assert.equal(card.fiction,true);assert.ok(!card.source);assert.ok(card.exercise.length>1);for(const q of card.exercise)assert.ok(q.options[q.answer]&&q.explain);}
+ else assert.ok(card.options[card.answer]&&card.source.startsWith('https://'));
+}
 for(const route of RALLIES){assert.ok(route.stops.every(s=>LORE.some(c=>c.id===s)));assert.equal(routeProg(route,{}),0);assert.equal(routeProg(route,Object.fromEntries(route.stops.map(s=>[s,true]))),route.stops.length)}
 class El{
  constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';}
@@ -70,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,24);
+assert.ok(denny);assert.equal(LORE.length,27);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -107,3 +110,26 @@ button('All cards');category.value='all';input.value='burke';input.oninput();but
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['research-opportunities'],true);
 console.log('Category, reconciled rally, and cross-build stamp persistence tests passed');
+
+ // Staged fictional archive activity uses an existing mapped information stop.
+ button('All cards');input.value='';filter.value='all';category.value='all';input.oninput();
+ progress.state.visited=progress.state.visited.filter(n=>n!=='Odegaard Undergraduate Library');
+ button('The Mystery of the Unlabeled Photograph');
+ assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ const exerciseCard=LORE.find(c=>c.id==='archive-exhibit-review'),before=ui.count;
+ button(exerciseCard.exercise[0].options[0]);assert.ok(has('Visit Odegaard'));assert.equal(ui.count,before);
+ progress.state.visited.push('Odegaard Undergraduate Library');
+ button(exerciseCard.exercise[0].options[1]);assert.ok(has('Try a more'));assert.equal(ui.count,before);
+ for(let i=0;i<exerciseCard.exercise.length;i++){
+  const q=exerciseCard.exercise[i];button(q.options[q.answer]);
+  if(i<exerciseCard.exercise.length-1){assert.equal(ui.count,before);button('Next review');}
+ }
+ assert.equal(ui.count,before+1);assert.ok(has('History stamp collected'));
+ button(exerciseCard.exercise.at(-1).options[exerciseCard.exercise.at(-1).answer]);assert.equal(ui.count,before+1);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['archive-exhibit-review'],true);
+ button('All cards');button('Campus quests');button('Follow Archive Detective');assert.ok(has('Answer Start with a Research Question'));
+ button('Next quest step');button('Develop a focused research question');
+ button('Next quest step');button('Allen Library South basement');assert.ok(has('Quest complete!'));
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ The Mystery of the Unlabeled Photograph'));
+ console.log('Staged archive review, visit gate and persistence tests passed');
