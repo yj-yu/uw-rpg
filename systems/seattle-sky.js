@@ -100,7 +100,7 @@ export function clockParts(ms){
 export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=false,now=new Date(),onClock=()=>{}}={}){
  const initial=review?Date.UTC(2026,2,21,12):gameDate(now);
  let ms=initial,previousMinute=-1,elapsed=0;
- const k=overcast?.65:0;
+ let k=overcast?.65:0;
  const KC=KEYS.map(k=>k.map(v=>typeof v==='string'?new T.Color(v):v));
  const color=()=>({value:new T.Color()});
  const U={top:color(),hor:color(),sunDir:{value:new T.Vector3()},sunCol:color(),uSunHaze:color(),
@@ -137,5 +137,5 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   onClock(clock,day+' · Game PST');
  }
  update();
- return {sky,update,uniforms:U};
+ return {sky,update,uniforms:U,setOvercast(value){k=value?.65:0;previousMinute=-1;update(0);}};
 }
