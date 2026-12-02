@@ -17,7 +17,7 @@ const path = require('node:path');
     const safe=s=>String(s).replace(/https?:\/\/[^\s]+/g,u=>u.split('?')[0]).slice(0,500);
     const log=(kind,message)=>{const record={kind,message:safe(message)};events.push(record);console.log(kind+': '+record.message);};
     page.on('pageerror',e=>{errors.push(safe(e.message));log('pageerror',e.message)});
-    page.on('console',m=>{if(['info','warning','error'].includes(m.type()))log(m.type(),m.text())});
+    page.on('console',m=>{if(['info','warning','error'].includes(m.type()))log(m.type(),m.text());if(m.type()==='error'&&/THREE\.WebGLProgram|Shader Error|VALIDATE_STATUS|shader compilation/i.test(m.text()))errors.push(safe(m.text()))});
     page.on('requestfailed',req=>log('requestfailed',req.url()+' '+req.failure()?.errorText));
     page.on('response',res=>{if(res.status()>=400)log('http',res.status()+' '+res.url())});
     const screenshot=file=>page.screenshot({path:out+'/'+file,timeout:90000,animations:'disabled'});
