@@ -399,6 +399,14 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  }
  return sites;
 }
+// Deterministic spatial hash directly reused from authorized SNU streetscape.js
+// (blob 80517567255ec4601968c7afa8a3262a38ec5b4f). Rotate the existing
+// asymmetric KAIST crown without changing its circular clearance envelope.
+export function gardenCoverYaw(x,z){
+ let h=(Math.round(x*7)*73856093)^(Math.round(z*7)*19349663);
+ h=(h^(h>>>13))*1274126177;
+ return ((h^(h>>>16))>>>0)/4294967296*Math.PI*2;
+}
 export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[]){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas);
  if(!sites.length)return 0;
@@ -421,6 +429,7 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
   // Low ornamental cover does not create a new collision obstacle.
   // Sink the base slightly to maintain terrain contact on sloping beds.
   o.position.set(x,y+radius*.36,z);
+  o.rotation.y=gardenCoverYaw(x,z);
   o.scale.set(radius,radius*.48,radius);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
   color.set(i%3===0?0x3f6b33:i%3===1?0x4d7a3c:0x567a40);mesh.setColorAt(i,color);
  });
