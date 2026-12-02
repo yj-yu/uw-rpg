@@ -116,6 +116,12 @@ const path = require('node:path');
     fs.writeFileSync(out+'/bridge-decks.json',JSON.stringify(bridges,null,2));
     if(!await page.evaluate(()=>window.__uwReview.focusBridge('160546651')))throw Error('Wahkiakum Overpass review camera missing');
     await screenshot('wahkiakum-overpass-deck.png');
+    const poses=await page.evaluate(()=>window.__uwReview.vehiclePoses());
+    if(!poses.length||poses.some(p=>p.order!=='YXZ'||![...p.position,p.pitch,p.yaw,p.roll,p.ground].every(Number.isFinite)))throw Error('Vehicle terrain pose not applied');
+    if(!poses.some(p=>Math.abs(p.pitch)+Math.abs(p.roll)>.001))throw Error('No parked vehicle follows Seattle terrain slope');
+    fs.writeFileSync(out+'/vehicle-ground-poses.json',JSON.stringify(poses,null,2));
+    if(!await page.evaluate(()=>window.__uwReview.focusSlopeVehicle()))throw Error('Vehicle slope review camera missing');
+    await screenshot('vehicle-ground-pose.png');
     if(errors.length)throw Error('Browser errors: '+errors.join('; '));
     console.log('Rendered landmark matches:',models.length);
   }finally{await browser.close()}
