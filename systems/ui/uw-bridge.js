@@ -1,3 +1,4 @@
+import {mountCameraOptions} from "./camera-options.js";
 // UW engine bridge for the directly imported Gwanak/POSTECH UI shells.
 export function mountCampusUI({world,player,orbit,keys,progress,landmarks,renderer,reset,interact}){
  const $=id=>document.getElementById(id);
@@ -7,7 +8,9 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  const targetNames=landmarks.map(l=>l.name);
  Object.assign(window.UWRPG,{keys,buildingName:b=>b.n,getVisited:()=>new Set(progress.state.visited),questProgress:v=>targetNames.map(name=>({name:'Discover '+name,story:'Explore the campus landmark',count:v.has(name)?1:0,places:[name],reward:100,complete:v.has(name)}))});
  const show=id=>$(id).showModal();
- $('settings-open').onclick=()=>show('game-options');
+ let cameraStorage;try{cameraStorage=window.localStorage}catch(_){}
+ mountCameraOptions($('game-options'),orbit,cameraStorage);
+ $('settings-open').onclick=()=>{$('camera-distance').value=orbit.distance;show('game-options')};
  $('b-multi').onclick=()=>show('multiplayer');
  $('view-mode').onclick=()=>{orbit.distance=orbit.distance>8?5:14};
  $('quest-open').onclick=()=>window.GameMenu.open('quests');
