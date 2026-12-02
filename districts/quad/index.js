@@ -7,41 +7,44 @@ function quadRoadSegments(world,origin,radius){
  for(const r of world.roads||[]){if(r.tags?.tunnel==='yes'||r.tags?.bridge==='yes')continue;const w=parseFloat(r.tags?.width)||quadRoadWidths[r.tags?.highway]||4;for(let i=1;i<(r.points?.length||0);i++){const a=r.points[i-1],b=r.points[i];if(quadSegmentDistance(origin,a,b)<radius)paths.push([a,b,Math.min(20,Math.max(1,w))/2]);}}
  return paths;
 }
-export function quadTreeSites(world,{blocked=()=>false}={}){
- const names=['Savery Hall','Raitt Hall','Smith Hall','Miller Hall'];
- const halls=names.map(name=>world.buildings?.find(b=>b.points?.length>=3&&[b.landmark?.name,b.tags?.name,b.tags?.['name:en'],b.tags?.official_name].includes(name)));
- if(halls.some(b=>!b))return [];
- const center=b=>{const p=b.points.slice();if(p.length>3&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1])p.pop();return p.reduce((v,q)=>[v[0]+q[0]/p.length,v[1]+q[1]/p.length],[0,0])};
- const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],c=halls.map(center),sw=mid(c[0],c[2]),ne=mid(c[1],c[3]),len=Math.hypot(ne[0]-sw[0],ne[1]-sw[1]);
- if(len<15)return [];
- const origin=mid(sw,ne),u=[(ne[0]-sw[0])/len,(ne[1]-sw[1])/len];
- let v=[-u[1],u[0]];if((c[2][0]-c[0][0])*v[0]+(c[2][1]-c[0][1])*v[1]<0)v=v.map(x=>-x);
- const proj=(p,axis)=>(p[0]-origin[0])*axis[0]+(p[1]-origin[1])*axis[1];
- const nw=halls.slice(0,2).flatMap(b=>b.points),se=halls.slice(2).flatMap(b=>b.points);
- const low=Math.max(Math.min(...nw.map(p=>proj(p,u))),Math.min(...se.map(p=>proj(p,u)))),high=Math.min(Math.max(...nw.map(p=>proj(p,u))),Math.max(...se.map(p=>proj(p,u))));
- const left=Math.max(...nw.map(p=>proj(p,v))),right=Math.min(...se.map(p=>proj(p,v)));
- if(![low,high,left,right].every(Number.isFinite)||high-low<35||right-left<12||high-low>240||right-left>100)return [];
- const dist=quadSegmentDistance;
- const inside=(p,ring)=>{let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit};
- const radius=Math.hypot(high-low,right-left)/2+35;
- const buildings=(world.buildings||[]).map(b=>b.points||[]).filter(p=>p.length>=3);
- const paths=quadRoadSegments(world,origin,radius);
- const sites=[],cells=new Set();
- // Use only individually mapped OSM tree nodes. Never interpolate rows or shift coordinates.
- // The official UW cherry inventory identifies the Quad's perimeter grove as Yoshino.
- // Untagged nodes are deliberately NOT assumed to be cherry.
- for(const t of world.trees||[]){
-   const p=t.point;if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))continue;
-   const a=proj(p,u),b=proj(p,v);
-   if(a<low||a>high||b<left+1||b>right-1)continue;
-   const species=[t.tags?.species,t.tags?.genus,t.tags?.['taxon:species'],t.tags?.['species:en'],t.tags?.name].filter(Boolean).join(' ').toLowerCase();
-   if(!/cherry|prunus|yoshino/.test(species)||/laurel|plum|peach|apricot|almond/.test(species))continue;
-   if(blocked(p[0],p[1],.8)||buildings.some(r=>inside(p,r)||r.some((q,i)=>dist(p,q,r[(i+1)%r.length])<.8))||paths.some(([q,r,w])=>dist(p,q,r)<w+.5))continue;
-   const cell=Math.round(p[0]/4)+','+Math.round(p[1]/4);
-   if(cells.has(cell))continue;cells.add(cell);sites.push(p.slice());
+// Use the mapped Quad park polygon rather than a rectangle inferred from four halls.
+// OSM species tags describe map records, not an independently surveyed inventory.
+const quadParkId=253552729;
+const validPoint=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+function insideRing(p,ring){
+ let hit=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[i],b=ring[j];
+  if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
  }
- return sites;
+ return hit;
 }
+function isMappedCherry(t){
+ const tags=t.tags||{},s=[tags.species,tags['species:en'],tags['taxon:species']].filter(Boolean).join(' ').toLowerCase();
+ return (tags['species:wikidata']==='Q163078'||/yedoensis|yoshino|\bcherry\b/.test(s))&&!/laurel|plum|peach|apricot|almond|cerasifera/.test(s);
+}
+export function quadTreeRecords(world,{blocked=()=>false}={}){
+ const origin=world?.origin;
+ if(!validPoint(origin)||Math.abs(origin[0]+122.308)>1e-5||Math.abs(origin[1]-47.655)>1e-5)return [];
+ const ring=world.areas?.find(a=>Number(a.id)===quadParkId&&a.tags?.leisure==='park')?.points;
+ if(!Array.isArray(ring)||ring.length<4||!ring.every(validPoint)||ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])return [];
+ const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))];
+ const center=[(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2];
+ const paths=quadRoadSegments(world,center,Math.hypot(bounds[2]-bounds[0],bounds[3]-bounds[1])/2+30);
+ const buildings=(world.buildings||[]).map(b=>b.points||[]).filter(p=>p.length>=3&&p.every(validPoint));
+ const records=[],ids=new Set();
+ for(const t of world.trees||[]){
+  if(!t||!validPoint(t.point)||!isMappedCherry(t)||!insideRing(t.point,ring))continue;
+  const p=t.point;
+  if(t.id!=null&&ids.has(t.id))continue;
+  if(records.some(q=>Math.hypot(p[0]-q.point[0],p[1]-q.point[1])<.05))continue;
+  if(blocked(p[0],p[1],.8)||buildings.some(r=>insideRing(p,r)||r.some((q,i)=>quadSegmentDistance(p,q,r[(i+1)%r.length])<.8))||paths.some(([q,r,w])=>quadSegmentDistance(p,q,r)<w+.5))continue;
+  if(t.id!=null)ids.add(t.id);
+  records.push(t);
+ }
+ return records;
+}
+export function quadTreeSites(world,options){return quadTreeRecords(world,options).map(t=>t.point.slice());}
 
 // Exposed for deterministic terrain and clearance regression tests.
 export function quadRootSegments(x,z,heightAt,blocked,phase){
@@ -122,8 +125,9 @@ function quadCrownGeometry(T){
 }
 
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring'}={}){
-  const sites=typeof heightAt==='function'?quadTreeSites(world,{blocked}).filter(([x,z])=>Number.isFinite(heightAt(x,z))):[];
-  const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,season};
+  const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
+  const sites=records.map(t=>t.point.slice());
+  const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),season};
   if(!sites.length)return group;
   const seedRand=(seed)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
   const wood=[],crown=[],petals=[];
@@ -204,18 +208,24 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   return group;
 }
 
-// Integration owner: replace matched generic trees before shared landcover is built.
-// Keep world immutable, collision logic untouched, and skip replacement without the DEM.
-export function replaceQuadTrees(T,scene,world,{heightAt,blocked,season}={}){
+// Replace only matched mapped nodes. Leave row ways and distinct neighbouring
+// trees intact; never promote estimated row samples into the mapped inventory.
+// Integration owner must use the returned landcoverBlocked callback ONLY for
+// generic landcover, never for player/building collisions.
+export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season}={}){
  const group=createQuadDistrict(T,world,{heightAt,blocked,season});
- if(!group.userData.treeCount)return {world,group};
- const cells=new Set(group.userData.sites.map(([x,z])=>Math.round(x/4)+','+Math.round(z/4)));
- const covered=p=>Array.isArray(p)&&cells.has(Math.round(p[0]/4)+','+Math.round(p[1]/4));
- // Existing landcover expands mapped rows at 8m intervals. Filter only samples in
- // replaced cells, not whole rows, preserving every other generic tree.
+ if(!group.userData.treeCount)return {world,group,landcoverBlocked:blocked};
+ const sites=group.userData.sites;
+ const covered=p=>validPoint(p)&&sites.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.05);
  const trees=(world.trees||[]).filter(t=>!covered(t.point));
- const rowPoints=[];
- for(const row of world.treeRows||[]){const p=row.points||[];for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],n=Math.floor(Math.hypot(b[0]-a[0],b[1]-a[1])/8);for(let k=0;k<=n;k++){const t=k/Math.max(1,n),point=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(!covered(point))rowPoints.push({point,tags:row.tags||{}})}}}
+ // Mapped nodes take precedence. A nearby row/proxy can be suppressed without
+ // removing a distinct mapped neighbour from the generic pass.
+ const preserved=trees.filter(t=>validPoint(t.point)).map(t=>t.point);
+ const landcoverBlocked=(x,z,r)=>{
+  if(blocked(x,z,r))return true;
+  if(preserved.some(p=>p[0]===x&&p[1]===z))return false;
+  return sites.some(p=>Math.hypot(p[0]-x,p[1]-z)<4);
+ };
  scene.add(group);
- return {world:{...world,trees:[...trees,...rowPoints],treeRows:[]},group};
+ return {world:{...world,trees},group,landcoverBlocked};
 }
