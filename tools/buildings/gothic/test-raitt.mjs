@@ -10,6 +10,27 @@ assert.equal(raittPlan({...fixture,id:26447622}),null);
 assert.equal(raittPlan({...fixture,points:fixture.points.map(([x,z])=>[x+1,z])}),null);
 assert.ok(plan.rows.every(r=>[r.x,r.y,r.z,r.w,r.h,r.d,r.angle].every(Number.isFinite)&&r.w>0&&r.h>0&&r.d>0&&r.y-r.h/2>=-1e-8));
 assert.equal(plan.faces.length,6);
+// Fine glazing grids: each full-size window has three lights and 7 cames per light.
+const leads=plan.rows.filter(r=>r.role.startsWith('came-'));
+const vertical=leads.filter(r=>r.role==='came-vertical'), horizontal=leads.filter(r=>r.role==='came-horizontal');
+assert.equal(vertical.length,150);
+assert.equal(horizontal.length,375);
+assert.ok(leads.every(r=>r.mat==='lead'&&r.w>0&&r.h>0&&r.d>0));
+const glazing=plan.rows.filter(r=>r.role==='glazing');
+for(const row of leads){
+  const candidates=glazing.filter(g=>{
+    if(g.angle!==row.angle)return false;
+    const dx=row.x-g.x,dz=row.z-g.z;
+    const tangent=dx*Math.cos(g.angle)-dz*Math.sin(g.angle);
+    const normal=dx*Math.sin(g.angle)+dz*Math.cos(g.angle);
+    return Math.abs(normal-.047)<1e-6&&Math.abs(tangent)+row.w/2<=g.w/2+1e-6&&Math.abs(row.y-g.y)+row.h/2<=g.h/2+1e-6;
+  });
+  assert.equal(candidates.length,1,'each came must lie in one glazing panel');
+  const g=candidates[0];
+  assert.ok(Math.abs(row.y-g.y-g.h*.26)>=row.h/2+.065-1e-6,'no came crosses the stone transom');
+}
+assert.equal(new Set(leads.map(r=>JSON.stringify(r))).size,leads.length);
+
 if(process.argv.includes('--three')){
  const T=await import('three');
  const model=createRaittHall(T,fixture);model.updateMatrixWorld(true);

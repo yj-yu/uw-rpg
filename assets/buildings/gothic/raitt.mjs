@@ -33,7 +33,20 @@ export function raittPlan(b) {
     for(const f of [-1/6,1/6])block(e,"stone",t+f*w,y,.13,h,.13,.23,"mullion");
     block(e,"stone",t,y+h*.26,w,.13,.12,.23,"transom");
     block(e,"stone",t,y-h*.51,w+.48,.17,.28,.15,"sill");
-    if(!low)for(const f of [-1/3,0,1/3])for(let k=0;k<3;k++)block(e,"lead",t+f*w,y+h*(k-1)*.19,w/3-.12,.035,.035,.235,"came");
+    // Three stone-separated lights, each subdivided into two narrow columns.
+    // Stop the fine cames at the stone transom; dimensions are visual estimates.
+    if(!low){
+      const transom=.26*h, halfTransom=.065, margin=.07, lead=.028;
+      const bands=[[-h/2+margin,transom-halfTransom,5],[transom+halfTransom,h/2-margin,2]];
+      for(const f of [-1/3,0,1/3]){
+        const center=t+f*w, lightW=w/3-2*margin;
+        for(const [bottom,top,cells] of bands){
+          const span=top-bottom;
+          block(e,"lead",center,y+(bottom+top)/2,lead,span,.035,.237,"came-vertical");
+          for(let k=1;k<cells;k++)block(e,"lead",center,y+bottom+span*k/cells,lightW,lead,.035,.237,"came-horizontal");
+        }
+      }
+    }
   }
   function bay(e,t,w,low=false){
     window(e,t,5.25,w,4.1,low);window(e,t,11.3,w,4.5,low);
