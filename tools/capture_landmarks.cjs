@@ -17,7 +17,7 @@ const path = require('node:path');
     const safe=s=>String(s).replace(/https?:\/\/[^\s]+/g,u=>u.split('?')[0]).slice(0,500);
     const log=(kind,message)=>{const record={kind,message:safe(message)};events.push(record);console.log(kind+': '+record.message);};
     page.on('pageerror',e=>{errors.push(safe(e.message));log('pageerror',e.message)});
-    page.on('console',m=>{if(['info','warning','error'].includes(m.type()))log(m.type(),m.text())});
+    page.on('console',m=>{if(['info','warning','error'].includes(m.type()))log(m.type(),m.text());if(m.type()==='error'&&/THREE\.WebGLProgram|Shader Error|VALIDATE_STATUS|shader compilation/i.test(m.text()))errors.push(safe(m.text()))});
     page.on('requestfailed',req=>log('requestfailed',req.url()+' '+req.failure()?.errorText));
     page.on('response',res=>{if(res.status()>=400)log('http',res.status()+' '+res.url())});
     const screenshot=file=>page.screenshot({path:out+'/'+file,timeout:90000,animations:'disabled'});
@@ -48,6 +48,11 @@ const path = require('node:path');
     fs.writeFileSync(out+'/terrain-landcover.json',JSON.stringify(diagnostics,null,2));
     if(!diagnostics.landcover||!diagnostics.landcover.areas||diagnostics.buildingLabels<1)throw Error('OSM landcover or building nameplates did not load');
     if(!Number.isInteger(diagnostics.furniturePlacements)||diagnostics.furniturePlacements<1)throw Error('No licensed campus furniture rendered; inspect CC0 staging and placement');
+    const map=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+    if(map.trees?.length){
+      if(diagnostics.landcover.treeNodeInventory!==map.trees.length||diagnostics.landcover.treeRowInventory!==(map.treeRows||[]).length||diagnostics.landcover.trees<1)throw Error('Actual OSM vegetation inventory did not render');
+    }
+    if(!Number.isInteger(diagnostics.landcover.woodlandProxyTrees)||diagnostics.landcover.woodlandProxyTrees<1)throw Error('No visual woodland canopy rendered from mapped wood/forest areas');
     const models=await page.evaluate(()=>window.__uwReview.models());
     // Missing exact-identity landmarks remain tracked by PRs #19/#31 and #28.
     // Reject wrong OSM features instead of counting their images as evidence.
@@ -55,7 +60,9 @@ const path = require('node:path');
     if(!models.some(m=>String(m.id)==='53533396'&&/marine studies/i.test(m.name)))throw Error('Marine Studies replacement is missing');
     fs.writeFileSync(out+'/models.json',JSON.stringify(models,null,2));
     if(!models.length)throw Error('No named OSM landmarks matched');
-    const priority=m=>/suzzallo|northlake|allen institute|gates center|marine studies/i.test(m.name)?0:1;
+    const researchIds=['222825541','1491155067','1256658649','522343055'];
+    for(const id of researchIds)if(!models.some(m=>String(m.id)===id&&m.source==='research-facade'))throw Error('Live research facade missing: '+id);
+    const priority=m=>researchIds.includes(String(m.id))?0:/suzzallo|northlake|allen institute|marine studies/i.test(m.name)?1:2;
     models.sort((a,b)=>priority(a)-priority(b));
     for(const m of models.slice(0,8)){
       if(!await page.evaluate(id=>window.__uwReview.focus(id),m.id))throw Error('Missing landmark '+m.id);

@@ -184,6 +184,17 @@ export function researchPlan(b) {
       for(const k of [-1,0,1])add("metal",t+k*aw/2,y+fh*.5,.075,fh-.05,.22,.18);
       add("metal",t,y+fh*.5,aw,.06,.20,.18);
       add("metal",t,y+fh-.055,aw,.11,.22,.18);
+     }else if(f===0){
+      // Ed LaCasse's Allen street elevation shows taller lower glazing below
+      // broad light-metal headers, narrow mullions and a concrete base.
+      // Heights and bay placement are estimated; retain the OSM collision shell.
+      const bottom=.52,top=fh*.78,gh=top-bottom,cy=(top+bottom)/2;
+      add("metal",t,cy,w+.10,gh+.10,.10,.065);
+      add("glass",t,cy,w,gh,.11,.12);
+      for(const k of [-1,1])add("metal",t+k*w/6,cy,.055,gh,.16,.18);
+      add("metal",t,bottom+gh*.73,w,.065,.16,.18);
+      add("shade",t,(top+.10+fh-.18)/2,w+.10,fh-.18-top-.10,.13,.10);
+      add("plinth",t,bottom-.055,w+.14,.11,.20,.12);
      }else{
       add("metal",t,y+fh*.56,w+.10,fh*.62,.10,.065);
       add("glass",t,y+fh*.56,w,fh*.57,.11,.12);

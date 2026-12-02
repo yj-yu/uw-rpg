@@ -15,6 +15,18 @@ for(const b of hits){
   const atrium=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.ht-(p.h/6-.10))<1e-6);
   assert.equal(atrium.length,5);assert.equal(new Set(atrium.map(a=>`${a.x},${a.z}`)).size,1);
   assert(p.panels.some(a=>a.mat==='metal'&&a.d===.56));
+  const fh=p.h/6,ground=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.y-a.ht/2-.52)<1e-8);
+  assert(ground.length>0);
+  const headers=p.panels.filter(a=>a.mat==='shade'&&a.d===.13&&a.y<fh);
+  assert.equal(headers.length,ground.length);
+  for(const g of ground){
+   assert(Math.abs(g.y+g.ht/2-fh*.78)<1e-8);
+   const along=a=>(a.x-g.x)*Math.cos(g.angle)-(a.z-g.z)*Math.sin(g.angle);
+   const near=a=>Math.abs(a.angle-g.angle)<1e-8&&Math.abs(along(a))<1e-6&&Math.hypot(a.x-g.x,a.z-g.z)<.25;
+   assert.equal(headers.filter(a=>near(a)&&a.y-a.ht/2>g.y+g.ht/2).length,1);
+   assert(p.panels.some(a=>a.mat==='metal'&&a.ht===.065&&near(a)&&a.y>g.y&&a.y<g.y+g.ht/2));
+   assert(p.panels.some(a=>a.mat==='plinth'&&a.ht===.11&&near(a)&&Math.abs(a.y+a.ht/2-.52)<1e-8));
+  }
  }
  if(p.profile.kind==='gates'){
   const clay=p.panels.filter(a=>/^clay[0-3]$/.test(a.mat));
