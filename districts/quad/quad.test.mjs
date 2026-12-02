@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -347,4 +347,19 @@ if(T){
   for(let i=(radial+1)*(vertical+1);i<n.count;i++)assert(Math.abs(n.getY(i))>.99999);
  }
  console.log('Bark UV seam normals: continuous near/far sides and sharp cylinder caps');
+}
+
+
+// Exact parity with the previous full-grove scan, including cell boundaries.
+{
+ const sites=[[0,0],[-8,-8],[4.25,-4.25]];
+ const trees=[{point:[-4,0]},{point:[.02,0]}];
+ const blocked=(x,z,r)=>r===99;
+ const keys=new Set(trees.map(t=>t.point.join(',')));
+ const legacy=(x,z,r)=>blocked(x,z,r)||(!keys.has([x,z].join(','))&&sites.some(p=>Math.hypot(p[0]-x,p[1]-z)<4));
+ const indexed=quadLandcoverBlocker(trees,sites,blocked);
+ for(let x=-13;x<=10;x+=.25)for(let z=-13;z<=5;z+=.25)assert.equal(indexed(x,z,.8),legacy(x,z,.8));
+ for(const [x,z,r] of [[4,0,.8],[3.999,0,.8],[-4,0,.8],[.02,0,.8],[-4,0,99],[NaN,0,.8],[Infinity,0,.8]])assert.equal(indexed(x,z,r),legacy(x,z,r));
+ assert.equal(quadLandcoverBlocker([],[])(0,0,.8),false);
+ console.log('Quad proxy suppression: indexed four-metre radius matches original predicate');
 }
