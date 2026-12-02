@@ -71,20 +71,30 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
         (t.bridge && t.bridge!=='no') || (t.tunnel && t.tunnel!=='no') || Number(t.layer||0)!==0 ||
         !Array.isArray(r.points) || !r.points.every(point)) continue;
-    const candidates=[];
+    const candidates=[], fallback=[];
     for(let i=1;i<r.points.length;i++){
       const a=r.points[i-1], b=r.points[i], length=Math.hypot(b[0]-a[0],b[1]-a[1]);
-      if(length<.5)continue;
+      if(!Number.isFinite(length)||length<.5)continue;
       // Sample on the mapped centerline, not a guessed shoreline or building center.
       // Canonicalize segment orientation so an OSM way reversal does not move
       // a checkpoint, including ties and obstructed midpoints. Retain the
       // original segment index for the live approach traversal.
       const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
-      for(const f of [.5,.25,.75]) candidates.push({x:start[0]+(end[0]-start[0])*f,z:start[1]+(end[1]-start[1])*f,length,segment:i,priority:f===.5?0:1});
+      const candidate=(f,priority)=>({x:start[0]+(end[0]-start[0])*f,z:start[1]+(end[1]-start[1])*f,length,segment:i,priority});
+      for(const f of [.5,.25,.75]) candidates.push(candidate(f,f===.5?0:1));
+      // Retain all preferred checkpoints for stable saves. Only when every
+      // preferred sample fails, search the rest of the real centerline at
+      // roughly four-metre intervals (bounded for malformed long segments).
+      const divisions=Math.min(256,Math.ceil(length/4));
+      for(let j=1;j<divisions;j++){
+        const f=j/divisions;
+        if(f!==.25&&f!==.5&&f!==.75)fallback.push(candidate(f,2));
+      }
     }
-    candidates.sort((a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z);
-    const p=candidates.find(p=>occupied.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
-      (clearApproach(p,r.points,blocked,height,1)||clearApproach(p,r.points,blocked,height,-1)));
+    const order=(a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z;
+    const eligible=p=>occupied.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
+      (clearApproach(p,r.points,blocked,height,1)||clearApproach(p,r.points,blocked,height,-1));
+    const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible);
     if(p)result.push({name:site.name,x:p.x,z:p.z,osmId:site.id});
   }
   return result;
