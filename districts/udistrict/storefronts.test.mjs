@@ -47,3 +47,17 @@ for(const p of [...plans,fixture,reverse]){
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
  }
 }
+
+
+// A clear midpoint does not prove the entire frontage is visible.
+// Non-closed neighboring footprint rings must retain their last vertex.
+const partialWorld={origin:[-122.308,47.655],roads:[{id:10,tags:{name:'University Way NE',highway:'secondary'},points:[[-20,-12],[32,-12]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+const blocker={id:2,tags:{building:'yes'},points:[[0,-6],[3,-6],[3,-3],[0,-3]]};
+const clear=planStorefronts(partialWorld);
+const withBlocker=points=>planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points}]});
+const partial=withBlocker(blocker.points);
+assert.deepEqual(clear[0].visibleBays,[0,1,2,3]);
+assert.deepEqual(partial[0].visibleBays,[1,2,3]);
+assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
+assert.deepEqual(withBlocker([[-1,-6],[13,-6],[13,-3],[-1,-3],[-1,-6]]),[]);
+assert.deepEqual(withBlocker([[-1,-1],[13,-1],[13,1],[-1,1],[-1,-1]]),[]);
