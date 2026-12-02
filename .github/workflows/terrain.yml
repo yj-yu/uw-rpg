@@ -6,6 +6,8 @@ on:
       - tools/import_terrain.py
       - tools/dem_raster.py
       - tools/test_dem_raster.py
+      - tools/nhd_query.py
+      - tools/test_nhd_query.py
       - .github/workflows/terrain.yml
   push:
     branches: [main]
@@ -13,6 +15,8 @@ on:
       - tools/import_terrain.py
       - tools/dem_raster.py
       - tools/test_dem_raster.py
+      - tools/nhd_query.py
+      - tools/test_nhd_query.py
       - .github/workflows/terrain.yml
 permissions:
   contents: write
@@ -33,6 +37,7 @@ jobs:
           python-version: '3.12'
       - run: pip install numpy==2.1.3 rasterio==1.4.3
       - run: python tools/test_dem_raster.py -v
+      - run: python tools/test_nhd_query.py -v
   import:
     if: github.event_name != 'pull_request'
     needs: validate

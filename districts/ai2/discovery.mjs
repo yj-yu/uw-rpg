@@ -182,28 +182,41 @@ function attachWaterEvidence(target, terrain) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
-  let distance=Infinity;
+  let distance=Infinity, nearest=null;
   for(const lake of lakes){
     if(!Array.isArray(lake.holes))return;
     for(const ring of [lake.outer,...lake.holes]){
       if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
         ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])return;
       for(let i=1;i<ring.length;i++){
-        const [ax,az]=ring[i-1], [bx,bz]=ring[i];
+        // Canonical orientation and tie-breaking keep the observation stable
+        // under NHD ring reversal, rotation or polygon ordering.
+        const a=ring[i-1], b=ring[i];
+        const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
+        const [ax,az]=start, [bx,bz]=end;
         const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
         if(!Number.isFinite(len2)||len2===0)continue;
         const t=Math.max(0,Math.min(1,((target.x-ax)*dx+(target.z-az)*dz)/len2));
-        distance=Math.min(distance,Math.hypot(target.x-ax-t*dx,target.z-az-t*dz));
+        const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
+        if(!Number.isFinite(d))continue;
+        if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && z<nearest[1])))){
+          distance=d;nearest=[x,z];
+        }
       }
     }
   }
-  if(!Number.isFinite(distance))return;
+  if(!nearest || !Number.isFinite(distance))return;
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
   target.waterEvidence={
     waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:lakes[0].level,
     mappedBoundaryDistanceMetres:Math.round(distance*10)/10 || 0,
+    // Seattle local metres: east is +x, north is -z. A compass observation
+    // points toward the mapped polygon edge, NOT a walkable route or depth.
+    nearestMappedBoundaryXZ:nearest.map(v=>Math.round(v*100)/100 || 0),
+    boundaryBearingDegrees:distance<1e-6?null:
+      (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
     source:'Washington Ecology NHD / USACE Seattle District'
   };

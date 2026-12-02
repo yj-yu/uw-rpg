@@ -385,7 +385,8 @@ test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level'
   ]};
   const [p]=append([],w,open,terrain);
   assert.deepEqual(p.waterEvidence,{waterBody:'Lake Union',verticalDatum:'NAVD88',
-    modelWaterLevelMetres:5.669,mappedBoundaryDistanceMetres:8,modelGroundMinusWaterMetres:1.3,
+    modelWaterLevelMetres:5.669,mappedBoundaryDistanceMetres:8,
+    nearestMappedBoundaryXZ:[10,8],boundaryBearingDegrees:180,modelGroundMinusWaterMetres:1.3,
     source:'Washington Ecology NHD / USACE Seattle District'});
 });
 test('waterfront evidence includes mapped polygon holes and does not infer depth',()=>{
@@ -407,4 +408,30 @@ test('missing, malformed or inconsistent lake polygons never invent water eviden
   }
   const t=append([],world,open,{...terrainStub(()=>7),polygons:[lake]});
   assert.equal(t.find(p=>p.osmId===trail.id).waterEvidence,undefined);
+});
+
+test('waterfront observation projects onto the mapped edge, not only its vertices',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,-10],[20,-10],[20,-20],[0,-20],[0,-10]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.deepEqual(p.waterEvidence.nearestMappedBoundaryXZ,[10,-10]);
+  assert.equal(p.waterEvidence.boundaryBearingDegrees,0);
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,10);
+});
+test('equidistant mapped edges remain stable under ring and polygon ordering',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,-8],[20,-8],[20,-20],[0,-20],[0,-8]],holes:[]};
+  const other={...lake,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]]};
+  const evidence=polygons=>append([],w,open,{...terrainStub(()=>7),polygons})[0].waterEvidence;
+  const first=evidence([lake,other]);
+  assert.deepEqual(first.nearestMappedBoundaryXZ,[10,-8]);
+  assert.deepEqual(first,evidence([{...other,outer:[...other.outer].reverse()},{...lake,outer:[...lake.outer].reverse()}]));
+});
+test('an observation on a mapped boundary does not invent a compass bearing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,0],[20,0],[20,10],[0,10],[0,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,0);
+  assert.deepEqual(p.waterEvidence.nearestMappedBoundaryXZ,[10,0]);
+  assert.equal(p.waterEvidence.boundaryBearingDegrees,null);
 });
