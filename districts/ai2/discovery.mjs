@@ -46,9 +46,9 @@ const maxApproachGrade=.25;
 // Half-metre samples reduce the chance of averaging out a short steep rise
 // and fall across a DEM triangle boundary. This is not a survey guarantee.
 const approachSampleSpacing=.5;
-function clearApproach(p, points, blocked, height, direction) {
-  let x=p.x,z=p.z,remaining=6,previous=height(x,z);
-  if(!Number.isFinite(previous))return false;
+function approachGrade(p, points, blocked, height, direction) {
+  let x=p.x,z=p.z,remaining=6,previous=height(x,z),maxGrade=0;
+  if(!Number.isFinite(previous))return null;
   for(let i=direction>0?p.segment:p.segment-1;i>=0&&i<points.length;i+=direction){
     const [bx,bz]=points[i], length=Math.hypot(bx-x,bz-z);
     if(length<1e-9)continue;
@@ -56,16 +56,17 @@ function clearApproach(p, points, blocked, height, direction) {
     for(let j=1;j<=steps;j++){
       const f=(travel*j/steps)/length;
       const sample={x:x+(bx-x)*f,z:z+(bz-z)*f};
-      if(!clearCheckpoint(sample,blocked))return false;
+      if(!clearCheckpoint(sample,blocked))return null;
       const y=height(sample.x,sample.z);
-      if(!Number.isFinite(y)||Math.abs(y-previous)>maxApproachGrade*travel/steps+1e-6)return false;
+      if(!Number.isFinite(y)||Math.abs(y-previous)>maxApproachGrade*travel/steps+1e-6)return null;
+      maxGrade=Math.max(maxGrade,Math.abs(y-previous)/(travel/steps));
       previous=y;
     }
     remaining-=travel;
-    if(remaining<=1e-9)return true;
+    if(remaining<=1e-9)return maxGrade;
     x=bx;z=bz;
   }
-  return false;
+  return null;
 }
 export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
   // The demo world is not geographic. The collision callback must be the shared
@@ -111,8 +112,20 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         }
       }
       const order=(a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z;
-      const eligible=p=>occupied.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
-        (clearApproach(p,r.points,blocked,height,1)||clearApproach(p,r.points,blocked,height,-1));
+      const eligible=p=>{
+        if(!occupied.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) ||
+           !result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) || !clearCheckpoint(p,blocked))return false;
+        // Report the gentler of the two independently validated approaches.
+        // This is invariant to OSM way reversal; null means no safe approach.
+        const grades=[approachGrade(p,r.points,blocked,height,1),approachGrade(p,r.points,blocked,height,-1)].filter(g=>g!==null);
+        if(!grades.length)return false;
+        const y=height(p.x,p.z);
+        if(!Number.isFinite(y))return false;
+        // Values describe the rendered dry-ground model, not a survey, water
+        // depth or accessibility rating. The shared terrain loader validates NAVD88.
+        p.observation={approachMetres:6,maxSampledGradePercent:Math.round(Math.min(...grades)*1000)/10,groundElevationMetres:Math.round(y*10)/10};
+        return true;
+      };
       // Internal OSM vertices may be the only unreserved point at a bend.
       // Try them last so existing fractional checkpoints keep their position.
       // Do not use way endpoints, which can be incomplete or dead ends.
@@ -123,7 +136,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(Number.isFinite(length)&&length>=.5)vertices.push({x,z,length,segment:i,priority:3});
       }
       const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible) || vertices.sort(order).find(eligible);
-      if(p){result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source});break;}
+      if(p){result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation});break;}
     }
   }
   return result;
