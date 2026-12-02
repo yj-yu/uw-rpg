@@ -12,6 +12,21 @@ for(const b of hits){
  const rotated=[...p.ring.slice(1),p.ring[0],p.ring[1]];
  assert.deepEqual(researchPlan({...b,points:rotated}),p);
  if(p.profile.kind==='allen'){
+  // Crown ribs must remain within their metal backing panel and use a narrow pitch.
+  const crown=p.panels.filter(a=>a.mat==='metal'&&a.ht===.96);
+  const ribs=p.panels.filter(a=>a.mat==='shade'&&a.ht===.88&&a.d===.045);
+  assert(crown.length>0&&ribs.length>crown.length*3);
+  for(const a of crown){
+   const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+   const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+   const row=ribs.filter(q=>q.angle===a.angle&&Math.abs(outward(q)-.10)<1e-7&&Math.abs(along(q))<a.w/2).sort((q,s)=>along(q)-along(s));
+   assert.equal(row.length,Math.max(1,Math.round(a.w/.34)));
+   for(let k=0;k<row.length;k++){
+    assert(Math.abs(along(row[k]))+row[k].w/2<=a.w/2+1e-7);
+    assert(Math.abs(row[k].y-a.y)<1e-7);
+    if(k)assert(Math.abs(along(row[k])-along(row[k-1])-a.w/row.length)<1e-7);
+   }
+  }
   const piers=p.panels.filter(a=>a.mat==='brick');
   assert(piers.length>0);
   for(const a of piers){

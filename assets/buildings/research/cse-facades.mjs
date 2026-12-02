@@ -233,7 +233,10 @@ export function researchPlan(b) {
      }
      if(f===profile.floors-1){
       add("metal",t,h-.52,bay-margin,.96,.16,.09);
-      for(const k of [-.3,0,.3])add("shade",t+k*bay,h-.52,.035,.88,.045,.19);
+      // The UW-hosted exterior photo shows closely spaced vertical standing seams.
+      // Approximate the rib rhythm on the existing metal crown, not a measured panel schedule.
+      const crownWidth=bay-margin,ribs=Math.max(1,Math.round(crownWidth/.34));
+      for(let k=0;k<ribs;k++)add("shade",t+crownWidth*((k+.5)/ribs-.5),h-.52,.035,.88,.045,.19);
      }
     }
    }

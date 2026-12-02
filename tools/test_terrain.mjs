@@ -51,3 +51,71 @@ for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(in
 const osmLines=(world.waterways||[]).map(w=>({points:w.points,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined}));
 validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
 console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/OSM centerlines passed');
+
+
+import {appendStreetTriangles} from '../systems/streets.js';
+const street={position:[],uv:[],index:[]};
+const streetOffset=.055;
+const streetHeight=(x,z)=>triangleHeight(g,g.heights,x,z);
+appendStreetTriangles(street,[[10,-20],[14,-20],[14,-16],[10,-16]],streetHeight,streetOffset,clip);
+assert.equal(street.index.length,6);
+assert.equal(street.uv.length,street.position.length/3*2);
+for(let i=0;i<street.index.length;i+=3){
+ const [a,b,c]=street.index.slice(i,i+3).map(n=>street.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Street triangle must face up');
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-streetHeight(...center)-streetOffset)<1e-8);
+}
+const reversed={position:[],uv:[],index:[]};
+appendStreetTriangles(reversed,[[10,-20],[10,-16],[14,-16],[14,-20]],streetHeight,streetOffset,clip);
+assert.equal(reversed.index.length,6);
+const outside={position:[],uv:[],index:[]};
+appendStreetTriangles(outside,[[0,0],[1,0],[1,1],[0,1]],streetHeight,streetOffset,clip);
+assert.equal(outside.index.length,0);
+console.log('DEM road ribbon: upward winding, exact triangle heights and out-of-grid clipping passed');
+
+
+// Actual flowline renderer reuses the same terrain triangles as roads and lawns.
+import {appendFlowlineSurface} from '../systems/terrain.js';
+const ribbon={position:[],uv:[],index:[]};
+const flowHeight=(x,z)=>triangleHeight(g,g.heights,x,z)+.14;
+appendFlowlineSurface(ribbon,[[8,-18],[8,-18],[16,-18]],1,flowHeight,clip);
+assert(ribbon.index.length>0);
+let ribbonArea=0;
+for(let i=0;i<ribbon.index.length;i+=3){
+ const [a,b,c]=ribbon.index.slice(i,i+3).map(n=>ribbon.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Flowline triangle must face up');
+ ribbonArea-=cross/2;
+ for(const v of [a,b,c])assert(v[0]>=10-1e-7&&v[0]<=14+1e-7&&v[2]>=-20-1e-7&&v[2]<=-16+1e-7);
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-flowHeight(...center))<1e-8);
+}
+assert(Math.abs(ribbonArea-4)<1e-7,'Clipped ribbon retains its cartographic width');
+const emptyRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(emptyRibbon,[[10,-18],[10,-18]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+appendFlowlineSurface(emptyRibbon,[[0,0],[1,1]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+const lakeRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(lakeRibbon,[[10,-18],[14,-18]],1,()=>5.08,clip);
+assert(lakeRibbon.index.length>0);
+for(let i=1;i<lakeRibbon.position.length;i+=3)assert.equal(lakeRibbon.position[i],5.08);
+console.log('Flowline ribbon: DEM triangles, winding, clipping, duplicate nodes and constant lake level passed');
+
+// Direct donor aggregate/repair algorithm, baked for the existing opaque UW material.
+import {roadGrain} from '../systems/streets.js';
+const grain=roadGrain(),repeat=roadGrain();
+assert.equal(grain.size,256);
+assert.equal(grain.bytes.length,256*256*4);
+assert.deepEqual(grain.bytes,repeat.bytes);
+let minGray=255,maxGray=0,meanGray=0;
+for(let i=0;i<grain.bytes.length;i+=4){
+ const [r,g,b,a]=grain.bytes.subarray(i,i+4);
+ assert(r===g&&g===b&&a===255,'Road grain must be opaque grayscale');
+ minGray=Math.min(minGray,r);maxGray=Math.max(maxGray,r);meanGray+=r;
+}
+assert(minGray<60&&maxGray>200,'Aggregate and repair variation missing');
+assert(Math.abs(meanGray/(grain.size**2)-125.65083312988281)<1e-8,'Pinned deterministic donor grain changed');
+console.log('KAIST road grain: 256x256, deterministic opaque aggregate and repaired crack variation passed');
