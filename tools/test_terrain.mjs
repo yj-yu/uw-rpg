@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
-import {triangleHeight,validateGrid} from '../systems/terrain.js';
+import {triangleHeight,validateGrid,validateTerrainDataset} from '../systems/terrain.js';
 const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
 validateGrid(g);
 for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
@@ -32,3 +32,22 @@ for(const p of pieces){
 pieces=[];clip([[8,-22],[16,-22],[16,-14],[8,-14]],p=>pieces.push(p));
 assert.equal(pieces.reduce((s,p)=>s+area(p),0),16);
 console.log('KAIST terrain clipping: diagonal, exact triangle interpolation, and boundary clipping passed');
+
+// Runtime rejects wrong datum, shifted grid, malformed hydrography and absent
+// lake levels rather than rendering a plausible but geographically wrong scene.
+validateTerrainDataset(dem);
+const invalidDatasets=[
+ {...dem,grid:{...grid,x:grid.x+grid.dx}},
+ {...dem,grid:{...grid,z:grid.z-grid.dz}},
+ {...dem,grid:{...grid,verticalDatum:'NGVD29'}},
+ {...dem,waterLevelDatum:'unknown'},
+ {...dem,water:dem.water.map((p,i)=>i?p:{...p,level:null})},
+ {...dem,water:dem.water.map((p,i)=>i?p:{...p,outer:p.outer.slice(1)})},
+ {...dem,water:dem.water.filter(p=>p.name!=='Lake Union')},
+ {...dem,waterways:[{points:[[0,0],[1,NaN]]}]},
+ {...dem,waterways:[{points:[[0,0],[1,1]],width:-1}]}
+];
+for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(invalid));
+const osmLines=(world.waterways||[]).map(w=>({points:w.points,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined}));
+validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
+console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/OSM centerlines passed');
