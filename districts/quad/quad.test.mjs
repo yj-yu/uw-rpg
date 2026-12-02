@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadRoadSegments,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadRoadSegments,quadPetalLift,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -235,3 +235,14 @@ if(T){
  const quadSidewalkFixture={"origin":[-122.308,47.655],"areas":[{"id":253552729,"tags":{"leisure":"park"},"points":[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]]}],"roads":[{"tags":{"highway":"residential","sidewalk":"left"},"points":[[0,0],[0,20]]}],"trees":[{"id":1,"point":[-4,10],"tags":{"species":"Yoshino Cherry"}},{"id":2,"point":[4,10],"tags":{"species":"Yoshino Cherry"}}]};
  assert.deepEqual(quadTreeSites(quadSidewalkFixture),[[4,10]]);
  console.log('Quad road and sidewalk footprint clearance passed');
+
+// Match the existing DEM-draped turf, path, sidewalk and curb surface heights.
+const surfaceFixture={roads:[{tags:{highway:'residential',sidewalk:'left'},points:[[0,0],[0,20]]},{tags:{highway:'footway'},points:[[10,0],[10,20]]},{tags:{highway:'footway',bridge:'yes'},points:[[20,0],[20,20]]}]};
+const surfaceStrips=quadRoadSegments(surfaceFixture,[0,0],100,true);
+for(const [x,z,lift] of [[0,10,.055],[-3.075,10,.11],[-4,10,.085],[4,10,.045],[10,10,.065],[10,21,.045],[20,10,.045]]){
+ assert.equal(quadPetalLift(x,z,surfaceStrips),lift);
+ const p=quadPetalFrame(x,z,slope,()=>false,lift);
+ assert(Math.abs(p.p[1]-slope(x,z)-lift-.02)<1e-9);
+ assert(Math.abs(p.normal[0]/p.normal[1]+.2)<1e-9);
+}
+console.log('Fallen petals clear mapped surface overlays without extending past strip ends');
