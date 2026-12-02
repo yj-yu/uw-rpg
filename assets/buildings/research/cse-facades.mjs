@@ -215,6 +215,13 @@ export function researchPlan(b) {
        }
       }
       add(mat,t,center,w,panelHeight,depth,depth/2+.045);
+      // Mapillary 1021371153329516: deep dark vertical reveals flank the
+      // projecting clay at the curved east end. Estimate slim metal liners
+      // within the existing bay margin, recessed behind the clay face.
+      if(cap&&f>0&&margin>=.064){
+       for(const side of [-1,1])
+        add("black",t+side*(w/2+.032),center,.064,panelHeight-.08,.095,.075);
+      }
       for(const k of (finish%2===0?[0]:[-1,0,1]))add("clayJoint",t+k*w/4,center,.018,panelHeight-.08,.018,depth+.052);
       // The curved-end panorama shows horizontal courses across the lower clay blocks.
       // Approximate a maximum 0.65 m course height, leaving the upper rainscreen unchanged.
