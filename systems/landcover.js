@@ -1,3 +1,4 @@
+import {selectTreeLocations,treeKind} from './tree-placement.js';
 import {stemGeometry,crownGeometry} from './tree-geometry.js';
 import {woodlandProxyPoints} from './woodland.js';
 // OSM-mapped parks, grass, woodland and tree inventory, draped over USGS DEM.
@@ -117,12 +118,9 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
   g.setAttribute('color',new T.BufferAttribute(colors,3));g.computeVertexNormals();
   const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
  }
- const locations=[];
- for(const t of data.trees||[])if(t.point)locations.push({point:t.point,tags:t.tags||{}});
- for(const row of data.treeRows||[])walkLine(row.points,8,(x,z)=>locations.push({point:[x,z],tags:row.tags||{},rowSample:true}));
- const unique=[],cell=new Set();for(const t of locations){const [x,z]=t.point,k=Math.round(x/4)+','+Math.round(z/4);if(cell.has(k)||blocked(x,z,.8))continue;cell.add(k);unique.push(t)}
+ const unique=selectTreeLocations(data.trees,data.treeRows,blocked,walkLine);
  const treeKinds={evergreen:[],deciduous:[],cherry:[]};
- for(const t of unique){const species=String(t.tags.species||t.tags.genus||t.tags['taxon:species']||'').toLowerCase();const kind=/cherry|prunus/.test(species)?'cherry':/fir|pine|cedar|spruce|hemlock|conifer/.test(species)?'evergreen':'deciduous';treeKinds[kind].push(t.point)}
+ for(const t of unique)treeKinds[treeKind(t.tags)].push(t.point);
  // Wood/forest polygons supply visual canopy coverage when individual OSM nodes are sparse.
  // Keep the source counts separate: proxy trees must never be reported as mapped nodes.
  const proxies=woodlandProxyPoints(data.areas,data.roads,blocked,unique.map(t=>t.point));
@@ -146,5 +144,5 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
   });trunks.computeBoundingSphere();crowns.computeBoundingSphere();trunks.name='Woodland and mapped tree trunks';crowns.name='Woodland and mapped '+kind+' canopies';scene.add(trunks,crowns);
  }
 
- return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length};
+ return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
 }

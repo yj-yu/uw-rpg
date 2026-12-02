@@ -14,6 +14,8 @@ on:
       - 'systems/landcover.js'
       - 'systems/woodland.js'
       - 'systems/tree-geometry.js'
+      - 'systems/tree-placement.js'
+      - 'data/world.json'
       - 'tools/test_woodland.mjs'
       - 'systems/landmark-buildings.js'
       - 'assets/buildings/research/**'
