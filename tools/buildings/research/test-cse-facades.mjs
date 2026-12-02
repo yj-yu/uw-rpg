@@ -12,6 +12,18 @@ for(const b of hits){
  const rotated=[...p.ring.slice(1),p.ring[0],p.ring[1]];
  assert.deepEqual(researchPlan({...b,points:rotated}),p);
  if(p.profile.kind==='allen'){
+  const piers=p.panels.filter(a=>a.mat==='brick');
+  assert(piers.length>0);
+  for(const a of piers){
+   assert(Math.abs(a.y-a.ht/2-.56)<1e-8);
+   assert(Math.abs(a.y+a.ht/2-(p.h-1.05))<1e-8);
+   assert(a.w<=.45&&a.d===.34);
+   const u=[Math.cos(a.angle),-Math.sin(a.angle)];
+   const panes=p.panels.filter(g=>g.mat==='glass'&&Math.abs(g.angle-a.angle)<1e-8&&g.y>p.h/6&&g.y<2*p.h/6);
+   const nearby=panes.map(g=>({g,along:(g.x-a.x)*u[0]+(g.z-a.z)*u[1],normal:(g.x-a.x)*Math.sin(a.angle)+(g.z-a.z)*Math.cos(a.angle)})).filter(g=>Math.abs(g.normal+.04)<1e-6&&Math.abs(g.along)<2.5);
+   assert(nearby.some(g=>g.along>0&&g.along>(a.w+g.g.w)/2));
+   assert(nearby.some(g=>g.along<0&&-g.along>(a.w+g.g.w)/2));
+  }
   const atrium=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.ht-(p.h/6-.10))<1e-6);
   assert.equal(atrium.length,5);assert.equal(new Set(atrium.map(a=>`${a.x},${a.z}`)).size,1);
   assert(p.panels.some(a=>a.mat==='metal'&&a.d===.56));
