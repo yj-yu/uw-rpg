@@ -51,7 +51,7 @@ for(const p of [...plans,fixture,reverse]){
  const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
  for(let i=0;i<a.positions.length;i+=9){
   // The solid sill has upward, downward and lateral faces tested below.
-  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19)continue;
+  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
@@ -263,5 +263,24 @@ for(const p of [fixture,reverse]){
  assert.equal(verts.length,60);
  assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
  assert.ok(verts.every(([x,y,z])=>x>=.326-1e-9&&x<=2.574+1e-9&&Math.abs(x-p.len/2)>=.0335-1e-9&&y>=2.361-1e-9&&y<=2.404+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
+ assert.ok(verts.some(v=>Math.abs(v[2]+.055)<1e-9));
+}
+
+
+// Paired side jambs share the metal batch and remain within their edge frames.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.17)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
+  assert.ok(mesh.materialIndices[1].includes(i/3));
+ }
+ assert.equal(verts.length,60);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.ok(verts.every(([x,y,z])=>(x>=.256-1e-9&&x<=.314+1e-9||x>=2.586-1e-9&&x<=2.644+1e-9)&&y>=.515-1e-9&&y<=2.815+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
  assert.ok(verts.some(v=>Math.abs(v[2]+.055)<1e-9));
 }
