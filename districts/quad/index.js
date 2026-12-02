@@ -285,6 +285,34 @@ export function quadBarkMaterial(T){
  return material;
 }
 
+// Retain the original notched petal silhouette and triangulation. As in the
+// KAIST-derived crown geometry, deform the existing vertices and use a
+// grayscale vertex shade with the existing per-instance seasonal palette.
+// The petal instance scales X/Z only; Y is in metres. Curl upward by at
+// most a few millimetres, never below the existing DEM-aligned contact plane.
+export function quadPetalGeometry(T){
+ const petal=new T.Shape();
+ petal.moveTo(0,-.5);
+ petal.bezierCurveTo(-.52,-.35,-.62,.22,-.32,.46);
+ petal.quadraticCurveTo(-.12,.60,0,.36);
+ petal.quadraticCurveTo(.12,.60,.32,.46);
+ petal.bezierCurveTo(.62,.22,.52,-.35,0,-.5);
+ const geo=new T.ShapeGeometry(petal,4);geo.rotateX(-Math.PI/2);
+ const p=geo.attributes.position,colors=new Float32Array(p.count*3);
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i);
+  const edge=Math.min(1,Math.abs(x)/.6),tip=Math.min(1,Math.max(0,-z)/.6);
+  p.setY(i,.003*edge*edge+.0015*tip*tip);
+  // Darker base transitioning to pale tips, without replacing the instance tint.
+  const shade=.84+.16*Math.max(0,Math.min(1,(.5-z)));
+  colors.set([shade,shade,shade],i*3);
+ }
+ p.needsUpdate=true;
+ geo.setAttribute('color',new T.BufferAttribute(colors,3));
+ geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+ return geo;
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
@@ -407,14 +435,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   // KAIST switches stems at distance as well; keep every original Quad branch.
   if(crownLod&&nearWood)attachDetailLod(nearWood,barkGeometry(true),'Yoshino wood LOD',110);
   if(crownLod&&nearCrown)attachDetailLod(nearCrown,quadCrownGeometry(T,true),'Yoshino crown LOD',110);
-  // A notched oval silhouette, flat against the DEM instead of a floating box.
-  const petal=new T.Shape();
-  petal.moveTo(0,-.5);
-  petal.bezierCurveTo(-.52,-.35,-.62,.22,-.32,.46);
-  petal.quadraticCurveTo(-.12,.60,0,.36);
-  petal.quadraticCurveTo(.12,.60,.32,.46);
-  petal.bezierCurveTo(.62,.22,.52,-.35,0,-.5);
-  const petalGeo=new T.ShapeGeometry(petal,4);petalGeo.rotateX(-Math.PI/2);
+  const petalGeo=quadPetalGeometry(T);
   const nearPetals=batch('Fallen cherry petals',petalGeo,petals,apply);
   // SNU streetscape.js hides tiny props at distance; use the already ported
   // KAIST LOD pattern here. An empty far level avoids submitting tiny petals.
