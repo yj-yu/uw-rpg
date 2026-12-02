@@ -388,3 +388,35 @@ if(T){
  assert(dark>0&&dark<128*128);
  console.log('Yoshino bark: repeatable grayscale lenticels, preserved UVs and shared LOD material');
 }
+
+
+ // The KAIST-derived ripple surface must have normals perpendicular to its
+ // actual numerical tangent, not just the undeformed ellipsoid.
+ if(T){
+  const grove=createQuadDistrict(T,w,{heightAt:slope,crownLod:true});
+  const lobes=[[0,0.02,0,0.62,0.68,0.62],[-0.52,0.06,0.04,0.52,0.55,0.49],[0.47,-0.14,0.17,0.51,0.51,0.49],[0.08,0.31,-0.43,0.5,0.52,0.49],[-0.16,-0.24,0.51,0.47,0.47,0.47],[0.43,0.23,-0.31,0.46,0.48,0.43],[-0.36,0.26,-0.31,0.44,0.46,0.45]];
+  for(const distant of [false,true]){
+   const geo=grove.getObjectByName('Yoshino seasonal crowns'+(distant?' distant':'')).geometry;
+   const p=geo.attributes.position,n=geo.attributes.normal;
+   let at=0;
+   for(const [i,[cx,cy,cz,rx,ry,rz]] of lobes.entries()){
+    const count=!distant&&i<3?240:60;
+    const surface=v=>{
+     const r=1+.085*Math.sin(v.x*12+v.y*7+cx*21)*Math.cos(v.z*8-v.y*6+cz*13);
+     return new T.Vector3(v.x*r*rx+cx,v.y*r*ry+cy,v.z*r*rz+cz);
+    };
+    for(let k=0;k<count;k++,at++){
+     const v=new T.Vector3((p.getX(at)-cx)/rx,(p.getY(at)-cy)/ry,(p.getZ(at)-cz)/rz).normalize();
+     const tangent=new T.Vector3(Math.abs(v.y)<.9?0:1,Math.abs(v.y)<.9?1:0,0).cross(v).normalize();
+     const bitangent=v.clone().cross(tangent).normalize(),eps=1e-5;
+     const derivative=d=>surface(v.clone().addScaledVector(d,eps).normalize()).sub(surface(v.clone().addScaledVector(d,-eps).normalize()));
+     const expected=derivative(tangent).cross(derivative(bitangent)).normalize();
+     const actual=new T.Vector3().fromBufferAttribute(n,at);
+     assert(Math.abs(actual.length()-1)<1e-6);
+     assert(actual.dot(expected)>.999999);
+    }
+   }
+   assert.equal(at,p.count);
+  }
+  console.log('Quad crown ripple normals agree with numerical tangents at both LODs');
+ }
