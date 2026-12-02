@@ -14,7 +14,7 @@ const eave=16.8,ridge=21.2;
 export function saveryPlan(b,detail='high'){
  if(!matchesSavery(b))return null;
  if(!['high','low'].includes(detail))throw RangeError('Invalid Savery detail');
- const rows=[],roofs=[],gables=[],portals=[];
+ const rows=[],roofs=[],roofDecks=[],gables=[],portals=[];
  function edge(a,b){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),ux=dx/l,uz=dz/l,nx=Math.sign(area)*uz,nz=-Math.sign(area)*ux;return {l,nx,nz,angle:Math.atan2(nx,nz),at:(t,o=0)=>[a[0]+ux*t+nx*o,a[1]+uz*t+nz*o]};}
  function block(e,mat,t,y,w,h,d,o,role){const [x,z]=e.at(t,o);rows.push({mat,x,y,z,w,h,d,angle:e.angle,role});}
  function window(e,t,y,w,h,basement=false,offset=0){
@@ -53,32 +53,48 @@ export function saveryPlan(b,detail='high'){
   }
   for(let k=0;k<=n;k++)block(e,'stone',Math.max(.20,Math.min(len-.20,k*spacing)),8.5,.39,10.6,.22,.14,'pier');
  }
- // Two inset hipped masses, based on the two historical wings. Roof setbacks,
- // height and exact junction are estimates. Reject roof outside the OSM shell.
+ // Steep slate perimeter slopes around broad low-slope centres in both wings.
+ // Brian Rich (2016), p.74 describes this roof type; setbacks, elevations and
+ // the exact junction are estimates. Reject roof outside the OSM shell.
  const o=ring[0],q=ring[2],l=Math.hypot(q[0]-o[0],q[1]-o[1]),u=[(q[0]-o[0])/l,(q[1]-o[1])/l],v=[-u[1],u[0]];
  const p=(s,d,y)=>[o[0]+s*u[0]+d*v[0],y,o[1]+s*u[1]+d*v[1]];
  function hip(s0,s1,d0,d1,alongS){
   for(let s=s0;s<=s1;s+=.25)for(let d=d0;d<=d1;d+=.25){const a=p(s,d,0);if(!inside(a[0],a[2]))throw Error('Roof outside Savery outline');}
   const A=p(s0,d0,eave),B=p(s1,d0,eave),C=p(s1,d1,eave),D=p(s0,d1,eave);
   for(const a of [A,B,C,D])if(!inside(a[0],a[2]))throw Error('Roof corner outside outline');
-  const E=alongS?p(s0+5,(d0+d1)/2,ridge):p((s0+s1)/2,d0+5,ridge),F=alongS?p(s1-5,(d0+d1)/2,ridge):p((s0+s1)/2,d1-5,ridge);
-  const faces=alongS?[[A,B,F],[A,F,E],[B,C,F],[C,D,E],[C,E,F],[D,A,E]]:[[A,B,E],[B,C,F],[B,F,E],[C,D,F],[D,A,E],[D,E,F]];
-  for(const [a,b,c] of faces){const ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);roofs.push(ny>0?[a,b,c]:[a,c,b]);}
+  const ds=alongS?5:4,dd=alongS?4:5;
+  const E=p(s0+ds,d0+dd,ridge),F=p(s1-ds,d0+dd,ridge),G=p(s1-ds,d1-dd,ridge),H=p(s0+ds,d1-dd,ridge);
+  const outside=[A,B,C,D],insideRing=[E,F,G,H];
+  function triangle(target,a,b,c){
+   const ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
+   if(Math.abs(ny)<1e-8)throw Error('Degenerate Savery roof triangle');
+   target.push(ny>0?[a,b,c]:[a,c,b]);
+  }
+  for(let i=0;i<4;i++){
+   const j=(i+1)%4;
+   triangle(roofs,outside[i],outside[j],insideRing[j]);
+   triangle(roofs,outside[i],insideRing[j],insideRing[i]);
+  }
+  triangle(roofDecks,E,F,G);triangle(roofDecks,E,G,H);
  }
  hip(1,72,4,18,true);hip(74,89,-22.5,26,false);
- return {rows,roofs,gables,portals,outer:ring.map(p=>p.slice()),eave,ridge};
+ return {rows,roofs,roofDecks,gables,portals,outer:ring.map(p=>p.slice()),eave,ridge};
 }
 export function createSaveryHall(T,b,{detail='high',foundationDepth=0}={}){
  const p=saveryPlan(b,detail);if(!p)return null;
  if(!Number.isFinite(foundationDepth)||foundationDepth<0)throw RangeError('Invalid foundation depth');
  const root=new T.Group();root.name='Savery Hall';root.userData={landmarkType:'savery',osmType:'way',osmId:26447622,height:ridge,detail};
- const colors={brick:0x886453,stone:0xc5b69b,trim:0xe1d3b8,glass:0x354956,lead:0x68716f,slate:0x526b65,door:0x302924};
+ const colors={brick:0x886453,stone:0xc5b69b,trim:0xe1d3b8,glass:0x354956,lead:0x68716f,slate:0x526b65,roofDeck:0x4b4e4d,door:0x302924};
  const mats=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshStandardMaterial({color,roughness:k==='glass'?.36:.83,metalness:k==='glass'?.12:0})]));
  const shape=new T.Shape();p.outer.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
  const shell=new T.ExtrudeGeometry(shape,{depth:eave+foundationDepth,bevelEnabled:false});shell.rotateX(-Math.PI/2);shell.translate(0,-foundationDepth,0);
  const core=new T.Mesh(shell,[mats.slate,mats.brick]);core.name='Mapped OSM shell';root.add(core);
- const roof=new T.BufferGeometry();roof.setAttribute('position',new T.Float32BufferAttribute(p.roofs.flat(2),3));roof.computeVertexNormals();roof.computeBoundingSphere();
- const roofMesh=new T.Mesh(roof,mats.slate);roofMesh.name='Two inset hipped roofs';root.add(roofMesh);
+ function roofMesh(faces,mat,name){
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(faces.flat(2),3));g.computeVertexNormals();g.computeBoundingSphere();
+  const mesh=new T.Mesh(g,mats[mat]);mesh.name=name;root.add(mesh);
+ }
+ roofMesh(p.roofs,'slate','Two inset hipped roofs');
+ roofMesh(p.roofDecks,'roofDeck','Low-slope roof centres');
  const cube=new T.BoxGeometry(1,1,1),o=new T.Object3D();
  for(const mat of new Set(p.rows.map(r=>r.mat))){const rows=p.rows.filter(r=>r.mat===mat),inst=new T.InstancedMesh(cube,mats[mat],rows.length);
  rows.forEach((r,i)=>{o.position.set(r.x,r.y,r.z);o.rotation.set(0,r.angle,0);o.scale.set(r.w,r.h,r.d);o.updateMatrix();inst.setMatrixAt(i,o.matrix)});inst.name='savery:'+mat;inst.computeBoundingBox();inst.computeBoundingSphere();root.add(inst);}
