@@ -270,3 +270,16 @@ test('the third checkpoint uses the existing clearance, grade and reward separat
   assert.deepEqual(select(w,()=>true,()=>0),[]);assert.deepEqual(select(w,open,(x,z)=>z*.4),[]);
   assert.deepEqual(select(w,open,()=>0,[{x:-1237,z:70},{x:-1237,z:110},{x:-1237,z:30}]),[]);
 });
+
+test('half-metre approach samples reject a short rise and fall hidden by one-metre samples',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const ridge=x=>.28*Math.min(x-Math.floor(x),Math.ceil(x)-x);
+  assert.deepEqual(select(w,open,ridge),[]);
+  assert.equal(select(w,open,()=>0)[0].x,10);
+});
+test('research checkpoints provide unique English field tasks and source links without renaming saves',()=>{
+  const t=select({...world,roads:[...world.roads,sidewalk]},open,()=>0);
+  assert.deepEqual(t.map(p=>p.name),['Ai2 Research Walk — Burke-Gilman Trail','Ai2 Research Walk — Waterway 15','Ai2 Research Walk — Northlake Sidewalk']);
+  assert.equal(new Set(t.map(p=>p.story)).size,3);
+  assert(t.every(p=>p.story.length>40&&p.source.startsWith('https://')));
+});

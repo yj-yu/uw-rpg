@@ -5,10 +5,10 @@
 // https://www.weberthompson.com/ai-research-institute-northlake-commons/
 // Original adapter only: no upstream source copied, no new XP, UI or storage system.
 const sites = [
-  {ids:[163631482,163631468], road:'Burke-Gilman Trail', name:'Ai2 Research Walk — Burke-Gilman Trail', highway:'cycleway'},
-  {ids:[66775791], road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway'},
+  {ids:[163631482,163631468], road:'Burke-Gilman Trail', name:'Ai2 Research Walk — Burke-Gilman Trail', highway:'cycleway', story:'Map a commuting corridor. Follow the former railway trail and record how a shared route connects research and campus life.', source:'https://kingcounty.gov/en/dept/dnrp/nature-recreation/parks-recreation/king-county-parks/trails/leafline-trails/burke-gilman'},
+  {ids:[66775791], road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway', story:'Collect a virtual shoreline observation. Compare mapped water and land elevation without assuming an underwater depth.', source:'https://www.openstreetmap.org/way/66775791'},
   // Unnamed mapped public sidewalk between the trail and waterfront.
-  {ids:[607520191], road:null, name:'Ai2 Research Walk — Northlake Sidewalk', highway:'footway', footway:'sidewalk'}
+  {ids:[607520191], road:null, name:'Ai2 Research Walk — Northlake Sidewalk', highway:'footway', footway:'sidewalk', story:'Practice reproducible research: visit the mapped sidewalk, note the route, and distinguish observations from assumptions. Ai2 develops open AI research in Seattle.', source:'https://allenai.org/about'}
 ];
 const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
 // Only public through-access is eligible for a discovery walk. Unknown or
@@ -43,13 +43,16 @@ function clearCheckpoint(p, blocked) {
 // A gameplay threshold, not a surveyed path grade or accessibility rating.
 // Use the live DEM triangle sampler, never a fabricated flat fallback.
 const maxApproachGrade=.25;
+// Half-metre samples reduce the chance of averaging out a short steep rise
+// and fall across a DEM triangle boundary. This is not a survey guarantee.
+const approachSampleSpacing=.5;
 function clearApproach(p, points, blocked, height, direction) {
   let x=p.x,z=p.z,remaining=6,previous=height(x,z);
   if(!Number.isFinite(previous))return false;
   for(let i=direction>0?p.segment:p.segment-1;i>=0&&i<points.length;i+=direction){
     const [bx,bz]=points[i], length=Math.hypot(bx-x,bz-z);
     if(length<1e-9)continue;
-    const travel=Math.min(length,remaining), steps=Math.ceil(travel);
+    const travel=Math.min(length,remaining), steps=Math.ceil(travel/approachSampleSpacing);
     for(let j=1;j<=steps;j++){
       const f=(travel*j/steps)/length;
       const sample={x:x+(bx-x)*f,z:z+(bz-z)*f};
@@ -120,7 +123,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(Number.isFinite(length)&&length>=.5)vertices.push({x,z,length,segment:i,priority:3});
       }
       const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible) || vertices.sort(order).find(eligible);
-      if(p){result.push({name:site.name,x:p.x,z:p.z,osmId:wayId});break;}
+      if(p){result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source});break;}
     }
   }
   return result;
