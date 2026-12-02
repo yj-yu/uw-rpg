@@ -67,6 +67,8 @@ const btn=(label,fn,pri)=>{const b=document.createElement("button");b.type="butt
    section.appendChild(grid);
    const note=document.createElement("p");note.className="note";note.textContent="Roles set personal exploration goals. Switching roles keeps your existing XP, cash and discoveries.";section.appendChild(note);
    if(roles.role){const ro=ROLES[roles.role],o=roles.objective(roles.role,visited);sub(ro.icon+" "+ro.name);
+     const avatar=body.querySelector(".gm-id .gm-avatar"),name=body.querySelector(".gm-id .nm");
+     if(avatar)avatar.textContent=ro.icon;if(name&&!w.multiplayer?.you?.name)name.textContent=ro.name;
      const row=document.createElement("div");row.className="gm-q"+(o.complete?" done":"");
      row.innerHTML=`<span class="ck">${o.complete?"✓":""}</span><div><div class="t">${o.fallback?"Discover available campus landmarks":"Explore role-related campus landmarks"}</div><div class="src">${o.goal?o.count+"/"+o.goal:"No mapped discovery targets yet"}</div><div class="pg"><i style="width:${o.goal?100*o.count/o.goal:0}%"></i></div></div>`;
      section.appendChild(row);
