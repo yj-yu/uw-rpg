@@ -1,5 +1,5 @@
 import {selectTreeLocations,treeKind} from './tree-placement.js';
-import {stemGeometry,crownGeometry} from './tree-geometry.js';
+import {stemGeometry,crownGeometry,leafMaterial} from './tree-geometry.js';
 import {woodlandProxyPoints} from './woodland.js';
 // OSM-mapped parks, grass, woodland and tree inventory, draped over USGS DEM.
 // Directly adapted from authorized KAIST campus-surface-mesh.js, blob 4c60c67544ac3da492a296d1144c86561896028e.
@@ -131,7 +131,7 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
   const cherry=kind==='cherry',evergreen=kind==='evergreen';
   const colors={evergreen:0x315d45,deciduous:0x527e4d,cherry:0xe9aeca};
-  const canopyMat=new T.MeshStandardMaterial({color:colors[kind],vertexColors:!cherry,roughness:.95});
+  const canopyMat=cherry?new T.MeshStandardMaterial({color:colors[kind],roughness:.95}):leafMaterial(T,colors[kind]);
   const trunks=new T.InstancedMesh(cherry?cherryTrunk:branchTrunk,trunkMat,pts.length);
   const crowns=new T.InstancedMesh(cherry?cherryCrown:branchCrown,canopyMat,pts.length),o=new T.Object3D();
   pts.forEach(([x,z],i)=>{const y=height(x,z);
