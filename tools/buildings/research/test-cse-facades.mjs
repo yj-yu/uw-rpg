@@ -27,6 +27,18 @@ for(const b of hits){
     if(k)assert(Math.abs(along(row[k])-along(row[k-1])-a.w/row.length)<1e-7);
    }
   }
+  // Each regular upper pane receives one aligned horizontal metal transom.
+  const upper=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.ht-p.h/6*.57)<1e-8);
+  const transoms=p.panels.filter(a=>a.mat==='metal'&&a.ht===.045&&a.d===.16);
+  assert(upper.length>0);assert.equal(transoms.length,upper.length);
+  for(const g of upper){
+   const match=transoms.filter(a=>a.angle===g.angle&&Math.abs(a.w-g.w)<1e-8&&
+    Math.abs(a.x-g.x-.06*Math.sin(g.angle))<1e-8&&Math.abs(a.z-g.z-.06*Math.cos(g.angle))<1e-8&&
+    Math.abs(a.y-g.y-p.h/6*.14)<1e-8);
+   assert.equal(match.length,1);
+   assert(match[0].y+match[0].ht/2<g.y+g.ht/2);
+   assert(match[0].y-match[0].ht/2>g.y-g.ht/2);
+  }
   const piers=p.panels.filter(a=>a.mat==='brick');
   assert(piers.length>0);
   for(const a of piers){
