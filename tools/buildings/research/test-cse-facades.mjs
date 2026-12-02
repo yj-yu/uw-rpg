@@ -62,6 +62,18 @@ for(const b of hits){
   }
   const atrium=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.ht-(p.h/6-.10))<1e-6);
   assert.equal(atrium.length,5);assert.equal(new Set(atrium.map(a=>`${a.x},${a.z}`)).size,1);
+  const fins=p.panels.filter(a=>a.mat==='shade'&&a.w===.095&&a.d===.27);
+  assert.equal(fins.length,2);
+  const g=atrium[0],along=a=>(a.x-g.x)*Math.cos(g.angle)-(a.z-g.z)*Math.sin(g.angle);
+  const normal=a=>(a.x-g.x)*Math.sin(g.angle)+(a.z-g.z)*Math.cos(g.angle);
+  assert(along(fins[0])*along(fins[1])<0);
+  for(const a of fins){
+   assert.equal(a.angle,g.angle);
+   assert(Math.abs(Math.abs(along(a))-g.w*.19)<1e-7);
+   assert(Math.abs(normal(a)-.19)<1e-7);
+   assert(Math.abs(a.y-a.ht/2-(p.h/6+.06))<1e-7);
+   assert(Math.abs(a.y+a.ht/2-(p.h-.35))<1e-7);
+  }
   assert(p.panels.some(a=>a.mat==='metal'&&a.d===.56));
   const fh=p.h/6,ground=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.y-a.ht/2-.52)<1e-8);
   assert(ground.length>0);
