@@ -1,5 +1,6 @@
 // Original photo-referenced Raitt Hall model. Metric campus coordinates: +X east, +Y up, +Z south.
 // OSM way 26447626; see docs/buildings/gothic-raitt.md for attribution and integration.
+import {raittMasonryDetails} from './raitt-masonry.mjs';
 export function raittPlan(b) {
   if(Number(b?.id)!==26447626 || (b.osmType&&b.osmType!=="way") || b.tags?.name!=="Raitt Hall" || b.holes?.length)return null;
   const pts=b.points;
@@ -47,6 +48,7 @@ export function raittPlan(b) {
     block(e,"stone",e.L/2,14.32,e.L-.10,.38,.35,.18,"cornice");
     block(e,"stone",e.L/2,15.35,e.L-.10,.86,.20,.09,"parapet");
     const count=e===end?3:10, spacing=e.L/count;
+    for(const r of raittMasonryDetails(e.L,count,e===end))block(e,r.mat,r.t,r.y,r.w,r.h,r.d,r.out,r.role);
     for(let i=0;i<count;i++){
       const t=(i+.5)*spacing;
       if(e===end&&i===1)continue;
