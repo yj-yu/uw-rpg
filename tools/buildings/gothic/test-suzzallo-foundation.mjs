@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as T from 'three';
+import {matchesSuzzalloFoundation,planSuzzalloFoundation,createSuzzalloFoundation} from '../../../assets/buildings/gothic/suzzallo-foundation.mjs';
+const b=JSON.parse(readFileSync(new URL('./suzzallo-fixture.json',import.meta.url)));
+const grid={x:-100,z:-160,dx:5,dz:5,nx:40,nz:40},height=(x,z)=>2+.02*x+.01*z;
+assert(matchesSuzzalloFoundation(b));
+assert(matchesSuzzalloFoundation({...b,points:b.points.slice().reverse(),holes:[b.holes[0].slice().reverse()]}));
+assert(!matchesSuzzalloFoundation({...b,id:222831554}));
+assert(!matchesSuzzalloFoundation({...b,holes:[]}));
+const altered=structuredClone(b);altered.points[1][0]+=.5;
+assert(!matchesSuzzalloFoundation(altered));
+const p=planSuzzalloFoundation(b,5,height,grid);
+assert(p.counts.length===2&&p.counts.every(n=>n>11));
+assert.equal(p.positions.length,p.counts.reduce((a,b)=>a+b,0)*18);
+assert(p.positions.every(Number.isFinite));
+assert.deepEqual(planSuzzalloFoundation({...b,points:b.points.slice().reverse(),holes:[b.holes[0].slice().reverse()]},5,height,grid),p);
+assert.throws(()=>planSuzzalloFoundation(b,5,()=>NaN,grid),RangeError);
+assert.throws(()=>planSuzzalloFoundation(b,5,height,{...grid,nx:2}),RangeError);
+const mesh=createSuzzalloFoundation(T,b,5,height,grid);
+assert(mesh.isMesh);
+assert.equal(mesh.geometry.attributes.position.count,p.positions.length/3);
+assert(Math.abs(mesh.geometry.boundingBox.max.y-.08)<1e-6);
+assert(mesh.geometry.boundingBox.min.y<0);
+const pos=mesh.geometry.attributes.position,norm=mesh.geometry.attributes.normal;
+for(let i=0;i<pos.count;i++){
+ assert(Number.isFinite(norm.getX(i))&&Number.isFinite(norm.getY(i))&&Number.isFinite(norm.getZ(i)));
+ assert(Math.abs(norm.getY(i))<1e-5);
+}
+mesh.position.set(-5.545,5,-86.1);mesh.updateMatrixWorld(true);
+const ray=new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0));
+assert.equal(ray.intersectObject(mesh).length,0);
+console.log('Suzzallo foundation:',p.counts,'samples,',pos.count/3,'triangles');
