@@ -52,13 +52,18 @@ function clearApproach(p, points, blocked, height, direction) {
   }
   return false;
 }
-export function ai2DiscoveryTargets(world, blocked, height) {
+export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
   // The demo world is not geographic. The collision callback must be the shared
   // live one (terrain.wet + buildings + bounds), after build() completes.
   if (world?.origin?.[0]!==-122.308 || world.origin[1]!==47.655 ||
       !Array.isArray(world.roads) || typeof blocked!=='function' || typeof height!=='function') return [];
+  // The shared progression engine awards every landmark within 24m. Keep
+  // new checkpoints more than two reward radii from existing landmarks, too,
+  // so visiting a nearby building cannot also complete this research walk.
+  const occupied=reserved.filter(q=>Number.isFinite(q?.x)&&Number.isFinite(q?.z));
   const result=[];
   for (const site of sites) {
+    if(reserved.some(q=>q?.name===site.name))continue;
     const matches=world.roads.filter(r=>String(r.id)===String(site.id));
     if(matches.length!==1)continue;
     const r=matches[0], t=r.tags||{};
@@ -78,7 +83,7 @@ export function ai2DiscoveryTargets(world, blocked, height) {
       for(const f of [.5,.25,.75]) candidates.push({x:start[0]+(end[0]-start[0])*f,z:start[1]+(end[1]-start[1])*f,length,segment:i,priority:f===.5?0:1});
     }
     candidates.sort((a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z);
-    const p=candidates.find(p=>result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
+    const p=candidates.find(p=>occupied.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
       (clearApproach(p,r.points,blocked,height,1)||clearApproach(p,r.points,blocked,height,-1)));
     if(p)result.push({name:site.name,x:p.x,z:p.z,osmId:site.id});
   }
@@ -87,7 +92,7 @@ export function ai2DiscoveryTargets(world, blocked, height) {
 // Append once after the integration worker's landmark rebuild and before mountCampusUI.
 // createProgress already holds this array by reference and persists visited names.
 export function appendAi2DiscoveryTargets(landmarks, world, blocked, height) {
-  const added=ai2DiscoveryTargets(world,blocked,height).filter(p=>!landmarks.some(q=>q.name===p.name));
+  const added=ai2DiscoveryTargets(world,blocked,height,landmarks);
   landmarks.push(...added);
   return added;
 }
