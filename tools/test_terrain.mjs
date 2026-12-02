@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
+import {triangleHeight,validateGrid,validateTerrainDataset} from '../systems/terrain.js';
+const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
+validateGrid(g);
+for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
+for(const change of [{dx:0},{dz:-4},{x:NaN},{nx:1},{heights:[0,1,2,-9999]}])assert.throws(()=>validateGrid({...g,...change}));
+const world=load('data/world.json'),dem=load('data/terrain.json'),grid=dem.grid;
+validateGrid(grid);assert.deepEqual(dem.origin,world.origin);assert.deepEqual(dem.bounds,world.bounds);
+const [south,west,north,east]=world.bounds,[lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180);
+const near=(a,b)=>assert(Math.abs(a-b)<.3,'Grid extent mismatch: '+a+' vs '+b);
+near(grid.x-grid.dx/2,(west-lon)*scale);near(grid.x+(grid.nx-.5)*grid.dx,(east-lon)*scale);
+near(grid.z-grid.dz/2,(lat-north)*110574);near(grid.z+(grid.nz-.5)*grid.dz,(lat-south)*110574);
+assert.equal(grid.verticalDatum,'NAVD88');
+console.log('Terrain triangle orientation, noData rejection and Seattle extent passed:',grid.nx,grid.nz);
+
+// KAIST surface clip regression: a polygon over a non-planar 2x2 Seattle DEM.
+// Every emitted triangle remains on one rendered terrain plane.
+import {terrainClip} from '../systems/landcover.js';
+const clip=terrainClip([10,-20,14,-16],{parameters:{widthSegments:1,heightSegments:1}});
+let pieces=[];clip([[10,-20],[14,-20],[14,-16],[10,-16]],p=>pieces.push(p));
+const area=p=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-a[1]*b[0]},0))/2;
+assert.equal(pieces.length,2);assert.equal(pieces.reduce((s,p)=>s+area(p),0),16);
+for(const p of pieces){
+ const d=p.map(([x,z])=>1-(x-10)/4-(z+20)/4);
+ assert(!(d.some(v=>v<-1e-7)&&d.some(v=>v>1e-7)));
+ const center=p.reduce((s,q)=>[s[0]+q[0]/p.length,s[1]+q[1]/p.length],[0,0]);
+ const expected=p.reduce((s,q)=>s+triangleHeight(g,g.heights,...q)/p.length,0);
+ assert(Math.abs(triangleHeight(g,g.heights,...center)-expected)<1e-8);
+}
+pieces=[];clip([[8,-22],[16,-22],[16,-14],[8,-14]],p=>pieces.push(p));
+assert.equal(pieces.reduce((s,p)=>s+area(p),0),16);
+console.log('KAIST terrain clipping: diagonal, exact triangle interpolation, and boundary clipping passed');
+
+// Runtime rejects wrong datum, shifted grid, malformed hydrography and absent
+// lake levels rather than rendering a plausible but geographically wrong scene.
+validateTerrainDataset(dem);
+const invalidDatasets=[
+ {...dem,grid:{...grid,x:grid.x+grid.dx}},
+ {...dem,grid:{...grid,z:grid.z-grid.dz}},
+ {...dem,grid:{...grid,verticalDatum:'NGVD29'}},
+ {...dem,waterLevelDatum:'unknown'},
+ {...dem,water:dem.water.map((p,i)=>i?p:{...p,level:null})},
+ {...dem,water:dem.water.map((p,i)=>i?p:{...p,outer:p.outer.slice(1)})},
+ {...dem,water:dem.water.filter(p=>p.name!=='Lake Union')},
+ {...dem,waterways:[{points:[[0,0],[1,NaN]]}]},
+ {...dem,waterways:[{points:[[0,0],[1,1]],width:-1}]}
+];
+for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(invalid));
+const osmLines=(world.waterways||[]).map(w=>({points:w.points,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined}));
+validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
+console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/OSM centerlines passed');
+
+
+import {appendStreetTriangles} from '../systems/streets.js';
+const street={position:[],uv:[],index:[]};
+const streetOffset=.055;
+const streetHeight=(x,z)=>triangleHeight(g,g.heights,x,z);
+appendStreetTriangles(street,[[10,-20],[14,-20],[14,-16],[10,-16]],streetHeight,streetOffset,clip);
+assert.equal(street.index.length,6);
+assert.equal(street.uv.length,street.position.length/3*2);
+for(let i=0;i<street.index.length;i+=3){
+ const [a,b,c]=street.index.slice(i,i+3).map(n=>street.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Street triangle must face up');
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-streetHeight(...center)-streetOffset)<1e-8);
+}
+const reversed={position:[],uv:[],index:[]};
+appendStreetTriangles(reversed,[[10,-20],[10,-16],[14,-16],[14,-20]],streetHeight,streetOffset,clip);
+assert.equal(reversed.index.length,6);
+const outside={position:[],uv:[],index:[]};
+appendStreetTriangles(outside,[[0,0],[1,0],[1,1],[0,1]],streetHeight,streetOffset,clip);
+assert.equal(outside.index.length,0);
+console.log('DEM road ribbon: upward winding, exact triangle heights and out-of-grid clipping passed');
+
+
+// Actual flowline renderer reuses the same terrain triangles as roads and lawns.
+import {appendFlowlineSurface} from '../systems/terrain.js';
+const ribbon={position:[],uv:[],index:[]};
+const flowHeight=(x,z)=>triangleHeight(g,g.heights,x,z)+.14;
+appendFlowlineSurface(ribbon,[[8,-18],[8,-18],[16,-18]],1,flowHeight,clip);
+assert(ribbon.index.length>0);
+let ribbonArea=0;
+for(let i=0;i<ribbon.index.length;i+=3){
+ const [a,b,c]=ribbon.index.slice(i,i+3).map(n=>ribbon.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Flowline triangle must face up');
+ ribbonArea-=cross/2;
+ for(const v of [a,b,c])assert(v[0]>=10-1e-7&&v[0]<=14+1e-7&&v[2]>=-20-1e-7&&v[2]<=-16+1e-7);
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-flowHeight(...center))<1e-8);
+}
+assert(Math.abs(ribbonArea-4)<1e-7,'Clipped ribbon retains its cartographic width');
+const emptyRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(emptyRibbon,[[10,-18],[10,-18]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+appendFlowlineSurface(emptyRibbon,[[0,0],[1,1]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+const lakeRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(lakeRibbon,[[10,-18],[14,-18]],1,()=>5.08,clip);
+assert(lakeRibbon.index.length>0);
+for(let i=1;i<lakeRibbon.position.length;i+=3)assert.equal(lakeRibbon.position[i],5.08);
+console.log('Flowline ribbon: DEM triangles, winding, clipping, duplicate nodes and constant lake level passed');
+
+// Direct donor aggregate/repair algorithm, baked for the existing opaque UW material.
+import {roadGrain} from '../systems/streets.js';
+const grain=roadGrain(),repeat=roadGrain();
+assert.equal(grain.size,256);
+assert.equal(grain.bytes.length,256*256*4);
+assert.deepEqual(grain.bytes,repeat.bytes);
+let minGray=255,maxGray=0,meanGray=0;
+for(let i=0;i<grain.bytes.length;i+=4){
+ const [r,g,b,a]=grain.bytes.subarray(i,i+4);
+ assert(r===g&&g===b&&a===255,'Road grain must be opaque grayscale');
+ minGray=Math.min(minGray,r);maxGray=Math.max(maxGray,r);meanGray+=r;
+}
+assert(minGray<60&&maxGray>200,'Aggregate and repair variation missing');
+assert(Math.abs(meanGray/(grain.size**2)-125.65083312988281)<1e-8,'Pinned deterministic donor grain changed');
+console.log('KAIST road grain: 256x256, deterministic opaque aggregate and repaired crack variation passed');
+
+
+// SNU solar algorithm, adapted to Seattle and a fixed Pacific game clock.
+import {sunAt,gameDate,clockParts} from '../systems/seattle-sky.js';
+for(const day of [1,80,172,266,355,366])for(const hour of [0,6,12,18,23.99]){
+ const s=sunAt(day,hour);assert(Math.abs(Math.hypot(s.x,s.y,s.z)-1)<1e-12);
+}
+assert(sunAt(80,6).x>.9&&sunAt(80,18).x<-.9,'Sun must rise east and set west');
+assert(sunAt(172,12).el>sunAt(355,12).el,'Seattle seasonal solar elevation');
+assert(sunAt(80,12).z>0&&sunAt(80,0).y<0,'South at noon, below horizon at midnight');
+assert.equal(clockParts(gameDate(new Date('2026-12-02T05:00:00Z'))).day,'2026-12-01');
+assert.equal(clockParts(Date.UTC(2028,11,31,23,59)).doy,366);
+assert.equal(clockParts(Date.UTC(2026,11,31,23,59)+60000).day,'2027-01-01');
+console.log('SNU Seattle solar direction, seasonal altitude and Pacific game clock passed');
+
+// SNU lunar approximation uses an absolute epoch and fixed Seattle PST, not the donor calendar.
+import {moonAt} from '../systems/seattle-sky.js';
+for(const year of [2024,2026,2028])for(const month of [0,3,6,9])for(const hour of [0,6,12,18]){
+ const m=moonAt(Date.UTC(year,month,15,hour));
+ assert(Math.abs(Math.hypot(m.x,m.y,m.z)-1)<1e-12);
+ assert(Math.abs(Math.sin(m.el)-m.y)<1e-12);
+}
+const lunarDot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+// Broad phase checks, not a precision eclipse or rise/set prediction.
+assert(lunarDot(moonAt(Date.UTC(2024,3,8,10,17)),sunAt(99,10+17/60))>.98);
+assert(lunarDot(moonAt(Date.UTC(2024,2,24,23)),sunAt(84,23))<-.98);
+console.log('SNU lunar ephemeris: unit vectors, altitude and broad phase checks passed');
+
+// SNU weather profile: stable daily cover, rain-biased cloud thickness/drift
+// and compact Seattle visibility, without implying a live weather forecast.
+import {weatherProfile} from '../systems/seattle-sky.js';
+const clear=weatherProfile(80),overcast=weatherProfile(80,.65),heavy=weatherProfile(80,1);
+assert.deepEqual(clear,weatherProfile(80));
+assert.notEqual(clear.cover,weatherProfile(81).cover);
+assert.equal(clear.fogNear,250);assert.equal(clear.fogFar,1600);
+assert.equal(heavy.fogNear,90);assert.equal(heavy.fogFar,650);
+assert.equal(heavy.cover,.97);
+assert.deepEqual(weatherProfile(80,-1),clear);assert.deepEqual(weatherProfile(80,2),heavy);
+for(let day=1;day<=366;day++){
+ const a=weatherProfile(day),b=weatherProfile(day,.65);
+ assert(a.cover>=.18&&a.cover<.58);
+ assert(b.cover>a.cover&&b.thickness>a.thickness);
+ assert(b.driftX>a.driftX&&b.driftZ>a.driftZ);
+ assert(b.fogNear<a.fogNear&&b.fogFar<a.fogFar&&b.fogFar>b.fogNear);
+}
+console.log('SNU simulated weather: deterministic daily cover, cloud drift and visibility limits passed');
+
+// SNU precipitation particle buffers and frame-delta handling.
+import {createSeattleRain} from '../systems/seattle-rain.js';
+function rainRegression(createSeattleRain,assert){
+  class Attr{constructor(array,size){this.array=array;this.count=array.length/size;this.needsUpdate=false;}getY(i){return this.array[i*3+1]}setX(i,v){this.array[i*3]=v}setY(i,v){this.array[i*3+1]=v}setZ(i,v){this.array[i*3+2]=v}}
+  class Geometry{constructor(){this.attributes={}}setAttribute(k,v){this.attributes[k]=v}}
+  class Material{constructor(options){Object.assign(this,options)}}
+  class Lines{constructor(geometry,material){this.geometry=geometry;this.material=material;this.position={set:(x,y,z)=>{this.anchor=[x,y,z]}}}}
+  const T={BufferGeometry:Geometry,BufferAttribute:Attr,LineSegments:Lines,LineBasicMaterial:Material};
+  const scene={add(m){this.mesh=m}};
+  for(const mobile of [false,true]){
+    const {mesh,update}=createSeattleRain(T,scene,{mobile,random:()=>.5});
+    const a=mesh.geometry.attributes.position,cam={x:12,y:60,z:-4};
+    assert(a.count===(mobile?1400:3200),"particle budget");
+    assert(scene.mesh===mesh&&!mesh.visible&&!mesh.material.depthWrite,"clear default");
+    update(0,.65,cam,()=>20);
+    assert(mesh.visible&&Math.abs(mesh.material.opacity-.39)<1e-12,"rain opacity");
+    assert(mesh.anchor.join(",")==="12,48,-4","camera-aligned elevated anchor");
+    const before=a.getY(0);update(1,.65,cam,()=>20);
+    assert(Math.abs(a.getY(0)-(before-1.9))<1e-5,"real delta clamp");
+    assert(Math.abs(a.getY(1)-a.getY(0)-1.1)<1e-5&&a.needsUpdate,"donor streak shape and GPU update");
+    a.setY(0,-3.9);update(.05,.65,cam,()=>20);
+    assert(a.getY(0)===28&&Math.abs(a.getY(1)-29.1)<1e-5,"donor drop recycling");
+    const frozen=a.getY(0);update(0,.65,{x:0,y:25,z:0},()=>20);
+    assert(a.getY(0)===frozen&&mesh.anchor[1]===20,"paused particles and terrain anchor");
+    update(.05,0,cam,()=>20);assert(!mesh.visible&&a.getY(0)===frozen,"clear weather hidden");
+  }
+}
+rainRegression(createSeattleRain,assert);
+console.log('SNU Seattle rain: desktop/mobile budgets, motion, recycling, pause and terrain anchor passed');

@@ -349,12 +349,22 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
 // trees intact; never promote estimated row samples into the mapped inventory.
 // Integration owner must use the returned landcoverBlocked callback ONLY for
 // generic landcover, never for player/building collisions.
+// Preserve distinct mapped neighbours, even inside the generic node dedup radius.
+// Co-located records represent the same visual planting; nearby Yoshino
+// duplicates follow quadTreeRecords' existing 5 cm tolerance.
+export function quadRemainingTrees(trees,sites){
+ const keys=new Set(sites.map(p=>`${p[0]},${p[1]}`));
+ return (trees||[]).filter(t=>{
+  const p=t?.point;if(!validPoint(p))return true;
+  if(keys.has(`${p[0]},${p[1]}`))return false;
+  return !isMappedCherry(t)||!sites.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.05);
+ });
+}
 export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season,leafMaterial,crownLod=false,ground}={}){
  const group=createQuadDistrict(T,world,{heightAt,blocked,season,leafMaterial,crownLod,ground});
  if(!group.userData.treeCount)return {world,group,landcoverBlocked:blocked};
  const sites=group.userData.sites;
- const covered=p=>validPoint(p)&&sites.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.05);
- const trees=(world.trees||[]).filter(t=>!covered(t?.point));
+ const trees=quadRemainingTrees(world.trees,sites);
  // Mapped nodes take precedence. A nearby row/proxy can be suppressed without
  // removing a distinct mapped neighbour from the generic pass.
  const pointKey=(x,z)=>`${x},${z}`;

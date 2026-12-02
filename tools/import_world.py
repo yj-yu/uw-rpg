@@ -11,7 +11,7 @@ BOUNDS=(47.647, -122.330, 47.669, -122.291)
 ORIGIN=(-122.308,47.655)
 def request(url, data=None, headers=None):
     try:
-        with urlopen(Request(url,data=data,headers={"User-Agent":"UW-RPG-map-import/1.0", **(headers or {})}),timeout=150) as f:
+        with urlopen(Request(url,data=data,headers={"User-Agent":"UW-RPG-map-import/1.0", **(headers or {})}),timeout=210) as f:
             return json.load(f)
     except HTTPError as e:
         raise SystemExit("Provider HTTP "+str(e.code)) from None
@@ -27,28 +27,47 @@ def write(path,obj):
 
 def osm(output):
     bbox=",".join(map(str,BOUNDS))
-    q=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
-    raw=None
-    for endpoint in ("https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter"):
-        try:
-            candidate=request(endpoint,urlencode({"data":q}).encode(),{"Content-Type":"application/x-www-form-urlencoded"})
-            if not candidate.get("remark") and candidate.get("elements"):
-                raw=candidate
-                break
-        except SystemExit as exc:
-            print("Overpass mirror failed:",exc)
-    if raw is None: raise SystemExit("All Overpass mirrors failed")
-    roads=[]; buildings=[]
-    for e in raw.get("elements",[]):
-        tags=e.get("tags",{}); geo=e.get("geometry",[])
-        points=[xy(p["lon"],p["lat"]) for p in geo]
-        if len(points)<2: continue
-        item={"id":e["id"],"points":points,"tags":tags}
-        if "highway" in tags: roads.append(item)
-        if "building" in tags and len(points)>=4 and points[0]==points[-1]: buildings.append(item)
-    if not roads or not buildings: raise SystemExit("Empty OSM layer")
-    write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
-    print(f"Imported {len(roads)} roads and {len(buildings)} building footprints")
+    endpoints=("https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter")
+    def run_query(q,required=False):
+        for endpoint in endpoints:
+            try:
+                candidate=request(endpoint,urlencode({"data":q}).encode(),{"Content-Type":"application/x-www-form-urlencoded"})
+                if not candidate.get("remark") and candidate.get("elements") is not None and (candidate.get("elements") or not required):return candidate.get("elements",[])
+                print("Overpass returned a remark; trying another mirror")
+            except (SystemExit,TimeoutError) as exc:print("Overpass mirror failed:",exc)
+        if required:raise SystemExit("All Overpass mirrors failed for required map geometry")
+        print("Optional OSM layer unavailable; continuing without it")
+        return []
+    core=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
+    land=f'[out:json][timeout:90];(way["landuse"]({bbox});way["natural"]({bbox});way["leisure"]({bbox});way["water"]({bbox}););out tags geom;'
+    vegetation=f'[out:json][timeout:90];(node["natural"="tree"]({bbox});way["natural"="tree_row"]({bbox}););out tags geom;'
+    water=f'[out:json][timeout:90];way["waterway"]({bbox});out tags geom;'
+    roads=[];buildings=[];areas=[];trees=[];tree_rows=[];waterways=[]
+    def parse_ways(elements,layer):
+        for e in elements:
+            tags=e.get("tags",{});geo=e.get("geometry",[])
+            points=[xy(p["lon"],p["lat"]) for p in geo]
+            if len(points)<2:continue
+            item={"id":e["id"],"points":points,"tags":tags}
+            if layer=="core":
+                if "highway" in tags:roads.append(item)
+                if "building" in tags and len(points)>=4 and points[0]==points[-1]:buildings.append(item)
+            elif layer=="land":
+                if len(points)>=4 and points[0]==points[-1] and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
+            elif layer=="vegetation" and tags.get("natural")=="tree_row":tree_rows.append(item)
+            elif layer=="water" and tags.get("waterway") in {"river","stream","canal","ditch"}:waterways.append(item)
+    parse_ways(run_query(core,True),"core")
+    parse_ways(run_query(land),"land")
+    vegetation_elements=run_query(vegetation)
+    for e in vegetation_elements:
+        tags=e.get("tags",{})
+        if e.get("type")=="node" and tags.get("natural")=="tree" and "lon" in e and "lat" in e:
+            trees.append({"id":e["id"],"point":xy(e["lon"],e["lat"]),"tags":tags})
+    parse_ways(vegetation_elements,"vegetation")
+    parse_ways(run_query(water),"water")
+    if not roads or not buildings:raise SystemExit("Empty OSM core layer")
+    write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"waterways":waterways,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
+    print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees, {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")
 
 def evidence(map_path,output,max_queries):
     token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
@@ -63,11 +82,23 @@ def evidence(map_path,output,max_queries):
             for i in range(n+1):
                 x,z=[a[j]+(b[j]-a[j])*i/n for j in range(2)]
                 samples.setdefault((round(x/80),round(z/80)),(x,z))
-    # Round-robin across geographic grid, with deterministic ordering.
+    # Guarantee dedicated photo searches around the two priority landmarks.
+    priority=[]
+    targets=[('Suzzallo Library',-122.3081,47.6557),('Ai2 Northlake Commons',-122.325460,47.654030)]
+    for name,lon,lat in targets:
+        cx,cz=xy(lon,lat)
+        offsets=[(0,0),(55,0),(-55,0),(0,55),(0,-55)]
+        for ox,oz in offsets:priority.append((cx+ox,cz+oz))
     ordered=sorted(samples.values(),key=lambda p:(p[0],p[1]))
     if not ordered: raise SystemExit("No road samples")
-    count=min(max_queries,len(ordered))
-    selected=[ordered[i*len(ordered)//count] for i in range(count)]
+    selected=[];seen=set()
+    for p in priority:
+        k=(round(p[0]/40),round(p[1]/40))
+        if k not in seen and len(selected)<max_queries:seen.add(k);selected.append(p)
+    remaining=[p for p in ordered if (round(p[0]/40),round(p[1]/40)) not in seen]
+    count=min(max(0,max_queries-len(selected)),len(remaining))
+    if count:selected.extend(remaining[i*len(remaining)//count] for i in range(count))
+    print('Priority photo query points:',len(priority),'selected:',min(len(priority),len(selected)))
     images={}
     for x,z in selected:
         lon=ORIGIN[0]+x/(111320*math.cos(math.radians(ORIGIN[1])))

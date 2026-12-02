@@ -24,13 +24,16 @@ def candidates(world, images):
         ring=b["points"]
         if len(ring)<3: continue
         x=sum(p[0] for p in ring)/len(ring); z=sum(p[1] for p in ring)/len(ring)
+        priority=b.get("landmark") or {}
+        radius=260 if priority else 100
         ix,iz=math.floor(x/100),math.floor(z/100)
+        reach=math.ceil(radius/100)
         scored=[]
-        for i in range(ix-1,ix+2):
-            for j in range(iz-1,iz+2):
+        for i in range(ix-reach,ix+reach+1):
+            for j in range(iz-reach,iz+reach+1):
                 for row,p in bins.get((i,j),[]):
                     d=math.hypot(x-p[0],z-p[1])
-                    if d>100 or d<1: continue
+                    if d>radius or d<1: continue
                     heading=row.get("computed_compass_angle")
                     bearing=math.degrees(math.atan2(x-p[0],p[1]-z))%360
                     err=abs((heading-bearing+180)%360-180) if isinstance(heading,(int,float)) else 45
@@ -38,7 +41,7 @@ def candidates(world, images):
                     if not pano and err>100: continue
                     scored.append((d+(0 if pano else err*.4),str(row["id"]),round(d,1)))
         if scored:
-            result.append({"osm_id":b["id"],"name":b.get("tags",{}).get("name"),"center":[round(x,1),round(z,1)],"candidates":[{"id":i,"distance_to_center_m":d,"url":"https://www.mapillary.com/app/?pKey="+i} for _,i,d in sorted(scored)[:5]]})
+            result.append({"osm_id":b["id"],"name":priority.get("name") or b.get("tags",{}).get("name"),"landmark":priority.get("key"),"center":[round(x,1),round(z,1)],"candidates":[{"id":i,"distance_to_center_m":d,"url":"https://www.mapillary.com/app/?pKey="+i} for _,i,d in sorted(scored)[:8]]})
     return result
 
 def fetch_metadata(ident,token):
@@ -52,14 +55,19 @@ def main():
     root=Path("evidence");root.mkdir(exist_ok=True)
     world=json.loads(Path("data/world.json").read_text())
     images=json.loads((root/"mapillary.json").read_text())["images"]
+    image_by_id={str(row.get("id")):row for row in images}
     matches=candidates(world,images)
     (root/"building-candidates.json").write_text(json.dumps({"note":"Unreviewed geometric candidates; not verified facade visibility.","buildings":matches},ensure_ascii=False))
     print("Buildings with nearby photo candidates:",len(matches))
-    # Round-robin across 300m cells; prefer named buildings within each cell.
+    # First reserve up to six directional street views for each named priority landmark.
+    selected=[];seen=set()
+    for b in sorted((b for b in matches if b.get("landmark")),key=lambda b:b["landmark"]):
+        for c in b["candidates"][:6]:
+            if c["id"] not in seen and len(selected)<a.limit:seen.add(c["id"]);selected.append(c["id"])
+    # Fill remaining slots by geographic cell so the evidence covers the whole playable area.
     buckets=defaultdict(list)
     for b in sorted(matches,key=lambda b:not bool(b["name"])):
         x,z=b["center"];buckets[(math.floor(x/300),math.floor(z/300))].extend(c["id"] for c in b["candidates"])
-    selected=[];seen=set()
     while buckets and len(selected)<a.limit:
         for k in list(buckets):
             q=buckets[k]
@@ -67,16 +75,22 @@ def main():
             if not q: del buckets[k];continue
             ident=q.pop(0);seen.add(ident);selected.append(ident)
             if len(selected)>=a.limit:break
+    nearby=defaultdict(list)
+    for building in matches:
+        for c in building["candidates"]:
+            nearby[c["id"]].append({"osm_id":building["osm_id"],"name":building.get("name"),"landmark":building.get("landmark"),"distance_m":c["distance_to_center_m"]})
     token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
     if not token: raise SystemExit("Mapillary secret unavailable")
     photos=root/"photos";photos.mkdir(exist_ok=True);report=[]
     for ident in selected:
-        item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA","review":"unreviewed"}
+        source=image_by_id.get(ident,{})
+        point=(source.get("computed_geometry") or source.get("geometry") or {}).get("coordinates")
+        item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","review":"unreviewed","location":point,"heading":source.get("computed_compass_angle"),"camera_type":source.get("camera_type"),"captured_at":source.get("captured_at"),"nearby_buildings":nearby.get(ident,[])[:8]}
         try:
             m=fetch_metadata(ident,token)
             creator=m.get("creator") or {}
             item["creator"]=creator.get("username") if isinstance(creator,dict) else None
-            item["captured_at"]=m.get("captured_at")
+            item["captured_at"]=item.get("captured_at") or m.get("captured_at")
             url=m.get("thumb_1024_url")
             if not url or urlparse(url).scheme!="https":
                 item["status"]="thumbnail unavailable"

@@ -6,6 +6,8 @@ An English-language, community-driven open-world RPG inspired by the University 
 
 ## Play and contribute
 
+[Play Beyond the Quad in your browser](https://yj-yu.github.io/uw-rpg/)
+
 This repository begins as a development prototype, not a completed replica. Run `python -m http.server 8000` in the repository root and open http://localhost:8000.
 
 Everyone can contribute: propose a quest, share a memory, submit a campus photo you have permission to share, report a bug, or open a pull request. AI-assisted development should turn good ideas into tested improvements while preserving the character of the campus.

@@ -1,0 +1,148 @@
+import {selectTreeLocations,treeKind} from './tree-placement.js';
+import {stemGeometry,crownGeometry,leafMaterial} from './tree-geometry.js';
+import {woodlandProxyPoints} from './woodland.js';
+// OSM-mapped parks, grass, woodland and tree inventory, draped over USGS DEM.
+// Directly adapted from authorized KAIST campus-surface-mesh.js, blob 4c60c67544ac3da492a296d1144c86561896028e.
+// The original grid clipping algorithm is preserved; the ES-module adapter
+// uses the rendered Seattle DEM geometry instead of KAIST campus bounds.
+  function clip(p, distance) {
+    if (!p.length) return p;
+    const out = [];
+    let a = p[p.length - 1],
+      d = distance(a);
+    for (const b of p) {
+      const e = distance(b);
+      if (d < 0 !== e < 0) {
+        const t = d / (d - e);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+      if (e >= 0) out.push(b);
+      a = b;
+      d = e;
+    }
+    return out;
+  }
+  export function terrainClip(bounds, geometry) {
+    const [x0, z0, x1, z1] = bounds,
+      { widthSegments: nx, heightSegments: nz } = geometry.parameters;
+    const gx = (x1 - x0) / nx,
+      gz = (z1 - z0) / nz;
+    return function (p, emit) {
+      const xs = p.map((q) => q[0]),
+        zs = p.map((q) => q[1]);
+      const xmin = Math.min(...xs),
+        xmax = Math.max(...xs),
+        zmin = Math.min(...zs),
+        zmax = Math.max(...zs);
+      const startX = Math.max(0, Math.floor((xmin - x0) / gx)),
+        endX = Math.min(nx - 1, Math.floor((xmax - x0) / gx));
+      const startZ = Math.max(0, Math.floor((zmin - z0) / gz)),
+        endZ = Math.min(nz - 1, Math.floor((zmax - z0) / gz));
+      for (let z = startZ; z <= endZ; z++) {
+        const top = z0 + z * gz;
+        let row = zmin < top ? clip(p, (v) => v[1] - top) : p;
+        if (zmax > top + gz) row = clip(row, (v) => top + gz - v[1]);
+        if (row.length < 3) continue;
+        for (let x = startX; x <= endX; x++) {
+          const left = x0 + x * gx;
+          let cell = xmin < left ? clip(row, (v) => v[0] - left) : row;
+          if (xmax > left + gx) cell = clip(cell, (v) => left + gx - v[0]);
+          if (cell.length < 3) continue;
+          const diagonal = (v) => 1 - (v[0] - left) / gx - (v[1] - top) / gz;
+          if (cell.some((v) => diagonal(v) < -1e-7) && cell.some((v) => diagonal(v) > 1e-7)) {
+            emit(clip(cell, diagonal));
+            emit(clip(cell, (v) => -diagonal(v)));
+          } else emit(cell);
+        }
+      }
+    };
+  }
+
+export function drapeTriangles(T,geometry,ground,height){
+ const p=geometry.attributes.position,idx=geometry.index;
+ const gp=ground.attributes.position;
+ const drape=terrainClip([gp.getX(0),gp.getZ(0),gp.getX(gp.count-1),gp.getZ(gp.count-1)],ground);
+ const vertices=[],indices=[],cache=new Map();
+ const point=i=>[p.getX(i),p.getZ(i)];
+ function vertex(q){
+  const key=Math.round(q[0]*1e5)+','+Math.round(q[1]*1e5);
+  if(cache.has(key))return cache.get(key);
+  const i=vertices.length/3;vertices.push(q[0],height(q[0],q[1])+.045,q[1]);cache.set(key,i);return i;
+ }
+ for(let i=0,n=idx?idx.count:p.count;i<n;i+=3){
+  const a=point(idx?idx.getX(i):i),b=point(idx?idx.getX(i+1):i+1),c=point(idx?idx.getX(i+2):i+2);
+  drape([a,b,c],ring=>{
+   for(let j=1;j+1<ring.length;j++){
+    const a=ring[0],b=ring[j],c=ring[j+1];
+    if(Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))<1e-8)continue;
+    const ia=vertex(a),ib=vertex(b),ic=vertex(c);
+    if(ia!==ib&&ib!==ic&&ic!==ia)indices.push(ia,ib,ic);
+   }
+  });
+ }
+ const out=new T.BufferGeometry();out.setAttribute('position',new T.Float32BufferAttribute(vertices,3));out.setIndex(indices);return out;
+}
+// Arc-length tree-row sampling adapted directly from KAIST campus-planting.js,
+// blob 6236eff7aced5291577c7d4d029bfebc2f53d5b4 (maintainer-authorized).
+// Validate input, omit single-point ways, retain Seattle coordinates. Row samples
+// are visual estimates; OSM tree nodes are separately counted and preferred.
+export function walkLine(points, spacing, place) {
+  if (!Number.isFinite(spacing) || spacing<=0) throw new RangeError("Invalid tree spacing");
+  if (!Array.isArray(points) || points.length<2 || !points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))) return;
+  let next = spacing * 0.5;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i],
+      dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      len = Math.hypot(dx, dz);
+    if (len < 0.01) continue;
+    for (; next < len; next += spacing)
+      place(a[0] + (next * dx) / len, a[1] + (next * dz) / len, -dz / len, dx / len);
+    next -= len;
+  }
+}
+
+export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
+ const palette={grass:0x719568,meadow:0x829d68,forest:0x496d50,wood:0x527756,scrub:0x788e5d,heath:0x8c9b66,wetland:0x587d6c,park:0x7d9b69,garden:0x7b9a66,pitch:0x6d9669,recreation_ground:0x77976b,playground:0x9a9a71,orchard:0x6b8d5b,allotments:0x8ba36e,cemetery:0x6b8864};
+ const groups=new Map();
+ for(const a of data.areas||[]){
+  const t=a.tags||{},kind=t.leisure||t.landuse||t.natural;
+  const color=palette[kind];if(!color||a.points.length<4)continue;
+  const p=a.points;if(p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])continue;
+  const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+  let g=new T.ShapeGeometry(shape);g.rotateX(-Math.PI/2);
+  if(ground){const flat=g;g=drapeTriangles(T,flat,ground,height);flat.dispose();}
+  const pos=g.attributes.position;if(!pos.count){g.dispose();continue;}const colors=new Float32Array(pos.count*3),base=new T.Color(color);
+  for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);pos.setY(i,height(x,z)+.045);const noise=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13);colors.set([base.r*noise,base.g*noise,base.b*noise],i*3)}
+  g.setAttribute('color',new T.BufferAttribute(colors,3));g.computeVertexNormals();
+  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
+ }
+ const unique=selectTreeLocations(data.trees,data.treeRows,blocked,walkLine);
+ const treeKinds={evergreen:[],deciduous:[],cherry:[]};
+ for(const t of unique)treeKinds[treeKind(t.tags)].push(t.point);
+ // Wood/forest polygons supply visual canopy coverage when individual OSM nodes are sparse.
+ // Keep the source counts separate: proxy trees must never be reported as mapped nodes.
+ const proxies=woodlandProxyPoints(data.areas,data.roads,blocked,unique.map(t=>t.point));
+ for(const p of proxies)treeKinds[p.kind].push(p.point);
+ const cherryTrunk=new T.CylinderGeometry(.11,.19,2.7,7),cherryCrown=new T.IcosahedronGeometry(1,1);
+ const branchTrunk=stemGeometry(T,false),branchCrown=crownGeometry(T,false);
+ const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
+ for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
+  const cherry=kind==='cherry',evergreen=kind==='evergreen';
+  const colors={evergreen:0x315d45,deciduous:0x527e4d,cherry:0xe9aeca};
+  const canopyMat=cherry?new T.MeshStandardMaterial({color:colors[kind],roughness:.95}):leafMaterial(T,colors[kind]);
+  const trunks=new T.InstancedMesh(cherry?cherryTrunk:branchTrunk,trunkMat,pts.length);
+  const crowns=new T.InstancedMesh(cherry?cherryCrown:branchCrown,canopyMat,pts.length),o=new T.Object3D();
+  pts.forEach(([x,z],i)=>{const y=height(x,z);
+   const variation=.8+.35*(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1);
+   const size=cherry?1:variation*(evergreen?1.35:1.1);
+   o.position.set(x,y+(cherry?1.35:-.035),z);o.scale.set(size,size,size);o.rotation.y=(i*2.399)%6.28;o.updateMatrix();trunks.setMatrixAt(i,o.matrix);
+   o.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
+   o.scale.set(cherry?1.25:evergreen?1.85*size:2.6*size,cherry?1.05:evergreen?3.7*size:2.3*size,cherry?1.2:evergreen?1.85*size:2.4*size);
+   o.updateMatrix();crowns.setMatrixAt(i,o.matrix);
+  });trunks.computeBoundingSphere();crowns.computeBoundingSphere();trunks.name='Woodland and mapped tree trunks';crowns.name='Woodland and mapped '+kind+' canopies';scene.add(trunks,crowns);
+ }
+
+ return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
+}

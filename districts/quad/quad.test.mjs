@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadRemainingTrees,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -263,3 +263,27 @@ assert.equal(quadTerrainGrade({geometry:seamGround})(3,3)[0],.625);
 assert.equal(quadPetalFrame(3,3,seamHeight,()=>true,.065,seamGrade),null);
 assert.equal(quadPetalFrame(1,1,seamHeight,()=>false,.065,()=>[2,0]),null);
 console.log('Exact DEM triangle normal, diagonal seam and legacy fallback checks passed');
+
+// A close non-Yoshino mapped neighbour must not be removed by the cherry adapter.
+{
+ const picked={id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}};
+ const duplicate={id:2,point:[-19.98,10],tags:{species:'Prunus x yedoensis'}};
+ const same={id:3,point:[-20,10],tags:{}};
+ const near={id:4,point:[-20.02,10],tags:{species:'Sweet cherry'}};
+ const other={id:5,point:[-20.1,10],tags:{species:'Yoshino Cherry'}};
+ const records=[picked,duplicate,same,near,other,null];
+ assert.deepEqual(quadRemainingTrees(records,[picked.point]),[near,other,null]);
+ assert.deepEqual(quadRemainingTrees(records,[]),records);
+ assert.deepEqual(quadRemainingTrees(undefined,[picked.point]),[]);
+ assert.equal(records.length,6);
+ if(T){
+  const map={...w,trees:[picked,duplicate,same,near]};
+  const result=replaceQuadTrees(T,new T.Scene(),map,{heightAt:()=>50});
+  assert.equal(result.group.userData.treeCount,1);
+  assert.deepEqual(result.world.trees,[near]);
+  assert(!result.landcoverBlocked(...near.point,.8));
+  assert(result.landcoverBlocked(...picked.point,.8));
+  assert(result.landcoverBlocked(-20,11,.8));
+ }
+ console.log('Close mapped non-Yoshino neighbours preserved; duplicate and proxy suppression retained');
+}
