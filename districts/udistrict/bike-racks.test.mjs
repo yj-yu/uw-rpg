@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {planRacks,paintRacks,rackGrounding,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks,createRackTreeGuard} from './bike-racks.mjs';
+import {planRacks,paintRacks,rackGrounding,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks,createRackTreeGuard,rackSegmentDistance} from './bike-racks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const f=(id,x,z,cap,status='INSVC')=>({properties:{UNITID:id,CURRENT_STATUS:status,RACK_CAPACITY:cap},geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]}});
 const w={origin,roads:[{id:1,tags:{highway:'residential',name:'University Way NE'},points:[[0,-50],[0,50]]}],buildings:[]};
@@ -12,6 +12,18 @@ assert.equal(plan.sites.length,2);
 assert.deepEqual(plan.sites.map(s=>s.model),['single-hoop','snu-five-hoop']);
 assert.deepEqual(plan.rejected,{invalid:1,offAve:1,clearance:1,duplicate:1,trees:0});
 assert.equal(planRacks(w,inventory,{wet:()=>true}).sites.length,0);
+// A narrow mapped building can sit between all nine old sample points.
+const rect={x:10,z:20,yaw:0,halfLength:1.85,halfDepth:.344};
+assert.equal(rackSegmentDistance(rect,[10.9,19],[10.9,21]),0);
+assert.ok(Math.abs(rackSegmentDistance(rect,[8,21],[12,21])-.656)<1e-9);
+assert.ok(Math.abs(rackSegmentDistance(rect,[12,20],[12,20])-.15)<1e-9);
+assert.equal(rackSegmentDistance({...rect,yaw:Math.PI/2},[9,20.9],[11,20.9]),0);
+const thin={points:[[4.99,10.9],[5.01,10.9],[5.01,10.92],[4.99,10.92],[4.99,10.9]]};
+const blocked=planRacks({...w,buildings:[thin]},inventory);
+assert.deepEqual(blocked.sites.map(s=>s.id),['a']);
+assert.equal(blocked.rejected.clearance,2);
+const distant={points:thin.points.map(([x,z])=>[x+3,z])};
+assert.deepEqual(planRacks({...w,buildings:[distant]},inventory).sites,plan.sites);
 // New mapped tree inventory: preserve SDOT coordinates, reject only conflicts.
 const s0={x:10,z:20,yaw:0,halfLength:.45,halfDepth:.07};
 const node=p=>createRackTreeGuard({trees:[{point:p}]})(s0);
