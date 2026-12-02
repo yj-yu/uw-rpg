@@ -186,7 +186,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     rows.forEach((r,i)=>{apply(r,o);o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,new T.Color(r.color??r.shade));});
     m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.computeBoundingSphere();group.add(m);return m;
   }
-  const barkGeo=new T.CylinderGeometry(.54,1,1,12,4);const bp=barkGeo.attributes.position;
+  // Same taper, color function and transforms at both detail levels.
+  function barkGeometry(distant=false){
+  const barkGeo=new T.CylinderGeometry(.54,1,1,distant?6:12,distant?1:4);const bp=barkGeo.attributes.position;
   const barkColors=new Float32Array(bp.count*3);
   for(let i=0;i<bp.count;i++){
     const x=bp.getX(i),y=bp.getY(i),z=bp.getZ(i),a=Math.atan2(z,x);
@@ -197,7 +199,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     barkColors.set([shade*(1-.12*moss),shade*(1+.11*moss),shade*(1-.23*moss)],i*3);
   }
   bp.needsUpdate=true;barkGeo.setAttribute('color',new T.BufferAttribute(barkColors,3));barkGeo.computeVertexNormals();
-  batch('Yoshino trunks and branches',barkGeo,wood,(r,o)=>{o.position.copy(r.position);o.quaternion.copy(r.rotation);o.scale.set(...r.scale)});
+  return barkGeo;
+  }
+  const nearWood=batch('Yoshino trunks and branches',barkGeometry(),wood,(r,o)=>{o.position.copy(r.position);o.quaternion.copy(r.rotation);o.scale.set(...r.scale)});
   const blossomGeo=quadCrownGeometry(T);
   const normal=new T.Vector3();
   const apply=(r,o)=>{
@@ -211,22 +215,26 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   const nearCrown=batch('Yoshino seasonal crowns',blossomGeo,crown,apply,leafy&&typeof leafMaterial==='function'?()=>leafMaterial(T,0xffffff):undefined);
   // Reuse KAIST campus-planting.js's shared-buffer LOD pattern for this single
   // compact mapped grove. The low-detail lobes retain the same envelopes.
-  if(crownLod&&nearCrown){
-    const lod=new T.LOD(),far=new T.InstancedMesh(quadCrownGeometry(T,true),nearCrown.material,0);
-    far.count=nearCrown.count;
-    far.instanceMatrix=nearCrown.instanceMatrix;
-    far.instanceColor=nearCrown.instanceColor;
-    far.name=nearCrown.name+' distant';
+  function attachDetailLod(near,geometry,name,distance){
+    const lod=new T.LOD(),far=new T.InstancedMesh(geometry,near.material,0);
+    far.count=near.count;
+    far.instanceMatrix=near.instanceMatrix;
+    far.instanceColor=near.instanceColor;
+    far.name=near.name+' distant';
     far.computeBoundingSphere();
-    lod.name='Yoshino crown LOD';
-    lod.position.copy(nearCrown.boundingSphere.center);
-    nearCrown.position.copy(lod.position).negate();
-    far.position.copy(nearCrown.position);
-    lod.addLevel(nearCrown,0);
-    lod.addLevel(far,nearCrown.boundingSphere.radius+110,.12);
+    lod.name=name;
+    lod.position.copy(near.boundingSphere.center);
+    near.position.copy(lod.position).negate();
+    far.position.copy(near.position);
+    lod.addLevel(near,0);
+    lod.addLevel(far,near.boundingSphere.radius+distance,.12);
     far.visible=false;
     group.add(lod);
   }
+  // Preserve the established crownLod opt-out for both woody and crown detail.
+  // KAIST switches stems at distance as well; keep every original Quad branch.
+  if(crownLod&&nearWood)attachDetailLod(nearWood,barkGeometry(true),'Yoshino wood LOD',110);
+  if(crownLod&&nearCrown)attachDetailLod(nearCrown,quadCrownGeometry(T,true),'Yoshino crown LOD',110);
   // A notched oval silhouette, flat against the DEM instead of a floating box.
   const petal=new T.Shape();
   petal.moveTo(0,-.5);
