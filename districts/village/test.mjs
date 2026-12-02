@@ -385,6 +385,14 @@ assert.equal(landscapeStats.villageTurfAreas,actualTurf.length);
 assert.deepEqual(turfMeshes.map(m=>m.userData.osmAreaId).sort(),actualTurf.map(a=>a.id).sort());
 for(const m of turfMeshes){
  assert(m.material.map?.isDataTexture);
+ const tex=m.material.map;
+ m.onBeforeRender({capabilities:{getMaxAnisotropy:()=>16}});
+ assert.equal(tex.anisotropy,8);
+ const version=tex.version;
+ m.onBeforeRender({capabilities:{getMaxAnisotropy:()=>16}});
+ assert.equal(tex.version,version,'Repeated turf draw re-uploaded texture');
+ m.onBeforeRender({capabilities:{getMaxAnisotropy:()=>2}});
+ assert.equal(tex.anisotropy,2);
  const p=m.geometry.attributes.position,uv=m.geometry.attributes.uv;
  assert.equal(p.count,uv.count);
  for(let i=0;i<p.count;i++){assert(Math.abs(uv.getX(i)-p.getX(i)*2)<.001);assert(Math.abs(uv.getY(i)-p.getZ(i)*2)<.001);}
@@ -668,3 +676,26 @@ for(const [side,z,expected] of [['right',-5.5,true],['right',5.5,false],['separa
  assert.equal(guard(...pt(0,z),1.4),expected);
 }
 console.log('Village furniture shared sidewalk and carriageway clearance passed');
+
+ // Mapped ground-level hardscape is protected even without a paving tag.
+ const exclusionPropWorld={origin,areas:[
+  {id:991,tags:{natural:'water'},points:propRing(0,0)},
+  {id:992,tags:{landuse:'construction'},points:propRing(20,0)},
+  {id:993,tags:{amenity:'parking'},points:propRing(40,0)},
+  {id:994,tags:{amenity:'parking',parking:'underground'},points:propRing(60,0)},
+  {id:995,tags:{leisure:'outdoor_seating'},points:propRing(80,0)}
+ ],roads:[
+  road(996,{highway:'pedestrian',area:'yes'},[pt(100,0),pt(100,20),pt(120,20),pt(120,0),pt(100,0)]),
+  road(997,{highway:'pedestrian',area:'yes',bridge:'yes'},[pt(130,0),pt(130,20),pt(150,20),pt(150,0),pt(130,0)])
+ ]};
+ const exclusionPropGuard=villageFurnitureClearance(exclusionPropWorld);
+ for(const [x,z,r,expected] of [[3,3,0,true],[6,3,0,true],[7,3,1.4,true],[8,3,1.4,false],[23,3,0,true],[43,3,0,true],[63,3,0,false],[83,3,0,false],[110,10,0,true],[140,10,0,false]])
+  assert.equal(exclusionPropGuard(...pt(x,z),r),expected);
+ const noSurfacePlaza=exclusionPropWorld.roads[0];
+ const plazaBed={id:998,tags:{leisure:'garden'},points:noSurfacePlaza.points};
+ assert(gardenCoverSites([plazaBed],[],flatDrape).length>0);
+ assert.equal(gardenCoverSites([plazaBed],[noSurfacePlaza],flatDrape).length,0);
+ const mappedPond=world.areas.find(a=>a.id===508247602);
+ assert(mappedPond?.tags.natural==='water','Mapped OSM pond missing');
+ assert(mappedPropGuard(...mappedPond.points[0],0),'Mapped pond boundary unprotected');
+ console.log('Village ground-level hardscape, mapped pond and turf filtering passed');

@@ -283,6 +283,20 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
     return {inside,edge};
  };
 
+// Shared ground-level polygon guard for the two existing placement adapters.
+const validClosedRing=ring=>Array.isArray(ring)&&ring.length>=4&&
+ ring.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))&&
+ ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1];
+function isGroundExclusion(area){
+ const t=area.tags||{};
+ if(t.location==='underground'||t.parking==='underground'||t.indoor==='yes'||
+   (t.layer&&t.layer!=='0')||(t.level&&t.level!=='0')||
+   (t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no'))return false;
+ return t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
+  (t.area==='yes'&&pedestrian.has(t.highway))||
+  t.natural==='water'||t.waterway==='riverbank'||t.landuse==='reservoir';
+}
+
 // Shared KAIST-derived street envelope: match the current UW road widths
 // and one-sided sidewalks for both decorative shrubs and SNU furniture.
 function surfaceClearanceSegments(roads){
@@ -315,9 +329,11 @@ function surfaceClearanceSegments(roads){
 export function villageFurnitureClearance(world,blocked=()=>false){
  const beds=partitionVillageAreas(world).landscaped.filter(a=>
   a.tags?.leisure==='garden'||a.tags?.landuse==='grass');
- const plazas=partitionVillageRoads(world).promenades.filter(isVillagePlaza);
- const rings=[...beds,...plazas].map(a=>a.points).filter(ring=>
-  ring.length>=4&&ring.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)));
+ // Reuse the existing garden exclusion contract for the SNU furniture loader.
+ // Unspecified pedestrian surfaces still define a mapped walking area.
+ const exclusions=[...(world.areas||[]),...(world.roads||[])].filter(a=>
+  isGroundExclusion(a)&&a.tags?.leisure!=='outdoor_seating');
+ const rings=[...beds,...exclusions].map(a=>a.points).filter(validClosedRing);
  // Same mapped nodes and row samples as the shared KAIST-derived landcover
  // renderer. Preserve its global deduplication and original collision filter;
  // do not add fictional tree positions or feed furniture clearance back into it.
@@ -329,7 +345,7 @@ export function villageFurnitureClearance(world,blocked=()=>false){
   const margin=Math.max(0,radius);
   return segments.some(([a,b,h])=>segmentDistance(x,z,a,b)<h+margin)||trees.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+margin)||rings.some(ring=>{
    const hit=ringClearance(x,z,ring);
-   return hit.inside||hit.edge<margin;
+   return hit.inside||hit.edge<=margin;
   });
  };
 }
@@ -414,6 +430,8 @@ function applyVillageTurf(T,mesh,map){
  // Each polygon retains its original shared material unless the OSM tag
  // explicitly identifies artificial turf. Do not modify other grass.
  mesh.material.map=map;mesh.material.roughness=.98;mesh.material.needsUpdate=true;
+ // Use the same authorized SNU/KAIST capability cap as Village paving.
+ mesh.onBeforeRender=renderer=>setVillageAnisotropy(renderer,[map]);
  mesh.name='OSM grass area (artificial turf)';
 }
 
@@ -473,14 +491,9 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  if(!drape)return [];
  const sites=[],pools=[],radius=.32,step=1.45;
  const exclusions=[];
- for(const area of [...mappedAreas,...(roads||[]).filter(isVillagePlaza)]){
-  const t=area.tags||{},ring=area.points;
-  if(t.location==='underground'||t.parking==='underground'||t.indoor==='yes'||(t.layer&&t.layer!=='0')||(t.level&&t.level!=='0'))continue;
-  const hardscape=t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
-   (t.area==='yes'&&['pedestrian','footway','path'].includes(t.highway));
-  const water=t.natural==='water'||t.waterway==='riverbank'||t.landuse==='reservoir';
-  if(!(hardscape||water)||!Array.isArray(ring)||ring.length<4||!ring.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))||
-   ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])continue;
+ for(const area of [...mappedAreas,...(roads||[])]){
+  const ring=area.points;
+  if(!isGroundExclusion(area)||!validClosedRing(ring))continue;
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),margin=radius+.08;
   exclusions.push({ring,minX:Math.min(...xs)-margin,maxX:Math.max(...xs)+margin,minZ:Math.min(...zs)-margin,maxZ:Math.max(...zs)+margin});
  }
