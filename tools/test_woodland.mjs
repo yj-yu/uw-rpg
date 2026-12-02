@@ -55,3 +55,20 @@ assert.deepEqual(selected.filter(t=>t.rowSample).map(t=>t.point),[[12,0],[20,0]]
 assert(selected.some(t=>t.point[0]===1));
 assert(selected.every(t=>Number.isFinite(t.point[0])));
 console.log('Mapped node priority and tree tag classification passed');
+
+// Exercise the exact imported shader hook and texture adapter without requiring a DOM.
+const {leafMaterial}=await import('../systems/tree-geometry.js');
+let ellipses=0;
+const fakeCanvas={getContext:()=>({fillRect(){},beginPath(){},ellipse(){ellipses++},fill(){}})};
+const material=leafMaterial(T,0x315d45,fakeCanvas);
+assert.equal(fakeCanvas.width,256);assert.equal(fakeCanvas.height,256);
+assert(ellipses>=6370);assert.equal(material.color.getHex(),0x315d45);
+assert(material.vertexColors&&material.userData.uwLeafDetail);
+const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+material.onBeforeCompile(shader);
+assert(shader.vertexShader.includes('#ifdef USE_INSTANCING')&&shader.vertexShader.includes('instanceMatrix'));
+assert(shader.fragmentShader.includes('texture2D(leafDetail,tile)'));
+assert.equal(shader.uniforms.leafDetail.value.wrapS,T.RepeatWrapping);
+assert.equal(shader.uniforms.leafDetail.value.wrapT,T.RepeatWrapping);
+shader.uniforms.leafDetail.value.dispose();material.dispose();
+console.log('KAIST procedural foliage texture and shader adapter checks passed');

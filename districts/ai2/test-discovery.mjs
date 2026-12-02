@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ai2DiscoveryTargets,appendAi2DiscoveryTargets} from './discovery.mjs';
+import {ai2DiscoveryTargets as select,appendAi2DiscoveryTargets as append} from './discovery.mjs';
+// Flat terrain is an explicit unit-test stub, not a runtime default.
+const ai2DiscoveryTargets=(w,b)=>select(w,b,()=>0);
+const appendAi2DiscoveryTargets=(l,w,b)=>append(l,w,b,()=>0);
 // Exact excerpts from UW main data/world.json; not surveyed heights or synthetic roads.
 const trail={id:163631482,tags:{name:'Burke-Gilman Trail',highway:'cycleway',foot:'designated'},points:[[-1311.61,21.75],[-1308.77,21.57],[-1244.81,3.09],[-1241.81,2.23],[-1235.37,.35],[-1204.39,-8.64],[-1146.94,-24.98],[-1106.98,-37.05]]};
 const water={id:66775791,tags:{name:'Waterway 15 Path',highway:'footway',foot:'yes'},points:[[-1241.43,162.5],[-1240.38,160.63],[-1240.66,157.8],[-1242.87,155.3],[-1245.88,152.82],[-1246.71,150.13],[-1246.95,146.79],[-1245.53,144.27],[-1244.35,142.18],[-1242.38,140.38],[-1241.9,137.81]]};
@@ -82,4 +85,23 @@ test('approach follows short bent segments instead of crossing the corner',()=>{
 test('a way shorter than the required approach fails closed',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[3,0],[5,0]]}]};
   assert.deepEqual(ai2DiscoveryTargets(w,open),[]);
+});
+
+const gradeWorld={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+test('missing or nonfinite terrain fails closed',()=>{
+  for(const h of [undefined,()=>NaN,()=>Infinity])assert.deepEqual(select(gradeWorld,open,h),[]);
+  assert.deepEqual(append([],gradeWorld,open),[]);
+});
+test('steep dry approach rejected in both directions',()=>{
+  for(const sign of [-1,1])assert.deepEqual(select(gradeWorld,open,x=>sign*x*.3),[]);
+});
+test('gentle dry approach remains valid in both directions',()=>{
+  for(const sign of [-1,1])assert.equal(select(gradeWorld,open,x=>sign*x*.2)[0].x,10);
+});
+test('one gentle approach still works when other direction is steep',()=>{
+  assert.equal(select(gradeWorld,open,x=>x<=10?0:(x-10)*.5)[0].x,10);
+});
+test('short segment grades are measured with actual sample spacing',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[.8,0],[1.6,0],[8,0],[9,0]]}]};
+  assert.deepEqual(select(w,open,x=>x*.26),[]);
 });

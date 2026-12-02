@@ -15,9 +15,30 @@ export function validateGrid(g){
     !Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
     !g.heights.every(h=>Number.isFinite(h)&&h>=-100&&h<=300))throw Error('Invalid Seattle DEM');
 }
+// Promote the existing Seattle CI extent checks into the runtime adapter.
+// Pixel centers are half a cell inside the geographic bounds. Never accept
+// another datum or a shifted/reversed grid merely because its array is valid.
+export function validateTerrainDataset(data){
+ const g=data?.grid;validateGrid(g);
+ const origin=data.origin,bounds=data.bounds;
+ if(!Array.isArray(origin)||origin.length!==2||!origin.every(Number.isFinite)||
+    !Array.isArray(bounds)||bounds.length!==4||!bounds.every(Number.isFinite))throw Error('Invalid Seattle terrain georeference');
+ const [lon,lat]=origin,[south,west,north,east]=bounds;
+ if(!(south<lat&&lat<north&&west<lon&&lon<east&&south>=-90&&north<=90&&west>=-180&&east<=180))throw Error('Invalid Seattle terrain bounds');
+ const scale=111320*Math.cos(lat*Math.PI/180);
+ const pairs=[[g.x-g.dx/2,(west-lon)*scale],[g.x+(g.nx-.5)*g.dx,(east-lon)*scale],
+  [g.z-g.dz/2,(lat-north)*110574],[g.z+(g.nz-.5)*g.dz,(lat-south)*110574]];
+ if(pairs.some(([a,b])=>Math.abs(a-b)>=.3))throw Error('Seattle DEM grid extent mismatch');
+ if(g.verticalDatum!=='NAVD88'||data.waterLevelDatum!=='NAVD88')throw Error('Seattle terrain and water levels must use NAVD88');
+ const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+ const ring=r=>Array.isArray(r)&&r.length>=4&&r.every(point)&&r[0][0]===r.at(-1)[0]&&r[0][1]===r.at(-1)[1]&&new Set(r.map(p=>p.join(','))).size>=3;
+ if(!Array.isArray(data.water)||data.water.some(p=>!p||!Number.isFinite(p.level)||!ring(p.outer)||!Array.isArray(p.holes)||!p.holes.every(ring)))throw Error('Invalid Seattle NHD water polygon or level');
+ if(!['Lake Washington','Lake Union'].every(name=>data.water.some(p=>p.name===name)))throw Error('Missing Seattle lake polygons');
+ if(!Array.isArray(data.waterways)||data.waterways.some(w=>!w||!Array.isArray(w.points)||w.points.length<2||!w.points.every(point)||(w.width!=null&&(!Number.isFinite(w.width)||w.width<=0))))throw Error('Invalid Seattle waterway centerline');
+}
 export function makeTerrain(T,scene,data){
+ validateTerrainDataset(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
- validateGrid(g);
  const polygons=(data.water||[]).map(p=>({...p,level:Number.isFinite(p.level)?p.level:5.1,minX:Math.min(...p.outer.map(q=>q[0])),maxX:Math.max(...p.outer.map(q=>q[0])),minZ:Math.min(...p.outer.map(q=>q[1])),maxZ:Math.max(...p.outer.map(q=>q[1]))}));
  const ring=(px,pz,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!=(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes};
  const waterAt=(px,pz)=>polygons.find(p=>px>=p.minX&&px<=p.maxX&&pz>=p.minZ&&pz<=p.maxZ&&ring(px,pz,p.outer)&&!p.holes.some(h=>ring(px,pz,h)));

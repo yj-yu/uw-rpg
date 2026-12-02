@@ -24,15 +24,23 @@ function clearCheckpoint(p, blocked) {
 // Require a sampled six-metre approach along the mapped way, in at least
 // one direction. Follow bends and short segments rather than cutting across
 // water or buildings. This is local clearance, not a full routing guarantee.
-function clearApproach(p, points, blocked, direction) {
-  let x=p.x,z=p.z,remaining=6;
+// A gameplay threshold, not a surveyed path grade or accessibility rating.
+// Use the live DEM triangle sampler, never a fabricated flat fallback.
+const maxApproachGrade=.25;
+function clearApproach(p, points, blocked, height, direction) {
+  let x=p.x,z=p.z,remaining=6,previous=height(x,z);
+  if(!Number.isFinite(previous))return false;
   for(let i=direction>0?p.segment:p.segment-1;i>=0&&i<points.length;i+=direction){
     const [bx,bz]=points[i], length=Math.hypot(bx-x,bz-z);
     if(length<1e-9)continue;
     const travel=Math.min(length,remaining), steps=Math.ceil(travel);
     for(let j=1;j<=steps;j++){
       const f=(travel*j/steps)/length;
-      if(!clearCheckpoint({x:x+(bx-x)*f,z:z+(bz-z)*f},blocked))return false;
+      const sample={x:x+(bx-x)*f,z:z+(bz-z)*f};
+      if(!clearCheckpoint(sample,blocked))return false;
+      const y=height(sample.x,sample.z);
+      if(!Number.isFinite(y)||Math.abs(y-previous)>maxApproachGrade*travel/steps+1e-6)return false;
+      previous=y;
     }
     remaining-=travel;
     if(remaining<=1e-9)return true;
@@ -40,11 +48,11 @@ function clearApproach(p, points, blocked, direction) {
   }
   return false;
 }
-export function ai2DiscoveryTargets(world, blocked) {
+export function ai2DiscoveryTargets(world, blocked, height) {
   // The demo world is not geographic. The collision callback must be the shared
   // live one (terrain.wet + buildings + bounds), after build() completes.
   if (world?.origin?.[0]!==-122.308 || world.origin[1]!==47.655 ||
-      !Array.isArray(world.roads) || typeof blocked!=='function') return [];
+      !Array.isArray(world.roads) || typeof blocked!=='function' || typeof height!=='function') return [];
   const result=[];
   for (const site of sites) {
     const matches=world.roads.filter(r=>String(r.id)===String(site.id));
@@ -63,15 +71,15 @@ export function ai2DiscoveryTargets(world, blocked) {
     }
     candidates.sort((a,b)=>b.length-a.length);
     const p=candidates.find(p=>result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) && clearCheckpoint(p,blocked) &&
-      (clearApproach(p,r.points,blocked,1)||clearApproach(p,r.points,blocked,-1)));
+      (clearApproach(p,r.points,blocked,height,1)||clearApproach(p,r.points,blocked,height,-1)));
     if(p)result.push({name:site.name,x:p.x,z:p.z,osmId:site.id});
   }
   return result;
 }
 // Append once after the integration worker's landmark rebuild and before mountCampusUI.
 // createProgress already holds this array by reference and persists visited names.
-export function appendAi2DiscoveryTargets(landmarks, world, blocked) {
-  const added=ai2DiscoveryTargets(world,blocked).filter(p=>!landmarks.some(q=>q.name===p.name));
+export function appendAi2DiscoveryTargets(landmarks, world, blocked, height) {
+  const added=ai2DiscoveryTargets(world,blocked,height).filter(p=>!landmarks.some(q=>q.name===p.name));
   landmarks.push(...added);
   return added;
 }
