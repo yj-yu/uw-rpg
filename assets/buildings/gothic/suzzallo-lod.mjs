@@ -1,17 +1,21 @@
 // Scoped visual LOD adapter for the existing mapped Suzzallo building.
 // Collision and terrain remain owned by the caller; never register either child as a building.
 import {createSuzzallo,suzzalloPlan} from './suzzallo.mjs';
+import {createSuzzalloFoundation} from './suzzallo-foundation.mjs';
 
-export function createSuzzalloLOD(T,b,{distance=95,hysteresis=.15}={}){
+export function createSuzzalloLOD(T,b,{distance=95,hysteresis=.15,baseHeight=0,terrainHeightAt,terrainGrid}={}){
   if(!Number.isFinite(distance)||distance<=0||!Number.isFinite(hysteresis)||hysteresis<0||hysteresis>=1)
     throw new RangeError('Invalid Suzzallo LOD thresholds');
+  if(!Number.isFinite(baseHeight))throw RangeError('Invalid Suzzallo terrain datum');
+  const foundation=terrainHeightAt===undefined?null:createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid);
+  if(terrainHeightAt!==undefined&&!foundation)return null;
   const p=suzzalloPlan(b);
   if(!p)return null;
   const xs=p.outer.map(v=>v[0]),zs=p.outer.map(v=>v[1]);
   const x=(Math.min(...xs)+Math.max(...xs))/2,z=(Math.min(...zs)+Math.max(...zs))/2;
   const lod=new T.LOD();
   lod.name='Suzzallo Library';
-  lod.position.set(x,0,z);
+  lod.position.set(x,baseHeight,z);
   lod.userData={landmarkType:'suzzallo',osmType:'relation',osmId:2955450,anchorXZ:[x,z]};
   // Source geometry uses absolute campus X/Z. Cancel the LOD anchor in each
   // child so it changes the distance origin, never the actual building position.
@@ -21,6 +25,8 @@ export function createSuzzalloLOD(T,b,{distance=95,hysteresis=.15}={}){
     model.visible=detail==='high';
     lod.addLevel(model,detail==='high'?0:distance,detail==='high'?0:hysteresis);
   }
+  // One shared skirt, not an LOD level. The courtyard remains open.
+  if(foundation)lod.add(foundation);
   lod.updateMatrixWorld(true);
   return lod;
 }
