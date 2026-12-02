@@ -431,8 +431,6 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
  seatingWetness.update(100,0);
  assert.equal(wetSeatMaterial.color.r,1);assert.equal(wetSeatMaterial.roughness,1);
  assert.equal(seated.userData.surfaceEvidence,'unspecified');
- const seatShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
- seated.material.onBeforeCompile(seatShader);
  const seatGrain=seatShader.uniforms.villageRoadGrain.value;
  seated.onBeforeRender({capabilities:{getMaxAnisotropy:()=>6}});
  assert.equal(seatGrain.anisotropy,6);
