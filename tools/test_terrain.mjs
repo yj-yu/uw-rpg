@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
-import {triangleHeight,validateGrid} from '../systems/terrain.js';
+import {triangleHeight,validateGrid,validateTerrainDataset} from '../systems/terrain.js';
 const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
 validateGrid(g);
 for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
@@ -32,3 +32,74 @@ for(const p of pieces){
 pieces=[];clip([[8,-22],[16,-22],[16,-14],[8,-14]],p=>pieces.push(p));
 assert.equal(pieces.reduce((s,p)=>s+area(p),0),16);
 console.log('KAIST terrain clipping: diagonal, exact triangle interpolation, and boundary clipping passed');
+
+// Runtime rejects wrong datum, shifted grid, malformed hydrography and absent
+// lake levels rather than rendering a plausible but geographically wrong scene.
+validateTerrainDataset(dem);
+const invalidDatasets=[
+ {...dem,grid:{...grid,x:grid.x+grid.dx}},
+ {...dem,grid:{...grid,z:grid.z-grid.dz}},
+ {...dem,grid:{...grid,verticalDatum:'NGVD29'}},
+ {...dem,waterLevelDatum:'unknown'},
+ {...dem,water:dem.water.map((p,i)=>i?p:{...p,level:null})},
+ {...dem,water:dem.water.map((p,i)=>i?p:{...p,outer:p.outer.slice(1)})},
+ {...dem,water:dem.water.filter(p=>p.name!=='Lake Union')},
+ {...dem,waterways:[{points:[[0,0],[1,NaN]]}]},
+ {...dem,waterways:[{points:[[0,0],[1,1]],width:-1}]}
+];
+for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(invalid));
+const osmLines=(world.waterways||[]).map(w=>({points:w.points,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined}));
+validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
+console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/OSM centerlines passed');
+
+
+import {appendStreetTriangles} from '../systems/streets.js';
+const street={position:[],uv:[],index:[]};
+const streetOffset=.055;
+const streetHeight=(x,z)=>triangleHeight(g,g.heights,x,z);
+appendStreetTriangles(street,[[10,-20],[14,-20],[14,-16],[10,-16]],streetHeight,streetOffset,clip);
+assert.equal(street.index.length,6);
+assert.equal(street.uv.length,street.position.length/3*2);
+for(let i=0;i<street.index.length;i+=3){
+ const [a,b,c]=street.index.slice(i,i+3).map(n=>street.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Street triangle must face up');
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-streetHeight(...center)-streetOffset)<1e-8);
+}
+const reversed={position:[],uv:[],index:[]};
+appendStreetTriangles(reversed,[[10,-20],[10,-16],[14,-16],[14,-20]],streetHeight,streetOffset,clip);
+assert.equal(reversed.index.length,6);
+const outside={position:[],uv:[],index:[]};
+appendStreetTriangles(outside,[[0,0],[1,0],[1,1],[0,1]],streetHeight,streetOffset,clip);
+assert.equal(outside.index.length,0);
+console.log('DEM road ribbon: upward winding, exact triangle heights and out-of-grid clipping passed');
+
+
+// Actual flowline renderer reuses the same terrain triangles as roads and lawns.
+import {appendFlowlineSurface} from '../systems/terrain.js';
+const ribbon={position:[],uv:[],index:[]};
+const flowHeight=(x,z)=>triangleHeight(g,g.heights,x,z)+.14;
+appendFlowlineSurface(ribbon,[[8,-18],[8,-18],[16,-18]],1,flowHeight,clip);
+assert(ribbon.index.length>0);
+let ribbonArea=0;
+for(let i=0;i<ribbon.index.length;i+=3){
+ const [a,b,c]=ribbon.index.slice(i,i+3).map(n=>ribbon.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Flowline triangle must face up');
+ ribbonArea-=cross/2;
+ for(const v of [a,b,c])assert(v[0]>=10-1e-7&&v[0]<=14+1e-7&&v[2]>=-20-1e-7&&v[2]<=-16+1e-7);
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-flowHeight(...center))<1e-8);
+}
+assert(Math.abs(ribbonArea-4)<1e-7,'Clipped ribbon retains its cartographic width');
+const emptyRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(emptyRibbon,[[10,-18],[10,-18]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+appendFlowlineSurface(emptyRibbon,[[0,0],[1,1]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+const lakeRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(lakeRibbon,[[10,-18],[14,-18]],1,()=>5.08,clip);
+assert(lakeRibbon.index.length>0);
+for(let i=1;i<lakeRibbon.position.length;i+=3)assert.equal(lakeRibbon.position[i],5.08);
+console.log('Flowline ribbon: DEM triangles, winding, clipping, duplicate nodes and constant lake level passed');

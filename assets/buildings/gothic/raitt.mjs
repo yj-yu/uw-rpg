@@ -92,9 +92,23 @@ export function raittPlan(b) {
   const v=(s,d,y)=>{const [x,z]=side.at(s,-d);return [x,y,z];};
   const A=v(start,nearD,eave),B=v(finish,nearD,eave),C=v(finish,farD,eave),D=v(start,farD,eave),E=v(start+5.4,(nearD+farD)/2,ridge),F=v(finish-5.4,(nearD+farD)/2,ridge);
   faces.push([A,B,F],[A,F,E],[B,C,F],[C,D,E],[C,E,F],[D,A,E]);
-  // Small front gable follows the short end, inset so it cannot become a second footprint.
-  const g=(s,y)=>{const [x,z]=end.at(s,-.18);return [x,y,z];};
-  const gable=[g(t-2.5,eave),g(t+2.5,eave),g(t,ridge-.6)];
+  // Photo-referenced stepped south gable, with actual thickness and a stone coping.
+  // Local profile is illustrative; it remains on the mapped south end, not a new footprint.
+  const crest=[[-2.5,.55],[-2.1,.55],[-2.1,1.15],[-1.8,1.15],[0,4.8],[1.8,1.15],[2.1,1.15],[2.1,.55],[2.5,.55]];
+  const profile=[[-2.5,0],...crest,[2.5,0]];
+  const coping=crest.slice(0,-1).map((a,i)=>{
+    const b=crest[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
+    const n=[.16*dy/l,-.16*dx/l];
+    return [a,b,[b[0]+n[0],b[1]+n[1]],[a[0]+n[0],a[1]+n[1]]];
+  });
+  const gable={origin:end.at(t,-.18),angle:end.angle,profile,coping,depth:.18};
+  // A small central stone apex finial and three blind-panel recesses under the peak.
+  block(end,"trim",t,20.76,.24,.32,.26,.02,"gable-finial");
+  for(const f of [-1,0,1]){
+    block(end,"stone",t+f*.64,16.35,.54,.70,.11,.045,"gable-panel-frame");
+    block(end,"glass",t+f*.64,16.35,.38,.51,.035,.111,"gable-panel-inset");
+  }
+  block(end,"stone",t,15.98,2.15,.15,.23,.055,"gable-sill");
   return {outer,end,side,eave,ridge,rows,arches,faces,gable};
 }
 
@@ -110,8 +124,15 @@ export function createRaittHall(T,b,{foundationDepth=0}={}) {
   const core=new T.Mesh(shell,[mats.slate,mats.brick]);core.name="Mapped OSM shell";root.add(core);
   const faceMesh=(tri,mat,name)=>{const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(tri.flat(2),3));g.computeVertexNormals();const m=new T.Mesh(g,mat);m.name=name;root.add(m);};
   faceMesh(p.faces,mats.slate,"Inset hipped roof");
-  // Use both windings for the small gable, without making the wall material double-sided.
-  faceMesh([p.gable,[p.gable[2],p.gable[1],p.gable[0]]],mats.brick,"South gable");
+  // Extruded gable and coping are actual solid geometry, not a two-sided billboard.
+  const gableShape=pts=>{const s=new T.Shape();pts.forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));s.closePath();return s;};
+  const gableMesh=(profiles,mat,name,depth,offset)=>{
+    const g=new T.ExtrudeGeometry(profiles.map(gableShape),{depth,bevelEnabled:false});
+    const m=new T.Mesh(g,mat), [x,z]=p.gable.origin, n=p.end.n;
+    m.name=name;m.position.set(x+n[0]*offset,p.eave,z+n[1]*offset);m.rotation.y=p.gable.angle;root.add(m);
+  };
+  gableMesh([p.gable.profile],mats.brick,"South gable",p.gable.depth,0);
+  gableMesh(p.gable.coping,mats.trim,"Stepped stone gable coping",.24,-.015);
   const cube=new T.BoxGeometry(1,1,1),obj=new T.Object3D();
   for(const mat of new Set(p.rows.map(r=>r.mat))){
     const rows=p.rows.filter(r=>r.mat===mat), mesh=new T.InstancedMesh(cube,mats[mat],rows.length);mesh.name="raitt:"+mat;

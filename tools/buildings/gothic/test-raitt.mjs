@@ -31,6 +31,11 @@ for(const row of leads){
 }
 assert.equal(new Set(leads.map(r=>JSON.stringify(r))).size,leads.length);
 
+// Stepped gable uses solid geometry and stays inside the existing height envelope.
+assert.equal(plan.gable.coping.length,8);
+assert.equal(plan.rows.filter(r=>r.role.startsWith('gable-')).length,8);
+assert.ok(plan.gable.depth>0);
+
 if(process.argv.includes('--three')){
  const T=await import('three');
  const model=createRaittHall(T,fixture);model.updateMatrixWorld(true);
@@ -40,6 +45,14 @@ if(process.argv.includes('--three')){
  assert.equal(model.children.filter(x=>x.isInstancedMesh).reduce((s,x)=>s+x.count,0),plan.rows.length);
  const roof=plan.side.at(plan.side.L/2,-7);
  assert.ok(new T.Raycaster(new T.Vector3(roof[0],40,roof[1]),new T.Vector3(0,-1,0)).intersectObject(model,true).length);
+ const gable=model.getObjectByName('South gable'),coping=model.getObjectByName('Stepped stone gable coping');
+ for(const mesh of [gable,coping]){
+   mesh.geometry.computeBoundingBox();
+   assert.ok(mesh.geometry.boundingBox.max.z-mesh.geometry.boundingBox.min.z>.17);
+   assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+   assert.ok(mesh.geometry.attributes.normal.array.every(Number.isFinite));
+ }
+ assert.ok(new T.Raycaster(gable.localToWorld(new T.Vector3(0,2,2)),new T.Vector3(0,0,-1).transformDirection(gable.matrixWorld)).intersectObject(gable).length);
  const arch=model.getObjectByName('Portal arch surround');
  const dir=new T.Vector3(0,0,-1).transformDirection(arch.matrixWorld);
  assert.equal(new T.Raycaster(arch.localToWorld(new T.Vector3(0,2,1)),dir).intersectObject(arch).length,0);
