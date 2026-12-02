@@ -10,6 +10,17 @@ const sites = [
 ];
 const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
 const closed = v => ['no','private','customers','permit'].includes(v);
+// The shared blocked() only checks water and map bounds at its center, not
+// at the requested collision radius. Probe the surrounding player clearance
+// too, without inventing shoreline geometry or another collision engine.
+function clearCheckpoint(p, blocked) {
+  if (blocked(p.x,p.z,1)) return false;
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    if(blocked(p.x+Math.cos(a),p.z+Math.sin(a),1)) return false;
+  }
+  return true;
+}
 export function ai2DiscoveryTargets(world, blocked) {
   // The demo world is not geographic. The collision callback must be the shared
   // live one (terrain.wet + buildings + bounds), after build() completes.
@@ -20,7 +31,8 @@ export function ai2DiscoveryTargets(world, blocked) {
     const matches=world.roads.filter(r=>String(r.id)===String(site.id));
     if(matches.length!==1)continue;
     const r=matches[0], t=r.tags||{};
-    if(t.name!==site.road || t.highway!==site.highway || closed(t.access) || closed(t.foot) ||
+    if(t.name!==site.road || t.highway!==site.highway || closed(t.access) || closed(t.foot) || t['access:conditional'] || t['foot:conditional'] ||
+        (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
         (t.bridge && t.bridge!=='no') || (t.tunnel && t.tunnel!=='no') || Number(t.layer||0)!==0 ||
         !Array.isArray(r.points) || !r.points.every(point)) continue;
     const candidates=[];
@@ -31,7 +43,7 @@ export function ai2DiscoveryTargets(world, blocked) {
       for(const f of [.5,.25,.75]) candidates.push({x:a[0]+(b[0]-a[0])*f,z:a[1]+(b[1]-a[1])*f,length});
     }
     candidates.sort((a,b)=>b.length-a.length);
-    const p=candidates.find(p=>!blocked(p.x,p.z,1) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48));
+    const p=candidates.find(p=>clearCheckpoint(p,blocked) && result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48));
     if(p)result.push({name:site.name,x:p.x,z:p.z,osmId:site.id});
   }
   return result;
