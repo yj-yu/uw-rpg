@@ -175,6 +175,10 @@ export function researchPlan(b) {
       if(cap&&f>0){
        // Thin continuous-looking horizontal glazing division, estimated from the curved end.
        add("black",t,cy+gh*.26,w,.052,.10,.135);
+       // Mapillary 1021371153329516: dark frame surrounds the broad end glazing.
+       // Approximate the narrow jambs using the existing black metal batch.
+       if(w>.42)for(const side of [-1,1])
+        add("black",t+side*(w/2-.035),cy,.055,gh,.11,.14);
       }
       if(cap&&f>=2){
        add("black",t,y+fh*.94,w,.10,.42,.25);
