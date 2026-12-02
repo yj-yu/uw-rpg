@@ -268,8 +268,9 @@ for(const b of hits){
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
   assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
   const fins=p.panels.filter(a=>a.mat==='pv'),fh=p.h/6;
-  assert(fins.length>=400&&fins.length<=520);
-  assert(fins.every(a=>a.w===.028&&a.d===.52));
+  assert.equal(fins.length,496);
+  assert(fins.every(a=>a.w===.028&&a.d>=.45&&a.d<=.70));
+  assert(Math.abs(fins.reduce((sum,a)=>sum+a.ht*a.d,0)-6412*.09290304)<.001);
   const stacks=new Map();
   for(const a of fins){
    assert(Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30);
@@ -278,6 +279,7 @@ for(const b of hits){
    if(!stacks.has(key))stacks.set(key,[]);
    stacks.get(key).push(a);
   }
+  assert.equal(stacks.size,62);
   assert.equal(new Set(fins.map(a=>a.y)).size,8);
   for(const stack of stacks.values()){
    assert.equal(stack.length,8);
@@ -286,11 +288,12 @@ for(const b of hits){
     const a=stack[i],b=stack[i+1],cy=(a.y+b.y)/2;
     assert(Math.abs(b.y-b.ht/2-(a.y+a.ht/2)-.025)<1e-8);
     assert(Math.abs(b.y+b.ht/2-(a.y-a.ht/2)-fh*.90)<1e-8);
+    const rootDelta=.15+a.d/2-.14;
     const support=p.panels.filter(q=>q.mat==='metal'&&q.w===.055&&q.d===.16&&q.angle===a.angle&&
      Math.abs(q.y-cy-fh*.01)<1e-8&&
-     Math.abs(a.x-q.x-.31*Math.sin(a.angle))<1e-7&&Math.abs(a.z-q.z-.31*Math.cos(a.angle))<1e-7);
+     Math.abs(a.x-q.x-rootDelta*Math.sin(a.angle))<1e-7&&Math.abs(a.z-q.z-rootDelta*Math.cos(a.angle))<1e-7);
     assert.equal(support.length,1);
-    assert(.31-a.d/2<support[0].d/2);
+    assert(rootDelta-a.d/2<support[0].d/2);
    }
   }
   const transoms=p.panels.filter(a=>a.mat==='metal'&&a.ht===.045&&a.d===.10);
