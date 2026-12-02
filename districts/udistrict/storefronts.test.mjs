@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {planStorefronts,storefrontVertices,addStorefronts} from './storefronts.mjs';
-// The shared terrain file is ESM served to browsers; the data URL imports the exact module in Node without changing the project's package type.
-const {triangleHeight,validateGrid}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../../systems/terrain.js',import.meta.url),'utf8')).toString('base64'));
+// Use Node 22's ESM syntax detection and the real relative module path;
+// terrain.js now imports landcover.js and streets.js, so data URLs cannot resolve it.
+import {triangleHeight,validateGrid} from '../../systems/terrain.js';
 const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url),'utf8'));
 const world=read('../../data/world.json'),dem=read('../../data/terrain.json');
 validateGrid(dem.grid);
@@ -78,3 +79,16 @@ for(let i=0;i<tv.positions.length;i+=3){
  const [x,y]=tv.positions.slice(i,i+2);
  assert.ok(y>=.2+x*.2-.29-1e-9);
 }
+
+// A single flat bay has two separate panes and a continuous center stile.
+// Neither pane spans the centerline. The coplanar frame replaces glass area.
+const twin=storefrontVertices([fixture],()=>0);
+const paneTriangles=[];
+for(let i=0;i<twin.positions.length;i+=9){
+ if(twin.colors[i]===.16)paneTriangles.push([twin.positions[i],twin.positions[i+3],twin.positions[i+6]]);
+}
+assert.equal(paneTriangles.length,4);
+assert.equal(paneTriangles.filter(xs=>Math.max(...xs)<fixture.len/2).length,2);
+assert.equal(paneTriangles.filter(xs=>Math.min(...xs)>fixture.len/2).length,2);
+const stile=twin.positions.filter((_,i)=>i%3===0&&Math.abs(Math.abs(twin.positions[i]-fixture.len/2)-.0275)<1e-8&&twin.colors[i]===.13);
+assert.ok(stile.length>=6);
