@@ -104,6 +104,13 @@ const path = require('node:path');
     const recovered=await page.evaluate(()=>window.__uwReview.streetWetness());
     if(recovered.wet!==0||recovered.materials.some(m=>Math.abs(m.roughness-m.dryRoughness)>1e-6||m.color.some((c,i)=>Math.abs(c-m.dryColor[i])>1e-6)))throw Error('Dry street material did not recover');
     fs.writeFileSync(out+'/street-wetness.json',JSON.stringify({dryRoad,soaked,residual,recovered},null,2));
+    if(!await page.evaluate(()=>window.__uwReview.weather('snow')))throw Error('Snow preset missing');
+    const snow=await page.evaluate(()=>({snow:window.__uwReview.snow(),rain:window.__uwReview.rain(),road:window.__uwReview.streetWetness()}));
+    if(!snow.snow.visible||snow.snow.flakes!==1500||Math.abs(snow.snow.opacity-.78)>1e-6||snow.rain.visible||snow.road.wet!==0||snow.snow.anchor[0]!==snow.snow.camera[0]||snow.snow.anchor[2]!==snow.snow.camera[2])throw Error('SNU snow renderer missing: '+JSON.stringify(snow));
+    await screenshot('campus-snow.png');
+    await page.evaluate(()=>window.__uwReview.weather('clear'));
+    if(await page.evaluate(()=>window.__uwReview.snow().visible))throw Error('Snow did not clear');
+    fs.writeFileSync(out+'/snow.json',JSON.stringify(snow,null,2));
     if(errors.length)throw Error('Browser errors: '+errors.join('; '));
     console.log('Rendered landmark matches:',models.length);
   }finally{await browser.close()}
