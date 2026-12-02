@@ -24,14 +24,18 @@ export const LORE=[
  ,{id:'denny-hall-history',title:'The First Building on the Hill',category:'History',fact:'Denny Hall was the first building of the present Seattle campus, opening in 1895 when UW moved from downtown.',question:'Which building came first on the present campus?',options:['Denny Hall','Odegaard Library','Gates Center'],answer:0,source:'https://www.washington.edu/visit/campus-highlights-guide/'}
  ,{id:'burke-collections',title:'A Museum of Living Research',category:'Research',fact:'The Burke Museum on the northwest corner of campus focuses on natural history and cultural collections.',question:'Which museum on campus focuses on natural history and culture?',options:['Henry Art Gallery','Burke Museum','Husky Stadium'],answer:1,source:'https://www.burkemuseum.org/visit/directions-and-parking'},
  {"id":"rso-fair","title":"Meet the Campus Clubs","category":"Campus events","place":"The Quad","fact":"The HUB advertised its 2026 Student Activities Fair for September 30 and October 1 at Red Square and the Quad. During Dawg Daze, student organizations use the fair to introduce themselves to prospective members.","question":"What is the fair mainly for?","options":["Course registration","Meeting student organizations","Graduation rehearsals"],"answer":1,"source":"https://hub.washington.edu/whats-happening/hub-events/student-activities-fair/"},
- {"id":"research-opportunities","title":"Find a Research Mentor","category":"Research","place":"The Quad","fact":"UW's Office of Undergraduate Research lists Seattle-area projects that seek undergraduate researchers. The database is a starting point rather than a complete list; access requires a UW NetID. The Quad is this game's information stop.","question":"What is a useful first step in finding a project?","options":["Browse research opportunities and learn about potential mentors","Send the same message to every professor","Assume the database contains every project"],"answer":0,"source":"https://www.washington.edu/undergradresearch/find/"}
+ {"id":"research-opportunities","title":"Find a Research Mentor","category":"Research","place":"The Quad","fact":"UW's Office of Undergraduate Research lists Seattle-area projects that seek undergraduate researchers. The database is a starting point rather than a complete list; access requires a UW NetID. The Quad is this game's information stop.","question":"What is a useful first step in finding a project?","options":["Browse research opportunities and learn about potential mentors","Send the same message to every professor","Assume the database contains every project"],"answer":0,"source":"https://www.washington.edu/undergradresearch/find/"},
+ {"id":"owrc-research-help","title":"Start with a Research Question","category":"Libraries","place":"Odegaard Undergraduate Library","fact":"The Odegaard Writing and Research Center helps beginning researchers formulate questions and identify useful sources. This stamp does not book an appointment.","question":"What can a research consultant help you do?","options":["Develop a focused research question","Guarantee publication","Assign final course grades"],"answer":0,"source":"https://guides.lib.uw.edu/research/owrc-research"},
+ {"id":"special-collections","title":"Inside the Archives","category":"History","place":"Odegaard Undergraduate Library","fact":"UW Libraries preserves rare books, photographs and manuscripts in Special Collections, in the basement of Allen Library South. Odegaard is an in-game information stop, not the actual archive or an interior visit.","question":"Where is the actual Special Collections department?","options":["The Quad","Allen Library South basement","Husky Stadium"],"answer":1,"source":"https://lib.uw.edu/location/special-collections/"},
+ {"id":"archive-exhibit-review","title":"The Mystery of the Unlabeled Photograph","category":"Research","place":"Odegaard Undergraduate Library","fiction":true,"fact":"Fictional archive challenge: an imaginary campus exhibit has a photograph with an uncertain date and a simulated dataset with missing documentation. Review the exhibit notes before they are published. No real collection item, access permission or academic credit is implied.","exercise":[{"question":"The photograph has no date. What should the caption say?","options":["Date unknown; record the evidence used to estimate it","Choose a plausible date and present it as certain","Delete the source information"],"answer":0,"explain":"Record uncertainty rather than converting an estimate into a fact."},{"question":"A dataset uses unexplained column names. What should accompany it?","options":["Only a colorful chart","A data dictionary describing each field and unit","A made-up summary"],"answer":1,"explain":"Documentation allows another researcher to understand the fields."},{"question":"A historical photo has unclear reuse permission. What is the next step?","options":["Publish it without checking","Remove the creator credit","Check the rights statement and request permission if necessary"],"answer":2,"explain":"Attribution and permission are separate questions."}]}
 ];
 // Directly adapted from Gwanak tour.js routeProg (blob 1a934fa0902e5bef400b2d58c1711ec6aa6a7a91).
 export function routeProg(R,stamps){return R.stops.filter(s=>stamps[s]).length;}
 export const RALLIES=[
  {id:'welcome',name:'Welcome Week Walk',story:'Fictional activity: prepare a welcome-week field notebook by collecting three campus stamps.',stops:['quad','odegaard','hub-rso']},
  {id:'research',name:'Postdoc Poster Trail',story:'Fictional activity: collect two computing-site stamps and complete the research symposium quiz to prepare a mock poster. No real lab access or event registration is implied.',stops:['allen-center','gates-center','symposium']},
- {id:'campus-connections',name:'Campus Connections',story:'Fictional activity: build a campus resource notebook by learning about student groups and research mentors. This is not an official event or application.',stops:['rso-fair','hub-rso','research-opportunities']}
+ {id:'campus-connections',name:'Campus Connections',story:'Fictional activity: build a campus resource notebook by learning about student groups and research mentors. This is not an official event or application.',stops:['rso-fair','hub-rso','research-opportunities']},
+ {id:'archives',name:'Archive Detective',story:'Fictional activity: start with a research question and practice checking archival evidence at the mapped Odegaard information stop. No actual archive access or academic credit is implied.',stops:['owrc-research-help','special-collections','archive-exhibit-review']}
 ];
 // Gwanak tour.js nextStop: first unfinished mapped stop; UW also supports knowledge-only cards.
 export function nextRallyCard(route,stamps,landmarks){
@@ -93,10 +97,47 @@ export function mountCodex({progress,landmarks=[]}){
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',card.place?card.place+' · '+(stamps[id]?'Collected':instruction(card)):'Knowledge quiz'));}body.append(row);}
  }
  function home(){refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.place?' · '+instruction(card):'') ));body.append(row);cardRows.push([card,row]);}applyFilter();
+  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.fiction?' · Fictional game activity':'')+(card.place?' · '+instruction(card):'') ));body.append(row);cardRows.push([card,row]);}applyFilter();
  }
- function detail(card){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
+ // Staged review adapted from UW PR #82 (6d357e3), inspired by SNU researchgames.js.
+ function grant(card,feedback){
+  refreshStamps();
+  if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return false;}
+  const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();
+  feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';
+  status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';return true;
+ }
+ function exercise(card,feedback){
+  const panel=create('section');body.append(panel,feedback);let step=0;
+  function draw(){
+   panel.replaceChildren();const q=card.exercise[step];let answered=false;
+   panel.append(create('p','Review '+(step+1)+' / '+card.exercise.length),create('h4',q.question));
+   const choices=[];
+   for(const [i,opt] of q.options.entries()){
+    const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';choices.push(b);panel.append(b);
+    b.onclick=()=>{
+     if(answered)return;
+     if(i!==q.answer){feedback.textContent='Try a more specific, honest revision.';return;}
+     refreshStamps();
+     if(!stamps[card.id]&&!canEarn(card)){feedback.textContent=instruction(card)+'.';return;}
+     const final=step===card.exercise.length-1;
+     if(final&&!grant(card,feedback))return;
+     answered=true;choices.forEach(x=>x.disabled=true);
+     feedback.textContent=final?q.explain+' '+feedback.textContent:q.explain;
+     if(final)return;
+     const more=create('button','Next review');more.type='button';more.onclick=()=>{if(more.disabled)return;more.disabled=true;step++;feedback.textContent='';draw()};panel.append(more);
+    };
+   }
+  }draw();
+ }
+ function detail(card){refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
+  body.append(create('h3',card.title),create('p',card.fiction?'Fictional game activity: '+card.fact:'Real campus fact: '+card.fact));
+  if(card.source){const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
+  const feedback=create('p');feedback.setAttribute('role','status');
+  if(card.exercise){exercise(card,feedback);return;}
+  body.append(create('h4',card.question));
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}grant(card,feedback);};body.append(b);}body.append(feedback);}
+
  back.onclick=home;
  return {open(){home();if(!dialog.open)dialog.showModal();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
 }
