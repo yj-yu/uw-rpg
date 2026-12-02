@@ -74,6 +74,23 @@ for(const b of hits){
    assert(Math.abs(a.y-a.ht/2-(p.h/6+.06))<1e-7);
    assert(Math.abs(a.y+a.ht/2-(p.h-.35))<1e-7);
   }
+  // Ground-based paired Allen leaves, transom and handles remain on the
+  // atrium bay; the model is decorative, not a change to the collision shell.
+  const entryGlass=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065);
+  const leaves=entryGlass.filter(a=>Math.abs(a.y-a.ht/2-.06)<1e-8);
+  assert.equal(entryGlass.length,3);assert.equal(leaves.length,2);
+  const upperEntry=entryGlass.find(a=>!leaves.includes(a));
+  assert(upperEntry.y-upperEntry.ht/2>leaves[0].y+leaves[0].ht/2);
+  assert.equal(leaves[0].angle,leaves[1].angle);
+  assert.equal(leaves[0].ht,leaves[1].ht);
+  const centerAlong=leaves.map(along);
+  assert(centerAlong[0]*centerAlong[1]<0);
+  assert(Math.abs(centerAlong[0]+centerAlong[1])<1e-7);
+  assert(leaves.every(a=>Math.abs(normal(a)-.105)<1e-7));
+  const handles=p.panels.filter(a=>a.mat==='metal'&&a.ht===.46&&a.d===.075);
+  assert.equal(handles.length,2);
+  assert(handles.every(a=>Math.abs(normal(a)-.18)<1e-7&&a.y-a.ht/2>.06&&a.y+a.ht/2<leaves[0].y+leaves[0].ht/2));
+  assert(p.panels.some(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07&&Math.abs(along(a))<1e-7));
   assert(p.panels.some(a=>a.mat==='metal'&&a.d===.56));
   const fh=p.h/6,ground=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.y-a.ht/2-.52)<1e-8);
   assert(ground.length>0);
