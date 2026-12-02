@@ -202,6 +202,18 @@ export function researchPlan(b) {
        add("black",t,cy,w,.045,.085,.135);
        for(const side of [-1,1])add("black",t+side*w*.26,cy,.042,gh,.075,.135);
       }
+      // Street panorama: the hanging clay blocks have a dark recessed base.
+      // Model a dark glazing cue with narrow metal frame, not a verified doorway.
+      // Keep the entire cue on the lower ring and below the clay edge.
+      if(short&&!low){
+       const bottom=.10,top=center-panelHeight/2-.08,gh=top-bottom,gw=w-.12;
+       if(gh>.20&&gw>.25){
+        const cy=(bottom+top)/2;
+        add("glass",t,cy,gw,gh,.085,.065);
+        for(const side of [-1,1])add("black",t+side*(gw/2-.025),cy,.05,gh,.105,.135);
+        for(const yy of [bottom+.025,top-.025])add("black",t,yy,gw-.10,.05,.105,.135);
+       }
+      }
       add(mat,t,center,w,panelHeight,depth,depth/2+.045);
       for(const k of (finish%2===0?[0]:[-1,0,1]))add("clayJoint",t+k*w/4,center,.018,panelHeight-.08,.018,depth+.052);
       // The curved-end panorama shows horizontal courses across the lower clay blocks.
