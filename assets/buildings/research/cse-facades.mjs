@@ -104,6 +104,11 @@ export function researchPlan(b) {
       add("iebTrim",t,cy+ht/2,w+.13,.10,.55,.29);
       add("iebTrim",t,cy-ht/2,w+.13,.10,.55,.29);
      }else if(broad||door)add("iebTrim",t,cy,.045,ht,.07,depth+.065);
+     else {
+      // Mark Stone/UW exterior: narrow vertical windows have dark projecting sills.
+      // Estimated 70 mm sill height, 210 mm depth; keep the existing dark trim batch.
+      add("iebTrim",t,cy-ht/2-.035,Math.min(bay-.08,w+.14),.07,.21,.115);
+     }
      // Sparse darker honed brick accents; not a measured brick-by-brick survey.
      for(let k=0;k<3;k++){const yy=y+fh*(.15+.29*k);if((column*7+f*3+k)%4===0)add("iebAccent",t-bay*.39,yy,Math.min(.22,bay*.09),.075,.035,.026);}
     }else if(lsb){
