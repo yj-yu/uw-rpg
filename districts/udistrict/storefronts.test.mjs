@@ -30,7 +30,22 @@ if(process.argv.includes('--three')){
  assert.equal(r.mesh.material.length,3);
  assert.equal(g.groups.length,3);
  assert.equal(g.index.count,v.positions.length/3);
- assert.deepEqual(Array.from(g.index.array),v.materialIndices.flat());
+ // Verify the indexed render stream exactly reconstructs the original
+ // triangle positions, colors and hard-edge normals after Float32 conversion.
+ const raw=new T.BufferGeometry();
+ raw.setAttribute('position',new T.Float32BufferAttribute(v.positions,3));
+ raw.setAttribute('color',new T.Float32BufferAttribute(v.colors,3));
+ raw.computeVertexNormals();
+ const original=v.materialIndices.flat();
+ for(const name of ['position','normal','color']){
+  const expected=raw.getAttribute(name).array,actual=g.getAttribute(name).array;
+  for(let j=0;j<original.length;j++){
+   const a=original[j]*3,b=g.index.array[j]*3;
+   assert.ok(expected[a]===actual[b]&&expected[a+1]===actual[b+1]&&expected[a+2]===actual[b+2]);
+  }
+ }
+ assert.ok(g.getAttribute('position').count<raw.getAttribute('position').count);
+ raw.dispose();
  assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),g.index.count);
  assert.ok(r.mesh.material[2].roughness<r.mesh.material[0].roughness);
 }
