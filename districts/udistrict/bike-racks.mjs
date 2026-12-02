@@ -15,20 +15,9 @@ export function createRackTreeGuard(world, clearance=.45){
   const local=p=>{const dx=p[0]-s.x,dz=p[1]-s.z;return [c*dx-q*dz,q*dx+c*dz];};
   // Circle versus oriented rectangle: inspect the whole footprint, not nine probes.
   if(nodes.some(p=>{const [u,v]=local(p);return Math.hypot(Math.max(0,Math.abs(u)-a),Math.max(0,Math.abs(v)-b))<=clearance;}))return true;
-  // Conservative rectangle expansion for mapped rows, including long segments
-  // whose endpoints are both outside the rack. No invented tree positions.
-  return edges.some(([p0,p1])=>{
-   const p=local(p0),r=local(p1),limits=[a+clearance,b+clearance];
-   let lo=0,hi=1;
-   for(let k=0;k<2;k++){
-    const d=r[k]-p[k],lim=limits[k];
-    if(Math.abs(d)<1e-10){if(Math.abs(p[k])>lim)return false;continue;}
-    const t0=(-lim-p[k])/d,t1=(lim-p[k])/d;
-    lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
-    if(lo>hi)return false;
-   }
-   return true;
-  });
+  // Use the same exact segment-to-footprint distance as road clearance.
+  // A row is a capsule, not a square-cornered expanded rectangle.
+  return edges.some(([p0,p1])=>rackSegmentDistance(s,p0,p1)<=clearance);
  };
 }
 
@@ -111,7 +100,8 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
   // The wet callback exposes point samples, not polygon topology.
   if(buildingConflict||roadConflict||points.some(([px,pz])=>wet(px,pz))){rejected.clearance++;continue;}
   if(treeConflict(footprint)){rejected.trees++;continue;}
-  if(sites.some(s=>Math.hypot(s.x-x,s.z-z)<s.halfLength+halfLength+.25)){rejected.duplicate++;continue;}
+  // Preserve distinct side-by-side mapped racks; use the actual oriented footprints.
+  if(sites.some(s=>rackFootprintsOverlap(s,footprint,.25))){rejected.duplicate++;continue;}
   sites.push({id,x,z,yaw,model,capacity:known,modelType:a.MODEL_TYPE||null,roadId:near.id,halfLength,halfDepth,placement:'inventory point; inferred road-parallel orientation'});
  }
  return {sites,rejected};
