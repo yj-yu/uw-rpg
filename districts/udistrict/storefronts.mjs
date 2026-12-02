@@ -130,12 +130,12 @@ export function planStorefronts(world){
 
 export function storefrontVertices(plans,height){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
- const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],header:[.37,.31,.27]};
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],header:[.37,.31,.27]};
  for(const p of plans){
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
-  const point=u=>[p.a[0]+dx*u+p.n[0]*.035,p.a[1]+dz*u+p.n[1]*.035];
+  const point=(u,offset=.035)=>[p.a[0]+dx*u+p.n[0]*offset,p.a[1]+dz*u+p.n[1]*offset];
   const {count:n,width:w}=bayLayout(p.len);
   // Match the existing UW building-batches wall: its lower edge is the
   // straight line between DEM heights at the two mapped footprint endpoints
@@ -149,8 +149,32 @@ export function storefrontVertices(plans,height){
   function quad(u,v,yl,yr,ytl,ytr,c){
    const a=point(u),b=point(v);
    const corners=[[a[0],yl,a[1]],[b[0],yr,b[1]],[b[0],ytr,b[1]],[a[0],ytl,a[1]]];
-   const indices=materialIndices[c===palette.glass||c===palette.transom?2:c===palette.frame||c===palette.sill?1:0];
+   const indices=materialIndices[c===palette.glass||c===palette.transom?2:c===palette.frame||c===palette.sill||c===palette.ledge?1:0];
    for(const i of reverse?[0,2,1,0,3,2]:[0,1,2,0,2,3]){indices.push(positions.length/3);positions.push(...corners[i]);colors.push(...c);}
+  }
+  // A generic shallow metal drip edge gives the level sill a real silhouette.
+  // This is a small visual approximation, not a photo-surveyed projection.
+  // Keep its ends inset so neighboring bays cannot produce coplanar end caps.
+  function sillLedge(l,r,y){
+   l+=.025;r-=.025;
+   if(r<=l)return;
+   const vertex=(u,v,offset)=>{const [x,z]=point(u,offset);return [x,v,z];};
+   const low=y-.082,high=y-.018,back=.035,front=.075;
+   const a=vertex(l,low,back),b=vertex(r,low,back),c=vertex(r,high,back),d=vertex(l,high,back);
+   const A=vertex(l,low,front),B=vertex(r,low,front),C=vertex(r,high,front),D=vertex(l,high,front);
+   function face(corners,normal){
+    const [u,v,w]=corners;
+    const x=v.map((q,i)=>q-u[i]),z=w.map((q,i)=>q-u[i]);
+    const cross=[x[1]*z[2]-x[2]*z[1],x[2]*z[0]-x[0]*z[2],x[0]*z[1]-x[1]*z[0]];
+    const flip=cross.reduce((s,q,i)=>s+q*normal[i],0)<0;
+    for(const i of flip?[0,2,1,0,3,2]:[0,1,2,0,2,3]){
+     materialIndices[1].push(positions.length/3);positions.push(...corners[i]);colors.push(...palette.ledge);
+    }
+   }
+   // Existing flat sill closes the back; five faces, no duplicate rear quad.
+   face([A,B,C,D],[p.n[0],0,p.n[1]]);
+   face([d,D,C,c],[0,1,0]);face([a,b,B,A],[0,-1,0]);
+   face([a,A,D,d],[-dx,0,-dz]);face([b,c,C,B],[dx,0,dz]);
   }
   for(let i=0;i<n;i++){
    if(p.visibleBays&&!p.visibleBays.includes(i))continue;
@@ -171,6 +195,7 @@ export function storefrontVertices(plans,height){
    // A continuous level metal sill partitions the base without protruding
    // into the sidewalk or overlapping the existing glazing.
    quad(l,r,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,palette.sill);
+   sillLedge(l,r,glassBottom);
    // Adjacent panels partition the face; no stacked coplanar polygons.
    quad(l,l+f,glassBottom,glassBottom,band,band,palette.frame);
    quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
