@@ -22,7 +22,7 @@ UWRPG.initGwanakUI=function(w){
     else if(a==="title"){resume();title();}else{resume(true);open(a);}});
   setTimeout(()=>pauseEl&&pauseEl.querySelector(".gm-big").focus(),30);}
 function resume(keepPaused){if(!pauseEl)return;pauseEl.remove();pauseEl=null;snd("close");if(!keepPaused){try{G.setSpeed(pauseSpeed||1);}catch(_){}if(pauseFocus?.isConnected)pauseFocus.focus();}else menuSpeed=pauseSpeed;pauseFocus=null;}
- function go(id){close();hideTitle();$(id).click()}
+ function go(id){close();hideTitle();if(pauseEl)resume();if(mapEl&&!mapEl.hidden)closeMap();$(id).click()}
 function open(tab){if(titleEl)hideTitle();if(mapEl&&!mapEl.hidden)closeMap();if(pauseEl)resume(true);tab=TABS.some(t=>t.id===tab)?tab:"char";
   if(!menuEl){menuEl=document.createElement("div");menuEl.id="gm-menu";menuEl.className="gm-ov";menuEl.setAttribute("role","dialog");menuEl.setAttribute("aria-label","Game menu");
     menuEl.innerHTML=`<div class="book"><div class="gm-tabs" role="tablist" aria-label="Menu">${TABS.map(t=>`<button type="button" role="tab" id="gmt-${t.id}" data-t="${t.id}" style="--tc:${t.c}">${E(t.n)}${t.k?`<kbd>${t.k}</kbd>`:""}</button>`).join("")}</div>
