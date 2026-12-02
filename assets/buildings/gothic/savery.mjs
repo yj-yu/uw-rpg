@@ -96,8 +96,8 @@ export function createSaveryHall(T,b,{detail='high',foundationDepth=0}={}){
  // Layered stone reveal, observed on UW News's entrance photograph. Dimensions estimated.
  // All tiers stay within the original visual envelope and retain a closed collision shell.
  const tiers=[
-   {outer:.79,outerH:r.h-.34,outerY:.08,inner:.70,innerH:r.h-.55,innerY:.13,offset:.14,depth:.08,mat:'stone',name:'Outer portal reveal'},
-   {outer:.70,outerH:r.h-.55,outerY:.13,inner:.61,innerH:r.h-.78,innerY:.18,offset:.075,depth:.065,mat:'trim',name:'Inner portal reveal'}
+   {outer:.79,outerH:r.h-.34,outerY:.08,inner:.70,innerH:r.h-.55,innerY:.13,offset:.12,depth:.065,mat:'stone',name:'Outer portal reveal'},
+   {outer:.70,outerH:r.h-.55,outerY:.13,inner:.61,innerH:r.h-.78,innerY:.18,offset:.06,depth:.06,mat:'trim',name:'Inner portal reveal'}
  ];
  for(const a of tiers){
   const frame=arch(new T.Shape(),r.w*a.outer,a.outerH,a.outerY);
