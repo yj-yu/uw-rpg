@@ -137,7 +137,16 @@ export function researchPlan(b) {
       // divisions behind the vertical fins. Estimated 45 mm metal profile,
       // kept behind the existing center mullion and inside each glass bay.
       add("metal",t,y+fh*.52,w,.045,.10,.13);
-      add("pv",t-bay*.5+margin*.5,y+fh*.51,.028,fh*.90,.52,.29);
+      // The project documents two frameless glass segments per story/module,
+      // eight vertically stacked across four levels, held by custom mullions.
+      // Alternate existing bays to approximate the documented column count;
+      // retain every curtain-wall pane/transom and align roots with its mullion.
+      // Module height, 25 mm joint and 520 mm projection are estimates.
+      if(j%2===0){
+       const moduleHeight=fh*.90, gap=.025, segmentHeight=(moduleHeight-gap)/2;
+       for(const side of [-1,1])
+        add("pv",t,y+fh*.51+side*(segmentHeight+gap)/2,.028,segmentHeight,.52,.45);
+      }
      }
      if(entryLeaf)add("metal",t,.025,w,.05,.20,.17);
     }else if(gates){
