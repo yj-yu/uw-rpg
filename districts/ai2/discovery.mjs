@@ -170,6 +170,9 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
           const e=alternate.points[0], dx=e[0]-p.x,dz=e[1]-p.z;
           if(Math.hypot(e[0]-entry[0],e[1]-entry[1])>=1 && Math.hypot(dx,dz)>=1){
             p.alternativeApproach={
+              // Preserve the actual validated polyline for the existing map adapter.
+              // The entry bearing alone cannot describe a bent approach.
+              points:alternate.points,
               entryXZ:e.map(v=>Math.round(v*100)/100 || 0),
               entryBearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
               maxSampledGradePercent:Math.round(alternate.maxGrade*1000)/10 || 0
