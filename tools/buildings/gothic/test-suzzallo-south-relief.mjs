@@ -79,6 +79,15 @@ for(const [detail,count,batches] of [['high',323,6],['low',197,3]]){
    const stone=hit(g.t+g.w/2+.06,g.y+g.h/8);
    assert.equal(stone?.object.name,detail==='high'?'South relief surround stone':'South relief box stone');
    assert(Math.abs(stone.distance-1.74)<1e-5);
+   const mullion=p.rows.find(x=>x.role==='mullion'&&x.t===g.t&&x.y===g.y);
+   assert(mullion&&mullion.kind===(detail==='high'?'surround':'box'));
+   const mullionFace=hit(g.t,g.y+g.h/8);
+   assert.equal(mullionFace?.object.name,detail==='high'?'South relief surround stone':'South relief box stone');
+   assert(Math.abs(mullionFace.distance-(2-mullion.out-mullion.d/2))<1e-5);
+   const mullionEdge=hit(g.t+mullion.w*.45,g.y+g.h/8);
+   const mullionProfile=detail==='high'?.28+(.5-.45)*(.5-.28)/(.5-.35):.5;
+   assert.equal(mullionEdge?.object.name,mullionFace.object.name);
+   assert(Math.abs(mullionEdge.distance-(2-mullion.out-mullion.d*mullionProfile))<1e-5);
    if(detail==='high'){
      const jamb=frames.find(f=>f.role==='surround-jamb'&&f.t>g.t);
      const bevel=hit(jamb.t+jamb.w*.45,g.y+g.h/8);
