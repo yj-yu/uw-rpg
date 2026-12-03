@@ -427,12 +427,32 @@ for(const b of hits){
     assert(normal(q)+q.d/2>a.d/2+.10);
    }
   }
+  const workshopSills=p.panels.filter(a=>a.workshopSill);
+  assert.equal(workshopSills.length,wp.length);
+  for(const a of wp){
+   const match=workshopSills.filter(q=>q.angle===a.angle&&
+    Math.abs(q.x-a.x-.005*Math.sin(a.angle))<1e-7&&
+    Math.abs(q.z-a.z-.005*Math.cos(a.angle))<1e-7&&
+    Math.abs(q.y+q.ht/2-(a.y-a.ht/2))<1e-8);
+   assert.equal(match.length,1);
+   const q=match[0];assert.equal(q.mat,'iebBrick');assert.equal(q.d,.30);
+   assert.equal(q.ht,.08);assert(Math.abs(q.w-a.w-.24)<1e-8);
+   assert(q.y-q.ht/2>=0);
+  }
   const headers=p.panels.filter(a=>a.workshopHeader), fh=p.h/5;
   const eastEdges=p.ring.map((a,i)=>{
    const q=p.ring[(i+1)%p.ring.length], dx=q[0]-a[0], dz=q[1]-a[1], len=Math.hypot(dx,dz);
    return {a,q,len,nx:dz/len,nz:-dx/len};
   }).filter(e=>e.len>=8&&e.nx>.65);
   assert(eastEdges.length>0);assert.equal(headers.length,2*eastEdges.length);
+  const workshopBases=p.panels.filter(a=>a.workshopBase);
+  assert.equal(workshopBases.length,eastEdges.length);
+  for(const e of eastEdges){
+   const matching=workshopBases.filter(a=>Math.abs(a.x-(e.a[0]+e.q[0])/2-e.nx*.06)<1e-7&&
+    Math.abs(a.z-(e.a[1]+e.q[1])/2-e.nz*.06)<1e-7);
+   assert.equal(matching.length,1);assert.equal(matching[0].mat,'iebBrick');
+   assert.equal(matching[0].y,.28);assert.equal(matching[0].ht,.56);
+  }
   for(const e of eastEdges){
    const x=(e.a[0]+e.q[0])/2,z=(e.a[1]+e.q[1])/2;
    const find=(kind,offset)=>headers.filter(a=>a.workshopHeader===kind&&Math.hypot(a.x-x-e.nx*offset,a.z-z-e.nz*offset)<1e-7);

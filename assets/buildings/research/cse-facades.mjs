@@ -76,7 +76,10 @@ export function researchPlan(b) {
   // Align the thin photovoltaic glass fins with the more closely spaced solar curtain-wall bays.
   // Pitch is an estimate, not a surveyed count or exact facade layout.
   const n=Math.max(1,Math.round(len/(solar?1.0:lsb?1.45:ieb?3.25:gates?2.35:3.15))),bay=len/n,margin=Math.min(.12,bay*.07);
-  add(gates?"black":"plinth",len/2,.28,len-margin*2,.56,.12,.06);
+  // The IEB east workshop photo shows a brick base instead of a light plinth.
+  const workshopBase=ieb&&nx>.65&&len>=8;
+  add(workshopBase?"iebBrick":gates?"black":"plinth",len/2,.28,len-margin*2,.56,.12,.06);
+  if(workshopBase)panels.at(-1).workshopBase=true;
   add(gates?"black":"metal",len/2,h-.18,len-margin*2,.36,.18,.09);
   // Allen's street elevation has projecting brick piers between the window bays.
   // Estimated relief and spacing, restricted to long visible non-entry edges.
@@ -135,6 +138,10 @@ export function researchPlan(b) {
        add("iebBrick",t+side*(w/2+.08),cy,.08,ht+.08,.30,.15);
        panels.at(-1).workshopReveal=true;
       }
+      // Close the masonry reveal below the glazing with a matching brick sill.
+      // Its dimensions are an estimated visual cue, not a surveyed detail.
+      add("iebBrick",t,cy-ht/2-.04,w+.24,.08,.30,.15);
+      panels.at(-1).workshopSill=true;
      }else if(pop){
       // The UW exterior photo shows glazed returns on the projecting black window box,
       // with slim front mullions. Keep the opaque shell/collision behind the decorative glazing.
