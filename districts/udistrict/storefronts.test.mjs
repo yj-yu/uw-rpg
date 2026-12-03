@@ -66,7 +66,7 @@ for(const p of [...plans,fixture,reverse]){
  const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
  for(let i=0;i<a.positions.length;i+=9){
   // The solid sill has upward, downward and lateral faces tested below.
-  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26||a.colors[i]===.25)continue;
+  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
@@ -400,3 +400,43 @@ const steppedHeight=(x,z)=>z!==5&&x>3&&x<5?5:0;
 assert.equal(sideFaces(storefrontVertices([stepped],steppedHeight)).length,8);
 const mappedSideFaces=sideFaces(exact).length;
 console.log(JSON.stringify({sideReturnTriangles:mappedSideFaces,sideReturns:mappedSideFaces/2}));
+
+ 
+// The underside of every base segment meets its supporting wall and follows
+// the same sampled grade. Both footprint windings must face downwards.
+const baseReturns=mesh=>{
+ const out=[];
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.28)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  assert.ok((Z-z)*(U-x)-(X-x)*(W-z)<0);
+  assert.ok(mesh.materialIndices[0].includes(i/3));
+  out.push([[x,y,z],[X,Y,Z],[U,V,W]]);
+ }
+ return out;
+};
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],diagonalHeight,diagonalGrid),faces=baseReturns(mesh);
+ assert.ok(faces.length>=4);
+ // Every lower return vertex is at the height of the matching forward
+ // base edge, even at a DEM diagonal or wall/ground intersection.
+ const front=new Map();
+ for(let i=0;i<mesh.positions.length;i+=9)if(mesh.colors[i]===.29){
+  for(let j=i;j<i+9;j+=3){
+   const [x,y,z]=mesh.positions.slice(j,j+3);
+   front.set(x,Math.min(front.get(x)??Infinity,y));
+  }
+ }
+ for(const face of faces){
+  assert.ok(face.some(v=>Math.abs(v[2])<1e-9));
+  assert.ok(face.some(v=>Math.abs(v[2]+.035)<1e-9));
+  for(const [x,y,z] of face){
+   assert.ok(z>=-.035-1e-9&&z<=1e-9);
+   assert.ok(Math.abs(y-front.get(x))<1e-9);
+  }
+ }
+}
+assert.equal(baseReturns(storefrontVertices([fixture],()=>NaN)).length,0);
+const mappedBottomFaces=baseReturns(exact).length;
+assert.equal(mappedBottomFaces,exact.colors.filter((v,i)=>i%9===0&&v===.29).length);
+console.log(JSON.stringify({baseReturnTriangles:mappedBottomFaces,baseReturnSegments:mappedBottomFaces/2}));
