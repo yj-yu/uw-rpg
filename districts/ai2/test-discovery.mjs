@@ -731,3 +731,25 @@ test('valid small shoreline rings retain repeated nodes and reversal invariance'
   assert.equal(evidence(outer).mappedBoundaryDistanceMetres,8);
   assert.deepEqual(evidence(outer),evidence([...outer].reverse()));
 });
+
+
+test('detached Lake Union hole cannot become a fictitious closer shoreline',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[[[8,2],[12,2],[12,4],[8,4],[8,2]]]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert(p);assert.equal(p.waterEvidence,undefined);
+  assert(p.story.includes('Mapped shoreline observation unavailable'));
+});
+test('partially outside hole invalidates the water observation without removing the checkpoint',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[[[8,6],[12,6],[12,12],[8,12],[8,6]]]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(p.waterEvidence,undefined);assert.equal(p.observation.groundElevationMetres,7);
+});
+test('contained hole is retained after outer and inner ring reversal',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]],hole=[[0,-5],[20,-5],[20,5],[0,5],[0,-5]];
+  const e=(outer,hole)=>append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes:[hole]}]})[0].waterEvidence;
+  assert.equal(e(outer,hole).mappedBoundaryDistanceMetres,5);
+  assert.deepEqual(e(outer,hole),e([...outer].reverse(),[...hole].reverse()));
+});
