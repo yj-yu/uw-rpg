@@ -65,6 +65,9 @@ export function planStorefronts(world){
   // A shop tag can describe an institutional workshop or a business inside
   // a residential building. Preserve the mapped institutional or residential shell.
   if(b.landmark||t['building:part']||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery'].includes(t.amenity)))continue;
+  // Match the shared UW building batch's windowless/service shell rule.
+  // Never cover a mapped blank wall or service roof with invented glazing.
+  if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
   if(b.points[0][0]!==b.points.at(-1)[0]||b.points[0][1]!==b.points.at(-1)[1])continue;
   const area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
   if(Math.abs(area)<1)continue;
@@ -157,7 +160,11 @@ export function planStorefronts(world){
    const score=dist-Math.min(len,18)*.14+4*(1-visibleBays.length/count);
    if(!best||score<best.score)best={id:b.id,roadId:representative.id,a,q,n,len,center,h,dist,score,visibleBays};
   }
-  if(best)result.push(best);
+  if(best){
+   const material=t['building:material'];
+   if(material==='brick'||material==='concrete')best.shellMaterial=material;
+   result.push(best);
+  }
  }
  return result;
 }
@@ -208,10 +215,18 @@ function baySamples(l,r,point,height,wallBottom,grid){
  return samples;
 }
 
+// Same brick/concrete swatches as systems/building-batches.js (KAIST-derived
+// UW common shell). Three.Color converts those sRGB hex colors to linear RGB;
+// vertex colors must use the same conversion. Untagged shells keep the
+// district's neutral fascia, rather than inventing a building material.
+const srgbByteToLinear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+const brickHeader=[0xa7,0x78,0x64].map(srgbByteToLinear);
+const concreteHeader=[0xc5,0xc1,0xba].map(srgbByteToLinear);
 export function storefrontVertices(plans,height,grid){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
  const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27],headerReturn:[.26,.23,.21],sideReturn:[.25,.22,.20],baseReturn:[.28,.24,.21]};
  for(const p of plans){
+  const header=p.shellMaterial==='brick'?brickHeader:p.shellMaterial==='concrete'?concreteHeader:palette.header;
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
@@ -314,7 +329,7 @@ export function storefrontVertices(plans,height,grid){
    // Reuse the sill extrusion for a shallow raised center stile. Keep it
    // inside the mapped bay and clear of the sill/header; no new collision.
    metalProjection(mid-half+.003,mid+half-.003,glassBottom+.015,band-.015,.060,palette.stileDepth);
-   quad(l,r,band,band,top,top,palette.header);
+   quad(l,r,band,band,top,top,header);
    // Close the 35 mm gap between the overlay and its existing support wall.
    // The cap is flush with the facade top and never extends beyond the
    // existing frontage envelope. Adjacent bays meet without overlapping.
