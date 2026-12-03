@@ -22,7 +22,7 @@ export function createBuildingBatches(T,scene,height=()=>0){
   const seed=Math.abs(Number(b.id)||0);let col=new T.Color(palette[seed%palette.length]),rc=new T.Color(roofPalette[seed%roofPalette.length]);
   if(tags['building:material']==='brick')col.set(0xa77864);if(tags['building:material']==='concrete')col.set(0xc5c1ba);
   h=Math.max(2,Math.min(150,h));let run=0;
-  const simple=/garage|shed|roof|industrial/.test(tags.building||'');
+  const simple=tags.window==='no'||/garage|shed|roof|industrial/.test(tags.building||'');
   for(let i=0;i<p.length;i++){
    const a=p[i],q=p[(i+1)%p.length],l=Math.hypot(q[0]-a[0],q[1]-a[1]);if(l<.05)continue;
    const u0=run/3.1,u1=(run+l)/3.1,top=h/3.4;run+=l;
