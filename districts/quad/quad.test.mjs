@@ -828,3 +828,47 @@ if(T){
  assert.equal(result.stats.quadYoshino,2);assert.equal(heightAt(-20,10),30);
  console.log('Quad airborne petal spawn samples highest existing surface with DEM fallback');
 }
+
+
+// Uphill drift must follow the current terrain, not the spawn height.
+// Test the original particle engine (including its pause/distance behavior)
+// with a real sloping brick mesh and preserve every nonvertical transform.
+if(T){
+ const url=new URL('../../systems/flowering-cherry.js',import.meta.url);
+ if(existsSync(url)){
+  const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(url)).toString('base64'));
+  const world={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+   {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
+  const heightAt=(x,z)=>30+.25*x-.15*z;
+  const scene=new T.Scene();
+  const addQuadLandscape=(t,s,data)=>{
+   const geo=new T.PlaneGeometry(100,100).rotateX(-Math.PI/2),p=geo.attributes.position;
+   for(let i=0;i<p.count;i++)p.setY(i,heightAt(p.getX(i),p.getZ(i))+.123);
+   geo.computeVertexNormals();
+   const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({side:T.DoubleSide}));
+   mesh.name='Liberal Arts Quad brick walks';s.add(mesh);
+   return {landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}};
+  };
+  const result=replaceQuadLandscapeTrees(T,scene,world,{heightAt,ground:{},addQuadLandscape,addFallingPetals:cherryPetals});
+  const mesh=scene.getObjectByName('Falling Yoshino petals'),rawGroup=new T.Group();
+  const raw=cherryPetals(T,rawGroup,world.trees,(x,z)=>heightAt(x,z)+.123);
+  const rawMesh=rawGroup.children[0],m=new T.Matrix4(),n=new T.Matrix4(),camera={x:0,z:0};
+  let corrected=0;
+  for(let step=0;step<150;step++){
+   result.update(.2,camera);raw.update(.2,camera);
+   for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,m);rawMesh.getMatrixAt(i,n);
+    const e=m.elements,q=n.elements;
+    assert(e[13]>=heightAt(e[12],e[14])+.253-2e-5);
+    for(let j=0;j<16;j++)if(j!==13)assert.equal(e[j],q[j]);
+    if(e[13]>q[13]+1e-5)corrected++;
+   }
+  }
+  assert(corrected>0);
+  const paused=mesh.instanceMatrix.array.slice();
+  result.update(0,camera);assert.deepEqual(mesh.instanceMatrix.array,paused);
+  result.update(.2,{x:1000,z:1000});assert.equal(mesh.visible,false);
+  assert.deepEqual(mesh.instanceMatrix.array,paused);
+  console.log('Quad drifting petal centres clear the current sloping brick surface; pause and distance preserved');
+ }
+}
