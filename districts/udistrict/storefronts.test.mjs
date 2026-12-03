@@ -748,3 +748,15 @@ for(const part of ['no','yes','roof','verticalpassage']){
  const building={...partialWorld.buildings[0],tags:{...partialWorld.buildings[0].tags,'building:part':part}};
  assert.deepEqual(planStorefronts({...partialWorld,buildings:[building]}),part==='no'?clear:[]);
 }
+
+
+// A real short OSM centerline segment is not a gap. Match the shared
+// street renderer's 5 cm cutoff instead of dropping sub-metre links.
+const shortLink={...partialWorld,roads:[{...partialWorld.roads[0],
+ points:[[-20,-12],[3.6,-12],[3.8,-12],[32,-12]]}]};
+assert.deepEqual(planStorefronts(shortLink),clear);
+assert.deepEqual(storefrontVertices(planStorefronts(shortLink),()=>0),storefrontVertices(clear,()=>0));
+const shortLinkReversed={...shortLink,roads:shortLink.roads.map(r=>({...r,points:[...r.points].reverse()}))};
+assert.deepEqual(planStorefronts(shortLinkReversed),clear);
+const missingShortLink={...partialWorld,roads:[splitRoad(10,-20,3.6),splitRoad(11,3.8,32)]};
+assert.deepEqual(planStorefronts(missingShortLink)[0].visibleBays,[0,2,3]);
