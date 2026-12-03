@@ -301,7 +301,7 @@ function distanceToCoverageEdge(target, world) {
 // can still have three collinear vertices, and must not be presented as a
 // shoreline. Anchor the area calculation locally to avoid cancellation.
 function hasBoundaryArea(ring) {
-  if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
+  if(!Array.isArray(ring)||ring.length<4||!Array.from(ring).every(point)||
      ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]||
      new Set(ring.map(p=>p.join(','))).size<3)return false;
   const [x0,z0]=ring[0];
@@ -539,6 +539,10 @@ function withFieldNotes(target) {
     const context=target.siteContext;
     if(context)notes.push(context.documentedFact+' '+context.fieldTask);
   }
+  if(target.comparisonEvidence){
+    const c=target.comparisonEvidence;
+    notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'at the same rounded model elevation as':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. These are rounded NAVD88 model elevations, not a walking route or surveyed grade.');
+  }
   if(target.waterEvidence){
     const w=target.waterEvidence;
     notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
@@ -586,6 +590,16 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
     attachWaterEvidence(target,terrain,world);
+  }
+  // Compare only checkpoints validated together in this run. Never refer to a
+  // missing or reserved site, and keep the existing independent discovery rewards.
+  for(let i=0;i<added.length;i++){
+    const target=added[i];
+    if(added.length>1){
+      const peer=added[(i+1)%added.length];
+      target.comparisonEvidence={peerName:peer.name,peerOsmId:peer.osmId,
+        differenceMetres:Math.round((target.observation.groundElevationMetres-peer.observation.groundElevationMetres)*10)/10||0};
+    }
     target.story=withFieldNotes(target);
   }
   landmarks.push(...added);
