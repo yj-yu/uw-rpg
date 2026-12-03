@@ -37,7 +37,15 @@ export function advanceBridgeWalk(decks,current,from,to,height){
  if(standing&&inside(standing,from)){
   if(inside(standing,to))return {id:standing.id,y:standing.deck(...to)+.062,blocked:false};
   const s=standing.station(...to);
-  if(s<0||s>standing.length)return ground();
+  if(s<0||s>standing.length){
+   // A diagonal step may cross a side rail before reaching the landing.
+   // Interpolate lateral position at the end plane, using the KAIST
+   // campus-roads.js mix/projection pattern (blob 5cb227c85e1e7312c2d4a200917fa165273721f0).
+   // Only an actual crossing of the open end can leave the walking deck.
+   const s0=standing.station(...from),end=s<0?0:standing.length;
+   const t=(end-s0)/(s-s0),a=standing.lateral(...from),b=standing.lateral(...to);
+   if(Math.abs(a+(b-a)*t)<=standing.width/2-.4+1e-9)return ground();
+  }
   return {id:standing.id,y:standing.deck(...from)+.062,blocked:true};
  }
  for(const d of decks.values()){
