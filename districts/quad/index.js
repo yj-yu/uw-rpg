@@ -638,3 +638,58 @@ export function buildQuadLandcover(T,scene,world,{heightAt,blocked=()=>false,gro
  const count=replacement.group.userData.treeCount;
  return {...stats,trees:(stats.trees||0)+count,treeNodeInventory:(world.trees||[]).length,treeRowInventory:(world.treeRows||[]).length,quadCherries:count};
 }
+
+/**
+ * Compose with the current UW Quad landscape pass, which also owns the
+ * mapped brick walks, lawns and its remaining (unmatched) cherry animation.
+ * Call this instead of addQuadLandscape, not after it. The generic landcover
+ * pass must receive landcoverBlocked; the player's collision stays unchanged.
+ */
+export function replaceQuadLandscapeTrees(T,scene,world,{
+ heightAt,blocked=()=>false,ground,season='spring',leafMaterial,crownLod=true,
+ shadows=true,addQuadLandscape
+}={}){
+ if(typeof addQuadLandscape!=='function')throw new TypeError('Existing addQuadLandscape is required');
+ if(!ground||typeof heightAt!=='function'){
+  return {...addQuadLandscape(T,scene,world,heightAt,blocked,ground),landcoverBlocked:blocked};
+ }
+ const replacement=replaceQuadTrees(T,scene,world,{heightAt,blocked,ground,season,leafMaterial,crownLod,shadows});
+ const before=new Set(scene.children);
+ const legacy=addQuadLandscape(T,scene,replacement.world,heightAt,blocked,ground);
+ const count=replacement.group.userData.treeCount;
+ // The existing Quad renderer overlays mapped lawns (+.075 m) and brick
+ // walks (+.123 m). Reuse its actual draped meshes, not a second path-width
+ // table or a fabricated elevation. Lift only petals hidden by those surfaces.
+ const surfaces=[];
+ for(const child of scene.children){
+  if(before.has(child))continue;
+  child.traverse(mesh=>{
+   if(mesh.isMesh&&(mesh.name==='Liberal Arts Quad brick walks'||mesh.name==='Liberal Arts Quad mapped lawns')){
+    mesh.updateWorldMatrix(true,false);surfaces.push(mesh);
+   }
+  });
+ }
+ const petals=replacement.group.getObjectByName('Fallen cherry petals');
+ let lifted=0;
+ if(petals&&surfaces.length){
+  const ray=new T.Raycaster(),matrix=new T.Matrix4(),origin=new T.Vector3(),down=new T.Vector3(0,-1,0);
+  ray.far=1;
+  for(let i=0;i<petals.count;i++){
+   petals.getMatrixAt(i,matrix);
+   const e=matrix.elements;
+   ray.set(origin.set(e[12],e[13]+.5,e[14]),down);
+   const hit=ray.intersectObjects(surfaces,false)[0];
+   if(hit&&hit.point.y+.02>e[13]+1e-5){
+    e[13]=hit.point.y+.02;petals.setMatrixAt(i,matrix);lifted++;
+   }
+  }
+  if(lifted){petals.instanceMatrix.needsUpdate=true;petals.computeBoundingSphere();}
+ }
+ // Count removed source records separately from rendered trees, as game.js
+ // does when it restores the original OSM inventory after the landscape pass.
+ const removed=(world.trees||[]).length-(replacement.world.trees||[]).length;
+ const stats=legacy.stats;
+ return {...legacy,landcoverBlocked:replacement.landcoverBlocked,stats:{...stats,
+  trees:stats.trees+count,replacedTreeNodes:stats.replacedTreeNodes+removed,
+  petals:stats.petals+(petals?.count||0),quadYoshino:count,quadPetalsLifted:lifted}};
+}
