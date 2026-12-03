@@ -250,6 +250,29 @@ for(const b of hits){
    }
   }
   assert(deepCount>0);
+  // Wrap the existing face courses around the two sides of each deep clay strip.
+  const sideJoints=p.panels.filter(a=>a.claySideJoint);
+  assert.equal(sideJoints.length,deepCount*4);
+  for(const a of clay){
+   const f=Math.floor(a.y/(p.h/5)),q=p.ring[a.edge],r=p.ring[(a.edge+1)%p.ring.length],len=Math.hypot(r[0]-q[0],r[1]-q[1]);
+   if(f<2||(q[0]+r[0])/2<=eastMax-16||(r[1]-q[1])/len<=.35)continue;
+   const along=j=>(j.x-a.x)*Math.cos(a.angle)-(j.z-a.z)*Math.sin(a.angle);
+   const normal=j=>(j.x-a.x)*Math.sin(a.angle)+(j.z-a.z)*Math.cos(a.angle);
+   const wrap=sideJoints.filter(j=>j.edge===a.edge&&Math.abs(Math.abs(along(j))-a.w/2-.007)<1e-7&&Math.abs(j.y-a.y)<a.ht/2&&Math.abs(normal(j))<1e-7);
+   assert.equal(wrap.length,4);
+   for(const side of [-1,1])for(const k of [-.16,.17]){
+    const matches=wrap.filter(j=>Math.sign(along(j))===side&&Math.abs(j.y-a.y-k*p.h/5)<1e-7);
+    assert.equal(matches.length,1);
+    const j=matches[0];
+    assert.equal(j.mat,'clayJoint');
+    assert(Math.abs(j.angle-a.angle-Math.PI/2)<1e-8);
+    assert(Math.abs(j.w-a.d+.03)<1e-8);
+    assert.equal(j.ht,.016);assert.equal(j.d,.016);
+    assert(Math.abs(normal(j))+j.w/2<a.d/2);
+    assert(Math.abs(along(j))-j.d/2<a.w/2);
+    assert(Math.abs(j.y-a.y)+j.ht/2<a.ht/2);
+   }
+  }
   // The dark closure is on the upper ring even though it straddles splitY.
   const closures=p.panels.filter(a=>a.claySoffit);
   const projecting=clay.filter(a=>{
