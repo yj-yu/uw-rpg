@@ -66,7 +66,7 @@ for(const p of [...plans,fixture,reverse]){
  const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
  for(let i=0;i<a.positions.length;i+=9){
   // The solid sill has upward, downward and lateral faces tested below.
-  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17)continue;
+  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
@@ -329,3 +329,27 @@ for(const points of [closeBlocker,[...closeBlocker].reverse(),[...closeBlocker,c
 }
 const adjoining=withBlocker([[.8,0],[2.2,0],[2.2,-.06],[.8,-.06]]);
 assert.deepEqual(adjoining[0].visibleBays,[1,2,3]);
+
+// The upper fascia flashing reuses the five-face metal projection, within
+// the existing sill envelope, clear of glass, jambs, and adjacent bay caps.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.22)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
+  assert.ok(mesh.materialIndices[1].includes(i/3));
+ }
+ assert.equal(verts.length,30);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.ok(verts.every(([x,y,z])=>x>=.275-1e-9&&x<=2.625+1e-9&&y>=2.93-1e-9&&y<=3.01+1e-9&&z>=-.065-1e-9&&z<=-.035+1e-9));
+ assert.ok(verts.some(v=>Math.abs(v[2]+.065)<1e-9));
+}
+// Count the actual mapped flashing panels; each contains exactly ten triangles.
+const flashingTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.22).length;
+const sillTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.21).length;
+assert.equal(flashingTriangles,sillTriangles);
+assert.ok(flashingTriangles>0&&flashingTriangles%10===0);
