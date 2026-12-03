@@ -326,9 +326,20 @@ function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
+  // Multiple NHD parts may contain duplicate or intersecting exterior
+  // rings. Without a verified polygon union their shared edges are not
+  // trustworthy shoreline evidence. Fail closed for touching/overlapping
+  // outer rings (including nested parts); retain valid disjoint parts.
+  // The rendered water geometry and the discovery checkpoint stay unchanged.
+  if(!lakes.every(lake=>simpleBoundary(lake.outer)))return;
+  for(let i=0;i<lakes.length;i++){
+    for(let j=0;j<i;j++){
+      if(!disjointHoles(lakes[i].outer,lakes[j].outer))return;
+    }
+  }
   let distance=Infinity, nearest=null;
   for(const lake of lakes){
-    if(!Array.isArray(lake.holes)||!simpleBoundary(lake.outer))return;
+    if(!Array.isArray(lake.holes))return;
     // A hole cannot extend beyond the outer ring's bounding box. Reject
     // detached or partially outside hole data before finding any shoreline.
     // This is a necessary containment check, not a full topology validator.
