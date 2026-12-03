@@ -1,6 +1,6 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
-import {terrainClip as clipToTerrain,walkLine,treeSectorLOD} from '../../systems/landcover.js';
+import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing} from '../../systems/landcover.js';
 import {roadGrain} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
@@ -29,9 +29,7 @@ export function inVillage(world,x,z){
 export function isVillagePlaza(road){
  const t=road.tags||{},p=road.points||[];
  return t.area==='yes'&&pedestrian.has(t.highway)&&paved.has(t.surface)&&
-  isGroundTagged(t)&&p.length>=4&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite))&&
-  p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]&&
-  Math.abs(p.slice(1).reduce((sum,b,i)=>sum+(p[i][0]-p[0][0])*(b[1]-p[0][1])-(b[0]-p[0][0])*(p[i][1]-p[0][1]),0))>1e-6;
+  isGroundTagged(t)&&validClosedRing(p);
 }
 export function partitionVillageRoads(world){
  const remaining=[],promenades=[];
@@ -128,6 +126,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   emit(a,b,c,height);
  }
  for(const road of roads){
+  if(road.tags.area==='yes'&&!isVillagePlaza(road))continue;
   const w=promenadeWidth(road);
   const units=unitPavers.has(road.tags.surface),asphalt=road.tags.surface==='asphalt';
   // Match the shared KAIST-derived path renderer: explicit concrete is a
@@ -140,7 +139,6 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   for(const q of road.points)if(!p.length||Math.hypot(q[0]-p.at(-1)[0],q[1]-p.at(-1)[1])>.001)p.push(q);
   if(p.length<2)continue;
   if(road.tags.area==='yes'){
-   if(!isVillagePlaza(road))continue;
    // Reuse Three.js polygon triangulation and the existing KAIST DEM clipper.
    // Remove the closing duplicate; preserve the concave surveyed OSM outline.
    // World-metre UVs keep the same 0.24 m paver repeat across the entire plaza.
@@ -291,10 +289,11 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
     return {inside,edge};
  };
 
-// Shared ground-level polygon guard for the two existing placement adapters.
-const validClosedRing=ring=>Array.isArray(ring)&&ring.length>=4&&
- ring.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))&&
- ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1];
+// Reuse the shared woodland/landcover guard (UW main #95). Require a
+// nonzero signed area as in the existing plaza check: degenerate polygons
+// must not become terrain overlays or decorative clearance obstacles.
+const validClosedRing=ring=>validParcelRing(ring)&&
+ Math.abs(ring.slice(1).reduce((sum,b,i)=>sum+(ring[i][0]-ring[0][0])*(b[1]-ring[0][1])-(b[0]-ring[0][0])*(ring[i][1]-ring[0][1]),0))>1e-6;
 function isGroundExclusion(area){
  const t=area.tags||{};
  if(!isGroundTagged(t))return false;
@@ -312,7 +311,7 @@ function surfaceClearanceSegments(roads){
   // Match the non-rendered highway categories in the current shared
   // KAIST-derived streets.js. Retain passages and relative layer-only ways:
   // a negative OSM layer can still be a ground path under a bridge.
-  if(!t.highway||['proposed','construction','raceway','corridor','elevator'].includes(t.highway)||
+  if((t.area==='yes'&&!validClosedRing(road.points))||!t.highway||['proposed','construction','raceway','corridor','elevator'].includes(t.highway)||
    t.tunnel==='yes'||(t.bridge&&t.bridge!=='no')||t.location==='underground'||
    (t.indoor&&t.indoor!=='no')||(t.level&&String(t.level)!=='0'))continue;
   // Mirror the current shared KAIST-derived street renderer's widths and
@@ -490,8 +489,7 @@ export function partitionVillageSeating(world){
  for(const area of world.areas||[]){
   const t=area.tags||{},p=area.points||[];
   const match=t.leisure==='outdoor_seating'&&t.access!=='private'&&isGroundTagged(t)&&
-   p.length>=4&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite))&&
-   p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]&&p.every(q=>inVillage(world,...q));
+   validClosedRing(p)&&p.every(q=>inVillage(world,...q));
   (match?seating:remaining).push(area);
  }
  return {seating,remaining};
@@ -500,7 +498,7 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
  if(!drape)return 0;
  let count=0,material=null,grain=null;
  for(const area of areas){
-  if(!area.points.every(q=>drape.contains(...q)))continue;
+  if(!validClosedRing(area.points)||!area.points.every(q=>drape.contains(...q)))continue;
   // Same ShapeGeometry orientation as shared landcover; reuse the existing
   // KAIST terrain-clipped triangle adapter, including its vertical offset.
   const shape=new T.Shape();

@@ -953,3 +953,38 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(ordinary.every(m=>m.material.map===null&&m.geometry.attributes.color.count===m.geometry.attributes.position.count));
  console.log('Village shared natural parcel material and independent turf IDs passed');
 }
+
+
+// Shared #95 ring validation plus the existing nonzero plaza area guard.
+// Invalid outlines must neither seed meshes nor reserve ghost clearance.
+{
+ const triangle=[pt(0,0),pt(8,0),pt(4,8),pt(0,0)];
+ const invalid=[
+  [pt(0,0),pt(8,0),pt(0,0),pt(0,0)],
+  [pt(0,0),pt(4,0),pt(8,0),pt(0,0)],
+  [pt(0,0),null,pt(4,8),pt(0,0)],
+  triangle.slice(0,-1)
+ ];
+ for(const points of invalid){
+  const garden={id:1901,tags:{leisure:'garden'},points};
+  const seat={id:1902,tags:{leisure:'outdoor_seating'},points};
+  const plaza=road(1903,{...base,area:'yes'},points);
+  assert.equal(partitionVillageAreas({origin,areas:[garden]}).landscaped.length,0);
+  assert.equal(partitionVillageSeating({origin,areas:[seat]}).seating.length,0);
+  assert(!isVillagePlaza(plaza));
+  assert.equal(partitionVillageRoads({origin,roads:[plaza]}).promenades.length,0);
+  assert.equal(addVillageSeating(T,new T.Scene(),[seat],{contains:()=>true,height:()=>0}),0);
+  assert.equal(pavingGeometry(T,[plaza],()=>0).attributes.position.count,0);
+  assert(!villageFurnitureClearance({origin,areas:[garden],roads:[plaza]})(...pt(2,0),.1));
+  assert.equal(gardenCoverSites([garden],[],{contains:()=>true,height:()=>0}).length,0);
+ }
+ const garden={id:1904,tags:{leisure:'garden'},points:triangle};
+ const seat={id:1905,tags:{leisure:'outdoor_seating'},points:triangle};
+ const plaza=road(1906,{...base,area:'yes'},triangle);
+ assert.equal(partitionVillageAreas({origin,areas:[garden]}).landscaped.length,1);
+ assert.equal(partitionVillageSeating({origin,areas:[seat]}).seating.length,1);
+ assert(isVillagePlaza(plaza));
+ assert(villageFurnitureClearance({origin,areas:[garden]})(...pt(4,2),.1));
+ assert(pavingGeometry(T,[plaza],()=>0).attributes.position.count>0);
+ console.log('Village shared parcel ring and degenerate outline regression passed');
+}
