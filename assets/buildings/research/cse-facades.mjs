@@ -237,6 +237,14 @@ export function researchPlan(b) {
        }
       }
       add(mat,t,center,w,panelHeight,depth,depth/2+.045);
+      // Mapillary 1021371153329516: a dark horizontal soffit closes the
+      // base of the projecting upper clay strips. Approximate the underside
+      // with a recessed metal closure at the setback, not a structural claim.
+      if(cap&&f===2){
+       const closureDepth=depth+.04;
+       add("black",t,splitY,w-.04,.14,closureDepth,closureDepth/2-.02,angle,true);
+       panels.at(-1).claySoffit=true;
+      }
       // Mapillary 1021371153329516: deep dark vertical reveals flank the
       // projecting clay at the curved east end. Estimate slim metal liners
       // within the existing bay margin, recessed behind the clay face.

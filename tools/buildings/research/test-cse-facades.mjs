@@ -250,6 +250,27 @@ for(const b of hits){
    }
   }
   assert(deepCount>0);
+  // The dark closure is on the upper ring even though it straddles splitY.
+  const closures=p.panels.filter(a=>a.claySoffit);
+  const projecting=clay.filter(a=>{
+   const q=p.ring[a.edge],r=p.ring[(a.edge+1)%p.ring.length],len=Math.hypot(r[0]-q[0],r[1]-q[1]);
+   return Math.floor(a.y/(p.h/5))===2&&(q[0]+r[0])/2>eastMax-16&&(r[1]-q[1])/len>.35;
+  });
+  assert(projecting.length>0);assert.equal(closures.length,projecting.length);
+  for(const a of projecting){
+   const matches=closures.filter(q=>q.edge===a.edge&&q.t===a.t);
+   assert.equal(matches.length,1);
+   const q=matches[0],nx=Math.sin(a.angle),nz=Math.cos(a.angle);
+   assert.equal(q.mat,'black');assert.equal(q.angle,a.angle);
+   assert.equal(q.y,p.splitY);assert.equal(q.ht,.14);
+   assert(Math.abs(q.y+q.ht/2-(a.y-a.ht/2))<1e-8);
+   assert(Math.abs(q.w-(a.w-.04))<1e-8);
+   assert(Math.abs(q.d-(a.d+.04))<1e-8);
+   const normal=(q.x-a.x)*nx+(q.z-a.z)*nz;
+   assert(Math.abs(normal+.045)<1e-7);
+   assert(normal+q.d/2<a.d/2);
+   assert(Math.abs((q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle))<1e-7);
+  }
   const capTransoms=p.panels.filter(a=>a.mat==='black'&&a.ht===.052&&a.d===.10);
   assert(capTransoms.length>0);
   const maxX=Math.max(...p.ring.map(q=>q[0]));
