@@ -23,12 +23,18 @@ const unavailableWalk = t =>
   t.smoothness==='impassable' || t.status==='closed' ||
   (t.construction!=null && t.construction!=='no');
 const directionalAccess = t => Object.keys(t).some(k=>/^(foot|access):(forward|backward)(:|$)/.test(k));
+// A conditional tag whose value is missing or malformed is not proof of
+// unrestricted access. The static game does not evaluate any such schedules.
+const conditionalAccess = t => Object.keys(t).some(k=>/^(foot|access):conditional(:|$)/.test(k));
+// Number('') and Number(' ') are zero, but missing/ambiguous mapped level
+// values do not establish ground-level access. Allow explicit numeric zero.
+const groundLevel = v => v==null || v===0 || (typeof v==='string' && /^[+-]?0+(?:\.0+)?$/.test(v));
 // The shared terrain renderer cannot establish grade-separated or indoor
 // pedestrian connectivity. Keep discovery checkpoints off mapped crossings,
 // fords, indoor/area routes, and directional pedestrian ways. Ordinary bicycle
 // or vehicle one-way tags do not imply a pedestrian restriction.
 const nonGroundWalk = t => ['bridge','tunnel','ford','indoor','area','crossing_link'].some(k=>t[k]!=null && t[k]!=='no') ||
-  (t.level!=null && Number(t.level)!==0) || (t.layer!=null && Number(t.layer)!==0) ||
+  !groundLevel(t.level) || !groundLevel(t.layer) ||
   ['underground','overground','underwater','roof'].includes(t.location) ||
   t.footway==='crossing' || t.cycleway==='crossing' || t.crossing!=null ||
   ['oneway:foot','foot:oneway'].some(k=>t[k]!=null && t[k]!=='no') ||
@@ -162,7 +168,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
       const matches=world.roads.filter(r=>String(r.id)===String(wayId));
       if(matches.length!==1)continue;
       const r=matches[0], t=r.tags||{};
-      if((t.name??null)!==site.road || t.highway!==site.highway || (site.footway && t.footway!==site.footway) || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || t['access:conditional'] || t['foot:conditional'] ||
+      if((t.name??null)!==site.road || t.highway!==site.highway || (site.footway && t.footway!==site.footway) || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || conditionalAccess(t) ||
           (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
           nonGroundWalk(t) || unavailableWalk(t) ||
           !Array.isArray(r.points) || !r.points.every(point)) continue;
