@@ -10,9 +10,12 @@ export function planStorefronts(world){
  // explicit OSM bridge=no/tunnel=no as surface ways, as the shared UW
  // streets and terrain modules do. Never join across an invalid station.
  const surfaceTag=value=>value==null||value===''||value==='no';
+ // An area highway is a surface outline, not a mapped centerline. A
+ // nonzero layer is not confirmed at grade relative to the storefront.
+ const groundLayer=value=>value==null||value===''||value==='0'||value===0;
  const station=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
  if(!station(world?.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
- const ave=(Array.isArray(world.roads)?world.roads:[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r?.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&Array.isArray(r.points));
+ const ave=(Array.isArray(world.roads)?world.roads:[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r?.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&groundLayer(r.tags?.layer)&&r.tags?.area!=='yes'&&Array.isArray(r.points));
  const segments=[];
  for(const r of ave)for(let i=1;i<r.points.length;i++){
   const a=r.points[i-1],b=r.points[i];
@@ -93,7 +96,7 @@ export function planStorefronts(world){
   const t=b.tags||{};
   // A shop tag can describe an institutional workshop or a business inside
   // a residential building. Preserve the mapped institutional or residential shell.
-  if(b.landmark||t['building:part']||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery'].includes(t.amenity)))continue;
+  if(b.landmark||!surfaceTag(t['building:part'])||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery'].includes(t.amenity)))continue;
   // Match the shared UW building batch's windowless/service shell rule.
   // Never cover a mapped blank wall or service roof with invented glazing.
   if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
