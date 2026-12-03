@@ -360,6 +360,14 @@ for(const b of hits){
    const ux=Math.cos(box.angle),uz=-Math.sin(box.angle);
    const sides=pair.map(a=>(a.x-box.x)*ux+(a.z-box.z)*uz);
    assert(sides[0]*sides[1]<0);
+   for(const g of pair){
+    const jamb=p.panels.filter(q=>q.mat==='iebTrim'&&q.w===.05&&q.d===.065&&q.ht===g.ht&&q.angle===g.angle&&q.y===g.y&&
+     Math.abs(q.x-g.x+.175*Math.sin(box.angle))<1e-7&&Math.abs(q.z-g.z+.175*Math.cos(box.angle))<1e-7);
+    assert.equal(jamb.length,1);
+   }
+   const fascia=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.18&&q.d===.55&&q.angle===box.angle&&
+    Math.abs(q.x-box.x-.03*Math.sin(box.angle))<1e-7&&Math.abs(q.z-box.z-.03*Math.cos(box.angle))<1e-7&&Math.abs(q.y-(box.y-(box.ht-.08)/2-.04))<1e-7);
+   assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.05)<1e-7);
   }
  }
  if(p.profile.kind==='lsb'){
