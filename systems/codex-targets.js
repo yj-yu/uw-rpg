@@ -49,9 +49,9 @@ export function appendCodexTargets(landmarks,world,blocked){
 // Only map real named ways; no fallback to fictional preview coordinates.
 export function appendSeattleCultureTargets(landmarks,world,blocked,origin){
  const added=[];
- for(const site of [{name:'The Ave',match:/^University Way (NE|Northeast)$/i,walk:false},{name:'Burke-Gilman Trail',match:/Burke[-– ]Gilman Trail/i,walk:true}]){
+ for(const site of [{name:'The Ave',match:/^University Way (NE|Northeast)$/i,walk:false},{name:'Burke-Gilman Trail',match:/Burke[-– ]Gilman Trail/i,walk:true},{name:'University Village Promenade',match:/^University Village Place (NE|Northeast)$/i,walk:true}]){
   let best=null;
-  for(const r of world.roads||[]){const t=r.tags||{};if(!site.match.test(t.name||'')||['private','no','customers'].includes(t.access)||['private','no'].includes(t.foot)||t.tunnel&&t.tunnel!=='no'||t.bridge&&t.bridge!=='no'||Number(t.layer))continue;
+  for(const r of world.roads||[]){const t=r.tags||{};if(!site.match.test(t.name||'')||['private','no','customers'].includes(t.access)||['private','no','customers'].includes(t.foot)||t.indoor==='yes'||t.tunnel&&t.tunnel!=='no'||t.bridge&&t.bridge!=='no'||Number(t.layer))continue;
    if(site.walk&&!['cycleway','path','footway','pedestrian'].includes(t.highway))continue;
    for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<4)continue;
     for(const off of site.walk?[0]:[5,-5]){const x=(a[0]+b[0])/2-dz/l*off,z=(a[1]+b[1])/2+dx/l*off,d=Math.hypot(x-origin[0],z-origin[1]);if(blocked(x,z,1)||best&&d>=best.d)continue;best={name:site.name,x,z,d,roadId:r.id};}

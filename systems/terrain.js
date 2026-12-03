@@ -93,7 +93,12 @@ export function appendFlowlineSurface(dest,points,width,surfaceHeight,drape){
 // original NAVD88 levels; the grid is only a broad-phase filter.
 export function makeWaterLookup(polygons){
  const ring=(px,pz,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!=(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes};
- const contains=(p,px,pz)=>px>=p.minX&&px<=p.maxX&&pz>=p.minZ&&pz<=p.maxZ&&ring(px,pz,p.outer)&&!p.holes.some(h=>ring(px,pz,h));
+ // Reuse the KAIST scalar footprint bounds scan already used by waterBounds.
+ // Like SNU's buildingAt broad phase, reject a hole by its bounds before
+ // walking the full shoreline ring. Keep the original polygon references.
+ const holes=new Map(polygons.map(p=>[p,p.holes.map(h=>ringBounds(h))]));
+ const inBounds=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
+ const contains=(p,px,pz)=>inBounds(p,px,pz)&&ring(px,pz,p.outer)&&!p.holes.some((h,i)=>inBounds(holes.get(p)[i],px,pz)&&ring(px,pz,h));
  const GRID=128,bgrid=new Map();const gkey=(x,z)=>Math.floor(x/GRID)+","+Math.floor(z/GRID);
  for(const p of polygons){
   const x0=Math.floor(p.minX/GRID),x1=Math.floor(p.maxX/GRID),z0=Math.floor(p.minZ/GRID),z1=Math.floor(p.maxZ/GRID);
@@ -107,9 +112,12 @@ export function makeWaterLookup(polygons){
 }
 // Directly reuse KAIST world.js footprint bounds scan (blob 7439aae59643f36aadf3500bd5414c21cdcf3677).
 // NHD shoreline rings can exceed the JavaScript spread argument limit.
+function ringBounds(ring){
+ let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity; for (const q of ring) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); minz = Math.min(minz, q[1]); maxz = Math.max(maxz, q[1]); }
+ return {minX:minx,maxX:maxx,minZ:minz,maxZ:maxz};
+}
 export function waterBounds(p){
- let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity; for (const q of p.outer) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); minz = Math.min(minz, q[1]); maxz = Math.max(maxz, q[1]); }
- return {...p,level:Number.isFinite(p.level)?p.level:5.1,minX:minx,maxX:maxx,minZ:minz,maxZ:maxz};
+ return {...p,level:Number.isFinite(p.level)?p.level:5.1,...ringBounds(p.outer)};
 }
 // Scalar bounds scan adapted from KAIST world.js (blob 7439aae59643f36aadf3500bd5414c21cdcf3677).
 // The validated DEM can contain hundreds of thousands of vertices.
