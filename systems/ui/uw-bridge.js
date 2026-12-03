@@ -1,5 +1,5 @@
 import {mountCodex} from '../campus-codex.js';
-import {DISTRICT_JOBS} from '../progression.js';
+import {DISTRICT_JOBS,dispatchMedal,districtReputation} from '../progression.js';
 // UW engine bridge for the directly imported Gwanak/POSTECH UI shells.
 export function mountCampusUI({world,player,orbit,keys,progress,landmarks,renderer,reset,interact}){
  const $=id=>document.getElementById(id);
@@ -18,15 +18,15 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
   const dialog=$('research-dialog');
   const make=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
   const button=(text,action)=>{const e=make('button',text);e.type='button';e.onclick=action;return e};
-  dialog.replaceChildren(make('h2','Campus dispatch'),make('p','Fictional exterior deliveries. The clock starts at pickup and pauses in menus.'));
+  dialog.replaceChildren(make('h2','Campus dispatch'),make('p','Fictional exterior deliveries and checkpoint challenges. The clock starts at pickup and pauses in menus. Improve your best time to earn Bronze, Silver or Gold district reputation.'));
   const active=progress.job;
   if(active)dialog.append(make('p',active.title+' | Next: '+active.next),button('Cancel job',()=>{progress.cancelJob();dialog.close()}));
   for(const job of DISTRICT_JOBS){
    const row=make('section','');row.className='gm-sec';
-   const best=progress.state.dispatch[job.id],ready=progress.available(job);
-   row.append(make('h3',job.title),make('p',job.district+' | '+job.banter),make('p',job.stops.join(' > ')),make('p',job.seconds+'s | First reward: '+job.xp+' XP / '+job.cash+' virtual dollars'+(best!==undefined?' | Best '+best.toFixed(1)+'s | Reputation +1 earned':'')));
+   const best=progress.state.dispatch[job.id],ready=progress.available(job),medal=dispatchMedal(job,best);
+   row.append(make('h3',job.title),make('p',job.district+' | Reputation '+districtReputation(progress.state.dispatch,job.district)+' | '+job.banter),make('p',job.stops.join(' > ')),make('p',job.seconds+'s | First reward: '+job.xp+' XP / '+job.cash+' virtual dollars'+(medal?' | Best '+best.toFixed(1)+'s | '+medal:'')));
    const a=make('a','Real campus location information');a.href=job.source;a.target='_blank';a.rel='noopener noreferrer';row.append(a);
-   const start=button(ready?'Accept job':'Mapped stops unavailable',()=>{if(progress.startJob(job.id))dialog.close()});start.disabled=!!active||!ready;row.append(start);dialog.append(row);
+   const start=button(ready?(medal?'Replay challenge':'Accept job'):'Mapped stops unavailable',()=>{if(progress.startJob(job.id))dialog.close()});start.disabled=!!active||!ready;row.append(start);dialog.append(row);
   }
   dialog.append(button('Close',()=>dialog.close()));show('research-dialog');
  };
