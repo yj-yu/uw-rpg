@@ -313,3 +313,19 @@ const wideBlocker={...blocker,points:[[-5000,-6],[5000,-6],[5000,-4],[-5000,-4]]
 assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,wideBlocker]}),[]);
 const hugeBlocker={...blocker,points:[[-5000,-6000],[5000,-6000],[5000,-4],[-5000,-4]]};
 assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,hugeBlocker]}),[]);
+
+
+// The road rays start beyond the raised metal geometry. A very narrow
+// mapped neighboring footprint inside that blind strip must suppress the
+// obstructed bay, including its sill, without removing the other bays.
+const closeBlocker=[[.8,-.067],[2.2,-.067],[2.2,-.039],[.8,-.039]];
+for(const points of [closeBlocker,[...closeBlocker].reverse(),[...closeBlocker,closeBlocker[0]]]){
+ const close=withBlocker(points);
+ assert.equal(close.length,1);
+ assert.deepEqual(close[0].visibleBays,[1,2,3]);
+ const mesh=storefrontVertices(close,()=>0);
+ assert.ok(mesh.positions.filter((_,i)=>i%3===0).every(x=>x>=3.125-1e-9));
+ assert.ok(mesh.positions.length<storefrontVertices(clear,()=>0).positions.length);
+}
+const adjoining=withBlocker([[.8,0],[2.2,0],[2.2,-.06],[.8,-.06]]);
+assert.deepEqual(adjoining[0].visibleBays,[1,2,3]);

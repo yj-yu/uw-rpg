@@ -137,7 +137,14 @@ export function planStorefronts(world){
    };
    const {margin,count,width}=bayLayout(len),visibleBays=[],matches=[];
    for(let bay=0;bay<count;bay++){
-    if(!covered(margin+bay*width,margin+(bay+1)*width))continue;
+    const left=margin+bay*width,right=left+width;
+    // The road visibility sweep starts 80 mm away from the facade, beyond
+    // the 75 mm sill. Check the omitted near-wall strip as well: a mapped
+    // neighboring wall or concave arm can intersect the actual overlay.
+    // A 1 mm gap excludes the candidate's own supporting wall boundary.
+    const at=(u,offset)=>[a[0]+dx/len*u+n[0]*offset,a[1]+dz/len*u+n[1]*offset];
+    if(blockedStrip([at(left,.001),at(right,.001),at(right,.08),at(left,.08)]))continue;
+    if(!covered(left,right))continue;
     const rays=[0,.5,1].map(f=>target(margin+(bay+f)*width));
     if(rays.every(ray=>ray&&!blockedRay(ray.start,ray.end))){
      visibleBays.push(bay);matches.push(rays[1]);
