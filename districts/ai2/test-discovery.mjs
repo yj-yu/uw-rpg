@@ -672,3 +672,30 @@ test('alternate route point arrays are independent of source road nodes',()=>{
   const [again]=append([],w,open,terrainStub(()=>7));
   assert.deepEqual(again.alternativeApproach.points,[[4,2],[4,0],[0,0]]);
 });
+
+
+test('field notes distinguish native terrain grid spacing from interpolated approach samples',()=>{
+  const terrain=terrainStub(()=>7);
+  terrain.grid.dx=3.98;terrain.grid.dz=4.02;
+  const [p]=append([],gradeWorld,open,terrain);
+  assert.deepEqual(p.elevationEvidence,{verticalDatum:'NAVD88',gridSpacingMetres:[3.98,4.02],maxApproachSampleSpacingMetres:.5,method:'interpolated rendered terrain (including shoreline adjustments)'});
+  assert(p.story.includes('terrain grid spacing 3.98 × 4.02 m'));
+  assert(p.story.includes('0.5 m apart are interpolated'));
+  assert(p.story.includes('not independent elevation measurements'));
+});
+test('Waterway 15 fieldwork cites the documented bioswale without inventing hydrology',()=>{
+  const w={...world,roads:[water]};
+  const [p]=append([],w,open,terrainStub(()=>7));
+  assert.equal(p.osmId,66775791);
+  assert.equal(p.siteContext.source,'https://www.weberthompson.com/2026-wasla-award-winner-northlake-commons/');
+  assert(p.story.includes('vegetated bioswale'));
+  assert(p.story.includes('cannot establish runoff direction, treatment performance, or underwater depth'));
+  assert.equal(p.waterEvidence,undefined);
+  assert(p.story.includes('Mapped shoreline observation unavailable'));
+});
+test('site-specific documented stormwater context is not attached to other research walks',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(()=>7));
+  assert.equal(p.siteContext,undefined);
+  assert(!p.story.includes('vegetated bioswale'));
+  assert.equal(p.elevationEvidence.maxApproachSampleSpacingMetres,.5);
+});
