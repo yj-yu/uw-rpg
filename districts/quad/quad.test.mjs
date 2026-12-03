@@ -791,3 +791,40 @@ if(T){
  assert.equal(fallback.landcoverData,world);assert.equal(factoryCalls,1);
  console.log('Quad airborne petals: exact node mapping, shared update, seasonal guard and fallback');
 }
+
+
+// Falling petals sample the same visible Quad surfaces as fallen petals.
+// A higher brick walk wins over a lawn, while uncovered or lower surfaces
+// retain the real DEM. The original physics sampler is not replaced.
+if(T){
+ const world={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+  {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
+ const heightAt=()=>30,scene=new T.Scene();
+ const addQuadLandscape=(t,s,data,h)=>{
+  assert.equal(h,heightAt);
+  const group=new T.Group();
+  const patch=(name,x,z,y)=>{
+   const mesh=new T.Mesh(new T.PlaneGeometry(12,12).rotateX(-Math.PI/2),
+    new T.MeshStandardMaterial({side:T.DoubleSide}));
+   mesh.name=name;mesh.position.set(x,y,z);group.add(mesh);
+  };
+  patch('Liberal Arts Quad mapped lawns',-20,10,30.075);
+  patch('Liberal Arts Quad brick walks',-20,10,30.123);
+  patch('Liberal Arts Quad mapped lawns',20,-10,29.95);
+  s.add(group);
+  return {landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}};
+ };
+ let samples=0;
+ const result=replaceQuadLandscapeTrees(T,scene,world,{heightAt,ground:{},addQuadLandscape,
+  addFallingPetals:(t,g,nodes,h)=>{
+   assert.notEqual(h,heightAt);
+   assert.equal(nodes.length,2);
+   assert(Math.abs(h(-20,10)-30.123)<1e-6);samples++;
+   assert(Math.abs(h(20,-10)-30)<1e-6);samples++;
+   assert(Math.abs(h(0,0)-30)<1e-6);samples++;
+   return {count:22,update:()=>{}};
+  }});
+ assert.equal(samples,3);assert.equal(result.stats.quadAirbornePetals,22);
+ assert.equal(result.stats.quadYoshino,2);assert.equal(heightAt(-20,10),30);
+ console.log('Quad airborne petal spawn samples highest existing surface with DEM fallback');
+}
