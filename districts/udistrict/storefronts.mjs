@@ -376,16 +376,21 @@ function buildStorefrontMesh(T,scene,plans,height,grid){
  // Weld only identical Float32 position, normal and color tuples. Preserve
  // hard metal edges, material seams, and the exact existing triangle order.
  const attrs=['position','normal','color'].map(name=>g.getAttribute(name).array);
- const lookup=new Map(),remap=[],unique=[[],[],[]];
- for(let i=0;i<attrs[0].length;i+=3){
-  const tuple=attrs.flatMap(a=>Array.from(a.subarray(i,i+3)));
-  const key=tuple.join(',');
+ const [position,normal,color]=attrs;
+ const lookup=new Map(),remap=new Uint32Array(position.length/3),unique=[[],[],[]];
+ // Read the existing Float32 streams directly. Avoid allocating subarray
+ // views, nine-element tuples and slices for every input vertex.
+ for(let i=0,j=0;i<position.length;i+=3,j++){
+  const x=position[i],y=position[i+1],z=position[i+2];
+  const nx=normal[i],ny=normal[i+1],nz=normal[i+2];
+  const r=color[i],gr=color[i+1],b=color[i+2];
+  const key=`${x},${y},${z},${nx},${ny},${nz},${r},${gr},${b}`;
   let id=lookup.get(key);
   if(id===undefined){
    id=unique[0].length/3;lookup.set(key,id);
-   for(let k=0;k<3;k++)unique[k].push(...tuple.slice(k*3,k*3+3));
+   unique[0].push(x,y,z);unique[1].push(nx,ny,nz);unique[2].push(r,gr,b);
   }
-  remap.push(id);
+  remap[j]=id;
  }
  ['position','normal','color'].forEach((name,k)=>g.setAttribute(name,new T.Float32BufferAttribute(unique[k],3)));
  g.computeBoundingSphere();

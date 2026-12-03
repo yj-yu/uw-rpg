@@ -33,6 +33,18 @@ pieces=[];clip([[8,-22],[16,-22],[16,-14],[8,-14]],p=>pieces.push(p));
 assert.equal(pieces.reduce((s,p)=>s+area(p),0),16);
 console.log('KAIST terrain clipping: diagonal, exact triangle interpolation, and boundary clipping passed');
 
+// Reconciles #99 with current main without replacing newer terrain checks.
+for (const ring of [null, [], [[10,-20]], [[10,-20],[14,-16]], [[10,-20],null,[14,-16]], [[10,-20],['14',-20],[14,-16]], [[NaN,-20],[14,-20],[14,-16]], [[Infinity,-20],[14,-20],[14,-16]], Array.from({length:200001},(_,i)=>[20+i%5,20+i%7])]) {
+ let faces=0; clip(ring,()=>faces++); assert.equal(faces,0);
+}
+for (let i=0;i<60;i++) {
+ const x=10+(i%10)*.3,z=-20+Math.floor(i/10)*.4,w=.21,h=.22;
+ const ring=[[x,z],[x+w,z],[x,z+h]];
+ let sum=0;clip(i%2?ring:ring.slice().reverse(),p=>sum+=area(p));
+ assert(Math.abs(sum-w*h/2)<1e-8);
+}
+console.log('Scalar DEM clip bounds: malformed, oversized, winding and area regression passed');
+
 // Runtime rejects wrong datum, shifted grid, malformed hydrography and absent
 // lake levels rather than rendering a plausible but geographically wrong scene.
 validateTerrainDataset(dem);
@@ -363,4 +375,38 @@ console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegress
  assert.deepEqual([b.minX,b.maxX,b.minZ,b.maxZ],[-100000,100000,-100000,100000]);
  assert.equal(b.outer,outer);
  console.log('KAIST bounds scan: real NHD rings and 200001-point synthetic stress case passed');
+}
+
+
+// KAIST scalar elevation scan and SNU direct typed-buffer writes preserve the
+// previous terrain colors, including wet vertices and flat or negative DEMs.
+{
+ const {elevationRange,makeTerrain}=await import('../systems/terrain.js');
+ const T=await import('three');
+ const oldRange=values=>values.reduce((r,v)=>[Math.min(r[0],v),Math.max(r[1],v)],[Infinity,-Infinity]);
+ assert.deepEqual(elevationRange(grid.heights),oldRange(grid.heights));
+ for(const heights of [[0,8,12,40],[-4,-4,-4,-4],[-8,-2,3,5]]){
+  const [lon,lat]=dem.origin,scale=111320*Math.cos(lat*Math.PI/180);
+  const bounds=[lat-6/110574,lon-2/scale,lat+2/110574,lon+6/scale];
+  const square=(x,z)=>[[x-1,z-1],[x+1,z-1],[x+1,z+1],[x-1,z+1],[x-1,z-1]];
+  const sample={origin:dem.origin,bounds,grid:{nx:2,nz:2,x:0,z:0,dx:4,dz:4,heights,verticalDatum:'NAVD88'},waterLevelDatum:'NAVD88',
+   water:[{name:'Lake Washington',level:5.1,outer:square(4,4),holes:[]},{name:'Lake Union',level:4.9,outer:square(20,20),holes:[]}],waterways:[]};
+  const scene=new T.Scene(),terrain=makeTerrain(T,scene,sample),geo=terrain.ground.geometry;
+  const pos=geo.attributes.position,normals=geo.attributes.normal,actual=geo.attributes.color.array;
+  const [minH,maxH]=oldRange(heights),span=Math.max(1,maxH-minH);
+  const low=new T.Color(0x617b58),mid=new T.Color(0x789568),high=new T.Color(0x98a27b),c=new T.Color();
+  const sun=new T.Vector3(-.42,.82,.38).normalize(),expected=new Float32Array(pos.count*3);
+  for(let i=0;i<pos.count;i++){
+   const px=pos.getX(i),pz=pos.getZ(i),h=pos.getY(i),n=new T.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i));
+   const t=Math.max(0,Math.min(1,(h-minH)/span));c.copy(t<.55?low:mid).lerp(t<.55?mid:high,t<.55?t/.55:(t-.55)/.45);
+   const shade=.58+.42*Math.max(0,n.dot(sun)),noise=.975+.025*Math.sin(px*.09+Math.cos(pz*.04))*Math.cos(pz*.07);
+   if(terrain.wet(px,pz))c.set(0x536b70);
+   expected.set([c.r*shade*noise,c.g*shade*noise,c.b*shade*noise],i*3);
+   assert.equal(h,Math.fround(terrain.wet(px,pz)?Math.min(heights[i],4.4):heights[i]));
+  }
+  assert.deepEqual(actual,expected);
+  assert(terrain.wet(4,4));assert(!terrain.wet(0,0));
+  scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
+ }
+ console.log('DEM scalar range and actual Three.js vertex colors match the old implementation for real ranges and three synthetic surfaces');
 }

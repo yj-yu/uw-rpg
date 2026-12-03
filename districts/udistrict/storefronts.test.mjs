@@ -45,6 +45,16 @@ if(process.argv.includes('--three')){
   }
  }
  assert.ok(g.getAttribute('position').count<raw.getAttribute('position').count);
+ // The welded tuple must occur only once in the final attribute buffers.
+ // Include color and normal so hard edges and material colors stay split.
+ const welded=['position','normal','color'].map(n=>g.getAttribute(n).array);
+ const tuples=new Set();
+ for(let i=0;i<welded[0].length;i+=3){
+  const key=welded.flatMap(a=>Array.from(a.subarray(i,i+3))).join(',');
+  assert.ok(!tuples.has(key));tuples.add(key);
+ }
+ assert.equal(tuples.size,g.getAttribute('position').count);
+ assert.ok(g.index.array instanceof Uint16Array || g.index.array instanceof Uint32Array);
  raw.dispose();
  assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),g.index.count);
  assert.ok(r.mesh.material[2].roughness<r.mesh.material[0].roughness);
