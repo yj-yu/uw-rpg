@@ -592,3 +592,17 @@ import {flowlineSides} from '../systems/terrain.js';
   }
   console.log('Swept bridge landing: 48 assertions across both ends, sides and three orientations passed');
  }
+
+
+ // Sparse adapter arrays must not crash the KAIST clipper or emit partial
+ // tree rows. JSON is dense, but runtime feature adapters can be sparse.
+ import {walkLine} from '../systems/landcover.js';
+ {
+  const sparseRings=[[[10,-20],,[14,-16]], [[10,-20],[14,-20],[, -16]], Array(3)];
+  for(const ring of sparseRings){let n=0;clip(ring,()=>n++);assert.equal(n,0);}
+  const samples=points=>{const out=[];walkLine(points,8,(x,z)=>out.push([x,z]));return out;};
+  for(const way of [[[0,0],[24,0],,[32,0]], [[0,0],[24,0],[,0]], Array(3), [[0,0],[24,0],[32,]]])assert.deepEqual(samples(way),[]);
+  assert.deepEqual(samples([[0,0],[3,0],[24,0]]),[[4,0],[12,0],[20,0]]);
+  let faces=0;clip([[10,-20],[14,-20],[14,-16],[10,-16]],()=>faces++);assert.equal(faces,2);
+  console.log('Sparse terrain/planting adapter checks passed');
+ }
