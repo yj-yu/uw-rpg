@@ -195,6 +195,10 @@ export function planStorefronts(world){
   if(best){
    const material=t['building:material'];
    if(material==='brick'||material==='concrete')best.shellMaterial=material;
+   // Match the existing UW shell's deterministic OSM-id tint when no
+   // explicit brick/concrete swatch applies. This is not a surveyed material.
+   const seed=Math.abs(Number(b.id)||0);
+   if(!best.shellMaterial&&Number.isSafeInteger(seed))best.shellTint=seed%5;
    // Explicit vacancy in the OSM snapshot is a visual state, not a new business.
    if(t.shop==='vacant'||t.amenity==='vacant')best.vacant=true;
    result.push(best);
@@ -251,16 +255,19 @@ function baySamples(l,r,point,height,wallBottom,grid){
 
 // Same brick/concrete swatches as systems/building-batches.js (KAIST-derived
 // UW common shell). Three.Color converts those sRGB hex colors to linear RGB;
-// vertex colors must use the same conversion. Untagged shells keep the
-// district's neutral fascia, rather than inventing a building material.
+// vertex colors must use the same conversion. For other OSM shells reuse
+// the five deterministic tint swatches from systems/building-batches.js.
+// Keep the neutral fascia for standalone plans without shell metadata.
 const srgbByteToLinear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
 const brickHeader=[0xa7,0x78,0x64].map(srgbByteToLinear);
 const concreteHeader=[0xc5,0xc1,0xba].map(srgbByteToLinear);
+const shellHeaders=[0xb89c85,0xd1c4b1,0x9d8273,0xb7b9b3,0xc7ac8d]
+ .map(hex=>[hex>>16&255,hex>>8&255,hex&255].map(srgbByteToLinear));
 export function storefrontVertices(plans,height,grid){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
  const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27],headerReturn:[.26,.23,.21],sideReturn:[.25,.22,.20],baseReturn:[.28,.24,.21]};
  for(const p of plans){
-  const header=p.shellMaterial==='brick'?brickHeader:p.shellMaterial==='concrete'?concreteHeader:palette.header;
+  const header=p.shellMaterial==='brick'?brickHeader:p.shellMaterial==='concrete'?concreteHeader:shellHeaders[p.shellTint]??palette.header;
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
