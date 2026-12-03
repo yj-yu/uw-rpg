@@ -360,13 +360,24 @@ console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegress
   const linear=(ps,x,z)=>ps.find(p=>x>=p.minX&&x<=p.maxX&&z>=p.minZ&&z<=p.maxZ&&ring(x,z,p.outer)&&!p.holes.some(h=>ring(x,z,h)));
   const rectangle=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d],[a,b]];
   const synthetic=[{name:'first',level:5.1,outer:rectangle(-256,-128,128,256),holes:[rectangle(-128,0,0,128)]},{name:'second',level:4.9,outer:rectangle(-128,-128,256,256),holes:[]}].map(bounds);
-  const cases=[synthetic,[...synthetic,bounds({name:'wide fallback',level:5,outer:rectangle(-100000,-100000,100000,100000),holes:[]})],dem.water.map(bounds)];
+  // Multiple disjoint holes, including a non-rectangular hole. Lookup
+  // must keep first-match semantics and the existing ray-crossing boundary convention.
+  const multi=bounds({name:'multi-hole',level:5,outer:rectangle(-256,-256,256,256),holes:[rectangle(-200,-200,-50,-50),rectangle(20,-160,160,-20),[[30,30],[200,30],[100,200],[30,30]]]});
+  const cases=[synthetic,[multi,...synthetic],[multi,...synthetic,bounds({name:'wide fallback',level:5,outer:rectangle(-100000,-100000,100000,100000),holes:[rectangle(300,300,400,400)]})],dem.water.map(bounds)];
   let checks=0;
   for(const ps of cases){
    const indexed=makeWaterLookup(ps);
    for(let x=-256;x<=256;x+=16)for(let z=-256;z<=256;z+=16){assert.equal(indexed(x,z),linear(ps,x,z));checks++;}
   }
-  const actual=cases[2],indexed=makeWaterLookup(actual);
+  for(const ps of cases){
+   const indexed=makeWaterLookup(ps);
+   for(const p of ps)for(const h of p.holes)for(const [x,z] of h){
+    for(const [dx,dz] of [[0,0],[-.001,0],[.001,0],[0,-.001],[0,.001]]){
+     assert.equal(indexed(x+dx,z+dz),linear(ps,x+dx,z+dz));checks++;
+    }
+   }
+  }
+  const actual=cases.at(-1),indexed=makeWaterLookup(actual);
   for(let j=0;j<grid.nz;j+=7)for(let i=0;i<grid.nx;i+=7){
    const x=grid.x+i*grid.dx,z=grid.z+j*grid.dz;assert.equal(indexed(x,z),linear(actual,x,z));checks++;
   }
