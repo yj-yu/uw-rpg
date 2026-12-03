@@ -156,6 +156,8 @@ export function treeSectorLOD(T,mesh,farGeometry){
 // Per-instance canopy hues directly adapted from KAIST campus-planting.js
 // (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5): coordinate-seeded hue index.
 // Seattle-specific visual palettes are estimates, not surveyed foliage colors.
+// Donor canopy rotation (q.setFromAxisAngle(up, r * 2 * Math.PI)) also keeps
+// non-cherry silhouettes stable across OSM reorderings; preserve Quad cherry poses.
 export function treeCanopyHues(T,kind){
  const hues=kind==='evergreen'?['#315d45','#2c5542','#39694b','#365f4e','#3d6650','#2e5848']:
   kind==='deciduous'?['#527e4d','#5c8551','#63894f','#4c764a','#597c48','#648b59']:null;
@@ -177,7 +179,7 @@ export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownG
    const r=Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1;
    const variation=.8+.35*r;
    const size=cherry?1:variation*(evergreen?1.35:1.1);
-   o.position.set(x,y+(cherry?1.35:-.035),z);o.scale.set(size,size,size);o.rotation.y=(i*2.399)%6.28;o.updateMatrix();trunks.setMatrixAt(slot,o.matrix);
+   o.position.set(x,y+(cherry?1.35:-.035),z);o.scale.set(size,size,size);o.rotation.y=cherry?(i*2.399)%6.28:r*2*Math.PI;o.updateMatrix();trunks.setMatrixAt(slot,o.matrix);
    o.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
    o.scale.set(cherry?1.25:evergreen?1.85*size:2.6*size,cherry?1.05:evergreen?3.7*size:2.3*size,cherry?1.2:evergreen?1.85*size:2.4*size);
    o.updateMatrix();crowns.setMatrixAt(slot,o.matrix);
