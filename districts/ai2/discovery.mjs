@@ -121,6 +121,25 @@ function summarizeProfile(g) {
     modelElevationMetres:round(s.elevation)
   }));
 }
+// Locate the steepest interval using unrounded, validated samples in walking order.
+function steepestSection(g) {
+  const samples=g.samples.slice().reverse();
+  let best=null, magnitude=0;
+  for(let i=1;i<samples.length;i++){
+    const a=samples[i-1],b=samples[i],length=a.distanceFromCheckpoint-b.distanceFromCheckpoint;
+    if(length<=1e-9)continue;
+    const grade=(b.elevation-a.elevation)/length*100;
+    if(!Number.isFinite(grade)||Math.abs(grade)<=magnitude+1e-8)continue;
+    magnitude=Math.abs(grade);
+    best={a,b,grade};
+  }
+  if(!best||Math.round(magnitude*10)===0)return null;
+  const round=v=>Math.round(v*1000)/1000||0;
+  return {startDistanceMetres:round(6-best.a.distanceFromCheckpoint),
+    endDistanceMetres:round(6-best.b.distanceFromCheckpoint),
+    startXZ:best.a.xz.slice(),endXZ:best.b.xz.slice(),
+    signedGradePercent:Math.round(best.grade*10)/10||0};
+}
 export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
   // The demo world is not geographic. The collision callback must be the shared
   // live one (terrain.wet + buildings + bounds), after build() completes.
@@ -187,6 +206,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // full route from the player, nor a surveyed accessibility claim.
         p.approach=summarizeApproach(chosen);
         p.approachProfile=summarizeProfile(chosen);
+        p.approachSteepestSection=steepestSection(chosen);
         const entry=p.approach.points[0];
         // Preserve a second independently validated local entry when it is
         // genuinely distinct. Do not direct players across an untested chord.
@@ -194,6 +214,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
           const e=alternate.points[0], dx=e[0]-p.x,dz=e[1]-p.z;
           if(Math.hypot(e[0]-entry[0],e[1]-entry[1])>=1 && Math.hypot(dx,dz)>=1){
             p.alternativeApproachProfile=summarizeProfile(alternate);
+            p.alternativeApproachSteepestSection=steepestSection(alternate);
             p.alternativeApproach={
               // Preserve the actual validated polyline for the existing map adapter.
               // The entry bearing alone cannot describe a bent approach.
@@ -225,7 +246,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         for(const key of ['surface','width','incline']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile}:{})});break;
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
   }
