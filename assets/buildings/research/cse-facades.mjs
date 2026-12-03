@@ -644,6 +644,20 @@ export function researchPlan(b) {
     box("glass",(i-2.5)*cw,(j-1)*cd,.42,cw-.045,.08,cd-.045);
    for(let i=0;i<=6;i++)box("metal",(i-3)*cw,0,.46,.065,.10,depth-.12);
    for(let j=0;j<=3;j++)box("metal",0,(j-1.5)*cd,.46,width-.12,.10,.065);
+   // Cladding Corp's aerial view shows four small equipment housings in a
+   // row beside the glazed rooflight. Scale, exact alignment and finish
+   // are estimated. Keep the complete row clear of the roof edge and glass.
+   const stations=[-3.6,-1.2,1.2,3.6];
+   const side=[3.35,-3.35].find(j=>stations.every(i=>
+    [-.58,0,.58].every(a=>[-.51,0,.51].every(b=>
+     clear((u+i+a)*ux+(v+j+b)*nx,(u+i+a)*uz+(v+j+b)*nz)))));
+   if(side!==undefined)for(const [unit,i] of stations.entries()){
+    const fixture=(mat,y,w,ht,d,part)=>panels.push({mat,x:(u+i)*ux+(v+side)*nx,y:h+y,z:(u+i)*uz+(v+side)*nz,w,ht,d,angle,roofFixture:true,roofEquipment:part,roofUnit:unit});
+    fixture("black",.07,1.16,.14,1.02,"base");
+    fixture("metal",.39,1.04,.50,.90,"housing");
+    fixture("black",.69,1.04,.10,.90,"vent");
+    fixture("metal",.76,1.12,.04,.98,"cap");
+   }
   }
  }
  return {profile,ring,h,panels,...(gates?{lowerRing,splitY}:{})};
