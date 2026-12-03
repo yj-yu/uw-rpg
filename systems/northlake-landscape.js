@@ -1,4 +1,5 @@
 import {insideRing} from './landmark-sites.js';
+import {crownGeometry} from './tree-geometry.js';
 
 const SITE_ID = 'relation/16056550';
 const PLAZA = [[-1317, 28], [-1289, 19], [-1255, 10.2], [-1253, 21],
@@ -241,8 +242,8 @@ export function addNorthlakeLandscape(T, scene, data, height = () => 0) {
   mesh('Timber seat slats and bicycle service post', new T.BoxGeometry(1, 1, 1), shadeMaterial(T, 0xd4ac83), wood);
   mesh('Brushed stainless bike racks and fittings', new T.CylinderGeometry(1, 1, 1, 8),
     shadeMaterial(T, 0x9da5a5, {roughness: 0.53, metalness: 0.56}), rails);
-  mesh('Plaza tree trunks', new T.CylinderGeometry(1, 1, 1, 7), shadeMaterial(T, 0x65523f), trunks);
-  mesh('Small plaza tree crowns', new T.IcosahedronGeometry(1, 1), shadeMaterial(T, 0xffffff), leaves);
+  mesh('Plaza tree trunks', new T.CylinderGeometry(.78, 1, 1, 10), shadeMaterial(T, 0x65523f), trunks);
+  mesh('Small plaza tree crowns', crownGeometry(T, true), shadeMaterial(T, 0xffffff), leaves);
   mesh('Clumping ornamental grasses', grassMesh(T), shadeMaterial(T, 0xffffff, {side: T.DoubleSide}), grasses);
   mesh('Low planting masses', new T.IcosahedronGeometry(1, 0), shadeMaterial(T, 0xffffff), shrubs);
   mesh('Seasonal flower clusters', new T.IcosahedronGeometry(1, 0), shadeMaterial(T, 0xffffff), flowers);

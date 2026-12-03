@@ -221,9 +221,7 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  const proxies=woodlandProxyPoints(data.areas,data.roads,blocked,unique.map(t=>t.point));
  for(const p of proxies)treeKinds[p.kind].push(p.point);
  addFloweringCherryGrove(T,scene,cherries,height,()=>.58);
- const branchTrunk=stemGeometry(T,false),branchCrown=crownGeometry(T,false);
- // Preserve the signature Quad cherry silhouettes; simplify only non-cherry sectors.
- const distant={trunk:stemGeometry(T,true,true),crown:crownGeometry(T,true,true)};
+ const branchTrunk=stemGeometry(T,false),farTrunk=stemGeometry(T,true,true);
  const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
  // Like the KAIST canopy batch (campus-planting.js, blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5),
  // share one foliage material and procedural texture. Species differences are
@@ -233,7 +231,10 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
   // Per-instance colors are already linearized by Three.Color. A white base
   // avoids multiplying the Seattle palette by a second dark green tint.
   const canopyMat=sharedCanopyMat??=leafMaterial(T,0xffffff);
-  treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,branchTrunk,branchCrown,trunkMat,canopyMat,distant);
+  const conifer=kind==='evergreen';
+  const crown=crownGeometry(T,false,false,conifer);
+  const distant={trunk:farTrunk,crown:crownGeometry(T,true,true,conifer)};
+  treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,branchTrunk,crown,trunkMat,canopyMat,distant);
  }
 
  return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,cherries:cherries.length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeSectors,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};

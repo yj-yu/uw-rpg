@@ -2,6 +2,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.m
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
 import {demoWorld,landmarks} from './demo-world.js';
 import {createStudent} from './systems/student.js';
+import {addCampusPedestrians} from './systems/campus-pedestrians.js';
 import {createVehicle,placeVehicleOnGround} from './systems/vehicles.js';
 import {createCityLife} from './systems/city-life.js';
 import {createProgress,createWanted} from './systems/progression.js';
@@ -140,7 +141,9 @@ const northlake=data.origin?addNorthlakeLandscape(THREE,scene,data,height):null;
 const memorial=data.origin?addMemorialWay(THREE,scene,data,height,groundGeometry):null;
 const sylvan=data.origin?addSylvanGrove(THREE,scene,data,height,groundGeometry,blocked):null;
 for(const ring of sylvan?.columnBounds??[])addObstacle(ring);
-landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
+const pedestrians=data.origin?addCampusPedestrians(THREE,scene,data.roads,height,blocked):null;
+if(pedestrians)outdoorEffects.push(pedestrians.update);
+landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,pedestrians:pedestrians?.count??0,drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
 console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
