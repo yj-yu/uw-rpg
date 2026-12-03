@@ -49,7 +49,7 @@ for(const [name,title,answer] of [['The Quad','A Grove in Bloom','Washington Par
 assert.ok(has('Quest complete!'));assert.equal(ui.count,4);
 button('All cards');button('The Library at the Heart of Campus');button('1926');assert.ok(has('Map stop unavailable'));assert.equal(ui.count,4);
 ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,4);assert.ok(has('✓ Tools for the Quarter'));
-assert.equal(JSON.parse(store.get('uw-campus-codex-v1')).unknown,undefined);
+assert.equal(JSON.parse(store.get('uw-campus-codex-v1')).unknown,true);
 // Active route state is independent of legacy stamps and automatically advances.
 button('Campus quests');button('Follow Postdoc Poster Trail');
 assert.equal(ui.nextTarget.name,'Paul G. Allen Center');
@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,22);
+assert.ok(denny);assert.equal(LORE.length,24);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -92,3 +92,18 @@ button('All cards');assert.equal(visibleRows().length,0);
 filter.value='collected';filter.onchange();assert.equal(visibleRows().length,1);
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1')).founding,true);
 console.log('Codex live search and collection filters passed');
+
+// Reconcile PR #82 category filter, sourced cards, and monotonic stamp saves.
+const category=all(root).find(e=>e['aria-label']==='Filter campus fact categories');
+input.value='';filter.value='all';category.value='Campus events';category.onchange();
+assert.equal(visibleRows().length,LORE.filter(c=>c.category==='Campus events').length);
+input.value='club';input.oninput();assert.equal(visibleRows().length,1);
+button('Meet the Campus Clubs');button('Meeting student organizations');
+assert.ok(has('History stamp collected'));
+const otherTab=JSON.parse(store.get('uw-campus-codex-v1'));otherTab['future-feature']=true;otherTab['research-opportunities']=true;store.set('uw-campus-codex-v1',JSON.stringify(otherTab));
+button('All cards');assert.equal(ui.count,Object.keys(otherTab).filter(id=>LORE.some(c=>c.id===id)).length);
+button('Campus quests');button('Follow Campus Connections');assert.ok(has('Quest complete!'));
+button('All cards');category.value='all';input.value='burke';input.oninput();button('A Museum of Living Research');button('Burke Museum');
+assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
+assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['research-opportunities'],true);
+console.log('Category, reconciled rally, and cross-build stamp persistence tests passed');

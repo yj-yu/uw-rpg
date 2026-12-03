@@ -22,6 +22,32 @@ import {woodlandProxyPoints} from './woodland.js';
     }
     return out;
   }
+// Face cleanup directly reused from the same authorized KAIST module, blob 3586ccb62d9d28436bc0ba0078d309ef1946ca07.
+  // OSM-derived parking/road boundaries may land exactly on grid edges.
+  // Keep only real convex faces; repeated endpoints otherwise create zero-area
+  // triangles in the ground-marking fan. No terrain heights or source coordinates
+  // are changed. Data attribution: https://www.openstreetmap.org/copyright (ODbL).
+  function emitFace(p, emit) {
+    const clean = [];
+    for (const v of p) {
+      const last = clean[clean.length - 1];
+      if (!last || Math.hypot(v[0] - last[0], v[1] - last[1]) > 1e-9) clean.push(v);
+    }
+    if (clean.length > 1 && Math.hypot(clean[0][0] - clean.at(-1)[0], clean[0][1] - clean.at(-1)[1]) <= 1e-9) clean.pop();
+    if (clean.length < 3) return;
+    // Remove intermediate collinear points before downstream fan triangulation.
+    for (let i = clean.length - 1; i >= 0 && clean.length >= 3; i--) {
+      const a = clean[(i + clean.length - 1) % clean.length], b = clean[i], c = clean[(i + 1) % clean.length];
+      const abx = b[0] - a[0], abz = b[1] - a[1], bcx = c[0] - b[0], bcz = c[1] - b[1];
+      if (Math.abs(abx * bcz - abz * bcx) <= 1e-10 && abx * bcx + abz * bcz >= 0) clean.splice(i, 1);
+    }
+    if (clean.length < 3) return;
+    const a = clean[0];
+    let twiceArea = 0;
+    for (let i = 1; i + 1 < clean.length; i++)
+      twiceArea += (clean[i][0] - a[0]) * (clean[i+1][1] - a[1]) - (clean[i][1] - a[1]) * (clean[i+1][0] - a[0]);
+    if (Math.abs(twiceArea) > 1e-10) emit(clean);
+  }
   export function terrainClip(bounds, geometry) {
     const [x0, z0, x1, z1] = bounds,
       { widthSegments: nx, heightSegments: nz } = geometry.parameters;
@@ -50,9 +76,9 @@ import {woodlandProxyPoints} from './woodland.js';
           if (cell.length < 3) continue;
           const diagonal = (v) => 1 - (v[0] - left) / gx - (v[1] - top) / gz;
           if (cell.some((v) => diagonal(v) < -1e-7) && cell.some((v) => diagonal(v) > 1e-7)) {
-            emit(clip(cell, diagonal));
-            emit(clip(cell, (v) => -diagonal(v)));
-          } else emit(cell);
+            emitFace(clip(cell, diagonal), emit);
+            emitFace(clip(cell, (v) => -diagonal(v)), emit);
+          } else emitFace(cell, emit);
         }
       }
     };
@@ -103,6 +129,39 @@ export function walkLine(points, spacing, place) {
   }
 }
 
+// Sector grouping directly adapted from KAIST campus-planting.js, blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5.
+// Use independent Three.js instance buffers instead of hidden parent buffers:
+// UW has no donor K.trees parent API. Preserve original per-kind indices,
+// terrain heights, species geometry and instance transforms across sectors.
+export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownGeometry,trunkMat,canopyMat){
+ const sectors=new Map();
+ for(const [i,tree] of pts.entries()){
+  const key=Math.floor(tree[0]/240)+","+Math.floor(tree[1]/240);
+  if(!sectors.has(key))sectors.set(key,[]);
+  sectors.get(key).push({tree,i});
+ }
+ const cherry=kind==='cherry',evergreen=kind==='evergreen',o=new T.Object3D();
+ for(const [key,sector] of sectors){
+  const trunks=new T.InstancedMesh(trunkGeometry,trunkMat,sector.length);
+  const crowns=new T.InstancedMesh(crownGeometry,canopyMat,sector.length);
+  sector.forEach(({tree:[x,z],i},slot)=>{
+   const y=height(x,z);
+   const variation=.8+.35*(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1);
+   const size=cherry?1:variation*(evergreen?1.35:1.1);
+   o.position.set(x,y+(cherry?1.35:-.035),z);o.scale.set(size,size,size);o.rotation.y=(i*2.399)%6.28;o.updateMatrix();trunks.setMatrixAt(slot,o.matrix);
+   o.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
+   o.scale.set(cherry?1.25:evergreen?1.85*size:2.6*size,cherry?1.05:evergreen?3.7*size:2.3*size,cherry?1.2:evergreen?1.85*size:2.4*size);
+   o.updateMatrix();crowns.setMatrixAt(slot,o.matrix);
+  });
+  trunks.instanceMatrix.needsUpdate=crowns.instanceMatrix.needsUpdate=true;
+  trunks.computeBoundingSphere();crowns.computeBoundingSphere();
+  trunks.name='Woodland and mapped tree trunks '+kind+' '+key;
+  crowns.name='Woodland and mapped '+kind+' canopies '+key;
+  scene.add(trunks,crowns);
+ }
+ return sectors.size;
+}
+
 export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  const palette={grass:0x719568,meadow:0x829d68,forest:0x496d50,wood:0x527756,scrub:0x788e5d,heath:0x8c9b66,wetland:0x587d6c,park:0x7d9b69,garden:0x7b9a66,pitch:0x6d9669,recreation_ground:0x77976b,playground:0x9a9a71,orchard:0x6b8d5b,allotments:0x8ba36e,cemetery:0x6b8864};
  const groups=new Map();
@@ -128,21 +187,13 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  const cherryTrunk=new T.CylinderGeometry(.11,.19,2.7,7),cherryCrown=new T.IcosahedronGeometry(1,1);
  const branchTrunk=stemGeometry(T,false),branchCrown=crownGeometry(T,false);
  const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
+ let treeSectors=0;
  for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
-  const cherry=kind==='cherry',evergreen=kind==='evergreen';
+  const cherry=kind==='cherry';
   const colors={evergreen:0x315d45,deciduous:0x527e4d,cherry:0xe9aeca};
   const canopyMat=cherry?new T.MeshStandardMaterial({color:colors[kind],roughness:.95}):leafMaterial(T,colors[kind]);
-  const trunks=new T.InstancedMesh(cherry?cherryTrunk:branchTrunk,trunkMat,pts.length);
-  const crowns=new T.InstancedMesh(cherry?cherryCrown:branchCrown,canopyMat,pts.length),o=new T.Object3D();
-  pts.forEach(([x,z],i)=>{const y=height(x,z);
-   const variation=.8+.35*(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1);
-   const size=cherry?1:variation*(evergreen?1.35:1.1);
-   o.position.set(x,y+(cherry?1.35:-.035),z);o.scale.set(size,size,size);o.rotation.y=(i*2.399)%6.28;o.updateMatrix();trunks.setMatrixAt(i,o.matrix);
-   o.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
-   o.scale.set(cherry?1.25:evergreen?1.85*size:2.6*size,cherry?1.05:evergreen?3.7*size:2.3*size,cherry?1.2:evergreen?1.85*size:2.4*size);
-   o.updateMatrix();crowns.setMatrixAt(i,o.matrix);
-  });trunks.computeBoundingSphere();crowns.computeBoundingSphere();trunks.name='Woodland and mapped tree trunks';crowns.name='Woodland and mapped '+kind+' canopies';scene.add(trunks,crowns);
+  treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,cherry?cherryTrunk:branchTrunk,cherry?cherryCrown:branchCrown,trunkMat,canopyMat);
  }
 
- return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
+ return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeSectors,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
 }

@@ -72,3 +72,41 @@ assert.equal(shader.uniforms.leafDetail.value.wrapS,T.RepeatWrapping);
 assert.equal(shader.uniforms.leafDetail.value.wrapT,T.RepeatWrapping);
 shader.uniforms.leafDetail.value.dispose();material.dispose();
 console.log('KAIST procedural foliage texture and shader adapter checks passed');
+
+// The real Three.js instance matrices and tight sector spheres must preserve
+// every mapped/proxy tree, including negative coordinates and exact boundaries.
+{
+ const {addTreeSectorMeshes}=await import('../systems/landcover.js');
+ const pts=[[-240,0],[0,0],[239.9,1],[240,0],[-.1,-.1],[0,239.9],[0,240]];
+ const height=(x,z)=>12+x*.015-z*.02;
+ const geometry=new T.BoxGeometry(1,1,1),mat=new T.MeshBasicMaterial();
+ const expectedKeys=new Set(pts.map(([x,z])=>Math.floor(x/240)+','+Math.floor(z/240)));
+ for(const kind of ['evergreen','deciduous','cherry']){
+  const scene=new T.Scene();
+  assert.equal(addTreeSectorMeshes(T,scene,pts,kind,height,geometry,geometry,mat,mat),expectedKeys.size);
+  assert.equal(scene.children.length,2*expectedKeys.size);
+  const seen=new Set(),matrix=new T.Matrix4(),expected=new T.Object3D(),v=new T.Vector3();
+  for(let k=0;k<scene.children.length;k+=2){
+   const [trunk,crown]=scene.children.slice(k,k+2);
+   assert.equal(trunk.count,crown.count);assert(trunk.frustumCulled&&crown.frustumCulled);
+   assert(trunk.boundingSphere.radius<350&&crown.boundingSphere.radius<350);
+   for(let j=0;j<trunk.count;j++){
+    trunk.getMatrixAt(j,matrix);v.setFromMatrixPosition(matrix);
+    const i=pts.findIndex(([x,z])=>Math.abs(v.x-x)<1e-4&&Math.abs(v.z-z)<1e-4);
+    assert(i>=0&&!seen.has(i));seen.add(i);
+    const [x,z]=pts[i],y=height(x,z),cherry=kind==='cherry',evergreen=kind==='evergreen';
+    const variation=.8+.35*(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1),size=cherry?1:variation*(evergreen?1.35:1.1);
+    expected.position.set(x,y+(cherry?1.35:-.035),z);expected.scale.set(size,size,size);expected.rotation.y=(i*2.399)%6.28;expected.updateMatrix();
+    assert(matrix.elements.every((e,n)=>Math.abs(e-expected.matrix.elements[n])<1e-4));
+    crown.getMatrixAt(j,matrix);
+    expected.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
+    expected.scale.set(cherry?1.25:evergreen?1.85*size:2.6*size,cherry?1.05:evergreen?3.7*size:2.3*size,cherry?1.2:evergreen?1.85*size:2.4*size);expected.updateMatrix();
+    assert(matrix.elements.every((e,n)=>Math.abs(e-expected.matrix.elements[n])<1e-4));
+   }
+  }
+  assert.equal(seen.size,pts.length);
+ }
+ assert.equal(addTreeSectorMeshes(T,new T.Scene(),[],'cherry',height,geometry,geometry,mat,mat),0);
+ geometry.dispose();mat.dispose();
+ console.log('KAIST 240m tree sectors: all 21 trunk/crown pairs retain original transforms, tight spheres and exact placement');
+}

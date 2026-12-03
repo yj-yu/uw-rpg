@@ -183,15 +183,20 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
 // boundary if it is strictly nearer than every edge of the loaded extent.
 // Use the same local projection as tools/import_terrain.py (metre rounding
 // there is 1 mm). This is a coverage guard, not a second shoreline model.
-function distanceToCoverageEdge(target, world) {
+function projectedCoverage(world) {
   const bounds=world?.bounds, origin=world?.origin;
   if(!Array.isArray(bounds)||bounds.length!==4||!bounds.every(Number.isFinite)||
-     !Array.isArray(origin)||origin.length!==2||!origin.every(Number.isFinite))return NaN;
+     !Array.isArray(origin)||origin.length!==2||!origin.every(Number.isFinite))return null;
   const [south,west,north,east]=bounds,[lon,lat]=origin;
-  if(!(south>=-90&&north<=90&&west>=-180&&east<=180&&south<lat&&lat<north&&west<lon&&lon<east))return NaN;
+  if(!(south>=-90&&north<=90&&west>=-180&&east<=180&&south<lat&&lat<north&&west<lon&&lon<east))return null;
   const scale=111320*Math.cos(lat*Math.PI/180);
-  return Math.min(target.x-(west-lon)*scale,(east-lon)*scale-target.x,
-    target.z-(lat-north)*110574,(lat-south)*110574-target.z);
+  return [(west-lon)*scale,(lat-north)*110574,(east-lon)*scale,(lat-south)*110574];
+}
+function distanceToCoverageEdge(target, world) {
+  const extent=projectedCoverage(world);
+  if(!extent)return NaN;
+  const [x0,z0,x1,z1]=extent;
+  return Math.min(target.x-x0,x1-target.x,target.z-z0,z1-target.z);
 }
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
@@ -286,8 +291,19 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
      typeof terrain.wet!=='function' || typeof terrain.waterAt!=='function') return [];
   // Reuse both live collision and the same NHD water predicate even if a
   // caller's collision callback omits water. No fabricated bathymetry.
+  // triangleHeight() deliberately clamps beyond the outer pixel centers.
+  // The game verifies that world and DEM geographic bounds coincide; the
+  // validated terrain grid is inset by half a pixel. Never treat clamped
+  // edge elevations as research observations. Allow for the shared loader's
+  // 0.3 m georeference tolerance, independently on each axis.
+  const extent=projectedCoverage(world);
+  if(!extent)return [];
+  const [x0,z0,x1,z1]=extent;
+  const mx=terrain.grid.dx/2+.3,mz=terrain.grid.dz/2+.3;
+  const sampledHeight=(x,z)=>x>=x0+mx&&x<=x1-mx&&z>=z0+mz&&z<=z1-mz
+    ?terrain.height(x,z):NaN;
   const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
-    (x,z)=>terrain.height(x,z),landmarks);
+    sampledHeight,landmarks);
   for(const target of added){
     attachWaterEvidence(target,terrain,world);
     target.story=withFieldNotes(target);

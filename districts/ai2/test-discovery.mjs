@@ -455,12 +455,12 @@ test('shoreline observation survives clipping when every extent edge is farther 
   assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
   assert.deepEqual(p.waterEvidence.nearestMappedBoundaryXZ,[10,8]);
 });
-test('tied coverage edge, missing bounds and malformed bounds do not imply a nearest shoreline',()=>{
+test('tied coverage edge withholds shoreline; invalid geographic bounds withhold all observations',()=>{
   const base={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
-  for(const bounds of [cropBounds(-20,-8,30,20),undefined,[0,0,0,0],[47,-123,48,NaN]]){
-    const [p]=append([],{...base,bounds},open,cropTerrain);
-    assert(p);assert.equal(p.waterEvidence,undefined);
-  }
+  const [p]=append([],{...base,bounds:cropBounds(-20,-8,30,20)},open,cropTerrain);
+  assert(p);assert.equal(p.waterEvidence,undefined);
+  for(const bounds of [undefined,[0,0,0,0],[47,-123,48,NaN]])
+    assert.deepEqual(append([],{...base,bounds},open,cropTerrain),[]);
 });
 
 test('runtime quest story includes modeled field notes and reuses existing reward identity',()=>{
@@ -532,4 +532,26 @@ test('overflowing mapped width stays raw and is not displayed as a measured numb
   assert.equal(p.mapEvidence.width,width);
   assert(!p.story.includes('Infinity'));
   assert(!p.story.includes('width '));
+});
+
+test('DEM pixel-center coverage excludes a dry road in the clamped border strip',()=>{
+  const w={...world,bounds:cropBounds(-20,-1,30,20),roads:[{...trail,points:[[0,0],[20,0]]}]};
+  let samples=0;
+  const terrain=terrainStub(()=>{samples++;return 7});
+  assert.deepEqual(append([],w,open,terrain),[]);
+  assert.equal(samples,0);
+});
+test('DEM coverage rejects a locally clear approach that leaves the sampled grid',()=>{
+  const w={...world,bounds:cropBounds(-1,-10,8,10),roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const sampled=[];
+  assert.deepEqual(append([],w,open,terrainStub((x,z)=>{sampled.push([x,z]);return 7})),[]);
+  assert(sampled.length>0);
+  assert(sampled.every(([x])=>x>=1.3-1e-6&&x<=5.7+1e-6));
+});
+test('independent pixel spacing permits a real in-grid approach beside a narrow z border',()=>{
+  const w={...world,bounds:cropBounds(-20,-1.5,30,20),roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const terrain={...terrainStub(()=>7),grid:{nx:2,nz:2,dx:4,dz:2}};
+  const [p]=append([],w,open,terrain);
+  assert(p);assert.equal(p.observation.groundElevationMetres,7);
+  assert.equal(p.approach.points[0][0],4);
 });
