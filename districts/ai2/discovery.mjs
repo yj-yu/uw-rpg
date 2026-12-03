@@ -150,6 +150,14 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // full route from the player, nor a surveyed accessibility claim.
         const roundMetre=v=>Math.round(v*10)/10 || 0;
         p.approach={points:chosen.points,entryElevationMetres:roundMetre(chosen.entryElevation),netRiseMetres:roundMetre(chosen.netRise),sampledAscentMetres:roundMetre(chosen.ascent),sampledDescentMetres:roundMetre(chosen.descent)};
+        // A bent mapped approach can arrive from a different direction than
+        // the entry-to-checkpoint chord. Use the last nonzero mapped leg,
+        // not the chord, for an arrival heading. No straight-line routing.
+        const route=chosen.points, entry=route[0], end=route.at(-1);
+        p.approach.entryChordMetres=roundMetre(Math.hypot(end[0]-entry[0],end[1]-entry[1]));
+        const previous=route.slice(0,-1).reverse().find(q=>Math.hypot(end[0]-q[0],end[1]-q[1])>1e-6);
+        p.approach.arrivalBearingDegrees=previous?
+          (Math.round(Math.atan2(end[0]-previous[0],previous[1]-end[1])*180/Math.PI)+360)%360:null;
         return true;
       };
       // Internal OSM vertices may be the only unreserved point at a bend.
@@ -266,6 +274,10 @@ function withFieldNotes(target) {
     const rise=a.netRiseMetres;
     const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
+    if(Number.isInteger(a.arrivalBearingDegrees))
+      notes.push('Mapped final-leg walking heading: '+a.arrivalBearingDegrees+'° (north = 0°).');
+    if(Number.isFinite(a.entryChordMetres)&&a.entryChordMetres<o.approachMetres-.1)
+      notes.push('The mapped approach bends or doubles back: '+a.entryChordMetres.toFixed(1)+' m straight-line separation versus '+o.approachMetres+' m along the path.');
     if(Number.isFinite(a.sampledAscentMetres)&&Number.isFinite(a.sampledDescentMetres))
       notes.push('Sampled cumulative ascent '+a.sampledAscentMetres.toFixed(1)+' m; descent '+a.sampledDescentMetres.toFixed(1)+' m. These describe the rendered terrain, including shoreline adjustments, not a raw DEM survey.');
   }
