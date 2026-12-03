@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadBranchStart,quadSpringCrownHues,quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {replaceQuadLandscapeTrees,quadBranchStart,quadSpringCrownHues,quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -700,4 +700,48 @@ if(T){
   }
  }
  console.log('Quad aerial joints embed limb bases while preserving fork positions and shared LOD buffers');
+}
+
+// The current main's Quad pass owns the lawn and brick meshes as well as
+// its older cherry renderer. Filter only matched nodes before calling it;
+// preserve its surfaces/update hook and lift ground petals above those meshes.
+if(T){
+ const scene=new T.Scene(),heightAt=()=>30,ground={};
+ const world={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+  {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}},{id:3,point:[-20,11],tags:{species:'fir'}}]};
+ const blocked=()=>false,update=()=>{};
+ let calls=0;
+ const legacy=(t,s,data,h,b,g)=>{
+  calls++;
+  assert.equal(t,T);assert.equal(s,scene);assert.equal(h,heightAt);assert.equal(b,blocked);assert.equal(g,ground);
+  assert.deepEqual(data.trees.map(t=>t.id),[3]);
+  assert.equal(data.treeRows,world.treeRows);assert.equal(data.roads,world.roads);
+  const surfaces=new T.Group();
+  const mesh=new T.Mesh(new T.PlaneGeometry(100,100).rotateX(-Math.PI/2),new T.MeshStandardMaterial({side:T.DoubleSide}));
+  mesh.name='Liberal Arts Quad brick walks';mesh.position.y=30.123;surfaces.add(mesh);s.add(surfaces);
+  return {landcoverData:data,stats:{trees:0,replacedTreeNodes:0,lawns:1,walkSegments:1,petals:0},update};
+ };
+ const baseline=createQuadDistrict(T,world,{heightAt,ground,crownLod:true});
+ const result=replaceQuadLandscapeTrees(T,scene,world,{heightAt,ground,blocked,addQuadLandscape:legacy});
+ assert.equal(calls,1);assert.equal(result.update,update);assert.equal(world.trees.length,3);
+ assert.equal(result.stats.trees,2);assert.equal(result.stats.replacedTreeNodes,2);
+ assert.equal(result.stats.quadYoshino,2);assert.equal(result.stats.lawns,1);assert.equal(result.stats.walkSegments,1);
+ assert.equal(result.stats.petals,160);assert.equal(result.stats.quadPetalsLifted,160);
+ assert(result.landcoverBlocked(-20,10,.8));assert(!result.landcoverBlocked(-20,11,.8));
+ const grove=scene.getObjectByName('UW Quad Yoshino grove');
+ for(const name of ['Yoshino trunks and branches','Yoshino seasonal crowns']){
+  const a=grove.getObjectByName(name),b=baseline.getObjectByName(name);
+  assert.deepEqual(a.instanceMatrix.array,b.instanceMatrix.array);
+  assert.deepEqual(a.instanceColor.array,b.instanceColor.array);
+ }
+ const p=grove.getObjectByName('Fallen cherry petals'),old=baseline.getObjectByName(p.name),m=new T.Matrix4(),n=new T.Matrix4();
+ for(let i=0;i<p.count;i++){
+  p.getMatrixAt(i,m);old.getMatrixAt(i,n);
+  for(let j=0;j<16;j++)if(j!==13)assert.equal(m.elements[j],n.elements[j]);
+  assert(Math.abs(m.elements[13]-30.143)<1e-5);
+ }
+ const fallback={landcoverData:world,stats:{trees:0,replacedTreeNodes:0,petals:0},update};
+ const noDem=replaceQuadLandscapeTrees(T,new T.Scene(),world,{heightAt,blocked,addQuadLandscape:(t,s,d)=>{assert.equal(d,world);return fallback}});
+ assert.equal(noDem.landcoverData,world);assert.equal(noDem.stats,fallback.stats);assert.equal(noDem.landcoverBlocked,blocked);
+ console.log('Quad composition: current lawn/walk overlay, no duplicate Yoshino rendering, exact petal clearance and no-DEM fallback');
 }
