@@ -96,7 +96,7 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
     assert(i>=0&&!seen.has(i));seen.add(i);
     const [x,z]=pts[i],y=height(x,z),cherry=kind==='cherry',evergreen=kind==='evergreen';
     const variation=.8+.35*(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1),size=cherry?1:variation*(evergreen?1.35:1.1);
-    expected.position.set(x,y+(cherry?1.35:-.035),z);expected.scale.set(size,size,size);expected.rotation.y=(i*2.399)%6.28;expected.updateMatrix();
+    expected.position.set(x,y+(cherry?1.35:-.035),z);expected.scale.set(size,size,size);expected.rotation.y=cherry?(i*2.399)%6.28:(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1)*2*Math.PI;expected.updateMatrix();
     assert(matrix.elements.every((e,n)=>Math.abs(e-expected.matrix.elements[n])<1e-4));
     crown.getMatrixAt(j,matrix);
     expected.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
@@ -108,7 +108,7 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  }
  assert.equal(addTreeSectorMeshes(T,new T.Scene(),[],'cherry',height,geometry,geometry,mat,mat),0);
  geometry.dispose();mat.dispose();
- console.log('KAIST 240m tree sectors: all 21 trunk/crown pairs retain original transforms, tight spheres and exact placement');
+ console.log('KAIST 240m tree sectors: all 21 trunk/crown pairs retain expected transforms, tight spheres and exact placement');
 }
 
 // Distant vegetation is a visual LOD, not a second set of mapped trees.
@@ -196,4 +196,41 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  }
  geometry.dispose();material.dispose();
  console.log('KAIST canopy color: stable Seattle palettes, LOD buffer sharing and cherry exclusion verified');
+}
+
+// Donor coordinate-seeded rotation must not depend on the ordering of OSM
+// nodes or interpolated rows. Compare real Three instance matrices by position,
+// including negative sectors, boundaries, and the near/far shared matrices.
+{
+ const {addTreeSectorMeshes}=await import('../systems/landcover.js');
+ const points=[[-250,-4],[-200,-5],[-.2,1],[0,0],[2,3],[240,1],[245,12]];
+ const geo=new T.BoxGeometry(),mat=new T.MeshBasicMaterial();
+ const height=(x,z)=>30+x*.02-z*.01;
+ function poses(kind,pts,distant=null){
+  const scene=new T.Scene(),result=new Map();
+  addTreeSectorMeshes(T,scene,pts,kind,height,geo,geo,mat,mat,distant);
+  for(const child of scene.children){
+   const mesh=child.isLOD?child.levels[0].object:child;
+   if(child.isLOD)assert.equal(mesh.instanceMatrix,child.levels[1].object.instanceMatrix);
+   const part=mesh.name.includes('trunks')?'trunk':'crown';
+   for(let i=0;i<mesh.count;i++){
+    const m=new T.Matrix4();mesh.getMatrixAt(i,m);
+    const p=new T.Vector3().setFromMatrixPosition(m);
+    const key=part+':'+p.x.toFixed(3)+','+p.z.toFixed(3);
+    assert(!result.has(key));result.set(key,m.elements.slice());
+   }
+  }
+  assert.equal(result.size,points.length*2);
+  return result;
+ }
+ for(const kind of ['evergreen','deciduous']){
+  const a=poses(kind,points),b=poses(kind,[...points].reverse());
+  const c=poses(kind,points,{trunk:geo,crown:geo});
+  for(const [key,m] of a){
+   assert.deepEqual(m,b.get(key));
+   assert.deepEqual(m,c.get(key));
+  }
+ }
+ geo.dispose();mat.dispose();
+ console.log('KAIST canopy orientation: real instance transforms stable across source order and LOD');
 }
