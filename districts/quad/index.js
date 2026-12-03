@@ -695,7 +695,22 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    if(!validPoint(node?.point)||!isMappedCherry(node))continue;
    if(sites.delete(node.point.join(',')))nodes.push(node);
   }
-  airborne=addFallingPetals(T,replacement.group,nodes,heightAt);
+  // The shared particle factory samples the ground once at each seeded
+  // spawn. Use the highest existing draped lawn/brick surface at that
+  // coordinate, just as for the static petals. Keep physics on the DEM.
+  let particleHeight=heightAt;
+  if(surfaces.length){
+   const ray=new T.Raycaster(),origin=new T.Vector3(),down=new T.Vector3(0,-1,0);
+   ray.far=1;
+   particleHeight=(x,z)=>{
+    const y=heightAt(x,z);
+    if(!Number.isFinite(y))return y;
+    ray.set(origin.set(x,y+.5,z),down);
+    const hit=ray.intersectObjects(surfaces,false)[0];
+    return hit?Math.max(y,hit.point.y):y;
+   };
+  }
+  airborne=addFallingPetals(T,replacement.group,nodes,particleHeight);
  }
  const update=airborne?.update
   ? (dt,camera)=>{legacy.update?.(dt,camera);airborne.update(dt,camera);}
