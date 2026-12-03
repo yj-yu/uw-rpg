@@ -479,6 +479,29 @@ for(const b of hits){
   }
  }
  if(p.profile.kind==='lsb'){
+  // Point-supported northeast atrium: keep the southwest PV elevation intact.
+  const atrium=p.panels.filter(a=>a.pointAtrium);
+  const ap=atrium.filter(a=>a.pointAtrium==='pane'),ac=atrium.filter(a=>a.pointAtrium==='cable');
+  const clips=atrium.filter(a=>a.pointAtrium==='clip'),rails=atrium.filter(a=>a.pointAtrium==='rail');
+  assert.equal(ap.length,30);assert.equal(ac.length,60);assert.equal(clips.length,120);assert.equal(rails.length,30);
+  for(const a of ap){
+   assert(Math.sin(a.angle)>.30&&Math.cos(a.angle)<-.30);
+   assert(a.y>p.h/6&&Math.abs(a.ht-(p.h/6-.09))<1e-8);
+   const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+   const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+   const nearby=(q,offset)=>q.angle===a.angle&&Math.abs(outward(q)-offset)<1e-8&&Math.abs(along(q))<a.w/2;
+   const pair=ac.filter(q=>nearby(q,.05)&&q.y===a.y);
+   const fasteners=clips.filter(q=>nearby(q,.08)&&Math.abs(q.y-a.y)<a.ht/2);
+   const rail=rails.filter(q=>nearby(q,.05)&&Math.abs(q.y-a.y-p.h/12+.03)<1e-8);
+   assert.equal(pair.length,2);assert.equal(fasteners.length,4);assert.equal(rail.length,1);
+   for(const c of pair){
+    assert(Math.abs(Math.abs(along(c))-a.w*.35)<1e-8);
+    assert.equal(c.ht,a.ht);assert.equal(c.w,.018);
+    const matching=fasteners.filter(q=>Math.abs(along(q)-along(c))<1e-8);
+    assert.equal(matching.length,2);
+    assert(matching.every(q=>Math.abs(Math.abs(q.y-a.y)-a.ht*.39)<1e-8));
+   }
+  }
   const leaves=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065&&a.y<p.h/6*.5);
   assert.equal(leaves.length,2);
   assert(leaves.every(a=>Math.abs(a.y-a.ht/2-.105)<1e-8));

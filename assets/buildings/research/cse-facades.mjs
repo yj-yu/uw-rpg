@@ -44,6 +44,11 @@ export function researchPlan(b) {
  // LSB project reports 496 individual fins in 62 eight-segment stacks.
  // Preserve the existing short-edge placements; distribute the small count
  // correction on the longest solar edge, avoiding a cluster of extra fins.
+ // The glass supplier documents a point-supported northeast atrium.
+ // Only the central six bays of the longest northeast edge are treated:
+ // their exact location and width are illustrative, not a surveyed elevation.
+ const atriumEdge=lsb?visible.filter(e=>e.nx>.30&&e.nz<-.30&&e.len>=12)
+  .reduce((best,e)=>!best||e.len>best.len?e:best,null):null;
  const solarEdges=lsb?visible.filter(e=>e.nx<-.30&&e.nz>.30):[];
  const solarLongest=solarEdges.reduce((best,e)=>!best||e.len>best.len?e:best,null);
  const solarBayCount=e=>Math.max(1,Math.round(e.len));
@@ -135,6 +140,7 @@ export function researchPlan(b) {
     }else if(lsb){
      const podium=f===0,glassHeight=fh*(podium?.66:.88),w=bay-2*margin;
      const copper=!solar&&nx<-.35&&((column%5)===0||column%5===1)&&f>0;
+     const pointAtrium=e===atriumEdge&&!podium&&j>=Math.floor(n/2)-3&&j<Math.floor(n/2)+3;
      // Kawneer documents wider custom mullions for the PV-bearing bays.
      // Estimated 105 mm face and 220 mm depth; preserve the glazing and fin roots.
      const finBay=solar&&f>=2&&(e===solarLongest&&longStackBays.size?longStackBays.has(j):j%2===0);
@@ -153,6 +159,21 @@ export function researchPlan(b) {
       add("black",t,top-.035,w,.07,.13,.20);
       const inner=j===Math.floor(n/2)?-1:1;
       add("metal",t+inner*dw*.32,sill+dh*.48,.04,.60,.075,.27);
+     }else if(pointAtrium){
+      // Vitro's case study photograph shows a tall, minimally framed glazed
+      // atrium with cable-supported panes. Use opaque exterior glazing cues,
+      // not a transparent interior. All fitting dimensions are estimates.
+      const cy=y+fh*.5, gh=fh-.09;
+      add("lsbGlass",t,cy,w,gh,.11,.07);
+      panels.at(-1).pointAtrium="pane";
+      for(const side of [-1,1]){
+       add("metal",t+side*w*.35,cy,.018,gh,.065,.12);
+       panels.at(-1).pointAtrium="cable";
+       for(const level of [-1,1]){
+        add("metal",t+side*w*.35,cy+level*gh*.39,.07,.07,.08,.15);
+        panels.at(-1).pointAtrium="clip";
+       }
+      }
      }else if(copper){
       // Parklex confirms Rustik natural timber cladding; Kevin Scott's
       // exterior close-up shows tall rectangular panels with fine dark joints.
@@ -167,7 +188,10 @@ export function researchPlan(b) {
       }
      }
      else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,finBay?.105:.055,glassHeight,finBay?.22:.16,.14);}
-     add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
+     if(pointAtrium){
+      add("metal",t,y+fh-.03,bay-.04,.06,.10,.12);
+      panels.at(-1).pointAtrium="rail";
+     }else add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
      if(solar&&f>=2){
       // Project solar-fin close-up: slender horizontal glass
       // divisions behind the vertical fins. Estimated 45 mm metal profile,
