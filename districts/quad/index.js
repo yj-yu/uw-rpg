@@ -639,6 +639,18 @@ export function buildQuadLandcover(T,scene,world,{heightAt,blocked=()=>false,gro
  return {...stats,trees:(stats.trees||0)+count,treeNodeInventory:(world.trees||[]).length,treeRowInventory:(world.treeRows||[]).length,quadCherries:count};
 }
 
+// The shared cherryPetals geometry has nonzero local Z curvature. Its
+// animation scales X/Y but leaves Z at one metre, so fading petals still
+// stretch along the rotated Z axis. Preserve rotation and use the
+// existing animated size for the third basis vector as well. Idempotent.
+export function quadScaleAirbornePetal(e){
+ const size=Math.hypot(e[0],e[1],e[2]),depth=Math.hypot(e[8],e[9],e[10]);
+ if(!Number.isFinite(size)||!Number.isFinite(depth)||depth===0||Math.abs(size-depth)<1e-7)return false;
+ const ratio=size/depth;
+ e[8]*=ratio;e[9]*=ratio;e[10]*=ratio;
+ return true;
+}
+
 /**
  * Compose with the current UW Quad landscape pass, which also owns the
  * mapped brick walks, lawns and its remaining (unmatched) cherry animation.
@@ -724,11 +736,12 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
     for(let i=0;i<mesh.count;i++){
      mesh.getMatrixAt(i,matrix);
      const e=matrix.elements,y=heightAt(e[12],e[14]);
-     if(!Number.isFinite(y)||e[13]>=y+.26)continue;
-     const floor=particleHeight(e[12],e[14])+.13;
-     if(Number.isFinite(floor)&&e[13]<floor-1e-5){
-      e[13]=floor;mesh.setMatrixAt(i,matrix);changed=true;
+     let corrected=quadScaleAirbornePetal(e);
+     if(Number.isFinite(y)&&e[13]<y+.26){
+      const floor=particleHeight(e[12],e[14])+.13;
+      if(Number.isFinite(floor)&&e[13]<floor-1e-5){e[13]=floor;corrected=true;}
      }
+     if(corrected){mesh.setMatrixAt(i,matrix);changed=true;}
     }
     if(changed)mesh.instanceMatrix.needsUpdate=true;
    };
