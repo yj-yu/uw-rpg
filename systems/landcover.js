@@ -56,12 +56,14 @@ import {woodlandProxyPoints} from './woodland.js';
     const gx = (x1 - x0) / nx,
       gz = (z1 - z0) / nz;
     return function (p, emit) {
-      const xs = p.map((q) => q[0]),
-        zs = p.map((q) => q[1]);
-      const xmin = Math.min(...xs),
-        xmax = Math.max(...xs),
-        zmin = Math.min(...zs),
-        zmax = Math.max(...zs);
+      // Scalar footprint bounds directly reused from authorized KAIST world.js
+      // (blob 7439aae59643f36aadf3500bd5414c21cdcf3677); avoid coordinate arrays and spread limits.
+      if (!Array.isArray(p) || p.length < 3) return;
+      // Reject malformed points before the donor's scalar scan. The clipping
+      // algorithm still receives the original ring (no coordinate snapping).
+      if (!p.every(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]))) return;
+      let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity; for (const q of p) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); minz = Math.min(minz, q[1]); maxz = Math.max(maxz, q[1]); }
+      const xmin=minx,xmax=maxx,zmin=minz,zmax=maxz;
       const startX = Math.max(0, Math.floor((xmin - x0) / gx)),
         endX = Math.min(nx - 1, Math.floor((xmax - x0) / gx));
       const startZ = Math.max(0, Math.floor((zmin - z0) / gz)),
