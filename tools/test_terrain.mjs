@@ -60,6 +60,31 @@ const invalidDatasets=[
  {...dem,waterways:[{points:[[0,0],[1,1]],width:-1}]}
 ];
 for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(invalid));
+
+// Sparse JS arrays are possible at adapter boundaries even though JSON itself
+// cannot encode holes. Reject them and collapsed rings before mesh creation.
+const sparse=(arr,i)=>{const copy=arr.slice();delete copy[i];return copy};
+const patchWater=fields=>({...dem,water:dem.water.map((w,i)=>i?w:{...w,...fields})});
+const firstRing=dem.water[0].outer;
+const collapsed=[[0,0],[1,1],[2,2],[0,0]];
+const malformed=[
+ {...dem,grid:{...grid,heights:sparse(grid.heights,12)}},
+ {...dem,origin:sparse(dem.origin,0)},
+ {...dem,bounds:sparse(dem.bounds,2)},
+ {...dem,water:sparse(dem.water,0)},
+ patchWater({outer:sparse(firstRing,1)}),
+ patchWater({outer:firstRing.map((p,i)=>i===1?sparse(p,0):p)}),
+ patchWater({outer:collapsed}),
+ patchWater({holes:Array(1)}),
+ patchWater({holes:[collapsed]}),
+ {...dem,waterways:Array(1)},
+ {...dem,waterways:[{points:[[0,0],,[1,1]]}]},
+ {...dem,waterways:[{points:[[0,0],[,1]]}]}
+];
+for(const invalid of malformed)assert.throws(()=>validateTerrainDataset(invalid));
+validateTerrainDataset(patchWater({outer:firstRing.slice().reverse()}));
+console.log('Sparse DEM/hydrography rejection and winding-independent ring area: 13 checks passed');
+
 const osmLines=osmWaterwayLines(world.waterways);
 // Render only exposed OSM centerlines; preserve source points and inventory.
 const tagged=(tunnel,width)=>({tags:{waterway:'stream',tunnel,width},points:[[0,0],[1,1]]});

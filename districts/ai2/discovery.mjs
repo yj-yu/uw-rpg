@@ -10,7 +10,10 @@ const sites = [
   // Unnamed mapped public sidewalk between the trail and waterfront.
   {ids:[607520191], road:null, name:'Ai2 Research Walk — Northlake Sidewalk', highway:'footway', footway:'sidewalk', story:'Practice reproducible research: visit the mapped sidewalk, note the route, and distinguish observations from assumptions. Ai2 develops open AI research in Seattle.', source:'https://allenai.org/about'}
 ];
-const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
+const point = p => Array.isArray(p) && p.length===2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+// Sparse arrays can occur in partially assembled runtime map data. Array.every
+// skips holes, so explicitly verify each indexed node before walking a way.
+const mappedPoints = p => Array.isArray(p) && p.length>=2 && Array.from(p).every(point);
 // Only public through-access is eligible for a discovery walk. Unknown or
 // restricted explicit access tags fail closed; an untagged footway is allowed.
 const publicAccess = v => v==null || ['yes','designated','permissive','public'].includes(v);
@@ -21,7 +24,11 @@ const unavailableWalk = t =>
   (t.opening_hours!=null && t.opening_hours!=='24/7') ||
   (t.seasonal!=null && t.seasonal!=='no') ||
   t.smoothness==='impassable' || t.status==='closed' ||
-  (t.construction!=null && t.construction!=='no');
+  (t.construction!=null && t.construction!=='no') ||
+  // A stale highway tag can coexist with an OSM lifecycle marker. A static
+  // research walk must not route onto a proposed or retired facility.
+  ['disused','abandoned','proposed','demolished','removed'].some(k=>
+    (t[k]!=null && t[k]!=='no') || Object.hasOwn(t,k+':highway'));
 const directionalAccess = t => Object.keys(t).some(k=>/^(foot|access):(forward|backward)(:|$)/.test(k));
 // A conditional tag whose value is missing or malformed is not proof of
 // unrestricted access. The static game does not evaluate any such schedules.
@@ -165,13 +172,13 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
     // existing checkpoints; only try independently verified same-name ways
     // if no safe primary candidate exists. The saved discovery name is stable.
     for (const wayId of site.ids) {
-      const matches=world.roads.filter(r=>String(r.id)===String(wayId));
+      const matches=world.roads.filter(r=>r && String(r.id)===String(wayId));
       if(matches.length!==1)continue;
       const r=matches[0], t=r.tags||{};
       if((t.name??null)!==site.road || t.highway!==site.highway || (site.footway && t.footway!==site.footway) || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || conditionalAccess(t) ||
           (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
           nonGroundWalk(t) || unavailableWalk(t) ||
-          !Array.isArray(r.points) || !r.points.every(point)) continue;
+          !mappedPoints(r.points)) continue;
       const candidates=[], fallback=[];
       for(let i=1;i<r.points.length;i++){
         const a=r.points[i-1], b=r.points[i], length=Math.hypot(b[0]-a[0],b[1]-a[1]);

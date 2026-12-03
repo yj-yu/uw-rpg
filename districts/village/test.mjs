@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -1238,4 +1238,26 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  ground.dispose();assert(maxResidual<1e-5);
 
  console.log('Village seating shared DEM regression',comparisons,triangles,maxResidual);
+}
+
+
+// SNU CC0 props remain upright. Reuse streetscape.js flatOK's four
+// support samples and strict 0.45 m limit with the Seattle DEM height.
+{
+ const flat=villageFurnitureFlatOK;
+ assert(flat(()=>3,0,0,1.4));
+ assert(!flat((x,z)=>x*.5,0,0,1.4));
+ assert(!flat((x,z)=>z*.5,0,0,1.4));
+ assert(!flat((x,z)=>Math.abs(x)*.45,0,0,1));
+ assert(flat((x,z)=>Math.abs(x)*.449,0,0,1));
+ assert(!flat((x,z)=>x===1.4?NaN:0,0,0,1.4));
+ const ground=new T.PlaneGeometry(8,8,2,2).rotateX(-Math.PI/2);
+ const pos=ground.attributes.position;
+ for(let i=0;i<pos.count;i++)pos.setY(i,pos.getX(i)*.5);
+ const drape=promenadeDrape(ground);
+ assert(drape);
+ assert(!flat(drape.height,0,0,1.4));
+ assert(flat(drape.height,0,0,.5));
+ ground.dispose();
+ console.log('Village SNU furniture terrain flatness guard passed');
 }

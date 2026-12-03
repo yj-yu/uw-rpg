@@ -475,6 +475,11 @@ export function villageFurnitureRoads(world){
  return roads;
 }
 
+// Direct SNU streetscape.js flatOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
+// Use the existing Seattle rendered DEM sampler with the CC0 loader's
+// footprint radius; no new grading, elevations, or collision changes.
+export function villageFurnitureFlatOK(gnd,x,z,r){const h=gnd(x,z);return Math.abs(gnd(x+r,z)-h)<0.45&&Math.abs(gnd(x-r,z)-h)<0.45&&Math.abs(gnd(x,z+r)-h)<0.45&&Math.abs(gnd(x,z-r)-h)<0.45;}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
@@ -483,7 +488,7 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,gro
  const drape=promenadeDrape(groundGeometry);
  const exactHeight=(x,z)=>drape?.contains(x,z)?drape.height(x,z):height(x,z);
  const mappedClearance=villageFurnitureClearance(world,blocked);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||mappedClearance(x,z,r),center,exactHeight);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||mappedClearance(x,z,r)||!villageFurnitureFlatOK(exactHeight,x,z,Math.max(.5,r)),center,exactHeight);
 }
 
 
