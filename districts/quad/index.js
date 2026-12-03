@@ -140,7 +140,18 @@ export function quadRootSegments(x,z,heightAt,blocked,phase){
   const tipX=x+dx*.67,tipZ=z+dz*.67,tipY=heightAt(tipX,tipZ);
   const midX=x+dx*.37,midZ=z+dz*.37,midY=heightAt(midX,midZ);
   if(!Number.isFinite(tipY)||!Number.isFinite(midY)||Math.abs(tipY-y)>.55||Math.abs(midY-y)>.4||blocked(tipX,tipZ,.12)||blocked(midX,midZ,.19))continue;
-  const a=[x+dx*.13,y+.37,z+dz*.13],b=[midX,midY+.14,midZ],c=[tipX,tipY+.025,tipZ];
+  // Bury the small tapered end cap, rather than exposing a cut-looking
+  // root tip above the lawn. Reuse the trunk's conservative ground-contact
+  // pattern: the cap radius bounds both horizontal and vertical excursions.
+  const capRadius=.095*.54*1.145;
+  let tipLow=tipY,valid=true;
+  for(let j=0;j<16;j++){
+   const theta=j*Math.PI/8,h=heightAt(tipX+Math.cos(theta)*capRadius,tipZ+Math.sin(theta)*capRadius);
+   if(!Number.isFinite(h)){valid=false;break;}
+   tipLow=Math.min(tipLow,h);
+  }
+  if(!valid)continue;
+  const a=[x+dx*.13,y+.37,z+dz*.13],b=[midX,midY+.14,midZ],c=[tipX,tipLow-capRadius-.008,tipZ];
   roots.push([a,b,.16,0x51483b],[b,c,.095,0x56513c]);
  }
  return roots;
