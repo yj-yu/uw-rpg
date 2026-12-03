@@ -59,11 +59,17 @@ export function osmWaterwayLines(ways){
  });
 }
 export function flowlineSides(points,width){
- const pts=[];
- for(const p of points){const last=pts.at(-1);if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>1e-5)pts.push(p);}
+ // Keep the KAIST ribbon's unit axes and bounded miter joins, but compute
+ // each retained segment length once (also used for duplicate rejection).
+ const pts=[],axes=[];
+ for(const p of points){
+  const last=pts.at(-1);
+  if(!last){pts.push(p);continue;}
+  const dx=p[0]-last[0],dz=p[1]-last[1],len=Math.hypot(dx,dz);
+  if(len<=1e-5)continue;
+  axes.push([dx/len,dz/len]);pts.push(p);
+ }
  if(pts.length<2)return [];
- const length=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
- const axes=pts.slice(1).map((v,i)=>[(v[0]-pts[i][0])/length(v,pts[i]),(v[1]-pts[i][1])/length(v,pts[i])]);
  const joins=pts.map((v,i)=>{
   const a=axes[Math.max(0,i-1)],b=axes[Math.min(axes.length-1,i)],sum=[-a[1]-b[1],a[0]+b[0]],n=Math.hypot(...sum);
   if(n<0.02)return [-b[1],b[0]];
