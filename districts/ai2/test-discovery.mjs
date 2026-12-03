@@ -628,7 +628,7 @@ test('directional grades remain stable when OSM way order reverses',()=>{
 test('two independent mapped approaches expose the steeper alternative without changing the preferred route',()=>{
   const [p]=append([],gradeWorld,open,terrainStub(x=>6+(x<=10?.05:.15)*(x-10)));
   assert.deepEqual(p.approach.points,[[4,0],[10,0]]);
-  assert.deepEqual(p.alternativeApproach,{entryXZ:[16,0],entryBearingDegrees:90,maxSampledGradePercent:15});
+  assert.deepEqual(p.alternativeApproach,{points:[[16,0],[10,0]],entryXZ:[16,0],entryBearingDegrees:90,maxSampledGradePercent:15});
   assert(p.story.includes('Alternative validated local entry: 90° from the checkpoint; maximum sampled grade 15.0%'));
   assert(p.story.includes('Neither entry is a complete route.'));
 });
@@ -643,4 +643,32 @@ test('alternative entry metadata is independent of OSM way direction',()=>{
   const reverse={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:[...r.points].reverse()}))};
   const h=x=>6+(x<=10?.05:.15)*(x-10);
   assert.deepEqual(append([],gradeWorld,open,terrainStub(h)),append([],reverse,open,terrainStub(h)));
+});
+
+
+test('alternative entry exposes the actual bent route, not the entry chord',()=>{
+  const road={...water,points:[[-8,4],[-4,4],[-4,0],[4,0],[4,4],[8,4]]};
+  const w={...world,roads:[road]};
+  const [p]=append([],w,open,terrainStub(()=>7));
+  assert.deepEqual([p.x,p.z],[0,0]);
+  assert.deepEqual(p.approach.points,[[-4,2],[-4,0],[0,0]]);
+  assert.deepEqual(p.alternativeApproach.points,[[4,2],[4,0],[0,0]]);
+  const path=p.alternativeApproach.points;
+  assert.equal(path.slice(1).reduce((sum,q,i)=>sum+Math.hypot(q[0]-path[i][0],q[1]-path[i][1]),0),6);
+  assert(Math.hypot(path[0][0],path[0][1])<6);
+});
+test('alternative bent route points survive OSM node order reversal',()=>{
+  const road={...water,points:[[-8,4],[-4,4],[-4,0],[4,0],[4,4],[8,4]]};
+  const w={...world,roads:[road]};
+  const reverse={...w,roads:[{...road,points:[...road.points].reverse()}]};
+  assert.deepEqual(append([],w,open,terrainStub(()=>7)),append([],reverse,open,terrainStub(()=>7)));
+});
+test('alternate route point arrays are independent of source road nodes',()=>{
+  const road={...water,points:[[-8,4],[-4,4],[-4,0],[4,0],[4,4],[8,4]]};
+  const w={...world,roads:[road]};
+  const [p]=append([],w,open,terrainStub(()=>7));
+  p.alternativeApproach.points[1][0]=999;
+  assert.equal(road.points[3][0],4);
+  const [again]=append([],w,open,terrainStub(()=>7));
+  assert.deepEqual(again.alternativeApproach.points,[[4,2],[4,0],[0,0]]);
 });
