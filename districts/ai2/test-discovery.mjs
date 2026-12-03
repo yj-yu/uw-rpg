@@ -624,3 +624,23 @@ test('directional grades remain stable when OSM way order reverses',()=>{
   const h=x=>6+.1*Math.max(0,3-Math.abs(Math.abs(x-10)-3));
   assert.deepEqual(append([],gradeWorld,open,terrainStub(h)),append([],reversed,open,terrainStub(h)));
 });
+
+test('two independent mapped approaches expose the steeper alternative without changing the preferred route',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6+(x<=10?.05:.15)*(x-10)));
+  assert.deepEqual(p.approach.points,[[4,0],[10,0]]);
+  assert.deepEqual(p.alternativeApproach,{entryXZ:[16,0],entryBearingDegrees:90,maxSampledGradePercent:15});
+  assert(p.story.includes('Alternative validated local entry: 90° from the checkpoint; maximum sampled grade 15.0%'));
+  assert(p.story.includes('Neither entry is a complete route.'));
+});
+test('an obstructed or excessively steep second approach never appears in field notes',()=>{
+  for(const [blocked,h] of [[(x,z)=>x>13,()=>6],[open,x=>6+(x>10?.5:0)*(x-10)]]){
+    const [p]=append([],gradeWorld,blocked,terrainStub(h));
+    assert(p);assert.equal(p.alternativeApproach,undefined);
+    assert(!p.story.includes('Alternative validated local entry'));
+  }
+});
+test('alternative entry metadata is independent of OSM way direction',()=>{
+  const reverse={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:[...r.points].reverse()}))};
+  const h=x=>6+(x<=10?.05:.15)*(x-10);
+  assert.deepEqual(append([],gradeWorld,open,terrainStub(h)),append([],reverse,open,terrainStub(h)));
+});
