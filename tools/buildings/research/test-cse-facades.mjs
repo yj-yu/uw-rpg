@@ -13,8 +13,8 @@ for(const b of hits){
  assert.deepEqual(researchPlan({...b,points:rotated}),p);
  if(p.profile.kind==='allen'){
   const gable=p.panels.filter(a=>a.atriumRoof),base=gable.find(a=>a.mat==='metal');
-  assert.equal(gable.length,10);assert(base);
-  const slopes=gable.filter(a=>a.mat==='glass').sort((a,b)=>a.pitch-b.pitch);
+  assert.equal(gable.length,14);assert(base);
+  const slopes=gable.filter(a=>a.mat==='glass'&&!a.shape).sort((a,b)=>a.pitch-b.pitch);
   assert.equal(slopes.length,2);assert.equal(slopes[0].pitch,-.28);assert.equal(slopes[1].pitch,.28);
   for(const a of slopes){
    const along=(a.x-base.x)*Math.sin(a.angle)+(a.z-base.z)*Math.cos(a.angle);
@@ -22,7 +22,18 @@ for(const b of hits){
    assert(Math.abs(a.y-a.d/2*Math.sin(Math.abs(a.pitch))-p.h-.18)<1e-7);
    assert(Math.abs(a.d*Math.cos(a.pitch)-1.5)<1e-7);
   }
-  assert.equal(gable.filter(a=>a.mat==='shade').length,7);
+  assert.equal(gable.filter(a=>a.mat==='shade').length,9);
+  const ends=gable.filter(a=>a.shape==='gable');
+  assert.equal(ends.length,2);
+  for(const a of ends){
+   const u=(a.x-base.x)*Math.cos(a.angle)-(a.z-base.z)*Math.sin(a.angle);
+   assert(Math.abs(Math.abs(u)-1.91)<1e-7);
+   assert(Math.abs(a.y-a.ht/2-p.h-.18)<1e-7);
+   assert(Math.abs(a.ht-1.44*Math.tan(.28))<1e-8);
+   assert.equal(a.w,.07);assert.equal(a.d,2.88);assert.equal(a.pitch,0);
+   const mullion=gable.find(q=>q.mat==='shade'&&q.w===.11&&Math.hypot(q.x-a.x,q.z-a.z)<.06);
+   assert(mullion);assert.equal(mullion.ht,a.ht);
+  }
   // Crown ribs must remain within their metal backing panel and use a narrow pitch.
   const crown=p.panels.filter(a=>a.mat==='metal'&&a.ht===.96);
   const ribs=p.panels.filter(a=>a.mat==='shade'&&a.ht===.88&&a.d===.045);
@@ -539,6 +550,17 @@ for(const b of hits){
  assert.equal(m.userData.height,p.h);
  if(p.profile.kind==='allen'){
   // Inspect the actual instance matrix: the local outward edge must be lower.
+  const ends=m.children.filter(c=>c.isInstancedMesh&&c.geometry.type==='ExtrudeGeometry');
+  assert.equal(ends.length,1);assert.equal(ends[0].count,2);
+  const geom=ends[0].geometry,positions=geom.attributes.position;
+  const vertexSet=new Set();
+  for(let i=0;i<positions.count;i++){
+   const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+   assert(Math.abs(Math.abs(x)-.5)<1e-6);
+   assert(Math.abs(y+.5)<1e-6&&Math.abs(Math.abs(z)-.5)<1e-6||Math.abs(y-.5)<1e-6&&Math.abs(z)<1e-6);
+   vertexSet.add([x,y,z].map(v=>Math.round(v*2)).join(','));
+  }
+  assert.equal(vertexSet.size,6);
   const keys=[...new Set(p.panels.map(a=>a.mat))];
   const batch=m.children[1+keys.indexOf('shade')],shadePanels=p.panels.filter(a=>a.mat==='shade');
   const matrix=new T.Matrix4();

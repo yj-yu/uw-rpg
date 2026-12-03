@@ -468,6 +468,15 @@ export function researchPlan(b) {
     for(const u of [-1.94,0,1.94])box("shade",u,v+.04*Math.sin(p),y+.04*Math.cos(p),.065,.05,depth,p);
    }
    box("shade",0,0,.18+half*Math.tan(pitch)+.04,length,.08,.12);
+   // Ed LaCasse dusk exterior: the visible gable is glazed with a central
+   // upright. Close both open ends with a true triangular prism, not a box.
+   // End thickness and mullion placement are illustrative; no interior implied.
+   const rise=(half-.06)*Math.tan(pitch);
+   for(const side of [-1,1]){
+    box("glass",side*1.91,0,.18+rise/2,.07,rise,2*half-.12);
+    panels.at(-1).shape="gable";
+    box("shade",side*1.96,0,.18+rise/2,.11,rise,.055);
+   }
   }
  }
  // Cladding Corp's aerial photograph shows the dark-framed rectangular
@@ -528,9 +537,17 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   addShell(ring,plan.splitY,h-plan.splitY,mat("roof"));
  }else addShell(ring,-footing,h+footing,mat("roof"));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
- for(const p of panels){if(!rows.has(p.mat))rows.set(p.mat,[]);rows.get(p.mat).push(p);}
+ for(const p of panels){const key=p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();
- for(const [key,batch] of rows){const m=new T.InstancedMesh(cube,mat(key),batch.length);
+ let gableGeometry;
+ for(const [key,batch] of rows){
+  const triangular=batch[0].shape==="gable";
+  if(triangular&&!gableGeometry){
+   const shape=new T.Shape();shape.moveTo(-.5,-.5);shape.lineTo(.5,-.5);shape.lineTo(0,.5);shape.closePath();
+   gableGeometry=new T.ExtrudeGeometry(shape,{depth:1,bevelEnabled:false});
+   gableGeometry.translate(0,0,-.5);gableGeometry.rotateY(Math.PI/2);
+  }
+  const m=new T.InstancedMesh(triangular?gableGeometry:cube,mat(batch[0].mat),batch.length);
   batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(p.pitch||0,p.angle,p.roll||0,'YXZ');o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
   m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);
  }
