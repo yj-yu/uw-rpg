@@ -1008,3 +1008,42 @@ if(T){
   assert.equal(reads,0);assert(mesh.boundingSphere.equals(paused));
  }
 }
+
+
+// Each moving instance should sample the DEM once, even at the brick floor.
+// The shared factory still samples its seeded positions at initialization.
+if(T){
+ const url=new URL('../../systems/flowering-cherry.js',import.meta.url);
+ if(existsSync(url)){
+  const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(url)).toString('base64'));
+  const world={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+   {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
+  for(const overlay of [false,true]){
+   let reads=0;
+   const h=(x,z)=>30+.25*x-.15*z,heightAt=(x,z)=>{reads++;return h(x,z);};
+   const scene=new T.Scene();
+   const result=replaceQuadLandscapeTrees(T,scene,world,{heightAt,ground:{},addFallingPetals:cherryPetals,
+    addQuadLandscape:(t,s,data)=>{
+     if(overlay){
+      const geo=new T.PlaneGeometry(100,100).rotateX(-Math.PI/2),p=geo.attributes.position;
+      for(let i=0;i<p.count;i++)p.setY(i,h(p.getX(i),p.getZ(i))+.123);
+      geo.computeVertexNormals();
+      const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({side:T.DoubleSide}));
+      mesh.name='Liberal Arts Quad brick walks';s.add(mesh);
+     }
+     return {landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}};
+    }});
+   const mesh=scene.getObjectByName('Falling Yoshino petals'),m=new T.Matrix4();
+   let near=0;
+   for(let frame=0;frame<150;frame++){
+    reads=0;result.update(.2,{x:0,z:0});assert.equal(reads,mesh.count);
+    for(let i=0;i<mesh.count;i++){
+     mesh.getMatrixAt(i,m);const e=m.elements,y=h(e[12],e[14]);
+     assert(e[13]>=y+.13+(overlay?.123:0)-2e-5);
+     if(e[13]<y+.26)near++;
+    }
+   }
+   assert(near>0);
+  }
+ }
+}
