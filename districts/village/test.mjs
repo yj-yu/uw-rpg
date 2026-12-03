@@ -104,6 +104,17 @@ for(const [limit,value,increment] of [[4,4,1],[4,4,1],[16,8,2],[0,1,3]]){
 }
 assert.equal(wetMesh.material[0].map,null,'Do not multiply concrete by a dark asphalt map');
 assert.equal(wetMesh.material[1].userData.uwVillageGrain,undefined);
+// The donor's per-unit shade uses the same scene grain as asphalt/concrete.
+const paverShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+assert.equal(wetMesh.material[1].userData.uwVillagePaverShade,true);
+wetMesh.material[1].onBeforeCompile(paverShader);
+assert.equal(paverShader.uniforms.villagePaverGrain.value,wetMesh.material[2].map);
+assert.match(paverShader.vertexShader,/position\.xz\/vec2\(\.24,\.12\)/);
+assert.match(paverShader.fragmentShader,/tile\.x\+=\.5\*mod\(floor\(tile\.y\),2\.\)/);
+assert.match(paverShader.fragmentShader,/1\.-smoothstep\(\.20,\.98,max\(fw\.x,fw\.y\)\)/);
+assert.match(paverShader.fragmentShader,/mod\(c,251\.\)/);
+assert.equal(asphaltMesh.material[1].userData.uwVillagePaverShade,undefined);
+
 assert.equal(asphaltMesh.material[0].userData.uwVillageGrain,undefined);
 const plainOnly=addVillagePaving(T,new T.Scene(),[road(86,{...base,surface:'concrete'},[[0,0],[0,8]])],()=>0);
 const soloShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
@@ -158,6 +169,12 @@ assert.equal(mesh.material[1].map.colorSpace,T.SRGBColorSpace);
 assert.equal(mesh.material[1].bumpMap.colorSpace,T.NoColorSpace);
 assert.equal(mesh.material[1].bumpMap.wrapT,T.RepeatWrapping);
 assert.equal(mesh.material[1].bumpScale,.004);
+const unitOnlyShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+mesh.material[1].onBeforeCompile(unitOnlyShader);
+assert.deepEqual(unitOnlyShader.uniforms.villagePaverGrain.value.image.data,roadGrain().bytes);
+mesh.onBeforeRender({capabilities:{getMaxAnisotropy:()=>8}});
+assert.equal(unitOnlyShader.uniforms.villagePaverGrain.value.anisotropy,8);
+assert.equal(plainOnly.material[1].userData.uwVillagePaverShade,undefined);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 
 // Non-planar 4 m grid: the interpolated surface must match the two rendered
