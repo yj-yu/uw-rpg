@@ -921,3 +921,18 @@ if(T){
 }
 
 }
+
+// Reuse Three's exact surface raycast and bounding boxes without stale hits.
+if(T){
+ const {quadSurfaceSampler}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const group=new T.Group();group.position.set(3,2,-4);
+ const make=(y)=>{const m=new T.Mesh(new T.PlaneGeometry(10,10).rotateX(-Math.PI/2),new T.MeshStandardMaterial({side:T.DoubleSide}));m.position.y=y;group.add(m);return m;};
+ const lawn=make(.075),brick=make(.123),sample=quadSurfaceSampler(T,[lawn,brick]);
+ assert(lawn.geometry.boundingBox);assert(brick.geometry.boundingBox);
+ assert(Math.abs(sample(3,-4,2)-2.123)<1e-6);
+ assert.equal(sample(30,30,2),null);
+ assert(Math.abs(sample(3,-4,2.13)-2.123)<1e-6);
+ assert.equal(sample(NaN,0,0),null);
+ assert.equal(sample(0,0,NaN),null);
+ assert(Math.abs(sample(3,-4,2)-2.123)<1e-6);
+}

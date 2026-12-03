@@ -671,6 +671,25 @@ export function quadScaleAirbornePetal(e){
  * Call this instead of addQuadLandscape, not after it. The generic landcover
  * pass must receive landcoverBlocked; the player's collision stays unchanged.
  */
+// Share the existing Three.js raycaster between fallen and airborne petals.
+// Mesh.raycast uses a geometry bounding box when available; compute it once
+// for these static, DEM-draped surfaces. No approximated surface elevations.
+export function quadSurfaceSampler(T,surfaces){
+ const ray=new T.Raycaster(),origin=new T.Vector3(),down=new T.Vector3(0,-1,0),hits=[];
+ ray.far=1;
+ for(const mesh of surfaces){
+  mesh.updateWorldMatrix(true,false);
+  if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+ }
+ return (x,z,y)=>{
+  if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(y))return null;
+  hits.length=0;
+  ray.set(origin.set(x,y+.5,z),down);
+  ray.intersectObjects(surfaces,false,hits);
+  return hits.length?hits[0].point.y:null;
+ };
+}
+
 export function replaceQuadLandscapeTrees(T,scene,world,{
  heightAt,blocked=()=>false,ground,season='spring',leafMaterial,crownLod=true,
  shadows=true,addQuadLandscape,addFallingPetals
@@ -691,22 +710,21 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   if(before.has(child))continue;
   child.traverse(mesh=>{
    if(mesh.isMesh&&(mesh.name==='Liberal Arts Quad brick walks'||mesh.name==='Liberal Arts Quad mapped lawns')){
-    mesh.updateWorldMatrix(true,false);surfaces.push(mesh);
+    surfaces.push(mesh);
    }
   });
  }
+ const surfaceHeight=surfaces.length?quadSurfaceSampler(T,surfaces):null;
  const petals=replacement.group.getObjectByName('Fallen cherry petals');
  let lifted=0;
  if(petals&&surfaces.length){
-  const ray=new T.Raycaster(),matrix=new T.Matrix4(),origin=new T.Vector3(),down=new T.Vector3(0,-1,0);
-  ray.far=1;
+  const matrix=new T.Matrix4();
   for(let i=0;i<petals.count;i++){
    petals.getMatrixAt(i,matrix);
    const e=matrix.elements;
-   ray.set(origin.set(e[12],e[13]+.5,e[14]),down);
-   const hit=ray.intersectObjects(surfaces,false)[0];
-   if(hit&&hit.point.y+.02>e[13]+1e-5){
-    e[13]=hit.point.y+.02;petals.setMatrixAt(i,matrix);lifted++;
+   const visibleSurface=surfaceHeight(e[12],e[14],e[13]);
+   if(Number.isFinite(visibleSurface)&&visibleSurface+.02>e[13]+1e-5){
+    e[13]=visibleSurface+.02;petals.setMatrixAt(i,matrix);lifted++;
    }
   }
   if(lifted){petals.instanceMatrix.needsUpdate=true;petals.computeBoundingSphere();}
@@ -726,14 +744,11 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   // coordinate, just as for the static petals. Keep physics on the DEM.
   let particleHeight=heightAt;
   if(surfaces.length){
-   const ray=new T.Raycaster(),origin=new T.Vector3(),down=new T.Vector3(0,-1,0);
-   ray.far=1;
    particleHeight=(x,z)=>{
     const y=heightAt(x,z);
     if(!Number.isFinite(y))return y;
-    ray.set(origin.set(x,y+.5,z),down);
-    const hit=ray.intersectObjects(surfaces,false)[0];
-    return hit?Math.max(y,hit.point.y):y;
+    const surface=surfaceHeight(x,z,y);
+    return Number.isFinite(surface)?Math.max(y,surface):y;
    };
   }
   airborne=addFallingPetals(T,replacement.group,nodes,particleHeight);
