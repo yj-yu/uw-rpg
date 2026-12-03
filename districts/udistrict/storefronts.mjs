@@ -12,11 +12,15 @@ export function planStorefronts(world){
  const surfaceTag=value=>value==null||value===''||value==='no';
  const station=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
  if(!station(world?.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
- const ave=(world.roads||[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&Array.isArray(r.points));
+ const ave=(Array.isArray(world.roads)?world.roads:[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r?.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&Array.isArray(r.points));
  const segments=[];
  for(const r of ave)for(let i=1;i<r.points.length;i++){
   const a=r.points[i-1],b=r.points[i];
-  if(station(a)&&station(b)&&Math.hypot(b[0]-a[0],b[1]-a[1])>1)segments.push({a,b,id:r.id});
+  if(!station(a)||!station(b))continue;
+  // Road direction and length are invariant across candidate walls. Compute
+  // them once instead of allocating a new descriptor for every wall/segment.
+  const sx=b[0]-a[0],sz=b[1]-a[1],sl=Math.hypot(sx,sz);
+  if(Number.isFinite(sl)&&sl>1)segments.push({s:{a,b,id:r.id},sx,sz,sl});
  }
  // Preserve valid triangular neighboring footprints, even when the input
  // ring omits its closing station. They can obstruct a mapped shop just
@@ -105,10 +109,7 @@ export function planStorefronts(world){
    const n=[Math.sign(area)*dz/len,-Math.sign(area)*dx/len],mid=[(a[0]+q[0])/2,(a[1]+q[1])/2];
    // The Ave is split into many OSM ways. Match each bay to the actual
    // aligned centerline, not to a single way chosen by the wall midpoint.
-   const aligned=segments.map(s=>{
-    const sx=s.b[0]-s.a[0],sz=s.b[1]-s.a[1],sl=Math.hypot(sx,sz);
-    return {s,sx,sz,sl};
-   }).filter(({sx,sz,sl})=>Math.abs((dx*sx+dz*sz)/(len*sl))>=.85);
+   const aligned=segments.filter(({sx,sz,sl})=>Math.abs((dx*sx+dz*sz)/(len*sl))>=.85);
    // Clip projected road coverage to the same setback and outward-facing
    // constraints as target(). Three sample rays can miss a narrow gap.
    const intervals=[];
