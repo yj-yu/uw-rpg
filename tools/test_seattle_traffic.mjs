@@ -66,3 +66,15 @@ const {districtPedestrianPlaces,addCampusPedestrians}=await import(asModule(read
  }
  assert.equal(addCampusPedestrians({Group:GroupStub},new GroupStub(),roadFixtures,()=>2,()=>true,anchorFixtures).count,0);
  console.log('District pedestrian mapped anchors and fictional proximity chatter passed');
+
+ // Current checked-in Seattle map identity, without a fabricated Northlake point.
+ const mappedDistricts=districtPedestrianPlaces(world.roads,village,()=>false);
+ assert.equal(mappedDistricts.length,4);
+ const ai2=mappedDistricts.find(p=>p[0]==='Ai2 Northlake');
+ const ai2Way=world.roads.find(r=>String(r.id)==='607520191');
+ assert.ok(ai2&&ai2Way);
+ assert.ok(ai2Way.points.slice(1).some((b,i)=>Math.hypot(ai2[1]-(b[0]+ai2Way.points[i][0])/2,ai2[2]-(b[1]+ai2Way.points[i][1])/2)<1e-7));
+ // Flat fallback must not introduce district crowds.
+ assert.equal(addCampusPedestrians({Group:GroupStub},new GroupStub(),roadFixtures,()=>2,clear).count,0);
+ assert.equal(districtPedestrianPlaces([walk(607520191,[[1400,1400],[1430,1400]],{footway:'sidewalk','oneway:foot':'yes'})],[],clear).length,0);
+ console.log('Actual OSM district anchors and no-DEM fallback guard passed');
