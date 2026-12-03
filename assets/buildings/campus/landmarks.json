@@ -128,6 +128,29 @@
       "center": [-61.448, 160.669],
       "groundAnchor": [-92.453, 181.504],
       "height": 26.38
+    },
+    {
+      "osm_id": 222831554,
+      "name": "Allen Library",
+      "file": "allen-library.glb",
+      "center": [65.451, -76.985],
+      "groundAnchor": [51.72, -101.66],
+      "height": 23.8
+    },
+    {
+      "osm_id": 30922695,
+      "name": "Parrington Hall",
+      "file": "parrington-hall.glb",
+      "center": [-172.587, -269.934],
+      "groundAnchor": [-159.392, -254.844],
+      "height": 23.6
+    },
+    {
+      "osm_id": 56008700,
+      "name": "Lewis Hall",
+      "file": "lewis-hall.glb",
+      "center": [195.749, -425.043],
+      "height": 16.65
     }
   ]
 }
