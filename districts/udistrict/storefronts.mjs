@@ -377,6 +377,7 @@ export function addStorefronts(T,scene,world,height,grid){
 // Safe integration adapter: use the full validated NAVD88 grid, not
 // makeTerrain().grid (which intentionally omits its origin). The runtime
 // height callback remains authoritative for terrain and wall placement.
+const surveyedMounts=new WeakMap();
 export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  const empty=()=>({count:0,mesh:null,ids:[]});
  const g=dem?.grid,summary=terrain?.grid;
@@ -394,5 +395,14 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  if(!matches(0,g.x,g.z)||!matches(g.nx-1,g.x+g.dx*(g.nx-1),g.z)||
     !matches(g.nx*(g.nz-1),g.x,g.z+g.dz*(g.nz-1))||
     !matches(pos.count-1,g.x+g.dx*(g.nx-1),g.z+g.dz*(g.nz-1)))return empty();
- return addStorefronts(T,scene,world,terrain.height,g);
+ // Integration can retry startup hooks on the same scene. Do not stack
+ // identical geometry (z-fighting and extra draw calls), or silently reuse
+ // an overlay belonging to a different terrain or world instance.
+ const previous=surveyedMounts.get(scene);
+ if(previous?.result.mesh.parent===scene){
+  return previous.world===world&&previous.terrain===terrain&&previous.dem===dem&&previous.height===terrain.height&&previous.ground===terrain.ground?previous.result:empty();
+ }
+ const result=addStorefronts(T,scene,world,terrain.height,g);
+ if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,ground:terrain.ground,result});
+ return result;
 }
