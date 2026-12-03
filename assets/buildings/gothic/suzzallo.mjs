@@ -1,5 +1,6 @@
 // Original UW procedural model; coordinates are metres (x east, z south, y up).
 // OSM relation 2955450; see docs/buildings/gothic-suzzallo.md for evidence and credits.
+import {createSuzzalloSlate} from './suzzallo-slate.mjs';
 import {suzzalloOrnaments,suzzalloTracery,suzzalloRoofline} from './suzzallo-ornaments.mjs';
 import {suzzalloTowers} from './suzzallo-towers.mjs';
 import {suzzalloAshlar} from './suzzallo-ashlar.mjs';
@@ -109,7 +110,7 @@ export function createSuzzallo(T,b,{detail='high'}={}) {
   // Counter-clockwise from outside: upward slate normals and outward gable normals.
   // Retain shared two-sided materials for the existing shell and facade batches.
   mats.slate.side=T.DoubleSide;mats.brick.side=T.DoubleSide;
-  roofMesh([[A,C,B],[A,D,C],[D,F,C],[D,E,F]],mats.slate,"Inset slate reading-room roof");
+  group.add(createSuzzalloSlate(T,p,detail,mats.slate));
   roofMesh([[A,E,D],[B,C,F]],mats.brick,"Reading-room roof gables");
   const cube=new T.BoxGeometry(1,1,1), archGeometries=new Map(), batches=new Map();
   function batch(key,mat,g,r){if(!batches.has(key))batches.set(key,{mat,g,rows:[]});batches.get(key).rows.push(r);}

@@ -15,7 +15,14 @@ for(const detail of ['high','low']){
     const mesh=model.getObjectByName(name),pos=mesh.geometry.attributes.position.array,norm=mesh.geometry.attributes.normal.array;
     const node=j.nodes.find(n=>n.name===name),prim=j.meshes[node.mesh].primitives[0];
     assert.equal(prim.indices,undefined);
-    for(const [key,arr] of [['POSITION',pos],['NORMAL',norm]]){
+    const colors=mesh.geometry.attributes.color?.array;
+    if(name.includes('slate')){
+      assert.equal(!!colors,detail==='high');
+      assert.equal(pos.length/9,detail==='high'?2*(10*Math.ceil((p.roof.end-p.roof.start)/1.5)+5)*2:4);
+      assert.equal(mesh.material.side,T.FrontSide);
+      if(colors)assert(colors.every(v=>v>=.87999&&v<=1));
+    }
+    for(const [key,arr] of [['POSITION',pos],['NORMAL',norm],...(colors?[['COLOR_0',colors]]:[])]){
       const acc=j.accessors[prim.attributes[key]],v=j.bufferViews[acc.bufferView];
       assert.equal(acc.count*3,arr.length);
       for(let i=0;i<arr.length;i++)assert(Math.abs(bytes.readFloatLE(start+(v.byteOffset||0)+(acc.byteOffset||0)+4*i)-arr[i])<1e-6);
