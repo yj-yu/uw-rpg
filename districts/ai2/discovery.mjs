@@ -90,6 +90,23 @@ function validatedApproach(p, points, blocked, height, direction) {
   }
   return null;
 }
+// Both independent entries share the same walking-order summary. Retain
+// the final mapped leg, not just the entry-to-checkpoint chord.
+function summarizeApproach(g) {
+  const roundMetre=v=>Math.round(v*10)/10 || 0;
+  const route=g.points, entry=route[0], end=route.at(-1);
+  const previous=route.slice(0,-1).reverse().find(q=>Math.hypot(end[0]-q[0],end[1]-q[1])>1e-6);
+  return {
+    points:route,
+    entryElevationMetres:roundMetre(g.entryElevation),
+    netRiseMetres:roundMetre(g.netRise),
+    sampledAscentMetres:roundMetre(g.ascent),
+    sampledDescentMetres:roundMetre(g.descent),
+    entryChordMetres:roundMetre(Math.hypot(end[0]-entry[0],end[1]-entry[1])),
+    arrivalBearingDegrees:previous?
+      (Math.round(Math.atan2(end[0]-previous[0],previous[1]-end[1])*180/Math.PI)+360)%360:null
+  };
+}
 export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
   // The demo world is not geographic. The collision callback must be the shared
   // live one (terrain.wet + buildings + bounds), after build() completes.
@@ -154,16 +171,8 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
           maxSampledDownhillGradePercent:Math.round(chosen.maxDownhill*1000)/10 || 0};
         // A local six-metre approach cue for the shared journal/map; not a
         // full route from the player, nor a surveyed accessibility claim.
-        const roundMetre=v=>Math.round(v*10)/10 || 0;
-        p.approach={points:chosen.points,entryElevationMetres:roundMetre(chosen.entryElevation),netRiseMetres:roundMetre(chosen.netRise),sampledAscentMetres:roundMetre(chosen.ascent),sampledDescentMetres:roundMetre(chosen.descent)};
-        // A bent mapped approach can arrive from a different direction than
-        // the entry-to-checkpoint chord. Use the last nonzero mapped leg,
-        // not the chord, for an arrival heading. No straight-line routing.
-        const route=chosen.points, entry=route[0], end=route.at(-1);
-        p.approach.entryChordMetres=roundMetre(Math.hypot(end[0]-entry[0],end[1]-entry[1]));
-        const previous=route.slice(0,-1).reverse().find(q=>Math.hypot(end[0]-q[0],end[1]-q[1])>1e-6);
-        p.approach.arrivalBearingDegrees=previous?
-          (Math.round(Math.atan2(end[0]-previous[0],previous[1]-end[1])*180/Math.PI)+360)%360:null;
+        p.approach=summarizeApproach(chosen);
+        const entry=p.approach.points[0];
         // Preserve a second independently validated local entry when it is
         // genuinely distinct. Do not direct players across an untested chord.
         if(alternate){
@@ -172,10 +181,12 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
             p.alternativeApproach={
               // Preserve the actual validated polyline for the existing map adapter.
               // The entry bearing alone cannot describe a bent approach.
-              points:alternate.points,
+              ...summarizeApproach(alternate),
               entryXZ:e.map(v=>Math.round(v*100)/100 || 0),
               entryBearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
-              maxSampledGradePercent:Math.round(alternate.maxGrade*1000)/10 || 0
+              maxSampledGradePercent:Math.round(alternate.maxGrade*1000)/10 || 0,
+              maxSampledUphillGradePercent:Math.round(alternate.maxUphill*1000)/10 || 0,
+              maxSampledDownhillGradePercent:Math.round(alternate.maxDownhill*1000)/10 || 0
             };
           }
         }
@@ -425,7 +436,12 @@ function withFieldNotes(target) {
       notes.push('Sampled cumulative ascent '+a.sampledAscentMetres.toFixed(1)+' m; descent '+a.sampledDescentMetres.toFixed(1)+' m. These describe the rendered terrain, including shoreline adjustments, not a raw DEM survey.');
   }
   const alt=target.alternativeApproach;
-  if(alt)notes.push('Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
+  if(alt){
+    notes.push('Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
+    if(Number.isInteger(alt.arrivalBearingDegrees))
+      notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
+    notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
+  }
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];

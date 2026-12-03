@@ -628,7 +628,7 @@ test('directional grades remain stable when OSM way order reverses',()=>{
 test('two independent mapped approaches expose the steeper alternative without changing the preferred route',()=>{
   const [p]=append([],gradeWorld,open,terrainStub(x=>6+(x<=10?.05:.15)*(x-10)));
   assert.deepEqual(p.approach.points,[[4,0],[10,0]]);
-  assert.deepEqual(p.alternativeApproach,{points:[[16,0],[10,0]],entryXZ:[16,0],entryBearingDegrees:90,maxSampledGradePercent:15});
+  assert.deepEqual(p.alternativeApproach,{points:[[16,0],[10,0]],entryElevationMetres:6.9,netRiseMetres:-.9,sampledAscentMetres:0,sampledDescentMetres:.9,entryChordMetres:6,arrivalBearingDegrees:270,entryXZ:[16,0],entryBearingDegrees:90,maxSampledGradePercent:15,maxSampledUphillGradePercent:0,maxSampledDownhillGradePercent:15});
   assert(p.story.includes('Alternative validated local entry: 90° from the checkpoint; maximum sampled grade 15.0%'));
   assert(p.story.includes('Neither entry is a complete route.'));
 });
@@ -866,4 +866,32 @@ test('disjoint Lake Union parts still report the nearest mapped exterior edge',(
   const evidence=polygons=>append([],w,open,{...terrainStub(()=>7),polygons})[0].waterEvidence;
   assert.equal(evidence([lake,other]).mappedBoundaryDistanceMetres,8);
   assert.deepEqual(evidence([other,lake]),evidence([lake,other]));
+});
+
+test('alternative bent entry reports the final walking leg instead of the diagonal chord',()=>{
+  const road={...water,points:[[-8,4],[-4,4],[-4,0],[4,0],[4,4],[8,4]]};
+  const [p]=append([], {...world,roads:[road]},open,terrainStub(()=>7));
+  const a=p.alternativeApproach;
+  assert.equal(a.entryBearingDegrees,117);
+  assert.equal(a.arrivalBearingDegrees,270);
+  assert.equal(a.entryChordMetres,4.5);
+  assert(p.story.includes('Alternative final-leg walking heading: 270°'));
+});
+test('alternative uphill and downhill remain distinct even when net rise is zero',()=>{
+  const h=x=>x<=10?6:6+.1*Math.max(0,3-Math.abs(x-13));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  const a=p.alternativeApproach;
+  assert.equal(a.netRiseMetres,0);
+  assert.equal(a.sampledAscentMetres,.3);
+  assert.equal(a.sampledDescentMetres,.3);
+  assert.equal(a.maxSampledUphillGradePercent,10);
+  assert.equal(a.maxSampledDownhillGradePercent,10);
+  assert(p.story.includes('Alternative sampled walking grades: uphill 10.0%; downhill 10.0%'));
+});
+test('alternative direction describes entry-to-checkpoint uphill travel, not sampling direction',()=>{
+  const h=x=>x<=10?6:6-.15*(x-10);
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert.equal(p.alternativeApproach.netRiseMetres,.9);
+  assert.equal(p.alternativeApproach.maxSampledUphillGradePercent,15);
+  assert.equal(p.alternativeApproach.maxSampledDownhillGradePercent,0);
 });

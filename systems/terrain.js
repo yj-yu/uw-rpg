@@ -80,6 +80,13 @@ export function waterBounds(p){
  let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity; for (const q of p.outer) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); minz = Math.min(minz, q[1]); maxz = Math.max(maxz, q[1]); }
  return {...p,level:Number.isFinite(p.level)?p.level:5.1,minX:minx,maxX:maxx,minZ:minz,maxZ:maxz};
 }
+// Scalar bounds scan adapted from KAIST world.js (blob 7439aae59643f36aadf3500bd5414c21cdcf3677).
+// The validated DEM can contain hundreds of thousands of vertices.
+export function elevationRange(heights){
+ let minH=Infinity,maxH=-Infinity;
+ for(const h of heights){minH=Math.min(minH,h);maxH=Math.max(maxH,h);}
+ return [minH,maxH];
+}
 export function makeTerrain(T,scene,data){
  validateTerrainDataset(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
@@ -100,14 +107,16 @@ export function makeTerrain(T,scene,data){
  geo.computeVertexNormals();
  // Reuse the SNU index.html scratch-vector pattern (blob afb560a86fe8133c54b4bc217871c47309a678e9).
  const normals=geo.attributes.normal,sun=new T.Vector3(-.42,.82,.38).normalize(),n=new T.Vector3();
- const range=heights.reduce((r,v)=>[Math.min(r[0],v),Math.max(r[1],v)],[Infinity,-Infinity]);const minH=range[0],maxH=range[1],span=Math.max(1,maxH-minH);
+ const [minH,maxH]=elevationRange(heights),span=Math.max(1,maxH-minH);
  const low=new T.Color(0x617b58),mid=new T.Color(0x789568),high=new T.Color(0x98a27b),c=new T.Color();
  for(let i=0;i<pos.count;i++){
   const px=pos.getX(i),pz=pos.getZ(i),h=pos.getY(i);n.set(normals.getX(i),normals.getY(i),normals.getZ(i));
   const t=Math.max(0,Math.min(1,(h-minH)/span));c.copy(t<.55?low:mid).lerp(t<.55?mid:high,t<.55?t/.55:(t-.55)/.45);
   const shade=.58+.42*Math.max(0,n.dot(sun)),noise=.975+.025*Math.sin(px*.09+Math.cos(pz*.04))*Math.cos(pz*.07);
   if(wetNodes[i])c.set(0x536b70);
-  colors.set([c.r*shade*noise,c.g*shade*noise,c.b*shade*noise],i*3);
+  // Write directly to the existing typed buffer, as in SNU index.html's
+  // particle update (blob afb560a86fe8133c54b4bc217871c47309a678e9).
+  const k=i*3;colors[k]=c.r*shade*noise;colors[k+1]=c.g*shade*noise;colors[k+2]=c.b*shade*noise;
  }
  geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeBoundingSphere();const ground=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.name='USGS 3DEP bare-earth terrain';scene.add(ground);
  const waterMat=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide});
