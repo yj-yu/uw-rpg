@@ -310,7 +310,7 @@ test('flat ground is a valid zero-grade observation, not a failed approach',()=>
 test('validated approach exports the actual bent mapped path in walking order',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[0,4],[0,4],[4,4],[4,8]]}]};
   const [p]=select(w,open,()=>5);
-  assert.deepEqual(p.approach,{points:[[4,4],[0,4],[0,2]],entryElevationMetres:5,netRiseMetres:0});
+  assert.deepEqual(p.approach,{points:[[4,4],[0,4],[0,2]],entryElevationMetres:5,netRiseMetres:0,sampledAscentMetres:0,sampledDescentMetres:0});
   let metres=0;for(let i=1;i<p.approach.points.length;i++)metres+=Math.hypot(p.approach.points[i][0]-p.approach.points[i-1][0],p.approach.points[i][1]-p.approach.points[i-1][1]);
   assert.equal(metres,6);
   const reverse={...w,roads:[{...w.roads[0],points:[...w.roads[0].points].reverse()}]};
@@ -320,14 +320,14 @@ test('approach cue follows the gentler direction and reports signed net rise',()
   const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
   const h=x=>12+(x<=10?(x-10)*.04:(x-10)*.18);
   const [p]=select(w,open,h);
-  assert.deepEqual(p.approach,{points:[[4,0],[10,0]],entryElevationMetres:11.8,netRiseMetres:.2});
+  assert.deepEqual(p.approach,{points:[[4,0],[10,0]],entryElevationMetres:11.8,netRiseMetres:.2,sampledAscentMetres:.2,sampledDescentMetres:0});
   const [other]=select(w,x=>x<8,h);
-  assert.deepEqual(other.approach,{points:[[16,0],[10,0]],entryElevationMetres:13.1,netRiseMetres:-1.1});
+  assert.deepEqual(other.approach,{points:[[16,0],[10,0]],entryElevationMetres:13.1,netRiseMetres:-1.1,sampledAscentMetres:0,sampledDescentMetres:1.1});
 });
 test('flat approaches choose a stable entry coordinate and never emit negative zero',()=>{
   const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
   const [p]=select(w,open,()=>0);
-  assert.deepEqual(p.approach,{points:[[4,0],[10,0]],entryElevationMetres:0,netRiseMetres:0});
+  assert.deepEqual(p.approach,{points:[[4,0],[10,0]],entryElevationMetres:0,netRiseMetres:0,sampledAscentMetres:0,sampledDescentMetres:0});
   const reverse={...w,roads:[{...w.roads[0],points:[[20,0],[0,0]]}]};
   assert.deepEqual(select(reverse,open,()=>0),[p]);
 });
@@ -554,4 +554,27 @@ test('independent pixel spacing permits a real in-grid approach beside a narrow 
   const [p]=append([],w,open,terrain);
   assert(p);assert.equal(p.observation.groundElevationMetres,7);
   assert.equal(p.approach.points[0][0],4);
+});
+
+test('rolling approach records climb and descent even when net rise is zero',()=>{
+  const h=x=>6+.1*Math.max(0,3-Math.abs(Math.abs(x-10)-3));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert.equal(p.approach.netRiseMetres,0);
+  assert.equal(p.approach.sampledAscentMetres,.3);
+  assert.equal(p.approach.sampledDescentMetres,.3);
+  assert(p.story.includes('Sampled cumulative ascent 0.3 m; descent 0.3 m.'));
+  assert(p.story.includes('rendered terrain, including shoreline adjustments'));
+});
+test('cumulative ascent and descent follow the direction of walking, not sampling',()=>{
+  const [up]=append([],gradeWorld,open,terrainStub(x=>6+x*.1));
+  const [down]=append([],gradeWorld,open,terrainStub(x=>6-x*.1));
+  assert.equal(up.approach.sampledAscentMetres,.6);
+  assert.equal(up.approach.sampledDescentMetres,0);
+  assert.equal(down.approach.sampledAscentMetres,0);
+  assert.equal(down.approach.sampledDescentMetres,.6);
+});
+test('rolling cumulative observations are stable under OSM way reversal',()=>{
+  const h=x=>6+.1*Math.max(0,3-Math.abs(Math.abs(x-10)-3));
+  const reversed={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:[...r.points].reverse()}))};
+  assert.deepEqual(append([],gradeWorld,open,terrainStub(h)),append([],reversed,open,terrainStub(h)));
 });
