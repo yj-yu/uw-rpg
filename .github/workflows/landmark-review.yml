@@ -21,6 +21,8 @@ on:
       - 'data/world.json'
       - 'tools/test_woodland.mjs'
       - 'systems/landmark-buildings.js'
+      - 'systems/landmark-sites.js'
+      - 'data/landmark-sites.json'
       - 'assets/buildings/research/**'
       - 'tools/buildings/research/**'
       - 'game.js'
@@ -33,6 +35,8 @@ on:
       - 'tools/blender_bootstrap.py'
       - 'assets/generated/**'
       - 'systems/landmark-buildings.js'
+      - 'systems/landmark-sites.js'
+      - 'data/landmark-sites.json'
       - 'systems/terrain.js'
       - 'systems/landcover.js'
       - 'systems/building-batches.js'
@@ -69,11 +73,10 @@ jobs:
         run: node tools/buildings/research/test-cse-facades.mjs
       - name: Check real OSM building matches and geometry
         run: |
-          node --input-type=module <<'JS'
+          node --experimental-default-type=module --input-type=module <<'JS'
           import * as T from 'three';
           import fs from 'node:fs';
-          const src=fs.readFileSync('systems/landmark-buildings.js','utf8');
-          const {createLandmark,landmarkType}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+          import {createLandmark,landmarkType} from './systems/landmark-buildings.js';
           const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
           const matches=[];
           for(const b of world.buildings){
