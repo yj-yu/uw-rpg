@@ -66,7 +66,7 @@ for(const p of [...plans,fixture,reverse]){
  const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
  for(let i=0;i<a.positions.length;i+=9){
   // The solid sill has upward, downward and lateral faces tested below.
-  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26)continue;
+  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26||a.colors[i]===.25)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
@@ -371,3 +371,32 @@ for(const p of [fixture,reverse]){
 }
 const returnTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.26).length;
 assert.equal(returnTriangles,flashingTriangles/5);
+
+// Side returns close the existing 35 mm offset only at exposed run ends.
+const sideFaces=mesh=>{
+ const out=[];
+ for(let i=0;i<mesh.positions.length;i+=9)if(mesh.colors[i]===.25){
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
+  assert.ok(Math.hypot(nx,nz)>0);
+  assert.ok(mesh.materialIndices[0].includes(i/3));
+  out.push({x,nx,nz,points:[[x,y,z],[X,Y,Z],[U,V,W]]});
+ }
+ return out;
+};
+for(const p of [fixture,reverse]){
+ const faces=sideFaces(storefrontVertices([p],()=>0));
+ assert.equal(faces.length,4);
+ for(const f of faces){
+  assert.ok(Math.abs(f.x-.25)<1e-8?f.nx<0:f.nx>0);
+  assert.ok(Math.abs(f.nz)<1e-8);
+  assert.ok(f.points.every(([x,y,z])=>Math.abs(x-f.x)<1e-8&&y>=.12-1e-8&&y<=3.15+1e-8&&z>=-.035-1e-8&&z<=1e-8));
+ }
+}
+assert.equal(sideFaces(storefrontVertices(clear,()=>0)).length,4);
+assert.equal(sideFaces(storefrontVertices(gap,()=>0)).length,8);
+const stepped={...fixture,a:[0,0],q:[8,0],len:8,center:[4,5],visibleBays:[0,1,2]};
+const steppedHeight=(x,z)=>z!==5&&x>3&&x<5?5:0;
+assert.equal(sideFaces(storefrontVertices([stepped],steppedHeight)).length,8);
+const mappedSideFaces=sideFaces(exact).length;
+console.log(JSON.stringify({sideReturnTriangles:mappedSideFaces,sideReturns:mappedSideFaces/2}));

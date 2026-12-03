@@ -209,7 +209,7 @@ function baySamples(l,r,point,height,wallBottom,grid){
 
 export function storefrontVertices(plans,height,grid){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
- const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27],headerReturn:[.26,.23,.21]};
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27],headerReturn:[.26,.23,.21],sideReturn:[.25,.22,.20]};
  for(const p of plans){
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
@@ -254,6 +254,7 @@ export function storefrontVertices(plans,height,grid){
    face([d,D,C,c],[0,1,0]);face([a,b,B,A],[0,-1,0]);
    face([a,A,D,d],[-dx,0,-dz]);face([b,c,C,B],[dx,0,dz]);
   }
+  const rendered=new Map();
   for(let i=0;i<n;i++){
    if(p.visibleBays&&!p.visibleBays.includes(i))continue;
    const l=margin+i*w,r=l+w;
@@ -306,7 +307,22 @@ export function storefrontVertices(plans,height,grid){
    // A shallow metal head flashing gives the upper fascia a real shadow line.
    // Inset ends avoid adjacent bay caps; stay inside the existing 75 mm envelope.
    metalProjection(l+.025,r-.025,band+.10,band+.18,.065,palette.headDepth);
+   rendered.set(i,{l,r,lowL:samples[0].y,lowR:samples.at(-1).y});
    if(!ids.includes(p.id))ids.push(p.id);
+  }
+  // Close only exposed ends of successfully rendered runs (including bays
+  // skipped for insufficient height). Adjacent bays need no internal cap.
+  for(const [i,bay] of rendered){
+   for(const [side,u,low] of [[-1,bay.l,bay.lowL],[1,bay.r,bay.lowR]]){
+    if(rendered.has(i+side))continue;
+    const [bx,bz]=point(u,0),[fx,fz]=point(u);
+    const corners=[[bx,low,bz],[fx,low,fz],[fx,top,fz],[bx,top,bz]];
+    const nx=-(fz-bz)*(top-low),nz=(fx-bx)*(top-low);
+    const flip=(nx*dx+nz*dz)*side<0;
+    for(const j of flip?[0,2,1,0,3,2]:[0,1,2,0,2,3]){
+     materialIndices[0].push(positions.length/3);positions.push(...corners[j]);colors.push(...palette.sideReturn);
+    }
+   }
   }
  }
  return {positions,colors,ids,materialIndices};
