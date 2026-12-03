@@ -1046,3 +1046,20 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village SNU furniture metric width adapter passed');
 }
+
+
+// Village draping delegates to the current shared Seattle triangle sampler,
+// using rendered grid Y values, including at the edge and outside clamped bounds.
+{
+ const {triangleHeight}=await import('../../systems/terrain.js');
+ const ground=new T.PlaneGeometry(12,8,3,2).rotateX(-Math.PI/2);
+ const p=ground.attributes.position,values=[];
+ for(let i=0;i<p.count;i++){p.setY(i,Math.sin(i)*7);values.push(p.getY(i));}
+ const grid={nx:4,nz:3,x:p.getX(0),z:p.getZ(0),dx:4,dz:4};
+ const drape=promenadeDrape(ground);assert(drape);
+ for(let x=-8;x<=8;x+=.25)for(let z=-6;z<=6;z+=.25)
+  assert(Math.abs(drape.height(x,z)-triangleHeight(grid,values,x,z))<1e-12);
+ p.setY(1,NaN);assert.equal(promenadeDrape(ground),null);
+ ground.dispose();
+ console.log('Village shared rendered-triangle sampler regression passed');
+}
