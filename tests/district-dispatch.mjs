@@ -79,3 +79,34 @@ console.log('District dispatch: '+checks+' assertions passed');
  eq(createProgress([a]).startJob(j.id),false);
 }
 console.log('District dispatch total: '+checks+' assertions passed');
+
+ // Ai2 dispatch reuses the mapped district targets; a missing target disables the job.
+ {
+  storage.clear();
+  const j=DISTRICT_JOBS.find(x=>x.id==='ai2-field-notes');
+  const points=[...new Set(j.stops)].map((name,i)=>({name,x:100*i,z:0}));
+  let p=createProgress(points);
+  eq(j.stops.length,4);
+  eq(p.available(j),true);
+  eq(createProgress(points.slice(0,2)).available(j),false);
+  eq(p.startJob(j.id),true);
+  p.update(1,points[0]);
+  eq(p.job.next,points[1].name);
+  for(let x=10;x<=100;x+=10)p.update(1,{x,z:0});
+  eq(p.job.next,points[2].name);
+  for(let x=110;x<=200;x+=10)p.update(1,{x,z:0});
+  eq(p.job.next,points[0].name);
+  eq(p.state.dispatch[j.id],undefined);
+  for(let x=190;x>=0;x-=10)p.update(1,{x,z:0});
+  eq(p.job,null);
+  eq(districtReputation(p.state.dispatch,j.district),3);
+  eq(p.state.cash,3*25+j.cash);
+  eq(p.state.xp,3*100+j.xp);
+  p=createProgress(points);
+  eq(districtReputation(p.state.dispatch,j.district),3);
+  eq(p.startJob(j.id),true);
+  p.update(1,points[0]);p.update(1,points[2]);
+  eq(p.job,null);
+  eq(p.state.cash,3*25+j.cash);
+ }
+ console.log('District dispatch including Ai2: '+checks+' assertions passed');
