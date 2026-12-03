@@ -451,6 +451,17 @@ export function researchPlan(b) {
     }
    }
   }
+  // Lara Swimmer/Esto east exterior: a continuous projecting masonry
+  // header and slender metal flashing visually unite the workshop bays.
+  // Fit to the existing OSM edge, above the glazing and below level 1.
+  // Depth, height and setbacks are estimates, not a measured lintel.
+  if(ieb&&nx>.65&&len>=8){
+   const w=len-.14, bottom=fh*.93, top=fh*.98;
+   add("iebBrick",len/2,(bottom+top)/2,w,top-bottom,.18,.09);
+   panels.at(-1).workshopHeader="masonry";
+   add("metal",len/2,fh-.025,w,.025,.20,.10);
+   panels.at(-1).workshopHeader="flashing";
+  }
   if(e===entry){
    const t=(Math.floor(n/2)+.5)*bay;
    add(gates||ieb?"black":"shade",t,Math.min(3.32,fh-.12),Math.min(len-.2,bay*1.8),.22,.72,.34);

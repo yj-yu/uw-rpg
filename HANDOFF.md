@@ -58,3 +58,6 @@ The north Memorial Way entry uses mapped monument anchors for its bronze W and m
 Red Square, the Liberal Arts Quad, Drumheller Fountain and the Northlake trail edge have photo-guided ground surfaces and planting details. Existing paths and collision footprints provide their map context. [Red Square evidence](docs/RED_SQUARE_EVIDENCE.md) · [Quad evidence](docs/quad-landscape-references.md) · [Drumheller and street evidence](docs/DRUMHELLER_AND_STREETS.md) · [Northlake landscape evidence](docs/NORTHLAKE_LANDSCAPE_EVIDENCE.md)
 
 All UI, quests, documentation and issue templates must be in English. Test desktop/mobile input, collisions, performance, server behavior and screenshots before merge. Update this handoff after each verified milestone.
+
+## ETAVERSE photo gallery
+- P or the camera button captures the actual renderer. The confirmation panel uploads only after a deliberate click, using school=uw at the shared univ-world /photos endpoint. Optional public nickname and caption; no account data. The deletion token is stored in univ.myphotos on the same origin. The adapter is disabled in review mode. Contract check: node tests/etaverse-photo.test.cjs.

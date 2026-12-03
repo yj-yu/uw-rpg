@@ -413,6 +413,28 @@ for(const b of hits){
    assert(Math.abs(along(mullions[0]))<1e-8);
    assert.equal(mullions[0].ht,a.ht-.12);
   }
+  const headers=p.panels.filter(a=>a.workshopHeader), fh=p.h/5;
+  const eastEdges=p.ring.map((a,i)=>{
+   const q=p.ring[(i+1)%p.ring.length], dx=q[0]-a[0], dz=q[1]-a[1], len=Math.hypot(dx,dz);
+   return {a,q,len,nx:dz/len,nz:-dx/len};
+  }).filter(e=>e.len>=8&&e.nx>.65);
+  assert(eastEdges.length>0);assert.equal(headers.length,2*eastEdges.length);
+  for(const e of eastEdges){
+   const x=(e.a[0]+e.q[0])/2,z=(e.a[1]+e.q[1])/2;
+   const find=(kind,offset)=>headers.filter(a=>a.workshopHeader===kind&&Math.hypot(a.x-x-e.nx*offset,a.z-z-e.nz*offset)<1e-7);
+   const masonry=find('masonry',.09), flashing=find('flashing',.10);
+   assert.equal(masonry.length,1);assert.equal(flashing.length,1);
+   const m=masonry[0], f=flashing[0];
+   assert.equal(m.mat,'iebBrick');assert.equal(f.mat,'metal');
+   assert(Math.abs(m.w-e.len+.14)<1e-7);assert.equal(m.w,f.w);
+   assert(Math.abs(m.y-m.ht/2-fh*.93)<1e-7);
+   assert(Math.abs(m.y+m.ht/2-fh*.98)<1e-7);
+   assert(m.y-m.ht/2>fh*.91+.04);
+   assert(f.y+f.ht/2<fh);assert(f.y+f.ht/2>m.y+m.ht/2);
+   assert(Math.abs(Math.sin(m.angle)-e.nx)<1e-7);
+   assert(Math.abs(Math.cos(m.angle)-e.nz)<1e-7);
+   assert.equal(m.angle,f.angle);assert.equal(m.d,.18);assert.equal(f.d,.20);
+  }
   // The entry cue uses two ground-based glass leaves, a transom, and hardware.
   const leaves=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065&&Math.abs(a.y-a.ht/2-.04)<1e-8);
   assert.equal(leaves.length,2);
