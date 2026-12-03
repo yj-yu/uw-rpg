@@ -378,6 +378,30 @@ for(const b of hits){
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.60&&a.d===.075).length,2);
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
   assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
+  // Timber panel joints expose a recessed backing without changing the former face plane.
+  const backing=p.panels.filter(a=>a.mat==='black'&&a.d===.08&&Math.abs(a.ht-(p.h/6-.06))<1e-8);
+  const timber=p.panels.filter(a=>a.mat==='lsbCopper');
+  assert(backing.length>0);
+  let panelCount=0;
+  for(const a of backing){
+   const cols=a.w>=1.10?2:1, pw=(a.w-.014*(cols-1))/cols, ph=(a.ht-.014)/2;
+   const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+   const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+   const pieces=timber.filter(q=>q.angle===a.angle&&Math.abs(outward(q)-.0575)<1e-7&&Math.abs(along(q))<a.w/2&&Math.abs(q.y-a.y)<a.ht/2);
+   assert.equal(pieces.length,cols*2);panelCount+=pieces.length;
+   for(const q of pieces){
+    assert(Math.abs(q.w-pw)<1e-8&&Math.abs(q.ht-ph)<1e-8&&q.d===.045);
+    assert(Math.abs(along(q))+q.w/2<=a.w/2+1e-8);
+    assert(Math.abs(q.y-a.y)+q.ht/2<=a.ht/2+1e-8);
+    assert(Math.abs(outward(q)+q.d/2-.08)<1e-7);
+    assert(outward(q)-q.d/2<a.d/2);
+   }
+   const lower=pieces.filter(q=>q.y<a.y),upper=pieces.filter(q=>q.y>a.y);
+   assert.equal(lower.length,cols);assert.equal(upper.length,cols);
+   assert(Math.abs(upper[0].y-lower[0].y-ph-.014)<1e-8);
+   if(cols===2){for(const row of [lower,upper])assert(Math.abs(Math.abs(along(row[0])-along(row[1]))-pw-.014)<1e-8);}
+  }
+  assert.equal(panelCount,timber.length);
   const fins=p.panels.filter(a=>a.mat==='pv'&&!a.roofFixture),fh=p.h/6;
   assert.equal(fins.length,496);
   assert(fins.every(a=>a.w===.028&&a.d>=.45&&a.d<=.70));

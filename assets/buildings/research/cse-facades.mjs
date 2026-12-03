@@ -153,7 +153,19 @@ export function researchPlan(b) {
       add("black",t,top-.035,w,.07,.13,.20);
       const inner=j===Math.floor(n/2)?-1:1;
       add("metal",t+inner*dw*.32,sill+dh*.48,.04,.60,.075,.27);
-     }else if(copper){add("lsbCopper",t,y+fh*.5,w,fh-.06,.12,.08);}
+     }else if(copper){
+      // Parklex confirms Rustik natural timber cladding; Kevin Scott's
+      // exterior close-up shows tall rectangular panels with fine dark joints.
+      // Retain the existing facade extent and face plane. The 14 mm joints
+      // and panel subdivisions are estimated, not a measured panel schedule.
+      const ht=fh-.06, cols=w>=1.10?2:1, rows=2, gap=.014;
+      add("black",t,y+fh*.5,w,ht,.08,.06);
+      const pw=(w-gap*(cols-1))/cols, ph=(ht-gap*(rows-1))/rows;
+      for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+       add("lsbCopper",t+(col-(cols-1)/2)*(pw+gap),
+        y+fh*.5+(row-(rows-1)/2)*(ph+gap),pw,ph,.045,.1175);
+      }
+     }
      else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,finBay?.105:.055,glassHeight,finBay?.22:.16,.14);}
      add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
      if(solar&&f>=2){
@@ -437,7 +449,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const {profile,ring,h,panels}=plan;
  const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
  const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h;
- const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.78,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.78,.15],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0]};
+ const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.78,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");
