@@ -324,7 +324,10 @@ function surfaceClearanceSegments(roads){
   const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(t.highway);
   const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway)&&t.sidewalk!=='no'&&t.sidewalk!=='separate';
   for(let i=1;i<(road.points||[]).length;i++){
-   const a=road.points[i-1],b=road.points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   const a=road.points[i-1],b=road.points[i];
+   // Shared woodland input validation: never bridge gaps in malformed ways.
+   if(![a,b].every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))continue;
+   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(len<.05)continue;
    segments.push([a,b,half]);
    if(sidewalk)for(const sign of [-1,1]){
@@ -512,7 +515,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  for(const area of areas){
   if(area.tags?.leisure!=='garden')continue;
   const ring=area.points;
-  if(!Array.isArray(ring)||ring.length<4||!ring.every(p=>drape.contains(...p)))continue;
+  if(!validClosedRing(ring)||!ring.every(p=>drape.contains(...p)))continue;
   const pool=[];
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
   for(let x=Math.ceil(Math.min(...xs)/step)*step;x<Math.max(...xs);x+=step){
@@ -571,6 +574,11 @@ export function gardenCoverYaw(x,z){
  h=(h^(h>>>13))*1274126177;
  return ((h^(h>>>16))>>>0)/4294967296*Math.PI*2;
 }
+// KAIST campus-planting.js coordinate-seeded hue selection (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5), retaining the Village palette.
+export function gardenCoverTint(x,z){
+ const r=Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1;
+ return [0x3f6b33,0x4d7a3c,0x567a40][Math.floor(r*3)];
+}
 export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[]){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas);
  if(!sites.length)return 0;
@@ -595,23 +603,23 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
  // (UW landcover.js blob 9c80d165c5eccfc9a064bdc61aaf4e110dc69c30;
  // KAIST campus-planting.js blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
  // A tight per-sector sphere permits normal Three.js frustum culling. Keep
- // the original global index for color and share one geometry/material.
+ // the coordinate-seeded color and share one geometry/material.
  const sectors=new Map();
- for(const [i,site] of sites.entries()){
+ for(const site of sites){
   const key=Math.floor(site.x/240)+","+Math.floor(site.z/240);
   if(!sectors.has(key))sectors.set(key,[]);
-  sectors.get(key).push({site,i});
+  sectors.get(key).push({site});
  }
  const o=new T.Object3D(),color=new T.Color();
  for(const [key,sector] of sectors){
   const mesh=new T.InstancedMesh(geometry,material,sector.length);
-  sector.forEach(({site:{x,z,y,radius},i},slot)=>{
+  sector.forEach(({site:{x,z,y,radius}},slot)=>{
    // Low ornamental cover does not create a new collision obstacle.
    // Sink the base slightly to maintain terrain contact on sloping beds.
    o.position.set(x,y+radius*.36,z);
    o.rotation.y=gardenCoverYaw(x,z);
    o.scale.set(radius,radius*.48,radius);o.updateMatrix();mesh.setMatrixAt(slot,o.matrix);
-   color.set(i%3===0?0x3f6b33:i%3===1?0x4d7a3c:0x567a40);mesh.setColorAt(slot,color);
+   color.set(gardenCoverTint(x,z));mesh.setColorAt(slot,color);
   });
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
   mesh.computeBoundingSphere();mesh.name='Village garden groundcover proxies '+key;

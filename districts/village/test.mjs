@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,villageFurnitureClearance} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -751,7 +751,7 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
 
  
 // Groundcover uses the shared 240 m sector contract without moving any proxy,
-// changing its global tint index, or multiplying geometry/material resources.
+// changing its coordinate-seeded tint, or multiplying geometry/material resources.
 {
  // Separate these small beds by more than one sector; the original
  // fixture put two distant beds in the same sector and wrongly required
@@ -798,7 +798,7 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
    assert(index>=0&&!seen.has(index));seen.add(index);
    const s=sites[index];localIds.add(s.areaId);
    assert(Math.abs(e[13]-s.y-s.radius*.36)<.001);
-   assert.equal(color.getHex(),index%3===0?0x3f6b33:index%3===1?0x4d7a3c:0x567a40);
+   assert.equal(color.getHex(),gardenCoverTint(s.x,s.z));
    assert(mesh.name.endsWith(Math.floor(s.x/240)+','+Math.floor(s.z/240)));
   }
   assert.deepEqual(new Set(mesh.userData.osmGardenIds),localIds);
@@ -806,3 +806,33 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.equal(seen.size,sites.length);
  console.log('KAIST groundcover sector culling preserves all proxy transforms and colors:',seen.size,'sectors:',keys.size);
 }
+
+ // KAIST coordinate-seeded tint survives reordered OSM beds.
+ {
+  const bed=(id,x)=>({id,tags:{leisure:'garden'},points:[[x,-5],[x,5],[x+10,5],[x+10,-5],[x,-5]]});
+  const beds=[bed(1400,-245),bed(1401,475),bed(1402,955)];
+  const drape={contains:()=>true,height:(x,z)=>.01*x-.02*z};
+  const poseColors=areas=>{
+   const scene=new T.Scene(),result=new Map();
+   const count=addVillageGardenCover(T,scene,areas,[],drape);
+   for(const lod of scene.children){
+    const [near,far]=lod.levels.map(l=>l.object);
+    assert.equal(near.instanceColor,far.instanceColor);
+    for(let i=0;i<near.count;i++){
+     const m=new T.Matrix4(),c=new T.Color();near.getMatrixAt(i,m);near.getColorAt(i,c);
+     const key=m.elements[12].toFixed(3)+','+m.elements[14].toFixed(3);
+     assert(!result.has(key));result.set(key,[c.getHex(),...m.elements]);
+    }
+   }
+   assert.equal(result.size,count);return result;
+  };
+  const a=poseColors(beds),b=poseColors([...beds].reverse());
+  assert(a.size>0);assert.deepEqual(a,b);assert.equal(new Set([...a.values()].map(v=>v[0])).size,3);
+  const line={tags:{highway:'footway'},points:[[-10,0],[-5,0],null,[5,0],[10,0],[NaN,0]]};
+  const guard=villageFurnitureClearance({roads:[line]});
+  assert(guard(-7,0,0));assert(guard(7,0,0));assert(!guard(0,0,0));
+  assert.doesNotThrow(()=>gardenCoverSites(beds,[line],drape));
+  assert.deepEqual(gardenCoverSites([{...beds[0],points:beds[0].points.slice(0,-1)}],[],drape),[]);
+  assert.deepEqual(gardenCoverSites([{...beds[0],points:[...beds[0].points.slice(0,-1),null,beds[0].points[0]]}],[],drape),[]);
+  console.log('Village stable foliage tint and malformed OSM ring/centerline guard passed');
+ }
