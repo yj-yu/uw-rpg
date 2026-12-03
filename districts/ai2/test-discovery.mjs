@@ -753,3 +753,31 @@ test('contained hole is retained after outer and inner ring reversal',()=>{
   assert.equal(e(outer,hole).mappedBoundaryDistanceMetres,5);
   assert.deepEqual(e(outer,hole),e([...outer].reverse(),[...hole].reverse()));
 });
+
+
+test('concave outer ring rejects a detached hole inside its bounding box',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-30,-30],[30,-30],[30,30],[5,30],[5,8],[-5,8],[-5,30],[-30,30],[-30,-30]];
+  const hole=[[-2,10],[2,10],[2,12],[-2,12],[-2,10]];
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes:[hole]}]});
+  assert(p);assert.equal(p.waterEvidence,undefined);
+  assert(p.story.includes('Mapped shoreline observation unavailable'));
+});
+test('hole vertices inside a concave lake cannot bridge an exterior cutout',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-30,-30],[30,-30],[30,30],[5,30],[5,8],[-5,8],[-5,30],[-30,30],[-30,-30]];
+  const hole=[[-10,10],[10,10],[10,12],[-10,12],[-10,10]];
+  for(const o of [outer,[...outer].reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer:o,holes:[hole]}]});
+    assert.equal(p.waterEvidence,undefined);assert.equal(p.observation.groundElevationMetres,7);
+  }
+});
+test('valid hole in a concave lake is retained; boundary-touching hole is not',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-30,-30],[30,-30],[30,30],[5,30],[5,8],[-5,8],[-5,30],[-30,30],[-30,-30]];
+  const hole=[[0,-5],[20,-5],[20,5],[0,5],[0,-5]];
+  const evidence=(outer,hole)=>append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes:[hole]}]})[0].waterEvidence;
+  assert.equal(evidence(outer,hole).mappedBoundaryDistanceMetres,5);
+  assert.deepEqual(evidence(outer,hole),evidence([...outer].reverse(),[...hole].reverse()));
+  assert.equal(evidence(outer,[[10,-5],[30,-5],[30,5],[10,5],[10,-5]]),undefined);
+});
