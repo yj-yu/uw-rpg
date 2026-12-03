@@ -1,7 +1,7 @@
 // Scoped Suzzallo GLB visual replacement. Reuses Savery's detached scene and
 // single-swap pattern; the integration owner retains the OSM collision rings.
 // OSM contributors, ODbL 1.0. See docs/buildings/gothic-suzzallo.md.
-import {matchesSuzzalloFoundation,createSuzzalloFoundation} from './suzzallo-foundation.mjs';
+import {matchesSuzzalloFoundation,createSuzzalloFoundation,isSuzzalloRelation} from './suzzallo-foundation.mjs';
 const anchor=[-5.545,-86.1], EPS=.002;
 const near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<EPS;
 const same=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((x,i)=>near(x,b[i]));
@@ -46,13 +46,17 @@ export function createSuzzalloGLBLOD(T,b,high,low,{baseHeight=0,terrainHeightAt,
   root.add(lod,skirt);root.updateMatrixWorld(true);return root;
 }
 const pending=new WeakMap();
+// Count both representations, including ambiguous bare IDs, before selection.
+// Never replace an already loaded campus GLB with this alternative model.
+const candidateId=id=>id==='relation/2955450'||String(id)==='2955450';
 function target({scene,buildings,reviewBuildings}){
-  const matches=buildings.filter(b=>Number(b?.id)===2955450);
-  const entries=reviewBuildings.filter(e=>Number(e?.id)===2955450);
+  const matches=buildings.filter(b=>candidateId(b?.id));
+  const entries=reviewBuildings.filter(e=>candidateId(e?.id));
   if(matches.length!==1||entries.length!==1||!matchesSuzzalloFoundation(matches[0]))return null;
   const b=matches[0],entry=entries[0],old=entry.mesh;
-  // Integration must explicitly register a hole-aware visual entry after #19.
-  if(!['landmark','mapped-relation'].includes(entry.source)||entry.name!=='Suzzallo Library'||
+  // Current main registers the supplemental relation with a string ID.
+  // A successful campus-manifest GLB is authoritative; use only the fallback.
+  if(entry.glbFile||!isSuzzalloRelation(b)||!['landmark','mapped-relation'].includes(entry.source)||entry.name!=='Suzzallo Library'||
      !old?.isObject3D||old.parent!==scene||old.position.x!==0||old.position.z!==0||!Number.isFinite(old.position.y)||
      !matchesSuzzalloFoundation({...b,points:entry.footprint,holes:entry.holes}))return null;
   return {b,entry,old};
