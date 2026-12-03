@@ -299,3 +299,17 @@ for(const p of [fixture,reverse]){
  assert.ok(verts.every(([x,y,z])=>(x>=.256-1e-9&&x<=.314+1e-9||x>=2.586-1e-9&&x<=2.644+1e-9)&&y>=.515-1e-9&&y<=2.815+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
  assert.ok(verts.some(v=>Math.abs(v[2]+.055)<1e-9));
 }
+
+// Broad-phase buckets must preserve exact occlusion across negative cell
+// boundaries and for buildings covering many cells, without moving any wall.
+const shifted=(w,x,z)=>({...w,roads:w.roads.map(r=>({...r,points:r.points.map(p=>[p[0]+x,p[1]+z])})),buildings:w.buildings.map(b=>({...b,points:b.points.map(p=>[p[0]+x,p[1]+z])}))});
+const obstructed={...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points:thin}]};
+for(const [x,z] of [[-21,-19],[19,20],[-1,39],[40,-40]]){
+ const mapped=planStorefronts(shifted(obstructed,x,z));
+ assert.equal(mapped.length,1);
+ assert.deepEqual(mapped[0].visibleBays,[1,2,3]);
+}
+const wideBlocker={...blocker,points:[[-5000,-6],[5000,-6],[5000,-4],[-5000,-4]]};
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,wideBlocker]}),[]);
+const hugeBlocker={...blocker,points:[[-5000,-6000],[5000,-6000],[5000,-4],[-5000,-4]]};
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,hugeBlocker]}),[]);
