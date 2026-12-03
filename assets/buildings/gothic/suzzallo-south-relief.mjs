@@ -73,9 +73,10 @@ export function planSuzzalloSouthRelief(b,detail='high'){
       add('glazing','glass',t,y,w,h,.075,.07);
       add('mullion','stone',t,y,.13,h,.13,.135);
       if(detail==='high'){
-        for(const dt of [-w/4,w/4])add('lead','lead',t+dt,y,.045,h,.04,.115);
+        // Stagger crossing lead faces by 3 mm to avoid coplanar shimmer.
+        for(const dt of [-w/4,w/4])add('lead','lead',t+dt,y,.045,h,.04,.118);
         for(const dy of [-h/4,0,h/4])add('lead','lead',t,y+dy,w,.045,.04,.115);
-        add('sill','stone',t,y-h/2-.13,w+.45,.18,.32,.13);
+        add('sill','stone',t,y-h/2-.13,w+.45,.18,.32,.13,'sill');
       }
     }
   }
@@ -89,11 +90,16 @@ export function createSuzzalloSouthRelief(T,b,detail='high'){
   // Reuse the west-wing tapered square pinnacle geometry technique.
   const pinnacle=new T.CylinderGeometry(.07,Math.SQRT1_2,1,4,1,false);
   pinnacle.rotateY(Math.PI/4);
+  // One shared wedge-like sill: the top falls toward the street by 45 mm
+  // at the illustrative 0.18 m height. The bottom and rear stay fixed.
+  const sill=new T.BoxGeometry(1,1,1),sp=sill.attributes.position;
+  for(let i=0;i<sp.count;i++)if(sp.getY(i)>.0)sp.setY(i,.5-.25*(sp.getZ(i)+.5));
+  sp.needsUpdate=true;sill.computeVertexNormals();sill.computeBoundingBox();sill.computeBoundingSphere();
   // Same instanced box technique and palette as the existing Gothic model.
   for(const [key,color] of Object.entries({stone:0xc2b39d,glass:0x334b53,lead:0x77817b})){
     if(!p.rows.some(r=>r.mat===key))continue;
     const mat=new T.MeshStandardMaterial({color,roughness:key==='glass'?.38:.85,metalness:key==='glass'?.12:0});
-    for(const [kind,geometry] of [['box',cube],['pinnacle',pinnacle]]){
+    for(const [kind,geometry] of [['box',cube],['pinnacle',pinnacle],['sill',sill]]){
     const rows=p.rows.filter(r=>r.mat===key&&r.kind===kind);if(!rows.length)continue;
     const batch=new T.InstancedMesh(geometry,mat,rows.length);batch.name='South relief '+kind+' '+key;
     rows.forEach((r,i)=>{dummy.position.set(r.x,r.y,r.z);dummy.rotation.set(0,r.angle,0);dummy.scale.set(r.w,r.h,r.d);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);});
