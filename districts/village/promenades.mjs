@@ -707,18 +707,23 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
  }
  const areas={...general.areas};
  let replaced=0,turfCount=0,turfMap=null,turfMaterial=null;
- // Render each existing polygon through the shared renderer exactly once
- // so the material is associated with its authoritative OSM surface tag.
- for(const area of landscaped){
+ // Preserve the shared SNU/KAIST vertex-color material batching for ordinary
+ // planted parcels. Explicit synthetic turf still needs per-OSM-ID association.
+ const isTurf=area=>area.tags?.surface==='artificial_turf'&&
+  (area.tags?.leisure||area.tags?.landuse||area.tags?.natural)==='grass';
+ const ordinary=landscaped.filter(area=>!isTurf(area));
+ const batches=[...(ordinary.length?[ordinary]:[]),...landscaped.filter(isTurf).map(area=>[area])];
+ for(const batch of batches){
+  const area=batch.length===1?batch[0]:null;
   const start=scene.children.length;
-  const village=addLandcover(T,scene,{...world,areas:[area],trees:[],treeRows:[]},height,noTrees);
+  const village=addLandcover(T,scene,{...world,areas:batch,trees:[],treeRows:[]},height,noTrees);
   for(const [kind,count] of Object.entries(village.areas))areas[kind]=(areas[kind]||0)+count;
   for(const mesh of scene.children.slice(start)){
    if(!mesh.isMesh||!mesh.geometry)continue;
    const g=drapeVillageAreaGeometry(T,mesh.geometry,drape);
    if(!g)continue;
    mesh.geometry.dispose();mesh.geometry=g;replaced++;
-   if(area.tags?.surface==='artificial_turf'&&mesh.name==='OSM grass area'){
+   if(area&&isTurf(area)&&mesh.name==='OSM grass area'){
     if(!turfMap){
      turfMap=new T.DataTexture(turfPixels(),64,64);
      turfMap.wrapS=turfMap.wrapT=T.RepeatWrapping;
