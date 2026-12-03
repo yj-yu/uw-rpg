@@ -42,3 +42,6 @@ p.startJob('poster-panic');
 check(p.cancelJob()&&!p.job&&!p.cancelJob(),'cancel');
 const w=createWanted();w.report('test');w.update(30);check(w.level===0,'existing wanted decay');
 console.log('District dispatch:',checks,'checks passed');
+
+// Medal, round-trip checkpoint, and district reputation regressions.
+await import('../tests/district-dispatch.mjs');

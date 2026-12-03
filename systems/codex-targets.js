@@ -4,7 +4,9 @@ export const CODEX_SITES=[
  {id:26447602,name:'Odegaard Undergraduate Library'},
  {id:222822705,name:'Husky Union Building'},
  {id:222825541,name:'Paul G. Allen Center'},
- {id:1491155067,name:'Bill & Melinda Gates Center'}
+ {id:1491155067,name:'Bill & Melinda Gates Center'},
+ {id:26447635,name:'Art Building'},
+ {id:26447608,name:'Meany Hall'}
 ];
 function segmentDistance(x,z,a,b){
  const dx=b[0]-a[0],dz=b[1]-a[1],q=dx*dx+dz*dz;
