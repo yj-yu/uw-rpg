@@ -209,7 +209,7 @@ function baySamples(l,r,point,height,wallBottom,grid){
 
 export function storefrontVertices(plans,height,grid){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
- const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],header:[.37,.31,.27]};
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27]};
  for(const p of plans){
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
@@ -295,6 +295,9 @@ export function storefrontVertices(plans,height,grid){
    // inside the mapped bay and clear of the sill/header; no new collision.
    metalProjection(mid-half+.003,mid+half-.003,glassBottom+.015,band-.015,.060,palette.stileDepth);
    quad(l,r,band,band,top,top,palette.header);
+   // A shallow metal head flashing gives the upper fascia a real shadow line.
+   // Inset ends avoid adjacent bay caps; stay inside the existing 75 mm envelope.
+   metalProjection(l+.025,r-.025,band+.10,band+.18,.065,palette.headDepth);
    if(!ids.includes(p.id))ids.push(p.id);
   }
  }
