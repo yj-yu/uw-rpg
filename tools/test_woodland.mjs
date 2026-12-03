@@ -307,3 +307,22 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  ground.dispose();
  console.log('Shared OSM parcel material: independent colors, DEM heights, and scene lifetime verified');
 }
+
+ // Invalid input must not crash scene startup or yield a proxy or non-finite mesh.
+ {
+  const {addLandcover,validParcelRing}=await import('../systems/landcover.js');
+  const ring=[[0,0],[4,0],[4,4],[0,4],[0,0]];
+  const malformed=[undefined,null,{},[],ring.slice(0,-1),[[0,0],[4,0],[4,0],[0,0]],[[0,0],[4,0],[NaN,4],[0,0]],[[0,0],[4,0],[4,Infinity],[0,0]],[[0,0],[4,0],null,[0,0]],[[0,0],[4,0],['4',4],[0,0]]];
+  assert(validParcelRing(ring));
+  for(const p of malformed)assert.equal(validParcelRing(p),false);
+  const areas=[null,...malformed.map(points=>({tags:{natural:'wood'},points})),
+   {tags:{natural:'constructor'},points:ring},{tags:{landuse:'grass'},points:ring}];
+  const scene=new T.Scene();
+  const stats=addLandcover(T,scene,{areas},()=>3,()=>true);
+  assert.deepEqual(stats.areas,{grass:1});
+  assert.equal(stats.woodlandProxyTrees,0);
+  const meshes=scene.children.filter(o=>o.name.startsWith('OSM '));
+  assert.equal(meshes.length,1);
+  assert(meshes[0].geometry.attributes.position.array.every(Number.isFinite));
+  console.log('Invalid OSM parcel rings are rejected before ground and woodland rendering');
+ }
