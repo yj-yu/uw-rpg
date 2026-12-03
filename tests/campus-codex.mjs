@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,54);
+assert.ok(denny);assert.equal(LORE.length,57);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -344,3 +344,27 @@ console.log('Culture showcase visit gates, historical source labels, staged revi
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-green-build'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Design a Low-Waste Club Event'));
  console.log('Green event visit gates, fact sources, staged review and persistence passed');
+
+// Inclusive research: sourced cards, three mapped stops, staged review and persistence.
+store.set('uw-campus-codex-v1',JSON.stringify({'future-access-build':true}));
+store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow Husky Inclusive Research');
+assert.equal(ui.count,0);
+for(const id of ['uw-accessible-computing','uw-student-access']){
+ const card=LORE.find(c=>c.id===id);
+ assert.equal(ui.nextTarget.name,card.place);button('Next quest step');assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+ const prior=ui.count;button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,prior);
+ progress.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(ui.count,prior+1);
+}
+const inclusive=LORE.find(c=>c.id==='inclusive-poster-review');
+assert.equal(ui.nextTarget.name,inclusive.place);button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+button(inclusive.exercise[0].options[inclusive.exercise[0].answer]);assert.ok(has('Visit Paul G. Allen Center'));assert.equal(ui.count,2);
+progress.state.visited.push(inclusive.place);
+for(const [i,q] of inclusive.exercise.entries()){
+ button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+ button(q.options[q.answer]);if(i<inclusive.exercise.length-1){assert.equal(ui.count,2);button('Next review');}
+}
+assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-access-build'],true);
+ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Make a Research Poster for Everyone'));
+console.log('Inclusive research: visit gates, factual source labels, staged review and reload passed');
