@@ -4,7 +4,7 @@ import * as T from 'three';
 import {planSuzzalloSouthRelief,createSuzzalloSouthRelief} from '../../../assets/buildings/gothic/suzzallo-south-relief.mjs';
 import {createSuzzalloLOD} from '../../../assets/buildings/gothic/suzzallo-lod.mjs';
 const b=JSON.parse(readFileSync(new URL('./suzzallo-fixture.json',import.meta.url)));
-for(const [detail,count,batches] of [['high',228,3],['low',102,2]]){
+for(const [detail,count,batches] of [['high',244,4],['low',118,3]]){
  const p=planSuzzalloSouthRelief(b,detail);
  assert(p&&p.L>39&&p.L<41&&p.normal[1]>0);
  assert.deepEqual(planSuzzalloSouthRelief({...b,points:b.points.slice().reverse()},detail),p);
@@ -13,11 +13,18 @@ for(const [detail,count,batches] of [['high',228,3],['low',102,2]]){
  assert.equal(p.rows.filter(r=>r.role==='cornice').length,3);
  assert.equal(p.rows.filter(r=>r.role==='pier-base').length,8);
  assert.equal(p.rows.filter(r=>r.role==='pier-neck').length,8);
+ const bases=p.rows.filter(r=>r.role==='finial-base'),tips=p.rows.filter(r=>r.role==='finial-tip');
+ assert.equal(bases.length,8);assert.equal(tips.length,8);
+ for(let i=0;i<8;i++){
+   assert.equal(bases[i].t,tips[i].t);
+   assert(Math.abs(bases[i].y+bases[i].h/2-(tips[i].y-tips[i].h/2))<1e-9);
+   assert.equal(tips[i].kind,'pinnacle');
+ }
  const model=createSuzzalloSouthRelief(T,b,detail),bounds=new T.Box3().setFromObject(model);
- assert(bounds.min.y>0&&bounds.max.y<20.5);
+ assert(bounds.min.y>0&&Math.abs(bounds.max.y-21.69)<1e-5);
  assert.equal(model.children.length,batches);
  for(const mesh of model.children){
-   const rows=p.rows.filter(r=>mesh.name.endsWith(r.mat));
+   const rows=p.rows.filter(r=>mesh.name==='South relief '+r.kind+' '+r.mat);
    const matrix=new T.Matrix4(),pos=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3();
    assert.equal(mesh.count,rows.length);
    rows.forEach((r,i)=>{
