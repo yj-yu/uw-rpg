@@ -135,8 +135,19 @@ export function researchPlan(b) {
       // Estimated 70 mm sill height, 210 mm depth; keep the existing dark trim batch.
       add("iebTrim",t,cy-ht/2-.035,Math.min(bay-.08,w+.14),.07,.21,.115);
      }
-     // Sparse darker honed brick accents; not a measured brick-by-brick survey.
-     for(let k=0;k<3;k++){const yy=y+fh*(.15+.29*k);if((column*7+f*3+k)%4===0)add("iebAccent",t-bay*.39,yy,Math.min(.22,bay*.09),.075,.035,.026);}
+     // KieranTimberlake describes darker honed brick interspersed in a
+     // rough masonry field. Keep the estimated staggered accents strictly
+     // within exposed side piers, clear of the window casing and bay ends.
+     const inner=w/2+.13, space=bay/2-.12-inner, brickWidth=Math.min(.22,space*.62);
+     if(brickWidth>=.12){
+      for(const side of [-1,1])for(let k=0;k<7;k++){
+       if((column*3+f*7+k*5+(side===1?4:0))%11>=3)continue;
+       const fraction=((column+f+k)%3+1)/4;
+       const shift=inner+brickWidth/2+(space-brickWidth)*fraction;
+       add("iebAccent",t+side*shift,y+fh*(.20+.10*k),brickWidth,.075,.022,.016);
+       panels.at(-1).masonryAccent=true;
+      }
+     }
     }else if(lsb){
      const podium=f===0,glassHeight=fh*(podium?.66:.88),w=bay-2*margin;
      const copper=!solar&&nx<-.35&&((column%5)===0||column%5===1)&&f>0;
@@ -572,7 +583,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const {profile,ring,h,panels}=plan;
  const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
  const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h;
- const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.78,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0]};
+ const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");

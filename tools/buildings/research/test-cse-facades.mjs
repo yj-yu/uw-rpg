@@ -406,7 +406,16 @@ for(const b of hits){
   assert(transom.y-transom.ht/2>leaves[0].y+leaves[0].ht/2);
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.46&&a.d===.075).length,2);
   assert(p.panels.some(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07));
-  assert(p.panels.some(a=>a.mat==='iebAccent'));
+  const accents=p.panels.filter(a=>a.mat==='iebAccent');
+  assert(accents.length>0&&accents.every(a=>a.masonryAccent&&a.w>=.12&&a.w<=.22&&a.ht===.075&&a.d===.022));
+  const casings=p.panels.filter(a=>a.mat==='iebTrim'&&(a.d===.12||a.d===.48));
+  for(const a of accents){
+   const along=q=>(a.x-q.x)*Math.cos(q.angle)-(a.z-q.z)*Math.sin(q.angle);
+   const outward=q=>(a.x-q.x)*Math.sin(q.angle)+(a.z-q.z)*Math.cos(q.angle);
+   const candidates=casings.filter(q=>q.angle===a.angle&&Math.abs(outward(q)-(.016-q.d/2-.02))<1e-7&&Math.abs(a.y-q.y)<p.h/5*.4&&Math.abs(along(q))<3.25);
+   assert(candidates.length>0);
+   assert(candidates.every(q=>Math.abs(along(q))-a.w/2>=q.w/2+.07-1e-7));
+  }
   assert(p.panels.some(a=>a.mat==='iebTrim'&&a.d>=.48));
   const roof=p.panels.filter(a=>a.roofFixture),modules=roof.filter(a=>a.mat==='pv');
   assert(modules.length>0);assert.equal(roof.length,modules.length*7);
