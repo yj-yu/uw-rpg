@@ -536,6 +536,10 @@ if(T){
  {
   const h=(x,z)=>30+.3*x-.4*z,r=.4;
   assert.equal(quadTrunkBase(0,0,()=>30,r),29.93);
+  assert.equal(quadTrunkBase(0,0,()=>30,r,30,[0,32.1,0]),29.93);
+  assert.equal(quadTrunkBase(0,0,()=>30,r,30,[NaN,32.1,0]),29.93);
+  const tilted=quadTrunkBase(0,0,()=>30,r,30,[.35,32.1,-.35]);
+  assert(tilted<29.93&&tilted>29.82);
   const base=quadTrunkBase(0,0,h,r);
   assert(base<29.93);
   assert(base>=30-.5*r*1.145-.07-1e-9);
@@ -550,8 +554,17 @@ if(T){
    const radius=new T.Vector3().setFromMatrixColumn(m,0).length();
    const [x,z]=g.userData.sites[0];
    assert(Math.hypot(bottom.x-x,bottom.z-z)<1e-5);
-   assert(Math.abs(bottom.y-quadTrunkBase(x,z,h,radius))<1e-5);
+   assert(Math.abs(bottom.y-quadTrunkBase(x,z,h,radius,h(x,z),top.toArray()))<1e-5);
    assert(Math.abs(top.y-h(x,z)-2.1)<1e-5);
+   const cap=new T.Vector3();
+   for(const mesh of [wood,g.getObjectByName(wood.name+' distant')]){
+    const p=mesh.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+     if(Math.abs(p.getY(i)+.5)>1e-6)continue;
+     cap.fromBufferAttribute(p,i).applyMatrix4(m);
+     assert(cap.y<=h(cap.x,cap.z)+1e-5);
+    }
+   }
    assert.deepEqual(g.getObjectByName(wood.name+' distant').instanceMatrix.array,wood.instanceMatrix.array);
   }
   console.log('Quad trunk base: downhill DEM contact, mapped centre, unchanged fork and shared LOD transform');
