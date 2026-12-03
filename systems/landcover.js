@@ -1,4 +1,5 @@
 import {selectTreeLocations,treeKind} from './tree-placement.js';
+import {addFloweringCherryGrove} from './flowering-cherry.js';
 import {stemGeometry,crownGeometry,leafMaterial} from './tree-geometry.js';
 import {woodlandProxyPoints} from './woodland.js';
 // OSM-mapped parks, grass, woodland and tree inventory, draped over USGS DEM.
@@ -212,28 +213,29 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
   const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
  }
  const unique=selectTreeLocations(data.trees,data.treeRows,blocked,walkLine);
- const treeKinds={evergreen:[],deciduous:[],cherry:[]};
- for(const t of unique)treeKinds[treeKind(t.tags)].push(t.point);
+ const treeKinds={evergreen:[],deciduous:[]};
+ const cherries=[];
+ for(const t of unique){const kind=treeKind(t.tags);if(kind==='cherry')cherries.push(t);else treeKinds[kind].push(t.point);}
  // Wood/forest polygons supply visual canopy coverage when individual OSM nodes are sparse.
  // Keep the source counts separate: proxy trees must never be reported as mapped nodes.
  const proxies=woodlandProxyPoints(data.areas,data.roads,blocked,unique.map(t=>t.point));
  for(const p of proxies)treeKinds[p.kind].push(p.point);
- const cherryTrunk=new T.CylinderGeometry(.11,.19,2.7,7),cherryCrown=new T.IcosahedronGeometry(1,1);
- const branchTrunk=stemGeometry(T,false),branchCrown=crownGeometry(T,false);
- // Preserve the signature Quad cherry silhouettes; simplify only non-cherry sectors.
- const distant={trunk:stemGeometry(T,true,true),crown:crownGeometry(T,true,true)};
+ addFloweringCherryGrove(T,scene,cherries,height,()=>.58);
+ const branchTrunk=stemGeometry(T,false),farTrunk=stemGeometry(T,true,true);
  const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
  // Like the KAIST canopy batch (campus-planting.js, blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5),
  // share one foliage material and procedural texture. Species differences are
  // already carried by the per-instance color and transform.
  let sharedCanopyMat=null,treeSectors=0;
  for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
-  const cherry=kind==='cherry';
   // Per-instance colors are already linearized by Three.Color. A white base
   // avoids multiplying the Seattle palette by a second dark green tint.
-  const canopyMat=cherry?new T.MeshStandardMaterial({color:0xe9aeca,roughness:.95}):(sharedCanopyMat??=leafMaterial(T,0xffffff));
-  treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,cherry?cherryTrunk:branchTrunk,cherry?cherryCrown:branchCrown,trunkMat,canopyMat,distant);
+  const canopyMat=sharedCanopyMat??=leafMaterial(T,0xffffff);
+  const conifer=kind==='evergreen';
+  const crown=crownGeometry(T,false,false,conifer);
+  const distant={trunk:farTrunk,crown:crownGeometry(T,true,true,conifer)};
+  treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,branchTrunk,crown,trunkMat,canopyMat,distant);
  }
 
- return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeSectors,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
+ return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,cherries:cherries.length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeSectors,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
 }

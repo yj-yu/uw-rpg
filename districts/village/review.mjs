@@ -13,11 +13,15 @@ let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inV
 const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);game=game.replace(a,b)};
 const wetHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness);';
 const bridgeHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks);';
-const hasWetness=game.includes(bridgeHook)||game.includes(wetHook);
-const streetHook=game.includes(bridgeHook)?bridgeHook:game.includes(wetHook)?wetHook:game.includes('buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);')?'buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);':'buildStreets(THREE,scene,data.roads,height);';
+const crossingHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing);';
+const hasWetness=game.includes(crossingHook)||game.includes(bridgeHook)||game.includes(wetHook);
+const streetHook=game.includes(crossingHook)?crossingHook:game.includes(bridgeHook)?bridgeHook:game.includes(wetHook)?wetHook:game.includes('buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);')?'buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);':'buildStreets(THREE,scene,data.roads,height);';
 replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry'+(hasWetness?',streetWetness':'')+');');
-const landcoverHook=game.includes('addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)')?'addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)':'addLandcover(THREE,scene,data,height,blocked)';
-replace(landcoverHook,'addVillageLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry,addLandcover'+(hasWetness?',streetWetness':'')+')');
+// Preserve the latest Quad's already-partitioned OSM area and tree inventory.
+const quadHook='addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry)';
+const hasQuad=game.includes(quadHook);
+const landcoverHook=hasQuad?quadHook:game.includes('addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)')?'addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)':'addLandcover(THREE,scene,data,height,blocked)';
+replace(landcoverHook,'addVillageLandcover(THREE,scene,'+(hasQuad?'quad.landcoverData,height,blocked,groundGeometry':'data,height,blocked,terrain?.ground.geometry')+',addLandcover'+(hasWetness?',streetWetness':'')+')');
 replace("console.info('OSM landcover and mapped trees:',landcoverStats);","window.__villageSeats=scene.children.filter(m=>m.name==='OSM outdoor seating area');console.info('OSM landcover and mapped trees:',landcoverStats);");
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
 replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height,terrain?.ground.geometry);\n      // Use mapped road segments for parked starter vehicles');

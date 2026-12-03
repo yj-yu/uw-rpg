@@ -460,7 +460,7 @@ export function turfPixels(size=64){
  }
  return data;
 }
-function applyVillageTurf(T,mesh,map){
+function applyVillageTurf(T,mesh,map,material=null){
  const g=mesh.geometry,p=g.attributes.position,c=g.attributes.color;
  const uv=new Float32Array(p.count*2),green=new T.Color(0x638b49);
  for(let i=0;i<p.count;i++){
@@ -469,12 +469,17 @@ function applyVillageTurf(T,mesh,map){
   c.setXYZ(i,green.r,green.g,green.b);
  }
  g.setAttribute('uv',new T.BufferAttribute(uv,2));c.needsUpdate=true;
- // Each polygon retains its original shared material unless the OSM tag
- // explicitly identifies artificial turf. Do not modify other grass.
- mesh.material.map=map;mesh.material.roughness=.98;mesh.material.needsUpdate=true;
+ // The shared KAIST area renderer can reuse one material across all landcover.
+ // Clone its grass material once for the explicitly tagged turf polygons;
+ // never attach synthetic turf to the shared natural-landcover material.
+ if(!material){
+  material=mesh.material.clone();material.map=map;material.roughness=.98;material.needsUpdate=true;
+ }
+ mesh.material=material;
  // Use the same authorized SNU/KAIST capability cap as Village paving.
  mesh.onBeforeRender=renderer=>setVillageAnisotropy(renderer,[map]);
  mesh.name='OSM grass area (artificial turf)';
+ return material;
 }
 
  // Outdoor seating polygons are actual OSM features, not inferred plazas.
@@ -699,7 +704,7 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
   else object.material?.dispose();
  }
  const areas={...general.areas};
- let replaced=0,turfCount=0,turfMap=null;
+ let replaced=0,turfCount=0,turfMap=null,turfMaterial=null;
  // Render each existing polygon through the shared renderer exactly once
  // so the material is associated with its authoritative OSM surface tag.
  for(const area of landscaped){
@@ -718,7 +723,7 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
      turfMap.magFilter=T.LinearFilter;turfMap.minFilter=T.LinearMipmapLinearFilter;
      turfMap.generateMipmaps=true;turfMap.needsUpdate=true;
     }
-    applyVillageTurf(T,mesh,turfMap);mesh.userData.osmAreaId=area.id;turfCount++;
+    turfMaterial=applyVillageTurf(T,mesh,turfMap,turfMaterial);mesh.userData.osmAreaId=area.id;turfCount++;
    }
   }
  }

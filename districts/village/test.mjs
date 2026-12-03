@@ -397,6 +397,11 @@ const turfMeshes=demScene.children.filter(m=>m.name==='OSM grass area (artificia
 assert(actualTurf.length>0);
 assert.equal(landscapeStats.villageTurfAreas,actualTurf.length);
 assert.deepEqual(turfMeshes.map(m=>m.userData.osmAreaId).sort(),actualTurf.map(a=>a.id).sort());
+assert.equal(new Set(turfMeshes.map(m=>m.material)).size,1,'Tagged turf shares a single isolated material');
+for(const m of demScene.children.filter(m=>m.name==='OSM grass area')){
+ assert.notEqual(m.material,turfMeshes[0].material,'Natural grass must not inherit turf');
+ assert.notEqual(m.material.map,turfMeshes[0].material.map);
+}
 for(const m of turfMeshes){
  assert(m.material.map?.isDataTexture);
  const tex=m.material.map;
@@ -869,4 +874,29 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   assert(start>=0,'Every loader run must remain an original contiguous OSM sequence');
  }
  console.log('Village SNU furniture input guard:',realRuns.length,'mapped ground-level road runs');
+}
+
+// Exercise an area renderer that shares its material even across calls, as
+// proposed by the shared KAIST-derived landcover material batching PR.
+{
+ const shared=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide});
+ const sharedRenderer=(T,scene,data,height,blocked,ground)=>{
+  const start=scene.children.length,stats=addLandcover(T,scene,data,height,blocked,ground);
+  for(const m of scene.children.slice(start))if(m.name==='OSM grass area')m.material=shared;
+  return stats;
+ };
+ const fixture={...areaWorld,trees:[],areas:[
+  {id:1701,tags:{landuse:'grass'},points:areaPoints},
+  {id:1702,tags:{landuse:'grass',surface:'artificial_turf'},points:areaPoints},
+  {id:1703,tags:{landuse:'grass',surface:'artificial_turf'},points:areaPoints}
+ ]};
+ const scene=new T.Scene();
+ const stats=addVillageLandcover(T,scene,fixture,()=>0,()=>false,ground,sharedRenderer);
+ const natural=scene.children.find(m=>m.name==='OSM grass area');
+ const turf=scene.children.filter(m=>m.name==='OSM grass area (artificial turf)');
+ assert.equal(stats.villageTurfAreas,2);assert.equal(turf.length,2);
+ assert.equal(natural.material,shared);assert.equal(shared.map,null);assert.equal(shared.roughness,1);
+ assert.notEqual(turf[0].material,shared);assert.equal(turf[0].material,turf[1].material);
+ assert.equal(turf[0].material.roughness,.98);assert(turf[0].material.map.isDataTexture);
+ console.log('Village synthetic turf isolation with shared donor landcover material passed');
 }
