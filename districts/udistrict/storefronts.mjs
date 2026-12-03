@@ -373,3 +373,26 @@ export function addStorefronts(T,scene,world,height,grid){
  mesh.name='The Ave OSM retail frontage detail';scene.add(mesh);
  return {count:data.ids.length,mesh,ids:data.ids};
 }
+
+// Safe integration adapter: use the full validated NAVD88 grid, not
+// makeTerrain().grid (which intentionally omits its origin). The runtime
+// height callback remains authoritative for terrain and wall placement.
+export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
+ const empty=()=>({count:0,mesh:null,ids:[]});
+ const g=dem?.grid,summary=terrain?.grid;
+ const same=(a,b,n)=>Array.isArray(a)&&Array.isArray(b)&&a.length===n&&b.length===n&&a.every((v,i)=>Number.isFinite(v)&&v===b[i]);
+ if(!g||!summary||typeof terrain.height!=='function'||g.verticalDatum!=='NAVD88'||
+    !same(world?.origin,dem.origin,2)||!same(world?.bounds,dem.bounds,4)||
+    !Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<2||g.nz<2||
+    ![g.x,g.z,g.dx,g.dz].every(Number.isFinite)||g.dx<=0||g.dz<=0||
+    !['nx','nz','dx','dz'].every(k=>g[k]===summary[k]))return empty();
+ // Match the rendered terrain buffer's extent and orientation to the full
+ // grid. The tolerance accounts for Float32 mesh coordinates.
+ const pos=terrain.ground?.geometry?.getAttribute('position');
+ if(!pos||pos.count!==g.nx*g.nz)return empty();
+ const matches=(i,x,z)=>Math.abs(pos.getX(i)-x)<.001&&Math.abs(pos.getZ(i)-z)<.001;
+ if(!matches(0,g.x,g.z)||!matches(g.nx-1,g.x+g.dx*(g.nx-1),g.z)||
+    !matches(g.nx*(g.nz-1),g.x,g.z+g.dz*(g.nz-1))||
+    !matches(pos.count-1,g.x+g.dx*(g.nx-1),g.z+g.dz*(g.nz-1)))return empty();
+ return addStorefronts(T,scene,world,terrain.height,g);
+}
