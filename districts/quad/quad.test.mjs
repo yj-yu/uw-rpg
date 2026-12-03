@@ -914,7 +914,17 @@ if(T){
   assert.deepEqual(mesh.instanceMatrix.array,paused);
   result.update(.25,edge);assert.equal(mesh.visible,false);
   assert.deepEqual(mesh.instanceMatrix.array,paused);
-  result.update(.25,opposite);assert.equal(mesh.visible,true);
+  const hiddenVersion=mesh.instanceMatrix.version,hiddenBounds=mesh.boundingSphere.clone();
+  for(let frame=0;frame<60;frame++){
+   result.update(.2);
+   assert.equal(mesh.visible,false);
+   assert.equal(mesh.instanceMatrix.version,hiddenVersion);
+   assert.deepEqual(mesh.instanceMatrix.array,paused);
+   assert(mesh.boundingSphere.equals(hiddenBounds));
+  }
+  result.update(0,opposite);assert.equal(mesh.visible,true);
+  assert.deepEqual(mesh.instanceMatrix.array,paused);
+  result.update(.25);assert.equal(mesh.visible,true);
   assert(mesh.instanceMatrix.array.some((v,i)=>v!==paused[i]));
   assert(mesh.instanceMatrix.array.every(Number.isFinite));
  }
