@@ -441,6 +441,42 @@ export function researchPlan(b) {
    }
   }
  }
+ // Cladding Corp's aerial photograph shows the dark-framed rectangular
+ // atrium rooflight. Dimensions and location are illustrative, not surveyed.
+ // Keep the existing shell and collision; reuse the existing material batches.
+ if(gates){
+  const axis=edges.reduce((best,e)=>e.len>best.len?e:best,edges[0]);
+  const ux=axis.ux,uz=axis.uz,nx=-uz,nz=ux,angle=Math.atan2(nx,nz);
+  const local=ring.map(([x,z])=>[x*ux+z*uz,x*nx+z*nz]);
+  const a0=Math.min(...local.map(p=>p[0])),a1=Math.max(...local.map(p=>p[0]));
+  const b0=Math.min(...local.map(p=>p[1])),b1=Math.max(...local.map(p=>p[1]));
+  const clear=(x,z)=>{
+   let hit=false,min=Infinity;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+    const k=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+    min=Math.min(min,Math.hypot(x-a[0]-k*dx,z-a[1]-k*dz));
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+   }
+   return hit&&min>=2;
+  };
+  const width=10,depth=4.8,sites=[];
+  for(let u=a0+6;u<=a1-6;u+=1)for(let v=b0+3.4;v<=b1-3.4;v+=1){
+   if(![-5,0,5].every(i=>[-2.4,0,2.4].every(j=>clear((u+i)*ux+(v+j)*nx,(u+i)*uz+(v+j)*nz))))continue;
+   sites.push({u,v,score:Math.hypot(u-(a0+a1)/2,v-(b0+b1)/2)});
+  }
+  sites.sort((a,b)=>a.score-b.score||a.u-b.u||a.v-b.v);
+  if(sites.length){
+   const {u,v}=sites[0];
+   const box=(mat,i,j,y,w,ht,d)=>panels.push({mat,x:(u+i)*ux+(v+j)*nx,y:h+y,z:(u+i)*uz+(v+j)*nz,w,ht,d,angle,roofFixture:true,rooflight:true});
+   box("black",0,0,.19,width,.38,depth);
+   const cw=(width-.24)/6,cd=(depth-.24)/3;
+   for(let i=0;i<6;i++)for(let j=0;j<3;j++)
+    box("glass",(i-2.5)*cw,(j-1)*cd,.42,cw-.045,.08,cd-.045);
+   for(let i=0;i<=6;i++)box("metal",(i-3)*cw,0,.46,.065,.10,depth-.12);
+   for(let j=0;j<=3;j++)box("metal",0,(j-1.5)*cd,.46,width-.12,.10,.065);
+  }
+ }
  return {profile,ring,h,panels,...(gates?{lowerRing,splitY}:{})};
 }
 
