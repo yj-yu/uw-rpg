@@ -1,6 +1,6 @@
 // Original estimated roof for the documented 1935 south wing, not a survey.
 // Metric campus X/Z; no extra collision or separate building.
-import {createSuzzalloSlate,suzzalloRoofLattice} from './suzzallo-slate.mjs';
+import {createSuzzalloAlignedSlate,suzzalloRoofLattice} from './suzzallo-slate.mjs';
 
 // Clip each projected ring segment against the closed rectangle (slab test).
 function crossesRect(a,b,min,max){
@@ -50,7 +50,7 @@ export function createSuzzalloSouthRoof(T,b,relief,detail){
   const plan=planSuzzalloSouthRoof(b,relief);if(!plan)return null;
   const root=new T.Group();root.name='Suzzallo Grant Lane inset gabled roof';
   const slate=new T.MeshStandardMaterial({color:0x4b5a60,roughness:.85});
-  const slope=createSuzzalloSlate(T,plan,detail,slate);slate.dispose();
+  const slope=createSuzzalloAlignedSlate(T,plan,detail,slate);slate.dispose();
   slope.name='South wing slate slopes';
   const geo=new T.BufferGeometry();
   // Match the slope lattice at both gable ends, including the ridge.
