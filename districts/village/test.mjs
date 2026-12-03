@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -987,4 +987,20 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(villageFurnitureClearance({origin,areas:[garden]})(...pt(4,2),.1));
  assert(pavingGeometry(T,[plaza],()=>0).attributes.position.count>0);
  console.log('Village shared parcel ring and degenerate outline regression passed');
+}
+
+// Reuse the shared width parser and SNU furniture grid without changing
+// the exact clearance predicate, including cell boundaries and large radii.
+{
+ const segments=[[[0,-40],[0,40],2],[[20,20],[40,20],1],[[0,0],[100000,100000],.5]];
+ const lookup=makeVillageSegmentLookup(segments);
+ const distance=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);};
+ for(const [x,z,m] of [[2,0,0],[2,0,.01],[-2,0,0],[20,19,0],[20,19,.01],[50000,50000,0],[50000,50003,1],[0,0,100000]])
+  assert.equal(lookup(x,z,m),segments.some(([a,b,h])=>distance(x,z,a,b)<h+m));
+ for(let x=-41;x<=41;x+=2)for(let z=-41;z<=41;z+=2){const m=(x+z+82)%5/4;assert.equal(lookup(x,z,m),segments.some(([a,b,h])=>distance(x,z,a,b)<h+m));}
+ for(const [width,expected] of [['8 ft',2.4384],['6\' 6"',1.9812],['2.5 m',2.5],['2;4',2.1],['unknown',2.1],['0',2.1]])assert(Math.abs(promenadeWidth({tags:{highway:'footway',width}})-expected)<1e-8);
+ const roadWithFeet=road(2001,{...base,width:'8 ft'},[pt(-10,0),pt(10,0)]);
+ const clear=villageFurnitureClearance({origin,roads:[roadWithFeet]});
+ assert(clear(...pt(0,1),0));assert(!clear(...pt(0,2),0));
+ console.log('Village exact segment grid and imperial width parsing passed');
 }

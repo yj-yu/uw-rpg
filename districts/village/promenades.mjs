@@ -1,7 +1,7 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing} from '../../systems/landcover.js';
-import {roadGrain} from '../../systems/streets.js';
+import {roadGrain,mappedRoadWidth} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
@@ -43,7 +43,7 @@ export function partitionVillageRoads(world){
  return {remaining,promenades};
 }
 export function promenadeWidth(road){
- const v=parseFloat(road.tags?.width);return Number.isFinite(v)&&v>0&&v<50?v:width[road.tags.highway]||2.1;
+ return mappedRoadWidth(road.tags?.width)||width[road.tags?.highway]||2.1;
 }
 // Original procedural material, not a copied photograph. The grey staggered
 // rectangular units are a visual reference from Another Believer's CC BY-SA
@@ -318,8 +318,7 @@ function surfaceClearanceSegments(roads){
   // sidewalk offsets (systems/streets.js, blob 317921e73e4e9ed47ae371f3a53e60066acc6a0f).
   // Decorative meshes must not occupy rendered sidewalks.
   const fallback={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
-  const width=parseFloat(t.width);
-  const half=(Number.isFinite(width)&&width>0&&width<50?width:fallback[t.highway]||fallback[t.highway.replace(/_link$/,'')]||3)/2;
+  const half=(mappedRoadWidth(t.width)||fallback[t.highway]||fallback[t.highway.replace(/_link$/,'')]||3)/2;
   const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(t.highway);
   const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway)&&t.sidewalk!=='no'&&t.sidewalk!=='separate';
   for(let i=1;i<(road.points||[]).length;i++){
@@ -339,6 +338,33 @@ function surfaceClearanceSegments(roads){
  return segments;
 }
 
+// Adapt the 20 m broad-phase grid from the existing SNU CC0 furniture
+// adapter (systems/campus-furniture.js, blob 0a04ac4c2fda64c851515866a45b6cc2c171464c).
+// Index the true half-width; expand the query by the caller's radius.
+// Keep the exact distance predicate, including strict boundary semantics.
+export function makeVillageSegmentLookup(segments){
+ const cell=20,grid=new Map(),overflow=[];
+ const key=(x,z)=>x+','+z;
+ for(const s of segments){
+  const [a,b,h]=s;
+  const x0=Math.floor((Math.min(a[0],b[0])-h)/cell),x1=Math.floor((Math.max(a[0],b[0])+h)/cell);
+  const z0=Math.floor((Math.min(a[1],b[1])-h)/cell),z1=Math.floor((Math.max(a[1],b[1])+h)/cell);
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>4096){overflow.push(s);continue;}
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const k=key(x,z);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(s);
+  }
+ }
+ return (x,z,margin=0)=>{
+  const hit=([a,b,h])=>segmentDistance(x,z,a,b)<h+margin;
+  const x0=Math.floor((x-margin)/cell),x1=Math.floor((x+margin)/cell);
+  const z0=Math.floor((z-margin)/cell),z1=Math.floor((z+margin)/cell);
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||margin<0||(x1-x0+1)*(z1-z0+1)>4096)return segments.some(hit);
+  if(overflow.some(hit))return true;
+  for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++)if((grid.get(key(gx,gz))||[]).some(hit))return true;
+  return false;
+ };
+}
+
 export function villageFurnitureClearance(world,blocked=()=>false){
  const beds=partitionVillageAreas(world).landscaped.filter(a=>
   a.tags?.leisure==='garden'||a.tags?.landuse==='grass');
@@ -353,10 +379,10 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  const trees=selectTreeLocations(world.trees,world.treeRows,blocked,walkLine);
  // The generic SNU loader checks road centerlines but not the extra sidewalks
  // drawn by the shared renderer. Use its existing footprint radius here.
- const segments=surfaceClearanceSegments(world.roads);
+ const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads));
  return (x,z,radius=0)=>{
   const margin=Math.max(0,radius);
-  return segments.some(([a,b,h])=>segmentDistance(x,z,a,b)<h+margin)||trees.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+margin)||rings.some(ring=>{
+  return nearStreet(x,z,margin)||trees.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+margin)||rings.some(ring=>{
    const hit=ringClearance(x,z,ring);
    return hit.inside||hit.edge<=margin;
   });
@@ -542,7 +568,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),margin=radius+.08;
   exclusions.push({ring,minX:Math.min(...xs)-margin,maxX:Math.max(...xs)+margin,minZ:Math.min(...zs)-margin,maxZ:Math.max(...zs)+margin});
  }
- const segments=surfaceClearanceSegments(roads);
+ const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads));
  for(const area of areas){
   if(area.tags?.leisure!=='garden')continue;
   const ring=area.points;
@@ -557,7 +583,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
      if(x<minX||x>maxX||z<minZ||z>maxZ)return false;
      const c=ringClearance(x,z,ring);return c.inside||c.edge<radius+.08;
     }))continue;
-    if(segments.some(([a,b,h])=>segmentDistance(x,z,a,b)<h+radius+.15))continue;
+    if(nearStreet(x,z,radius+.15))continue;
     // Leave a clear root collar around shared mapped tree/row locations.
     if(treeLocations.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+radius))continue;
     pool.push({x,z,y:drape.height(x,z),areaId:area.id,radius});
