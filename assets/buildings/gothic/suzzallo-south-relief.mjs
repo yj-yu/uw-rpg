@@ -28,9 +28,9 @@ export function planSuzzalloSouthRelief(b,detail='high'){
   if(solid(at(L/2,.5))){nx=-nx;nz=-nz;}
   for(let t=1;t<L-1;t+=.5)if(!solid(at(t,-.3))||solid(at(t,.3)))return null;
   const angle=Math.atan2(nx,nz), rows=[];
-  const add=(role,mat,t,y,w,h,d,out)=>{
+  const add=(role,mat,t,y,w,h,d,out,kind='box')=>{
     const [x,z]=at(t,out);
-    rows.push({role,mat,t,y,w,h,d,out,x,z,angle});
+    rows.push({role,mat,t,y,w,h,d,out,x,z,angle,kind});
   };
   const margin=1.1,pitch=(L-2*margin)/7;
   // Shallow stone belts and pilasters; all elements remain below the existing eave.
@@ -48,6 +48,11 @@ export function planSuzzalloSouthRelief(b,detail='high'){
     const t=margin+k*pitch;
     add('pier-base','stone',t,1.18,.69,.34,.42,.16);
     add('pier-neck','stone',t,18.88,.51,.24,.40,.16);
+    // The 1935 elevation notes confirm cast-stone pinnacles, not their exact
+    // spacing on this edge. Continue the eight illustrative pier axes only.
+    // Both LODs retain the same roofline; dimensions and count are estimates.
+    add('finial-base','stone',t,20.59,.58,.32,.42,.12);
+    add('finial-tip','stone',t,21.22,.48,.94,.36,.12,'pinnacle');
   }
   for(let k=0;k<7;k++){
     const t=margin+(k+.5)*pitch;
@@ -69,13 +74,19 @@ export function createSuzzalloSouthRelief(T,b,detail='high'){
   const group=new T.Group();group.name='Suzzallo Grant Lane relief';
   group.userData={osmId:2955450,detail,visualOnly:true};
   const cube=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
+  // Reuse the west-wing tapered square pinnacle geometry technique.
+  const pinnacle=new T.CylinderGeometry(.07,Math.SQRT1_2,1,4,1,false);
+  pinnacle.rotateY(Math.PI/4);
   // Same instanced box technique and palette as the existing Gothic model.
   for(const [key,color] of Object.entries({stone:0xc2b39d,glass:0x334b53,lead:0x77817b})){
-    const rows=p.rows.filter(r=>r.mat===key);if(!rows.length)continue;
+    if(!p.rows.some(r=>r.mat===key))continue;
     const mat=new T.MeshStandardMaterial({color,roughness:key==='glass'?.38:.85,metalness:key==='glass'?.12:0});
-    const batch=new T.InstancedMesh(cube,mat,rows.length);batch.name='South relief '+key;
+    for(const [kind,geometry] of [['box',cube],['pinnacle',pinnacle]]){
+    const rows=p.rows.filter(r=>r.mat===key&&r.kind===kind);if(!rows.length)continue;
+    const batch=new T.InstancedMesh(geometry,mat,rows.length);batch.name='South relief '+kind+' '+key;
     rows.forEach((r,i)=>{dummy.position.set(r.x,r.y,r.z);dummy.rotation.set(0,r.angle,0);dummy.scale.set(r.w,r.h,r.d);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);});
     batch.computeBoundingBox();batch.computeBoundingSphere();group.add(batch);
+    }
   }
   return group;
 }
