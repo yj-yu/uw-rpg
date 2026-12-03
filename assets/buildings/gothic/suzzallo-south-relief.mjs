@@ -71,7 +71,9 @@ export function planSuzzalloSouthRelief(b,detail='high'){
       for(const dy of [-h/2-.055,h/2+.055])
         add('surround-crossbar','stone',t,y+dy,w-.06,.17,.25,.135,detail==='high'?'surround':'box');
       add('glazing','glass',t,y,w,h,.075,.07);
-      add('mullion','stone',t,y,.13,h,.13,.135);
+      // Share the chamfered surround profile with the central stone mullion.
+      // The far LOD retains its box and the glazing position is unchanged.
+      add('mullion','stone',t,y,.13,h,.13,.135,detail==='high'?'surround':'box');
       if(detail==='high'){
         // Stagger crossing lead faces by 3 mm to avoid coplanar shimmer.
         for(const dt of [-w/4,w/4])add('lead','lead',t+dt,y,.045,h,.04,.118);
