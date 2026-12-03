@@ -1,5 +1,6 @@
 // Scoped visual LOD adapter for the existing mapped Suzzallo building.
 // Collision and terrain remain owned by the caller; never register either child as a building.
+import {createSuzzalloSouthRelief} from './suzzallo-south-relief.mjs';
 import {createSuzzallo,suzzalloPlan} from './suzzallo.mjs';
 import {createSuzzalloFoundation,SUZZALLO_ANCHOR} from './suzzallo-foundation.mjs';
 
@@ -22,6 +23,8 @@ export function createSuzzalloLOD(T,b,{distance=95,hysteresis=.15,baseHeight=0,t
   // child so it changes the distance origin, never the actual building position.
   for(const detail of ['high','low']){
     const model=createSuzzallo(T,b,{detail});
+    const relief=createSuzzalloSouthRelief(T,b,detail);
+    if(relief)model.add(relief);
     model.position.set(-x,0,-z);
     model.visible=detail==='high';
     lod.addLevel(model,detail==='high'?0:distance,detail==='high'?0:hysteresis);
