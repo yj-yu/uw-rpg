@@ -814,6 +814,10 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    mesh.geometry=quadPetalGeometry(T,true);
    mesh.material.vertexColors=true;
    mesh.material.needsUpdate=true;
+   // Match the existing KAIST-derived ground-petal shadow policy. Airborne
+   // petals receive canopy shadows but never add a shadow-map draw pass.
+   mesh.receiveShadow=!!shadows;
+   mesh.castShadow=false;
    originalGeometry.dispose();
    airborneVisible=()=>mesh.visible;
    const matrix=new T.Matrix4(),particleSphere=new T.Sphere();
