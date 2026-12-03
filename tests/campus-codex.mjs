@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,60);
+assert.ok(denny);assert.equal(LORE.length,63);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -393,3 +393,43 @@ console.log('Inclusive research: visit gates, factual source labels, staged revi
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-food-build'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Trace a Community Harvest'));
  console.log('Community harvest: visit gates, fact sources, staged review and persistence passed');
+
+ // Quest search and progress filters: no save changes, active guidance remains independent.
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-maker-build':true}));
+ store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');
+ const questRoot=document.body.children.at(-1);
+ const questSearch=all(questRoot).find(e=>e['aria-label']==='Search campus quests');
+ const questFilter=all(questRoot).find(e=>e['aria-label']==='Filter campus quests');
+ const questRows=()=>all(questRoot).filter(e=>e.className==='gm-sec'&&e.style.display!=='none');
+ assert.equal(questRows().length,RALLIES.length);
+ questSearch.value='  prototype  ';questSearch.oninput();assert.equal(questRows().length,1);
+ assert.ok(has('1 matching quests'));questSearch.value='not a real quest name';questSearch.oninput();assert.equal(questRows().length,0);assert.ok(has('0 matching quests'));
+ questSearch.value='';questFilter.value='completed';questFilter.onchange();assert.equal(questRows().length,0);
+ questFilter.value='unfinished';questFilter.onchange();assert.equal(questRows().length,RALLIES.length);
+ button('Follow Husky Prototype Workshop');questFilter.value='followed';questFilter.onchange();assert.equal(questRows().length,1);
+ questSearch.value='not a real quest name';questSearch.oninput();assert.equal(questRows().length,0);
+ assert.equal(ui.nextTarget.name,'Husky Union Building');button('Next quest step');
+ assert.equal(all(questRoot).find(e=>e.children.includes(questSearch)).hidden,true);
+ for(const [index,id] of ['uw-mill-makerspace','uw-design-acl'].entries()){
+  const card=LORE.find(c=>c.id===id);
+  if(index)button('Next quest step');
+  assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+  button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+  progress.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(ui.count,index+1);
+ }
+ const prototype=LORE.find(c=>c.id==='prototype-review');
+ assert.equal(ui.nextTarget.name,prototype.place);button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ button(prototype.exercise[0].options[prototype.exercise[0].answer]);assert.ok(has('Visit The Quad'));
+ progress.state.visited.push(prototype.place);
+ for(const [i,q] of prototype.exercise.entries()){
+  button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));button(q.options[q.answer]);
+  if(i<prototype.exercise.length-1){assert.equal(ui.count,2);button('Next review');}
+ }
+ assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ button('Campus quests');assert.equal(questRows().length,0);questSearch.value='';questFilter.value='completed';questFilter.onchange();assert.equal(questRows().length,1);
+ questFilter.value='unfinished';questFilter.onchange();assert.equal(questRows().length,RALLIES.length-1);
+ questFilter.value='followed';questFilter.onchange();assert.equal(questRows().length,1);button('Stop following');assert.equal(questRows().length,0);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-maker-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Test a Campus Prototype'));
+ console.log('Prototype rally and quest search/progress filters passed');
