@@ -216,6 +216,22 @@ export function applyVillagePavementGrain(material,grain){
    '#include <color_fragment>\nfloat villageGrit=texture2D(villageRoadGrain,villageGroundXZ/2.15).r-.50;\ndiffuseColor.rgb*=1.+villageGrit*.37;');
  };
 }
+// KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+// directly reuse its staggered tile-cell shade and derivative-based distance fade.
+// The existing Village map encodes mortar and bevel; do not darken them twice.
+// World coordinates follow the original 0.24 m tile / 0.12 m course, not a survey.
+export function applyVillagePaverShade(material,grain){
+ material.userData.uwVillagePaverShade=true;
+ material.onBeforeCompile=s=>{
+  s.uniforms.villagePaverGrain={value:grain};
+  s.vertexShader='varying vec2 villagePaverTile;\n'+s.vertexShader;
+  s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\nvillagePaverTile=position.xz/vec2(.24,.12);');
+  s.fragmentShader='uniform sampler2D villagePaverGrain; varying vec2 villagePaverTile;\n'+s.fragmentShader;
+  s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',
+   '#include <color_fragment>\nvec2 tile=villagePaverTile;\nvec2 fw=max(fwidth(tile),vec2(.0001));\ntile.x+=.5*mod(floor(tile.y),2.);\nvec2 c=floor(tile);\nfloat fade=1.-smoothstep(.20,.98,max(fw.x,fw.y));\nfloat shade=texture2D(villagePaverGrain,(mod(c,251.)+.5)/256.).r-.5;\ndiffuseColor.rgb*=1.+fade*shade*.26;');
+ };
+}
 // Share the existing KAIST grain allocation across Village surfaces in a
 // single scene; old scenes are not held alive by the cache.
 const villageGrainByScene=new WeakMap();
@@ -259,10 +275,11 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
  // exposed by UW streets.js. Same two-metre world UV scale and road tint;
  // do not infer asphalt from generic 'paved' or untagged footways.
  const materials=[plain,units],textures=[map,bumpMap];
- const hasPlain=g.groups.some(group=>group.materialIndex===0);
- if(hasPlain||g.userData.osmAsphaltIds.length){
+ const hasPlain=g.groups.some(group=>group.materialIndex===0),hasUnits=g.groups.some(group=>group.materialIndex===1);
+ if(hasPlain||hasUnits||g.userData.osmAsphaltIds.length){
   const grain=villageGrain(T,scene);textures.push(grain);
   if(hasPlain)applyVillagePavementGrain(plain,grain);
+  if(hasUnits)applyVillagePaverShade(units,grain);
   if(g.userData.osmAsphaltIds.length)
    materials.push(new T.MeshStandardMaterial({vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
  }
