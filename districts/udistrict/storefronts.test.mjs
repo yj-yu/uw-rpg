@@ -477,6 +477,27 @@ if(process.argv.includes('--three')){
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
  assert.equal(scene.children.length,0);
  groundPos.setY(node,originalY);
+ // Find a real intermediate wall node outside the old endpoint/center
+ // checks. Corrupt only that node; the mount must reject the entire overlay.
+ const nodesAt=([x,z])=>{
+  const i=Math.min(g.nx-2,Math.floor((x-g.x)/g.dx)),j=Math.min(g.nz-2,Math.floor((z-g.z)/g.dz));
+  return [j*g.nx+i,j*g.nx+i+1,(j+1)*g.nx+i,(j+1)*g.nx+i+1];
+ };
+ const oldNodes=new Set(plans.flatMap(p=>[p.a,p.q,p.center].flatMap(nodesAt)));
+ const interior=plans.flatMap(p=>Array.from({length:19},(_,i)=>{
+  const f=(i+1)/20;
+  return nodesAt([p.a[0]+(p.q[0]-p.a[0])*f,p.a[1]+(p.q[1]-p.a[1])*f]);
+ }).flat()).find(k=>!oldNodes.has(k));
+ assert.ok(Number.isInteger(interior));
+ const interiorY=groundPos.getY(interior);
+ groundPos.setY(interior,interiorY+1);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(scene.children.length,0);
+ groundPos.setY(interior,interiorY);
+ const ix=interior%g.nx,iz=Math.floor(interior/g.nx);
+ const badRuntime={...terrain,wet:(x,z)=>Math.abs(x-(g.x+ix*g.dx))<1e-8&&Math.abs(z-(g.z+iz*g.dz))<1e-8};
+ assert.equal(mountSurveyedStorefronts(T,scene,world,badRuntime,dem).count,0);
+ assert.equal(scene.children.length,0);
  const mounted=mountSurveyedStorefronts(T,scene,world,terrain,dem);
  assert.deepEqual(mounted.ids,exact.ids);
  assert.equal(mounted.mesh.geometry.index.count,exact.positions.length/3);
