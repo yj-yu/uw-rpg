@@ -7,7 +7,7 @@ export function createSuzzalloLOD(T,b,{distance=95,hysteresis=.15,baseHeight=0,t
   if(!Number.isFinite(distance)||distance<=0||!Number.isFinite(hysteresis)||hysteresis<0||hysteresis>=1)
     throw new RangeError('Invalid Suzzallo LOD thresholds');
   if(!Number.isFinite(baseHeight))throw RangeError('Invalid Suzzallo terrain datum');
-  const foundation=terrainHeightAt===undefined?null:createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid);
+  const foundation=terrainHeightAt===undefined?null:createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid,{jointLodDistance:distance,jointLodHysteresis:hysteresis});
   if(terrainHeightAt!==undefined&&!foundation)return null;
   const p=suzzalloPlan(b);
   if(!p)return null;

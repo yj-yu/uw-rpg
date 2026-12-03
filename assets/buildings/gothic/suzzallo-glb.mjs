@@ -37,7 +37,7 @@ export function createSuzzalloGLBLOD(T,b,high,low,{baseHeight=0,terrainHeightAt,
      !Number.isFinite(distance)||distance<=0||!Number.isFinite(hysteresis)||hysteresis<0||hysteresis>=1)throw RangeError('Invalid Suzzallo LOD or terrain datum');
   const h=checkScene(T,high,'high'),l=checkScene(T,low,'low');
   if(h===l)throw Error('LOD scenes must be distinct');
-  const skirt=createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid);
+  const skirt=createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid,{jointLodDistance:distance,jointLodHysteresis:hysteresis});
   if(!skirt)return null;
   const root=new T.Group();root.name='Suzzallo Library';root.position.set(anchor[0],baseHeight,anchor[1]);
   root.userData={landmarkType:'suzzallo',osmType:'relation',osmId:2955450,source:'gothic-glb-lod',

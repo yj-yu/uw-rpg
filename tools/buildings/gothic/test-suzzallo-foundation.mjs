@@ -72,6 +72,36 @@ const ray=new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0));
 assert.equal(ray.intersectObject(mesh).length,0);
 console.log('Suzzallo foundation:',p.counts,'samples,',mesh.geometry.index.count/3,'triangles');
 
+
+// The distant level hides only decorative joints, never the mapped skirt.
+// Match the building's LOD anchor and use Three.js's own distance/zoom logic.
+const detailed=createSuzzalloFoundation(T,b,5,height,grid,{jointLodDistance:95,jointLodHysteresis:.15});
+const jointLOD=detailed.children[0];
+assert(jointLOD.isLOD);
+assert.equal(jointLOD.levels.length,2);
+assert.equal(jointLOD.levels[0].object.geometry.index.count,joint.geometry.index.count);
+assert.deepEqual(Array.from(detailed.geometry.index.array),Array.from(mesh.geometry.index.array));
+assert.deepEqual(Array.from(detailed.geometry.attributes.position.array),Array.from(mesh.geometry.attributes.position.array));
+assert.deepEqual(Array.from(jointLOD.levels[0].object.geometry.attributes.position.array),Array.from(joint.geometry.attributes.position.array));
+detailed.position.set(-5.545,5,-86.1);detailed.updateMatrixWorld(true);
+const camera=new T.PerspectiveCamera();
+const checkJointLOD=(distance,near,zoom=1)=>{
+ camera.position.set(-5.545+distance,5,-86.1);camera.zoom=zoom;camera.updateMatrixWorld(true);
+ jointLOD.update(camera);
+ assert.equal(jointLOD.levels[0].object.visible,near);
+ assert.equal(jointLOD.levels[1].object.visible,!near);
+ assert.equal(detailed.visible,true);
+};
+checkJointLOD(30,true);
+checkJointLOD(100,false);
+checkJointLOD(90,false);
+checkJointLOD(79,true);
+checkJointLOD(150,true,2);
+checkJointLOD(210,false,2);
+assert.equal(createSuzzalloFoundation(T,b,5,()=>5,grid,{jointLodDistance:95}).children.length,0);
+assert.throws(()=>createSuzzalloFoundation(T,b,5,height,grid,{jointLodDistance:0}),RangeError);
+assert.throws(()=>createSuzzalloFoundation(T,b,5,height,grid,{jointLodDistance:95,jointLodHysteresis:1}),RangeError);
+
 // Optional real Seattle DEM from the checked-out main, using the runtime sampler.
 if(process.argv[2]){
  const {triangleHeight}=await import('../../../systems/terrain.js');

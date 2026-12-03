@@ -179,7 +179,8 @@ export function indexSuzzalloFoundationJoints(plan){
   return {positions,normals,indices};
 }
 
-export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid){
+export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid,{jointLodDistance,jointLodHysteresis=.15}={}){
+  if(jointLodDistance!==undefined&&(!Number.isFinite(jointLodDistance)||jointLodDistance<=0||!Number.isFinite(jointLodHysteresis)||jointLodHysteresis<0||jointLodHysteresis>=1))throw RangeError('Invalid foundation joint LOD');
   const p=planSuzzalloFoundation(b,baseHeight,terrainHeightAt,terrainGrid);
   if(!p)return null;
   const geo=new T.BufferGeometry();
@@ -196,7 +197,16 @@ export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainG
     g.setAttribute('position',new T.Float32BufferAttribute(joints.positions,3));
     g.setIndex(joints.indices);g.setAttribute('normal',new T.Float32BufferAttribute(joints.normals,3));g.computeBoundingBox();g.computeBoundingSphere();
     const m=new T.Mesh(g,new T.MeshStandardMaterial({color:0x68665f,roughness:.98}));
-    m.name='Suzzallo exposed foundation mortar joints';mesh.add(m);
+    m.name='Suzzallo exposed foundation mortar joints';
+    // Keep the terrain-conforming wall visible at every distance. Only the
+    // millimetre-offset decorative strips disappear with the building's fine LOD.
+    if(jointLodDistance===undefined)mesh.add(m);
+    else {
+      const lod=new T.LOD();lod.name='Suzzallo foundation joint detail';
+      const empty=new T.Group();empty.name='Suzzallo distant foundation (no joints)';
+      lod.addLevel(m,0);lod.addLevel(empty,jointLodDistance,jointLodHysteresis);
+      empty.visible=false;mesh.add(lod);
+    }
   }
   return mesh;
 }
