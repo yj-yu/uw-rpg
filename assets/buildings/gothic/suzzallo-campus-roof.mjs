@@ -175,7 +175,7 @@ export function planCampusSuzzalloRoof(entry){
 // The existing flat deck becomes the concealed underside of the new roof;
 // do not add the fallback library or alter any collision, label or registration.
 export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
-  if(detail!=='high'&&detail!=='low')return null;
+  if(detail!=='high'&&detail!=='low'&&detail!=='auto')return null;
   const p=planCampusSuzzalloRoof(entry),model=entry?.mesh;
   if(!p||!model?.isObject3D||model.getObjectByName(ROOF_NAME))return null;
   if(Math.abs(model.position.x-CENTER[0])>.001||Math.abs(model.position.z-CENTER[1])>.001||
@@ -194,8 +194,29 @@ export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
     if(!hit||material?.name!==SOURCE_ROOF||Math.abs(hit.point.y-model.position.y-20.4)>.025)return null;
     probes++;
   }
-  const root=createSuzzalloSouthRoof(T,p.b,p.relief,detail);
-  if(!root)return null;
+  let root;
+  if(detail==='auto'){
+    // One visual patch, two mutually exclusive render levels. Anchor distance
+    // at the roof center, not the remote model origin or world origin.
+    const high=createSuzzalloSouthRoof(T,p.b,p.relief,'high');
+    const low=createSuzzalloSouthRoof(T,p.b,p.relief,'low');
+    if(!high||!low)return null;
+    root=new T.Group();root.name=ROOF_NAME;
+    const lod=new T.LOD();lod.name='South roof distance detail';
+    const [x,z]=p.at((start+end)/2,-(near+far)/2);
+    lod.position.set(x,p.roof.eave,z);
+    for(const [level,name] of [[high,'high'],[low,'low']]){
+      level.name='South roof '+name;
+      level.position.copy(lod.position).negate();
+    }
+    lod.addLevel(high,0);
+    lod.addLevel(low,85,.12); // metres, with hysteresis to avoid flicker
+    low.visible=false;
+    root.add(lod);
+  }else{
+    root=createSuzzalloSouthRoof(T,p.b,p.relief,detail);
+    if(!root)return null;
+  }
   root.position.set(-model.position.x,0,-model.position.z);
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail};
   model.add(root);model.updateMatrixWorld(true);
