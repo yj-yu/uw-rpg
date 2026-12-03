@@ -21,6 +21,8 @@ on:
       - 'data/world.json'
       - 'tools/test_woodland.mjs'
       - 'systems/landmark-buildings.js'
+      - 'systems/landmark-sites.js'
+      - 'data/landmark-sites.json'
       - 'assets/buildings/research/**'
       - 'tools/buildings/research/**'
       - 'game.js'
@@ -33,6 +35,8 @@ on:
       - 'tools/blender_bootstrap.py'
       - 'assets/generated/**'
       - 'systems/landmark-buildings.js'
+      - 'systems/landmark-sites.js'
+      - 'data/landmark-sites.json'
       - 'systems/terrain.js'
       - 'systems/landcover.js'
       - 'systems/building-batches.js'
@@ -69,12 +73,14 @@ jobs:
         run: node tools/buildings/research/test-cse-facades.mjs
       - name: Check real OSM building matches and geometry
         run: |
-          node --input-type=module <<'JS'
+          node --experimental-default-type=module --input-type=module <<'JS'
           import * as T from 'three';
           import fs from 'node:fs';
-          const src=fs.readFileSync('systems/landmark-buildings.js','utf8');
-          const {createLandmark,landmarkType}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
-          const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+          import {createLandmark,landmarkType} from './systems/landmark-buildings.js';
+          import {addLandmarkSites,insideBuilding,insideRing} from './systems/landmark-sites.js';
+          const raw=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+          const sites=JSON.parse(fs.readFileSync('data/landmark-sites.json','utf8'));
+          const world=addLandmarkSites(raw,sites);
           const matches=[];
           for(const b of world.buildings){
             const type=landmarkType(b.tags,b.landmark,b.id);
@@ -90,6 +96,18 @@ jobs:
           console.log(JSON.stringify(matches));
           if(!matches.length)throw Error('No landmark matches in real map');
           if(matches.some(m=>['222831554','238213605'].includes(String(m.id))))throw Error('Misidentified legacy landmark rendered');
+          // Match the browser's supplemented OSM world and keep courtyards walkable.
+          for(const [id,type] of [['relation/16056550','timber'],['relation/2955450','suzzallo']]){
+            const site=world.buildings.find(b=>String(b.id)===id);
+            if(!site||!matches.some(m=>String(m.id)===id&&m.type===type))throw Error('Supplemental OSM landmark missing '+id);
+            if(!site.holes?.length)throw Error('Missing mapped courtyard '+id);
+            for(const ring of site.holes){
+              const vertices=ring.slice(0,-1);
+              const x=vertices.reduce((s,p)=>s+p[0],0)/vertices.length;
+              const z=vertices.reduce((s,p)=>s+p[1],0)/vertices.length;
+              if(!insideRing(x,z,site.points)||!insideRing(x,z,ring)||insideBuilding(x,z,site.points,site.holes))throw Error('Invalid courtyard collision '+id);
+            }
+          }
           const marine=world.buildings.find(b=>String(b.id)==='53533396');
           if(!marine||!matches.some(m=>String(m.id)==='53533396'&&m.type==='marine'))throw Error('Marine Studies OSM replacement missing');
           const a=new T.Box3().setFromObject(createLandmark(T,marine,12,0));
