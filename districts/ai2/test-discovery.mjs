@@ -972,3 +972,25 @@ test('flat terrain and blocked alternate omit steep interval comparison',()=>{
   assert(!p.story.includes('Alternative steepest sampled interval'));
   assert(!p.story.includes('Field task: compare the two validated local entries'));
 });
+
+
+test('sub-millimetre mapped segment cannot evade the sampled grade limit',()=>{
+  const w={...world,roads:[{...trail,points:[[-5,0],[0,0],[.000001,0],[5,0]]}]};
+  const height=x=>.0000008*Math.max(0,Math.min(1,x/.000001));
+  assert.deepEqual(select(w,open,height),[]);
+  const reversed={...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(select(reversed,open,height),[]);
+});
+test('short segments with ordinary grades remain eligible in both node orders',()=>{
+  const w={...world,roads:[{...trail,points:[[-5,0],[0,0],[.000001,0],[5,0]]}]};
+  const height=x=>.2*x;
+  const [a]=select(w,open,height);
+  assert(a);assert.equal(a.observation.maxSampledGradePercent,20);
+  const reversed={...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(select(reversed,open,height),[a]);
+});
+test('grade threshold remains inclusive without admitting excessive model slopes',()=>{
+  const [p]=select(gradeWorld,open,x=>.25*x);
+  assert(p);assert.equal(p.observation.maxSampledGradePercent,25);
+  assert.deepEqual(select(gradeWorld,open,x=>.25001*x),[]);
+});
