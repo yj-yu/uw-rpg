@@ -33,6 +33,18 @@ pieces=[];clip([[8,-22],[16,-22],[16,-14],[8,-14]],p=>pieces.push(p));
 assert.equal(pieces.reduce((s,p)=>s+area(p),0),16);
 console.log('KAIST terrain clipping: diagonal, exact triangle interpolation, and boundary clipping passed');
 
+// Reconciles #99 with current main without replacing newer terrain checks.
+for (const ring of [null, [], [[10,-20]], [[10,-20],[14,-16]], [[10,-20],null,[14,-16]], [[10,-20],['14',-20],[14,-16]], [[NaN,-20],[14,-20],[14,-16]], [[Infinity,-20],[14,-20],[14,-16]], Array.from({length:200001},(_,i)=>[20+i%5,20+i%7])]) {
+ let faces=0; clip(ring,()=>faces++); assert.equal(faces,0);
+}
+for (let i=0;i<60;i++) {
+ const x=10+(i%10)*.3,z=-20+Math.floor(i/10)*.4,w=.21,h=.22;
+ const ring=[[x,z],[x+w,z],[x,z+h]];
+ let sum=0;clip(i%2?ring:ring.slice().reverse(),p=>sum+=area(p));
+ assert(Math.abs(sum-w*h/2)<1e-8);
+}
+console.log('Scalar DEM clip bounds: malformed, oversized, winding and area regression passed');
+
 // Runtime rejects wrong datum, shifted grid, malformed hydrography and absent
 // lake levels rather than rendering a plausible but geographically wrong scene.
 validateTerrainDataset(dem);

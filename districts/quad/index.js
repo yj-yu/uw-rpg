@@ -774,12 +774,23 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
      if(corrected){mesh.setMatrixAt(i,matrix);changed=true;}
     }
     if(changed)mesh.instanceMatrix.needsUpdate=true;
+    // Reuse Three.js's instance sphere (as in KAIST campus-planting.js).
+    // Refresh it after animation and DEM corrections to avoid stale culling.
+    mesh.computeBoundingSphere();
+    const sphere=mesh.boundingSphere;
+    mesh.frustumCulled=Number.isFinite(sphere.radius)&&sphere.radius>=0&&
+     [sphere.center.x,sphere.center.y,sphere.center.z].every(Number.isFinite);
    };
    groundAirborne();
   }
  }
  const update=airborne?.update
-  ? (dt,camera)=>{legacy.update?.(dt,camera);airborne.update(dt,airborneCamera(camera));if(dt>0)groundAirborne();}
+  ? (dt,camera)=>{
+   legacy.update?.(dt,camera);
+   // Camera-free paused calls must not regenerate uncorrected matrices.
+   if(dt>0||camera)airborne.update(dt,airborneCamera(camera));
+   if(dt>0)groundAirborne();
+  }
   : legacy.update;
  // Count removed source records separately from rendered trees, as game.js
  // does when it restores the original OSM inventory after the landscape pass.

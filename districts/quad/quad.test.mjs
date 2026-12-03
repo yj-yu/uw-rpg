@@ -936,3 +936,44 @@ if(T){
  assert.equal(sample(0,0,NaN),null);
  assert(Math.abs(sample(3,-4,2)-2.123)<1e-6);
 }
+
+
+// Test corrected airborne instance bounds and camera-free pause.
+if(T){
+ const url=new URL('../../systems/flowering-cherry.js',import.meta.url);
+ if(existsSync(url)){
+  const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(url)).toString('base64'));
+  const world={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+   {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
+  const scene=new T.Scene(),heightAt=(x,z)=>30+.25*x-.15*z;
+  const result=replaceQuadLandscapeTrees(T,scene,world,{heightAt,ground:{},
+   addQuadLandscape:(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}}),
+   addFallingPetals:cherryPetals});
+  const mesh=scene.getObjectByName('Falling Yoshino petals'),matrix=new T.Matrix4(),v=new T.Vector3();
+  const p=mesh.geometry.attributes.position,camera=new T.PerspectiveCamera(60,1,.1,300);
+  const center=mesh.boundingSphere.center.clone(),frustum=new T.Frustum(),projection=new T.Matrix4();
+  scene.updateMatrixWorld(true);
+  const inView=target=>{
+   camera.position.set(center.x,center.y+3,center.z+80);camera.lookAt(target);camera.updateMatrixWorld(true);
+   frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+   return frustum.intersectsObject(mesh);
+  };
+  for(let frame=0;frame<41;frame++){
+   if(frame)result.update(.2,{x:0,z:0});
+   assert.equal(mesh.frustumCulled,true);
+   for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,matrix);
+    for(let j=0;j<p.count;j++){
+     v.fromBufferAttribute(p,j).applyMatrix4(matrix);
+     assert(v.distanceTo(mesh.boundingSphere.center)<=mesh.boundingSphere.radius+1e-6);
+    }
+   }
+   assert(inView(center));
+   assert(!inView(new T.Vector3(center.x,center.y+3,center.z+160)));
+  }
+  const paused=mesh.instanceMatrix.array.slice(),sphere=mesh.boundingSphere.clone();
+  result.update(0);assert.deepEqual(mesh.instanceMatrix.array,paused);assert(mesh.boundingSphere.equals(sphere));
+  result.update(.2,{x:1000,z:1000});assert.equal(mesh.visible,false);assert(mesh.boundingSphere.equals(sphere));
+  result.update(0,{x:0,z:0});assert.equal(mesh.visible,true);assert.deepEqual(mesh.instanceMatrix.array,paused);
+ }
+}
