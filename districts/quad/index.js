@@ -731,7 +731,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
  }
  // Reuse current UW flowering-cherry.js for the exact mapped replacements.
  // Integration supplies its existing cherryPetals export; no duplicate engine.
- let airborne=null,groundAirborne=()=>{},airborneCamera=camera=>camera;
+ let airborne=null,groundAirborne=()=>{},airborneCamera=camera=>camera,airborneVisible=()=>true;
  if(season==='spring'&&count&&typeof addFallingPetals==='function'){
   const sites=new Set(replacement.group.userData.sites.map(p=>p.join(',')));
   const nodes=[];
@@ -753,6 +753,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    airborneCamera=camera=>quadPetalCamera(camera,nodes);
   const mesh=replacement.group.getObjectByName('Falling Yoshino petals');
   if(mesh?.isInstancedMesh){
+   airborneVisible=()=>mesh.visible;
    const matrix=new T.Matrix4(),particleSphere=new T.Sphere();
    if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
    if(!mesh.boundingSphere)mesh.boundingSphere=new T.Sphere();
@@ -795,8 +796,13 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   ? (dt,camera)=>{
    legacy.update?.(dt,camera);
    // Camera-free paused calls must not regenerate uncorrected matrices.
-   if(dt>0||camera)airborne.update(dt,airborneCamera(camera));
-   if(dt>0)groundAirborne();
+   // Without a new camera sample, preserve the last distance visibility.
+   // The shared factory otherwise advances hidden particles without correcting
+   // their matrices, which a paused camera re-entry can expose.
+   if(camera||(dt>0&&airborneVisible())){
+    airborne.update(dt,airborneCamera(camera));
+    if(dt>0)groundAirborne();
+   }
   }
   : legacy.update;
  // Count removed source records separately from rendered trees, as game.js
