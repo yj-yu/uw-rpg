@@ -66,7 +66,7 @@ for(const p of [...plans,fixture,reverse]){
  const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
  for(let i=0;i<a.positions.length;i+=9){
   // The solid sill has upward, downward and lateral faces tested below.
-  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22)continue;
+  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
@@ -353,3 +353,21 @@ const flashingTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.22).length;
 const sillTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.21).length;
 assert.equal(flashingTriangles,sillTriangles);
 assert.ok(flashingTriangles>0&&flashingTriangles%10===0);
+
+// Close the fascia-to-wall gap with an upward-facing surface, not a
+// cantilever or a second roof. Both footprint windings must agree.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[];
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.26)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  assert.ok((Z-z)*(U-x)-(X-x)*(W-z)>0);
+  for(let j=i;j<i+9;j+=3){verts.push(mesh.positions.slice(j,j+3));assert.ok(mesh.materialIndices[0].includes(j/3));}
+ }
+ assert.equal(verts.length,6);
+ assert.ok(verts.every(([x,y,z])=>x>=.25-1e-9&&x<=2.65+1e-9&&Math.abs(y-3.15)<1e-9&&z>=-.035-1e-9&&z<=1e-9));
+ assert.ok(verts.some(v=>Math.abs(v[2])<1e-9));
+ assert.ok(verts.some(v=>Math.abs(v[2]+.035)<1e-9));
+}
+const returnTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.26).length;
+assert.equal(returnTriangles,flashingTriangles/5);
