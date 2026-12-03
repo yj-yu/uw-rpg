@@ -429,3 +429,34 @@ for (const base of [{r:.2,g:.7,b:.35},{r:0,g:0,b:0},{r:1,g:1,b:1}]) {
  assert.deepEqual(actual,expected);assert.deepEqual(actualY,expectedY);
 }
 console.log('Parcel direct buffers: 771 height/color vertex comparisons passed');
+
+
+ // KAIST normalized miter joins preserve nominal ribbon width around ordinary
+ // bends even when neighboring OSM/NHD segments have different lengths.
+import {flowlineSides} from '../systems/terrain.js';
+{
+ let count=0;
+ const check=(b,m)=>{assert(b,m);count++;};
+ const near=(a,b)=>Math.abs(a-b)<1e-8;
+ for(const width of [.5,1,2,5])for(const a of [2,7,25])for(const b of [3,9,31])for(const turn of [-1,1]){
+  const p=[[0,0],[a,0],[a,turn*b]],s=flowlineSides(p,width);
+  check(s.length===3,'three stations');
+  for(let i=0;i<3;i++)for(let k=0;k<2;k++)check(near((s[i][0][k]+s[i][1][k])/2,p[i][k]),'centerline preserved');
+  check(near(Math.abs(s[1][0][1]-s[1][1][1]),width),'incoming width');
+  check(near(Math.abs(s[1][0][0]-s[1][1][0]),width),'outgoing width');
+  check(near(Math.abs(s[0][0][1]-s[0][1][1]),width),'start width');
+  check(near(Math.abs(s[2][0][0]-s[2][1][0]),width),'end width');
+ }
+ for(const angle of [0,.01,.5,1,2,2.9,Math.PI-.001,Math.PI]){
+  const s=flowlineSides([[0,0],[10,0],[10+10*Math.cos(angle),10*Math.sin(angle)]],2);
+  check(s.flat(2).every(Number.isFinite),'finite turn');
+  check(Math.hypot(s[1][0][0]-10,s[1][0][1])<=1.85+1e-9,'miter cap');
+ }
+ check(flowlineSides([[0,0],[0,0]],1).length===0,'identical points');
+ check(flowlineSides([[0,0],[.000006,0],[.000012,0]],1).length===2,'dedup against retained point');
+ for(const line of [...dem.waterways,...osmLines]){
+  const s=flowlineSides(line.points,line.width??1);
+  check(s.flat(2).every(Number.isFinite),'finite real Seattle joins');
+ }
+ console.log('KAIST flowline joins: '+count+' synthetic and real Seattle assertions passed');
+}
