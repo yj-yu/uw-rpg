@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ai2DiscoveryTargets as select,appendAi2DiscoveryTargets as append} from './discovery.mjs';
+import {DISTRICT_JOBS} from '../../systems/progression.js';
 // Flat terrain is an explicit unit-test stub, not a runtime default.
 const ai2DiscoveryTargets=(w,b)=>select(w,b,()=>0);
 const terrainStub=(height=()=>0,wet=()=>false)=>({grid:{nx:2,nz:2,dx:4,dz:4},height,wet,waterAt:(x,z)=>wet(x,z)?{level:5}:undefined});
@@ -1105,9 +1106,9 @@ test('three validated field markers form a comparison loop with model bearings a
   const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]},{...sidewalk,points:[[100,0],[120,0]]}]};
   const t=append([],w,open,terrainStub(()=>7));
   assert.equal(t.length,3);
-  assert.deepEqual(t.map(p=>p.comparisonEvidence.peerXZ),[[10,100],[110,0],[10,0]]);
-  assert.deepEqual(t.map(p=>p.comparisonEvidence.bearingDegrees),[180,45,270]);
-  assert.deepEqual(t.map(p=>p.comparisonEvidence.separationMetres),[100,141.4,100]);
+  assert.deepEqual(t.map(p=>p.comparisonEvidence.peerXZ),[[110,0],[10,0],[10,100]]);
+  assert.deepEqual(t.map(p=>p.comparisonEvidence.bearingDegrees),[90,0,225]);
+  assert.deepEqual(t.map(p=>p.comparisonEvidence.separationMetres),[100,100,141.4]);
   for(const p of t){
     assert(p.story.includes('straight-line separation'));
     assert(p.story.includes('not a navigation route'));
@@ -1129,4 +1130,56 @@ test('a reserved checkpoint never supplies a stale comparison location',()=>{
   assert.equal(t.length,1);assert.equal(t[0].name,b.name);
   assert.equal(t[0].comparisonEvidence,undefined);
   assert(!t[0].story.includes('Peer checkpoint:'));
+});
+
+test('complete fieldwork follows the existing dispatch order and can earn its reward once',async()=>{
+  const {createProgress}=await import('../../systems/progression.js');
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const points=append([],w,open,terrainStub(()=>7));
+  const job=DISTRICT_JOBS.find(j=>j.id==='ai2-field-notes');
+  const byName=new Map(points.map(p=>[p.name,p]));
+  for(let i=0;i<job.stops.length-1;i++){
+    const p=byName.get(job.stops[i]);
+    assert.equal(p.comparisonEvidence.peerName,job.stops[i+1]);
+    assert.equal(p.comparisonEvidence.dispatchId,job.id);
+    assert(p.story.includes(job.title));
+  }
+  const saved=new Map();globalThis.localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+  try{
+    const progress=createProgress(points);
+    assert(progress.available(job));
+    const run=()=>{
+      assert(progress.startJob(job.id));
+      let last=null;
+      for(const n of job.stops){
+        const p=byName.get(n);
+        if(last){
+          const steps=Math.ceil(Math.hypot(p.x-last.x,p.z-last.z)/20);
+          for(let i=1;i<steps;i++)progress.update(1,{x:last.x+(p.x-last.x)*i/steps,z:last.z+(p.z-last.z)*i/steps});
+        }
+        progress.update(1,p);last=p;
+      }
+      assert.equal(progress.job,null);assert(Number.isFinite(progress.state.dispatch[job.id]));
+    };
+    run();assert.equal(progress.state.xp,300+job.xp);assert.equal(progress.state.cash,75+job.cash);
+    run();assert.equal(progress.state.xp,300+job.xp);assert.equal(progress.state.cash,75+job.cash);
+    assert.equal(createProgress(points).state.xp,300+job.xp);
+  }finally{delete globalThis.localStorage;}
+});
+test('incomplete dispatch never appears in standalone comparison notes',()=>{
+  const t=append([],world,open,terrainStub(()=>7));
+  assert.equal(t.length,2);
+  for(const p of t){
+    assert.equal(p.comparisonEvidence.dispatchId,undefined);
+    assert(!p.story.includes('Optional dispatch:'));
+  }
+});
+test('blocked third checkpoint falls back to independent comparison without changing markers',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const full=append([],w,open,terrainStub(()=>7));
+  const partial=append([],w,(x,z)=>x>90,terrainStub(()=>7));
+  assert.deepEqual(partial.map(p=>[p.name,p.x,p.z]),full.slice(0,2).map(p=>[p.name,p.x,p.z]));
+  assert.equal(partial[0].comparisonEvidence.peerName,partial[1].name);
+  assert.equal(partial[1].comparisonEvidence.peerName,partial[0].name);
+  assert(partial.every(p=>!p.comparisonEvidence.dispatchId));
 });
