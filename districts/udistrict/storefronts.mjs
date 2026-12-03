@@ -405,19 +405,20 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  if(previous?.result.mesh.parent===scene){
   return previous.world===world&&previous.terrain===terrain&&previous.dem===dem&&previous.height===terrain.height&&previous.ground===terrain.ground?previous.result:empty();
  }
- // Verify the actual land elevations at the four DEM nodes surrounding
- // each selected frontage endpoint and center. A flat fallback mesh can
- // share the same dimensions and x/z coordinates as the surveyed terrain.
- // The shared terrain renderer lowers wet nodes; The Ave storefronts
- // must be on dry land, so reject wet or mismatched local samples.
+ // Verify every DEM cell touched by the supporting wall and its shallow
+ // frontage envelope, not only the endpoints and building center. Split
+ // long/diagonal walls into half-cell segments to keep this conservative
+ // rectangular cell coverage local. The largest projection is 75 mm.
  const plans=planStorefronts(world);
  if(!Array.isArray(g.heights)||g.heights.length!==pos.count)return empty();
  const checked=new Set();
- for(const plan of plans)for(const [x,z] of [plan.a,plan.q,plan.center]){
-  const u=(x-g.x)/g.dx,v=(z-g.z)/g.dz;
-  if(u<0||v<0||u>g.nx-1||v>g.nz-1)return empty();
-  const i=Math.min(g.nx-2,Math.floor(u)),j=Math.min(g.nz-2,Math.floor(v));
-  for(const [ix,iz] of [[i,j],[i+1,j],[i,j+1],[i+1,j+1]]){
+ const checkArea=points=>{
+  const u=points.map(([x])=>(x-g.x)/g.dx),v=points.map(([,z])=>(z-g.z)/g.dz);
+  if(![...u,...v].every(Number.isFinite)||Math.min(...u)<0||Math.min(...v)<0||
+     Math.max(...u)>g.nx-1||Math.max(...v)>g.nz-1)return false;
+  const i0=Math.min(g.nx-2,Math.floor(Math.min(...u))),i1=Math.min(g.nx-2,Math.floor(Math.max(...u)));
+  const j0=Math.min(g.nz-2,Math.floor(Math.min(...v))),j1=Math.min(g.nz-2,Math.floor(Math.max(...v)));
+  for(let iz=j0;iz<=j1+1;iz++)for(let ix=i0;ix<=i1+1;ix++){
    const k=iz*g.nx+ix;
    if(checked.has(k))continue;
    checked.add(k);
@@ -425,7 +426,18 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
    if(!matches(k,px,pz)||!Number.isFinite(expected)||
       terrain.wet?.(px,pz)||
       !(Math.abs(pos.getY(k)-expected)<.001)||
-      !(Math.abs(terrain.height(px,pz)-expected)<.001))return empty();
+      !(Math.abs(terrain.height(px,pz)-expected)<.001))return false;
+  }
+  return true;
+ };
+ for(const plan of plans){
+  if(!checkArea([plan.center]))return empty();
+  const steps=Math.ceil(plan.len/(Math.min(g.dx,g.dz)/2));
+  const at=(f,offset)=>[plan.a[0]+(plan.q[0]-plan.a[0])*f+plan.n[0]*offset,
+    plan.a[1]+(plan.q[1]-plan.a[1])*f+plan.n[1]*offset];
+  for(let j=0;j<steps;j++){
+   const l=j/steps,r=(j+1)/steps;
+   if(!checkArea([at(l,0),at(r,0),at(l,.075),at(r,.075)]))return empty();
   }
  }
  const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
