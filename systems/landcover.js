@@ -198,20 +198,34 @@ export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownG
  return sectors.size;
 }
 
+// Apply the existing woodland.js OSM ring guard before either ground meshes or
+// visual woodland proxies. Reject corrupt inputs without inventing coordinates.
+export function validParcelRing(p){
+ if(!Array.isArray(p)||p.length<4||!p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)))return false;
+ if(p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])return false;
+ return new Set(p.map(q=>q.join(','))).size>=3;
+}
+
 export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,guide=[]){
  const palette={grass:0x719568,meadow:0x829d68,forest:0x496d50,wood:0x527756,scrub:0x788e5d,heath:0x8c9b66,wetland:0x587d6c,park:0x7d9b69,garden:0x7b9a66,pitch:0x6d9669,recreation_ground:0x77976b,playground:0x9a9a71,orchard:0x6b8d5b,allotments:0x8ba36e,cemetery:0x6b8864};
+ // Reconcile UW PR #92 with the current guide-tree and cherry integration.
+ // Shared-material pattern: SNU gfx-plus.js (blob ff308c10f4c1d81ab785b457daf4880bcd008552)
+ // and KAIST campus-planting.js (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
+ // Vertex colors remain per parcel; allocate lazily and only within this scene build.
+ let areaMaterial=null;
  const groups=new Map();
- for(const a of data.areas||[]){
+ const areas=(data.areas||[]).filter(a=>validParcelRing(a?.points));
+ for(const a of areas){
   const t=a.tags||{},kind=t.leisure||t.landuse||t.natural;
-  const color=palette[kind];if(!color||a.points.length<4)continue;
-  const p=a.points;if(p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])continue;
+  if(!Object.hasOwn(palette,kind))continue;
+  const color=palette[kind],p=a.points;
   const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   let g=new T.ShapeGeometry(shape);g.rotateX(-Math.PI/2);
   if(ground){const flat=g;g=drapeTriangles(T,flat,ground,height);flat.dispose();}
-  const pos=g.attributes.position;if(!pos.count){g.dispose();continue;}const colors=new Float32Array(pos.count*3),base=new T.Color(color);
+  const pos=g.attributes.position;if(!pos.count||(g.index&&g.index.count<3)){g.dispose();continue;}const colors=new Float32Array(pos.count*3),base=new T.Color(color);
   for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);pos.setY(i,height(x,z)+.045);const noise=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13);colors.set([base.r*noise,base.g*noise,base.b*noise],i*3)}
   g.setAttribute('color',new T.BufferAttribute(colors,3));g.computeVertexNormals();
-  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
+  const mesh=new T.Mesh(g,areaMaterial??=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
  }
  const unique=selectTreeLocations(data.trees,data.treeRows,blocked,walkLine);
  const treeKinds={evergreen:[],deciduous:[]};
@@ -224,7 +238,7 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,g
  }
  // Wood/forest polygons supply visual canopy coverage when individual OSM nodes are sparse.
  // Keep the source counts separate: proxy trees must never be reported as mapped nodes.
- const proxies=woodlandProxyPoints(data.areas,data.roads,blocked,[...unique,...guide].map(t=>t.point));
+ const proxies=woodlandProxyPoints(areas,data.roads,blocked,[...unique,...guide].map(t=>t.point));
  for(const p of proxies)treeKinds[p.kind].push(p.point);
  addFloweringCherryGrove(T,scene,cherries,height,()=>.58);
  const branchTrunk=stemGeometry(T,false),farTrunk=stemGeometry(T,true,true);
