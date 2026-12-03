@@ -2,6 +2,7 @@
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing} from '../../systems/landcover.js';
 import {roadGrain,mappedRoadWidth} from '../../systems/streets.js';
+import {triangleHeight} from '../../systems/terrain.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
@@ -88,15 +89,19 @@ export function promenadeDrape(geometry){
  const nx=geometry?.parameters?.widthSegments,nz=geometry?.parameters?.heightSegments;
  if(!pos||!Number.isInteger(nx)||!Number.isInteger(nz)||nx<1||nz<1||pos.count!==(nx+1)*(nz+1))return null;
  const x0=pos.getX(0),z0=pos.getZ(0),x1=pos.getX(nx),z1=pos.getZ(nz*(nx+1));
- if(!(x1>x0&&z1>z0))return null;
+ if(![x0,z0,x1,z1].every(Number.isFinite)||!(x1>x0&&z1>z0))return null;
  const gx=(x1-x0)/nx,gz=(z1-z0)/nz;
  const subdivide=clipToTerrain([x0,z0,x1,z1],geometry);
- function height(x,z){
-  const u=Math.min(nx,Math.max(0,(x-x0)/gx)),v=Math.min(nz,Math.max(0,(z-z0)/gz));
-  const i=Math.min(nx-1,Math.floor(u)),j=Math.min(nz-1,Math.floor(v)),a=u-i,b=v-j,k=j*(nx+1)+i;
-  const nw=pos.getY(k),ne=pos.getY(k+1),sw=pos.getY(k+nx+1),se=pos.getY(k+nx+2);
-  return a+b<=1?nw+(ne-nw)*a+(sw-nw)*b:se+(sw-se)*(1-a)+(ne-se)*(1-b);
+ // Use UW's existing KAIST-diagonal terrain sampler rather than a second
+ // interpolation implementation. Snapshot only the rendered Y component:
+ // the source DEM may differ from the rendered grid at water edges.
+ const grid={nx:nx+1,nz:nz+1,x:x0,z:z0,dx:gx,dz:gz};
+ const values=new Float64Array(pos.count);
+ for(let k=0;k<pos.count;k++){
+  const y=pos.getY(k);if(!Number.isFinite(y))return null;
+  values[k]=y;
  }
+ const height=(x,z)=>triangleHeight(grid,values,x,z);
  return {height,contains(x,z){return x>=x0&&x<=x1&&z>=z0&&z<=z1},split(points,emit){
   // Fail back to the existing strip outside the validated DEM extent.
   if(points.some(([x,z])=>x<x0||x>x1||z<z0||z>z1))return false;
