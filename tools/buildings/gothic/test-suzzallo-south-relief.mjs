@@ -56,6 +56,13 @@ for(const [detail,count,batches] of [['high',260,4],['low',134,3]]){
  const roof=model.getObjectByName('Suzzallo Grant Lane inset gabled roof');
  assert(roof?.children.length===2);
  checkRoofSeams(roof);
+ const gable=roof.getObjectByName('South wing brick gables').geometry;
+ assert.equal(gable.attributes.position.count,detail==='high'?44:6);
+ assert.equal(gable.index?.count??gable.attributes.position.count,detail==='high'?126:6);
+ for(let i=0;i<gable.attributes.normal.count;i++){
+   const n=new T.Vector3().fromBufferAttribute(gable.attributes.normal,i);
+   assert(Math.abs(n.length()-1)<1e-5&&Math.abs(n.y)<1e-4);
+ }
  const slope=roof.getObjectByName('South wing slate slopes'),geo=slope.geometry;
  assert.equal(geo.index.count/3,detail==='high'?1000:4);
  for(let i=0;i<geo.attributes.normal.count;i++)assert(geo.attributes.normal.getY(i)>0);
