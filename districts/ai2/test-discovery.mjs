@@ -895,3 +895,36 @@ test('alternative direction describes entry-to-checkpoint uphill travel, not sam
   assert.equal(p.alternativeApproach.maxSampledUphillGradePercent,15);
   assert.equal(p.alternativeApproach.maxSampledDownhillGradePercent,0);
 });
+
+
+test('walking profile contains the actual validated samples from entry to checkpoint',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6+x*.1));
+  const a=p.approachProfile;
+  assert.equal(a.length,13);
+  assert.deepEqual(a[0],{distanceMetres:0,xz:[4,0],modelElevationMetres:6.4});
+  assert.deepEqual(a.at(-1),{distanceMetres:6,xz:[10,0],modelElevationMetres:7});
+  for(let i=1;i<a.length;i++)assert.equal(a[i].distanceMetres-a[i-1].distanceMetres,.5);
+  assert(p.story.includes('Sampled model elevation range: 6.4–7.0 m NAVD88'));
+});
+test('bent approach profile follows the mapped bend, with independent alternate samples',()=>{
+  const road={...water,points:[[-8,4],[-4,4],[-4,0],[4,0],[4,4],[8,4]]};
+  const w={...world,roads:[road]};
+  const [p]=append([],w,open,terrainStub(()=>7));
+  for(const [path,profile] of [[p.approach,p.approachProfile],[p.alternativeApproach,p.alternativeApproachProfile]]){
+    assert.deepEqual(profile[0].xz,path.points[0]);
+    assert.deepEqual(profile.at(-1).xz,path.points.at(-1));
+    for(const vertex of path.points)assert(profile.some(s=>JSON.stringify(s.xz)===JSON.stringify(vertex)));
+    assert.equal(profile.at(-1).distanceMetres,6);
+  }
+  assert.notEqual(p.approachProfile,p.alternativeApproachProfile);
+});
+test('profile preserves a sampled crest even when the endpoints are level',()=>{
+  const h=x=>6+.1*Math.max(0,3-Math.abs(x-7));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  const a=p.approachProfile, b=p.alternativeApproachProfile;
+  const crest=[a,b].find(profile=>profile.some(s=>s.modelElevationMetres===6.3));
+  assert(crest);
+  assert.equal(crest[0].modelElevationMetres,6);
+  assert.equal(crest.at(-1).modelElevationMetres,6);
+  assert.equal(Math.max(...crest.map(s=>s.modelElevationMetres)),6.3);
+});
