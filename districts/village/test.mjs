@@ -269,8 +269,9 @@ const areaScene=new T.Scene();
 const areaStats=addVillageLandcover(T,areaScene,areaWorld,()=>0,()=>false,ground,addLandcover);
 assert.deepEqual(areaStats.areas,originalStats.areas);
 assert.equal(areaStats.trees,originalStats.trees);
-const trunks=areaScene.children.find(m=>m.isInstancedMesh&&/^Woodland and mapped tree trunks(?: |$)/.test(m.name));
-const originalTrunks=originalScene.children.find(m=>m.isInstancedMesh&&/^Woodland and mapped tree trunks(?: |$)/.test(m.name));
+const nearInstances=scene=>scene.children.map(m=>m.isLOD?m.levels[0].object:m).filter(m=>m.isInstancedMesh);
+const trunks=nearInstances(areaScene).find(m=>/^Woodland and mapped tree trunks(?: |$)/.test(m.name));
+const originalTrunks=nearInstances(originalScene).find(m=>/^Woodland and mapped tree trunks(?: |$)/.test(m.name));
 assert(trunks&&originalTrunks);const trunkMatrix=new T.Matrix4(),originalTrunkMatrix=new T.Matrix4();
 trunks.getMatrixAt(0,trunkMatrix);originalTrunks.getMatrixAt(0,originalTrunkMatrix);
 assert(Math.abs(trunkMatrix.elements[13]-originalTrunkMatrix.elements[13]-drape.height(2,2))<.0001,'Mapped tree must retain exact Village ground contact with shared KAIST stem geometry');
@@ -312,10 +313,22 @@ assert.equal(nextForest.woodlandProxyTrees,baseForest.woodlandProxyTrees);
 assert.equal(nextForest.trees,baseForest.trees);
 assert.equal(nextForest.treeSectors,baseForest.treeSectors,'Keep shared KAIST tree sectors');
 assert.deepEqual(nextForest.areas,baseForest.areas);
-assert.equal(forestScene.children.filter(m=>!m.isInstancedMesh).length,3);
+assert.equal(forestScene.children.filter(m=>m.isMesh&&!m.isInstancedMesh).length,3);
+const baselineLOD=forestBaseline.children.filter(m=>m.isLOD),villageLOD=forestScene.children.filter(m=>m.isLOD);
+assert(baselineLOD.length>0,'Exercise actual shared tree LOD');
+assert.equal(villageLOD.length,baselineLOD.length,'Keep every shared tree LOD sector');
+for(const lod of villageLOD){
+ const [near,far]=lod.levels;
+ assert.equal(near.object.instanceMatrix,far.object.instanceMatrix);
+ assert.equal(near.distance,0);
+ assert.equal(far.hysteresis,.12);
+ assert.equal(far.object.visible,false);
+ assert(lod.position.clone().add(near.object.position).length()<1e-6);
+ assert(lod.position.clone().add(far.object.position).length()<1e-6);
+}
 function instancePositions(scene){
  const matrix=new T.Matrix4(),out=[];
- for(const m of scene.children.filter(m=>m.isInstancedMesh)){
+ for(const m of nearInstances(scene)){
   for(let i=0;i<m.count;i++){m.getMatrixAt(i,matrix);out.push([m.name,matrix.elements[12],matrix.elements[14]]);}
  }
  return out;
@@ -740,7 +753,10 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
 // Groundcover uses the shared 240 m sector contract without moving any proxy,
 // changing its global tint index, or multiplying geometry/material resources.
 {
- const gardens=[-245,235,475].map((x,i)=>({id:1300+i,tags:{leisure:'garden'},points:[[x,-5],[x,5],[x+10,5],[x+10,-5],[x,-5]]}));
+ // Separate these small beds by more than one sector; the original
+ // fixture put two distant beds in the same sector and wrongly required
+ // a 20 m sphere around both. A sector may legitimately span 240 m.
+ const gardens=[-245,475,955].map((x,i)=>({id:1300+i,tags:{leisure:'garden'},points:[[x,-5],[x,5],[x+10,5],[x+10,-5],[x,-5]]}));
  const sectorDrape={contains:()=>true,height:(x,z)=>.01*x-.02*z};
  const sites=gardenCoverSites(gardens,[],sectorDrape);
  const scene=new T.Scene();

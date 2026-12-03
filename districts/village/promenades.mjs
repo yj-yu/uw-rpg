@@ -643,7 +643,12 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
  // Keep its real instanced stem/canopy geometry, discard only those extra
  // surfaces (their original DEM-draped equivalents are rendered separately).
  for(const object of [...vegetationScene.children]){
-  if(object.isInstancedMesh){scene.add(object);continue;}
+  // KAIST-derived shared treeSectorLOD now wraps near/far instances in
+  // a THREE.LOD. Move the entire group, preserving the donor's offsets,
+  // shared buffers and hysteresis; never flatten or discard its children.
+  if(object.isInstancedMesh||(object.isLOD&&object.levels[0]?.object.isInstancedMesh)){
+   scene.add(object);continue;
+  }
   vegetationScene.remove(object);
   object.geometry?.dispose();
   if(Array.isArray(object.material))object.material.forEach(m=>m.dispose());

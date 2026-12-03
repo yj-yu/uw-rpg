@@ -110,3 +110,49 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  geometry.dispose();mat.dispose();
  console.log('KAIST 240m tree sectors: all 21 trunk/crown pairs retain original transforms, tight spheres and exact placement');
 }
+
+// Distant vegetation is a visual LOD, not a second set of mapped trees.
+{
+ const {addTreeSectorMeshes}=await import('../systems/landcover.js');
+ const nearStem=stemGeometry(T,false),nearCrown=crownGeometry(T,false);
+ const distant={trunk:stemGeometry(T,true,true),crown:crownGeometry(T,true,true)};
+ const mat=new T.MeshBasicMaterial(),camera=new T.PerspectiveCamera();
+ const points=[[-239,-12],[-122,-23],[-1,-1]],height=(x,z)=>32+x*.02-z*.01;
+ assert(distant.trunk.attributes.position.count<nearStem.attributes.position.count);
+ assert(distant.crown.attributes.position.count<nearCrown.attributes.position.count);
+ for(const kind of ['evergreen','deciduous','cherry']){
+  const scene=new T.Scene(),baseline=new T.Scene();
+  addTreeSectorMeshes(T,baseline,points,kind,height,nearStem,nearCrown,mat,mat);
+  assert.equal(addTreeSectorMeshes(T,scene,points,kind,height,nearStem,nearCrown,mat,mat,distant),1);
+  assert.equal(scene.children.length,2);
+  scene.updateMatrixWorld(true);baseline.updateMatrixWorld(true);
+  for(const [index,lod] of scene.children.entries()){
+   if(kind==='cherry'){assert(lod.isInstancedMesh);continue;}
+   assert(lod.isLOD);
+   assert.equal(lod.levels.length,2);
+   const near=lod.levels[0].object,far=lod.levels[1].object;
+   assert.equal(near.count,points.length);assert.equal(far.count,near.count);
+   assert.equal(near.instanceMatrix,far.instanceMatrix);
+   assert.equal(far.material,near.material);
+   assert.equal(far.geometry,index?distant.crown:distant.trunk);
+   assert(near.visible&&!far.visible);
+   assert(near.matrixWorld.elements.every((v,i)=>Math.abs(v-baseline.children[index].matrixWorld.elements[i])<1e-7));
+   assert(far.matrixWorld.elements.every((v,i)=>Math.abs(v-near.matrixWorld.elements[i])<1e-7));
+   for(let i=0;i<near.count;i++){
+    const a=new T.Matrix4(),b=new T.Matrix4();
+    near.getMatrixAt(i,a);baseline.children[index].getMatrixAt(i,b);
+    assert(a.elements.every((v,j)=>Math.abs(v-b.elements[j])<1e-7));
+   }
+   assert(near.boundingSphere.radius>0&&far.boundingSphere.radius>0);
+   const range=lod.levels[1].distance;
+   const setDistance=d=>{camera.position.copy(lod.position);camera.position.x+=d;camera.updateMatrixWorld(true);lod.update(camera);};
+   setDistance(range-1);assert(near.visible&&!far.visible);
+   setDistance(range+1);assert(!near.visible&&far.visible);
+   setDistance(range*.95);assert(!near.visible&&far.visible);
+   setDistance(range*.85);assert(near.visible&&!far.visible);
+  }
+ }
+ for(const g of [nearStem,nearCrown,distant.trunk,distant.crown])g.dispose();
+ mat.dispose();
+ console.log('KAIST distant vegetation: lower vertex counts, shared matrices, unchanged world positions, cherry exclusion and LOD hysteresis verified');
+}
