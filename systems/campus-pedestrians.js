@@ -33,8 +33,10 @@ function publicPath(tags) {
     (!tags.opening_hours||tags.opening_hours==='24/7') &&
     (!tags.seasonal||tags.seasonal==='no') &&
     (!tags.construction||tags.construction==='no') &&
+    (!tags['oneway:foot']||tags['oneway:foot']==='no') &&
+    (!tags['foot:oneway']||tags['foot:oneway']==='no') &&
     tags.smoothness!=='impassable' && tags.status!=='closed' &&
-    !Object.keys(tags).some(k=>/^(?:access|foot):(?:conditional|forward|backward)(?::|$)/.test(k));
+    !Object.keys(tags).some(k=>/^(?:(?:access|foot):(?:conditional|forward|backward)|(?:oneway:foot|foot:oneway):conditional)(?::|$)/.test(k));
 }
 // Verified OSM Northlake sidewalk identity also used by Ai2 discovery PR #50.
 // No copied discovery/terrain logic; this is an ambient NPC anchor only.
@@ -57,14 +59,14 @@ export function districtPedestrianPlaces(roads, anchors, blocked) {
   return result;
 }
 
-export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=[]) {
+export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=null) {
   const group = new T.Group();
   group.name = 'UW campus pedestrians';
   scene.add(group);
   const candidates = roads.filter(way => publicPath(way.tags ?? {}));
   const used = new Set(), people = [];
 
-  for (const [place, x, z] of [...districtPedestrianPlaces(roads,anchors,blocked),...places]) {
+  for (const [place, x, z] of [...(anchors?districtPedestrianPlaces(roads,anchors,blocked):[]),...places]) {
     const paths = [];
     for (const way of candidates) {
       if (used.has(way.id)) continue;
