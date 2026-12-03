@@ -3,12 +3,14 @@
 // (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1, nextStop/segStep).
 // Original English fictional missions; only existing mapped exterior stops.
 export const DISTRICT_JOBS=[
+ {id:'trail-mixup',district:'Seattle outdoors',title:'Trail Mix-Up',stops:['Burke-Gilman Trail','The Quad','Burke-Gilman Trail'],seconds:360,cash:55,xp:90,banter:'A fictional walking club has confused trail mix with a trail map. Check in at the Quad and return to the trail before snack time. Share the path and yield to others.',source:'https://kingcounty.gov/en/dept/dnrp/nature-recreation/parks-recreation/king-county-parks/trails/leafline-trails/burke-gilman'},
  {id:'ave-loop',district:'U District',title:'The Foam Identity',stops:['The Ave','The Quad','Burke-Gilman Trail','The Ave'],seconds:420,cash:70,xp:100,banter:'A fictional coffee courier has lost the receipt, the plot and possibly the lid. Collect three checkpoints and return to the Ave. Mind the pedestrians.',source:'https://www.washington.edu/visit/exploring-seattle/'},
  {id:'street-fair',district:'U District',title:'Street Fair Soundcheck',stops:['The Ave','Husky Union Building','The Quad'],seconds:240,cash:55,xp:90,banter:'The imaginary indie band has a soundcheck, a poster and absolutely no spare cables. Get the festival supplies across campus.',source:'https://udistrictseattle.com/streetfair/about/history'},
  {id:'burke-run',district:'Seattle outdoors',title:'Burke-Gilman Coffee Run',stops:['Burke-Gilman Trail','Paul G. Allen Center','Husky Union Building'],seconds:210,cash:50,xp:85,banter:'A fictional trail runner ordered coffee for a lab meeting. The espresso is on a deadline. Stay on public paths.',source:'https://www.washington.edu/visit/exploring-seattle/'},
  {id:'purple-friday',district:'UW Campus',title:'Purple Friday Express',stops:['The Quad','Husky Union Building','Odegaard Undergraduate Library'],seconds:150,cash:40,xp:75,banter:'A fictional student club forgot its purple decorations. Get the supplies there before the group photo.',source:'https://nstp.uw.edu/connect-through-academics/shared-content-programs/traditions/'},
  {id:'quad-coffee',district:'UW Campus',title:'Coffee Before Citations',stops:['The Quad','Odegaard Undergraduate Library','Husky Union Building'],seconds:180,cash:35,xp:60,banter:'Three meetings. One coffee. Zero peer reviews. Deliver the imaginary coffee order before it becomes an iced drink.',source:'https://lib.uw.edu/location/odegaard-undergraduate-library/'},
- {id:'poster-panic',district:'UW Research',title:'Poster Panic',stops:['Husky Union Building','Paul G. Allen Center','Bill & Melinda Gates Center'],seconds:150,cash:45,xp:80,banter:'The poster is final_final_v7. Please deliver the imaginary proof before someone changes the font again.',source:'https://www.cs.washington.edu/who-we-are/'}
+ {id:'poster-panic',district:'UW Research',title:'Poster Panic',stops:['Husky Union Building','Paul G. Allen Center','Bill & Melinda Gates Center'],seconds:150,cash:45,xp:80,banter:'The poster is final_final_v7. Please deliver the imaginary proof before someone changes the font again.',source:'https://www.cs.washington.edu/who-we-are/'},
+ {id:'village-receipts',district:'University Village',title:'Return of the Receipts',stops:['University Village Promenade','Burke-Gilman Trail','University Village Promenade'],seconds:600,cash:80,xp:110,banter:'A fictional shopper has lost a receipt long enough to qualify as a dissertation. Collect the trail checkpoint and return to the promenade. Keep it on public paths.',source:'https://uvillage.com/about/'}
 ];
 // Best times already persist in v1 saves. Derive medals and reputation rather than
 // maintaining a second counter that can be duplicated by replay or save migration.
@@ -31,7 +33,19 @@ export function createProgress(landmarks){
  function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}}
  function say(message){notice=message;ttl=5;}
  function point(name){return landmarks.find(p=>p.name===name&&Number.isFinite(p.x)&&Number.isFinite(p.z));}
- function available(j){return j.stops.every(n=>!!point(n));}
+ // Closely spaced real map anchors must not share a pickup/checkpoint circle.
+ // Keep ordinary 24 m arrival tolerance, but shrink adjacent circles to one
+ // third of their separation. Coincident or effectively identical stops fail closed.
+ function checkpointRadius(j,index){
+  const p=point(j.stops[index]);if(!p)return 0;
+  let radius=24;
+  for(const n of [index-1,index+1])if(n>=0&&n<j.stops.length){
+   const q=point(j.stops[n]);if(!q)return 0;
+   radius=Math.min(radius,Math.hypot(p.x-q.x,p.z-q.z)/3);
+  }
+  return radius;
+ }
+ function available(j){return j.stops.length>1&&j.stops.every((n,i)=>!!point(n)&&checkpointRadius(j,i)>=1);}
  function startJob(id){const j=DISTRICT_JOBS.find(x=>x.id===id);if(job||!j||!available(j))return false;job={def:j,index:0,elapsed:0};say('Dispatch accepted. Pick up at '+j.stops[0]);return true;}
  function cancelJob(){if(!job)return false;job=null;say('Dispatch cancelled. No reward.');return true;}
  function updateJob(dt,pos){
@@ -40,7 +54,7 @@ export function createProgress(landmarks){
   if(!target){cancelJob();return;}
   if(index>0){if(job.last&&Math.hypot(pos.x-job.last.x,pos.z-job.last.z)>40){job=null;say('Dispatch interrupted by a position reset. Try again.');return;}job.elapsed+=dt;if(job.elapsed>def.seconds){job=null;say('Delivery expired. Even the coffee has given up. Try again.');return;}}
   job.last={x:pos.x,z:pos.z};
-  if(Math.hypot(pos.x-target.x,pos.z-target.z)>24)return;
+  if(Math.hypot(pos.x-target.x,pos.z-target.z)>checkpointRadius(def,index))return;
   job.index++;
   if(job.index<def.stops.length){say((index===0?'Package collected':'Checkpoint cleared')+' · Next: '+def.stops[job.index]);return;}
   const first=!Object.hasOwn(state.dispatch,def.id),elapsed=Math.round(job.elapsed*10)/10;

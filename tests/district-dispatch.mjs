@@ -41,3 +41,41 @@ eq(p.job,null);
 eq(districtReputation(p.state.dispatch,j.district),3);
 eq(createProgress(pts.slice(0,2)).available(j),false);
 console.log('District dispatch: '+checks+' assertions passed');
+
+// University Village uses the same ordered checkpoints and existing v1 save.
+{
+ const v=DISTRICT_JOBS.find(x=>x.id==='village-receipts');
+ const a={name:v.stops[0],x:0,z:0},b={name:v.stops[1],x:100,z:0};
+ storage.clear();let q=createProgress([a,b]);
+ eq(q.startJob(v.id),true);q.update(1,a);eq(q.job.next,b.name);
+ for(let x=10;x<=100;x+=10)q.update(1,{x,z:0});
+ eq(q.job.next,a.name);eq(q.state.dispatch[v.id],undefined);
+ for(let x=90;x>=0;x-=10)q.update(1,{x,z:0});
+ eq(q.job,null);eq(districtReputation(q.state.dispatch,v.district),3);
+ const cash=q.state.cash,xp=q.state.xp;
+ q=createProgress([a,b]);eq(q.state.cash,cash);eq(q.state.xp,xp);
+ eq(districtReputation(q.state.dispatch,v.district),3);
+ eq(createProgress([b]).available(v),false);
+}
+
+// Adjacent real anchors can be closer than the old 48 m combined radius.
+// A player standing still in the overlap must not clear both checkpoints.
+{
+ storage.clear();
+ const j=DISTRICT_JOBS.find(x=>x.id==='trail-mixup');
+ const a={name:j.stops[0],x:0,z:0},b={name:j.stops[1],x:18,z:0};
+ let p=createProgress([a,b]);
+ eq(p.startJob(j.id),true);
+ p.update(1,a);eq(p.job.next,b.name);
+ for(let i=0;i<5;i++)p.update(1,a);
+ eq(p.job.next,b.name);eq(p.state.dispatch[j.id],undefined);
+ p.update(1,{x:9,z:0});eq(p.job.next,b.name);
+ p.update(1,b);eq(p.job.next,a.name);
+ p.update(1,b);eq(p.job.next,a.name);
+ p.update(1,a);eq(p.job,null);
+ eq(districtReputation(p.state.dispatch,j.district),3);
+ eq(createProgress([a,{...b,x:0}]).available(j),false);
+ eq(createProgress([a,{...b,x:2}]).available(j),false);
+ eq(createProgress([a]).startJob(j.id),false);
+}
+console.log('District dispatch total: '+checks+' assertions passed');

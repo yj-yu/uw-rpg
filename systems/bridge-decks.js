@@ -1,3 +1,4 @@
+import {mappedRoadWidth} from './streets.js';
 // Maintainer-authorized KAIST campus-roads.js blob 9f3e6d386c000bc8283ef6a1266e20759e704d7d, lines 601–613.
 // Reuse endpoint projection/linear deck height, adapting to local metres and the UW road width.
 // Only three inspected OSM pedestrian/trail spans are enabled: no surveyed deck elevations,
@@ -13,7 +14,10 @@ export function createBridgeDecks(roads,height){
   if(!Number.isFinite(l)||l<=.3)continue;
   const dir=[(last[0]-first[0])/l,(last[1]-first[1])/l],start=height(...first),end=height(...last);
   if(![start,end].every(Number.isFinite))continue;
-  const tagged=parseFloat(tag.width),width=Number.isFinite(tagged)&&tagged>0&&tagged<50?tagged:kind==='footway'?2.1:2.8;
+  // Match the existing street renderer's metric/imperial width parser (streets.js).
+  // Keep KAIST deck projection and UW fallback widths unchanged. Invalid tags
+  // use the same visual estimate as the rendered rail/deck, not a partial parse.
+  const width=mappedRoadWidth(tag.width)||(kind==='footway'?2.1:2.8);
   if(width<=.8)continue;
   const station=(x,z)=>(x-first[0])*dir[0]+(z-first[1])*dir[1];
   const lateral=(x,z)=>-(x-first[0])*dir[1]+(z-first[1])*dir[0];
@@ -33,7 +37,15 @@ export function advanceBridgeWalk(decks,current,from,to,height){
  if(standing&&inside(standing,from)){
   if(inside(standing,to))return {id:standing.id,y:standing.deck(...to)+.062,blocked:false};
   const s=standing.station(...to);
-  if(s<0||s>standing.length)return ground();
+  if(s<0||s>standing.length){
+   // A diagonal step may cross a side rail before reaching the landing.
+   // Interpolate lateral position at the end plane, using the KAIST
+   // campus-roads.js mix/projection pattern (blob 5cb227c85e1e7312c2d4a200917fa165273721f0).
+   // Only an actual crossing of the open end can leave the walking deck.
+   const s0=standing.station(...from),end=s<0?0:standing.length;
+   const t=(end-s0)/(s-s0),a=standing.lateral(...from),b=standing.lateral(...to);
+   if(Math.abs(a+(b-a)*t)<=standing.width/2-.4+1e-9)return ground();
+  }
   return {id:standing.id,y:standing.deck(...from)+.062,blocked:true};
  }
  for(const d of decks.values()){
