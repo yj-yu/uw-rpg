@@ -640,3 +640,37 @@ for(const origin of [[NaN,47.655],[-122.308,Infinity],['-122.308',47.655],[-122.
   assert.deepEqual(withBlocker(points)[0].visibleBays,[1,2,3]);
  for(const b of [null,{}, {...blocker,points:[null,[1,2],[3,4]]},{...blocker,points:[[0,1],[0,1],[1,2]]}])
   assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,b]}),clear);
+
+// Subdue the existing glass gradient only for explicit OSM vacancy; never
+// invent shutters, signs, tenants or business hours. Keep the shell and batches.
+for(const tags of [{shop:'vacant'},{amenity:'vacant'}]){
+ assert.equal(planStorefronts(tagWorld(tags))[0].vacant,true);
+}
+for(const tags of [{shop:'no'},{shop:'hardware'},{amenity:'restaurant'},{}]){
+ assert.equal(planStorefronts(tagWorld(tags))[0].vacant,undefined);
+}
+const dim=storefrontVertices([{...fixture,vacant:true}],()=>0);
+assert.deepEqual(dim.positions,neutral.positions);
+assert.deepEqual(dim.ids,neutral.ids);
+assert.deepEqual(dim.materialIndices,neutral.materialIndices);
+const fixtureGlass=new Set(neutral.materialIndices[2]);
+for(let i=0;i<neutral.colors.length;i++){
+ assert.equal(dim.colors[i],neutral.colors[i]*(fixtureGlass.has(Math.floor(i/3))?.65:1));
+}
+const vacancyPlans=plans.filter(p=>p.vacant);
+assert.ok(vacancyPlans.length>0);
+assert.ok(vacancyPlans.every(p=>world.buildings.some(b=>b.id===p.id&&(b.tags.shop==='vacant'||b.tags.amenity==='vacant'))));
+const withoutVacancy=storefrontVertices(plans.map(({vacant,...p})=>p),h,dem.grid);
+assert.deepEqual(exact.positions,withoutVacancy.positions);
+assert.deepEqual(exact.materialIndices,withoutVacancy.materialIndices);
+assert.deepEqual(exact.ids,withoutVacancy.ids);
+let vacancyVertices=0;
+const realGlass=new Set(exact.materialIndices[2]);
+for(let i=0;i<exact.colors.length;i+=3){
+ if(exact.colors[i]===withoutVacancy.colors[i]&&exact.colors[i+1]===withoutVacancy.colors[i+1]&&exact.colors[i+2]===withoutVacancy.colors[i+2])continue;
+ assert.ok(realGlass.has(i/3));
+ for(let j=0;j<3;j++)assert.equal(exact.colors[i+j],withoutVacancy.colors[i+j]*.65);
+ vacancyVertices++;
+}
+assert.ok(vacancyVertices>0);
+console.log(JSON.stringify({vacantBuildings:vacancyPlans.length,changedGlazingTriangles:vacancyVertices/3}));
