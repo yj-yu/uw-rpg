@@ -284,6 +284,11 @@ function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
     'Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.'];
+  // Interpolation density is not DEM resolution. Report the actual grid
+  // spacing independently of the local sampling step; the renderer also
+  // adjusts the surface near the mapped shoreline.
+  const e=target.elevationEvidence;
+  if(e)notes.push('Model evidence: terrain grid spacing '+e.gridSpacingMetres[0].toFixed(2)+' × '+e.gridSpacingMetres[1].toFixed(2)+' m; approach samples at most '+e.maxApproachSampleSpacingMetres+' m apart are interpolated from the rendered surface, not independent elevation measurements.');
   // Directional grades use the same samples in walking order, not the
   // direction in which OSM nodes happen to be stored.
   notes.push('Sampled walking grades: uphill '+o.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+o.maxSampledDownhillGradePercent.toFixed(1)+'% (maximum magnitudes).');
@@ -317,6 +322,12 @@ function withFieldNotes(target) {
   if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
     attributes.push('way incline '+mapped.incline);
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
+  if(target.osmId===66775791){
+    // Architect's documented design, not a simulated hydrology result.
+    // No assumption about the visibility, accessibility or depth of the swale.
+    const context=target.siteContext;
+    if(context)notes.push(context.documentedFact+' '+context.fieldTask);
+  }
   if(target.waterEvidence){
     const w=target.waterEvidence;
     notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
@@ -351,6 +362,17 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
     sampledHeight,landmarks);
   for(const target of added){
+    target.elevationEvidence={
+      verticalDatum:'NAVD88',
+      gridSpacingMetres:[terrain.grid.dx,terrain.grid.dz],
+      maxApproachSampleSpacingMetres:approachSampleSpacing,
+      method:'interpolated rendered terrain (including shoreline adjustments)'
+    };
+    if(target.osmId===66775791)target.siteContext={
+      source:'https://www.weberthompson.com/2026-wasla-award-winner-northlake-commons/',
+      documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
+      fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
+    };
     attachWaterEvidence(target,terrain,world);
     target.story=withFieldNotes(target);
   }
