@@ -663,7 +663,9 @@ export function researchPlan(b) {
    // are visual estimates. Retain the main roof datum and OSM collision.
    // The Tim Griffith aerial shows a continuous projecting dark roof edge.
    // 350 mm overhang and fascia thickness are visual estimates.
-   const pw=18,pd=10,rw=pw+.70,rd=pd+.70,ph=3.25;
+   // Aerial views show a substantially longer western roof volume; 30 x 14 m
+   // and the revised bay rhythm are visual estimates, not measured dimensions.
+   const pw=30,pd=14,rw=pw+.70,rd=pd+.70,ph=3.25;
    const fixtures=panels.filter(q=>q.rooflight||q.roofEquipment);
    const candidates=[];
    for(let pu=a0+rw/2;pu<=a1-rw/2;pu+=.5)for(let pv=b0+rd/2;pv<=b1-rd/2;pv+=.5){
@@ -704,7 +706,7 @@ export function researchPlan(b) {
        place("glass",(left+right)/2,.04,right-left,2.66,.08,"glass");
       }
      };
-     facade(pw,6,pd,true);facade(pd,3,pw,false);
+     facade(pw,8,pd,true);facade(pd,4,pw,false);
     }
    }
   }
