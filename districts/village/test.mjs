@@ -269,8 +269,8 @@ const areaScene=new T.Scene();
 const areaStats=addVillageLandcover(T,areaScene,areaWorld,()=>0,()=>false,ground,addLandcover);
 assert.deepEqual(areaStats.areas,originalStats.areas);
 assert.equal(areaStats.trees,originalStats.trees);
-const trunks=areaScene.children.find(m=>m.isInstancedMesh&&m.name.endsWith('tree trunks'));
-const originalTrunks=originalScene.children.find(m=>m.isInstancedMesh&&m.name.endsWith('tree trunks'));
+const trunks=areaScene.children.find(m=>m.isInstancedMesh&&/^Woodland and mapped tree trunks(?: |$)/.test(m.name));
+const originalTrunks=originalScene.children.find(m=>m.isInstancedMesh&&/^Woodland and mapped tree trunks(?: |$)/.test(m.name));
 assert(trunks&&originalTrunks);const trunkMatrix=new T.Matrix4(),originalTrunkMatrix=new T.Matrix4();
 trunks.getMatrixAt(0,trunkMatrix);originalTrunks.getMatrixAt(0,originalTrunkMatrix);
 assert(Math.abs(trunkMatrix.elements[13]-originalTrunkMatrix.elements[13]-drape.height(2,2))<.0001,'Mapped tree must retain exact Village ground contact with shared KAIST stem geometry');
@@ -310,6 +310,7 @@ const nextForest=addVillageLandcover(T,forestScene,forestWorld,()=>0,()=>false,f
 assert(baseForest.woodlandProxyTrees>0);
 assert.equal(nextForest.woodlandProxyTrees,baseForest.woodlandProxyTrees);
 assert.equal(nextForest.trees,baseForest.trees);
+assert.equal(nextForest.treeSectors,baseForest.treeSectors,'Keep shared KAIST tree sectors');
 assert.deepEqual(nextForest.areas,baseForest.areas);
 assert.equal(forestScene.children.filter(m=>!m.isInstancedMesh).length,3);
 function instancePositions(scene){
@@ -733,4 +734,37 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.deepEqual(partitionVillageAreas({origin,areas:taggedAreas}).landscaped.map(a=>a.id),[1120]);
  assert.deepEqual(partitionVillageSeating({origin,areas:taggedAreas}).seating.map(a=>a.id),[1122]);
  console.log('Explicit ground-level tags, relative layer clearance and tagged width passed');
+}
+
+ 
+// Groundcover uses the shared 240 m sector contract without moving any proxy,
+// changing its global tint index, or multiplying geometry/material resources.
+{
+ const gardens=[-245,235,475].map((x,i)=>({id:1300+i,tags:{leisure:'garden'},points:[[x,-5],[x,5],[x+10,5],[x+10,-5],[x,-5]]}));
+ const sectorDrape={contains:()=>true,height:(x,z)=>.01*x-.02*z};
+ const sites=gardenCoverSites(gardens,[],sectorDrape);
+ const scene=new T.Scene();
+ assert.equal(addVillageGardenCover(T,scene,gardens,[],sectorDrape),sites.length);
+ const keys=new Set(sites.map(s=>Math.floor(s.x/240)+','+Math.floor(s.z/240)));
+ assert(keys.size>2);
+ assert.equal(scene.children.length,keys.size);
+ assert.equal(new Set(scene.children.map(m=>m.geometry)).size,1);
+ assert.equal(new Set(scene.children.map(m=>m.material)).size,1);
+ const matrix=new T.Matrix4(),color=new T.Color(),seen=new Set();
+ for(const mesh of scene.children){
+  assert(mesh.frustumCulled&&mesh.boundingSphere.radius<20);
+  const localIds=new Set();
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,matrix);mesh.getColorAt(i,color);
+   const e=matrix.elements,index=sites.findIndex(s=>Math.abs(e[12]-s.x)<.001&&Math.abs(e[14]-s.z)<.001);
+   assert(index>=0&&!seen.has(index));seen.add(index);
+   const s=sites[index];localIds.add(s.areaId);
+   assert(Math.abs(e[13]-s.y-s.radius*.36)<.001);
+   assert.equal(color.getHex(),index%3===0?0x3f6b33:index%3===1?0x4d7a3c:0x567a40);
+   assert(mesh.name.endsWith(Math.floor(s.x/240)+','+Math.floor(s.z/240)));
+  }
+  assert.deepEqual(new Set(mesh.userData.osmGardenIds),localIds);
+ }
+ assert.equal(seen.size,sites.length);
+ console.log('KAIST groundcover sector culling preserves all proxy transforms and colors:',seen.size,'sectors:',keys.size);
 }

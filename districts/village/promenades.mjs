@@ -588,18 +588,34 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
  geometry.scale(1/radius,2/(maxY-minY),1/radius);
  // Use the existing KAIST-derived procedural leaf shader, not a second foliage texture.
  const material=leafMaterial(T,0xffffff);
- const mesh=new T.InstancedMesh(geometry,material,sites.length),o=new T.Object3D(),color=new T.Color();
- sites.forEach(({x,z,y,radius},i)=>{
-  // Low ornamental cover does not create a new collision obstacle.
-  // Sink the base slightly to maintain terrain contact on sloping beds.
-  o.position.set(x,y+radius*.36,z);
-  o.rotation.y=gardenCoverYaw(x,z);
-  o.scale.set(radius,radius*.48,radius);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
-  color.set(i%3===0?0x3f6b33:i%3===1?0x4d7a3c:0x567a40);mesh.setColorAt(i,color);
- });
- mesh.computeBoundingSphere();mesh.name='Village garden groundcover proxies';
- mesh.userData.osmGardenIds=[...new Set(sites.map(s=>s.areaId))];
- scene.add(mesh);return sites.length;
+ // Reuse the sector grouping from the shared KAIST-derived addTreeSectorMeshes
+ // (UW landcover.js blob 9c80d165c5eccfc9a064bdc61aaf4e110dc69c30;
+ // KAIST campus-planting.js blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
+ // A tight per-sector sphere permits normal Three.js frustum culling. Keep
+ // the original global index for color and share one geometry/material.
+ const sectors=new Map();
+ for(const [i,site] of sites.entries()){
+  const key=Math.floor(site.x/240)+","+Math.floor(site.z/240);
+  if(!sectors.has(key))sectors.set(key,[]);
+  sectors.get(key).push({site,i});
+ }
+ const o=new T.Object3D(),color=new T.Color();
+ for(const [key,sector] of sectors){
+  const mesh=new T.InstancedMesh(geometry,material,sector.length);
+  sector.forEach(({site:{x,z,y,radius},i},slot)=>{
+   // Low ornamental cover does not create a new collision obstacle.
+   // Sink the base slightly to maintain terrain contact on sloping beds.
+   o.position.set(x,y+radius*.36,z);
+   o.rotation.y=gardenCoverYaw(x,z);
+   o.scale.set(radius,radius*.48,radius);o.updateMatrix();mesh.setMatrixAt(slot,o.matrix);
+   color.set(i%3===0?0x3f6b33:i%3===1?0x4d7a3c:0x567a40);mesh.setColorAt(slot,color);
+  });
+  mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+  mesh.computeBoundingSphere();mesh.name='Village garden groundcover proxies '+key;
+  mesh.userData.osmGardenIds=[...new Set(sector.map(({site})=>site.areaId))];
+  scene.add(mesh);
+ }
+ return sites.length;
 }
 
 export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover,wetness=null){
