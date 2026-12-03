@@ -112,7 +112,7 @@ export function quadTreeSites(world,options){return quadTreeRecords(world,option
 // KAIST-derived stem geometry. Extend only the buried trunk base on slopes;
 // the mapped centre, fork, roots and terrain are unchanged. Sample the widest
 // deformed bark footprint, including the downhill side of a DEM triangle.
-export function quadTrunkBase(x,z,heightAt,radius,center=heightAt(x,z)){
+export function quadTrunkBase(x,z,heightAt,radius,center=heightAt(x,z),fork){
  if(!Number.isFinite(center))return NaN;
  if(!Number.isFinite(radius)||radius<=0)return center-.07;
  let low=center;
@@ -121,7 +121,14 @@ export function quadTrunkBase(x,z,heightAt,radius,center=heightAt(x,z)){
   const h=heightAt(x+Math.cos(angle)*radius*1.145,z+Math.sin(angle)*radius*1.145);
   if(Number.isFinite(h))low=Math.min(low,h);
  }
- return low-.07;
+ const base=low-.07;
+ // A leaning cylinder's lower cap is tilted, not horizontal. Its uphill
+ // rim can rise by radius * sin(tilt) even if the centre is buried.
+ // Use the original maximum bark ridge and initial axis as a conservative
+ // bound; extending the trunk decreases the final tilt.
+ if(!Array.isArray(fork)||fork.length!==3||!fork.every(Number.isFinite))return base;
+ const lean=Math.hypot(fork[0]-x,fork[2]-z),rise=fork[1]-base;
+ return rise>0?base-radius*1.145*lean/Math.hypot(lean,rise):base;
 }
 
 // Exposed for deterministic terrain and clearance regression tests.
@@ -395,7 +402,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const crownHues=season==='spring'?quadSpringCrownHues(T,hues,x,z):hues;
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
     const fork=[x+leanX,y+2.1,z+leanZ],trunkRadius=.35+rnd()*.12;
-    branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y),z],fork,trunkRadius,0x473c34);
+    branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y,fork),z],fork,trunkRadius,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
     const roads=groveRoads[siteIndex];
     const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(([a,b,w])=>quadSegmentDistance([px,pz],a,b)<w+r);
