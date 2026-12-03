@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {replaceQuadLandscapeTrees,quadBranchStart,quadSpringCrownHues,quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadPetalCamera,replaceQuadLandscapeTrees,quadBranchStart,quadSpringCrownHues,quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -875,4 +875,49 @@ if(T){
   assert.deepEqual(mesh.instanceMatrix.array,paused);
   console.log('Quad drifting petal centres clear the current sloping brick surface; pause and distance preserved');
  }
+}
+
+{
+ const url=new URL('../../systems/flowering-cherry.js',import.meta.url);
+ const cherryPetals=T&&existsSync(url)?(await import('data:text/javascript;base64,'+Buffer.from(readFileSync(url)).toString('base64'))).cherryPetals:null;
+
+// The shared particle engine checks its first tree only. At the opposite end
+// of the mapped grove, use the nearest tree for that distance test while
+// preserving the actual legacy camera, pause state and shared cutoff.
+{
+ const nodes=[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+  {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}}];
+ const near={x:-20,z:10},opposite={x:239,z:-10},edge={x:240,z:-10};
+ assert.equal(quadPetalCamera(near,nodes),near);
+ assert.equal(quadPetalCamera(null,nodes),null);
+ assert.equal(quadPetalCamera(near,[]),near);
+ const translated=quadPetalCamera(opposite,nodes);
+ assert.equal(Math.hypot(translated.x+20,translated.z-10),219);
+ const boundary=quadPetalCamera(edge,nodes);
+ assert.equal(Math.hypot(boundary.x+20,boundary.z-10),220);
+ assert.deepEqual(opposite,{x:239,z:-10});
+ if(T&&cherryPetals){
+  let legacyCamera;
+  const scene=new T.Scene(),world={...w,trees:nodes};
+  const result=replaceQuadLandscapeTrees(T,scene,world,{heightAt:()=>30,ground:{},
+   addQuadLandscape:(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0},
+    update:(dt,camera)=>{legacyCamera=camera;}}),addFallingPetals:cherryPetals});
+  const mesh=scene.getObjectByName('Falling Yoshino petals');
+  assert.equal(mesh.count,22);
+  result.update(.25,opposite);
+  assert.equal(legacyCamera,opposite);
+  assert.equal(mesh.visible,true);
+  const paused=mesh.instanceMatrix.array.slice();
+  result.update(0,edge);assert.equal(mesh.visible,false);
+  assert.deepEqual(mesh.instanceMatrix.array,paused);
+  result.update(0,opposite);assert.equal(mesh.visible,true);
+  assert.deepEqual(mesh.instanceMatrix.array,paused);
+  result.update(.25,edge);assert.equal(mesh.visible,false);
+  assert.deepEqual(mesh.instanceMatrix.array,paused);
+  result.update(.25,opposite);assert.equal(mesh.visible,true);
+  assert(mesh.instanceMatrix.array.some((v,i)=>v!==paused[i]));
+  assert(mesh.instanceMatrix.array.every(Number.isFinite));
+ }
+}
+
 }
