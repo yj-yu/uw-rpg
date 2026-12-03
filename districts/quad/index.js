@@ -416,6 +416,17 @@ export function quadSpringCrownHues(T,hues,x,z){
  return hues.map(hue=>new T.Color(hue).lerp(tint,.28));
 }
 
+// KAIST stemGeometry starts limbs inside the trunk rather than placing
+// a flat cut cap directly against its surface. Apply the same overlap to
+// the existing aerial Quad joints, leaving each branch tip and all roots
+// and mapped trunk bases at their original coordinates.
+export function quadBranchStart(a,b,r){
+ const length=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+ if(!Number.isFinite(length)||length<=0||!Number.isFinite(r)||r<=0)return a.slice();
+ const t=Math.min(r*.75,length*.15)/length;
+ return a.map((v,i)=>v+(v-b[i])*t);
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
@@ -426,7 +437,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   const up=new T.Vector3(0,1,0),o=new T.Object3D();
   const colors={spring:[0xffe2e9,0xf5c2d0,0xfff0f0,0xe9b2c7],summer:[0x587e3e,0x76954b,0x426b37],autumn:[0xcf8848,0xb75236,0xf2ad59],winter:[]};
   const hues=colors[season]||colors.spring;
-  function branch(a,b,r,shade){const start=new T.Vector3(...a),end=new T.Vector3(...b),axis=end.clone().sub(start);wood.push({position:start.clone().lerp(end,.5),rotation:new T.Quaternion().setFromUnitVectors(up,axis.clone().normalize()),scale:[r,axis.length(),r],shade})}
+  function branch(a,b,r,shade,join=false){const start=new T.Vector3(...(join?quadBranchStart(a,b,r):a)),end=new T.Vector3(...b),axis=end.clone().sub(start);wood.push({position:start.clone().lerp(end,.5),rotation:new T.Quaternion().setFromUnitVectors(up,axis.clone().normalize()),scale:[r,axis.length(),r],shade})}
   const groveRoads=quadGroveRoadSurfaces(world,sites);
   for(const [siteIndex,[x,z]] of sites.entries()){
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
@@ -442,17 +453,17 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     for(let i=0;i<5;i++){
       const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=3.0+rnd()*1.7;
       const joint=[x+Math.cos(a)*reach*.5,y+h*.49,z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,y+h*(.68+rnd()*.15),z+Math.sin(a)*reach];
-      branch(fork,joint,.16+rnd()*.05,0x52443c);branch(joint,tip,.08+rnd()*.035,0x63534a);
+      branch(fork,joint,.16+rnd()*.05,0x52443c,true);branch(joint,tip,.08+rnd()*.035,0x63534a,true);
       for(let k=0;k<2;k++){
         const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85,tip[1]+.55+rnd()*.55,tip[2]+Math.sin(angle)*.85];
-        branch(tip,end,.04,0x806a5e);
+        branch(tip,end,.04,0x806a5e,true);
         const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85],rotation=rnd()*6.28,paletteIndex=rnd();
         if(hues.length)crown.push({p:end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
         // crown batch for smaller pendant blossom clusters, not more draw calls.
         for(const [twigIndex,twig] of quadHangingTwigs(end,angle,heightAt,blocked).entries()){
-          branch(end,twig.joint,.023,0x786357);
-          branch(twig.joint,twig.end,.012,0x877164);
+          branch(end,twig.joint,.023,0x786357,true);
+          branch(twig.joint,twig.end,.012,0x877164,true);
           // Keep the existing KAIST-derived crown geometry/material for all leafy seasons.
           // Summer retains fine terminal foliage; autumn sheds half of these clusters.
           if(season==='spring'||season==='summer'||(season==='autumn'&&twigIndex===0)){
