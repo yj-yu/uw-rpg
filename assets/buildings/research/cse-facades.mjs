@@ -107,13 +107,27 @@ export function researchPlan(b) {
       add("metal",t,.035,dw+.10,.07,.20,.19);
       continue;
      }
-     const broad=(column+2*f)%5===0, pop=broad&&f>1&&(column+f)%3===0;
-     const w=Math.min(bay-.24,door?bay*.9:broad?bay*.78:bay*(.19+.11*((column+f)%3)));
-     const ht=door?fh*.88:fh*(broad?.78:.70), cy=y+fh*.52;
+     // Lara Swimmer/Esto's east elevation shows tall ground-level workshop glazing.
+     // Only long east-facing edges; exact bay dimensions and assignment are estimates.
+     const workshop=f===0&&nx>.65&&len>=8;
+     const broad=workshop||(column+2*f)%5===0, pop=broad&&f>1&&(column+f)%3===0;
+     const w=Math.min(bay-.24,workshop?bay*.76:door?bay*.9:broad?bay*.78:bay*(.19+.11*((column+f)%3)));
+     const ht=workshop?fh*.84:door?fh*.88:fh*(broad?.78:.70), cy=workshop?fh*.49:y+fh*.52;
      const depth=pop?.48:.12;
      add("iebTrim",t,cy,w+.08,ht+.08,depth,depth/2+.02);
      add("glass",t,cy,w,ht,.055,depth+.025);
-     if(pop){
+     if(workshop){
+      panels.at(-1).workshopGlazing="pane";
+      // Slim perimeter bars stand proud of glass; maintain solid collision.
+      for(const side of [-1,1]){
+       add("iebTrim",t+side*(w/2-.025),cy,.05,ht,.075,.185);
+       panels.at(-1).workshopGlazing="jamb";
+       add("iebTrim",t,cy+side*(ht/2-.03),w-.10,.06,.075,.185);
+       panels.at(-1).workshopGlazing="rail";
+      }
+      add("iebTrim",t,cy,.045,ht-.12,.075,.185);
+      panels.at(-1).workshopGlazing="mullion";
+     }else if(pop){
       // The UW exterior photo shows glazed returns on the projecting black window box,
       // with slim front mullions. Keep the opaque shell/collision behind the decorative glazing.
       for(const side of [-1,1]){
