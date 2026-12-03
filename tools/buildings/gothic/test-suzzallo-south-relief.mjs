@@ -4,6 +4,31 @@ import * as T from 'three';
 import {planSuzzalloSouthRelief,createSuzzalloSouthRelief} from '../../../assets/buildings/gothic/suzzallo-south-relief.mjs';
 import {createSuzzalloLOD} from '../../../assets/buildings/gothic/suzzallo-lod.mjs';
 const b=JSON.parse(readFileSync(new URL('./suzzallo-fixture.json',import.meta.url)));
+
+// Check the actual Float32 triangle edges across materials, not merely ray
+// intersections exactly on a triangle boundary (which may be ambiguous).
+function checkRoofSeams(roof){
+ const edges=new Map();
+ for(const mesh of roof.children){
+  const g=mesh.geometry,p=g.attributes.position,idx=g.index;
+  const v=i=>[p.getX(i),p.getY(i),p.getZ(i)];
+  const n=idx?idx.count:p.count;
+  for(let i=0;i<n;i+=3){
+   const tri=[0,1,2].map(j=>v(idx?idx.getX(i+j):i+j));
+   for(let j=0;j<3;j++){
+    const a=tri[j],b=tri[(j+1)%3],ka=a.join(','),kb=b.join(',');
+    assert.notEqual(ka,kb);
+    const key=[ka,kb].sort().join('|'),e=edges.get(key)||{count:0,balance:0,bottom:a[1]===20.5&&b[1]===20.5};
+    e.count++;e.balance+=ka<kb?1:-1;edges.set(key,e);
+   }
+  }
+ }
+ for(const e of edges.values()){
+  if(e.count===1)assert(e.bottom,'unmatched non-eave edge');
+  else {assert.equal(e.count,2);assert.equal(e.balance,0);}
+ }
+}
+
 for(const [detail,count,batches] of [['high',260,4],['low',134,3]]){
  const p=planSuzzalloSouthRelief(b,detail);
  assert(p&&p.L>39&&p.L<41&&p.normal[1]>0);
@@ -30,8 +55,9 @@ for(const [detail,count,batches] of [['high',260,4],['low',134,3]]){
  assert(bounds.min.y>0&&Math.abs(bounds.max.y-24.7)<1e-5);
  const roof=model.getObjectByName('Suzzallo Grant Lane inset gabled roof');
  assert(roof?.children.length===2);
+ checkRoofSeams(roof);
  const slope=roof.getObjectByName('South wing slate slopes'),geo=slope.geometry;
- assert.equal(geo.index.count/3,detail==='high'?1020:4);
+ assert.equal(geo.index.count/3,detail==='high'?1000:4);
  for(let i=0;i<geo.attributes.normal.count;i++)assert(geo.attributes.normal.getY(i)>0);
  model.updateMatrixWorld(true);
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(roof,true).length,0);
