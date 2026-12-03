@@ -1164,3 +1164,31 @@ if(T){
  }
  assert(count>0);
 }
+
+
+// The actual petal footprint may cross a sharp DEM triangle edge while its
+// centre still lies on a flat triangle. Seat its visible vertices without
+// disturbing its X/Z, rotation, scale, or the terrain itself.
+if(T){
+ const {quadPetalGeometry,quadPetalSupportLift}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const geo=quadPetalGeometry(T),o=new T.Object3D(),v=new T.Vector3(),up=new T.Vector3(0,1,0);
+ o.scale.set(.04,1,.027);
+ for(const h of [()=>30,(x,z)=>30+.3*x-.4*z]){
+  const frame=quadPetalFrame(0,0,h,()=>false,.045);
+  o.position.set(...frame.p);o.quaternion.setFromUnitVectors(up,new T.Vector3(...frame.normal));o.updateMatrix();
+  assert.equal(quadPetalSupportLift(T,geo,o.matrix,h,.045),0);
+ }
+ const h=(x,z)=>30+Math.max(0,1.2*(x+.003));
+ o.position.set(-.004,30+.065,0);o.quaternion.identity();o.updateMatrix();
+ const before=o.matrix.clone(),lift=quadPetalSupportLift(T,geo,before,h,.045);
+ assert(lift>0&&lift<.01);
+ const after=before.clone();after.elements[13]+=lift+1e-5;
+ for(let i=0;i<16;i++)if(i!==13)assert.equal(after.elements[i],before.elements[i]);
+ const p=geo.attributes.position;
+ for(let i=0;i<p.count;i++){
+  v.fromBufferAttribute(p,i).applyMatrix4(after);
+  assert(v.y>=h(v.x,v.z)+.047-1e-8);
+ }
+ assert.equal(quadPetalSupportLift(T,geo,after,h,.045),0);
+ geo.dispose();
+}
