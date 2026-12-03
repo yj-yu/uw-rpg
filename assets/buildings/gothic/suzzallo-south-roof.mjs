@@ -55,19 +55,23 @@ export function createSuzzalloSouthRoof(T,b,relief,detail){
   const geo=new T.BufferGeometry();
   // Match the slope lattice at both gable ends, including the ridge.
   // The bottom remains open to the existing building envelope.
-  let gablePositions=plan.gables.flat();
+  let gablePositions=plan.gables.flat(),gableIndices=null;
   if(detail==='high'){
     const {ts,ds,vertex}=suzzalloRoofLattice(plan,detail);
-    gablePositions=[];
+    gablePositions=[];gableIndices=[];
     for(const [t,reverse] of [[ts[0],false],[ts[ts.length-1],true]]){
       const profile=ds.map(d=>vertex(t,d));
       const ring=[profile[0],...profile.slice(1).reverse()];
       if(reverse)ring.reverse();
       const center=profile[0].map((v,i)=>(v+profile[profile.length-1][i]+profile[(profile.length-1)/2][i])/3);
-      for(let i=0;i<ring.length;i++)gablePositions.push(...center,...ring[i],...ring[(i+1)%ring.length]);
+      // One indexed fan per end; never weld across the two distinct planes.
+      const base=gablePositions.length/3;
+      gablePositions.push(...center,...ring.flat());
+      for(let i=0;i<ring.length;i++)gableIndices.push(base,base+1+i,base+1+(i+1)%ring.length);
     }
   }
   geo.setAttribute('position',new T.Float32BufferAttribute(gablePositions,3));
+  if(gableIndices)geo.setIndex(gableIndices);
   geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
   const gable=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x986c51,roughness:.85}));
   gable.name='South wing brick gables';
