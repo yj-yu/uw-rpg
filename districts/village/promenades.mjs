@@ -1,6 +1,6 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
-import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing} from '../../systems/landcover.js';
+import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing,colorParcelVertices} from '../../systems/landcover.js';
 import {roadGrain,mappedRoadWidth} from '../../systems/streets.js';
 import {triangleHeight,flowlineSides} from '../../systems/terrain.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
@@ -574,6 +574,14 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
   source.setAttribute('color',new T.BufferAttribute(c,3));
   const geometry=drapeVillageAreaGeometry(T,source,drape);source.dispose();
   if(!geometry)continue;
+  // Reuse the shared SNU/KAIST parcel vertex-color pass on the final DEM
+  // triangles, not the sparse outline vertices. This gives broad, subtle
+  // variation beneath the existing grain shader without another texture.
+  // The neutral color is illustrative: no surveyed seating material inferred.
+  const pos=geometry.attributes.position,colors=geometry.attributes.color;
+  colorParcelVertices(pos,colors.array,neutral,drape.height);
+  pos.needsUpdate=colors.needsUpdate=true;
+  geometry.computeVertexNormals();geometry.computeBoundingSphere();
   // Neutral illustrative finish, not a surveyed surface. Reuse the existing
   // pavement shader, one scene texture and one rain-responsive material.
   if(!material){

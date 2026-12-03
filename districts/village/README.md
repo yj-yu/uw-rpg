@@ -238,3 +238,8 @@ Reuse the existing Village paver bump-map rendering pattern on the already mappe
 ## Shared bounded promenade joins (2026-12-04)
 
 Reuse UW main #103's `flowlineSides` (main `001729aad42a1041d9383953305b685017b5e7d9`, KAIST campus-roads.js blob `5cb227c85e1e7312c2d4a200917fa165273721f0`) for existing pedestrian strips. Retain the original 2 m station spacing, route centerlines, nominal widths, material UVs and DEM triangle clipping. The donor caps acute miters at 1.85 half-widths instead of 2; this changes the visual corner envelope only. Cyclic OSM walks pad real adjacent stations for tangent calculation, then discard those extra stations before rendering. 4840 isolated JS checks passed (synthetic joins and 125 mapped candidate centerlines, 2087 stations, 1 closed loops; broader prefilter, not rendered counts). Full Three.js regression added; GPU, new photo JPEGs and current production browser startup not inspected locally. No OSM source, collision, water, shared startup or upstream changes.
+
+
+## Outdoor seating vertex shading (2026-12-04)
+
+Reuse UW's existing `colorParcelVertices` (systems/landcover.js blob 12970b474ba04582a94e93f8283711f275ab7b9d; SNU typed-buffer pattern with the KAIST-derived parcel renderer) on the DEM-clipped seating mesh vertices. The four committed OSM seating polygons have no surface tag. Keep the neutral illustrative material, shared grain, wetness, 45 mm rendering bias, footprint and collision unchanged. Broad world-coordinate shade variation is artistic, not surveyed. 6724 isolated shared-helper assertions passed on synthetic Seattle-coordinate positions/heights; full Three.js regression added, not executed locally. No new photo pixels or surveyed geometry. Latest main changes do not overlap these Village files.

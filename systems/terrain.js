@@ -1,5 +1,5 @@
 import {terrainClip} from './landcover.js';
-import {appendStreetTriangles} from './streets.js';
+import {appendStreetTriangles,mappedRoadWidth} from './streets.js';
 // Shared USGS DEM sampler and Washington Ecology NHD hydrography renderer.
 // The NW/NE/SW and NE/SW/SE split follows Three.js PlaneGeometry and
 // the diagonal used by KAIST campus-surface-mesh.js (yj-yu/kaist-rpg).
@@ -44,6 +44,20 @@ export function validateTerrainDataset(data){
 // (blob 5cb227c85e1e7312c2d4a200917fa165273721f0), using the donor's
 // unit segment normals and 1.85 cap instead of a length-weighted tangent.
 // Deduplicate against the last retained station. Width remains cartographic.
+// KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// excludes r.tu from surface geometry. Apply that same rule to the Seattle
+// OSM waterway overlay: a tunnel/culvert is not an exposed surface. NHD
+// remains an independent inventory; this does not infer underground NHD segments.
+// Reuse the existing UW street width parser for explicit metric/imperial tags.
+export function osmWaterwayLines(ways){
+ return (ways||[]).filter(w=>{
+  const t=w.tags||{};
+  return !t.tunnel||t.tunnel==='no';
+ }).map(w=>{
+  const t=w.tags||{},width=mappedRoadWidth(t.width);
+  return {name:t.name||t.waterway||'OSM waterway',ftype:['canal','ditch'].includes(t.waterway)?336:460,order:1,width:width?Math.max(.5,Math.min(12,width)):undefined,points:w.points};
+ });
+}
 export function flowlineSides(points,width){
  const pts=[];
  for(const p of points){const last=pts.at(-1);if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>1e-5)pts.push(p);}

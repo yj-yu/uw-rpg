@@ -1,15 +1,46 @@
 // Local exploration progression; never sends player data to a server.
+// District dispatch: ordered target and timed-run pattern from Gwanak tour.js
+// (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1, nextStop/segStep).
+// Original English fictional missions; only existing mapped exterior stops.
+export const DISTRICT_JOBS=[
+ {id:'street-fair',district:'U District',title:'Street Fair Soundcheck',stops:['The Ave','Husky Union Building','The Quad'],seconds:240,cash:55,xp:90,banter:'The imaginary indie band has a soundcheck, a poster and absolutely no spare cables. Get the festival supplies across campus.',source:'https://udistrictseattle.com/streetfair/about/history'},
+ {id:'burke-run',district:'Seattle outdoors',title:'Burke-Gilman Coffee Run',stops:['Burke-Gilman Trail','Paul G. Allen Center','Husky Union Building'],seconds:210,cash:50,xp:85,banter:'A fictional trail runner ordered coffee for a lab meeting. The espresso is on a deadline. Stay on public paths.',source:'https://www.washington.edu/visit/exploring-seattle/'},
+ {id:'purple-friday',district:'UW Campus',title:'Purple Friday Express',stops:['The Quad','Husky Union Building','Odegaard Undergraduate Library'],seconds:150,cash:40,xp:75,banter:'A fictional student club forgot its purple decorations. Get the supplies there before the group photo.',source:'https://nstp.uw.edu/connect-through-academics/shared-content-programs/traditions/'},
+ {id:'quad-coffee',district:'UW Campus',title:'Coffee Before Citations',stops:['The Quad','Odegaard Undergraduate Library','Husky Union Building'],seconds:180,cash:35,xp:60,banter:'Three meetings. One coffee. Zero peer reviews. Deliver the imaginary coffee order before it becomes an iced drink.',source:'https://lib.uw.edu/location/odegaard-undergraduate-library/'},
+ {id:'poster-panic',district:'UW Research',title:'Poster Panic',stops:['Husky Union Building','Paul G. Allen Center','Bill & Melinda Gates Center'],seconds:150,cash:45,xp:80,banter:'The poster is final_final_v7. Please deliver the imaginary proof before someone changes the font again.',source:'https://www.cs.washington.edu/who-we-are/'}
+];
 const KEY='uw-rpg-exploration-v1';
 export function createProgress(landmarks){
- let state={visited:[],cash:0,xp:0};
- try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.visited)){state.visited=s.visited.filter(x=>typeof x==='string');state.cash=Number.isFinite(s.cash)?Math.max(0,s.cash):0;state.xp=Number.isFinite(s.xp)?Math.max(0,s.xp):0}}catch{}
- let notice='',ttl=0;
+ let state={visited:[],cash:0,xp:0,dispatch:{}};
+ try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.visited)){state.visited=s.visited.filter(x=>typeof x==='string');state.cash=Number.isFinite(s.cash)?Math.max(0,s.cash):0;state.xp=Number.isFinite(s.xp)?Math.max(0,s.xp):0;for(const j of DISTRICT_JOBS){const t=s.dispatch?.[j.id];if(Number.isFinite(t)&&t>=0&&t<=j.seconds)state.dispatch[j.id]=t}}}catch{}
+ let notice='',ttl=0,job=null,lastPosition=null;
  function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}}
- function update(dt,pos){
-  ttl=Math.max(0,ttl-dt);
-  for(const p of landmarks){if(state.visited.includes(p.name)||Math.hypot(pos.x-p.x,pos.z-p.z)>24)continue;state.visited.push(p.name);state.cash+=25;state.xp+=100;notice='Discovered '+p.name+' · +100 XP · +$25';ttl=5;save()}
+ function say(message){notice=message;ttl=5;}
+ function point(name){return landmarks.find(p=>p.name===name&&Number.isFinite(p.x)&&Number.isFinite(p.z));}
+ function available(j){return j.stops.every(n=>!!point(n));}
+ function startJob(id){const j=DISTRICT_JOBS.find(x=>x.id===id);if(job||!j||!available(j))return false;job={def:j,index:0,elapsed:0};say('Dispatch accepted. Pick up at '+j.stops[0]);return true;}
+ function cancelJob(){if(!job)return false;job=null;say('Dispatch cancelled. No reward.');return true;}
+ function updateJob(dt,pos){
+  if(!job)return;
+  const {def,index}=job,target=point(def.stops[index]);
+  if(!target){cancelJob();return;}
+  if(index>0){if(job.last&&Math.hypot(pos.x-job.last.x,pos.z-job.last.z)>40){job=null;say('Dispatch interrupted by a position reset. Try again.');return;}job.elapsed+=dt;if(job.elapsed>def.seconds){job=null;say('Delivery expired. Even the coffee has given up. Try again.');return;}}
+  job.last={x:pos.x,z:pos.z};
+  if(Math.hypot(pos.x-target.x,pos.z-target.z)>24)return;
+  job.index++;
+  if(job.index<def.stops.length){say((index===0?'Package collected':'Checkpoint cleared')+' · Next: '+def.stops[job.index]);return;}
+  const first=!Object.hasOwn(state.dispatch,def.id),elapsed=Math.round(job.elapsed*10)/10;
+  if(first||elapsed<state.dispatch[def.id])state.dispatch[def.id]=elapsed;
+  if(first){state.cash+=def.cash;state.xp+=def.xp;}
+  job=null;save();say(first?'Dispatch complete! +'+def.xp+' XP · +$'+def.cash+' · District reputation +1':'Dispatch complete! '+elapsed.toFixed(1)+'s · Best '+state.dispatch[def.id].toFixed(1)+'s');
  }
- return {update,get state(){return state},get notice(){return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
+ function update(dt,pos){
+  if(!Number.isFinite(dt)||dt<=0||!Number.isFinite(pos?.x)||!Number.isFinite(pos?.z))return;
+  lastPosition={x:pos.x,z:pos.z};ttl=Math.max(0,ttl-dt);
+  for(const p of landmarks){if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||state.visited.includes(p.name)||Math.hypot(pos.x-p.x,pos.z-p.z)>24)continue;state.visited.push(p.name);state.cash+=25;state.xp+=100;say('Discovered '+p.name+' · +100 XP · +$25');save()}
+  updateJob(dt,pos);
+ }
+ return {update,startJob,cancelJob,available,get state(){return state},get position(){return lastPosition},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){return ttl>0?notice:job?(job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+job.def.stops[job.index]:''},get rank(){return Math.floor(state.xp/200)+1}};
 }
 export function createWanted(){
  let level=0,quiet=0,reason='';

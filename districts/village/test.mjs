@@ -459,6 +459,21 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
  seatingWetness.update(100,0);
  assert.equal(wetSeatMaterial.color.r,1);assert.equal(wetSeatMaterial.roughness,1);
  assert.equal(seated.userData.surfaceEvidence,'unspecified');
+ // The shared world-coordinate parcel color pass must run on the final
+ // clipped vertices, with no extra material or texture.
+ function assertSeatVertexColors(mesh){
+  const p=mesh.geometry.attributes.position,c=mesh.geometry.attributes.color;
+  const base=new T.Color(0x9d9b91), shades=new Set();
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),z=p.getZ(i),noise=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13);
+   assert(Math.abs(c.getX(i)-base.r*noise)<1e-6);
+   assert(Math.abs(c.getY(i)-base.g*noise)<1e-6);
+   assert(Math.abs(c.getZ(i)-base.b*noise)<1e-6);
+   shades.add(c.getX(i));
+  }
+  assert(shades.size>1,'Expected subtle variation on mapped seating');
+ }
+ assertSeatVertexColors(seated);
  const seatGrain=seatShader.uniforms.villageRoadGrain.value;
  seated.onBeforeRender({capabilities:{getMaxAnisotropy:()=>6}});
  assert.equal(seatGrain.anisotropy,6);
@@ -483,6 +498,7 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
  assert.deepEqual(seatMeshes.map(m=>m.userData.osmAreaId).sort(),actualSeats.map(a=>a.id).sort());
  let seatTriangles=0,seatResidual=0;
  for(const mesh of seatMeshes){
+  assertSeatVertexColors(mesh);
   const p=mesh.geometry.attributes.position;seatTriangles+=p.count/3;
   for(let i=0;i<p.count;i+=3){
    const x=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3,z=(p.getZ(i)+p.getZ(i+1)+p.getZ(i+2))/3,y=(p.getY(i)+p.getY(i+1)+p.getY(i+2))/3;
