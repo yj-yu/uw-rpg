@@ -1,7 +1,7 @@
 // Scoped visual LOD adapter for the existing mapped Suzzallo building.
 // Collision and terrain remain owned by the caller; never register either child as a building.
 import {createSuzzallo,suzzalloPlan} from './suzzallo.mjs';
-import {createSuzzalloFoundation} from './suzzallo-foundation.mjs';
+import {createSuzzalloFoundation,SUZZALLO_ANCHOR} from './suzzallo-foundation.mjs';
 
 export function createSuzzalloLOD(T,b,{distance=95,hysteresis=.15,baseHeight=0,terrainHeightAt,terrainGrid}={}){
   if(!Number.isFinite(distance)||distance<=0||!Number.isFinite(hysteresis)||hysteresis<0||hysteresis>=1)
@@ -11,8 +11,9 @@ export function createSuzzalloLOD(T,b,{distance=95,hysteresis=.15,baseHeight=0,t
   if(terrainHeightAt!==undefined&&!foundation)return null;
   const p=suzzalloPlan(b);
   if(!p)return null;
-  const xs=p.outer.map(v=>v[0]),zs=p.outer.map(v=>v[1]);
-  const x=(Math.min(...xs)+Math.max(...xs))/2,z=(Math.min(...zs)+Math.max(...zs))/2;
+  // Use the same pinned metric anchor as the foundation and exported GLBs.
+  // Recomputing the centre from precise OSM vertices shifts the local skirt.
+  const [x,z]=SUZZALLO_ANCHOR;
   const lod=new T.LOD();
   lod.name='Suzzallo Library';
   lod.position.set(x,baseHeight,z);
