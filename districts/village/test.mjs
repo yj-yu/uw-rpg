@@ -1019,3 +1019,30 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  for(let x=-230;x<=230;x+=7)for(let z=-230;z<=230;z+=7){const r=((x+z+460)%13)/5;assert.equal(mappedLookup(cx+x,cz+z,r),mapped.some(({point:p})=>Math.hypot(cx+x-p[0],cz+z-p[1])<.8+r));}
  console.log('Village exact root clearance grid passed:',mapped.length,'mapped tree/row locations');
 }
+
+
+// The SNU furniture loader consumes Number(tags.width); reuse the exact
+// KAIST-derived street parser at its boundary without mutating OSM tags.
+{
+ const cases=[['8 ft',2.4384],['6\' 6"',1.9812],['2.5 m',2.5],['2.5',2.5],['0',0],['-4',0],['2;4',0],['99',0],['unknown',0],[undefined,0]];
+ const points=[pt(0,0),pt(20,0)];
+ for(const [width,expected] of cases){
+  const tags={highway:'footway',...(width===undefined?{}:{width})};
+  const source=road(2100,tags,points);
+  const [run]=villageFurnitureRoads({origin,roads:[source]});
+  assert(run);
+  assert(Math.abs(Number(run.tags.width||0)-expected)<1e-8);
+  assert.equal('width' in run.tags,expected>0);
+  assert.notEqual(run.tags,tags);assert.equal(tags.width,width);
+  assert.equal(run.points[0],points[0]);assert.equal(run.points[1],points[1]);
+ }
+ const {mappedRoadWidth}=await import('../../systems/streets.js');
+ const originals=new Map(world.roads.map(r=>[r.id,r]));
+ for(const run of villageFurnitureRoads(world)){
+  const source=originals.get(run.id);
+  assert.equal(Number(run.tags.width||0),mappedRoadWidth(source.tags?.width));
+  const withoutWidth=({width,...tags})=>tags;
+  assert.deepEqual(withoutWidth(run.tags),withoutWidth(source.tags));
+ }
+ console.log('Village SNU furniture metric width adapter passed');
+}

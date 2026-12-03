@@ -416,7 +416,16 @@ export function villageFurnitureRoads(world){
   const flush=()=>{
    if(run.length>1&&run.some((b,i)=>i>0&&Math.hypot(b[0]-run[i-1][0],b[1]-run[i-1][1])>=.1&&
     segmentDistance(center[0],center[1],run[i-1],b)<RADIUS+60))
-    roads.push({...road,points:run});
+    {
+     // The SNU CC0 loader uses Number(tags.width). Adapt its input using the
+     // same KAIST-derived metric parser as the rendered street/clearance.
+     // Keep original OSM tags and coordinates immutable; invalid widths
+     // deliberately use the donor's existing highway fallback.
+     const metres=mappedRoadWidth(t.width);
+     const tags={...t};
+     if(metres)tags.width=String(metres);else delete tags.width;
+     roads.push({...road,tags,points:run});
+    }
    run=[];
   };
   for(const point of Array.isArray(road.points)?road.points:[]){
