@@ -733,3 +733,18 @@ for(let i=0;i<exact.colors.length;i+=3){
 }
 assert.ok(tintVertices>0);
 console.log(JSON.stringify({tintedShells:tintPlans.length,tintedFasciaTriangles:tintVertices/3}));
+
+// OSM area outlines and unconfirmed vertical layers are not at-grade
+// centerlines. Explicit negative tags must not exclude a full retail shell.
+for(const tags of [{area:'yes'},{layer:'1'},{layer:'-1'},{layer:'invalid'}]){
+ const road={...partialWorld.roads[0],tags:{...partialWorld.roads[0].tags,...tags}};
+ assert.deepEqual(planStorefronts({...partialWorld,roads:[road]}),[]);
+}
+for(const tags of [{area:'no'},{layer:'0'},{layer:0},{bridge:'no',tunnel:'no',area:'no',layer:'0'}]){
+ const road={...partialWorld.roads[0],tags:{...partialWorld.roads[0].tags,...tags}};
+ assert.deepEqual(planStorefronts({...partialWorld,roads:[road]}),clear);
+}
+for(const part of ['no','yes','roof','verticalpassage']){
+ const building={...partialWorld.buildings[0],tags:{...partialWorld.buildings[0].tags,'building:part':part}};
+ assert.deepEqual(planStorefronts({...partialWorld,buildings:[building]}),part==='no'?clear:[]);
+}
