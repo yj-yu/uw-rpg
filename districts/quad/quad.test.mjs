@@ -29,7 +29,19 @@ for(const [a,b,r] of roots){
  assert([...a,...b,r].every(Number.isFinite));
  assert(Math.hypot(b[0]-10,b[2]-20)<=.671);
 }
-for(const [,b] of roots.filter((_,i)=>i%2))assert(Math.abs(b[1]-slope(b[0],b[2])-.025)<1e-9);
+for(const [,b] of roots.filter((_,i)=>i%2)){
+ const capRadius=.095*.54*1.145;
+ assert(b[1]+capRadius<slope(b[0],b[2]));
+ for(let j=0;j<16;j++){
+  const theta=j*Math.PI/8;
+  assert(b[1]+capRadius<slope(b[0]+Math.cos(theta)*capRadius,b[2]+Math.sin(theta)*capRadius));
+ }
+}
+const flatRoots=quadRootSegments(0,0,()=>30,()=>false,0);
+assert.equal(flatRoots.length,10);
+assert(Math.abs(flatRoots[1][1][1]-(30-.095*.54*1.145-.008))<1e-9);
+// A missing height on the tip cap footprint must not yield a floating root.
+assert(quadRootSegments(0,0,(x,z)=>Math.abs(x-.67-.095*.54*1.145)<1e-8&&Math.abs(z)<1e-8?NaN:30,()=>false,0).length<10);
 assert.equal(quadRootSegments(10,20,slope,()=>true,0).length,0);
 assert.equal(quadRootSegments(10,20,()=>NaN,()=>false,0).length,0);
 assert.equal(quadRootSegments(0,0,x=>x===0?0:NaN,()=>false,.1).length,0);
@@ -596,4 +608,28 @@ if(T){
  for(const [key,value] of left)assert.deepEqual(value,right.get(key));
  assert.equal(ac.instanceColor,a.getObjectByName(ac.name+' distant').instanceColor);
  console.log('Quad site-seeded blossom tint: deterministic across inventory order and shared LODs');
+}
+
+
+// Root tips taper into the existing terrain at both detail levels.
+if(T){
+ const h=(x,z)=>30+.3*x-.4*z;
+ const grove=createQuadDistrict(T,w,{heightAt:h,season:'winter',crownLod:true});
+ const wood=grove.getObjectByName('Yoshino trunks and branches'),m=new T.Matrix4(),v=new T.Vector3();
+ for(const mesh of [wood,grove.getObjectByName(wood.name+' distant')]){
+  const p=mesh.geometry.attributes.position;
+  let count=0;
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,m);
+   if(Math.abs(new T.Vector3().setFromMatrixColumn(m,0).length()-.095)>1e-7)continue;
+   count++;
+   for(let j=0;j<p.count;j++){
+    if(Math.abs(p.getY(j)-.5)>1e-6)continue;
+    v.fromBufferAttribute(p,j).applyMatrix4(m);
+    assert(v.y<=h(v.x,v.z)+1e-5);
+   }
+  }
+  assert(count>0);
+ }
+ console.log('Quad tapered root caps are buried on a sloped DEM at both LODs');
 }
