@@ -1,8 +1,8 @@
 // Scoped Suzzallo GLB visual replacement. Reuses Savery's detached scene and
 // single-swap pattern; the integration owner retains the OSM collision rings.
 // OSM contributors, ODbL 1.0. See docs/buildings/gothic-suzzallo.md.
-import {matchesSuzzalloFoundation,createSuzzalloFoundation,isSuzzalloRelation} from './suzzallo-foundation.mjs';
-const anchor=[-5.545,-86.1], EPS=.002;
+import {matchesSuzzalloFoundation,createSuzzalloFoundation,isSuzzalloRelation,SUZZALLO_ANCHOR} from './suzzallo-foundation.mjs';
+const anchor=SUZZALLO_ANCHOR, EPS=.002;
 const near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<EPS;
 const same=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((x,i)=>near(x,b[i]));
 const identity=(T,o)=>same(o.scale.toArray(),[1,1,1])&&near(o.quaternion.angleTo(new T.Quaternion()),0);
