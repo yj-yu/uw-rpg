@@ -189,6 +189,42 @@ for(const b of hits){
    assert(Math.abs(dx*nx+dz*nz)+a.d/2<=curb.d/2+1e-8);
    assert(a.y-a.ht/2>=p.h-1e-8);
   }
+  // Check the roof edge alignment, paired contact and cap clearance.
+  {
+   const parapets=p.panels.filter(a=>a.roofParapet);
+   assert(parapets.length>0);assert.equal(parapets.length%2,0);
+   const roofEdges=new Set();
+   const parapetInside=(x,z)=>{
+    let hit=false;
+    for(let i=0,j=p.ring.length-1;i<p.ring.length;j=i++){
+     const a=p.ring[j],b=p.ring[i];
+     if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+    }
+    return hit;
+   };
+   for(const cap of parapets.filter(a=>a.roofParapet==='cap')){
+    assert(!roofEdges.has(cap.roofEdge));roofEdges.add(cap.roofEdge);
+    const a=p.ring[cap.roofEdge],b=p.ring[(cap.roofEdge+1)%p.ring.length];
+    const len=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/len,uz=(b[1]-a[1])/len,nx=uz,nz=-ux;
+    assert(Math.abs(cap.x-(a[0]+b[0])/2+.14*nx)<1e-8);
+    assert(Math.abs(cap.z-(a[1]+b[1])/2+.14*nz)<1e-8);
+    assert(Math.abs(cap.w-len+.48)<1e-8);
+    assert(Math.abs(Math.sin(cap.angle)-nx)<1e-8);assert(Math.abs(Math.cos(cap.angle)-nz)<1e-8);
+    assert.equal(cap.d,.20);assert.equal(cap.ht,.06);assert.equal(cap.mat,'black');
+    const walls=parapets.filter(q=>q.roofEdge===cap.roofEdge&&q.roofParapet==='wall');
+    assert.equal(walls.length,1);
+    const q=walls[0];assert.equal(q.x,cap.x);assert.equal(q.z,cap.z);assert.equal(q.w,cap.w);
+    assert.equal(q.angle,cap.angle);assert.equal(q.d,.16);assert.equal(q.ht,.36);assert.equal(q.mat,'black');
+    assert(Math.abs(q.y-q.ht/2-p.h)<1e-8);
+    assert(Math.abs(q.y+q.ht/2-cap.y+cap.ht/2)<1e-8);
+    assert(cap.y+cap.ht/2<p.h+.51);
+    for(let i=0;i<=Math.ceil(cap.w/.25);i++){
+     const u=-cap.w/2+cap.w*i/Math.ceil(cap.w/.25);
+     for(const v of [-.10,.10])assert(parapetInside(cap.x+ux*u+nx*v,cap.z+uz*u+nz*v));
+    }
+   }
+   assert.equal(roofEdges.size*2,parapets.length);
+  }
   const clay=p.panels.filter(a=>/^clay[0-3]$/.test(a.mat));
   for(const a of clay){
    const f=Math.floor(a.y/(p.h/5));if(f===0)continue;
@@ -776,7 +812,11 @@ for(const b of hits){
  const xs=p.ring.map(q=>q[0]),zs=p.ring.map(q=>q[1]);
  assert(bounds.min.x>=Math.min(...xs)-.8&&bounds.max.x<=Math.max(...xs)+.8);
  assert(bounds.min.z>=Math.min(...zs)-.8&&bounds.max.z<=Math.max(...zs)+.8);
- if(p.profile.kind==='gates')assert.equal(m.children.filter(c=>!c.isInstancedMesh).length,2);
+ if(p.profile.kind==='gates'){
+  const shells=m.children.filter(c=>!c.isInstancedMesh);
+  assert.equal(shells.length,2);
+  assert.equal(shells[1].material[0].color.getHex(),0xa49f93);
+ }
  assert(m.children.length<=14);assert(m.children.some(c=>c.isInstancedMesh));
  const grounded=createResearchBuilding(T,b,12,4.25);grounded.updateMatrixWorld(true);
  const gb=new T.Box3().setFromObject(grounded);

@@ -594,6 +594,26 @@ export function researchPlan(b) {
  // atrium rooflight. Dimensions and location are illustrative, not surveyed.
  // Keep the existing shell and collision; reuse the existing material batches.
  if(gates){
+  // The aerial photo shows a light roof field bordered by a dark raised edge.
+  // Estimated low parapet relief, not a surveyed railing or extra story.
+  const insideRoof=(x,z)=>{
+   let inside=false;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i];
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside;
+  };
+  for(const e of edges){
+   if(e.len<1.4)continue;
+   const {a,len,ux,uz,nx,nz}=e,w=len-.48,angle=Math.atan2(nx,nz);
+   const x=a[0]+ux*len/2-nx*.14,z=a[1]+uz*len/2-nz*.14;
+   // Reject cap strips that cross concave returns or narrow roof edges.
+   if(!Array.from({length:Math.ceil(w/.25)+1},(_,i)=>-w/2+w*i/Math.ceil(w/.25))
+     .every(u=>[-.10,.10].every(v=>insideRoof(x+ux*u+nx*v,z+uz*u+nz*v))))continue;
+   panels.push({mat:"black",x,y:h+.18,z,w,ht:.36,d:.16,angle,roofFixture:true,roofParapet:"wall",roofEdge:e.i});
+   panels.push({mat:"black",x,y:h+.39,z,w,ht:.06,d:.20,angle,roofFixture:true,roofParapet:"cap",roofEdge:e.i});
+  }
   const axis=edges.reduce((best,e)=>e.len>best.len?e:best,edges[0]);
   const ux=axis.ux,uz=axis.uz,nx=-uz,nz=ux,angle=Math.atan2(nx,nz);
   const local=ring.map(([x,z])=>[x*ux+z*uz,x*nx+z*nz]);
@@ -634,7 +654,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const {profile,ring,h,panels}=plan;
  const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
  const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h;
- const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0]};
+ const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0],gatesRoof:[0xa49f93,.96,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");
@@ -645,7 +665,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  };
  if(plan.lowerRing){
   addShell(plan.lowerRing,-footing,plan.splitY+footing,wall);
-  addShell(ring,plan.splitY,h-plan.splitY,mat("roof"));
+  addShell(ring,plan.splitY,h-plan.splitY,mat("gatesRoof"));
  }else addShell(ring,-footing,h+footing,mat("roof"));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
  for(const p of panels){const key=p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
