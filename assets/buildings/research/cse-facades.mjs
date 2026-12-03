@@ -381,7 +381,10 @@ export function researchPlan(b) {
  // illustrative low-profile rack layout, not a surveyed array or panel count.
  // Orient to the longest actual roof edge, leave clearance around the OSM roof,
  // and keep the shell, structural height, collision and terrain placement intact.
- if(ieb){
+ // UW-Solar's January 2020 report documents 286 Silfab 350 W modules
+ // on LSB ballasted roof racks. Reuse the IEB rack construction and
+ // existing materials. Roof massing, module size, tilt and layout are estimates.
+ if(ieb||lsb){
   const axis=edges.reduce((best,e)=>e.len>best.len?e:best,edges[0]);
   const ux=axis.ux,uz=axis.uz,nx=-uz,nz=ux,angle=Math.atan2(nx,nz);
   const local=ring.map(([x,z])=>[x*ux+z*uz,x*nx+z*nz]);
@@ -397,23 +400,32 @@ export function researchPlan(b) {
   };
   const amin=Math.min(...local.map(p=>p[0])),amax=Math.max(...local.map(p=>p[0]));
   const bmin=Math.min(...local.map(p=>p[1])),bmax=Math.max(...local.map(p=>p[1]));
-  for(let u=amin+2.2;u<amax-1.65;u+=4.4)for(let v=bmin+1.7;v<bmax-1.65;v+=3.4){
+  const sites=[];
+  for(let u=amin+2.2;u<amax-1.65;u+=lsb?1.20:4.4)for(let v=bmin+1.7;v<bmax-1.65;v+=lsb?2.50:3.4){
    const x=u*ux+v*nx,z=u*uz+v*nz;
    if(!roofClear(x,z))continue;
+   if(lsb&&![-.50,.50].every(a=>[-.98,.98].every(b=>roofClear(x+ux*a+nx*b,z+uz*a+nz*b))))continue;
+   sites.push({x,z,u,v});
+  }
+  // Prefer complete rows on the south side; never force the documented
+  // count outside a revised OSM polygon.
+  if(lsb)sites.sort((a,b)=>(nz>=0?b.v-a.v:a.v-b.v)||a.u-b.u);
+  for(const {x,z} of (lsb?sites.slice(0,286):sites)){
+   const width=lsb?1.00:1.05,depth=lsb?1.96:1.70;
    // +Z is south in the UW map. Keep the existing rack grid, but tilt toward
    // the southern half-plane rather than following an arbitrary ring direction.
    const pitch=nz>=0?.10:-.10;
-   panels.push({mat:"pv",x,y:h+.15,z,w:1.05,ht:.06,d:1.70,angle,pitch,roofFixture:true});
+   panels.push({mat:"pv",x,y:h+.15,z,w:width,ht:.06,d:depth,angle,pitch,roofFixture:true});
    // Estimated aluminum edge rails sit flush on the sloping module surface.
    // Transform the local rail centers with the same pitch as the PV module.
    const rail=(u,v,w,d)=>{
     const up=.036,along=v*Math.cos(pitch)+up*Math.sin(pitch);
     panels.push({mat:"metal",x:x+ux*u+nx*along,y:h+.15+up*Math.cos(pitch)-v*Math.sin(pitch),z:z+uz*u+nz*along,w,ht:.018,d,angle,pitch,roofFixture:true});
    };
-   for(const s of [-1,1]){rail(s*.513,0,.024,1.70);rail(0,s*.838,1.002,.024);}
+   for(const s of [-1,1]){rail(s*(lsb?.488:.513),0,.024,depth);rail(0,s*(lsb?.968:.838),lsb?.952:1.002,.024);}
    for(const s of [-.55,.55]){
     const ht=.15-s*Math.tan(pitch)-.03/Math.cos(pitch);
-    panels.push({mat:"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:.96,ht,d:.12,angle,roofFixture:true});
+    panels.push({mat:lsb?"black":"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:lsb?.91:.96,ht,d:.12,angle,roofFixture:true});
    }
   }
  }

@@ -378,7 +378,7 @@ for(const b of hits){
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.60&&a.d===.075).length,2);
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
   assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
-  const fins=p.panels.filter(a=>a.mat==='pv'),fh=p.h/6;
+  const fins=p.panels.filter(a=>a.mat==='pv'&&!a.roofFixture),fh=p.h/6;
   assert.equal(fins.length,496);
   assert(fins.every(a=>a.w===.028&&a.d>=.45&&a.d<=.70));
   assert(Math.abs(fins.reduce((sum,a)=>sum+a.ht*a.d,0)-6412*.09290304)<.001);
@@ -405,6 +405,43 @@ for(const b of hits){
      Math.abs(a.x-q.x-rootDelta*Math.sin(a.angle))<1e-7&&Math.abs(a.z-q.z-rootDelta*Math.cos(a.angle))<1e-7);
     assert.equal(support.length,1);
     assert(rootDelta-a.d/2<support[0].d/2);
+   }
+  }
+  const roof=p.panels.filter(a=>a.roofFixture),modules=roof.filter(a=>a.mat==='pv');
+  assert.equal(modules.length,286);assert.equal(roof.length,286*7);
+  const clearance=(x,z)=>{
+   let inside=false,min=Infinity;
+   for(let i=0,j=p.ring.length-1;i<p.ring.length;j=i++){
+    const a=p.ring[j],b=p.ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+    const k=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+    min=Math.min(min,Math.hypot(x-a[0]-k*dx,z-a[1]-k*dz));
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside&&min>=1.65-1e-8;
+  };
+  for(const a of modules){
+   assert.equal(a.w,1);assert.equal(a.d,1.96);assert.equal(Math.abs(a.pitch),.10);
+   assert(a.pitch*Math.cos(a.angle)>0);
+   const ux=Math.cos(a.angle),uz=-Math.sin(a.angle),nx=Math.sin(a.angle),nz=Math.cos(a.angle);
+   for(const u of [-.50,.50])for(const v of [-.98,.98])
+    assert(clearance(a.x+ux*u+nx*v,a.z+uz*u+nz*v));
+   for(const b of modules){
+    if(a===b)continue;
+    const du=Math.abs((a.x-b.x)*ux+(a.z-b.z)*uz),dv=Math.abs((a.x-b.x)*nx+(a.z-b.z)*nz);
+    assert(du>=1.19||dv>=2.49);
+   }
+   const nearby=roof.filter(q=>q.mat!=='pv'&&Math.abs((q.x-a.x)*ux+(q.z-a.z)*uz)<.51&&Math.abs((q.x-a.x)*nx+(q.z-a.z)*nz)<1.01);
+   const rails=nearby.filter(q=>q.mat==='metal'),supports=nearby.filter(q=>q.mat==='black');
+   assert.equal(rails.length,4);assert.equal(supports.length,2);
+   for(const q of rails){
+    assert.equal(q.pitch,a.pitch);
+    const v=(q.x-a.x)*nx+(q.z-a.z)*nz,dy=q.y-a.y;
+    assert(Math.abs(v*Math.sin(a.pitch)+dy*Math.cos(a.pitch)-.036)<1e-8);
+   }
+   for(const q of supports){
+    const v=(q.x-a.x)*nx+(q.z-a.z)*nz;
+    assert(Math.abs(q.y-q.ht/2-p.h)<1e-8);
+    assert(Math.abs(q.y+q.ht/2-(a.y-v*Math.tan(a.pitch)-a.ht/2/Math.cos(a.pitch)))<1e-8);
    }
   }
   const custom=p.panels.filter(a=>a.mat==='metal'&&a.w===.105&&a.d===.22);
@@ -434,7 +471,7 @@ for(const b of hits){
    assert.equal(mullions.length,1);
   }
  }
- for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?.29:.001));}
+ for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:.29):.001));}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
  assert.equal(m.userData.height,p.h);
@@ -458,7 +495,7 @@ for(const b of hits){
   }
  }
  const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
- if(p.profile.kind!=='ieb')assert.equal(roofTop,p.h);
+ if(!['ieb','lsb'].includes(p.profile.kind))assert.equal(roofTop,p.h);
  const bounds=new T.Box3().setFromObject(m);
  assert(!bounds.isEmpty());assert([...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite));
  assert(Math.abs(bounds.min.y)<.001);assert(Math.abs(bounds.max.y-roofTop)<.001);
