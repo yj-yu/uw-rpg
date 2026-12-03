@@ -133,7 +133,27 @@ export function walkLine(points, spacing, place) {
 // Use independent Three.js instance buffers instead of hidden parent buffers:
 // UW has no donor K.trees parent API. Preserve original per-kind indices,
 // terrain heights, species geometry and instance transforms across sectors.
-export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownGeometry,trunkMat,canopyMat){
+// Directly adapted from KAIST campus-planting.js (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5), canopy sector LOD.
+// Instance matrices remain in absolute Seattle coordinates; the parent offset is
+// cancelled on both children. The donor's hysteresis and near-side distance are retained.
+export function treeSectorLOD(T,mesh,farGeometry){
+ const lod=new T.LOD(),far=new T.InstancedMesh(farGeometry,mesh.material,0);
+ far.count=mesh.count;
+ far.instanceMatrix=mesh.instanceMatrix;
+ far.instanceColor=mesh.instanceColor;
+ far.name=mesh.name+'-distant';
+ far.castShadow=mesh.castShadow;far.receiveShadow=mesh.receiveShadow;
+ far.computeBoundingSphere();
+ lod.position.copy(mesh.boundingSphere.center);
+ mesh.position.copy(lod.position).negate();
+ far.position.copy(mesh.position);
+ lod.addLevel(mesh,0);
+ lod.addLevel(far,mesh.boundingSphere.radius+220,.12);
+ // Three.js LOD initially leaves both children visible until the first render.
+ far.visible=false;
+ return lod;
+}
+export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownGeometry,trunkMat,canopyMat,distant=null){
  const sectors=new Map();
  for(const [i,tree] of pts.entries()){
   const key=Math.floor(tree[0]/240)+","+Math.floor(tree[1]/240);
@@ -157,7 +177,8 @@ export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownG
   trunks.computeBoundingSphere();crowns.computeBoundingSphere();
   trunks.name='Woodland and mapped tree trunks '+kind+' '+key;
   crowns.name='Woodland and mapped '+kind+' canopies '+key;
-  scene.add(trunks,crowns);
+  if(distant&&!cherry)scene.add(treeSectorLOD(T,trunks,distant.trunk),treeSectorLOD(T,crowns,distant.crown));
+  else scene.add(trunks,crowns);
  }
  return sectors.size;
 }
@@ -186,13 +207,15 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  for(const p of proxies)treeKinds[p.kind].push(p.point);
  const cherryTrunk=new T.CylinderGeometry(.11,.19,2.7,7),cherryCrown=new T.IcosahedronGeometry(1,1);
  const branchTrunk=stemGeometry(T,false),branchCrown=crownGeometry(T,false);
+ // Preserve the signature Quad cherry silhouettes; simplify only non-cherry sectors.
+ const distant={trunk:stemGeometry(T,true,true),crown:crownGeometry(T,true,true)};
  const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
  let treeSectors=0;
  for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
   const cherry=kind==='cherry';
   const colors={evergreen:0x315d45,deciduous:0x527e4d,cherry:0xe9aeca};
   const canopyMat=cherry?new T.MeshStandardMaterial({color:colors[kind],roughness:.95}):leafMaterial(T,colors[kind]);
-  treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,cherry?cherryTrunk:branchTrunk,cherry?cherryCrown:branchCrown,trunkMat,canopyMat);
+  treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,cherry?cherryTrunk:branchTrunk,cherry?cherryCrown:branchCrown,trunkMat,canopyMat,distant);
  }
 
  return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeSectors,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
