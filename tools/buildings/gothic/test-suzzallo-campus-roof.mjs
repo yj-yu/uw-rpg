@@ -22,6 +22,13 @@ const patch=attachCampusSuzzalloRoof(T,entry);assert(patch);
 assert.equal(patch.userData.probes,55);
 assert.equal(model.children.length,before+1);
 assert.equal(attachCampusSuzzalloRoof(T,entry),null);
+// The first full course has 18 tiles; the following course has half-width ends.
+const tilePositions=patch.children[0].geometry.attributes.position;
+assert.equal(tilePositions.count,1480);
+const tileWidth=(i,j)=>new T.Vector3().fromBufferAttribute(tilePositions,i).distanceTo(new T.Vector3().fromBufferAttribute(tilePositions,j));
+assert(Math.abs(tileWidth(0,1)-1.5)<1e-4);
+assert(Math.abs(tileWidth(72,73)-.75)<1e-4);
+assert(Math.abs(tileWidth(144,145)-.75)<1e-4);
 const box=new T.Box3().setFromObject(patch);
 assert(Math.abs(box.min.y-30.38)<1e-5&&Math.abs(box.max.y-34.7)<1e-5);
 for(const mesh of patch.children){
@@ -49,7 +56,7 @@ assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'invalid'}),null);
 const coarse=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert(coarse);assert.equal(coarse.userData.detail,'low');
 assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),6);
 model.remove(coarse);
-for(const [detail,count] of [['high',762],['low',6]]){
+for(const [detail,count] of [['high',782],['low',6]]){
  const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
  const {scene:roof}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
  roof.position.copy(model.position);roof.updateMatrixWorld(true);

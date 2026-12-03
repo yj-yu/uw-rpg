@@ -44,8 +44,11 @@ function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
   for(let side=0;side<2;side++){
     for(let row=0;row<courses;row++){
       const d0=ds[side*courses+row],d1=ds[side*courses+row+1];
-      for(let col=0;col<columns;col++){
-        const t0=ts[col],t1=ts[col+1];
+      // Alternate half-width end tiles: stagger joints between successive courses.
+      // The slope stays coplanar; color changes, not overlapping surface strips.
+      const rowTs=high&&row%2===1?[ts[0],...ts.slice(0,-1).map((t,i)=>(t+ts[i+1])/2),ts[ts.length-1]]:ts;
+      for(let col=0;col<rowTs.length-1;col++){
+        const t0=rowTs[col],t1=rowTs[col+1];
         const a=vertex(t0,d0),b=vertex(t1,d0),c=vertex(t1,d1),d=vertex(t0,d1);
         // Four vertices per tile: preserve color boundaries and the hard ridge.
         const index=positions.length/3;
