@@ -669,26 +669,40 @@ export function researchPlan(b) {
     if(px>u*ux+v*nx-10)continue;
     if(fixtures.some(q=>Math.abs(pu-q.x*ux-q.z*uz)<rw/2+q.w/2+1&&
       Math.abs(pv-q.x*nx-q.z*nz)<rd/2+q.d/2+1))continue;
-    // Sample the whole footprint, not just the corners of the concave roof.
-    if(!Array.from({length:Math.ceil(rw/.5)+1},(_,i)=>-rw/2+rw*i/Math.ceil(rw/.5))
-      .every(a=>Array.from({length:Math.ceil(rd/.5)+1},(_,j)=>-rd/2+rd*j/Math.ceil(rd/.5))
-       .every(b=>clear(px+ux*a+nx*b,pz+uz*a+nz*b))))continue;
     candidates.push({pu,pv,px,pz});
    }
    candidates.sort((a,b)=>a.px-b.px||Math.abs(a.pv-v)-Math.abs(b.pv-v)||a.pu-b.pu);
-   if(candidates.length){
-    const {px,pz}=candidates[0];
+   // Check candidates in the same deterministic ranking, stopping at the first
+   // valid one instead of exhaustively sampling every possible roof position.
+   const samples=n=>Array.from({length:Math.ceil(n/.5)+1},(_,i)=>-n/2+n*i/Math.ceil(n/.5));
+   const us=samples(rw),vs=samples(rd);
+   const chosen=candidates.find(({px,pz})=>us.every(a=>vs.every(b=>clear(px+ux*a+nx*b,pz+uz*a+nz*b))));
+   if(chosen){
+    const {px,pz}=chosen;
     const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,
      x:px+ux*a+nx*b,y:h+y,z:pz+uz*a+nz*b,w,ht,d,angle:angle+rot,
      roofFixture:true,roofPavilion:kind});
     part("black",0,0,1.50,pw,3,pd,0,"core");
     part("black",0,0,ph-.125,rw,.25,rd,0,"roof");
     for(const side of [-1,1]){
-     // Exterior glazing cues over a dark core; no accessible interior.
-     for(let k=0;k<6;k++)part("glass",(k-2.5)*pw/6,side*(pd/2+.04),1.57,pw/6-.27,2.66,.08,0,"glass");
-     for(let k=0;k<=6;k++)part(k%2===0?"clay0":"black",(k-3)*(pw-.22)/6,side*(pd/2+.09),1.57,k%2===0?.18:.08,2.86,.10,0,"pier");
-     for(let k=0;k<3;k++)part("glass",side*(pw/2+.04),(k-1)*pd/3,1.57,pd/3-.27,2.66,.08,Math.PI/2,"glass");
-     for(let k=0;k<=3;k++)part(k===0||k===3?"clay0":"black",side*(pw/2+.09),(k-1.5)*(pd-.22)/3,1.57,k===0||k===3?.18:.08,2.86,.10,Math.PI/2,"pier");
+     // The UW RAIVN and Mortenson aerials show broad orange vertical strips
+     // framing dark glass, not thin orange mullions. Width is estimated.
+     // Fit each glass panel between the adjacent pier faces with a 35 mm gap.
+     const facade=(span,count,normal,long)=>{
+      const piers=Array.from({length:count+1},(_,k)=>({
+       u:(k-count/2)*(span-.22)/count,
+       clay:long?k%2===0:k===0||k===count}));
+      for(const q of piers)q.w=q.clay?.44:.08;
+      const place=(mat,u,offset,w,ht,depth,kind)=>long?
+       part(mat,u,side*(normal/2+offset),1.57,w,ht,depth,0,kind):
+       part(mat,side*(normal/2+offset),u,1.57,w,ht,depth,Math.PI/2,kind);
+      for(const q of piers)place(q.clay?"clay0":"black",q.u,.09,q.w,2.86,.10,"pier");
+      for(let k=0;k<count;k++){
+       const left=piers[k].u+piers[k].w/2+.035,right=piers[k+1].u-piers[k+1].w/2-.035;
+       place("glass",(left+right)/2,.04,right-left,2.66,.08,"glass");
+      }
+     };
+     facade(pw,6,pd,true);facade(pd,3,pw,false);
     }
    }
   }
