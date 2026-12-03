@@ -292,13 +292,43 @@ function strictlyContainedHole(hole,outer) {
   }
   return true;
 }
+// A nonzero signed area does not rule out a bow-tie or a self-touching
+// shoreline. Reuse the existing segment predicate; skip only consecutive
+// edges (including the closing pair), after collapsing adjacent duplicates.
+function simpleBoundary(r) {
+  if(!hasBoundaryArea(r))return false;
+  const nodes=r.slice(0,-1).filter((p,i,a)=>!i||p[0]!==a[i-1][0]||p[1]!==a[i-1][1]);
+  while(nodes.length>1&&nodes[0][0]===nodes.at(-1)[0]&&nodes[0][1]===nodes.at(-1)[1])nodes.pop();
+  if(nodes.length<3)return false;
+  const edges=nodes.map((a,i)=>{
+    const b=nodes[(i+1)%nodes.length];
+    return {a,b,i,minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0])};
+  });
+  // Adjacent edges may share their vertex, but cannot double back along
+  // the same line. That would create a fictitious zero-width shoreline.
+  for(let i=0;i<nodes.length;i++){
+    const a=nodes[(i+nodes.length-1)%nodes.length],b=nodes[i],c=nodes[(i+1)%nodes.length];
+    const ux=a[0]-b[0],uz=a[1]-b[1],vx=c[0]-b[0],vz=c[1]-b[1];
+    if(ux*vz-uz*vx===0&&ux*vx+uz*vz>0)return false;
+  }
+  edges.sort((a,b)=>a.minX-b.minX);
+  for(let i=0;i<edges.length;i++){
+    const a=edges[i];
+    for(let j=i+1;j<edges.length&&edges[j].minX<=a.maxX;j++){
+      const b=edges[j],gap=Math.abs(a.i-b.i);
+      if(gap===1||gap===nodes.length-1)continue;
+      if(boundarySegmentsTouch(a.a,a.b,b.a,b.b))return false;
+    }
+  }
+  return true;
+}
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
   let distance=Infinity, nearest=null;
   for(const lake of lakes){
-    if(!Array.isArray(lake.holes)||!hasBoundaryArea(lake.outer))return;
+    if(!Array.isArray(lake.holes)||!simpleBoundary(lake.outer))return;
     // A hole cannot extend beyond the outer ring's bounding box. Reject
     // detached or partially outside hole data before finding any shoreline.
     // This is a necessary containment check, not a full topology validator.
@@ -308,7 +338,7 @@ function attachWaterEvidence(target, terrain, world) {
       minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
     }
     for(const hole of lake.holes){
-      if(!hasBoundaryArea(hole)||hole.some(([x,z])=>x<minX||x>maxX||z<minZ||z>maxZ)||!strictlyContainedHole(hole,lake.outer))return;
+      if(!simpleBoundary(hole)||hole.some(([x,z])=>x<minX||x>maxX||z<minZ||z>maxZ)||!strictlyContainedHole(hole,lake.outer))return;
     }
     for(let i=0;i<lake.holes.length;i++){
       for(let j=0;j<i;j++){
@@ -316,7 +346,6 @@ function attachWaterEvidence(target, terrain, world) {
       }
     }
     for(const ring of [lake.outer,...lake.holes]){
-      if(!hasBoundaryArea(ring))return;
       for(let i=1;i<ring.length;i++){
         // Canonical orientation and tie-breaking keep the observation stable
         // under NHD ring reversal, rotation or polygon ordering.
