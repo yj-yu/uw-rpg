@@ -151,6 +151,13 @@
       "file": "lewis-hall.glb",
       "center": [195.749, -425.043],
       "height": 16.65
+    },
+    {
+      "osm_id": 222822504,
+      "name": "Hutchinson Hall",
+      "file": "hutchinson-hall.glb",
+      "center": [100.834, -512.307],
+      "height": 25.72
     }
   ]
 }

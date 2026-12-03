@@ -49,7 +49,7 @@ await import('../tests/district-dispatch.mjs');
 
  // Exercise the actual entrypoint's vehicle interaction functions with an isolated
  // engine stub; no renderer, network or player records are needed.
- const entrypoint=readFileSync(new URL('../game.js',import.meta.url),'utf8');
+ const entrypoint=readFileSync(new URL('../game.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  const resetSource=entrypoint.slice(entrypoint.indexOf("let exitFeedback="),entrypoint.indexOf("reset();\ndocument.querySelector('#reset')"));
  const interactSource=entrypoint.slice(entrypoint.indexOf("function interact()"),entrypoint.indexOf("action.onclick=interact"));
  const runVehicleInteraction=new Function(`
