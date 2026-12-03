@@ -3,6 +3,7 @@ import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/js
 import {demoWorld,landmarks} from './demo-world.js';
 import {createStudent} from './systems/student.js';
 import {addCampusPedestrians} from './systems/campus-pedestrians.js';
+import {addCampusShuttle} from './systems/campus-shuttle.js';
 import {createVehicle,placeVehicleOnGround} from './systems/vehicles.js';
 import {createCityLife} from './systems/city-life.js';
 import {createProgress,createWanted} from './systems/progression.js';
@@ -31,6 +32,7 @@ import {addFloweringCherryGrove} from './systems/flowering-cherry.js';
 const streetWetness=createStreetWetness();
 let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0,furniturePlacements=0,landscapeStats=null;
 let outdoorEffects=[];
+let campusShuttle=null;
 const height=(x,z)=>terrain?terrain.height(x,z):0;
 let bridgeDecks=new Map(),walkingBridge=null;
 const status=document.querySelector('#status');
@@ -143,7 +145,9 @@ const sylvan=data.origin?addSylvanGrove(THREE,scene,data,height,groundGeometry,b
 for(const ring of sylvan?.columnBounds??[])addObstacle(ring);
 const pedestrians=data.origin?addCampusPedestrians(THREE,scene,data.roads,height,blocked):null;
 if(pedestrians)outdoorEffects.push(pedestrians.update);
-landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,pedestrians:pedestrians?.count??0,drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
+campusShuttle=data.origin?addCampusShuttle(THREE,scene,data.roads,height):null;
+if(campusShuttle)outdoorEffects.push((dt,view)=>campusShuttle.update(dt,view,(active??player).position));
+landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,pedestrians:pedestrians?.count??0,shuttle:campusShuttle?.stats(),drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
 console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 async function loadHubTransitKiosk(){
@@ -156,6 +160,13 @@ async function loadHubTransitKiosk(){
   model.scene.rotation.y=1.39;
   scene.add(model.scene);
   landscapeStats.hubTransitKiosk=true;
+}
+
+async function loadShuttleBody(){
+  if(!campusShuttle)return;
+  const model=await new GLTFLoader().loadAsync('./assets/streets/nightride-shuttle.glb');
+  campusShuttle.setBody(model.scene);
+  landscapeStats.shuttle.authoredBody=true;
 }
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
@@ -197,6 +208,7 @@ async function initializeWorld(){
       build(data);
       await loadLandmarkAssets();
       const transitKiosk=loadHubTransitKiosk().catch(error=>console.warn('HUB timetable asset unavailable:',error.message));
+      const shuttleBody=loadShuttleBody().catch(error=>console.warn('NightRide shuttle asset unavailable:',error.message));
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
       const origin=local(-122.3078,47.6572);
       const spots=[origin];
@@ -204,7 +216,7 @@ async function initializeWorld(){
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
       const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
       // Review must include the same CC0 geometry as Pages; normal play remains nonblocking.
-      if(reviewMode)await Promise.all([furniture,transitKiosk]);
+      if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody]);
       // Use mapped road segments for parked starter vehicles, not the dummy grid.
       const roads=data.roads.filter(r=>['residential','service','unclassified','tertiary','secondary'].includes(r.tags?.highway)&&r.tags?.access!=='private'&&r.tags?.tunnel!=='yes');
       const slots=[];
