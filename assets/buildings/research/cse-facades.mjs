@@ -127,6 +127,14 @@ export function researchPlan(b) {
       }
       add("iebTrim",t,cy,.045,ht-.12,.075,.185);
       panels.at(-1).workshopGlazing="mullion";
+      // East elevation (Lara Swimmer/Esto): the dark workshop glazing reads
+      // as recessed behind narrow masonry returns. Add relief outside the
+      // existing dark casing, rather than carving the authoritative shell.
+      // 80 mm face and 300 mm projection are illustrative, not surveyed.
+      for(const side of [-1,1]){
+       add("iebBrick",t+side*(w/2+.08),cy,.08,ht+.08,.30,.15);
+       panels.at(-1).workshopReveal=true;
+      }
      }else if(pop){
       // The UW exterior photo shows glazed returns on the projecting black window box,
       // with slim front mullions. Keep the opaque shell/collision behind the decorative glazing.

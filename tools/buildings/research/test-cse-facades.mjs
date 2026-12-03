@@ -413,6 +413,20 @@ for(const b of hits){
    assert(Math.abs(along(mullions[0]))<1e-8);
    assert.equal(mullions[0].ht,a.ht-.12);
   }
+  const reveals=p.panels.filter(a=>a.workshopReveal);
+  assert.equal(reveals.length,wp.length*2);
+  for(const a of wp){
+   const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+   const normal=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+   const pair=reveals.filter(q=>q.angle===a.angle&&q.y===a.y&&Math.abs(normal(q)-.005)<1e-7&&Math.abs(Math.abs(along(q))-a.w/2-.08)<1e-7);
+   assert.equal(pair.length,2);assert(along(pair[0])*along(pair[1])<0);
+   for(const q of pair){
+    assert.equal(q.mat,'iebBrick');assert.equal(q.w,.08);assert.equal(q.d,.30);
+    assert(Math.abs(q.ht-a.ht-.08)<1e-8);
+    assert(Math.abs(along(q))-q.w/2>a.w/2);
+    assert(normal(q)+q.d/2>a.d/2+.10);
+   }
+  }
   const headers=p.panels.filter(a=>a.workshopHeader), fh=p.h/5;
   const eastEdges=p.ring.map((a,i)=>{
    const q=p.ring[(i+1)%p.ring.length], dx=q[0]-a[0], dz=q[1]-a[1], len=Math.hypot(dx,dz);
