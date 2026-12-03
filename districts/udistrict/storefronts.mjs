@@ -9,6 +9,32 @@ export function planStorefronts(world){
  if(!Array.isArray(world.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
  const segments=ave.flatMap(r=>r.points.slice(1).map((b,i)=>({a:r.points[i],b,id:r.id}))).filter(s=>Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])>1);
  const rings=(world.buildings||[]).filter(b=>Array.isArray(b.points)&&b.points.length>=4&&b.points.every(p=>p.length===2&&p.every(Number.isFinite))).map(b=>({b,p:b.points[0][0]===b.points.at(-1)[0]&&b.points[0][1]===b.points.at(-1)[1]?b.points.slice(0,-1):b.points.slice(),minX:Math.min(...b.points.map(p=>p[0])),maxX:Math.max(...b.points.map(p=>p[0])),minZ:Math.min(...b.points.map(p=>p[1])),maxZ:Math.max(...b.points.map(p=>p[1]))}));
+ // Use a local spatial broad phase, following the upstream KAIST 20 m
+ // building lookup pattern. Keep the exact footprint/corridor tests below.
+ // Oversized bounds fall back to the full scan instead of allocating an
+ // unbounded number of buckets for a malformed or unusually large polygon.
+ const cell=20, buckets=new Map(),large=[];
+ const limits=(minX,maxX,minZ,maxZ)=>[Math.floor(minX/cell),Math.floor(maxX/cell),Math.floor(minZ/cell),Math.floor(maxZ/cell)];
+ const bounded=([a,b,c,d])=>[a,b,c,d].every(Number.isSafeInteger)&&(b-a+1)*(d-c+1)<=4096;
+ const key=(x,z)=>x+','+z;
+ for(const ring of rings){
+  const range=limits(ring.minX,ring.maxX,ring.minZ,ring.maxZ);
+  if(!bounded(range)){large.push(ring);continue;}
+  const [a,b,c,d]=range;
+  for(let x=a;x<=b;x++)for(let z=c;z<=d;z++){
+   const k=key(x,z);
+   if(!buckets.has(k))buckets.set(k,[]);
+   buckets.get(k).push(ring);
+  }
+ }
+ function nearby(minX,maxX,minZ,maxZ){
+  const range=limits(minX,maxX,minZ,maxZ);
+  if(!bounded(range))return rings;
+  const [a,b,c,d]=range,found=new Set(large);
+  for(let x=a;x<=b;x++)for(let z=c;z<=d;z++)
+   for(const ring of buckets.get(key(x,z))||[])found.add(ring);
+  return [...found];
+ }
  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
  const intersects=(a,b,c,d)=>{
   const e=1e-8,abC=cross(a,b,c),abD=cross(a,b,d),cdA=cross(c,d,a),cdB=cross(c,d,b);
@@ -19,14 +45,14 @@ export function planStorefronts(world){
   const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;
  }return yes;};
  // Include the candidate itself: another arm of a concave footprint can hide a frontage.
- const blockedRay=(start,end)=>rings.some(r=>r.minX<=Math.max(start[0],end[0])&&r.maxX>=Math.min(start[0],end[0])&&r.minZ<=Math.max(start[1],end[1])&&r.maxZ>=Math.min(start[1],end[1])&&(inside(start,r.p)||inside(end,r.p)||r.p.some((v,j)=>intersects(start,end,v,r.p[(j+1)%r.p.length]))));
+ const blockedRay=(start,end)=>nearby(Math.min(start[0],end[0]),Math.max(start[0],end[0]),Math.min(start[1],end[1]),Math.max(start[1],end[1])).some(r=>r.minX<=Math.max(start[0],end[0])&&r.maxX>=Math.min(start[0],end[0])&&r.minZ<=Math.max(start[1],end[1])&&r.maxZ>=Math.min(start[1],end[1])&&(inside(start,r.p)||inside(end,r.p)||r.p.some((v,j)=>intersects(start,end,v,r.p[(j+1)%r.p.length]))));
  // A thin mapped building may lie entirely between sample rays. Test the
  // swept bay-to-road corridor against the full footprint rings, including
  // the candidate's own concave arms. Touching boundaries count as blocked.
  const blockedStrip=strip=>{
   const minX=Math.min(...strip.map(p=>p[0])),maxX=Math.max(...strip.map(p=>p[0]));
   const minZ=Math.min(...strip.map(p=>p[1])),maxZ=Math.max(...strip.map(p=>p[1]));
-  return rings.some(r=>r.minX<=maxX&&r.maxX>=minX&&r.minZ<=maxZ&&r.maxZ>=minZ&&(
+  return nearby(minX,maxX,minZ,maxZ).some(r=>r.minX<=maxX&&r.maxX>=minX&&r.minZ<=maxZ&&r.maxZ>=minZ&&(
    strip.some(p=>inside(p,r.p))||r.p.some(p=>inside(p,strip))||
    strip.some((p,i)=>r.p.some((q,j)=>intersects(p,strip[(i+1)%strip.length],q,r.p[(j+1)%r.p.length])))
   ));
