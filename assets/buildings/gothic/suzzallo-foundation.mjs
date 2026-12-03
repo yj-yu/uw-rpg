@@ -99,7 +99,7 @@ export function indexSuzzalloFoundation(plan){
 // are visual estimates, not a surveyed masonry course or a photo texture.
 // Clip every strip against the very same DEM-linear bottom as the wall.
 export function planSuzzalloFoundationJoints(plan){
-  const positions=[],indices=[],pitch=.42,width=.024,offset=.004;
+  const positions=[],indices=[],normals=[],pitch=.42,width=.024,offset=.004;
   for(let i=0;i<plan.positions.length;i+=18){
     const p=plan.positions.slice(i,i+18),v=[];
     for(let j=0;j<18;j+=3)v.push(p.slice(j,j+3));
@@ -126,7 +126,10 @@ export function planSuzzalloFoundationJoints(plan){
       }
       if(polygon.length<3)continue;
       const start=positions.length/3;
-      for(const [t,y] of polygon)positions.push(a[0]+dx*t+ox,y,a[2]+dz*t+oz);
+      for(const [t,y] of polygon){
+        positions.push(a[0]+dx*t+ox,y,a[2]+dz*t+oz);
+        normals.push(-dz/len*sign,0,dx/len*sign);
+      }
       for(let j=1;j<polygon.length-1;j++){
         const [t,y]=polygon[0],q=polygon[j],s=polygon[j+1];
         if(Math.abs((q[0]-t)*(s[1]-y)-(q[1]-y)*(s[0]-t))*len<1e-10)continue;
@@ -135,7 +138,7 @@ export function planSuzzalloFoundationJoints(plan){
       }
     }
   }
-  return {positions,indices};
+  return {positions,indices,normals};
 }
 
 export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid){
@@ -153,7 +156,7 @@ export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainG
   if(joints.indices.length){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(joints.positions,3));
-    g.setIndex(joints.indices);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+    g.setIndex(joints.indices);g.setAttribute('normal',new T.Float32BufferAttribute(joints.normals,3));g.computeBoundingBox();g.computeBoundingSphere();
     const m=new T.Mesh(g,new T.MeshStandardMaterial({color:0x68665f,roughness:.98}));
     m.name='Suzzallo exposed foundation mortar joints';mesh.add(m);
   }
