@@ -1,5 +1,5 @@
 import {terrainClip} from './landcover.js';
-import {appendStreetTriangles} from './streets.js';
+import {appendStreetTriangles,mappedRoadWidth} from './streets.js';
 // Shared USGS DEM sampler and Washington Ecology NHD hydrography renderer.
 // The NW/NE/SW and NE/SW/SE split follows Three.js PlaneGeometry and
 // the diagonal used by KAIST campus-surface-mesh.js (yj-yu/kaist-rpg).
@@ -40,16 +40,47 @@ export function validateTerrainDataset(data){
 }
 // Reuse the KAIST-derived terrain triangle clipper and road fan for NHD/OSM
 // centerline ribbons. Widths remain visual estimates, not surveyed banks.
-export function appendFlowlineSurface(dest,points,width,surfaceHeight,drape){
- const pts=points.filter((p,i)=>!i||Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1])>1e-5);
- if(pts.length<2)return;
- const sides=pts.map((p,i)=>{
-  const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];
-  let dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-  if(len<1e-5){const q=pts[Math.min(pts.length-1,i+1)];dx=q[0]-p[0];dz=q[1]-p[1];len=Math.hypot(dx,dz)||1;}
-  const ox=-dz/len*width/2,oz=dx/len*width/2;
-  return [[p[0]+ox,p[1]+oz],[p[0]-ox,p[1]-oz]];
+// Bounded miter joins directly adapted from KAIST campus-roads.js
+// (blob 5cb227c85e1e7312c2d4a200917fa165273721f0), using the donor's
+// unit segment normals and 1.85 cap instead of a length-weighted tangent.
+// Deduplicate against the last retained station. Width remains cartographic.
+// KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// excludes r.tu from surface geometry. Apply that same rule to the Seattle
+// OSM waterway overlay: a tunnel/culvert is not an exposed surface. NHD
+// remains an independent inventory; this does not infer underground NHD segments.
+// Reuse the existing UW street width parser for explicit metric/imperial tags.
+export function osmWaterwayLines(ways){
+ return (ways||[]).filter(w=>{
+  const t=w.tags||{};
+  return !t.tunnel||t.tunnel==='no';
+ }).map(w=>{
+  const t=w.tags||{},width=mappedRoadWidth(t.width);
+  return {name:t.name||t.waterway||'OSM waterway',ftype:['canal','ditch'].includes(t.waterway)?336:460,order:1,width:width?Math.max(.5,Math.min(12,width)):undefined,points:w.points};
  });
+}
+export function flowlineSides(points,width){
+ // Keep the KAIST ribbon's unit axes and bounded miter joins, but compute
+ // each retained segment length once (also used for duplicate rejection).
+ const pts=[],axes=[];
+ for(const p of points){
+  const last=pts.at(-1);
+  if(!last){pts.push(p);continue;}
+  const dx=p[0]-last[0],dz=p[1]-last[1],len=Math.hypot(dx,dz);
+  if(!(len>1e-5))continue;
+  axes.push([dx/len,dz/len]);pts.push(p);
+ }
+ if(pts.length<2)return [];
+ const joins=pts.map((v,i)=>{
+  const a=axes[Math.max(0,i-1)],b=axes[Math.min(axes.length-1,i)],sum=[-a[1]-b[1],a[0]+b[0]],n=Math.hypot(...sum);
+  if(n<0.02)return [-b[1],b[0]];
+  const unit=[sum[0]/n,sum[1]/n],scale=Math.min(1.85,1/Math.max(0.01,-unit[0]*b[1]+unit[1]*b[0]));
+  return [unit[0]*scale,unit[1]*scale];
+ });
+ const edge=(i,offset)=>[pts[i][0]+joins[i][0]*offset,pts[i][1]+joins[i][1]*offset];
+ return pts.map((v,i)=>[edge(i,width/2),edge(i,-width/2)]);
+}
+export function appendFlowlineSurface(dest,points,width,surfaceHeight,drape){
+ const sides=flowlineSides(points,width);
  for(let i=1;i<sides.length;i++){
   const [a,b]=sides[i-1],[c,d]=sides[i];
   appendStreetTriangles(dest,[a,b,c],surfaceHeight,0,drape);

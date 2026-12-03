@@ -543,7 +543,30 @@ for(const b of hits){
    assert(a.w>=panes[0].w&&a.w<=panes[0].w+.14+1e-8);
    assert(a.d/2>panes[0].d/2+.03);
   }
-    const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);
+    // Each upper narrow recess has two masonry jambs and a head outside the pane.
+  const upperReveals=p.panels.filter(a=>a.upperNarrowReveal);
+  assert(upperReveals.length>0);assert.equal(upperReveals.length%3,0);
+  const claimed=new Set();
+  for(const head of upperReveals.filter(a=>a.upperNarrowReveal==='head')){
+   const along=q=>(q.x-head.x)*Math.cos(head.angle)-(q.z-head.z)*Math.sin(head.angle);
+   const normal=q=>(q.x-head.x)*Math.sin(head.angle)+(q.z-head.z)*Math.cos(head.angle);
+   const panes=p.panels.filter(q=>q.mat==='glass'&&q.d===.055&&q.angle===head.angle&&
+    Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.005)<1e-7&&
+    Math.abs(q.y+q.ht/2-head.y+head.ht/2)<1e-7);
+   assert.equal(panes.length,1);const pane=panes[0];
+   assert(pane.y>p.h/5);assert.equal(head.mat,'iebBrick');
+   assert.equal(head.ht,.06);assert.equal(head.d,.28);assert(Math.abs(head.w-pane.w-.20)<1e-8);
+   const jambs=upperReveals.filter(q=>q.upperNarrowReveal==='jamb'&&q.angle===head.angle&&
+    q.y===pane.y&&Math.abs(normal(q))<1e-7&&Math.abs(Math.abs(along(q))-pane.w/2-.07)<1e-7);
+   assert.equal(jambs.length,2);assert(along(jambs[0])*along(jambs[1])<0);
+   for(const q of jambs){assert.equal(q.mat,'iebBrick');assert.equal(q.w,.06);
+    assert.equal(q.d,.28);assert.equal(q.ht,pane.ht);
+    assert(Math.abs(along(q))-q.w/2>pane.w/2);
+    assert(q.d/2>.005+pane.d/2);assert(!claimed.has(q));claimed.add(q);}
+   claimed.add(head);
+  }
+  assert.equal(claimed.size,upperReveals.length);
+  const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);
   const popouts=p.panels.filter(a=>a.mat==='iebTrim'&&a.d===.48);
   assert.equal(returns.length,popouts.length*2);
   for(const box of popouts){

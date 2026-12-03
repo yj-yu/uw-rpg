@@ -208,6 +208,17 @@ export function validParcelRing(p){
  return new Set(p.map(q=>q.join(','))).size>=3;
 }
 
+// Direct typed-buffer writes reuse the SNU index.html particle-update pattern
+// (blob be9460f7ea1049cc1b0857d80fa3a509ec7be1d9), also used in terrain.js.
+// Retain the same per-vertex DEM height, noise and color rounding.
+export function colorParcelVertices(pos,colors,base,height){
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),z=pos.getZ(i);pos.setY(i,height(x,z)+.045);
+  const noise=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13),k=i*3;
+  colors[k]=base.r*noise;colors[k+1]=base.g*noise;colors[k+2]=base.b*noise;
+ }
+}
+
 export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,guide=[]){
  const palette={grass:0x719568,meadow:0x829d68,forest:0x496d50,wood:0x527756,scrub:0x788e5d,heath:0x8c9b66,wetland:0x587d6c,park:0x7d9b69,garden:0x7b9a66,pitch:0x6d9669,recreation_ground:0x77976b,playground:0x9a9a71,orchard:0x6b8d5b,allotments:0x8ba36e,cemetery:0x6b8864};
  // Reconcile UW PR #92 with the current guide-tree and cherry integration.
@@ -225,7 +236,7 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,g
   let g=new T.ShapeGeometry(shape);g.rotateX(-Math.PI/2);
   if(ground){const flat=g;g=drapeTriangles(T,flat,ground,height);flat.dispose();}
   const pos=g.attributes.position;if(!pos.count||(g.index&&g.index.count<3)){g.dispose();continue;}const colors=new Float32Array(pos.count*3),base=new T.Color(color);
-  for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);pos.setY(i,height(x,z)+.045);const noise=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13);colors.set([base.r*noise,base.g*noise,base.b*noise],i*3)}
+  colorParcelVertices(pos,colors,base,height);
   g.setAttribute('color',new T.BufferAttribute(colors,3));g.computeVertexNormals();
   const mesh=new T.Mesh(g,areaMaterial??=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
  }

@@ -163,6 +163,17 @@ export function researchPlan(b) {
       // Mark Stone/UW exterior: narrow vertical windows have dark projecting sills.
       // Estimated 70 mm sill height, 210 mm depth; keep the existing dark trim batch.
       add("iebTrim",t,cy-ht/2-.035,Math.min(bay-.08,w+.14),.07,.21,.115);
+      // The east exterior shows deeply shadowed narrow upper openings.
+      // Brick jambs and a head create a relative recess without cutting the OSM shell.
+      // Dimensions and assignment to upper narrow bays are estimates.
+      if(f>0&&bay-w>=.42){
+       for(const side of [-1,1]){
+        add("iebBrick",t+side*(w/2+.07),cy,.06,ht,.28,.14);
+        panels.at(-1).upperNarrowReveal="jamb";
+       }
+       add("iebBrick",t,cy+ht/2+.03,w+.20,.06,.28,.14);
+       panels.at(-1).upperNarrowReveal="head";
+      }
      }
      // KieranTimberlake describes darker honed brick interspersed in a
      // rough masonry field. Keep the estimated staggered accents strictly
