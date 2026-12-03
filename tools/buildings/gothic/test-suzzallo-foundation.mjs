@@ -36,6 +36,17 @@ for(let i=0;i<joints.positions.length;i+=3){
  assert(y>=height(x-5.545,z-86.1)-5-.0002);
  assert(y<0);
 }
+
+// Staggered vertical mortar joints keep the original horizontal geometry available.
+const horizontal=planSuzzalloFoundationJoints(p,{vertical:false});
+assert(joints.indices.length>horizontal.indices.length);
+for(let i=0;i<joint.geometry.index.count;i+=3){
+ const at=j=>new T.Vector3().fromBufferAttribute(joint.geometry.attributes.position,joint.geometry.index.getX(i+j));
+ const a=at(0),b=at(1),c=at(2),n=b.sub(a).cross(c.sub(a));
+ const outward=new T.Vector3().fromBufferAttribute(joint.geometry.attributes.normal,joint.geometry.index.getX(i));
+ assert(n.length()>1e-12&&n.dot(outward)>0);
+}
+
 const jn=joint.geometry.attributes.normal;
 for(let i=0;i<jn.count;i++){
  assert(Math.abs(jn.getY(i))<1e-5);
