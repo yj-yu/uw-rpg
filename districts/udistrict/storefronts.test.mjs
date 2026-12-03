@@ -474,6 +474,23 @@ if(process.argv.includes('--three')){
   assert.deepEqual(Array.from(mounted.mesh.geometry.getAttribute(name).array),Array.from(direct.mesh.geometry.getAttribute(name).array));
  }
  assert.deepEqual(Array.from(mounted.mesh.geometry.index.array),Array.from(direct.mesh.geometry.index.array));
+ // Retrying the surveyed integration hook must not stack coplanar meshes.
+ for(let i=0;i<3;i++){
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+  assert.equal(scene.children.length,1);
+ }
+ assert.equal(mountSurveyedStorefronts(T,scene,{...world},terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain},dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,{...dem}).count,0);
+ assert.equal(scene.children.length,1);
+ // Explicit removal permits a fresh mount; the caller owns disposal.
+ scene.remove(mounted.mesh);
+ mounted.mesh.geometry.dispose();mounted.mesh.material.forEach(m=>m.dispose());
+ const fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem);
+ assert.ok(fresh.mesh!==mounted.mesh);
+ assert.deepEqual(fresh.ids,mounted.ids);
+ assert.equal(scene.children.length,1);
+ scene.remove(fresh.mesh);fresh.mesh.geometry.dispose();fresh.mesh.material.forEach(m=>m.dispose());
  ground.geometry.dispose();ground.material.dispose();
  console.log(JSON.stringify({surveyedMount:mounted.count,triangles:mounted.mesh.geometry.index.count/3,rejectedMismatches:fail.length}));
 }
