@@ -928,3 +928,25 @@ test('profile preserves a sampled crest even when the endpoints are level',()=>{
   assert.equal(crest.at(-1).modelElevationMetres,6);
   assert.equal(Math.max(...crest.map(s=>s.modelElevationMetres)),6.3);
 });
+
+test('steepest field interval uses walking chainage and unrounded model heights',()=>{
+  const h=x=>6+.08*Math.max(0,Math.min(1,x-7))+.15*Math.max(0,Math.min(1,x-12));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert.deepEqual(p.approachSteepestSection,{startDistanceMetres:3,endDistanceMetres:3.5,startXZ:[7,0],endXZ:[7.5,0],signedGradePercent:8});
+  assert.equal(p.alternativeApproachSteepestSection.signedGradePercent,-15);
+});
+test('independent alternative interval reports descent in walking order',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6+.12*Math.max(0,Math.min(1,x-12))));
+  assert.equal(p.approachSteepestSection,null);
+  assert.deepEqual(p.alternativeApproachSteepestSection,{startDistanceMetres:3,endDistanceMetres:3.5,startXZ:[13,0],endXZ:[12.5,0],signedGradePercent:-12});
+});
+test('flat approaches omit steep intervals and reversed ways preserve evidence',()=>{
+  const [flat]=append([],gradeWorld,open,terrainStub(()=>7));
+  assert.equal(flat.approachSteepestSection,null);
+  assert.equal(flat.alternativeApproachSteepestSection,null);
+  const h=x=>6+.08*Math.max(0,Math.min(1,x-7))+.15*Math.max(0,Math.min(1,x-12));
+  const reversed={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  const [a]=append([],gradeWorld,open,terrainStub(h)),[b]=append([],reversed,open,terrainStub(h));
+  assert.deepEqual(a.approachSteepestSection,b.approachSteepestSection);
+  assert.deepEqual(a.alternativeApproachSteepestSection,b.alternativeApproachSteepestSection);
+});
