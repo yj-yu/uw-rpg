@@ -61,7 +61,8 @@ import {woodlandProxyPoints} from './woodland.js';
       if (!Array.isArray(p) || p.length < 3) return;
       // Reject malformed points before the donor's scalar scan. The clipping
       // algorithm still receives the original ring (no coordinate snapping).
-      if (!p.every(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]))) return;
+      // Indexed access rejects sparse adapter arrays (Array.every skips holes).
+      for (const q of p) if (!Array.isArray(q) || q.length < 2 || !Number.isFinite(q[0]) || !Number.isFinite(q[1])) return;
       let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity; for (const q of p) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); minz = Math.min(minz, q[1]); maxz = Math.max(maxz, q[1]); }
       const xmin=minx,xmax=maxx,zmin=minz,zmax=maxz;
       const startX = Math.max(0, Math.floor((xmin - x0) / gx)),
@@ -118,7 +119,9 @@ export function drapeTriangles(T,geometry,ground,height){
 // are visual estimates; OSM tree nodes are separately counted and preferred.
 export function walkLine(points, spacing, place) {
   if (!Number.isFinite(spacing) || spacing<=0) throw new RangeError("Invalid tree spacing");
-  if (!Array.isArray(points) || points.length<2 || !points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))) return;
+  if (!Array.isArray(points) || points.length<2) return;
+  // Validate the entire way before emitting any trees, including missing slots.
+  for (const p of points) if (!Array.isArray(p) || p.length!==2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return;
   let next = spacing * 0.5;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
