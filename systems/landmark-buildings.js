@@ -14,8 +14,8 @@ export function landmarkType(tags={},landmark=null,osmId=null){
  const name=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
  if(/suzzallo/i.test(name))return 'suzzallo';
  if(/northlake commons|allen institute for artificial intelligence/i.test(name)||(String(tags['addr:housenumber'])==='3800'&&/latona/i.test(tags['addr:street']||'')))return 'timber';
- if(/\b(raitt|savery|miller|smith|gowen|denny|guggenheim|anderson|hansee) hall\b/i.test(name))return 'gothic';
- if(/\b(kane hall|husky union building|odegaard undergraduate library|meany hall|mary gates hall)\b/i.test(name))return 'modern';
+ if(/\b(raitt|savery|miller|smith|gowen|denny|guggenheim|anderson|hansee|gerberding|bagley) hall\b/i.test(name))return 'gothic';
+ if(/\b(kane hall|husky union building|odegaard undergraduate library|meany hall|mary gates hall|architecture hall)\b/i.test(name))return 'modern';
  if(/^Marine Studies Building$/i.test(tags.name||''))return 'marine';
  if(/paul g\.? allen center|gates center|bill.*melinda gates/i.test(name))return 'research';
  return null;

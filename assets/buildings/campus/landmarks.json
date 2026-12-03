@@ -106,6 +106,28 @@
       "file": "mary-gates-hall.glb",
       "center": [15.306, 19.595],
       "height": 22.3
+    },
+    {
+      "osm_id": 1491155050,
+      "name": "Gerberding Hall",
+      "file": "gerberding-hall.glb",
+      "center": [-111.266, -38.555],
+      "height": 31.8
+    },
+    {
+      "osm_id": 49888203,
+      "name": "Architecture Hall",
+      "file": "architecture-hall.glb",
+      "center": [-216.789, 45.544],
+      "height": 15.8
+    },
+    {
+      "osm_id": 222825537,
+      "name": "Bagley Hall",
+      "file": "bagley-hall.glb",
+      "center": [-61.448, 160.669],
+      "groundAnchor": [-92.453, 181.504],
+      "height": 26.38
     }
   ]
 }

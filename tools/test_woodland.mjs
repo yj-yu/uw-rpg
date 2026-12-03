@@ -256,8 +256,12 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
   assert.notEqual(a.instanceColor,b.instanceColor);
   assert.notDeepEqual([...a.instanceColor.array],[...b.instanceColor.array]);
   for(const lod of canopies)assert.equal(lod.levels[0].object.material,lod.levels[1].object.material);
-  const cherry=scene.children.find(o=>o.isInstancedMesh&&o.name.includes('cherry canopies'));
-  assert(cherry);assert.notEqual(cherry.material,a.material);
+  const cherry=scene.getObjectByName('Yoshino cherry bloom clusters');
+  const branches=scene.getObjectByName('Yoshino cherry trunks, roots and branches');
+  assert.equal(stats.cherries,1);
+  assert(cherry?.isInstancedMesh&&cherry.count>50&&cherry.material.map?.isDataTexture);
+  assert(branches?.isInstancedMesh&&branches.count>5);
+  assert.notEqual(cherry.material,a.material);
   canvases=0;addLandcover(T,new T.Scene(),{trees:[trees[2]]},()=>12);assert.equal(canvases,0);
   addLandcover(T,new T.Scene(),{trees:[]},()=>12);assert.equal(canvases,0);
  }finally{

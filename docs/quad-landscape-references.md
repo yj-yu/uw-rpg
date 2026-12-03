@@ -11,3 +11,5 @@ The Liberal Arts Quad landscape uses the current Seattle world extract's OpenStr
 The current map extract provides 28 Yoshino nodes within the Quad. UW reports 29 trees. This asset uses the 28 mapped positions and leaves the unlocated tree for a future inventory update. Individual branch form, tree dimensions, paving width, and material colors are visual estimates. The grass, paver, and blossom textures are generated locally and contain no source photograph pixels.
 
 The Quad path surfaces follow the same terrain triangles as the ground. The scene replaces the generic cherry instances and selected grass surfaces at these mapped positions. The stock world data remains available to the map and navigation systems.
+
+The spring view uses a pale pink-to-cream blossom palette and a small set of wind-driven petals originating around the mapped Yoshino trees. [UW's March 2024 aerial photo](https://linguistics.washington.edu/news/2025/03/06/join-us-43rd-west-coast-conference-formal-linguistics-wccfl-43-april-25-27-2025) shows color variation and canopy continuity across both rows. Falling petal density and motion are visual estimates.

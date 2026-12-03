@@ -25,6 +25,8 @@ Schematic Three.js exploration prototype with movement, landmark discovery, cher
 
 ## Campus building assets
 
+Gerberding Hall, Architecture Hall and Bagley Hall are registered as separate photo-guided assets. [Gerberding evidence](assets/buildings/campus/gerberding-hall.md) · [Architecture Hall evidence](docs/architecture-hall-references.md) · [Bagley evidence](docs/BAGLEY_HALL_EVIDENCE.md)
+
 Odegaard Undergraduate Library, Meany Hall, and Mary Gates Hall have photo-guided editable scenes and GLBs registered against their map footprints. See the [Odegaard exterior record](assets/buildings/campus/odegaard-library.md), [Meany Hall exterior record](docs/meany-hall-references.md), and [Mary Gates Hall exterior record](docs/MARY_GATES_HALL_EVIDENCE.md) for source angles and estimated details.
 
 Kane Hall, the Husky Union Building, Guggenheim Hall, and Anderson Hall use individually modeled, photo-guided exteriors and their existing OSM footprints for collision. These four GLBs are registered in the campus landmark manifest. The photo records for [Kane Hall](docs/kane-hall-references.md), [HUB](assets/buildings/campus/husky-union-building.md), [Guggenheim Hall](docs/guggenheim-hall-references.md), and [Anderson Hall](docs/ANDERSON_HALL_EVIDENCE.md) document the comparison angles and model limits. Landmark review checks each registered GLB against the actual scene replacement.

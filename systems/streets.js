@@ -65,6 +65,7 @@ export function roadGrain(){
 }
 const WIDTH={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
 const SURFACE={asphalt:'asphalt',concrete:'concrete','concrete:plates':'concrete',paving_stones:'pavers',brick:'brick',sett:'pavers',cobblestone:'pavers',pebblestone:'gravel',gravel:'gravel',fine_gravel:'gravel',compacted:'gravel',ground:'earth',dirt:'earth',unpaved:'earth',woodchips:'earth',wood:'wood',grass:'grass',grass_paver:'grass'};
+const BGT_PICTURED_BIKE_WAYS=new Set([384194395,537610610,339617607,370478189]);
 
 export function mappedRoadWidth(value) {
  const match=String(value??'').trim().match(/^(\d+(?:\.\d+)?)\s*(m|ft|feet|')?(?:\s*(\d+(?:\.\d+)?)\s*(?:in|"))?$/i);
@@ -75,6 +76,22 @@ export function mappedRoadWidth(value) {
 
 export function roadSurface(tags,motor) {
  return SURFACE[tags.surface]??(motor||tags.highway==='cycleway'?'asphalt':'concrete');
+}
+
+function drawSharrow(dest,center,along,height,drape){
+ const outward=[along[1],-along[0]];
+ const paint=(a,b,stroke=.075)=>{
+  const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),x=-dz/len*stroke/2,z=dx/len*stroke/2;
+  const corners=[[a[0]+x,a[1]+z],[a[0]-x,a[1]-z],[b[0]-x,b[1]-z],[b[0]+x,b[1]+z]];
+  const road=corners.map(([across,forward])=>[center[0]+outward[0]*across+along[0]*forward,center[1]+outward[1]*across+along[1]*forward]);
+  appendStreetTriangles(dest,road,height,.088,drape);
+ };
+ for(const x of [-.33,.33])for(let i=0;i<10;i++){
+  const a=i*Math.PI/5,b=(i+1)*Math.PI/5;
+  paint([x+.24*Math.cos(a),-.48+.24*Math.sin(a)],[x+.24*Math.cos(b),-.48+.24*Math.sin(b)],.040);
+ }
+ for(const [a,b] of [[[-.33,-.48],[-.10,-.16]],[[-.10,-.16],[.11,-.48]],[[.11,-.48],[-.33,-.48]],[[.11,-.48],[.20,-.18]],[[.20,-.18],[.33,-.48]],[[-.25,-.15],[-.05,-.15]],[[.20,-.18],[.33,-.12]]])paint(a,b,.043);
+ for(const z of [.16,.48]){paint([-.57,z],[0,z+.29],.12);paint([0,z+.29],[.57,z],.12);}
 }
 
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map()){
@@ -91,10 +108,30 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   return;
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
  for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||t.tunnel==='yes'||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=Math.max(1,Math.min(8,parseInt(t.lanes)||(/primary|secondary|tertiary|residential/.test(kind)?2:1)));const w=mappedRoadWidth(t.width)||WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
+ const campusSharrow=drape&&motor&&!deck&&t.cycleway==='shared_lane'&&/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
+ let sharrowDistance=0,trailDistance=0;
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue;
   const crossing=t.footway==='crossing',zebra=/^zebra(?:$|:)/.test(t['crossing:markings']??'')||t.crossing==='zebra';
   if(!crossing||t['crossing:markings']==='surface')strip(roadSurface(t,motor),a,b,w,0,motor ? .035 : .042,t,deck);
   if(zebra&&crossing)for(let j=.35;j<len-.18;j+=.78){const k=Math.min(j+.34,len);strip('white',[a[0]+dx*j/len,a[1]+dz*j/len],[a[0]+dx*k/len,a[1]+dz*k/len],w*.90,0,.071,t,deck)}
+  if(BGT_PICTURED_BIKE_WAYS.has(Number(r.id))&&kind==='cycleway'&&t.surface==='asphalt'&&t.segregated==='yes'){
+   for(let j=-trailDistance;j<len;j+=5.7){
+    const start=Math.max(0,j),end=Math.min(j+1.7,len);
+    if(end>start)strip('yellow',[a[0]+dx*start/len,a[1]+dz*start/len],[a[0]+dx*end/len,a[1]+dz*end/len],.083,0,.071,t,deck);
+   }
+   trailDistance=(trailDistance+len)%5.7;
+  }
+  if(campusSharrow){
+   const ux=dx/len,uz=dz/len;
+   for(let at=12+(r.id%9)-sharrowDistance;at<len-1.4;at+=37){
+    if(at<1.4)continue;
+    for(const sign of (t.oneway==='yes'?[1]:t.oneway==='-1'?[-1]:[1,-1])){
+     const lane=lanes===1?0:sign*w*(.5-.5/lanes);
+     drawSharrow(surfaces.white,[a[0]+ux*at+uz*lane,a[1]+uz*at-ux*lane],[ux*sign,uz*sign],height,drape);
+    }
+   }
+   sharrowDistance=(sharrowDistance+len)%37;
+  }
   if(t.bridge&&t.bridge!=='no'){strip('rail',a,b,.16,w/2-.08,.72,t,deck);strip('rail',a,b,.16,-w/2+.08,.72,t,deck)}
   const side=t.sidewalk??t['sidewalk:both'];const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind))&&side!=='no'&&side!=='separate';
   if(sidewalk)for(const sign of [-1,1]){const specific=t[sign===1?'sidewalk:left':'sidewalk:right'];if(specific==='no'||specific==='separate'||side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
