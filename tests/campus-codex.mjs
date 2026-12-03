@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,36);
+assert.ok(denny);assert.equal(LORE.length,39);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -209,3 +209,27 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Plan a Car-Free Campus Day'));
  console.log('Commute trail: visit gates, staged checklist, guidance, persistence passed');
+
+ // Three-stop field study, with source links and visit-gated fictional review.
+ button('Campus quests');button('Follow Husky Field Study');
+ const beforeField=ui.count;
+ for(const id of ['mary-gates-research','hub-tech-loan']){
+  const card=LORE.find(c=>c.id===id);
+  progress.state.visited=progress.state.visited.filter(n=>n!==card.place);
+  assert.equal(ui.nextTarget.name,card.place);button('Next quest step');assert.ok(has('Source:'));
+  const prior=ui.count;button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,prior);
+  progress.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(ui.count,prior+1);
+ }
+ const field=LORE.find(c=>c.id==='field-study-proposal');
+ progress.state.visited=progress.state.visited.filter(n=>n!==field.place);
+ assert.equal(ui.nextTarget.name,field.place);button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ button(field.exercise[0].options[field.exercise[0].answer]);assert.ok(has('Visit The Quad'));
+ progress.state.visited.push(field.place);
+ for(const [i,q] of field.exercise.entries()){
+  button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+  button(q.options[q.answer]);if(i<field.exercise.length-1){assert.equal(ui.count,beforeField+2);button('Next review');}
+ }
+ assert.equal(ui.count,beforeField+3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['field-study-proposal'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Design a Small Field Study'));
+ console.log('Field study trail, mapped visit gates and persistence passed');
