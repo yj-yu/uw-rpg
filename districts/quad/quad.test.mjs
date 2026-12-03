@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadSpringCrownHues,quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadBranchStart,quadSpringCrownHues,quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -663,4 +663,41 @@ if(T){
  }
  assert(fine>0&&mature>0);
  console.log('Quad moss: radius-aware shared bark shader, neutral geometry colors, no additional batches');
+}
+
+
+// Aerial limb bases overlap the original junction; the outer tip stays fixed.
+// This follows KAIST stemGeometry's embedded limb origins without touching
+// mapped trunks, terrain-buried roots or the shared instance count.
+{
+ const a=[1,2,3],b=[1,4,3],r=.2;
+ const start=quadBranchStart(a,b,r);
+ assert(Math.abs(start[1]-1.85)<1e-12);
+ assert.equal(start[0],a[0]);assert.equal(start[2],a[2]);
+ assert.deepEqual(a,[1,2,3]);assert.deepEqual(b,[1,4,3]);
+ assert.deepEqual(quadBranchStart(a,a,r),a);
+ assert.deepEqual(quadBranchStart(a,b,0),a);
+ assert(Math.abs(quadBranchStart([0,0,0],[.1,0,0],1)[0]+.015)<1e-12);
+}
+if(T){
+ const grove=createQuadDistrict(T,w,{heightAt:slope,season:'winter',crownLod:true});
+ const wood=grove.getObjectByName('Yoshino trunks and branches');
+ const far=grove.getObjectByName(wood.name+' distant');
+ assert.equal(wood.instanceMatrix,far.instanceMatrix);
+ const m=new T.Matrix4(),axis=new T.Vector3(),start=new T.Vector3(),end=new T.Vector3();
+ const parents=[];
+ for(let i=0;i<wood.count;i++){
+  wood.getMatrixAt(i,m);
+  axis.setFromMatrixColumn(m,1);
+  start.setFromMatrixPosition(m).addScaledVector(axis,-.5);
+  end.setFromMatrixPosition(m).addScaledVector(axis,.5);
+  const radius=new T.Vector3().setFromMatrixColumn(m,0).length();
+  if(radius>.34)parents.push(end.clone());
+  if(radius>.16&&radius<.211&&Math.abs(radius-.16)>1e-6){
+   const length=axis.length(),overlap=Math.min(radius*.75,length*.15/1.15);
+   const joint=start.clone().addScaledVector(axis.clone().normalize(),overlap);
+   assert(parents.some(p=>p.distanceTo(joint)<.00015));
+  }
+ }
+ console.log('Quad aerial joints embed limb bases while preserving fork positions and shared LOD buffers');
 }
