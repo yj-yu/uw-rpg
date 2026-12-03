@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
-import {matchesSuzzalloFoundation,planSuzzalloFoundation,createSuzzalloFoundation,indexSuzzalloFoundation} from '../../../assets/buildings/gothic/suzzallo-foundation.mjs';
+import {matchesSuzzalloFoundation,planSuzzalloFoundation,createSuzzalloFoundation,indexSuzzalloFoundation,planSuzzalloFoundationJoints} from '../../../assets/buildings/gothic/suzzallo-foundation.mjs';
 const b=JSON.parse(readFileSync(new URL('./suzzallo-fixture.json',import.meta.url)));
 const grid={x:-100,z:-160,dx:5,dz:5,nx:40,nz:40},height=(x,z)=>2+.02*x+.01*z;
 assert(matchesSuzzalloFoundation(b));
@@ -19,6 +19,22 @@ assert.throws(()=>planSuzzalloFoundation(b,5,()=>NaN,grid),RangeError);
 assert.throws(()=>planSuzzalloFoundation(b,5,height,{...grid,nx:2}),RangeError);
 const mesh=createSuzzalloFoundation(T,b,5,height,grid);
 assert(mesh.isMesh);
+const joints=planSuzzalloFoundationJoints(p),joint=mesh.children[0];
+assert(joint?.isMesh);
+assert.equal(joint.geometry.index.count,joints.indices.length);
+assert.equal(joint.geometry.attributes.position.count,joints.positions.length/3);
+assert.equal(createSuzzalloFoundation(T,b,5,()=>5,grid).children.length,0);
+for(let i=0;i<joints.positions.length;i+=3){
+ const [x,y,z]=joints.positions.slice(i,i+3);
+ assert(y>=height(x-5.545,z-86.1)-5-.0002);
+ assert(y<0);
+}
+const jn=joint.geometry.attributes.normal;
+for(let i=0;i<jn.count;i++){
+ assert(Math.abs(jn.getY(i))<1e-5);
+ assert(Math.abs(Math.hypot(jn.getX(i),jn.getZ(i))-1)<1e-5);
+}
+assert.deepEqual(planSuzzalloFoundationJoints(planSuzzalloFoundation({...b,points:b.points.slice().reverse(),holes:[b.holes[0].slice().reverse()]},5,height,grid)),joints);
 const indexed=indexSuzzalloFoundation(p);
 assert.equal(mesh.geometry.attributes.position.count,indexed.positions.length/3);
 assert.equal(mesh.geometry.index.count,p.positions.length/3);
