@@ -112,12 +112,18 @@ export function researchPlan(b) {
       // The UW exterior photo shows glazed returns on the projecting black window box,
       // with slim front mullions. Keep the opaque shell/collision behind the decorative glazing.
       for(const side of [-1,1]){
-       add("glass",t+side*((w+.08)/2+.018),cy,.40,ht-.08,.035,.275,angle+Math.PI/2);
+       const returnT=t+side*((w+.08)/2+.018);
+       add("glass",returnT,cy,.40,ht-.08,.035,.275,angle+Math.PI/2);
+       // UW Mark Stone exterior: a dark perimeter frames the projecting window.
+       // Estimate a slim rear jamb at the wall-side end of each glazed return.
+       add("iebTrim",returnT,cy,.05,ht-.08,.065,.10,angle+Math.PI/2);
        add("iebTrim",t+side*w/2,cy,.045,ht,.075,depth+.065);
        add("iebTrim",t+side*w/6,cy,.045,ht,.075,depth+.065);
       }
       add("iebTrim",t,cy+ht/2,w+.13,.10,.55,.29);
-      add("iebTrim",t,cy-ht/2,w+.13,.10,.55,.29);
+      // The photographed lower black fascia is deeper than the top rail.
+      // Extend downward only; the existing glazing and upper contact stay fixed.
+      add("iebTrim",t,cy-ht/2-.04,w+.13,.18,.55,.29);
      }else if(broad||door)add("iebTrim",t,cy,.045,ht,.07,depth+.065);
      else {
       // Mark Stone/UW exterior: narrow vertical windows have dark projecting sills.
