@@ -342,6 +342,27 @@ export function quadBarkMaterial(T){
  // Reuse the same grayscale tile as subtle derivative-based bump detail.
  // No additional texture allocation; both UV channels use identical repeats.
  material.onBeforeCompile=shader=>{
+  // KAIST's instanceMatrix-based detail lets the same woody batch distinguish
+  // thick moss-bearing wood from fine twigs. Moss favors the lower portion
+  // and upward-facing surfaces of mature branches, not every twig's base.
+  shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
+#if defined( USE_INSTANCING ) && defined( USE_COLOR )
+  float mossRadius=length(instanceMatrix[0].xyz);
+  float mossThickness=smoothstep(0.035,0.16,mossRadius);
+  float mossRadialLength=length(position.xz);
+  if (mossRadialLength>0.00001 && mossThickness>0.0) {
+    vec2 mossDirection=position.xz/mossRadialLength;
+    float mossAngle=atan(mossDirection.y,mossDirection.x);
+    float mossPhase=dot(instanceMatrix[3].xz,vec2(0.31,0.47));
+    float mossPatch=max(0.0,sin(3.0*mossAngle+0.4+mossPhase));
+    float mossUp=normalize(instanceMatrix[0].xyz).y*mossDirection.x+
+                 normalize(instanceMatrix[2].xyz).y*mossDirection.y;
+    float mossBase=1.0-clamp((position.y+0.5)*2.0,0.0,1.0);
+    float mossUpper=0.7*smoothstep(0.15,0.85,mossUp);
+    float moss=mossThickness*mossPatch*max(mossBase,mossUpper);
+    vColor.xyz*=mix(vec3(1.0),vec3(0.88,1.11,0.77),moss);
+  }
+#endif`);
   shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
 #if defined( USE_INSTANCING ) && ( defined( USE_MAP ) || defined( USE_BUMPMAP ) )
   float barkRadius=length(instanceMatrix[0].xyz);
@@ -471,8 +492,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const ridge=1+.10*Math.cos(a*5)+.045*Math.sin(a*9+y*13);
     bp.setXYZ(i,x*ridge,y,z*ridge);
     const shade=.82+.12*Math.sin(a*7+y*9)+.05*Math.cos(a*11-y*7);
-    const moss=(1-Math.max(0,Math.min(1,(y+.5)*2)))*Math.max(0,Math.sin(a*3+.4));
-    barkColors.set([shade*(1-.12*moss),shade*(1+.11*moss),shade*(1-.23*moss)],i*3);
+    // Neutral bark shading; the material applies thickness/orientation-aware
+    // moss to the existing instance colors at both detail levels.
+    barkColors.set([shade,shade,shade],i*3);
   }
   bp.needsUpdate=true;barkGeo.setAttribute('color',new T.BufferAttribute(barkColors,3));barkGeo.computeVertexNormals();
   // CylinderGeometry splits its side at the UV seam. After the irregular bark
