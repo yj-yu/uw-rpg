@@ -29,7 +29,7 @@ function checkRoofSeams(roof){
  }
 }
 
-for(const [detail,count,batches] of [['high',323,5],['low',197,3]]){
+for(const [detail,count,batches] of [['high',323,6],['low',197,3]]){
  const p=planSuzzalloSouthRelief(b,detail);
  assert(p&&p.L>39&&p.L<41&&p.normal[1]>0);
  assert.deepEqual(planSuzzalloSouthRelief({...b,points:b.points.slice().reverse()},detail),p);
@@ -77,9 +77,18 @@ for(const [detail,count,batches] of [['high',323,5],['low',197,3]]){
    assert.equal(glass?.object.name,'South relief box glass');
    assert(Math.abs(glass.distance-(2-(g.out+g.d/2)))<1e-5);
    const stone=hit(g.t+g.w/2+.06,g.y+g.h/8);
-   assert.equal(stone?.object.name,'South relief box stone');
+   assert.equal(stone?.object.name,detail==='high'?'South relief surround stone':'South relief box stone');
    assert(Math.abs(stone.distance-1.74)<1e-5);
    if(detail==='high'){
+     const jamb=frames.find(f=>f.role==='surround-jamb'&&f.t>g.t);
+     const bevel=hit(jamb.t+jamb.w*.45,g.y+g.h/8);
+     assert.equal(bevel?.object.name,'South relief surround stone');
+     const bevelFace=.28+(.5-.45)*(.5-.28)/(.5-.35);
+     assert(Math.abs(bevel.distance-(2-jamb.out-jamb.d*bevelFace))<1e-5);
+     const crossbar=frames.find(f=>f.role==='surround-crossbar'&&f.y>g.y);
+     const head=hit(g.t+g.w/8,crossbar.y+crossbar.h*.45);
+     assert.equal(head?.object.name,'South relief surround stone');
+     assert(Math.abs(head.distance-(2-crossbar.out-crossbar.d*bevelFace))<1e-5);
      const v=p.rows.find(x=>x.role==='lead'&&Math.abs(x.t-g.t-g.w/4)<1e-6&&x.y===g.y);
      const h=p.rows.find(x=>x.role==='lead'&&x.t===g.t&&x.y===g.y);
      assert(v&&h&&Math.abs(v.out-h.out-.003)<1e-9);
@@ -115,8 +124,11 @@ for(const [detail,count,batches] of [['high',323,5],['low',197,3]]){
    rows.forEach((r,i)=>{
      mesh.getMatrixAt(i,matrix);matrix.decompose(pos,q,scale);
      assert(pos.distanceTo(new T.Vector3(r.x,r.y,r.z))<1e-5);
-     assert(scale.distanceTo(new T.Vector3(r.w,r.h,r.d))<1e-5);
-     assert(q.angleTo(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),r.angle))<.001);
+     const cross=r.kind==='surround'&&r.role==='surround-crossbar';
+     assert(scale.distanceTo(new T.Vector3(cross?r.h:r.w,cross?r.w:r.h,r.d))<1e-5);
+     const rotation=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),r.angle);
+     if(cross)rotation.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.PI/2));
+     assert(q.angleTo(rotation)<.001);
      assert(r.t-r.w/2>=0&&r.t+r.w/2<=p.L);
      assert(r.out+r.d/2<=.4);
    });
