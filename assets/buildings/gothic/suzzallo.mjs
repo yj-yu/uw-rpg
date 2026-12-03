@@ -7,8 +7,9 @@ import {suzzalloAshlar} from './suzzallo-ashlar.mjs';
 import {suzzalloPortals} from './suzzallo-portals.mjs';
 import {suzzalloLowerTracery} from './suzzallo-lower-tracery.mjs';
 import {suzzalloGlassPanes,suzzalloGlassColors} from './suzzallo-glass.mjs';
+import {matchesSuzzalloFoundation} from './suzzallo-foundation.mjs';
 export function suzzalloPlan(b) {
-  if (Number(b?.id)!==2955450 || b.osmType!=="relation" || b.tags?.name!=="Suzzallo Library") return null;
+  if (!matchesSuzzalloFoundation(b)) return null;
   const ring = p => {
     if (!Array.isArray(p) || p.length<4 || p.some(v=>!Array.isArray(v)||v.length!==2||!v.every(Number.isFinite))) return null;
     if (p[0][0]!==p.at(-1)[0] || p[0][1]!==p.at(-1)[1]) return null;
