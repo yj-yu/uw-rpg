@@ -530,3 +530,28 @@ import {flowlineSides} from '../systems/terrain.js';
   }
   console.log('Bridge width units: metric, imperial, fallback, narrow spans and rail limits passed');
  }
+
+
+ // Swept landing transition: a diagonal displacement must not escape through
+ // the side rail merely because its destination lies past the end plane.
+ {
+  const height=(x,z)=>12+.01*x;
+  for(const points of [[[0,0],[10,0]],[[0,0],[0,10]],[[0,0],[-6,8]]]){
+   const road={id:4921383,tags:{highway:'footway',bridge:'yes',layer:'1',width:'2.4 m'},points};
+   const decks=createBridgeDecks([road],height),id=String(road.id),d=decks.get(id);
+   const [a,b]=points,ux=(b[0]-a[0])/d.length,uz=(b[1]-a[1])/d.length;
+   const p=(s,l=0)=>[a[0]+ux*s-uz*l,a[1]+uz*s+ux*l];
+   for(const sign of [-1,1])for(const side of [-1,1]){
+    const end=sign<0?0:d.length;
+    const from=p(end-sign*.5,side*.6);
+    const railFirst=advanceBridgeWalk(decks,id,from,p(end+sign*.5,side*1.2),height);
+    assert(railFirst.blocked&&railFirst.id===id);
+    assert(Math.abs(railFirst.y-(d.deck(...from)+.062))<1e-9);
+    const endFirst=advanceBridgeWalk(decks,id,p(end-sign*.25,side*.2),p(end+sign*.75,side*1.4),height);
+    assert(!endFirst.blocked&&endFirst.id===null);
+    const straight=advanceBridgeWalk(decks,id,p(end-sign*.5),p(end+sign*.5),height);
+    assert(!straight.blocked&&straight.id===null);
+   }
+  }
+  console.log('Swept bridge landing: 48 assertions across both ends, sides and three orientations passed');
+ }
