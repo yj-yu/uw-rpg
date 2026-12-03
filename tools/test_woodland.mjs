@@ -269,3 +269,41 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  }
  console.log('KAIST shared foliage material: one texture, independent species colors, cherry exclusion');
 }
+
+// Shared parcel material must preserve independent vertex colours, names, and
+// DEM draping. No material state is shared between separate scene builds.
+{
+ const {addLandcover}=await import('../systems/landcover.js');
+ const areas=[
+  {id:1,tags:{landuse:'grass'},points:[[0,0],[4,0],[4,4],[0,4],[0,0]]},
+  {id:2,tags:{leisure:'park'},points:[[4,0],[8,0],[8,4],[4,4],[4,0]]},
+  {id:3,tags:{natural:'wood'},points:[[0,4],[4,4],[4,8],[0,8],[0,4]]},
+  {id:4,tags:{natural:'unrecognized'},points:[[0,0],[2,0],[2,2],[0,0]]}
+ ];
+ const h=(x,z)=>10+.1*x+.2*z;
+ const ground=new T.PlaneGeometry(8,8,4,4).rotateX(-Math.PI/2).translate(4,0,4);
+ const scene=new T.Scene(),other=new T.Scene();
+ const stats=addLandcover(T,scene,{areas},h,()=>true,ground);
+ addLandcover(T,other,{areas},h,()=>true,ground);
+ const meshes=scene.children.filter(m=>m.name.startsWith('OSM '));
+ assert.deepEqual(stats.areas,{grass:1,park:1,wood:1});
+ assert.equal(meshes.length,3);
+ assert.equal(new Set(meshes.map(m=>m.material)).size,1);
+ assert.equal(new Set(meshes.map(m=>m.geometry)).size,3);
+ assert(meshes[0].material.vertexColors);
+ assert.equal(meshes[0].material.side,T.DoubleSide);
+ assert.notEqual(meshes[0].material,other.children.find(m=>m.name.startsWith('OSM ')).material);
+ assert.notDeepEqual([...meshes[0].geometry.attributes.color.array],[...meshes[1].geometry.attributes.color.array]);
+ for(const mesh of meshes){
+  const p=mesh.geometry.attributes.position;
+  assert(p.count>0);
+  for(let i=0;i<p.count;i++)assert(Math.abs(p.getY(i)-h(p.getX(i),p.getZ(i))-.045)<1e-5);
+ }
+ for(const s of [scene,other]){
+  const materials=new Set();
+  for(const m of s.children.filter(m=>m.name.startsWith('OSM '))){m.geometry.dispose();materials.add(m.material);}
+  for(const m of materials)m.dispose();
+ }
+ ground.dispose();
+ console.log('Shared OSM parcel material: independent colors, DEM heights, and scene lifetime verified');
+}
