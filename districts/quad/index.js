@@ -765,6 +765,11 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   if(before.has(child))continue;
   child.traverse(mesh=>{
    if(mesh.isMesh&&(mesh.name==='Liberal Arts Quad brick walks'||mesh.name==='Liberal Arts Quad mapped lawns')){
+    // Match the KAIST planting shadow quality policy on the actual legacy
+    // lawn/brick receivers. Otherwise their raised surfaces hide the tree
+    // shadows on the underlying DEM. Never render the overlays as casters.
+    mesh.receiveShadow=!!shadows;
+    mesh.castShadow=false;
     surfaces.push(mesh);
    }
   });
