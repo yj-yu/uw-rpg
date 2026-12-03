@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {planStorefronts,storefrontVertices,addStorefronts,mountSurveyedStorefronts} from './storefronts.mjs';
+import {planStorefronts,storefrontVertices,addStorefronts,mountSurveyedStorefronts,groupedStorefrontIndices} from './storefronts.mjs';
 // Use Node 22's ESM syntax detection and the real relative module path;
 // terrain.js now imports landcover.js and streets.js, so data URLs cannot resolve it.
 import {triangleHeight,validateGrid} from '../../systems/terrain.js';
@@ -609,3 +609,13 @@ for(let i=0;i<exact.colors.length;i+=3){
  mappedHeaderVertices++;
 }
 console.log(JSON.stringify({taggedShells:plans.filter(p=>p.shellMaterial).length,headerTriangles:mappedHeaderVertices/3}));
+
+ // Preserve group order, empty groups, and the WebGL primitive-restart boundary.
+for(const count of [65535,65536,70000]){
+ const remap=Uint32Array.of(count-1,0,1);
+ const groups=[[2,0],[],[1,0]];
+ const indices=groupedStorefrontIndices(groups,remap,count);
+ assert.ok(indices instanceof (count<=65535?Uint16Array:Uint32Array));
+ assert.deepEqual(Array.from(indices),[1,count-1,0,count-1]);
+}
+assert.equal(groupedStorefrontIndices([[],[],[]],new Uint32Array(0),0).length,0);
