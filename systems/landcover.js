@@ -1,6 +1,7 @@
 import {selectTreeLocations,treeKind} from './tree-placement.js';
 import {addFloweringCherryGrove} from './flowering-cherry.js';
 import {stemGeometry,crownGeometry,leafMaterial} from './tree-geometry.js';
+import {addBrockmanTreeMeshes} from './brockman-trees.js';
 import {woodlandProxyPoints} from './woodland.js';
 // OSM-mapped parks, grass, woodland and tree inventory, draped over USGS DEM.
 // Directly adapted from authorized KAIST campus-surface-mesh.js, blob 4c60c67544ac3da492a296d1144c86561896028e.
@@ -197,7 +198,7 @@ export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownG
  return sectors.size;
 }
 
-export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
+export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,guide=[]){
  const palette={grass:0x719568,meadow:0x829d68,forest:0x496d50,wood:0x527756,scrub:0x788e5d,heath:0x8c9b66,wetland:0x587d6c,park:0x7d9b69,garden:0x7b9a66,pitch:0x6d9669,recreation_ground:0x77976b,playground:0x9a9a71,orchard:0x6b8d5b,allotments:0x8ba36e,cemetery:0x6b8864};
  const groups=new Map();
  for(const a of data.areas||[]){
@@ -215,10 +216,15 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  const unique=selectTreeLocations(data.trees,data.treeRows,blocked,walkLine);
  const treeKinds={evergreen:[],deciduous:[]};
  const cherries=[];
- for(const t of unique){const kind=treeKind(t.tags);if(kind==='cherry')cherries.push(t);else treeKinds[kind].push(t.point);}
+ for(const t of unique){
+  const kind=treeKind(t.tags);
+  if(kind==='cherry'){cherries.push(t);continue;}
+  if(guide.some(({point})=>Math.hypot(point[0]-t.point[0],point[1]-t.point[1])<3.2))continue;
+  treeKinds[kind].push(t.point);
+ }
  // Wood/forest polygons supply visual canopy coverage when individual OSM nodes are sparse.
  // Keep the source counts separate: proxy trees must never be reported as mapped nodes.
- const proxies=woodlandProxyPoints(data.areas,data.roads,blocked,unique.map(t=>t.point));
+ const proxies=woodlandProxyPoints(data.areas,data.roads,blocked,[...unique,...guide].map(t=>t.point));
  for(const p of proxies)treeKinds[p.kind].push(p.point);
  addFloweringCherryGrove(T,scene,cherries,height,()=>.58);
  const branchTrunk=stemGeometry(T,false),farTrunk=stemGeometry(T,true,true);
@@ -227,6 +233,10 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  // share one foliage material and procedural texture. Species differences are
  // already carried by the per-instance color and transform.
  let sharedCanopyMat=null,treeSectors=0;
+ if(guide.length){
+  sharedCanopyMat=leafMaterial(T,0xffffff);
+  addBrockmanTreeMeshes(T,scene,guide,height,trunkMat,sharedCanopyMat);
+ }
  for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
   // Per-instance colors are already linearized by Three.Color. A white base
   // avoids multiplying the Seattle palette by a second dark green tint.
@@ -237,5 +247,5 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
   treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,branchTrunk,crown,trunkMat,canopyMat,distant);
  }
 
- return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,cherries:cherries.length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeSectors,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
+ return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,guideTrees:guide.length,cherries:cherries.length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeSectors,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
 }

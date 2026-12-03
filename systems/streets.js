@@ -286,7 +286,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  }
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue;
   if(!crossing||marking==='surface'){
-   const elevation=motor?.035:.042;
+   // At driveway mouths, keep the through street above overlapping access-way ribbons.
+   const elevation=!motor?.042:/^(service|living_street)/.test(kind)?.027:.035;
    strip(surface,a,b,w,0,elevation,t,deck);
    if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&points[i+1]){
     addRibbonBend(surfaces[surface],a,b,points[i+1],w/2,height,elevation+.02,drape);

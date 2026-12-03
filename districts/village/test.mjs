@@ -900,3 +900,28 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.equal(turf[0].material.roughness,.98);assert(turf[0].material.map.isDataTexture);
  console.log('Village synthetic turf isolation with shared donor landcover material passed');
 }
+
+// Keep the shared guide tree hierarchy and deduplication in every adapter path.
+{
+ const guide=[{name:'Guide regression specimen',point:[2,2],form:'broadleaf',stem:1,spread:2,depth:2,tone:0x638254}];
+ const fixture={...areaWorld,trees:[{point:[2,2],tags:{}}],treeRows:[]};
+ const baseline=new T.Scene();
+ const expected=addLandcover(T,baseline,fixture,()=>0,()=>false,ground,guide);
+ const groupOf=s=>s.children.filter(m=>m.name==='Brockman Tree Tour specimens');
+ for(const [data,dem] of [[fixture,ground],[{...fixture,areas:[]},ground],[fixture,null]]){
+  const scene=new T.Scene(),stats=addVillageLandcover(T,scene,data,()=>0,()=>false,dem,addLandcover,null,guide);
+  assert.equal(stats.guideTrees,expected.guideTrees);
+  assert.equal(stats.trees,expected.trees);
+  assert.equal(stats.treeSectors,expected.treeSectors,'Keep shared guide/OSM deduplication');
+  const groups=groupOf(scene);assert.equal(groups.length,1);
+  assert.equal(groups[0].children.length,1);
+  const specimen=groups[0].children[0];
+  assert.equal(specimen.name,guide[0].name);
+  assert.equal(specimen.position.x,2);assert.equal(specimen.position.z,2);
+  const expectedY=dem&&data.areas.length?drape.height(2,2):0;
+  assert(Math.abs(specimen.position.y-expectedY)<1e-6);
+  assert(specimen.children.some(m=>m.isInstancedMesh));
+  assert.deepEqual(specimen.children.map(m=>m.geometry.attributes.position.count),groupOf(baseline)[0].children[0].children.map(m=>m.geometry.attributes.position.count));
+ }
+ console.log('Village shared guide hierarchy, deduplication and elevation forwarding passed');
+}

@@ -18,11 +18,12 @@ const hasWetness=game.includes(crossingHook)||game.includes(bridgeHook)||game.in
 const streetHook=game.includes(crossingHook)?crossingHook:game.includes(bridgeHook)?bridgeHook:game.includes(wetHook)?wetHook:game.includes('buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);')?'buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry);':'buildStreets(THREE,scene,data.roads,height);';
 replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry'+(hasWetness?',streetWetness':'')+');');
 // Preserve the latest Quad's already-partitioned OSM area and tree inventory.
+const quadGuideHook='addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide)';
 const quadHook='addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry)';
-const hasQuad=game.includes(quadHook);
-const landcoverHook=hasQuad?quadHook:game.includes('addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)')?'addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)':'addLandcover(THREE,scene,data,height,blocked)';
-replace(landcoverHook,'addVillageLandcover(THREE,scene,'+(hasQuad?'quad.landcoverData,height,blocked,groundGeometry':'data,height,blocked,terrain?.ground.geometry')+',addLandcover'+(hasWetness?',streetWetness':'')+')');
-replace("console.info('OSM landcover and mapped trees:',landcoverStats);","window.__villageSeats=scene.children.filter(m=>m.name==='OSM outdoor seating area');console.info('OSM landcover and mapped trees:',landcoverStats);");
+const hasGuide=game.includes(quadGuideHook),hasQuad=hasGuide||game.includes(quadHook);
+const landcoverHook=hasGuide?quadGuideHook:hasQuad?quadHook:game.includes('addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)')?'addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry)':'addLandcover(THREE,scene,data,height,blocked)';
+replace(landcoverHook,'addVillageLandcover(THREE,scene,'+(hasQuad?'quad.landcoverData,height,blocked,groundGeometry':'data,height,blocked,terrain?.ground.geometry')+',addLandcover'+(hasWetness?',streetWetness':',null')+(hasGuide?',treeGuide':'')+')');
+replace("console.info('OSM landcover and mapped trees:',landcoverStats);","window.__villageSeats=scene.children.filter(m=>m.name==='OSM outdoor seating area');window.__villageGuideCount=scene.children.filter(m=>m.name==='Brockman Tree Tour specimens').reduce((n,m)=>n+m.children.length,0);console.info('OSM landcover and mapped trees:',landcoverStats);");
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
 replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height,terrain?.ground.geometry);\n      // Use mapped road segments for parked starter vehicles');
 // Current main freezes rendering in review mode; moving the avatar alone
@@ -82,6 +83,11 @@ try{
  const world=JSON.parse(fs.readFileSync('data/world.json','utf8')),center=villageCenter(world);
  const landcover=await page.evaluate(()=>window.__uwReview?.landcover);console.log('Village mapped landscape replacements:',landcover?.villageDrapedAreas);
  assert(landcover?.villageDrapedAreas>0,'No mapped Village landcover replacements');
+ if(hasGuide){
+  const guideCount=await page.evaluate(()=>window.__villageGuideCount);
+  assert(guideCount>0,'Shared guide specimens missing from review scene');
+  assert.equal(guideCount,landcover.guideTrees,'Guide specimen group/count mismatch');
+ }
  assert(landcover?.villageTurfAreas>0,'No mapped artificial turf replacements');
  assert(landcover?.villageSeatingAreas>0,'No mapped outdoor seating polygons rendered');
  const furniture=await page.evaluate(()=>window.__villageFurniture);console.log('SNU CC0 furniture placements:',furniture);

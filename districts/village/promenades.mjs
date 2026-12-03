@@ -667,13 +667,13 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
  return sites.length;
 }
 
-export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover,wetness=null){
+export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,addLandcover,wetness=null,guide=[]){
  const drape=promenadeDrape(groundGeometry);
  const {remaining:otherAreas,landscaped}=partitionVillageAreas(world);
  const {remaining,seating}=partitionVillageSeating({...world,areas:otherAreas});
- if(!drape)return {...addLandcover(T,scene,world,height,blocked,groundGeometry),villageDrapedAreas:0,villageSeatingAreas:0};
+ if(!drape)return {...addLandcover(T,scene,world,height,blocked,groundGeometry,guide),villageDrapedAreas:0,villageSeatingAreas:0};
  if(!landscaped.length){
-  const stats=addLandcover(T,scene,{...world,areas:remaining},height,blocked,groundGeometry);
+  const stats=addLandcover(T,scene,{...world,areas:remaining},height,blocked,groundGeometry,guide);
   return {...stats,villageDrapedAreas:0,villageTurfAreas:0,villageSeatingAreas:addVillageSeating(T,scene,seating,drape,wetness)};
  }
  // All mapped tree nodes/rows still go through the original renderer once.
@@ -687,15 +687,17 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
  const general=addLandcover(T,scene,{...world,areas:remaining,trees:[],treeRows:[]},height,noTrees,groundGeometry);
  const woodland=(world.areas||[]).filter(a=>a.tags?.natural==='wood'||a.tags?.landuse==='forest');
  const vegetationScene=new T.Scene();
- const treeStats=addLandcover(T,vegetationScene,{...world,areas:woodland},treeHeight,blocked);
+ // Forward the existing UW Brockman guide to the single vegetation pass.
+ // The shared renderer handles guide/OSM/woodland deduplication and species geometry.
+ const treeStats=addLandcover(T,vegetationScene,{...world,areas:woodland},treeHeight,blocked,null,guide);
  // The shared renderer also emits flat forest surfaces in this pass.
  // Keep its real instanced stem/canopy geometry, discard only those extra
  // surfaces (their original DEM-draped equivalents are rendered separately).
  for(const object of [...vegetationScene.children]){
-  // KAIST-derived shared treeSectorLOD now wraps near/far instances in
-  // a THREE.LOD. Move the entire group, preserving the donor's offsets,
-  // shared buffers and hysteresis; never flatten or discard its children.
-  if(object.isInstancedMesh||(object.isLOD&&object.levels[0]?.object.isInstancedMesh)){
+  // Discard only the extra flat woodland surfaces. The shared renderer now
+  // also returns the Brockman Tree Tour Group, in addition to KAIST LODs
+  // and cherry instances. Preserve complete vegetation hierarchies.
+  if(!object.isMesh||object.isInstancedMesh||!/^OSM (?:forest|wood) area$/.test(object.name)){
    scene.add(object);continue;
   }
   vegetationScene.remove(object);
@@ -727,5 +729,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape,wetness),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,selectTreeLocations(world.trees,world.treeRows,blocked,walkLine),world.areas||[])};
+ return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape,wetness),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,[...selectTreeLocations(world.trees,world.treeRows,blocked,walkLine),...guide],world.areas||[])};
 }
