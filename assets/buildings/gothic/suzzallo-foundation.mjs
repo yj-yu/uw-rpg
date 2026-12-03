@@ -141,6 +141,20 @@ export function planSuzzalloFoundationJoints(plan){
   return {positions,indices,normals};
 }
 
+// Weld only identical GPU position and normal attributes; preserve hard corners.
+export function indexSuzzalloFoundationJoints(plan){
+  const positions=[],normals=[],indices=[],seen=new Map();
+  for(const old of plan.indices){
+    const p=plan.positions.slice(old*3,old*3+3).map(Math.fround);
+    const n=plan.normals.slice(old*3,old*3+3).map(Math.fround);
+    const key=p.concat(n).map(v=>Object.is(v,-0)?'-0':String(v)).join(',');
+    let i=seen.get(key);
+    if(i===undefined){i=positions.length/3;seen.set(key,i);positions.push(...p);normals.push(...n);}
+    indices.push(i);
+  }
+  return {positions,normals,indices};
+}
+
 export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid){
   const p=planSuzzalloFoundation(b,baseHeight,terrainHeightAt,terrainGrid);
   if(!p)return null;
@@ -152,7 +166,7 @@ export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainG
   const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x85837b,roughness:.95}));
   mesh.name='Suzzallo mapped outer and courtyard foundation';
   mesh.userData.perimeterSamples=p.counts;
-  const joints=planSuzzalloFoundationJoints(p);
+  const joints=indexSuzzalloFoundationJoints(planSuzzalloFoundationJoints(p));
   if(joints.indices.length){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(joints.positions,3));
