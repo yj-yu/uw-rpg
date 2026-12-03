@@ -809,3 +809,30 @@ test('disjoint holes preserve the nearest boundary and tolerate ring reversal',(
   assert.equal(e([a,b]).mappedBoundaryDistanceMetres,5);
   assert.deepEqual(e([a,b]),e([b.slice().reverse(),a.slice().reverse()]));
 });
+
+test('nonzero-area self-crossing outer rings never supply shoreline evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[0,8],[25,25],[0,25],[20,8],[0,8]];
+  for(const o of [outer,[...outer].reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer:o,holes:[]}]});
+    assert(p);assert.equal(p.waterEvidence,undefined);assert.equal(p.observation.groundElevationMetres,7);
+  }
+});
+test('self-touching and backtracking holes fail closed without removing the quest',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]];
+  for(const hole of [
+    [[0,-5],[20,-5],[20,5],[10,5],[10,0],[10,5],[0,5],[0,-5]],
+    [[0,-5],[20,-5],[20,5],[10,5],[0,-5],[0,5],[0,-5]]
+  ]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes:[hole]}]});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+  }
+});
+test('simple shoreline with collinear intermediate vertices and closing duplicates remains valid',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[0,8],[10,8],[10,8],[20,8],[20,20],[0,20],[0,8],[0,8]];
+  const e=outer=>append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes:[]}]})[0].waterEvidence;
+  assert.equal(e(outer).mappedBoundaryDistanceMetres,8);
+  assert.deepEqual(e(outer),e([...outer].reverse()));
+});
