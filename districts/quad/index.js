@@ -643,6 +643,20 @@ export function buildQuadLandcover(T,scene,world,{heightAt,blocked=()=>false,gro
 // animation scales X/Y but leaves Z at one metre, so fading petals still
 // stretch along the rotated Z axis. Preserve rotation and use the
 // existing animated size for the third basis vector as well. Idempotent.
+// The shared particle factory culls against trees[0]. Translate only its
+// distance-test view to the nearest mapped tree; the actual camera and
+// particle transforms are unchanged. Keep the shared engine's 220 m cutoff.
+export function quadPetalCamera(camera,nodes){
+ if(!camera||!Number.isFinite(camera.x)||!Number.isFinite(camera.z)||!nodes.length)return camera;
+ const first=nodes[0].point;
+ let nearest=first,distance=Infinity;
+ for(const node of nodes){
+  const p=node.point,dx=camera.x-p[0],dz=camera.z-p[1],d=dx*dx+dz*dz;
+  if(d<distance){distance=d;nearest=p;}
+ }
+ return nearest===first?camera:{x:first[0]+(camera.x-nearest[0]),z:first[1]+(camera.z-nearest[1])};
+}
+
 export function quadScaleAirbornePetal(e){
  const size=Math.hypot(e[0],e[1],e[2]),depth=Math.hypot(e[8],e[9],e[10]);
  if(!Number.isFinite(size)||!Number.isFinite(depth)||depth===0||Math.abs(size-depth)<1e-7)return false;
@@ -699,7 +713,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
  }
  // Reuse current UW flowering-cherry.js for the exact mapped replacements.
  // Integration supplies its existing cherryPetals export; no duplicate engine.
- let airborne=null,groundAirborne=()=>{};
+ let airborne=null,groundAirborne=()=>{},airborneCamera=camera=>camera;
  if(season==='spring'&&count&&typeof addFallingPetals==='function'){
   const sites=new Set(replacement.group.userData.sites.map(p=>p.join(',')));
   const nodes=[];
@@ -723,6 +737,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    };
   }
   airborne=addFallingPetals(T,replacement.group,nodes,particleHeight);
+   airborneCamera=camera=>quadPetalCamera(camera,nodes);
   const mesh=replacement.group.getObjectByName('Falling Yoshino petals');
   if(mesh?.isInstancedMesh){
    const matrix=new T.Matrix4();
@@ -749,7 +764,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   }
  }
  const update=airborne?.update
-  ? (dt,camera)=>{legacy.update?.(dt,camera);airborne.update(dt,camera);if(dt>0)groundAirborne();}
+  ? (dt,camera)=>{legacy.update?.(dt,camera);airborne.update(dt,airborneCamera(camera));if(dt>0)groundAirborne();}
   : legacy.update;
  // Count removed source records separately from rendered trees, as game.js
  // does when it restores the original OSM inventory after the landscape pass.
