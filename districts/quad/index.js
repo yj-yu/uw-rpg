@@ -459,7 +459,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
     const roads=groveRoads[siteIndex];
     const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(([a,b,w])=>quadSegmentDistance([px,pz],a,b)<w+r);
-    for(const [a,b,r,shade] of quadRootSegments(x,z,heightAt,rootBlocked,spin))branch(a,b,r,shade);
+    // Embed the tapered outer root into the inner flare using the existing
+    // KAIST-derived limb overlap. Leave its buried tip and the trunk fixed.
+    for(const [i,[a,b,r,shade]] of quadRootSegments(x,z,heightAt,rootBlocked,spin).entries())branch(a,b,r,shade,i%2===1);
     for(let i=0;i<5;i++){
       const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=3.0+rnd()*1.7;
       const joint=[x+Math.cos(a)*reach*.5,y+h*.49,z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,y+h*(.68+rnd()*.15),z+Math.sin(a)*reach];
