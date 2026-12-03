@@ -179,6 +179,28 @@ for(const b of hits){
    }
   }
   assert(expectedReveals>0);assert.equal(reveals.length,expectedReveals);
+  // Curved-end upper clay relief is deeper, with aligned face joints.
+  let deepCount=0;
+  for(const a of clay){
+   const f=Math.floor(a.y/(p.h/5)),q=p.ring[a.edge],r=p.ring[(a.edge+1)%p.ring.length],len=Math.hypot(r[0]-q[0],r[1]-q[1]);
+   const deep=f>=2&&(q[0]+r[0])/2>eastMax-16&&(r[1]-q[1])/len>.35;
+   const base=Number(a.mat.slice(-1))>=2?.23:.15;
+   assert(Math.abs(a.d-base-(deep?.18:0))<1e-8);
+   if(!deep)continue;
+   deepCount++;
+   const nx=Math.sin(a.angle),nz=Math.cos(a.angle),ux=Math.cos(a.angle),uz=-Math.sin(a.angle);
+   const shellX=q[0]+ux*a.t,shellZ=q[1]+uz*a.t;
+   assert(Math.abs((a.x-shellX)*nx+(a.z-shellZ)*nz-a.d/2-.045)<1e-7);
+   const along=j=>(j.x-a.x)*ux+(j.z-a.z)*uz;
+   const normal=j=>(j.x-a.x)*nx+(j.z-a.z)*nz;
+   const joints=p.panels.filter(j=>j.mat==='clayJoint'&&j.edge===a.edge&&Math.abs(along(j))<a.w/2&&Math.abs(j.y-a.y)<a.ht/2);
+   assert.equal(joints.length,Number(a.mat.slice(-1))%2===0?3:5);
+   for(const j of joints){
+    assert(Math.abs(normal(j)-a.d/2-.007)<1e-7);
+    assert(Math.abs(along(j))+j.w/2<=a.w/2+1e-7);
+   }
+  }
+  assert(deepCount>0);
   const capTransoms=p.panels.filter(a=>a.mat==='black'&&a.ht===.052&&a.d===.10);
   assert(capTransoms.length>0);
   const maxX=Math.max(...p.ring.map(q=>q[0]));
