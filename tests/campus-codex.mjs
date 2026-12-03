@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,57);
+assert.ok(denny);assert.equal(LORE.length,60);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -368,3 +368,28 @@ assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextT
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-access-build'],true);
 ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Make a Research Poster for Everyone'));
 console.log('Inclusive research: visit gates, factual source labels, staged review and reload passed');
+
+ // Community harvest: sourced information stops, staged research, visit gating and reload.
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-food-build':true}));
+ store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow Husky Community Harvest');
+ assert.equal(ui.count,0);
+ for(const id of ['uw-farm-learning','uw-pantry-service']){
+  const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);button('Next quest step');
+  assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+  const prior=ui.count;button(card.options[(card.answer+1)%card.options.length]);assert.ok(has('Not quite'));
+  button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,prior);
+  progress.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(ui.count,prior+1);
+ }
+ const harvest=LORE.find(c=>c.id==='food-systems-review');
+ assert.equal(ui.nextTarget.name,harvest.place);button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ button(harvest.exercise[0].options[harvest.exercise[0].answer]);assert.ok(has('Visit '+harvest.place));assert.equal(ui.count,2);
+ progress.state.visited.push(harvest.place);
+ for(const [i,q] of harvest.exercise.entries()){
+  button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));button(q.options[q.answer]);
+  if(i<harvest.exercise.length-1){assert.equal(ui.count,2);button('Next review');}
+ }
+ assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-food-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Trace a Community Harvest'));
+ console.log('Community harvest: visit gates, fact sources, staged review and persistence passed');
