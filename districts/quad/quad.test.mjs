@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadSpringCrownHues,quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -556,3 +556,31 @@ if(T){
   }
   console.log('Quad trunk base: downhill DEM contact, mapped centre, unchanged fork and shared LOD transform');
  }
+
+
+// Coordinate-seeded blossom tone is consistent across an entire tree and
+// independent of the inventory order. The existing palette stays untouched.
+if(T){
+ const hues=[0xffe2e9,0xf5c2d0,0xfff0f0,0xe9b2c7],p=quadSpringCrownHues(T,hues,-20,10),
+ q=quadSpringCrownHues(T,hues,20,-10);
+ assert.notDeepEqual(p.map(c=>c.toArray()),q.map(c=>c.toArray()));
+ assert.deepEqual(p.map(c=>c.toArray()),quadSpringCrownHues(T,hues,-20,10).map(c=>c.toArray()));
+ assert.deepEqual(hues,[0xffe2e9,0xf5c2d0,0xfff0f0,0xe9b2c7]);
+ const a=createQuadDistrict(T,w,{heightAt:slope,season:'spring',crownLod:true}),
+ b=createQuadDistrict(T,{...w,trees:[...w.trees].reverse()},{heightAt:slope,season:'spring',crownLod:true});
+ const ac=a.getObjectByName('Yoshino seasonal crowns'),bc=b.getObjectByName(ac.name);
+ assert.equal(ac.count,bc.count);
+ const colorsByCenter=(mesh)=>{
+  const result=new Map(),m=new T.Matrix4(),c=new T.Color();
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,m);mesh.getColorAt(i,c);
+   result.set(m.elements.slice(12,15).join(','),c.toArray());
+  }
+  return result;
+ };
+ const left=colorsByCenter(ac),right=colorsByCenter(bc);
+ assert.equal(left.size,right.size);
+ for(const [key,value] of left)assert.deepEqual(value,right.get(key));
+ assert.equal(ac.instanceColor,a.getObjectByName(ac.name+' distant').instanceColor);
+ console.log('Quad site-seeded blossom tint: deterministic across inventory order and shared LODs');
+}
