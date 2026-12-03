@@ -472,3 +472,30 @@ import {flowlineSides} from '../systems/terrain.js';
  }
  console.log('KAIST flowline joins: '+count+' synthetic and real Seattle assertions passed');
 }
+
+
+// Regression for the retained-segment optimization: compare with the prior
+// KAIST-derived implementation, including near duplicates and reversals.
+{
+ const reference=(points,width)=>{
+  const pts=[];
+  for(const p of points){const last=pts.at(-1);if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>1e-5)pts.push(p);}
+  if(pts.length<2)return [];
+  const length=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const axes=pts.slice(1).map((v,i)=>[(v[0]-pts[i][0])/length(v,pts[i]),(v[1]-pts[i][1])/length(v,pts[i])]);
+  const joins=pts.map((v,i)=>{
+   const a=axes[Math.max(0,i-1)],b=axes[Math.min(axes.length-1,i)],sum=[-a[1]-b[1],a[0]+b[0]],n=Math.hypot(...sum);
+   if(n<0.02)return [-b[1],b[0]];
+   const unit=[sum[0]/n,sum[1]/n],scale=Math.min(1.85,1/Math.max(0.01,-unit[0]*b[1]+unit[1]*b[0]));
+   return [unit[0]*scale,unit[1]*scale];
+  });
+  const edge=(i,offset)=>[pts[i][0]+joins[i][0]*offset,pts[i][1]+joins[i][1]*offset];
+  return pts.map((v,i)=>[edge(i,width/2),edge(i,-width/2)]);
+ };
+ let count=0;
+ const check=(p,w)=>{assert.deepEqual(flowlineSides(p,w),reference(p,w));count++;};
+ for(let i=0;i<256;i++){const p=Array.from({length:12},(_,j)=>[Math.sin(i+j*.7)*j,Math.cos(i+j*.4)*j]);p.splice(3,0,p[2].slice());for(const w of [.5,1.85,12])check(p,w);}
+ for(const p of [[],[[1,2]],[[1,2],[1,2]],[[0,0],[.000001,0],[1,0],[0,0]],[[0,0],[1,0],[1,3]],[[0,0],[NaN,1],[2,3]]])check(p,2);
+ for(const line of [...dem.waterways,...osmLines])check(line.points,line.width??1);
+ console.log('Flowline retained segment normalization: '+count+' exact geometry comparisons passed');
+}

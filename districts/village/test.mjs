@@ -682,9 +682,20 @@ const propGuard=villageFurnitureClearance(propWorld);
 for(const [x,z,r,expected] of [[3,3,0,true],[6.5,3,1.4,true],[8,3,1.4,false],[13,3,0,true],[23,3,0,true],[33,3,0,false],[40,3,1.4,false]])assert.equal(propGuard(...pt(x,z),r),expected);
 const mappedPropGuard=villageFurnitureClearance(world);
 for(const area of partitionVillageAreas(world).landscaped){
- if(area.tags.leisure==='garden'||area.tags.landuse==='grass')assert(mappedPropGuard(...area.points[0],1.4));
+ if(['garden','grass'].includes(area.tags.leisure||area.tags.landuse||area.tags.natural))assert(mappedPropGuard(...area.points[0],1.4));
 }
 for(const plaza of partitionVillageRoads(world).promenades.filter(isVillagePlaza))assert(mappedPropGuard(...plaza.points[0],1.4));
+// All shared landcover tag variants must protect planted surfaces from props.
+for(const key of ['leisure','landuse','natural']){
+ const turf={id:905,tags:{[key]:'grass',surface:'artificial_turf'},points:propRing(0,0)};
+ const garden={id:906,tags:{leisure:'garden'},points:propRing(0,0)};
+ const variant={origin,areas:[turf],roads:[]};
+ assert.equal(partitionVillageAreas(variant).landscaped.length,1);
+ const guard=villageFurnitureClearance(variant);
+ assert(guard(...pt(3,3),0));assert(guard(...pt(7,3),1.4));assert(!guard(...pt(8,3),1.4));
+ assert(gardenCoverSites([garden],[],flatDrape).length>0);
+ assert.equal(gardenCoverSites([garden],[],flatDrape,()=>false,[],[turf]).length,0,'Synthetic lawn must not receive garden shrubs');
+}
 console.log('Mapped Village garden, turf and plaza furniture clearance passed');
 
  // Reuse the exact shared node/row sampler, including collision exclusions.

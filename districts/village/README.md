@@ -243,3 +243,8 @@ Reuse UW main #103's `flowlineSides` (main `001729aad42a1041d9383953305b685017b5
 ## Outdoor seating vertex shading (2026-12-04)
 
 Reuse UW's existing `colorParcelVertices` (systems/landcover.js blob 12970b474ba04582a94e93f8283711f275ab7b9d; SNU typed-buffer pattern with the KAIST-derived parcel renderer) on the DEM-clipped seating mesh vertices. The four committed OSM seating polygons have no surface tag. Keep the neutral illustrative material, shared grain, wetness, 45 mm rendering bias, footprint and collision unchanged. Broad world-coordinate shade variation is artistic, not surveyed. 6724 isolated shared-helper assertions passed on synthetic Seattle-coordinate positions/heights; full Three.js regression added, not executed locally. No new photo pixels or surveyed geometry. Latest main changes do not overlap these Village files.
+
+
+## Consistent lawn clearance (2026-12-04)
+
+Match the existing shared KAIST/SNU landcover renderer's `leisure || landuse || natural` kind precedence when protecting garden and grass polygons from the reused SNU furniture adapter. Explicit OSM synthetic lawn also excludes illustrative garden-cover instances if garden and turf footprints overlap. The original mapped geometry, terrain, collision, vegetation inventory and source tags remain unchanged. The rule uses existing ground-level and polygon validation; it does not infer new turf or plants. Added regression fixtures for all three tagging variants, edge clearance and overlap. No new photo inspection or surveyed placement is claimed. Prior WebGL review 47150053385 succeeded; this update requires a new review.

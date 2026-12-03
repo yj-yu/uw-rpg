@@ -305,10 +305,17 @@ function ringBounds(p){
 function outsideRingBounds(x,z,b,margin){
  return x<b.minX-margin||x>b.maxX+margin||z<b.minZ-margin||z>b.maxZ+margin;
 }
+// Match the shared landcover kind precedence for both rendering and clearance.
+function villageLandcoverKind(area){
+ const t=area.tags||{};return t.leisure||t.landuse||t.natural;
+}
+function isVillageTurf(area){
+ return area.tags?.surface==='artificial_turf'&&villageLandcoverKind(area)==='grass';
+}
 function isGroundExclusion(area){
  const t=area.tags||{};
  if(!isGroundTagged(t))return false;
- return t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
+ return isVillageTurf(area)||t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
   (t.area==='yes'&&pedestrian.has(t.highway))||
   t.natural==='water'||t.waterway==='riverbank'||t.landuse==='reservoir';
 }
@@ -388,7 +395,7 @@ export function makeVillageRootClearance(locations){
 
 export function villageFurnitureClearance(world,blocked=()=>false){
  const beds=partitionVillageAreas(world).landscaped.filter(a=>
-  a.tags?.leisure==='garden'||a.tags?.landuse==='grass');
+  ['garden','grass'].includes(villageLandcoverKind(a)));
  // Reuse the existing garden exclusion contract for the SNU furniture loader.
  // Unspecified pedestrian surfaces still define a mapped walking area.
  const exclusions=[...(world.areas||[]),...(world.roads||[])].filter(a=>
@@ -468,7 +475,7 @@ const plantedKinds=new Set(['grass','meadow','forest','wood','scrub','heath','we
 export function partitionVillageAreas(world){
  const remaining=[],landscaped=[];
  for(const area of world.areas||[]){
-  const t=area.tags||{},p=area.points||[],kind=t.leisure||t.landuse||t.natural;
+  const t=area.tags||{},p=area.points||[],kind=villageLandcoverKind(area);
   const eligible=plantedKinds.has(kind)&&isGroundTagged(t)&&validClosedRing(p)&&p.every(q=>inVillage(world,...q));
   (eligible?landscaped:remaining).push(area);
  }
@@ -615,7 +622,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads));
  const nearRoot=makeVillageRootClearance(treeLocations);
  for(const area of areas){
-  if(area.tags?.leisure!=='garden')continue;
+  if(villageLandcoverKind(area)!=='garden')continue;
   const ring=area.points;
   if(!validClosedRing(ring)||!ring.every(p=>drape.contains(...p)))continue;
   const pool=[];
@@ -778,8 +785,7 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
  let replaced=0,turfCount=0,turfMap=null,turfMaterial=null;
  // Preserve the shared SNU/KAIST vertex-color material batching for ordinary
  // planted parcels. Explicit synthetic turf still needs per-OSM-ID association.
- const isTurf=area=>area.tags?.surface==='artificial_turf'&&
-  (area.tags?.leisure||area.tags?.landuse||area.tags?.natural)==='grass';
+ const isTurf=isVillageTurf;
  const ordinary=landscaped.filter(area=>!isTurf(area));
  const batches=[...(ordinary.length?[ordinary]:[]),...landscaped.filter(isTurf).map(area=>[area])];
  for(const batch of batches){
