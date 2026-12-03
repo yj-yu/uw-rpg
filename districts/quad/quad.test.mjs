@@ -860,7 +860,11 @@ if(T){
     mesh.getMatrixAt(i,m);rawMesh.getMatrixAt(i,n);
     const e=m.elements,q=n.elements;
     assert(e[13]>=heightAt(e[12],e[14])+.253-2e-5);
-    for(let j=0;j<16;j++)if(j!==13)assert.equal(e[j],q[j]);
+    // Preserve rotation, translation and XY fade; depth follows animated size.
+    const size=Math.hypot(q[0],q[1],q[2]);
+    for(let j=0;j<16;j++)if(j!==13&&(j<8||j>10))assert.equal(e[j],q[j]);
+    for(let j=8;j<=10;j++)assert(Math.abs(e[j]-q[j]*size)<2e-8);
+    assert(Math.abs(Math.hypot(e[8],e[9],e[10])-size)<2e-8);
     if(e[13]>q[13]+1e-5)corrected++;
    }
   }
