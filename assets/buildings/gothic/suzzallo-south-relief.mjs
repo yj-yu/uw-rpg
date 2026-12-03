@@ -63,12 +63,18 @@ export function planSuzzalloSouthRelief(b,detail='high'){
   for(let k=0;k<7;k++){
     const t=margin+(k+.5)*pitch;
     for(const [y,w,h] of [[3.35,2.7,3.0],[9.25,3.25,6.2],[16.2,2.7,4.4]]){
-      add('surround','stone',t,y,w+.28,h+.28,.13,.065);
-      add('glazing','glass',t,y,w,h,.075,.155);
-      add('mullion','stone',t,y,.13,h,.09,.20);
+      // Four separate stone jamb/head/sill bars, not a solid backing slab.
+      // The glazing is visually recessed behind the projecting surround.
+      // Dimensions remain illustrative; the underlying OSM shell is uncut.
+      for(const dt of [-w/2-.055,w/2+.055])
+        add('surround-jamb','stone',t+dt,y,.17,h+.28,.25,.135);
+      for(const dy of [-h/2-.055,h/2+.055])
+        add('surround-crossbar','stone',t,y+dy,w-.06,.17,.25,.135);
+      add('glazing','glass',t,y,w,h,.075,.07);
+      add('mullion','stone',t,y,.13,h,.13,.135);
       if(detail==='high'){
-        for(const dt of [-w/4,w/4])add('lead','lead',t+dt,y,.045,h,.035,.22);
-        for(const dy of [-h/4,0,h/4])add('lead','lead',t,y+dy,w,.045,.035,.22);
+        for(const dt of [-w/4,w/4])add('lead','lead',t+dt,y,.045,h,.04,.115);
+        for(const dy of [-h/4,0,h/4])add('lead','lead',t,y+dy,w,.045,.04,.115);
         add('sill','stone',t,y-h/2-.13,w+.45,.18,.32,.13);
       }
     }
