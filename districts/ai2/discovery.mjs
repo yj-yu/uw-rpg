@@ -57,6 +57,9 @@ function validatedApproach(p, points, blocked, height, direction) {
   let x=p.x,z=p.z,remaining=6,previous=height(x,z),maxGrade=0;
   if(!Number.isFinite(previous))return null;
   const checkpointElevation=previous, route=[[x,z]];
+  // Sampling runs from checkpoint outward; accumulate the reversed walking
+  // direction (entry to checkpoint). These are sampled, not surveyed totals.
+  let ascent=0,descent=0;
   let last=route[0];
   for(let i=direction>0?p.segment:p.segment-1;i>=0&&i<points.length;i+=direction){
     const [bx,bz]=points[i], length=Math.hypot(bx-x,bz-z);
@@ -69,6 +72,9 @@ function validatedApproach(p, points, blocked, height, direction) {
       const y=height(sample.x,sample.z);
       if(!Number.isFinite(y)||Math.abs(y-previous)>maxApproachGrade*travel/steps+1e-6)return null;
       maxGrade=Math.max(maxGrade,Math.abs(y-previous)/(travel/steps));
+      const walkingRise=previous-y;
+      ascent+=Math.max(0,walkingRise);
+      descent+=Math.max(0,-walkingRise);
       previous=y;
       last=[sample.x,sample.z];
     }
@@ -76,7 +82,7 @@ function validatedApproach(p, points, blocked, height, direction) {
     // shortcut. Return the route in walking order, entry to checkpoint.
     route.push(last);
     remaining-=travel;
-    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,points:route.reverse()};
+    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,ascent,descent,points:route.reverse()};
     x=bx;z=bz;
   }
   return null;
@@ -143,7 +149,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // A local six-metre approach cue for the shared journal/map; not a
         // full route from the player, nor a surveyed accessibility claim.
         const roundMetre=v=>Math.round(v*10)/10 || 0;
-        p.approach={points:chosen.points,entryElevationMetres:roundMetre(chosen.entryElevation),netRiseMetres:roundMetre(chosen.netRise)};
+        p.approach={points:chosen.points,entryElevationMetres:roundMetre(chosen.entryElevation),netRiseMetres:roundMetre(chosen.netRise),sampledAscentMetres:roundMetre(chosen.ascent),sampledDescentMetres:roundMetre(chosen.descent)};
         return true;
       };
       // Internal OSM vertices may be the only unreserved point at a bend.
@@ -260,6 +266,8 @@ function withFieldNotes(target) {
     const rise=a.netRiseMetres;
     const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
+    if(Number.isFinite(a.sampledAscentMetres)&&Number.isFinite(a.sampledDescentMetres))
+      notes.push('Sampled cumulative ascent '+a.sampledAscentMetres.toFixed(1)+' m; descent '+a.sampledDescentMetres.toFixed(1)+' m. These describe the rendered terrain, including shoreline adjustments, not a raw DEM survey.');
   }
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
