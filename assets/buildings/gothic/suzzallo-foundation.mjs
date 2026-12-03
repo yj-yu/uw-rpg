@@ -95,6 +95,49 @@ export function indexSuzzalloFoundation(plan){
   if(offset!==plan.positions.length)throw Error('Invalid Suzzallo edge partition');
   return {positions,indices};
 }
+// Thin original mortar-joint geometry on the exposed foundation. Dimensions
+// are visual estimates, not a surveyed masonry course or a photo texture.
+// Clip every strip against the very same DEM-linear bottom as the wall.
+export function planSuzzalloFoundationJoints(plan){
+  const positions=[],indices=[],pitch=.42,width=.024,offset=.004;
+  for(let i=0;i<plan.positions.length;i+=18){
+    const p=plan.positions.slice(i,i+18),v=[];
+    for(let j=0;j<18;j+=3)v.push(p.slice(j,j+3));
+    const a=v[0],c=v.find(q=>q[0]!==a[0]||q[2]!==a[2]);
+    if(!c)continue;
+    const bottom=q=>Math.min(...v.filter(k=>k[0]===q[0]&&k[2]===q[2]).map(k=>k[1]))+.08;
+    const ba=bottom(a),bc=bottom(c),dx=c[0]-a[0],dz=c[2]-a[2],len=Math.hypot(dx,dz);
+    if(len<1e-8)continue;
+    const u=v[1].map((x,k)=>x-a[k]),w=v[2].map((x,k)=>x-a[k]);
+    const nx=u[1]*w[2]-u[2]*w[1],nz=u[0]*w[1]-u[1]*w[0];
+    const sign=nx*(-dz)+nz*dx>0?1:-1;
+    const ox=-dz/len*sign*offset,oz=dx/len*sign*offset;
+    for(let n=1;n<=12;n++){
+      const center=-n*pitch,lo=center-width/2,hi=center+width/2;
+      if(hi<=Math.min(ba,bc))break;
+      const corners=[[0,lo],[1,lo],[1,hi],[0,hi]],polygon=[];
+      const distance=q=>q[1]-ba-(bc-ba)*q[0];
+      for(let j=0;j<4;j++){
+        const q=corners[j],s=corners[(j+1)%4],d=distance(q),e=distance(s);
+        if(d>=0)polygon.push(q);
+        if((d<0&&e>0)||(d>0&&e<0)){
+          const t=d/(d-e);polygon.push([q[0]+(s[0]-q[0])*t,q[1]+(s[1]-q[1])*t]);
+        }
+      }
+      if(polygon.length<3)continue;
+      const start=positions.length/3;
+      for(const [t,y] of polygon)positions.push(a[0]+dx*t+ox,y,a[2]+dz*t+oz);
+      for(let j=1;j<polygon.length-1;j++){
+        const [t,y]=polygon[0],q=polygon[j],s=polygon[j+1];
+        if(Math.abs((q[0]-t)*(s[1]-y)-(q[1]-y)*(s[0]-t))*len<1e-10)continue;
+        if(sign>0)indices.push(start,start+j,start+j+1);
+        else indices.push(start,start+j+1,start+j);
+      }
+    }
+  }
+  return {positions,indices};
+}
+
 export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid){
   const p=planSuzzalloFoundation(b,baseHeight,terrainHeightAt,terrainGrid);
   if(!p)return null;
@@ -106,5 +149,13 @@ export function createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainG
   const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x85837b,roughness:.95}));
   mesh.name='Suzzallo mapped outer and courtyard foundation';
   mesh.userData.perimeterSamples=p.counts;
+  const joints=planSuzzalloFoundationJoints(p);
+  if(joints.indices.length){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(joints.positions,3));
+    g.setIndex(joints.indices);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+    const m=new T.Mesh(g,new T.MeshStandardMaterial({color:0x68665f,roughness:.98}));
+    m.name='Suzzallo exposed foundation mortar joints';mesh.add(m);
+  }
   return mesh;
 }
