@@ -256,7 +256,18 @@ function attachWaterEvidence(target, terrain, world) {
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
   let distance=Infinity, nearest=null;
   for(const lake of lakes){
-    if(!Array.isArray(lake.holes))return;
+    if(!Array.isArray(lake.holes)||!hasBoundaryArea(lake.outer))return;
+    // A hole cannot extend beyond the outer ring's bounding box. Reject
+    // detached or partially outside hole data before finding any shoreline.
+    // This is a necessary containment check, not a full topology validator.
+    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+    for(const [x,z] of lake.outer){
+      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+      minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+    }
+    for(const hole of lake.holes){
+      if(!hasBoundaryArea(hole)||hole.some(([x,z])=>x<minX||x>maxX||z<minZ||z>maxZ))return;
+    }
     for(const ring of [lake.outer,...lake.holes]){
       if(!hasBoundaryArea(ring))return;
       for(let i=1;i<ring.length;i++){
