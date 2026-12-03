@@ -362,6 +362,16 @@ export function storefrontVertices(plans,height,grid){
  return {positions,colors,ids,materialIndices};
 }
 
+// Preserve Three.js r160's reserved primitive-restart index (65535).
+// Allocate the final grouped index stream once, without flat()/map() arrays.
+export function groupedStorefrontIndices(groups,remap,vertexCount){
+ const Index=vertexCount<=65535?Uint16Array:Uint32Array;
+ const indices=new Index(groups.reduce((total,group)=>total+group.length,0));
+ let cursor=0;
+ for(const group of groups)for(const i of group)indices[cursor++]=remap[i];
+ return indices;
+}
+
 export function addStorefronts(T,scene,world,height,grid){
  return buildStorefrontMesh(T,scene,planStorefronts(world),height,grid);
 }
@@ -396,7 +406,7 @@ function buildStorefrontMesh(T,scene,plans,height,grid){
  g.computeBoundingSphere();
  // Group indices by surface, not by bay: at most three draw calls for the district.
  // Opaque glazing avoids showing the solid original wall through transparent glass.
- g.setIndex(data.materialIndices.flat().map(i=>remap[i]));
+ g.setIndex(new T.BufferAttribute(groupedStorefrontIndices(data.materialIndices,remap,unique[0].length/3),1));
  let start=0;
  data.materialIndices.forEach((indices,i)=>{if(indices.length)g.addGroup(start,indices.length,i);start+=indices.length;});
  const materials=[{roughness:.85,metalness:0},{roughness:.36,metalness:.45},{roughness:.22,metalness:0}]
