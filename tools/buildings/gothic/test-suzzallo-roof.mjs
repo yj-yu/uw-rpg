@@ -14,11 +14,16 @@ for(const detail of ['high','low']){
   for(const name of ['Inset slate reading-room roof','Reading-room roof gables']){
     const mesh=model.getObjectByName(name),pos=mesh.geometry.attributes.position.array,norm=mesh.geometry.attributes.normal.array;
     const node=j.nodes.find(n=>n.name===name),prim=j.meshes[node.mesh].primitives[0];
-    assert.equal(prim.indices,undefined);
+    const index=mesh.geometry.index?.array;
+    assert.equal(prim.indices===undefined,index===undefined);
+    if(index){const acc=j.accessors[prim.indices],v=j.bufferViews[acc.bufferView];
+      assert.equal(acc.componentType,5123);assert.equal(acc.count,index.length);
+      for(let i=0;i<index.length;i++)assert.equal(bytes.readUInt16LE(start+(v.byteOffset||0)+(acc.byteOffset||0)+2*i),index[i]);
+    }
     const colors=mesh.geometry.attributes.color?.array;
     if(name.includes('slate')){
       assert.equal(!!colors,detail==='high');
-      assert.equal(pos.length/9,detail==='high'?2*(10*Math.ceil((p.roof.end-p.roof.start)/1.5)+5)*2:4);
+      assert.equal((index?.length??pos.length/3)/3,detail==='high'?2*(10*Math.ceil((p.roof.end-p.roof.start)/1.5)+5)*2:4);
       assert.equal(mesh.material.side,T.FrontSide);
       if(colors)assert(colors.every(v=>v>=.87999&&v<=1));
     }
@@ -29,13 +34,14 @@ for(const detail of ['high','low']){
     }
     const proxy=new T.Mesh(mesh.geometry,new T.MeshBasicMaterial({side:T.FrontSide}));
     proxy.updateMatrixWorld(true);
-    for(let i=0;i<pos.length;i+=9){
-      const nn=new T.Vector3(...norm.slice(i,i+3));
+    for(let i=0;i<(index?.length??pos.length/3);i+=3){
+      const vertex=k=>3*(index?index[k]:k);
+      const first=vertex(i),nn=new T.Vector3(...norm.slice(first,first+3));
       assert(Math.abs(nn.length()-1)<1e-6);
       if(name.includes('slate'))assert(nn.y>.65);
       else assert(nn.dot(u)*(i===0?-1:1)>.999);
       const center=new T.Vector3();
-      for(let k=0;k<9;k+=3)center.add(new T.Vector3(...pos.slice(i+k,i+k+3)));
+      for(let k=0;k<3;k++){const v=vertex(i+k);center.add(new T.Vector3(...pos.slice(v,v+3)));}
       center.multiplyScalar(1/3);
       assert(new T.Raycaster(center.clone().addScaledVector(nn,1),nn.clone().negate()).intersectObject(proxy).length);
     }
