@@ -59,7 +59,7 @@ function validatedApproach(p, points, blocked, height, direction) {
   const checkpointElevation=previous, route=[[x,z]];
   // Sampling runs from checkpoint outward; accumulate the reversed walking
   // direction (entry to checkpoint). These are sampled, not surveyed totals.
-  let ascent=0,descent=0;
+  let ascent=0,descent=0,maxUphill=0,maxDownhill=0;
   let last=route[0];
   for(let i=direction>0?p.segment:p.segment-1;i>=0&&i<points.length;i+=direction){
     const [bx,bz]=points[i], length=Math.hypot(bx-x,bz-z);
@@ -73,6 +73,9 @@ function validatedApproach(p, points, blocked, height, direction) {
       if(!Number.isFinite(y)||Math.abs(y-previous)>maxApproachGrade*travel/steps+1e-6)return null;
       maxGrade=Math.max(maxGrade,Math.abs(y-previous)/(travel/steps));
       const walkingRise=previous-y;
+      const walkingGrade=walkingRise/(travel/steps);
+      maxUphill=Math.max(maxUphill,walkingGrade);
+      maxDownhill=Math.max(maxDownhill,-walkingGrade);
       ascent+=Math.max(0,walkingRise);
       descent+=Math.max(0,-walkingRise);
       previous=y;
@@ -82,7 +85,7 @@ function validatedApproach(p, points, blocked, height, direction) {
     // shortcut. Return the route in walking order, entry to checkpoint.
     route.push(last);
     remaining-=travel;
-    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,ascent,descent,points:route.reverse()};
+    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,ascent,descent,maxUphill,maxDownhill,points:route.reverse()};
     x=bx;z=bz;
   }
   return null;
@@ -145,7 +148,9 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(!Number.isFinite(y))return false;
         // Values describe the rendered dry-ground model, not a survey, water
         // depth or accessibility rating. The shared terrain loader validates NAVD88.
-        p.observation={approachMetres:6,maxSampledGradePercent:Math.round(chosen.maxGrade*1000)/10,groundElevationMetres:Math.round(y*10)/10};
+        p.observation={approachMetres:6,maxSampledGradePercent:Math.round(chosen.maxGrade*1000)/10,groundElevationMetres:Math.round(y*10)/10,
+          maxSampledUphillGradePercent:Math.round(chosen.maxUphill*1000)/10 || 0,
+          maxSampledDownhillGradePercent:Math.round(chosen.maxDownhill*1000)/10 || 0};
         // A local six-metre approach cue for the shared journal/map; not a
         // full route from the player, nor a surveyed accessibility claim.
         const roundMetre=v=>Math.round(v*10)/10 || 0;
@@ -263,6 +268,9 @@ function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
     'Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.'];
+  // Directional grades use the same samples in walking order, not the
+  // direction in which OSM nodes happen to be stored.
+  notes.push('Sampled walking grades: uphill '+o.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+o.maxSampledDownhillGradePercent.toFixed(1)+'% (maximum magnitudes).');
   // Give the player a local fieldwork cue using the already validated path.
   // The compass points from the checkpoint toward its entry, not along a
   // straight-line shortcut or a complete route from the player's position.
