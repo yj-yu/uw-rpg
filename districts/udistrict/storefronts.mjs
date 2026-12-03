@@ -188,6 +188,8 @@ export function planStorefronts(world){
   if(best){
    const material=t['building:material'];
    if(material==='brick'||material==='concrete')best.shellMaterial=material;
+   // Explicit vacancy in the OSM snapshot is a visual state, not a new business.
+   if(t.shop==='vacant'||t.amenity==='vacant')best.vacant=true;
    result.push(best);
   }
  }
@@ -341,14 +343,19 @@ export function storefrontVertices(plans,height,grid){
    const paneTop=glassTop-mullion,paneMid=(glassBottom+paneTop)/2;
    const glassLow=[.16,.19,.22],glassHigh=[.16,.31,.35];
    const transomLow=[.24,.30,.33],transomHigh=[.24,.42,.45];
+   // Reuse the existing glazing gradient and material group. Subdued glazing
+   // is a generic game-art cue for mapped vacancy, not a surveyed glass color.
+   const tint=c=>p.vacant?c.map(v=>v*.65):c;
+   const low=tint(glassLow),middle=tint(palette.glass),highTint=tint(glassHigh);
+   const transomBottom=tint(transomLow),transomTop=tint(transomHigh);
    for(const [left,right] of [[l+f,mid-half],[mid+half,r-f]]){
-    quad(left,right,glassBottom,glassBottom,paneMid,paneMid,palette.glass,glassLow,palette.glass);
-    quad(left,right,paneMid,paneMid,paneTop,paneTop,palette.glass,palette.glass,glassHigh);
+    quad(left,right,glassBottom,glassBottom,paneMid,paneMid,palette.glass,low,middle);
+    quad(left,right,paneMid,paneMid,paneTop,paneTop,palette.glass,middle,highTint);
     quad(left,right,glassTop-mullion,glassTop-mullion,glassTop,glassTop,palette.frame);
     // Raised horizontal transom rail, inset from the side frames and
     // center stile so perpendicular metal pieces never intersect.
     metalProjection(left+.006,right-.006,glassTop-mullion+.006,glassTop-.006,.055,palette.railDepth);
-    quad(left,right,glassTop,glassTop,band,band,palette.transom,transomLow,transomHigh);
+    quad(left,right,glassTop,glassTop,band,band,palette.transom,transomBottom,transomTop);
    }
    quad(mid-half,mid+half,glassBottom,glassBottom,band,band,palette.frame);
    // Reuse the sill extrusion for a shallow raised center stile. Keep it
