@@ -15,3 +15,19 @@ const {appendSeattleCultureTargets}=await import(asModule(read('codex-targets.js
 const targets=[];appendSeattleCultureTargets(targets,{roads:[way([[0,0],[10,0]],{name:'University Way NE'}),way([[0,30],[20,30]],{name:'Burke-Gilman Trail',highway:'cycleway'})]},()=>false,[0,0]);
 assert.equal(targets.length,2);assert.equal(targets[1].z,30);
 console.log('Imported Gwanak routing, directed OSM roads and real-name culture stops passed');
+
+// Actual OSM identity: the Village target must be on a mapped pedestrian way.
+const world=JSON.parse(readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
+const village=[];
+appendSeattleCultureTargets(village,world,()=>false,[0,-245]);
+const vp=village.find(p=>p.name==='University Village Promenade');
+assert.ok(vp,'missing mapped Village promenade');
+assert.ok([861227964,934471502,1187499279].includes(Number(vp.roadId)));
+const vr=world.roads.find(r=>r.id===vp.roadId);
+assert.equal(vr.tags.highway,'footway');
+assert.ok(vr.points.slice(1).some((b,i)=>Math.hypot(vp.x-(b[0]+vr.points[i][0])/2,vp.z-(b[1]+vr.points[i][1])/2)<1e-7));
+const rejected=[];
+appendSeattleCultureTargets(rejected,{roads:[...['private','no','customers'].map(foot=>way([[0,0],[10,0]],{name:'University Village Place Northeast',highway:'footway',foot})),way([[0,0],[10,0]],{name:'University Village Place Northeast',highway:'footway',indoor:'yes'})]},()=>false,[0,0]);
+assert.equal(rejected.length,0);
+const blockedVillage=[];appendSeattleCultureTargets(blockedVillage,{roads:[vr]},()=>true,[0,0]);assert.equal(blockedVillage.length,0);
+console.log('University Village real OSM identity and blocked/private/indoor rejection passed');

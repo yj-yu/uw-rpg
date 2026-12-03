@@ -41,3 +41,19 @@ eq(p.job,null);
 eq(districtReputation(p.state.dispatch,j.district),3);
 eq(createProgress(pts.slice(0,2)).available(j),false);
 console.log('District dispatch: '+checks+' assertions passed');
+
+// University Village uses the same ordered checkpoints and existing v1 save.
+{
+ const v=DISTRICT_JOBS.find(x=>x.id==='village-receipts');
+ const a={name:v.stops[0],x:0,z:0},b={name:v.stops[1],x:100,z:0};
+ storage.clear();let q=createProgress([a,b]);
+ eq(q.startJob(v.id),true);q.update(1,a);eq(q.job.next,b.name);
+ for(let x=10;x<=100;x+=10)q.update(1,{x,z:0});
+ eq(q.job.next,a.name);eq(q.state.dispatch[v.id],undefined);
+ for(let x=90;x>=0;x-=10)q.update(1,{x,z:0});
+ eq(q.job,null);eq(districtReputation(q.state.dispatch,v.district),3);
+ const cash=q.state.cash,xp=q.state.xp;
+ q=createProgress([a,b]);eq(q.state.cash,cash);eq(q.state.xp,xp);
+ eq(districtReputation(q.state.dispatch,v.district),3);
+ eq(createProgress([b]).available(v),false);
+}
