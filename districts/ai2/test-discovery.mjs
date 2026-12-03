@@ -1075,8 +1075,8 @@ test('paired field tasks compare only independently validated checkpoints and re
   const [a,b]=append([],world,open,terrainStub((x,z)=>z>100?8:17));
   assert.equal(a.name,'Ai2 Research Walk — Burke-Gilman Trail');
   assert.equal(b.name,'Ai2 Research Walk — Waterway 15');
-  assert.deepEqual(a.comparisonEvidence,{peerName:b.name,peerOsmId:b.osmId,differenceMetres:9});
-  assert.deepEqual(b.comparisonEvidence,{peerName:a.name,peerOsmId:a.osmId,differenceMetres:-9});
+  assert.equal(a.comparisonEvidence.peerName,b.name);assert.equal(a.comparisonEvidence.peerOsmId,b.osmId);assert.equal(a.comparisonEvidence.differenceMetres,9);
+  assert.equal(b.comparisonEvidence.peerName,a.name);assert.equal(b.comparisonEvidence.peerOsmId,a.osmId);assert.equal(b.comparisonEvidence.differenceMetres,-9);
   assert(a.story.includes('9.0 m higher than'));assert(b.story.includes('9.0 m lower than'));
   assert(a.story.includes('not a walking route or surveyed grade'));
 });
@@ -1099,4 +1099,34 @@ test('sparse NHD boundary nodes suppress shoreline evidence but preserve valid d
     assert(p);assert.equal(p.waterEvidence,undefined);
     assert(p.story.includes('Mapped shoreline observation unavailable'));
   }
+});
+
+test('three validated field markers form a comparison loop with model bearings and no route claim',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const t=append([],w,open,terrainStub(()=>7));
+  assert.equal(t.length,3);
+  assert.deepEqual(t.map(p=>p.comparisonEvidence.peerXZ),[[10,100],[110,0],[10,0]]);
+  assert.deepEqual(t.map(p=>p.comparisonEvidence.bearingDegrees),[180,45,270]);
+  assert.deepEqual(t.map(p=>p.comparisonEvidence.separationMetres),[100,141.4,100]);
+  for(const p of t){
+    assert(p.story.includes('straight-line separation'));
+    assert(p.story.includes('not a navigation route'));
+  }
+});
+test('peer coordinates follow the actual relocated trail checkpoint and survive OSM reversal',()=>{
+  const w={...world,roads:[trail,water]};
+  const baseline=append([],w,open,terrainStub(()=>7));
+  const old=baseline[0], blocked=(x,z)=>Math.hypot(x-old.x,z-old.z)<2;
+  const t=append([],w,blocked,terrainStub(()=>7));
+  assert.equal(t.length,2);assert.notEqual(t[0].x,old.x);
+  assert.deepEqual(t[1].comparisonEvidence.peerXZ,[t[0].x,t[0].z]);
+  const reverse=append([],{...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))},blocked,terrainStub(()=>7));
+  assert.deepEqual(reverse.map(p=>p.comparisonEvidence),t.map(p=>p.comparisonEvidence));
+});
+test('a reserved checkpoint never supplies a stale comparison location',()=>{
+  const [a,b]=append([],world,open,terrainStub(()=>7));
+  const t=append([{name:a.name,x:a.x,z:a.z}],world,open,terrainStub(()=>7));
+  assert.equal(t.length,1);assert.equal(t[0].name,b.name);
+  assert.equal(t[0].comparisonEvidence,undefined);
+  assert(!t[0].story.includes('Peer checkpoint:'));
 });

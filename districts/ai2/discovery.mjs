@@ -541,6 +541,7 @@ function withFieldNotes(target) {
   }
   if(target.comparisonEvidence){
     const c=target.comparisonEvidence;
+    notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
     notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'at the same rounded model elevation as':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. These are rounded NAVD88 model elevations, not a walking route or surveyed grade.');
   }
   if(target.waterEvidence){
@@ -597,7 +598,12 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     const target=added[i];
     if(added.length>1){
       const peer=added[(i+1)%added.length];
+      // Derive the peer location from the selected, collision-checked marker,
+      // not the original way midpoint or a guessed building entrance.
+      const dx=peer.x-target.x,dz=peer.z-target.z;
       target.comparisonEvidence={peerName:peer.name,peerOsmId:peer.osmId,
+        peerXZ:[peer.x,peer.z],separationMetres:Math.round(Math.hypot(dx,dz)*10)/10,
+        bearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
         differenceMetres:Math.round((target.observation.groundElevationMetres-peer.observation.groundElevationMetres)*10)/10||0};
     }
     target.story=withFieldNotes(target);
