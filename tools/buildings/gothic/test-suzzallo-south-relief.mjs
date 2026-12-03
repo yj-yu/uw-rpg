@@ -29,7 +29,7 @@ function checkRoofSeams(roof){
  }
 }
 
-for(const [detail,count,batches] of [['high',323,4],['low',197,3]]){
+for(const [detail,count,batches] of [['high',323,5],['low',197,3]]){
  const p=planSuzzalloSouthRelief(b,detail);
  assert(p&&p.L>39&&p.L<41&&p.normal[1]>0);
  assert.deepEqual(planSuzzalloSouthRelief({...b,points:b.points.slice().reverse()},detail),p);
@@ -79,8 +79,34 @@ for(const [detail,count,batches] of [['high',323,4],['low',197,3]]){
    const stone=hit(g.t+g.w/2+.06,g.y+g.h/8);
    assert.equal(stone?.object.name,'South relief box stone');
    assert(Math.abs(stone.distance-1.74)<1e-5);
+   if(detail==='high'){
+     const v=p.rows.find(x=>x.role==='lead'&&Math.abs(x.t-g.t-g.w/4)<1e-6&&x.y===g.y);
+     const h=p.rows.find(x=>x.role==='lead'&&x.t===g.t&&x.y===g.y);
+     assert(v&&h&&Math.abs(v.out-h.out-.003)<1e-9);
+     const crossing=hit(v.t,g.y);
+     assert.equal(crossing?.object.name,'South relief box lead');
+     assert(Math.abs(crossing.distance-(2-v.out-v.d/2))<1e-5);
+   }
  }
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(roof,true).length,0);
+ const sill=model.getObjectByName('South relief sill stone');
+ if(detail==='high'){
+   assert.equal(sill.count,21);
+   const sp=sill.geometry.attributes.position,nn=sill.geometry.attributes.normal;
+   let tops=0;
+   for(let i=0;i<sp.count;i++)if(nn.getY(i)>.9){
+     tops++;assert(nn.getZ(i)>0);
+     assert(Math.abs(sp.getY(i)-(.5-.25*(sp.getZ(i)+.5)))<1e-7);
+   }
+   assert.equal(tops,4);
+   const m=new T.Matrix4();
+   for(let i=0;i<sill.count;i++){
+     sill.getMatrixAt(i,m);
+     const rear=new T.Vector3(0,.5,-.5).applyMatrix4(m),front=new T.Vector3(0,.25,.5).applyMatrix4(m);
+     assert(Math.abs(rear.y-front.y-.045)<1e-5);
+     assert(Math.abs((front.x-rear.x)*nx+(front.z-rear.z)*nz-.32)<1e-5);
+   }
+ }else assert(!sill);
  assert.equal(model.children.length,batches+1);
  for(const mesh of model.children.filter(c=>c.isInstancedMesh)){
    const rows=p.rows.filter(r=>mesh.name==='South relief '+r.kind+' '+r.mat);
