@@ -263,6 +263,7 @@ async function initializeWorld(){
     }};
   }
   if(reviewMode)frame(true);
+  if(!reviewMode)window.EtaversePhoto?.install({school:'uw',world:()=>({renderer,scene,camera}),ready:()=>!campusUI?.paused,place:'UW Seattle campus'});
   window.dispatchEvent(new Event('uw-ready'));
 }
 initializeWorld().catch(error=>{console.error(error);loading?.fail()});
