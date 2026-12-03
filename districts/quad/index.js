@@ -369,6 +369,14 @@ export function quadPetalGeometry(T){
  return geo;
 }
 
+// KAIST campus-planting.js uses a coordinate-derived crown hue per tree.
+ // Keep the existing Quad blossom palette but blend each crown toward a
+ // site-specific pale/blush tint. No additional PRNG draws or mapped sites.
+export function quadSpringCrownHues(T,hues,x,z){
+ const tint=new T.Color(hues[0]).lerp(new T.Color(hues[2]),quadSiteSeed(x,z)/4294967295);
+ return hues.map(hue=>new T.Color(hue).lerp(tint,.28));
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
@@ -384,6 +392,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   for(const [siteIndex,[x,z]] of sites.entries()){
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
     const rnd=seedRand(quadSiteSeed(x,z));
+    const crownHues=season==='spring'?quadSpringCrownHues(T,hues,x,z):hues;
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
     const fork=[x+leanX,y+2.1,z+leanZ],trunkRadius=.35+rnd()*.12;
     branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y),z],fork,trunkRadius,0x473c34);
@@ -399,7 +408,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
         const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85,tip[1]+.55+rnd()*.55,tip[2]+Math.sin(angle)*.85];
         branch(tip,end,.04,0x806a5e);
         const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85],rotation=rnd()*6.28,paletteIndex=rnd();
-        if(hues.length)crown.push({p:end,s,a:rotation,color:hues[Math.floor(paletteIndex*hues.length)]});
+        if(hues.length)crown.push({p:end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
         // crown batch for smaller pendant blossom clusters, not more draw calls.
         for(const [twigIndex,twig] of quadHangingTwigs(end,angle,heightAt,blocked).entries()){
@@ -409,12 +418,12 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
           // Summer retains fine terminal foliage; autumn sheds half of these clusters.
           if(season==='spring'||season==='summer'||(season==='autumn'&&twigIndex===0)){
             const s=season==='autumn'?[.22,.19,.22]:[.28,.24,.28];
-            crown.push({p:twig.end,s,a:rotation,color:hues[Math.floor(paletteIndex*hues.length)]});
+            crown.push({p:twig.end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
           }
         }
       }
     }
-    if(hues.length)crown.push({p:[x+leanX,y+h,z+leanZ],s:[2.05,.95,1.9],a:spin,color:hues[0]});
+    if(hues.length)crown.push({p:[x+leanX,y+h,z+leanZ],s:[2.05,.95,1.9],a:spin,color:crownHues[0]});
     if(season==='spring')for(let i=0;i<80;i++){
       const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*4.2,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
       const frame=quadPetalFrame(px,pz,heightAt,blocked,quadPetalLift(px,pz,roads),terrainGrade),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
