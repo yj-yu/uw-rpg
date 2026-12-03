@@ -486,6 +486,13 @@ export function researchPlan(b) {
     for(const u of [-1.94,0,1.94])box("shade",u,v+.04*Math.sin(p),y+.04*Math.cos(p),.065,.05,depth,p);
    }
    box("shade",0,0,.18+half*Math.tan(pitch)+.04,length,.08,.12);
+   // Continuous eave rails and intermediate longitudinal glazing bars.
+   // The photographed metal grid informs the detail; side spacing is estimated.
+   for(const side of [-1,1]){
+    box("shade",0,side*(half-.03),.22,length,.08,.06);
+    const p=side*pitch,v=side*half/2,y=.18+half/2*Math.tan(pitch);
+    box("shade",0,v+.04*Math.sin(p),y+.04*Math.cos(p),length-.12,.05,.065,p);
+   }
    // Ed LaCasse dusk exterior: the visible gable is glazed with a central
    // upright. Close both open ends with a true triangular prism, not a box.
    // End thickness and mullion placement are illustrative; no interior implied.
