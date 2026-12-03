@@ -1239,3 +1239,45 @@ if(T){
   assert.deepEqual(on.mesh.instanceMatrix.array,off.mesh.instanceMatrix.array);
  }
 }
+
+
+// The actual Quad overlay meshes must receive the existing canopy shadows;
+// unrelated legacy objects and pre-existing scene meshes stay untouched.
+if(T){
+ const buildOverlay=shadows=>{
+  const scene=new T.Scene();
+  const plane=name=>{
+   const m=new T.Mesh(new T.PlaneGeometry(8,8).rotateX(-Math.PI/2),
+    new T.MeshStandardMaterial({side:T.DoubleSide}));
+   m.name=name;m.position.set(-20,slope(-20,10)+.075,10);
+   return m;
+  };
+  const existing=plane('Liberal Arts Quad mapped lawns');
+  scene.add(existing);
+  let lawn,brick,other;
+  const result=replaceQuadLandscapeTrees(T,scene,w,{heightAt:slope,ground:{},shadows,
+   addQuadLandscape:(t,s,data)=>{
+    const g=new T.Group();
+    lawn=plane('Liberal Arts Quad mapped lawns');
+    brick=plane('Liberal Arts Quad brick walks');brick.position.y+=.048;
+    other=plane('Unrelated landscape mesh');other.receiveShadow=true;other.castShadow=true;
+    g.add(lawn,brick,other);s.add(g);
+    return {landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}};
+   }});
+  assert.equal(lawn.receiveShadow,shadows);
+  assert.equal(brick.receiveShadow,shadows);
+  assert.equal(lawn.castShadow,false);
+  assert.equal(brick.castShadow,false);
+  assert.equal(existing.receiveShadow,false);
+  assert.equal(other.receiveShadow,true);
+  assert.equal(other.castShadow,true);
+  assert.equal(result.stats.quadYoshino,2);
+  assert.equal(lawn.position.y,slope(-20,10)+.075);
+  assert.equal(brick.position.y,slope(-20,10)+.075+.048);
+  const grove=scene.getObjectByName('UW Quad Yoshino grove');
+  assert.equal(grove.getObjectByName('Yoshino trunks and branches').castShadow,shadows);
+  assert.equal(grove.getObjectByName('Yoshino seasonal crowns').castShadow,shadows);
+  return grove.getObjectByName('Fallen cherry petals').instanceMatrix.array;
+ };
+ assert.deepEqual(buildOverlay(true),buildOverlay(false));
+}
