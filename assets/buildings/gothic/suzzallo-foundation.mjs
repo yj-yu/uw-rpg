@@ -4,17 +4,27 @@
 const outer=[[39.2,-58.17],[7.66,-64.01],[8.08,-66.85],[5.51,-67.3],[5.02,-65.68],[-6.43,-60.21],[-4.91,-56.97],[-7.55,-55.75],[-9.1,-55.03],[-10.47,-54.4],[-11.97,-57.61],[-48.17,-40.57],[-49.83,-41.35],[-53.83,-49.75],[-55.1,-52.4],[-57.06,-55.82],[-57.33,-56.88],[-57.54,-59.41],[-57.78,-62.76],[-51.95,-95.58],[-46.34,-127.68],[-42.46,-127.04],[-42.34,-128.07],[-38.64,-131.63],[-33.65,-130.69],[-31.45,-126.13],[-31.59,-125.23],[-27.38,-124.43],[-27.56,-123.39],[-26.36,-123.2],[-25.85,-123.12],[-25.76,-123.52],[8.47,-117.44],[6.53,-105.58],[46.69,-98.38]];
 const inner=[[-19.9,-75.52],[-24.01,-76.1],[-24.73,-72.12],[-32.51,-73.43],[-31.63,-78.58],[-35.12,-81.17],[-35.64,-83.42],[-39.17,-63.71],[-38.26,-63.55],[-38.78,-60.23],[-17.34,-70.24]];
 const anchor=[-5.545,-86.1];
-const same=(a,b)=>Array.isArray(a)&&a.length===2&&a.every((v,i)=>Number.isFinite(v)&&Math.abs(v-b[i])<1e-4);
-function match(p,r){
+const same=(a,b)=>Array.isArray(a)&&a.length===2&&a.every((v,i)=>Number.isFinite(v)&&Math.abs(v-b[i])<=.006);
+// The legacy fixture rounds to centimetres; main projects the original OSM lon/lat.
+// Allow only 6 mm per axis, then use the actual incoming points in canonical order.
+function alignedRing(p,r){
   const n=r.length;
-  if(!Array.isArray(p)||p.length!==n+1||!same(p[0],p[n]))return false;
+  if(!Array.isArray(p)||p.length!==n+1||!same(p[0],p[n]))return null;
   const start=r.findIndex(q=>same(p[0],q));
-  return start>=0&&[1,-1].some(d=>p.slice(0,n).every((q,i)=>same(q,r[(start+d*i+n)%n])));
+  if(start<0)return null;
+  const d=[1,-1].find(d=>p.slice(0,n).every((q,i)=>same(q,r[(start+d*i+n)%n])));
+  return d===undefined?null:r.map((_,i)=>p[((i-start)*d+n*2)%n]);
 }
-export function matchesSuzzalloFoundation(b){
-  return Number(b?.id)===2955450&&b.osmType==='relation'&&b.tags?.name==='Suzzallo Library'&&
-    Array.isArray(b.holes)&&b.holes.length===1&&match(b.points,outer)&&match(b.holes[0],inner);
+export function isSuzzalloRelation(b){
+  return (b?.id==='relation/2955450'||(Number(b?.id)===2955450&&b.osmType==='relation'))&&
+    (b.osmType===undefined||b.osmType==='relation');
 }
+function matchedRings(b){
+  if(!isSuzzalloRelation(b)||b.tags?.name!=='Suzzallo Library'||!Array.isArray(b.holes)||b.holes.length!==1)return null;
+  const a=alignedRing(b.points,outer),h=alignedRing(b.holes[0],inner);
+  return a&&h?[a,h]:null;
+}
+export function matchesSuzzalloFoundation(b){return !!matchedRings(b);}
 export function suzzalloTerrainSections(a,b,grid){
   const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
   const cuts=Array.from({length:n+1},(_,i)=>i/n);
@@ -37,10 +47,10 @@ export function suzzalloTerrainSections(a,b,grid){
 }
 
 export function planSuzzalloFoundation(b,baseHeight,terrainHeightAt,terrainGrid){
-  if(!matchesSuzzalloFoundation(b))return null;
+  const rings=matchedRings(b);if(!rings)return null;
   if(!Number.isFinite(baseHeight)||typeof terrainHeightAt!=='function')throw RangeError('Invalid Suzzallo terrain sampler');
   const positions=[],counts=[],edgeCounts=[];
-  for(const [ring,hole] of [[outer,false],[inner,true]]){
+  for(const [ring,hole] of [[rings[0],false],[rings[1],true]]){
     const samples=[];let area=0;
     for(let i=0;i<ring.length;i++){
       const a=ring[i],c=ring[(i+1)%ring.length];
