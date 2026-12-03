@@ -735,6 +735,16 @@ export function quadSurfaceSampler(T,surfaces){
  };
 }
 
+export function quadOverlayPetalLift(T,geometry,matrix,surfaceHeight,vertex=new T.Vector3()){
+ const e=matrix.elements,y=e[13];
+ const center=surfaceHeight(e[12],e[14],y);
+ const centerLift=Number.isFinite(center)&&center+.02>y+1e-5?center+.02-y:0;
+ // A petal can cross the lawn/brick edge even if its centre is on the lawn
+ // or outside both overlay meshes. Reuse the existing vertex support check.
+ const edgeLift=quadPetalSupportLift(T,geometry,matrix,(x,z)=>surfaceHeight(x,z,y),0,vertex);
+ return Math.max(centerLift,edgeLift?edgeLift+1e-5:0);
+}
+
 export function replaceQuadLandscapeTrees(T,scene,world,{
  heightAt,blocked=()=>false,ground,season='spring',leafMaterial,crownLod=true,
  shadows=true,addQuadLandscape,addFallingPetals
@@ -763,13 +773,12 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
  const petals=replacement.group.getObjectByName('Fallen cherry petals');
  let lifted=0;
  if(petals&&surfaces.length){
-  const matrix=new T.Matrix4();
+  const matrix=new T.Matrix4(),vertex=new T.Vector3();
   for(let i=0;i<petals.count;i++){
    petals.getMatrixAt(i,matrix);
-   const e=matrix.elements;
-   const visibleSurface=surfaceHeight(e[12],e[14],e[13]);
-   if(Number.isFinite(visibleSurface)&&visibleSurface+.02>e[13]+1e-5){
-    e[13]=visibleSurface+.02;petals.setMatrixAt(i,matrix);lifted++;
+   const lift=quadOverlayPetalLift(T,petals.geometry,matrix,surfaceHeight,vertex);
+   if(lift){
+    matrix.elements[13]+=lift;petals.setMatrixAt(i,matrix);lifted++;
    }
   }
   if(lifted){petals.instanceMatrix.needsUpdate=true;petals.computeBoundingSphere();}

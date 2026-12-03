@@ -1192,3 +1192,28 @@ if(T){
  assert.equal(quadPetalSupportLift(T,geo,after,h,.045),0);
  geo.dispose();
 }
+
+
+// A fallen petal can straddle the visible brick edge with its centre on
+// the lower lawn (or outside both meshes). Sample the actual mesh vertices.
+if(T){
+ const {quadPetalGeometry,quadOverlayPetalLift,quadSurfaceSampler}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const geo=quadPetalGeometry(T),o=new T.Object3D(),v=new T.Vector3();
+ const plane=(x,y)=>{const mesh=new T.Mesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),new T.MeshStandardMaterial({side:T.DoubleSide}));mesh.position.set(x,y,0);return mesh;};
+ const lawn=plane(-1,30.075),brick=plane(1,30.123);
+ const sample=quadSurfaceSampler(T,[lawn,brick]);
+ o.position.set(-.005,30.095,0);o.scale.set(.04,1,.027);o.updateMatrix();
+ const before=o.matrix.clone(),lift=quadOverlayPetalLift(T,geo,before,sample);
+ assert(lift>0&&lift<.04);
+ const after=before.clone();after.elements[13]+=lift;
+ for(let i=0;i<16;i++)if(i!==13)assert.equal(after.elements[i],before.elements[i]);
+ for(let i=0;i<geo.attributes.position.count;i++){
+  v.fromBufferAttribute(geo.attributes.position,i).applyMatrix4(after);
+  const h=sample(v.x,v.z,v.y);
+  if(Number.isFinite(h))assert(v.y>=h+.002-1e-5);
+ }
+ assert.equal(quadOverlayPetalLift(T,geo,after,sample),0);
+ o.position.set(-.5,30.095,0);o.updateMatrix();assert.equal(quadOverlayPetalLift(T,geo,o.matrix,sample),0);
+ o.position.set(5,30.065,0);o.updateMatrix();assert.equal(quadOverlayPetalLift(T,geo,o.matrix,sample),0);
+ geo.dispose();for(const mesh of [lawn,brick]){mesh.geometry.dispose();mesh.material.dispose();}
+}
