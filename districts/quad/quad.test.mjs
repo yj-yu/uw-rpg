@@ -761,7 +761,9 @@ if(T){
  let legacyCalls=0,factoryCalls=0,airCalls=0;
  const legacy=(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0},update:()=>legacyCalls++});
  const addFallingPetals=(t,g,nodes,h)=>{
-  factoryCalls++;assert.deepEqual(nodes.map(n=>n.id),[1,2]);assert.equal(h,heightAt);
+  factoryCalls++;assert.deepEqual(nodes.map(n=>n.id),[1,2]);
+  // The adapter wraps the height sampler even without overlays; verify its values.
+  for(const node of nodes)assert.equal(h(...node.point),heightAt(...node.point));
   return factory?factory(t,g,nodes,h):{count:22,update:()=>airCalls++};
  };
  const scene=new T.Scene();
@@ -1075,5 +1077,54 @@ if(T){
  }
  for(const highway of ['service','living_street','service_link']){
   assert.equal(quadRoadSegments(road({highway}),[0,0],50,true)[0][3],.047);
+ }
+}
+
+
+// Use the same curved, notched Yoshino outline on the ground and in flight.
+// Keep the stock particle factory's motion and palette, including pause and
+// exact native instance bounds; release its private, replaced geometry.
+if(T){
+ const url=new URL('../../systems/flowering-cherry.js',import.meta.url);
+ if(existsSync(url)){
+  const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(url)).toString('base64'));
+  const {quadPetalGeometry}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+  const world={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+   {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
+  const heightAt=()=>30,scene=new T.Scene();
+  let disposed=0,originalMaterial;
+  const result=replaceQuadLandscapeTrees(T,scene,world,{heightAt,ground:{},
+   addQuadLandscape:(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}}),
+   addFallingPetals:(...args)=>{
+    const effect=cherryPetals(...args),mesh=args[1].getObjectByName('Falling Yoshino petals');
+    originalMaterial=mesh.material;mesh.geometry.addEventListener('dispose',()=>disposed++);
+    return effect;
+   }});
+  const mesh=scene.getObjectByName('Falling Yoshino petals'),ground=quadPetalGeometry(T),p=mesh.geometry.attributes.position;
+  const normals=mesh.geometry.attributes.normal,colors=mesh.geometry.attributes.color;
+  assert.equal(disposed,1);assert.equal(mesh.material,originalMaterial);assert(mesh.material.vertexColors);
+  assert.equal(mesh.count,22);assert.equal(mesh.geometry.index.count/3,14);
+  assert.equal(p.count,ground.attributes.position.count);assert.equal(p.count,colors.count);
+  assert.equal(p.count,normals.count);
+  for(let i=0;i<p.count;i++){
+   assert(Math.abs(p.getX(i)-ground.attributes.position.getX(i))<1e-6);
+   assert(Math.abs(p.getY(i)+ground.attributes.position.getZ(i))<1e-6);
+   assert(Math.abs(p.getZ(i)-40*ground.attributes.position.getY(i))<1e-6);
+   assert(Math.abs(Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i))-1)<1e-5);
+  }
+  assert(mesh.geometry.boundingBox.max.z>0&&mesh.geometry.boundingBox.max.z<.2);
+  const rawGroup=new T.Group(),raw=cherryPetals(T,rawGroup,world.trees,heightAt),rawMesh=rawGroup.children[0];
+  assert.deepEqual(mesh.instanceColor.array,rawMesh.instanceColor.array);
+  const m=new T.Matrix4(),v=new T.Vector3(),camera={x:0,z:0};
+  for(let frame=0;frame<60;frame++){
+   result.update(.2,camera);raw.update(.2,camera);
+   for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,m);
+    const e=m.elements,q=rawMesh.instanceMatrix.array.subarray(16*i,16*i+16);
+    for(let j=0;j<16;j++)if(j<8||j>10)assert.equal(e[j],q[j]);
+    for(let j=0;j<p.count;j++)assert(v.fromBufferAttribute(p,j).applyMatrix4(m).distanceTo(mesh.boundingSphere.center)<=mesh.boundingSphere.radius+1e-6);
+   }
+  }
+  ground.dispose();
  }
 }
