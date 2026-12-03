@@ -1,0 +1,47 @@
+// Seattle-specific adapters for the Gwanak tour.js location/stamp pattern.
+// Public mapped walking-path points, not surveyed entrances.
+export const CODEX_SITES=[
+ {id:26447602,name:'Odegaard Undergraduate Library'},
+ {id:222822705,name:'Husky Union Building'},
+ {id:222825541,name:'Paul G. Allen Center'},
+ {id:1491155067,name:'Bill & Melinda Gates Center'}
+];
+function segmentDistance(x,z,a,b){
+ const dx=b[0]-a[0],dz=b[1]-a[1],q=dx*dx+dz*dz;
+ const t=q?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/q)):0;
+ return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
+}
+function perimeterDistance(x,z,ring){
+ let d=Infinity;
+ for(let i=0;i<ring.length;i++)d=Math.min(d,segmentDistance(x,z,ring[i],ring[(i+1)%ring.length]));
+ return d;
+}
+export function appendCodexTargets(landmarks,world,blocked){
+ if(!world?.origin||!Array.isArray(world.buildings)||!Array.isArray(world.roads)||typeof blocked!=='function')return [];
+ const paths=world.roads.filter(r=>/^(footway|path|pedestrian|living_street)$/.test(r.tags?.highway||'')&&!['private','no','customers'].includes(r.tags?.access)&&!['private','no','customers'].includes(r.tags?.foot)&&(!r.tags?.bridge||r.tags.bridge==='no')&&(!r.tags?.tunnel||r.tags.tunnel==='no')&&(!r.tags?.layer||r.tags.layer==='0')&&r.tags?.indoor!=='yes');
+ const added=[];
+ for(const site of CODEX_SITES){
+  const building=world.buildings.find(b=>String(b.id)===String(site.id)&&b.tags?.name===site.name);
+  const ring=building?.points;if(!ring||ring.length<3)continue;
+  const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),minX=Math.min(...xs)-22,maxX=Math.max(...xs)+22,minZ=Math.min(...zs)-22,maxZ=Math.max(...zs)+22;
+  let best=null;
+  for(const road of paths)for(let i=1;i<road.points.length;i++){
+   const a=road.points[i-1],b=road.points[i];
+   if(Math.max(a[0],b[0])<minX||Math.min(a[0],b[0])>maxX||Math.max(a[1],b[1])<minZ||Math.min(a[1],b[1])>maxZ)continue;
+   const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
+   for(let j=0;j<=n;j++){
+    const t=j/n,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
+    if(x<minX||x>maxX||z<minZ||z>maxZ)continue;
+    const d=perimeterDistance(x,z,ring);
+    if(d<2||d>20||best&&best.d<=d||blocked(x,z,1))continue;
+    best={name:site.name,x,z,d,osmId:site.id,roadId:road.id};
+   }
+  }
+  if(!best)continue;
+  const previous=landmarks.findIndex(p=>p.name===site.name);
+  const {d,...target}=best;
+  if(previous<0)landmarks.push(target);else landmarks[previous]=target;
+  added.push(target);
+ }
+ return added;
+}

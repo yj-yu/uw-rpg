@@ -2,69 +2,109 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.m
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
 import {demoWorld,landmarks} from './demo-world.js';
 import {createStudent} from './systems/student.js';
-import {createVehicle} from './systems/vehicles.js';
+import {addCampusPedestrians} from './systems/campus-pedestrians.js';
+import {addCampusShuttle} from './systems/campus-shuttle.js';
+import {createVehicle,placeVehicleOnGround} from './systems/vehicles.js';
 import {createCityLife} from './systems/city-life.js';
 import {createProgress,createWanted} from './systems/progression.js';
 import {orbitControls} from './systems/camera.js';
-import {buildStreets} from './systems/streets.js';
+import {buildStreets,n22CrossingProfile} from './systems/streets.js';
+import {createBridgeDecks,advanceBridgeWalk} from './systems/bridge-decks.js';
 import {createLandmark,rejectedLandmarkAlias} from './systems/landmark-buildings.js';
+import {addLandmarkSites,footprintShape,insideBuilding} from './systems/landmark-sites.js';
 import {createResearchBuilding,researchProfile} from './assets/buildings/research/cse-facades.mjs';
 import {createBuildingBatches} from './systems/building-batches.js';
+import {appendCodexTargets} from './systems/codex-targets.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
 import {makeTerrain} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
-let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0,furniturePlacements=0;
+import {brockmanTrees} from './systems/brockman-trees.js';
+import {createSeattleSky} from './systems/seattle-sky.js';
+import {createSeattleRain} from './systems/seattle-rain.js';
+import {createSeattleSnow} from './systems/seattle-snow.js';
+import {createStreetWetness} from './systems/street-wetness.js';
+import {addRedSquare} from './systems/red-square.js';
+import {addDrumhellerLandscape} from './systems/drumheller-landscape.js';
+import {addQuadLandscape} from './systems/quad-landscape.js';
+import {addNorthlakeLandscape} from './systems/northlake-landscape.js';
+import {addMemorialWay} from './systems/memorial-way.js';
+import {addSylvanGrove} from './systems/sylvan-grove.js';
+import {addFloweringCherryGrove} from './systems/flowering-cherry.js';
+const streetWetness=createStreetWetness();
+let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0,furniturePlacements=0,landscapeStats=null;
+let outdoorEffects=[];
+let campusShuttle=null;
 const height=(x,z)=>terrain?terrain.height(x,z):0;
+let raisedCrossing=null;
+const movementHeight=(x,z)=>height(x,z)+(raisedCrossing?.lift(x,z)??0);
+let bridgeDecks=new Map(),walkingBridge=null;
 const status=document.querySelector('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xb5c8dc);scene.fog=new THREE.Fog(0xb5c8dc,250,1600);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.5,2500);
 const reviewMode=new URLSearchParams(location.search).get('review')==='1';
 // CI review renders only on demand; normal gameplay retains its animation loop.
 const renderer=new THREE.WebGLRenderer({antialias:!reviewMode,preserveDrawingBuffer:reviewMode});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.querySelector('#world').append(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xffffff,0x65745b,2));const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(100,250,80);scene.add(sun);
+const hemi=new THREE.HemisphereLight(0xffffff,0x65745b,2);scene.add(hemi);const sun=new THREE.DirectionalLight(0xffffff,2);scene.add(sun);
+const skyParam=new URLSearchParams(location.search).get('sky');
+let weatherPreset=['overcast','rain','snow'].includes(skyParam)?skyParam:'clear';
+let rainSeed=20260321;
+const rainFX=createSeattleRain(THREE,scene,{mobile:matchMedia('(pointer: coarse)').matches,random:reviewMode?()=>{rainSeed=(Math.imul(rainSeed,1664525)+1013904223)>>>0;return rainSeed/4294967296;}:Math.random});
+let snowSeed=20260322;
+const snowFX=createSeattleSnow(THREE,scene,{mobile:matchMedia('(pointer: coarse)').matches,random:reviewMode?()=>{snowSeed=(Math.imul(snowSeed,1664525)+1013904223)>>>0;return snowSeed/4294967296;}:Math.random});
+const sky=createSeattleSky(THREE,scene,camera,sun,hemi,{review:reviewMode,overcast:weatherPreset!=='clear',onClock:(clock,day)=>{document.querySelector('#clock').textContent=clock;document.querySelector('#day').textContent=day;}});
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:0x728d61}));ground.rotation.x=-Math.PI/2;scene.add(ground);
 const player=new THREE.Group();const student=createStudent(THREE);student.position.y=-.85;player.add(student);scene.add(player);let gait=0;
 const keys=new Set();let yaw=0,drag=false,loaded=false;const obstacles=[];const reviewBuildings=[];const buildingLabels=[];let reviewTarget=null;
+function addObstacle(ring,holes){
+ obstacles.push({ring,holes,minX:Math.min(...ring.map(v=>v[0])),maxX:Math.max(...ring.map(v=>v[0])),minZ:Math.min(...ring.map(v=>v[1])),maxZ:Math.max(...ring.map(v=>v[1]))});
+}
 function local(lon,lat){return [(lon+122.308)*111320*Math.cos(47.655*Math.PI/180),(47.655-lat)*110574]}
 let spawn=[0,-245]; let active=null,speed=0; const cars=[]; const wanted=createWanted(),progress=createProgress(landmarks);let city=null,previewMode=false;let mapBounds=[-950,-550,950,420];
-function reset(){active=null;speed=0;wanted.reset();player.visible=true;player.position.set(spawn[0],height(...spawn)+.85,spawn[1]);}reset();
+function reset(){walkingBridge=null;active=null;speed=0;wanted.reset();player.visible=true;player.position.set(spawn[0],height(...spawn)+.85,spawn[1]);}reset();
 document.querySelector('#reset').onclick=reset;
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!campusUI?.paused&&!e.target.matches?.('input,textarea,select,button,[contenteditable=true]')&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){e.preventDefault();keys.add(k)}});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
 for(const b of document.querySelectorAll('[data-key]')){b.style.touchAction='none';b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.key)}
 const orbit=orbitControls(renderer.domElement);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!=(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit}
 async function loadLandmarkAssets(){
  try{
-  const response=await fetch('./assets/generated/landmarks.json',{signal:AbortSignal.timeout(12000)});
-  if(!response.ok)return 0;
-  const manifest=await response.json(),loader=new GLTFLoader();
-  for(const item of manifest.models||[]){
+  const directories=['./assets/buildings/campus/','./assets/generated/'];
+  const manifests=await Promise.allSettled(directories.map(async directory=>{
+   const response=await fetch(directory+'landmarks.json',{signal:AbortSignal.timeout(12000)});
+   if(!response.ok)throw Error('Landmark manifest HTTP '+response.status);
+   const manifest=await response.json();
+   return (manifest.models||[]).map(item=>({item,directory}));
+  }));
+  const loader=new GLTFLoader(),replaced=new Set();
+  for(const {item,directory} of manifests.flatMap(result=>result.status==='fulfilled'?result.value:[])){
    const entry=reviewBuildings.find(b=>String(b.id)===String(item.osm_id));if(!entry||entry.source==='research-facade')continue;
+   if(replaced.has(entry.id))continue;
    try{
     // Generated assets are optional. Bound the network wait and keep the mapped
     // procedural replacement if the self-contained GLB is missing or invalid.
     if(!/^[a-z0-9-]+\.glb$/i.test(item.file)||!Array.isArray(item.center)||item.center.length!==2||!item.center.every(Number.isFinite)||!Number.isFinite(item.height))throw Error('Invalid landmark manifest');
-    const asset=await fetch('./assets/generated/'+item.file,{signal:AbortSignal.timeout(15000)});
+    const asset=await fetch(directory+item.file,{signal:AbortSignal.timeout(15000)});
     if(!asset.ok)throw Error('Landmark asset HTTP '+asset.status);
     const bytes=await asset.arrayBuffer();
-    const gltf=await loader.parseAsync(bytes,'./assets/generated/'),model=gltf.scene;
+    const gltf=await loader.parseAsync(bytes,directory),model=gltf.scene;
     const bounds=new THREE.Box3().setFromObject(model);
     if(bounds.isEmpty()||![...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite))throw Error('Invalid landmark bounds');
-    model.name=item.name;model.position.set(item.center[0],height(item.center[0],item.center[1]),item.center[1]);
+    const anchor=item.groundAnchor??item.center;
+    if(!Array.isArray(anchor)||anchor.length!==2||!anchor.every(Number.isFinite))throw Error('Invalid landmark ground anchor');
+    model.name=item.name;model.position.set(item.center[0],height(...anchor),item.center[1]);
     // The GLB replaces the facade, not the OSM collision polygon. Retain a
     // footprint-shaped plinth below the asset datum on sloping ground.
-    const {footprint,foundationBottom}=entry,datum=model.position.y;
+    const {footprint,holes,foundationBottom}=entry,datum=model.position.y;
     if(footprint&&Number.isFinite(foundationBottom)&&datum>foundationBottom){
-      const shape=new THREE.Shape();
-      footprint.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+      const shape=footprintShape(THREE,footprint,holes);
       const geo=new THREE.ExtrudeGeometry(shape,{depth:datum-foundationBottom+.08,bevelEnabled:false});geo.rotateX(-Math.PI/2);
       const plinth=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x85837b,roughness:.95}));
       plinth.name='Mapped footprint foundation (visual approximation)';
       plinth.position.set(-model.position.x,foundationBottom-datum,-model.position.z);model.add(plinth);
     }
-    scene.remove(entry.mesh);entry.mesh=model;scene.add(model);
-    const label=buildingLabels.find(b=>b.name===item.name);if(label)label.sprite.position.y=height(item.center[0],item.center[1])+item.height+2;
+    scene.remove(entry.mesh);entry.mesh=model;entry.glbFile=item.file;scene.add(model);
+    replaced.add(entry.id);
+    const label=buildingLabels.find(b=>b.name===item.name);if(label)label.sprite.position.y=datum+item.height+2;
     landmarkGlbCount++;
    }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message)}
   }
@@ -85,13 +125,66 @@ function build(data){
  // Remove rejected aliases from the runtime copy, including the imported
  // Gwanak HUD/minimap. Preserve source OSM tags and every footprint.
  data={...data,buildings:data.buildings.map(b=>rejectedLandmarkAlias(b.id)?{...b,landmark:null}:b)};
- worldData=data;if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}buildStreets(THREE,scene,data.roads,height);
+ worldData=data;if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}bridgeDecks=terrain?createBridgeDecks(data.roads,height):new Map();
+ raisedCrossing=terrain?n22CrossingProfile(data.roads):null;
+ buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing);
 const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const cx=p.reduce((a,q)=>a+q[0]/p.length,0),cz=p.reduce((a,q)=>a+q[1]/p.length,0);const base=height(cx,cz);let foundation=0;
 // Follow the original footprint: extend the shell down to its lowest sampled edge.
 // This is a visual plinth, not a surveyed foundation or a collision expansion.
 if(data.origin)for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length],n=Math.max(1,Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/4));for(let j=0;j<n;j++){const t=j/n;foundation=Math.max(foundation,base-height(a[0]+t*(q[0]-a[0]),a[1]+t*(q[1]-a[1])));}}
-const special=data.origin?(createResearchBuilding(THREE,b,h,foundation+.25)??createLandmark(THREE,b,h,foundation+.25)):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,source:researchProfile(b)?'research-facade':'landmark',footprint:p,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=(!rejectedLandmarkAlias(b.id)&&b.landmark?.name)||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);obstacles.push({ring:p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))})}
-console.info('Batched building cells:',batches.finish());landcoverStats=addLandcover(THREE,scene,data,height,blocked,terrain?.ground.geometry);console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
+const special=data.origin?(createResearchBuilding(THREE,b,h,foundation+.25)??createLandmark(THREE,b,h,foundation+.25)):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,source:researchProfile(b)?'research-facade':'landmark',footprint:p,holes:b.holes,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=(!rejectedLandmarkAlias(b.id)&&b.landmark?.name)||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);addObstacle(p,b.holes);}
+console.info('Batched building cells:',batches.finish());
+const groundGeometry=terrain?.ground.geometry;
+const fountain=data.origin?addDrumhellerLandscape(THREE,scene,data,height,groundGeometry):null;
+if(fountain)addObstacle(fountain.ring);
+const quad=addQuadLandscape(THREE,scene,data,height,blocked,groundGeometry);
+outdoorEffects=[quad.update,fountain?.update].filter(Boolean);
+const treeGuide=data.origin?brockmanTrees(local,blocked):[];
+landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide);
+landcoverStats.trees+=quad.stats.trees;
+landcoverStats.treeNodeInventory+=quad.stats.replacedTreeNodes;
+if(quad.stats.lawns)landcoverStats.areas.grass=(landcoverStats.areas.grass||0)+quad.stats.lawns;
+const plaza=data.origin?addRedSquare(THREE,scene,height,groundGeometry):null;
+const northlake=data.origin?addNorthlakeLandscape(THREE,scene,data,height):null;
+const memorial=data.origin?addMemorialWay(THREE,scene,data,height,groundGeometry):null;
+const sylvan=data.origin?addSylvanGrove(THREE,scene,data,height,groundGeometry,blocked):null;
+for(const ring of sylvan?.columnBounds??[])addObstacle(ring);
+const pedestrians=data.origin?addCampusPedestrians(THREE,scene,data.roads,movementHeight,blocked):null;
+if(pedestrians)outdoorEffects.push(pedestrians.update);
+campusShuttle=data.origin?addCampusShuttle(THREE,scene,data.roads,movementHeight):null;
+if(campusShuttle)outdoorEffects.push((dt,view)=>campusShuttle.update(dt,view,(active??player).position));
+landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,n22Crossing:Boolean(raisedCrossing),pedestrians:pedestrians?.count??0,shuttle:campusShuttle?.stats(),drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
+console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
+
+async function loadHubTransitKiosk(){
+  // Metro 75403, offset from the boarding coordinate to the outside of the mapped walk.
+  const [stopX,z]=local(-122.30513,47.6545029),x=stopX-1.6;
+  if(blocked(x,z,.4))return;
+  const model=await new GLTFLoader().loadAsync('./assets/streets/hub-transit-kiosk.glb');
+  model.scene.name='HUB NightRide timetable kiosk';
+  model.scene.position.set(x,height(x,z),z);
+  model.scene.rotation.y=1.39;
+  scene.add(model.scene);
+  landscapeStats.hubTransitKiosk=true;
+}
+
+async function loadShuttleBody(){
+  if(!campusShuttle)return;
+  const model=await new GLTFLoader().loadAsync('./assets/streets/nightride-shuttle.glb');
+  campusShuttle.setBody(model.scene);
+  landscapeStats.shuttle.authoredBody=true;
+}
+
+async function loadDennyPewen(){
+  const [x,z]=local(-122.3080931,47.6581488);
+  if(blocked(x,z,.52))return;
+  const model=await new GLTFLoader().loadAsync('./assets/vegetation/denny-yard-pewen.glb');
+  model.scene.name='Denny Yard Pewen';
+  model.scene.position.set(x,height(x,z),z);
+  outdoorEffects.push((_,view)=>{ model.scene.visible=Math.hypot(view.x-x,view.z-z)<260; });
+  scene.add(model.scene);
+  landscapeStats.dennyPewen=true;
+}
 
 const real=new URLSearchParams(location.search).get('map')!=='demo';
 const info=document.createElement('p');document.querySelector('#hud').append(info);
@@ -100,12 +193,11 @@ const mini=document.createElement('div');mini.style.cssText='position:fixed;righ
 const stats=document.createElement('p');stats.setAttribute('aria-live','off');document.querySelector('#hud').append(stats);const notice=document.createElement('p');notice.setAttribute('role','status');document.querySelector('#hud').append(notice);
 const mat=(color)=>new THREE.MeshStandardMaterial({color});
 function box(w,h,d,color,x,y,z,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);parent.add(m);return m}
-function tree(x,z){const t=new THREE.Group();t.position.set(x,height(x,z),z);scene.add(t);const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.23,.4,4,7),mat(0x614337));trunk.position.y=2;t.add(trunk);for(let i=0;i<6;i++){const a=i*2.4;const c=new THREE.Mesh(new THREE.IcosahedronGeometry(2.5,1),mat(i%2?0xf5bbd4:0xffdce8));c.position.set(Math.cos(a)*1.8,4.5+i%3*.6,Math.sin(a)*1.8);t.add(c)}}
-function car(x,z,color,type='sedan'){const g=createVehicle(THREE,type,color);g.position.set(x,height(x,z),z);scene.add(g);cars.push(g);return g;}
-function blocked(x,z,r=.4){return (terrain?.wet(x,z)||false)||x<mapBounds[0]||z<mapBounds[1]||x>mapBounds[2]||z>mapBounds[3]||obstacles.some(b=>x+r>=b.minX&&x-r<=b.maxX&&z+r>=b.minZ&&z-r<=b.maxZ&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.ring)))}
-function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));if(!p||Math.abs(speed)>2)return;player.position.set(p[0],height(...p)+.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){if(near.userData.borrowed!==true){wanted.report('Unauthorized vehicle use');near.userData.borrowed=true;}active=near;player.visible=false;speed=0;orbit.yaw=near.rotation.y;yaw=orbit.yaw;}}
+function car(x,z,color,type='sedan'){const g=createVehicle(THREE,type,color);placeVehicleOnGround(g,x,z,0,height);scene.add(g);cars.push(g);return g;}
+function blocked(x,z,r=.4){return (terrain?.wet(x,z)||false)||x<mapBounds[0]||z<mapBounds[1]||x>mapBounds[2]||z>mapBounds[3]||obstacles.some(b=>x+r>=b.minX&&x-r<=b.maxX&&z+r>=b.minZ&&z-r<=b.maxZ&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(([px,pz])=>insideBuilding(px,pz,b.ring,b.holes)))}
+function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));if(!p||Math.abs(speed)>2)return;player.position.set(p[0],movementHeight(...p)+.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){if(near.userData.borrowed!==true){wanted.report('Unauthorized vehicle use');near.userData.borrowed=true;}walkingBridge=null;active=near;player.visible=false;speed=0;orbit.yaw=near.rotation.y;yaw=orbit.yaw;}}
 action.onclick=interact;addEventListener('keydown',e=>{if(!campusUI?.paused&&!e.target.matches?.('input,textarea,select,button')&&e.key.toLowerCase()==='e'&&!e.repeat)interact()});
-function preview(){previewMode=true;mapBounds=[-950,-550,950,420];build(demoWorld());status.textContent='Hand-built Seattle preview · not surveyed geography';for(let z=-330;z<-155;z+=13){tree(-19,z);tree(19,z)}for(const [x,z,c] of [[110,-245,0x9b294d],[-170,-350,0x4b2e83],[650,-350,0xdaa84a],[-850,310,0x3c708a],[3,-245,0x663399]])car(x,z,c,['sedan','hatchback','suv','shuttle','sedan'][cars.length%5]);for(let x=-850;x<700;x+=35){box(.18,4,.18,0x555555,x,2,-94);box(.8,.25,.5,0xffe5a4,x,4,-94)}city=createCityLife(THREE,scene,blocked);}
+function preview(){previewMode=true;mapBounds=[-950,-550,950,420];build(demoWorld());status.textContent='Hand-built Seattle preview · not surveyed geography';const cherries=[];for(let z=-330;z<-155;z+=13){cherries.push({point:[-19,z]},{point:[19,z]});}addFloweringCherryGrove(THREE,scene,cherries,height,()=>.8);for(const [x,z,c] of [[110,-245,0x9b294d],[-170,-350,0x4b2e83],[650,-350,0xdaa84a],[-850,310,0x3c708a],[3,-245,0x663399]])car(x,z,c,['sedan','hatchback','suv','shuttle','sedan'][cars.length%5]);for(let x=-850;x<700;x+=35){box(.18,4,.18,0x555555,x,2,-94);box(.8,.25,.5,0xffe5a4,x,4,-94)}city=createCityLife(THREE,scene,blocked);}
 const loading=window.UWLoading;
 async function initializeWorld(){
   loading?.progress(20,'Initializing Seattle renderer');
@@ -125,10 +217,16 @@ async function initializeWorld(){
     loading?.progress(65,data?'Building Seattle streets':'Preparing hand-built preview');
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     if(data){
+      const sites=fetch('./data/landmark-sites.json',{signal:AbortSignal.timeout(8000)})
+        .then(response=>response.ok?response.json():null).catch(()=>null);
       try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=(data.waterways||[]).map(w=>({name:w.tags?.name||w.tags?.waterway||'OSM waterway',ftype:['canal','ditch'].includes(w.tags?.waterway)?336:460,order:1,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined,points:w.points}));
       terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]});ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
+      try{const supplements=await sites;if(supplements)data=addLandmarkSites(data,supplements);}catch(e){console.warn('Supplemental landmarks unavailable:',e.message);}
       build(data);
       await loadLandmarkAssets();
+      const transitKiosk=loadHubTransitKiosk().catch(error=>console.warn('HUB timetable asset unavailable:',error.message));
+      const shuttleBody=loadShuttleBody().catch(error=>console.warn('NightRide shuttle asset unavailable:',error.message));
+      const dennyPewen=loadDennyPewen().catch(error=>console.warn('Denny Yard pewen asset unavailable:',error.message));
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
       const origin=local(-122.3078,47.6572);
       const spots=[origin];
@@ -136,13 +234,13 @@ async function initializeWorld(){
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
       const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
       // Review must include the same CC0 geometry as Pages; normal play remains nonblocking.
-      if(reviewMode)await furniture;
+      if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);
       // Use mapped road segments for parked starter vehicles, not the dummy grid.
       const roads=data.roads.filter(r=>['residential','service','unclassified','tertiary','secondary'].includes(r.tags?.highway)&&r.tags?.access!=='private'&&r.tags?.tunnel!=='yes');
       const slots=[];
       for(const r of roads)for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<8)continue;const x=(a[0]+b[0])/2-dz/l*2,z=(a[1]+b[1])/2+dx/l*2;if(!blocked(x,z,2.5))slots.push({x,z,yaw:Math.atan2(-dx,-dz),d:Math.hypot(x-spawn[0],z-spawn[1])});}
       slots.sort((a,b)=>a.d-b.d);
-      for(const p of slots){if(cars.length>=12)break;if(cars.some(c=>Math.hypot(c.position.x-p.x,c.position.z-p.z)<35))continue;const c=car(p.x,p.z,[0x4b2e83,0x967b55,0x4e7490][cars.length%3],['sedan','hatchback','suv'][cars.length%3]);c.rotation.y=p.yaw;}
+      for(const p of slots){if(cars.length>=12)break;if(cars.some(c=>Math.hypot(c.position.x-p.x,c.position.z-p.z)<35))continue;const c=car(p.x,p.z,[0x4b2e83,0x967b55,0x4e7490][cars.length%3],['sedan','hatchback','suv'][cars.length%3]);placeVehicleOnGround(c,p.x,p.z,p.yaw,height);}
     }else preview();
   }else{
     loading?.progress(65,'Planting cherry blossoms and building streets');
@@ -150,11 +248,15 @@ async function initializeWorld(){
     preview();
   }
   if(!previewMode&&reviewBuildings.length){const targets=reviewBuildings.map(b=>{const box=new THREE.Box3().setFromObject(b.mesh);const c=box.getCenter(new THREE.Vector3());return {name:b.name,x:c.x,z:c.z}});const unique=new Map(targets.map(p=>[p.name,p]));landmarks.splice(0,landmarks.length,{name:'The Quad',x:spawn[0],z:spawn[1]},...unique.values());}
+  if(!previewMode&&terrain)appendCodexTargets(landmarks,worldData,blocked);
   if(worldData){campusUI=mountCampusUI({world:worldData,player,orbit,keys,progress,landmarks,renderer,reset,interact});mini.hidden=true;}
   loading?.progress(90,'Rendering the first frame');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   if(reviewMode){
-    window.__uwReview={models:()=>reviewBuildings.map(({id,name,source})=>({id,name,source})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,buildingLabels:buildingLabels.length,landmarkGlbs:landmarkGlbCount,furniturePlacements,focus(id){
+    window.__uwReview={vehiclePoses:()=>cars.map(c=>({type:c.userData.type,position:c.position.toArray(),pitch:c.rotation.x,yaw:c.rotation.y,roll:c.rotation.z,order:c.rotation.order,ground:height(c.position.x,c.position.z)})),focusSlopeVehicle(){const c=cars.reduce((best,c)=>!best||Math.abs(c.rotation.x)+Math.abs(c.rotation.z)>Math.abs(best.rotation.x)+Math.abs(best.rotation.z)?c:best,null);if(!c)return false;reviewTarget={center:c.position.clone().add(new THREE.Vector3(0,.65,0)),r:9};frame(true);return true;},bridges:()=>[...bridgeDecks.values()].map(d=>({id:d.id,name:d.name,length:d.length,start:d.start,end:d.end,width:d.width})),focusBridge(id){const d=bridgeDecks.get(String(id));if(!d)return false;const x=(d.first[0]+d.last[0])/2,z=(d.first[1]+d.last[1])/2;reviewTarget={center:new THREE.Vector3(x,d.deck(x,z),z),r:d.length*.9};frame(true);return true;},streetWetness:()=>streetWetness.stats(),advanceWetness(seconds){if(!reviewMode||!Number.isFinite(seconds)||seconds<0||seconds>120)return false;streetWetness.update(seconds,weatherPreset==='rain'?.65:0);frame(true);return true;},weather(preset){if(!['clear','overcast','rain','snow'].includes(preset))return false;weatherPreset=preset;sky.setOvercast(preset!=='clear');frame(true);return true;},snow:()=>({visible:snowFX.mesh.visible,opacity:snowFX.mesh.material.opacity,flakes:snowFX.mesh.geometry.attributes.position.count,anchor:snowFX.mesh.position.toArray(),camera:camera.position.toArray()}),rain:()=>({visible:rainFX.mesh.visible,opacity:rainFX.mesh.material.opacity,streaks:rainFX.mesh.geometry.attributes.position.count/2,anchor:rainFX.mesh.position.toArray(),camera:camera.position.toArray()}),sky:()=>({name:sky.sky.name,shader:sky.sky.material.isShaderMaterial,centered:sky.sky.position.distanceTo(camera.position)<.001,solar:sky.uniforms.sunDir.value.toArray(),lunar:sky.uniforms.uMoonDir.value.toArray(),cloud:sky.uniforms.uCloud.value.toArray(),fog:[scene.fog.near,scene.fog.far],clock:document.querySelector('#clock').textContent}),models:()=>reviewBuildings.map(({id,name,source,glbFile})=>({id,name,source,glbFile})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,landscapes:landscapeStats,buildingLabels:buildingLabels.length,landmarkGlbs:landmarkGlbCount,furniturePlacements,focusGround(x,z,r,azimuth,elevation){
+      if(![x,z,r,azimuth,elevation].every(Number.isFinite)||r<=0)return false;
+      reviewTarget={center:new THREE.Vector3(x,height(x,z)+1,z),r,offset:[Math.sin(azimuth),elevation,Math.cos(azimuth)]};frame(true);return true;
+    },focus(id){
       const entry=reviewBuildings.find(b=>b.id===id);if(!entry)return false;
       const box=new THREE.Box3().setFromObject(entry.mesh),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
       const r=Math.max(size.x,size.z,size.y,16);reviewTarget={center,r};frame(true);return true;
@@ -165,8 +267,8 @@ async function initializeWorld(){
 }
 initializeWorld().catch(error=>{console.error(error);loading?.fail()});
 const clock=new THREE.Clock();function frame(force=false){if(!reviewMode)requestAnimationFrame(()=>frame());else if(!force)return;const dt=reviewMode||campusUI?.paused?0:Math.min(clock.getDelta(),.05);if(campusUI?.paused){clock.getDelta();keys.clear();}let f=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')),s=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));let target=player;yaw=orbit.yaw;
-if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*dt*(spec?.accel||6),-8,spec?.maxSpeed||30);if(!f)speed*=Math.exp(-dt*1.6);if(Math.abs(speed)>.2)active.rotation.y-=s*dt*(active.userData.spec?.turn||1.5)*Math.sign(speed);const x=active.position.x-Math.sin(active.rotation.y)*speed*dt,z=active.position.z-Math.cos(active.rotation.y)*speed*dt;if(!blocked(x,z,2)){active.position.x=x;active.position.z=z;active.position.y=height(x,z)}else speed=0;active.userData.animate?.(dt,speed,s);target=active;}
-else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){player.position.x=x;player.position.z=z;player.position.y=height(x,z)+.85}}
+if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*dt*(spec?.accel||6),-8,spec?.maxSpeed||30);if(!f)speed*=Math.exp(-dt*1.6);if(Math.abs(speed)>.2)active.rotation.y-=s*dt*(active.userData.spec?.turn||1.5)*Math.sign(speed);const x=active.position.x-Math.sin(active.rotation.y)*speed*dt,z=active.position.z-Math.cos(active.rotation.y)*speed*dt;if(!blocked(x,z,2)){placeVehicleOnGround(active,x,z,active.rotation.y,movementHeight)}else{speed=0;placeVehicleOnGround(active,active.position.x,active.position.z,active.rotation.y,movementHeight);}active.userData.animate?.(dt,speed,s);target=active;}
+else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){const step=advanceBridgeWalk(bridgeDecks,walkingBridge,[player.position.x,player.position.z],[x,z],movementHeight);if(!step.blocked){walkingBridge=step.id;player.position.x=x;player.position.z=z;player.position.y=step.y+.85}}}
 if(!active){const moving=Math.hypot(f,s)>0;gait+=dt*(moving?11:0);student.userData.animate(gait,moving?1:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 const d=orbit.distance,flat=Math.cos(orbit.pitch)*d;camera.position.set(target.position.x+Math.sin(orbit.yaw)*flat,target.position.y+1+Math.sin(orbit.pitch)*d,target.position.z+Math.cos(orbit.yaw)*flat);camera.lookAt(target.position.x,target.position.y+1,target.position.z);
-let nearestBuilding=null,nearestBuildingDistance=Infinity;for(const label of buildingLabels){const d=Math.hypot(label.x-target.position.x,label.z-target.position.z);label.sprite.visible=d<95;if(d<nearestBuildingDistance){nearestBuildingDistance=d;nearestBuilding=label}}info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';if(nearestBuilding&&nearestBuildingDistance<55)info.textContent+=' · '+nearestBuilding.name;const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);}if(loaded&&dt>0){progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}if(reviewTarget){const {center,r}=reviewTarget;camera.position.set(center.x-r*.95,center.y+r*.48,center.z+r*.70);camera.lookAt(center);}campusUI?.update(performance.now());renderer.render(scene,camera);if(reviewMode)renderer.getContext().finish()}frame();
+let nearestBuilding=null,nearestBuildingDistance=Infinity;for(const label of buildingLabels){const d=Math.hypot(label.x-target.position.x,label.z-target.position.z);label.sprite.visible=d<95;if(d<nearestBuildingDistance){nearestBuildingDistance=d;nearestBuilding=label}}info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';if(nearestBuilding&&nearestBuildingDistance<55)info.textContent+=' · '+nearestBuilding.name;const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);}if(loaded&&dt>0){progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}if(reviewTarget){const {center,r,offset=[-.95,.48,.70]}=reviewTarget;camera.position.set(center.x+r*offset[0],center.y+r*offset[1],center.z+r*offset[2]);camera.lookAt(center);}for(const update of outdoorEffects)update(dt,camera.position);sky.update(dt);rainFX.update(dt,weatherPreset==='rain'?.65:0,camera.position,height);snowFX.update(dt,weatherPreset==='snow'?.65:0,camera.position,height,.2,.125);streetWetness.update(dt,weatherPreset==='rain'?.65:0);campusUI?.update(performance.now());renderer.render(scene,camera);if(reviewMode)renderer.getContext().finish()}frame();

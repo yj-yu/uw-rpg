@@ -1,13 +1,13 @@
 // Authorized KAIST RPG campus-planting.js, blob 6236eff7aced5291577c7d4d029bfebc2f53d5b4.
 // Original branching stem and multi-lobed canopy geometry; no KAIST coordinates or canopy data.
 // Seattle placement and colors are supplied by landcover.js.
-export function crownGeometry(T, low, far = false) {
+export function crownGeometry(T, low, far = false, conifer = false) {
     const positions = [],
       normals = [],
       colors = [],
       v = new T.Vector3(),
       n = new T.Vector3();
-    const lobes = far
+    const lobes = conifer ? coniferBoughs(far) : far
       ? [
           [-0.23, 0.07, 0, 0.85, 0.93, 0.92],
           [0.26, -0.03, 0.05, 0.78, 0.83, 0.84]
@@ -17,17 +17,18 @@ export function crownGeometry(T, low, far = false) {
           [-0.38, -0.12, 0.11, 0.64, 0.65, 0.72],
           [0.36, -0.16, 0.28, 0.65, 0.67, 0.69]
         ];
-    if (!low) lobes.push([0.09, -0.17, -0.4, 0.65, 0.61, 0.64]);
+    if (!low && !conifer) lobes.push(
+      [0.09, -0.17, -0.47, 0.60, 0.60, 0.64], [-0.47, .24, -.24, .53, .59, .52],
+      [.48, .31, -.17, .49, .53, .52], [.04, -.29, .48, .52, .43, .56],
+    );
     for (const [i, [cx, cy, cz, rx, ry, rz]] of lobes.entries()) {
-      const geo =
-        low && (i > 0 || far)
-          ? new T.OctahedronGeometry(1, 0).rotateY(i * 0.81 + 0.32)
-          : new T.IcosahedronGeometry(1, i === 0 && !low ? 1 : 0);
+      const geo = new T.IcosahedronGeometry(1, far ? 0 : low || conifer ? 1 : 2);
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i);
-        const ripple = Math.sin(v.x * 12 + v.y * 7 + cx * 21) * Math.cos(v.z * 8 - v.y * 6 + cz * 13);
-        v.multiplyScalar(1 + 0.085 * ripple);
+        const ripple = Math.sin(v.x * 8 + v.y * 6 + cx * 21) * Math.cos(v.z * 7 - v.y * 5 + cz * 13);
+        const contour = Math.sin(v.z * 4 + v.y * 4 + i) * Math.cos(v.x * 4 + v.y * 3);
+        v.multiplyScalar(1 + 0.085 * ripple + .09 * contour);
         const y = v.y * ry + cy,
           shade = 0.8 + 0.18 * y + 0.115 * ripple;
         positions.push(v.x * rx + cx, y, v.z * rz + cz);
@@ -46,6 +47,23 @@ export function crownGeometry(T, low, far = false) {
       geometry.setAttribute(name, new T.Float32BufferAttribute(list, 3));
     return geometry;
   }
+
+function coniferBoughs(far) {
+  const boughs = [[.03,.78,0,.22,.30,.22],[.04,.28,0,.37,.55,.39],[0,-.33,.02,.42,.50,.43]];
+  const tiers = far ? 3 : 6;
+  for (let tier = 0; tier < tiers; tier++) {
+    const progress = tier / (tiers - 1);
+    const radius = .85 - .58 * progress;
+    const y = -.67 + 1.39 * progress;
+    const arms = far ? 2 : 4;
+    for (let arm = 0; arm < arms; arm++) {
+      const angle = arm * Math.PI * 2 / arms + tier * 2.39996;
+      boughs.push([Math.cos(angle) * radius * .58, y + Math.sin(arm * 4 + tier) * .08,
+        Math.sin(angle) * radius * .58, radius * .55, .14 + radius * .13, radius * .55]);
+    }
+  }
+  return boughs;
+}
 export function stemGeometry(T, low, far = false) {
     const positions = [],
       normals = [],
@@ -61,7 +79,7 @@ export function stemGeometry(T, low, far = false) {
       const start = new T.Vector3(...a),
         end = new T.Vector3(...b),
         axis = end.clone().sub(start);
-      const geo = new T.CylinderGeometry(top, base, axis.length(), low ? 4 : 5, 1, true);
+      const geo = new T.CylinderGeometry(top, base, axis.length(), far ? 4 : low ? 7 : 10, 1, true);
       geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, axis.normalize()));
       start.lerp(end, 0.5);
       geo.translate(start.x, start.y, start.z);

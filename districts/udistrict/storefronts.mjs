@@ -339,7 +339,10 @@ export function storefrontVertices(plans,height,grid){
 }
 
 export function addStorefronts(T,scene,world,height,grid){
- const data=storefrontVertices(planStorefronts(world),height,grid);
+ return buildStorefrontMesh(T,scene,planStorefronts(world),height,grid);
+}
+function buildStorefrontMesh(T,scene,plans,height,grid){
+ const data=storefrontVertices(plans,height,grid);
  if(!data.ids.length)return {count:0,mesh:null,ids:[]};
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
@@ -402,7 +405,30 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  if(previous?.result.mesh.parent===scene){
   return previous.world===world&&previous.terrain===terrain&&previous.dem===dem&&previous.height===terrain.height&&previous.ground===terrain.ground?previous.result:empty();
  }
- const result=addStorefronts(T,scene,world,terrain.height,g);
+ // Verify the actual land elevations at the four DEM nodes surrounding
+ // each selected frontage endpoint and center. A flat fallback mesh can
+ // share the same dimensions and x/z coordinates as the surveyed terrain.
+ // The shared terrain renderer lowers wet nodes; The Ave storefronts
+ // must be on dry land, so reject wet or mismatched local samples.
+ const plans=planStorefronts(world);
+ if(!Array.isArray(g.heights)||g.heights.length!==pos.count)return empty();
+ const checked=new Set();
+ for(const plan of plans)for(const [x,z] of [plan.a,plan.q,plan.center]){
+  const u=(x-g.x)/g.dx,v=(z-g.z)/g.dz;
+  if(u<0||v<0||u>g.nx-1||v>g.nz-1)return empty();
+  const i=Math.min(g.nx-2,Math.floor(u)),j=Math.min(g.nz-2,Math.floor(v));
+  for(const [ix,iz] of [[i,j],[i+1,j],[i,j+1],[i+1,j+1]]){
+   const k=iz*g.nx+ix;
+   if(checked.has(k))continue;
+   checked.add(k);
+   const px=g.x+ix*g.dx,pz=g.z+iz*g.dz,expected=g.heights[k];
+   if(!matches(k,px,pz)||!Number.isFinite(expected)||
+      terrain.wet?.(px,pz)||
+      !(Math.abs(pos.getY(k)-expected)<.001)||
+      !(Math.abs(terrain.height(px,pz)-expected)<.001))return empty();
+  }
+ }
+ const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
  if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,ground:terrain.ground,result});
  return result;
 }

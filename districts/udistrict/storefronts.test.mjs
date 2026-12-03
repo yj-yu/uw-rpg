@@ -449,7 +449,9 @@ if(process.argv.includes('--three')){
  const ground=new T.Mesh(new T.PlaneGeometry(g.dx*(g.nx-1),g.dz*(g.nz-1),g.nx-1,g.nz-1));
  ground.geometry.rotateX(-Math.PI/2);
  ground.geometry.translate(g.x+g.dx*(g.nx-1)/2,0,g.z+g.dz*(g.nz-1)/2);
- const terrain={height:h,ground,grid:{nx:g.nx,nz:g.nz,dx:g.dx,dz:g.dz}};
+ const groundPos=ground.geometry.getAttribute('position');
+ for(let k=0;k<groundPos.count;k++)groundPos.setY(k,g.heights[k]);
+ const terrain={height:h,wet:()=>false,ground,grid:{nx:g.nx,nz:g.nz,dx:g.dx,dz:g.dz}};
  const fail=[
   [null,dem,world],
   [terrain,{...dem,grid:{...g,verticalDatum:'EGM96'}},world],
@@ -458,12 +460,23 @@ if(process.argv.includes('--three')){
   [terrain,{...dem,bounds:dem.bounds.map(v=>v+.01)},world],
   [terrain,dem,{...world,origin:[127,36]}],
   [{...terrain,ground:null},dem,world],
-  [{...terrain,grid:{...terrain.grid,dx:g.dx+1}},dem,world]
+  [{...terrain,grid:{...terrain.grid,dx:g.dx+1}},dem,world],
+  [{...terrain,height:()=>0},dem,world],
+  [{...terrain,height:(x,z)=>h(x,z)+.5},dem,world],
+  [{...terrain,wet:()=>true},dem,world]
  ];
  for(const [runtime,source,map] of fail){
   assert.equal(mountSurveyedStorefronts(T,scene,map,runtime,source).count,0);
   assert.equal(scene.children.length,0);
  }
+ // A same-size mesh with an incorrect local vertical coordinate must fail.
+ const [px,pz]=plans[0].a;
+ const node=Math.floor((pz-g.z)/g.dz)*g.nx+Math.floor((px-g.x)/g.dx);
+ const originalY=groundPos.getY(node);
+ groundPos.setY(node,originalY+1);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(scene.children.length,0);
+ groundPos.setY(node,originalY);
  const mounted=mountSurveyedStorefronts(T,scene,world,terrain,dem);
  assert.deepEqual(mounted.ids,exact.ids);
  assert.equal(mounted.mesh.geometry.index.count,exact.positions.length/3);

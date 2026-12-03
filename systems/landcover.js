@@ -1,5 +1,7 @@
 import {selectTreeLocations,treeKind} from './tree-placement.js';
+import {addFloweringCherryGrove} from './flowering-cherry.js';
 import {stemGeometry,crownGeometry,leafMaterial} from './tree-geometry.js';
+import {addBrockmanTreeMeshes} from './brockman-trees.js';
 import {woodlandProxyPoints} from './woodland.js';
 // OSM-mapped parks, grass, woodland and tree inventory, draped over USGS DEM.
 // Directly adapted from authorized KAIST campus-surface-mesh.js, blob 4c60c67544ac3da492a296d1144c86561896028e.
@@ -21,6 +23,32 @@ import {woodlandProxyPoints} from './woodland.js';
       d = e;
     }
     return out;
+  }
+// Face cleanup directly reused from the same authorized KAIST module, blob 3586ccb62d9d28436bc0ba0078d309ef1946ca07.
+  // OSM-derived parking/road boundaries may land exactly on grid edges.
+  // Keep only real convex faces; repeated endpoints otherwise create zero-area
+  // triangles in the ground-marking fan. No terrain heights or source coordinates
+  // are changed. Data attribution: https://www.openstreetmap.org/copyright (ODbL).
+  function emitFace(p, emit) {
+    const clean = [];
+    for (const v of p) {
+      const last = clean[clean.length - 1];
+      if (!last || Math.hypot(v[0] - last[0], v[1] - last[1]) > 1e-9) clean.push(v);
+    }
+    if (clean.length > 1 && Math.hypot(clean[0][0] - clean.at(-1)[0], clean[0][1] - clean.at(-1)[1]) <= 1e-9) clean.pop();
+    if (clean.length < 3) return;
+    // Remove intermediate collinear points before downstream fan triangulation.
+    for (let i = clean.length - 1; i >= 0 && clean.length >= 3; i--) {
+      const a = clean[(i + clean.length - 1) % clean.length], b = clean[i], c = clean[(i + 1) % clean.length];
+      const abx = b[0] - a[0], abz = b[1] - a[1], bcx = c[0] - b[0], bcz = c[1] - b[1];
+      if (Math.abs(abx * bcz - abz * bcx) <= 1e-10 && abx * bcx + abz * bcz >= 0) clean.splice(i, 1);
+    }
+    if (clean.length < 3) return;
+    const a = clean[0];
+    let twiceArea = 0;
+    for (let i = 1; i + 1 < clean.length; i++)
+      twiceArea += (clean[i][0] - a[0]) * (clean[i+1][1] - a[1]) - (clean[i][1] - a[1]) * (clean[i+1][0] - a[0]);
+    if (Math.abs(twiceArea) > 1e-10) emit(clean);
   }
   export function terrainClip(bounds, geometry) {
     const [x0, z0, x1, z1] = bounds,
@@ -50,9 +78,9 @@ import {woodlandProxyPoints} from './woodland.js';
           if (cell.length < 3) continue;
           const diagonal = (v) => 1 - (v[0] - left) / gx - (v[1] - top) / gz;
           if (cell.some((v) => diagonal(v) < -1e-7) && cell.some((v) => diagonal(v) > 1e-7)) {
-            emit(clip(cell, diagonal));
-            emit(clip(cell, (v) => -diagonal(v)));
-          } else emit(cell);
+            emitFace(clip(cell, diagonal), emit);
+            emitFace(clip(cell, (v) => -diagonal(v)), emit);
+          } else emitFace(cell, emit);
         }
       }
     };
@@ -103,46 +131,135 @@ export function walkLine(points, spacing, place) {
   }
 }
 
-export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
+// Sector grouping directly adapted from KAIST campus-planting.js, blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5.
+// Use independent Three.js instance buffers instead of hidden parent buffers:
+// UW has no donor K.trees parent API. Preserve original per-kind indices,
+// terrain heights, species geometry and instance transforms across sectors.
+// Directly adapted from KAIST campus-planting.js (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5), canopy sector LOD.
+// Instance matrices remain in absolute Seattle coordinates; the parent offset is
+// cancelled on both children. The donor's hysteresis and near-side distance are retained.
+export function treeSectorLOD(T,mesh,farGeometry){
+ const lod=new T.LOD(),far=new T.InstancedMesh(farGeometry,mesh.material,0);
+ far.count=mesh.count;
+ far.instanceMatrix=mesh.instanceMatrix;
+ far.instanceColor=mesh.instanceColor;
+ far.name=mesh.name+'-distant';
+ far.castShadow=mesh.castShadow;far.receiveShadow=mesh.receiveShadow;
+ far.computeBoundingSphere();
+ lod.position.copy(mesh.boundingSphere.center);
+ mesh.position.copy(lod.position).negate();
+ far.position.copy(mesh.position);
+ lod.addLevel(mesh,0);
+ lod.addLevel(far,mesh.boundingSphere.radius+220,.12);
+ // Three.js LOD initially leaves both children visible until the first render.
+ far.visible=false;
+ return lod;
+}
+// Per-instance canopy hues directly adapted from KAIST campus-planting.js
+// (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5): coordinate-seeded hue index.
+// Seattle-specific visual palettes are estimates, not surveyed foliage colors.
+// Donor canopy rotation (q.setFromAxisAngle(up, r * 2 * Math.PI)) also keeps
+// non-cherry silhouettes stable across OSM reorderings; preserve Quad cherry poses.
+export function treeCanopyHues(T,kind){
+ const hues=kind==='evergreen'?['#315d45','#2c5542','#39694b','#365f4e','#3d6650','#2e5848']:
+  kind==='deciduous'?['#527e4d','#5c8551','#63894f','#4c764a','#597c48','#648b59']:null;
+ return hues&&hues.map(s=>new T.Color(s));
+}
+export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownGeometry,trunkMat,canopyMat,distant=null){
+ const sectors=new Map();
+ for(const [i,tree] of pts.entries()){
+  const key=Math.floor(tree[0]/240)+","+Math.floor(tree[1]/240);
+  if(!sectors.has(key))sectors.set(key,[]);
+  sectors.get(key).push({tree,i});
+ }
+ const cherry=kind==='cherry',evergreen=kind==='evergreen',o=new T.Object3D(),hues=treeCanopyHues(T,kind);
+ for(const [key,sector] of sectors){
+  const trunks=new T.InstancedMesh(trunkGeometry,trunkMat,sector.length);
+  const crowns=new T.InstancedMesh(crownGeometry,canopyMat,sector.length);
+  sector.forEach(({tree:[x,z],i},slot)=>{
+   const y=height(x,z);
+   const r=Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1;
+   const variation=.8+.35*r;
+   const size=cherry?1:variation*(evergreen?1.35:1.1);
+   o.position.set(x,y+(cherry?1.35:-.035),z);o.scale.set(size,size,size);o.rotation.y=cherry?(i*2.399)%6.28:r*2*Math.PI;o.updateMatrix();trunks.setMatrixAt(slot,o.matrix);
+   o.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
+   o.scale.set(cherry?1.25:evergreen?1.85*size:2.6*size,cherry?1.05:evergreen?3.7*size:2.3*size,cherry?1.2:evergreen?1.85*size:2.4*size);
+   o.updateMatrix();crowns.setMatrixAt(slot,o.matrix);
+   if(hues)crowns.setColorAt(slot,hues[Math.floor(r*hues.length)]);
+  });
+  trunks.instanceMatrix.needsUpdate=crowns.instanceMatrix.needsUpdate=true;
+  if(crowns.instanceColor)crowns.instanceColor.needsUpdate=true;
+  trunks.computeBoundingSphere();crowns.computeBoundingSphere();
+  trunks.name='Woodland and mapped tree trunks '+kind+' '+key;
+  crowns.name='Woodland and mapped '+kind+' canopies '+key;
+  if(distant&&!cherry)scene.add(treeSectorLOD(T,trunks,distant.trunk),treeSectorLOD(T,crowns,distant.crown));
+  else scene.add(trunks,crowns);
+ }
+ return sectors.size;
+}
+
+// Apply the existing woodland.js OSM ring guard before either ground meshes or
+// visual woodland proxies. Reject corrupt inputs without inventing coordinates.
+export function validParcelRing(p){
+ if(!Array.isArray(p)||p.length<4||!p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)))return false;
+ if(p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])return false;
+ return new Set(p.map(q=>q.join(','))).size>=3;
+}
+
+export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,guide=[]){
  const palette={grass:0x719568,meadow:0x829d68,forest:0x496d50,wood:0x527756,scrub:0x788e5d,heath:0x8c9b66,wetland:0x587d6c,park:0x7d9b69,garden:0x7b9a66,pitch:0x6d9669,recreation_ground:0x77976b,playground:0x9a9a71,orchard:0x6b8d5b,allotments:0x8ba36e,cemetery:0x6b8864};
+ // Reconcile UW PR #92 with the current guide-tree and cherry integration.
+ // Shared-material pattern: SNU gfx-plus.js (blob ff308c10f4c1d81ab785b457daf4880bcd008552)
+ // and KAIST campus-planting.js (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
+ // Vertex colors remain per parcel; allocate lazily and only within this scene build.
+ let areaMaterial=null;
  const groups=new Map();
- for(const a of data.areas||[]){
+ const areas=(data.areas||[]).filter(a=>validParcelRing(a?.points));
+ for(const a of areas){
   const t=a.tags||{},kind=t.leisure||t.landuse||t.natural;
-  const color=palette[kind];if(!color||a.points.length<4)continue;
-  const p=a.points;if(p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])continue;
+  if(!Object.hasOwn(palette,kind))continue;
+  const color=palette[kind],p=a.points;
   const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   let g=new T.ShapeGeometry(shape);g.rotateX(-Math.PI/2);
   if(ground){const flat=g;g=drapeTriangles(T,flat,ground,height);flat.dispose();}
-  const pos=g.attributes.position;if(!pos.count){g.dispose();continue;}const colors=new Float32Array(pos.count*3),base=new T.Color(color);
+  const pos=g.attributes.position;if(!pos.count||(g.index&&g.index.count<3)){g.dispose();continue;}const colors=new Float32Array(pos.count*3),base=new T.Color(color);
   for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);pos.setY(i,height(x,z)+.045);const noise=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13);colors.set([base.r*noise,base.g*noise,base.b*noise],i*3)}
   g.setAttribute('color',new T.BufferAttribute(colors,3));g.computeVertexNormals();
-  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
+  const mesh=new T.Mesh(g,areaMaterial??=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
  }
  const unique=selectTreeLocations(data.trees,data.treeRows,blocked,walkLine);
- const treeKinds={evergreen:[],deciduous:[],cherry:[]};
- for(const t of unique)treeKinds[treeKind(t.tags)].push(t.point);
+ const treeKinds={evergreen:[],deciduous:[]};
+ const cherries=[];
+ for(const t of unique){
+  const kind=treeKind(t.tags);
+  if(kind==='cherry'){cherries.push(t);continue;}
+  if(guide.some(({point})=>Math.hypot(point[0]-t.point[0],point[1]-t.point[1])<3.2))continue;
+  treeKinds[kind].push(t.point);
+ }
  // Wood/forest polygons supply visual canopy coverage when individual OSM nodes are sparse.
  // Keep the source counts separate: proxy trees must never be reported as mapped nodes.
- const proxies=woodlandProxyPoints(data.areas,data.roads,blocked,unique.map(t=>t.point));
+ const proxies=woodlandProxyPoints(areas,data.roads,blocked,[...unique,...guide].map(t=>t.point));
  for(const p of proxies)treeKinds[p.kind].push(p.point);
- const cherryTrunk=new T.CylinderGeometry(.11,.19,2.7,7),cherryCrown=new T.IcosahedronGeometry(1,1);
- const branchTrunk=stemGeometry(T,false),branchCrown=crownGeometry(T,false);
+ addFloweringCherryGrove(T,scene,cherries,height,()=>.58);
+ const branchTrunk=stemGeometry(T,false),farTrunk=stemGeometry(T,true,true);
  const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
+ // Like the KAIST canopy batch (campus-planting.js, blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5),
+ // share one foliage material and procedural texture. Species differences are
+ // already carried by the per-instance color and transform.
+ let sharedCanopyMat=null,treeSectors=0;
+ if(guide.length){
+  sharedCanopyMat=leafMaterial(T,0xffffff);
+  addBrockmanTreeMeshes(T,scene,guide,height,trunkMat,sharedCanopyMat);
+ }
  for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
-  const cherry=kind==='cherry',evergreen=kind==='evergreen';
-  const colors={evergreen:0x315d45,deciduous:0x527e4d,cherry:0xe9aeca};
-  const canopyMat=cherry?new T.MeshStandardMaterial({color:colors[kind],roughness:.95}):leafMaterial(T,colors[kind]);
-  const trunks=new T.InstancedMesh(cherry?cherryTrunk:branchTrunk,trunkMat,pts.length);
-  const crowns=new T.InstancedMesh(cherry?cherryCrown:branchCrown,canopyMat,pts.length),o=new T.Object3D();
-  pts.forEach(([x,z],i)=>{const y=height(x,z);
-   const variation=.8+.35*(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1);
-   const size=cherry?1:variation*(evergreen?1.35:1.1);
-   o.position.set(x,y+(cherry?1.35:-.035),z);o.scale.set(size,size,size);o.rotation.y=(i*2.399)%6.28;o.updateMatrix();trunks.setMatrixAt(i,o.matrix);
-   o.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
-   o.scale.set(cherry?1.25:evergreen?1.85*size:2.6*size,cherry?1.05:evergreen?3.7*size:2.3*size,cherry?1.2:evergreen?1.85*size:2.4*size);
-   o.updateMatrix();crowns.setMatrixAt(i,o.matrix);
-  });trunks.computeBoundingSphere();crowns.computeBoundingSphere();trunks.name='Woodland and mapped tree trunks';crowns.name='Woodland and mapped '+kind+' canopies';scene.add(trunks,crowns);
+  // Per-instance colors are already linearized by Three.Color. A white base
+  // avoids multiplying the Seattle palette by a second dark green tint.
+  const canopyMat=sharedCanopyMat??=leafMaterial(T,0xffffff);
+  const conifer=kind==='evergreen';
+  const crown=crownGeometry(T,false,false,conifer);
+  const distant={trunk:farTrunk,crown:crownGeometry(T,true,true,conifer)};
+  treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,branchTrunk,crown,trunkMat,canopyMat,distant);
  }
 
- return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
+ return {areas:[...groups.entries()].reduce((a,[k,v])=>(a[k]=v,a),{}),trees:unique.filter(t=>!t.rowSample).length,guideTrees:guide.length,cherries:cherries.length,treeRowSamples:unique.filter(t=>t.rowSample).length,woodlandProxyTrees:proxies.length,treeSectors,treeNodeInventory:(data.trees||[]).length,treeRowInventory:(data.treeRows||[]).length};
 }

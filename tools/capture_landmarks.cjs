@@ -42,7 +42,42 @@ const path = require('node:path');
     await screenshot('settings.png');
     await page.evaluate(()=>document.querySelector('#game-options').close());
     await screenshot('play-hud.png');
-    const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
+    // Actual browser UI: choose a fictional rally, gate a mapped stamp,
+    // complete a knowledge-only quiz and retain the active selection.
+    // The legacy #codex-open button lives in the normally hidden side panel.
+    // Exercise the visible SNU menu entry used by players, not a forced click.
+    await page.locator('#hx-menu').click();
+    const campusMenu=page.locator('#gm-menu');
+    await campusMenu.getByRole('tab',{name:'Campus life',exact:true}).click();
+    await campusMenu.getByRole('button',{name:'Husky History Codex',exact:true}).click();
+    const codex=page.locator('#campus-codex');
+    await codex.waitFor({state:'visible'});
+    const clickCodex=name=>codex.getByRole('button',{name,exact:true}).click();
+    await clickCodex('Campus quests');
+    await clickCodex('Follow Postdoc Poster Trail');
+    await clickCodex('Next quest step');
+    await clickCodex('2003');
+    if(!(await codex.innerText()).includes('Visit Paul G. Allen Center'))throw Error('Mapped stamp must require discovery');
+    await clickCodex('Campus quests');
+    await clickCodex('Sharing Research');
+    await clickCodex('Undergraduate researchers');
+    const codexState=await page.evaluate(()=>({active:localStorage.getItem('uw-campus-codex-active-v1'),stamps:JSON.parse(localStorage.getItem('uw-campus-codex-v1')||'{}')}));
+    if(codexState.active!=='research'||codexState.stamps.symposium!==true||codexState.stamps['allen-center'])throw Error('Codex save or mapped discovery gating failed');
+    await clickCodex('Campus quests');
+    await screenshot('campus-codex-rally.png');
+    fs.writeFileSync(out+'/campus-codex.json',JSON.stringify(codexState,null,2));
+    await clickCodex('Close');
+    // The menu previously replaced the game clock with the real Pacific clock.
+    // Exercise the menu refresh twice and ensure both HUDs still mirror the sky.
+    await page.waitForTimeout(650);
+    const sky=await page.evaluate(()=>({...window.__uwReview.sky(),miniClock:document.querySelector('#hx-clk')?.textContent,day:document.querySelector('#day')?.textContent}));
+    if(sky.miniClock!=='12:00'||sky.day!=='2026-03-21 · Game PST')throw Error('SNU HUD does not mirror the Seattle game clock: '+JSON.stringify(sky));
+    if(!sky.shader||!sky.centered||sky.name!=='SNU Seattle procedural sky'||sky.clock!=='12:00'||Math.abs(Math.hypot(...sky.solar)-1)>1e-6||sky.solar[1]<.5)throw Error('Seattle sky or deterministic review clock missing: '+JSON.stringify(sky));
+    if(!Array.isArray(sky.lunar)||Math.abs(Math.hypot(...sky.lunar)-1)>1e-6)throw Error('Lunar shader uniform missing: '+JSON.stringify(sky));
+    if(!Array.isArray(sky.cloud)||sky.cloud.length!==4||Math.abs(sky.cloud[0]-0.47355177651450503)>1e-6||sky.cloud[3]!==.45||sky.fog?.[0]!==250||sky.fog?.[1]!==1600)throw Error('SNU daily cloud or UW clear fog missing: '+JSON.stringify(sky));
+    fs.writeFileSync(out+'/sky.json',JSON.stringify(sky,null,2));
+
+    const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landscapes:window.__uwReview.landscapes,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
     if(!diagnostics.terrain||diagnostics.terrain.nx<500||diagnostics.terrain.nz<500)throw Error('High-resolution DEM did not load in browser');
     if(!diagnostics.terrain.water?.some(n=>/Lake Union/i.test(n||''))||!diagnostics.terrain.water?.some(n=>/Lake Washington/i.test(n||'')))throw Error('Real lake surfaces missing in browser');
     fs.writeFileSync(out+'/terrain-landcover.json',JSON.stringify(diagnostics,null,2));
@@ -53,22 +88,75 @@ const path = require('node:path');
       if(diagnostics.landcover.treeNodeInventory!==map.trees.length||diagnostics.landcover.treeRowInventory!==(map.treeRows||[]).length||diagnostics.landcover.trees<1)throw Error('Actual OSM vegetation inventory did not render');
     }
     if(!Number.isInteger(diagnostics.landcover.woodlandProxyTrees)||diagnostics.landcover.woodlandProxyTrees<1)throw Error('No visual woodland canopy rendered from mapped wood/forest areas');
+    const outdoor=diagnostics.landscapes;
+    if(!outdoor?.redSquare||!outdoor.quad.trees||!outdoor.quad.walkSegments||!outdoor.northlake?.pavingTriangles||!outdoor.drumheller?.jets||!outdoor.memorialWay||outdoor.sylvan?.columns!==4)throw Error('Photo-guided outdoor scenery is missing');
+    for(const [name,view] of Object.entries({redSquare:[-89,-103,98,-1.07,.61],quad:[68,-244,88,-.63,.63],drumheller:[14.65,131.46,78,.17,.50],northlake:[-1287,28,43,3.03,.26],memorialWay:[-124.25,-656,25,Math.PI,.14],sylvan:[148,260,37,-2.37,.11]})){
+      if(!await page.evaluate(view=>window.__uwReview.focusGround(...view),view))throw Error('Outdoor review view unavailable: '+name);
+      await screenshot('outdoors-'+name+'.png');
+    }
     const models=await page.evaluate(()=>window.__uwReview.models());
-    // Missing exact-identity landmarks remain tracked by PRs #19/#31 and #28.
-    // Reject wrong OSM features instead of counting their images as evidence.
+    // The exact landmark relations load independently of these legacy way aliases.
     if(models.some(m=>['222831554','238213605'].includes(String(m.id))))throw Error('Misidentified legacy landmark rendered');
     if(!models.some(m=>String(m.id)==='53533396'&&/marine studies/i.test(m.name)))throw Error('Marine Studies replacement is missing');
     fs.writeFileSync(out+'/models.json',JSON.stringify(models,null,2));
     if(!models.length)throw Error('No named OSM landmarks matched');
     const researchIds=['222825541','1491155067','1256658649','522343055'];
     for(const id of researchIds)if(!models.some(m=>String(m.id)===id&&m.source==='research-facade'))throw Error('Live research facade missing: '+id);
+    const campusAssets=JSON.parse(fs.readFileSync('assets/buildings/campus/landmarks.json','utf8')).models;
+    for(const asset of campusAssets){
+      if(!models.some(m=>String(m.id)===String(asset.osm_id)&&m.glbFile===asset.file))throw Error('Campus GLB not rendered: '+asset.file);
+    }
     const priority=m=>researchIds.includes(String(m.id))?0:/suzzallo|northlake|allen institute|marine studies/i.test(m.name)?1:2;
     models.sort((a,b)=>priority(a)-priority(b));
     for(const m of models.slice(0,8)){
       if(!await page.evaluate(id=>window.__uwReview.focus(id),m.id))throw Error('Missing landmark '+m.id);
       const slug=m.name.replace(/[^a-z0-9]+/gi,'-').slice(0,70);
-      await screenshot(slug+'-'+m.id+'.png');
+      const fileId=String(m.id).replace(/[^a-z0-9-]/gi,'-');
+      await screenshot(slug+'-'+fileId+'.png');
     }
+    // Render the actual donor line segments on the same mapped campus, not a concept image.
+    const dry=await page.evaluate(()=>window.__uwReview.rain());
+    const dryRoad=await page.evaluate(()=>window.__uwReview.streetWetness());
+    if(dryRoad.wet!==0||!dryRoad.materials.some(m=>m.kind==='asphalt')||!dryRoad.materials.some(m=>m.kind==='walk'))throw Error('Dry street materials missing');
+    if(dry.visible)throw Error('Rain is visible in clear weather');
+    if(!await page.evaluate(()=>window.__uwReview.weather('overcast')))throw Error('Overcast preset missing');
+    const overcastRain=await page.evaluate(()=>window.__uwReview.rain());
+    if(overcastRain.visible)throw Error('Overcast must not imply falling rain');
+    if(!await page.evaluate(()=>window.__uwReview.weather('rain')))throw Error('Rain preset missing');
+    const wet=await page.evaluate(()=>({rain:window.__uwReview.rain(),sky:window.__uwReview.sky()}));
+    if(!wet.rain.visible||wet.rain.streaks!==1600||Math.abs(wet.rain.opacity-.39)>1e-6||Math.abs(wet.sky.fog[1]-982.5)>1e-6||wet.rain.anchor[0]!==wet.rain.camera[0]||wet.rain.anchor[2]!==wet.rain.camera[2])throw Error('SNU rain renderer or fog not applied: '+JSON.stringify(wet));
+    fs.writeFileSync(out+'/rain.json',JSON.stringify({dry,overcastRain,wet},null,2));
+    await screenshot('campus-rain.png');
+    if(!await page.evaluate(()=>window.__uwReview.advanceWetness(10)))throw Error('Review wetness clock missing');
+    const soaked=await page.evaluate(()=>window.__uwReview.streetWetness());
+    if(Math.abs(soaked.wet-1)>1e-6||!soaked.materials.filter(m=>m.kind==='asphalt').every(m=>Math.abs(m.roughness-(m.dryRoughness-.6))<1e-6&&m.color.every((c,i)=>Math.abs(c-.62*m.dryColor[i])<1e-6)))throw Error('SNU wet asphalt material response missing');
+    await screenshot('campus-wet-streets.png');
+    await page.evaluate(()=>window.__uwReview.weather('clear'));
+    if(await page.evaluate(()=>window.__uwReview.rain().visible))throw Error('Rain did not clear');
+    const residual=await page.evaluate(()=>window.__uwReview.streetWetness());
+    if(Math.abs(residual.wet-1)>1e-6)throw Error('Road dried instantly');
+    await page.evaluate(()=>window.__uwReview.advanceWetness(101));
+    const recovered=await page.evaluate(()=>window.__uwReview.streetWetness());
+    if(recovered.wet!==0||recovered.materials.some(m=>Math.abs(m.roughness-m.dryRoughness)>1e-6||m.color.some((c,i)=>Math.abs(c-m.dryColor[i])>1e-6)))throw Error('Dry street material did not recover');
+    fs.writeFileSync(out+'/street-wetness.json',JSON.stringify({dryRoad,soaked,residual,recovered},null,2));
+    if(!await page.evaluate(()=>window.__uwReview.weather('snow')))throw Error('Snow preset missing');
+    const snow=await page.evaluate(()=>({snow:window.__uwReview.snow(),rain:window.__uwReview.rain(),road:window.__uwReview.streetWetness()}));
+    if(!snow.snow.visible||snow.snow.flakes!==1500||Math.abs(snow.snow.opacity-.78)>1e-6||snow.rain.visible||snow.road.wet!==0||snow.snow.anchor[0]!==snow.snow.camera[0]||snow.snow.anchor[2]!==snow.snow.camera[2])throw Error('SNU snow renderer missing: '+JSON.stringify(snow));
+    await screenshot('campus-snow.png');
+    await page.evaluate(()=>window.__uwReview.weather('clear'));
+    if(await page.evaluate(()=>window.__uwReview.snow().visible))throw Error('Snow did not clear');
+    fs.writeFileSync(out+'/snow.json',JSON.stringify(snow,null,2));
+    const bridges=await page.evaluate(()=>window.__uwReview.bridges());
+    if(bridges.length!==3||!['4921383','160546651','4704942'].every(id=>bridges.some(d=>d.id===id&&Number.isFinite(d.start)&&Number.isFinite(d.end))))throw Error('Mapped bridge profiles missing');
+    fs.writeFileSync(out+'/bridge-decks.json',JSON.stringify(bridges,null,2));
+    if(!await page.evaluate(()=>window.__uwReview.focusBridge('160546651')))throw Error('Wahkiakum Overpass review camera missing');
+    await screenshot('wahkiakum-overpass-deck.png');
+    const poses=await page.evaluate(()=>window.__uwReview.vehiclePoses());
+    if(!poses.length||poses.some(p=>p.order!=='YXZ'||![...p.position,p.pitch,p.yaw,p.roll,p.ground].every(Number.isFinite)))throw Error('Vehicle terrain pose not applied');
+    if(!poses.some(p=>Math.abs(p.pitch)+Math.abs(p.roll)>.001))throw Error('No parked vehicle follows Seattle terrain slope');
+    fs.writeFileSync(out+'/vehicle-ground-poses.json',JSON.stringify(poses,null,2));
+    if(!await page.evaluate(()=>window.__uwReview.focusSlopeVehicle()))throw Error('Vehicle slope review camera missing');
+    await screenshot('vehicle-ground-pose.png');
     if(errors.length)throw Error('Browser errors: '+errors.join('; '));
     console.log('Rendered landmark matches:',models.length);
   }finally{await browser.close()}

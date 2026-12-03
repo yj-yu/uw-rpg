@@ -1,0 +1,57 @@
+"""Validate the actual USGS GeoTIFF before converting its Seattle grid."""
+import math
+import numpy as np
+from rasterio.fill import fillnodata
+
+
+def read_dem(ds, bounds, origin):
+    south, west, north, east = bounds
+    lon0, lat0 = origin
+    sx = 111320 * math.cos(math.radians(lat0))
+    sz = 110574
+    tr = ds.transform
+    if ds.crs is None or ds.crs.to_epsg() != 4326:
+        raise RuntimeError('3DEP export must have EPSG:4326 horizontal CRS')
+    if (ds.width < 2 or ds.height < 2 or not all(map(math.isfinite, tuple(tr)[:6]))
+            or tr.a <= 0 or tr.e >= 0 or tr.b != 0 or tr.d != 0):
+        raise RuntimeError('3DEP export must be an unrotated north-up grid')
+    actual = ds.bounds
+    offsets = [(actual.left-west)*sx, (actual.right-east)*sx,
+               (actual.bottom-south)*sz, (actual.top-north)*sz]
+    # Leave room for the existing runtime's 0.3 m tolerance after rounding.
+    if max(map(abs, offsets)) >= .20:
+        raise RuntimeError('3DEP export extent does not match requested Seattle bounds')
+    arr = ds.read(1).astype('float32')
+    valid = (ds.read_masks(1) != 0) & np.isfinite(arr) & (arr > -1000) & (arr < 10000)
+    if ds.nodata is not None:
+        valid &= arr != ds.nodata
+    coverage = float(valid.mean())
+    if coverage < .90:
+        raise RuntimeError(f'3DEP valid coverage too low: {coverage:.1%}')
+    missing = int(arr.size - np.count_nonzero(valid))
+    if missing:
+        # Mark every invalid cell explicitly, even masked plausible values, so
+        # a hole beyond the interpolation radius cannot silently survive.
+        arr = fillnodata(np.where(valid, arr, np.nan), mask=valid.astype('uint8'),
+                         max_search_distance=32, smoothing_iterations=1)
+    if not np.isfinite(arr).all() or np.any((arr < -100) | (arr > 300)):
+        raise RuntimeError('3DEP has unresolved noData or implausible Seattle elevation')
+    grid = {'x': round((tr.c+tr.a*.5-lon0)*sx, 3),
+            'z': round((lat0-(tr.f+tr.e*.5))*sz, 3),
+            'dx': round(tr.a*sx, 4), 'dz': round(-tr.e*sz, 4),
+            'nx': ds.width, 'nz': ds.height,
+            'heights': np.round(arr, 2).ravel().tolist(),
+            'resolution': 'USGS 3DEP source, ~4 m output grid', 'verticalDatum': 'NAVD88'}
+    # Check the serialized pixel centers too, not just the raw affine.
+    edges = [grid['x']-grid['dx']/2-(west-lon0)*sx,
+             grid['x']+(grid['nx']-.5)*grid['dx']-(east-lon0)*sx,
+             grid['z']-grid['dz']/2-(lat0-north)*sz,
+             grid['z']+(grid['nz']-.5)*grid['dz']-(lat0-south)*sz]
+    if max(map(abs, edges)) >= .30:
+        raise RuntimeError('Rounded 3DEP grid exceeds runtime extent tolerance')
+    provenance = {'horizontalCRS': 'EPSG:4326', 'affine': list(tr)[:6],
+                  'bounds': list(actual), 'rowOrder': 'north-to-south, west-to-east',
+                  'sourceNoData': str(ds.nodata) if ds.nodata is not None else None,
+                  'originalValidFraction': coverage, 'interpolatedCells': missing,
+                  'interpolationSearchPixels': 32}
+    return {'grid': grid, 'demRaster': provenance}, float(arr.min()), float(arr.max()), coverage

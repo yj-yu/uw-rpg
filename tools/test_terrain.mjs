@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
-import {triangleHeight,validateGrid} from '../systems/terrain.js';
+import {triangleHeight,validateGrid,validateTerrainDataset} from '../systems/terrain.js';
 const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
 validateGrid(g);
 for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
@@ -32,3 +32,297 @@ for(const p of pieces){
 pieces=[];clip([[8,-22],[16,-22],[16,-14],[8,-14]],p=>pieces.push(p));
 assert.equal(pieces.reduce((s,p)=>s+area(p),0),16);
 console.log('KAIST terrain clipping: diagonal, exact triangle interpolation, and boundary clipping passed');
+
+// Runtime rejects wrong datum, shifted grid, malformed hydrography and absent
+// lake levels rather than rendering a plausible but geographically wrong scene.
+validateTerrainDataset(dem);
+const invalidDatasets=[
+ {...dem,grid:{...grid,x:grid.x+grid.dx}},
+ {...dem,grid:{...grid,z:grid.z-grid.dz}},
+ {...dem,grid:{...grid,verticalDatum:'NGVD29'}},
+ {...dem,waterLevelDatum:'unknown'},
+ {...dem,water:dem.water.map((p,i)=>i?p:{...p,level:null})},
+ {...dem,water:dem.water.map((p,i)=>i?p:{...p,outer:p.outer.slice(1)})},
+ {...dem,water:dem.water.filter(p=>p.name!=='Lake Union')},
+ {...dem,waterways:[{points:[[0,0],[1,NaN]]}]},
+ {...dem,waterways:[{points:[[0,0],[1,1]],width:-1}]}
+];
+for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(invalid));
+const osmLines=(world.waterways||[]).map(w=>({points:w.points,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined}));
+validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
+console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/OSM centerlines passed');
+
+
+import {appendStreetTriangles} from '../systems/streets.js';
+const street={position:[],uv:[],index:[]};
+const streetOffset=.055;
+const streetHeight=(x,z)=>triangleHeight(g,g.heights,x,z);
+appendStreetTriangles(street,[[10,-20],[14,-20],[14,-16],[10,-16]],streetHeight,streetOffset,clip);
+assert.equal(street.index.length,6);
+assert.equal(street.uv.length,street.position.length/3*2);
+for(let i=0;i<street.index.length;i+=3){
+ const [a,b,c]=street.index.slice(i,i+3).map(n=>street.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Street triangle must face up');
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-streetHeight(...center)-streetOffset)<1e-8);
+}
+const reversed={position:[],uv:[],index:[]};
+appendStreetTriangles(reversed,[[10,-20],[10,-16],[14,-16],[14,-20]],streetHeight,streetOffset,clip);
+assert.equal(reversed.index.length,6);
+const outside={position:[],uv:[],index:[]};
+appendStreetTriangles(outside,[[0,0],[1,0],[1,1],[0,1]],streetHeight,streetOffset,clip);
+assert.equal(outside.index.length,0);
+console.log('DEM road ribbon: upward winding, exact triangle heights and out-of-grid clipping passed');
+
+
+// Actual flowline renderer reuses the same terrain triangles as roads and lawns.
+import {appendFlowlineSurface} from '../systems/terrain.js';
+const ribbon={position:[],uv:[],index:[]};
+const flowHeight=(x,z)=>triangleHeight(g,g.heights,x,z)+.14;
+appendFlowlineSurface(ribbon,[[8,-18],[8,-18],[16,-18]],1,flowHeight,clip);
+assert(ribbon.index.length>0);
+let ribbonArea=0;
+for(let i=0;i<ribbon.index.length;i+=3){
+ const [a,b,c]=ribbon.index.slice(i,i+3).map(n=>ribbon.position.slice(n*3,n*3+3));
+ const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ assert(cross<0,'Flowline triangle must face up');
+ ribbonArea-=cross/2;
+ for(const v of [a,b,c])assert(v[0]>=10-1e-7&&v[0]<=14+1e-7&&v[2]>=-20-1e-7&&v[2]<=-16+1e-7);
+ const center=[(a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3];
+ assert(Math.abs((a[1]+b[1]+c[1])/3-flowHeight(...center))<1e-8);
+}
+assert(Math.abs(ribbonArea-4)<1e-7,'Clipped ribbon retains its cartographic width');
+const emptyRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(emptyRibbon,[[10,-18],[10,-18]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+appendFlowlineSurface(emptyRibbon,[[0,0],[1,1]],1,flowHeight,clip);
+assert.equal(emptyRibbon.index.length,0);
+const lakeRibbon={position:[],uv:[],index:[]};
+appendFlowlineSurface(lakeRibbon,[[10,-18],[14,-18]],1,()=>5.08,clip);
+assert(lakeRibbon.index.length>0);
+for(let i=1;i<lakeRibbon.position.length;i+=3)assert.equal(lakeRibbon.position[i],5.08);
+console.log('Flowline ribbon: DEM triangles, winding, clipping, duplicate nodes and constant lake level passed');
+
+// Direct donor aggregate/repair algorithm, baked for the existing opaque UW material.
+import {roadGrain} from '../systems/streets.js';
+const grain=roadGrain(),repeat=roadGrain();
+assert.equal(grain.size,256);
+assert.equal(grain.bytes.length,256*256*4);
+assert.deepEqual(grain.bytes,repeat.bytes);
+let minGray=255,maxGray=0,meanGray=0;
+for(let i=0;i<grain.bytes.length;i+=4){
+ const [r,g,b,a]=grain.bytes.subarray(i,i+4);
+ assert(r===g&&g===b&&a===255,'Road grain must be opaque grayscale');
+ minGray=Math.min(minGray,r);maxGray=Math.max(maxGray,r);meanGray+=r;
+}
+assert(minGray<60&&maxGray>200,'Aggregate and repair variation missing');
+assert(Math.abs(meanGray/(grain.size**2)-125.65083312988281)<1e-8,'Pinned deterministic donor grain changed');
+console.log('KAIST road grain: 256x256, deterministic opaque aggregate and repaired crack variation passed');
+
+
+// SNU solar algorithm, adapted to Seattle and a fixed Pacific game clock.
+import {sunAt,gameDate,clockParts} from '../systems/seattle-sky.js';
+for(const day of [1,80,172,266,355,366])for(const hour of [0,6,12,18,23.99]){
+ const s=sunAt(day,hour);assert(Math.abs(Math.hypot(s.x,s.y,s.z)-1)<1e-12);
+}
+assert(sunAt(80,6).x>.9&&sunAt(80,18).x<-.9,'Sun must rise east and set west');
+assert(sunAt(172,12).el>sunAt(355,12).el,'Seattle seasonal solar elevation');
+assert(sunAt(80,12).z>0&&sunAt(80,0).y<0,'South at noon, below horizon at midnight');
+assert.equal(clockParts(gameDate(new Date('2026-12-02T05:00:00Z'))).day,'2026-12-01');
+assert.equal(clockParts(Date.UTC(2028,11,31,23,59)).doy,366);
+assert.equal(clockParts(Date.UTC(2026,11,31,23,59)+60000).day,'2027-01-01');
+console.log('SNU Seattle solar direction, seasonal altitude and Pacific game clock passed');
+
+// SNU lunar approximation uses an absolute epoch and fixed Seattle PST, not the donor calendar.
+import {moonAt} from '../systems/seattle-sky.js';
+for(const year of [2024,2026,2028])for(const month of [0,3,6,9])for(const hour of [0,6,12,18]){
+ const m=moonAt(Date.UTC(year,month,15,hour));
+ assert(Math.abs(Math.hypot(m.x,m.y,m.z)-1)<1e-12);
+ assert(Math.abs(Math.sin(m.el)-m.y)<1e-12);
+}
+const lunarDot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+// Broad phase checks, not a precision eclipse or rise/set prediction.
+assert(lunarDot(moonAt(Date.UTC(2024,3,8,10,17)),sunAt(99,10+17/60))>.98);
+assert(lunarDot(moonAt(Date.UTC(2024,2,24,23)),sunAt(84,23))<-.98);
+console.log('SNU lunar ephemeris: unit vectors, altitude and broad phase checks passed');
+
+// SNU weather profile: stable daily cover, rain-biased cloud thickness/drift
+// and compact Seattle visibility, without implying a live weather forecast.
+import {weatherProfile} from '../systems/seattle-sky.js';
+const clear=weatherProfile(80),overcast=weatherProfile(80,.65),heavy=weatherProfile(80,1);
+assert.deepEqual(clear,weatherProfile(80));
+assert.notEqual(clear.cover,weatherProfile(81).cover);
+assert.equal(clear.fogNear,250);assert.equal(clear.fogFar,1600);
+assert.equal(heavy.fogNear,90);assert.equal(heavy.fogFar,650);
+assert.equal(heavy.cover,.97);
+assert.deepEqual(weatherProfile(80,-1),clear);assert.deepEqual(weatherProfile(80,2),heavy);
+for(let day=1;day<=366;day++){
+ const a=weatherProfile(day),b=weatherProfile(day,.65);
+ assert(a.cover>=.18&&a.cover<.58);
+ assert(b.cover>a.cover&&b.thickness>a.thickness);
+ assert(b.driftX>a.driftX&&b.driftZ>a.driftZ);
+ assert(b.fogNear<a.fogNear&&b.fogFar<a.fogFar&&b.fogFar>b.fogNear);
+}
+console.log('SNU simulated weather: deterministic daily cover, cloud drift and visibility limits passed');
+
+// SNU precipitation particle buffers and frame-delta handling.
+import {createSeattleRain} from '../systems/seattle-rain.js';
+function rainRegression(createSeattleRain,assert){
+  class Attr{constructor(array,size){this.array=array;this.count=array.length/size;this.needsUpdate=false;}getY(i){return this.array[i*3+1]}setX(i,v){this.array[i*3]=v}setY(i,v){this.array[i*3+1]=v}setZ(i,v){this.array[i*3+2]=v}}
+  class Geometry{constructor(){this.attributes={}}setAttribute(k,v){this.attributes[k]=v}}
+  class Material{constructor(options){Object.assign(this,options)}}
+  class Lines{constructor(geometry,material){this.geometry=geometry;this.material=material;this.position={set:(x,y,z)=>{this.anchor=[x,y,z]}}}}
+  const T={BufferGeometry:Geometry,BufferAttribute:Attr,LineSegments:Lines,LineBasicMaterial:Material};
+  const scene={add(m){this.mesh=m}};
+  for(const mobile of [false,true]){
+    const {mesh,update}=createSeattleRain(T,scene,{mobile,random:()=>.5});
+    const a=mesh.geometry.attributes.position,cam={x:12,y:60,z:-4};
+    assert(a.count===(mobile?1400:3200),"particle budget");
+    assert(scene.mesh===mesh&&!mesh.visible&&!mesh.material.depthWrite,"clear default");
+    update(0,.65,cam,()=>20);
+    assert(mesh.visible&&Math.abs(mesh.material.opacity-.39)<1e-12,"rain opacity");
+    assert(mesh.anchor.join(",")==="12,48,-4","camera-aligned elevated anchor");
+    const before=a.getY(0);update(1,.65,cam,()=>20);
+    assert(Math.abs(a.getY(0)-(before-1.9))<1e-5,"real delta clamp");
+    assert(Math.abs(a.getY(1)-a.getY(0)-1.1)<1e-5&&a.needsUpdate,"donor streak shape and GPU update");
+    a.setY(0,-3.9);update(.05,.65,cam,()=>20);
+    assert(a.getY(0)===28&&Math.abs(a.getY(1)-29.1)<1e-5,"donor drop recycling");
+    const frozen=a.getY(0);update(0,.65,{x:0,y:25,z:0},()=>20);
+    assert(a.getY(0)===frozen&&mesh.anchor[1]===20,"paused particles and terrain anchor");
+    update(.05,0,cam,()=>20);assert(!mesh.visible&&a.getY(0)===frozen,"clear weather hidden");
+  }
+}
+rainRegression(createSeattleRain,assert);
+console.log('SNU Seattle rain: desktop/mobile budgets, motion, recycling, pause and terrain anchor passed');
+
+import {createStreetWetness} from '../systems/street-wetness.js';
+function wetRegression(createStreetWetness,assert){
+ let n=0;const check=(b)=>{assert(b,"wetness assertion "+(n+1));n++};const near=(a,b)=>Math.abs(a-b)<1e-9;
+ class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+ const c=createStreetWetness(),mat=()=>({color:new Color(.8),roughness:.95});
+ const a=mat(),b=mat(),w=mat(),l=mat(),p=mat();
+ for(const [k,m] of [['asphalt',a],['asphalt',b],['walk',w],['yellow',l],['path',p]])c.register(k,m);
+ check(c.stats().materials.length===4);
+ c.update(.4,.65);check(near(c.stats().wet,.04));
+ c.update(9.6,.65);check(near(c.stats().wet,1));
+ check(near(a.roughness,.35)&&near(b.roughness,.35));check(near(w.roughness,.5));check(near(l.roughness,.95));check(near(p.roughness,.95));
+ check(near(a.color.v,.8*.62)&&near(w.color.v,.8*.7)&&near(l.color.v,.8*.85));
+ const frozen=c.stats().wet;c.update(0,0);check(c.stats().wet===frozen);
+ c.update(.4,0);check(near(c.stats().wet,.996));
+ c.update(100,0);check(c.stats().wet===0);check(near(a.roughness,.95)&&near(a.color.v,.8));
+ c.update(1,0);check(c.stats().wet===0);
+ c.update(NaN,1);check(c.stats().wet===0);
+ c.update(20,.2);check(near(c.stats().wet,.6));
+ return n;
+}
+console.log('SNU street wetness assertions passed:',wetRegression(createStreetWetness,assert));
+
+
+import {createSeattleSnow} from '../systems/seattle-snow.js';
+function snowRegression(createSeattleSnow,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ class Geometry{constructor(){this.attributes={}}setAttribute(k,v){this.attributes[k]=v}}
+ class Attr{constructor(array,size){this.array=array;this.count=array.length/size;this.needsUpdate=false}}
+ class Material{constructor(o){Object.assign(this,o)}}
+ class Points{constructor(geometry,material){this.geometry=geometry;this.material=material;this.position={set:(...v)=>{this.anchor=v}}}}
+ const T={BufferGeometry:Geometry,BufferAttribute:Attr,Points,PointsMaterial:Material,CanvasTexture:class{}};
+ const canvasFactory=()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})});
+ for(const mobile of [false,true]){
+  const scene={add(m){this.mesh=m}}, {mesh,update}=createSeattleSnow(T,scene,{mobile,random:()=>.5,canvasFactory});
+  const a=mesh.geometry.attributes.position,cam={x:12,y:60,z:-4};
+  check(a.count===(mobile?700:1500),"snow budget");check(scene.mesh===mesh&&!mesh.visible&&!mesh.material.depthWrite,"hidden default");
+  update(0,.65,cam,()=>20);check(mesh.visible&&Math.abs(mesh.material.opacity-.78)<1e-9,"opacity");check(mesh.anchor.join(",")==="12,48,-4","elevated anchor");
+  const y=a.array[1];update(1,.65,cam,()=>20,.2,.1);check(Math.abs(a.array[1]-(y-.05*(1.1+.5*Math.sin(Math.fround(3.14)))))<1e-5,"donor fall rate and delta clamp");check(a.needsUpdate,"GPU update");
+  a.array[1]=-3.99;update(.05,.65,cam,()=>20);check(a.array[1]===29.5,"recycling");
+  a.array[0]=40.01;update(.05,.65,cam,()=>20,1,0);check(a.array[0]<0&&a.array[0]>=-40,"horizontal wrap");
+  const frozen=a.array.slice(0,3);update(0,.65,{x:0,y:25,z:0},()=>20);check(frozen.every((v,i)=>v===a.array[i])&&mesh.anchor[1]===20,"pause and floor");
+  update(.05,0,cam,()=>20);check(!mesh.visible&&frozen.every((v,i)=>v===a.array[i]),"clear weather");
+ }return count;
+}
+console.log('SNU snow assertions passed:',snowRegression(createSeattleSnow,assert));
+
+import {createBridgeDecks,advanceBridgeWalk} from '../systems/bridge-decks.js';
+
+function bridgeRegression(createBridgeDecks,advanceBridgeWalk,triangleHeight,world,dem,assert){
+ let n=0;const check=(v,msg)=>{assert(v,msg);n++};
+ const grid=dem.grid,h=(x,z)=>triangleHeight(grid,grid.heights,x,z),decks=createBridgeDecks(world.roads,h);
+ check(decks.size===3,'three exact OSM span IDs');
+ for(const id of ['4921383','160546651','4704942']){
+  const d=decks.get(id);check(!!d,'known OSM span '+id);
+  const point=(s,off=0)=>{const a=d.first,b=d.last,dx=(b[0]-a[0])/d.length,dz=(b[1]-a[1])/d.length;return [a[0]+dx*s-dz*off,a[1]+dz*s+dx*off]};
+  const near=(a,b)=>Math.abs(a-b)<1e-6,mid=point(d.length/2);
+  check(near(d.deck(...d.first),h(...d.first))&&near(d.deck(...d.last),h(...d.last)),'endpoints share DEM');
+  check(near(d.deck(...mid),(d.start+d.end)/2)&&near(d.deck(...point(d.length/2,.4)),d.deck(...mid)),'linear deck and common rail elevation');
+  check(near(d.deck(...point(-3)),d.start)&&near(d.deck(...point(d.length+3)),d.end),'projection clamped');
+  const below=advanceBridgeWalk(decks,null,point(d.length/2,.2),mid,h);
+  check(below.id===null&&near(below.y,h(...mid)),'underpass never snaps up');
+  const on=advanceBridgeWalk(decks,null,d.first,point(.3),h);
+  check(on.id===id&&!on.blocked,'enter at landing');
+  const continued=advanceBridgeWalk(decks,id,point(.3),mid,h);
+  check(continued.id===id&&near(continued.y,d.deck(...mid)+.062),'shared deck walking surface');
+  const side=advanceBridgeWalk(decks,id,mid,point(d.length/2,d.width),h);
+  check(side.blocked&&side.id===id,'rail side exit blocked');
+  const exit=advanceBridgeWalk(decks,id,point(d.length-.2),point(d.length+.2),h);
+  check(exit.id===null&&!exit.blocked&&near(exit.y,h(...point(d.length+.2))),'return to ground at landing');
+  const reverse=advanceBridgeWalk(decks,null,d.last,point(d.length-.3),h);
+  check(reverse.id===id,'reverse landing entry');
+  const r=world.roads.find(r=>String(r.id)===id);
+  check(createBridgeDecks([{...r,tags:{...r.tags,access:'private'}}],h).size===0,'private span rejected');
+ }
+ check(createBridgeDecks([{id:999,tags:{bridge:'yes',highway:'footway',layer:'1'},points:[[0,0],[10,0]]}],()=>0).size===0,'unreviewed bridge unchanged');
+ return n;
+}
+
+console.log('KAIST endpoint deck and landing assertions passed:',bridgeRegression(createBridgeDecks,advanceBridgeWalk,triangleHeight,world,dem,assert));
+
+import {vehicleGroundPose,placeVehicleOnGround} from '../systems/vehicles.js';
+function vehiclePoseRegression(vehicleGroundPose,placeVehicleOnGround,assert){
+  let n=0;const check=(v,msg)=>{assert(v,msg);n++};
+  const spec={width:1.84,length:4.55},close=(a,b)=>Math.abs(a-b)<1e-9;
+  for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2,.63]){
+    const flat=vehicleGroundPose(10,-5,yaw,spec,()=>12);
+    check(close(flat.y,12.035)&&close(flat.pitch,0)&&close(flat.roll,0),'flat axle pose');
+    const slope=(x,z)=>20+.12*x-.18*z;
+    const p=vehicleGroundPose(10,-5,yaw,spec,slope);
+    check(close(p.y,slope(10,-5)+.035),'axle mean on planar DEM');
+    check(close(Math.tan(p.pitch),-.12*Math.sin(yaw)+.18*Math.cos(yaw)),'forward slope for negative-Z model');
+    check(close(Math.tan(p.roll),.12*Math.cos(yaw)+.18*Math.sin(yaw)),'cross slope for negative-Z model');
+    check(p.x===10&&p.z===-5,'no horizontal movement from grounding');
+    const mesh={userData:{spec},position:{set(...a){this.args=a}},rotation:{set(...a){this.args=a}}};
+    placeVehicleOnGround(mesh,10,-5,yaw,slope);
+    check(mesh.position.args.every((v,i)=>close(v,[10,p.y,-5][i])),'mesh position uses axle pose');
+    check(mesh.rotation.args[0]===p.pitch&&mesh.rotation.args[1]===yaw&&mesh.rotation.args[2]===p.roll&&mesh.rotation.args[3]==='YXZ','mesh orientation preserves yaw and rotation order');
+  }
+  return n;
+}
+console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegression(vehicleGroundPose,placeVehicleOnGround,assert));
+
+{
+ // Exact KAIST emitFace port: no degenerate faces on Seattle DEM grid seams.
+ const seamClip=terrainClip([10,-20,18,-12],{parameters:{widthSegments:2,heightSegments:2}});
+ const twice=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const cases=[
+  {ring:[[10,-20],[12,-20],[14,-20],[14,-20],[14,-16],[10,-16],[10,-20]],area:16},
+  {ring:[[10,-20],[14,-20],[18,-20],[18,-12],[10,-12]],area:64},
+  {ring:[[14,-20],[14,-16],[14,-12]],area:0},
+  {ring:[[10,-20],[12,-18],[14,-16]],area:0},
+  {ring:[[8,-22],[14,-22],[14,-16],[8,-16]],area:16},
+  {ring:[[10,-20],[10,-16],[14,-16],[14,-20],[10,-20]],area:16}
+ ];
+ for(const {ring,area} of cases){
+  const before=JSON.stringify(ring),faces=[];seamClip(ring,p=>faces.push(p));
+  assert.equal(JSON.stringify(ring),before,'Source coordinates must remain unchanged');
+  let total=0;
+  for(const face of faces){
+   assert(face.length>=3);
+   for(let i=0;i<face.length;i++)assert(Math.hypot(face[i][0]-face[(i+1)%face.length][0],face[i][1]-face[(i+1)%face.length][1])>1e-9);
+   for(let i=1;i+1<face.length;i++){
+    const a=twice(face[0],face[i],face[i+1]);assert(Math.abs(a)>1e-10,'Degenerate fan triangle');total+=Math.abs(a)/2;
+   }
+  }
+  assert(Math.abs(total-area)<1e-8,`Expected ${area}, got ${total}`);
+  if(area===0)assert.equal(faces.length,0);
+ }
+ console.log('KAIST surface face cleanup: 6 grid seam, duplicate, winding and area cases passed');
+}
