@@ -111,9 +111,25 @@ const paneTriangles=[];
 for(let i=0;i<twin.positions.length;i+=9){
  if(twin.colors[i]===.16)paneTriangles.push([twin.positions[i],twin.positions[i+3],twin.positions[i+6]]);
 }
-assert.equal(paneTriangles.length,4);
-assert.equal(paneTriangles.filter(xs=>Math.max(...xs)<fixture.len/2).length,2);
-assert.equal(paneTriangles.filter(xs=>Math.min(...xs)>fixture.len/2).length,2);
+assert.equal(paneTriangles.length,8);
+assert.equal(paneTriangles.filter(xs=>Math.max(...xs)<fixture.len/2).length,4);
+assert.equal(paneTriangles.filter(xs=>Math.min(...xs)>fixture.len/2).length,4);
+// Three distinct, continuous lower-pane tint levels, two transom levels.
+// Each colored vertex belongs to the original glazing material batch.
+for(const p of [fixture,reverse]){
+ const data=storefrontVertices([p],()=>0),levels=new Map(),transoms=new Map();
+ for(let i=0;i<data.colors.length;i+=3){
+  const red=data.colors[i];if(red!==.16&&red!==.24)continue;
+  const y=data.positions[i+1],key=data.colors.slice(i,i+3).join(',');
+  const map=red===.16?levels:transoms;
+  if(!map.has(y))map.set(y,new Set());map.get(y).add(key);
+  assert.ok(data.materialIndices[2].includes(i/3));
+  assert.ok(Math.abs(data.positions[i+2]+.035)<1e-9);
+ }
+ const colorsAt=map=>[...map].sort((a,b)=>a[0]-b[0]).map(([,set])=>[...set]);
+ assert.deepEqual(colorsAt(levels),[['0.16,0.19,0.22'],['0.16,0.25,0.29'],['0.16,0.31,0.35']]);
+ assert.deepEqual(colorsAt(transoms),[['0.24,0.3,0.33'],['0.24,0.42,0.45']]);
+}
 const stile=twin.positions.filter((_,i)=>i%3===0&&Math.abs(Math.abs(twin.positions[i]-fixture.len/2)-.0275)<1e-8&&twin.colors[i]===.13);
 assert.ok(stile.length>=6);
 
