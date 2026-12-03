@@ -410,3 +410,22 @@ console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegress
  }
  console.log('DEM scalar range and actual Three.js vertex colors match the old implementation for real ranges and three synthetic surfaces');
 }
+
+
+// SNU-style direct parcel color buffer writes preserve the prior Float32
+// conversion and the height sampling used for draped OSM ground meshes.
+import {colorParcelVertices} from '../systems/landcover.js';
+for (const base of [{r:.2,g:.7,b:.35},{r:0,g:0,b:0},{r:1,g:1,b:1}]) {
+ const points=Array.from({length:257},(_,i)=>[10+Math.sin(i)*2,-20+Math.cos(i)*2]);
+ const actualY=[],expectedY=[],actual=new Float32Array(points.length*3),expected=new Float32Array(points.length*3);
+ const sample=(x,z)=>triangleHeight(g,g.heights,x,z);
+ const pos={count:points.length,getX:i=>points[i][0],getZ:i=>points[i][1],setY:(i,y)=>actualY[i]=y};
+ colorParcelVertices(pos,actual,base,sample);
+ for(let i=0;i<points.length;i++){
+  const [x,z]=points[i];expectedY[i]=sample(x,z)+.045;
+  const noise=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13);
+  expected.set([base.r*noise,base.g*noise,base.b*noise],i*3);
+ }
+ assert.deepEqual(actual,expected);assert.deepEqual(actualY,expectedY);
+}
+console.log('Parcel direct buffers: 771 height/color vertex comparisons passed');

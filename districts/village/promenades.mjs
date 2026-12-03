@@ -534,7 +534,12 @@ function applyVillageTurf(T,mesh,map,material=null){
  // Clone its grass material once for the explicitly tagged turf polygons;
  // never attach synthetic turf to the shared natural-landcover material.
  if(!material){
-  material=mesh.material.clone();material.map=map;material.roughness=.98;material.needsUpdate=true;
+  material=mesh.material.clone();material.map=map;
+   // Reuse the existing Village paver bump-map approach and the same linear
+   // procedural turf tile, with a subtle illustrative relief (not measured pile).
+   // No additional texture allocation, displacement, or collision change.
+   material.bumpMap=map;material.bumpScale=.001;
+   material.roughness=.98;material.needsUpdate=true;
  }
  mesh.material=material;
  // Use the same authorized SNU/KAIST capability cap as Village paving.

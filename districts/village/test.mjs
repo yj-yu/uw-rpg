@@ -398,6 +398,7 @@ assert(actualTurf.length>0);
 assert.equal(landscapeStats.villageTurfAreas,actualTurf.length);
 assert.deepEqual(turfMeshes.map(m=>m.userData.osmAreaId).sort(),actualTurf.map(a=>a.id).sort());
 assert.equal(new Set(turfMeshes.map(m=>m.material)).size,1,'Tagged turf shares a single isolated material');
+ assert(turfMeshes.every(m=>m.material.bumpMap===m.material.map&&m.material.bumpScale===.001));
 for(const m of demScene.children.filter(m=>m.name==='OSM grass area')){
  assert.notEqual(m.material,turfMeshes[0].material,'Natural grass must not inherit turf');
  assert.notEqual(m.material.map,turfMeshes[0].material.map);
@@ -898,6 +899,9 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.equal(natural.material,shared);assert.equal(shared.map,null);assert.equal(shared.roughness,1);
  assert.notEqual(turf[0].material,shared);assert.equal(turf[0].material,turf[1].material);
  assert.equal(turf[0].material.roughness,.98);assert(turf[0].material.map.isDataTexture);
+ assert.equal(turf[0].material.bumpMap,turf[0].material.map);
+ assert.equal(turf[0].material.bumpScale,.001);
+ assert.equal(shared.bumpMap,null,'Natural parcel material must not inherit turf relief');
  console.log('Village synthetic turf isolation with shared donor landcover material passed');
 }
 
