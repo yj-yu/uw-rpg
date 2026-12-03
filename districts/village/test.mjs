@@ -1164,7 +1164,17 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   const outside={...world,areas:[world.areas[0],{id:2402,tags:{leisure:'garden'},points:[p(20,0),p(40,0),p(40,10),p(20,0)]}]};
   const fallbackScene=new T.Scene();const fallbackStats=addVillageLandcover(T,fallbackScene,outside,()=>0,()=>true,ground,addLandcover);
   assert.equal(fallbackStats.villageDrapedAreas,1);
-  assert.equal(fallbackScene.children.filter(m=>m.name==='OSM garden area').length,2);
+  const mixedGardens=fallbackScene.children.filter(m=>m.name==='OSM garden area');
+  assert.equal(mixedGardens.length,2);
+  // The fully covered parcel must still use the donor's exact geometry and
+  // final-vertex colors when an unrelated parcel straddles the DEM boundary.
+  const directGarden=scene.children.find(m=>m.name==='OSM garden area');
+  for(const key of ['position','color','normal'])
+   assert.deepEqual(mixedGardens[0].geometry.attributes[key].array,directGarden.geometry.attributes[key].array);
+  const partial=mixedGardens[1].geometry.attributes.position;
+  assert(Array.from({length:partial.count},(_,i)=>partial.getX(i)).some(x=>x>center[0]+32),
+   'Retain the complete out-of-grid polygon rather than clipping its outline');
+  console.log('Village mixed DEM coverage preserves direct shared parcel geometry');
   ground.dispose();
  }
 
