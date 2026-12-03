@@ -16,7 +16,11 @@ function checkScene(T,gltf,detail){
   let instances=0;
   s.traverse(o=>{if(o.isInstancedMesh){instances+=o.count;o.computeBoundingBox();o.computeBoundingSphere();}});
   s.updateMatrixWorld(true);
-  const core=m.children.find(o=>o.name==='OSM outer shell and open courtyard');
+  // GLTFLoader sanitizes Object3D names for animation binding. The original
+  // glTF node name may also be retained in userData.name.
+  const coreName='OSM outer shell and open courtyard';
+  const core=m.children.find(o=>o.userData?.name===coreName||
+    o.name===coreName||o.name===coreName.replace(/\s/g,'_'));
   const box=new T.Box3().setFromObject(s),shell=core&&new T.Box3().setFromObject(core);
   if(instances!==(detail==='high'?1815:650)||!shell||shell.isEmpty()||
      !same(shell.min.toArray(),[-57.78-anchor[0],0,-131.63-anchor[1]])||
