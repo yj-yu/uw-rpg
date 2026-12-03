@@ -173,6 +173,17 @@ async function loadShuttleBody(){
   landscapeStats.shuttle.authoredBody=true;
 }
 
+async function loadDennyPewen(){
+  const [x,z]=local(-122.3080931,47.6581488);
+  if(blocked(x,z,.52))return;
+  const model=await new GLTFLoader().loadAsync('./assets/vegetation/denny-yard-pewen.glb');
+  model.scene.name='Denny Yard Pewen';
+  model.scene.position.set(x,height(x,z),z);
+  outdoorEffects.push((_,view)=>{ model.scene.visible=Math.hypot(view.x-x,view.z-z)<260; });
+  scene.add(model.scene);
+  landscapeStats.dennyPewen=true;
+}
+
 const real=new URLSearchParams(location.search).get('map')!=='demo';
 const info=document.createElement('p');document.querySelector('#hud').append(info);
 const action=document.createElement('button');action.textContent='Enter / exit vehicle (E)';document.querySelector('#hud').append(action);
@@ -213,6 +224,7 @@ async function initializeWorld(){
       await loadLandmarkAssets();
       const transitKiosk=loadHubTransitKiosk().catch(error=>console.warn('HUB timetable asset unavailable:',error.message));
       const shuttleBody=loadShuttleBody().catch(error=>console.warn('NightRide shuttle asset unavailable:',error.message));
+      const dennyPewen=loadDennyPewen().catch(error=>console.warn('Denny Yard pewen asset unavailable:',error.message));
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
       const origin=local(-122.3078,47.6572);
       const spots=[origin];
@@ -220,7 +232,7 @@ async function initializeWorld(){
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
       const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
       // Review must include the same CC0 geometry as Pages; normal play remains nonblocking.
-      if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody]);
+      if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);
       // Use mapped road segments for parked starter vehicles, not the dummy grid.
       const roads=data.roads.filter(r=>['residential','service','unclassified','tertiary','secondary'].includes(r.tags?.highway)&&r.tags?.access!=='private'&&r.tags?.tunnel!=='yes');
       const slots=[];
