@@ -18,6 +18,7 @@ import {appendCodexTargets} from './systems/codex-targets.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
 import {makeTerrain} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
+import {brockmanTrees} from './systems/brockman-trees.js';
 import {createSeattleSky} from './systems/seattle-sky.js';
 import {createSeattleRain} from './systems/seattle-rain.js';
 import {createSeattleSnow} from './systems/seattle-snow.js';
@@ -138,7 +139,8 @@ const fountain=data.origin?addDrumhellerLandscape(THREE,scene,data,height,ground
 if(fountain)addObstacle(fountain.ring);
 const quad=addQuadLandscape(THREE,scene,data,height,blocked,groundGeometry);
 outdoorEffects=[quad.update,fountain?.update].filter(Boolean);
-landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry);
+const treeGuide=data.origin?brockmanTrees(local,blocked):[];
+landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide);
 landcoverStats.trees+=quad.stats.trees;
 landcoverStats.treeNodeInventory+=quad.stats.replacedTreeNodes;
 if(quad.stats.lawns)landcoverStats.areas.grass=(landcoverStats.areas.grass||0)+quad.stats.lawns;
