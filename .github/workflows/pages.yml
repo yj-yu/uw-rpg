@@ -23,6 +23,12 @@ jobs:
           for f in game.js demo-world.js loading.js systems/*.js systems/ui/*.js; do
             node --input-type=module --check < "$f"
           done
+      - name: Verify analog joystick and keyboard input
+        run: node tools/test_touch_stick.mjs
+      - name: Verify Seattle traffic routing and mapped culture stops
+        run: node tools/test_seattle_traffic.mjs
+      - name: Verify timed campus dispatch and legacy saves
+        run: node tools/test_dispatch.mjs
       - name: Verify preview geometry
         run: |
           node --input-type=module <<'JS'

@@ -442,6 +442,16 @@ function attachWaterEvidence(target, terrain, world) {
 // Use the existing quest story slot so the journal does not need a second
 // renderer, save schema or reward path. These are virtual field notes, not
 // live measurements; all numbers come from the already validated approach.
+// Make the already validated steep interval usable in the existing journal.
+// Chainage is measured along the mapped approach from its own entry, not
+// from the player or by straight-line distance. Round only for display.
+function steepIntervalNote(section, label) {
+  if(!section)return null;
+  const start=section.startDistanceMetres.toFixed(1),end=section.endDistanceMetres.toFixed(1);
+  const where=start===end?'near '+start+' m':start+'–'+end+' m';
+  const grade=section.signedGradePercent;
+  return label+': '+where+' from its entry, '+Math.abs(grade).toFixed(1)+'% '+(grade>0?'uphill':'downhill')+' (sampled model grade).';
+}
 function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
@@ -484,6 +494,13 @@ function withFieldNotes(target) {
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
   }
+  // Expose the steep interval as a fieldwork cue in the existing story
+  // slot. A flat or unavailable interval is not a fabricated slope.
+  const steep=steepIntervalNote(target.approachSteepestSection,'Primary steepest sampled interval');
+  const alternateSteep=steepIntervalNote(target.alternativeApproachSteepestSection,'Alternative steepest sampled interval');
+  if(steep)notes.push(steep);
+  if(alt&&alternateSteep)notes.push(alternateSteep);
+  if(alt&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];

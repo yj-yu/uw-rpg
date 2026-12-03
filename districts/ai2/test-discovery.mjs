@@ -950,3 +950,25 @@ test('flat approaches omit steep intervals and reversed ways preserve evidence',
   assert.deepEqual(a.approachSteepestSection,b.approachSteepestSection);
   assert.deepEqual(a.alternativeApproachSteepestSection,b.alternativeApproachSteepestSection);
 });
+
+test('journal exposes independently sampled steep intervals with walking chainage and direction',()=>{
+  const h=x=>6+.08*Math.max(0,Math.min(1,x-7))+.15*Math.max(0,Math.min(1,x-12));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert(p.story.includes('Primary steepest sampled interval: 3.0–3.5 m from its entry, 8.0% uphill'));
+  assert(p.story.includes('Alternative steepest sampled interval: 3.0–3.5 m from its entry, 15.0% downhill'));
+  assert(p.story.includes('Field task: compare the two validated local entries'));
+});
+test('flat primary route does not fabricate a steep interval in the journal',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6+.12*Math.max(0,Math.min(1,x-12))));
+  assert(!p.story.includes('Primary steepest sampled interval'));
+  assert(p.story.includes('Alternative steepest sampled interval: 3.0–3.5 m from its entry, 12.0% downhill'));
+});
+test('flat terrain and blocked alternate omit steep interval comparison',()=>{
+  const [flat]=append([],gradeWorld,open,terrainStub(()=>7));
+  assert(!flat.story.includes('steepest sampled interval'));
+  const [p]=append([],gradeWorld,(x)=>x>11.5,terrainStub(x=>6+x*.1));
+  assert(p);
+  assert(p.story.includes('Primary steepest sampled interval'));
+  assert(!p.story.includes('Alternative steepest sampled interval'));
+  assert(!p.story.includes('Field task: compare the two validated local entries'));
+});
