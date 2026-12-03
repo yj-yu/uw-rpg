@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,90);
+assert.ok(denny);assert.equal(LORE.length,93);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -687,3 +687,35 @@ console.log('Husky Arts Walk visit gates, source labels, staged review and persi
 
 assert.ok(got.some(v=>v.name==='Art Building'&&v.osmId===26447635&&v.roadId===445392913));
 assert.ok(got.some(v=>v.name==='Meany Hall'&&v.osmId===26447608&&v.roadId===447083067));
+
+// Oral history trail: sourced facts, synthetic traces, visit gates and persistence.
+{
+ const route=RALLIES.find(r=>r.id==='oral-history-trail');assert.ok(route);
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-oral-history-build':true}));
+ store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow '+route.name);
+ for(const [index,id] of route.stops.entries()){
+  const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);button('Next quest step');
+  assert.equal(ui.count,index);
+  if(card.exercise){
+   assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+   button(card.exercise[0].options[card.exercise[0].answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);
+   for(const [i,q] of card.exercise.entries()){
+    button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+    button(q.options[q.answer]);if(i<card.exercise.length-1){assert.equal(ui.count,index);button('Next review');}
+   }
+  }else{
+   assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));assert.ok(has('information stop'));
+   button(card.options[(card.answer+1)%card.options.length]);assert.ok(has('Not quite'));
+   button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);button(card.options[card.answer]);
+  }
+  assert.equal(ui.count,index+1);
+ }
+ assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-oral-history-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has("✓ Edit a Fictional Oral History Exhibit"));
+}
+console.log('Oral history trail visit gates, source labels, staged review and persistence passed');
+
