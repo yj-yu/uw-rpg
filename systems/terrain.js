@@ -74,10 +74,16 @@ export function makeWaterLookup(polygons){
  }
  return (px,pz)=>bgrid.get(gkey(px,pz))?.find(p=>contains(p,px,pz));
 }
+// Directly reuse KAIST world.js footprint bounds scan (blob 7439aae59643f36aadf3500bd5414c21cdcf3677).
+// NHD shoreline rings can exceed the JavaScript spread argument limit.
+export function waterBounds(p){
+ let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity; for (const q of p.outer) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); minz = Math.min(minz, q[1]); maxz = Math.max(maxz, q[1]); }
+ return {...p,level:Number.isFinite(p.level)?p.level:5.1,minX:minx,maxX:maxx,minZ:minz,maxZ:maxz};
+}
 export function makeTerrain(T,scene,data){
  validateTerrainDataset(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
- const polygons=(data.water||[]).map(p=>({...p,level:Number.isFinite(p.level)?p.level:5.1,minX:Math.min(...p.outer.map(q=>q[0])),maxX:Math.max(...p.outer.map(q=>q[0])),minZ:Math.min(...p.outer.map(q=>q[1])),maxZ:Math.max(...p.outer.map(q=>q[1]))}));
+ const polygons=(data.water||[]).map(waterBounds);
  const waterAt=makeWaterLookup(polygons);
  const wet=(px,pz)=>!!waterAt(px,pz);
  // Lower only wet grid vertices for a visible water surface. This is not
@@ -92,11 +98,12 @@ export function makeTerrain(T,scene,data){
  const pos=geo.attributes.position,colors=new Float32Array(pos.count*3);
  for(let i=0;i<pos.count;i++)pos.setY(i,surface[i]);
  geo.computeVertexNormals();
- const normals=geo.attributes.normal,sun=new T.Vector3(-.42,.82,.38).normalize();
+ // Reuse the SNU index.html scratch-vector pattern (blob afb560a86fe8133c54b4bc217871c47309a678e9).
+ const normals=geo.attributes.normal,sun=new T.Vector3(-.42,.82,.38).normalize(),n=new T.Vector3();
  const range=heights.reduce((r,v)=>[Math.min(r[0],v),Math.max(r[1],v)],[Infinity,-Infinity]);const minH=range[0],maxH=range[1],span=Math.max(1,maxH-minH);
  const low=new T.Color(0x617b58),mid=new T.Color(0x789568),high=new T.Color(0x98a27b),c=new T.Color();
  for(let i=0;i<pos.count;i++){
-  const px=pos.getX(i),pz=pos.getZ(i),h=pos.getY(i),n=new T.Vector3(normals.getX(i),normals.getY(i),normals.getZ(i));
+  const px=pos.getX(i),pz=pos.getZ(i),h=pos.getY(i);n.set(normals.getX(i),normals.getY(i),normals.getZ(i));
   const t=Math.max(0,Math.min(1,(h-minH)/span));c.copy(t<.55?low:mid).lerp(t<.55?mid:high,t<.55?t/.55:(t-.55)/.45);
   const shade=.58+.42*Math.max(0,n.dot(sun)),noise=.975+.025*Math.sin(px*.09+Math.cos(pz*.04))*Math.cos(pz*.07);
   if(wetNodes[i])c.set(0x536b70);

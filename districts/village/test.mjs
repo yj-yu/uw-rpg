@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -1003,4 +1003,19 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  const clear=villageFurnitureClearance({origin,roads:[roadWithFeet]});
  assert(clear(...pt(0,1),0));assert(!clear(...pt(0,2),0));
  console.log('Village exact segment grid and imperial width parsing passed');
+}
+
+// Root collars are exact point circles in the existing SNU clearance grid.
+{
+ const locations=[{point:[0,0]},{point:[-20,20]},{point:[19.9,-20.1]}];
+ const lookup=makeVillageRootClearance(locations);
+ const linear=(x,z,r)=>locations.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+r);
+ for(const [x,z,r] of [[.8,0,0],[.799,0,0],[20,20,80],[-20,20,0],[1000,1000,100000],[-20,19.2,0]])assert.equal(lookup(x,z,r),linear(x,z,r));
+ for(let x=-41;x<=41;x+=2)for(let z=-41;z<=41;z+=2){const r=(x+z+82)%5/4;assert.equal(lookup(x,z,r),linear(x,z,r));}
+ const {selectTreeLocations}=await import('../../systems/tree-placement.js');
+ const {walkLine}=await import('../../systems/landcover.js');
+ const mapped=selectTreeLocations(world.trees,world.treeRows,()=>false,walkLine);
+ const mappedLookup=makeVillageRootClearance(mapped),[cx,cz]=villageCenter(world);
+ for(let x=-230;x<=230;x+=7)for(let z=-230;z<=230;z+=7){const r=((x+z+460)%13)/5;assert.equal(mappedLookup(cx+x,cz+z,r),mapped.some(({point:p})=>Math.hypot(cx+x-p[0],cz+z-p[1])<.8+r));}
+ console.log('Village exact root clearance grid passed:',mapped.length,'mapped tree/row locations');
 }

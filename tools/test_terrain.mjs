@@ -349,3 +349,18 @@ console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegress
   for(const p of actual)for(const [x,z] of p.outer){assert.equal(indexed(x,z),linear(actual,x,z));checks++;}
   console.log('SNU water polygon broad phase: '+checks+' exact reference comparisons on synthetic and real Seattle DEM positions passed');
  }
+
+// KAIST single-pass bounds: preserve original geometry and handle large rings.
+{
+ const {waterBounds}=await import('../systems/terrain.js');
+ for(const p of dem.water){
+  const b=waterBounds(p);
+  assert.deepEqual([b.minX,b.maxX,b.minZ,b.maxZ],[Math.min(...p.outer.map(q=>q[0])),Math.max(...p.outer.map(q=>q[0])),Math.min(...p.outer.map(q=>q[1])),Math.max(...p.outer.map(q=>q[1]))]);
+  assert.equal(b.outer,p.outer);assert.equal(b.holes,p.holes);assert.equal(b.level,p.level);
+ }
+ const outer=Array.from({length:200001},(_,i)=>[i-100000,100000-i]);
+ const b=waterBounds({outer,holes:[],level:5.1});
+ assert.deepEqual([b.minX,b.maxX,b.minZ,b.maxZ],[-100000,100000,-100000,100000]);
+ assert.equal(b.outer,outer);
+ console.log('KAIST bounds scan: real NHD rings and 200001-point synthetic stress case passed');
+}

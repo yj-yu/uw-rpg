@@ -365,6 +365,16 @@ export function makeVillageSegmentLookup(segments){
  };
 }
 
+// Reuse the SNU-derived segment grid for the shared KAIST tree inventory.
+// A zero-length segment is exactly a root-collar circle. Keep the original
+// strict distance threshold; no mapped tree position or radius changes.
+export function makeVillageRootClearance(locations){
+ return makeVillageSegmentLookup(locations
+  .map(t=>t?.point)
+  .filter(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))
+  .map(p=>[p,p,.8]));
+}
+
 export function villageFurnitureClearance(world,blocked=()=>false){
  const beds=partitionVillageAreas(world).landscaped.filter(a=>
   a.tags?.leisure==='garden'||a.tags?.landuse==='grass');
@@ -380,9 +390,10 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  // The generic SNU loader checks road centerlines but not the extra sidewalks
  // drawn by the shared renderer. Use its existing footprint radius here.
  const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads));
+ const nearRoot=makeVillageRootClearance(trees);
  return (x,z,radius=0)=>{
   const margin=Math.max(0,radius);
-  return nearStreet(x,z,margin)||trees.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+margin)||rings.some(ring=>{
+  return nearStreet(x,z,margin)||nearRoot(x,z,margin)||rings.some(ring=>{
    const hit=ringClearance(x,z,ring);
    return hit.inside||hit.edge<=margin;
   });
@@ -569,6 +580,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
   exclusions.push({ring,minX:Math.min(...xs)-margin,maxX:Math.max(...xs)+margin,minZ:Math.min(...zs)-margin,maxZ:Math.max(...zs)+margin});
  }
  const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads));
+ const nearRoot=makeVillageRootClearance(treeLocations);
  for(const area of areas){
   if(area.tags?.leisure!=='garden')continue;
   const ring=area.points;
@@ -585,7 +597,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     }))continue;
     if(nearStreet(x,z,radius+.15))continue;
     // Leave a clear root collar around shared mapped tree/row locations.
-    if(treeLocations.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+radius))continue;
+    if(nearRoot(x,z,radius))continue;
     pool.push({x,z,y:drape.height(x,z),areaId:area.id,radius});
    }
   }
