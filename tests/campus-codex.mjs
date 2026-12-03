@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,42);
+assert.ok(denny);assert.equal(LORE.length,45);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -261,3 +261,31 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['unknown-blossom-build'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Build a Blossom Observation Log'));
  console.log('Blossom notebook visit gates, source labels, staged review and persistence passed');
+
+ // Mapping lab: independent save, three mapped stops, sources, review and persistence.
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-map-build':true}));
+ store.set('uw-campus-codex-active-v1','');
+ progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();
+ button('Campus quests');button('Follow Husky Mapping Lab');
+ assert.equal(ui.count,0);
+ for(const id of ['uw-gis-support','uw-data-visualization']){
+  const card=LORE.find(c=>c.id===id);
+  assert.equal(ui.nextTarget.name,card.place);button('Next quest step');assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+  const prior=ui.count;button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,prior);
+  progress.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(ui.count,prior+1);
+ }
+ const mapReview=LORE.find(c=>c.id==='campus-map-review');
+ assert.equal(ui.nextTarget.name,'The Quad');button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ button(mapReview.exercise[0].options[mapReview.exercise[0].answer]);assert.ok(has('Visit The Quad'));assert.equal(ui.count,2);
+ progress.state.visited.push('The Quad');
+ for(const [i,q] of mapReview.exercise.entries()){
+  button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+  button(q.options[q.answer]);if(i<mapReview.exercise.length-1){assert.equal(ui.count,2);button('Next review');}
+ }
+ assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))[mapReview.id],true);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-map-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Review a Campus Map'));
+ assert.equal(ui.count,3);
+ console.log('Mapping lab source labels, mapped visit gates, staged review and persistence passed');
