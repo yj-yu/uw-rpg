@@ -1217,3 +1217,25 @@ if(T){
  o.position.set(5,30.065,0);o.updateMatrix();assert.equal(quadOverlayPetalLift(T,geo,o.matrix,sample),0);
  geo.dispose();for(const mesh of [lawn,brick]){mesh.geometry.dispose();mesh.material.dispose();}
 }
+
+ 
+// Airborne petals follow the existing receive-only shadow quality policy.
+if(T){
+ const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../../systems/flowering-cherry.js',import.meta.url))).toString('base64'));
+ const build=shadows=>{
+  const scene=new T.Scene();
+  const result=replaceQuadLandscapeTrees(T,scene,w,{heightAt:slope,ground:{},shadows,
+   addQuadLandscape:(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}}),
+   addFallingPetals:cherryPetals});
+  return {result,mesh:scene.getObjectByName('Falling Yoshino petals')};
+ };
+ const on=build(true),off=build(false);
+ assert.equal(on.mesh.receiveShadow,true);
+ assert.equal(off.mesh.receiveShadow,false);
+ assert.equal(on.mesh.castShadow,false);
+ assert.equal(off.mesh.castShadow,false);
+ for(let frame=0;frame<30;frame++){
+  for(const state of [on,off])state.result.update(.1,{x:-20,z:10});
+  assert.deepEqual(on.mesh.instanceMatrix.array,off.mesh.instanceMatrix.array);
+ }
+}
