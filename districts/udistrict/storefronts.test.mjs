@@ -559,3 +559,43 @@ if(process.argv.includes('--three')){
  ground.geometry.dispose();ground.material.dispose();
  console.log(JSON.stringify({surveyedMount:mounted.count,triangles:mounted.mesh.geometry.index.count/3,rejectedMismatches:fail.length}));
 }
+
+ 
+// Match the existing common-shell material palette only on explicitly mapped
+// brick/concrete. Preserve every position, triangle and material batch.
+const tagWorld=tags=>({...partialWorld,buildings:partialWorld.buildings.map(b=>({...b,tags:{...b.tags,...tags}}))});
+for(const tags of [{window:'no'},{building:'garage',shop:'hardware'},{building:'industrial',shop:'hardware'},{building:'roof',shop:'hardware'},{building:'shed',shop:'hardware'}]){
+ assert.deepEqual(planStorefronts(tagWorld(tags)),[]);
+}
+assert.equal(planStorefronts(tagWorld({'building:material':'wood'}))[0].shellMaterial,undefined);
+const neutral=storefrontVertices([fixture],()=>0);
+for(const [material,hex] of [['brick',[167,120,100]],['concrete',[197,193,186]]]){
+ const mapped=planStorefronts(tagWorld({'building:material':material}));
+ assert.equal(mapped[0].shellMaterial,material);
+ const colored=storefrontVertices([{...fixture,shellMaterial:material}],()=>0);
+ assert.deepEqual(colored.positions,neutral.positions);
+ assert.deepEqual(colored.materialIndices,neutral.materialIndices);
+ const expected=hex.map(v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;});
+ let changed=0;
+ for(let i=0;i<neutral.colors.length;i+=3){
+  const before=neutral.colors.slice(i,i+3),after=colored.colors.slice(i,i+3);
+  if(before.join(',')===after.join(','))continue;
+  assert.deepEqual(before,[.37,.31,.27]);
+  assert.deepEqual(after,expected);
+  assert.ok(colored.materialIndices[0].includes(i/3));
+  changed++;
+ }
+ assert.equal(changed,6);
+}
+const noShellTags=storefrontVertices(plans.map(({shellMaterial,...p})=>p),h,dem.grid);
+assert.deepEqual(exact.positions,noShellTags.positions);
+assert.deepEqual(exact.materialIndices,noShellTags.materialIndices);
+assert.deepEqual(exact.ids,noShellTags.ids);
+let mappedHeaderVertices=0;
+for(let i=0;i<exact.colors.length;i+=3){
+ if(exact.colors[i]===noShellTags.colors[i]&&exact.colors[i+1]===noShellTags.colors[i+1]&&exact.colors[i+2]===noShellTags.colors[i+2])continue;
+ assert.deepEqual(noShellTags.colors.slice(i,i+3),[.37,.31,.27]);
+ assert.ok(exact.materialIndices[0].includes(i/3));
+ mappedHeaderVertices++;
+}
+console.log(JSON.stringify({taggedShells:plans.filter(p=>p.shellMaterial).length,headerTriangles:mappedHeaderVertices/3}));
