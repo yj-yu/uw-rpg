@@ -11,6 +11,7 @@ import {createBridgeDecks,advanceBridgeWalk} from './systems/bridge-decks.js';
 import {createLandmark,rejectedLandmarkAlias} from './systems/landmark-buildings.js';
 import {createResearchBuilding,researchProfile} from './assets/buildings/research/cse-facades.mjs';
 import {createBuildingBatches} from './systems/building-batches.js';
+import {appendCodexTargets} from './systems/codex-targets.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
 import {makeTerrain} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
@@ -164,6 +165,7 @@ async function initializeWorld(){
     preview();
   }
   if(!previewMode&&reviewBuildings.length){const targets=reviewBuildings.map(b=>{const box=new THREE.Box3().setFromObject(b.mesh);const c=box.getCenter(new THREE.Vector3());return {name:b.name,x:c.x,z:c.z}});const unique=new Map(targets.map(p=>[p.name,p]));landmarks.splice(0,landmarks.length,{name:'The Quad',x:spawn[0],z:spawn[1]},...unique.values());}
+  if(!previewMode&&terrain)appendCodexTargets(landmarks,worldData,blocked);
   if(worldData){campusUI=mountCampusUI({world:worldData,player,orbit,keys,progress,landmarks,renderer,reset,interact});mini.hidden=true;}
   loading?.progress(90,'Rendering the first frame');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));

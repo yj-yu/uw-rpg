@@ -8,6 +8,9 @@ on:
       - 'tools/capture_landmarks.cjs'
       - 'tools/test_terrain.mjs'
       - 'tools/stage_cc0.py'
+      - 'systems/campus-codex.js'
+      - 'systems/codex-targets.js'
+      - 'tests/campus-codex.mjs'
       - 'systems/campus-furniture.js'
       - 'assets/cc0/library.json'
       - 'systems/terrain.js'
@@ -58,6 +61,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Verify DEM grid orientation and triangle sampling
         run: node tools/test_terrain.mjs
+      - name: Verify campus stamp rallies and saves
+        run: node tests/campus-codex.mjs
       - name: Check mapped woodland and reused KAIST geometry
         run: node --experimental-default-type=module tools/test_woodland.mjs
       - name: Verify four exact research facade meshes and foundations

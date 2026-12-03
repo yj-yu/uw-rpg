@@ -395,10 +395,15 @@ if(T){
  const shader={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
  near.material.onBeforeCompile(shader);
  assert(T.ShaderChunk.uv_vertex.includes('vMapUv ='));
- assert(shader.vertexShader.includes('#include <uv_vertex>\n#if defined( USE_MAP ) && defined( USE_INSTANCING )'));
+ assert(shader.vertexShader.includes('#include <uv_vertex>\n#if defined( USE_INSTANCING ) && ( defined( USE_MAP ) || defined( USE_BUMPMAP ) )'));
  assert(shader.vertexShader.includes('length(instanceMatrix[0].xyz)'));
  assert(shader.vertexShader.includes('length(instanceMatrix[1].xyz)'));
  assert(shader.vertexShader.includes('vMapUv*=barkRepeat;'));
+ assert(T.ShaderChunk.uv_vertex.includes('vBumpMapUv ='));
+ assert(shader.vertexShader.includes('vBumpMapUv*=barkRepeat;'));
+ assert.equal(near.material.bumpMap,map);
+ assert.equal(near.material.bumpScale,.008);
+ assert.equal(far.material.bumpMap,map);
  assert.equal(shader.fragmentShader,T.ShaderLib.standard.fragmentShader);
  assert.equal(near.instanceMatrix,far.instanceMatrix);
  const matrix=new T.Matrix4(),axis=new T.Vector3();
