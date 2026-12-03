@@ -133,21 +133,27 @@ export function planStorefronts(world){
    const covered=(l,r)=>{
     let end=l;
     const startAt=u=>[a[0]+dx/len*u+n[0]*.08,a[1]+dz/len*u+n[1]*.08];
-    for(const {lo,hi,s,sx,sz,sl} of intervals){
-     if(hi<=end+1e-7)continue;
-     if(lo>end+1e-7)return false;
-     const left=Math.max(l,lo),right=Math.min(r,hi);
-     if(right-left<=1e-7)continue;
-     const startL=startAt(left),startR=startAt(right);
-     const project=p=>{
-      const t=Math.max(0,Math.min(1,((p[0]-s.a[0])*sx+(p[1]-s.a[1])*sz)/(sl*sl)));
-      return [s.a[0]+t*sx,s.a[1]+t*sz];
-     };
-     // Preserve only fully unobstructed coverage; do not invent a frontage
-     // across a narrow obstruction that the old three sample rays miss.
-     if(blockedStrip([startL,startR,project(startR),project(startL)]))continue;
-     end=Math.max(end,right);
-     if(end>=r-1e-7)return true;
+    // An overlapping, more distant way may be blocked behind a prefix
+    // already proved clear by a nearer way. Revisit it after advancing
+    // coverage; the result must not depend on OSM way order.
+    while(end<r-1e-7){
+     let furthest=end;
+     for(const {lo,hi,s,sx,sz,sl} of intervals){
+      if(lo>end+1e-7)break;
+      if(hi<=furthest+1e-7)continue;
+      const left=Math.max(end,lo),right=Math.min(r,hi);
+      if(right-left<=1e-7)continue;
+      const startL=startAt(left),startR=startAt(right);
+      const project=p=>{
+       const t=Math.max(0,Math.min(1,((p[0]-s.a[0])*sx+(p[1]-s.a[1])*sz)/(sl*sl)));
+       return [s.a[0]+t*sx,s.a[1]+t*sz];
+      };
+      if(blockedStrip([startL,startR,project(startR),project(startL)]))continue;
+      furthest=Math.max(furthest,right);
+      if(furthest>=r-1e-7)return true;
+     }
+     if(furthest<=end+1e-7)return false;
+     end=furthest;
     }
     return false;
    };
