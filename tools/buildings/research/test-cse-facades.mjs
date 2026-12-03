@@ -206,6 +206,23 @@ for(const b of hits){
    }
    assert(Math.abs(top-p.h-.78)<1e-8);
   }
+  const pavilion=p.panels.filter(a=>a.roofPavilion);
+  assert.equal(pavilion.length,42);
+  const core=pavilion.find(a=>a.roofPavilion==='core'),roofCap=pavilion.find(a=>a.roofPavilion==='roof');
+  assert(core&&roofCap);
+  assert.equal(pavilion.filter(a=>a.roofPavilion==='glass').length,18);
+  assert.equal(pavilion.filter(a=>a.roofPavilion==='pier').length,22);
+  assert(core.x<curb.x-10);
+  assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
+  assert(Math.abs(roofCap.y+roofCap.ht/2-p.h-3.25)<1e-8);
+  for(let u=-roofCap.w/2;u<=roofCap.w/2+1e-8;u+=roofCap.w/40)
+   for(let v=-roofCap.d/2;v<=roofCap.d/2+1e-8;v+=roofCap.d/24)
+    assert(check(core.x+u*ux+v*nx,core.z+u*uz+v*nz));
+  for(const a of [...rooflight,...equipment]){
+   const du=Math.abs((a.x-core.x)*ux+(a.z-core.z)*uz);
+   const dv=Math.abs((a.x-core.x)*nx+(a.z-core.z)*nz);
+   assert(du>=roofCap.w/2+a.w/2+1-1e-8||dv>=roofCap.d/2+a.d/2+1-1e-8);
+  }
   // Check the roof edge alignment, paired contact and cap clearance.
   {
    const parapets=p.panels.filter(a=>a.roofParapet);
@@ -242,7 +259,7 @@ for(const b of hits){
    }
    assert.equal(roofEdges.size*2,parapets.length);
   }
-  const clay=p.panels.filter(a=>/^clay[0-3]$/.test(a.mat));
+  const clay=p.panels.filter(a=>!a.roofPavilion&&/^clay[0-3]$/.test(a.mat));
   for(const a of clay){
    const f=Math.floor(a.y/(p.h/5));if(f===0)continue;
    const dy=(f%2===1?1:-1)*p.h/5;
@@ -786,10 +803,10 @@ for(const b of hits){
    assert.equal(mullions.length,1);
   }
  }
- for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?.79:p.profile.kind==='allen'?.70:.29):.001));}
+ for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?(a.roofPavilion?3.251:.79):p.profile.kind==='allen'?.70:.29):.001));}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
- assert.equal(m.userData.height,p.h);
+ assert.equal(m.userData.height,p.h+(p.panels.some(a=>a.roofPavilion)?3.25:0));
  if(p.profile.kind==='allen'){
   // Inspect the actual instance matrix: the local outward edge must be lower.
   const ends=m.children.filter(c=>c.isInstancedMesh&&c.geometry.type==='ExtrudeGeometry');
@@ -822,7 +839,7 @@ for(const b of hits){
  }
  const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
  if(p.profile.kind==='allen')assert(Math.abs(roofTop-p.h-.26-1.5*Math.tan(.28))<1e-8);
- if(p.profile.kind==='gates')assert(Math.abs(roofTop-p.h-.78)<1e-8);
+ if(p.profile.kind==='gates')assert(Math.abs(roofTop-p.h-3.25)<1e-8);
  const bounds=new T.Box3().setFromObject(m);
  assert(!bounds.isEmpty());assert([...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite));
  assert(Math.abs(bounds.min.y)<.001);assert(Math.abs(bounds.max.y-roofTop)<.001);
