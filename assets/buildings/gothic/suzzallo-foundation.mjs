@@ -98,9 +98,12 @@ export function indexSuzzalloFoundation(plan){
 // Thin original mortar-joint geometry on the exposed foundation. Dimensions
 // are visual estimates, not a surveyed masonry course or a photo texture.
 // Clip every strip against the very same DEM-linear bottom as the wall.
-export function planSuzzalloFoundationJoints(plan){
-  const positions=[],indices=[],normals=[],pitch=.42,width=.024,offset=.004;
+export function planSuzzalloFoundationJoints(plan,{vertical=true}={}){
+  const positions=[],indices=[],normals=[],pitch=.42,width=.024,offset=.004,stonePitch=.9;
+  let edge=0,remaining=plan.edgeCounts[0],edgeDistance=0;
   for(let i=0;i<plan.positions.length;i+=18){
+    if(remaining===0){remaining=plan.edgeCounts[++edge];edgeDistance=0;}
+    remaining--;
     const p=plan.positions.slice(i,i+18),v=[];
     for(let j=0;j<18;j+=3)v.push(p.slice(j,j+3));
     const a=v[0],c=v.find(q=>q[0]!==a[0]||q[2]!==a[2]);
@@ -112,10 +115,9 @@ export function planSuzzalloFoundationJoints(plan){
     const nx=u[1]*w[2]-u[2]*w[1],nz=u[0]*w[1]-u[1]*w[0];
     const sign=nx*(-dz)+nz*dx>0?1:-1;
     const ox=-dz/len*sign*offset,oz=dx/len*sign*offset;
-    for(let n=1;n<=12;n++){
-      const center=-n*pitch,lo=center-width/2,hi=center+width/2;
-      if(hi<=Math.min(ba,bc))break;
-      const corners=[[0,lo],[1,lo],[1,hi],[0,hi]],polygon=[];
+    const emit=(left,right,lo,hi)=>{
+      if(right-left<1e-9||hi<=Math.min(ba,bc))return;
+      const corners=[[left,lo],[right,lo],[right,hi],[left,hi]],polygon=[];
       const distance=q=>q[1]-ba-(bc-ba)*q[0];
       for(let j=0;j<4;j++){
         const q=corners[j],s=corners[(j+1)%4],d=distance(q),e=distance(s);
@@ -124,7 +126,7 @@ export function planSuzzalloFoundationJoints(plan){
           const t=d/(d-e);polygon.push([q[0]+(s[0]-q[0])*t,q[1]+(s[1]-q[1])*t]);
         }
       }
-      if(polygon.length<3)continue;
+      if(polygon.length<3)return;
       const start=positions.length/3;
       for(const [t,y] of polygon){
         positions.push(a[0]+dx*t+ox,y,a[2]+dz*t+oz);
@@ -136,7 +138,29 @@ export function planSuzzalloFoundationJoints(plan){
         if(sign>0)indices.push(start,start+j,start+j+1);
         else indices.push(start,start+j+1,start+j);
       }
+    };
+    for(let n=1;n<=12;n++){
+      const center=-n*pitch,lo=center-width/2,hi=center+width/2;
+      if(hi<=Math.min(ba,bc))break;
+      emit(0,1,lo,hi);
     }
+    // Staggered vertical joints are anchored to the original OSM edge,
+    // never restarted at a DEM subdivision. Leave a gap at horizontal joints.
+    // Stone pitch and upper reveal are visual estimates, not surveyed dimensions.
+    if(vertical)for(let n=0;n<12;n++){
+      const lo=-(n+1)*pitch+width/2,hi=n===0?-.06:-n*pitch-width/2;
+      if(hi<=Math.min(ba,bc))break;
+      const phase=n%2?stonePitch/2:stonePitch;
+      const first=Math.max(0,Math.ceil((edgeDistance-width/2-phase)/stonePitch));
+      for(let k=first;;k++){
+        const center=phase+k*stonePitch;
+        if(center-width/2>=edgeDistance+len)break;
+        const left=Math.max(0,(center-width/2-edgeDistance)/len);
+        const right=Math.min(1,(center+width/2-edgeDistance)/len);
+        emit(left,right,lo,hi);
+      }
+    }
+    edgeDistance+=len;
   }
   return {positions,indices,normals};
 }
