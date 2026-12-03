@@ -16,7 +16,7 @@ for(const r of p.ornaments){
   const [x,z]=p.at(r.t);
   assert(Math.hypot(r.x-x,r.z-z)+r.d/2<.63);
 }
-assert.equal(p.rows.length,1133-8+p.ashlar.length+p.lowerTracery.length);assert.equal(p.arches.length,44);
+assert.equal(p.rows.length,1133-8+p.ashlar.length+p.lowerTracery.length+p.glazing.length);assert.equal(p.arches.length,44);
 // Every glazing/door panel is matched to a hollow, projecting stone surround.
 for(let i=0;i<p.arches.length;i+=2){
   const [frame,panel]=p.arches.slice(i,i+2),a=frame.aperture;
@@ -131,7 +131,19 @@ assert.equal(suzzalloPlan({...b,holes:[]}),null);
 assert.equal(suzzalloPlan({...b,points:b.points.map(([x,z])=>[x+10,z])}),null);
 assert(suzzalloPlan({...b,points:b.points.slice().reverse()}));
 assert(suzzalloPlan({...b,holes:b.holes.map(h=>h.slice().reverse())}));
+assert.equal(p.glazing.length,66);
+for(let i=0;i<11;i++){
+  const panes=p.glazing.filter(r=>r.bay===i),center=(i+.5)*p.L/11;
+  assert.equal(panes.length,6);
+  for(const r of panes){
+    assert(Math.abs(r.t-center)+r.w/2<3.65/2);
+    assert(r.y-r.h/2>8&&r.y+r.h/2<8+10.97*.62);
+    const [x,z]=p.at(r.t);
+    assert(Math.abs(Math.hypot(r.x-x,r.z-z)-.249)<1e-8);
+  }
+}
 const farRows=suzzalloDetailRows(p,'low');
+assert(!farRows.some(r=>r.role==='colored-pane'));
 assert(farRows.length<p.rows.length*.4);
 assert.equal(farRows.filter(r=>r.role==='mullion').length,30);
 assert.equal(farRows.filter(r=>r.role==='ashlar').length,0);

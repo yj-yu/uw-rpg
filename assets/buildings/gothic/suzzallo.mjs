@@ -6,6 +6,7 @@ import {suzzalloTowers} from './suzzallo-towers.mjs';
 import {suzzalloAshlar} from './suzzallo-ashlar.mjs';
 import {suzzalloPortals} from './suzzallo-portals.mjs';
 import {suzzalloLowerTracery} from './suzzallo-lower-tracery.mjs';
+import {suzzalloGlassPanes,suzzalloGlassColors} from './suzzallo-glass.mjs';
 export function suzzalloPlan(b) {
   if (Number(b?.id)!==2955450 || b.osmType!=="relation" || b.tags?.name!=="Suzzallo Library") return null;
   const ring = p => {
@@ -35,7 +36,7 @@ export function suzzalloPlan(b) {
   for(let t=roof.start;t<=roof.end;t+=.5)for(let d=roof.near;d<=roof.far;d+=.5)if(!solid(at(t,-d)))return null;
   for(const t of [roof.start,roof.end])for(const d of [roof.near,roof.far])if(!solid(at(t,-d)))return null;
   const bay=L/11, angle=Math.atan2(normal[0],normal[1]);
-  const rows=[], arches=[], lowerTracery=[], upperTracery=[];
+  const rows=[], arches=[], lowerTracery=[], upperTracery=[], glazing=[];
   const block=(mat,t,y,w,h,d,out)=>{const [x,z]=at(t,out);rows.push({mat,x,y,z,w,h,d,angle});};
   // A hollow stone surround projects in front of its inset glazing, not a flat plaque.
   const archPair=(mat,t,y,w,h,out,frameY,frameW,frameH)=>{
@@ -53,6 +54,7 @@ export function suzzalloPlan(b) {
     archPair("glass",t,y,w,h,.20,y-.13,w+.5,h+.3);
     const upper=suzzalloTracery(t,y,w,h,at,angle);
     upperTracery.push(...upper);rows.push(...upper);
+    glazing.push(...suzzalloGlassPanes(t,y,w,h,at,angle,i));
     block("stone",t,y-.15,w+.6,.25,.40,.15);
     archPair(door?"door":"glass",t,door?.32:1.3,door?3.05:2.65,door?5.8:4.85,.21,
       door?.22:1.15,door?3.75:3.45,door?6.35:5.4);
@@ -76,7 +78,7 @@ export function suzzalloPlan(b) {
   const portals=suzzalloPortals(L,at,angle);
   const towers=suzzalloTowers(L,roof,at,angle,solid);
   const ashlar=suzzalloAshlar([a,mid,c]);
-  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline,...portals,...towers,...ashlar,...lowerTracery],arches,ornaments,roofline,portals,towers,ashlar,lowerTracery,upperTracery,upperBays:11,doorBays:3,angle};
+  return {outer,holes,at,L,roof,rows:[...rows,...ornaments,...roofline,...portals,...towers,...ashlar,...lowerTracery,...glazing],arches,ornaments,roofline,portals,towers,ashlar,lowerTracery,upperTracery,glazing,upperBays:11,doorBays:3,angle};
 }
 
 // Distant preview retains the mapped shell, all arch apertures and silhouette.
@@ -87,7 +89,8 @@ export function suzzalloDetailRows(p,detail='high') {
   const omit=new Set([
     ...p.upperTracery.filter(r=>r.role!=='mullion'),
     ...p.lowerTracery.filter(r=>r.role!=='mullion'&&r.role!=='jamb'),
-    ...p.ashlar.filter(r=>r.role==='ashlar')
+    ...p.ashlar.filter(r=>r.role==='ashlar'),
+    ...p.glazing
   ]);
   return p.rows.filter(r=>!omit.has(r)).map(r=>r.role==='mortar'?{...r,mat:'stone'}:r);
 }
@@ -97,8 +100,8 @@ export function createSuzzallo(T,b,{detail='high'}={}) {
   const detailRows=suzzalloDetailRows(p,detail);
   const group=new T.Group();group.name="Suzzallo Library";
   group.userData={landmarkType:"suzzallo",osmType:"relation",osmId:2955450,upperBays:p.upperBays,doorBays:p.doorBays,detail};
-  const colors={stone:0xc2b39d,mortar:0xb4a58e,trim:0xd8c9b0,brick:0x986c51,glass:0x334b53,door:0x302722,lead:0x77817b,copper:0x54736a,slate:0x4b5a60};
-  const mats=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshStandardMaterial({color,roughness:k==="glass"?.38:.85,metalness:k==="glass"?.12:0})]));
+  const colors={...suzzalloGlassColors,stone:0xc2b39d,mortar:0xb4a58e,trim:0xd8c9b0,brick:0x986c51,glass:0x334b53,door:0x302722,lead:0x77817b,copper:0x54736a,slate:0x4b5a60};
+  const mats=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new T.MeshStandardMaterial({color,roughness:(k==="glass"||k in suzzalloGlassColors)?.38:.85,metalness:(k==="glass"||k in suzzalloGlassColors)?.12:0})]));
   const path=(r,shape)=>{r.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();return shape;};
   const shape=path(p.outer,new T.Shape());shape.holes=p.holes.map(r=>path(r,new T.Path()));
   const shell=new T.ExtrudeGeometry(shape,{depth:p.roof.eave,bevelEnabled:false});shell.rotateX(-Math.PI/2);

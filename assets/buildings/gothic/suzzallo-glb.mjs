@@ -22,7 +22,7 @@ function checkScene(T,gltf,detail){
   const core=m.children.find(o=>o.userData?.name===coreName||
     o.name===coreName||o.name===coreName.replace(/\s/g,'_'));
   const box=new T.Box3().setFromObject(s),shell=core&&new T.Box3().setFromObject(core);
-  if(instances!==(detail==='high'?1815:650)||!shell||shell.isEmpty()||
+  if(instances!==(detail==='high'?1881:650)||!shell||shell.isEmpty()||
      !same(shell.min.toArray(),[-57.78-anchor[0],0,-131.63-anchor[1]])||
      !same(shell.max.toArray(),[46.69-anchor[0],20.5,-40.57-anchor[1]])||
      box.isEmpty()||!box.min.toArray().concat(box.max.toArray()).every(Number.isFinite)||
