@@ -212,6 +212,18 @@ for(const b of hits){
   assert(core&&roofCap);
   assert.equal(pavilion.filter(a=>a.roofPavilion==='glass').length,18);
   assert.equal(pavilion.filter(a=>a.roofPavilion==='pier').length,22);
+  const pavilionPiers=pavilion.filter(a=>a.roofPavilion==='pier');
+  const pavilionGlass=pavilion.filter(a=>a.roofPavilion==='glass');
+  const clayPiers=pavilionPiers.filter(a=>a.mat==='clay0');
+  assert.equal(clayPiers.length,12);
+  assert(clayPiers.every(a=>a.w===.44));
+  for(const g of pavilionGlass){
+   const uX=Math.cos(g.angle),uZ=-Math.sin(g.angle),nX=Math.sin(g.angle),nZ=Math.cos(g.angle);
+   const adjacent=pavilionPiers.filter(q=>q.angle===g.angle&&
+    Math.abs(Math.abs((q.x-g.x)*nX+(q.z-g.z)*nZ)-.05)<1e-7);
+   const gap=q=>Math.abs((q.x-g.x)*uX+(q.z-g.z)*uZ)-q.w/2-g.w/2;
+   assert.equal(adjacent.filter(q=>Math.abs(gap(q)-.035)<1e-7).length,2);
+  }
   assert(core.x<curb.x-10);
   assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
   assert(Math.abs(roofCap.y+roofCap.ht/2-p.h-3.25)<1e-8);
