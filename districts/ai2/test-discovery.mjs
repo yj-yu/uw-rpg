@@ -781,3 +781,31 @@ test('valid hole in a concave lake is retained; boundary-touching hole is not',(
   assert.deepEqual(evidence(outer,hole),evidence([...outer].reverse(),[...hole].reverse()));
   assert.equal(evidence(outer,[[10,-5],[30,-5],[30,5],[10,5],[10,-5]]),undefined);
 });
+
+
+test('overlapping Lake Union holes cannot create a false internal shoreline',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]];
+  const a=[[0,-5],[20,-5],[20,5],[0,5],[0,-5]],b=[[15,-8],[25,-8],[25,8],[15,8],[15,-8]];
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes:[a,b]}]});
+  assert(p);assert.equal(p.waterEvidence,undefined);assert.equal(p.observation.groundElevationMetres,7);
+});
+test('nested and touching Lake Union holes fail closed independently of ordering',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]];
+  const a=[[0,-5],[20,-5],[20,5],[0,5],[0,-5]];
+  for(const b of [[[4,-2],[6,-2],[6,2],[4,2],[4,-2]],[[20,0],[25,0],[25,4],[20,4],[20,0]]]){
+    for(const holes of [[a,b],[b.slice().reverse(),a.slice().reverse()]]){
+      const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes}]});
+      assert.equal(p.waterEvidence,undefined);assert(p.story.includes('Mapped shoreline observation unavailable'));
+    }
+  }
+});
+test('disjoint holes preserve the nearest boundary and tolerate ring reversal',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]];
+  const a=[[0,-5],[20,-5],[20,5],[0,5],[0,-5]],b=[[-20,10],[-10,10],[-10,20],[-20,20],[-20,10]];
+  const e=holes=>append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes}]})[0].waterEvidence;
+  assert.equal(e([a,b]).mappedBoundaryDistanceMetres,5);
+  assert.deepEqual(e([a,b]),e([b.slice().reverse(),a.slice().reverse()]));
+});

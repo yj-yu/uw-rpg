@@ -263,6 +263,22 @@ function boundarySegmentsTouch(a,b,c,d) {
   return (u===0||v===0||Math.sign(u)!==Math.sign(v)) &&
          (s===0||t===0||Math.sign(s)!==Math.sign(t));
 }
+// Reuse the segment contact test for distinct holes. Nested, overlapping,
+// or touching holes can create artificial internal shorelines when the
+// shared renderer interprets all holes as independent dry islands.
+function disjointHoles(a,b) {
+  if(ring(a[0][0],a[0][1],b)||ring(b[0][0],b[0][1],a))return false;
+  for(let i=1;i<a.length;i++){
+    const p=a[i-1],q=a[i];
+    if(p[0]===q[0]&&p[1]===q[1])continue;
+    for(let j=1;j<b.length;j++){
+      const r=b[j-1],s=b[j];
+      if(r[0]===s[0]&&r[1]===s[1])continue;
+      if(boundarySegmentsTouch(p,q,r,s))return false;
+    }
+  }
+  return true;
+}
 function strictlyContainedHole(hole,outer) {
   if(hole.some(([x,z])=>!ring(x,z,outer)))return false;
   for(let i=1;i<hole.length;i++){
@@ -293,6 +309,11 @@ function attachWaterEvidence(target, terrain, world) {
     }
     for(const hole of lake.holes){
       if(!hasBoundaryArea(hole)||hole.some(([x,z])=>x<minX||x>maxX||z<minZ||z>maxZ)||!strictlyContainedHole(hole,lake.outer))return;
+    }
+    for(let i=0;i<lake.holes.length;i++){
+      for(let j=0;j<i;j++){
+        if(!disjointHoles(lake.holes[i],lake.holes[j]))return;
+      }
     }
     for(const ring of [lake.outer,...lake.holes]){
       if(!hasBoundaryArea(ring))return;
