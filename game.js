@@ -146,6 +146,18 @@ if(pedestrians)outdoorEffects.push(pedestrians.update);
 landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,pedestrians:pedestrians?.count??0,drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
 console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
+async function loadHubTransitKiosk(){
+  // Metro 75403, offset from the boarding coordinate to the outside of the mapped walk.
+  const [stopX,z]=local(-122.30513,47.6545029),x=stopX-1.6;
+  if(blocked(x,z,.4))return;
+  const model=await new GLTFLoader().loadAsync('./assets/streets/hub-transit-kiosk.glb');
+  model.scene.name='HUB NightRide timetable kiosk';
+  model.scene.position.set(x,height(x,z),z);
+  model.scene.rotation.y=1.39;
+  scene.add(model.scene);
+  landscapeStats.hubTransitKiosk=true;
+}
+
 const real=new URLSearchParams(location.search).get('map')!=='demo';
 const info=document.createElement('p');document.querySelector('#hud').append(info);
 const action=document.createElement('button');action.textContent='Enter / exit vehicle (E)';document.querySelector('#hud').append(action);
@@ -184,6 +196,7 @@ async function initializeWorld(){
       try{const supplements=await sites;if(supplements)data=addLandmarkSites(data,supplements);}catch(e){console.warn('Supplemental landmarks unavailable:',e.message);}
       build(data);
       await loadLandmarkAssets();
+      const transitKiosk=loadHubTransitKiosk().catch(error=>console.warn('HUB timetable asset unavailable:',error.message));
       // Spawn on a clear pedestrian area near the Quad rather than inside a footprint.
       const origin=local(-122.3078,47.6572);
       const spots=[origin];
@@ -191,7 +204,7 @@ async function initializeWorld(){
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
       const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
       // Review must include the same CC0 geometry as Pages; normal play remains nonblocking.
-      if(reviewMode)await furniture;
+      if(reviewMode)await Promise.all([furniture,transitKiosk]);
       // Use mapped road segments for parked starter vehicles, not the dummy grid.
       const roads=data.roads.filter(r=>['residential','service','unclassified','tertiary','secondary'].includes(r.tags?.highway)&&r.tags?.access!=='private'&&r.tags?.tunnel!=='yes');
       const slots=[];
