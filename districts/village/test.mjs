@@ -722,6 +722,20 @@ for(const [side,z,expected] of [['right',-5.5,true],['right',5.5,false],['separa
  const guard=villageFurnitureClearance({origin,roads:[{...propStreet,tags:{...propStreet.tags,sidewalk:side}}]});
  assert.equal(guard(...pt(0,z),1.4),expected);
 }
+// Match the shared renderer's sidewalk:both fallback and side-specific exclusions.
+for(const [tags,left,right] of [
+ [{'sidewalk:both':'no'},false,false],
+ [{'sidewalk:both':'separate'},false,false],
+ [{'sidewalk:both':'yes','sidewalk:left':'no'},false,true],
+ [{'sidewalk:both':'yes','sidewalk:right':'separate'},true,false],
+ [{sidewalk:'left','sidewalk:both':'no'},true,false],
+ [{sidewalk:'both','sidewalk:left':'separate','sidewalk:right':'no'},false,false],
+]){
+ const guard=villageFurnitureClearance({origin,roads:[road(991,{highway:'residential',width:'6',...tags},[pt(-10,0),pt(10,0)])]});
+ assert.equal(guard(...pt(0,5.5),1.4),left);
+ assert.equal(guard(...pt(0,-5.5),1.4),right);
+ assert.equal(guard(...pt(0,0),0),true);
+}
 console.log('Village furniture shared sidewalk and carriageway clearance passed');
 
  // Mapped ground-level hardscape is protected even without a paving tag.
