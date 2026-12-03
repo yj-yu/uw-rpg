@@ -40,6 +40,15 @@ export function planSuzzalloSouthRelief(b,detail='high'){
     add('pier','stone',t,10.1,.37,18.0,.32,.13);
     add('pier-cap','stone',t,19.2,.65,.43,.40,.17);
   }
+  // A stepped cornice casts a real shadow at the otherwise flat roof edge.
+  // Original estimated stone profiles, not a surveyed south-wing parapet.
+  for(const [y,w,h,d,out] of [[19.78,L-2*margin,.24,.34,.12],[20.09,L-2*margin,.18,.44,.17],[20.31,L-2*margin,.26,.39,.14]])
+    add('cornice','stone',L/2,y,w,h,d,out);
+  for(let k=0;k<=7;k++){
+    const t=margin+k*pitch;
+    add('pier-base','stone',t,1.18,.69,.34,.42,.16);
+    add('pier-neck','stone',t,18.88,.51,.24,.40,.16);
+  }
   for(let k=0;k<7;k++){
     const t=margin+(k+.5)*pitch;
     for(const [y,w,h] of [[3.35,2.7,3.0],[9.25,3.25,6.2],[16.2,2.7,4.4]]){
