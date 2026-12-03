@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -1089,4 +1089,25 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(!clear(...pt(5.01,0),1));
  assert(clear(...pt(4,4),0));
  console.log('Village scalar parcel bounds and exact furniture clearance passed');
+}
+
+ 
+// Shared KAIST miter limits on acute paths and cyclic OSM walk loops.
+{
+ for(const width of [1,2,4])for(const angle of [0,.2,Math.PI/2,2.8,Math.PI-.001,Math.PI]){
+  const rows=[[0,0,0],[7,0,7],[7+8*Math.cos(angle),8*Math.sin(angle),15]];
+  const sides=promenadeSides(rows,width);
+  assert.equal(sides.length,rows.length);
+  for(let i=0;i<sides.length;i++){
+   assert(sides[i].flat().every(Number.isFinite));
+   for(let k=0;k<2;k++)assert(Math.abs((sides[i][0][k]+sides[i][1][k])/2-rows[i][k])<1e-8);
+   assert(Math.hypot(sides[i][0][0]-rows[i][0],sides[i][0][1]-rows[i][1])<=width*.5*1.85+1e-8);
+  }
+  const g=pavingGeometry(T,[road(2300,{...base,width:String(width)},rows.map(([x,z])=>[x,z]))],()=>0);
+  assert(g.attributes.position.array.every(Number.isFinite));g.dispose();
+ }
+ const rows=[[0,0,0],[8,0,8],[8,8,16],[0,8,24],[0,0,32]];
+ const sides=promenadeSides(rows,2);
+ assert.deepEqual(sides[0],sides.at(-1));
+ console.log('Village shared KAIST bounded joins passed');
 }

@@ -2,7 +2,7 @@
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing} from '../../systems/landcover.js';
 import {roadGrain,mappedRoadWidth} from '../../systems/streets.js';
-import {triangleHeight} from '../../systems/terrain.js';
+import {triangleHeight,flowlineSides} from '../../systems/terrain.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
@@ -109,6 +109,17 @@ export function promenadeDrape(geometry){
  }};
 }
 
+// Reuse the KAIST bounded join in the shared UW terrain module (#103).
+// A closed OSM loop supplies its actual neighboring stations at both ends;
+// padding is only for the tangent calculation, never new rendered segments.
+export function promenadeSides(rows,width){
+ const last=rows.length-1;
+ const closed=last>2&&Math.hypot(rows[0][0]-rows[last][0],rows[0][1]-rows[last][1])<.001;
+ const points=rows.map(([x,z])=>[x,z]);
+ const sides=flowlineSides(closed?[points[last-1],...points,points[1]]:points,width);
+ return closed?sides.slice(1,-1):sides;
+}
+
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
  const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color(),plazaIds=[],asphaltIds=[];
@@ -163,7 +174,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    distance+=len;
   }
   // Unit segment normals prevent unequal-length segments from narrowing
-  // a corner. Limit mitres to twice the half-width at acute turns.
+  // a corner. Reuse KAIST's 1.85 half-width miter cap at acute turns.
   // Use a common world-metre grid for unit pavers and plazas, matching
   // the shared KAIST-derived street renderer's world-coordinate UV approach.
   // This is an illustrative course orientation, not a surveyed bearing.
@@ -171,25 +182,10 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // Closed OSM walk loops (including Village Green) need a cyclic mitre at
   // their duplicated endpoint. Keep cumulative distance for plain paths, but use identical
   // incoming/outgoing tangents at both sides of the closure.
-  const last=rows.length-1,closed=last>2&&Math.hypot(rows[0][0]-rows[last][0],rows[0][1]-rows[last][1])<.001;
-  const sections=rows.map((a,i)=>{
-   const prev=rows[closed&&i===0?last-1:Math.max(0,i-1)],next=rows[closed&&i===last?1:Math.min(last,i+1)];
-   const normal=(p,q)=>{const dx=q[0]-p[0],dz=q[1]-p[1],l=Math.hypot(dx,dz);return l>.001?[-dz/l,dx/l]:null};
-   const incoming=normal(prev,a),outgoing=normal(a,next);
-   const n=incoming||outgoing||[0,1],m=outgoing||n;
-   const sx=n[0]+m[0],sz=n[1]+m[1],len=Math.hypot(sx,sz);
-   const nx=len>.001?sx/len:m[0],nz=len>.001?sz/len:m[1];
-   const scale=Math.min(2,1/Math.max(.5,nx*m[0]+nz*m[1]));
-   // The attributed street photo shows continuous pavers to the storefronts.
-   // No untagged dark edging or raised curb on mapped unit-paver surfaces.
-   // Generic OSM 'paved' is unspecified: the shared KAIST path strip
-   // covers the full width, without an invented contrasting edge.
-   const offsets=[-w/2,w/2];
-   return offsets.map(off=>{
-    const x=a[0]+nx*off*scale,z=a[1]+nz*off*scale;
-    return [x,z,asphalt?x*.5:units?x/.24:off/.24,asphalt?z*.5:units?z/.24:a[2]/.24];
-   });
-  });
+  const sections=promenadeSides(rows,w).map((pair,i)=>[pair[1],pair[0]].map(([x,z],j)=>{
+   const off=j===0?-w/2:w/2;
+   return [x,z,asphalt?x*.5:units?x/.24:off/.24,asphalt?z*.5:units?z/.24:rows[i][2]/.24];
+  }));
   for(let i=1;i<sections.length;i++)for(let j=0;j<sections[i].length-1;j++){
    const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1];
    // +Z points south: use upward-facing winding.
