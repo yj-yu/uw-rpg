@@ -1128,3 +1128,39 @@ if(T){
   ground.dispose();
  }
 }
+
+
+// Reuse the limb-base overlap at the tapered outer root joints. The original
+// buried cap remains fixed, and both detail levels share the same matrix.
+if(T){
+ const h=(x,z)=>30+.3*x-.4*z;
+ const grove=createQuadDistrict(T,w,{heightAt:h,season:'winter',crownLod:true});
+ const wood=grove.getObjectByName('Yoshino trunks and branches');
+ const far=grove.getObjectByName(wood.name+' distant');
+ assert.equal(wood.instanceMatrix,far.instanceMatrix);
+ const m=new T.Matrix4(),parent=new T.Matrix4(),axis=new T.Vector3(),innerAxis=new T.Vector3();
+ const start=new T.Vector3(),joint=new T.Vector3(),v=new T.Vector3();
+ let count=0;
+ for(let i=1;i<wood.count;i++){
+  wood.getMatrixAt(i,m);
+  const radius=axis.setFromMatrixColumn(m,0).length();
+  if(Math.abs(radius-.095)>1e-7)continue;
+  count++;wood.getMatrixAt(i-1,parent);
+  assert(Math.abs(innerAxis.setFromMatrixColumn(parent,0).length()-.16)<1e-7);
+  innerAxis.setFromMatrixColumn(parent,1);
+  joint.setFromMatrixPosition(parent).addScaledVector(innerAxis,.5);
+  axis.setFromMatrixColumn(m,1);
+  start.setFromMatrixPosition(m).addScaledVector(axis,-.5);
+  const overlap=Math.min(radius*.75,axis.length()*.15/1.15);
+  assert(overlap>0);
+  assert(start.addScaledVector(axis.normalize(),overlap).distanceTo(joint)<1e-5);
+  for(const mesh of [wood,far]){
+   const p=mesh.geometry.attributes.position;
+   for(let j=0;j<p.count;j++)if(Math.abs(p.getY(j)-.5)<1e-6){
+    v.fromBufferAttribute(p,j).applyMatrix4(m);
+    assert(v.y<=h(v.x,v.z)+1e-5);
+   }
+  }
+ }
+ assert(count>0);
+}
