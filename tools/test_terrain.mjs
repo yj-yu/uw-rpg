@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
-import {triangleHeight,validateGrid,validateTerrainDataset} from '../systems/terrain.js';
+import {triangleHeight,validateGrid,validateTerrainDataset,osmWaterwayLines} from '../systems/terrain.js';
 const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
 validateGrid(g);
 for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
@@ -60,9 +60,21 @@ const invalidDatasets=[
  {...dem,waterways:[{points:[[0,0],[1,1]],width:-1}]}
 ];
 for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(invalid));
-const osmLines=(world.waterways||[]).map(w=>({points:w.points,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined}));
+const osmLines=osmWaterwayLines(world.waterways);
+// Render only exposed OSM centerlines; preserve source points and inventory.
+const tagged=(tunnel,width)=>({tags:{waterway:'stream',tunnel,width},points:[[0,0],[1,1]]});
+assert.equal(osmWaterwayLines([tagged('yes'),tagged('culvert'),tagged('building_passage')]).length,0);
+assert.equal(osmWaterwayLines([tagged('no','6 ft')])[0].width,1.8288000000000002);
+assert.equal(osmWaterwayLines([tagged(undefined,'3 m')])[0].width,3);
+assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
+const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
+assert.equal(osmLines.length,exposed.length);
+for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
+assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===328051619)?.points));
+assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===410091948)?.points));
+console.log('OSM waterway exposure and units: '+osmLines.length+' exposed, '+(world.waterways.length-osmLines.length)+' underground overlays excluded');
 validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
-console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/OSM centerlines passed');
+console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/exposed OSM centerlines passed');
 
 
 import {appendStreetTriangles} from '../systems/streets.js';
