@@ -4,20 +4,27 @@ The previous illustrative 29-tree perimeter generator is removed. This module re
 
 ## Shared integration contract
 
-The integration owner should replace the existing landcover call in mapped mode only, after road/building collisions are established:
+The current main already calls `systems/quad-landscape.js:addQuadLandscape` before generic landcover. Replace **that call**, not the generic landcover renderer, and preserve the existing lawn/brick meshes, tree guide, animation hook and inventory bookkeeping:
 
 ```js
-import { replaceQuadTrees } from './districts/quad/index.js';
-// In build(data), instead of addLandcover(T, scene, data, height, blocked):
-const quad = terrain ? replaceQuadTrees(THREE, scene, data, {
-  heightAt: terrain.height, blocked, season: 'spring'
-}) : { world: data };
-landcoverStats = addLandcover(THREE, scene, quad.world, height, quad.landcoverBlocked || blocked, terrain?.ground?.geometry);
-if (quad.group) landcoverStats.quadCherries = quad.group.userData.treeCount;
+import { replaceQuadLandscapeTrees } from './districts/quad/index.js';
+import { leafMaterial } from './systems/tree-geometry.js';
+// In mapped-mode game.js, replace its existing addQuadLandscape call:
+const quad = replaceQuadLandscapeTrees(THREE, scene, data, {
+  heightAt: height, blocked, ground: groundGeometry, season: 'spring',
+  leafMaterial, addQuadLandscape
+});
+outdoorEffects = [quad.update, fountain?.update].filter(Boolean);
+// Keep the existing treeGuide and subsequent stats adjustments:
+landcoverStats = addLandcover(THREE, scene, quad.landcoverData, height,
+  quad.landcoverBlocked, groundGeometry, treeGuide);
+landcoverStats.trees += quad.stats.trees;
+landcoverStats.treeNodeInventory += quad.stats.replacedTreeNodes;
+if (quad.stats.lawns) landcoverStats.areas.grass =
+  (landcoverStats.areas.grass || 0) + quad.stats.lawns;
 ```
 
-Do not add a second cherry group after generic landcover. The wrapper returns a non-mutating landcover-only copy, preserves mapped row ways and filters only matched coordinates; the visual-only landcoverBlocked callback suppresses nearby estimated row/proxy duplicates. Existing tree coordinates, building geometry, ground and collision behavior remain unchanged. The actual tree count is exposed on the group. No DEM means no replacement. A broad spreading low-branch silhouette, dark bark, pale seasonal crown and fallen petals use up to three instanced batches. Spring is an artistic season, not live bloom status.
-
+This supersedes the earlier standalone `buildQuadLandcover` integration example below for current main. Never use both wrappers or call the original Quad renderer again. Only the generic visual landcover pass receives `quad.landcoverBlocked`; collision and navigation retain the original callback. The existing Quad landscape pass receives a non-mutating copy with matched Yoshino nodes removed, and continues to render its lawns, brick paths and any unmatched legacy trees/animation. Mapped tree rows and other records are preserved. Without a DEM, use the original landscape unchanged. The seasonal replacement uses static ground petals; it does not yet port the legacy airborne petal animation for replaced trees. Spring is an artistic season, not live bloom status.
 ## Verification
 
 Run `node districts/quad/quad.test.mjs` from a checkout; install `three@0.160.1` for mesh and slope tests. The deterministic placement fixture was executed during development (two mapped nodes, rejected road overlap, duplicates, missing data and incompatible tags). The actual world and DEM exceed the connector's file content limits; no actual tree count, JPEG inspection or browser rendering is claimed in this revision. The real-data test reports the count without asserting an invented minimum. The shared integration owner can capture the Quad in the existing landmark-review workflow once wired.
@@ -256,3 +263,10 @@ CPU verification with actual Three.js r160 (SNU MIT vendor blob 0c2f4ba351000d47
 Reuse the authorized KAIST campus-planting.js stemGeometry (current blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5), which starts branches inside the parent trunk, and retain the existing Quad tapered-cylinder batches and SNU terrain-relative root placement. Extend only aerial segment bases backward along their original axes by the lesser of 0.75 times their radius and 15% of original length. This is a visual overlap setting, not a field-measured joint. It reduces exposed flat cuts at forks without moving original tips, mapped sites, roots, terrain, collision, crown or petal transforms. No new geometry buffers, textures or draw calls.
 
 CPU before/after comparison using SNU MIT Three.js r160 (0c2f4ba351000d47f413873d8bb9c1a2f18cb37a), UW main 657bde9ca5dbcb593d11b6c42e70ff091373010e, OSM world 6a85f1d41e39b659189af704ff68e03350ef584b, NAVD88 DEM 91e1c8735219aead0c4a1e3a8854f3ad811dc58a and current triangleHeight: 26987 explicit assertions across four seasons, plus the added fixture regression. 28 mapped cherries, 2324 other nodes, 1986 wood instances (1680 aerial bases adjusted, 306 unchanged), 868 spring crown and 2240 petal instances retained. Maximum modeled overlap 15.67 cm; shared LOD instance buffers, original tips, geometry, colors and nonwood transforms checked. Full Node suite, live collision callback, Mapillary JPEG, WebGL screenshots and Pages startup not verified; container DNS resolution failed. No new photo pixels or upstream assets copied. Shared entrypoint untouched.
+
+
+## 2026-12-03: compose with main's existing Quad landscape
+
+Current main uses `systems/quad-landscape.js` (blob ec47e10d936104f24f9cb81fb1be7d0b0fc28a60) and `systems/landcover.js` (blob 1dbf0cec160b2b2f60e3f50abdf608aafac7e1e4). The previous adapter would conflict with that existing landscape pass or bypass its paved walks/lawns. The new scoped replacement passes only the remaining tree inventory to the existing renderer; the existing lawn/brick mesh and update hook stay intact. Use Three.js Raycaster against those actual draped surfaces once at build time to lift the existing petal instances above the higher lawn/brick overlays. No duplicated path-width table, extra geometry or draw calls. The 2 cm clearance is a visual setting. No new donor code, photos or coordinates were copied. Reviewed SNU streetscape.js (80517567255ec4601968c7afa8a3262a38ec5b4f) and KAIST campus-planting.js (5d69dc1e42a431b5d8ba34b53b29396334097ca5); their existing terrain-relative placement and instanced batches remain in use.
+
+CPU verification of the committed adapter with the actual current Quad landscape, flowering-cherry and DEM draping modules, SNU MIT Three.js r160 (0c2f4ba351000d47f413873d8bb9c1a2f18cb37a), actual Seattle OSM world (6a85f1d41e39b659189af704ff68e03350ef584b), USGS NAVD88 DEM (91e1c8735219aead0c4a1e3a8854f3ad811dc58a), and current triangleHeight (dfff9170daf35829d39e9bd5e1a8d658b48259cd): 38,019 explicit checks passed. 28 mapped replacements, 2,324 remaining mapped nodes, 28 lawn polygons, 71 walk segment polygons and 2,240 static petals. 2,156 petal matrices lifted vertically by up to 7.81 cm; all other matrix components and woody/crown matrices/colors unchanged. The added synthetic overlay/fallback regression executed 2,588 checks against real Three.js. This is CPU geometry testing with a nonblocking fixture callback, not live collision or GPU/browser verification. The full Node test suite, startup raycast cost, new Mapillary JPEG and WebGL screenshot were not verified; local GitHub and Pages DNS lookup failed. The shared entrypoint still requires the integration owner's one-call substitution; no main deployment claim.
