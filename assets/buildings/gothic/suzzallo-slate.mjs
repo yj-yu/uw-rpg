@@ -1,7 +1,7 @@
 // Simplified slate courses: original geometry, illustrative grouping, not measured tiles.
 export function createSuzzalloSlate(T,p,detail,baseMaterial){
   const {start,end,near,far,eave,ridge}=p.roof;
-  const mid=(near+far)/2, positions=[],colors=[];
+  const mid=(near+far)/2, positions=[],colors=[],indices=[];
   const vertex=(t,d)=>{
     const [x,z]=p.at(t,-d);
     return [x,eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2)),z];
@@ -18,11 +18,14 @@ export function createSuzzalloSlate(T,p,detail,baseMaterial){
       for(let col=0;col<cuts.length-1;col++){
         const t0=cuts[col],t1=cuts[col+1];
         const a=vertex(t0,d0),b=vertex(t1,d0),c=vertex(t1,d1),d=vertex(t0,d1);
-        positions.push(...a,...c,...b,...a,...d,...c);
+        // Four vertices per tile: preserve color boundaries and the hard ridge.
+        const index=positions.length/3;
+        positions.push(...a,...b,...c,...d);
+        indices.push(index,index+2,index+1,index,index+3,index+2);
         if(high){
           // Coplanar groups, no invented raised seams or extra draw calls.
           const shade=.88+.12*((col*37+row*17+side*13)%19)/18;
-          for(let i=0;i<6;i++)colors.push(shade,shade,shade);
+          for(let i=0;i<4;i++)colors.push(shade,shade,shade);
         }
       }
     }
@@ -30,6 +33,7 @@ export function createSuzzalloSlate(T,p,detail,baseMaterial){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   if(high)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);
   g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
   const material=baseMaterial.clone();
   material.color.setHex(0x59665f);material.vertexColors=high;material.side=T.FrontSide;
