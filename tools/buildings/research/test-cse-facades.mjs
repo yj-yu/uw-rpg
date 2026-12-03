@@ -13,7 +13,7 @@ for(const b of hits){
  assert.deepEqual(researchPlan({...b,points:rotated}),p);
  if(p.profile.kind==='allen'){
   const gable=p.panels.filter(a=>a.atriumRoof),base=gable.find(a=>a.mat==='metal');
-  assert.equal(gable.length,14);assert(base);
+  assert.equal(gable.length,18);assert(base);
   const slopes=gable.filter(a=>a.mat==='glass'&&!a.shape).sort((a,b)=>a.pitch-b.pitch);
   assert.equal(slopes.length,2);assert.equal(slopes[0].pitch,-.28);assert.equal(slopes[1].pitch,.28);
   for(const a of slopes){
@@ -22,7 +22,22 @@ for(const b of hits){
    assert(Math.abs(a.y-a.d/2*Math.sin(Math.abs(a.pitch))-p.h-.18)<1e-7);
    assert(Math.abs(a.d*Math.cos(a.pitch)-1.5)<1e-7);
   }
-  assert.equal(gable.filter(a=>a.mat==='shade').length,9);
+  assert.equal(gable.filter(a=>a.mat==='shade').length,13);
+  const eaves=gable.filter(a=>a.mat==='shade'&&a.w===4&&a.d===.06);
+  const purlins=gable.filter(a=>a.mat==='shade'&&a.w===3.88&&a.d===.065);
+  assert.equal(eaves.length,2);assert.equal(purlins.length,2);
+  for(const a of eaves){
+   const v=(a.x-base.x)*Math.sin(a.angle)+(a.z-base.z)*Math.cos(a.angle);
+   assert(Math.abs(Math.abs(v)-1.47)<1e-7);
+   assert(Math.abs(a.y-p.h-.22)<1e-7);assert.equal(a.pitch,0);
+  }
+  for(const a of purlins){
+   const pane=slopes.find(q=>q.pitch===a.pitch);
+   assert(pane);
+   const v=(a.x-pane.x)*Math.sin(a.angle)+(a.z-pane.z)*Math.cos(a.angle);
+   assert(Math.abs(v-.04*Math.sin(a.pitch))<1e-7);
+   assert(Math.abs(a.y-pane.y-.04*Math.cos(a.pitch))<1e-7);
+  }
   const ends=gable.filter(a=>a.shape==='gable');
   assert.equal(ends.length,2);
   for(const a of ends){
