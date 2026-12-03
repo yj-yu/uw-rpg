@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,48);
+assert.ok(denny);assert.equal(LORE.length,51);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -303,3 +303,20 @@ for(const [i,q] of lit.exercise.entries()){button(q.options[(q.answer+1)%q.optio
 assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-literature-build'],true);
 ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Rescue a Missing Reference'));
 console.log('Literature search visit gates, source labels, staged review and reload passed');
+
+// Culture showcase: historic event, museum facts, and three mapped visit gates.
+store.set('uw-campus-codex-v1',JSON.stringify({'future-culture-build':true}));
+store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow Husky Culture Showcase');
+assert.equal(ui.count,0);
+for(const id of ['henry-student-films-2026','burke-visible-research']){
+ const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);button('Next quest step');assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+ const prior=ui.count;button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,prior);
+ progress.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(ui.count,prior+1);
+}
+const culture=LORE.find(c=>c.id==='campus-exhibit-review');assert.equal(ui.nextTarget.name,culture.place);button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+button(culture.exercise[0].options[culture.exercise[0].answer]);assert.ok(has('Visit Husky Union Building'));assert.equal(ui.count,2);progress.state.visited.push(culture.place);
+for(const [i,q] of culture.exercise.entries()){button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));button(q.options[q.answer]);if(i<culture.exercise.length-1){assert.equal(ui.count,2);button('Next review');}}
+assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-culture-build'],true);
+ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Curate a Campus Showcase'));
+console.log('Culture showcase visit gates, historical source labels, staged review and reload passed');
