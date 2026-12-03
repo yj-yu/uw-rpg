@@ -836,3 +836,34 @@ test('simple shoreline with collinear intermediate vertices and closing duplicat
   assert.equal(e(outer).mappedBoundaryDistanceMetres,8);
   assert.deepEqual(e(outer),e([...outer].reverse()));
 });
+
+test('overlapping or duplicate Lake Union parts cannot imply an internal shoreline',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const overlap={...lake,outer:[[10,12],[30,12],[30,25],[10,25],[10,12]]};
+  for(const polygons of [[lake,overlap],[overlap,lake],[lake,{...lake,outer:[...lake.outer].reverse()}]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('touching or nested Lake Union parts require a verified union before shoreline evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const outer of [
+    [[20,8],[30,8],[30,20],[20,20],[20,8]],
+    [[20,20],[30,20],[30,30],[20,30],[20,20]],
+    [[5,10],[15,10],[15,15],[5,15],[5,10]]
+  ]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,{...lake,outer}]});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+  }
+});
+test('disjoint Lake Union parts still report the nearest mapped exterior edge',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const other={...lake,outer:[[30,8],[40,8],[40,20],[30,20],[30,8]]};
+  const evidence=polygons=>append([],w,open,{...terrainStub(()=>7),polygons})[0].waterEvidence;
+  assert.equal(evidence([lake,other]).mappedBoundaryDistanceMetres,8);
+  assert.deepEqual(evidence([other,lake]),evidence([lake,other]));
+});
