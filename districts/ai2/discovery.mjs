@@ -250,6 +250,32 @@ function hasBoundaryArea(ring) {
   // This is not a full topology validator or a new hydrography model.
   return Number.isFinite(twiceArea)&&Math.abs(twiceArea)>2e-6;
 }
+// Reuse the exact ray-crossing predicate from systems/terrain.js for this
+// evidence-only guard. Reject holes touching or crossing the outer boundary,
+// including concave cutouts that the bounding box alone cannot detect.
+// This is not a general polygon topology validator or a new water renderer.
+const ring=(px,pz,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!=(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes};
+function boundarySegmentsTouch(a,b,c,d) {
+  if(Math.max(a[0],b[0])<Math.min(c[0],d[0]) || Math.max(c[0],d[0])<Math.min(a[0],b[0]) ||
+     Math.max(a[1],b[1])<Math.min(c[1],d[1]) || Math.max(c[1],d[1])<Math.min(a[1],b[1]))return false;
+  const side=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+  const u=side(a,b,c),v=side(a,b,d),s=side(c,d,a),t=side(c,d,b);
+  return (u===0||v===0||Math.sign(u)!==Math.sign(v)) &&
+         (s===0||t===0||Math.sign(s)!==Math.sign(t));
+}
+function strictlyContainedHole(hole,outer) {
+  if(hole.some(([x,z])=>!ring(x,z,outer)))return false;
+  for(let i=1;i<hole.length;i++){
+    const a=hole[i-1],b=hole[i];
+    if(a[0]===b[0]&&a[1]===b[1])continue;
+    for(let j=1;j<outer.length;j++){
+      const c=outer[j-1],d=outer[j];
+      if(c[0]===d[0]&&c[1]===d[1])continue;
+      if(boundarySegmentsTouch(a,b,c,d))return false;
+    }
+  }
+  return true;
+}
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
@@ -266,7 +292,7 @@ function attachWaterEvidence(target, terrain, world) {
       minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
     }
     for(const hole of lake.holes){
-      if(!hasBoundaryArea(hole)||hole.some(([x,z])=>x<minX||x>maxX||z<minZ||z>maxZ))return;
+      if(!hasBoundaryArea(hole)||hole.some(([x,z])=>x<minX||x>maxX||z<minZ||z>maxZ)||!strictlyContainedHole(hole,lake.outer))return;
     }
     for(const ring of [lake.outer,...lake.holes]){
       if(!hasBoundaryArea(ring))return;
