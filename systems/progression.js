@@ -3,6 +3,9 @@
 // (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1, nextStop/segStep).
 // Original English fictional missions; only existing mapped exterior stops.
 export const DISTRICT_JOBS=[
+ {id:'street-fair',district:'U District',title:'Street Fair Soundcheck',stops:['The Ave','Husky Union Building','The Quad'],seconds:240,cash:55,xp:90,banter:'The imaginary indie band has a soundcheck, a poster and absolutely no spare cables. Get the festival supplies across campus.',source:'https://udistrictseattle.com/streetfair/about/history'},
+ {id:'burke-run',district:'Seattle outdoors',title:'Burke-Gilman Coffee Run',stops:['Burke-Gilman Trail','Paul G. Allen Center','Husky Union Building'],seconds:210,cash:50,xp:85,banter:'A fictional trail runner ordered coffee for a lab meeting. The espresso is on a deadline. Stay on public paths.',source:'https://www.washington.edu/visit/exploring-seattle/'},
+ {id:'purple-friday',district:'UW Campus',title:'Purple Friday Express',stops:['The Quad','Husky Union Building','Odegaard Undergraduate Library'],seconds:150,cash:40,xp:75,banter:'A fictional student club forgot its purple decorations. Get the supplies there before the group photo.',source:'https://nstp.uw.edu/connect-through-academics/shared-content-programs/traditions/'},
  {id:'quad-coffee',district:'UW Campus',title:'Coffee Before Citations',stops:['The Quad','Odegaard Undergraduate Library','Husky Union Building'],seconds:180,cash:35,xp:60,banter:'Three meetings. One coffee. Zero peer reviews. Deliver the imaginary coffee order before it becomes an iced drink.',source:'https://lib.uw.edu/location/odegaard-undergraduate-library/'},
  {id:'poster-panic',district:'UW Research',title:'Poster Panic',stops:['Husky Union Building','Paul G. Allen Center','Bill & Melinda Gates Center'],seconds:150,cash:45,xp:80,banter:'The poster is final_final_v7. Please deliver the imaginary proof before someone changes the font again.',source:'https://www.cs.washington.edu/who-we-are/'}
 ];

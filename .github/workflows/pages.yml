@@ -25,6 +25,8 @@ jobs:
           done
       - name: Verify analog joystick and keyboard input
         run: node tools/test_touch_stick.mjs
+      - name: Verify Seattle traffic routing and mapped culture stops
+        run: node tools/test_seattle_traffic.mjs
       - name: Verify timed campus dispatch and legacy saves
         run: node tools/test_dispatch.mjs
       - name: Verify preview geometry

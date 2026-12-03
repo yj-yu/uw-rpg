@@ -4,7 +4,7 @@ const src=readFileSync(new URL('../systems/progression.js',import.meta.url),'utf
 const {createProgress,DISTRICT_JOBS,createWanted}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 let stored=JSON.stringify({visited:['legacy'],cash:10,xp:20});
 globalThis.localStorage={getItem:()=>stored,setItem:(_,value)=>{stored=value}};
-const points=[...new Set(DISTRICT_JOBS.flatMap(j=>j.stops))].map((name,i)=>({name,x:i*100,z:0}));
+const points=[...new Set([...DISTRICT_JOBS].sort((a,b)=>Number(!['quad-coffee','poster-panic'].includes(a.id))-Number(!['quad-coffee','poster-panic'].includes(b.id))).flatMap(j=>j.stops))].map((name,i)=>({name,x:i*100,z:0}));
 let p=createProgress(points);
 let checks=0;
 const check=(condition,label)=>{assert.ok(condition,label);checks++};
