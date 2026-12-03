@@ -437,6 +437,21 @@ export function quadBranchStart(a,b,r){
  return a.map((v,i)=>v+(v-b[i])*t);
 }
 
+// Use the actual Three.js petal vertices and the shared Seattle triangle
+// height sampler. A petal can straddle a DEM diagonal even when its centre
+// normal is exact. Keep a small clearance above the mapped surface bias
+// without changing the site's X/Z, orientation, scale or collision.
+export function quadPetalSupportLift(T,geometry,matrix,heightAt,surfaceBias,vertex=new T.Vector3()){
+ const p=geometry.attributes.position;
+ let lift=0;
+ for(let i=0;i<p.count;i++){
+  vertex.fromBufferAttribute(p,i).applyMatrix4(matrix);
+  const h=heightAt(vertex.x,vertex.z);
+  if(Number.isFinite(h))lift=Math.max(lift,h+surfaceBias+.002-vertex.y);
+ }
+ return lift>1e-5?lift:0;
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
@@ -488,8 +503,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     if(hues.length)crown.push({p:[x+leanX,y+h,z+leanZ],s:[2.05,.95,1.9],a:spin,color:crownHues[0]});
     if(season==='spring')for(let i=0;i<80;i++){
       const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*4.2,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
-      const frame=quadPetalFrame(px,pz,heightAt,blocked,quadPetalLift(px,pz,roads),terrainGrade),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
-      if(frame)petals.push({...frame,s,a:rotation,color:hues[i%hues.length]});
+      const surfaceBias=quadPetalLift(px,pz,roads);
+      const frame=quadPetalFrame(px,pz,heightAt,blocked,surfaceBias,terrainGrade),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
+      if(frame)petals.push({...frame,s,a:rotation,surfaceBias,color:hues[i%hues.length]});
     }
   }
   function batch(name,geometry,rows,apply,makeMaterial){
@@ -579,6 +595,23 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   if(crownLod&&nearCrown)attachDetailLod(nearCrown,quadCrownGeometry(T,true),'Yoshino crown LOD',110);
   const petalGeo=quadPetalGeometry(T);
   const nearPetals=batch('Fallen cherry petals',petalGeo,petals,apply);
+  // Only use exact DEM geometry, not the approximate fallback grade. This
+  // one-time correction precedes LOD creation so its sphere includes the
+  // lifted instances. The legacy lawn/brick surface raycast still follows.
+  if(nearPetals&&terrainGrade){
+    const matrix=new T.Matrix4(),vertex=new T.Vector3();
+    let lifted=0;
+    for(let i=0;i<nearPetals.count;i++){
+      nearPetals.getMatrixAt(i,matrix);
+      const lift=quadPetalSupportLift(T,petalGeo,matrix,heightAt,petals[i].surfaceBias,vertex);
+      if(lift){
+        matrix.elements[13]+=lift+1e-5;
+        nearPetals.setMatrixAt(i,matrix);lifted++;
+      }
+    }
+    if(lifted){nearPetals.instanceMatrix.needsUpdate=true;nearPetals.computeBoundingSphere();}
+    group.userData.petalTerrainSeamLifts=lifted;
+  }
   // SNU streetscape.js hides tiny props at distance; use the already ported
   // KAIST LOD pattern here. An empty far level avoids submitting tiny petals.
   // The sphere radius makes this conservative for both ends of the grove.
