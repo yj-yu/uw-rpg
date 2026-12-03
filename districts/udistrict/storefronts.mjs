@@ -23,7 +23,9 @@ export function planStorefronts(world){
   // Road direction and length are invariant across candidate walls. Compute
   // them once instead of allocating a new descriptor for every wall/segment.
   const sx=b[0]-a[0],sz=b[1]-a[1],sl=Math.hypot(sx,sz);
-  if(Number.isFinite(sl)&&sl>1)segments.push({s:{a,b,id:r.id},sx,sz,sl});
+  // Match systems/streets.js: retain actual short mapped surface segments.
+  // Discard only segments below the shared 5 cm road mesh threshold.
+  if(Number.isFinite(sl)&&sl>=.05)segments.push({s:{a,b,id:r.id},sx,sz,sl});
  }
  // Preserve valid triangular neighboring footprints, even when the input
  // ring omits its closing station. They can obstruct a mapped shop just
