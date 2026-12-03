@@ -198,6 +198,10 @@ export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownG
 
 export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  const palette={grass:0x719568,meadow:0x829d68,forest:0x496d50,wood:0x527756,scrub:0x788e5d,heath:0x8c9b66,wetland:0x587d6c,park:0x7d9b69,garden:0x7b9a66,pitch:0x6d9669,recreation_ground:0x77976b,playground:0x9a9a71,orchard:0x6b8d5b,allotments:0x8ba36e,cemetery:0x6b8864};
+ // Same shared-material pattern as SNU gfx-plus.js (blob ff308c10f4c1d81ab785b457daf4880bcd008552)
+ // and KAIST campus-planting.js: the per-geometry vertex colors carry surface identity.
+ // Lazily allocate one material for this scene; retain separate parcel meshes for culling.
+ let areaMaterial=null;
  const groups=new Map();
  for(const a of data.areas||[]){
   const t=a.tags||{},kind=t.leisure||t.landuse||t.natural;
@@ -209,7 +213,7 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
   const pos=g.attributes.position;if(!pos.count){g.dispose();continue;}const colors=new Float32Array(pos.count*3),base=new T.Color(color);
   for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);pos.setY(i,height(x,z)+.045);const noise=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13);colors.set([base.r*noise,base.g*noise,base.b*noise],i*3)}
   g.setAttribute('color',new T.BufferAttribute(colors,3));g.computeVertexNormals();
-  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
+  const mesh=new T.Mesh(g,areaMaterial??=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
  }
  const unique=selectTreeLocations(data.trees,data.treeRows,blocked,walkLine);
  const treeKinds={evergreen:[],deciduous:[],cherry:[]};
