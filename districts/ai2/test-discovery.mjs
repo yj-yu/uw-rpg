@@ -1047,3 +1047,26 @@ test('closest vertex retains a canonical segment under ring rotation and reversa
   assert.deepEqual(evidence(rotated),a);
   assert.deepEqual(evidence([...outer].reverse()),a);
 });
+
+test('stale highway tags on retired or proposed ways cannot create research checkpoints',()=>{
+  for(const changes of [{disused:'yes'},{abandoned:'yes'},{proposed:'cycleway'},{demolished:'yes'},{removed:'yes'},{'disused:highway':'cycleway'},{'proposed:highway':'cycleway'}]){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,...changes}}]};
+    assert.deepEqual(select(w,open,()=>7),[]);
+  }
+  const w={...world,roads:[{...trail,tags:{...trail.tags,disused:'no',abandoned:'no',proposed:'no'}}]};
+  assert.deepEqual(select(w,open,()=>7),select({...world,roads:[trail]},open,()=>7));
+});
+test('a retired primary trail falls back to the mapped west trail without changing reward identity',()=>{
+  const w={...world,roads:[{...trail,tags:{...trail.tags,'abandoned:highway':'cycleway'}},west]};
+  const [p]=select(w,open,()=>7);
+  assert(p);assert.equal(p.osmId,west.id);
+  assert.equal(p.name,select({...world,roads:[trail]},open,()=>7)[0].name);
+});
+test('malformed unrelated road entries and sparse mapped nodes never crash other research walks',()=>{
+  const missingNode=trail.points.slice();delete missingNode[1];
+  const missingCoordinate=trail.points.map(p=>p.slice());delete missingCoordinate[1][0];
+  for(const points of [missingNode,missingCoordinate]){
+    const w={...world,roads:[null,{...trail,points},water]};
+    assert.deepEqual(select(w,open,()=>7),select({...world,roads:[water]},open,()=>7));
+  }
+});
