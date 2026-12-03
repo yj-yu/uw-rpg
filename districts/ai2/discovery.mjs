@@ -233,6 +233,23 @@ function distanceToCoverageEdge(target, world) {
   const [x0,z0,x1,z1]=extent;
   return Math.min(target.x-x0,x1-target.x,target.z-z0,z1-target.z);
 }
+// The renderer checks ring closure and distinct vertices. A degenerate ring
+// can still have three collinear vertices, and must not be presented as a
+// shoreline. Anchor the area calculation locally to avoid cancellation.
+function hasBoundaryArea(ring) {
+  if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
+     ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]||
+     new Set(ring.map(p=>p.join(','))).size<3)return false;
+  const [x0,z0]=ring[0];
+  let twiceArea=0;
+  for(let i=1;i<ring.length;i++){
+    const [ax,az]=ring[i-1],[bx,bz]=ring[i];
+    twiceArea+=(ax-x0)*(bz-z0)-(bx-x0)*(az-z0);
+  }
+  // Only reject effectively zero area at the mapped millimetre scale.
+  // This is not a full topology validator or a new hydrography model.
+  return Number.isFinite(twiceArea)&&Math.abs(twiceArea)>2e-6;
+}
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
@@ -241,8 +258,7 @@ function attachWaterEvidence(target, terrain, world) {
   for(const lake of lakes){
     if(!Array.isArray(lake.holes))return;
     for(const ring of [lake.outer,...lake.holes]){
-      if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
-        ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])return;
+      if(!hasBoundaryArea(ring))return;
       for(let i=1;i<ring.length;i++){
         // Canonical orientation and tie-breaking keep the observation stable
         // under NHD ring reversal, rotation or polygon ordering.
