@@ -742,15 +742,13 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   // The shared particle factory samples the ground once at each seeded
   // spawn. Use the highest existing draped lawn/brick surface at that
   // coordinate, just as for the static petals. Keep physics on the DEM.
-  let particleHeight=heightAt;
-  if(surfaces.length){
-   particleHeight=(x,z)=>{
-    const y=heightAt(x,z);
-    if(!Number.isFinite(y))return y;
-    const surface=surfaceHeight(x,z,y);
-    return Number.isFinite(surface)?Math.max(y,surface):y;
-   };
-  }
+  // Reuse the already sampled DEM height during the animated floor check.
+  // The shared factory still calls this with two arguments at spawn.
+  const particleHeight=(x,z,y=heightAt(x,z))=>{
+   if(!surfaceHeight||!Number.isFinite(y))return y;
+   const surface=surfaceHeight(x,z,y);
+   return Number.isFinite(surface)?Math.max(y,surface):y;
+  };
   airborne=addFallingPetals(T,replacement.group,nodes,particleHeight);
    airborneCamera=camera=>quadPetalCamera(camera,nodes);
   const mesh=replacement.group.getObjectByName('Falling Yoshino petals');
@@ -772,7 +770,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
      const e=matrix.elements,y=heightAt(e[12],e[14]);
      let corrected=quadScaleAirbornePetal(e);
      if(Number.isFinite(y)&&e[13]<y+.26){
-      const floor=particleHeight(e[12],e[14])+.13;
+      const floor=particleHeight(e[12],e[14],y)+.13;
       if(Number.isFinite(floor)&&e[13]<floor-1e-5){e[13]=floor;corrected=true;}
      }
      if(corrected){
