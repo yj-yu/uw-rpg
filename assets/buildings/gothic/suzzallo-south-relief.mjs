@@ -1,0 +1,72 @@
+// Original visual relief on one verified OSM south-facing edge of relation 2955450.
+// The 1935 wing faces Grant Lane (UW Facilities). Bay count and dimensions are
+// estimates, not a measured elevation. No second building or collision geometry.
+import {matchesSuzzalloFoundation} from './suzzallo-foundation.mjs';
+const ends=[[-11.97,-57.61],[-48.17,-40.57]];
+const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.012;
+function inside(p,ring){
+  let hit=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[i],b=ring[j];
+    if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+  }
+  return hit;
+}
+export function planSuzzalloSouthRelief(b,detail='high'){
+  if(detail!=='high'&&detail!=='low')throw RangeError('Invalid south relief detail');
+  if(!matchesSuzzalloFoundation(b))return null;
+  const ring=b.points.slice(0,-1),n=ring.length;
+  const i=ring.findIndex(p=>near(p,ends[0]));
+  if(i<0)return null;
+  const a=ring[i],c=[ring[(i+1)%n],ring[(i+n-1)%n]].find(p=>near(p,ends[1]));
+  if(!c)return null;
+  const L=Math.hypot(c[0]-a[0],c[1]-a[1]),ux=(c[0]-a[0])/L,uz=(c[1]-a[1])/L;
+  if(L<39||L>41)return null;
+  let nx=uz,nz=-ux;
+  const at=(t,out)=>[a[0]+ux*t+nx*out,a[1]+uz*t+nz*out];
+  const solid=p=>inside(p,ring)&&!b.holes.some(h=>inside(p,h));
+  if(solid(at(L/2,.5))){nx=-nx;nz=-nz;}
+  for(let t=1;t<L-1;t+=.5)if(!solid(at(t,-.3))||solid(at(t,.3)))return null;
+  const angle=Math.atan2(nx,nz), rows=[];
+  const add=(role,mat,t,y,w,h,d,out)=>{
+    const [x,z]=at(t,out);
+    rows.push({role,mat,t,y,w,h,d,out,x,z,angle});
+  };
+  const margin=1.1,pitch=(L-2*margin)/7;
+  // Shallow stone belts and pilasters; all elements remain below the existing eave.
+  for(const y of [1.0,5.45,13.05,19.2])add('belt','stone',L/2,y,L-2*margin,.20,.15,.08);
+  for(let k=0;k<=7;k++){
+    const t=margin+k*pitch;
+    add('pier','stone',t,10.1,.37,18.0,.32,.13);
+    add('pier-cap','stone',t,19.2,.65,.43,.40,.17);
+  }
+  for(let k=0;k<7;k++){
+    const t=margin+(k+.5)*pitch;
+    for(const [y,w,h] of [[3.35,2.7,3.0],[9.25,3.25,6.2],[16.2,2.7,4.4]]){
+      add('surround','stone',t,y,w+.28,h+.28,.13,.065);
+      add('glazing','glass',t,y,w,h,.075,.155);
+      add('mullion','stone',t,y,.13,h,.09,.20);
+      if(detail==='high'){
+        for(const dt of [-w/4,w/4])add('lead','lead',t+dt,y,.045,h,.035,.22);
+        for(const dy of [-h/4,0,h/4])add('lead','lead',t,y+dy,w,.045,.035,.22);
+        add('sill','stone',t,y-h/2-.13,w+.45,.18,.32,.13);
+      }
+    }
+  }
+  return {rows,L,edge:[a,c],normal:[nx,nz]};
+}
+export function createSuzzalloSouthRelief(T,b,detail='high'){
+  const p=planSuzzalloSouthRelief(b,detail);if(!p)return null;
+  const group=new T.Group();group.name='Suzzallo Grant Lane relief';
+  group.userData={osmId:2955450,detail,visualOnly:true};
+  const cube=new T.BoxGeometry(1,1,1),dummy=new T.Object3D();
+  // Same instanced box technique and palette as the existing Gothic model.
+  for(const [key,color] of Object.entries({stone:0xc2b39d,glass:0x334b53,lead:0x77817b})){
+    const rows=p.rows.filter(r=>r.mat===key);if(!rows.length)continue;
+    const mat=new T.MeshStandardMaterial({color,roughness:key==='glass'?.38:.85,metalness:key==='glass'?.12:0});
+    const batch=new T.InstancedMesh(cube,mat,rows.length);batch.name='South relief '+key;
+    rows.forEach((r,i)=>{dummy.position.set(r.x,r.y,r.z);dummy.rotation.set(0,r.angle,0);dummy.scale.set(r.w,r.h,r.d);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);});
+    batch.computeBoundingBox();batch.computeBoundingSphere();group.add(batch);
+  }
+  return group;
+}
