@@ -67,9 +67,9 @@ export function planSuzzalloSouthRelief(b,detail='high'){
       // The glazing is visually recessed behind the projecting surround.
       // Dimensions remain illustrative; the underlying OSM shell is uncut.
       for(const dt of [-w/2-.055,w/2+.055])
-        add('surround-jamb','stone',t+dt,y,.17,h+.28,.25,.135);
+        add('surround-jamb','stone',t+dt,y,.17,h+.28,.25,.135,detail==='high'?'surround':'box');
       for(const dy of [-h/2-.055,h/2+.055])
-        add('surround-crossbar','stone',t,y+dy,w-.06,.17,.25,.135);
+        add('surround-crossbar','stone',t,y+dy,w-.06,.17,.25,.135,detail==='high'?'surround':'box');
       add('glazing','glass',t,y,w,h,.075,.07);
       add('mullion','stone',t,y,.13,h,.13,.135);
       if(detail==='high'){
@@ -95,17 +95,31 @@ export function createSuzzalloSouthRelief(T,b,detail='high'){
   const sill=new T.BoxGeometry(1,1,1),sp=sill.attributes.position;
   for(let i=0;i<sp.count;i++)if(sp.getY(i)>.0)sp.setY(i,.5-.25*(sp.getZ(i)+.5));
   sp.needsUpdate=true;sill.computeVertexNormals();sill.computeBoundingBox();sill.computeBoundingSphere();
+  // One original stone profile, extruded along the bar. Chamfer only the
+  // two outward-facing longitudinal corners; keep the rear and aperture
+  // boundary at their existing positions. Rotate crossbars in the facade
+  // plane so jambs and heads share one geometry/material batch.
+  const profile=new T.Shape();
+  const outline=[[-.5,-.5],[.5,-.5],[.5,.28],[.35,.5],[-.35,.5],[-.5,.28]];
+  outline.forEach(([x,z],i)=>i?profile.lineTo(x,z):profile.moveTo(x,z));
+  profile.closePath();
+  const surround=new T.ExtrudeGeometry(profile,{depth:1,steps:1,bevelEnabled:false});
+  surround.rotateX(Math.PI/2);surround.translate(0,.5,0);
+  surround.computeBoundingBox();surround.computeBoundingSphere();
   // Same instanced box technique and palette as the existing Gothic model.
   for(const [key,color] of Object.entries({stone:0xc2b39d,glass:0x334b53,lead:0x77817b})){
     if(!p.rows.some(r=>r.mat===key))continue;
     const mat=new T.MeshStandardMaterial({color,roughness:key==='glass'?.38:.85,metalness:key==='glass'?.12:0});
-    for(const [kind,geometry] of [['box',cube],['pinnacle',pinnacle],['sill',sill]]){
+    for(const [kind,geometry] of [['box',cube],['pinnacle',pinnacle],['sill',sill],['surround',surround]]){
     const rows=p.rows.filter(r=>r.mat===key&&r.kind===kind);if(!rows.length)continue;
     const batch=new T.InstancedMesh(geometry,mat,rows.length);batch.name='South relief '+kind+' '+key;
-    rows.forEach((r,i)=>{dummy.position.set(r.x,r.y,r.z);dummy.rotation.set(0,r.angle,0);dummy.scale.set(r.w,r.h,r.d);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);});
+    rows.forEach((r,i)=>{dummy.position.set(r.x,r.y,r.z);dummy.rotation.set(0,r.angle,0);if(r.kind==='surround'&&r.role==='surround-crossbar'){
+        dummy.rotateZ(Math.PI/2);dummy.scale.set(r.h,r.w,r.d);
+      }else dummy.scale.set(r.w,r.h,r.d);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);});
     batch.computeBoundingBox();batch.computeBoundingSphere();group.add(batch);
     }
   }
+  if(detail==='low')surround.dispose();
   const roof=createSuzzalloSouthRoof(T,b,p,detail);
   if(roof)group.add(roof);
   return group;
