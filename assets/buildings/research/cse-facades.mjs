@@ -661,7 +661,9 @@ export function researchPlan(b) {
    // LMN / Tim Griffith and Mortenson aerial views show a dark flat-roof
    // glazed event pavilion west of the central rooflight. All dimensions
    // are visual estimates. Retain the main roof datum and OSM collision.
-   const pw=18,pd=10,rw=pw+.30,rd=pd+.30,ph=3.25;
+   // The Tim Griffith aerial shows a continuous projecting dark roof edge.
+   // 350 mm overhang and fascia thickness are visual estimates.
+   const pw=18,pd=10,rw=pw+.70,rd=pd+.70,ph=3.25;
    const fixtures=panels.filter(q=>q.rooflight||q.roofEquipment);
    const candidates=[];
    for(let pu=a0+rw/2;pu<=a1-rw/2;pu+=.5)for(let pv=b0+rd/2;pv<=b1-rd/2;pv+=.5){
@@ -683,7 +685,7 @@ export function researchPlan(b) {
      x:px+ux*a+nx*b,y:h+y,z:pz+uz*a+nz*b,w,ht,d,angle:angle+rot,
      roofFixture:true,roofPavilion:kind});
     part("black",0,0,1.50,pw,3,pd,0,"core");
-    part("black",0,0,ph-.125,rw,.25,rd,0,"roof");
+    part("black",0,0,ph-.175,rw,.35,rd,0,"roof");
     for(const side of [-1,1]){
      // The UW RAIVN and Mortenson aerials show broad orange vertical strips
      // framing dark glass, not thin orange mullions. Width is estimated.

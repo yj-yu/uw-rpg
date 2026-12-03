@@ -8,6 +8,7 @@ on:
       - 'tools/capture_landmarks.cjs'
       - 'tools/test_terrain.mjs'
       - 'tools/stage_cc0.py'
+      - 'tools/test_stage_cc0.py'
       - 'systems/campus-codex.js'
       - 'systems/codex-targets.js'
       - 'tests/campus-codex.mjs'
@@ -114,6 +115,8 @@ jobs:
           const b=new T.Box3().setFromObject(createLandmark(T,marine,12,4));
           if(Math.abs(a.max.y-b.max.y)>1e-4||Math.abs(a.min.y-b.min.y-4)>1e-4||a.min.x!==b.min.x||a.max.x!==b.max.x||a.min.z!==b.min.z||a.max.z!==b.max.z)throw Error('Foundation changed roof or footprint');
           JS
+      - name: Verify pinned CC0 asset integrity and failed staging recovery
+        run: python3 tools/test_stage_cc0.py
       - name: Stage the same licensed assets as Pages
         run: python3 tools/stage_cc0.py assets/cc0
       - name: Capture game screenshots

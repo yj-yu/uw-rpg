@@ -210,6 +210,10 @@ for(const b of hits){
   assert.equal(pavilion.length,42);
   const core=pavilion.find(a=>a.roofPavilion==='core'),roofCap=pavilion.find(a=>a.roofPavilion==='roof');
   assert(core&&roofCap);
+  assert(Math.abs(roofCap.w-core.w-.70)<1e-8);
+  assert(Math.abs(roofCap.d-core.d-.70)<1e-8);
+  assert.equal(roofCap.ht,.35);assert.equal(roofCap.mat,'black');
+  assert(Math.abs(roofCap.y-roofCap.ht/2-p.h-2.90)<1e-8);
   assert.equal(pavilion.filter(a=>a.roofPavilion==='glass').length,18);
   assert.equal(pavilion.filter(a=>a.roofPavilion==='pier').length,22);
   const pavilionPiers=pavilion.filter(a=>a.roofPavilion==='pier');
@@ -218,6 +222,7 @@ for(const b of hits){
   assert.equal(clayPiers.length,12);
   assert(clayPiers.every(a=>a.w===.44));
   for(const g of pavilionGlass){
+   assert(Math.abs(g.y+g.ht/2-(roofCap.y-roofCap.ht/2))<1e-8);
    const uX=Math.cos(g.angle),uZ=-Math.sin(g.angle),nX=Math.sin(g.angle),nZ=Math.cos(g.angle);
    const adjacent=pavilionPiers.filter(q=>q.angle===g.angle&&
     Math.abs(Math.abs((q.x-g.x)*nX+(q.z-g.z)*nZ)-.05)<1e-7);

@@ -17,7 +17,8 @@
       "license": "CC0-1.0",
       "author": "Kay Lousberg (KayKit)",
       "url": "https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0",
-      "orig": "bench.gltf"
+      "orig": "bench.gltf",
+      "gitBlobSha": "33d8a694b80658d566c23bb69cbbc1a752b88698"
     },
     "bench_wood": {
       "file": "lib/bench_wood.glb",
@@ -35,7 +36,8 @@
       "license": "CC0-1.0",
       "author": "Kenney (kenney.nl)",
       "url": "https://opengameart.org/content/holiday-kit",
-      "orig": "bench.glb"
+      "orig": "bench.glb",
+      "gitBlobSha": "b67f03971abf81bcdd4647c923f0befbc1c7e46d"
     },
     "bike_rack": {
       "file": "lib/bike_rack.glb",
@@ -54,7 +56,8 @@
       "author": "이 저장소",
       "url": "",
       "orig": "gen:bikerack",
-      "note": "U자 5칸, 칸 간격 0.8m, x축 방향"
+      "note": "U자 5칸, 칸 간격 0.8m, x축 방향",
+      "gitBlobSha": "1d6e7a197b53446098bc42ce3df9ec54ba899256"
     },
     "bicycle": {
       "file": "lib/bicycle.glb",
@@ -72,7 +75,8 @@
       "license": "CC0-1.0",
       "author": "Quaternius",
       "url": "https://opengameart.org/content/lowpoly-public-transport",
-      "orig": "Bicycle.obj"
+      "orig": "Bicycle.obj",
+      "gitBlobSha": "b38813db1b2293f7369e5b2ce9012fc012ff6b9d"
     },
     "trash_bin": {
       "file": "lib/trash_bin.glb",
@@ -90,7 +94,8 @@
       "license": "CC0-1.0",
       "author": "Kenney (kenney.nl)",
       "url": "https://opengameart.org/content/furniture-kit",
-      "orig": "trashcan.obj"
+      "orig": "trashcan.obj",
+      "gitBlobSha": "7744aa23539653e60c6ecb58c8df115e8a9fa945"
     },
     "planter": {
       "file": "lib/planter.glb",
@@ -108,7 +113,8 @@
       "license": "CC0-1.0",
       "author": "Kenney (kenney.nl)",
       "url": "https://opengameart.org/content/city-kit-suburban",
-      "orig": "planter.glb"
+      "orig": "planter.glb",
+      "gitBlobSha": "ab9aba37b6372765f40d690995f174d536156a65"
     },
     "flower_stand": {
       "file": "lib/flower_stand.glb",
@@ -126,7 +132,8 @@
       "license": "CC0-1.0",
       "author": "Kenney (kenney.nl)",
       "url": "https://opengameart.org/content/mini-shop",
-      "orig": "display-flowers.glb"
+      "orig": "display-flowers.glb",
+      "gitBlobSha": "a487e7d166bb50e35e2bca940fff9a0729247fb5"
     },
     "parasol": {
       "file": "lib/parasol.glb",
@@ -144,7 +151,8 @@
       "license": "CC0-1.0",
       "author": "이 저장소",
       "url": "",
-      "orig": "gen:parasol"
+      "orig": "gen:parasol",
+      "gitBlobSha": "28975f572984833a5d2fd8cd99cc9cc4304848e6"
     },
     "cafe_table": {
       "file": "lib/cafe_table.glb",
@@ -162,7 +170,8 @@
       "license": "CC0-1.0",
       "author": "Kay Lousberg (KayKit)",
       "url": "https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0",
-      "orig": "table_small.gltf"
+      "orig": "table_small.gltf",
+      "gitBlobSha": "08a8f59cfd10c250ee4821fe301b96259d9934e7"
     },
     "dog": {
       "file": "lib/dog.glb",
@@ -181,7 +190,8 @@
       "author": "Quaternius",
       "url": "https://opengameart.org/content/animated-animales-low-poly",
       "orig": "Dog.obj",
-      "note": "단색 모델이라 instanceColor로 털색을 바꿔 쓰기 좋다"
+      "note": "단색 모델이라 instanceColor로 털색을 바꿔 쓰기 좋다",
+      "gitBlobSha": "afe99dbf211536657420c73e6e43702cb602c8e6"
     },
     "pigeon": {
       "file": "lib/pigeon.glb",
@@ -199,7 +209,8 @@
       "license": "CC0-1.0",
       "author": "Quaternius",
       "url": "https://opengameart.org/content/5-low-poly-animals",
-      "orig": "bird.obj"
+      "orig": "bird.obj",
+      "gitBlobSha": "9d0764ba251129c2f979e5e0007bbadf2dfc763b"
     },
     "bush": {
       "file": "lib/bush.glb",
@@ -217,7 +228,8 @@
       "license": "CC0-1.0",
       "author": "Kay Lousberg (KayKit)",
       "url": "https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0",
-      "orig": "bush.gltf"
+      "orig": "bush.gltf",
+      "gitBlobSha": "07baa07edbd730e9b17cbf319c5dedd8897e32ef"
     },
     "stall": {
       "file": "lib/stall.glb",
@@ -235,7 +247,8 @@
       "license": "CC0-1.0",
       "author": "Kenney (kenney.nl)",
       "url": "https://opengameart.org/content/fantasy-town-kit",
-      "orig": "stall-red.glb"
+      "orig": "stall-red.glb",
+      "gitBlobSha": "165c92ab627887a4149244ccd3058f8c03baee85"
     },
     "canopy": {
       "file": "lib/canopy.glb",
@@ -254,7 +267,8 @@
       "author": "이 저장소",
       "url": "",
       "orig": "gen:canopy",
-      "note": "3x3m 접이식 천막. 앞 가림막에 글씨는 쓰는 쪽에서 붙인다"
+      "note": "3x3m 접이식 천막. 앞 가림막에 글씨는 쓰는 쪽에서 붙인다",
+      "gitBlobSha": "6322af65a9ecc7bed0bc0c1919dc56cc529ae455"
     }
   }
 }
