@@ -1,6 +1,7 @@
 // Scoped Suzzallo GLB visual replacement. Reuses Savery's detached scene and
 // single-swap pattern; the integration owner retains the OSM collision rings.
 // OSM contributors, ODbL 1.0. See docs/buildings/gothic-suzzallo.md.
+import {createSuzzalloSouthRelief} from './suzzallo-south-relief.mjs';
 import {matchesSuzzalloFoundation,createSuzzalloFoundation,isSuzzalloRelation,SUZZALLO_ANCHOR} from './suzzallo-foundation.mjs';
 const anchor=SUZZALLO_ANCHOR, EPS=.002;
 const near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<EPS;
@@ -39,6 +40,11 @@ export function createSuzzalloGLBLOD(T,b,high,low,{baseHeight=0,terrainHeightAt,
   if(h===l)throw Error('LOD scenes must be distinct');
   const skirt=createSuzzalloFoundation(T,b,baseHeight,terrainHeightAt,terrainGrid,{jointLodDistance:distance,jointLodHysteresis:hysteresis});
   if(!skirt)return null;
+  // Attach to the original translated GLB root, not to the campus scene.
+  for(const [scene,detail] of [[h,'high'],[l,'low']]){
+    const relief=createSuzzalloSouthRelief(T,b,detail);
+    if(relief)scene.children[0].add(relief);
+  }
   const root=new T.Group();root.name='Suzzallo Library';root.position.set(anchor[0],baseHeight,anchor[1]);
   root.userData={landmarkType:'suzzallo',osmType:'relation',osmId:2955450,source:'gothic-glb-lod',
     height:Math.max(new T.Box3().setFromObject(h).max.y,new T.Box3().setFromObject(l).max.y)};
