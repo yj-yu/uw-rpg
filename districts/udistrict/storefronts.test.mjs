@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {planStorefronts,storefrontVertices,addStorefronts} from './storefronts.mjs';
+import {planStorefronts,storefrontVertices,addStorefronts,mountSurveyedStorefronts} from './storefronts.mjs';
 // Use Node 22's ESM syntax detection and the real relative module path;
 // terrain.js now imports landcover.js and streets.js, so data URLs cannot resolve it.
 import {triangleHeight,validateGrid} from '../../systems/terrain.js';
@@ -440,3 +440,40 @@ assert.equal(baseReturns(storefrontVertices([fixture],()=>NaN)).length,0);
 const mappedBottomFaces=baseReturns(exact).length;
 assert.equal(mappedBottomFaces,exact.colors.filter((v,i)=>i%9===0&&v===.29).length);
 console.log(JSON.stringify({baseReturnTriangles:mappedBottomFaces,baseReturnSegments:mappedBottomFaces/2}));
+
+ 
+// Verify the integration contract against the actual shared terrain geometry
+// layout, using the original full DEM grid and runtime height callback.
+if(process.argv.includes('--three')){
+ const T=await import('three'),g=dem.grid,scene=new T.Scene();
+ const ground=new T.Mesh(new T.PlaneGeometry(g.dx*(g.nx-1),g.dz*(g.nz-1),g.nx-1,g.nz-1));
+ ground.geometry.rotateX(-Math.PI/2);
+ ground.geometry.translate(g.x+g.dx*(g.nx-1)/2,0,g.z+g.dz*(g.nz-1)/2);
+ const terrain={height:h,ground,grid:{nx:g.nx,nz:g.nz,dx:g.dx,dz:g.dz}};
+ const fail=[
+  [null,dem,world],
+  [terrain,{...dem,grid:{...g,verticalDatum:'EGM96'}},world],
+  [terrain,{...dem,grid:{...g,x:g.x+.2}},world],
+  [terrain,{...dem,grid:{...g,nx:g.nx+1}},world],
+  [terrain,{...dem,bounds:dem.bounds.map(v=>v+.01)},world],
+  [terrain,dem,{...world,origin:[127,36]}],
+  [{...terrain,ground:null},dem,world],
+  [{...terrain,grid:{...terrain.grid,dx:g.dx+1}},dem,world]
+ ];
+ for(const [runtime,source,map] of fail){
+  assert.equal(mountSurveyedStorefronts(T,scene,map,runtime,source).count,0);
+  assert.equal(scene.children.length,0);
+ }
+ const mounted=mountSurveyedStorefronts(T,scene,world,terrain,dem);
+ assert.deepEqual(mounted.ids,exact.ids);
+ assert.equal(mounted.mesh.geometry.index.count,exact.positions.length/3);
+ assert.equal(scene.children.length,1);
+ assert.equal(mounted.mesh.geometry.groups.length,3);
+ const direct=addStorefronts(T,new T.Scene(),world,h,g);
+ for(const name of ['position','normal','color']){
+  assert.deepEqual(Array.from(mounted.mesh.geometry.getAttribute(name).array),Array.from(direct.mesh.geometry.getAttribute(name).array));
+ }
+ assert.deepEqual(Array.from(mounted.mesh.geometry.index.array),Array.from(direct.mesh.geometry.index.array));
+ ground.geometry.dispose();ground.material.dispose();
+ console.log(JSON.stringify({surveyedMount:mounted.count,triangles:mounted.mesh.geometry.index.count/3,rejectedMismatches:fail.length}));
+}
