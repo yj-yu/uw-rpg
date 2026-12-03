@@ -499,3 +499,23 @@ import {flowlineSides} from '../systems/terrain.js';
  for(const line of [...dem.waterways,...osmLines])check(line.points,line.width??1);
  console.log('Flowline retained segment normalization: '+count+' exact geometry comparisons passed');
 }
+
+ // Bridge walking width must use the same OSM unit parser as rendered rails.
+ // Synthetic tags supplement the three real Seattle bridge fixtures above.
+ {
+  const h=(x,z)=>12+.1*x;
+  const road={id:4921383,tags:{highway:'footway',bridge:'yes',layer:'1'},points:[[0,0],[10,0]]};
+  const cycle={...road,id:4704942,tags:{...road.tags,highway:'cycleway'}};
+  for(const r of [road,cycle]){
+   const fallback=r===road?2.1:2.8;
+   for(const [tag,expected] of [[undefined,fallback],['2.5 m',2.5],['6 ft',1.8288],["6' 6\"",1.9812],['8 feet',2.4384],['3;4',fallback],['2 km',fallback],['0.5 m',.5],['50',fallback],['0',fallback]]){
+    const decks=createBridgeDecks([{...r,tags:{...r.tags,width:tag}}],h),id=String(r.id),d=decks.get(id);
+    if(expected<=.8){assert(!d);continue;}
+    assert(d&&Math.abs(d.width-expected)<1e-9);
+    assert.equal(advanceBridgeWalk(decks,null,[0,0],[.3,0],h).id,id);
+    assert(advanceBridgeWalk(decks,id,[5,0],[5,expected/2],h).blocked);
+    assert.equal(advanceBridgeWalk(decks,id,[5,0],[5,expected/2-.41],h).id,id);
+   }
+  }
+  console.log('Bridge width units: metric, imperial, fallback, narrow spans and rail limits passed');
+ }
