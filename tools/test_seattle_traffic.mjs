@@ -31,3 +31,38 @@ appendSeattleCultureTargets(rejected,{roads:[...['private','no','customers'].map
 assert.equal(rejected.length,0);
 const blockedVillage=[];appendSeattleCultureTargets(blockedVillage,{roads:[vr]},()=>true,[0,0]);assert.equal(blockedVillage.length,0);
 console.log('University Village real OSM identity and blocked/private/indoor rejection passed');
+
+
+const studentURL=asModule('export const createStudent=()=>({visible:true,position:{x:0,y:0,z:0,set(x,y,z){Object.assign(this,{x,y,z})}},rotation:{},scale:{setScalar(){}},userData:{animate(){}}});');
+const {districtPedestrianPlaces,addCampusPedestrians}=await import(asModule(read('campus-pedestrians.js').replace("'./student.js'",JSON.stringify(studentURL))));
+
+ // Fictional district pedestrian anchors and proximity chatter; no DOM/WebGL.
+ class GroupStub {constructor(){this.children=[];}add(child){this.children.push(child);}}
+ const walk=(id,points,tags={})=>({id,points,tags:{highway:'footway',...tags}});
+ const roadFixtures=[
+   walk(1,[[500,500],[530,500]]),
+   walk(2,[[800,800],[830,800]]),
+   walk(3,[[1100,1100],[1130,1100]],{highway:'cycleway',foot:'designated'}),
+   walk(607520191,[[1400,1400],[1430,1400]],{footway:'sidewalk'})
+ ];
+ const anchorFixtures=[{name:'The Ave',x:515,z:500},{name:'University Village Promenade',x:815,z:800},{name:'Burke-Gilman Trail',x:1115,z:1100}];
+ const clear=()=>false;
+ assert.equal(districtPedestrianPlaces(roadFixtures,anchorFixtures,clear).length,4);
+ assert.equal(districtPedestrianPlaces(roadFixtures,anchorFixtures,()=>true).length,0);
+ assert.equal(districtPedestrianPlaces([walk(607520191,[[1400,1400],[1430,1400]],{footway:'sidewalk',access:'private'})],[],clear).length,0);
+ const sceneStub=new GroupStub();
+ const crowd=addCampusPedestrians({Group:GroupStub},sceneStub,roadFixtures,()=>2,clear,anchorFixtures);
+ assert.equal(crowd.count,4);
+ assert.equal(crowd.banter({x:0,z:0}),'');
+ for(const [i,name] of ['The Ave','University Village Promenade','Burke-Gilman Trail','Ai2 Northlake'].entries()){
+   const walker=sceneStub.children[0].children[i], a=roadFixtures[i].points[0];
+   crowd.update(0,{x:a[0],z:a[1]});
+   assert.ok(walker.visible);
+   const p={x:walker.position.x,z:walker.position.z};
+   assert.ok(crowd.banter(p).startsWith(name+' NPC:'));
+   assert.ok(crowd.banter({x:p.x,z:p.z+9}).startsWith(name+' NPC:'));
+   assert.equal(crowd.banter({x:p.x,z:p.z+11}),'');
+   assert.equal(crowd.banter({x:NaN,z:p.z}),'');
+ }
+ assert.equal(addCampusPedestrians({Group:GroupStub},new GroupStub(),roadFixtures,()=>2,()=>true,anchorFixtures).count,0);
+ console.log('District pedestrian mapped anchors and fictional proximity chatter passed');
