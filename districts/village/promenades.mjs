@@ -787,14 +787,20 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
  // planted parcels. Explicit synthetic turf still needs per-OSM-ID association.
  const isTurf=isVillageTurf;
  const ordinary=landscaped.filter(area=>!isTurf(area));
- const batches=[...(ordinary.length?[ordinary]:[]),...landscaped.filter(isTurf).map(area=>[area])];
+ // Separate complete DEM parcels from partial/out-of-grid parcels before
+ // invoking the shared KAIST-derived renderer. A single outside polygon
+ // must not send every ordinary garden through the sparse-color fallback.
+ // Keep one shared material batch for all fully covered ordinary parcels.
+ const inside=[],outside=[];
+ for(const area of ordinary)(area.points.every(q=>drape.contains(...q))?inside:outside).push(area);
+ const batches=[...(inside.length?[inside]:[]),...(outside.length?[outside]:[]),...landscaped.filter(isTurf).map(area=>[area])];
  for(const batch of batches){
   const area=batch.length===1?batch[0]:null;
   const start=scene.children.length;
   // The shared KAIST-derived landcover renderer already clips the actual
   // DEM triangles and colors the resulting vertices. For complete in-grid
   // parcels use it directly, rather than interpolating sparse outline colors.
-  // A mixed/out-of-grid batch retains the original whole-polygon fallback.
+  // Out-of-grid parcels retain the original whole-polygon fallback.
   const direct=batch.every(parcel=>parcel.points.every(q=>drape.contains(...q)));
   const village=addLandcover(T,scene,{...world,areas:batch,trees:[],treeRows:[]},
    direct?drape.height:height,noTrees,direct?groundGeometry:null);
