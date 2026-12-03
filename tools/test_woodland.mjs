@@ -156,3 +156,44 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  mat.dispose();
  console.log('KAIST distant vegetation: lower vertex counts, shared matrices, unchanged world positions, cherry exclusion and LOD hysteresis verified');
 }
+
+// KAIST coordinate-seeded hue selection: Seattle palette stays stable when
+// source order changes, and LOD shares the same buffer. Cherries stay pink.
+{
+ const {treeCanopyHues,addTreeSectorMeshes}=await import('../systems/landcover.js');
+ const geometry=new T.BoxGeometry(),material=new T.MeshBasicMaterial();
+ const pts=[[0,0],[1,1],[2,3],[3,4],[4,5],[8,11],[12,16]];
+ const make=(points,kind,distant=null)=>{
+  const scene=new T.Scene();
+  assert.equal(addTreeSectorMeshes(T,scene,points,kind,()=>2,geometry,geometry,material,material,distant),1);
+  return scene.children;
+ };
+ for(const kind of ['evergreen','deciduous','cherry']){
+  const [trunk,crown]=make(pts,kind);
+  const [,reversed]=make([...pts].reverse(),kind);
+  const [,lod]=make(pts,kind,{trunk:geometry,crown:geometry});
+  assert.equal(trunk.instanceColor,null);
+  if(kind==='cherry'){
+   assert.equal(treeCanopyHues(T,kind),null);
+   assert.equal(crown.instanceColor,null);
+   assert.equal(lod.instanceColor,null);
+   continue;
+  }
+  const hues=treeCanopyHues(T,kind),a=new T.Color(),b=new T.Color();
+  assert.equal(hues.length,6);
+  assert(crown.instanceColor.version>0);
+  const distinct=new Set();
+  for(const [i,[x,z]] of pts.entries()){
+   const r=Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1;
+   crown.getColorAt(i,a);reversed.getColorAt(pts.length-1-i,b);
+   const expected=hues[Math.floor(r*hues.length)];
+   assert(Math.abs(a.r-expected.r)<1e-6&&Math.abs(a.g-expected.g)<1e-6&&Math.abs(a.b-expected.b)<1e-6);
+   assert(a.equals(b));distinct.add(a.getHex());
+  }
+  assert(distinct.size>1);
+  assert.equal(lod.levels[0].object.instanceColor,lod.levels[1].object.instanceColor);
+  assert.deepEqual([...lod.levels[0].object.instanceColor.array],[...crown.instanceColor.array]);
+ }
+ geometry.dispose();material.dispose();
+ console.log('KAIST canopy color: stable Seattle palettes, LOD buffer sharing and cherry exclusion verified');
+}
