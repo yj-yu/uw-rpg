@@ -633,3 +633,34 @@ if(T){
  }
  console.log('Quad tapered root caps are buried on a sloped DEM at both LODs');
 }
+
+
+// The same bark batch must distinguish tiny twigs from mature moss-bearing
+// wood, without new geometry, textures or instance buffers. This checks the
+// actual r160 shader hook source, not GPU compilation.
+if(T){
+ const g=createQuadDistrict(T,w,{heightAt:slope,crownLod:true});
+ const wood=g.getObjectByName('Yoshino trunks and branches');
+ const far=g.getObjectByName(wood.name+' distant');
+ assert.equal(wood.material,far.material);
+ assert.equal(wood.instanceMatrix,far.instanceMatrix);
+ for(const mesh of [wood,far]){
+  const c=mesh.geometry.attributes.color;
+  for(let i=0;i<c.count;i++)assert(c.getX(i)===c.getY(i)&&c.getY(i)===c.getZ(i));
+ }
+ const shader={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ wood.material.onBeforeCompile(shader);
+ assert(T.ShaderChunk.color_vertex.includes('vColor.xyz *= instanceColor.xyz'));
+ for(const s of ['#include <color_vertex>','smoothstep(0.035,0.16,mossRadius)','mossRadialLength>0.00001','mossUpper','vColor.xyz*=mix','vMapUv*=barkRepeat;','vBumpMapUv*=barkRepeat;'])assert(shader.vertexShader.includes(s));
+ assert.equal(shader.fragmentShader,T.ShaderLib.standard.fragmentShader);
+ const matrix=new T.Matrix4(),axis=new T.Vector3();
+ let fine=0,mature=0;
+ for(let i=0;i<wood.count;i++){
+  wood.getMatrixAt(i,matrix);
+  const radius=axis.setFromMatrixColumn(matrix,0).length();
+  if(radius<=.035)fine++;
+  if(radius>=.16)mature++;
+ }
+ assert(fine>0&&mature>0);
+ console.log('Quad moss: radius-aware shared bark shader, neutral geometry colors, no additional batches');
+}
