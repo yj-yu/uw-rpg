@@ -687,7 +687,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
  }
  // Reuse current UW flowering-cherry.js for the exact mapped replacements.
  // Integration supplies its existing cherryPetals export; no duplicate engine.
- let airborne=null;
+ let airborne=null,groundAirborne=()=>{};
  if(season==='spring'&&count&&typeof addFallingPetals==='function'){
   const sites=new Set(replacement.group.userData.sites.map(p=>p.join(',')));
   const nodes=[];
@@ -711,9 +711,32 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    };
   }
   airborne=addFallingPetals(T,replacement.group,nodes,particleHeight);
+  const mesh=replacement.group.getObjectByName('Falling Yoshino petals');
+  if(mesh?.isInstancedMesh){
+   const matrix=new T.Matrix4();
+   // The shared engine's floor is spawn-relative. Recheck the current
+   // position against the real DEM as wind carries petals uphill. Only
+   // raycast the existing lawn/brick overlays near the ground (their
+   // current maximum bias is .123 m); preserve the engine's .13 m floor.
+   groundAirborne=()=>{
+    if(!mesh.visible)return;
+    let changed=false;
+    for(let i=0;i<mesh.count;i++){
+     mesh.getMatrixAt(i,matrix);
+     const e=matrix.elements,y=heightAt(e[12],e[14]);
+     if(!Number.isFinite(y)||e[13]>=y+.26)continue;
+     const floor=particleHeight(e[12],e[14])+.13;
+     if(Number.isFinite(floor)&&e[13]<floor-1e-5){
+      e[13]=floor;mesh.setMatrixAt(i,matrix);changed=true;
+     }
+    }
+    if(changed)mesh.instanceMatrix.needsUpdate=true;
+   };
+   groundAirborne();
+  }
  }
  const update=airborne?.update
-  ? (dt,camera)=>{legacy.update?.(dt,camera);airborne.update(dt,camera);}
+  ? (dt,camera)=>{legacy.update?.(dt,camera);airborne.update(dt,camera);if(dt>0)groundAirborne();}
   : legacy.update;
  // Count removed source records separately from rendered trees, as game.js
  // does when it restores the original OSM inventory after the landscape pass.
