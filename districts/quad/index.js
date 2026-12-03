@@ -5,25 +5,34 @@ const quadSegmentDistance=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*d
 // systems/streets.js (317921e73e4e9ed47ae371f3a53e60066acc6a0f), not survey widths.
 const quadRoadWidths={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
 const quadMotor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
+// Direct reuse of UW systems/streets.js mappedRoadWidth (blob 59b0fe00f1a6705c2b535e51cc111080f92beba4).
+// Keep this adapter self-contained for the existing data-URL module tests.
+function quadMappedRoadWidth(value) {
+ const match=String(value??'').trim().match(/^(\d+(?:\.\d+)?)\s*(m|ft|feet|')?(?:\s*(\d+(?:\.\d+)?)\s*(?:in|"))?$/i);
+ if(!match||match[3]&&!/^(ft|feet|')$/i.test(match[2]??''))return 0;
+ const metric=/^(ft|feet|')$/i.test(match[2]??'')?Number(match[1])*.3048+Number(match[3]??0)*.0254:Number(match[1]);
+ return metric>0&&metric<50?metric:0;
+}
 export function quadRoadSegments(world,origin,radius,withSurfaces=false){
  const paths=[];
  for(const r of world.roads||[]){
   const t=r?.tags||{},kind=t.highway;
   if(!kind||t.tunnel==='yes'||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
-  const tagged=parseFloat(t.width);
-  const w=Number.isFinite(tagged)&&tagged>0&&tagged<50?tagged:quadRoadWidths[kind]||quadRoadWidths[kind.replace(/_link$/,'')]||3;
+  const w=quadMappedRoadWidth(t.width)||quadRoadWidths[kind]||quadRoadWidths[kind.replace(/_link$/,'')]||3;
   const motor=quadMotor.test(kind);
-  const side=t.sidewalk,sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind))&&side!=='no'&&side!=='separate';
+  const side=t.sidewalk??t['sidewalk:both'],sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind))&&side!=='no'&&side!=='separate';
   for(let i=1;i<(r.points?.length||0);i++){
    const a=r.points[i-1],b=r.points[i];if(!validPoint(a)||!validPoint(b))continue;
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(len<.05||quadSegmentDistance(origin,a,b)>radius+w/2+1.7)continue;
    // Main streets.js drapes asphalt at +.055 m and paths at +.062 m.
    // Allow the +.065 m brick replacement from Quad PR #42 too.
-   paths.push(withSurfaces?[a,b,w/2,motor?.055:.065]:[a,b,w/2]);
+   const bias=!motor?.065:/^(service|living_street)/.test(kind)?.047:.055;
+   paths.push(withSurfaces?[a,b,w/2,bias]:[a,b,w/2]);
    // Same directed sidewalk offsets as the actual renderer; include curb within the strip.
    if(sidewalk)for(const sign of [-1,1]){
-    if(side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;
+    const specific=t[sign===1?'sidewalk:left':'sidewalk:right'];
+    if(specific==='no'||specific==='separate'||side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;
     const d=sign*(w/2+.85),ox=-dz/len*d,oz=dx/len*d;
     const strip=[[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85];
     paths.push(withSurfaces?[...strip,.085]:strip);

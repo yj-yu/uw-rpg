@@ -1057,3 +1057,23 @@ if(T){
   }
  }
 }
+
+
+ // Match the current stock renderer for explicitly tagged Seattle path widths,
+ // side-specific sidewalks and lowered service/living-street ribbons.
+{
+ const road=tags=>({roads:[{points:[[-10,0],[10,0]],tags:{highway:'residential',...tags}}]});
+ for(const [width,metres] of [['6 ft',1.8288],['6\' 6"',1.9812],['1.8 m',1.8],['2;3',6],['3 yards',6],['0',6],['50',6],['12 feet',3.6576]]){
+  const rows=quadRoadSegments(road({width,sidewalk:'no'}),[0,0],50,true);
+  assert.equal(rows.length,1);assert(Math.abs(rows[0][2]-metres/2)<1e-9);
+ }
+ for(const [tags,count] of [[{'sidewalk:both':'no'},1],[{sidewalk:'both','sidewalk:left':'separate'},3],[{sidewalk:'both','sidewalk:right':'no'},3],[{sidewalk:'left'},3],[{sidewalk:'right'},3],[{},5]]){
+  const rows=quadRoadSegments(road(tags),[0,0],50,true);
+  assert.equal(rows.length,count);
+  if(tags['sidewalk:left']==='separate')assert(rows[1][0][1]<0);
+  if(tags['sidewalk:right']==='no')assert(rows[1][0][1]>0);
+ }
+ for(const highway of ['service','living_street','service_link']){
+  assert.equal(quadRoadSegments(road({highway}),[0,0],50,true)[0][3],.047);
+ }
+}

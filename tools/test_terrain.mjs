@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
-import {triangleHeight,validateGrid,validateTerrainDataset} from '../systems/terrain.js';
+import {triangleHeight,validateGrid,validateTerrainDataset,osmWaterwayLines} from '../systems/terrain.js';
 const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
 validateGrid(g);
 for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
@@ -60,9 +60,21 @@ const invalidDatasets=[
  {...dem,waterways:[{points:[[0,0],[1,1]],width:-1}]}
 ];
 for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(invalid));
-const osmLines=(world.waterways||[]).map(w=>({points:w.points,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined}));
+const osmLines=osmWaterwayLines(world.waterways);
+// Render only exposed OSM centerlines; preserve source points and inventory.
+const tagged=(tunnel,width)=>({tags:{waterway:'stream',tunnel,width},points:[[0,0],[1,1]]});
+assert.equal(osmWaterwayLines([tagged('yes'),tagged('culvert'),tagged('building_passage')]).length,0);
+assert.equal(osmWaterwayLines([tagged('no','6 ft')])[0].width,1.8288000000000002);
+assert.equal(osmWaterwayLines([tagged(undefined,'3 m')])[0].width,3);
+assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
+const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
+assert.equal(osmLines.length,exposed.length);
+for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
+assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===328051619)?.points));
+assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===410091948)?.points));
+console.log('OSM waterway exposure and units: '+osmLines.length+' exposed, '+(world.waterways.length-osmLines.length)+' underground overlays excluded');
 validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
-console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/OSM centerlines passed');
+console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/exposed OSM centerlines passed');
 
 
 import {appendStreetTriangles} from '../systems/streets.js';
@@ -429,3 +441,61 @@ for (const base of [{r:.2,g:.7,b:.35},{r:0,g:0,b:0},{r:1,g:1,b:1}]) {
  assert.deepEqual(actual,expected);assert.deepEqual(actualY,expectedY);
 }
 console.log('Parcel direct buffers: 771 height/color vertex comparisons passed');
+
+
+ // KAIST normalized miter joins preserve nominal ribbon width around ordinary
+ // bends even when neighboring OSM/NHD segments have different lengths.
+import {flowlineSides} from '../systems/terrain.js';
+{
+ let count=0;
+ const check=(b,m)=>{assert(b,m);count++;};
+ const near=(a,b)=>Math.abs(a-b)<1e-8;
+ for(const width of [.5,1,2,5])for(const a of [2,7,25])for(const b of [3,9,31])for(const turn of [-1,1]){
+  const p=[[0,0],[a,0],[a,turn*b]],s=flowlineSides(p,width);
+  check(s.length===3,'three stations');
+  for(let i=0;i<3;i++)for(let k=0;k<2;k++)check(near((s[i][0][k]+s[i][1][k])/2,p[i][k]),'centerline preserved');
+  check(near(Math.abs(s[1][0][1]-s[1][1][1]),width),'incoming width');
+  check(near(Math.abs(s[1][0][0]-s[1][1][0]),width),'outgoing width');
+  check(near(Math.abs(s[0][0][1]-s[0][1][1]),width),'start width');
+  check(near(Math.abs(s[2][0][0]-s[2][1][0]),width),'end width');
+ }
+ for(const angle of [0,.01,.5,1,2,2.9,Math.PI-.001,Math.PI]){
+  const s=flowlineSides([[0,0],[10,0],[10+10*Math.cos(angle),10*Math.sin(angle)]],2);
+  check(s.flat(2).every(Number.isFinite),'finite turn');
+  check(Math.hypot(s[1][0][0]-10,s[1][0][1])<=1.85+1e-9,'miter cap');
+ }
+ check(flowlineSides([[0,0],[0,0]],1).length===0,'identical points');
+ check(flowlineSides([[0,0],[.000006,0],[.000012,0]],1).length===2,'dedup against retained point');
+ for(const line of [...dem.waterways,...osmLines]){
+  const s=flowlineSides(line.points,line.width??1);
+  check(s.flat(2).every(Number.isFinite),'finite real Seattle joins');
+ }
+ console.log('KAIST flowline joins: '+count+' synthetic and real Seattle assertions passed');
+}
+
+
+// Regression for the retained-segment optimization: compare with the prior
+// KAIST-derived implementation, including near duplicates and reversals.
+{
+ const reference=(points,width)=>{
+  const pts=[];
+  for(const p of points){const last=pts.at(-1);if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>1e-5)pts.push(p);}
+  if(pts.length<2)return [];
+  const length=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const axes=pts.slice(1).map((v,i)=>[(v[0]-pts[i][0])/length(v,pts[i]),(v[1]-pts[i][1])/length(v,pts[i])]);
+  const joins=pts.map((v,i)=>{
+   const a=axes[Math.max(0,i-1)],b=axes[Math.min(axes.length-1,i)],sum=[-a[1]-b[1],a[0]+b[0]],n=Math.hypot(...sum);
+   if(n<0.02)return [-b[1],b[0]];
+   const unit=[sum[0]/n,sum[1]/n],scale=Math.min(1.85,1/Math.max(0.01,-unit[0]*b[1]+unit[1]*b[0]));
+   return [unit[0]*scale,unit[1]*scale];
+  });
+  const edge=(i,offset)=>[pts[i][0]+joins[i][0]*offset,pts[i][1]+joins[i][1]*offset];
+  return pts.map((v,i)=>[edge(i,width/2),edge(i,-width/2)]);
+ };
+ let count=0;
+ const check=(p,w)=>{assert.deepEqual(flowlineSides(p,w),reference(p,w));count++;};
+ for(let i=0;i<256;i++){const p=Array.from({length:12},(_,j)=>[Math.sin(i+j*.7)*j,Math.cos(i+j*.4)*j]);p.splice(3,0,p[2].slice());for(const w of [.5,1.85,12])check(p,w);}
+ for(const p of [[],[[1,2]],[[1,2],[1,2]],[[0,0],[.000001,0],[1,0],[0,0]],[[0,0],[1,0],[1,3]],[[0,0],[NaN,1],[2,3]]])check(p,2);
+ for(const line of [...dem.waterways,...osmLines])check(line.points,line.width??1);
+ console.log('Flowline retained segment normalization: '+count+' exact geometry comparisons passed');
+}
