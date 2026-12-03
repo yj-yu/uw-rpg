@@ -1,0 +1,199 @@
+// A roof-only refinement for the authoritative campus GLB, not the alternate Gothic building.
+// OSM contributors, ODbL 1.0. Original estimated roof geometry; no photographs embedded.
+// Reuses the exact-ring guard and aligned slate/gable construction from scoped PR #31.
+// Keep independent of #31 so the integration owner can review against current main.
+const outer=[[39.2,-58.17],[7.66,-64.01],[8.08,-66.85],[5.51,-67.3],[5.02,-65.68],[-6.43,-60.21],[-4.91,-56.97],[-7.55,-55.75],[-9.1,-55.03],[-10.47,-54.4],[-11.97,-57.61],[-48.17,-40.57],[-49.83,-41.35],[-53.83,-49.75],[-55.1,-52.4],[-57.06,-55.82],[-57.33,-56.88],[-57.54,-59.41],[-57.78,-62.76],[-51.95,-95.58],[-46.34,-127.68],[-42.46,-127.04],[-42.34,-128.07],[-38.64,-131.63],[-33.65,-130.69],[-31.45,-126.13],[-31.59,-125.23],[-27.38,-124.43],[-27.56,-123.39],[-26.36,-123.2],[-25.85,-123.12],[-25.76,-123.52],[8.47,-117.44],[6.53,-105.58],[46.69,-98.38]];
+const inner=[[-19.9,-75.52],[-24.01,-76.1],[-24.73,-72.12],[-32.51,-73.43],[-31.63,-78.58],[-35.12,-81.17],[-35.64,-83.42],[-39.17,-63.71],[-38.26,-63.55],[-38.78,-60.23],[-17.34,-70.24]];
+const same=(a,b)=>Array.isArray(a)&&a.length===2&&a.every((v,i)=>Number.isFinite(v)&&Math.abs(v-b[i])<=.006);
+// The legacy fixture rounds to centimetres; main projects the original OSM lon/lat.
+// Allow only 6 mm per axis, then use the actual incoming points in canonical order.
+function alignedRing(p,r){
+  const n=r.length;
+  if(!Array.isArray(p)||p.length!==n+1||!same(p[0],p[n]))return null;
+  const start=r.findIndex(q=>same(p[0],q));
+  if(start<0)return null;
+  const d=[1,-1].find(d=>p.slice(0,n).every((q,i)=>same(q,r[(start+d*i+n)%n])));
+  return d===undefined?null:r.map((_,i)=>p[((i-start)*d+n*2)%n]);
+}
+function isSuzzalloRelation(b){
+  return (b?.id==='relation/2955450'||(Number(b?.id)===2955450&&b.osmType==='relation'))&&
+    (b.osmType===undefined||b.osmType==='relation');
+}
+function matchedRings(b){
+  if(!isSuzzalloRelation(b)||b.tags?.name!=='Suzzallo Library'||!Array.isArray(b.holes)||b.holes.length!==1)return null;
+  const a=alignedRing(b.points,outer),h=alignedRing(b.holes[0],inner);
+  return a&&h?[a,h]:null;
+}
+function matchesSuzzalloFoundation(b){return !!matchedRings(b);}
+function suzzalloRoofLattice(p,detail){
+  const {start,end,near,far,eave,ridge}=p.roof;
+  const mid=(near+far)/2, courses=detail==='high'?10:1;
+  const columns=detail==='high'?Math.ceil((end-start)/1.5):1;
+  const ts=Array.from({length:columns+1},(_,i)=>i===columns?end:start+(end-start)*i/columns);
+  const ds=Array.from({length:2*courses+1},(_,i)=>i===courses?mid:i===2*courses?far:
+    i<courses?near+(mid-near)*i/courses:mid+(far-mid)*(i-courses)/courses);
+  const vertex=(t,d)=>{
+    const [x,z]=p.at(t,-d);
+    return [x,eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2)),z];
+  };
+  return {ts,ds,courses,columns,vertex};
+}
+function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
+  const {ts,ds,courses,columns,vertex}=suzzalloRoofLattice(p,detail);
+  const positions=[],colors=[],indices=[],high=detail==='high';
+  for(let side=0;side<2;side++){
+    for(let row=0;row<courses;row++){
+      const d0=ds[side*courses+row],d1=ds[side*courses+row+1];
+      for(let col=0;col<columns;col++){
+        const t0=ts[col],t1=ts[col+1];
+        const a=vertex(t0,d0),b=vertex(t1,d0),c=vertex(t1,d1),d=vertex(t0,d1);
+        // Four vertices per tile: preserve color boundaries and the hard ridge.
+        const index=positions.length/3;
+        positions.push(...a,...b,...c,...d);
+        indices.push(index,index+2,index+1,index,index+3,index+2);
+        if(high){
+          // Coplanar groups, no invented raised seams or extra draw calls.
+          const shade=.88+.12*(((col+(row%2))*37+row*17+side*13)%19)/18;
+          for(let i=0;i<4;i++)colors.push(shade,shade,shade);
+        }
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  if(high)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+  const material=baseMaterial.clone();
+  material.color.setHex(0x59665f);material.vertexColors=high;material.side=T.FrontSide;
+  const mesh=new T.Mesh(g,material);mesh.name='Inset slate reading-room roof';
+  return mesh;
+}
+// Clip each projected ring segment against the closed rectangle (slab test).
+function crossesRect(a,b,min,max){
+  let lo=0,hi=1;
+  for(let axis=0;axis<2;axis++){
+    const delta=b[axis]-a[axis];
+    if(Math.abs(delta)<1e-12){
+      if(a[axis]<min[axis]||a[axis]>max[axis])return false;
+      continue;
+    }
+    const t0=(min[axis]-a[axis])/delta,t1=(max[axis]-a[axis])/delta;
+    lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+    if(lo>hi)return false;
+  }
+  return true;
+}
+function inside(point,ring){
+  let hit=false;
+  for(let i=1;i<ring.length;i++){
+    const a=ring[i-1],b=ring[i];
+    if((a[1]>point[1])!==(b[1]>point[1])&&point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+  }
+  return hit;
+}
+function planSuzzalloSouthRoof(b,relief){
+  if(!relief)return null;
+  const [a,c]=relief.edge,L=relief.L,[nx,nz]=relief.normal;
+  const ux=(c[0]-a[0])/L,uz=(c[1]-a[1])/L;
+  const at=(t,out)=>[a[0]+ux*t+nx*out,a[1]+uz*t+nz*out];
+  // Inset from the exact Grant Lane edge; depth and ridge height are estimates.
+  const roof={start:1.5,end:28.5,near:.75,far:10,eave:20.38,ridge:24.7};
+  const min=[roof.start,roof.near],max=[roof.end,roof.far];
+  const local=([x,z])=>[(x-a[0])*ux+(z-a[1])*uz,-(x-a[0])*nx-(z-a[1])*nz];
+  const rings=[b.points,...b.holes].map(r=>r.map(local));
+  const center=min.map((v,i)=>(v+max[i])/2);
+  if(!inside(center,rings[0])||rings.slice(1).some(r=>inside(center,r)))return null;
+  for(const ring of rings)for(let i=1;i<ring.length;i++)
+    if(crossesRect(ring[i-1],ring[i],min,max))return null;
+  const vertex=(t,d,y)=>{const [x,z]=at(t,-d);return [x,y,z];};
+  const {start,end,near,far,eave,ridge}=roof,mid=(near+far)/2;
+  const A=vertex(start,near,eave),B=vertex(end,near,eave),
+    C=vertex(end,mid,ridge),D=vertex(start,mid,ridge),
+    E=vertex(start,far,eave),F=vertex(end,far,eave);
+  return {at,roof,gables:[A,E,D,B,C,F]};
+}
+function createSuzzalloSouthRoof(T,b,relief,detail){
+  const plan=planSuzzalloSouthRoof(b,relief);if(!plan)return null;
+  const root=new T.Group();root.name='Suzzallo campus Grant Lane roof refinement';
+  const slate=new T.MeshStandardMaterial({color:0x4b5a60,roughness:.85});
+  const slope=createSuzzalloAlignedSlate(T,plan,detail,slate);slate.dispose();
+  slope.name='South wing slate slopes';
+  const geo=new T.BufferGeometry();
+  // Match the slope lattice at both gable ends, including the ridge.
+  // The bottom remains open to the existing building envelope.
+  let gablePositions=plan.gables.flat(),gableIndices=null;
+  if(detail==='high'){
+    const {ts,ds,vertex}=suzzalloRoofLattice(plan,detail);
+    gablePositions=[];gableIndices=[];
+    for(const [t,reverse] of [[ts[0],false],[ts[ts.length-1],true]]){
+      const profile=ds.map(d=>vertex(t,d));
+      const ring=[profile[0],...profile.slice(1).reverse()];
+      if(reverse)ring.reverse();
+      const center=profile[0].map((v,i)=>(v+profile[profile.length-1][i]+profile[(profile.length-1)/2][i])/3);
+      // One indexed fan per end; never weld across the two distinct planes.
+      const base=gablePositions.length/3;
+      gablePositions.push(...center,...ring.flat());
+      for(let i=0;i<ring.length;i++)gableIndices.push(base,base+1+i,base+1+(i+1)%ring.length);
+    }
+  }
+  geo.setAttribute('position',new T.Float32BufferAttribute(gablePositions,3));
+  if(gableIndices)geo.setIndex(gableIndices);
+  geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+  const gable=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x986c51,roughness:.85}));
+  gable.name='South wing brick gables';
+  root.add(slope,gable);return root;
+}
+
+const ROOF_NAME='Suzzallo campus Grant Lane roof refinement';
+const SOURCE_ROOF='Later wings muted roof';
+const CENTER=[-52.057917,-95.220800];
+const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.012;
+
+export function planCampusSuzzalloRoof(entry){
+  if(entry?.id!=='relation/2955450'||entry.name!=='Suzzallo Library'||
+     entry.glbFile!=='suzzallo-library.glb'||entry.source!=='landmark')return null;
+  const b={id:entry.id,tags:{name:entry.name},points:entry.footprint,holes:entry.holes};
+  if(!matchesSuzzalloFoundation(b))return null;
+  const ring=b.points.slice(0,-1),i=ring.findIndex(p=>near(p,[-11.97,-57.61]));
+  if(i<0)return null;
+  const a=ring[i],c=[ring[(i+1)%ring.length],ring[(i+ring.length-1)%ring.length]].find(p=>near(p,[-48.17,-40.57]));
+  if(!c)return null;
+  const L=Math.hypot(c[0]-a[0],c[1]-a[1]);
+  if(L<39.99||L>40.03)return null;
+  const relief={edge:[a,c],L,normal:[(c[1]-a[1])/L,-(c[0]-a[0])/L]};
+  const plan=planSuzzalloSouthRoof(b,relief);
+  return plan?{b,relief,...plan}:null;
+}
+
+// Only attach to an already loaded, unmodified campus GLB at its verified
+// translation. Probe the *actual* roof before building any geometry. A future
+// upgraded GLB, a missing slab, a wrong datum or a second invocation is a no-op.
+// The existing flat deck becomes the concealed underside of the new roof;
+// do not add the fallback library or alter any collision, label or registration.
+export function attachCampusSuzzalloRoof(T,entry){
+  const p=planCampusSuzzalloRoof(entry),model=entry?.mesh;
+  if(!p||!model?.isObject3D||model.getObjectByName(ROOF_NAME))return null;
+  if(Math.abs(model.position.x-CENTER[0])>.001||Math.abs(model.position.z-CENTER[1])>.001||
+     !Number.isFinite(model.position.y))return null;
+  model.updateWorldMatrix(true,true);
+  const matrix=model.matrixWorld.elements;
+  if(matrix.some((n,i)=>!Number.isFinite(n)||Math.abs(n-(i===12?model.position.x:i===13?model.position.y:i===14?model.position.z:i%5===0?1:0))>1e-6))return null;
+  const {start,end,near,far}=p.roof;
+  let probes=0;
+  for(let i=0;i<=10;i++)for(let j=0;j<=4;j++){
+    const t=start+(end-start)*i/10,d=near+(far-near)*j/4;
+    const [x,z]=p.at(t,-d);
+    const ray=new T.Raycaster(new T.Vector3(x,model.position.y+50,z),new T.Vector3(0,-1,0));
+    const hit=ray.intersectObject(model,true)[0];
+    const material=hit&&(Array.isArray(hit.object.material)?hit.object.material[hit.face.materialIndex]:hit.object.material);
+    if(!hit||material?.name!==SOURCE_ROOF||Math.abs(hit.point.y-model.position.y-20.4)>.025)return null;
+    probes++;
+  }
+  const root=createSuzzalloSouthRoof(T,p.b,p.relief,'high');
+  if(!root)return null;
+  root.position.set(-model.position.x,0,-model.position.z);
+  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true};
+  model.add(root);model.updateMatrixWorld(true);
+  return root;
+}
