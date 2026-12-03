@@ -52,7 +52,12 @@ export function planSuzzalloSouthRelief(b,detail='high'){
     // spacing on this edge. Continue the eight illustrative pier axes only.
     // Both LODs retain the same roofline; dimensions and count are estimates.
     add('finial-base','stone',t,20.59,.58,.32,.42,.12);
-    add('finial-tip','stone',t,21.22,.48,.94,.36,.12,'pinnacle');
+    // The UW Facilities roof close-up shows a stepped shoulder, narrow
+    // upright shaft and short pointed cap, rather than a single long taper.
+    // Keep the existing estimated axis and maximum height in both LODs.
+    add('finial-shoulder','stone',t,20.83,.48,.16,.36,.12);
+    add('finial-shaft','stone',t,21.18,.30,.54,.24,.12);
+    add('finial-tip','stone',t,21.57,.30,.24,.24,.12,'pinnacle');
   }
   for(let k=0;k<7;k++){
     const t=margin+(k+.5)*pitch;
