@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as T from 'three';
+import {planSuzzalloSouthRelief,createSuzzalloSouthRelief} from '../../../assets/buildings/gothic/suzzallo-south-relief.mjs';
+import {createSuzzalloLOD} from '../../../assets/buildings/gothic/suzzallo-lod.mjs';
+const b=JSON.parse(readFileSync(new URL('./suzzallo-fixture.json',import.meta.url)));
+for(const [detail,count,batches] of [['high',209,3],['low',83,2]]){
+ const p=planSuzzalloSouthRelief(b,detail);
+ assert(p&&p.L>39&&p.L<41&&p.normal[1]>0);
+ assert.deepEqual(planSuzzalloSouthRelief({...b,points:b.points.slice().reverse()},detail),p);
+ assert.equal(p.rows.length,count);
+ assert.equal(p.rows.filter(r=>r.role==='glazing').length,21);
+ const model=createSuzzalloSouthRelief(T,b,detail),bounds=new T.Box3().setFromObject(model);
+ assert(bounds.min.y>0&&bounds.max.y<20.5);
+ assert.equal(model.children.length,batches);
+ for(const mesh of model.children){
+   const rows=p.rows.filter(r=>mesh.name.endsWith(r.mat));
+   const matrix=new T.Matrix4(),pos=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3();
+   assert.equal(mesh.count,rows.length);
+   rows.forEach((r,i)=>{
+     mesh.getMatrixAt(i,matrix);matrix.decompose(pos,q,scale);
+     assert(pos.distanceTo(new T.Vector3(r.x,r.y,r.z))<1e-5);
+     assert(scale.distanceTo(new T.Vector3(r.w,r.h,r.d))<1e-5);
+     assert(q.angleTo(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),r.angle))<.001);
+     assert(r.t-r.w/2>=0&&r.t+r.w/2<=p.L);
+     assert(r.out+r.d/2<=.4);
+   });
+ }
+}
+assert.equal(planSuzzalloSouthRelief({...b,id:222831554}),null);
+assert.equal(planSuzzalloSouthRelief({...b,holes:[]}),null);
+const root=createSuzzalloLOD(T,b,{baseHeight:5,terrainHeightAt:()=>5});
+const camera=new T.PerspectiveCamera();
+for(const [d,index] of [[20,0],[100,1],[90,1],[80,0]]){
+ camera.position.copy(root.position).x+=d;camera.updateMatrixWorld(true);root.update(camera);
+ assert.equal(root.getCurrentLevel(),index);
+ assert(root.levels[index].object.visible&&!root.levels[1-index].object.visible);
+ assert(root.levels[index].object.getObjectByName('Suzzallo Grant Lane relief'));
+}
+console.log('Grant Lane relief geometry and LOD checks passed');
