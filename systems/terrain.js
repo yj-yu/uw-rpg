@@ -66,7 +66,7 @@ export function flowlineSides(points,width){
   const last=pts.at(-1);
   if(!last){pts.push(p);continue;}
   const dx=p[0]-last[0],dz=p[1]-last[1],len=Math.hypot(dx,dz);
-  if(len<=1e-5)continue;
+  if(!(len>1e-5))continue;
   axes.push([dx/len,dz/len]);pts.push(p);
  }
  if(pts.length<2)return [];
