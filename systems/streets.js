@@ -84,6 +84,73 @@ const WIDTH={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:
 const SURFACE={asphalt:'asphalt',concrete:'concrete','concrete:plates':'concrete',paving_stones:'pavers',brick:'brick',sett:'pavers',cobblestone:'pavers',pebblestone:'gravel',gravel:'gravel',fine_gravel:'gravel',compacted:'gravel',ground:'earth',dirt:'earth',unpaved:'earth',woodchips:'earth',wood:'wood',grass:'grass',grass_paver:'grass'};
 const BGT_PICTURED_BIKE_WAYS=new Set([384194395,537610610,339617607,370478189]);
 const RAINIER_CROSSINGS=new Set([313298244,369723301]);
+const N22_CROSSING=475752925;
+
+export function n22CrossingProfile(roads){
+ const way=roads.find(road=>Number(road.id)===N22_CROSSING&&road.tags?.footway==='crossing');
+ if(way?.points.length!==3)return null;
+ const [a,[x,z],b]=way.points;
+ const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ if(length<5||length>15)return null;
+ const ux=(b[0]-a[0])/length,uz=(b[1]-a[1])/length;
+ const across=(px,pz)=>(px-x)*ux+(pz-z)*uz;
+ const along=(px,pz)=>(px-x)*-uz+(pz-z)*ux;
+ const left=-across(...a),right=across(...b);
+ const top=1.45,edge=3.1,rise=.127;
+ const lift=(px,pz)=>{
+  const cross=across(px,pz),road=Math.abs(along(px,pz));
+  if(cross< -left-.80||cross>right+.80||road>edge)return 0;
+  const end=Math.min(1,(cross+left+.8)/.8,(right+.8-cross)/.8);
+  return rise*Math.min(1,(edge-road)/(edge-top))*end;
+ };
+ const point=(u,v)=>[x+ux*u-uz*v,z+uz*u+ux*v];
+ return {point,lift,left,right,top,edge,yaw:Math.atan2(-uz,ux)};
+}
+
+function addN22Surface(T,scene,profile,height,drape){
+ if(!profile||!drape)return;
+ const {point,lift,left,right,top,edge,yaw}=profile;
+ const group=new T.Group();
+ group.name='N22 raised crossing and tactile paving';
+ const base=(x,z)=>height(x,z)+lift(x,z);
+ const make=(name,color,regions,offset)=>{
+  const datas={position:[],uv:[],index:[]};
+  for(const [a,b,c,d] of regions){
+   appendStreetTriangles(datas,[point(a,c),point(b,c),point(b,d),point(a,d)],base,offset,drape);
+  }
+  if(!datas.index.length)return;
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(datas.position,3));
+  geometry.setIndex(datas.index);geometry.computeVertexNormals();
+  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.94}));
+  mesh.name=name;group.add(mesh);
+ };
+ make('Concrete crossing deck',0xadaa9e,[
+  [-left,right,-top,top],[-left-.8,-left,-top,top],[right,right+.8,-top,top],
+ ],.062);
+ make('Sloped approaches to crossing',0x99978d,[
+  [-left,right,-edge,-top],[-left,right,top,edge],
+ ],.062);
+ const bars=[];
+ for(let u=-left+.25,i=0;u<right-.15;u+=.78,i++){
+  if(i%3!==2)bars.push([u,Math.min(u+.32,right),-1.04,1.04]);
+ }
+ make('Paired white crosswalk bars',0xf0efe7,bars,.069);
+ const pads=[-left+.12,right-.59];
+ make('Tactile warning panels',0xc99125,pads.map(u=>[u,u+.47,-1.08,1.08]),.073);
+ const domes=new T.InstancedMesh(new T.SphereGeometry(.022,8,5),
+  new T.MeshStandardMaterial({color:0xe0a736,roughness:.88}),pads.length*5*19);
+ const marker=new T.Object3D();
+ let index=0;
+ for(const u of pads)for(let row=0;row<5;row++)for(let col=0;col<19;col++){
+  const [x,z]=point(u+.047+row*.094,-.99+col*.11);
+  marker.position.set(x,base(x,z)+.077,z);
+  marker.scale.set(1,.44,1);marker.rotation.y=yaw;
+  marker.updateMatrix();domes.setMatrixAt(index++,marker.matrix);
+ }
+ domes.computeBoundingSphere();domes.name='Tactile warning domes';group.add(domes);
+ scene.add(group);
+}
 
 function crossingStyle(tags){
  const marking=tags['crossing:markings'];
@@ -171,7 +238,7 @@ function drawSharrow(dest,center,along,height,drape){
  for(const z of [.16,.48]){paint([-.57,z],[0,z+.29],.12);paint([0,z+.29],[.57,z],.12);}
 }
 
-export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map()){
+export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
  const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[]};
  const gp=ground?.attributes.position;
  const drape=gp?terrainClip([gp.getX(0),gp.getZ(0),gp.getX(gp.count-1),gp.getZ(gp.count-1)],ground):null;
@@ -226,7 +293,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    }
   }
   const point=at=>[a[0]+dx*at/len,a[1]+dz*at/len];
-  if(crossing){
+  if(crossing&&!(raisedCrossing&&drape&&Number(r.id)===N22_CROSSING)){
    if(zebra){
     const spacing=.78;
     const paired=marking.endsWith(':paired');
@@ -305,5 +372,6 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   wetness?.register(kind,mat);const mesh=new T.Mesh(geo,mat);mesh.name='DEM-draped street '+kind;scene.add(mesh);
  }
  addCrossingSigns(T,scene,crossingSigns,height);
+ addN22Surface(T,scene,raisedCrossing,height,drape);
  return bins;
 }

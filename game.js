@@ -8,7 +8,7 @@ import {createVehicle,placeVehicleOnGround} from './systems/vehicles.js';
 import {createCityLife} from './systems/city-life.js';
 import {createProgress,createWanted} from './systems/progression.js';
 import {orbitControls} from './systems/camera.js';
-import {buildStreets} from './systems/streets.js';
+import {buildStreets,n22CrossingProfile} from './systems/streets.js';
 import {createBridgeDecks,advanceBridgeWalk} from './systems/bridge-decks.js';
 import {createLandmark,rejectedLandmarkAlias} from './systems/landmark-buildings.js';
 import {addLandmarkSites,footprintShape,insideBuilding} from './systems/landmark-sites.js';
@@ -34,6 +34,8 @@ let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCou
 let outdoorEffects=[];
 let campusShuttle=null;
 const height=(x,z)=>terrain?terrain.height(x,z):0;
+let raisedCrossing=null;
+const movementHeight=(x,z)=>height(x,z)+(raisedCrossing?.lift(x,z)??0);
 let bridgeDecks=new Map(),walkingBridge=null;
 const status=document.querySelector('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xb5c8dc);scene.fog=new THREE.Fog(0xb5c8dc,250,1600);
@@ -122,7 +124,9 @@ function build(data){
  // Remove rejected aliases from the runtime copy, including the imported
  // Gwanak HUD/minimap. Preserve source OSM tags and every footprint.
  data={...data,buildings:data.buildings.map(b=>rejectedLandmarkAlias(b.id)?{...b,landmark:null}:b)};
- worldData=data;if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}bridgeDecks=terrain?createBridgeDecks(data.roads,height):new Map();buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks);
+ worldData=data;if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}bridgeDecks=terrain?createBridgeDecks(data.roads,height):new Map();
+ raisedCrossing=terrain?n22CrossingProfile(data.roads):null;
+ buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing);
 const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const cx=p.reduce((a,q)=>a+q[0]/p.length,0),cz=p.reduce((a,q)=>a+q[1]/p.length,0);const base=height(cx,cz);let foundation=0;
 // Follow the original footprint: extend the shell down to its lowest sampled edge.
 // This is a visual plinth, not a surveyed foundation or a collision expansion.
@@ -143,11 +147,11 @@ const northlake=data.origin?addNorthlakeLandscape(THREE,scene,data,height):null;
 const memorial=data.origin?addMemorialWay(THREE,scene,data,height,groundGeometry):null;
 const sylvan=data.origin?addSylvanGrove(THREE,scene,data,height,groundGeometry,blocked):null;
 for(const ring of sylvan?.columnBounds??[])addObstacle(ring);
-const pedestrians=data.origin?addCampusPedestrians(THREE,scene,data.roads,height,blocked):null;
+const pedestrians=data.origin?addCampusPedestrians(THREE,scene,data.roads,movementHeight,blocked):null;
 if(pedestrians)outdoorEffects.push(pedestrians.update);
-campusShuttle=data.origin?addCampusShuttle(THREE,scene,data.roads,height):null;
+campusShuttle=data.origin?addCampusShuttle(THREE,scene,data.roads,movementHeight):null;
 if(campusShuttle)outdoorEffects.push((dt,view)=>campusShuttle.update(dt,view,(active??player).position));
-landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,pedestrians:pedestrians?.count??0,shuttle:campusShuttle?.stats(),drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
+landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,n22Crossing:Boolean(raisedCrossing),pedestrians:pedestrians?.count??0,shuttle:campusShuttle?.stats(),drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
 console.info('OSM landcover and mapped trees:',landcoverStats);loaded=true;status.textContent='Seattle map loaded · OSM buildings/roads/landcover · '+(terrain?'USGS 3DEP terrain / WA NHD water':'flat terrain fallback');const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.textContent='© OpenStreetMap contributors';document.querySelector('#hud').append(a)}
 
 async function loadHubTransitKiosk(){
@@ -178,7 +182,7 @@ const mat=(color)=>new THREE.MeshStandardMaterial({color});
 function box(w,h,d,color,x,y,z,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);parent.add(m);return m}
 function car(x,z,color,type='sedan'){const g=createVehicle(THREE,type,color);placeVehicleOnGround(g,x,z,0,height);scene.add(g);cars.push(g);return g;}
 function blocked(x,z,r=.4){return (terrain?.wet(x,z)||false)||x<mapBounds[0]||z<mapBounds[1]||x>mapBounds[2]||z>mapBounds[3]||obstacles.some(b=>x+r>=b.minX&&x-r<=b.maxX&&z+r>=b.minZ&&z-r<=b.maxZ&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(([px,pz])=>insideBuilding(px,pz,b.ring,b.holes)))}
-function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));if(!p||Math.abs(speed)>2)return;player.position.set(p[0],height(...p)+.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){if(near.userData.borrowed!==true){wanted.report('Unauthorized vehicle use');near.userData.borrowed=true;}walkingBridge=null;active=near;player.visible=false;speed=0;orbit.yaw=near.rotation.y;yaw=orbit.yaw;}}
+function interact(){if(active){const a=active;const options=[2.2,-2.2,3.1,-3.1].map(d=>[a.position.x+Math.cos(a.rotation.y)*d,a.position.z-Math.sin(a.rotation.y)*d]);const p=options.find(p=>!blocked(...p));if(!p||Math.abs(speed)>2)return;player.position.set(p[0],movementHeight(...p)+.85,p[1]);player.visible=true;active=null;speed=0;return}const near=cars.find(c=>c.position.distanceTo(player.position)<5);if(near){if(near.userData.borrowed!==true){wanted.report('Unauthorized vehicle use');near.userData.borrowed=true;}walkingBridge=null;active=near;player.visible=false;speed=0;orbit.yaw=near.rotation.y;yaw=orbit.yaw;}}
 action.onclick=interact;addEventListener('keydown',e=>{if(!campusUI?.paused&&!e.target.matches?.('input,textarea,select,button')&&e.key.toLowerCase()==='e'&&!e.repeat)interact()});
 function preview(){previewMode=true;mapBounds=[-950,-550,950,420];build(demoWorld());status.textContent='Hand-built Seattle preview · not surveyed geography';const cherries=[];for(let z=-330;z<-155;z+=13){cherries.push({point:[-19,z]},{point:[19,z]});}addFloweringCherryGrove(THREE,scene,cherries,height,()=>.8);for(const [x,z,c] of [[110,-245,0x9b294d],[-170,-350,0x4b2e83],[650,-350,0xdaa84a],[-850,310,0x3c708a],[3,-245,0x663399]])car(x,z,c,['sedan','hatchback','suv','shuttle','sedan'][cars.length%5]);for(let x=-850;x<700;x+=35){box(.18,4,.18,0x555555,x,2,-94);box(.8,.25,.5,0xffe5a4,x,4,-94)}city=createCityLife(THREE,scene,blocked);}
 const loading=window.UWLoading;
@@ -249,8 +253,8 @@ async function initializeWorld(){
 }
 initializeWorld().catch(error=>{console.error(error);loading?.fail()});
 const clock=new THREE.Clock();function frame(force=false){if(!reviewMode)requestAnimationFrame(()=>frame());else if(!force)return;const dt=reviewMode||campusUI?.paused?0:Math.min(clock.getDelta(),.05);if(campusUI?.paused){clock.getDelta();keys.clear();}let f=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')),s=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));let target=player;yaw=orbit.yaw;
-if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*dt*(spec?.accel||6),-8,spec?.maxSpeed||30);if(!f)speed*=Math.exp(-dt*1.6);if(Math.abs(speed)>.2)active.rotation.y-=s*dt*(active.userData.spec?.turn||1.5)*Math.sign(speed);const x=active.position.x-Math.sin(active.rotation.y)*speed*dt,z=active.position.z-Math.cos(active.rotation.y)*speed*dt;if(!blocked(x,z,2)){placeVehicleOnGround(active,x,z,active.rotation.y,height)}else{speed=0;placeVehicleOnGround(active,active.position.x,active.position.z,active.rotation.y,height);}active.userData.animate?.(dt,speed,s);target=active;}
-else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){const step=advanceBridgeWalk(bridgeDecks,walkingBridge,[player.position.x,player.position.z],[x,z],height);if(!step.blocked){walkingBridge=step.id;player.position.x=x;player.position.z=z;player.position.y=step.y+.85}}}
+if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*dt*(spec?.accel||6),-8,spec?.maxSpeed||30);if(!f)speed*=Math.exp(-dt*1.6);if(Math.abs(speed)>.2)active.rotation.y-=s*dt*(active.userData.spec?.turn||1.5)*Math.sign(speed);const x=active.position.x-Math.sin(active.rotation.y)*speed*dt,z=active.position.z-Math.cos(active.rotation.y)*speed*dt;if(!blocked(x,z,2)){placeVehicleOnGround(active,x,z,active.rotation.y,movementHeight)}else{speed=0;placeVehicleOnGround(active,active.position.x,active.position.z,active.rotation.y,movementHeight);}active.userData.animate?.(dt,speed,s);target=active;}
+else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){const step=advanceBridgeWalk(bridgeDecks,walkingBridge,[player.position.x,player.position.z],[x,z],movementHeight);if(!step.blocked){walkingBridge=step.id;player.position.x=x;player.position.z=z;player.position.y=step.y+.85}}}
 if(!active){const moving=Math.hypot(f,s)>0;gait+=dt*(moving?11:0);student.userData.animate(gait,moving?1:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 const d=orbit.distance,flat=Math.cos(orbit.pitch)*d;camera.position.set(target.position.x+Math.sin(orbit.yaw)*flat,target.position.y+1+Math.sin(orbit.pitch)*d,target.position.z+Math.cos(orbit.yaw)*flat);camera.lookAt(target.position.x,target.position.y+1,target.position.z);
 let nearestBuilding=null,nearestBuildingDistance=Infinity;for(const label of buildingLabels){const d=Math.hypot(label.x-target.position.x,label.z-target.position.z);label.sprite.visible=d<95;if(d<nearestBuildingDistance){nearestBuildingDistance=d;nearestBuilding=label}}info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';if(nearestBuilding&&nearestBuildingDistance<55)info.textContent+=' · '+nearestBuilding.name;const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);}if(loaded&&dt>0){progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}if(reviewTarget){const {center,r,offset=[-.95,.48,.70]}=reviewTarget;camera.position.set(center.x+r*offset[0],center.y+r*offset[1],center.z+r*offset[2]);camera.lookAt(center);}for(const update of outdoorEffects)update(dt,camera.position);sky.update(dt);rainFX.update(dt,weatherPreset==='rain'?.65:0,camera.position,height);snowFX.update(dt,weatherPreset==='snow'?.65:0,camera.position,height,.2,.125);streetWetness.update(dt,weatherPreset==='rain'?.65:0);campusUI?.update(performance.now());renderer.render(scene,camera);if(reviewMode)renderer.getContext().finish()}frame();
