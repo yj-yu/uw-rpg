@@ -1,6 +1,7 @@
 // Offline asset export, using the official Three.js exporter rather than a new mesh generator.
 // Usage: npm install --no-save --package-lock=false three@0.160.1
 //        node tools/buildings/gothic/export-suzzallo.mjs
+import {indexSuzzalloArches,verifySuzzalloArchIndex} from './index-suzzallo-arches.mjs';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createSuzzallo,suzzalloPlan} from '../../../assets/buildings/gothic/suzzallo.mjs';
@@ -61,11 +62,14 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   for(const detail of ['high','low']){
     const model=createSuzzalloAsset(T,b,detail);
     const glb=await new GLTFExporter().parseAsync(model,{binary:true,onlyVisible:true});
-    const report=inspectSuzzalloGLB(glb);
+    const original=new Uint8Array(glb);
+    const indexed=indexSuzzalloArches(original);
+    if(indexed.stats.length)verifySuzzalloArchIndex(original,indexed.bytes);
+    const report=inspectSuzzalloGLB(indexed.bytes.buffer);
     const expected=model.children.reduce((n,m)=>n+(m.isInstancedMesh?m.count:0),0);
     if(report.count!==expected)throw new Error('Lost instances during export');
     const url=new URL('../../../assets/buildings/gothic/suzzallo-'+detail+'.glb',import.meta.url);
-    writeFileSync(url,new Uint8Array(glb));
+    writeFileSync(url,indexed.bytes);
     console.log(detail,report.bytes,'bytes;',report.count,'instances;',report.batches,'batches');
   }
 }
