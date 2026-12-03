@@ -755,7 +755,9 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    airborneCamera=camera=>quadPetalCamera(camera,nodes);
   const mesh=replacement.group.getObjectByName('Falling Yoshino petals');
   if(mesh?.isInstancedMesh){
-   const matrix=new T.Matrix4();
+   const matrix=new T.Matrix4(),particleSphere=new T.Sphere();
+   if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
+   if(!mesh.boundingSphere)mesh.boundingSphere=new T.Sphere();
    // The shared engine's floor is spawn-relative. Recheck the current
    // position against the real DEM as wind carries petals uphill. Only
    // raycast the existing lawn/brick overlays near the ground (their
@@ -763,6 +765,8 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    groundAirborne=()=>{
     if(!mesh.visible)return;
     let changed=false;
+    const sphere=mesh.boundingSphere;
+    sphere.makeEmpty();
     for(let i=0;i<mesh.count;i++){
      mesh.getMatrixAt(i,matrix);
      const e=matrix.elements,y=heightAt(e[12],e[14]);
@@ -771,13 +775,18 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
       const floor=particleHeight(e[12],e[14])+.13;
       if(Number.isFinite(floor)&&e[13]<floor-1e-5){e[13]=floor;corrected=true;}
      }
-     if(corrected){mesh.setMatrixAt(i,matrix);changed=true;}
+     if(corrected){
+      // Match the Float32 instance buffer before computing its exact bounds.
+      // Only the corrected depth basis and elevation can have changed.
+      for(const j of [8,9,10,13])e[j]=Math.fround(e[j]);
+      mesh.setMatrixAt(i,matrix);changed=true;
+     }
+     // Same Sphere.applyMatrix4/union sequence as Three r160's
+     // InstancedMesh.computeBoundingSphere (used by KAIST planting),
+     // but reuse the matrix already read for terrain/size correction.
+     sphere.union(particleSphere.copy(mesh.geometry.boundingSphere).applyMatrix4(matrix));
     }
     if(changed)mesh.instanceMatrix.needsUpdate=true;
-    // Reuse Three.js's instance sphere (as in KAIST campus-planting.js).
-    // Refresh it after animation and DEM corrections to avoid stale culling.
-    mesh.computeBoundingSphere();
-    const sphere=mesh.boundingSphere;
     mesh.frustumCulled=Number.isFinite(sphere.radius)&&sphere.radius>=0&&
      [sphere.center.x,sphere.center.y,sphere.center.z].every(Number.isFinite);
    };

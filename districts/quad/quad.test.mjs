@@ -977,3 +977,34 @@ if(T){
   result.update(0,{x:0,z:0});assert.equal(mesh.visible,true);assert.deepEqual(mesh.instanceMatrix.array,paused);
  }
 }
+
+
+// Dynamic bounds use the same Three.js sphere union as InstancedMesh,
+// without a second matrix read. Compare against the native implementation
+// after the Float32 buffer has been written, including sloped DEM correction.
+if(T){
+ const url=new URL('../../systems/flowering-cherry.js',import.meta.url);
+ if(existsSync(url)){
+  const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(url)).toString('base64'));
+  const world={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+   {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
+  const scene=new T.Scene(),heightAt=(x,z)=>30+.25*x-.15*z;
+  const result=replaceQuadLandscapeTrees(T,scene,world,{heightAt,ground:{},
+   addQuadLandscape:(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}}),
+   addFallingPetals:cherryPetals});
+  const mesh=scene.getObjectByName('Falling Yoshino petals');
+  let reads=0;
+  const get=mesh.getMatrixAt.bind(mesh);
+  mesh.getMatrixAt=(...args)=>{reads++;return get(...args);};
+  for(let frame=0;frame<150;frame++){
+   reads=0;result.update(.2,{x:0,z:0});
+   assert.equal(reads,mesh.count);
+   const merged=mesh.boundingSphere.clone();
+   mesh.computeBoundingSphere();
+   assert(mesh.boundingSphere.equals(merged));
+  }
+  const paused=mesh.boundingSphere.clone();
+  reads=0;result.update(0);
+  assert.equal(reads,0);assert(mesh.boundingSphere.equals(paused));
+ }
+}
