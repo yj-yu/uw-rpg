@@ -647,7 +647,7 @@ export function buildQuadLandcover(T,scene,world,{heightAt,blocked=()=>false,gro
  */
 export function replaceQuadLandscapeTrees(T,scene,world,{
  heightAt,blocked=()=>false,ground,season='spring',leafMaterial,crownLod=true,
- shadows=true,addQuadLandscape
+ shadows=true,addQuadLandscape,addFallingPetals
 }={}){
  if(typeof addQuadLandscape!=='function')throw new TypeError('Existing addQuadLandscape is required');
  if(!ground||typeof heightAt!=='function'){
@@ -685,11 +685,26 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   }
   if(lifted){petals.instanceMatrix.needsUpdate=true;petals.computeBoundingSphere();}
  }
+ // Reuse current UW flowering-cherry.js for the exact mapped replacements.
+ // Integration supplies its existing cherryPetals export; no duplicate engine.
+ let airborne=null;
+ if(season==='spring'&&count&&typeof addFallingPetals==='function'){
+  const sites=new Set(replacement.group.userData.sites.map(p=>p.join(',')));
+  const nodes=[];
+  for(const node of world.trees||[]){
+   if(!validPoint(node?.point)||!isMappedCherry(node))continue;
+   if(sites.delete(node.point.join(',')))nodes.push(node);
+  }
+  airborne=addFallingPetals(T,replacement.group,nodes,heightAt);
+ }
+ const update=airborne?.update
+  ? (dt,camera)=>{legacy.update?.(dt,camera);airborne.update(dt,camera);}
+  : legacy.update;
  // Count removed source records separately from rendered trees, as game.js
  // does when it restores the original OSM inventory after the landscape pass.
  const removed=(world.trees||[]).length-(replacement.world.trees||[]).length;
  const stats=legacy.stats;
- return {...legacy,landcoverBlocked:replacement.landcoverBlocked,stats:{...stats,
+ return {...legacy,update,landcoverBlocked:replacement.landcoverBlocked,stats:{...stats,
   trees:stats.trees+count,replacedTreeNodes:stats.replacedTreeNodes+removed,
-  petals:stats.petals+(petals?.count||0),quadYoshino:count,quadPetalsLifted:lifted}};
+  petals:stats.petals+(petals?.count||0)+(airborne?.count||0),quadYoshino:count,quadPetalsLifted:lifted,quadAirbornePetals:airborne?.count||0}};
 }
