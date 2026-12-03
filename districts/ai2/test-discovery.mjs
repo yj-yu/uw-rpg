@@ -386,7 +386,7 @@ test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level'
   const [p]=append([],w,open,terrain);
   assert.deepEqual(p.waterEvidence,{waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:5.669,mappedBoundaryDistanceMetres:8,
-    nearestMappedBoundaryXZ:[10,8],boundaryBearingDegrees:180,modelGroundMinusWaterMetres:1.3,
+    nearestMappedBoundaryXZ:[10,8],boundaryKind:'outer',mappedBoundarySegmentXZ:[[0,8],[20,8]],boundaryBearingDegrees:180,modelGroundMinusWaterMetres:1.3,
     source:'Washington Ecology NHD / USACE Seattle District'});
 });
 test('waterfront evidence includes mapped polygon holes and does not infer depth',()=>{
@@ -1014,4 +1014,36 @@ test('explicit ground-level zero still allows ordinary public mapped approaches'
     const w={...world,roads:[{...trail,tags:{...trail.tags,level:value,layer:value,oneway:'yes'}}]};
     assert.deepEqual(select(w,open,()=>7),select({...world,roads:[trail]},open,()=>7));
   }
+});
+
+test('waterfront evidence retains the actual outer boundary segment without mutating source geometry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const before=structuredClone(lake);
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(p.waterEvidence.boundaryKind,'outer');
+  assert.deepEqual(p.waterEvidence.mappedBoundarySegmentXZ,[[0,8],[20,8]]);
+  p.waterEvidence.mappedBoundarySegmentXZ[0][0]=999;
+  assert.deepEqual(lake,before);
+});
+test('nearest interior dry-area boundary is distinguished from mainland shoreline',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]],
+    holes:[[[0,-5],[20,-5],[20,5],[0,5],[0,-5]]]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(p.waterEvidence.boundaryKind,'hole');
+  assert.deepEqual(p.waterEvidence.mappedBoundarySegmentXZ,[[0,-5],[20,-5]]);
+  assert(p.story.includes('interior dry area'));
+  assert.equal('depth' in p.waterEvidence,false);
+});
+test('closest vertex retains a canonical segment under ring rotation and reversal',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[14,8],[24,8],[24,18],[14,18],[14,8]];
+  const rotated=[[24,8],[24,18],[14,18],[14,8],[24,8]];
+  const evidence=outer=>append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes:[]}]})[0].waterEvidence;
+  const a=evidence(outer);
+  assert.deepEqual(a.nearestMappedBoundaryXZ,[14,8]);
+  assert.deepEqual(a.mappedBoundarySegmentXZ,[[14,8],[14,18]]);
+  assert.deepEqual(evidence(rotated),a);
+  assert.deepEqual(evidence([...outer].reverse()),a);
 });
