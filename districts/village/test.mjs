@@ -1138,3 +1138,33 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.deepEqual(sides[0],sides.at(-1));
  console.log('Village shared KAIST bounded joins passed');
 }
+
+
+ // Use the original shared KAIST terrain clipping and full-grid vertex colors.
+ {
+  const center=villageCenter({origin:[-122.308,47.655]});
+  const ground=new T.PlaneGeometry(64,64,16,16).rotateX(-Math.PI/2).translate(center[0],0,center[1]);
+  const gp=ground.attributes.position;for(let i=0;i<gp.count;i++)gp.setY(i,Math.sin(i*.3)*1.5);
+  const drape=promenadeDrape(ground);assert(drape);
+  const p=(x,z)=>[center[0]+x,center[1]+z];
+  const points=[p(-11,-9),p(-11,9),p(7,9),p(7,0),p(12,0),p(12,-9),p(-11,-9)];
+  const world={origin:[-122.308,47.655],roads:[],trees:[],treeRows:[],areas:[{id:2400,tags:{leisure:'garden'},points},{id:2401,tags:{landuse:'grass',surface:'artificial_turf'},points:points.map(([x,z])=>[x+4,z+4])}]};
+  const expected=new T.Scene(),scene=new T.Scene();addLandcover(T,expected,world,drape.height,()=>true,ground);
+  const stats=addVillageLandcover(T,scene,world,()=>0,()=>true,ground,addLandcover);
+  assert.equal(stats.villageDrapedAreas,2);assert.equal(stats.villageTurfAreas,1);
+  for(const donor of expected.children.filter(x=>x.isMesh&&!x.isInstancedMesh)){
+   const target=scene.children.find(x=>x.name===donor.name||(donor.name==='OSM grass area'&&x.name==='OSM grass area (artificial turf)'));
+   assert(target);const g=donor.geometry.toNonIndexed(),v=target.geometry;
+   for(const key of ['position','normal',...(donor.name==='OSM garden area'?['color']:[])]){
+    const a=g.attributes[key].array,b=v.attributes[key].array;assert.equal(a.length,b.length);
+    for(let i=0;i<a.length;i++)assert.equal(a[i],b[i]);
+   }
+   g.dispose();
+  }
+  const outside={...world,areas:[world.areas[0],{id:2402,tags:{leisure:'garden'},points:[p(20,0),p(40,0),p(40,10),p(20,0)]}]};
+  const fallbackScene=new T.Scene();const fallbackStats=addVillageLandcover(T,fallbackScene,outside,()=>0,()=>true,ground,addLandcover);
+  assert.equal(fallbackStats.villageDrapedAreas,1);
+  assert.equal(fallbackScene.children.filter(m=>m.name==='OSM garden area').length,2);
+  ground.dispose();
+ }
+

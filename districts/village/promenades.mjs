@@ -791,13 +791,29 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
  for(const batch of batches){
   const area=batch.length===1?batch[0]:null;
   const start=scene.children.length;
-  const village=addLandcover(T,scene,{...world,areas:batch,trees:[],treeRows:[]},height,noTrees);
+  // The shared KAIST-derived landcover renderer already clips the actual
+  // DEM triangles and colors the resulting vertices. For complete in-grid
+  // parcels use it directly, rather than interpolating sparse outline colors.
+  // A mixed/out-of-grid batch retains the original whole-polygon fallback.
+  const direct=batch.every(parcel=>parcel.points.every(q=>drape.contains(...q)));
+  const village=addLandcover(T,scene,{...world,areas:batch,trees:[],treeRows:[]},
+   direct?drape.height:height,noTrees,direct?groundGeometry:null);
   for(const [kind,count] of Object.entries(village.areas))areas[kind]=(areas[kind]||0)+count;
   for(const mesh of scene.children.slice(start)){
    if(!mesh.isMesh||!mesh.geometry)continue;
-   const g=drapeVillageAreaGeometry(T,mesh.geometry,drape);
-   if(!g)continue;
-   mesh.geometry.dispose();mesh.geometry=g;replaced++;
+   if(direct){
+    // Keep the existing Village triangle-list review/UV interface. Reuse
+    // the donor's indexed positions, colors and normals without recomputing.
+    if(mesh.geometry.index){
+     const indexed=mesh.geometry;mesh.geometry=indexed.toNonIndexed();indexed.dispose();
+    }
+    mesh.geometry.computeBoundingSphere();
+   }else{
+    const g=drapeVillageAreaGeometry(T,mesh.geometry,drape);
+    if(!g)continue;
+    mesh.geometry.dispose();mesh.geometry=g;
+   }
+   replaced++;
    if(area&&isTurf(area)&&mesh.name==='OSM grass area'){
     if(!turfMap){
      turfMap=new T.DataTexture(turfPixels(),64,64);
