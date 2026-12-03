@@ -1,6 +1,6 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
-import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing,colorParcelVertices} from '../../systems/landcover.js';
+import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing,colorParcelVertices,drapeTriangles} from '../../systems/landcover.js';
 import {roadGrain,mappedRoadWidth} from '../../systems/streets.js';
 import {triangleHeight,flowlineSides} from '../../systems/terrain.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
@@ -102,7 +102,7 @@ export function promenadeDrape(geometry){
   values[k]=y;
  }
  const height=(x,z)=>triangleHeight(grid,values,x,z);
- return {height,contains(x,z){return x>=x0&&x<=x1&&z>=z0&&z<=z1},split(points,emit){
+ return {height,ground:geometry,contains(x,z){return x>=x0&&x<=x1&&z>=z0&&z<=z1},split(points,emit){
   // Fail back to the existing strip outside the validated DEM extent.
   if(points.some(([x,z])=>x<x0||x>x1||z<z0||z>z1))return false;
   subdivide(points,emit);return true;
@@ -577,11 +577,23 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
   area.points.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));
   shape.closePath();
   const source=new T.ShapeGeometry(shape);source.rotateX(-Math.PI/2);
-  const p=source.attributes.position,c=new Float32Array(p.count*3);
   const neutral=new T.Color(0x9d9b91);
-  for(let i=0;i<p.count;i++)c.set([neutral.r,neutral.g,neutral.b],i*3);
-  source.setAttribute('color',new T.BufferAttribute(c,3));
-  const geometry=drapeVillageAreaGeometry(T,source,drape);source.dispose();
+  let geometry;
+  if(drape.ground){
+   // Reuse the shared KAIST-derived DEM adapter; expand indices once for
+   // the Village triangle-list review contract. No sparse color interpolation.
+   const indexed=drapeTriangles(T,source,drape.ground,drape.height);
+   if(indexed.index?.count)geometry=indexed.toNonIndexed();
+   indexed.dispose();
+   if(geometry)geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*3),3));
+  }else{
+   // Preserve compatibility for callers supplying an independent drape.
+   const p=source.attributes.position,c=new Float32Array(p.count*3);
+   for(let i=0;i<p.count;i++)c.set([neutral.r,neutral.g,neutral.b],i*3);
+   source.setAttribute('color',new T.BufferAttribute(c,3));
+   geometry=drapeVillageAreaGeometry(T,source,drape);
+  }
+  source.dispose();
   if(!geometry)continue;
   // Reuse the shared SNU/KAIST parcel vertex-color pass on the final DEM
   // triangles, not the sparse outline vertices. This gives broad, subtle

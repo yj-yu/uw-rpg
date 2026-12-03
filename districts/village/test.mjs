@@ -1192,3 +1192,33 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   ground.dispose();
  }
 
+
+// Exact shared DEM triangles and colors for concave and triangular seating polygons.
+{
+ const {drapeTriangles,colorParcelVertices}=await import('../../systems/landcover.js');
+
+ const ground=new T.PlaneGeometry(24,24,6,6).rotateX(-Math.PI/2);
+ const gp=ground.attributes.position;for(let i=0;i<gp.count;i++)gp.setY(i,Math.sin(i*.6)*2);
+ const drape=promenadeDrape(ground);
+ let comparisons=0,triangles=0,maxResidual=0;
+ for(const points of [[[-9,-7],[-9,7],[0,7],[0,2],[9,2],[9,-7],[-9,-7]],[[1,1],[1,7],[7,1],[1,1]]]){
+  const scene=new T.Scene();
+  assert.equal(addVillageSeating(T,scene,[{id:2600,tags:{leisure:'outdoor_seating'},points}],drape),1);
+  const shape=new T.Shape();points.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+  const source=new T.ShapeGeometry(shape).rotateX(-Math.PI/2),indexed=drapeTriangles(T,source,ground,drape.height),expected=indexed.toNonIndexed();
+  const p=expected.attributes.position,colors=new Float32Array(p.count*3);
+  colorParcelVertices(p,colors,new T.Color(0x9d9b91),drape.height);
+  expected.setAttribute('color',new T.BufferAttribute(colors,3));expected.computeVertexNormals();
+  const actual=scene.children[0].geometry;assert.equal(actual.index,null);
+  for(const key of ['position','color','normal']){
+   const a=actual.attributes[key].array,b=expected.attributes[key].array;assert.equal(a.length,b.length);
+   for(let i=0;i<a.length;i++){assert.equal(a[i],b[i]);comparisons++;}
+  }
+  for(let i=0;i<p.count;i+=3){let x=0,y=0,z=0;for(let k=0;k<3;k++){x+=p.getX(i+k)/3;y+=p.getY(i+k)/3;z+=p.getZ(i+k)/3;}maxResidual=Math.max(maxResidual,Math.abs(y-drape.height(x,z)-.045));triangles++;}
+  assert.equal(scene.children[0].userData.osmAreaId,2600);
+  source.dispose();indexed.dispose();expected.dispose();
+ }
+ ground.dispose();assert(maxResidual<1e-5);
+
+ console.log('Village seating shared DEM regression',comparisons,triangles,maxResidual);
+}
