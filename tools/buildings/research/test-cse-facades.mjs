@@ -12,6 +12,17 @@ for(const b of hits){
  const rotated=[...p.ring.slice(1),p.ring[0],p.ring[1]];
  assert.deepEqual(researchPlan({...b,points:rotated}),p);
  if(p.profile.kind==='allen'){
+  const gable=p.panels.filter(a=>a.atriumRoof),base=gable.find(a=>a.mat==='metal');
+  assert.equal(gable.length,10);assert(base);
+  const slopes=gable.filter(a=>a.mat==='glass').sort((a,b)=>a.pitch-b.pitch);
+  assert.equal(slopes.length,2);assert.equal(slopes[0].pitch,-.28);assert.equal(slopes[1].pitch,.28);
+  for(const a of slopes){
+   const along=(a.x-base.x)*Math.sin(a.angle)+(a.z-base.z)*Math.cos(a.angle);
+   assert(Math.abs(along-Math.sign(a.pitch)*.75)<1e-7);
+   assert(Math.abs(a.y-a.d/2*Math.sin(Math.abs(a.pitch))-p.h-.18)<1e-7);
+   assert(Math.abs(a.d*Math.cos(a.pitch)-1.5)<1e-7);
+  }
+  assert.equal(gable.filter(a=>a.mat==='shade').length,7);
   // Crown ribs must remain within their metal backing panel and use a narrow pitch.
   const crown=p.panels.filter(a=>a.mat==='metal'&&a.ht===.96);
   const ribs=p.panels.filter(a=>a.mat==='shade'&&a.ht===.88&&a.d===.045);
@@ -522,7 +533,7 @@ for(const b of hits){
    assert.equal(mullions.length,1);
   }
  }
- for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?.52:.29):.001));}
+ for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?.52:p.profile.kind==='allen'?.70:.29):.001));}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
  assert.equal(m.userData.height,p.h);
@@ -546,7 +557,7 @@ for(const b of hits){
   }
  }
  const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
- if(p.profile.kind==='allen')assert.equal(roofTop,p.h);
+ if(p.profile.kind==='allen')assert(Math.abs(roofTop-p.h-.26-1.5*Math.tan(.28))<1e-8);
  if(p.profile.kind==='gates')assert(Math.abs(roofTop-p.h-.51)<1e-8);
  const bounds=new T.Box3().setFromObject(m);
  assert(!bounds.isEmpty());assert([...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite));

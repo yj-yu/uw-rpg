@@ -441,6 +441,35 @@ export function researchPlan(b) {
    }
   }
  }
+ // Ed LaCasse's dusk photograph shows a small gabled glazed atrium roof.
+ // Its size, height and setback are estimates; this is an exterior roof cue
+ // on the simplified shell, not a surveyed opening or reconstructed interior.
+ if(profile.kind==="allen"&&entry){
+  const n=Math.max(1,Math.round(entry.len/3.15)),t=(Math.floor(n/2)+.5)*entry.len/n;
+  const {a,ux,uz,nx,nz}=entry,angle=Math.atan2(ux,uz),pitch=.28;
+  const half=1.5,length=4,depth=half/Math.cos(pitch);
+  const x=a[0]+ux*t-nx*4,z=a[1]+uz*t-nz*4;
+  const clear=(px,pz)=>{
+   let inside=false,min=Infinity;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+    const k=l?Math.max(0,Math.min(1,((px-a[0])*dx+(pz-a[1])*dz)/l)):0;
+    min=Math.min(min,Math.hypot(px-a[0]-k*dx,pz-a[1]-k*dz));
+    if((a[1]>pz)!==(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside&&min>=1;
+  };
+  if([-2,0,2].every(u=>[-1.5,0,1.5].every(v=>clear(x+nx*u+ux*v,z+nz*u+uz*v)))){
+   const box=(mat,u,v,y,w,ht,d,pitch=0)=>panels.push({mat,x:x+nx*u+ux*v,y:h+y,z:z+nz*u+uz*v,w,ht,d,angle,pitch,roofFixture:true,atriumRoof:true});
+   box("metal",0,0,.09,length,.18,2*half);
+   for(const side of [-1,1]){
+    const p=side*pitch,v=side*half/2,y=.18+half/2*Math.tan(pitch);
+    box("glass",0,v,y,length-.12,.07,depth,p);
+    for(const u of [-1.94,0,1.94])box("shade",u,v+.04*Math.sin(p),y+.04*Math.cos(p),.065,.05,depth,p);
+   }
+   box("shade",0,0,.18+half*Math.tan(pitch)+.04,length,.08,.12);
+  }
+ }
  // Cladding Corp's aerial photograph shows the dark-framed rectangular
  // atrium rooflight. Dimensions and location are illustrative, not surveyed.
  // Keep the existing shell and collision; reuse the existing material batches.
