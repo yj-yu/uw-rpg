@@ -11,11 +11,17 @@ export function triangleHeight(g, values, px, pz){
  const nw=values[k],ne=values[k+1],sw=values[k+nx],se=values[k+nx+1];
  return a+b<=1?nw+(ne-nw)*a+(sw-nw)*b:se+(sw-se)*(1-a)+(ne-se)*(1-b);
 }
+// Array.every skips missing slots. Check all indices before sampling.
+function denseEvery(values,check){
+ if(!Array.isArray(values))return false;
+ for(let i=0;i<values.length;i++)if(!Object.hasOwn(values,i)||!check(values[i]))return false;
+ return true;
+}
 export function validateGrid(g){
  if(!g||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<2||g.nz<2||
     ![g.x,g.z,g.dx,g.dz].every(Number.isFinite)||g.dx<=0||g.dz<=0||
     !Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
-    !g.heights.every(h=>Number.isFinite(h)&&h>=-100&&h<=300))throw Error('Invalid Seattle DEM');
+    !denseEvery(g.heights,h=>Number.isFinite(h)&&h>=-100&&h<=300))throw Error('Invalid Seattle DEM');
 }
 // Promote the existing Seattle CI extent checks into the runtime adapter.
 // Pixel centers are half a cell inside the geographic bounds. Never accept
@@ -23,8 +29,8 @@ export function validateGrid(g){
 export function validateTerrainDataset(data){
  const g=data?.grid;validateGrid(g);
  const origin=data.origin,bounds=data.bounds;
- if(!Array.isArray(origin)||origin.length!==2||!origin.every(Number.isFinite)||
-    !Array.isArray(bounds)||bounds.length!==4||!bounds.every(Number.isFinite))throw Error('Invalid Seattle terrain georeference');
+ if(!Array.isArray(origin)||origin.length!==2||!denseEvery(origin,Number.isFinite)||
+    !Array.isArray(bounds)||bounds.length!==4||!denseEvery(bounds,Number.isFinite))throw Error('Invalid Seattle terrain georeference');
  const [lon,lat]=origin,[south,west,north,east]=bounds;
  if(!(south<lat&&lat<north&&west<lon&&lon<east&&south>=-90&&north<=90&&west>=-180&&east<=180))throw Error('Invalid Seattle terrain bounds');
  const scale=111320*Math.cos(lat*Math.PI/180);
@@ -32,11 +38,21 @@ export function validateTerrainDataset(data){
   [g.z-g.dz/2,(lat-north)*110574],[g.z+(g.nz-.5)*g.dz,(lat-south)*110574]];
  if(pairs.some(([a,b])=>Math.abs(a-b)>=.3))throw Error('Seattle DEM grid extent mismatch');
  if(g.verticalDatum!=='NAVD88'||data.waterLevelDatum!=='NAVD88')throw Error('Seattle terrain and water levels must use NAVD88');
- const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
- const ring=r=>Array.isArray(r)&&r.length>=4&&r.every(point)&&r[0][0]===r.at(-1)[0]&&r[0][1]===r.at(-1)[1]&&new Set(r.map(p=>p.join(','))).size>=3;
- if(!Array.isArray(data.water)||data.water.some(p=>!p||!Number.isFinite(p.level)||!ring(p.outer)||!Array.isArray(p.holes)||!p.holes.every(ring)))throw Error('Invalid Seattle NHD water polygon or level');
+ const point=p=>Array.isArray(p)&&p.length===2&&denseEvery(p,Number.isFinite);
+ // Reuse the translated triangle-fan area check from KAIST
+ // campus-surface-mesh.js (blob 3586ccb62d9d28436bc0ba0078d309ef1946ca07).
+ // This rejects collapsed rings; it is not a full polygon topology audit.
+ const ring=r=>{
+  if(!Array.isArray(r)||r.length<4||!denseEvery(r,point)||
+     r[0][0]!==r.at(-1)[0]||r[0][1]!==r.at(-1)[1])return false;
+  const a=r[0];let twiceArea=0;
+  for(let i=1;i+1<r.length;i++)
+   twiceArea+=(r[i][0]-a[0])*(r[i+1][1]-a[1])-(r[i][1]-a[1])*(r[i+1][0]-a[0]);
+  return Number.isFinite(twiceArea)&&Math.abs(twiceArea)>1e-10;
+ };
+ if(!denseEvery(data.water,p=>p&&Number.isFinite(p.level)&&ring(p.outer)&&denseEvery(p.holes,ring)))throw Error('Invalid Seattle NHD water polygon or level');
  if(!['Lake Washington','Lake Union'].every(name=>data.water.some(p=>p.name===name)))throw Error('Missing Seattle lake polygons');
- if(!Array.isArray(data.waterways)||data.waterways.some(w=>!w||!Array.isArray(w.points)||w.points.length<2||!w.points.every(point)||(w.width!=null&&(!Number.isFinite(w.width)||w.width<=0))))throw Error('Invalid Seattle waterway centerline');
+ if(!denseEvery(data.waterways,w=>w&&Array.isArray(w.points)&&w.points.length>=2&&denseEvery(w.points,point)&&(w.width==null||(Number.isFinite(w.width)&&w.width>0))))throw Error('Invalid Seattle waterway centerline');
 }
 // Reuse the KAIST-derived terrain triangle clipper and road fan for NHD/OSM
 // centerline ribbons. Widths remain visual estimates, not surveyed banks.
