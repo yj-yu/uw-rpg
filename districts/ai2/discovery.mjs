@@ -4,6 +4,7 @@
 // https://kingcounty.gov/en/dept/dnrp/nature-recreation/parks-recreation/king-county-parks/trails/leafline-trails/burke-gilman
 // https://www.weberthompson.com/ai-research-institute-northlake-commons/
 // Original adapter only: no upstream source copied, no new XP, UI or storage system.
+import {DISTRICT_JOBS} from '../../systems/progression.js';
 const sites = [
   {ids:[163631482,163631468], road:'Burke-Gilman Trail', name:'Ai2 Research Walk — Burke-Gilman Trail', highway:'cycleway', story:'Map a commuting corridor. Follow the former railway trail and record how a shared route connects research and campus life.', source:'https://kingcounty.gov/en/dept/dnrp/nature-recreation/parks-recreation/king-county-parks/trails/leafline-trails/burke-gilman'},
   {ids:[66775791], road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway', story:'Collect a virtual shoreline observation. Compare mapped water and land elevation without assuming an underwater depth.', source:'https://www.openstreetmap.org/way/66775791'},
@@ -541,6 +542,7 @@ function withFieldNotes(target) {
   }
   if(target.comparisonEvidence){
     const c=target.comparisonEvidence;
+    if(c.dispatchId)notes.push('Optional dispatch: '+c.dispatchTitle+' uses this same checkpoint order. Start it from the existing dispatch menu.');
     notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
     notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'at the same rounded model elevation as':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. These are rounded NAVD88 model elevations, not a walking route or surveyed grade.');
   }
@@ -592,16 +594,24 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     };
     attachWaterEvidence(target,terrain,world);
   }
-  // Compare only checkpoints validated together in this run. Never refer to a
-  // missing or reserved site, and keep the existing independent discovery rewards.
-  for(let i=0;i<added.length;i++){
-    const target=added[i];
-    if(added.length>1){
-      const peer=added[(i+1)%added.length];
+  // Follow the existing dispatch's ordered stops when all of its distinct
+  // checkpoints were independently validated. If any is missing, keep an
+  // independent comparison loop and do not advertise an unavailable dispatch.
+  // Reuse progression's definition; do not duplicate the quest or reward.
+  const job=DISTRICT_JOBS.find(j=>j.id==='ai2-field-notes');
+  const byName=new Map(added.map(p=>[p.name,p]));
+  const stops=job?.stops;
+  const loop=Array.isArray(stops)&&stops.length>=3&&stops[0]===stops.at(-1)?stops.slice(0,-1):[];
+  const linked=loop.length===added.length&&new Set(loop).size===loop.length&&loop.every(n=>byName.has(n));
+  const order=linked?loop.map(n=>byName.get(n)):added;
+  // Keep the landmark array in its existing order for stable discoveries.
+  for(const target of added){
+    if(order.length>1){
+      const peer=order[(order.indexOf(target)+1)%order.length];
       // Derive the peer location from the selected, collision-checked marker,
       // not the original way midpoint or a guessed building entrance.
       const dx=peer.x-target.x,dz=peer.z-target.z;
-      target.comparisonEvidence={peerName:peer.name,peerOsmId:peer.osmId,
+      target.comparisonEvidence={...(linked?{dispatchId:job.id,dispatchTitle:job.title}:{}),peerName:peer.name,peerOsmId:peer.osmId,
         peerXZ:[peer.x,peer.z],separationMetres:Math.round(Math.hypot(dx,dz)*10)/10,
         bearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
         differenceMetres:Math.round((target.observation.groundElevationMetres-peer.observation.groundElevationMetres)*10)/10||0};
