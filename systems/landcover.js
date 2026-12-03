@@ -56,12 +56,13 @@ import {woodlandProxyPoints} from './woodland.js';
     const gx = (x1 - x0) / nx,
       gz = (z1 - z0) / nz;
     return function (p, emit) {
-      const xs = p.map((q) => q[0]),
-        zs = p.map((q) => q[1]);
-      const xmin = Math.min(...xs),
-        xmax = Math.max(...xs),
-        zmin = Math.min(...zs),
-        zmax = Math.max(...zs);
+      // Reuse KAIST world.js scalar footprint bounds (blob 7439aae59643f36aadf3500bd5414c21cdcf3677).
+      // Called for every road, lawn and flowline triangle; avoid temporary
+      // coordinate arrays and the spread argument limit. Keep clipping unchanged.
+      if (p.length < 3) return;
+      let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity; for (const q of p) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); minz = Math.min(minz, q[1]); maxz = Math.max(maxz, q[1]); }
+      if (![minx,maxx,minz,maxz].every(Number.isFinite)) return;
+      const xmin=minx,xmax=maxx,zmin=minz,zmax=maxz;
       const startX = Math.max(0, Math.floor((xmin - x0) / gx)),
         endX = Math.min(nx - 1, Math.floor((xmax - x0) / gx));
       const startZ = Math.max(0, Math.floor((zmin - z0) / gz)),
