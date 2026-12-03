@@ -1,0 +1,43 @@
+// Exercise real progression code with synthetic positions and localStorage.
+import assert from 'node:assert/strict';
+import {DISTRICT_JOBS,dispatchMedal,districtReputation,createProgress} from '../systems/progression.js';
+const storage=new Map();
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
+const j=DISTRICT_JOBS.find(x=>x.id==='ave-loop');
+let checks=0;
+const eq=(a,b)=>{assert.equal(a,b);checks++};
+eq(dispatchMedal(j,420),'Bronze');
+eq(dispatchMedal(j,315),'Silver');
+eq(dispatchMedal(j,210),'Gold');
+eq(dispatchMedal(j,421),null);
+eq(dispatchMedal(j,NaN),null);
+eq(dispatchMedal(j,-1),null);
+const pts=j.stops.slice(0,3).map((name,i)=>({name,x:i*100,z:0}));
+let p=createProgress(pts);
+eq(p.startJob(j.id),true);
+eq(p.startJob(j.id),false);
+function run(p,dt){
+ p.update(.1,pts[0]);
+ for(let x=10;x<=100;x+=10)p.update(dt,{x,z:0});
+ for(let x=110;x<=200;x+=10)p.update(dt,{x,z:0});
+ for(let x=190;x>=0;x-=10)p.update(dt,{x,z:0});
+}
+run(p,11);
+eq(p.job,null);
+eq(dispatchMedal(j,p.state.dispatch[j.id]),'Bronze');
+eq(districtReputation(p.state.dispatch,j.district),1);
+const cash=p.state.cash,xp=p.state.xp;
+eq(p.startJob(j.id),true);
+run(p,2);
+eq(dispatchMedal(j,p.state.dispatch[j.id]),'Gold');
+eq(districtReputation(p.state.dispatch,j.district),3);
+eq(p.state.cash,cash);
+eq(p.state.xp,xp);
+p=createProgress(pts);
+eq(districtReputation(p.state.dispatch,j.district),3);
+eq(p.startJob(j.id),true);
+p.update(.1,pts[0]);p.update(.1,pts[2]);
+eq(p.job,null);
+eq(districtReputation(p.state.dispatch,j.district),3);
+eq(createProgress(pts.slice(0,2)).available(j),false);
+console.log('District dispatch: '+checks+' assertions passed');
