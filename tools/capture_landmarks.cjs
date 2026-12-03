@@ -77,7 +77,7 @@ const path = require('node:path');
     if(!Array.isArray(sky.cloud)||sky.cloud.length!==4||Math.abs(sky.cloud[0]-0.47355177651450503)>1e-6||sky.cloud[3]!==.45||sky.fog?.[0]!==250||sky.fog?.[1]!==1600)throw Error('SNU daily cloud or UW clear fog missing: '+JSON.stringify(sky));
     fs.writeFileSync(out+'/sky.json',JSON.stringify(sky,null,2));
 
-    const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
+    const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landscapes:window.__uwReview.landscapes,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
     if(!diagnostics.terrain||diagnostics.terrain.nx<500||diagnostics.terrain.nz<500)throw Error('High-resolution DEM did not load in browser');
     if(!diagnostics.terrain.water?.some(n=>/Lake Union/i.test(n||''))||!diagnostics.terrain.water?.some(n=>/Lake Washington/i.test(n||'')))throw Error('Real lake surfaces missing in browser');
     fs.writeFileSync(out+'/terrain-landcover.json',JSON.stringify(diagnostics,null,2));
@@ -88,21 +88,31 @@ const path = require('node:path');
       if(diagnostics.landcover.treeNodeInventory!==map.trees.length||diagnostics.landcover.treeRowInventory!==(map.treeRows||[]).length||diagnostics.landcover.trees<1)throw Error('Actual OSM vegetation inventory did not render');
     }
     if(!Number.isInteger(diagnostics.landcover.woodlandProxyTrees)||diagnostics.landcover.woodlandProxyTrees<1)throw Error('No visual woodland canopy rendered from mapped wood/forest areas');
+    const outdoor=diagnostics.landscapes;
+    if(!outdoor?.redSquare||!outdoor.quad.trees||!outdoor.quad.walkSegments||!outdoor.northlake?.pavingTriangles||!outdoor.drumheller?.jets||!outdoor.memorialWay||outdoor.sylvan?.columns!==4)throw Error('Photo-guided outdoor scenery is missing');
+    for(const [name,view] of Object.entries({redSquare:[-89,-103,98,-1.07,.61],quad:[68,-244,88,-.63,.63],drumheller:[14.65,131.46,78,.17,.50],northlake:[-1287,28,43,3.03,.26],memorialWay:[-124.25,-656,25,Math.PI,.14],sylvan:[148,260,37,-2.37,.11]})){
+      if(!await page.evaluate(view=>window.__uwReview.focusGround(...view),view))throw Error('Outdoor review view unavailable: '+name);
+      await screenshot('outdoors-'+name+'.png');
+    }
     const models=await page.evaluate(()=>window.__uwReview.models());
-    // Missing exact-identity landmarks remain tracked by PRs #19/#31 and #28.
-    // Reject wrong OSM features instead of counting their images as evidence.
+    // The exact landmark relations load independently of these legacy way aliases.
     if(models.some(m=>['222831554','238213605'].includes(String(m.id))))throw Error('Misidentified legacy landmark rendered');
     if(!models.some(m=>String(m.id)==='53533396'&&/marine studies/i.test(m.name)))throw Error('Marine Studies replacement is missing');
     fs.writeFileSync(out+'/models.json',JSON.stringify(models,null,2));
     if(!models.length)throw Error('No named OSM landmarks matched');
     const researchIds=['222825541','1491155067','1256658649','522343055'];
     for(const id of researchIds)if(!models.some(m=>String(m.id)===id&&m.source==='research-facade'))throw Error('Live research facade missing: '+id);
+    const campusAssets=JSON.parse(fs.readFileSync('assets/buildings/campus/landmarks.json','utf8')).models;
+    for(const asset of campusAssets){
+      if(!models.some(m=>String(m.id)===String(asset.osm_id)&&m.glbFile===asset.file))throw Error('Campus GLB not rendered: '+asset.file);
+    }
     const priority=m=>researchIds.includes(String(m.id))?0:/suzzallo|northlake|allen institute|marine studies/i.test(m.name)?1:2;
     models.sort((a,b)=>priority(a)-priority(b));
     for(const m of models.slice(0,8)){
       if(!await page.evaluate(id=>window.__uwReview.focus(id),m.id))throw Error('Missing landmark '+m.id);
       const slug=m.name.replace(/[^a-z0-9]+/gi,'-').slice(0,70);
-      await screenshot(slug+'-'+m.id+'.png');
+      const fileId=String(m.id).replace(/[^a-z0-9-]/gi,'-');
+      await screenshot(slug+'-'+fileId+'.png');
     }
     // Render the actual donor line segments on the same mapped campus, not a concept image.
     const dry=await page.evaluate(()=>window.__uwReview.rain());

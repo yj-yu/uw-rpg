@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,51);
+assert.ok(denny);assert.equal(LORE.length,54);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -320,3 +320,27 @@ for(const [i,q] of culture.exercise.entries()){button(q.options[(q.answer+1)%q.o
 assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-culture-build'],true);
 ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Curate a Campus Showcase'));
 console.log('Culture showcase visit gates, historical source labels, staged review and reload passed');
+
+ // Green event: real information cards, three distinct mapped stops and a fictional review.
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-green-build':true}));
+ store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow Husky Green Event');
+ assert.equal(ui.count,0);
+ for(const id of ['uw-reuse-program','uw-campus-compost']){
+  const card=LORE.find(c=>c.id===id);
+  assert.equal(ui.nextTarget.name,card.place);button('Next quest step');assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+  const prior=ui.count;button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,prior);
+  progress.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(ui.count,prior+1);
+ }
+ const green=LORE.find(c=>c.id==='campus-waste-review');
+ assert.equal(ui.nextTarget.name,green.place);button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ button(green.exercise[0].options[green.exercise[0].answer]);assert.ok(has('Visit The Quad'));assert.equal(ui.count,2);
+ progress.state.visited.push(green.place);
+ for(const [i,q] of green.exercise.entries()){
+  button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+  button(q.options[q.answer]);if(i<green.exercise.length-1){assert.equal(ui.count,2);button('Next review');}
+ }
+ assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-green-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Design a Low-Waste Club Event'));
+ console.log('Green event visit gates, fact sources, staged review and persistence passed');

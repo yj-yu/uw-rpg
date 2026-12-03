@@ -1,3 +1,5 @@
+import {footprintShape} from './landmark-sites.js';
+
 // First-pass landmark geometry on real OSM footprints.
 // Reference: https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/
 // https://www.northlakecommonsseattle.com/ and Guardian Glass Northlake Commons project.
@@ -12,7 +14,8 @@ export function landmarkType(tags={},landmark=null,osmId=null){
  const name=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
  if(/suzzallo/i.test(name))return 'suzzallo';
  if(/northlake commons|allen institute for artificial intelligence/i.test(name)||(String(tags['addr:housenumber'])==='3800'&&/latona/i.test(tags['addr:street']||'')))return 'timber';
- if(/\b(raitt|savery|miller|smith|guggenheim|anderson|hansee) hall\b/i.test(name))return 'gothic';
+ if(/\b(raitt|savery|miller|smith|gowen|denny|guggenheim|anderson|hansee|gerberding|bagley) hall\b/i.test(name))return 'gothic';
+ if(/\b(kane hall|husky union building|odegaard undergraduate library|meany hall|mary gates hall|architecture hall)\b/i.test(name))return 'modern';
  if(/^Marine Studies Building$/i.test(tags.name||''))return 'marine';
  if(/paul g\.? allen center|gates center|bill.*melinda gates/i.test(name))return 'research';
  return null;
@@ -29,7 +32,7 @@ export function createLandmark(T,b,baseHeight,foundationDepth=0){
  const group=new T.Group();group.name=b.landmark?.name||b.tags.name||type;group.userData.landmarkType=type;group.userData.height=h;
  const material=(color,roughness=.8,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
  const stone=material(0xc5b69b),brick=material(0x886453),roof=material(0x53606a),glass=material(gothic?0x263e50:marine?0x63888a:0x517687,.32,.2),trim=material(gothic?0xe1d3b8:marine?0xc7c9c6:0x303940),wood=material(0xb98a59),concrete=material(marine?0xb8b4a8:0xa6a6a1);
- const shape=new T.Shape();p.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+ const shape=footprintShape(T,p,b.holes);
  const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
  const shell=new T.ExtrudeGeometry(shape,{depth:h+footing,bevelEnabled:false});shell.rotateX(-Math.PI/2);shell.translate(0,-footing,0);
  const core=new T.Mesh(shell,[roof,gothic?brick:timber?trim:concrete]);group.add(core);
@@ -136,7 +139,7 @@ export function createLandmark(T,b,baseHeight,foundationDepth=0){
    block(stone,x,5.95,z+nz*.22,5.3,.34,.48,angle);
   }
  }
- if(timber){
+ if(timber&&!b.holes?.length){
   // Northlake Commons uses a prominent exposed mass-timber roof/eave.
   const cx=p.reduce((a,q)=>a+q[0]/p.length,0),cz=p.reduce((a,q)=>a+q[1]/p.length,0);
   const roofShape=new T.Shape();p.map(([x,z])=>[cx+(x-cx)*1.045,cz+(z-cz)*1.045]).forEach(([x,z],i)=>i?roofShape.lineTo(x,-z):roofShape.moveTo(x,-z));roofShape.closePath();
