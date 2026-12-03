@@ -674,3 +674,10 @@ for(let i=0;i<exact.colors.length;i+=3){
 }
 assert.ok(vacancyVertices>0);
 console.log(JSON.stringify({vacantBuildings:vacancyPlans.length,changedGlazingTriangles:vacancyVertices/3}));
+
+// Road descriptors are precomputed once; invalid records must not prevent the
+// valid mapped Ave from matching or create a segment with infinite length.
+assert.deepEqual(planStorefronts({...partialWorld,roads:[null,{},...partialWorld.roads]}),clear);
+assert.deepEqual(planStorefronts({...partialWorld,roads:{}}),[]);
+assert.deepEqual(planStorefronts({...partialWorld,roads:[{...partialWorld.roads[0],points:[[-1e308,-12],[1e308,-12]]},...partialWorld.roads]}),clear);
+assert.deepEqual(planStorefronts({...partialWorld,roads:[{...partialWorld.roads[0],points:[[-20,-12],[-20,-12],[32,-12]]}]}),clear);
