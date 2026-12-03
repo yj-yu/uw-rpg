@@ -289,7 +289,7 @@ test('field observation reports the gentler validated approach, independent of O
   const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
   const h=x=>12+(x<=10?(x-10)*.04:(x-10)*.18);
   const [p]=select(w,open,h);
-  assert.deepEqual(p.observation,{approachMetres:6,maxSampledGradePercent:4,groundElevationMetres:12});
+  assert.deepEqual(p.observation,{approachMetres:6,maxSampledGradePercent:4,groundElevationMetres:12,maxSampledUphillGradePercent:4,maxSampledDownhillGradePercent:0});
   const reverse={...w,roads:[{...w.roads[0],points:[[20,0],[0,0]]}]};
   assert.deepEqual(select(reverse,open,h),[p]);
 });
@@ -303,7 +303,7 @@ test('field observation does not use a gentler approach if blocked',()=>{
 });
 test('flat ground is a valid zero-grade observation, not a failed approach',()=>{
   const [p]=select(gradeWorld,open,()=>5.678);
-  assert.deepEqual(p.observation,{approachMetres:6,maxSampledGradePercent:0,groundElevationMetres:5.7});
+  assert.deepEqual(p.observation,{approachMetres:6,maxSampledGradePercent:0,groundElevationMetres:5.7,maxSampledUphillGradePercent:0,maxSampledDownhillGradePercent:0});
 });
 
 
@@ -600,4 +600,27 @@ test('straight approach keeps arrival heading opposite the checkpoint-to-entry b
   assert.equal(p.approach.entryChordMetres,6);
   assert(p.story.includes('Mapped final-leg walking heading: 90°'));
   assert(!p.story.includes('straight-line separation versus'));
+});
+
+test('directional grades distinguish walking uphill and downhill',()=>{
+  const [up]=append([],gradeWorld,open,terrainStub(x=>6+x*.1));
+  const [down]=append([],gradeWorld,open,terrainStub(x=>6-x*.1));
+  assert.equal(up.observation.maxSampledUphillGradePercent,10);
+  assert.equal(up.observation.maxSampledDownhillGradePercent,0);
+  assert.equal(down.observation.maxSampledUphillGradePercent,0);
+  assert.equal(down.observation.maxSampledDownhillGradePercent,10);
+  assert(up.story.includes('Sampled walking grades: uphill 10.0%; downhill 0.0%'));
+});
+test('rolling path has both directional grade magnitudes even with zero net change',()=>{
+  const h=x=>6+.1*Math.max(0,3-Math.abs(Math.abs(x-10)-3));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert.equal(p.approach.netRiseMetres,0);
+  assert.equal(p.observation.maxSampledUphillGradePercent,10);
+  assert.equal(p.observation.maxSampledDownhillGradePercent,10);
+  assert.equal(p.observation.maxSampledGradePercent,10);
+});
+test('directional grades remain stable when OSM way order reverses',()=>{
+  const reversed={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:[...r.points].reverse()}))};
+  const h=x=>6+.1*Math.max(0,3-Math.abs(Math.abs(x-10)-3));
+  assert.deepEqual(append([],gradeWorld,open,terrainStub(h)),append([],reversed,open,terrainStub(h)));
 });
