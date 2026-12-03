@@ -10,7 +10,7 @@ const KEY='uw-rpg-exploration-v1';
 export function createProgress(landmarks){
  let state={visited:[],cash:0,xp:0,dispatch:{}};
  try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.visited)){state.visited=s.visited.filter(x=>typeof x==='string');state.cash=Number.isFinite(s.cash)?Math.max(0,s.cash):0;state.xp=Number.isFinite(s.xp)?Math.max(0,s.xp):0;for(const j of DISTRICT_JOBS){const t=s.dispatch?.[j.id];if(Number.isFinite(t)&&t>=0&&t<=j.seconds)state.dispatch[j.id]=t}}}catch{}
- let notice='',ttl=0,job=null;
+ let notice='',ttl=0,job=null,lastPosition=null;
  function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}}
  function say(message){notice=message;ttl=5;}
  function point(name){return landmarks.find(p=>p.name===name&&Number.isFinite(p.x)&&Number.isFinite(p.z));}
@@ -21,7 +21,8 @@ export function createProgress(landmarks){
   if(!job)return;
   const {def,index}=job,target=point(def.stops[index]);
   if(!target){cancelJob();return;}
-  if(index>0){job.elapsed+=dt;if(job.elapsed>def.seconds){job=null;say('Delivery expired. Even the coffee has given up. Try again.');return;}}
+  if(index>0){if(job.last&&Math.hypot(pos.x-job.last.x,pos.z-job.last.z)>40){job=null;say('Dispatch interrupted by a position reset. Try again.');return;}job.elapsed+=dt;if(job.elapsed>def.seconds){job=null;say('Delivery expired. Even the coffee has given up. Try again.');return;}}
+  job.last={x:pos.x,z:pos.z};
   if(Math.hypot(pos.x-target.x,pos.z-target.z)>24)return;
   job.index++;
   if(job.index<def.stops.length){say((index===0?'Package collected':'Checkpoint cleared')+' · Next: '+def.stops[job.index]);return;}
@@ -32,11 +33,11 @@ export function createProgress(landmarks){
  }
  function update(dt,pos){
   if(!Number.isFinite(dt)||dt<=0||!Number.isFinite(pos?.x)||!Number.isFinite(pos?.z))return;
-  ttl=Math.max(0,ttl-dt);
+  lastPosition={x:pos.x,z:pos.z};ttl=Math.max(0,ttl-dt);
   for(const p of landmarks){if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||state.visited.includes(p.name)||Math.hypot(pos.x-p.x,pos.z-p.z)>24)continue;state.visited.push(p.name);state.cash+=25;state.xp+=100;say('Discovered '+p.name+' · +100 XP · +$25');save()}
   updateJob(dt,pos);
  }
- return {update,startJob,cancelJob,available,get state(){return state},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){return ttl>0?notice:job?(job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+job.def.stops[job.index]:''},get rank(){return Math.floor(state.xp/200)+1}};
+ return {update,startJob,cancelJob,available,get state(){return state},get position(){return lastPosition},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){return ttl>0?notice:job?(job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+job.def.stops[job.index]:''},get rank(){return Math.floor(state.xp/200)+1}};
 }
 export function createWanted(){
  let level=0,quiet=0,reason='';
