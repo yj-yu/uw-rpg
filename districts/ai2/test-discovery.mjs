@@ -994,3 +994,24 @@ test('grade threshold remains inclusive without admitting excessive model slopes
   assert(p);assert.equal(p.observation.maxSampledGradePercent,25);
   assert.deepEqual(select(gradeWorld,open,x=>.25001*x),[]);
 });
+
+test('empty or malformed conditional access is not evidence of unrestricted walking',()=>{
+  for(const changes of [{'access:conditional':''},{'foot:conditional':null},{'foot:conditional':' '},{'access:conditional:forward':'no'}]){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,...changes}}]};
+    assert.deepEqual(select(w,open,()=>7),[]);
+  }
+});
+test('ambiguous ground-level tags cannot silently coerce to numeric zero',()=>{
+  for(const key of ['level','layer']){
+    for(const value of ['', ' ', '0;1',false,[], '0x0']){
+      const w={...world,roads:[{...trail,tags:{...trail.tags,[key]:value}}]};
+      assert.deepEqual(select(w,open,()=>7),[]);
+    }
+  }
+});
+test('explicit ground-level zero still allows ordinary public mapped approaches',()=>{
+  for(const value of [0,'0','0.0','-0','+0']){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,level:value,layer:value,oneway:'yes'}}]};
+    assert.deepEqual(select(w,open,()=>7),select({...world,roads:[trail]},open,()=>7));
+  }
+});
