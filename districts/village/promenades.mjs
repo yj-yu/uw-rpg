@@ -1,6 +1,6 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
-import {terrainClip as clipToTerrain,walkLine} from '../../systems/landcover.js';
+import {terrainClip as clipToTerrain,walkLine,treeSectorLOD} from '../../systems/landcover.js';
 import {roadGrain} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
@@ -574,18 +574,21 @@ export function gardenCoverYaw(x,z){
 export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[]){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas);
  if(!sites.length)return 0;
- // Reuse the KAIST multi-lobed crown geometry already shared by UW.
- // Normalize the proxy footprint and height to the previous sphere envelope;
- // the candidate spacing, road clearance and collision contract are unchanged.
- const geometry=crownGeometry(T,false);
- const p=geometry.attributes.position;
- let radius=0,minY=Infinity,maxY=-Infinity;
- for(let i=0;i<p.count;i++){
-  radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
-  minY=Math.min(minY,p.getY(i));maxY=Math.max(maxY,p.getY(i));
- }
- geometry.translate(0,-(minY+maxY)/2,0);
- geometry.scale(1/radius,2/(maxY-minY),1/radius);
+ // Reuse both KAIST crown geometries; normalize each to the original
+ // clearance envelope. Placement, color and collision are unchanged.
+ const normalizedCrown=(low,far)=>{
+  const geometry=crownGeometry(T,low,far);
+  const p=geometry.attributes.position;
+  let radius=0,minY=Infinity,maxY=-Infinity;
+  for(let i=0;i<p.count;i++){
+   radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
+   minY=Math.min(minY,p.getY(i));maxY=Math.max(maxY,p.getY(i));
+  }
+  geometry.translate(0,-(minY+maxY)/2,0);
+  geometry.scale(1/radius,2/(maxY-minY),1/radius);
+  return geometry;
+ };
+ const geometry=normalizedCrown(false,false),farGeometry=normalizedCrown(true,true);
  // Use the existing KAIST-derived procedural leaf shader, not a second foliage texture.
  const material=leafMaterial(T,0xffffff);
  // Reuse the sector grouping from the shared KAIST-derived addTreeSectorMeshes
@@ -613,7 +616,12 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
   mesh.computeBoundingSphere();mesh.name='Village garden groundcover proxies '+key;
   mesh.userData.osmGardenIds=[...new Set(sector.map(({site})=>site.areaId))];
-  scene.add(mesh);
+  // Shared KAIST LOD helper: preserve buffers, world offsets and hysteresis.
+  const lod=treeSectorLOD(T,mesh,farGeometry);
+  lod.name=mesh.name+' LOD';
+  lod.userData.osmGardenIds=mesh.userData.osmGardenIds;
+  lod.levels[1].object.userData.osmGardenIds=mesh.userData.osmGardenIds;
+  scene.add(lod);
  }
  return sites.length;
 }

@@ -503,7 +503,7 @@ assert.equal(gardenCoverSites([gardenFixture],[],drape,()=>true).length,0);
 assert.equal(gardenCoverSites([{...gardenFixture,tags:{landuse:'grass'}}],[],drape).length,0);
 const gardenScene=new T.Scene();
 assert.equal(addVillageGardenCover(T,gardenScene,[gardenFixture],[gardenRoad],drape,(x,z)=>z<2),gardenSites.length);
-const groundCover=gardenScene.children[0],gardenMatrix=new T.Matrix4();
+const groundCover=gardenScene.children[0].levels[0].object,gardenMatrix=new T.Matrix4();
 assert(groundCover.isInstancedMesh);
 assert.equal(groundCover.count,gardenSites.length);
 assert(groundCover.material.vertexColors);
@@ -605,7 +605,7 @@ console.log('Garden proxy clearance from shared street sidewalks passed');
  assert.equal(addVillageGardenCover(T,rotatedScene,[exclusionBed],[],flatDrape,()=>false,[],exclusionZones),guarded.length);
  for(let i=0;i<guarded.length;i++){
   const p=guarded[i],yaw=gardenCoverYaw(p.x,p.z);
-  rotatedScene.children[0].getMatrixAt(i,gardenMatrix);
+  rotatedScene.children[0].levels[0].object.getMatrixAt(i,gardenMatrix);
   const e=gardenMatrix.elements;
   assert(Math.abs(e[12]-p.x)<.001&&Math.abs(e[14]-p.z)<.001);
   assert(Math.abs(e[0]-Math.cos(yaw)*p.radius)<.0001);
@@ -764,11 +764,33 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  const keys=new Set(sites.map(s=>Math.floor(s.x/240)+','+Math.floor(s.z/240)));
  assert(keys.size>2);
  assert.equal(scene.children.length,keys.size);
- assert.equal(new Set(scene.children.map(m=>m.geometry)).size,1);
- assert.equal(new Set(scene.children.map(m=>m.material)).size,1);
+ const nearMeshes=scene.children.map(lod=>lod.levels[0].object),farMeshes=scene.children.map(lod=>lod.levels[1].object);
+ assert.equal(new Set(nearMeshes.map(m=>m.geometry)).size,1);
+ assert.equal(new Set(farMeshes.map(m=>m.geometry)).size,1);
+ assert.equal(new Set([...nearMeshes,...farMeshes].map(m=>m.material)).size,1);
  const matrix=new T.Matrix4(),color=new T.Color(),seen=new Set();
- for(const mesh of scene.children){
+ for(const lod of scene.children){
+  assert(lod.isLOD);
+  const [near,far]=lod.levels,mesh=near.object;
   assert(mesh.frustumCulled&&mesh.boundingSphere.radius<20);
+  assert(far.object.geometry.attributes.position.count<mesh.geometry.attributes.position.count);
+  assert.equal(far.object.instanceMatrix,mesh.instanceMatrix);
+  assert.equal(far.object.instanceColor,mesh.instanceColor);
+  assert.equal(far.object.count,mesh.count);
+  assert.equal(far.hysteresis,.12);
+  assert.equal(far.object.visible,false);
+  assert(lod.position.clone().add(mesh.position).length()<1e-6);
+  assert(lod.position.clone().add(far.object.position).length()<1e-6);
+  const fp=far.object.geometry.attributes.position;
+  for(let i=0;i<fp.count;i++){
+   assert(Math.hypot(fp.getX(i),fp.getZ(i))<=1.000001);
+   assert(Math.abs(fp.getY(i))<=1.000001);
+  }
+  const camera=new T.PerspectiveCamera();
+  camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.updateMatrixWorld(true);lod.update(camera);
+  assert(mesh.visible&&!far.object.visible);
+  camera.position.x+=far.distance+10;camera.updateMatrixWorld(true);lod.update(camera);
+  assert(!mesh.visible&&far.object.visible);
   const localIds=new Set();
   for(let i=0;i<mesh.count;i++){
    mesh.getMatrixAt(i,matrix);mesh.getColorAt(i,color);
