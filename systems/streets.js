@@ -85,6 +85,23 @@ const SURFACE={asphalt:'asphalt',concrete:'concrete','concrete:plates':'concrete
 const BGT_PICTURED_BIKE_WAYS=new Set([384194395,537610610,339617607,370478189]);
 const RAINIER_CROSSINGS=new Set([313298244,369723301]);
 
+function crossingStyle(tags){
+ const marking=tags['crossing:markings'];
+ if(marking)return marking;
+ return tags.crossing==='zebra'?'zebra':null;
+}
+
+function crossingClearances(roads){
+ const points=new Map();
+ for(const {points:ring,tags={}} of roads){
+  if(tags.footway!=='crossing'||tags.bridge&&tags.bridge!=='no'||tags.tunnel==='yes')continue;
+  if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
+  const setback=(mappedRoadWidth(tags.width)||WIDTH.footway)*.65+.24;
+  for(const p of ring)points.set(String(p),Math.max(points.get(String(p))??0,setback));
+ }
+ return points;
+}
+
 // The UW reference shows slim, double-sided signs on the centerline before its crossings.
 function addCrossingSigns(T,scene,poses,height){
  if(!poses.length||typeof document==='undefined')return;
@@ -161,6 +178,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const surfaces=Object.fromEntries(Object.keys(bins).map(k=>[k,{position:[],uv:[],index:[]}]));
  const car=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
  const crossingSigns=[];
+ const crossingGaps=crossingClearances(roads);
  const {size,bytes}=roadGrain();
  function surfaceTexture(pixels){
   const texture=new T.DataTexture(pixels,size,size);
@@ -188,6 +206,9 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const oneWay=t.oneway==='yes'||t.oneway==='-1';
  const forward=Number(t['lanes:forward']);
  const center=forward>0&&forward<lanes?w*(forward/lanes-.5):0;
+ const crossing=t.footway==='crossing',marking=crossingStyle(t);
+ const zebra=/^(zebra|ladder)(:|$)/.test(marking??'');
+ const edgeLines=/^(lines|ladder)(:|$)/.test(marking??'');
  let sharrowDistance=0,trailDistance=0,wayDistance=0;
  if(RAINIER_CROSSINGS.has(Number(r.id))&&t.footway==='crossing'&&points.length===3){
   const [a,[x,z],b]=points,length=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -197,8 +218,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   }
  }
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue;
-  const crossing=t.footway==='crossing',zebra=/^zebra(?:$|:)/.test(t['crossing:markings']??'')||t.crossing==='zebra';
-  if(!crossing||t['crossing:markings']==='surface'){
+  if(!crossing||marking==='surface'){
    const elevation=motor?.035:.042;
    strip(surface,a,b,w,0,elevation,t,deck);
    if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&points[i+1]){
@@ -207,13 +227,24 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   }
   const point=at=>[a[0]+dx*at/len,a[1]+dz*at/len];
   if(crossing){
-   if(zebra)for(let j=.35-(wayDistance%.78);j<len;j+=.78){
-    const start=Math.max(0,j),end=Math.min(j+.34,len);
-    if(end>start)strip('white',point(start),point(end),w*.9,0,.071,t,deck);
+   if(zebra){
+    const spacing=.78;
+    const paired=marking.endsWith(':paired');
+    const split=marking==='zebra:double';
+    const first=Math.max(0,Math.floor((wayDistance-.35)/spacing));
+    for(let stripe=first;;stripe++){
+     const j=.35+stripe*spacing-wayDistance;
+     if(j>=len)break;
+     if(paired&&stripe%3===2)continue;
+     const start=Math.max(0,j),end=Math.min(j+.34,len);
+     if(end<=start)continue;
+     if(split)for(const side of [-1,1]){
+      strip('white',point(start),point(end),w*.37,side*w*.255,.071,t,deck);
+     }
+     else strip('white',point(start),point(end),w*.9,0,.071,t,deck);
+    }
    }
-   if(t['crossing:markings']==='lines')for(const side of [-1,1]){
-    strip('white',a,b,.13,side*w*.43,.071,t,deck);
-   }
+   if(edgeLines)for(const side of [-1,1])strip('white',a,b,.13,side*w*.46,.071,t,deck);
   }
   const campusConcrete=campusStreet&&motor&&surface==='concrete';
   const nearCampus=Math.abs(a[0]+b[0])<950&&Math.abs(a[1]+b[1]+170)<1300;
@@ -244,15 +275,17 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   if(t.bridge&&t.bridge!=='no'){strip('rail',a,b,.16,w/2-.08,.72,t,deck);strip('rail',a,b,.16,-w/2+.08,.72,t,deck)}
   const side=t.sidewalk??t['sidewalk:both'];const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind))&&side!=='no'&&side!=='separate';
   if(sidewalk)for(const sign of [-1,1]){const specific=t[sign===1?'sidewalk:left':'sidewalk:right'];if(specific==='no'||specific==='separate'||side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
-  if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'){
-   for(const offset of [center-.10,center+.10])strip('yellow',a,b,.10,offset,.07,t,deck);
+  const paintStart=deck?0:crossingGaps.get(String(a))??0;
+  const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
+  if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
+   for(const offset of [center-.10,center+.10])strip('yellow',point(paintStart),point(paintEnd),.10,offset,.07,t,deck);
   }
   if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'){
    for(let lane=1;lane<lanes;lane++){
     const off=w*(lane/lanes-.5);
     if(!oneWay&&Math.abs(off-center)<.25)continue;
     for(let j=-(wayDistance%9);j<len;j+=9){
-     const start=Math.max(0,j),end=Math.min(j+3,len);
+     const start=Math.max(paintStart,j),end=Math.min(j+3,paintEnd);
      if(end>start)strip('white',point(start),point(end),.10,off,.075,t,deck);
     }
    }
