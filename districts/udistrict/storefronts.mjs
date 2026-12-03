@@ -226,11 +226,11 @@ export function storefrontVertices(plans,height,grid){
   const wallBottom=u=>wallA+(wallB-wallA)*u/p.len+.01;
   // Normalize winding to the outward OSM footprint normal, independent of ring order.
   const reverse=(-dz*p.n[0]+dx*p.n[1])<0;
-  function quad(u,v,yl,yr,ytl,ytr,c){
+  function quad(u,v,yl,yr,ytl,ytr,c,lower=c,upper=c){
    const a=point(u),b=point(v);
    const corners=[[a[0],yl,a[1]],[b[0],yr,b[1]],[b[0],ytr,b[1]],[a[0],ytl,a[1]]];
    const indices=materialIndices[c===palette.glass||c===palette.transom?2:c===palette.frame||c===palette.sill||c===palette.ledge?1:0];
-   for(const i of reverse?[0,2,1,0,3,2]:[0,1,2,0,2,3]){indices.push(positions.length/3);positions.push(...corners[i]);colors.push(...c);}
+   for(const i of reverse?[0,2,1,0,3,2]:[0,1,2,0,2,3]){indices.push(positions.length/3);positions.push(...corners[i]);colors.push(...(i<2?lower:upper));}
   }
   // A generic shallow metal drip edge gives the level sill a real silhouette.
   // This is a small visual approximation, not a photo-surveyed projection.
@@ -294,13 +294,21 @@ export function storefrontVertices(plans,height,grid){
    // Partition rather than overlay the original rectangles: no z-fighting,
    // no new depth or collision and the transom aligns with the lower glass.
    const mid=(l+r)/2,half=mullion/2;
+   // Three-stop glazing tint, like the gradient in SNU bld-plus.js's win()
+   // and KAIST district-buildings.js's windowPane(). Keep this district's
+   // muted palette and use vertex colors instead of a new canvas atlas.
+   // Splitting at the midpoint avoids a flat sheet of identical dark glass.
+   const paneTop=glassTop-mullion,paneMid=(glassBottom+paneTop)/2;
+   const glassLow=[.16,.19,.22],glassHigh=[.16,.31,.35];
+   const transomLow=[.24,.30,.33],transomHigh=[.24,.42,.45];
    for(const [left,right] of [[l+f,mid-half],[mid+half,r-f]]){
-    quad(left,right,glassBottom,glassBottom,glassTop-mullion,glassTop-mullion,palette.glass);
+    quad(left,right,glassBottom,glassBottom,paneMid,paneMid,palette.glass,glassLow,palette.glass);
+    quad(left,right,paneMid,paneMid,paneTop,paneTop,palette.glass,palette.glass,glassHigh);
     quad(left,right,glassTop-mullion,glassTop-mullion,glassTop,glassTop,palette.frame);
     // Raised horizontal transom rail, inset from the side frames and
     // center stile so perpendicular metal pieces never intersect.
     metalProjection(left+.006,right-.006,glassTop-mullion+.006,glassTop-.006,.055,palette.railDepth);
-    quad(left,right,glassTop,glassTop,band,band,palette.transom);
+    quad(left,right,glassTop,glassTop,band,band,palette.transom,transomLow,transomHigh);
    }
    quad(mid-half,mid+half,glassBottom,glassBottom,band,band,palette.frame);
    // Reuse the sill extrusion for a shallow raised center stile. Keep it
