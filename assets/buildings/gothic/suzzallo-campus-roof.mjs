@@ -171,7 +171,8 @@ export function planCampusSuzzalloRoof(entry){
 // upgraded GLB, a missing slab, a wrong datum or a second invocation is a no-op.
 // The existing flat deck becomes the concealed underside of the new roof;
 // do not add the fallback library or alter any collision, label or registration.
-export function attachCampusSuzzalloRoof(T,entry){
+export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
+  if(detail!=='high'&&detail!=='low')return null;
   const p=planCampusSuzzalloRoof(entry),model=entry?.mesh;
   if(!p||!model?.isObject3D||model.getObjectByName(ROOF_NAME))return null;
   if(Math.abs(model.position.x-CENTER[0])>.001||Math.abs(model.position.z-CENTER[1])>.001||
@@ -190,10 +191,10 @@ export function attachCampusSuzzalloRoof(T,entry){
     if(!hit||material?.name!==SOURCE_ROOF||Math.abs(hit.point.y-model.position.y-20.4)>.025)return null;
     probes++;
   }
-  const root=createSuzzalloSouthRoof(T,p.b,p.relief,'high');
+  const root=createSuzzalloSouthRoof(T,p.b,p.relief,detail);
   if(!root)return null;
   root.position.set(-model.position.x,0,-model.position.z);
-  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true};
+  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail};
   model.add(root);model.updateMatrixWorld(true);
   return root;
 }

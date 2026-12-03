@@ -41,3 +41,20 @@ model.traverse(o=>{const mats=Array.isArray(o.material)?o.material:[o.material];
 assert.equal(attachCampusSuzzalloRoof(T,entry),null);
 assert.equal(model.children.length,before);
 console.log('Campus Suzzallo actual GLB roof integration passed');
+
+// Verify the optional low-detail variant and the actual checked-in binary exports.
+const low=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert.equal(low,null); // source was renamed above
+model.traverse(o=>{const mats=Array.isArray(o.material)?o.material:[o.material];for(const mat of mats)if(mat?.name==='upgraded roof')mat.name='Later wings muted roof';});
+assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'invalid'}),null);
+const coarse=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert(coarse);assert.equal(coarse.userData.detail,'low');
+assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),6);
+model.remove(coarse);
+for(const [detail,count] of [['high',762],['low',6]]){
+ const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
+ const {scene:roof}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
+ roof.position.copy(model.position);roof.updateMatrixWorld(true);
+ let triangles=0;roof.traverse(o=>{if(o.isMesh)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});assert.equal(triangles,count);
+ const bounds=new T.Box3().setFromObject(roof);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-34.7)<1e-4);
+ for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(roof,true)[0];const expected=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-expected)<1e-4);}
+ assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(roof,true).length,0);
+}
