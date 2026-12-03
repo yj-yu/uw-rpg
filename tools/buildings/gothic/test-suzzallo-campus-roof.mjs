@@ -65,3 +65,24 @@ for(const [detail,count] of [['high',782],['low',6]]){
  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(roof,true)[0];const expected=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-expected)<1e-4);}
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(roof,true).length,0);
 }
+
+
+// Auto LOD is an opt-in visual-only patch; never register a second building.
+const automatic=attachCampusSuzzalloRoof(T,entry,{detail:'auto'});assert(automatic);
+assert.equal(automatic.userData.probes,55);
+assert.equal(model.children.length,before+1);
+assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'auto'}),null);
+const lod=automatic.children[0];assert(lod.isLOD);assert.equal(lod.levels.length,2);
+const camera=new T.PerspectiveCamera(),center=lod.getWorldPosition(new T.Vector3());
+for(const [distance,expected] of [[30,0],[90,1],[80,1],[70,0],[84,0],[86,1]]){
+ camera.position.copy(center).add(new T.Vector3(distance,0,0));camera.updateMatrixWorld(true);
+ lod.update(camera);assert.equal(lod.getCurrentLevel(),expected);
+ assert(lod.levels[expected].object.visible&&!lod.levels[1-expected].object.visible);
+}
+for(const [level,count] of [[lod.levels[0],782],[lod.levels[1],6]]){
+ let triangles=0;level.object.traverse(m=>{if(m.isMesh)triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;});assert.equal(triangles,count);
+ const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-34.7)<1e-4);
+ for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(level.object,true)[0];const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-y)<1e-4);}
+ assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(level.object,true).length,0);
+}
+model.remove(automatic);assert.equal(model.children.length,before);
