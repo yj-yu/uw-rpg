@@ -14,9 +14,11 @@ import {createLandmark,rejectedLandmarkAlias} from './systems/landmark-buildings
 import {addLandmarkSites,footprintShape,insideBuilding} from './systems/landmark-sites.js';
 import {createResearchBuilding,researchProfile} from './assets/buildings/research/cse-facades.mjs';
 import {createBuildingBatches} from './systems/building-batches.js';
-import {appendCodexTargets} from './systems/codex-targets.js';
+import {appendCodexTargets,appendSeattleCultureTargets} from './systems/codex-targets.js';
+import {addSeattleTraffic} from './systems/seattle-traffic.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
-import {makeTerrain} from './systems/terrain.js';
+import {mountTouchStick,readMovement} from './systems/touch-stick.js';
+import {makeTerrain,osmWaterwayLines} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
 import {brockmanTrees} from './systems/brockman-trees.js';
 import {createSeattleSky} from './systems/seattle-sky.js';
@@ -33,7 +35,7 @@ import {addFloweringCherryGrove} from './systems/flowering-cherry.js';
 const streetWetness=createStreetWetness();
 let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0,furniturePlacements=0,landscapeStats=null;
 let outdoorEffects=[];
-let campusShuttle=null;
+let campusShuttle=null,seattleTraffic=null;
 const height=(x,z)=>terrain?terrain.height(x,z):0;
 let raisedCrossing=null;
 const movementHeight=(x,z)=>height(x,z)+(raisedCrossing?.lift(x,z)??0);
@@ -63,7 +65,17 @@ let spawn=[0,-245]; let active=null,speed=0; const cars=[]; const wanted=createW
 function reset(){walkingBridge=null;active=null;speed=0;wanted.reset();player.visible=true;player.position.set(spawn[0],height(...spawn)+.85,spawn[1]);}reset();
 document.querySelector('#reset').onclick=reset;
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!campusUI?.paused&&!e.target.matches?.('input,textarea,select,button,[contenteditable=true]')&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){e.preventDefault();keys.add(k)}});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
-for(const b of document.querySelectorAll('[data-key]')){b.style.touchAction='none';b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.key)}
+const touchContacts=new Map(),touchKeys=new Set();
+const stick=mountTouchStick(renderer.domElement,()=>!loaded||!!campusUI?.paused);
+function syncTouch(){touchKeys.clear();for(const k of touchContacts.values())touchKeys.add(k);}
+function clearTouch(){touchContacts.clear();syncTouch();stick.reset();}
+for(const b of document.querySelectorAll('#touch [data-key]')){
+ b.style.touchAction='none';
+ b.onpointerdown=e=>{if(!loaded||campusUI?.paused||e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);touchContacts.set(e.pointerId,b.dataset.key);syncTouch();};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{touchContacts.delete(e.pointerId);syncTouch();};
+}
+for(const event of ['blur','pagehide'])addEventListener(event,clearTouch);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTouch()});
 const orbit=orbitControls(renderer.domElement);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 async function loadLandmarkAssets(){
@@ -219,7 +231,7 @@ async function initializeWorld(){
     if(data){
       const sites=fetch('./data/landmark-sites.json',{signal:AbortSignal.timeout(8000)})
         .then(response=>response.ok?response.json():null).catch(()=>null);
-      try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=(data.waterways||[]).map(w=>({name:w.tags?.name||w.tags?.waterway||'OSM waterway',ftype:['canal','ditch'].includes(w.tags?.waterway)?336:460,order:1,width:Number.isFinite(parseFloat(w.tags?.width))?Math.max(.5,Math.min(12,parseFloat(w.tags.width))):undefined,points:w.points}));
+      try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=osmWaterwayLines(data.waterways);
       terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]});ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
       try{const supplements=await sites;if(supplements)data=addLandmarkSites(data,supplements);}catch(e){console.warn('Supplemental landmarks unavailable:',e.message);}
       build(data);
@@ -248,7 +260,7 @@ async function initializeWorld(){
     preview();
   }
   if(!previewMode&&reviewBuildings.length){const targets=reviewBuildings.map(b=>{const box=new THREE.Box3().setFromObject(b.mesh);const c=box.getCenter(new THREE.Vector3());return {name:b.name,x:c.x,z:c.z}});const unique=new Map(targets.map(p=>[p.name,p]));landmarks.splice(0,landmarks.length,{name:'The Quad',x:spawn[0],z:spawn[1]},...unique.values());}
-  if(!previewMode&&terrain)appendCodexTargets(landmarks,worldData,blocked);
+  if(!previewMode&&terrain){appendCodexTargets(landmarks,worldData,blocked);appendSeattleCultureTargets(landmarks,worldData,blocked,spawn);if(!reviewMode)try{seattleTraffic=addSeattleTraffic(THREE,scene,worldData.roads,spawn,movementHeight,blocked,cars);console.info('Mapped road traffic:',seattleTraffic.count)}catch(e){console.warn('Optional road traffic unavailable:',e.message)}}
   if(worldData){campusUI=mountCampusUI({world:worldData,player,orbit,keys,progress,landmarks,renderer,reset,interact});mini.hidden=true;}
   loading?.progress(90,'Rendering the first frame');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -267,9 +279,9 @@ async function initializeWorld(){
   window.dispatchEvent(new Event('uw-ready'));
 }
 initializeWorld().catch(error=>{console.error(error);loading?.fail()});
-const clock=new THREE.Clock();function frame(force=false){if(!reviewMode)requestAnimationFrame(()=>frame());else if(!force)return;const dt=reviewMode||campusUI?.paused?0:Math.min(clock.getDelta(),.05);if(campusUI?.paused){clock.getDelta();keys.clear();}let f=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')),s=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));let target=player;yaw=orbit.yaw;
+const clock=new THREE.Clock();function frame(force=false){if(!reviewMode)requestAnimationFrame(()=>frame());else if(!force)return;const dt=reviewMode||campusUI?.paused?0:Math.min(clock.getDelta(),.05);if(campusUI?.paused){clock.getDelta();keys.clear();clearTouch();}const {f,s}=readMovement(keys,touchKeys,stick.axes);let target=player;yaw=orbit.yaw;
 if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*dt*(spec?.accel||6),-8,spec?.maxSpeed||30);if(!f)speed*=Math.exp(-dt*1.6);if(Math.abs(speed)>.2)active.rotation.y-=s*dt*(active.userData.spec?.turn||1.5)*Math.sign(speed);const x=active.position.x-Math.sin(active.rotation.y)*speed*dt,z=active.position.z-Math.cos(active.rotation.y)*speed*dt;if(!blocked(x,z,2)){placeVehicleOnGround(active,x,z,active.rotation.y,movementHeight)}else{speed=0;placeVehicleOnGround(active,active.position.x,active.position.z,active.rotation.y,movementHeight);}active.userData.animate?.(dt,speed,s);target=active;}
-else{const norm=Math.hypot(f,s)||1;const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){const step=advanceBridgeWalk(bridgeDecks,walkingBridge,[player.position.x,player.position.z],[x,z],movementHeight);if(!step.blocked){walkingBridge=step.id;player.position.x=x;player.position.z=z;player.position.y=step.y+.85}}}
-if(!active){const moving=Math.hypot(f,s)>0;gait+=dt*(moving?11:0);student.userData.animate(gait,moving?1:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
+else{const norm=Math.max(1,Math.hypot(f,s));const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){const step=advanceBridgeWalk(bridgeDecks,walkingBridge,[player.position.x,player.position.z],[x,z],movementHeight);if(!step.blocked){walkingBridge=step.id;player.position.x=x;player.position.z=z;player.position.y=step.y+.85}}}
+if(!active){const moving=Math.hypot(f,s)>0;const magnitude=Math.min(1,Math.hypot(f,s));gait+=dt*11*magnitude;student.userData.animate(gait,moving?magnitude:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 const d=orbit.distance,flat=Math.cos(orbit.pitch)*d;camera.position.set(target.position.x+Math.sin(orbit.yaw)*flat,target.position.y+1+Math.sin(orbit.pitch)*d,target.position.z+Math.cos(orbit.yaw)*flat);camera.lookAt(target.position.x,target.position.y+1,target.position.z);
-let nearestBuilding=null,nearestBuildingDistance=Infinity;for(const label of buildingLabels){const d=Math.hypot(label.x-target.position.x,label.z-target.position.z);label.sprite.visible=d<95;if(d<nearestBuildingDistance){nearestBuildingDistance=d;nearestBuilding=label}}info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';if(nearestBuilding&&nearestBuildingDistance<55)info.textContent+=' · '+nearestBuilding.name;const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);}if(loaded&&dt>0){progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}if(reviewTarget){const {center,r,offset=[-.95,.48,.70]}=reviewTarget;camera.position.set(center.x+r*offset[0],center.y+r*offset[1],center.z+r*offset[2]);camera.lookAt(center);}for(const update of outdoorEffects)update(dt,camera.position);sky.update(dt);rainFX.update(dt,weatherPreset==='rain'?.65:0,camera.position,height);snowFX.update(dt,weatherPreset==='snow'?.65:0,camera.position,height,.2,.125);streetWetness.update(dt,weatherPreset==='rain'?.65:0);campusUI?.update(performance.now());renderer.render(scene,camera);if(reviewMode)renderer.getContext().finish()}frame();
+let nearestBuilding=null,nearestBuildingDistance=Infinity;for(const label of buildingLabels){const d=Math.hypot(label.x-target.position.x,label.z-target.position.z);label.sprite.visible=d<95;if(d<nearestBuildingDistance){nearestBuildingDistance=d;nearestBuilding=label}}info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';if(nearestBuilding&&nearestBuildingDistance<55)info.textContent+=' · '+nearestBuilding.name;const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);}else seattleTraffic?.update(dt,target.position);if(loaded&&dt>0){progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'');}if(reviewTarget){const {center,r,offset=[-.95,.48,.70]}=reviewTarget;camera.position.set(center.x+r*offset[0],center.y+r*offset[1],center.z+r*offset[2]);camera.lookAt(center);}for(const update of outdoorEffects)update(dt,camera.position);sky.update(dt);rainFX.update(dt,weatherPreset==='rain'?.65:0,camera.position,height);snowFX.update(dt,weatherPreset==='snow'?.65:0,camera.position,height,.2,.125);streetWetness.update(dt,weatherPreset==='rain'?.65:0);campusUI?.update(performance.now());renderer.render(scene,camera);if(reviewMode)renderer.getContext().finish()}frame();

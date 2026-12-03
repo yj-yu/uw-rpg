@@ -1,0 +1,16 @@
+/* Gwanak-style circular pad; POSTECH cardinal taps can be held together. */
+#touch { width:124px; height:124px; box-sizing:border-box; border:1px solid #ffffff40; border-radius:50%; background:#1b273399; touch-action:none; user-select:none; }
+#touch #knob { position:absolute; left:50%; top:50%; margin:-27px; width:54px; height:54px; border-radius:50%; background:#f3ecd9cc; pointer-events:none; }
+#touch button[data-key] { position:absolute; width:36px; height:36px; border:0; border-radius:50%; background:transparent; box-shadow:none; color:#fff; font-size:14px; line-height:1; }
+#touch [data-key="w"] { left:calc(50% - 18px); top:0; }
+#touch [data-key="s"] { left:calc(50% - 18px); bottom:0; }
+#touch [data-key="a"] { top:calc(50% - 18px); left:0; }
+#touch [data-key="d"] { top:calc(50% - 18px); right:0; }
+/* A narrow desktop window still has a mouse. Follow the primary pointer. */
+#touch { display:none; }
+@media (pointer:coarse) { #touch { display:block; } }
+
+/* UW dock and mobile safe-area alignment. */
+#touch{left:max(16px,env(safe-area-inset-left,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:6;}
+#touch button[data-key]{padding:0;margin:0;touch-action:none;}
+body:has(#gm-title) #touch,body:has(dialog[open]) #touch,body:has(#gm-menu) #touch,body:has(#ui-map:not([hidden])) #touch,body.pn-edit #touch{visibility:hidden;pointer-events:none;}

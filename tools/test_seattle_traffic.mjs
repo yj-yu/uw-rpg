@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const asModule=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const read=p=>readFileSync(new URL('../systems/'+p,import.meta.url),'utf8');
+const routerURL=asModule(read('npc-routing.js'));
+const {createNpcRouter}=await import(routerURL);
+const vehicleURL=asModule('export const createVehicle=()=>{};export const placeVehicleOnGround=()=>{};');
+const {makeRoadGraph}=await import(asModule(read('seattle-traffic.js').replace("'./npc-routing.js'",JSON.stringify(routerURL)).replace("'./vehicles.js'",JSON.stringify(vehicleURL))));
+const way=(points,tags={})=>({points,tags:{highway:'residential',...tags}});
+const g=makeRoadGraph([way([[0,0],[10,0]],{oneway:'yes'}),way([[10,0],[20,0]]),way([[20,0],[30,0]],{access:'private'}),way([[20,0],[40,0]],{bridge:'yes'})],[0,0]);
+assert.equal(g.points.length,3);
+const route=createNpcRouter(g.adj);
+assert.deepEqual(route.route(0,2),[0,1,2]);assert.equal(route.route(2,0),null);
+const {appendSeattleCultureTargets}=await import(asModule(read('codex-targets.js')));
+const targets=[];appendSeattleCultureTargets(targets,{roads:[way([[0,0],[10,0]],{name:'University Way NE'}),way([[0,30],[20,30]],{name:'Burke-Gilman Trail',highway:'cycleway'})]},()=>false,[0,0]);
+assert.equal(targets.length,2);assert.equal(targets[1].z,30);
+console.log('Imported Gwanak routing, directed OSM roads and real-name culture stops passed');
