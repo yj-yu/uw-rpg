@@ -57,6 +57,9 @@ function validatedApproach(p, points, blocked, height, direction) {
   let x=p.x,z=p.z,remaining=6,previous=height(x,z),maxGrade=0;
   if(!Number.isFinite(previous))return null;
   const checkpointElevation=previous, route=[[x,z]];
+  // Retain the exact validated DEM samples for a future journal profile.
+  // Distances are along the mapped polyline, not the entry chord.
+  const samples=[{distanceFromCheckpoint:0,xz:[x,z],elevation:previous}];
   // Sampling runs from checkpoint outward; accumulate the reversed walking
   // direction (entry to checkpoint). These are sampled, not surveyed totals.
   let ascent=0,descent=0,maxUphill=0,maxDownhill=0;
@@ -80,12 +83,13 @@ function validatedApproach(p, points, blocked, height, direction) {
       descent+=Math.max(0,-walkingRise);
       previous=y;
       last=[sample.x,sample.z];
+      samples.push({distanceFromCheckpoint:6-remaining+travel*j/steps,xz:last,elevation:y});
     }
     // Keep mapped bends and the actual final sample, not a straight-line
     // shortcut. Return the route in walking order, entry to checkpoint.
     route.push(last);
     remaining-=travel;
-    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,ascent,descent,maxUphill,maxDownhill,points:route.reverse()};
+    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,ascent,descent,maxUphill,maxDownhill,points:route.reverse(),samples};
     x=bx;z=bz;
   }
   return null;
@@ -106,6 +110,16 @@ function summarizeApproach(g) {
     arrivalBearingDegrees:previous?
       (Math.round(Math.atan2(end[0]-previous[0],previous[1]-end[1])*180/Math.PI)+360)%360:null
   };
+}
+// Walking order, with chainage measured from the validated entry. Keep the
+// profile separate from the compact map polyline and report model values only.
+function summarizeProfile(g) {
+  const round=v=>Math.round(v*1000)/1000 || 0;
+  return g.samples.slice().reverse().map((s,i,a)=>({
+    distanceMetres:i===0?0:i===a.length-1?6:round(6-s.distanceFromCheckpoint),
+    xz:s.xz.slice(),
+    modelElevationMetres:round(s.elevation)
+  }));
 }
 export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
   // The demo world is not geographic. The collision callback must be the shared
@@ -172,12 +186,14 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // A local six-metre approach cue for the shared journal/map; not a
         // full route from the player, nor a surveyed accessibility claim.
         p.approach=summarizeApproach(chosen);
+        p.approachProfile=summarizeProfile(chosen);
         const entry=p.approach.points[0];
         // Preserve a second independently validated local entry when it is
         // genuinely distinct. Do not direct players across an untested chord.
         if(alternate){
           const e=alternate.points[0], dx=e[0]-p.x,dz=e[1]-p.z;
           if(Math.hypot(e[0]-entry[0],e[1]-entry[1])>=1 && Math.hypot(dx,dz)>=1){
+            p.alternativeApproachProfile=summarizeProfile(alternate);
             p.alternativeApproach={
               // Preserve the actual validated polyline for the existing map adapter.
               // The entry bearing alone cannot describe a bent approach.
@@ -209,7 +225,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         for(const key of ['surface','width','incline']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach}:{})});break;
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile}:{})});break;
       }
     }
   }
@@ -434,6 +450,11 @@ function withFieldNotes(target) {
       notes.push('The mapped approach bends or doubles back: '+a.entryChordMetres.toFixed(1)+' m straight-line separation versus '+o.approachMetres+' m along the path.');
     if(Number.isFinite(a.sampledAscentMetres)&&Number.isFinite(a.sampledDescentMetres))
       notes.push('Sampled cumulative ascent '+a.sampledAscentMetres.toFixed(1)+' m; descent '+a.sampledDescentMetres.toFixed(1)+' m. These describe the rendered terrain, including shoreline adjustments, not a raw DEM survey.');
+  }
+  const profile=target.approachProfile;
+  if(profile?.length){
+    const elevations=profile.map(s=>s.modelElevationMetres);
+    notes.push('Sampled model elevation range: '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m NAVD88 along the local approach; interpolated, not surveyed.');
   }
   const alt=target.alternativeApproach;
   if(alt){
