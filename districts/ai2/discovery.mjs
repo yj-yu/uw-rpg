@@ -73,10 +73,13 @@ function validatedApproach(p, points, blocked, height, direction) {
       const sample={x:x+(bx-x)*f,z:z+(bz-z)*f};
       if(!clearCheckpoint(sample,blocked))return null;
       const y=height(sample.x,sample.z);
-      if(!Number.isFinite(y)||Math.abs(y-previous)>maxApproachGrade*travel/steps+1e-6)return null;
-      maxGrade=Math.max(maxGrade,Math.abs(y-previous)/(travel/steps));
+      if(!Number.isFinite(y))return null;
       const walkingRise=previous-y;
       const walkingGrade=walkingRise/(travel/steps);
+      // Use a dimensionless rounding tolerance: a fixed height allowance
+      // can admit a very steep grade on a short mapped segment.
+      if(!Number.isFinite(walkingGrade)||Math.abs(walkingGrade)>maxApproachGrade+1e-8)return null;
+      maxGrade=Math.max(maxGrade,Math.abs(walkingGrade));
       maxUphill=Math.max(maxUphill,walkingGrade);
       maxDownhill=Math.max(maxDownhill,-walkingGrade);
       ascent+=Math.max(0,walkingRise);
