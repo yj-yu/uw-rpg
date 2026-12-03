@@ -27,9 +27,16 @@ for(const [detail,count,batches] of [['high',260,4],['low',134,3]]){
    assert.equal(tips[i].kind,'pinnacle');
  }
  const model=createSuzzalloSouthRelief(T,b,detail),bounds=new T.Box3().setFromObject(model);
- assert(bounds.min.y>0&&Math.abs(bounds.max.y-21.69)<1e-5);
- assert.equal(model.children.length,batches);
- for(const mesh of model.children){
+ assert(bounds.min.y>0&&Math.abs(bounds.max.y-24.7)<1e-5);
+ const roof=model.getObjectByName('Suzzallo Grant Lane inset gabled roof');
+ assert(roof?.children.length===2);
+ const slope=roof.getObjectByName('South wing slate slopes'),geo=slope.geometry;
+ assert.equal(geo.index.count/3,detail==='high'?1020:4);
+ for(let i=0;i<geo.attributes.normal.count;i++)assert(geo.attributes.normal.getY(i)>0);
+ model.updateMatrixWorld(true);
+ assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(roof,true).length,0);
+ assert.equal(model.children.length,batches+1);
+ for(const mesh of model.children.filter(c=>c.isInstancedMesh)){
    const rows=p.rows.filter(r=>mesh.name==='South relief '+r.kind+' '+r.mat);
    const matrix=new T.Matrix4(),pos=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3();
    assert.equal(mesh.count,rows.length);

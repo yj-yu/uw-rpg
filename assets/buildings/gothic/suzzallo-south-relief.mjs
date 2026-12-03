@@ -2,6 +2,7 @@
 // The 1935 wing faces Grant Lane (UW Facilities). Bay count and dimensions are
 // estimates, not a measured elevation. No second building or collision geometry.
 import {matchesSuzzalloFoundation} from './suzzallo-foundation.mjs';
+import {createSuzzalloSouthRoof} from './suzzallo-south-roof.mjs';
 const ends=[[-11.97,-57.61],[-48.17,-40.57]];
 const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.012;
 function inside(p,ring){
@@ -93,5 +94,7 @@ export function createSuzzalloSouthRelief(T,b,detail='high'){
     batch.computeBoundingBox();batch.computeBoundingSphere();group.add(batch);
     }
   }
+  const roof=createSuzzalloSouthRoof(T,b,p,detail);
+  if(roof)group.add(roof);
   return group;
 }
