@@ -45,7 +45,7 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  const mini=$('mini'),c=mini.getContext('2d');
  let last=-Infinity;const R=150;
  function drawMini(){
-  const x=player.position.x,z=player.position.z,S=mini.width/(2*R),X=a=>(a-x)*S+mini.width/2,Z=b=>(b-z)*S+mini.height/2;
+  const pos=progress.position||player.position,x=pos.x,z=pos.z,S=mini.width/(2*R),X=a=>(a-x)*S+mini.width/2,Z=b=>(b-z)*S+mini.height/2;
   c.fillStyle='#304537';c.fillRect(0,0,mini.width,mini.height);
   function path(p){c.beginPath();p.forEach((q,i)=>i?c.lineTo(X(q[0]),Z(q[1])):c.moveTo(X(q[0]),Z(q[1])))}
   for(const r of D.r){if(r.tu||!r.p.length||!r.p.some(p=>Math.abs(p[0]-x)<R+80&&Math.abs(p[1]-z)<R+80))continue;path(r.p);c.strokeStyle=/foot|path|steps/.test(r.t)?'#acae91':'#dfd8b9';c.lineWidth=/foot|path|steps/.test(r.t)?1.1:2.5;c.stroke()}
