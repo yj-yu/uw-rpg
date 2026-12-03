@@ -619,3 +619,16 @@ for(const count of [65535,65536,70000]){
  assert.deepEqual(Array.from(indices),[1,count-1,0,count-1]);
 }
 assert.equal(groupedStorefrontIndices([[],[],[]],new Uint32Array(0),0).length,0);
+
+
+ // Explicit negative bridge/tunnel tags still describe at-grade streets.
+const retagAve=(tags,points=partialWorld.roads[0].points)=>({...partialWorld,roads:[{...partialWorld.roads[0],tags:{...partialWorld.roads[0].tags,...tags},points}]});
+for(const tags of [{bridge:'no'},{tunnel:'no'},{bridge:'no',tunnel:'no'}])
+ assert.deepEqual(planStorefronts(retagAve(tags)),clear);
+for(const tags of [{bridge:'yes'},{bridge:'viaduct'},{tunnel:'yes'},{tunnel:'building_passage'},{tunnel:'culvert'}])
+ assert.deepEqual(planStorefronts(retagAve(tags)),[]);
+assert.deepEqual(planStorefronts(retagAve({},[[-20,-12],null,[32,-12]])),[]);
+assert.deepEqual(planStorefronts(retagAve({},null)),[]);
+assert.deepEqual(planStorefronts(retagAve({},[[-20,-12],[32,-12],null,[NaN,0]])),clear);
+for(const origin of [[NaN,47.655],[-122.308,Infinity],['-122.308',47.655],[-122.308,47.655,0]])
+ assert.deepEqual(planStorefronts({...partialWorld,origin}),[]);

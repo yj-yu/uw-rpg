@@ -6,9 +6,18 @@ function bayLayout(len){
  return {margin,count,width:usable/count};
 }
 export function planStorefronts(world){
- const ave=(world.roads||[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&!r.tags?.bridge&&!r.tags?.tunnel);
- if(!Array.isArray(world.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
- const segments=ave.flatMap(r=>r.points.slice(1).map((b,i)=>({a:r.points[i],b,id:r.id}))).filter(s=>Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])>1);
+ // Only actual ground-level Ave centerlines support retail frontage. Treat
+ // explicit OSM bridge=no/tunnel=no as surface ways, as the shared UW
+ // streets and terrain modules do. Never join across an invalid station.
+ const surfaceTag=value=>value==null||value===''||value==='no';
+ const station=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+ if(!station(world?.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
+ const ave=(world.roads||[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&Array.isArray(r.points));
+ const segments=[];
+ for(const r of ave)for(let i=1;i<r.points.length;i++){
+  const a=r.points[i-1],b=r.points[i];
+  if(station(a)&&station(b)&&Math.hypot(b[0]-a[0],b[1]-a[1])>1)segments.push({a,b,id:r.id});
+ }
  const rings=(world.buildings||[]).filter(b=>Array.isArray(b.points)&&b.points.length>=4&&b.points.every(p=>p.length===2&&p.every(Number.isFinite))).map(b=>({b,p:b.points[0][0]===b.points.at(-1)[0]&&b.points[0][1]===b.points.at(-1)[1]?b.points.slice(0,-1):b.points.slice(),minX:Math.min(...b.points.map(p=>p[0])),maxX:Math.max(...b.points.map(p=>p[0])),minZ:Math.min(...b.points.map(p=>p[1])),maxZ:Math.max(...b.points.map(p=>p[1]))}));
  // Use a local spatial broad phase, following the upstream KAIST 20 m
  // building lookup pattern. Keep the exact footprint/corridor tests below.
