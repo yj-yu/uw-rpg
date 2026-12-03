@@ -186,7 +186,11 @@ export function researchPlan(b) {
      const solid=(f>0&&strip)||(f===0&&cap&&!door&&column%3===0);
      if(solid){
       const w=bay-2*margin,finish=((column+tier)%4+4)%4,mat="clay"+finish;
-      const depth=finish>=2?.23:.15;
+      // Mapillary 1021371153329516 shows deep projecting upper clay bands
+      // around the curved end. ECO Cladding confirms varying cavity depths.
+      // Estimated additional 180 mm relief on the upper (non-setback) shell;
+      // keep the inner face fixed and move the joint cues with the clay face.
+      const depth=(finish>=2?.23:.15)+(cap&&f>=2?.18:0);
       // The east-end street panorama shows isolated short clay blocks below the
       // tall recessed glazing. Alternate their estimated position at ground level,
       // without altering the paired upper-story rainscreen or the collision shell.
