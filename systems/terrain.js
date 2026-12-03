@@ -56,12 +56,29 @@ export function appendFlowlineSurface(dest,points,width,surfaceHeight,drape){
   appendStreetTriangles(dest,[b,d,c],surfaceHeight,0,drape);
  }
 }
+// Directly adapt the SNU index.html buildingAt bounding-box grid and gkey
+// (blob afb560a86fe8133c54b4bc217871c47309a678e9). UW uses 128 m cells for
+// larger NHD polygons. Preserve source order, exact ring/hole tests and
+// original NAVD88 levels; the grid is only a broad-phase filter.
+export function makeWaterLookup(polygons){
+ const ring=(px,pz,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!=(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes};
+ const contains=(p,px,pz)=>px>=p.minX&&px<=p.maxX&&pz>=p.minZ&&pz<=p.maxZ&&ring(px,pz,p.outer)&&!p.holes.some(h=>ring(px,pz,h));
+ const GRID=128,bgrid=new Map();const gkey=(x,z)=>Math.floor(x/GRID)+","+Math.floor(z/GRID);
+ for(const p of polygons){
+  const x0=Math.floor(p.minX/GRID),x1=Math.floor(p.maxX/GRID),z0=Math.floor(p.minZ/GRID),z1=Math.floor(p.maxZ/GRID);
+  // Unbounded/corrupt extents must not create an unbounded allocation or loop.
+  // Linear fallback retains the same first-match semantics.
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||x1<x0||z1<z0||(x1-x0+1)*(z1-z0+1)>4096)
+   return (px,pz)=>polygons.find(p=>contains(p,px,pz));
+  for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++){const k=gx+","+gz;if(!bgrid.has(k))bgrid.set(k,[]);bgrid.get(k).push(p);}
+ }
+ return (px,pz)=>bgrid.get(gkey(px,pz))?.find(p=>contains(p,px,pz));
+}
 export function makeTerrain(T,scene,data){
  validateTerrainDataset(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
  const polygons=(data.water||[]).map(p=>({...p,level:Number.isFinite(p.level)?p.level:5.1,minX:Math.min(...p.outer.map(q=>q[0])),maxX:Math.max(...p.outer.map(q=>q[0])),minZ:Math.min(...p.outer.map(q=>q[1])),maxZ:Math.max(...p.outer.map(q=>q[1]))}));
- const ring=(px,pz,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!=(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes};
- const waterAt=(px,pz)=>polygons.find(p=>px>=p.minX&&px<=p.maxX&&pz>=p.minZ&&pz<=p.maxZ&&ring(px,pz,p.outer)&&!p.holes.some(h=>ring(px,pz,h)));
+ const waterAt=makeWaterLookup(polygons);
  const wet=(px,pz)=>!!waterAt(px,pz);
  // Lower only wet grid vertices for a visible water surface. This is not
  // measured bathymetry. The same vertex buffer drives the collision sampler.
