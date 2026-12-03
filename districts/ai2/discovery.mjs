@@ -394,7 +394,9 @@ function attachWaterEvidence(target, terrain, world) {
       if(!disjointHoles(lakes[i].outer,lakes[j].outer))return;
     }
   }
-  let distance=Infinity, nearest=null;
+  let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
+  // Preserve the original mapped segment; the nearest edge may bound a dry island.
+  const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
   for(const lake of lakes){
     if(!Array.isArray(lake.holes))return;
     // A hole cannot extend beyond the outer ring's bounding box. Reject
@@ -414,6 +416,7 @@ function attachWaterEvidence(target, terrain, world) {
       }
     }
     for(const ring of [lake.outer,...lake.holes]){
+      const kind=ring===lake.outer?'outer':'hole';
       for(let i=1;i<ring.length;i++){
         // Canonical orientation and tie-breaking keep the observation stable
         // under NHD ring reversal, rotation or polygon ordering.
@@ -425,8 +428,9 @@ function attachWaterEvidence(target, terrain, world) {
         const t=Math.max(0,Math.min(1,((target.x-ax)*dx+(target.z-az)*dz)/len2));
         const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
         if(!Number.isFinite(d))continue;
-        if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && z<nearest[1])))){
-          distance=d;nearest=[x,z];
+        const segment=[start,end];
+        if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
+          distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
         }
       }
     }
@@ -442,6 +446,8 @@ function attachWaterEvidence(target, terrain, world) {
     // Seattle local metres: east is +x, north is -z. A compass observation
     // points toward the mapped polygon edge, NOT a walkable route or depth.
     nearestMappedBoundaryXZ:nearest.map(v=>Math.round(v*100)/100 || 0),
+    boundaryKind,
+    mappedBoundarySegmentXZ:nearestSegment.map(p=>p.slice()),
     boundaryBearingDegrees:distance<1e-6?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
@@ -529,6 +535,7 @@ function withFieldNotes(target) {
   if(target.waterEvidence){
     const w=target.waterEvidence;
     notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
+    if(w.boundaryKind==='hole')notes.push('The nearest edge bounds an interior dry area in the mapped water polygon, not necessarily the mainland shoreline.');
     if(w.boundaryBearingDegrees!==null)
       notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
     const difference=w.modelGroundMinusWaterMetres;
