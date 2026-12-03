@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,45);
+assert.ok(denny);assert.equal(LORE.length,48);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -289,3 +289,17 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Review a Campus Map'));
  assert.equal(ui.count,3);
  console.log('Mapping lab source labels, mapped visit gates, staged review and persistence passed');
+
+// Literature search: two library stamps, a separate mapped research stop, and reload.
+store.set('uw-campus-codex-v1',JSON.stringify({'future-literature-build':true}));
+store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow Husky Literature Search');
+assert.equal(ui.nextTarget.name,'Odegaard Undergraduate Library');button('Next quest step');button('A regional library partnership');assert.ok(has('Visit Odegaard'));assert.equal(ui.count,0);
+progress.state.visited.push('Odegaard Undergraduate Library');button('A regional library partnership');assert.equal(ui.count,1);assert.equal(ui.nextTarget,null);
+button('Next quest step');assert.ok(has('Source:'));button('A subject specialist librarian');assert.equal(ui.count,2);assert.equal(ui.nextTarget.name,'Paul G. Allen Center');
+button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));const lit=LORE.find(c=>c.id==='literature-search-review');
+button(lit.exercise[0].options[2]);assert.ok(has('Visit Paul G. Allen Center'));assert.equal(ui.count,2);progress.state.visited.push('Paul G. Allen Center');
+for(const [i,q] of lit.exercise.entries()){button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));button(q.options[q.answer]);if(i<lit.exercise.length-1){assert.equal(ui.count,2);button('Next review');}}
+assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-literature-build'],true);
+ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Rescue a Missing Reference'));
+console.log('Literature search visit gates, source labels, staged review and reload passed');

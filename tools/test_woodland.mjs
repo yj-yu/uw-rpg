@@ -72,3 +72,165 @@ assert.equal(shader.uniforms.leafDetail.value.wrapS,T.RepeatWrapping);
 assert.equal(shader.uniforms.leafDetail.value.wrapT,T.RepeatWrapping);
 shader.uniforms.leafDetail.value.dispose();material.dispose();
 console.log('KAIST procedural foliage texture and shader adapter checks passed');
+
+// The real Three.js instance matrices and tight sector spheres must preserve
+// every mapped/proxy tree, including negative coordinates and exact boundaries.
+{
+ const {addTreeSectorMeshes}=await import('../systems/landcover.js');
+ const pts=[[-240,0],[0,0],[239.9,1],[240,0],[-.1,-.1],[0,239.9],[0,240]];
+ const height=(x,z)=>12+x*.015-z*.02;
+ const geometry=new T.BoxGeometry(1,1,1),mat=new T.MeshBasicMaterial();
+ const expectedKeys=new Set(pts.map(([x,z])=>Math.floor(x/240)+','+Math.floor(z/240)));
+ for(const kind of ['evergreen','deciduous','cherry']){
+  const scene=new T.Scene();
+  assert.equal(addTreeSectorMeshes(T,scene,pts,kind,height,geometry,geometry,mat,mat),expectedKeys.size);
+  assert.equal(scene.children.length,2*expectedKeys.size);
+  const seen=new Set(),matrix=new T.Matrix4(),expected=new T.Object3D(),v=new T.Vector3();
+  for(let k=0;k<scene.children.length;k+=2){
+   const [trunk,crown]=scene.children.slice(k,k+2);
+   assert.equal(trunk.count,crown.count);assert(trunk.frustumCulled&&crown.frustumCulled);
+   assert(trunk.boundingSphere.radius<350&&crown.boundingSphere.radius<350);
+   for(let j=0;j<trunk.count;j++){
+    trunk.getMatrixAt(j,matrix);v.setFromMatrixPosition(matrix);
+    const i=pts.findIndex(([x,z])=>Math.abs(v.x-x)<1e-4&&Math.abs(v.z-z)<1e-4);
+    assert(i>=0&&!seen.has(i));seen.add(i);
+    const [x,z]=pts[i],y=height(x,z),cherry=kind==='cherry',evergreen=kind==='evergreen';
+    const variation=.8+.35*(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1),size=cherry?1:variation*(evergreen?1.35:1.1);
+    expected.position.set(x,y+(cherry?1.35:-.035),z);expected.scale.set(size,size,size);expected.rotation.y=cherry?(i*2.399)%6.28:(Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1)*2*Math.PI;expected.updateMatrix();
+    assert(matrix.elements.every((e,n)=>Math.abs(e-expected.matrix.elements[n])<1e-4));
+    crown.getMatrixAt(j,matrix);
+    expected.position.set(x,y+(cherry?4.3:evergreen?6.6*size:5.2*size),z);
+    expected.scale.set(cherry?1.25:evergreen?1.85*size:2.6*size,cherry?1.05:evergreen?3.7*size:2.3*size,cherry?1.2:evergreen?1.85*size:2.4*size);expected.updateMatrix();
+    assert(matrix.elements.every((e,n)=>Math.abs(e-expected.matrix.elements[n])<1e-4));
+   }
+  }
+  assert.equal(seen.size,pts.length);
+ }
+ assert.equal(addTreeSectorMeshes(T,new T.Scene(),[],'cherry',height,geometry,geometry,mat,mat),0);
+ geometry.dispose();mat.dispose();
+ console.log('KAIST 240m tree sectors: all 21 trunk/crown pairs retain expected transforms, tight spheres and exact placement');
+}
+
+// Distant vegetation is a visual LOD, not a second set of mapped trees.
+{
+ const {addTreeSectorMeshes}=await import('../systems/landcover.js');
+ const nearStem=stemGeometry(T,false),nearCrown=crownGeometry(T,false);
+ const distant={trunk:stemGeometry(T,true,true),crown:crownGeometry(T,true,true)};
+ const mat=new T.MeshBasicMaterial(),camera=new T.PerspectiveCamera();
+ const points=[[-239,-12],[-122,-23],[-1,-1]],height=(x,z)=>32+x*.02-z*.01;
+ assert(distant.trunk.attributes.position.count<nearStem.attributes.position.count);
+ assert(distant.crown.attributes.position.count<nearCrown.attributes.position.count);
+ for(const kind of ['evergreen','deciduous','cherry']){
+  const scene=new T.Scene(),baseline=new T.Scene();
+  addTreeSectorMeshes(T,baseline,points,kind,height,nearStem,nearCrown,mat,mat);
+  assert.equal(addTreeSectorMeshes(T,scene,points,kind,height,nearStem,nearCrown,mat,mat,distant),1);
+  assert.equal(scene.children.length,2);
+  scene.updateMatrixWorld(true);baseline.updateMatrixWorld(true);
+  for(const [index,lod] of scene.children.entries()){
+   if(kind==='cherry'){assert(lod.isInstancedMesh);continue;}
+   assert(lod.isLOD);
+   assert.equal(lod.levels.length,2);
+   const near=lod.levels[0].object,far=lod.levels[1].object;
+   assert.equal(near.count,points.length);assert.equal(far.count,near.count);
+   assert.equal(near.instanceMatrix,far.instanceMatrix);
+   assert.equal(far.material,near.material);
+   assert.equal(far.geometry,index?distant.crown:distant.trunk);
+   assert(near.visible&&!far.visible);
+   assert(near.matrixWorld.elements.every((v,i)=>Math.abs(v-baseline.children[index].matrixWorld.elements[i])<1e-7));
+   assert(far.matrixWorld.elements.every((v,i)=>Math.abs(v-near.matrixWorld.elements[i])<1e-7));
+   for(let i=0;i<near.count;i++){
+    const a=new T.Matrix4(),b=new T.Matrix4();
+    near.getMatrixAt(i,a);baseline.children[index].getMatrixAt(i,b);
+    assert(a.elements.every((v,j)=>Math.abs(v-b.elements[j])<1e-7));
+   }
+   assert(near.boundingSphere.radius>0&&far.boundingSphere.radius>0);
+   const range=lod.levels[1].distance;
+   const setDistance=d=>{camera.position.copy(lod.position);camera.position.x+=d;camera.updateMatrixWorld(true);lod.update(camera);};
+   setDistance(range-1);assert(near.visible&&!far.visible);
+   setDistance(range+1);assert(!near.visible&&far.visible);
+   setDistance(range*.95);assert(!near.visible&&far.visible);
+   setDistance(range*.85);assert(near.visible&&!far.visible);
+  }
+ }
+ for(const g of [nearStem,nearCrown,distant.trunk,distant.crown])g.dispose();
+ mat.dispose();
+ console.log('KAIST distant vegetation: lower vertex counts, shared matrices, unchanged world positions, cherry exclusion and LOD hysteresis verified');
+}
+
+// KAIST coordinate-seeded hue selection: Seattle palette stays stable when
+// source order changes, and LOD shares the same buffer. Cherries stay pink.
+{
+ const {treeCanopyHues,addTreeSectorMeshes}=await import('../systems/landcover.js');
+ const geometry=new T.BoxGeometry(),material=new T.MeshBasicMaterial();
+ const pts=[[0,0],[1,1],[2,3],[3,4],[4,5],[8,11],[12,16]];
+ const make=(points,kind,distant=null)=>{
+  const scene=new T.Scene();
+  assert.equal(addTreeSectorMeshes(T,scene,points,kind,()=>2,geometry,geometry,material,material,distant),1);
+  return scene.children;
+ };
+ for(const kind of ['evergreen','deciduous','cherry']){
+  const [trunk,crown]=make(pts,kind);
+  const [,reversed]=make([...pts].reverse(),kind);
+  const [,lod]=make(pts,kind,{trunk:geometry,crown:geometry});
+  assert.equal(trunk.instanceColor,null);
+  if(kind==='cherry'){
+   assert.equal(treeCanopyHues(T,kind),null);
+   assert.equal(crown.instanceColor,null);
+   assert.equal(lod.instanceColor,null);
+   continue;
+  }
+  const hues=treeCanopyHues(T,kind),a=new T.Color(),b=new T.Color();
+  assert.equal(hues.length,6);
+  assert(crown.instanceColor.version>0);
+  const distinct=new Set();
+  for(const [i,[x,z]] of pts.entries()){
+   const r=Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1;
+   crown.getColorAt(i,a);reversed.getColorAt(pts.length-1-i,b);
+   const expected=hues[Math.floor(r*hues.length)];
+   assert(Math.abs(a.r-expected.r)<1e-6&&Math.abs(a.g-expected.g)<1e-6&&Math.abs(a.b-expected.b)<1e-6);
+   assert(a.equals(b));distinct.add(a.getHex());
+  }
+  assert(distinct.size>1);
+  assert.equal(lod.levels[0].object.instanceColor,lod.levels[1].object.instanceColor);
+  assert.deepEqual([...lod.levels[0].object.instanceColor.array],[...crown.instanceColor.array]);
+ }
+ geometry.dispose();material.dispose();
+ console.log('KAIST canopy color: stable Seattle palettes, LOD buffer sharing and cherry exclusion verified');
+}
+
+// Donor coordinate-seeded rotation must not depend on the ordering of OSM
+// nodes or interpolated rows. Compare real Three instance matrices by position,
+// including negative sectors, boundaries, and the near/far shared matrices.
+{
+ const {addTreeSectorMeshes}=await import('../systems/landcover.js');
+ const points=[[-250,-4],[-200,-5],[-.2,1],[0,0],[2,3],[240,1],[245,12]];
+ const geo=new T.BoxGeometry(),mat=new T.MeshBasicMaterial();
+ const height=(x,z)=>30+x*.02-z*.01;
+ function poses(kind,pts,distant=null){
+  const scene=new T.Scene(),result=new Map();
+  addTreeSectorMeshes(T,scene,pts,kind,height,geo,geo,mat,mat,distant);
+  for(const child of scene.children){
+   const mesh=child.isLOD?child.levels[0].object:child;
+   if(child.isLOD)assert.equal(mesh.instanceMatrix,child.levels[1].object.instanceMatrix);
+   const part=mesh.name.includes('trunks')?'trunk':'crown';
+   for(let i=0;i<mesh.count;i++){
+    const m=new T.Matrix4();mesh.getMatrixAt(i,m);
+    const p=new T.Vector3().setFromMatrixPosition(m);
+    const key=part+':'+p.x.toFixed(3)+','+p.z.toFixed(3);
+    assert(!result.has(key));result.set(key,m.elements.slice());
+   }
+  }
+  assert.equal(result.size,points.length*2);
+  return result;
+ }
+ for(const kind of ['evergreen','deciduous']){
+  const a=poses(kind,points),b=poses(kind,[...points].reverse());
+  const c=poses(kind,points,{trunk:geo,crown:geo});
+  for(const [key,m] of a){
+   assert.deepEqual(m,b.get(key));
+   assert.deepEqual(m,c.get(key));
+  }
+ }
+ geo.dispose();mat.dispose();
+ console.log('KAIST canopy orientation: real instance transforms stable across source order and LOD');
+}
