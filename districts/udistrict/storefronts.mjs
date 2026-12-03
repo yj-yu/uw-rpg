@@ -209,7 +209,7 @@ function baySamples(l,r,point,height,wallBottom,grid){
 
 export function storefrontVertices(plans,height,grid){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
- const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27],headerReturn:[.26,.23,.21],sideReturn:[.25,.22,.20]};
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27],headerReturn:[.26,.23,.21],sideReturn:[.25,.22,.20],baseReturn:[.28,.24,.21]};
  for(const p of plans){
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
@@ -267,6 +267,16 @@ export function storefrontVertices(plans,height,grid){
    for(let j=0;j<steps;j++){
     const a=samples[j],b=samples[j+1];
     quad(a.u,b.u,a.y,b.y,glassBottom-.10,glassBottom-.10,palette.base);
+    // Close the underside of the raised base strip against its supporting
+    // wall. Reuse each exact DEM/linear wall intersection sample so a
+    // slope or ridge cannot create an open seam between the two planes.
+    const backA=point(a.u,0),backB=point(b.u,0),frontA=point(a.u),frontB=point(b.u);
+    const bottom=[[backA[0],a.y,backA[1]],[backB[0],b.y,backB[1]],
+      [frontB[0],b.y,frontB[1]],[frontA[0],a.y,frontA[1]]];
+    for(const k of reverse?[0,2,1,0,3,2]:[0,1,2,0,2,3]){
+     materialIndices[0].push(positions.length/3);
+     positions.push(...bottom[k]);colors.push(...palette.baseReturn);
+    }
    }
    // A continuous level metal sill partitions the base without protruding
    // into the sidewalk or overlapping the existing glazing.
