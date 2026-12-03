@@ -143,7 +143,8 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(!approaches.length)return false;
         // Ties use the entry coordinates, then the mapped route itself, so
         // reversing OSM node order cannot flip the suggested entry direction.
-        const chosen=approaches.sort((a,b)=>a.maxGrade-b.maxGrade || a.points[0][0]-b.points[0][0] || a.points[0][1]-b.points[0][1] || (JSON.stringify(a.points)<JSON.stringify(b.points)?-1:JSON.stringify(a.points)>JSON.stringify(b.points)?1:0))[0];
+        approaches.sort((a,b)=>a.maxGrade-b.maxGrade || a.points[0][0]-b.points[0][0] || a.points[0][1]-b.points[0][1] || (JSON.stringify(a.points)<JSON.stringify(b.points)?-1:JSON.stringify(a.points)>JSON.stringify(b.points)?1:0));
+        const [chosen,alternate]=approaches;
         const y=height(p.x,p.z);
         if(!Number.isFinite(y))return false;
         // Values describe the rendered dry-ground model, not a survey, water
@@ -163,6 +164,18 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         const previous=route.slice(0,-1).reverse().find(q=>Math.hypot(end[0]-q[0],end[1]-q[1])>1e-6);
         p.approach.arrivalBearingDegrees=previous?
           (Math.round(Math.atan2(end[0]-previous[0],previous[1]-end[1])*180/Math.PI)+360)%360:null;
+        // Preserve a second independently validated local entry when it is
+        // genuinely distinct. Do not direct players across an untested chord.
+        if(alternate){
+          const e=alternate.points[0], dx=e[0]-p.x,dz=e[1]-p.z;
+          if(Math.hypot(e[0]-entry[0],e[1]-entry[1])>=1 && Math.hypot(dx,dz)>=1){
+            p.alternativeApproach={
+              entryXZ:e.map(v=>Math.round(v*100)/100 || 0),
+              entryBearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
+              maxSampledGradePercent:Math.round(alternate.maxGrade*1000)/10 || 0
+            };
+          }
+        }
         return true;
       };
       // Internal OSM vertices may be the only unreserved point at a bend.
@@ -182,7 +195,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         for(const key of ['surface','width','incline']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,mapEvidence});break;
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach}:{})});break;
       }
     }
   }
@@ -289,6 +302,8 @@ function withFieldNotes(target) {
     if(Number.isFinite(a.sampledAscentMetres)&&Number.isFinite(a.sampledDescentMetres))
       notes.push('Sampled cumulative ascent '+a.sampledAscentMetres.toFixed(1)+' m; descent '+a.sampledDescentMetres.toFixed(1)+' m. These describe the rendered terrain, including shoreline adjustments, not a raw DEM survey.');
   }
+  const alt=target.alternativeApproach;
+  if(alt)notes.push('Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
