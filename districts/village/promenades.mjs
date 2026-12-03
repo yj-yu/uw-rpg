@@ -338,7 +338,8 @@ function surfaceClearanceSegments(roads){
   const fallback={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
   const half=(mappedRoadWidth(t.width)||fallback[t.highway]||fallback[t.highway.replace(/_link$/,'')]||3)/2;
   const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(t.highway);
-  const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway)&&t.sidewalk!=='no'&&t.sidewalk!=='separate';
+  const side=t.sidewalk??t['sidewalk:both'];
+  const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway)&&side!=='no'&&side!=='separate';
   for(let i=1;i<(road.points||[]).length;i++){
    const a=road.points[i-1],b=road.points[i];
    // Shared woodland input validation: never bridge gaps in malformed ways.
@@ -347,7 +348,8 @@ function surfaceClearanceSegments(roads){
    if(len<.05)continue;
    segments.push([a,b,half]);
    if(sidewalk)for(const sign of [-1,1]){
-    if(t.sidewalk==='left'&&sign!==1||t.sidewalk==='right'&&sign!==-1)continue;
+    const specific=t[sign===1?'sidewalk:left':'sidewalk:right'];
+    if(specific==='no'||specific==='separate'||side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;
     const off=sign*(half+.85),ox=-dz/len*off,oz=dx/len*off;
     segments.push([[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85]);
    }
