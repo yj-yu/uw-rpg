@@ -1,22 +1,26 @@
 // Simplified slate courses: original geometry, illustrative grouping, not measured tiles.
-export function createSuzzalloSlate(T,p,detail,baseMaterial){
+// A single lattice removes T-junctions between adjacent courses and at the ridge.
+export function suzzalloRoofLattice(p,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
-  const mid=(near+far)/2, positions=[],colors=[],indices=[];
+  const mid=(near+far)/2, courses=detail==='high'?10:1;
+  const columns=detail==='high'?Math.ceil((end-start)/1.5):1;
+  const ts=Array.from({length:columns+1},(_,i)=>i===columns?end:start+(end-start)*i/columns);
+  const ds=Array.from({length:2*courses+1},(_,i)=>i===courses?mid:i===2*courses?far:
+    i<courses?near+(mid-near)*i/courses:mid+(far-mid)*(i-courses)/courses);
   const vertex=(t,d)=>{
     const [x,z]=p.at(t,-d);
     return [x,eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2)),z];
   };
-  const high=detail==='high',courses=high?10:1;
-  const columns=high?Math.ceil((end-start)/1.5):1,pitch=(end-start)/columns;
+  return {ts,ds,courses,columns,vertex};
+}
+export function createSuzzalloSlate(T,p,detail,baseMaterial){
+  const {ts,ds,courses,columns,vertex}=suzzalloRoofLattice(p,detail);
+  const positions=[],colors=[],indices=[],high=detail==='high';
   for(let side=0;side<2;side++){
-    const first=side?mid:near,last=side?far:mid;
     for(let row=0;row<courses;row++){
-      const d0=first+(last-first)*row/courses,d1=first+(last-first)*(row+1)/courses;
-      const cuts=[start];
-      for(let i=1-(row%2)*.5;i<columns;i++)cuts.push(start+i*pitch);
-      cuts.push(end);
-      for(let col=0;col<cuts.length-1;col++){
-        const t0=cuts[col],t1=cuts[col+1];
+      const d0=ds[side*courses+row],d1=ds[side*courses+row+1];
+      for(let col=0;col<columns;col++){
+        const t0=ts[col],t1=ts[col+1];
         const a=vertex(t0,d0),b=vertex(t1,d0),c=vertex(t1,d1),d=vertex(t0,d1);
         // Four vertices per tile: preserve color boundaries and the hard ridge.
         const index=positions.length/3;
@@ -24,7 +28,7 @@ export function createSuzzalloSlate(T,p,detail,baseMaterial){
         indices.push(index,index+2,index+1,index,index+3,index+2);
         if(high){
           // Coplanar groups, no invented raised seams or extra draw calls.
-          const shade=.88+.12*((col*37+row*17+side*13)%19)/18;
+          const shade=.88+.12*(((col+(row%2))*37+row*17+side*13)%19)/18;
           for(let i=0;i<4;i++)colors.push(shade,shade,shade);
         }
       }
