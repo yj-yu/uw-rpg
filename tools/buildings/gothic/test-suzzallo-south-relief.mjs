@@ -29,7 +29,7 @@ function checkRoofSeams(roof){
  }
 }
 
-for(const [detail,count,batches] of [['high',260,4],['low',134,3]]){
+for(const [detail,count,batches] of [['high',323,4],['low',197,3]]){
  const p=planSuzzalloSouthRelief(b,detail);
  assert(p&&p.L>39&&p.L<41&&p.normal[1]>0);
  assert.deepEqual(planSuzzalloSouthRelief({...b,points:b.points.slice().reverse()},detail),p);
@@ -67,6 +67,19 @@ for(const [detail,count,batches] of [['high',260,4],['low',134,3]]){
  assert.equal(geo.index.count/3,detail==='high'?1000:4);
  for(let i=0;i<geo.attributes.normal.count;i++)assert(geo.attributes.normal.getY(i)>0);
  model.updateMatrixWorld(true);
+ const [nx,nz]=p.normal,[a,c]=p.edge,ux=(c[0]-a[0])/p.L,uz=(c[1]-a[1])/p.L;
+ const hit=(t,y)=>new T.Raycaster(new T.Vector3(a[0]+ux*t+nx*2,y,a[1]+uz*t+nz*2),new T.Vector3(-nx,0,-nz)).intersectObject(model,true)[0];
+ for(const g of p.rows.filter(x=>x.role==='glazing')){
+   const frames=p.rows.filter(x=>x.role.startsWith('surround-')&&Math.abs(x.t-g.t)<g.w/2+.1&&Math.abs(x.y-g.y)<g.h/2+.1);
+   assert.equal(frames.length,4);
+   assert(frames.every(f=>f.out+f.d/2>g.out+g.d/2));
+   const glass=hit(g.t+g.w/8,g.y+g.h/8);
+   assert.equal(glass?.object.name,'South relief box glass');
+   assert(Math.abs(glass.distance-(2-(g.out+g.d/2)))<1e-5);
+   const stone=hit(g.t+g.w/2+.06,g.y+g.h/8);
+   assert.equal(stone?.object.name,'South relief box stone');
+   assert(Math.abs(stone.distance-1.74)<1e-5);
+ }
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(roof,true).length,0);
  assert.equal(model.children.length,batches+1);
  for(const mesh of model.children.filter(c=>c.isInstancedMesh)){
