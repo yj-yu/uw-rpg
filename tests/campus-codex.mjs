@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,39);
+assert.ok(denny);assert.equal(LORE.length,42);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -233,3 +233,31 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['field-study-proposal'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Design a Small Field Study'));
  console.log('Field study trail, mapped visit gates and persistence passed');
+
+ // Blossom notebook: clean independent save and the existing Quad visit gate.
+ store.set('uw-campus-codex-v1',JSON.stringify({quad:true,'unknown-blossom-build':true}));
+ store.set('uw-campus-codex-active-v1','');
+ ui=mountCodex({progress,landmarks});ui.open();
+ button('Campus quests');button('Follow Blossom Research Notebook');
+ const beforeBloom=ui.count;
+ progress.state.visited=progress.state.visited.filter(n=>n!=='The Quad');
+ for(const id of ['brockman-tree-tour','bloom-observers-2020']){
+  const card=LORE.find(c=>c.id===id);
+  assert.equal(ui.nextTarget.name,'The Quad');button('Next quest step');assert.ok(has('Source:'));
+  const prior=ui.count;button(card.options[card.answer]);assert.ok(has('Visit The Quad'));assert.equal(ui.count,prior);
+  progress.state.visited.push('The Quad');button(card.options[card.answer]);assert.equal(ui.count,prior+1);
+  progress.state.visited=progress.state.visited.filter(n=>n!=='The Quad');
+ }
+ const bloom=LORE.find(c=>c.id==='bloom-notebook');
+ assert.equal(ui.nextTarget.name,'The Quad');button('Next quest step');assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+ button(bloom.exercise[0].options[bloom.exercise[0].answer]);assert.ok(has('Visit The Quad'));
+ progress.state.visited.push('The Quad');
+ for(const [i,q] of bloom.exercise.entries()){
+  button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+  button(q.options[q.answer]);if(i<bloom.exercise.length-1){assert.equal(ui.count,beforeBloom+2);button('Next review');}
+ }
+ assert.equal(ui.count,beforeBloom+3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))[bloom.id],true);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['unknown-blossom-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.ok(has('✓ Build a Blossom Observation Log'));
+ console.log('Blossom notebook visit gates, source labels, staged review and persistence passed');
