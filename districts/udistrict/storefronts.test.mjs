@@ -698,3 +698,38 @@ const suffixBlocker={...overlapBlocker,points:[[2,-17],[2.2,-17],[2.2,-15],[2,-1
 assert.deepEqual(planStorefronts({...overlapWorld,buildings:[...partialWorld.buildings,suffixBlocker]})[0].visibleBays,[1,2,3]);
 const overlapGap=[overlapRoads[0],{...overlapRoads[1],points:[[1.6,-20],[32,-20]]}];
 assert.deepEqual(planStorefronts({...overlapWorld,roads:overlapGap})[0].visibleBays,[1,2,3]);
+
+// Match the shared UW shell's rendered tint, not a guessed physical material.
+const shellPalette=[0xb89c85,0xd1c4b1,0x9d8273,0xb7b9b3,0xc7ac8d];
+const linearByte=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+for(let shellTint=0;shellTint<shellPalette.length;shellTint++){
+ const tinted=storefrontVertices([{...fixture,shellTint}],()=>0);
+ assert.deepEqual(tinted.positions,neutral.positions);
+ assert.deepEqual(tinted.materialIndices,neutral.materialIndices);
+ const hex=shellPalette[shellTint];
+ const expected=[hex>>16&255,hex>>8&255,hex&255].map(linearByte);
+ let changed=0;
+ for(let i=0;i<tinted.colors.length;i+=3){
+  if(tinted.colors.slice(i,i+3).every((c,j)=>c===neutral.colors[i+j]))continue;
+  assert.deepEqual(neutral.colors.slice(i,i+3),[.37,.31,.27]);
+  assert.deepEqual(tinted.colors.slice(i,i+3),expected);
+  assert.ok(tinted.materialIndices[0].includes(i/3));changed++;
+ }
+ assert.equal(changed,6);
+}
+const tintPlans=plans.filter(p=>p.shellTint!==undefined);
+assert.ok(tintPlans.length>0);
+assert.ok(tintPlans.every(p=>!p.shellMaterial&&p.shellTint===Math.abs(Number(p.id)||0)%5));
+const untinted=storefrontVertices(plans.map(({shellTint,...p})=>p),h,dem.grid);
+assert.deepEqual(exact.positions,untinted.positions);
+assert.deepEqual(exact.materialIndices,untinted.materialIndices);
+assert.deepEqual(exact.ids,untinted.ids);
+let tintVertices=0;
+const masonryTint=new Set(exact.materialIndices[0]);
+for(let i=0;i<exact.colors.length;i+=3){
+ if(exact.colors.slice(i,i+3).every((c,j)=>c===untinted.colors[i+j]))continue;
+ assert.deepEqual(untinted.colors.slice(i,i+3),[.37,.31,.27]);
+ assert.ok(masonryTint.has(i/3));tintVertices++;
+}
+assert.ok(tintVertices>0);
+console.log(JSON.stringify({tintedShells:tintPlans.length,tintedFasciaTriangles:tintVertices/3}));
