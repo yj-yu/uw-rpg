@@ -1070,3 +1070,33 @@ test('malformed unrelated road entries and sparse mapped nodes never crash other
     assert.deepEqual(select(w,open,()=>7),select({...world,roads:[water]},open,()=>7));
   }
 });
+
+test('paired field tasks compare only independently validated checkpoints and retain their reward names',()=>{
+  const [a,b]=append([],world,open,terrainStub((x,z)=>z>100?8:17));
+  assert.equal(a.name,'Ai2 Research Walk — Burke-Gilman Trail');
+  assert.equal(b.name,'Ai2 Research Walk — Waterway 15');
+  assert.deepEqual(a.comparisonEvidence,{peerName:b.name,peerOsmId:b.osmId,differenceMetres:9});
+  assert.deepEqual(b.comparisonEvidence,{peerName:a.name,peerOsmId:a.osmId,differenceMetres:-9});
+  assert(a.story.includes('9.0 m higher than'));assert(b.story.includes('9.0 m lower than'));
+  assert(a.story.includes('not a walking route or surveyed grade'));
+});
+test('a missing peer is never advertised and level peers do not invent an elevation difference',()=>{
+  const [only]=append([],world,(x,z)=>z>100,terrainStub(()=>7));
+  assert.equal(only.comparisonEvidence,undefined);
+  assert(!only.story.includes('compare this model elevation with'));
+  const [a,b]=append([],world,open,terrainStub(()=>7));
+  assert.equal(a.comparisonEvidence.differenceMetres,0);
+  assert.equal(b.comparisonEvidence.differenceMetres,0);
+  assert(a.story.includes('at the same rounded model elevation as'));
+});
+test('sparse NHD boundary nodes suppress shoreline evidence but preserve valid discoveries',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[0,8],[20,8],[20,20],[0,20],[0,8]];
+  const sparse=outer.slice();delete sparse[1];
+  const hole=[[3,10],[5,10],[5,12],[3,12],[3,10]];delete hole[2];
+  for(const lake of [{name:'Lake Union',level:5.669,outer:sparse,holes:[]},{name:'Lake Union',level:5.669,outer,holes:[hole]}]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
