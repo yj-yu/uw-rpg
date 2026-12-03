@@ -681,3 +681,20 @@ assert.deepEqual(planStorefronts({...partialWorld,roads:[null,{},...partialWorld
 assert.deepEqual(planStorefronts({...partialWorld,roads:{}}),[]);
 assert.deepEqual(planStorefronts({...partialWorld,roads:[{...partialWorld.roads[0],points:[[-1e308,-12],[1e308,-12]]},...partialWorld.roads]}),clear);
 assert.deepEqual(planStorefronts({...partialWorld,roads:[{...partialWorld.roads[0],points:[[-20,-12],[-20,-12],[32,-12]]}]}),clear);
+
+
+// Overlapping OSM ways can establish clear coverage at different setbacks.
+// Do not reject the already-proven prefix merely because the more distant
+// way has an obstruction behind the nearer road. Keep checking its suffix.
+const overlapRoads=[
+ {...partialWorld.roads[0],id:10,points:[[-20,-10],[1.5,-10]]},
+ {...partialWorld.roads[0],id:11,points:[[0,-20],[32,-20]]}
+];
+const overlapBlocker={...blocker,points:[[.7,-17],[.9,-17],[.9,-15],[.7,-15]]};
+const overlapWorld={...partialWorld,roads:overlapRoads,buildings:[...partialWorld.buildings,overlapBlocker]};
+assert.deepEqual(planStorefronts(overlapWorld)[0].visibleBays,clear[0].visibleBays);
+assert.deepEqual(planStorefronts({...overlapWorld,roads:[...overlapRoads].reverse()})[0].visibleBays,clear[0].visibleBays);
+const suffixBlocker={...overlapBlocker,points:[[2,-17],[2.2,-17],[2.2,-15],[2,-15]]};
+assert.deepEqual(planStorefronts({...overlapWorld,buildings:[...partialWorld.buildings,suffixBlocker]})[0].visibleBays,[1,2,3]);
+const overlapGap=[overlapRoads[0],{...overlapRoads[1],points:[[1.6,-20],[32,-20]]}];
+assert.deepEqual(planStorefronts({...overlapWorld,roads:overlapGap})[0].visibleBays,[1,2,3]);
