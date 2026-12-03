@@ -745,3 +745,49 @@ if(T){
  assert.equal(noDem.landcoverData,world);assert.equal(noDem.stats,fallback.stats);assert.equal(noDem.landcoverBlocked,blocked);
  console.log('Quad composition: current lawn/walk overlay, no duplicate Yoshino rendering, exact petal clearance and no-DEM fallback');
 }
+
+
+// Reuse the actual current-main airborne renderer when available in a checkout.
+// The feature branch can precede that shared module; keep the contract fixture
+// runnable there and exercise the real factory after main is synchronized.
+if(T){
+ const url=new URL('../../systems/flowering-cherry.js',import.meta.url);
+ const factory=existsSync(url)?(await import('data:text/javascript;base64,'+Buffer.from(readFileSync(url)).toString('base64'))).cherryPetals:null;
+ const world={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
+  {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}},
+  {id:3,point:[-20,11],tags:{species:'fir'}},
+  {id:4,point:[-20,10],tags:{species:'Yoshino Cherry'}}]};
+ const heightAt=(x,z)=>30+.1*x-.05*z;
+ let legacyCalls=0,factoryCalls=0,airCalls=0;
+ const legacy=(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0},update:()=>legacyCalls++});
+ const addFallingPetals=(t,g,nodes,h)=>{
+  factoryCalls++;assert.deepEqual(nodes.map(n=>n.id),[1,2]);assert.equal(h,heightAt);
+  return factory?factory(t,g,nodes,h):{count:22,update:()=>airCalls++};
+ };
+ const scene=new T.Scene();
+ const opts={heightAt,ground:{},addQuadLandscape:legacy,addFallingPetals};
+ const result=replaceQuadLandscapeTrees(T,scene,world,opts);
+ assert.equal(result.stats.quadAirbornePetals,22);assert.equal(result.stats.petals,182);
+ assert.equal(result.stats.trees,2);assert.equal(result.stats.replacedTreeNodes,3);
+ assert.deepEqual(result.landcoverData.trees.map(n=>n.id),[3]);assert.equal(world.trees.length,4);
+ const mesh=scene.getObjectByName('Falling Yoshino petals');
+ const before=mesh?.instanceMatrix.array.slice();
+ result.update(.25,{x:-20,z:10});assert.equal(legacyCalls,1);
+ if(factory){
+  assert.equal(mesh.count,22);
+  assert(mesh.instanceMatrix.array.some((v,i)=>v!==before[i]));
+  assert(mesh.instanceMatrix.array.every(Number.isFinite));
+  result.update(.1,{x:1000,z:1000});assert.equal(mesh.visible,false);
+  result.update(.1,{x:-20,z:10});assert.equal(mesh.visible,true);
+ }else assert.equal(airCalls,1);
+ for(const season of ['summer','autumn','winter']){
+  const dormantScene=new T.Scene(),dormant=replaceQuadLandscapeTrees(T,dormantScene,world,{...opts,season});
+  assert.equal(dormant.stats.quadAirbornePetals,0);
+  assert.equal(dormantScene.getObjectByName('Falling Yoshino petals'),undefined);
+  dormant.update(.1,{x:0,z:0});
+ }
+ assert.equal(factoryCalls,1);assert.equal(legacyCalls,factory?6:4);
+ const fallback=replaceQuadLandscapeTrees(T,new T.Scene(),world,{...opts,ground:null});
+ assert.equal(fallback.landcoverData,world);assert.equal(factoryCalls,1);
+ console.log('Quad airborne petals: exact node mapping, shared update, seasonal guard and fallback');
+}
