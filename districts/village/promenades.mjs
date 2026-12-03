@@ -299,6 +299,16 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
 // must not become terrain overlays or decorative clearance obstacles.
 const validClosedRing=ring=>validParcelRing(ring)&&
  Math.abs(ring.slice(1).reduce((sum,b,i)=>sum+(ring[i][0]-ring[0][0])*(b[1]-ring[0][1])-(b[0]-ring[0][0])*(ring[i][1]-ring[0][1]),0))>1e-6;
+// Direct scalar bounds scan from authorized KAIST world.js (blob 2b63a75dbffd15c2d2af0101f857a861bf1af4d7).
+// Keep the exact OSM ring for the narrow phase; large NHD/OSM rings must
+// not exceed the JS argument limit or be rescanned for every furniture site.
+function ringBounds(p){
+ let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity; for (const q of p) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); minz = Math.min(minz, q[1]); maxz = Math.max(maxz, q[1]); }
+ return {ring:p,minX:minx,maxX:maxx,minZ:minz,maxZ:maxz};
+}
+function outsideRingBounds(x,z,b,margin){
+ return x<b.minX-margin||x>b.maxX+margin||z<b.minZ-margin||z>b.maxZ+margin;
+}
 function isGroundExclusion(area){
  const t=area.tags||{};
  if(!isGroundTagged(t))return false;
@@ -387,7 +397,7 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  // Unspecified pedestrian surfaces still define a mapped walking area.
  const exclusions=[...(world.areas||[]),...(world.roads||[])].filter(a=>
   isGroundExclusion(a)&&a.tags?.leisure!=='outdoor_seating');
- const rings=[...beds,...exclusions].map(a=>a.points).filter(validClosedRing);
+ const rings=[...beds,...exclusions].map(a=>a.points).filter(validClosedRing).map(ringBounds);
  // Same mapped nodes and row samples as the shared KAIST-derived landcover
  // renderer. Preserve its global deduplication and original collision filter;
  // do not add fictional tree positions or feed furniture clearance back into it.
@@ -398,8 +408,9 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  const nearRoot=makeVillageRootClearance(trees);
  return (x,z,radius=0)=>{
   const margin=Math.max(0,radius);
-  return nearStreet(x,z,margin)||nearRoot(x,z,margin)||rings.some(ring=>{
-   const hit=ringClearance(x,z,ring);
+  return nearStreet(x,z,margin)||nearRoot(x,z,margin)||rings.some(bounds=>{
+   if(outsideRingBounds(x,z,bounds,margin))return false;
+   const hit=ringClearance(x,z,bounds.ring);
    return hit.inside||hit.edge<=margin;
   });
  };
@@ -590,8 +601,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  for(const area of [...mappedAreas,...(roads||[])]){
   const ring=area.points;
   if(!isGroundExclusion(area)||!validClosedRing(ring))continue;
-  const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),margin=radius+.08;
-  exclusions.push({ring,minX:Math.min(...xs)-margin,maxX:Math.max(...xs)+margin,minZ:Math.min(...zs)-margin,maxZ:Math.max(...zs)+margin});
+  exclusions.push(ringBounds(ring));
  }
  const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads));
  const nearRoot=makeVillageRootClearance(treeLocations);
@@ -600,14 +610,14 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
   const ring=area.points;
   if(!validClosedRing(ring)||!ring.every(p=>drape.contains(...p)))continue;
   const pool=[];
-  const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
-  for(let x=Math.ceil(Math.min(...xs)/step)*step;x<Math.max(...xs);x+=step){
-   for(let z=Math.ceil(Math.min(...zs)/step)*step;z<Math.max(...zs);z+=step){
+  const {minX,maxX,minZ,maxZ}=ringBounds(ring);
+  for(let x=Math.ceil(minX/step)*step;x<maxX;x+=step){
+   for(let z=Math.ceil(minZ/step)*step;z<maxZ;z+=step){
     const {inside,edge}=ringClearance(x,z,ring);
     if(!inside||edge<radius+.08||blocked(x,z,radius))continue;
-    if(exclusions.some(({ring,minX,maxX,minZ,maxZ})=>{
-     if(x<minX||x>maxX||z<minZ||z>maxZ)return false;
-     const c=ringClearance(x,z,ring);return c.inside||c.edge<radius+.08;
+    if(exclusions.some(bounds=>{
+     if(outsideRingBounds(x,z,bounds,radius+.08))return false;
+     const c=ringClearance(x,z,bounds.ring);return c.inside||c.edge<radius+.08;
     }))continue;
     if(nearStreet(x,z,radius+.15))continue;
     // Leave a clear root collar around shared mapped tree/row locations.
@@ -615,7 +625,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     pool.push({x,z,y:drape.height(x,z),areaId:area.id,radius});
    }
   }
-  if(pool.length)pools.push({pool,used:new Uint8Array(pool.length),nearest:new Float64Array(pool.length).fill(Infinity),cx:(Math.min(...xs)+Math.max(...xs))/2,cz:(Math.min(...zs)+Math.max(...zs))/2,placed:0,left:pool.length});
+  if(pool.length)pools.push({pool,used:new Uint8Array(pool.length),nearest:new Float64Array(pool.length).fill(Infinity),cx:(minX+maxX)/2,cz:(minZ+maxZ)/2,placed:0,left:pool.length});
  }
  // Round-robin between beds; within each bed use farthest-point sampling.
  // A capped budget should cover the entire mapped polygon, not its first

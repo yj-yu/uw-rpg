@@ -1063,3 +1063,26 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  ground.dispose();
  console.log('Village shared rendered-triangle sampler regression passed');
 }
+
+ 
+// KAIST scalar bounds and exact narrow-phase checks retain site ordering,
+// avoid repeated parcel scans and handle long OSM water/landuse outlines.
+{
+ const square=(x,z,w,h)=>[pt(x,z),pt(x+w,z),pt(x+w,z+h),pt(x,z+h),pt(x,z)];
+ const garden={id:2200,tags:{leisure:'garden'},points:square(-12,-12,24,24)};
+ const parking={id:2201,tags:{amenity:'parking'},points:square(-4,-4,8,8)};
+ const drape={contains:()=>true,height:(x,z)=>x*.01-z*.02};
+ const baseline=gardenCoverSites([garden],[],drape,undefined,[],[parking]);
+ assert(baseline.length>0);
+ const points=Array.from({length:180000},(_,i)=>pt(600+50*Math.cos(i*2*Math.PI/180000),600+50*Math.sin(i*2*Math.PI/180000)));
+ points.push(points[0]);
+ const remote={id:2202,tags:{natural:'water'},points};
+ assert.deepEqual(gardenCoverSites([garden],[],drape,undefined,[],[parking,remote]),baseline);
+ const clear=villageFurnitureClearance({origin,areas:[parking,remote],roads:[],trees:[],treeRows:[]});
+ assert(!clear(...pt(0,20),1));
+ assert(clear(...pt(600,600),0));
+ assert(clear(...pt(5,0),1));
+ assert(!clear(...pt(5.01,0),1));
+ assert(clear(...pt(4,4),0));
+ console.log('Village scalar parcel bounds and exact furniture clearance passed');
+}
