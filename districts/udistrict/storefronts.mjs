@@ -18,7 +18,23 @@ export function planStorefronts(world){
   const a=r.points[i-1],b=r.points[i];
   if(station(a)&&station(b)&&Math.hypot(b[0]-a[0],b[1]-a[1])>1)segments.push({a,b,id:r.id});
  }
- const rings=(world.buildings||[]).filter(b=>Array.isArray(b.points)&&b.points.length>=4&&b.points.every(p=>p.length===2&&p.every(Number.isFinite))).map(b=>({b,p:b.points[0][0]===b.points.at(-1)[0]&&b.points[0][1]===b.points.at(-1)[1]?b.points.slice(0,-1):b.points.slice(),minX:Math.min(...b.points.map(p=>p[0])),maxX:Math.max(...b.points.map(p=>p[0])),minZ:Math.min(...b.points.map(p=>p[1])),maxZ:Math.max(...b.points.map(p=>p[1]))}));
+ // Preserve valid triangular neighboring footprints, even when the input
+ // ring omits its closing station. They can obstruct a mapped shop just
+ // like a rectangular building. Never turn a malformed station into an edge.
+ const rings=[];
+ for(const b of Array.isArray(world.buildings)?world.buildings:[]){
+  const points=b?.points;
+  if(!Array.isArray(points)||points.length<3||!points.every(station))continue;
+  const closed=points[0][0]===points.at(-1)[0]&&points[0][1]===points.at(-1)[1];
+  const p=closed?points.slice(0,-1):points.slice();
+  if(p.length<3||new Set(p.map(v=>v.join(','))).size<3)continue;
+  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+  for(const [x,z] of p){
+   minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+   minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+  }
+  rings.push({b,p,minX,maxX,minZ,maxZ});
+ }
  // Use a local spatial broad phase, following the upstream KAIST 20 m
  // building lookup pattern. Keep the exact footprint/corridor tests below.
  // Oversized bounds fall back to the full scan instead of allocating an

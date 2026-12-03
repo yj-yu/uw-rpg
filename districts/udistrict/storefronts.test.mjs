@@ -632,3 +632,11 @@ assert.deepEqual(planStorefronts(retagAve({},null)),[]);
 assert.deepEqual(planStorefronts(retagAve({},[[-20,-12],[32,-12],null,[NaN,0]])),clear);
 for(const origin of [[NaN,47.655],[-122.308,Infinity],['-122.308',47.655],[-122.308,47.655,0]])
  assert.deepEqual(planStorefronts({...partialWorld,origin}),[]);
+
+ // An unclosed triangle is still a valid neighboring footprint. Do not
+ // fabricate a visible frontage through it, or crash on malformed stations.
+ const triangleBlocker=[[.8,-6],[1.1,-6],[.95,-4]];
+ for(const points of [triangleBlocker,[...triangleBlocker,triangleBlocker[0]]])
+  assert.deepEqual(withBlocker(points)[0].visibleBays,[1,2,3]);
+ for(const b of [null,{}, {...blocker,points:[null,[1,2],[3,4]]},{...blocker,points:[[0,1],[0,1],[1,2]]}])
+  assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,b]}),clear);
