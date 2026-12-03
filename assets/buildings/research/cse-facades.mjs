@@ -259,6 +259,16 @@ export function researchPlan(b) {
        const courses=Math.max(2,Math.ceil(panelHeight/.65));
        for(let k=1;k<courses;k++)add("clayJoint",t,center+panelHeight*(k/courses-.5),w-.035,.016,.016,depth+.052);
       }else for(const k of [-.16,.17])add("clayJoint",t,center+k*fh,w-.035,.016,.016,depth+.052);
+      // Panorama 1021371153329516 shows the horizontal terracotta courses
+      // continuing around the projecting upper ends. Carry the existing
+      // face seams onto both exposed side returns without widening the clay.
+      // A thin seam cue, not a measured rainscreen joint or source texture.
+      if(cap&&f>=2&&depth>.10){
+       for(const side of [-1,1])for(const k of [-.16,.17]){
+        add("clayJoint",t+side*(w/2+.007),center+k*fh,depth-.03,.016,.016,depth/2+.045,angle+Math.PI/2);
+        panels.at(-1).claySideJoint=true;
+       }
+      }
      }else{
       const w=bay-2*(cap&&f>0?Math.min(.045,margin):margin);
       // East-end photo: dark base below the recessed ground-floor glazing.
