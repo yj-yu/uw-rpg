@@ -658,6 +658,39 @@ export function researchPlan(b) {
     fixture("black",.69,1.04,.10,.90,"vent");
     fixture("metal",.76,1.12,.04,.98,"cap");
    }
+   // LMN / Tim Griffith and Mortenson aerial views show a dark flat-roof
+   // glazed event pavilion west of the central rooflight. All dimensions
+   // are visual estimates. Retain the main roof datum and OSM collision.
+   const pw=18,pd=10,rw=pw+.30,rd=pd+.30,ph=3.25;
+   const fixtures=panels.filter(q=>q.rooflight||q.roofEquipment);
+   const candidates=[];
+   for(let pu=a0+rw/2;pu<=a1-rw/2;pu+=.5)for(let pv=b0+rd/2;pv<=b1-rd/2;pv+=.5){
+    const px=pu*ux+pv*nx,pz=pu*uz+pv*nz;
+    if(px>u*ux+v*nx-10)continue;
+    if(fixtures.some(q=>Math.abs(pu-q.x*ux-q.z*uz)<rw/2+q.w/2+1&&
+      Math.abs(pv-q.x*nx-q.z*nz)<rd/2+q.d/2+1))continue;
+    // Sample the whole footprint, not just the corners of the concave roof.
+    if(!Array.from({length:Math.ceil(rw/.5)+1},(_,i)=>-rw/2+rw*i/Math.ceil(rw/.5))
+      .every(a=>Array.from({length:Math.ceil(rd/.5)+1},(_,j)=>-rd/2+rd*j/Math.ceil(rd/.5))
+       .every(b=>clear(px+ux*a+nx*b,pz+uz*a+nz*b))))continue;
+    candidates.push({pu,pv,px,pz});
+   }
+   candidates.sort((a,b)=>a.px-b.px||Math.abs(a.pv-v)-Math.abs(b.pv-v)||a.pu-b.pu);
+   if(candidates.length){
+    const {px,pz}=candidates[0];
+    const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,
+     x:px+ux*a+nx*b,y:h+y,z:pz+uz*a+nz*b,w,ht,d,angle:angle+rot,
+     roofFixture:true,roofPavilion:kind});
+    part("black",0,0,1.50,pw,3,pd,0,"core");
+    part("black",0,0,ph-.125,rw,.25,rd,0,"roof");
+    for(const side of [-1,1]){
+     // Exterior glazing cues over a dark core; no accessible interior.
+     for(let k=0;k<6;k++)part("glass",(k-2.5)*pw/6,side*(pd/2+.04),1.57,pw/6-.27,2.66,.08,0,"glass");
+     for(let k=0;k<=6;k++)part(k%2===0?"clay0":"black",(k-3)*(pw-.22)/6,side*(pd/2+.09),1.57,k%2===0?.18:.08,2.86,.10,0,"pier");
+     for(let k=0;k<3;k++)part("glass",side*(pw/2+.04),(k-1)*pd/3,1.57,pd/3-.27,2.66,.08,Math.PI/2,"glass");
+     for(let k=0;k<=3;k++)part(k===0||k===3?"clay0":"black",side*(pw/2+.09),(k-1.5)*(pd-.22)/3,1.57,k===0||k===3?.18:.08,2.86,.10,Math.PI/2,"pier");
+    }
+   }
   }
  }
  return {profile,ring,h,panels,...(gates?{lowerRing,splitY}:{})};
@@ -667,7 +700,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
  const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
- const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h;
+ const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=panels.some(p=>p.roofPavilion)?h+3.25:h;
  const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0],gatesRoof:[0xa49f93,.96,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
