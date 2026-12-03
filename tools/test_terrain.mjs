@@ -326,3 +326,41 @@ console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegress
  }
  console.log('KAIST surface face cleanup: 6 grid seam, duplicate, winding and area cases passed');
 }
+
+ // SNU broad-phase grid must retain the exact previous NHD ring/hole and
+ // first-overlapping-polygon behavior, including negative cell boundaries.
+ {
+  const {makeWaterLookup}=await import('../systems/terrain.js');
+  const bounds=p=>({...p,minX:Math.min(...p.outer.map(q=>q[0])),maxX:Math.max(...p.outer.map(q=>q[0])),minZ:Math.min(...p.outer.map(q=>q[1])),maxZ:Math.max(...p.outer.map(q=>q[1]))});
+  const ring=(x,z,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>z)!=(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes};
+  const linear=(ps,x,z)=>ps.find(p=>x>=p.minX&&x<=p.maxX&&z>=p.minZ&&z<=p.maxZ&&ring(x,z,p.outer)&&!p.holes.some(h=>ring(x,z,h)));
+  const rectangle=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d],[a,b]];
+  const synthetic=[{name:'first',level:5.1,outer:rectangle(-256,-128,128,256),holes:[rectangle(-128,0,0,128)]},{name:'second',level:4.9,outer:rectangle(-128,-128,256,256),holes:[]}].map(bounds);
+  const cases=[synthetic,[...synthetic,bounds({name:'wide fallback',level:5,outer:rectangle(-100000,-100000,100000,100000),holes:[]})],dem.water.map(bounds)];
+  let checks=0;
+  for(const ps of cases){
+   const indexed=makeWaterLookup(ps);
+   for(let x=-256;x<=256;x+=16)for(let z=-256;z<=256;z+=16){assert.equal(indexed(x,z),linear(ps,x,z));checks++;}
+  }
+  const actual=cases[2],indexed=makeWaterLookup(actual);
+  for(let j=0;j<grid.nz;j+=7)for(let i=0;i<grid.nx;i+=7){
+   const x=grid.x+i*grid.dx,z=grid.z+j*grid.dz;assert.equal(indexed(x,z),linear(actual,x,z));checks++;
+  }
+  for(const p of actual)for(const [x,z] of p.outer){assert.equal(indexed(x,z),linear(actual,x,z));checks++;}
+  console.log('SNU water polygon broad phase: '+checks+' exact reference comparisons on synthetic and real Seattle DEM positions passed');
+ }
+
+// KAIST single-pass bounds: preserve original geometry and handle large rings.
+{
+ const {waterBounds}=await import('../systems/terrain.js');
+ for(const p of dem.water){
+  const b=waterBounds(p);
+  assert.deepEqual([b.minX,b.maxX,b.minZ,b.maxZ],[Math.min(...p.outer.map(q=>q[0])),Math.max(...p.outer.map(q=>q[0])),Math.min(...p.outer.map(q=>q[1])),Math.max(...p.outer.map(q=>q[1]))]);
+  assert.equal(b.outer,p.outer);assert.equal(b.holes,p.holes);assert.equal(b.level,p.level);
+ }
+ const outer=Array.from({length:200001},(_,i)=>[i-100000,100000-i]);
+ const b=waterBounds({outer,holes:[],level:5.1});
+ assert.deepEqual([b.minX,b.maxX,b.minZ,b.maxZ],[-100000,100000,-100000,100000]);
+ assert.equal(b.outer,outer);
+ console.log('KAIST bounds scan: real NHD rings and 200001-point synthetic stress case passed');
+}

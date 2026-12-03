@@ -498,6 +498,21 @@ if(process.argv.includes('--three')){
  const badRuntime={...terrain,wet:(x,z)=>Math.abs(x-(g.x+ix*g.dx))<1e-8&&Math.abs(z-(g.z+iz*g.dz))<1e-8};
  assert.equal(mountSurveyedStorefronts(T,scene,world,badRuntime,dem).count,0);
  assert.equal(scene.children.length,0);
+ // A sampler can agree at every DEM node while using bilinear interpolation
+ // between them. Reject that mismatch on a real touched cell.
+ const bilinear=(x,z)=>{
+  const u=Math.max(0,Math.min(g.nx-1,(x-g.x)/g.dx)),v=Math.max(0,Math.min(g.nz-1,(z-g.z)/g.dz));
+  const i=Math.min(g.nx-2,Math.floor(u)),j=Math.min(g.nz-2,Math.floor(v)),a=u-i,b=v-j,k=j*g.nx+i;
+  return (1-a)*(1-b)*g.heights[k]+a*(1-b)*g.heights[k+1]+(1-a)*b*g.heights[k+g.nx]+a*b*g.heights[k+g.nx+1];
+ };
+ const [cx,cz]=plans[0].center;
+ const col=Math.floor((cx-g.x)/g.dx),row=Math.floor((cz-g.z)/g.dz);
+ const sampleX=g.x+(col+1/3)*g.dx,sampleZ=g.z+(row+1/3)*g.dz;
+ const wrongInterior={...terrain,height:(x,z)=>Math.abs(x-sampleX)<1e-8&&Math.abs(z-sampleZ)<1e-8?h(x,z)+.05:h(x,z)};
+ assert.equal(mountSurveyedStorefronts(T,scene,world,wrongInterior,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,height:bilinear},dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,wet:(x,z)=>Math.abs(x-sampleX)<1e-8&&Math.abs(z-sampleZ)<1e-8},dem).count,0);
+ assert.equal(scene.children.length,0);
  const mounted=mountSurveyedStorefronts(T,scene,world,terrain,dem);
  assert.deepEqual(mounted.ids,exact.ids);
  assert.equal(mounted.mesh.geometry.index.count,exact.positions.length/3);

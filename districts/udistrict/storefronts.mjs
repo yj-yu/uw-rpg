@@ -1,3 +1,4 @@
+import {triangleHeight} from '../../systems/terrain.js';
 // District-only enhancement of the existing UW building batches. OSM mapped retail footprints, not photo-reconstructed facades.
 // Keep the planner and mesh generator on identical bay boundaries.
 function bayLayout(len){
@@ -411,7 +412,20 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  // rectangular cell coverage local. The largest projection is 75 mm.
  const plans=planStorefronts(world);
  if(!Array.isArray(g.heights)||g.heights.length!==pos.count)return empty();
- const checked=new Set();
+ const checked=new Set(),checkedCells=new Set();
+ const checkCell=(ix,iz)=>{
+  const k=iz*(g.nx-1)+ix;
+  if(checkedCells.has(k))return true;
+  checkedCells.add(k);
+  // Node values alone cannot distinguish bilinear interpolation or the
+  // opposite diagonal from the shared terrain triangle sampler.
+  for(const [a,b] of [[1/3,1/3],[2/3,2/3],[.5,.5]]){
+   const x=g.x+(ix+a)*g.dx,z=g.z+(iz+b)*g.dz;
+   const expected=triangleHeight(g,g.heights,x,z);
+   if(terrain.wet?.(x,z)||!(Math.abs(terrain.height(x,z)-expected)<.001))return false;
+  }
+  return true;
+ };
  const checkArea=points=>{
   const u=points.map(([x])=>(x-g.x)/g.dx),v=points.map(([,z])=>(z-g.z)/g.dz);
   if(![...u,...v].every(Number.isFinite)||Math.min(...u)<0||Math.min(...v)<0||
@@ -428,6 +442,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
       !(Math.abs(pos.getY(k)-expected)<.001)||
       !(Math.abs(terrain.height(px,pz)-expected)<.001))return false;
   }
+  for(let iz=j0;iz<=j1;iz++)for(let ix=i0;ix<=i1;ix++)if(!checkCell(ix,iz))return false;
   return true;
  };
  for(const plan of plans){
