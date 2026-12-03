@@ -223,12 +223,15 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null){
  // Preserve the signature Quad cherry silhouettes; simplify only non-cherry sectors.
  const distant={trunk:stemGeometry(T,true,true),crown:crownGeometry(T,true,true)};
  const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
- let treeSectors=0;
+ // Like the KAIST canopy batch (campus-planting.js, blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5),
+ // share one foliage material and procedural texture. Species differences are
+ // already carried by the per-instance color and transform.
+ let sharedCanopyMat=null,treeSectors=0;
  for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
   const cherry=kind==='cherry';
   // Per-instance colors are already linearized by Three.Color. A white base
   // avoids multiplying the Seattle palette by a second dark green tint.
-  const canopyMat=cherry?new T.MeshStandardMaterial({color:0xe9aeca,roughness:.95}):leafMaterial(T,0xffffff);
+  const canopyMat=cherry?new T.MeshStandardMaterial({color:0xe9aeca,roughness:.95}):(sharedCanopyMat??=leafMaterial(T,0xffffff));
   treeSectors+=addTreeSectorMeshes(T,scene,pts,kind,height,cherry?cherryTrunk:branchTrunk,cherry?cherryCrown:branchCrown,trunkMat,canopyMat,distant);
  }
 
