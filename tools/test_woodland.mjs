@@ -234,3 +234,34 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  geo.dispose();mat.dispose();
  console.log('KAIST canopy orientation: real instance transforms stable across source order and LOD');
 }
+
+// Reuse the donor's single canopy material across both non-cherry species.
+// The actual Three.js instance colors and near/far transforms remain independent.
+{
+ const {addLandcover}=await import('../systems/landcover.js');
+ const trees=[
+  {id:1,point:[0,0],tags:{genus:'Pseudotsuga'}},
+  {id:2,point:[12,0],tags:{leaf_type:'broadleaved'}},
+  {id:3,point:[24,0],tags:{genus:'Prunus'}}
+ ];
+ const previous=globalThis.document;
+ let canvases=0;
+ globalThis.document={createElement(){canvases++;return {getContext:()=>({fillRect(){},beginPath(){},ellipse(){},fill(){}})}}};
+ try{
+  const scene=new T.Scene(),stats=addLandcover(T,scene,{trees},()=>12);
+  const canopies=scene.children.filter(o=>o.isLOD&&o.levels[0].object.name.includes('canopies'));
+  assert.equal(stats.trees,3);assert.equal(canvases,1);assert.equal(canopies.length,2);
+  const [a,b]=canopies.map(o=>o.levels[0].object);
+  assert.equal(a.material,b.material);
+  assert.notEqual(a.instanceColor,b.instanceColor);
+  assert.notDeepEqual([...a.instanceColor.array],[...b.instanceColor.array]);
+  for(const lod of canopies)assert.equal(lod.levels[0].object.material,lod.levels[1].object.material);
+  const cherry=scene.children.find(o=>o.isInstancedMesh&&o.name.includes('cherry canopies'));
+  assert(cherry);assert.notEqual(cherry.material,a.material);
+  canvases=0;addLandcover(T,new T.Scene(),{trees:[trees[2]]},()=>12);assert.equal(canvases,0);
+  addLandcover(T,new T.Scene(),{trees:[]},()=>12);assert.equal(canvases,0);
+ }finally{
+  if(previous===undefined)delete globalThis.document;else globalThis.document=previous;
+ }
+ console.log('KAIST shared foliage material: one texture, independent species colors, cherry exclusion');
+}
