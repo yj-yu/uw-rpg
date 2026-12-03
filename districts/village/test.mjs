@@ -925,3 +925,31 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village shared guide hierarchy, deduplication and elevation forwarding passed');
 }
+
+
+// Ordinary Village parcels share the donor's vertex-color material while
+// tagged synthetic grass retains the dedicated turf material and exact IDs.
+{
+ const fixture={...areaWorld,trees:[],treeRows:[],areas:[
+  {id:1801,tags:{leisure:'garden'},points:areaPoints},
+  {id:1802,tags:{landuse:'grass',surface:'artificial_turf'},points:areaPoints},
+  {id:1803,tags:{landuse:'grass'},points:areaPoints},
+  {id:1804,tags:{landuse:'grass',surface:'artificial_turf'},points:areaPoints},
+  {id:1805,tags:{leisure:'garden'},points:areaPoints}
+ ]};
+ const scene=new T.Scene();
+ const stats=addVillageLandcover(T,scene,fixture,()=>0,()=>false,ground,addLandcover);
+ const ordinary=scene.children.filter(m=>['OSM grass area','OSM garden area'].includes(m.name));
+ const turf=scene.children.filter(m=>m.name==='OSM grass area (artificial turf)');
+ assert.equal(stats.villageDrapedAreas,5);
+ assert.equal(stats.villageTurfAreas,2);
+ assert.equal(stats.areas.garden,2);
+ assert.equal(stats.areas.grass,3);
+ assert.equal(ordinary.length,3);
+ assert.equal(new Set(ordinary.map(m=>m.material)).size,1);
+ assert.equal(new Set(turf.map(m=>m.material)).size,1);
+ assert.notEqual(ordinary[0].material,turf[0].material);
+ assert.deepEqual(turf.map(m=>m.userData.osmAreaId),[1802,1804]);
+ assert(ordinary.every(m=>m.material.map===null&&m.geometry.attributes.color.count===m.geometry.attributes.position.count));
+ console.log('Village shared natural parcel material and independent turf IDs passed');
+}
