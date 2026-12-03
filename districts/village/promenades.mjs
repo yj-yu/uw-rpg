@@ -364,10 +364,38 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  };
 }
 
+// Feed the existing SNU CC0 loader only usable ground-level road runs.
+// Split at malformed nodes instead of inventing a connection across a gap.
+// The full original world still supplies the separate mapped clearance guard.
+export function villageFurnitureRoads(world){
+ const center=villageCenter(world);if(!center)return [];
+ const roads=[];
+ for(const road of world.roads||[]){
+  const t=road.tags||{};
+  // Like SNU street placement, seed from ground-level routes, not indoor
+  // paths, elevated links, closed plaza outlines or restricted paths.
+  if(!t.highway||!isGroundTagged(t)||t.area==='yes'||t.access==='private'||t.access==='no'||t.foot==='no'||
+   ['proposed','construction','raceway','corridor','elevator'].includes(t.highway))continue;
+  let run=[];
+  const flush=()=>{
+   if(run.length>1&&run.some((b,i)=>i>0&&Math.hypot(b[0]-run[i-1][0],b[1]-run[i-1][1])>=.1&&
+    segmentDistance(center[0],center[1],run[i-1],b)<RADIUS+60))
+    roads.push({...road,points:run});
+   run=[];
+  };
+  for(const point of Array.isArray(road.points)?road.points:[]){
+   if(!Array.isArray(point)||point.length!==2||!point.every(Number.isFinite)){flush();continue;}
+   run.push(point);
+  }
+  flush();
+ }
+ return roads;
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
- const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
+ const nearby={...world,roads:villageFurnitureRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const drape=promenadeDrape(groundGeometry);
  const exactHeight=(x,z)=>drape?.contains(x,z)?drape.height(x,z):height(x,z);

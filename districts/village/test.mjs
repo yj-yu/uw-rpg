@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -836,3 +836,37 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   assert.deepEqual(gardenCoverSites([{...beds[0],points:[...beds[0].points.slice(0,-1),null,beds[0].points[0]]}],[],drape),[]);
   console.log('Village stable foliage tint and malformed OSM ring/centerline guard passed');
  }
+
+// The existing SNU CC0 loader assumes finite adjacent coordinates.
+// Feed it ground-level public line runs only; do not connect missing nodes.
+{
+ const route=(id,tags,points)=>road(id,{highway:'footway',...tags},points);
+ const split=[pt(-20,0),pt(-10,0),null,pt(10,0),pt(20,0),[NaN,0],pt(30,0)];
+ const crossing=[pt(-350,0),pt(350,0)];
+ const ordinary=[pt(0,20),pt(20,20)];
+ const fixture={origin,roads:[
+  route(1500,{},split),route(1501,{},crossing),route(1502,{bridge:'no',tunnel:'no',level:'0'},ordinary),
+  route(1503,{level:'1'},ordinary),route(1504,{indoor:'yes'},ordinary),route(1505,{bridge:'viaduct'},ordinary),
+  route(1506,{access:'private'},ordinary),route(1507,{area:'yes'},ordinary),
+  route(1508,{highway:'construction'},ordinary),route(1509,{},[pt(400,0),pt(420,0)]),
+  route(1510,{},undefined),route(1511,{foot:'no'},ordinary),route(1512,{location:'underground'},ordinary),
+  route(1513,{},[pt(0,0),pt(0,0)]),route(1514,{access:'no'},ordinary)
+ ]};
+ const runs=villageFurnitureRoads(fixture);
+ assert.deepEqual(runs.map(r=>r.id),[1500,1500,1501,1502]);
+ assert.deepEqual(runs[0].points,split.slice(0,2));
+ assert.deepEqual(runs[1].points,split.slice(3,5));
+ assert.deepEqual(runs[2].points,crossing);
+ assert.deepEqual(runs[3].points,ordinary);
+ assert.equal(fixture.roads[0].points,split);
+ assert.deepEqual(villageFurnitureRoads({roads:fixture.roads}),[]);
+ const realRuns=villageFurnitureRoads(world),source=new Map(world.roads.map(r=>[r.id,r]));
+ assert(realRuns.length>0);
+ for(const run of realRuns){
+  assert(run.points.length>=2&&run.points.every(p=>p.length===2&&p.every(Number.isFinite)));
+  const original=source.get(run.id);assert(original);
+  const start=original.points.findIndex((p,i)=>p===run.points[0]&&run.points.every((q,j)=>original.points[i+j]===q));
+  assert(start>=0,'Every loader run must remain an original contiguous OSM sequence');
+ }
+ console.log('Village SNU furniture input guard:',realRuns.length,'mapped ground-level road runs');
+}
