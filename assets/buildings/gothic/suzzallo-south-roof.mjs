@@ -1,6 +1,6 @@
 // Original estimated roof for the documented 1935 south wing, not a survey.
 // Metric campus X/Z; no extra collision or separate building.
-import {createSuzzalloSlate} from './suzzallo-slate.mjs';
+import {createSuzzalloSlate,suzzalloRoofLattice} from './suzzallo-slate.mjs';
 
 // Clip each projected ring segment against the closed rectangle (slab test).
 function crossesRect(a,b,min,max){
@@ -53,7 +53,21 @@ export function createSuzzalloSouthRoof(T,b,relief,detail){
   const slope=createSuzzalloSlate(T,plan,detail,slate);slate.dispose();
   slope.name='South wing slate slopes';
   const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(plan.gables.flat(),3));
+  // Match the slope lattice at both gable ends, including the ridge.
+  // The bottom remains open to the existing building envelope.
+  let gablePositions=plan.gables.flat();
+  if(detail==='high'){
+    const {ts,ds,vertex}=suzzalloRoofLattice(plan,detail);
+    gablePositions=[];
+    for(const [t,reverse] of [[ts[0],false],[ts[ts.length-1],true]]){
+      const profile=ds.map(d=>vertex(t,d));
+      const ring=[profile[0],...profile.slice(1).reverse()];
+      if(reverse)ring.reverse();
+      const center=profile[0].map((v,i)=>(v+profile[profile.length-1][i]+profile[(profile.length-1)/2][i])/3);
+      for(let i=0;i<ring.length;i++)gablePositions.push(...center,...ring[i],...ring[(i+1)%ring.length]);
+    }
+  }
+  geo.setAttribute('position',new T.Float32BufferAttribute(gablePositions,3));
   geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
   const gable=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x986c51,roughness:.85}));
   gable.name='South wing brick gables';
