@@ -76,7 +76,7 @@ for(const p of [...plans,fixture,reverse]){
  const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
  for(let i=0;i<a.positions.length;i+=9){
   // The solid sill has upward, downward and lateral faces tested below.
-  if(a.colors[i]===.205||a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
+  if(a.colors[i]===.215||a.colors[i]===.205||a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
@@ -1086,3 +1086,25 @@ assert.deepEqual(planStorefronts({...partialWorld,buildings:[{...partialWorld.bu
 const duplicatedBlockers={...obstructed,buildings:[...obstructed.buildings,
  {...obstructed.buildings[1],points:[[25,-8],[26,-8],[26,-7],[25,-7],[25,-8]]}]};
 assert.deepEqual(planStorefronts(duplicatedBlockers),planStorefronts(obstructed));
+
+ 
+// Lower glazing shoes are generic metal hardware, not surveyed entrances.
+// They remain inside the existing sill projection envelope in either winding.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.215)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3){verts.push(mesh.positions.slice(j,j+3));assert.ok(mesh.materialIndices[1].includes(j/3));}
+  assert.ok([x,X,U].every(v=>v<p.len/2)||[x,X,U].every(v=>v>p.len/2));
+ }
+ assert.equal(verts.length,60);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.ok(verts.every(([x,y,z])=>x>=.326-1e-9&&x<=2.574+1e-9&&Math.abs(x-p.len/2)>=.0335-1e-9&&y>=.506-1e-9&&y<=.555+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
+}
+const shoeTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.215).length;
+assert.ok(shoeTriangles>0&&shoeTriangles%20===0);
+console.log(JSON.stringify({lowerGlazingShoes:shoeTriangles/10,shoeTriangles}));
