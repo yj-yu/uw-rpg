@@ -654,11 +654,15 @@ export function turfPixels(size=64){
 }
 function applyVillageTurf(T,mesh,map,material=null){
  const g=mesh.geometry,p=g.attributes.position,c=g.attributes.color;
- const uv=new Float32Array(p.count*2),green=new T.Color(0x638b49);
+ // Retain the shared KAIST/SNU parcel vertex-color modulation instead of
+ // flattening all tagged turf vertices to one color. Convert the donor's
+ // grass palette (UW landcover.js blob bd77c218eaeaa34959ee5270b298bdc52224d12a) to the
+ // existing Village turf palette in linear color space; leave the DEM alone.
+ const uv=new Float32Array(p.count*2),green=new T.Color(0x638b49),grass=new T.Color(0x719568);
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),z=p.getZ(i);
   uv[i*2]=x/.5;uv[i*2+1]=z/.5;
-  c.setXYZ(i,green.r,green.g,green.b);
+  c.setXYZ(i,c.getX(i)*green.r/grass.r,c.getY(i)*green.g/grass.g,c.getZ(i)*green.b/grass.b);
  }
  g.setAttribute('uv',new T.BufferAttribute(uv,2));c.needsUpdate=true;
  // The shared KAIST area renderer can reuse one material across all landcover.
