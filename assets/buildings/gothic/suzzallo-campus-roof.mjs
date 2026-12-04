@@ -475,6 +475,30 @@ function validateBakedRoof(T,p,scene,detail){
   return true;
 }
 
+// The three trim primitives deliberately share the exact expanded surface
+// at both distances. Validate the pair, not just each standalone roof, so
+// a mismatched cached or regenerated GLB cannot pop at the LOD boundary.
+function sameBakedRoofSilhouette(high,low){
+  const names=['South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging'];
+  const collect=scene=>{const meshes=new Map();scene.traverse(o=>{if(o.isMesh)meshes.set(o.material.name,o);});return meshes;};
+  const a=collect(high),b=collect(low);
+  for(const name of names){
+    const x=a.get(name),y=b.get(name);
+    if(!x||!y||!x.material.color.equals(y.material.color)||
+       x.material.roughness!==y.material.roughness||x.material.metalness!==y.material.metalness)return false;
+    const g=x.geometry,k=y.geometry;
+    if(g.index.count!==k.index.count)return false;
+    for(let i=0;i<g.index.count;i++){
+      const j=g.index.getX(i),l=k.index.getX(i);
+      for(const attr of ['position','normal']){
+        const p=g.attributes[attr],q=k.attributes[attr];
+        if(p.getX(j)!==q.getX(l)||p.getY(j)!==q.getY(l)||p.getZ(j)!==q.getZ(l))return false;
+      }
+    }
+  }
+  return true;
+}
+
 // Both detached decoded GLBs must pass before either is parented.
 export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
   if(!highScene?.isObject3D||!lowScene?.isObject3D||
@@ -482,7 +506,8 @@ export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
      highScene===entry?.mesh||lowScene===entry?.mesh)return null;
   const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
   const {p,model,probes}=supported;
-  if(!validateBakedRoof(T,p,highScene,'high')||!validateBakedRoof(T,p,lowScene,'low'))return null;
+  if(!validateBakedRoof(T,p,highScene,'high')||!validateBakedRoof(T,p,lowScene,'low')||
+     !sameBakedRoofSilhouette(highScene,lowScene))return null;
   const {start,end,near,far,eave}=p.roof;
   const [x,z]=p.at((start+end)/2,-(near+far)/2);
   const root=new T.Group();root.name=ROOF_NAME;
