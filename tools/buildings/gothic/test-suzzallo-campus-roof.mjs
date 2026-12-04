@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const site=JSON.parse(read('data/landmark-sites.json')).buildings.find(b=>b.id==='relation/2955450');
@@ -283,4 +283,34 @@ model.remove(roofLOD);assert.equal(model.children.length,before);
   const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2))+.025;
   assert.equal(hit?.object.material.name,'South wing slate eave edging');assert(Math.abs(hit.point.y-y)<1e-4);
  }
+}
+
+
+// The asynchronous engine-facing adapter must share requests and fail closed.
+{
+ const decode=async detail=>{
+  const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
+  return new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
+ };
+ const urls={highURL:'near.glb',lowURL:'far.glb'};
+ let calls=0;
+ const loader={loadAsync:url=>{calls++;return decode(url===urls.highURL?'high':'low');}};
+ const a=loadCampusSuzzalloBakedRoofLOD(T,entry,loader,urls);
+ const b=loadCampusSuzzalloBakedRoofLOD(T,entry,loader,urls);
+ assert.equal(a,b);
+ const attached=await a;assert(attached);assert.equal(calls,2);
+ assert.equal(model.children.length,before+1);
+ assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,entry,loader,urls),null);
+ assert.equal(calls,2);model.remove(attached);
+ // No partial patch if one request rejects. A new request can retry.
+ const bad={loadAsync:url=>url===urls.highURL?Promise.reject(new Error('fixture')):decode('low')};
+ assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,entry,bad,urls),null);
+ assert.equal(model.children.length,before);
+ const retry=await loadCampusSuzzalloBakedRoofLOD(T,entry,loader,urls);assert(retry);model.remove(retry);
+ // The same entry may be rebound to a different model while requests run.
+ const pending=loadCampusSuzzalloBakedRoofLOD(T,entry,loader,urls);
+ entry.mesh=model.clone(true);
+ assert.equal(await pending,null);entry.mesh=model;
+ assert.equal(model.children.length,before);
+ assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,{...entry,id:'way/2955450'},loader,urls),null);
 }
