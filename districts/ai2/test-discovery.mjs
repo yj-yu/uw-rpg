@@ -1263,3 +1263,17 @@ test('equal or missing peer grades retain the existing evidence boundaries',()=>
   assert.equal(only.comparisonEvidence,undefined);
   assert(!only.story.includes('Compare the two validated 6 m entries'));
 });
+
+test('peer field notes distinguish uphill and downhill in each independently validated walking direction',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  // Restrict each checkpoint to a west-side entry, with opposite slopes.
+  const block=x=>x>12;
+  const h=(x,z)=>z>50?7-x*.15:7+x*.04;
+  const [a,b]=append([],w,block,terrainStub(h));
+  assert(a&&b);
+  assert.deepEqual([a.comparisonEvidence.localUphillGradePercent,a.comparisonEvidence.localDownhillGradePercent,a.comparisonEvidence.peerUphillGradePercent,a.comparisonEvidence.peerDownhillGradePercent],[4,0,0,15]);
+  assert.deepEqual([b.comparisonEvidence.localUphillGradePercent,b.comparisonEvidence.localDownhillGradePercent,b.comparisonEvidence.peerUphillGradePercent,b.comparisonEvidence.peerDownhillGradePercent],[0,15,4,0]);
+  assert(a.story.includes('4.0% / 0.0% here versus 0.0% / 15.0% at '+b.name));
+  const reversed={...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(append([],reversed,block,terrainStub(h)).map(p=>p.comparisonEvidence),[a,b].map(p=>p.comparisonEvidence));
+});
