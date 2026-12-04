@@ -24,11 +24,19 @@ assert.equal(model.children.length,before+1);
 assert.equal(attachCampusSuzzalloRoof(T,entry),null);
 // The first full course has 18 tiles; the following course has half-width ends.
 const tilePositions=patch.children[0].geometry.attributes.position;
-assert.equal(tilePositions.count,1480);
+assert.equal(tilePositions.count,2145);
 const tileWidth=(i,j)=>new T.Vector3().fromBufferAttribute(tilePositions,i).distanceTo(new T.Vector3().fromBufferAttribute(tilePositions,j));
 assert(Math.abs(tileWidth(0,1)-1.5)<1e-4);
-assert(Math.abs(tileWidth(72,73)-.75)<1e-4);
-assert(Math.abs(tileWidth(144,145)-.75)<1e-4);
+// Exact-position edge incidence: every interior shared edge must be paired.
+const tileGeo=patch.children[0].geometry, edges=new Map();
+const key=i=>[tilePositions.getX(i),tilePositions.getY(i),tilePositions.getZ(i)].map(n=>n.toFixed(5)).join(',');
+for(let i=0;i<tileGeo.index.count;i+=3){
+ const tri=[0,1,2].map(k=>tileGeo.index.getX(i+k));
+ for(let k=0;k<3;k++){const e=[key(tri[k]),key(tri[(k+1)%3])].sort().join('|');edges.set(e,(edges.get(e)||0)+1);}
+}
+const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+const local=k=>{const [x,y,z]=k.split(',').map(Number);return [(x-ax)*(bx-ax)+(z-az)*(bz-az),(x-ax)*(cx-ax)+(z-az)*(cz-az)];};
+for(const [e,n] of edges){assert(n===1||n===2);if(n===1){const [a,b]=e.split('|').map(local);assert([[0,p.roof.start],[0,p.roof.end],[1,p.roof.near],[1,p.roof.far]].some(([i,v])=>Math.abs(a[i]-v)<1e-4&&Math.abs(b[i]-v)<1e-4));}}
 const box=new T.Box3().setFromObject(patch);
 assert(Math.abs(box.min.y-30.38)<1e-5&&Math.abs(box.max.y-34.7)<1e-5);
 for(const mesh of patch.children){
@@ -56,7 +64,7 @@ assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'invalid'}),null);
 const coarse=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert(coarse);assert.equal(coarse.userData.detail,'low');
 assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),6);
 model.remove(coarse);
-for(const [detail,count] of [['high',782],['low',6]]){
+for(const [detail,count] of [['high',1447],['low',6]]){
  const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
  const {scene:roof}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
  roof.position.copy(model.position);roof.updateMatrixWorld(true);
@@ -79,7 +87,7 @@ for(const [distance,expected] of [[30,0],[90,1],[80,1],[70,0],[84,0],[86,1]]){
  lod.update(camera);assert.equal(lod.getCurrentLevel(),expected);
  assert(lod.levels[expected].object.visible&&!lod.levels[1-expected].object.visible);
 }
-for(const [level,count] of [[lod.levels[0],782],[lod.levels[1],6]]){
+for(const [level,count] of [[lod.levels[0],1447],[lod.levels[1],6]]){
  let triangles=0;level.object.traverse(m=>{if(m.isMesh)triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;});assert.equal(triangles,count);
  const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-34.7)<1e-4);
  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(level.object,true)[0];const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-y)<1e-4);}

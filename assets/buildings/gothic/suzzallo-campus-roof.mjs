@@ -41,23 +41,35 @@ function suzzalloRoofLattice(p,detail){
 function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
   const {ts,ds,courses,columns,vertex}=suzzalloRoofLattice(p,detail);
   const positions=[],colors=[],indices=[],high=detail==='high';
+  // Conform every shared course edge to both staggered tile grids. This
+  // removes T-junctions without changing the color boundaries or roof profile.
+  const cuts=row=>high&&row%2===1?[ts[0],...ts.slice(0,-1).map((t,i)=>(t+ts[i+1])/2),ts[ts.length-1]]:ts;
   for(let side=0;side<2;side++){
     for(let row=0;row<courses;row++){
       const d0=ds[side*courses+row],d1=ds[side*courses+row+1];
       // Alternate half-width end tiles: stagger joints between successive courses.
       // The slope stays coplanar; color changes, not overlapping surface strips.
-      const rowTs=high&&row%2===1?[ts[0],...ts.slice(0,-1).map((t,i)=>(t+ts[i+1])/2),ts[ts.length-1]]:ts;
+      const course=side*courses+row,rowTs=cuts(course);
       for(let col=0;col<rowTs.length-1;col++){
         const t0=rowTs[col],t1=rowTs[col+1];
         const a=vertex(t0,d0),b=vertex(t1,d0),c=vertex(t1,d1),d=vertex(t0,d1);
         // Four vertices per tile: preserve color boundaries and the hard ridge.
         const index=positions.length/3;
         positions.push(...a,...b,...c,...d);
-        indices.push(index,index+2,index+1,index,index+3,index+2);
+        const split=(neighbor,depth)=>{
+          if(!high||neighbor<0||neighbor>=2*courses)return [];
+          return cuts(neighbor).filter(t=>t>t0+1e-8&&t<t1-1e-8).map(t=>{
+            const i=positions.length/3;positions.push(...vertex(t,depth));return i;
+          });
+        };
+        const nearEdge=[index,...split(course-1,d0),index+1];
+        const farEdge=[index+3,...split(course+1,d1),index+2];
+        for(let i=0;i<nearEdge.length-1;i++)indices.push(nearEdge[i],index+2,nearEdge[i+1]);
+        for(let i=0;i<farEdge.length-1;i++)indices.push(index,farEdge[i],farEdge[i+1]);
         if(high){
           // Coplanar groups, no invented raised seams or extra draw calls.
           const shade=.88+.12*(((col+(row%2))*37+row*17+side*13)%19)/18;
-          for(let i=0;i<4;i++)colors.push(shade,shade,shade);
+          for(let i=index;i<positions.length/3;i++)colors.push(shade,shade,shade);
         }
       }
     }
