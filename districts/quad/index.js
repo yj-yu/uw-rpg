@@ -507,6 +507,14 @@ export function quadPetalSupportLift(T,geometry,matrix,heightAt,surfaceBias,vert
  return lift>1e-5?lift:0;
 }
 
+// Mature woody limbs have a fuller shoulder below their midpoint. Keep the
+// existing KAIST-derived cylinder, its end caps and maximum base radius.
+// This restrained profile is a photo-guided approximation, not a measured taper.
+export function quadBarkShoulder(y){
+ const t=Math.max(0,Math.min(1,y+.5));
+ return 1+.45*t*(1-t)*(1-t);
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
@@ -585,7 +593,8 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   for(let i=0;i<bp.count;i++){
     const x=bp.getX(i),y=bp.getY(i),z=bp.getZ(i),a=Math.atan2(z,x);
     const ridge=1+.10*Math.cos(a*5)+.045*Math.sin(a*9+y*13);
-    bp.setXYZ(i,x*ridge,y,z*ridge);
+    const shoulder=quadBarkShoulder(y);
+    bp.setXYZ(i,x*ridge*shoulder,y,z*ridge*shoulder);
     const shade=.82+.12*Math.sin(a*7+y*9)+.05*Math.cos(a*11-y*7);
     // Neutral bark shading; the material applies thickness/orientation-aware
     // moss to the existing instance colors at both detail levels.
