@@ -114,6 +114,16 @@ for(const b of hits){
    assert(nearby.some(g=>g.along>0&&g.along>(a.w+g.g.w)/2));
    assert(nearby.some(g=>g.along<0&&-g.along>(a.w+g.g.w)/2));
   }
+  const copings=p.panels.filter(a=>a.allenPierCoping);
+  assert.equal(copings.length,piers.length);
+  for(const pier of piers){
+   const matching=copings.filter(a=>a.angle===pier.angle&&Math.hypot(a.x-pier.x,a.z-pier.z)<1e-8);
+   assert.equal(matching.length,1);
+   const a=matching[0];
+   assert.equal(a.mat,'plinth');assert.equal(a.d,.40);
+   assert(Math.abs(a.w-pier.w-.06)<1e-8);
+   assert(Math.abs(a.y-a.ht/2-pier.y-pier.ht/2)<1e-8);
+  }
   const shades=p.panels.filter(a=>a.mat==='shade'&&a.d===.60);
   assert(shades.length>0);
   for(const a of shades){
