@@ -771,3 +771,24 @@ const sparseRing=partialWorld.buildings[0].points.slice();delete sparseRing[2];
 assert.deepEqual(planStorefronts({...partialWorld,buildings:[{...partialWorld.buildings[0],points:sparseRing}]}),[]);
 assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points:sparseRing}]}),clear);
 assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points:[[0,-4],[,-5],[2,-4]]}]}),clear);
+
+
+// The plinth follows the existing terrain edge and uses a subtle upper
+// masonry tint. Both winding directions must keep the dark lower edge.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],diagonalHeight,diagonalGrid);
+ let count=0;
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.29)continue;
+  const upper=Math.max(mesh.positions[i+1],mesh.positions[i+4],mesh.positions[i+7]);
+  const lower=Math.min(mesh.positions[i+1],mesh.positions[i+4],mesh.positions[i+7]);
+  assert.ok(upper>lower);
+  for(let j=i;j<i+9;j+=3){
+   const expected=Math.abs(mesh.positions[j+1]-upper)<1e-9?[.34,.30,.26]:[.29,.25,.22];
+   assert.deepEqual(mesh.colors.slice(j,j+3),expected);
+   assert.ok(mesh.materialIndices[0].includes(j/3));
+  }
+  count++;
+ }
+ assert.ok(count>0);
+}
