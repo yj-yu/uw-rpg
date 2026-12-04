@@ -876,6 +876,23 @@ for(const b of hits){
    if(cols===2){for(const row of [lower,upper])assert(Math.abs(Math.abs(along(row[0])-along(row[1]))-pw-.014)<1e-8);}
   }
   assert.equal(panelCount,timber.length);
+  // Continuous solar spandrels span one straight OSM edge, never the adjacent facade.
+  const bands=p.panels.filter(a=>a.lsbSolarBand);
+  const solarEdges=p.ring.map((a,i)=>{
+   const q=p.ring[(i+1)%p.ring.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
+   return {a,q,len,nx:dz/len,nz:-dx/len};
+  }).filter(e=>e.len>=1.4&&e.nx<-.30&&e.nz>.30);
+  assert.equal(bands.length,solarEdges.length*4);
+  for(const e of solarEdges)for(let f=2;f<6;f++){
+   const y=(f+1)*p.h/6-.065,angle=Math.atan2(e.nx,e.nz);
+   const x=(e.a[0]+e.q[0])/2+e.nx*.12,z=(e.a[1]+e.q[1])/2+e.nz*.12;
+   const matching=bands.filter(q=>Math.abs(q.y-y)<1e-7&&Math.abs(q.x-x)<1e-7&&Math.abs(q.z-z)<1e-7&&q.angle===angle);
+   assert.equal(matching.length,1);
+   const q=matching[0];
+   assert.equal(q.mat,'lsbSilver');assert(Math.abs(q.w-e.len+.04)<1e-7);
+   assert.equal(q.ht,.13);assert.equal(q.d,.22);
+   assert(q.y+q.ht/2<=p.h+1e-8);
+  }
   const fins=p.panels.filter(a=>a.mat==='pv'&&!a.roofFixture),fh=p.h/6;
   assert.equal(fins.length,496);
   assert(fins.every(a=>a.w===.028&&a.d>=.45&&a.d<=.70));

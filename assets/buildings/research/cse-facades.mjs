@@ -294,6 +294,15 @@ export function researchPlan(b) {
      if(pointAtrium){
       add("metal",t,y+fh-.03,bay-.04,.06,.10,.12);
       panels.at(-1).pointAtrium="rail";
+     }else if(solar&&f>=2){
+      // The south elevation has continuous pale metal bands across the
+      // photovoltaic curtain wall. Replace the fragmented per-bay strips
+      // with one original strip per straight OSM edge and floor, retaining
+      // the previous vertical envelope and edge clearance. Estimated profile.
+      if(j===0){
+       add("lsbSilver",len/2,y+fh-.065,len-.04,.13,.22,.12);
+       panels.at(-1).lsbSolarBand=true;
+      }
      }else add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
      if(solar&&f>=2){
       // Project solar-fin close-up: slender horizontal glass
