@@ -673,6 +673,11 @@ function withFieldNotes(target) {
     const r=target.waterReferenceEvidence;
     const d=r.roundedGroundMinusWaterMetres;
     notes.push('Field task: compare this checkpoint with the validated '+r.referenceName+' water-level reference ('+r.modelWaterLevelMetres+' m NAVD88). Rounded model ground minus that reference: '+d.toFixed(1)+' m. This is a shared model datum comparison, not a local shoreline distance, flood prediction or water depth.');
+    const primary=r.primaryApproachGroundMinusWater, alternative=r.alternativeApproachGroundMinusWater;
+    if(primary){
+      const range=v=>v.minimumMetres.toFixed(1)+' to '+v.maximumMetres.toFixed(1)+' m';
+      notes.push('Compare the sampled inland 6 m entry elevations against the same waterfront model datum: primary '+range(primary)+(alternative?'; alternative '+range(alternative):'')+'. These offsets do not imply local water, flood extent, or depth.');
+    }
   }
   if(target.waterEvidence){
     const w=target.waterEvidence;
@@ -786,13 +791,20 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     if(waterReference && target!==waterReference){
       const ground=sampledHeight(target.x,target.z);
       const w=waterReference.waterEvidence;
-      if(Number.isFinite(ground))
+      if(Number.isFinite(ground)) {
+      // Compare inland entry profiles with the same validated waterfront datum.
+      // This does not establish water or inundation at the inland marker.
+      const primary=approachDatumRange(target.approachProfile,sampledHeight,w.modelWaterLevelMetres);
+      const alternative=approachDatumRange(target.alternativeApproachProfile,sampledHeight,w.modelWaterLevelMetres);
       target.waterReferenceEvidence={
+        ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
+        ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
         referenceName:waterReference.name,referenceOsmId:waterReference.osmId,
         waterBody:w.waterBody,verticalDatum:w.verticalDatum,modelWaterLevelMetres:w.modelWaterLevelMetres,
         roundedGroundMinusWaterMetres:signedDecimetres(ground-w.modelWaterLevelMetres),
         source:w.source
       };
+      }
     }
     target.story=withFieldNotes(target);
   }

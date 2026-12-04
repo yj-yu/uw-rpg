@@ -1663,3 +1663,28 @@ test('waterfront datum range is omitted for invalid shoreline evidence or blocke
   assert.equal(q.waterEvidence,undefined);
   assert(!q.story.includes('sampled dry-ground elevation minus the same model water datum'));
 });
+
+
+test('inland fieldwork compares local entry profiles with the validated waterfront datum',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  const [a,b]=append([],w,open,{...terrainStub((x,z)=>z<50?lake.level+(x-10)/16:7),polygons:[lake]});
+  assert(b.waterEvidence);assert(a.waterReferenceEvidence);
+  const r=a.waterReferenceEvidence;
+  assert.deepEqual([r.primaryApproachGroundMinusWater,r.alternativeApproachGroundMinusWater].sort((a,b)=>a.minimumMetres-b.minimumMetres),[
+    {minimumMetres:-.4,maximumMetres:0},{minimumMetres:0,maximumMetres:.4}]);
+  assert(a.story.includes('Compare the sampled inland 6 m entry elevations'));
+  assert(a.story.includes('do not imply local water, flood extent, or depth'));
+  assert.equal(a.waterEvidence,undefined);
+});
+test('inland datum ranges withhold a blocked alternate or missing reference',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  const h=()=>lake.level+.25;
+  const [a]=append([],w,(x,z)=>z<50&&x>12,{...terrainStub(h),polygons:[lake]});
+  assert.deepEqual(a.waterReferenceEvidence.primaryApproachGroundMinusWater,{minimumMetres:.3,maximumMetres:.3});
+  assert.equal(a.waterReferenceEvidence.alternativeApproachGroundMinusWater,undefined);
+  const [b]=append([],w,open,{...terrainStub(h),polygons:[]});
+  assert.equal(b.waterReferenceEvidence,undefined);
+  assert(!b.story.includes('Compare the sampled inland 6 m entry elevations'));
+});

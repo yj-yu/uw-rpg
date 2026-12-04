@@ -277,14 +277,17 @@ console.log('SNU simulated weather: deterministic daily cover, cloud drift and v
    constructor(x=0,y=0,z=0,w=0){this.set(x,y,z,w)}
    set(x,y,z,w=0){Object.assign(this,{x,y,z,w});return this}
    copy(v){return this.set(v.x,v.y,v.z,v.w)}
+   // Match Three.js Vector3's chainable API used by the SNU sun/moon light floor.
+   multiplyScalar(s){this.x*=s;this.y*=s;this.z*=s;return this}
+   normalize(){return this.multiplyScalar(1/(Math.hypot(this.x,this.y,this.z)||1))}
   }
   class Mesh{constructor(g,m){this.geometry=g;this.material=m;this.position=new Vector()}}
   class Material{constructor(o){Object.assign(this,o)}}
   const T={Color,Vector3:Vector,Vector4:Vector,Mesh,ShaderMaterial:Material,SphereGeometry:class{}};
   const scene=()=>({fog:{color:new Color()},add(){}});
   const light=()=>({color:new Color(),groundColor:new Color(),position:new Vector()});
-  const cam={position:new Vector(1,2,3)},s=scene();
-  const sky=createSeattleSky(T,s,cam,light(),light(),{now:new Date('2026-12-04T00:00:00Z')});
+  const cam={position:new Vector(1,2,3)},s=scene(),sun=light();
+  const sky=createSeattleSky(T,s,cam,sun,light(),{now:new Date('2026-12-04T00:00:00Z')});
   const u=sky.uniforms.uCloud.value,near=(a,b)=>Math.abs(a-b)<1e-10;
   for(let i=0;i<100;i++)sky.update(.1);
   check(near(u.y,.04)&&near(u.z,.025),'clear wind rate');
@@ -302,6 +305,17 @@ console.log('SNU simulated weather: deterministic daily cover, cloud drift and v
   const review=createSeattleSky(T,scene(),cam,light(),light(),{review:true});
   review.update(10);review.setOvercast(true);review.update(10);
   check(review.uniforms.uCloud.value.y===0&&review.uniforms.uCloud.value.z===0,'deterministic review cloud phase');
+  // Exercise the actual adapter over a full winter day, including the lunar branch.
+  let lunar=0,solar=0;
+  for(let hour=0;hour<24;hour++){
+   sky.update(150);
+   const S=sky.uniforms.sunDir.value,M=sky.uniforms.uMoonDir.value;
+   const useMoon=S.y<Math.sin(-3.5*Math.PI/180)&&M.y>Math.sin(-Math.PI/180);
+   const d=useMoon?M:S,y=Math.max(d.y,useMoon?.08:.05),scale=400/Math.hypot(d.x,y,d.z);
+   check(near(sun.position.x,d.x*scale)&&near(sun.position.y,y*scale)&&near(sun.position.z,d.z*scale),'SNU normalized light floor');
+   if(useMoon)lunar++;else solar++;
+  }
+  check(lunar>0&&solar>0,'winter fixture covers both solar and lunar light');
   return checks;
  }
  console.log('SNU continuous Seattle cloud drift: '+cloudDriftRegression(createSeattleSky,assert)+' checks passed');
@@ -357,6 +371,58 @@ function wetRegression(createStreetWetness,assert){
  return n;
 }
 console.log('SNU street wetness assertions passed:',wetRegression(createStreetWetness,assert));
+
+ // UW splits the donor paved surface into several OSM material batches.
+ function pavedWetRegression(createStreetWetness,assert){
+  let count=0;const check=(v,m)=>{assert(v,m);count++};
+  const near=(a,b)=>Math.abs(a-b)<1e-9;
+  class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+  const c=createStreetWetness(),paved=['concrete','brick','pavers','curb'];
+  const mats=paved.map((kind,i)=>({kind,material:{color:new Color(.55+i*.1),roughness:.95-i*.02}}));
+  for(const {kind,material} of mats)c.register(kind,material);
+  check(c.stats().materials.length===paved.length,'all paved batches registered');
+  c.update(5,.65);
+  check(near(c.stats().wet,.5),'half wet');
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,(.55+i*.1)*.85),'half wet color');
+   check(near(m.roughness,.95-i*.02-.225),'half wet roughness');
+  }
+  c.update(5,.65);
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,(.55+i*.1)*.7),'soaked color');
+   check(near(m.roughness,.95-i*.02-.45),'soaked roughness');
+  }
+  c.update(101,0);
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,.55+i*.1),'restored color');
+   check(near(m.roughness,.95-i*.02),'restored roughness');
+  }
+  return count;
+ }
+ console.log('SNU paved street rain assertions passed:',pavedWetRegression(createStreetWetness,assert));
+
+function jointWetRegression(createStreetWetness,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ const near=(a,b)=>Math.abs(a-b)<1e-9;
+ class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+ const c=createStreetWetness(),mat=v=>({color:new Color(v),roughness:.95});
+ const slab=mat(.7),joint=mat(.5);c.register('concrete',slab);c.register('joint',joint);
+ check(c.stats().materials.length===2,'concrete joints registered');
+ for(const [dt,rain,expected] of [[5,.65,.5],[5,.65,1],[50,0,.5],[51,0,0]]){
+  c.update(dt,rain);check(near(c.stats().wet,expected),'wet amount');
+  check(near(joint.color.v/slab.color.v,.5/.7),'joint/slab contrast preserved');
+  check(near(joint.roughness,.95-.45*expected),'joint roughness');
+ }
+ c.update(5,.65);c.register('joint',joint);check(c.stats().materials.length===2,'shared material only registered once');
+ check(near(joint.color.v,.5*.85),'duplicate registration does not darken twice');
+ const late=mat(.4);c.register('joint',late);check(near(late.color.v,.4*.85),'late material inherits rain');
+ c.update(101,0);check(near(joint.color.v,.5)&&near(late.color.v,.4),'dry baselines restored');
+ c.register('constructor',mat(.2));check(c.stats().materials.length===3,'unsupported surface ignored');
+ return count;
+}
+console.log('SNU wet concrete joint assertions passed:',jointWetRegression(createStreetWetness,assert));
+
+
 
 
 import {createSeattleSnow} from '../systems/seattle-snow.js';
@@ -716,3 +782,129 @@ import {flowlineSides} from '../systems/terrain.js';
  }
  console.log('Swept bridge landing entry: '+checks+' assertions passed');
 }
+
+
+// SNU hasSide reuse: explicit OSM side tags and the actual Seattle street bins.
+import {sidewalkSigns,buildStreets} from '../systems/streets.js';
+function sidewalkRegression(sidewalkSigns,buildStreets,assert){
+ const cases=[
+  [{},[-1,1]],[{sidewalk:'left'},[-1]],[{sidewalk:'right'},[1]],
+  [{sidewalk:'both'},[-1,1]],[{sidewalk:'no'},[]],[{sidewalk:'separate'},[]],
+  [{'sidewalk:both':'no'},[]],[{'sidewalk:both':'yes'},[-1,1]],
+  [{'sidewalk:both':'separate','sidewalk:right':'yes'},[1]],
+  [{sidewalk:'both','sidewalk:right':'separate'},[-1]],
+  [{sidewalk:'left','sidewalk:left':'no','sidewalk:right':'yes'},[1]],
+  [{sidewalk:'no','sidewalk:left':'yes'},[-1]],
+  [{sidewalk:'left',oneway:'-1'},[-1]],
+  [{'sidewalk:left':'separate','sidewalk:right':'no'},[]]
+ ];
+ let count=0;
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [tags,expected] of cases){
+  assert.deepEqual(sidewalkSigns(tags),expected);count++;
+  for(const [a,b] of [[[0,0],[0,-6]],[[0,0],[6,0]],[[0,0],[0,6]],[[0,0],[-6,0]]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[a,b],tags:{highway:'residential',width:'6',...tags}}]);
+   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   for(const [kind,offset] of [['walk',3.85],['curb',3.075]]){
+    const sides=bins[kind].map(([x,,z])=>((x-(a[0]+b[0])/2)*-dz+(z-(a[1]+b[1])/2)*dx)/len);
+    assert.equal(sides.length,expected.length);count++;
+    for(let i=0;i<sides.length;i++){assert(Math.abs(sides[i]-expected[i]*offset)<1e-8);count++}
+   }
+  }
+ }
+ assert.deepEqual(sidewalkSigns({},false),[]);count++;
+ return count;
+}
+console.log('SNU sidewalk-side geometry assertions passed:',sidewalkRegression(sidewalkSigns,buildStreets,assert));
+
+// Directional road paint: SNU right normal and laneCentre, using existing Seattle widths.
+import {opposingLaneDivider,sharrowDirections,sharrowPose} from '../systems/streets.js';
+function directionalPaintRegression(buildStreets,opposingLaneDivider,sharrowDirections,sharrowPose,world,assert){
+ let count=0;
+ const check=(value,message)=>{assert(value,message);count++;};
+ const eq=(a,b)=>{assert.deepEqual(a,b);count++;};
+ const close=(a,b)=>check(Math.abs(a-b)<1e-8,'Expected '+b+', got '+a);
+ const cases=[
+  [{lanes:'3','lanes:forward':'2','lanes:backward':'1'},-1,[1]],
+  [{lanes:'3','lanes:forward':'1','lanes:backward':'2'},1,[-1]],
+  [{lanes:'3','lanes:forward':'2'},-1,[1]],
+  [{lanes:'3','lanes:backward':'2'},1,[-1]]
+ ];
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [tags,center,white] of cases){
+  close(opposingLaneDivider(tags,3,6),center);
+  for(const [ux,uz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[ux*6,uz*6]],tags:{highway:'secondary',width:'6',sidewalk:'no',...tags}}]);
+   const offsets=kind=>bins[kind].map(([x,,z])=>x*-uz+z*ux);
+   const yellow=offsets('yellow'),dashed=offsets('white');
+   eq(yellow.length,2);close(yellow[0],center-.1);close(yellow[1],center+.1);
+   eq(dashed.length,white.length);white.forEach((v,i)=>close(dashed[i],v));
+   for(const sign of [-1,1]){
+    const pose=sharrowPose([0,0],ux,uz,3,sign,6,2);
+    close(pose.center[0]*-uz+pose.center[1]*ux,sign*1.5);
+    close(pose.center[0]*ux+pose.center[1]*uz,3);
+    close(pose.along[0],ux*sign);close(pose.along[1],uz*sign);
+   }
+  }
+ }
+ close(opposingLaneDivider({'lanes:forward':'2','lanes:backward':'2'},3,6),0);
+ close(opposingLaneDivider({'lanes:forward':'2','lanes:both_ways':'1'},4,8),0);
+ close(opposingLaneDivider({'lanes:forward':'1.5'},3,6),0);
+ const shared='shared_lane';
+ for(const [tags,expected] of [
+  [{cycleway:shared},[1,-1]],[{'cycleway:right':shared},[1]],[{'cycleway:left':shared},[-1]],
+  [{cycleway:shared,'cycleway:left':'track'},[1]],
+  [{cycleway:shared,'cycleway:both':'no','cycleway:left':shared},[-1]],
+  [{oneway:'yes','cycleway:left':shared},[]],[{oneway:'yes','cycleway:right':shared},[1]],
+  [{oneway:'-1','cycleway:left':shared},[-1]],[{oneway:'-1','cycleway:right':shared},[]],
+  [{oneway:'1',cycleway:shared},[1]],[{oneway:'true',cycleway:shared},[1]],[{},[]]
+ ])eq(sharrowDirections(tags),expected);
+ for(const r of world.roads){
+  const tags=r.tags||{},f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']),n=Number(tags.lanes);
+  if(!(f>0&&b>0&&f!==b&&f+b===n&&n<=8&&Number.isInteger(f)&&Number.isInteger(b))||Number(tags['lanes:both_ways'])>0)continue;
+  const divider=opposingLaneDivider(tags,n,10);
+  close(5-divider,10*f/n);close(divider+5,10*b/n);
+ }
+ return count;
+}
+console.log('SNU directional road paint assertions passed:',directionalPaintRegression(buildStreets,opposingLaneDivider,sharrowDirections,sharrowPose,world,assert));
+
+
+import {sharedTurnBounds} from '../systems/streets.js';
+function sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ const close=(a,b)=>check(Math.abs(a-b)<1e-8,'Expected '+b+', got '+a);
+ const tags={highway:'primary',sidewalk:'no','lanes:both_ways':'1','turn:lanes:both_ways':'left'};
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [f,b] of [[1,1],[2,2],[2,1],[1,2]]){
+  const lanes=f+b+1,width=lanes*3,t={...tags,lanes:String(lanes),width:String(width),'lanes:forward':String(f),'lanes:backward':String(b)};
+  const expected=[b*3-width/2,(b+1)*3-width/2],bounds=sharedTurnBounds(t,lanes,width);
+  close(bounds[0],expected[0]);close(bounds[1],expected[1]);
+  for(const [ux,uz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[ux*6,uz*6]],tags:t}]);
+   const offsets=kind=>bins[kind].map(([x,,z])=>x*-uz+z*ux).sort((a,b)=>a-b);
+   const y=offsets('yellow'),white=offsets('white');
+   check(y.length===4,'Four shared-turn boundary lines');
+   [expected[0]-.1,expected[0]+.1,expected[1]-.1,expected[1]+.1].forEach((v,i)=>close(y[i],v));
+   check(white.length===lanes-3,'No white line inside shared turn lane');
+   for(const off of white)check(off<expected[0]||off>expected[1],'White line outside shared lane');
+   check(bins.yellow.filter(x=>x[5]<4).length===2,'Two broken inner lines');
+   const disabled=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[ux*6,uz*6]],tags:{...t,lane_markings:'no'}}]);
+   check(disabled.yellow.length===0&&disabled.white.length===0,'Respect no markings');
+  }
+  for(const extra of [{oneway:'-1'},{'turn:lanes:both_ways':undefined},{'lanes:backward':'0'},{'lanes:both_ways':'2'}])check(sharedTurnBounds({...t,...extra},lanes,width)===null,'Reject ambiguous layout');
+ }
+ let mapped=0;
+ for(const r of world.roads){const t=r.tags||{},lanes=Number(t.lanes);if(t['lanes:both_ways']!=='1'||t['turn:lanes:both_ways']!=='left')continue;
+  const bounds=sharedTurnBounds(t,lanes,lanes*3);check(!!bounds,'Mapped shared turn lane '+r.id);close(bounds[1]-bounds[0],3);mapped++;
+ }
+ check(mapped>0,'Mapped Seattle turn lanes exist');
+ return {count,mapped};
+}
+console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert));
