@@ -272,7 +272,32 @@ for(const b of hits){
    const along=a=>(a.x-g.x)*Math.cos(g.angle)-(a.z-g.z)*Math.sin(g.angle);
    const near=a=>Math.abs(a.angle-g.angle)<1e-8&&Math.abs(along(a))<1e-6&&Math.hypot(a.x-g.x,a.z-g.z)<.25;
    assert.equal(headers.filter(a=>near(a)&&a.y-a.ht/2>g.y+g.ht/2).length,1);
-   assert(p.panels.some(a=>a.mat==='metal'&&a.ht===.065&&near(a)&&a.y>g.y&&a.y<g.y+g.ht/2));
+   const normal=a=>(a.x-g.x)*Math.sin(g.angle)+(a.z-g.z)*Math.cos(g.angle);
+   const frames=p.panels.filter(a=>a.allenGroundFrame&&Math.abs(a.angle-g.angle)<1e-8&&
+    Math.abs(normal(a)-.06)<1e-8&&Math.abs(along(a))<g.w/2&&Math.abs(a.y-g.y)<g.ht/2);
+   if(g.w>.30){
+    assert.equal(frames.length,7);
+    const jambs=frames.filter(a=>a.allenGroundFrame==='jamb');
+    const rails=frames.filter(a=>a.allenGroundFrame==='rail');
+    const transoms=frames.filter(a=>a.allenGroundFrame==='transom').sort((a,b)=>along(a)-along(b));
+    assert.equal(jambs.length,2);assert.equal(rails.length,2);assert.equal(transoms.length,3);
+    for(const a of jambs){
+     assert.equal(a.mat,'metal');assert.equal(a.w,.05);assert.equal(a.ht,g.ht);assert.equal(a.d,.095);
+     assert(Math.abs(Math.abs(along(a))+a.w/2-g.w/2)<1e-8);
+    }
+    for(const a of rails){
+     assert.equal(a.mat,'metal');assert.equal(a.ht,.05);assert.equal(a.d,.095);
+     assert(Math.abs(a.w+.10-g.w)<1e-8);
+     assert(Math.abs(Math.abs(a.y-g.y)+a.ht/2-g.ht/2)<1e-8);
+    }
+    const endpoints=[-g.w/2+.05,-g.w/6-.0275,-g.w/6+.0275,g.w/6-.0275,g.w/6+.0275,g.w/2-.05];
+    for(let k=0;k<3;k++){
+     const a=transoms[k];assert.equal(a.mat,'metal');assert.equal(a.ht,.065);assert.equal(a.d,.16);
+     assert(Math.abs(along(a)-a.w/2-endpoints[k*2])<1e-8);
+     assert(Math.abs(along(a)+a.w/2-endpoints[k*2+1])<1e-8);
+     assert(Math.abs(a.y-g.y-g.ht*.23)<1e-8);
+    }
+   }else assert(p.panels.some(a=>a.mat==='metal'&&a.ht===.065&&near(a)&&a.y>g.y&&a.y<g.y+g.ht/2));
    assert(p.panels.some(a=>a.mat==='plinth'&&a.ht===.11&&near(a)&&Math.abs(a.y+a.ht/2-.52)<1e-8));
   }
  }
