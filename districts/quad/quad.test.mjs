@@ -1608,3 +1608,33 @@ if(T){
  m=make();assert.equal(quadHideUnsupportedPetal(m,30),false);assert(m[0]>0);
  console.log('Airborne petals: unsupported terrain and nonfinite transforms isolated');
 }
+
+
+// Main supporting branches use the same existing southwest scale as the
+// crown, terminal twigs and central leader. The mapped tree site and
+// season-independent wood batches are preserved.
+if(T){
+ for(const [point,factor] of [[[34.04,-208.26],.69/.95],[[40.34,-199.62],1]]){
+  const [x,z]=point;
+  const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[x-12,z-12],[x+12,z-12],[x+12,z+12],[x-12,z+12],[x-12,z-12]]}],trees:[{point,tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[]};
+  const spring=createQuadDistrict(T,map,{heightAt:()=>30,season:'spring',crownLod:true});
+  const winter=createQuadDistrict(T,map,{heightAt:()=>30,season:'winter',crownLod:true});
+  assert.deepEqual(spring.userData.sites,[point]);
+  const wood=spring.getObjectByName('Yoshino trunks and branches');
+  assert.deepEqual(wood.instanceMatrix.array,winter.getObjectByName(wood.name).instanceMatrix.array);
+  assert.equal(wood.instanceMatrix,spring.getObjectByName(wood.name+' distant').instanceMatrix);
+  const matrix=new T.Matrix4(),axis=new T.Vector3(),color=new T.Color();
+  for(const [shade,min,max,count] of [[0x52443c,.16,.21,5],[0x63534a,.08,.115,5],[0x806a5e,.04,.04,10]]){
+   const target=new T.Color(shade);let found=0;
+   for(let i=0;i<wood.count;i++){
+    wood.getColorAt(i,color);
+    if(Math.abs(color.r-target.r)+Math.abs(color.g-target.g)+Math.abs(color.b-target.b)>1e-6)continue;
+    wood.getMatrixAt(i,matrix);
+    const radius=axis.setFromMatrixColumn(matrix,0).length();
+    assert(radius>=min*factor-1e-6&&radius<=max*factor+1e-6);found++;
+   }
+   assert.equal(found,count);
+  }
+ }
+ console.log('Southwest supporting limbs: proportional radius, stable sites and shared seasonal wood');
+}
