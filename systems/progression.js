@@ -58,7 +58,7 @@ export function createProgress(landmarks){
   job.last={x:pos.x,z:pos.z};
   if(Math.hypot(pos.x-target.x,pos.z-target.z)>checkpointRadius(def,index))return;
   job.index++;
-  if(job.index<def.stops.length){say((index===0?'Package collected':'Checkpoint cleared')+' · Next: '+def.stops[job.index]);return;}
+  if(job.index<def.stops.length){job.split={index:index+1,elapsed:job.elapsed,until:job.elapsed+3};say((index===0?'Package collected':'Checkpoint cleared')+' · Next: '+def.stops[job.index]);return;}
   const first=!Object.hasOwn(state.dispatch,def.id),elapsed=Math.round(job.elapsed*10)/10;
   const before=districtReputation(state.dispatch,def.district);
   if(first||elapsed<state.dispatch[def.id])state.dispatch[def.id]=elapsed;
@@ -72,7 +72,7 @@ export function createProgress(landmarks){
   for(const p of landmarks){if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||state.visited.includes(p.name)||Math.hypot(pos.x-p.x,pos.z-p.z)>24)continue;state.visited.push(p.name);state.cash+=25;state.xp+=100;say('Discovered '+p.name+' · +100 XP · +$25');save()}
   updateJob(dt,pos);
  }
- return {update,startJob,cancelJob,available,get state(){return state},get position(){return lastPosition},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){if(job){const count=(job.index+1)+'/'+job.def.stops.length;return (job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+count+' · '+job.def.stops[job.index];}return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
+ return {update,startJob,cancelJob,available,get state(){return state},get position(){return lastPosition},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){if(job){const count=(job.index+1)+'/'+job.def.stops.length;const split=job.split&&job.elapsed<job.split.until?(job.split.index===1?' · Package collected':' · Split '+job.split.elapsed.toFixed(1)+'s'):'';return (job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+count+' · '+job.def.stops[job.index]+split;}return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
 }
 export function createWanted(){
  let level=0,quiet=0,reason='';
