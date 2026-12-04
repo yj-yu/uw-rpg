@@ -591,7 +591,15 @@ export function researchPlan(b) {
       }
       // The UW-hosted Allen exterior shows horizontal divisions in upper glazing.
       // Estimated 45 mm transom, kept inside the existing glass opening and metal batch.
-      add("metal",t,y+fh*.70,w,.045,.16,.18);
+      // Split at the central mullion and stop at the jambs: avoid coplanar
+      // overlapping front faces without changing the visible opening.
+      if(w>.155){
+       const half=(w-.155)/2,center=.0275+half/2;
+       for(const side of [-1,1]){
+        add("metal",t+side*center,y+fh*.70,half,.045,.16,.18);
+        panels.at(-1).allenSplitTransom=true;
+       }
+      }else add("metal",t,y+fh*.70,w,.045,.16,.18);
       if(f>0&&f<profile.floors-1){
        // Ed LaCasse street elevation: projecting silver sunshades tilt down toward the street.
        // Eight degrees is an estimated slope; preserve existing depth and facade footprint.
