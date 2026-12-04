@@ -261,7 +261,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // Keep mapped attributes separate from DEM observations: OSM incline
         // is a way-level tag, not a measured grade at this checkpoint.
         const mapEvidence={url:'https://www.openstreetmap.org/way/'+wayId};
-        for(const key of ['surface','width','incline']){
+        for(const key of ['surface','width','incline','bicycle','foot','segregated']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
         result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
@@ -543,6 +543,13 @@ function withFieldNotes(target) {
   if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
     attributes.push('way incline '+mapped.incline);
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
+  // A designated cycleway with designated pedestrian access and explicit
+  // segregated=no is a mapped shared-use path, not a promise of safe passing
+  // clearance. Never infer separation or bicycle access from missing tags.
+  if(mapped.bicycle==='designated' && mapped.foot==='designated'){
+    if(mapped.segregated==='no')notes.push('Field task: observe shared use on this mapped trail. OpenStreetMap records designated walking and cycling without separate lanes; yield to others. The tags do not establish current traffic or safe passing clearance.');
+    else if(mapped.segregated==='yes')notes.push('Field task: observe the mapped separation of designated walking and cycling. OpenStreetMap does not establish the location of the dividing line or current conditions.');
+  }
   if(target.osmId===66775791){
     // Architect's documented design, not a simulated hydrology result.
     // No assumption about the visibility, accessibility or depth of the swale.
