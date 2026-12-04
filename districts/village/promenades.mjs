@@ -131,6 +131,23 @@ export function promenadeSides(rows,width){
  return closed?sides.slice(1,-1):sides;
 }
 
+// Share the existing KAIST-derived ribbon stations with scenery clearance.
+// Keep the original 2 m subdivision and OSM endpoint coordinates.
+function promenadePoints(road){
+  const p=[];
+  for(const q of road.points)if(!p.length||Math.hypot(q[0]-p.at(-1)[0],q[1]-p.at(-1)[1])>.001)p.push(q);
+ return p;
+}
+function promenadeRows(p){
+  const rows=[[...p[0],0]];let distance=0;
+  for(let i=1;i<p.length;i++){
+   const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),n=Math.ceil(len/2);
+   for(let j=1;j<=n;j++)rows.push([a[0]+dx*j/n,a[1]+dz*j/n,distance+len*j/n]);
+   distance+=len;
+  }
+ return rows;
+}
+
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
  const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color(),plazaIds=[],asphaltIds=[];
@@ -162,8 +179,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   const kind=asphalt?2:units?1:0,before=bins[kind].pos.length;
   const tint=asphalt?0x8b9097:road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:concrete?0xa7a298:0xbab5aa;
   // Remove duplicate nodes before densification; preserve actual endpoints.
-  const p=[];
-  for(const q of road.points)if(!p.length||Math.hypot(q[0]-p.at(-1)[0],q[1]-p.at(-1)[1])>.001)p.push(q);
+  const p=promenadePoints(road);
   if(p.length<2)continue;
   if(road.tags.area==='yes'){
    // Reuse Three.js polygon triangulation and the existing KAIST DEM clipper.
@@ -178,12 +194,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    if(bins[kind].pos.length>before){plazaIds.push(road.id);if(asphalt)asphaltIds.push(road.id);}
    continue;
   }
-  const rows=[[...p[0],0]];let distance=0;
-  for(let i=1;i<p.length;i++){
-   const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),n=Math.ceil(len/2);
-   for(let j=1;j<=n;j++)rows.push([a[0]+dx*j/n,a[1]+dz*j/n,distance+len*j/n]);
-   distance+=len;
-  }
+  const rows=promenadeRows(p);
   // Unit segment normals prevent unequal-length segments from narrowing
   // a corner. Reuse KAIST's 1.85 half-width miter cap at acute turns.
   // Use a common world-metre grid for unit pavers and plazas, matching
@@ -428,6 +439,25 @@ export function makeVillageRootClearance(locations){
   .map(p=>[p,p,.8]));
 }
 
+// The SNU CC0 loader's circular centerline clearance misses the outer
+// tips of the KAIST bounded-miter ribbons. Reserve the exact same projected
+// triangles as pavingGeometry, including the cyclic join of mapped loops.
+// This is only a scenery guard, not a new road or collision polygon.
+function villageRibbonBounds(roads){
+ const bounds=[];
+ for(const road of roads){
+  if(road.tags.area==='yes')continue; // Existing mapped plaza ring guard.
+  const p=promenadePoints(road);if(p.length<2)continue;
+  const sides=promenadeSides(promenadeRows(p),promenadeWidth(road));
+  for(let i=1;i<sides.length;i++){
+   const [b,a]=sides[i-1],[d,c]=sides[i];
+   for(const ring of [[a,b,c,a],[b,d,c,b]])
+    if(validClosedRing(ring))bounds.push(ringBounds(ring));
+  }
+ }
+ return bounds;
+}
+
 export function villageFurnitureClearance(world,blocked=()=>false){
  // SNU streetscape.js busy/mark vegetation reservation (blob 80517567255ec4601968c7afa8a3262a38ec5b4f):
  // reserve existing planted surfaces before placing CC0 props. Unlike the
@@ -439,6 +469,7 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  const exclusions=[...(world.areas||[]),...(world.roads||[])].filter(a=>
   isGroundExclusion(a)&&(a.tags?.leisure!=='outdoor_seating'||!villagePublicFootAccess(a.tags||{})));
  const rings=[...beds,...exclusions].map(a=>a.points).filter(validClosedRing).map(ringBounds);
+ rings.push(...villageRibbonBounds(partitionVillageRoads(world).promenades));
  // Same mapped nodes and row samples as the shared KAIST-derived landcover
  // renderer. Preserve its global deduplication and original collision filter;
  // do not add fictional tree positions or feed furniture clearance back into it.
