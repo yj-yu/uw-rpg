@@ -1718,3 +1718,28 @@ if(T){
  }
  console.log('Fallen petals: southwest crown-scaled scatter, stable count and DEM contact');
 }
+
+
+// Rotate the stock bark pattern around each existing limb axis, without
+// reseeding the geometry when a neighbouring inventory record moves.
+if(T){
+ const woodName='Yoshino trunks and branches';
+ const build=(map,season)=>createQuadDistrict(T,map,{heightAt:slope,season}).getObjectByName(woodName);
+ const a=build(w,'spring'),b=build(w,'winter'),c=build({...w,trees:w.trees.slice().reverse()},'spring');
+ assert.equal(a.count,b.count);assert.deepEqual(a.instanceMatrix.array,b.instanceMatrix.array);
+ assert.deepEqual(a.instanceColor.array,b.instanceColor.array);
+ const sortedRows=mesh=>Array.from({length:mesh.count},(_,i)=>Array.from(mesh.instanceMatrix.array.slice(i*16,i*16+16)).join(',')).sort();
+ assert.deepEqual(sortedRows(a),sortedRows(c));
+ const up=new T.Vector3(0,1,0),x=new T.Vector3(1,0,0),matrix=new T.Matrix4(),axis=new T.Vector3(),radial=new T.Vector3(),baseline=new T.Vector3(),q=new T.Quaternion();
+ let rotated=0;
+ for(let i=0;i<a.count;i++){
+  a.getMatrixAt(i,matrix);
+  axis.setFromMatrixColumn(matrix,1).normalize();
+  radial.setFromMatrixColumn(matrix,0).normalize();
+  baseline.copy(x).applyQuaternion(q.setFromUnitVectors(up,axis));
+  assert(Math.abs(axis.dot(radial))<1e-6);
+  if(radial.distanceTo(baseline)>1e-4)rotated++;
+ }
+ assert.equal(rotated,a.count);
+ console.log('Quad bark axial roll: distinct radial orientation, unchanged seasonal geometry and map order');
+}
