@@ -567,6 +567,23 @@ if(process.argv.includes('--three')){
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
  assert.equal(mounted.mesh.visible,false);
  mounted.mesh.visible=true;
+ // Same-object OSM updates must not reuse obsolete frontage, even if
+ // the matching building IDs and surveyed terrain remain unchanged.
+ const edited=world.buildings.find(b=>b.id===plans[0].id),savedTags=edited.tags;
+ try{
+  edited.tags={...savedTags,'building:material':savedTags['building:material']==='brick'?'concrete':'brick'};
+  assert.deepEqual(planStorefronts(world).map(p=>p.id),plans.map(p=>p.id));
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+  assert.equal(mounted.mesh.visible,false);
+  assert.equal(scene.children.length,1);
+  edited.tags={...savedTags,window:'no'};
+  assert.ok(!planStorefronts(world).some(p=>p.id===edited.id));
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+  assert.equal(mounted.mesh.visible,false);
+ }finally{edited.tags=savedTags;}
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ assert.equal(scene.children.length,1);
  // Mutating the same terrain object must not bypass the survey gate.
  const originalWet=terrain.wet;
  terrain.wet=()=>true;
