@@ -136,6 +136,10 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   sample(KC,deg,1,U.top.value);sample(KC,deg,2,U.hor.value);sample(KC,deg,3,U.uSunHaze.value);
   sample(KC,deg,4,sun.color);sample(KC,deg,6,hemi.color);sample(KC,deg,7,hemi.groundColor);
   let sunI=sample(KC,deg,5),hemiI=sample(KC,deg,8),scat=sample(KC,deg,10);
+  // SNU render.js blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, update():
+  // Artistic urban night glow, reused for Seattle; not measured light pollution.
+  const cloudNight=1-Math.max(0,Math.min(1,(deg+10)/8));
+  if(cloudNight>0){temp.set('#2a2530');U.hor.value.lerp(temp,cloudNight*.35);U.uSunHaze.value.lerp(temp,cloudNight*.35);}
   if(k){const g=temp.copy(rainNight).lerp(rain,daylight);U.top.value.lerp(g,k*.85);U.hor.value.lerp(g,k*.85);U.uSunHaze.value.lerp(g,k*.9);sunI*=1-.85*k;hemiI*=1-.12*k;scat*=1-k;hemi.color.lerp(g,k*.5);}
   const M=moonAt(minute*60000);U.uMoonDir.value.set(M.x,M.y,M.z);
   U.sunDir.value.set(S.x,S.y,S.z);// SNU separates the visible solar disk/glow from ambient daylight.
@@ -148,7 +152,6 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   // SNU render.js (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, line 841):
   // At night, use the donor's blue-grey cloud palette; blend the darker
   // cloud layer back toward the local zenith instead of flat multiplication.
-  const cloudNight=1-Math.max(0,Math.min(1,(deg+10)/8));
   U.uCloudLit.value.lerp(temp.set('#2b3346'),cloudNight);
   U.uCloudLit.value.lerp(temp.copy(rain).multiplyScalar(.4+.6*daylight),k*.7);
   U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.55).lerp(U.top.value,.2);
