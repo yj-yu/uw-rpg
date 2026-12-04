@@ -86,7 +86,13 @@ export function researchPlan(b) {
   // Keep the crown, concrete plinth, party walls and collision outline unchanged.
   if(profile.kind==="allen"&&e!==entry&&len>=8){
    const bottom=.56,top=h-1.05,pierWidth=Math.min(.45,bay*.15);
-   for(let j=1;j<n;j++)add("brick",j*bay,(top+bottom)/2,pierWidth,top-bottom,.34,.16);
+   for(let j=1;j<n;j++){
+    add("brick",j*bay,(top+bottom)/2,pierWidth,top-bottom,.34,.16);
+    // Ed LaCasse's close-up shows pale coping blocks on the projecting
+    // brick piers. Estimated dimensions, no change to shell or crown.
+    add("plinth",j*bay,top+.055,pierWidth+.06,.11,.40,.16);
+    panels.at(-1).allenPierCoping=true;
+   }
   }
   for(let j=0;j<n;j++,column++){
    const t=(j+.5)*bay;
