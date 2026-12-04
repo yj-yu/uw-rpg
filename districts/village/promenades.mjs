@@ -796,6 +796,13 @@ export function gardenCoverTone(x,z){
  const tone=gardenCoverYaw(x,z)/(Math.PI*2);
  return .90 + .19 * tone;
 }
+// KAIST campus-planting.js roadside batch (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
+// Adapt its coordinate-seeded scale to crown height only: keep the original
+// horizontal clearance circle and buried base. These are visual proxies.
+export function gardenCoverVerticalScale(x,z,radius){
+ const rand = Math.abs(Math.sin(x * 37.1 + z * 8.2) * 2131.9) % 1;
+ return radius*.48 * (0.91 + 0.16 * rand) * (0.96 + 0.1 * rand);
+}
 export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[]){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas);
  if(!sites.length)return 0;
@@ -833,12 +840,13 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
   sector.forEach(({site:{x,z,y,radius}},slot)=>{
    // Low ornamental cover does not create a new collision obstacle.
    // Sink the base slightly to maintain terrain contact on sloping beds.
-   o.position.set(x,y+radius*.36,z);
+   const vertical=gardenCoverVerticalScale(x,z,radius);
+   o.position.set(x,y+vertical-radius*.12,z);
    const yaw=gardenCoverYaw(x,z);
    o.rotation.y=yaw;
    // KAIST riverPlants: vary the minor crown axis using the existing
    // coordinate-seeded turn. The major radius and vertical support stay fixed.
-   o.scale.set(radius,radius*.48,radius*(.69+.26*(yaw/(Math.PI*2))));o.updateMatrix();mesh.setMatrixAt(slot,o.matrix);
+   o.scale.set(radius,vertical,radius*(.69+.26*(yaw/(Math.PI*2))));o.updateMatrix();mesh.setMatrixAt(slot,o.matrix);
    color.set(gardenCoverTint(x,z)).multiplyScalar(gardenCoverTone(x,z));mesh.setColorAt(slot,color);
   });
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
