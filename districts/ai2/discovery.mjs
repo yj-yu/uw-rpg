@@ -405,6 +405,9 @@ function simpleBoundary(r) {
   }
   return true;
 }
+// Round signed elevation differences symmetrically, including negative half-tenths.
+// Use the same convention for shoreline, shared datum and peer comparisons.
+const signedDecimetres = value => Math.sign(value)*Math.round(Math.abs(value)*10)/10 || 0;
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
@@ -482,7 +485,7 @@ function attachWaterEvidence(target, terrain, world) {
     mappedBoundarySegmentXZ:nearestSegment.map(p=>p.slice()),
     boundaryBearingDegrees:distance<1e-6?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
-    modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
+    modelGroundMinusWaterMetres:signedDecimetres(ground-lakes[0].level),
     source:'Washington Ecology NHD / USACE Seattle District'
   };
 }
@@ -715,7 +718,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       target.comparisonEvidence={...(linked?{dispatchId:job.id,dispatchTitle:job.title}:{}),peerName:peer.name,peerOsmId:peer.osmId,
         peerXZ:[peer.x,peer.z],separationMetres:Math.round(Math.hypot(dx,dz)*10)/10,
         bearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
-        differenceMetres:Math.sign(delta)*Math.round(Math.abs(delta)*10)/10||0,
+        differenceMetres:signedDecimetres(delta),
         // Reuse the independently sampled primary approach summaries. Do not
         // derive a grade from the straight-line separation of the checkpoints.
         localMappedSurface:displaySurface(target.mapEvidence?.surface),
@@ -743,7 +746,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       target.waterReferenceEvidence={
         referenceName:waterReference.name,referenceOsmId:waterReference.osmId,
         waterBody:w.waterBody,verticalDatum:w.verticalDatum,modelWaterLevelMetres:w.modelWaterLevelMetres,
-        roundedGroundMinusWaterMetres:Math.round((ground-w.modelWaterLevelMetres)*10)/10||0,
+        roundedGroundMinusWaterMetres:signedDecimetres(ground-w.modelWaterLevelMetres),
         source:w.source
       };
     }
