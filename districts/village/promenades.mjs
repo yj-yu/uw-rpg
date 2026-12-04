@@ -347,7 +347,8 @@ function isVillageTurf(area){
 function isGroundExclusion(area){
  const t=area.tags||{};
  if(!isGroundTagged(t))return false;
- return isVillageTurf(area)||t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
+ // Mapped scrub is existing woody landcover, not free ornamental planting space.
+ return villageLandcoverKind(area)==='scrub'||isVillageTurf(area)||t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
   (t.area==='yes'&&pedestrian.has(t.highway))||
   t.natural==='water'||t.waterway==='riverbank'||t.landuse==='reservoir';
 }
@@ -428,7 +429,10 @@ export function makeVillageRootClearance(locations){
 }
 
 export function villageFurnitureClearance(world,blocked=()=>false){
- const beds=partitionVillageAreas(world).landscaped.filter(a=>
+ // SNU streetscape.js busy/mark vegetation reservation (blob 80517567255ec4601968c7afa8a3262a38ec5b4f):
+ // reserve existing planted surfaces before placing CC0 props. Unlike the
+ // replacement renderer, clearance must also see parcels crossing the review circle.
+ const beds=(world.areas||[]).filter(a=>isGroundTagged(a.tags||{})&&
   ['garden','grass'].includes(villageLandcoverKind(a)));
  // Reuse the existing garden exclusion contract for the SNU furniture loader.
  // Unspecified pedestrian surfaces still define a mapped walking area.
