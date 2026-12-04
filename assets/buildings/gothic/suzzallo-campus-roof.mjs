@@ -331,6 +331,44 @@ function supportedCampusSuzzalloRoof(T,entry){
   return {p,model,probes};
 }
 
+// Original procedural running-bond masonry, not a photograph or a measured
+// historic bond. One small repeat texture for both gable ends and both LODs.
+// The texture modulates the existing brick material in linear RGB.
+function addGableMasonry(T,p,scenes,baked){
+  const meshes=[];
+  for(const scene of scenes)scene.traverse(o=>{
+    if(o.isMesh&&(o.name==='South wing brick gables'||o.material?.name==='South wing brick gables'))meshes.push(o);
+  });
+  if(meshes.length!==scenes.length)return;
+  const width=64,height=32,pixels=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const row=Math.floor(y/16),shift=row*16;
+    const column=Math.floor(((x+shift)%width)/32);
+    const joint=y%16===0||((x+shift)%32===0);
+    const shade=joint?255:228+((row*13+column*7)%13);
+    const i=(y*width+x)*4;pixels.set([shade,shade,shade,255],i);
+  }
+  const map=new T.DataTexture(pixels,width,height,T.RGBAFormat,T.UnsignedByteType);
+  map.name='Suzzallo estimated running bond';
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  const [ax,az]=p.at(0,0),[dx,dz]=p.at(0,-1);
+  for(const mesh of meshes){
+    // A detached clone avoids changing cached geometry/material instances.
+    const g=mesh.geometry.clone(),a=g.attributes.position,uv=new Float32Array(a.count*2);
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0),z=a.getZ(i)+(baked?CENTER[1]:0);
+      const depth=(x-ax)*(dx-ax)+(z-az)*(dz-az);
+      uv[2*i]=(depth-p.roof.near)/.44;
+      uv[2*i+1]=(a.getY(i)-p.roof.eave)/.15;
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry=g;mesh.material=mesh.material.clone();mesh.material.map=map;
+    mesh.material.needsUpdate=true;
+  }
+}
+
 export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
   if(detail!=='high'&&detail!=='low'&&detail!=='auto')return null;
   const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
@@ -351,6 +389,7 @@ export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
       level.name='South roof '+name;
       level.position.copy(lod.position).negate();
     }
+    addGableMasonry(T,p,[high,low],false);
     lod.addLevel(high,0);
     lod.addLevel(low,85,.12); // metres, with hysteresis to avoid flicker
     low.visible=false;
@@ -358,6 +397,7 @@ export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
   }else{
     root=createSuzzalloSouthRoof(T,p.b,p.relief,detail);
     if(!root)return null;
+    addGableMasonry(T,p,[root],false);
   }
   root.position.set(-model.position.x,0,-model.position.z);
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail};
@@ -375,6 +415,7 @@ export function attachCampusSuzzalloBakedRoof(T,entry,scene,{detail='high'}={}){
   const {model,probes}=supported;
   const root=new T.Group();root.name=ROOF_NAME;
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail,baked:true};
+  addGableMasonry(T,supported.p,[scene],true);
   root.add(scene);model.add(root);model.updateMatrixWorld(true);return root;
 }
 
@@ -530,6 +571,7 @@ export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
   const {p,model,probes}=supported;
   if(!validateBakedRoof(T,p,highScene,'high')||!validateBakedRoof(T,p,lowScene,'low')||
      !sameBakedRoofSilhouette(highScene,lowScene)||!sameBakedSlateTint(highScene,lowScene))return null;
+  addGableMasonry(T,p,[highScene,lowScene],true);
   const {start,end,near,far,eave}=p.roof;
   const [x,z]=p.at((start+end)/2,-(near+far)/2);
   const root=new T.Group();root.name=ROOF_NAME;
