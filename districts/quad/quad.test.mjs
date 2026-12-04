@@ -1801,3 +1801,30 @@ if(T){
  }
  console.log('Exact petal fade: no remote DEM lookup or invisible bounds; next frame restored');
 }
+
+
+// A terminal branch supports its own crown and pendant twigs. Reject a
+// missing/obstructed DEM sample even between clear endpoints, including
+// the embedded branch start. The actual placement uses the original seed.
+{
+ const {quadTerminalClear}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const a=[2,5,3],b=[3,5.7,3.2],flat=()=>0;
+ assert(quadTerminalClear(a,b,flat));
+ assert(!quadTerminalClear(a,b,()=>NaN));
+ assert(!quadTerminalClear(a,b,()=>5));
+ assert(!quadTerminalClear(a,b,flat,()=>true));
+ assert(!quadTerminalClear(a,b,flat,()=>false,0));
+ assert(!quadTerminalClear(a,[3,NaN,3],flat));
+ for(const scale of [1,.69/.95,.5]){
+  const start=quadBranchStart(a,b,.04*scale);
+  const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-start[0],b[2]-start[2])/.1));
+  for(let i=0;i<=steps;i++){
+   const x=start[0]+(b[0]-start[0])*i/steps,z=start[2]+(b[2]-start[2])*i/steps;
+   const hit=(u,v)=>Math.hypot(u-x,v-z)<.00001;
+   assert(!quadTerminalClear(a,b,flat,hit,scale));
+   assert(!quadTerminalClear(a,b,(u,v)=>hit(u,v)?NaN:0,()=>false,scale));
+   assert(!quadTerminalClear(a,b,(u,v)=>hit(u,v)?5:0,()=>false,scale));
+  }
+ }
+ console.log('Terminal crown supports: embedded start, intermediate DEM and obstacle checks');
+}
