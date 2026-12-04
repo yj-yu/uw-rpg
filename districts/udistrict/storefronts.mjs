@@ -329,7 +329,13 @@ export function storefrontVertices(plans,height,grid){
    const samples=baySamples(l,r,point,height,wallBottom,grid);
    if(samples.length<2)continue;
    const steps=samples.length-1;
-   const high=Math.max(...samples.map(s=>s.y));
+   // The metal sill extends to 75 mm while the backing face is at 35 mm.
+   // On a cross-slope the outer edge can be higher than the backing grade.
+   // Reuse the same DEM triangle splits for the outer edge; retain the
+   // backing samples for the plinth itself. No added geometry or collision.
+   const outer=baySamples(l,r,u=>point(u,.075),height,wallBottom,grid);
+   if(outer.length<2)continue;
+   const high=Math.max(...samples.map(s=>s.y),...outer.map(s=>s.y));
    const band=top-.32,glassTop=band-.42,glassBottom=high+.38,f=.07,mullion=.055;
    if(glassTop<=glassBottom+.25||w<=2*f)continue;
    for(let j=0;j<steps;j++){
