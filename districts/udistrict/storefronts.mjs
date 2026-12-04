@@ -313,6 +313,9 @@ export function storefrontVertices(plans,height,grid){
  const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],baseUpper:[.34,.30,.26],baseTrim:[.205,.22,.23],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],bottomRail:[.215,.235,.245],transomStop:[.225,.245,.255],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27],headerReturn:[.26,.23,.21],sideReturn:[.25,.22,.20],baseReturn:[.28,.24,.21]};
  for(const p of plans){
   const header=p.shellMaterial==='brick'?brickHeader:p.shellMaterial==='concrete'?concreteHeader:shellHeaders[p.shellTint]??palette.header;
+  // Match the existing shell swatch on the exposed top return as well.
+  // Preserve the neutral fixture palette and use the same linear RGB as the fascia.
+  const headerReturn=header===palette.header?palette.headerReturn:header.map(v=>v*.70);
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
@@ -475,7 +478,7 @@ export function storefrontVertices(plans,height,grid){
    const cap=[point(l,0),point(r,0),point(r),point(l)];
    for(const j of reverse?[0,1,2,0,2,3]:[0,2,1,0,3,2]){
     materialIndices[0].push(positions.length/3);
-    positions.push(cap[j][0],top,cap[j][1]);colors.push(...palette.headerReturn);
+    positions.push(cap[j][0],top,cap[j][1]);colors.push(...headerReturn);
    }
    // A shallow metal head flashing gives the upper fascia a real shadow line.
    // Inset ends avoid adjacent bay caps; stay inside the existing 75 mm envelope.
