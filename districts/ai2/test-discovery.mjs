@@ -1563,3 +1563,34 @@ test('opposite steepest model intervals round signed half-tenths consistently',(
   assert(p.story.includes('6.3% uphill'));
   assert(p.story.includes('6.3% downhill'));
 });
+
+
+test('field notes compare cumulative climb and descent of two independent local entries',()=>{
+  const [a]=append([],gradeWorld,open,terrainStub(x=>7+x*.1));
+  assert.equal(a.approach.sampledAscentMetres,.6);
+  assert.equal(a.approach.sampledDescentMetres,0);
+  assert.equal(a.alternativeApproach.sampledAscentMetres,0);
+  assert.equal(a.alternativeApproach.sampledDescentMetres,.6);
+  assert(a.story.includes('0.6 / 0.0 m on the primary entry; 0.0 / 0.6 m on the alternative'));
+  assert(a.story.includes('not accessibility or energy estimates'));
+  const [single]=append([],gradeWorld,x=>x>12,terrainStub(x=>7+x*.1));
+  assert(single&&!single.alternativeApproach);
+  assert(!single.story.includes('compare cumulative model climb / descent on the two'));
+});
+test('peer cumulative model changes distinguish a level net rise from a climb and descent',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const [a,b]=append([],w,(x,z)=>z<50&&x>12,terrainStub((x,z)=>z<50?7+Math.max(0,3-Math.abs(x-7))*.1:7));
+  assert(a&&b);
+  assert.equal(a.approach.netRiseMetres,0);
+  assert.equal(a.comparisonEvidence.localAscentMetres,.3);
+  assert.equal(a.comparisonEvidence.localDescentMetres,.3);
+  assert.equal(a.comparisonEvidence.peerAscentMetres,0);
+  assert.equal(a.comparisonEvidence.peerDescentMetres,0);
+  assert.equal(b.comparisonEvidence.peerAscentMetres,.3);
+  assert.equal(b.comparisonEvidence.peerDescentMetres,.3);
+  assert(a.story.includes('0.3 / 0.3 m here versus 0.0 / 0.0 m at'));
+  assert(b.story.includes('0.0 / 0.0 m here versus 0.3 / 0.3 m at'));
+  assert(a.story.includes('not the climb between checkpoints'));
+  const [only]=append([],{...w,roads:[w.roads[0]]},open,terrainStub(()=>7));
+  assert(!only.story.includes('compare cumulative model climb / descent of the primary entries'));
+});
