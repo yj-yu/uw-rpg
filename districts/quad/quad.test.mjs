@@ -1461,3 +1461,25 @@ if(T){
   assert((1-.46*t)*k<=1+1e-12);
  }
 }
+
+
+// Extend the existing KAIST-derived site tint to summer and autumn without
+// changing spring/winter, placement, geometry, or shared LOD buffers.
+if(T){
+ const {quadSeasonalCrownHues}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ for(const [season,hues] of [['summer',[0x587e3e,0x76954b,0x426b37]],['autumn',[0xcf8848,0xb75236,0xf2ad59]]]){
+  const before=hues.slice(),a=quadSeasonalCrownHues(T,hues,-20,10),b=quadSeasonalCrownHues(T,hues,20,-10);
+  assert.notDeepEqual(a.map(c=>c.toArray()),b.map(c=>c.toArray()));
+  assert.deepEqual(a.map(c=>c.toArray()),quadSeasonalCrownHues(T,hues,-20,10).map(c=>c.toArray()));
+  assert.deepEqual(hues,before);
+  const left=createQuadDistrict(T,w,{heightAt:slope,season,crownLod:true}),right=createQuadDistrict(T,{...w,trees:[...w.trees].reverse()},{heightAt:slope,season,crownLod:true});
+  const lc=left.getObjectByName('Yoshino seasonal crowns'),rc=right.getObjectByName(lc.name);
+  assert.equal(lc.count,rc.count);
+  assert.equal(lc.instanceColor,left.getObjectByName(lc.name+' distant').instanceColor);
+  const byPosition=new Map(),matrix=new T.Matrix4(),color=new T.Color();
+  for(let i=0;i<lc.count;i++){lc.getMatrixAt(i,matrix);lc.getColorAt(i,color);byPosition.set(matrix.elements.slice(12,15).join(','),color.toArray());}
+  for(let i=0;i<rc.count;i++){rc.getMatrixAt(i,matrix);rc.getColorAt(i,color);assert.deepEqual(color.toArray(),byPosition.get(matrix.elements.slice(12,15).join(',')));}
+ }
+ assert.deepEqual(quadSeasonalCrownHues(T,[],0,0),[]);
+ console.log('Summer/autumn site-seeded crown hues: stable across map order and shared LODs');
+}
