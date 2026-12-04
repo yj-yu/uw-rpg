@@ -158,6 +158,29 @@
       "file": "hutchinson-hall.glb",
       "center": [100.834, -512.307],
       "height": 25.72
+    },
+    {
+      "osm_id": 135677815,
+      "name": "PACCAR Hall",
+      "file": "paccar-hall.glb",
+      "center": [-38.290, -454.489],
+      "groundAnchor": [-10.779, -425.443],
+      "height": 23.63
+    },
+    {
+      "osm_id": 30896763,
+      "name": "Communications Building",
+      "file": "communications-building.glb",
+      "center": [191.258, -218.450],
+      "groundAnchor": [191.449, -234.197],
+      "height": 23.16
+    },
+    {
+      "osm_id": 30896795,
+      "name": "Thomson Hall",
+      "file": "thomson-hall.glb",
+      "center": [158.979, -171.777],
+      "height": 20.8
     }
   ]
 }

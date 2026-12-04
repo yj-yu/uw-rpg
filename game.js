@@ -93,10 +93,17 @@ async function loadLandmarkAssets(){
    const manifest=await response.json();
    return (manifest.models||[]).map(item=>({item,directory}));
   }));
-  const loader=new GLTFLoader(),replaced=new Set();
-  for(const {item,directory} of manifests.flatMap(result=>result.status==='fulfilled'?result.value:[])){
-   const entry=reviewBuildings.find(b=>String(b.id)===String(item.osm_id));if(!entry||entry.source==='research-facade')continue;
-   if(replaced.has(entry.id))continue;
+  const loader=new GLTFLoader();
+  const entries=new Map(reviewBuildings.map(entry=>[String(entry.id),entry]));
+  const candidates=new Map();
+  for(const asset of manifests.flatMap(result=>result.status==='fulfilled'?result.value:[])){
+   const id=String(asset.item.osm_id),entry=entries.get(id);
+   if(!entry)continue;
+   if(entry.source==='research-facade'&&!(id==='522343055'&&asset.directory===directories[0]&&asset.item.file==='life-sciences-building.glb'))continue;
+   if(!candidates.has(id))candidates.set(id,[]);
+   candidates.get(id).push(asset);
+  }
+  async function load(entry,{item,directory}){
    try{
     // Generated assets are optional. Bound the network wait and keep the mapped
     // procedural replacement if the self-contained GLB is missing or invalid.
@@ -124,11 +131,22 @@ async function loadLandmarkAssets(){
     }
     scene.remove(entry.mesh);entry.mesh=model;entry.glbFile=item.file;scene.add(model);
     if(passage)entry.obstacle.holes=[...(holes??[]),passage];
-    replaced.add(entry.id);
-    const label=buildingLabels.find(b=>b.name===item.name);if(label)label.sprite.position.y=datum+item.height+2;
+    const label=buildingLabels.find(b=>b.name===entry.name);if(label)label.sprite.position.y=datum+item.height+2;
     landmarkGlbCount++;
-   }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message)}
+    return true;
+   }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message);return false;}
   }
+  // Keep the campus manifest ahead of generated fallbacks for each building
+  // while fetching independent buildings in parallel.
+  const queue=[...candidates];
+  let next=0;
+  async function worker(){
+   while(next<queue.length){
+    const [id,choices]=queue[next++];
+    for(const candidate of choices)if(await load(entries.get(id),candidate))break;
+   }
+  }
+  await Promise.all(Array.from({length:Math.min(4,queue.length)},worker));
  }catch(e){console.info('Using procedural landmark meshes:',e.message)}
  return landmarkGlbCount;
 }
