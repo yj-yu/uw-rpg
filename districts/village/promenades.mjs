@@ -767,8 +767,11 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
    // Low ornamental cover does not create a new collision obstacle.
    // Sink the base slightly to maintain terrain contact on sloping beds.
    o.position.set(x,y+radius*.36,z);
-   o.rotation.y=gardenCoverYaw(x,z);
-   o.scale.set(radius,radius*.48,radius);o.updateMatrix();mesh.setMatrixAt(slot,o.matrix);
+   const yaw=gardenCoverYaw(x,z);
+   o.rotation.y=yaw;
+   // KAIST riverPlants: vary the minor crown axis using the existing
+   // coordinate-seeded turn. The major radius and vertical support stay fixed.
+   o.scale.set(radius,radius*.48,radius*(.69+.26*(yaw/(Math.PI*2))));o.updateMatrix();mesh.setMatrixAt(slot,o.matrix);
    color.set(gardenCoverTint(x,z));mesh.setColorAt(slot,color);
   });
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
