@@ -260,6 +260,19 @@ assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
 assert.equal(attachCampusSuzzalloBakedRoof(T,entry,lo,{detail:'low'}),null);
 assert.equal(hi.parent,null);assert.equal(lo.parent,null);
 assert.equal(model.children.length,before);lowSlope.material.vertexColors=false;
+// A valid standalone distant slate can still have a stale overall tint.
+const distantTint=lowSlope.material.color.clone();
+lowSlope.material.color.multiplyScalar(.9);
+assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+assert.equal(model.children.length,before);
+lowSlope.material.color.copy(distantTint);
+const distantRoughness=lowSlope.material.roughness;
+lowSlope.material.roughness=.25;
+assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+assert.equal(model.children.length,before);
+lowSlope.material.roughness=distantRoughness;
 // A valid standalone trim can still disagree with its sibling LOD.
 const lowTrim=lo.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing stone rake bands'));
 const priorTint=lowTrim.material.color.r;
