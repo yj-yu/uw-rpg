@@ -533,6 +533,25 @@ export function quadUpperCrownScale(x,z){
  const u=(x+16-z-207)*Math.SQRT1_2,v=(x+16+z+207)*Math.SQRT1_2;
  return v>0&&v<41&&u<49?.69/.95:1;
 }
+// Reuse KAIST stemGeometry's tapered central support, with the existing
+// Quad bark and clearance rules. Dimensions are visual estimates.
+export function quadCrownLeader(fork,tip,angle,heightAt,blocked=()=>false,scale=1){
+ if(!Number.isFinite(scale)||scale<=0||scale>1||!Number.isFinite(angle)||
+    ![fork,tip].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||tip[1]-fork[1]<.5)return [];
+ const reach=Math.min(.35,(tip[1]-fork[1])*.12)*scale;
+ const joint=[(fork[0]+tip[0])/2+Math.cos(angle)*reach,
+  fork[1]+(tip[1]-fork[1])*.56,(fork[2]+tip[2])/2+Math.sin(angle)*reach];
+ const rows=[[fork,joint,.12*scale,0x52443c],[joint,tip,.065*scale,0x63534a]];
+ for(const [a,b,r] of rows){
+  const start=quadBranchStart(a,b,r),n=Math.max(1,Math.ceil(Math.hypot(b[0]-start[0],b[2]-start[2])/.10));
+  for(let i=0;i<=n;i++){
+   const t=i/n,x=start[0]+(b[0]-start[0])*t,y=start[1]+(b[1]-start[1])*t,z=start[2]+(b[2]-start[2])*t,h=heightAt(x,z);
+   if(!Number.isFinite(h)||y-h<1.9||blocked(x,z,r*1.145))return [];
+  }
+ }
+ return rows;
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
@@ -584,7 +603,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
         }
       }
     }
-    if(hues.length)crown.push({p:[x+leanX,upperY(h),z+leanZ],s:[2.05,.95,1.9].map(v=>v*shapeScale),a:spin,color:crownHues[0]});
+    const centerTip=[x+leanX,upperY(h),z+leanZ];
+    for(const [a,b,r,shade] of quadCrownLeader(fork,centerTip,spin,heightAt,blocked,shapeScale))branch(a,b,r,shade,true);
+    if(hues.length)crown.push({p:centerTip,s:[2.05,.95,1.9].map(v=>v*shapeScale),a:spin,color:crownHues[0]});
     if(season==='spring')for(let i=0;i<80;i++){
       const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*4.2,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
       const surfaceBias=quadPetalLift(px,pz,roads);
