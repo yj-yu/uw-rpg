@@ -6,8 +6,9 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  const center=p=>{const a=p.length>3&&p[0][0]===p.at(-1)[0]&&p[0][1]===p.at(-1)[1]?p.slice(0,-1):p;return [a.reduce((s,q)=>s+q[0],0)/a.length,a.reduce((s,q)=>s+q[1],0)/a.length]};
  const D={r:world.roads.map(r=>({p:r.points,t:r.tags?.highway,tu:r.tags?.tunnel==='yes'})),b:world.buildings.filter(b=>b.points.length>=3).map(b=>({p:b.points,c:center(b.points),n:b.landmark?.name||b.tags?.name||b.tags?.['name:en']||'',d:b.tags?.ref||'',fl:b.tags?.['building:levels']})),a:(world.areas||[]).map(a=>({t:a.tags?.leisure||a.tags?.landuse||a.tags?.natural,p:a.points})),poi:landmarks.map(l=>({n:l.name,c:[l.x,l.z]}))};
  const w={D,avatar:player,uiPaused:false,view:{get dist(){return orbit.distance},set dist(v){orbit.distance=v}},multiplayer:null};
- const targetNames=landmarks.map(l=>l.name);
- Object.assign(window.UWRPG,{keys,buildingName:b=>b.n,getVisited:()=>new Set(progress.state.visited),questProgress:v=>targetNames.map(name=>({name:'Discover '+name,story:'Explore the campus landmark',count:v.has(name)?1:0,places:[name],reward:100,complete:v.has(name)}))});
+ // Preserve the existing quest interface and stable discovery names, including mapped research notes.
+ const targets=landmarks.slice();
+ Object.assign(window.UWRPG,{keys,buildingName:b=>b.n,getVisited:()=>new Set(progress.state.visited),questProgress:v=>targets.map(p=>({name:'Discover '+p.name,story:p.observation&&p.story?'Fictional research exercise. '+p.story+' Discovery uses the existing 24 m game radius, not a validated walking route. Source: '+p.source+' · '+p.mapEvidence.url:'Explore the campus landmark',count:v.has(p.name)?1:0,places:[p.name],reward:100,complete:v.has(p.name)}))});
  const show=id=>$(id).showModal();
  const codex=mountCodex({progress,landmarks}); const codexButton=document.createElement('button');codexButton.id='codex-open';codexButton.type='button';codexButton.textContent='Husky History Codex';codexButton.onclick=()=>codex.open();$('side').querySelector('section').append(codexButton);
  $('settings-open').onclick=()=>show('game-options');

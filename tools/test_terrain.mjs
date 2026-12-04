@@ -60,6 +60,31 @@ const invalidDatasets=[
  {...dem,waterways:[{points:[[0,0],[1,1]],width:-1}]}
 ];
 for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(invalid));
+
+// Sparse JS arrays are possible at adapter boundaries even though JSON itself
+// cannot encode holes. Reject them and collapsed rings before mesh creation.
+const sparse=(arr,i)=>{const copy=arr.slice();delete copy[i];return copy};
+const patchWater=fields=>({...dem,water:dem.water.map((w,i)=>i?w:{...w,...fields})});
+const firstRing=dem.water[0].outer;
+const collapsed=[[0,0],[1,1],[2,2],[0,0]];
+const malformed=[
+ {...dem,grid:{...grid,heights:sparse(grid.heights,12)}},
+ {...dem,origin:sparse(dem.origin,0)},
+ {...dem,bounds:sparse(dem.bounds,2)},
+ {...dem,water:sparse(dem.water,0)},
+ patchWater({outer:sparse(firstRing,1)}),
+ patchWater({outer:firstRing.map((p,i)=>i===1?sparse(p,0):p)}),
+ patchWater({outer:collapsed}),
+ patchWater({holes:Array(1)}),
+ patchWater({holes:[collapsed]}),
+ {...dem,waterways:Array(1)},
+ {...dem,waterways:[{points:[[0,0],,[1,1]]}]},
+ {...dem,waterways:[{points:[[0,0],[,1]]}]}
+];
+for(const invalid of malformed)assert.throws(()=>validateTerrainDataset(invalid));
+validateTerrainDataset(patchWater({outer:firstRing.slice().reverse()}));
+console.log('Sparse DEM/hydrography rejection and winding-independent ring area: 13 checks passed');
+
 const osmLines=osmWaterwayLines(world.waterways);
 // Render only exposed OSM centerlines; preserve source points and inventory.
 const tagged=(tunnel,width)=>({tags:{waterway:'stream',tunnel,width},points:[[0,0],[1,1]]});
@@ -157,6 +182,18 @@ assert.equal(clockParts(gameDate(new Date('2026-12-02T05:00:00Z'))).day,'2026-12
 assert.equal(clockParts(Date.UTC(2028,11,31,23,59)).doy,366);
 assert.equal(clockParts(Date.UTC(2026,11,31,23,59)+60000).day,'2027-01-01');
 console.log('SNU Seattle solar direction, seasonal altitude and Pacific game clock passed');
+
+
+// Keep GLSL's smoothstep edge order defined on all WebGL implementations.
+// SNU's descending star and lunar limb masks are equivalent to complements
+// of ascending Hermite curves; the shader must not rely on undefined GLSL.
+const skySource=readFileSync(new URL('../systems/seattle-sky.js',import.meta.url),'utf8');
+assert(skySource.includes('(1.0-smoothstep(0.0,0.28,dd))'));
+assert(skySource.includes('(1.0-smoothstep(0.86,1.0,rr))'));
+const constantSteps=[...skySource.matchAll(/smoothstep\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,/g)];
+assert(constantSteps.length>=8);
+for(const m of constantSteps)assert(Number(m[1])<Number(m[2]),'Undefined GLSL smoothstep edge order: '+m[0]);
+console.log('SNU night sky: star and moon masks use defined ascending smoothstep edges');
 
 // SNU lunar approximation uses an absolute epoch and fixed Seattle PST, not the donor calendar.
 import {moonAt} from '../systems/seattle-sky.js';
@@ -360,13 +397,24 @@ console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegress
   const linear=(ps,x,z)=>ps.find(p=>x>=p.minX&&x<=p.maxX&&z>=p.minZ&&z<=p.maxZ&&ring(x,z,p.outer)&&!p.holes.some(h=>ring(x,z,h)));
   const rectangle=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d],[a,b]];
   const synthetic=[{name:'first',level:5.1,outer:rectangle(-256,-128,128,256),holes:[rectangle(-128,0,0,128)]},{name:'second',level:4.9,outer:rectangle(-128,-128,256,256),holes:[]}].map(bounds);
-  const cases=[synthetic,[...synthetic,bounds({name:'wide fallback',level:5,outer:rectangle(-100000,-100000,100000,100000),holes:[]})],dem.water.map(bounds)];
+  // Multiple disjoint holes, including a non-rectangular hole. Lookup
+  // must keep first-match semantics and the existing ray-crossing boundary convention.
+  const multi=bounds({name:'multi-hole',level:5,outer:rectangle(-256,-256,256,256),holes:[rectangle(-200,-200,-50,-50),rectangle(20,-160,160,-20),[[30,30],[200,30],[100,200],[30,30]]]});
+  const cases=[synthetic,[multi,...synthetic],[multi,...synthetic,bounds({name:'wide fallback',level:5,outer:rectangle(-100000,-100000,100000,100000),holes:[rectangle(300,300,400,400)]})],dem.water.map(bounds)];
   let checks=0;
   for(const ps of cases){
    const indexed=makeWaterLookup(ps);
    for(let x=-256;x<=256;x+=16)for(let z=-256;z<=256;z+=16){assert.equal(indexed(x,z),linear(ps,x,z));checks++;}
   }
-  const actual=cases[2],indexed=makeWaterLookup(actual);
+  for(const ps of cases){
+   const indexed=makeWaterLookup(ps);
+   for(const p of ps)for(const h of p.holes)for(const [x,z] of h){
+    for(const [dx,dz] of [[0,0],[-.001,0],[.001,0],[0,-.001],[0,.001]]){
+     assert.equal(indexed(x+dx,z+dz),linear(ps,x+dx,z+dz));checks++;
+    }
+   }
+  }
+  const actual=cases.at(-1),indexed=makeWaterLookup(actual);
   for(let j=0;j<grid.nz;j+=7)for(let i=0;i<grid.nx;i+=7){
    const x=grid.x+i*grid.dx,z=grid.z+j*grid.dz;assert.equal(indexed(x,z),linear(actual,x,z));checks++;
   }
@@ -499,3 +547,48 @@ import {flowlineSides} from '../systems/terrain.js';
  for(const line of [...dem.waterways,...osmLines])check(line.points,line.width??1);
  console.log('Flowline retained segment normalization: '+count+' exact geometry comparisons passed');
 }
+
+ // Bridge walking width must use the same OSM unit parser as rendered rails.
+ // Synthetic tags supplement the three real Seattle bridge fixtures above.
+ {
+  const h=(x,z)=>12+.1*x;
+  const road={id:4921383,tags:{highway:'footway',bridge:'yes',layer:'1'},points:[[0,0],[10,0]]};
+  const cycle={...road,id:4704942,tags:{...road.tags,highway:'cycleway'}};
+  for(const r of [road,cycle]){
+   const fallback=r===road?2.1:2.8;
+   for(const [tag,expected] of [[undefined,fallback],['2.5 m',2.5],['6 ft',1.8288],["6' 6\"",1.9812],['8 feet',2.4384],['3;4',fallback],['2 km',fallback],['0.5 m',.5],['50',fallback],['0',fallback]]){
+    const decks=createBridgeDecks([{...r,tags:{...r.tags,width:tag}}],h),id=String(r.id),d=decks.get(id);
+    if(expected<=.8){assert(!d);continue;}
+    assert(d&&Math.abs(d.width-expected)<1e-9);
+    assert.equal(advanceBridgeWalk(decks,null,[0,0],[.3,0],h).id,id);
+    assert(advanceBridgeWalk(decks,id,[5,0],[5,expected/2],h).blocked);
+    assert.equal(advanceBridgeWalk(decks,id,[5,0],[5,expected/2-.41],h).id,id);
+   }
+  }
+  console.log('Bridge width units: metric, imperial, fallback, narrow spans and rail limits passed');
+ }
+
+
+ // Swept landing transition: a diagonal displacement must not escape through
+ // the side rail merely because its destination lies past the end plane.
+ {
+  const height=(x,z)=>12+.01*x;
+  for(const points of [[[0,0],[10,0]],[[0,0],[0,10]],[[0,0],[-6,8]]]){
+   const road={id:4921383,tags:{highway:'footway',bridge:'yes',layer:'1',width:'2.4 m'},points};
+   const decks=createBridgeDecks([road],height),id=String(road.id),d=decks.get(id);
+   const [a,b]=points,ux=(b[0]-a[0])/d.length,uz=(b[1]-a[1])/d.length;
+   const p=(s,l=0)=>[a[0]+ux*s-uz*l,a[1]+uz*s+ux*l];
+   for(const sign of [-1,1])for(const side of [-1,1]){
+    const end=sign<0?0:d.length;
+    const from=p(end-sign*.5,side*.6);
+    const railFirst=advanceBridgeWalk(decks,id,from,p(end+sign*.5,side*1.2),height);
+    assert(railFirst.blocked&&railFirst.id===id);
+    assert(Math.abs(railFirst.y-(d.deck(...from)+.062))<1e-9);
+    const endFirst=advanceBridgeWalk(decks,id,p(end-sign*.25,side*.2),p(end+sign*.75,side*1.4),height);
+    assert(!endFirst.blocked&&endFirst.id===null);
+    const straight=advanceBridgeWalk(decks,id,p(end-sign*.5),p(end+sign*.5),height);
+    assert(!straight.blocked&&straight.id===null);
+   }
+  }
+  console.log('Swept bridge landing: 48 assertions across both ends, sides and three orientations passed');
+ }

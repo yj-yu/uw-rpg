@@ -13,7 +13,13 @@ export function planStorefronts(world){
  // An area highway is a surface outline, not a mapped centerline. A
  // nonzero layer is not confirmed at grade relative to the storefront.
  const groundLayer=value=>value==null||value===''||value==='0'||value===0;
- const station=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+ // Match the shared terrain adapter's dense-input rule: Array.every skips holes.
+ const station=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+ const validRing=p=>{
+  if(!Array.isArray(p)||p.length<3)return false;
+  for(let i=0;i<p.length;i++)if(!Object.hasOwn(p,i)||!station(p[i]))return false;
+  return true;
+ };
  if(!station(world?.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
  const ave=(Array.isArray(world.roads)?world.roads:[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r?.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&groundLayer(r.tags?.layer)&&r.tags?.area!=='yes'&&Array.isArray(r.points));
  const segments=[];
@@ -33,7 +39,7 @@ export function planStorefronts(world){
  const rings=[];
  for(const b of Array.isArray(world.buildings)?world.buildings:[]){
   const points=b?.points;
-  if(!Array.isArray(points)||points.length<3||!points.every(station))continue;
+  if(!validRing(points))continue;
   const closed=points[0][0]===points.at(-1)[0]&&points[0][1]===points.at(-1)[1];
   const p=closed?points.slice(0,-1):points.slice();
   if(p.length<3||new Set(p.map(v=>v.join(','))).size<3)continue;
@@ -104,13 +110,13 @@ export function planStorefronts(world){
   if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
   if(b.points[0][0]!==b.points.at(-1)[0]||b.points[0][1]!==b.points.at(-1)[1])continue;
   const area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
-  if(Math.abs(area)<1)continue;
+  if(!Number.isFinite(area)||Math.abs(area)<1)continue;
   const center=p.map((_,i)=>p[i]).reduce((s,a)=>[s[0]+a[0]/p.length,s[1]+a[1]/p.length],[0,0]);
   const h=Math.max(2,Math.min(150,parseFloat(t.height)||(parseFloat(t['building:levels'])||3)*3.2));
   let best=null;
   for(let i=0;i<p.length;i++){
    const a=p[i],q=p[(i+1)%p.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
-   if(len<4)continue;
+   if(!Number.isFinite(len)||len<4)continue;
    const n=[Math.sign(area)*dz/len,-Math.sign(area)*dx/len],mid=[(a[0]+q[0])/2,(a[1]+q[1])/2];
    // The Ave is split into many OSM ways. Match each bay to the actual
    // aligned centerline, not to a single way chosen by the wall midpoint.
@@ -474,7 +480,11 @@ const surveyedMounts=new WeakMap();
 export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  const empty=()=>({count:0,mesh:null,ids:[]});
  const g=dem?.grid,summary=terrain?.grid;
- const same=(a,b,n)=>Array.isArray(a)&&Array.isArray(b)&&a.length===n&&b.length===n&&a.every((v,i)=>Number.isFinite(v)&&v===b[i]);
+ const same=(a,b,n)=>{
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==n||b.length!==n)return false;
+  for(let i=0;i<n;i++)if(!Number.isFinite(a[i])||a[i]!==b[i])return false;
+  return true;
+ };
  if(!g||!summary||typeof terrain.height!=='function'||g.verticalDatum!=='NAVD88'||
     !same(world?.origin,dem.origin,2)||!same(world?.bounds,dem.bounds,4)||
     !Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<2||g.nz<2||

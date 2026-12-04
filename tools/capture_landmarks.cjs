@@ -96,7 +96,7 @@ const path = require('node:path');
     }
     const models=await page.evaluate(()=>window.__uwReview.models());
     // The exact landmark relations load independently of these legacy way aliases.
-    if(models.some(m=>['222831554','238213605'].includes(String(m.id))))throw Error('Misidentified legacy landmark rendered');
+    if(models.some(m=>String(m.id)==='238213605'||String(m.id)==='222831554'&&m.name!=='Allen Library'))throw Error('Misidentified legacy landmark rendered');
     if(!models.some(m=>String(m.id)==='53533396'&&/marine studies/i.test(m.name)))throw Error('Marine Studies replacement is missing');
     fs.writeFileSync(out+'/models.json',JSON.stringify(models,null,2));
     if(!models.length)throw Error('No named OSM landmarks matched');

@@ -760,3 +760,14 @@ const shortLinkReversed={...shortLink,roads:shortLink.roads.map(r=>({...r,points
 assert.deepEqual(planStorefronts(shortLinkReversed),clear);
 const missingShortLink={...partialWorld,roads:[splitRoad(10,-20,3.6),splitRoad(11,3.8,32)]};
 assert.deepEqual(planStorefronts(missingShortLink)[0].visibleBays,[0,2,3]);
+
+
+// Dense OSM input validation follows the common terrain adapter. Sparse JS
+// arrays must not bypass station validation or fabricate edges across holes.
+const sparseStation=[-122.308,,];
+assert.deepEqual(planStorefronts({...partialWorld,origin:sparseStation}),[]);
+assert.deepEqual(planStorefronts(retagAve({},[[-20,-12],[,-12],[32,-12]])),[]);
+const sparseRing=partialWorld.buildings[0].points.slice();delete sparseRing[2];
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[{...partialWorld.buildings[0],points:sparseRing}]}),[]);
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points:sparseRing}]}),clear);
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points:[[0,-4],[,-5],[2,-4]]}]}),clear);
