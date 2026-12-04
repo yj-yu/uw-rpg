@@ -1434,7 +1434,7 @@ if(T){
 
 // Photo-guided limb bends keep fork/tip coordinates and branch count fixed.
 // Both sides of the fan curve, but insufficient terrain or building
-// clearance retains the original joint rather than inventing a new site.
+// clearance retains the original joint only if that span is also clear.
 {
  const {quadArchJoint}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
  const fork=[0,32.1,0],joint=[2,33,0],tip=[4,34,0],flat=()=>30;
@@ -1446,7 +1446,9 @@ if(T){
  assert.deepEqual(joint,[2,33,0]);
  assert.equal(quadArchJoint(fork,joint,tip,0,1,flat,(x,z)=>z>.1),joint);
  assert.equal(quadArchJoint(fork,joint,tip,0,1,(x,z)=>z>.1?NaN:30),joint);
- assert.equal(quadArchJoint(fork,joint,tip,0,1,()=>32),joint);
+ assert.equal(quadArchJoint(fork,joint,tip,0,1,()=>32),null);
+ assert.equal(quadArchJoint(fork,joint,tip,0,1,flat,(x,z)=>x>1&&x<3),null);
+ assert.equal(quadArchJoint(fork,joint,tip,0,1,(x,z)=>x>1&&x<3?NaN:30),null);
  for(let i=0;i<100;i++){
   const angle=i*Math.PI/50,side=i%2?1:-1;
   const a=[0,32.1,0],b=[2*Math.cos(angle),33,2*Math.sin(angle)],c=[4*Math.cos(angle),34,4*Math.sin(angle)];
@@ -1907,4 +1909,21 @@ if(T){
  assert.equal(filtered.count,20);
  assert(rows(filtered).every(row=>baseline.has(row)));
  console.log('Autumn pendant crown: blocked first twig cannot promote the second seeded cluster');
+}
+
+
+// If both primary limb routes are blocked, omit their attached terminal
+// branches and crown clusters but consume the same seeded random draws.
+if(T){
+ const map={...w,trees:[{point:[-20,10],tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[],treeRows:[]};
+ const wood='Yoshino trunks and branches',crown='Yoshino seasonal crowns',petals='Fallen cherry petals';
+ for(const season of ['spring','summer','autumn','winter']){
+  const opts={heightAt:()=>30,season};
+  const a=createQuadDistrict(T,map,opts),b=createQuadDistrict(T,map,{...opts,blocked:(x,z,r)=>r===.25});
+  assert.deepEqual(a.userData.sites,b.userData.sites);
+  assert.equal(a.getObjectByName(wood).count-b.getObjectByName(wood).count,60);
+  if(season!=='winter')assert.equal(b.getObjectByName(crown).count,1);
+  if(season==='spring')assert.deepEqual(a.getObjectByName(petals).instanceMatrix.array,b.getObjectByName(petals).instanceMatrix.array);
+ }
+ console.log('Rejected primary limbs suppress their dependent geometry without changing mapped trees or petal scatter');
 }
