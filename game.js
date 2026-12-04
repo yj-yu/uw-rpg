@@ -191,7 +191,7 @@ for(const ring of sylvan?.columnBounds??[])addObstacle(ring);
 const districtAnchors=data.origin&&terrain?[]:null;
 if(districtAnchors)appendSeattleCultureTargets(districtAnchors,data,blocked,spawn);
 const pedestrians=campusPedestrians=data.origin?addCampusPedestrians(THREE,scene,data.roads,movementHeight,blocked,districtAnchors):null;
-if(pedestrians)outdoorEffects.push(pedestrians.update);
+if(pedestrians)outdoorEffects.push((dt,view)=>pedestrians.update(dt,view,(active??player).position,Boolean(active)));
 campusShuttle=data.origin?addCampusShuttle(THREE,scene,data.roads,movementHeight):null;
 if(campusShuttle)outdoorEffects.push((dt,view)=>campusShuttle.update(dt,view,(active??player).position));
 landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,n22Crossing:Boolean(raisedCrossing),pedestrians:pedestrians?.count??0,shuttle:campusShuttle?.stats(),drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
