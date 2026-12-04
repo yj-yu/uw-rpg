@@ -530,7 +530,15 @@ export function researchPlan(b) {
   if(e===entry){
    const t=(Math.floor(n/2)+.5)*bay;
    const cy=Math.min(3.32,fh-.12), span=Math.min(len-.2,bay*1.8);
-   add(gates||ieb?"black":"shade",t,cy,span,.22,.72,.34);
+   // UW courtyard and entrance photographs show a pale continuous soffit
+   // below a dark canopy edge. Split the existing envelope rather than
+   // stacking coincident surfaces; keep the fixture contact plane unchanged.
+   if(ieb&&span>=1.4){
+    add("black",t,cy+.02,span,.18,.72,.34);
+    panels.at(-1).iebEntryCanopy="cap";
+    add("plinth",t,cy-.09,span,.04,.72,.34);
+    panels.at(-1).iebEntryCanopy="soffit";
+   }else add(gates||ieb?"black":"shade",t,cy,span,.22,.72,.34);
    // PAE project courtyard photographs show a continuous dark canopy edge
    // and warm recessed soffit lights. Fit illustrative profiles to the existing
    // entry canopy only; no real opening, grade change or dynamic lights.
