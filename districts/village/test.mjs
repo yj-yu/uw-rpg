@@ -1588,3 +1588,30 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village mapped ribbon miter furniture clearance passed');
 }
+
+
+// The existing SNU furniture ribbon reservation must protect ornamental
+// KAIST garden crowns too. Align a synthetic bend with the existing
+// 1.45 m planting grid so the old circular guard misses a mitre corner.
+{
+ const origin=[-122.29892,47.66309];
+ const path={id:4602,tags:{highway:'footway',surface:'paving_stones',width:'2'},
+  points:[[-4.8,-.2],[.2,-.2],[.2,4.8]]};
+ const garden={id:4603,tags:{leisure:'garden'},points:[[-6,-6],[6,-6],[6,6],[-6,6],[-6,-6]]};
+ const world={origin,roads:[path],areas:[garden]},before=JSON.stringify(world);
+ const drape={contains:()=>true,height:()=>0};
+ const eligible=partitionVillageRoads(world).promenades;
+ assert.deepEqual(eligible,[path]);
+ const atCorner=p=>Math.abs(p.x-1.45)<1e-8&&Math.abs(p.z+1.45)<1e-8;
+ const args=[[garden],[path],drape,()=>false,[],[garden]];
+ assert(gardenCoverSites(...args).some(atCorner),'Old centerline-only guard misses outer mitre');
+ const sites=gardenCoverSites(...args,eligible);
+ assert(sites.length>0&&!sites.some(atCorner),'Garden crown must not overlap paved corner');
+ // Reuse the same projected triangle guard as furniture, excluding the
+ // garden reservation itself. Check the actual crown radius, not just center.
+ const clear=villageFurnitureClearance({origin,roads:[path]});
+ for(const site of sites)assert(!clear(site.x,site.z,site.radius),'Crown must stay outside paved ribbon');
+ assert.deepEqual(gardenCoverSites(...args,eligible),sites);
+ assert.equal(JSON.stringify(world),before);
+ console.log('Village garden crown mitre clearance passed');
+}
