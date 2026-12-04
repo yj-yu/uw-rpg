@@ -876,6 +876,27 @@ for(const b of hits){
    if(cols===2){for(const row of [lower,upper])assert(Math.abs(Math.abs(along(row[0])-along(row[1]))-pw-.014)<1e-8);}
   }
   assert.equal(panelCount,timber.length);
+  // Northern timber bands repeat vertically, leaving the central atrium intact.
+  const north=p.panels.filter(a=>a.lsbNorthTimber);
+  const northEdges=p.ring.map((a,i)=>{
+   const q=p.ring[(i+1)%p.ring.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
+   return {a,q,len,nx:dz/len,nz:-dx/len};
+  }).filter(e=>e.len>=8&&e.nx>.30&&e.nz<-.30);
+  const atriumEdge=northEdges.reduce((best,e)=>!best||e.len>best.len?e:best,null);
+  let expected=0;
+  for(const e of northEdges){
+   const n=Math.max(1,Math.round(e.len/1.45)),bay=e.len/n;
+   for(let j=0;j<n;j+=2){
+    if(e===atriumEdge&&j>=Math.floor(n/2)-3&&j<Math.floor(n/2)+3)continue;
+    for(let f=1;f<6;f++){
+     const t=(j+.5)/n,x=e.a[0]+(e.q[0]-e.a[0])*t+e.nx*.06,z=e.a[1]+(e.q[1]-e.a[1])*t+e.nz*.06;
+     const matches=north.filter(q=>Math.abs(q.x-x)<1e-7&&Math.abs(q.z-z)<1e-7&&Math.abs(q.y-(f+.5)*p.h/6)<1e-7);
+     assert.equal(matches.length,1);assert.equal(matches[0].mat,'black');expected++;
+    }
+   }
+  }
+  assert(expected>0);assert.equal(north.length,expected);
+  assert(north.every(q=>Math.sin(q.angle)>.30&&Math.cos(q.angle)<-.30));
   // Continuous solar spandrels span one straight OSM edge, never the adjacent facade.
   const bands=p.panels.filter(a=>a.lsbSolarBand);
   const solarEdges=p.ring.map((a,i)=>{
