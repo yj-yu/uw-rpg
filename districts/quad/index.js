@@ -264,7 +264,11 @@ export function quadArchJoint(fork,joint,tip,angle,side,heightAt,blocked=()=>fal
   return true;
  };
  // Include the actual overlapping cylinder starts and maximum bark ridge.
- return clear(quadBranchStart(fork,bent,.21),bent,.25)&&clear(quadBranchStart(bent,tip,.115),tip,.14)?bent:joint;
+ const supported=p=>clear(quadBranchStart(fork,p,.21),p,.25)&&clear(quadBranchStart(p,tip,.115),tip,.14);
+ // The straight fallback must pass the same clearance checks. Otherwise
+ // reject this limb and its attached geometry instead of rendering it
+ // through a mapped obstacle or an unsupported DEM cell.
+ return supported(bent)?bent:supported(joint)?joint:null;
 }
 
 // Keep pendant branchlets proportional to the existing upper-crown scale.
@@ -610,13 +614,14 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       const joint=[x+Math.cos(a)*reach*.5,upperY(h*.49),z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,upperY(h*(.68+rnd()*.15)),z+Math.sin(a)*reach];
       const arch=quadArchJoint(fork,joint,tip,a,i%2===0?1:-1,heightAt,blocked);
       // Keep the existing stock southwest crown proportion in the supporting limbs.
-      branch(fork,arch,(.16+rnd()*.05)*shapeScale,0x52443c,true);branch(arch,tip,(.08+rnd()*.035)*shapeScale,0x63534a,true);
+      const innerRadius=(.16+rnd()*.05)*shapeScale,outerRadius=(.08+rnd()*.035)*shapeScale;
+      if(arch){branch(fork,arch,innerRadius,0x52443c,true);branch(arch,tip,outerRadius,0x63534a,true);}
       for(let k=0;k<2;k++){
         const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85*shapeScale,tip[1]+.55*shapeScale+rnd()*.55*shapeScale,tip[2]+Math.sin(angle)*.85*shapeScale];
         const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85].map(v=>v*shapeScale),rotation=rnd()*6.28,paletteIndex=rnd();
         // Consume the same seeded draws even when an unsupported terminal
         // is omitted, so the other limbs and fallen petals never move.
-        if(!quadTerminalClear(tip,end,heightAt,blocked,shapeScale))continue;
+        if(!arch||!quadTerminalClear(tip,end,heightAt,blocked,shapeScale))continue;
         branch(tip,end,.04*shapeScale,0x806a5e,true);
         if(hues.length)crown.push({p:end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
