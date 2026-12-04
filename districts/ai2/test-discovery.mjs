@@ -1088,7 +1088,7 @@ test('a missing peer is never advertised and level peers do not invent an elevat
   const [a,b]=append([],world,open,terrainStub(()=>7));
   assert.equal(a.comparisonEvidence.differenceMetres,0);
   assert.equal(b.comparisonEvidence.differenceMetres,0);
-  assert(a.story.includes('at the same rounded model elevation as'));
+  assert(a.story.includes('within the 0.1 m comparison precision of'));
 });
 test('sparse NHD boundary nodes suppress shoreline evidence but preserve valid discoveries',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
@@ -1226,5 +1226,15 @@ test('common datum differences use the same unrounded height as waterfront obser
     assert.equal(a.waterReferenceEvidence.roundedGroundMinusWaterMetres,expected);
     assert.equal(b.waterEvidence.modelGroundMinusWaterMetres,expected);
     assert(a.story.includes('reference: '+expected.toFixed(1)+' m'));
+  }
+});
+
+test('peer comparisons subtract unrounded model heights and round reciprocal magnitudes consistently',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  for(const [first,second,expected] of [[7.04,7.06,0],[7.06,7.14,-0.1],[7,7.25,-0.3]]){
+    const [a,b]=append([],w,open,terrainStub((x,z)=>z>50?second:first));
+    assert.equal(a.comparisonEvidence.differenceMetres,expected);
+    assert.equal(b.comparisonEvidence.differenceMetres,-expected||0);
+    if(!expected)assert(a.story.includes('within the 0.1 m comparison precision of'));
   }
 });
