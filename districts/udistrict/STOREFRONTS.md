@@ -202,3 +202,8 @@ The exact strip extrema calculation previously ignored negative infinity at an i
 ### Actual batch eligibility (integration contract)
 
 The current main game builder selects special research/landmark meshes before calling `batches.add(b,h)`. Collect the OSM IDs actually passed to that method in a `Set` and pass it as the sixth argument to `mountSurveyedStorefronts(THREE, scene, worldData, terrain, dem, batchedIds)`. Existing standalone callers may omit it; an empty set renders nothing, and malformed input fails closed. All mapped footprints remain occluders. If the eligible render plan changes, the existing adapter hides the stale overlay; call `releaseSurveyedStorefronts(scene)` and mount again after coherent building/terrain reload. No shared entrypoint change. Reuses the existing UW batch/terrain interface. SNU streetscape.js and KAIST world.js were reviewed read-only; root LICENSE lookup on both returned 404, so no new upstream project code/assets copied. No new photo evidence or browser rendering implied.
+
+
+### 2026-12-04: alternate clear road rays
+
+The full swept-strip proof remains mandatory. For overlapping surface ways choose the nearest unobstructed sample projection instead of rejecting a bay because its nearest projection is blocked. A synthetic angled alternate restores a fourth bay; reversing road order preserves the plan and removing the alternate leaves three bays. No collision or material changes. Current main OSM and NAVD88 snapshots: 26 buildings, 16192 triangles; 210771 assertion calls passed in an isolated JavaScript runtime with SNU Three.js r160 CPU geometry (not native Node or WebGL). No new photo evidence or upstream source copy.

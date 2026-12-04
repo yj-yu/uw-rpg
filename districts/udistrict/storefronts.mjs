@@ -182,7 +182,9 @@ export function planStorefronts(world,batchedIds){
      const ru=Math.max(0,Math.min(1,u)),end=[s.a[0]+ru*sx,s.a[1]+ru*sz];
      const vx=end[0]-start[0],vz=end[1]-start[1],d=Math.hypot(vx,vz);
      if(d+.08<6||d+.08>32||(vx*n[0]+vz*n[1])/d<.9)continue;
-     if(!nearest||d<nearest.d)nearest={start,end,d,id:s.id};
+     // Choose the nearest clear mapped segment, not a blocked nearer way.
+     // The full swept-strip proof in covered() is still mandatory.
+     if((!nearest||d<nearest.d)&&!blockedRay(start,end))nearest={start,end,d,id:s.id};
     }
     return nearest;
    };
@@ -197,7 +199,7 @@ export function planStorefronts(world,batchedIds){
     if(blockedStrip([at(left,.001),at(right,.001),at(right,.08),at(left,.08)]))continue;
     if(!covered(left,right))continue;
     const rays=[0,.5,1].map(f=>target(margin+(bay+f)*width));
-    if(rays.every(ray=>ray&&!blockedRay(ray.start,ray.end))){
+    if(rays.every(Boolean)){
      visibleBays.push(bay);matches.push(rays[1]);
     }
    }

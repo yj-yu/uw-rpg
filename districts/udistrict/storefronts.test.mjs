@@ -1037,3 +1037,21 @@ if(process.argv.includes('--three')){
  ground.geometry.dispose();ground.material.dispose();
 }
 console.log(JSON.stringify({eligibleBatchBuildings:subsetVertices.ids.length,eligibleBatchTriangles:subsetVertices.positions.length/9}));
+
+
+// A blocked nearer projection must not veto a completely clear alternate
+// mapped corridor. Removing the alternate still excludes the obstructed bay.
+const alternateRoads=[
+ {...partialWorld.roads[0],points:[[-20,-10],[32,-10]]},
+ {...partialWorld.roads[0],id:11,points:[[-20,-19],[32,-11.2]]}
+];
+const alternateBlocker={...blocker,points:[[.25,-9.5],[.4,-9.5],[.4,-9.35],[.25,-9.35],[.25,-9.5]]};
+const alternateWorld={...partialWorld,roads:alternateRoads,buildings:[...partialWorld.buildings,alternateBlocker]};
+const alternatePlans=planStorefronts(alternateWorld);
+assert.deepEqual(alternatePlans[0].visibleBays,[0,1,2,3]);
+assert.deepEqual(planStorefronts({...alternateWorld,roads:[...alternateRoads].reverse()}),alternatePlans);
+assert.deepEqual(planStorefronts({...alternateWorld,roads:[alternateRoads[0]]})[0].visibleBays,[1,2,3]);
+const alternateGeometry=storefrontVertices(alternatePlans,()=>0);
+const blockedGeometry=storefrontVertices(planStorefronts({...alternateWorld,roads:[alternateRoads[0]]}),()=>0);
+assert.ok(alternateGeometry.positions.length>blockedGeometry.positions.length);
+assert.deepEqual(alternateGeometry.ids,blockedGeometry.ids);
