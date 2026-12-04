@@ -1469,12 +1469,12 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
 {
  const points=[pt(0,0),pt(0,8),pt(8,8),pt(0,0)];
  for(const access of [undefined,'yes','permissive','customers','private','no'])
-  for(const foot of [undefined,'yes','no']){
+  for(const foot of [undefined,'yes','no','private']){
    const tags={...base,access,foot};
    const roads=[road(2901,tags,points.slice(0,2)),road(2902,{...tags,area:'yes'},points)];
    const areas=[{id:2903,tags:{leisure:'outdoor_seating',access,foot},points}];
    const world={origin,roads,areas},before=JSON.stringify(world);
-   const denied=access==='private'||access==='no'||foot==='no';
+   const denied=access==='private'||access==='no'||foot==='no'||foot==='private';
    const p=partitionVillageRoads(world),s=partitionVillageSeating(world);
    assert.deepEqual(p.promenades,denied?[]:roads);
    assert.deepEqual(p.remaining,denied?roads:[]);
@@ -1499,6 +1499,9 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   const world={origin,roads:[source]},before=JSON.stringify(world);
   const runs=villageFurnitureRoads(world);
   assert.equal(runs.length,i<6?0:1);
+  const partition=partitionVillageRoads(world);
+  assert.deepEqual(partition.promenades,i===6||i===8?[source]:[]);
+  assert.deepEqual(partition.remaining,i===6||i===8?[]:[source]);
   if(i>=6){assert.equal(runs[0].points[0],source.points[0]);assert.equal(runs[0].tags.width,String(8*.3048));}
   assert.equal(JSON.stringify(world),before);
   const clear=villageFurnitureClearance(world,()=>false);
