@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -578,7 +578,8 @@ for(let i=0;i<gardenSites.length;i++){
  groundCover.getMatrixAt(i,gardenMatrix);
  const s=gardenSites[i],e=gardenMatrix.elements;
  assert(Math.abs(e[12]-s.x)<.001&&Math.abs(e[14]-s.z)<.001);
- assert(Math.abs(e[13]-s.y-s.radius*.36)<.001);
+ assert(Math.abs(e[13]-s.y-gardenCoverVerticalScale(s.x,s.z,s.radius)+s.radius*.12)<.001);
+  assert(Math.abs(e[13]-e[5]-(s.y-s.radius*.12))<.001,'Crown base must remain grounded');
 }
 gardenGround.dispose();
 const mappedGardenSites=gardenCoverSites(actualAreas.landscaped,world.roads,realDrape);
@@ -667,7 +668,8 @@ console.log('Garden proxy clearance from shared street sidewalks passed');
   assert(Math.abs(e[8]-Math.sin(yaw)*minor)<.0001);
   assert(Math.abs(e[10]-Math.cos(yaw)*minor)<.0001);
   assert(Math.abs(Math.hypot(e[8],e[10])-minor)<.0001);
-  assert(Math.abs(e[5]-p.radius*.48)<.0001);
+  assert(Math.abs(e[5]-gardenCoverVerticalScale(p.x,p.z,p.radius))<.0001);
+  assert(Math.abs(e[13]-e[5]-(p.y-p.radius*.12))<.001);
   assert(minor<p.radius,'KAIST minor axis must remain inside the reserved footprint');
  }
  console.log('Mapped hardscape exclusions and deterministic crown rotations passed',unguarded.length,guarded.length);
@@ -886,7 +888,8 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
    const e=matrix.elements,index=sites.findIndex(s=>Math.abs(e[12]-s.x)<.001&&Math.abs(e[14]-s.z)<.001);
    assert(index>=0&&!seen.has(index));seen.add(index);
    const s=sites[index];localIds.add(s.areaId);
-   assert(Math.abs(e[13]-s.y-s.radius*.36)<.001);
+   assert(Math.abs(e[13]-s.y-gardenCoverVerticalScale(s.x,s.z,s.radius)+s.radius*.12)<.001);
+  assert(Math.abs(e[13]-e[5]-(s.y-s.radius*.12))<.001,'Crown base must remain grounded');
    const expected=new T.Color(gardenCoverTint(s.x,s.z)).multiplyScalar(gardenCoverTone(s.x,s.z));
    assert(Math.abs(color.r-expected.r)<1e-6&&Math.abs(color.g-expected.g)<1e-6&&Math.abs(color.b-expected.b)<1e-6);
    assert(mesh.name.endsWith(Math.floor(s.x/240)+','+Math.floor(s.z/240)));
@@ -1442,4 +1445,19 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(!villageFurnitureSiteBlocked({origin},clear,clear,y,...pt(8,0),1.4));
  ground.dispose();
  console.log('Village furniture keeps complete support footprint inside rendered DEM');
+}
+
+// KAIST coordinate-seeded vertical scale: preserve the buried base and the
+// horizontal reservation while avoiding identical crown heights.
+{
+ const scales=new Set();
+ for(let i=0;i<256;i++){
+  const x=i*1.45-200,z=i*2.9-140,r=.32;
+  const rand=Math.abs(Math.sin(x*37.1+z*8.2)*2131.9)%1;
+  const scale=gardenCoverVerticalScale(x,z,r);
+  assert.equal(scale,r*.48*(.91+.16*rand)*(.96+.1*rand));
+  assert(scale>=r*.48*.8736-1e-12&&scale<=r*.48*1.1342+1e-12);
+  scales.add(scale);
+ }
+ assert(scales.size>200);
 }
