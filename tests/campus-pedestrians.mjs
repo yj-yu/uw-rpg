@@ -132,6 +132,22 @@ function checkPedestrians(addCampusPedestrians){
   check(waited,'lower-priority walker waits at crossing');
   check(range[1]-range[0]>48,'walker eventually continues after crossing');
   check(mapped,'crossing avoidance preserves mapped route and DEM');
+  // Duplicate/reversed OSM ways and partially shared narrow corridors
+  // must not spawn a second walker who would have nowhere to pass.
+  const narrowScene=new Group();
+  const narrowCrowd=addCampusPedestrians(T,narrowScene,[
+    {id:301,tags:{highway:'footway'},points:[[1900,100],[1900,150]]},
+    {id:302,tags:{highway:'footway'},points:[[1900,150],[1900,100]]},
+    {id:303,tags:{highway:'footway'},points:[[1900.3,115],[1900.3,165]]},
+    {id:304,tags:{highway:'footway'},points:[[1903,100],[1903,150]]}
+  ],height,()=>false,[{name:'The Ave',x:1900,z:125}]);
+  const [leader,follower]=narrowScene.children[0].children;
+  check(narrowCrowd.count===2,'duplicate and partially overlapping ways skipped; alternative route retained');
+  narrowCrowd.update(0,{x:1900,z:125});
+  check(leader.position.x===1900&&follower.position.x===1903,'walkers stay on distinct mapped corridors');
+  check(follower.userData.persona.name==='Eli','alternative path retains named character');
+  for(let i=0;i<1800;i++)narrowCrowd.update(.1,{x:1900,z:125});
+  check(Math.abs(leader.position.x-follower.position.x)===3,'parallel paths stay separated');
   return checks;
 }
 console.log('Campus pedestrian behavior: '+checkPedestrians(addCampusPedestrians)+' checks passed.');

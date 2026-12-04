@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,141);
+assert.ok(denny);assert.equal(LORE.length,144);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -1226,4 +1226,35 @@ console.log('Ocean robot notebook and main ground-stop guard passed');
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-salmon-build'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Review a Fictional Salmon Field Notebook'));
  console.log('Salmon field notebook: sourced research facts, visit gates, staged review, reload passed');
+}
+
+// Student stage rehearsal: sourced past events, visit gating, staged review and flat-v1 saves.
+{
+ const route=RALLIES.find(r=>r.id==='student-stage-rehearsal-trail');assert.ok(route);
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-stage-build':true}));
+ store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow '+route.name);
+ for(const [index,id] of route.stops.entries()){
+  const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);button('Next quest step');assert.equal(ui.count,index);
+  if(card.exercise){
+   assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+   button(card.exercise[0].options[card.exercise[0].answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);
+   for(const [i,q] of card.exercise.entries()){
+    button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+    button(q.options[q.answer]);if(i<card.exercise.length-1){assert.equal(ui.count,index);button('Next review');}
+   }
+  }else{
+   assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+   assert.ok(has('past event'));
+   button(card.options[(card.answer+1)%card.options.length]);assert.ok(has('Not quite'));
+   button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);button(card.options[card.answer]);
+  }
+  assert.equal(ui.count,index+1);
+ }
+ assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-stage-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Plan a Fictional Student Showcase'));
+ console.log('Student stage rehearsal: sourced past events, visit gates, staged review, reload passed');
 }
