@@ -132,6 +132,19 @@ for(const b of hits){
    const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
    const lips=p.panels.filter(q=>q.mat==='metal'&&q.d===.08&&q.pitch===a.pitch&&q.angle===a.angle&&Math.abs(along(q))<1e-7&&Math.abs(outward(q)-.30*Math.cos(a.pitch))<1e-7&&Math.abs(q.y-a.y+.30*Math.sin(a.pitch))<1e-7);
    assert.equal(lips.length,1);
+   const struts=p.panels.filter(q=>q.allenShadeStrut&&q.angle===a.angle&&Math.abs(Math.abs(along(q))-(a.w-.16)*.43)<1e-7&&Math.abs(outward(q)+.015)<1e-7&&Math.abs(q.y-a.y+.23)<1e-7);
+   assert.equal(struts.length,2);
+   assert(along(struts[0])*along(struts[1])<0);
+   for(const q of struts){
+    assert.equal(q.mat,'metal');assert.equal(q.w,.055);assert.equal(q.ht,.055);
+    assert(Math.abs(q.d*Math.cos(q.pitch)-.47)<1e-8);
+    assert(Math.abs(-q.d*Math.sin(q.pitch)-.26)<1e-8);
+    assert(Math.abs(outward(q)+.29-q.d*Math.cos(q.pitch)/2-.04)<1e-8);
+    const outer=outward(q)+q.d*Math.cos(q.pitch)/2;
+    const endY=q.y-q.d*Math.sin(q.pitch)/2;
+    const underside=a.y-outer*Math.tan(a.pitch)-a.ht/(2*Math.cos(a.pitch));
+    assert(Math.abs(endY-underside)<.025);
+   }
   }
   const atrium=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.ht-(p.h/6-.10))<1e-6);
   assert.equal(atrium.length,5);assert.equal(new Set(atrium.map(a=>`${a.x},${a.z}`)).size,1);
