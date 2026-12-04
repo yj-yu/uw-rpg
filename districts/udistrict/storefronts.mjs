@@ -480,7 +480,17 @@ function buildStorefrontMesh(T,scene,plans,height,grid){
 // height callback remains authoritative for terrain and wall placement.
 const surveyedMounts=new WeakMap();
 export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
- const empty=()=>({count:0,mesh:null,ids:[]});
+ const previous=surveyedMounts.get(scene);
+ // A rejected revalidation must not leave stale geometry visible. Preserve
+ // caller ownership of disposal and restore only the visibility we changed.
+ const empty=()=>{
+  if(previous?.result.mesh.parent===scene&&!previous.suspended){
+   previous.wasVisible=previous.result.mesh.visible;
+   previous.suspended=true;
+   previous.result.mesh.visible=false;
+  }
+  return {count:0,mesh:null,ids:[]};
+ };
  const g=dem?.grid,summary=terrain?.grid;
  const same=(a,b,n)=>{
   if(!Array.isArray(a)||!Array.isArray(b)||a.length!==n||b.length!==n)return false;
@@ -503,7 +513,6 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  // Integration can retry startup hooks on the same scene. Do not stack
  // identical geometry (z-fighting and extra draw calls), or silently reuse
  // an overlay belonging to a different terrain or world instance.
- const previous=surveyedMounts.get(scene);
  const mounted=previous?.result.mesh.parent===scene;
  if(mounted&&!(previous.world===world&&previous.terrain===terrain&&previous.dem===dem&&
     previous.height===terrain.height&&previous.wet===terrain.wet&&previous.ground===terrain.ground&&
@@ -559,7 +568,13 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
    if(!checkArea([at(l,0),at(r,0),at(l,.075),at(r,.075)]))return empty();
   }
  }
- if(mounted)return previous.result;
+ if(mounted){
+  if(previous.suspended){
+   previous.result.mesh.visible=previous.wasVisible;
+   previous.suspended=false;
+  }
+  return previous.result;
+ }
  const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
  if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
   position:pos,positionVersion:pos.version,result});
