@@ -17,6 +17,9 @@ function denseEvery(values,check){
  for(let i=0;i<values.length;i++)if(!Object.hasOwn(values,i)||!check(values[i]))return false;
  return true;
 }
+function validFlowlinePoints(points){
+ return Array.isArray(points)&&points.length>=2&&denseEvery(points,p=>Array.isArray(p)&&p.length===2&&denseEvery(p,Number.isFinite));
+}
 export function validateGrid(g){
  if(!g||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<2||g.nz<2||
     ![g.x,g.z,g.dx,g.dz].every(Number.isFinite)||g.dx<=0||g.dz<=0||
@@ -52,7 +55,7 @@ export function validateTerrainDataset(data){
  };
  if(!denseEvery(data.water,p=>p&&Number.isFinite(p.level)&&ring(p.outer)&&denseEvery(p.holes,ring)))throw Error('Invalid Seattle NHD water polygon or level');
  if(!['Lake Washington','Lake Union'].every(name=>data.water.some(p=>p.name===name)))throw Error('Missing Seattle lake polygons');
- if(!denseEvery(data.waterways,w=>w&&Array.isArray(w.points)&&w.points.length>=2&&denseEvery(w.points,point)&&(w.width==null||(Number.isFinite(w.width)&&w.width>0))))throw Error('Invalid Seattle waterway centerline');
+ if(!denseEvery(data.waterways,w=>w&&validFlowlinePoints(w.points)&&(w.width==null||(Number.isFinite(w.width)&&w.width>0))))throw Error('Invalid Seattle waterway centerline');
 }
 // Reuse the KAIST-derived terrain triangle clipper and road fan for NHD/OSM
 // centerline ribbons. Widths remain visual estimates, not surveyed banks.
@@ -66,7 +69,11 @@ export function validateTerrainDataset(data){
 // remains an independent inventory; this does not infer underground NHD segments.
 // Reuse the existing UW street width parser for explicit metric/imperial tags.
 export function osmWaterwayLines(ways){
- return (ways||[]).filter(w=>{
+ // The OSM overlay is optional; a malformed way must not discard a valid
+ // USGS DEM and independent NHD inventory. Reuse the dense coordinate guard
+ // from this adapter rather than synthesizing missing vertices.
+ return (Array.isArray(ways)?ways:[]).filter(w=>{
+  if(!w||!validFlowlinePoints(w.points))return false;
   const t=w.tags||{};
   return !t.tunnel||t.tunnel==='no';
  }).map(w=>{
