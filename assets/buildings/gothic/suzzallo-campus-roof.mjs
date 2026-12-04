@@ -175,7 +175,27 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
   geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
   const gable=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x986c51,roughness:.85}));
   gable.name='South wing brick gables';
-  root.add(slope,gable);return root;
+  root.add(slope,gable);
+  // Estimated folded slate ridge flashing: a narrow raised crown hides the
+  // meeting line of the two slopes. Its outer edges sit on the existing
+  // slope, and the end profile closes against the original gable.
+  if(detail==='high'){
+    const {start,end,near,far,eave,ridge}=plan.roof,mid=(near+far)/2;
+    const halfWidth=.14,rise=.065;
+    const y=ridge-(ridge-eave)*halfWidth/((far-near)/2);
+    const v=(t,d,h)=>{const [x,z]=plan.at(t,-d);return [x,h,z];};
+    const a=v(start,mid-halfWidth,y),b=v(end,mid-halfWidth,y),
+      c=v(end,mid,ridge+rise),d=v(start,mid,ridge+rise),
+      e=v(start,mid+halfWidth,y),f=v(end,mid+halfWidth,y);
+    const pos=[...a,...d,...b,...b,...d,...c,...d,...e,...c,...c,...e,...f,
+      ...a,...e,...d,...b,...c,...f];
+    const capGeo=new T.BufferGeometry();
+    capGeo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    capGeo.computeVertexNormals();capGeo.computeBoundingBox();capGeo.computeBoundingSphere();
+    const cap=new T.Mesh(capGeo,new T.MeshStandardMaterial({color:0x515b56,roughness:.85}));
+    cap.name='South wing folded ridge cap';root.add(cap);
+  }
+  return root;
 }
 
 const ROOF_NAME='Suzzallo campus Grant Lane roof refinement';
