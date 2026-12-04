@@ -1377,3 +1377,28 @@ if(T){
   same();
  }
 }
+
+
+// Malformed sparse or collapsed OSM coordinates must not crash Quad placement.
+{
+ const square=[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]];
+ const sparse=square.slice();delete sparse[2];
+ const bad=[sparse,[...square.slice(0,2),[,3],...square.slice(3)],
+  [[0,0],[1,1],[2,2],[0,0]],[[0,0],[1,0],[0,0]],
+  [[0,0],[Infinity,0],[0,2],[0,0]],[[0,0],[1,1],[NaN,0],[0,0]]];
+ const fixture={origin:w.origin,areas:[{id:253552729,tags:{leisure:'park'},points:square}],
+  trees:[{id:1,point:[-5,-5],tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[]};
+ const bounds=[-1000,-1000,1000,1000];
+ assert.equal(quadTreeSites(fixture).length,1);
+ for(const ring of bad){
+  assert.equal(quadTreeSites({...fixture,areas:[{...fixture.areas[0],points:ring}]}).length,0);
+  assert.equal(quadBuildingRings({buildings:[{points:ring}]},bounds).length,0);
+  assert.equal(quadTreeSites({...fixture,buildings:[{points:ring}]}).length,1);
+ }
+ assert.equal(quadBuildingRings({buildings:[{points:[[0,0],[5,0],[5,5]]}]},bounds).length,1);
+ assert.equal(quadBuildingRings({buildings:[{points:square.slice().reverse()}]},bounds).length,1);
+ for(const point of [[,0],[0,],[NaN,0],[0,Infinity]]){
+  assert.equal(quadTreeSites({...fixture,trees:[{...fixture.trees[0],point}]}).length,0);
+  assert.equal(quadRoadSegments({roads:[{tags:{highway:'footway'},points:[point,[1,1]]}]},[0,0],20).length,0);
+ }
+}
