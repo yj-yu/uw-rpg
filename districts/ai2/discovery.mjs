@@ -546,6 +546,11 @@ function withFieldNotes(target) {
     notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
     notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'at the same rounded model elevation as':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. These are rounded NAVD88 model elevations, not a walking route or surveyed grade.');
   }
+  if(target.waterReferenceEvidence){
+    const r=target.waterReferenceEvidence;
+    const d=r.roundedGroundMinusWaterMetres;
+    notes.push('Field task: compare this checkpoint with the validated '+r.referenceName+' water-level reference ('+r.modelWaterLevelMetres+' m NAVD88). Rounded model ground minus that reference: '+d.toFixed(1)+' m. This is a shared model datum comparison, not a local shoreline distance, flood prediction or water depth.');
+  }
   if(target.waterEvidence){
     const w=target.waterEvidence;
     notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
@@ -604,6 +609,10 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   const loop=Array.isArray(stops)&&stops.length>=3&&stops[0]===stops.at(-1)?stops.slice(0,-1):[];
   const linked=loop.length===added.length&&new Set(loop).size===loop.length&&loop.every(n=>byName.has(n));
   const order=linked?loop.map(n=>byName.get(n)):added;
+  // Reuse the independently validated waterfront observation as a common
+  // vertical reference. Never infer a shoreline or water level at inland
+  // checkpoints, nor publish the comparison when NHD evidence is unavailable.
+  const waterReference=added.find(p=>p.osmId===66775791 && p.waterEvidence);
   // Keep the landmark array in its existing order for stable discoveries.
   for(const target of added){
     if(order.length>1){
@@ -615,6 +624,15 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
         peerXZ:[peer.x,peer.z],separationMetres:Math.round(Math.hypot(dx,dz)*10)/10,
         bearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
         differenceMetres:Math.round((target.observation.groundElevationMetres-peer.observation.groundElevationMetres)*10)/10||0};
+    }
+    if(waterReference && target!==waterReference){
+      const w=waterReference.waterEvidence;
+      target.waterReferenceEvidence={
+        referenceName:waterReference.name,referenceOsmId:waterReference.osmId,
+        waterBody:w.waterBody,verticalDatum:w.verticalDatum,modelWaterLevelMetres:w.modelWaterLevelMetres,
+        roundedGroundMinusWaterMetres:Math.round((target.observation.groundElevationMetres-w.modelWaterLevelMetres)*10)/10||0,
+        source:w.source
+      };
     }
     target.story=withFieldNotes(target);
   }
