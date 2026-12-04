@@ -372,6 +372,36 @@ function wetRegression(createStreetWetness,assert){
 }
 console.log('SNU street wetness assertions passed:',wetRegression(createStreetWetness,assert));
 
+ // UW splits the donor paved surface into several OSM material batches.
+ function pavedWetRegression(createStreetWetness,assert){
+  let count=0;const check=(v,m)=>{assert(v,m);count++};
+  const near=(a,b)=>Math.abs(a-b)<1e-9;
+  class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+  const c=createStreetWetness(),paved=['concrete','brick','pavers','curb'];
+  const mats=paved.map((kind,i)=>({kind,material:{color:new Color(.55+i*.1),roughness:.95-i*.02}}));
+  for(const {kind,material} of mats)c.register(kind,material);
+  check(c.stats().materials.length===paved.length,'all paved batches registered');
+  c.update(5,.65);
+  check(near(c.stats().wet,.5),'half wet');
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,(.55+i*.1)*.85),'half wet color');
+   check(near(m.roughness,.95-i*.02-.225),'half wet roughness');
+  }
+  c.update(5,.65);
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,(.55+i*.1)*.7),'soaked color');
+   check(near(m.roughness,.95-i*.02-.45),'soaked roughness');
+  }
+  c.update(101,0);
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,.55+i*.1),'restored color');
+   check(near(m.roughness,.95-i*.02),'restored roughness');
+  }
+  return count;
+ }
+ console.log('SNU paved street rain assertions passed:',pavedWetRegression(createStreetWetness,assert));
+
+
 
 import {createSeattleSnow} from '../systems/seattle-snow.js';
 function snowRegression(createSeattleSnow,assert){

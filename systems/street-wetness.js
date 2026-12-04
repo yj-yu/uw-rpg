@@ -9,7 +9,12 @@ export function advanceWet(wet,rain,dt){
 export function createStreetWetness(){
  let wet=0;
  const mats=[];
- const style={asphalt:[.38,.6],walk:[.3,.45],yellow:[.15,0],white:[.15,0]};
+ // SNU roads.js applyWet (blob ce5e29e60d7a15d6de77cd424d7c3a20e5c37014)
+ // shares its sidewalk material with BRICK. Use the same donor coefficients
+ // for UW's separately batched mapped concrete, brick and paver surfaces.
+ // These are artistic weather responses, not measured Seattle materials.
+ const pavement=[.3,.45];
+ const style={asphalt:[.38,.6],walk:pavement,concrete:pavement,brick:pavement,pavers:pavement,curb:pavement,yellow:[.15,0],white:[.15,0]};
  function register(kind,material){
   if(!style[kind])return;
   const [dark,rough]=style[kind],base=material.color.clone(),dryRoughness=material.roughness;

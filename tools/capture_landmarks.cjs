@@ -162,6 +162,9 @@ const path = require('node:path');
     if(!await page.evaluate(()=>window.__uwReview.advanceWetness(10)))throw Error('Review wetness clock missing');
     const soaked=await page.evaluate(()=>window.__uwReview.streetWetness());
     if(Math.abs(soaked.wet-1)>1e-6||!soaked.materials.filter(m=>m.kind==='asphalt').every(m=>Math.abs(m.roughness-(m.dryRoughness-.6))<1e-6&&m.color.every((c,i)=>Math.abs(c-.62*m.dryColor[i])<1e-6)))throw Error('SNU wet asphalt material response missing');
+    // Check the actual mapped concrete street material and every loaded paved batch.
+    const pavedKinds=['concrete','brick','pavers','curb'];
+    if(!soaked.materials.some(m=>m.kind==='concrete')||!soaked.materials.filter(m=>pavedKinds.includes(m.kind)).every(m=>Math.abs(m.roughness-(m.dryRoughness-.45))<1e-6&&m.color.every((v,i)=>Math.abs(v-.7*m.dryColor[i])<1e-6)))throw Error('SNU paved street material response missing');
     await screenshot('campus-wet-streets.png');
     await page.evaluate(()=>window.__uwReview.weather('clear'));
     if(await page.evaluate(()=>window.__uwReview.rain().visible))throw Error('Rain did not clear');
