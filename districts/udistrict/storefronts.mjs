@@ -543,7 +543,8 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  // Match the rendered terrain buffer's extent and orientation to the full
  // grid. The tolerance accounts for Float32 mesh coordinates.
  const pos=terrain.ground?.geometry?.getAttribute('position');
- if(!pos||pos.count!==g.nx*g.nz)return empty();
+ const index=terrain.ground?.geometry?.getIndex();
+ if(!pos||pos.count!==g.nx*g.nz||!index||index.count!==6*(g.nx-1)*(g.nz-1))return empty();
  const matches=(i,x,z)=>Math.abs(pos.getX(i)-x)<.001&&Math.abs(pos.getZ(i)-z)<.001;
  if(!matches(0,g.x,g.z)||!matches(g.nx-1,g.x+g.dx*(g.nx-1),g.z)||
     !matches(g.nx*(g.nz-1),g.x,g.z+g.dz*(g.nz-1))||
@@ -573,6 +574,12 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
   const k=iz*(g.nx-1)+ix;
   if(checkedCells.has(k))return true;
   checkedCells.add(k);
+  // Match the shared Three.js PlaneGeometry topology, not just DEM nodes.
+  // A flipped cell diagonal can render a different height from triangleHeight
+  // even when the position buffer and CPU sampler agree perfectly.
+  const nw=iz*g.nx+ix,ne=nw+1,sw=nw+g.nx,se=sw+1,offset=k*6;
+  const expectedIndices=[nw,sw,ne,sw,se,ne];
+  for(let i=0;i<6;i++)if(index.getX(offset+i)!==expectedIndices[i])return false;
   // Node values alone cannot distinguish bilinear interpolation or the
   // opposite diagonal from the shared terrain triangle sampler.
   for(const [a,b] of [[1/3,1/3],[2/3,2/3],[.5,.5]]){
