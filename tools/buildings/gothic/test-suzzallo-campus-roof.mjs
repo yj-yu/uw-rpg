@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {planCampusSuzzalloRoof,attachCampusSuzzalloRoof} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const site=JSON.parse(read('data/landmark-sites.json')).buildings.find(b=>b.id==='relation/2955450');
@@ -104,10 +104,10 @@ const colorAccessor=meta.accessors[colorIndex];
 assert.equal(colorAccessor.componentType,5121);assert.equal(colorAccessor.type,'VEC4');
 assert.equal(colorAccessor.normalized,true);assert(colorAccessor.count<=2145);
 const {scene:packedRoof}=await new GLTFLoader().parseAsync(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength),'');
-const packedColors=packedRoof.getObjectByName('South wing slate slopes').geometry.attributes.color;
+const packedColors=packedRoof.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing slate slopes')).geometry.attributes.color;
 const originalColors=patch.children[0].geometry.attributes.color;
 assert(packedColors.count<=originalColors.count);assert.equal(packedColors.itemSize,4);
-const packedSlope=packedRoof.getObjectByName('South wing slate slopes').geometry;
+const packedSlope=packedRoof.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing slate slopes')).geometry;
 assert.equal(packedSlope.index.count,tileGeo.index.count);
 for(let i=0;i<tileGeo.index.count;i++){
  const a=tileGeo.index.getX(i),b=packedSlope.index.getX(i);
@@ -133,7 +133,7 @@ const slateMean=slateWeighted/slateArea;
 for(const channel of ['r','g','b'])assert(Math.abs(coarse.children[0].material.color[channel]/patch.children[0].material.color[channel]-slateMean)<1e-7);
 const lowBin=read('assets/buildings/gothic/suzzallo-south-roof-low.glb');
 const {scene:lowDecoded}=await new GLTFLoader().parseAsync(lowBin.buffer.slice(lowBin.byteOffset,lowBin.byteOffset+lowBin.byteLength),'');
-for(const channel of ['r','g','b'])assert(Math.abs(lowDecoded.getObjectByName('South wing slate slopes').material.color[channel]-coarse.children[0].material.color[channel])<1e-7);
+for(const channel of ['r','g','b'])assert(Math.abs(lowDecoded.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing slate slopes')).material.color[channel]-coarse.children[0].material.color[channel])<1e-7);
 
 
 // Raised ridge cap is a near-only detail; its edges join the old slate slope.
@@ -163,7 +163,7 @@ for(const obj of [patch,bandExport])for(const [t,sign] of [[start,-1],[end,1]]){
   const y=10+eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2))-.08;
   const [x,z]=p.at(t+sign*.2,-d);
   const h=new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(-sign*(x1-x0),0,-sign*(z1-z0))).intersectObject(obj,true)[0];
-  assert.equal(h?.object.name,'South wing stone rake bands');assert(Math.abs(h.distance-.182)<1e-4);
+  assert.equal(h?.object.material.name==='South wing stone rake bands'?h.object.material.name:h?.object.name,'South wing stone rake bands');assert(Math.abs(h.distance-.182)<1e-4);
  }
 }
 
@@ -174,9 +174,34 @@ for(const obj of [patch,bandExport])for(const [t,sign] of [[start,-1],[end,1]]){
   const [x,z]=p.at(t+sign*.009,-d);
   for(const obj of [patch,bandExport]){
    const top=new T.Raycaster(new T.Vector3(x,y+.25,z),new T.Vector3(0,-1,0)).intersectObject(obj,true)[0];
-   assert.equal(top?.object.name,'South wing stone rake bands');assert(Math.abs(top.point.y-y)<1e-4);
+   assert.equal(top?.object.material.name==='South wing stone rake bands'?top.object.material.name:top?.object.name,'South wing stone rake bands');assert(Math.abs(top.point.y-y)<1e-4);
    const bottom=new T.Raycaster(new T.Vector3(x,y-.35,z),new T.Vector3(0,1,0)).intersectObject(obj,true)[0];
-   assert.equal(bottom?.object.name,'South wing stone rake bands');assert(Math.abs(bottom.point.y-y+.16)<1e-4);
+   assert.equal(bottom?.object.material.name==='South wing stone rake bands'?bottom.object.material.name:bottom?.object.name,'South wing stone rake bands');assert(Math.abs(bottom.point.y-y+.16)<1e-4);
   }
  }
 model.remove(patch);
+
+// Direct attachment of the checked-in GLBs must not apply the center twice.
+for(const detail of ['high','low']){
+ const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
+ const {scene}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
+ scene.position.x=1;
+ assert.equal(attachCampusSuzzalloBakedRoof(T,entry,scene,{detail}),null);
+ scene.position.x=0;
+ assert.equal(attachCampusSuzzalloBakedRoof(T,entry,scene,{detail:detail==='high'?'low':'high'}),null);
+ assert.equal(attachCampusSuzzalloBakedRoof(T,{...entry,id:'way/2955450'},scene,{detail}),null);
+ assert.equal(scene.parent,null);
+ const baked=attachCampusSuzzalloBakedRoof(T,entry,scene,{detail});assert(baked);
+ assert.equal(baked.userData.baked,true);assert.equal(baked.userData.probes,55);
+ assert.equal(model.children.length,before+1);
+ assert.equal(attachCampusSuzzalloRoof(T,entry),null);
+ assert.equal(attachCampusSuzzalloBakedRoof(T,entry,scene.clone(true),{detail}),null);
+ for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){
+  const [x,z]=p.at(start+(end-start)*i/10,-d);
+  const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(model,true)[0];
+  assert.equal(hit?.object.material.name,'South wing slate slopes');
+  assert(Math.abs(hit.point.y-(10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2))))<1e-4);
+ }
+ assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(baked,true).length,0);
+ model.remove(baked);assert.equal(model.children.length,before);
+}

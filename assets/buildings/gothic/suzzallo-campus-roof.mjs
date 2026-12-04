@@ -264,8 +264,7 @@ export function planCampusSuzzalloRoof(entry){
 // upgraded GLB, a missing slab, a wrong datum or a second invocation is a no-op.
 // The existing flat deck becomes the concealed underside of the new roof;
 // do not add the fallback library or alter any collision, label or registration.
-export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
-  if(detail!=='high'&&detail!=='low'&&detail!=='auto')return null;
+function supportedCampusSuzzalloRoof(T,entry){
   const p=planCampusSuzzalloRoof(entry),model=entry?.mesh;
   if(!p||!model?.isObject3D||model.getObjectByName(ROOF_NAME))return null;
   if(Math.abs(model.position.x-CENTER[0])>.001||Math.abs(model.position.z-CENTER[1])>.001||
@@ -284,6 +283,14 @@ export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
     if(!hit||material?.name!==SOURCE_ROOF||Math.abs(hit.point.y-model.position.y-20.4)>.025)return null;
     probes++;
   }
+  return {p,model,probes};
+}
+
+export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
+  if(detail!=='high'&&detail!=='low'&&detail!=='auto')return null;
+  const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
+  const {p,model,probes}=supported;
+  const {start,end,near,far}=p.roof;
   let root;
   if(detail==='auto'){
     // One visual patch, two mutually exclusive render levels. Anchor distance
@@ -311,4 +318,50 @@ export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail};
   model.add(root);model.updateMatrixWorld(true);
   return root;
+}
+
+// The checked-in GLBs contain model-local metric positions. Decode a fresh,
+// detached scene with the existing engine GLTFLoader; never apply the
+// procedural adapter's inverse center a second time.
+export function attachCampusSuzzalloBakedRoof(T,entry,scene,{detail='high'}={}){
+  if((detail!=='high'&&detail!=='low')||!scene?.isObject3D||scene.parent||scene===entry?.mesh)return null;
+  const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
+  const {p,model,probes}=supported,{start,end,near,far,eave,ridge}=p.roof;
+  const expected=new Set(['South wing slate slopes','South wing brick gables',
+    ...(detail==='high'?['South wing folded ridge cap','South wing stone rake bands']:[])]);
+  const names=new Set();let valid=true,triangles=0;
+  scene.updateMatrixWorld(true);
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const local=(x,z)=>[(x+CENTER[0]-ax)*(bx-ax)+(z+CENTER[1]-az)*(bz-az),
+    (x+CENTER[0]-ax)*(cx-ax)+(z+CENTER[1]-az)*(cz-az)];
+  scene.traverse(o=>{
+    if(o.matrixWorld.elements.some((v,i)=>!Number.isFinite(v)||Math.abs(v-(i%5===0?1:0))>1e-6))valid=false;
+    if(!o.isMesh){if(!o.isGroup&&!o.isScene&&o.type!=='Object3D')valid=false;return;}
+    // GLTFLoader sanitizes node names; material labels survive unchanged.
+    const g=o.geometry,m=o.material,name=m?.name,a=g?.attributes?.position,n=g?.attributes?.normal;
+    if(!expected.has(name)||names.has(name)||!a||!n||a.itemSize!==3||n.itemSize!==3||a.count!==n.count||
+      !g.index||g.index.count%3||m.side!==T.FrontSide||!m.isMeshStandardMaterial){valid=false;return;}
+    names.add(name);triangles+=g.index.count/3;
+    for(let i=0;i<g.index.count;i++)if(!Number.isInteger(g.index.getX(i))||g.index.getX(i)<0||g.index.getX(i)>=a.count)valid=false;
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i),y=a.getY(i),z=a.getZ(i),[t,d]=local(x,z);
+      if(![x,y,z].every(Number.isFinite)||t<start-.025||t>end+.025||d<near-.001||d>far+.001||
+        y<eave-.001||y>ridge+(detail==='high'?.066:.001)||
+        Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)>1e-4||
+        ![n.getX(i),n.getY(i),n.getZ(i)].every(Number.isFinite))valid=false;
+    }
+  });
+  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?1485:6))return null;
+  const box=new T.Box3().setFromObject(scene);
+  if(Math.abs(box.min.y-eave)>1e-4||Math.abs(box.max.y-ridge-(detail==='high'?.065:0))>1e-4)return null;
+  // Confirm the baked bearing and datum against the mapped roof plan.
+  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){
+    const [x,z]=p.at(start+(end-start)*i/10,-d);
+    const hit=new T.Raycaster(new T.Vector3(x-CENTER[0],50,z-CENTER[1]),new T.Vector3(0,-1,0)).intersectObject(scene,true)[0];
+    const y=eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));
+    if(!hit||hit.object.material?.name!=='South wing slate slopes'||Math.abs(hit.point.y-y)>1e-4)return null;
+  }
+  const root=new T.Group();root.name=ROOF_NAME;
+  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail,baked:true};
+  root.add(scene);model.add(root);model.updateMatrixWorld(true);return root;
 }
