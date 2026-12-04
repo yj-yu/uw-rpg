@@ -60,6 +60,31 @@ const invalidDatasets=[
  {...dem,waterways:[{points:[[0,0],[1,1]],width:-1}]}
 ];
 for(const invalid of invalidDatasets)assert.throws(()=>validateTerrainDataset(invalid));
+
+// Sparse JS arrays are possible at adapter boundaries even though JSON itself
+// cannot encode holes. Reject them and collapsed rings before mesh creation.
+const sparse=(arr,i)=>{const copy=arr.slice();delete copy[i];return copy};
+const patchWater=fields=>({...dem,water:dem.water.map((w,i)=>i?w:{...w,...fields})});
+const firstRing=dem.water[0].outer;
+const collapsed=[[0,0],[1,1],[2,2],[0,0]];
+const malformed=[
+ {...dem,grid:{...grid,heights:sparse(grid.heights,12)}},
+ {...dem,origin:sparse(dem.origin,0)},
+ {...dem,bounds:sparse(dem.bounds,2)},
+ {...dem,water:sparse(dem.water,0)},
+ patchWater({outer:sparse(firstRing,1)}),
+ patchWater({outer:firstRing.map((p,i)=>i===1?sparse(p,0):p)}),
+ patchWater({outer:collapsed}),
+ patchWater({holes:Array(1)}),
+ patchWater({holes:[collapsed]}),
+ {...dem,waterways:Array(1)},
+ {...dem,waterways:[{points:[[0,0],,[1,1]]}]},
+ {...dem,waterways:[{points:[[0,0],[,1]]}]}
+];
+for(const invalid of malformed)assert.throws(()=>validateTerrainDataset(invalid));
+validateTerrainDataset(patchWater({outer:firstRing.slice().reverse()}));
+console.log('Sparse DEM/hydrography rejection and winding-independent ring area: 13 checks passed');
+
 const osmLines=osmWaterwayLines(world.waterways);
 // Render only exposed OSM centerlines; preserve source points and inventory.
 const tagged=(tunnel,width)=>({tags:{waterway:'stream',tunnel,width},points:[[0,0],[1,1]]});
@@ -157,6 +182,18 @@ assert.equal(clockParts(gameDate(new Date('2026-12-02T05:00:00Z'))).day,'2026-12
 assert.equal(clockParts(Date.UTC(2028,11,31,23,59)).doy,366);
 assert.equal(clockParts(Date.UTC(2026,11,31,23,59)+60000).day,'2027-01-01');
 console.log('SNU Seattle solar direction, seasonal altitude and Pacific game clock passed');
+
+
+// Keep GLSL's smoothstep edge order defined on all WebGL implementations.
+// SNU's descending star and lunar limb masks are equivalent to complements
+// of ascending Hermite curves; the shader must not rely on undefined GLSL.
+const skySource=readFileSync(new URL('../systems/seattle-sky.js',import.meta.url),'utf8');
+assert(skySource.includes('(1.0-smoothstep(0.0,0.28,dd))'));
+assert(skySource.includes('(1.0-smoothstep(0.86,1.0,rr))'));
+const constantSteps=[...skySource.matchAll(/smoothstep\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,/g)];
+assert(constantSteps.length>=8);
+for(const m of constantSteps)assert(Number(m[1])<Number(m[2]),'Undefined GLSL smoothstep edge order: '+m[0]);
+console.log('SNU night sky: star and moon masks use defined ascending smoothstep edges');
 
 // SNU lunar approximation uses an absolute epoch and fixed Seattle PST, not the donor calendar.
 import {moonAt} from '../systems/seattle-sky.js';
@@ -554,4 +591,18 @@ import {flowlineSides} from '../systems/terrain.js';
    }
   }
   console.log('Swept bridge landing: 48 assertions across both ends, sides and three orientations passed');
+ }
+
+
+ // Sparse adapter arrays must not crash the KAIST clipper or emit partial
+ // tree rows. JSON is dense, but runtime feature adapters can be sparse.
+ import {walkLine} from '../systems/landcover.js';
+ {
+  const sparseRings=[[[10,-20],,[14,-16]], [[10,-20],[14,-20],[, -16]], Array(3)];
+  for(const ring of sparseRings){let n=0;clip(ring,()=>n++);assert.equal(n,0);}
+  const samples=points=>{const out=[];walkLine(points,8,(x,z)=>out.push([x,z]));return out;};
+  for(const way of [[[0,0],[24,0],,[32,0]], [[0,0],[24,0],[,0]], Array(3), [[0,0],[24,0],[32,]]])assert.deepEqual(samples(way),[]);
+  assert.deepEqual(samples([[0,0],[3,0],[24,0]]),[[4,0],[12,0],[20,0]]);
+  let faces=0;clip([[10,-20],[14,-20],[14,-16],[10,-16]],()=>faces++);assert.equal(faces,2);
+  console.log('Sparse terrain/planting adapter checks passed');
  }

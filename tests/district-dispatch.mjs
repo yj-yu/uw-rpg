@@ -110,3 +110,62 @@ console.log('District dispatch total: '+checks+' assertions passed');
   eq(p.state.cash,3*25+j.cash);
  }
  console.log('District dispatch including Ai2: '+checks+' assertions passed');
+
+// Citation Needed uses existing exterior anchors; active guidance wins over
+// discovery notifications, including an unrelated landmark along the route.
+{
+ storage.clear();
+ const j=DISTRICT_JOBS.find(x=>x.id==='citation-needed');
+ const pts=[...new Set(j.stops)].map((name,i)=>({name,x:100*i,z:0}));
+ pts.push({name:'Unrelated landmark',x:50,z:0});
+ let p=createProgress(pts);
+ eq(p.startJob(j.id),true);
+ eq(p.notice.includes('1/4'),true);
+ p.update(1,pts[0]);eq(p.notice.includes('2/4'),true);
+ eq(p.notice.includes(pts[1].name),true);
+ p.update(1,{x:25,z:0});p.update(1,pts[3]);
+ eq(p.state.visited.includes(pts[3].name),true);
+ eq(p.notice.includes('2/4'),true);
+ eq(p.notice.includes(pts[1].name),true);
+ p.update(0,pts[1]);eq(p.job.next,pts[1].name);
+ for(let x=60;x<=100;x+=10)p.update(1,{x,z:0});
+ eq(p.notice.includes('3/4'),true);
+ for(let x=110;x<=200;x+=10)p.update(1,{x,z:0});
+ eq(p.notice.includes('4/4'),true);
+ for(let x=190;x>=0;x-=10)p.update(1,{x,z:0});
+ eq(p.job,null);eq(p.notice.includes('Dispatch complete!'),true);
+ eq(districtReputation(p.state.dispatch,j.district),3);
+ const cash=p.state.cash,xp=p.state.xp;
+ eq(cash,4*25+j.cash);eq(xp,4*100+j.xp);
+ p=createProgress(pts);eq(p.state.cash,cash);eq(p.state.xp,xp);
+ eq(p.startJob(j.id),true);eq(p.cancelJob(),true);
+ eq(p.notice.includes('Dispatch cancelled'),true);
+ eq(createProgress(pts.slice(0,2)).available(j),false);
+}
+console.log('District dispatch with library loop and HUD: '+checks+' assertions passed');
+
+// Checkpoint acknowledgement never obscures the timer or next stop and expires
+// on simulation time (menus already pause dispatch). A new job starts clean.
+{
+ storage.clear();
+ const j=DISTRICT_JOBS.find(x=>x.id==='trail-mixup');
+ const a={name:j.stops[0],x:0,z:0},b={name:j.stops[1],x:100,z:0};
+ const p=createProgress([a,b]);
+ eq(p.startJob(j.id),true);
+ eq(p.notice.includes('Package collected'),false);
+ p.update(1,a);
+ eq(p.notice.includes('Package collected'),true);
+ eq(p.notice.includes('2/3'),true);
+ eq(p.notice.includes(b.name),true);
+ p.update(0,a);eq(p.notice.includes('Package collected'),true);
+ p.update(3,a);eq(p.notice.includes('Package collected'),false);
+ for(let x=10;x<=80;x+=10)p.update(1,{x,z:0});
+ eq(p.notice.includes('Split 11.0s'),true);
+ eq(p.notice.includes('3/3'),true);
+ eq(p.notice.includes(a.name),true);
+ p.update(3,{x:80,z:0});eq(p.notice.includes('Split '),false);
+ eq(p.cancelJob(),true);
+ eq(p.startJob(j.id),true);
+ eq(p.notice.includes('Split '),false);
+}
+console.log('District dispatch with checkpoint splits: '+checks+' assertions passed');
