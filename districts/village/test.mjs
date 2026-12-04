@@ -1486,3 +1486,23 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   }
  console.log('Village restricted OSM replacement guard passed');
 }
+
+// SNU notRoad crosswalk policy: never seed decorative CC0 furniture from
+// a mapped crossing, even when its line is long enough for the donor loader.
+// The full-world clearance still includes the crossing, and OSM is immutable.
+{
+ const tagsList=[{footway:'crossing'},{crossing:'marked'},{crossing:'unmarked'},
+  {crossing:'traffic_signals'},{crossing:'zebra'},{highway:'crossing'},
+  {crossing:'no'},{footway:'sidewalk'},{}];
+ for(const [i,tags] of tagsList.entries()){
+  const source=road(2950+i,{...base,...tags,width:'8 ft'},[pt(-10,0),pt(10,0)]);
+  const world={origin,roads:[source]},before=JSON.stringify(world);
+  const runs=villageFurnitureRoads(world);
+  assert.equal(runs.length,i<6?0:1);
+  if(i>=6){assert.equal(runs[0].points[0],source.points[0]);assert.equal(runs[0].tags.width,String(8*.3048));}
+  assert.equal(JSON.stringify(world),before);
+  const clear=villageFurnitureClearance(world,()=>false);
+  assert(clear(...pt(0,0),1.4),'Crossing/road still reserves its mapped surface');
+ }
+ console.log('Village crosswalk furniture seed exclusions passed');
+}
