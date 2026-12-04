@@ -1594,3 +1594,33 @@ test('peer cumulative model changes distinguish a level net rise from a climb an
   const [only]=append([],{...w,roads:[w.roads[0]]},open,terrainStub(()=>7));
   assert(!only.story.includes('compare cumulative model climb / descent of the primary entries'));
 });
+
+
+test('equally near distinct mapped edges withhold an arbitrary compass bearing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const north={name:'Lake Union',level:5.669,outer:[[0,-20],[20,-20],[20,-8],[0,-8],[0,-20]],holes:[]};
+  const south={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const polygons of [[north,south],[south,north],[{...north,outer:north.outer.slice().reverse()},south]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+    assert.equal(p.waterEvidence.boundaryBearingDegrees,null);
+    assert.equal(p.waterEvidence.boundaryBearingAmbiguous,true);
+    assert(p.story.includes('no unique compass bearing'));
+    assert(!p.story.includes('Model bearing to mapped boundary'));
+  }
+});
+test('a shared nearest corner or strictly nearer edge retains a unique compass bearing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const corner={name:'Lake Union',level:5.669,outer:[[18,8],[30,8],[30,20],[18,20],[18,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[corner]});
+  assert.equal(p.waterEvidence.boundaryBearingDegrees,135);
+  assert.equal(p.waterEvidence.boundaryBearingAmbiguous,undefined);
+  const near={...corner,outer:[[0,5],[20,5],[20,7],[0,7],[0,5]]};
+  const far={...corner,outer:[[0,-20],[20,-20],[20,-8],[0,-8],[0,-20]]};
+  for(const polygons of [[corner,far,near],[near,far,corner]]){
+    const [q]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(q.waterEvidence.mappedBoundaryDistanceMetres,5);
+    assert.equal(q.waterEvidence.boundaryBearingDegrees,180);
+    assert.equal(q.waterEvidence.boundaryBearingAmbiguous,undefined);
+  }
+});
