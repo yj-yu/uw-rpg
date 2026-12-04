@@ -1626,7 +1626,8 @@ if(T){
   const matrix=new T.Matrix4(),axis=new T.Vector3(),color=new T.Color();
   for(const [shade,min,max,count] of [[0x52443c,.16,.21,5],[0x63534a,.08,.115,5],[0x806a5e,.04,.04,10]]){
    const target=new T.Color(shade);let found=0;
-   for(let i=0;i<wood.count;i++){
+   // The two central leader pieces are tested separately above and share these tints.
+   for(let i=0;i<wood.count-2;i++){
     wood.getColorAt(i,color);
     if(Math.abs(color.r-target.r)+Math.abs(color.g-target.g)+Math.abs(color.b-target.b)>1e-6)continue;
     wood.getMatrixAt(i,matrix);
