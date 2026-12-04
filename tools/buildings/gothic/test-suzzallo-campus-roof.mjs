@@ -433,6 +433,8 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const originals=[high,low].map(m=>({g:m.geometry,mat:m.material,positions:m.geometry.attributes.position.array.slice()}));
  const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
  const tex=high.material.map;assert(tex?.isDataTexture);assert.equal(tex,low.material.map);
+ for(const m of [high,low]){assert.equal(m.material.bumpMap,tex);assert.equal(m.material.bumpScale,-.025);}
+ for(const original of originals)assert.equal(original.mat.bumpMap,null);
  assert.equal(tex.image.width,64);assert.equal(tex.image.height,32);
  assert.equal(tex.image.data.byteLength,8192);assert.equal(tex.wrapS,T.RepeatWrapping);
  assert.equal(tex.wrapT,T.RepeatWrapping);assert.equal(tex.minFilter,T.LinearMipmapLinearFilter);assert(tex.generateMipmaps);
@@ -450,5 +452,7 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  }
  const data=tex.image.data;
  assert.equal(data[4*64],255);assert.equal(data[4*(17*64+16)],255);assert(data[4*17*64]<255);
+ // Negative height scale makes the brighter mortar lower than brick faces.
+ assert(high.material.bumpScale*data[4*64]<high.material.bumpScale*data[4*17*64]);
  model.remove(root);assert.equal(model.children.length,before);
 }
