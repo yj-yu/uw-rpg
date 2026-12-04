@@ -1594,3 +1594,20 @@ console.log('Ocean robot notebook and main ground-stop guard passed');
  assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-pattern'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);
 }
+
+// Nanoscale notebook regression.
+{
+ const route=RALLIES.find(r=>r.id==='uw-nanoscale-notebook-trail');assert.ok(route);assert.equal(route.stops.length,3);
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-nano':true}));store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow '+route.name);button('Next quest step');
+ for(const [i,id] of route.stops.entries()){
+ const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);assert.equal(ui.count,i);
+ const q=card.exercise?card.exercise[0]:card;button(q.options[q.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,i);
+ progress.state.visited.push(card.place);
+ if(card.exercise){assert.ok(has('Fictional game activity'));for(const [j,x] of card.exercise.entries()){button(x.options[(x.answer+1)%x.options.length]);assert.equal(ui.count,i);button(x.options[x.answer]);if(j<card.exercise.length-1){assert.equal(ui.count,i);button('Next review');}}}
+ else{assert.ok(has('Source:'));button(card.options[card.answer]);button(card.options[card.answer]);}
+ assert.equal(ui.count,i+1);if(i<2)button('Continue followed quest');
+ }
+ assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-nano'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);
+}
