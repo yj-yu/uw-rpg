@@ -487,6 +487,15 @@ export function villageFootprintEdgesFree(blocked,x,z,radius){
  return [[radius,0],[-radius,0],[0,radius],[0,-radius]].every(([dx,dz])=>!blocked(x+dx,z+dz,0));
 }
 
+// KAIST campus-planting.js:hedgeSections (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5)
+// samples a 3-by-3 footprint. Adapt its diagonal samples to the existing
+// circular crown envelope; keep the cardinal probes and center clearance.
+export function villageGardenFootprintFree(blocked,x,z,radius){
+ if(!villageFootprintEdgesFree(blocked,x,z,radius))return false;
+ const span=Math.SQRT2*radius;
+ return [-.5,.5].every(a=>[-.5,.5].every(b=>!blocked(x+a*span,z+b*span,0)));
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
@@ -684,7 +693,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     // KAIST campus-planting.js riverPlants footprint probe (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
     // The shared blocked callback tests wetness at its center only; also
     // sample each footprint edge without moving the mapped garden outline.
-    if(!villageFootprintEdgesFree(blocked,x,z,radius))continue;
+    if(!villageGardenFootprintFree(blocked,x,z,radius))continue;
     const y=drape.height(x,z);if(!Number.isFinite(y))continue;
     // Share the SNU support check with furniture, using the crown radius.
     if(!villageFurnitureFlatOK(drape.height,x,z,radius))continue;

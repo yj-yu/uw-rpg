@@ -530,18 +530,26 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
 // KAIST-derived low shrub proxies are illustrative, not mapped tree nodes.
 const gardenFixture={id:91,tags:{leisure:'garden'},points:[[1,1],[1,7],[7,7],[7,1],[1,1]]};
 const gardenRoad={tags:{highway:'footway',width:'2'},points:[[4,0],[4,8]]};
-const gardenSites=gardenCoverSites([gardenFixture],[gardenRoad],drape,(x,z)=>z<2);
+// The exaggerated saddle used for mesh clipping is too steep for the SNU
+// support predicate. Keep that rejection and test placement on a separate
+// gentle, nonplanar 4 m DEM with identical horizontal bounds.
+assert.equal(gardenCoverSites([gardenFixture],[gardenRoad],drape,(x,z)=>z<2).length,0);
+const gardenGround=ground.clone();
+const gardenPositions=gardenGround.attributes.position;
+for(let i=0;i<gardenPositions.count;i++)gardenPositions.setY(i,gardenPositions.getY(i)*.1);
+const gardenDrape=promenadeDrape(gardenGround);assert(gardenDrape);
+const gardenSites=gardenCoverSites([gardenFixture],[gardenRoad],gardenDrape,(x,z)=>z<2);
 assert(gardenSites.length>0);
-assert.deepEqual(gardenSites,gardenCoverSites([gardenFixture],[gardenRoad],drape,(x,z)=>z<2));
+assert.deepEqual(gardenSites,gardenCoverSites([gardenFixture],[gardenRoad],gardenDrape,(x,z)=>z<2));
 for(const s of gardenSites){
  assert(s.x>1.4&&s.x<6.6&&s.z>=2&&s.z<6.6);
  assert(Math.abs(s.x-4)>=1+s.radius+.15-1e-6);
- assert.equal(s.y,drape.height(s.x,s.z));
+ assert.equal(s.y,gardenDrape.height(s.x,s.z));
 }
 assert.equal(gardenCoverSites([gardenFixture],[],drape,()=>true).length,0);
 assert.equal(gardenCoverSites([{...gardenFixture,tags:{landuse:'grass'}}],[],drape).length,0);
 const gardenScene=new T.Scene();
-assert.equal(addVillageGardenCover(T,gardenScene,[gardenFixture],[gardenRoad],drape,(x,z)=>z<2),gardenSites.length);
+assert.equal(addVillageGardenCover(T,gardenScene,[gardenFixture],[gardenRoad],gardenDrape,(x,z)=>z<2),gardenSites.length);
 const groundCover=gardenScene.children[0].levels[0].object,gardenMatrix=new T.Matrix4();
 assert(groundCover.isInstancedMesh);
 assert.equal(groundCover.count,gardenSites.length);
@@ -567,6 +575,7 @@ for(let i=0;i<gardenSites.length;i++){
  assert(Math.abs(e[12]-s.x)<.001&&Math.abs(e[14]-s.z)<.001);
  assert(Math.abs(e[13]-s.y-s.radius*.36)<.001);
 }
+gardenGround.dispose();
 const mappedGardenSites=gardenCoverSites(actualAreas.landscaped,world.roads,realDrape);
 assert(mappedGardenSites.length>0&&mappedGardenSites.length<=256);
 assert(mappedGardenSites.every(s=>actualAreas.landscaped.some(a=>a.id===s.areaId&&a.tags.leisure==='garden')));
@@ -1282,7 +1291,8 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  const drape={contains:()=>true,height:(x,z)=>x*.05+z*.03};
  const sites=gardenCoverSites([area],[],drape);
  assert.equal(sites.length,49);
- for(const site of sites)for(const [dx,dz] of [[.32,0],[-.32,0],[0,.32],[0,-.32]]){
+ const d=.32/Math.sqrt(2);
+ for(const site of sites)for(const [dx,dz] of [[.32,0],[-.32,0],[0,.32],[0,-.32],[d,d],[d,-d],[-d,d],[-d,-d]]){
   const blocked=(x,z)=>Math.hypot(x-site.x-dx,z-site.z-dz)<.01;
   const filtered=gardenCoverSites([area],[],drape,blocked);
   assert(!filtered.some(p=>p.x===site.x&&p.z===site.z));
