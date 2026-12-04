@@ -916,3 +916,10 @@ for(const p of [fixture,reverse]){
  assert.ok(Math.abs(glassFloor(mesh)-1.5)<1e-9);
  assert.ok(mesh.positions.every(Number.isFinite));
 }
+
+// A non-finite node strictly inside the sill strip must reject the bay
+// even if the four boundary profiles are finite.
+for(const p of [fixture,reverse])for(const missing of [NaN,Infinity,-Infinity]){
+ const badInterior=(x,z)=>Math.abs(x-1)<1e-9&&Math.abs(z+.055)<1e-9?missing:interiorHeight(x,z);
+ assert.deepEqual(storefrontVertices([p],badInterior,interiorGrid).ids,[]);
+}
