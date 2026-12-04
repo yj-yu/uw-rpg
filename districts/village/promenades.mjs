@@ -524,13 +524,21 @@ export function publishVillageFurniture(scene,staging){
  }
 }
 
+// Reuse the KAIST-derived rendered terrain extent check in promenadeDrape.
+// triangleHeight clamps out-of-grid queries; do not mix that edge value (or
+// a different fallback elevation) with real DEM support samples. If no
+// validated grid is available, retain the original shared height callback.
+export function villageFurnitureHeight(height,drape){
+ return drape?(x,z)=>drape.contains(x,z)?drape.height(x,z):NaN:height;
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:villageFurnitureRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const drape=promenadeDrape(groundGeometry);
- const exactHeight=(x,z)=>drape?.contains(x,z)?drape.height(x,z):height(x,z);
+ const exactHeight=villageFurnitureHeight(height,drape);
  const mappedClearance=villageFurnitureClearance(world,blocked);
  // The global furniture loader may also run concurrently. Stage only the
  // Village call, then publish its existing root without a new hierarchy.
