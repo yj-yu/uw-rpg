@@ -1429,3 +1429,29 @@ test('a mapped interior dry area remains an eligible shoreline reference',()=>{
   assert.equal(b.waterEvidence.mappedBoundaryDistanceMetres,8);
   assert.equal(a.waterReferenceEvidence.modelWaterLevelMetres,5.669);
 });
+
+test('mapped incline comparison includes signed mean model grade calculated before rounding',()=>{
+  const road={...trail,tags:{...trail.tags,incline:'0.7%'},points:[[0,0],[20,0]]};
+  const w={...world,roads:[road]};
+  // Net rise 0.042 m rounds to 0.0 m for the older elevation note.
+  // The signed mean should retain 0.7%, independently of that display.
+  const height=x=>7+x*.007;
+  const [a]=append([],w,open,terrainStub(height));
+  assert.deepEqual(a.modelMeanGradeEvidence,{primaryWalkingPercent:0.7,alternativeWalkingPercent:-0.7});
+  assert.equal(a.approach.netRiseMetres,0);
+  assert(a.story.includes('Signed mean model grade over 6 m (net rise divided by path length): primary entry 0.7% uphill; alternative entry 0.7% downhill'));
+  const reverse={...road,points:road.points.slice().reverse(),tags:{...road.tags,incline:'-0.7%'}};
+  const [b]=append([],{...w,roads:[reverse]},open,terrainStub(height));
+  assert.deepEqual(b.modelMeanGradeEvidence,a.modelMeanGradeEvidence);
+});
+test('mean grade is distinct from steepest sample and missing alternate entry',()=>{
+  const road={...trail,tags:{...trail.tags,incline:'0.7%'},points:[[0,0],[20,0]]};
+  const w={...world,roads:[road]};
+  const [a]=append([],w,x=>x>12,terrainStub(x=>7+Math.max(0,3-Math.abs(x-7))*.1));
+  assert.deepEqual(a.modelMeanGradeEvidence,{primaryWalkingPercent:0});
+  assert.equal(a.observation.maxSampledGradePercent,10);
+  assert(a.story.includes('primary entry 0.0% net grade (rounded)'));
+  const [b]=append([],{...w,roads:[{...road,tags:{...road.tags,incline:'up'}}]},open,terrainStub(()=>7));
+  assert.equal(b.modelMeanGradeEvidence,undefined);
+  assert(!b.story.includes('Signed mean model grade'));
+});
