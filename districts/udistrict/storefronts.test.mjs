@@ -1066,3 +1066,10 @@ assert.equal(coincidentPlans[0].roadId,10);
 assert.deepEqual(coincidentReordered,coincidentPlans);
 assert.deepEqual(storefrontVertices(coincidentReordered,()=>0),storefrontVertices(clear,()=>0));
 assert.deepEqual(planStorefronts({...world,roads:[...world.roads].reverse()}),plans);
+
+ // Reordering the building collection must not invalidate the surveyed plan
+ // or change the actual mesh stream for an identical Seattle map.
+const reorderedBuildings={...world,buildings:[...world.buildings].reverse()};
+const reorderedPlans=planStorefronts(reorderedBuildings);
+assert.deepEqual(reorderedPlans,plans);
+assert.deepEqual(storefrontVertices(reorderedPlans,h,dem.grid),exact);
