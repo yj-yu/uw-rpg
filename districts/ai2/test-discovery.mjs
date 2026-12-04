@@ -1549,3 +1549,17 @@ test('opposite dry model differences use equal magnitudes and do not imply depth
   assert(a.story.includes('not a local shoreline distance, flood prediction or water depth'));
   assert(b.story.includes('This is not water depth.'));
 });
+
+test('opposite local approach rises use symmetric signed decimetres',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>(x-4)/24));
+  assert.equal(p.approach.netRiseMetres,.3);
+  assert.equal(p.alternativeApproach.netRiseMetres,-.3);
+  assert(p.story.includes('net rise 0.3 m'));
+});
+test('opposite steepest model intervals round signed half-tenths consistently',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>x/16));
+  assert.equal(p.approachSteepestSection.signedGradePercent,6.3);
+  assert.equal(p.alternativeApproachSteepestSection.signedGradePercent,-6.3);
+  assert(p.story.includes('6.3% uphill'));
+  assert(p.story.includes('6.3% downhill'));
+});
