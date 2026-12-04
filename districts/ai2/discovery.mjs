@@ -625,12 +625,17 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
         bearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
         differenceMetres:Math.round((target.observation.groundElevationMetres-peer.observation.groundElevationMetres)*10)/10||0};
     }
+    // Subtract the water datum from the unrounded validated model height,
+    // as the waterfront observation does. Rounding the displayed ground
+    // first can shift a comparison by 0.1 m or change its sign near zero.
     if(waterReference && target!==waterReference){
+      const ground=sampledHeight(target.x,target.z);
       const w=waterReference.waterEvidence;
+      if(Number.isFinite(ground))
       target.waterReferenceEvidence={
         referenceName:waterReference.name,referenceOsmId:waterReference.osmId,
         waterBody:w.waterBody,verticalDatum:w.verticalDatum,modelWaterLevelMetres:w.modelWaterLevelMetres,
-        roundedGroundMinusWaterMetres:Math.round((target.observation.groundElevationMetres-w.modelWaterLevelMetres)*10)/10||0,
+        roundedGroundMinusWaterMetres:Math.round((ground-w.modelWaterLevelMetres)*10)/10||0,
         source:w.source
       };
     }

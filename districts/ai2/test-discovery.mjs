@@ -1217,3 +1217,14 @@ test('a negative model datum difference is reported as such, not a water depth',
   assert.equal(a.waterReferenceEvidence.roundedGroundMinusWaterMetres,-0.7);
   assert(a.story.includes('reference: -0.7 m'));
 });
+
+test('common datum differences use the same unrounded height as waterfront observations',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  for(const [height,expected] of [[7.02,1.4],[5.64,0],[5.61,-0.1]]){
+    const [a,b]=append([],w,open,{...terrainStub(()=>height),polygons:[lake]});
+    assert.equal(a.waterReferenceEvidence.roundedGroundMinusWaterMetres,expected);
+    assert.equal(b.waterEvidence.modelGroundMinusWaterMetres,expected);
+    assert(a.story.includes('reference: '+expected.toFixed(1)+' m'));
+  }
+});
