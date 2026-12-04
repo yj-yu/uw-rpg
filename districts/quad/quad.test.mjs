@@ -1743,3 +1743,25 @@ if(T){
  assert.equal(rotated,a.count);
  console.log('Quad bark axial roll: distinct radial orientation, unchanged seasonal geometry and map order');
 }
+
+
+// Static draped surface broad phase must preserve exact nearest hits, including
+// transformed meshes, coincident edges and the vertical ray interval.
+if(T){
+ const {quadSurfaceSampler}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const make=(y,x)=>{const mesh=new T.Mesh(new T.PlaneGeometry(4,4).rotateX(-Math.PI/2),new T.MeshBasicMaterial({side:T.DoubleSide}));mesh.position.set(x,y,0);return mesh;};
+ const lawn=make(.075,0),brick=make(.123,0),remote=make(.123,20);
+ const root=new T.Group();root.position.set(2,3,4);root.rotation.y=.3;root.add(lawn,brick,remote);
+ let remoteCalls=0;const raycast=remote.raycast;remote.raycast=function(...args){remoteCalls++;return raycast.apply(this,args);};
+ const sample=quadSurfaceSampler(T,[lawn,brick,remote]);
+ const near=new T.Vector3(0,0,0).applyMatrix4(root.matrixWorld);
+ assert(Math.abs(sample(near.x,near.z,3)-3.123)<1e-6);
+ assert.equal(remoteCalls,0);
+ assert.equal(sample(near.x,near.z,8),null);
+ assert.equal(remoteCalls,0);
+ const far=new T.Vector3(20,0,0).applyMatrix4(root.matrixWorld);
+ assert(Math.abs(sample(far.x,far.z,3)-3.123)<1e-6);
+ assert.equal(remoteCalls,1);
+ assert.equal(sample(NaN,0,0),null);
+ console.log('Quad overlay broad phase: exact transformed surface and vertical interval');
+}
