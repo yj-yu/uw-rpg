@@ -108,7 +108,8 @@ export function planStorefronts(world,batchedIds){
  for(const {b} of rings)idCounts.set(b.id,(idCounts.get(b.id)||0)+1);
  const result=[];
  const protectedTypes=new Set(['university','school','college','kindergarten','hospital','civic','public','church','chapel','cathedral','mosque','synagogue','temple','dormitory','house','detached','semidetached_house','terrace','residential','apartments']);
- for(const {b,p} of rings){
+ for(const {b,p:rawRing} of rings){
+  let p=rawRing;
   if(b.id==null||idCounts.get(b.id)!==1)continue;
   if(batchedIds!==undefined&&!batchedIds.has(b.id))continue;
   const t=b.tags||{};
@@ -119,9 +120,16 @@ export function planStorefronts(world,batchedIds){
   // Never cover a mapped blank wall or service roof with invented glazing.
   if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
   if(b.points[0][0]!==b.points.at(-1)[0]||b.points[0][1]!==b.points.at(-1)[1])continue;
-  const area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
+  let area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
   if(!Number.isFinite(area)||Math.abs(area)<1)continue;
-  const center=p.map((_,i)=>p[i]).reduce((s,a)=>[s[0]+a[0]/p.length,s[1]+a[1]/p.length],[0,0]);
+  // Match the common batch's CCW winding, then rotate to a stable start.
+  // OSM may rotate or reverse a closed way without moving any wall.
+  // Normalize only the local render plan, never mutate the source footprint.
+  if(area<0){p=p.slice().reverse();area=-area;}
+  let first=0;
+  for(let i=1;i<p.length;i++)if(p[i][0]<p[first][0]||(p[i][0]===p[first][0]&&p[i][1]<p[first][1]))first=i;
+  if(first)p=p.slice(first).concat(p.slice(0,first));
+  const center=[p.reduce((s,a)=>s+a[0],0)/p.length,p.reduce((s,a)=>s+a[1],0)/p.length];
   const h=Math.max(2,Math.min(150,parseFloat(t.height)||(parseFloat(t['building:levels'])||3)*3.2));
   let best=null;
   for(let i=0;i<p.length;i++){
