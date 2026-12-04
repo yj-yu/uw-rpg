@@ -1624,3 +1624,19 @@ test('a shared nearest corner or strictly nearer edge retains a unique compass b
     assert.equal(q.waterEvidence.boundaryBearingAmbiguous,undefined);
   }
 });
+
+
+test('numerical shoreline ties are evaluated against the final minimum, independent of traversal order',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  // Synthetic numerical regression, not Seattle survey coordinates.
+  // The south edge is outside the final tolerance. Two north samples are
+  // within tolerance of each other and refer to the same numerical point.
+  const north={name:'Lake Union',level:5.669,outer:[[0,-20],[0,-8.00000075],[10,-8.00000075],[10,-8],[20,-8],[20,-20],[0,-20]],holes:[]};
+  const south={name:'Lake Union',level:5.669,outer:[[0,8.0000015],[20,8.0000015],[20,20],[0,20],[0,8.0000015]],holes:[]};
+  for(const polygons of [[south,north],[north,south],[south,{...north,outer:north.outer.slice().reverse()}]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+    assert.equal(p.waterEvidence.boundaryBearingDegrees,0);
+    assert.equal(p.waterEvidence.boundaryBearingAmbiguous,undefined);
+  }
+});
