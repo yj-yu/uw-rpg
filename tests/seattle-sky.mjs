@@ -145,3 +145,35 @@ console.log('SNU sky quality:',10,'checks passed');
  scene.background=null;sky.setOvercast(false);assert.equal(scene.background,null,'null background preserved');
  console.log('SNU horizon and directional floor:',checked+4,'checks passed');
 }
+
+ // SNU artistic urban horizon glow: clear and rainy nights, twilight, and daylight.
+{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(),light=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ scene.background=new T.Color();scene.fog=new T.Fog(0xffffff,250,1600);
+ const sky=createSeattleSky(T,scene,cam,light,ambient,{now});
+ const start=Date.UTC(2026,2,21,12);
+ const keys=[[-18,'#15203b','#18233e'],[-9,'#24325c','#3b3356'],[-3.5,'#596090','#de7e5c'],[.5,'#b598a8','#ff9452'],[5,'#cbbec0','#ffb87a'],[14,'#b4cce6','#f4dec2'],[32,'#a4c4e6','#e2ebf2'],[70,'#a0c2e6','#e4ecf4']];
+ const clamp=x=>Math.max(0,Math.min(1,x));
+ let checked=0,night=0,twilight=0,day=0;
+ for(let min=0;min<1440;min+=5){
+   if(min)sky.update(12.5);
+   const {doy,hour}=clockParts(start+min*60000),deg=sunAt(doy,hour).el*180/Math.PI;
+   let hi=keys.findIndex(row=>row[0]>=deg);if(hi<0)hi=keys.length-1;
+   const lo=Math.max(0,hi-1),a=keys[lo],b=keys[hi],f=lo===hi?0:clamp((deg-a[0])/(b[0]-a[0]));
+   const n=1-clamp((deg+10)/8);
+   if(n===1)night++;else if(n===0)day++;else twilight++;
+   for(const wet of [false,true]){
+     sky.setOvercast(wet);
+     const grey=new T.Color('#1e2329').lerp(new T.Color('#7f8a93'),clamp((deg+6)/12));
+     const glow=new T.Color('#2a2530');
+     const hor=new T.Color(a[1]).lerp(new T.Color(b[1]),f).lerp(glow,n*.35).lerp(grey,wet?.65*.85:0);
+     const haze=new T.Color(a[2]).lerp(new T.Color(b[2]),f).lerp(glow,n*.35).lerp(grey,wet?.65*.9:0);
+     close(sky.uniforms.hor.value,hor,'SNU urban night horizon');
+     close(sky.uniforms.uSunHaze.value,haze,'SNU urban night haze');
+     close(scene.background,hor,'night background continuity');
+     close(scene.fog.color,hor,'night fog continuity');checked+=4;
+   }
+ }
+ assert(night>0&&twilight>0&&day>0,'fixture includes night, twilight and day');
+ console.log('SNU artistic urban glow:',checked,'checks passed');
+}
