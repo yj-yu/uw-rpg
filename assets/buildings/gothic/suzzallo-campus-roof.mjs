@@ -499,6 +499,28 @@ function sameBakedRoofSilhouette(high,low){
   return true;
 }
 
+// Compare the visible linear-RGB slate tint using the actual packed high
+// vertex colors and indexed triangle areas. A valid but stale low material
+// must not brighten or darken the entire roof at the distance threshold.
+// Half a quantization step in the 8-bit neutral shade is the export budget.
+function sameBakedSlateTint(high,low){
+  const find=scene=>{let mesh;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing slate slopes')mesh=o;});return mesh;};
+  const h=find(high),l=find(low);
+  if(!h||!l||h.material.roughness!==l.material.roughness||h.material.metalness!==l.material.metalness)return false;
+  const g=h.geometry,a=g.attributes.position,c=g.attributes.color,idx=g.index;
+  let area=0,weighted=0;
+  for(let i=0;i<idx.count;i+=3){
+    const j=idx.getX(i),k=idx.getX(i+1),n=idx.getX(i+2);
+    const ux=a.getX(k)-a.getX(j),uy=a.getY(k)-a.getY(j),uz=a.getZ(k)-a.getZ(j);
+    const vx=a.getX(n)-a.getX(j),vy=a.getY(n)-a.getY(j),vz=a.getZ(n)-a.getZ(j);
+    const w=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
+    area+=w;weighted+=w*(c.getX(j)+c.getX(k)+c.getX(n))/3;
+  }
+  if(!Number.isFinite(weighted)||!Number.isFinite(area)||area<=0)return false;
+  const mean=weighted/area;
+  return ['r','g','b'].every(k=>Math.abs(l.material.color[k]-h.material.color[k]*mean)<=h.material.color[k]*(.5/255+1e-6)+1e-7);
+}
+
 // Both detached decoded GLBs must pass before either is parented.
 export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
   if(!highScene?.isObject3D||!lowScene?.isObject3D||
@@ -507,7 +529,7 @@ export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
   const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
   const {p,model,probes}=supported;
   if(!validateBakedRoof(T,p,highScene,'high')||!validateBakedRoof(T,p,lowScene,'low')||
-     !sameBakedRoofSilhouette(highScene,lowScene))return null;
+     !sameBakedRoofSilhouette(highScene,lowScene)||!sameBakedSlateTint(highScene,lowScene))return null;
   const {start,end,near,far,eave}=p.roof;
   const [x,z]=p.at((start+end)/2,-(near+far)/2);
   const root=new T.Group();root.name=ROOF_NAME;
