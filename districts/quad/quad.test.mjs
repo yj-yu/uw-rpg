@@ -1511,3 +1511,38 @@ if(T){
  }
  console.log('Stock southwest crown scale preserved in all leafy seasons');
 }
+
+
+// Pendant branches and flower clusters follow the already established
+// southwest crown scale; mature trees and the fixed ground-clearance
+// rule remain unchanged.
+{
+ const factor=.69/.95,p=[0,5,0],base=quadHangingTwigs(p,0,()=>0);
+ const scaled=quadHangingTwigs(p,0,()=>0,()=>false,factor);
+ assert.equal(base.length,2);assert.equal(scaled.length,2);
+ assert.deepEqual(quadHangingTwigs(p,0,()=>0,()=>false,1),base);
+ for(let i=0;i<base.length;i++)for(const key of ['joint','end'])for(let axis=0;axis<3;axis++){
+  assert(Math.abs(scaled[i][key][axis]-p[axis]-(base[i][key][axis]-p[axis])*factor)<1e-8);
+ }
+ assert.equal(quadHangingTwigs(p,0,()=>4,()=>false,factor).length,0);
+ assert.equal(quadHangingTwigs(p,0,()=>0,()=>true,factor).length,0);
+ assert.equal(quadHangingTwigs(p,0,()=>0,()=>false,NaN).length,0);
+ if(T){
+  const point=[34.04,-208.26], [x,z]=point;
+  const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[x-12,z-12],[x+12,z-12],[x+12,z+12],[x-12,z+12],[x-12,z-12]]}],trees:[{point,tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[]};
+  const matrix=new T.Matrix4(),v=new T.Vector3(),rot=new T.Quaternion(),s=new T.Vector3();
+  for(const season of ['spring','summer','autumn','winter']){
+   const group=createQuadDistrict(T,map,{heightAt:()=>30,season});
+   const wood=group.getObjectByName('Yoshino trunks and branches');
+   let fine=0;
+   for(let i=0;i<wood.count;i++){wood.getMatrixAt(i,matrix);matrix.decompose(v,rot,s);if(s.x<.025){assert(Math.min(Math.abs(s.x-.023*factor),Math.abs(s.x-.012*factor))<1e-6);fine++;}}
+   assert(fine>0);
+   const crown=group.getObjectByName('Yoshino seasonal crowns');
+   if(season==='winter'){assert.equal(crown,undefined);continue;}
+   let pendant=0;
+   for(let i=0;i<crown.count;i++){crown.getMatrixAt(i,matrix);matrix.decompose(v,rot,s);if(s.x<.3){assert(Math.abs(s.x-(season==='autumn'?.22:.28)*factor)<1e-6);pendant++;}}
+   assert(pendant>0);
+  }
+ }
+ console.log('Proportional southwest branchlets: fixed DEM clearance and seasonal scale');
+}
