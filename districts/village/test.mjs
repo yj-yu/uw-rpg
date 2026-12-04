@@ -649,6 +649,12 @@ console.log('Garden proxy clearance from shared street sidewalks passed');
   assert(Math.abs(e[12]-p.x)<.001&&Math.abs(e[14]-p.z)<.001);
   assert(Math.abs(e[0]-Math.cos(yaw)*p.radius)<.0001);
   assert(Math.abs(e[2]+Math.sin(yaw)*p.radius)<.0001);
+  const minor=p.radius*(.69+.26*yaw/(Math.PI*2));
+  assert(Math.abs(e[8]-Math.sin(yaw)*minor)<.0001);
+  assert(Math.abs(e[10]-Math.cos(yaw)*minor)<.0001);
+  assert(Math.abs(Math.hypot(e[8],e[10])-minor)<.0001);
+  assert(Math.abs(e[5]-p.radius*.48)<.0001);
+  assert(minor<p.radius,'KAIST minor axis must remain inside the reserved footprint');
  }
  console.log('Mapped hardscape exclusions and deterministic crown rotations passed',unguarded.length,guarded.length);
 
