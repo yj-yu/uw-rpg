@@ -1277,3 +1277,17 @@ test('peer field notes distinguish uphill and downhill in each independently val
   const reversed={...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
   assert.deepEqual(append([],reversed,block,terrainStub(h)).map(p=>p.comparisonEvidence),[a,b].map(p=>p.comparisonEvidence));
 });
+
+test('construction and other lifecycle-prefixed stale highway tags fail closed without inventing a detour',()=>{
+  for(const prefix of ['construction','planned','razed','destroyed','was']){
+    const stale={...trail,tags:{...trail.tags,[prefix+':highway']:'cycleway'}};
+    assert.deepEqual(select({...world,roads:[stale]},open,()=>7),[]);
+    const [fallback]=select({...world,roads:[stale,west]},open,()=>7);
+    assert(fallback);assert.equal(fallback.osmId,west.id);
+    assert.equal(fallback.name,select({...world,roads:[trail]},open,()=>7)[0].name);
+  }
+  // A lifecycle tag describing another feature is not evidence that this
+  // mapped highway itself is unavailable.
+  const unrelated={...trail,tags:{...trail.tags,'construction:amenity':'bench'}};
+  assert.deepEqual(select({...world,roads:[unrelated]},open,()=>7),select({...world,roads:[trail]},open,()=>7));
+});
