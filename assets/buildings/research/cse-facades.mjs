@@ -273,7 +273,10 @@ export function researchPlan(b) {
       // not a transparent interior. All fitting dimensions are estimates.
       // Narrow the estimated horizontal glazing joint from 90 mm to 24 mm.
       const cy=y+fh*.5, gh=fh-.024;
-      add("lsbGlass",t,cy,w,gh,.11,.07);
+      // Fine vertical joints, matching the minimalist point-supported wall.
+      // Preserve existing cable and clip positions.
+      const paneWidth=bay-.024;
+      add("lsbGlass",t,cy,paneWidth,gh,.11,.07);
       panels.at(-1).pointAtrium="pane";
       for(const side of [-1,1]){
        // The point-supported glass uses vertical cables, rather than

@@ -840,7 +840,12 @@ for(const b of hits){
    assert(rail.every(q=>q.mat==='black'&&q.ht===.024&&q.d===.06&&q.y+q.ht/2<=p.h+1e-8&&outward(q)+q.d/2<a.d/2));
    assert.equal(pair.length,2);assert.equal(fasteners.length,4);assert.equal(rail.length,1);
    for(const c of pair){
-    assert(Math.abs(Math.abs(along(c))-a.w*.35)<1e-8);
+    const neighbors=ap.filter(q=>q!==a&&Math.abs(q.y-a.y)<1e-8);
+    const bay=Math.min(...neighbors.map(q=>Math.abs(along(q))));
+    const previousWidth=bay-2*Math.min(.12,bay*.07);
+    assert(Math.abs(a.w-(bay-.024))<1e-8);
+    assert(a.w>previousWidth);
+    assert(Math.abs(Math.abs(along(c))-previousWidth*.35)<1e-8);
     assert(Math.abs(c.ht-(p.h*5/6-.024))<1e-8);assert.equal(c.w,.018);
     assert(Math.abs(c.y-c.ht/2-(p.h/6+.012))<1e-8);
     assert(Math.abs(c.y+c.ht/2-(p.h-.012))<1e-8);
