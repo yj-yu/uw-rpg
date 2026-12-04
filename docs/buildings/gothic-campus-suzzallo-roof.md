@@ -64,3 +64,21 @@ The near model adds two 0.16 m inset slate edge strips, each 0.025 m above the e
 
 ## 2026-12-04 closed slate eave edging
 Close the ridge-facing side and both gable ends of each raised slate strip with twelve additional triangles, keeping the same estimated 0.16 m width and 0.025 m rise. The original slope supports the open underside. Main 8025c1016d00f69d7987606da057e0b72dcbbd25 retains source GLB 08c9a1a1e7bb5275657f40b7fdb53ddb5483a543 and OSM relation 2955450 rings; the four other material meshes' binary buffers are unchanged. High GLB: 4661 triangles, 230880 bytes. Low GLB unchanged. 501 isolated geometry/export checks passed using real projected OSM rings and the previous binary with a minimal numeric geometry adapter (not Three.js GLTFLoader or browser rendering). Six Three.js ray regression probes for the returns added, not run here. Mapillary archive 15557916413 downloaded; three previously attributed JPEGs inspected, none establishes these dimensions. UW Facilities and UW Libraries reconfirm the south wing and slate; no pixels copied. Main Pages 47329745089 succeeded. Keep draft for integration and changed-model WebGL.
+
+
+## 2026-12-04 asynchronous roof integration
+
+The new `loadCampusSuzzalloBakedRoofLOD(THREE, entry, loader, options)` entrypoint coalesces concurrent requests for the same model into one pair, waits for both requests to settle before allowing retries, refuses a stale entry whose model changed during loading, and delegates the actual geometry/OSM guard and atomic attachment to the existing adapter. No geometry, binary, footprint, collision, material, source mesh, or shared engine file changes. The feature branch retains the high GLB (4,661 triangles, 230,880 bytes) and low GLB (6 triangles, 2,632 bytes). The 55 source support probes remain mandatory. Main 8025c1016d00f69d7987606da057e0b72dcbbd25 and its successfully published artifact 15839645908 (run 47329745089) were inspected; the deployed original campus GLB has the same blob 08c9a1a1e7bb5275657f40b7fdb53ddb5483a543, and its OSM relation 2955450 has 36 closed exterior and 12 closed courtyard coordinates. The deployed game still uses the original model.
+
+Integration owner: in the current `game.js` landmark loader after `entry.mesh=model; entry.glbFile=item.file; scene.add(model)`, invoke the helper only for the authoritative Suzzallo entry. The existing landmark path uses bounded fetch + GLTFLoader.parseAsync; preserve that pattern by passing a loader-shaped adapter rather than making unbounded network requests:
+```js
+const roofLoader = { async loadAsync(url) {
+  const response = await fetch(url, {signal: AbortSignal.timeout(15000)});
+  if (!response.ok) throw Error('Roof GLB HTTP ' + response.status);
+  return loader.parseAsync(await response.arrayBuffer(), './assets/buildings/gothic/');
+}};
+await loadCampusSuzzalloBakedRoofLOD(THREE, entry, roofLoader);
+```
+The default URLs are document-relative; override explicitly if the entrypoint is moved. A null result leaves the current landmark intact; it is not a second building or an extra landmark count. The helper itself does not impose a network timeout; the caller supplies a bounded loader. Validate that the Pages workflow includes the scoped assets. Keep draft until a real changed-model WebGL review verifies south and courtyard views.
+
+Validation: 17 isolated asynchronous mock checks and 168 focused checks using the actual pinned KAIST MIT Three.js r160, upstream r160 GLTFLoader/BufferGeometryUtils, original main GLB and the two checked-in roof GLBs. Actual loading decoded all three binaries; verified a single attachment, 55 support probes, four LOD transitions with 144 slope-ray checks and courtyard clearance, duplicate fetch avoidance, failure/retry and stale-model rejection. This is an isolated JS execution with an adapted binary decoder and in-memory loader, not Node CLI, HTTP timing, or WebGL. A full Node regression was extended, but not executed. Actual latest-known Mapillary photo archive 15557916413 (48 JPEGs) downloaded and three contextual JPEGs attributed earlier visually inspected; these do not establish additional roof measurements. UW Facilities and UW Libraries text reconfirmed the south wing and slate. No new photo pixels or estimated geometry added. Live direct GitHub/CDN DNS unavailable; no new changed-model screenshot.
