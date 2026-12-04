@@ -267,12 +267,15 @@ export function quadArchJoint(fork,joint,tip,angle,side,heightAt,blocked=()=>fal
  return clear(quadBranchStart(fork,bent,.21),bent,.25)&&clear(quadBranchStart(bent,tip,.115),tip,.14)?bent:joint;
 }
 
-export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false){
+// Keep pendant branchlets proportional to the existing upper-crown scale.
+// The default mature-tree silhouette and clearance policy are unchanged.
+export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false,scale=1){
+ if(!Number.isFinite(scale)||scale<=0||scale>1)return [];
  const result=[];
  for(let i=0;i<2;i++){
   const a=angle+(i===0?-.63:.63),dx=Math.cos(a),dz=Math.sin(a);
-  const joint=[tip[0]+dx*.24,tip[1]-.14,tip[2]+dz*.24];
-  const end=[tip[0]+dx*.52,tip[1]-.49-i*.11,tip[2]+dz*.52];
+  const joint=[tip[0]+dx*.24*scale,tip[1]-.14*scale,tip[2]+dz*.24*scale];
+  const end=[tip[0]+dx*.52*scale,tip[1]-.49*scale-i*.11*scale,tip[2]+dz*.52*scale];
   const safe=p=>{const y=heightAt(p[0],p[2]);return Number.isFinite(y)&&p[1]-y>=2.5&&!blocked(p[0],p[2],.12)};
   // Keep the same DEM and building-clearance checks along both connected
   // woody segments, not just at their tips. A short branchlet can cross a
@@ -569,13 +572,13 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
         if(hues.length)crown.push({p:end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
         // crown batch for smaller pendant blossom clusters, not more draw calls.
-        for(const [twigIndex,twig] of quadHangingTwigs(end,angle,heightAt,blocked).entries()){
-          branch(end,twig.joint,.023,0x786357,true);
-          branch(twig.joint,twig.end,.012,0x877164,true);
+        for(const [twigIndex,twig] of quadHangingTwigs(end,angle,heightAt,blocked,shapeScale).entries()){
+          branch(end,twig.joint,.023*shapeScale,0x786357,true);
+          branch(twig.joint,twig.end,.012*shapeScale,0x877164,true);
           // Keep the existing KAIST-derived crown geometry/material for all leafy seasons.
           // Summer retains fine terminal foliage; autumn sheds half of these clusters.
           if(season==='spring'||season==='summer'||(season==='autumn'&&twigIndex===0)){
-            const s=season==='autumn'?[.22,.19,.22]:[.28,.24,.28];
+            const s=(season==='autumn'?[.22,.19,.22]:[.28,.24,.28]).map(v=>v*shapeScale);
             crown.push({p:twig.end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
           }
         }
