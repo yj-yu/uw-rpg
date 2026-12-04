@@ -41,6 +41,10 @@ export function researchPlan(b) {
  const joint=new Set(["140.3,172.41","143.78,166.61","173.94,177.56","175.1,174.75"]);
  const visible=edges.filter(e=>e.len>=1.4&&(profile.kind!=="allen"||!(joint.has(e.a.join(","))&&joint.has(e.q.join(",")))));
  const entry=visible.filter(e=>e.len>=4).sort((a,b)=>(b.len*(profile.kind==="allen"?b.nx:-b.nx))-(a.len*(profile.kind==="allen"?a.nx:-a.nx)))[0];
+ // Photo-guided terrace rail on the longest southwest-facing non-entry
+ // facade only. No actual setback, balcony floor or walkable roof implied.
+ const allenTerraceEdge=profile.kind==="allen"?visible.filter(e=>e!==entry&&e.nx<-.30&&e.nz>.30&&e.len>=8)
+  .reduce((best,e)=>!best||e.len>best.len?e:best,null):null;
  // LSB project reports 496 individual fins in 62 eight-segment stacks.
  // Preserve the existing short-edge placements; distribute the small count
  // correction on the longest solar edge, avoiding a cluster of extra fins.
@@ -92,6 +96,27 @@ export function researchPlan(b) {
     // brick piers. Estimated dimensions, no change to shell or crown.
     add("plinth",j*bay,top+.055,pierWidth+.06,.11,.40,.16);
     panels.at(-1).allenPierCoping=true;
+   }
+   // Ed LaCasse LMN_UW_DSC_13 shows framed glass and a metal skirt
+   // between the capped upper brick piers. Use the existing glass and
+   // metal batches; dimensions and selected OSM elevation are estimates.
+   if(e===allenTerraceEdge){
+    const span=bay-pierWidth-.08;
+    if(span>.6)for(let j=1;j<n-1;j++){
+     const t=(j+.5)*bay;
+     const part=(mat,u,y,w,ht,d,offset,kind)=>{
+      add(mat,t+u,y,w,ht,d,offset);
+      panels.at(-1).allenTerraceRail=kind;
+      panels.at(-1).terraceEdge=e.i;
+      panels.at(-1).terraceBay=j;
+     };
+     part("glass",0,h-1.38,span-.10,.76,.035,.31,"glass");
+     part("metal",0,h-.97,span,.06,.075,.31,"top");
+     part("metal",0,h-1.80,span,.06,.075,.31,"bottom");
+     part("metal",0,h-1.90,span,.14,.055,.31,"skirt");
+     for(const side of [-1,1])
+      part("metal",side*(span/2-.025),h-1.385,.05,.83,.075,.31,"post");
+    }
    }
   }
   for(let j=0;j<n;j++,column++){
