@@ -1461,3 +1461,28 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  assert(scales.size>200);
 }
+
+
+// Restricted paths and seating must remain in the original shared renderer.
+// Reuse the existing SNU furniture adapter's access policy without mutating
+// the mapped OSM objects or introducing a gameplay access restriction.
+{
+ const points=[pt(0,0),pt(0,8),pt(8,8),pt(0,0)];
+ for(const access of [undefined,'yes','permissive','customers','private','no'])
+  for(const foot of [undefined,'yes','no']){
+   const tags={...base,access,foot};
+   const roads=[road(2901,tags,points.slice(0,2)),road(2902,{...tags,area:'yes'},points)];
+   const areas=[{id:2903,tags:{leisure:'outdoor_seating',access,foot},points}];
+   const world={origin,roads,areas},before=JSON.stringify(world);
+   const denied=access==='private'||access==='no'||foot==='no';
+   const p=partitionVillageRoads(world),s=partitionVillageSeating(world);
+   assert.deepEqual(p.promenades,denied?[]:roads);
+   assert.deepEqual(p.remaining,denied?roads:[]);
+   assert.deepEqual(s.seating,denied?[]:areas);
+   assert.deepEqual(s.remaining,denied?areas:[]);
+   assert.equal((denied?p.remaining:p.promenades)[0],roads[0]);
+   assert.equal((denied?s.remaining:s.seating)[0],areas[0]);
+   assert.equal(JSON.stringify(world),before);
+  }
+ console.log('Village restricted OSM replacement guard passed');
+}
