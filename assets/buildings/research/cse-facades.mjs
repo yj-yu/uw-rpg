@@ -582,6 +582,13 @@ export function researchPlan(b) {
        add("metal",t+side*(w/2-.025),y+fh*.56,.05,fh*.57,.095,.18);
        panels.at(-1).allenWindowJamb=true;
       }
+      // UW CSE's 2009 faculty booklet cover shows dark framed rectangular panes.
+      // Complete the perimeter with head and sill rails between the jambs;
+      // dimensions and repetition across regular upper bays are illustrative.
+      if(w>.15)for(const side of [-1,1]){
+       add("metal",t,y+fh*.56+side*(fh*.57/2-.025),w-.10,.05,.095,.18);
+       panels.at(-1).allenWindowRail=true;
+      }
       // The UW-hosted Allen exterior shows horizontal divisions in upper glazing.
       // Estimated 45 mm transom, kept inside the existing glass opening and metal batch.
       add("metal",t,y+fh*.70,w,.045,.16,.18);
