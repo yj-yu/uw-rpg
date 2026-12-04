@@ -101,9 +101,15 @@ export function planStorefronts(world,batchedIds){
    strip.some((p,i)=>r.p.some((q,j)=>intersects(p,strip[(i+1)%strip.length],q,r.p[(j+1)%r.p.length])))
   ));
  };
+ // A repeated OSM building ID is ambiguous: two overlays can share one
+ // batch owner and overlap. Keep every valid ring as an occluder, but do
+ // not decorate any shell with a duplicated or missing identifier.
+ const idCounts=new Map();
+ for(const {b} of rings)idCounts.set(b.id,(idCounts.get(b.id)||0)+1);
  const result=[];
  const protectedTypes=new Set(['university','school','college','kindergarten','hospital','civic','public','church','chapel','cathedral','mosque','synagogue','temple','dormitory','house','detached','semidetached_house','terrace','residential','apartments']);
  for(const {b,p} of rings){
+  if(b.id==null||idCounts.get(b.id)!==1)continue;
   if(batchedIds!==undefined&&!batchedIds.has(b.id))continue;
   const t=b.tags||{};
   // A shop tag can describe an institutional workshop or a business inside
