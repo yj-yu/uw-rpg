@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const {LORE,RALLIES,mountCodex}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../systems/campus-codex.js',import.meta.url),'utf8')).toString('base64'));
+class El {constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.hidden=false;}setAttribute(k,v){this[k]=v}append(...v){this.children.push(...v)}replaceChildren(...v){this.children=v}showModal(){this.open=true}close(){this.open=false}focus(){document.activeElement=this}}
+const store=new Map();globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+globalThis.document={body:new El('body'),createElement:t=>new El(t)};
+let coarse=false;globalThis.matchMedia=()=>({matches:coarse});
+const progress={state:{visited:[]}},landmarks=[...new Set(LORE.map(c=>c.place).filter(Boolean))].map(name=>({name}));
+const ui=mountCodex({progress,landmarks});
+const all=e=>[e,...e.children.flatMap(all)];const find=t=>{const el=all(document.body.children.at(-1)).find(e=>e.textContent===t&&e.tag==='button');assert.ok(el,'Missing '+t);return el};
+const click=t=>find(t).onclick();const back=()=>find('Back to campus quests');
+ui.open();assert.equal(document.activeElement.tag,'input');assert.equal(back().hidden,true);
+click('Campus quests');assert.equal(back().hidden,true);
+const search=all(document.body.children.at(-1)).find(e=>e.placeholder==='Search campus quests');
+search.value='Welcome Week Walk';search.oninput();
+click('Follow Welcome Week Walk');click('A Grove in Bloom');assert.equal(back().hidden,false);assert.equal(document.activeElement.textContent,'A Grove in Bloom');
+click('Back to campus quests');assert.equal(back().hidden,true);assert.equal(search.value,'Welcome Week Walk');assert.equal(document.activeElement.textContent,'Husky History Codex');
+click('Next quest step');assert.equal(back().hidden,false);progress.state.visited.push('The Quad');click('Washington Park Arboretum');assert.equal(ui.count,1);click('Continue followed quest');assert.equal(back().hidden,false);assert.equal(document.activeElement.textContent,'Tools for the Quarter');click('Back to campus quests');assert.equal(search.value,'Welcome Week Walk');
+click('All cards');click('A University Before Seattle Grew');assert.equal(back().hidden,true);assert.equal(document.activeElement.textContent,'A University Before Seattle Grew');
+click('Close');coarse=true;ui.open();assert.equal(document.activeElement.textContent,'Husky History Codex');assert.equal(back().hidden,true);assert.equal(ui.count,1);
+const exercise=LORE.find(c=>c.exercise);const route=RALLIES.find(r=>r.stops.includes(exercise.id));click('Campus quests');search.value='';search.oninput();click('Follow '+route.name);click(exercise.title);assert.equal(back().hidden,false);assert.equal(document.activeElement.textContent,exercise.title);click('Back to campus quests');assert.equal(back().hidden,true);
+console.log('Campus codex navigation and focus checks passed');
