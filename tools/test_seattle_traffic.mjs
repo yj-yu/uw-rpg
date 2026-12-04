@@ -105,3 +105,32 @@ appendCodexTargets(actualStops,world,()=>false);
 assert.deepEqual(actualStops.map(s=>s.roadId),[446019015,475716379,459456117,438077626]);
 assert.deepEqual(village.map(s=>s.roadId),[335690397,537610611,861227964]);
 console.log('Public ground-level codex and district stops: 28 negative assertions, two positive fixtures and seven unchanged Seattle OSM way IDs passed');
+
+// The real pedestrian module rotates local jokes on simulation time, retains
+// hysteresis, and never changes walking paths, crowd size or persistence.
+{
+ const scene=new GroupStub();
+ const crowd=addCampusPedestrians({Group:GroupStub},scene,[walk(101,[[500,500],[530,500]])],()=>2,clear,[anchorFixtures[0]]);
+ const walker=scene.children[0].children[0];
+ const camera={x:515,z:500};
+ const pos=()=>({x:walker.position.x,z:walker.position.z});
+ crowd.update(0,camera);
+ const first=crowd.banter(pos());
+ assert.ok(first.startsWith('The Ave NPC:'));
+ crowd.update(0,camera);assert.equal(crowd.banter(pos()),first);
+ crowd.update(5,camera);assert.equal(crowd.banter(pos()),first);
+ crowd.update(1,camera);const second=crowd.banter(pos());assert.notEqual(second,first);
+ assert.equal(crowd.banter(pos()),second);
+ crowd.update(6,camera);const third=crowd.banter(pos());assert.notEqual(third,second);assert.notEqual(third,first);
+ crowd.update(6,camera);assert.equal(crowd.banter(pos()),first);
+ const p=pos();assert.equal(crowd.banter({x:p.x,z:p.z+9}),first);
+ assert.equal(crowd.banter({x:p.x,z:p.z+11}),'');
+ assert.equal(crowd.banter(pos()),second);
+ crowd.update(0,{x:0,z:0});assert.equal(crowd.banter(pos()),'');
+ crowd.update(0,camera);assert.equal(crowd.banter(pos()),third);
+ const quadScene=new GroupStub();
+ const quad=addCampusPedestrians({Group:GroupStub},quadScene,[walk(102,[[41,-264],[71,-264]])],()=>2,clear);
+ quad.update(0,{x:41,z:-264});const q=quadScene.children[0].children[0].position;
+ assert.ok(quad.banter(q).includes('attendance record'));
+ console.log('Pedestrian dialogue rotation, pause, hysteresis, re-entry and Quad-specific banter passed');
+}

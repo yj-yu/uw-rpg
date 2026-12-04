@@ -17,6 +17,16 @@ const chatter={
  'Ai2 Northlake':["The model converged. My lunch plans did not.","It passes the benchmark. Now try Seattle rain.","I named the experiment final_final_really_final."],
  campus:["My schedule says free time. My inbox says fiction.","I have twelve tabs open and one coherent thought.","Meet me at the library. If I remember which floor.","The cherry trees get better attendance than my lecture."]
 };
+// Location-specific fictional campus jokes; keep the existing crowd limits.
+const campusChatter={
+ 'The Quad':["The cherry trees have a better attendance record than I do.","My group project met here. Two of us were fictional.","I scheduled a study break. The studying is still pending."],
+ 'Red Square':["My shortcut has developed a scenic subplot.","I am late, but my walking playlist is perfectly on time."],
+ 'Husky Union Building':["I joined three clubs. My calendar has filed a complaint.","The club meeting has an agenda for deciding on an agenda."],
+ 'Drumheller Fountain':["I came out for one minute of peace. My phone came too.","The fountain has fewer deadlines than I do."],
+ 'Denny Yard':["My reading list has started its own reading list.","Office hours: where my questions acquire more questions."],
+ 'Rainier Vista':["My thesis has a distant finish line, too.","I took the scenic route to my next deadline."],
+ 'Stevens Way':["I have a meeting across campus and a very optimistic clock.","My backpack is now a portable branch of the library."]
+};
 const jackets = [0x4b2e83, 0x78583e, 0x425963, 0x977a44, 0x527054, 0x553c53, 0xd4c7ae];
 const skin = [0xe4b695, 0xbd8a67, 0x925c42, 0x663d2d, 0xe1a982];
 const hair = [0x302622, 0x472e23, 0x171410, 0x6b4830, 0xaa794f];
@@ -111,7 +121,12 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
     }
   }
 
+  // Gwanak npc-mind.js uses a chatter cooldown and dialogue pools. Adapt
+  // the timing to UW's simulation clock and existing proximity HUD, no net state.
+  let dialogueClock=0, nextLineAt=0;
+  const heard=new Map();
   function update(dt, camera) {
+    if(Number.isFinite(dt)&&dt>0)dialogueClock+=dt;
     for (const person of people) {
       const {walker, route, speed, phase} = person;
       const travel = (person.seconds * speed) % (route.distance * 2);
@@ -136,13 +151,20 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
     if(!Number.isFinite(position?.x)||!Number.isFinite(position?.z)){speaker=null;return '';}
     const gap=p=>Math.hypot(position.x-p.walker.position.x,position.z-p.walker.position.z);
     const eligible=p=>p.ready&&p.walker.visible;
+    let fresh=false;
     if(!speaker||!eligible(speaker)||gap(speaker)>10){
       speaker=null;let nearest=7;
       for(const p of people){if(!eligible(p))continue;const d=gap(p);if(d<=nearest){nearest=d;speaker=p;}}
+      fresh=!!speaker;
     }
     if(!speaker)return '';
-    const lines=chatter[speaker.place]??chatter.campus;
-    return speaker.place+' NPC: “'+lines[speaker.index%lines.length]+'”';
+    const lines=chatter[speaker.place]??campusChatter[speaker.place]??chatter.campus;
+    if(fresh||dialogueClock>=nextLineAt){
+      const previous=heard.get(speaker);
+      heard.set(speaker,previous===undefined?speaker.index%lines.length:(previous+1)%lines.length);
+      nextLineAt=dialogueClock+6;
+    }
+    return speaker.place+' NPC: “'+lines[heard.get(speaker)]+'”';
   }
   return {count:people.length, update, banter};
 }
