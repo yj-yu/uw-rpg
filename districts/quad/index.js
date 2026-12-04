@@ -897,15 +897,30 @@ export function quadScaleAirbornePetal(e){
 export function quadSurfaceSampler(T,surfaces){
  const ray=new T.Raycaster(),origin=new T.Vector3(),down=new T.Vector3(0,-1,0),hits=[];
  ray.far=1;
- for(const mesh of surfaces){
+ // Use the same static overlay bounds that Three's Mesh.raycast uses,
+ // transformed to world space once. As in SNU streetscape's broad phase,
+ // reject a missed footprint before submitting work to the exact raycaster.
+ // Include the full vertical ray segment and conservative transformed bounds.
+ const entries=surfaces.map(mesh=>{
   mesh.updateWorldMatrix(true,false);
   if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
- }
+  return {mesh,box:mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld)};
+ });
+ const candidates=[];
  return (x,z,y)=>{
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(y))return null;
+  const top=y+.5,bottom=top-ray.far;
+  candidates.length=0;
+  for(const {mesh,box} of entries){
+   // Allow a tiny numerical margin at coincident triangle edges.
+   const e=1e-7;
+   if(x>=box.min.x-e&&x<=box.max.x+e&&z>=box.min.z-e&&z<=box.max.z+e&&
+    top>=box.min.y-e&&bottom<=box.max.y+e)candidates.push(mesh);
+  }
+  if(!candidates.length)return null;
   hits.length=0;
-  ray.set(origin.set(x,y+.5,z),down);
-  ray.intersectObjects(surfaces,false,hits);
+  ray.set(origin.set(x,top,z),down);
+  ray.intersectObjects(candidates,false,hits);
   return hits.length?hits[0].point.y:null;
  };
 }
