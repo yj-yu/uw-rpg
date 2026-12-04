@@ -385,7 +385,9 @@ test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level'
     {name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]}
   ]};
   const [p]=append([],w,open,terrain);
-  assert.deepEqual(p.waterEvidence,{waterBody:'Lake Union',verticalDatum:'NAVD88',
+  assert.deepEqual(p.waterEvidence,{primaryApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},
+    alternativeApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},
+    waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:5.669,mappedBoundaryDistanceMetres:8,
     nearestMappedBoundaryXZ:[10,8],boundaryKind:'outer',mappedBoundarySegmentXZ:[[0,8],[20,8]],boundaryBearingDegrees:180,modelGroundMinusWaterMetres:1.3,
     source:'Washington Ecology NHD / USACE Seattle District'});
@@ -1639,4 +1641,25 @@ test('numerical shoreline ties are evaluated against the final minimum, independ
     assert.equal(p.waterEvidence.boundaryBearingDegrees,0);
     assert.equal(p.waterEvidence.boundaryBearingAmbiguous,undefined);
   }
+});
+
+test('waterfront fieldwork compares independently validated local entry elevations with one water datum',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(x=>lake.level+(x-10)/16),polygons:[lake]});
+  const ranges=[p.waterEvidence.primaryApproachGroundMinusWater,p.waterEvidence.alternativeApproachGroundMinusWater];
+  assert.deepEqual(ranges.sort((a,b)=>a.minimumMetres-b.minimumMetres),[
+    {minimumMetres:-.4,maximumMetres:0},{minimumMetres:0,maximumMetres:.4}]);
+  assert(p.story.includes('sampled dry-ground elevation minus the same model water datum'));
+  assert(p.story.includes('not flood extent, clearance, or water depth'));
+});
+test('waterfront datum range is omitted for invalid shoreline evidence or blocked alternative',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const [p]=append([],w,x=>x>12,{...terrainStub(()=>lake.level+.25),polygons:[lake]});
+  assert.deepEqual(p.waterEvidence.primaryApproachGroundMinusWater,{minimumMetres:.3,maximumMetres:.3});
+  assert.equal(p.waterEvidence.alternativeApproachGroundMinusWater,undefined);
+  const [q]=append([],w,open,{...terrainStub(()=>lake.level+.25),polygons:[]});
+  assert.equal(q.waterEvidence,undefined);
+  assert(!q.story.includes('sampled dry-ground elevation minus the same model water datum'));
 });
