@@ -1446,3 +1446,18 @@ if(T){
   assert.equal(bent[1],33.1);
  }
 }
+
+
+// Fuller mature branch shoulders retain both end caps and the clearance envelope.
+{
+ const source=readFileSync(new URL('./index.js',import.meta.url));
+ const {quadBarkShoulder}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ assert.equal(quadBarkShoulder(-.5),1);
+ assert.equal(quadBarkShoulder(.5),1);
+ assert(quadBarkShoulder(-.25)>1.06);
+ for(let i=0;i<=1000;i++){
+  const t=i/1000,k=quadBarkShoulder(t-.5);
+  assert(k>=1&&k<=1.067);
+  assert((1-.46*t)*k<=1+1e-12);
+ }
+}
