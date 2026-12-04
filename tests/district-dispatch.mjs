@@ -201,3 +201,30 @@ console.log('District dispatch with checkpoint splits: '+checks+' assertions pas
  eq(districtReputation(restored.state.dispatch,j.district),3);
 }
 console.log('District dispatch with village shopping loop: '+checks+' assertions passed');
+
+ // Replay against a personal best using the same v1 save and HUD.
+ {
+  storage.clear();
+  const j=DISTRICT_JOBS.find(x=>x.id==='trail-mixup');
+  const a={name:j.stops[0],x:0,z:0},b={name:j.stops[1],x:100,z:0};
+  let p=createProgress([a,b]);
+  function runReplay(dt){
+   eq(p.startJob(j.id),true);p.update(1,a);
+   for(let x=10;x<=100;x+=10)p.update(dt,{x,z:0});
+   for(let x=90;x>=0&&p.job;x-=10)p.update(dt,{x,z:0});
+   eq(p.job,null);
+  }
+  runReplay(3);const first=p.state.dispatch[j.id],cash=p.state.cash,xp=p.state.xp;
+  eq(p.notice.includes('New personal best'),false);
+  eq(p.startJob(j.id),true);eq(p.notice.includes('PB '+first.toFixed(1)+'s'),true);
+  p.update(1,a);eq(p.notice.includes('PB '+first.toFixed(1)+'s'),true);p.cancelJob();
+  runReplay(1);const best=p.state.dispatch[j.id];
+  eq(best<first,true);eq(p.notice.includes('New personal best!'),true);
+  eq(p.notice.includes((first-best).toFixed(1)+'s faster'),true);
+  eq(p.state.cash,cash);eq(p.state.xp,xp);
+  runReplay(1);eq(p.notice.includes('Personal best matched'),true);
+  runReplay(4);eq(p.notice.includes('Best '+best.toFixed(1)+'s'),true);
+  eq(p.state.dispatch[j.id],best);eq(p.state.cash,cash);eq(p.state.xp,xp);
+  p=createProgress([a,b]);eq(p.startJob(j.id),true);eq(p.notice.includes('PB '+best.toFixed(1)+'s'),true);
+ }
+ console.log('District dispatch with personal best feedback: '+checks+' assertions passed');
