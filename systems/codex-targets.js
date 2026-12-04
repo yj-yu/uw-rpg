@@ -4,7 +4,10 @@ export const CODEX_SITES=[
  {id:26447602,name:'Odegaard Undergraduate Library'},
  {id:222822705,name:'Husky Union Building'},
  {id:222825541,name:'Paul G. Allen Center'},
- {id:1491155067,name:'Bill & Melinda Gates Center'}
+ {id:1491155067,name:'Bill & Melinda Gates Center'},
+ {"id":222831554,"name":"Allen Library"},
+ {"id":1491155057,"name":"Mary Gates Hall"},
+ {"id":26447608,"name":"Meany Hall"}
 ];
 // Reuse the existing UW campus-pedestrians.js publicPath access/surface
 // guards (blob 09ce929ef69163b52ee1a194cc1efd6dde2464ca), without its
