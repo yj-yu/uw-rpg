@@ -634,8 +634,10 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       }
     }
     const centerTip=[x+leanX,upperY(h),z+leanZ];
-    for(const [a,b,r,shade] of quadCrownLeader(fork,centerTip,spin,heightAt,blocked,shapeScale))branch(a,b,r,shade,true);
-    if(hues.length)crown.push({p:centerTip,s:[2.05,.95,1.9].map(v=>v*shapeScale),a:spin,color:crownHues[0]});
+    const leader=quadCrownLeader(fork,centerTip,spin,heightAt,blocked,shapeScale);
+    for(const [a,b,r,shade] of leader)branch(a,b,r,shade,true);
+    // A rejected central leader must not leave an unsupported floating crown.
+    if(hues.length&&leader.length)crown.push({p:centerTip,s:[2.05,.95,1.9].map(v=>v*shapeScale),a:spin,color:crownHues[0]});
     if(season==='spring')for(let i=0;i<80;i++){
       // Fit the existing seeded petal scatter to the stock smaller southwest crowns.
       // Keep the 0.5 m inner radius and all candidate draws; recheck the actual DEM and roads.
