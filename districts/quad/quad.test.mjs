@@ -1844,3 +1844,34 @@ if(T){
  assert.deepEqual(a.getObjectByName(petals).instanceMatrix.array,b.getObjectByName(petals).instanceMatrix.array);
  console.log('Rejected terminal supports remove their dependent geometry without shifting fallen petals');
 }
+
+
+// A rejected central leader must suppress only its own crown; preserve
+// mapped trees, the remaining branch/crown transforms and seeded petals.
+if(T){
+ const {quadUpperCrownScale}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const flat=()=>30,names=['Yoshino trunks and branches','Yoshino seasonal crowns','Fallen cherry petals'];
+ const map={...w,roads:[],buildings:[],trees:w.trees.slice(0,1)};
+ const scale=quadUpperCrownScale(...map.trees[0].point);
+ const blocked=(x,z,r)=>Math.abs(r-.12*scale*1.145)<1e-9;
+ for(const season of ['spring','summer','autumn','winter']){
+  const original=createQuadDistrict(T,map,{heightAt:flat,season});
+  const filtered=createQuadDistrict(T,map,{heightAt:flat,season,blocked});
+  assert.deepEqual(filtered.userData.sites,original.userData.sites);
+  assert.equal(filtered.userData.treeCount,1);
+  const fullWood=original.getObjectByName(names[0]),wood=filtered.getObjectByName(names[0]);
+  assert.equal(fullWood.count-wood.count,2);
+  assert.deepEqual(wood.instanceMatrix.array,fullWood.instanceMatrix.array.slice(0,wood.count*16));
+  if(season!=='winter'){
+   const full=original.getObjectByName(names[1]),crown=filtered.getObjectByName(names[1]);
+   assert.equal(full.count-crown.count,1);
+   assert.deepEqual(crown.instanceMatrix.array,full.instanceMatrix.array.slice(0,crown.count*16));
+   assert.deepEqual(crown.instanceColor.array,full.instanceColor.array.slice(0,crown.count*3));
+  }else assert.equal(filtered.getObjectByName(names[1]),undefined);
+  if(season==='spring'){
+   const full=original.getObjectByName(names[2]),petals=filtered.getObjectByName(names[2]);
+   assert.deepEqual(petals.instanceMatrix.array,full.instanceMatrix.array);
+  }
+ }
+ console.log('Quad central leader: rejected support suppresses only its crown, preserves mapped sites and seeded petals');
+}
