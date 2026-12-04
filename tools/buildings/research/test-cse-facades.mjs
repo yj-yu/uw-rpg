@@ -123,15 +123,22 @@ for(const b of hits){
     assert(Math.abs(Math.abs(q.y-g.y)+q.ht/2-g.ht/2)<1e-8);
    }
   }
-  const transoms=p.panels.filter(a=>a.mat==='metal'&&a.ht===.045&&a.d===.16);
-  assert(upper.length>0);assert.equal(transoms.length,upper.length);
+  const transoms=p.panels.filter(a=>a.allenSplitTransom);
+  assert(upper.length>0);assert.equal(transoms.length,upper.length*2);
   for(const g of upper){
-   const match=transoms.filter(a=>a.angle===g.angle&&Math.abs(a.w-g.w)<1e-8&&
-    Math.abs(a.x-g.x-.06*Math.sin(g.angle))<1e-8&&Math.abs(a.z-g.z-.06*Math.cos(g.angle))<1e-8&&
-    Math.abs(a.y-g.y-p.h/6*.14)<1e-8);
-   assert.equal(match.length,1);
-   assert(match[0].y+match[0].ht/2<g.y+g.ht/2);
-   assert(match[0].y-match[0].ht/2>g.y-g.ht/2);
+   const along=q=>(q.x-g.x)*Math.cos(g.angle)-(q.z-g.z)*Math.sin(g.angle);
+   const outward=q=>(q.x-g.x)*Math.sin(g.angle)+(q.z-g.z)*Math.cos(g.angle);
+   const match=transoms.filter(q=>q.angle===g.angle&&Math.abs(outward(q)-.06)<1e-8&&
+    Math.abs(q.y-g.y-p.h/6*.14)<1e-8&&Math.abs(along(q))<g.w/2);
+   assert.equal(match.length,2);
+   assert(match.some(q=>along(q)<0)&&match.some(q=>along(q)>0));
+   for(const q of match){
+    assert.equal(q.mat,'metal');assert.equal(q.ht,.045);assert.equal(q.d,.16);
+    assert(Math.abs(q.w*2+.155-g.w)<1e-8);
+    assert(Math.abs(Math.abs(along(q))-q.w/2-.0275)<1e-8);
+    assert(Math.abs(Math.abs(along(q))+q.w/2-(g.w/2-.05))<1e-8);
+    assert(q.y+q.ht/2<g.y+g.ht/2&&q.y-q.ht/2>g.y-g.ht/2);
+   }
   }
   const piers=p.panels.filter(a=>a.mat==='brick');
   assert(piers.length>0);
