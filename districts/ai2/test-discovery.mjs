@@ -1183,3 +1183,37 @@ test('blocked third checkpoint falls back to independent comparison without chan
   assert.equal(partial[1].comparisonEvidence.peerName,partial[0].name);
   assert(partial.every(p=>!p.comparisonEvidence.dispatchId));
 });
+
+test('validated waterfront observation supplies a common vertical datum without inventing inland shoreline distances',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  const points=append([],w,open,{...terrainStub((x,z)=>z>50?7:x>50?9:12),polygons:[lake]});
+  const [a,b,c]=points;
+  assert(b.waterEvidence);assert.equal(b.waterReferenceEvidence,undefined);
+  for(const [p,delta] of [[a,6.3],[c,3.3]]){
+    assert.equal(p.waterEvidence,undefined);
+    assert.equal(p.waterReferenceEvidence.referenceOsmId,66775791);
+    assert.equal(p.waterReferenceEvidence.verticalDatum,'NAVD88');
+    assert.equal(p.waterReferenceEvidence.modelWaterLevelMetres,5.669);
+    assert.equal(p.waterReferenceEvidence.roundedGroundMinusWaterMetres,delta);
+    assert(p.story.includes('not a local shoreline distance, flood prediction or water depth'));
+    assert(!Object.hasOwn(p.waterReferenceEvidence,'mappedBoundaryDistanceMetres'));
+  }
+});
+test('missing or invalid NHD observation never propagates a common water reference',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  for(const [blocked,polygons] of [[open,[]],[open,[{...lake,level:NaN}]],[(x,z)=>z>50,[lake]]]){
+    const points=append([],w,blocked,{...terrainStub(()=>7),polygons});
+    assert(points.length>0);
+    assert(points.every(p=>!p.waterReferenceEvidence&&!p.story.includes('water-level reference')));
+  }
+});
+test('a negative model datum difference is reported as such, not a water depth',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  const [a,b]=append([],w,open,{...terrainStub((x,z)=>z>50?7:5),polygons:[lake]});
+  assert(b.waterEvidence);
+  assert.equal(a.waterReferenceEvidence.roundedGroundMinusWaterMetres,-0.7);
+  assert(a.story.includes('reference: -0.7 m'));
+});
