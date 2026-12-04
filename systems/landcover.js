@@ -206,9 +206,18 @@ export function addTreeSectorMeshes(T,scene,pts,kind,height,trunkGeometry,crownG
 // Apply the existing woodland.js OSM ring guard before either ground meshes or
 // visual woodland proxies. Reject corrupt inputs without inventing coordinates.
 export function validParcelRing(p){
- if(!Array.isArray(p)||p.length<4||!p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)))return false;
+ if(!Array.isArray(p)||p.length<4)return false;
+ // Array.every skips missing slots. Check both coordinates explicitly before
+ // passing the ring to Three.Shape or the woodland sampler.
+ for(const q of p)if(!Array.isArray(q)||q.length!==2||!Number.isFinite(q[0])||!Number.isFinite(q[1]))return false;
  if(p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])return false;
- return new Set(p.map(q=>q.join(','))).size>=3;
+ // Same translated triangle-fan area check as KAIST campus-surface-mesh.js
+ // (blob 3586ccb62d9d28436bc0ba0078d309ef1946ca07) and UW NHD validation.
+ // Reject collapsed rings before allocating geometry; not a topology audit.
+ const a=p[0];let twiceArea=0;
+ for(let i=1;i+1<p.length;i++)
+  twiceArea+=(p[i][0]-a[0])*(p[i+1][1]-a[1])-(p[i][1]-a[1])*(p[i+1][0]-a[0]);
+ return Number.isFinite(twiceArea)&&Math.abs(twiceArea)>1e-10;
 }
 
 // Direct typed-buffer writes reuse the SNU index.html particle-update pattern

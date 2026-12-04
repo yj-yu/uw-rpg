@@ -17,7 +17,24 @@ console.log('Terrain triangle orientation, noData rejection and Seattle extent p
 
 // KAIST surface clip regression: a polygon over a non-planar 2x2 Seattle DEM.
 // Every emitted triangle remains on one rendered terrain plane.
-import {terrainClip} from '../systems/landcover.js';
+import {terrainClip,validParcelRing} from '../systems/landcover.js';
+// KAIST translated-area guard: reject malformed or collapsed OSM parcels
+// before passing them to Three.Shape and the woodland proxy generator.
+{
+ const ring=[[10,-20],[14,-20],[14,-16],[10,-16],[10,-20]];
+ const sparse=ring.slice();delete sparse[1];
+ const sparsePoint=ring.slice();sparsePoint[1]=[, -20];
+ const bad=[null,[],sparse,sparsePoint,Array(5),
+  [[0,0],[1,1],[2,2],[0,0]],[[0,0],[1,0],[1,0],[0,0]],ring.slice(1),
+  ring.map((q,i)=>i===1?[NaN,0]:q),ring.map((q,i)=>i===1?[Infinity,0]:q),
+  ring.map((q,i)=>i===1?["14",-20]:q)];
+ for(const p of bad)assert.equal(validParcelRing(p),false);
+ for(let i=0;i<48;i++){
+  const x=i*50-1000,z=500-i*17,p=[[x,z],[x+4,z],[x+4,z+2],[x,z+2],[x,z]];
+  assert(validParcelRing(p));assert(validParcelRing(p.slice().reverse()));
+ }
+ console.log('OSM landcover ring guard: 107 synthetic cases passed');
+}
 const clip=terrainClip([10,-20,14,-16],{parameters:{widthSegments:1,heightSegments:1}});
 let pieces=[];clip([[10,-20],[14,-20],[14,-16],[10,-16]],p=>pieces.push(p));
 const area=p=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-a[1]*b[0]},0))/2;
