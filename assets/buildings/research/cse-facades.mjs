@@ -310,8 +310,14 @@ export function researchPlan(b) {
      if(pointAtrium){
       // Point-supported glass has fine joints, not projecting metal transoms.
       // Keep the dark joint behind the glass face, and inside the roof height.
-      add("black",t,y+fh-(f===profile.floors-1?.012:0),bay-.04,.024,.06,.09);
-      panels.at(-1).pointAtrium="rail";
+      // One continuous recessed joint per row avoids bright shell slivers
+      // between adjacent panes. Match the glass run, not the entire OSM edge.
+      const first=Math.max(0,Math.floor(n/2)-3),last=Math.min(n,Math.floor(n/2)+3);
+      if(j===first){
+       add("black",(first+last)*bay/2,y+fh-(f===profile.floors-1?.012:0),
+        (last-first)*bay-.024,.024,.06,.09);
+       panels.at(-1).pointAtrium="rail";
+      }
      }else if(solar&&f>=2){
       // The south elevation has continuous pale metal bands across the
       // photovoltaic curtain wall. Replace the fragmented per-bay strips
