@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {planStorefronts,storefrontVertices,addStorefronts,mountSurveyedStorefronts,groupedStorefrontIndices} from './storefronts.mjs';
+import {planStorefronts,storefrontVertices,addStorefronts,mountSurveyedStorefronts,releaseSurveyedStorefronts,groupedStorefrontIndices} from './storefronts.mjs';
 // Use Node 22's ESM syntax detection and the real relative module path;
 // terrain.js now imports landcover.js and streets.js, so data URLs cannot resolve it.
 import {triangleHeight,validateGrid} from '../../systems/terrain.js';
@@ -646,14 +646,36 @@ if(process.argv.includes('--three')){
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
  assert.equal(scene.children.length,1);
  assert.equal(mounted.mesh.visible,false);
- // Explicit removal permits a fresh mount; the caller owns disposal.
- scene.remove(mounted.mesh);
- mounted.mesh.geometry.dispose();mounted.mesh.material.forEach(m=>m.dispose());
+ // Explicit release permits a fresh mount and disposes only the district
+ // resources, even if the previous overlay is hidden after a stale retry.
+ const sentinel=new T.Object3D();scene.add(sentinel);
+ let disposed=0;
+ mounted.mesh.geometry.addEventListener('dispose',()=>disposed++);
+ for(const m of mounted.mesh.material)m.addEventListener('dispose',()=>disposed++);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ assert.equal(disposed,4);
+ assert.equal(mounted.mesh.parent,null);
+ assert.deepEqual(scene.children,[sentinel]);
+ assert.equal(releaseSurveyedStorefronts(scene),false);
+ assert.equal(disposed,4);
  const fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem);
  assert.ok(fresh.mesh!==mounted.mesh);
  assert.deepEqual(fresh.ids,mounted.ids);
- assert.equal(scene.children.length,1);
- scene.remove(fresh.mesh);fresh.mesh.geometry.dispose();fresh.mesh.material.forEach(m=>m.dispose());
+ assert.equal(scene.children.length,2);
+ // A caller-reparented mesh is no longer owned by the old scene.
+ const other=new T.Scene();other.add(fresh.mesh);
+ let externalDisposals=0;fresh.mesh.geometry.addEventListener('dispose',()=>externalDisposals++);
+ assert.equal(releaseSurveyedStorefronts(scene),false);
+ assert.equal(externalDisposals,0);
+ assert.equal(fresh.mesh.parent,other);
+ assert.deepEqual(scene.children,[sentinel]);
+ other.remove(fresh.mesh);fresh.mesh.geometry.dispose();fresh.mesh.material.forEach(m=>m.dispose());
+ assert.equal(externalDisposals,1);
+ const rebuilt=mountSurveyedStorefronts(T,scene,world,terrain,dem);
+ assert.deepEqual(rebuilt.ids,mounted.ids);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ assert.deepEqual(scene.children,[sentinel]);
+ scene.remove(sentinel);
  ground.geometry.dispose();ground.material.dispose();
  console.log(JSON.stringify({surveyedMount:mounted.count,triangles:mounted.mesh.geometry.index.count/3,rejectedMismatches:fail.length}));
 }
