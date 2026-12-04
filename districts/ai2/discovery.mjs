@@ -629,6 +629,10 @@ function withFieldNotes(target) {
     notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
     notes.push('Compare the two validated 6 m entries: maximum sampled grade '+c.localMaxGradePercent.toFixed(1)+'% here versus '+c.peerMaxGradePercent.toFixed(1)+'% at the peer. Record both, even when equal; these are local model samples, not route-wide or surveyed accessibility grades.');
     notes.push('Walking-direction comparison (entry to checkpoint): uphill/downhill maximum sampled grades '+c.localUphillGradePercent.toFixed(1)+'% / '+c.localDownhillGradePercent.toFixed(1)+'% here versus '+c.peerUphillGradePercent.toFixed(1)+'% / '+c.peerDownhillGradePercent.toFixed(1)+'% at '+c.peerName+'. Record the direction as well as the magnitude; reversing an entry can change uphill to downhill.');
+    if(Number.isFinite(c.localMeanGradePercent)&&Number.isFinite(c.peerMeanGradePercent)){
+      const label=v=>v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
+      notes.push('Compare signed mean model grades of the primary entries: '+label(c.localMeanGradePercent)+' here versus '+label(c.peerMeanGradePercent)+' at '+c.peerName+'. A small net grade can hide steeper intervals; these are local 6 m observations, not grades between checkpoints.');
+    }
     notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'within the 0.1 m comparison precision of':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. The NAVD88 model difference is rounded after subtraction, not a walking route or surveyed grade.');
   }
   if(target.waterReferenceEvidence){
@@ -718,6 +722,10 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
         peerMappedSurface:displaySurface(peer.mapEvidence?.surface),
         localMappedWidthMetres:displayWidthMetres(target.mapEvidence?.width),
         peerMappedWidthMetres:displayWidthMetres(peer.mapEvidence?.width),
+        // Signed net grade is distinct from maximum absolute sample grade.
+        // Both values describe independently validated entries in walking order.
+        localMeanGradePercent:target.modelMeanGradeEvidence.primaryWalkingPercent,
+        peerMeanGradePercent:peer.modelMeanGradeEvidence.primaryWalkingPercent,
         localMaxGradePercent:target.observation.maxSampledGradePercent,
         peerMaxGradePercent:peer.observation.maxSampledGradePercent,
         localUphillGradePercent:target.observation.maxSampledUphillGradePercent,
