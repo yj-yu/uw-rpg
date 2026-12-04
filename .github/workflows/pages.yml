@@ -29,6 +29,8 @@ jobs:
         run: node tools/test_seattle_traffic.mjs
       - name: Verify timed campus dispatch and legacy saves
         run: node tools/test_dispatch.mjs
+      - name: Verify fictional campus pedestrian behavior
+        run: node tests/campus-pedestrians.mjs
       - name: Verify preview geometry
         run: |
           node --input-type=module <<'JS'
@@ -48,6 +50,8 @@ jobs:
         run: npm install --no-save --no-package-lock three@0.160.1
       - name: Verify DEM grid orientation and triangle sampling
         run: node tools/test_terrain.mjs
+      - name: Verify mapped Ai2 research discovery and legacy rewards
+        run: node --test tools/test_ai2_integration.mjs
       - name: Verify actual Seattle DEM and hydrography
         run: |
           node --input-type=module <<'JS'

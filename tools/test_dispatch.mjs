@@ -41,7 +41,59 @@ check(!p.job&&!Object.hasOwn(p.state.dispatch,'poster-panic'),'timeout');
 p.startJob('poster-panic');
 check(p.cancelJob()&&!p.job&&!p.cancelJob(),'cancel');
 const w=createWanted();w.report('test');w.update(30);check(w.level===0,'existing wanted decay');
+
+ // Fictional security cooldown uses simulation time, not wall-clock time.
+ {
+  const heat=createWanted();
+  check(heat.notice===''&&heat.remaining===0,'no initial heat');
+  heat.report('Unauthorized vehicle use');
+  check(heat.level===1&&heat.remaining===30&&heat.notice.includes('Fictional security:'),'first report and countdown');
+  heat.update(0);heat.update(-5);heat.update(NaN);heat.update(Infinity);
+  check(heat.remaining===30,'pause and invalid elapsed ignored');
+  heat.update(9.5);
+  check(heat.remaining===20.5&&heat.notice.includes('21s'),'countdown rounds up');
+  heat.report('Second report');heat.report('Third report');heat.report('Fourth report');
+  check(heat.level===3&&heat.remaining===30&&heat.reason==='Fourth report','cap and reset on report');
+  heat.update(35);
+  check(heat.level===2&&heat.remaining===15,'carry elapsed across heat levels');
+  heat.update(15);
+  check(heat.level===1&&heat.remaining===20,'exact threshold');
+  heat.update(20);
+  check(heat.level===0&&heat.remaining===0&&heat.notice===''&&heat.reason==='','fully cooled');
+  heat.report('Again');heat.report('Again');heat.report('Again');heat.update(70);
+  check(heat.level===0&&heat.remaining===0,'large elapsed clears all levels');
+  heat.report('Reset');heat.reset();
+  check(!heat.level&&!heat.remaining&&!heat.notice,'manual reset clears UI');
+ }
+
 console.log('District dispatch:',checks,'checks passed');
 
 // Medal, round-trip checkpoint, and district reputation regressions.
 await import('../tests/district-dispatch.mjs');
+
+
+ // Exercise the actual entrypoint's vehicle interaction functions with an isolated
+ // engine stub; no renderer, network or player records are needed.
+ const entrypoint=readFileSync(new URL('../game.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+ const resetSource=entrypoint.slice(entrypoint.indexOf("let exitFeedback="),entrypoint.indexOf("reset();\ndocument.querySelector('#reset')"));
+ const interactSource=entrypoint.slice(entrypoint.indexOf("function interact()"),entrypoint.indexOf("action.onclick=interact"));
+ const runVehicleInteraction=new Function(`
+ let now=0,loaded=true,campusUI=null,walkingBridge=null,active=null,speed=0,yaw=0,blockedValue=false,cancel=0;
+ const performance={now:()=>now},progress={cancelJob(){cancel++}},wanted={reset(){},report(){}},spawn=[0,0],height=()=>0,movementHeight=()=>3,blocked=()=>blockedValue,orbit={yaw:0},player={visible:true,position:{set(x,y,z){Object.assign(this,{x,y,z})}}},cars=[];
+ const car=d=>({position:{x:d,z:0,distanceTo(){return d}},rotation:{y:0},userData:{}});
+ ${resetSource}
+ ${interactSource}
+ let n=0;const check=(v,m)=>{if(!v)throw Error(m);n++};
+ cars.push(car(4),car(1));interact();check(active===cars[1],'nearest car');
+ speed=3;interact();check(active&&vehicleExitHint(now)==='Slow down to exit.','moving exit');
+ now=2501;check(vehicleExitHint(now)==='','feedback expires');
+ speed=-3;interact();check(vehicleExitHint(now)==='Slow down to exit.','reverse exit');
+ speed=0;check(vehicleExitHint(now)==='','clears when stopped');
+ blockedValue=true;interact();check(active&&vehicleExitHint(now).includes('No clear exit'),'blocked exit');
+ blockedValue=false;interact();check(!active&&player.visible&&player.position.y===3.85,'terrain-aware exit');
+ loaded=false;interact();check(!active,'loading guard');
+ loaded=true;campusUI={paused:true};interact();check(!active,'menu guard');
+ campusUI=null;interact();reset();check(!active&&cancel===1&&vehicleExitHint(now)==='','reset cancels dispatch');
+ return n;`);
+ assert.equal(runVehicleInteraction(),10);
+ console.log('Vehicle interaction and reset: 10 checks passed');

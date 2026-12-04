@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {createSeattleSky,sunAt,clockParts,moonAt} from '../systems/seattle-sky.js';
+
+const scene=new T.Scene();
+scene.fog=new T.Fog(0xffffff,250,1600);
+const camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight(),hemi=new T.HemisphereLight();
+const now=new Date('2026-03-21T20:00:00Z');
+const {uniforms:U,update,setOvercast}=createSeattleSky(T,scene,camera,sun,hemi,{now});
+let count=0;
+function close(actual,expected,label){
+  assert(actual.toArray().every((v,i)=>Math.abs(v-expected.toArray()[i])<1e-8),label);
+  count++;
+}
+function expected(ms,k){
+  const {doy,hour}=clockParts(ms),deg=sunAt(doy,hour).el*180/Math.PI;
+  const day=Math.max(0,Math.min(1,(deg+6)/12));
+  // SNU donor uses the clear-light contribution, then blends storm grey.
+  return sun.color.clone().multiplyScalar(.55*day+.04)
+    .add(hemi.color.clone().multiplyScalar(.55))
+    .lerp(new T.Color('#2b3346'),1-Math.max(0,Math.min(1,(deg+10)/8)))
+    .lerp(new T.Color('#7f8a93').multiplyScalar(.4+.6*day),k*.7);
+}
+let ms=Date.UTC(2026,2,21,12);
+for(const hours of [0,6,6]){
+  update(hours*150);
+  ms+=hours*3600000;
+  setOvercast(false);
+  const dry=U.uCloudLit.value.clone();
+  close(dry,expected(ms,0),'clear cloud light');
+  close(U.uCloudDark.value,dry.clone().multiplyScalar(.55).lerp(U.top.value,.2),'clear shadow blends toward zenith');
+  if(clockParts(ms).hour===0)close(dry,new T.Color('#2b3346'),'midnight cloud palette');
+  setOvercast(true);
+  close(U.uCloudLit.value,expected(ms,.65),'overcast donor tint');
+  close(U.uCloudDark.value,expected(ms,.65).multiplyScalar(.55).lerp(U.top.value,.2),'storm shadow tint');
+  assert(U.uCloudLit.value.toArray().every(Number.isFinite));count++;
+  setOvercast(false);
+  close(U.uCloudLit.value,dry,'clearing restores light without drift');
+}
+console.log('Seattle SNU cloud night and weather tint:',count,'checks passed');
+
+// The SNU octave tiers must survive weather updates; high reaches the cirrus branch.
+for(const [quality,octaves] of [['ultralow',1],['low',2],['mid',3],['high',4],['invalid',3]]){
+  const s=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{review:true,quality});
+  assert.equal(s.uniforms.uOct.value,octaves,quality+' cloud quality');
+  s.setOvercast(true);s.update(5);
+  assert.equal(s.uniforms.uOct.value,octaves,quality+' survives weather and review updates');
+}
+console.log('SNU sky quality:',10,'checks passed');
+
+ // SNU bounced daylight and directional moonlight use Seattle solar/lunar positions.
+{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(),light=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ const sky=createSeattleSky(T,scene,cam,light,ambient,{now});
+ const start=Date.UTC(2026,2,21,12);
+ const noon=sunAt(clockParts(start).doy,12),degrees=noon.el*180/Math.PI;
+ assert(degrees>32&&degrees<70,'noon fixture falls between known color keys');
+ const ground=new T.Color('#828968').lerp(new T.Color('#848b6a'),(degrees-32)/38);
+ for(const wet of [false,true]){
+   sky.setOvercast(wet);
+   const bounce=light.color.clone().multiplyScalar(light.intensity*noon.y*.14/Math.max(.3,ambient.intensity));
+   bounce.r*=.95;bounce.b*=.85;
+   close(ambient.groundColor,ground.clone().add(bounce),'sunlight reflected from ground');
+ }
+ sky.setOvercast(false);
+ let visible=0,hidden=0,checked=0;
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+ for(let hour=1;hour<=72;hour++){
+   sky.update(150);
+   const ms=start+hour*3600000,{doy,hour:h}=clockParts(ms),s=sunAt(doy,h),m=moonAt(ms);
+   const deg=s.el*180/Math.PI,md=m.el*180/Math.PI;
+   if(deg>=-9)continue;
+   const intensity=.35*smooth(-1,8,md);
+   for(const wet of [false,true]){
+     sky.setOvercast(wet);
+     assert(Math.abs(light.intensity-intensity*(1-(wet?.65:0)*.8))<1e-9,'moon intensity and weather attenuation');checked++;
+     if(md>-1){
+       close(light.color,new T.Color('#a9bdf5'),'moon tint');
+       close(light.position,new T.Vector3(m.x,Math.max(m.y,.08),m.z).normalize().multiplyScalar(400),'Seattle moon direction');
+       visible++;
+     }else{hidden++;}
+   }
+   sky.setOvercast(false);
+ }
+ assert(visible>0&&hidden>0,'fixture covers risen and set moon');
+ console.log('SNU directional moonlight: '+checked+' intensity checks, '+visible+' visible and '+hidden+' hidden cases');
+}

@@ -22,11 +22,11 @@ const patch=attachCampusSuzzalloRoof(T,entry);assert(patch);
 assert.equal(patch.userData.probes,55);
 assert.equal(model.children.length,before+1);
 assert.equal(attachCampusSuzzalloRoof(T,entry),null);
-// The first full course has 18 tiles; the following course has half-width ends.
+// The first full course has 36 tiles; the following course has half-width ends.
 const tilePositions=patch.children[0].geometry.attributes.position;
-assert.equal(tilePositions.count,2145);
+assert.equal(tilePositions.count,6873);
 const tileWidth=(i,j)=>new T.Vector3().fromBufferAttribute(tilePositions,i).distanceTo(new T.Vector3().fromBufferAttribute(tilePositions,j));
-assert(Math.abs(tileWidth(0,1)-1.5)<1e-4);
+assert(Math.abs(tileWidth(0,1)-.75)<1e-4);
 // Exact-position edge incidence: every interior shared edge must be paired.
 const tileGeo=patch.children[0].geometry, edges=new Map();
 const key=i=>[tilePositions.getX(i),tilePositions.getY(i),tilePositions.getZ(i)].map(n=>n.toFixed(5)).join(',');
@@ -64,7 +64,7 @@ assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'invalid'}),null);
 const coarse=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert(coarse);assert.equal(coarse.userData.detail,'low');
 assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),6);
 model.remove(coarse);
-for(const [detail,count] of [['high',1485],['low',6]]){
+for(const [detail,count] of [['high',4641],['low',6]]){
  const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
  const {scene:roof}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
  roof.position.copy(model.position);roof.updateMatrixWorld(true);
@@ -87,9 +87,9 @@ for(const [distance,expected] of [[30,0],[90,1],[80,1],[70,0],[84,0],[86,1]]){
  lod.update(camera);assert.equal(lod.getCurrentLevel(),expected);
  assert(lod.levels[expected].object.visible&&!lod.levels[1-expected].object.visible);
 }
-for(const [level,count] of [[lod.levels[0],1485],[lod.levels[1],6]]){
+for(const [level,count] of [[lod.levels[0],4641],[lod.levels[1],6]]){
  let triangles=0;level.object.traverse(m=>{if(m.isMesh)triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;});assert.equal(triangles,count);
- const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-(count===1485?34.765:34.7))<1e-4);
+ const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-(count===4641?34.765:34.7))<1e-4);
  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(level.object,true)[0];const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-y)<1e-4);}
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(level.object,true).length,0);
 }
@@ -102,7 +102,7 @@ const meta=JSON.parse(packed.subarray(20,20+packed.readUInt32LE(12)).toString('u
 const colorIndex=meta.meshes[0].primitives[0].attributes.COLOR_0;
 const colorAccessor=meta.accessors[colorIndex];
 assert.equal(colorAccessor.componentType,5121);assert.equal(colorAccessor.type,'VEC4');
-assert.equal(colorAccessor.normalized,true);assert(colorAccessor.count<=2145);
+assert.equal(colorAccessor.normalized,true);assert(colorAccessor.count<=6873);
 const {scene:packedRoof}=await new GLTFLoader().parseAsync(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength),'');
 const packedColors=packedRoof.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing slate slopes')).geometry.attributes.color;
 const originalColors=patch.children[0].geometry.attributes.color;

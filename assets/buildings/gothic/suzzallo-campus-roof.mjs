@@ -27,8 +27,9 @@ function matchedRings(b){
 function matchesSuzzalloFoundation(b){return !!matchedRings(b);}
 function suzzalloRoofLattice(p,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
-  const mid=(near+far)/2, courses=detail==='high'?10:1;
-  const columns=detail==='high'?Math.ceil((end-start)/1.5):1;
+  // Finer estimated slate courses, not measured tile dimensions.
+  const mid=(near+far)/2, courses=detail==='high'?16:1;
+  const columns=detail==='high'?Math.ceil((end-start)/.75):1;
   const ts=Array.from({length:columns+1},(_,i)=>i===columns?end:start+(end-start)*i/columns);
   const ds=Array.from({length:2*courses+1},(_,i)=>i===courses?mid:i===2*courses?far:
     i<courses?near+(mid-near)*i/courses:mid+(far-mid)*(i-courses)/courses);
@@ -363,7 +364,7 @@ function validateBakedRoof(T,p,scene,detail){
         ![n.getX(i),n.getY(i),n.getZ(i)].every(Number.isFinite))valid=false;
     }
   });
-  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?1485:6))return null;
+  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4641:6))return null;
   const box=new T.Box3().setFromObject(scene);
   if(Math.abs(box.min.y-eave)>1e-4||Math.abs(box.max.y-ridge-(detail==='high'?.065:0))>1e-4)return null;
   // Confirm the baked bearing and datum against the mapped roof plan.

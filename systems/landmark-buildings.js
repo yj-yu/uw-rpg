@@ -9,13 +9,15 @@ import {footprintShape} from './landmark-sites.js';
 // UW PRs #19/#31 (Suzzallo relation 2955450) and #28 (Northlake identity).
 export function rejectedLandmarkAlias(id){return ['222831554','238213605'].includes(String(id))}
 export function landmarkType(tags={},landmark=null,osmId=null){
+ // The live map drops the old Suzzallo alias before accepting the actual Allen way.
+ if(String(osmId)==='222831554'&&!landmark&&tags.name==='Allen Library')return 'modern';
  if(rejectedLandmarkAlias(osmId))return null;
  if(landmark?.type)return landmark.type;
  const name=[tags.name,tags['name:en'],tags.official_name].filter(Boolean).join(' ');
  if(/suzzallo/i.test(name))return 'suzzallo';
  if(/northlake commons|allen institute for artificial intelligence/i.test(name)||(String(tags['addr:housenumber'])==='3800'&&/latona/i.test(tags['addr:street']||'')))return 'timber';
- if(/\b(raitt|savery|miller|smith|gowen|denny|guggenheim|anderson|hansee|gerberding|bagley) hall\b/i.test(name))return 'gothic';
- if(/\b(kane hall|husky union building|odegaard undergraduate library|meany hall|mary gates hall|architecture hall)\b/i.test(name))return 'modern';
+ if(/\b(raitt|savery|miller|smith|gowen|denny|guggenheim|anderson|hansee|gerberding|bagley|parrington|lewis|hutchinson|thomson) hall\b|\bcommunications building\b/i.test(name))return 'gothic';
+ if(/\b(kane hall|husky union building|odegaard undergraduate library|meany hall|mary gates hall|architecture hall|paccar hall)\b/i.test(name))return 'modern';
  if(/^Marine Studies Building$/i.test(tags.name||''))return 'marine';
  if(/paul g\.? allen center|gates center|bill.*melinda gates/i.test(name))return 'research';
  return null;
