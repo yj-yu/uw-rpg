@@ -132,7 +132,8 @@ function planSuzzalloSouthRoof(b,relief){
   const at=(t,out)=>[a[0]+ux*t+nx*out,a[1]+uz*t+nz*out];
   // Inset from the exact Grant Lane edge; depth and ridge height are estimates.
   const roof={start:1.5,end:28.5,near:.75,far:10,eave:20.38,ridge:24.7};
-  const min=[roof.start,roof.near],max=[roof.end,roof.far];
+  // Include the 18 mm outward-facing gable trim in the footprint guard.
+  const min=[roof.start-.025,roof.near],max=[roof.end+.025,roof.far];
   const local=([x,z])=>[(x-a[0])*ux+(z-a[1])*uz,-(x-a[0])*nx-(z-a[1])*nz];
   const rings=[b.points,...b.holes].map(r=>r.map(local));
   const center=min.map((v,i)=>(v+max[i])/2);
@@ -194,6 +195,26 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
     capGeo.computeVertexNormals();capGeo.computeBoundingBox();capGeo.computeBoundingSphere();
     const cap=new T.Mesh(capGeo,new T.MeshStandardMaterial({color:0x515b56,roughness:.85}));
     cap.name='South wing folded ridge cap';root.add(cap);
+    // Estimated stone rake band on the two gable ends. End before the
+    // eaves so the trim stays above the original flat supporting slab.
+    // Keep this thin visual detail within the guarded mapped rectangle.
+    const trim=[];
+    for(const [t,reverse] of [[start-.018,false],[end+.018,true]]){
+      const depth=[near+.25,mid,far-.25];
+      const edgeY=d=>eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2));
+      for(let i=0;i<2;i++){
+        const d0=depth[i],d1=depth[i+1];
+        const a=v(t,d0,edgeY(d0)),b=v(t,d0,edgeY(d0)-.16),
+          c=v(t,d1,edgeY(d1)),d=v(t,d1,edgeY(d1)-.16);
+        const faces=reverse?[a,c,b,b,c,d]:[a,b,c,b,d,c];
+        trim.push(...faces.flat());
+      }
+    }
+    const trimGeo=new T.BufferGeometry();
+    trimGeo.setAttribute('position',new T.Float32BufferAttribute(trim,3));
+    trimGeo.computeVertexNormals();trimGeo.computeBoundingBox();trimGeo.computeBoundingSphere();
+    const trimMesh=new T.Mesh(trimGeo,new T.MeshStandardMaterial({color:0xb6a68d,roughness:.9}));
+    trimMesh.name='South wing stone rake bands';root.add(trimMesh);
   }
   return root;
 }
