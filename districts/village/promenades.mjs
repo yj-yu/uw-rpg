@@ -15,7 +15,12 @@ const width={footway:2.1,pedestrian:4,path:1.4};
 // Village replacement renderers. Restricted OSM features stay in the
 // original renderer; this is not a gameplay access or collision change.
 function villagePublicFootAccess(t){
- return t.access!=='private'&&t.access!=='no'&&t.foot!=='no';
+ return t.access!=='private'&&t.access!=='no'&&t.foot!=='no'&&t.foot!=='private';
+}
+// Keep the existing SNU notRoad crosswalk exclusion consistent across paving
+// and furniture; crossing=no explicitly describes the absence of a crossing.
+function villageCrossing(t){
+ return t.highway==='crossing'||t.footway==='crossing'||!!(t.crossing&&t.crossing!=='no');
 }
 function isGroundTagged(t){
  return t.location!=='underground'&&t.parking!=='underground'&&
@@ -44,7 +49,7 @@ export function partitionVillageRoads(world){
   const t=road.tags||{},p=road.points||[];
   // Explicit paved materials only: unknown surfaces keep the existing street.
   // No bridges, stairs, crossings, tunnels, elevated ways or private access.
-  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!t.crossing&&t.footway!=='crossing'&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&(t.area!=='yes'||isVillagePlaza(road))&&p.length>=2&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
+  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!villageCrossing(t)&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&(t.area!=='yes'||isVillagePlaza(road))&&p.length>=2&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
   (eligible?promenades:remaining).push(road);
  }
  return {remaining,promenades};
@@ -463,7 +468,7 @@ export function villageFurnitureRoads(world){
   // for benches/planters along the crossing itself.
   if(!t.highway||!isGroundTagged(t)||t.area==='yes'||!villagePublicFootAccess(t)||
    ['proposed','construction','raceway','corridor','elevator','crossing'].includes(t.highway)||
-   t.footway==='crossing'||(t.crossing&&t.crossing!=='no'))continue;
+   villageCrossing(t))continue;
   let run=[];
   const flush=()=>{
    if(run.length>1&&run.some((b,i)=>i>0&&Math.hypot(b[0]-run[i-1][0],b[1]-run[i-1][1])>=.1&&
