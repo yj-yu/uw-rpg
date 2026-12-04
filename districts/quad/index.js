@@ -474,11 +474,17 @@ export function quadPetalGeometry(T,airborne=false){
 }
 
 // KAIST campus-planting.js uses a coordinate-derived crown hue per tree.
- // Keep the existing Quad blossom palette but blend each crown toward a
- // site-specific pale/blush tint. No additional PRNG draws or mapped sites.
-export function quadSpringCrownHues(T,hues,x,z){
+ // Apply the same existing palette blend to every leafy season: summer trees
+ // vary in green tone and autumn trees vary in orange/gold progression.
+ // No additional PRNG draws, geometry, mapped sites or altered spring hues.
+export function quadSeasonalCrownHues(T,hues,x,z){
+ if(hues.length<3)return hues;
  const tint=new T.Color(hues[0]).lerp(new T.Color(hues[2]),quadSiteSeed(x,z)/4294967295);
  return hues.map(hue=>new T.Color(hue).lerp(tint,.28));
+}
+// Keep the previously exported spring helper for integration compatibility.
+export function quadSpringCrownHues(T,hues,x,z){
+ return quadSeasonalCrownHues(T,hues,x,z);
 }
 
 // KAIST stemGeometry starts limbs inside the trunk rather than placing
@@ -530,7 +536,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   for(const [siteIndex,[x,z]] of sites.entries()){
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
     const rnd=seedRand(quadSiteSeed(x,z));
-    const crownHues=season==='spring'?quadSpringCrownHues(T,hues,x,z):hues;
+    const crownHues=quadSeasonalCrownHues(T,hues,x,z);
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
     const fork=[x+leanX,y+2.1,z+leanZ],trunkRadius=.35+rnd()*.12;
     branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y,fork),z],fork,trunkRadius,0x473c34);
