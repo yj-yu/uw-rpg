@@ -767,6 +767,7 @@ for(const b of hits){
   const popouts=p.panels.filter(a=>a.mat==='iebTrim'&&a.d===.48);
   assert.equal(returns.length,popouts.length*2);
   assert.equal(p.panels.filter(q=>q.iebReturnRail).length,returns.length*2);
+  assert.equal(p.panels.filter(q=>q.iebCornerJamb).length,returns.length);
   for(const box of popouts){
    const pair=returns.filter(a=>Math.abs(a.y-box.y)<1e-8&&Math.abs(a.angle-box.angle-Math.PI/2)<1e-8&&Math.hypot(a.x-box.x,a.z-box.z)<2.5);
    assert.equal(pair.length,2);
@@ -777,6 +778,21 @@ for(const b of hits){
     const jamb=p.panels.filter(q=>q.mat==='iebTrim'&&q.w===.05&&q.d===.065&&q.ht===g.ht&&q.angle===g.angle&&q.y===g.y&&
      Math.abs(q.x-g.x+.175*Math.sin(box.angle))<1e-7&&Math.abs(q.z-g.z+.175*Math.cos(box.angle))<1e-7);
     assert.equal(jamb.length,1);
+    // The front corner jamb overlaps both glass planes; no unframed seam.
+    const side=Math.sign((g.x-box.x)*ux+(g.z-box.z)*uz);
+    const along=q=>(q.x-box.x)*ux+(q.z-box.z)*uz;
+    const normal=q=>(q.x-box.x)*Math.sin(box.angle)+(q.z-box.z)*Math.cos(box.angle);
+    const corners=p.panels.filter(q=>q.iebCornerJamb&&q.angle===box.angle&&q.y===box.y&&
+     Math.abs(along(q)-side*((box.w-.08)/2+.035))<1e-7&&Math.abs(normal(q)-.245)<1e-7);
+    assert.equal(corners.length,1);
+    const corner=corners[0];
+    assert.equal(corner.w,.10);assert.equal(corner.d,.155);assert(Math.abs(corner.ht-box.ht+.08)<1e-7);
+    assert(Math.abs(along(corner)-along(g))<corner.w/2+g.d/2);
+    assert(normal(corner)-corner.d/2<normal(g)+g.w/2);
+    assert(normal(corner)+corner.d/2>normal(g)+g.w/2);
+    assert(Math.abs(along(corner)) - corner.w/2 < (box.w-.08)/2);
+    assert(normal(corner)-corner.d/2<.245+.055/2);
+    assert(normal(corner)+corner.d/2>.245-.055/2);
     const rails=p.panels.filter(q=>q.iebReturnRail&&q.angle===g.angle&&
      Math.hypot(q.x-g.x,q.z-g.z)<1e-7&&Math.abs(Math.abs(q.y-g.y)-g.ht/2)<1e-7);
     assert.equal(rails.length,2);
