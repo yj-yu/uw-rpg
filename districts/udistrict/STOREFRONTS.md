@@ -217,3 +217,7 @@ Canonicalize storefront render plans by string-form OSM ID. Reversing the full S
 
 
 2026-12-05: duplicate or absent OSM building identifiers are excluded from frontage ownership, while their valid footprint rings still obstruct nearby bays. The current Seattle snapshot has unique building identifiers; the existing 26 plans and 16,192 triangles are unchanged. Isolated JavaScript regression suite: 12,625 assertions; no browser or photo validation.
+
+
+### Lower glazing hardware (2026-12-05)
+Reuse the existing five-face metal extrusion and the same three material groups to add shallow lower glazing shoes just above each pane sill. The 55 mm front offset stays within the existing 75 mm envelope; no collision, mapped footprint, road, or original triangle positions change. Generic hardware is an artistic approximation, not a photo survey. Current main OSM blob 6a85f1d41e39b659189af704ff68e03350ef584b, DEM 91e1c8735219aead0c4a1e3a8854f3ad811dc58a: 26 buildings, 274 shoes, 2,740 additional triangles (16,192 to 18,932 with exact grid). Isolated JS regression suite: 13,172 assertion calls passed; optional Three.js branch, native Node filesystem run, browser/WebGL and Mapillary JPEG remain unverified. Reviewed SNU streetscape.js and KAIST n10-forecourt.js; root LICENSE fetches returned 404, so no new donor code or assets copied. Shared entrypoint remains integration-owned.
