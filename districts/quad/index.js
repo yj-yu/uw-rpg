@@ -713,6 +713,22 @@ export function quadPetalCamera(camera,nodes){
  return nearest===first?camera:{x:first[0]+(camera.x-nearest[0]),z:first[1]+(camera.z-nearest[1])};
 }
 
+// Reuse the mapped building broad phase and the live collision predicate.
+// The shared factory drifts up to 1.43 m east and 1.09 m south/west from
+// a spawn within 5.4 m of its tree. Eight metres covers the entire flight
+// envelope, including petal radius. Only nearby buildings need a live
+// collision query; never change player physics or the particle trajectory.
+export function quadAirborneBuildingBlocker(world,sites,blocked=()=>false){
+ if(!sites.length)return ()=>false;
+ const bounds=[Math.min(...sites.map(p=>p[0]))-8,Math.min(...sites.map(p=>p[1]))-8,
+  Math.max(...sites.map(p=>p[0]))+8,Math.max(...sites.map(p=>p[1]))+8];
+ const boxes=quadBuildingRings(world,bounds,0).map(ring=>[
+  Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),
+  Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))]);
+ return (x,z,r=.07)=>boxes.some(([x0,z0,x1,z1])=>
+  x+r>=x0&&x-r<=x1&&z+r>=z0&&z-r<=z1)&&blocked(x,z,r);
+}
+
 export function quadScaleAirbornePetal(e){
  const size=Math.hypot(e[0],e[1],e[2]),depth=Math.hypot(e[8],e[9],e[10]);
  if(!Number.isFinite(size)||!Number.isFinite(depth)||depth===0||Math.abs(size-depth)<1e-7)return false;
@@ -821,6 +837,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   };
   airborne=addFallingPetals(T,replacement.group,nodes,particleHeight);
    airborneCamera=camera=>quadPetalCamera(camera,nodes);
+  const airborneBlocked=quadAirborneBuildingBlocker(world,replacement.group.userData.sites,blocked);
   const mesh=replacement.group.getObjectByName('Falling Yoshino petals');
   if(mesh?.isInstancedMesh){
    // Reuse the existing notched ground-petal silhouette for the flying petals.
@@ -855,6 +872,13 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
      if(Number.isFinite(y)&&e[13]<y+.26){
       const floor=particleHeight(e[12],e[14],y)+.13;
       if(Number.isFinite(floor)&&e[13]<floor-1e-5){e[13]=floor;corrected=true;}
+     }
+     // Hide only the rendered instance while its flight enters a mapped
+     // building. The next factory update restores the original trajectory
+     // and fade; keep translation, floor correction and particle count.
+     if(airborneBlocked(e[12],e[14])){
+      for(const j of [0,1,2,4,5,6,8,9,10])e[j]=0;
+      corrected=true;
      }
      if(corrected){
       // Match the Float32 instance buffer before computing its exact bounds.
