@@ -401,6 +401,28 @@ console.log('SNU street wetness assertions passed:',wetRegression(createStreetWe
  }
  console.log('SNU paved street rain assertions passed:',pavedWetRegression(createStreetWetness,assert));
 
+function jointWetRegression(createStreetWetness,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ const near=(a,b)=>Math.abs(a-b)<1e-9;
+ class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+ const c=createStreetWetness(),mat=v=>({color:new Color(v),roughness:.95});
+ const slab=mat(.7),joint=mat(.5);c.register('concrete',slab);c.register('joint',joint);
+ check(c.stats().materials.length===2,'concrete joints registered');
+ for(const [dt,rain,expected] of [[5,.65,.5],[5,.65,1],[50,0,.5],[51,0,0]]){
+  c.update(dt,rain);check(near(c.stats().wet,expected),'wet amount');
+  check(near(joint.color.v/slab.color.v,.5/.7),'joint/slab contrast preserved');
+  check(near(joint.roughness,.95-.45*expected),'joint roughness');
+ }
+ c.update(5,.65);c.register('joint',joint);check(c.stats().materials.length===2,'shared material only registered once');
+ check(near(joint.color.v,.5*.85),'duplicate registration does not darken twice');
+ const late=mat(.4);c.register('joint',late);check(near(late.color.v,.4*.85),'late material inherits rain');
+ c.update(101,0);check(near(joint.color.v,.5)&&near(late.color.v,.4),'dry baselines restored');
+ c.register('constructor',mat(.2));check(c.stats().materials.length===3,'unsupported surface ignored');
+ return count;
+}
+console.log('SNU wet concrete joint assertions passed:',jointWetRegression(createStreetWetness,assert));
+
+
 
 
 import {createSeattleSnow} from '../systems/seattle-snow.js';
