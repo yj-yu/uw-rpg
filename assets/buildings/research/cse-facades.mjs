@@ -314,6 +314,15 @@ export function researchPlan(b) {
       // between adjacent panes. Match the glass run, not the entire OSM edge.
       const first=Math.max(0,Math.floor(n/2)-3),last=Math.min(n,Math.floor(n/2)+3);
       if(j===first){
+       // A single recessed dark backing conceals the opaque silver shell
+       // through all internal vertical joints, without adding visible mullions.
+       // Its face is behind the panes and horizontal joints. Not actual
+       // transparent glazing or a surveyed assembly.
+       if(f===1){
+        const low=fh+.012,high=h-.012;
+        add("black",(first+last)*bay/2,(low+high)/2,(last-first)*bay-.024,high-low,.04,.04);
+        panels.at(-1).pointAtrium="backing";
+       }
        add("black",(first+last)*bay/2,y+fh-(f===profile.floors-1?.012:0),
         (last-first)*bay-.024,.024,.06,.09);
        panels.at(-1).pointAtrium="rail";

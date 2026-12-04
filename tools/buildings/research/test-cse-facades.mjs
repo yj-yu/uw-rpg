@@ -827,6 +827,23 @@ for(const b of hits){
   const ap=atrium.filter(a=>a.pointAtrium==='pane'),ac=atrium.filter(a=>a.pointAtrium==='cable');
   const clips=atrium.filter(a=>a.pointAtrium==='clip'),rails=atrium.filter(a=>a.pointAtrium==='rail');
   assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(rails.length,5);
+  // One recessed backing covers all internal vertical seams without moving panes.
+  const backings=atrium.filter(a=>a.pointAtrium==='backing');
+  assert.equal(backings.length,1);
+  const back=backings[0];
+  assert.equal(back.mat,'black');assert.equal(back.d,.04);
+  const bu=a=>(a.x-back.x)*Math.cos(back.angle)-(a.z-back.z)*Math.sin(back.angle);
+  const bv=a=>(a.x-back.x)*Math.sin(back.angle)+(a.z-back.z)*Math.cos(back.angle);
+  assert(Math.abs(back.y-back.ht/2-(p.h/6+.012))<1e-8);
+  assert(Math.abs(back.y+back.ht/2-(p.h-.012))<1e-8);
+  for(const a of ap){
+   assert.equal(a.angle,back.angle);
+   assert(Math.abs(bu(a))+a.w/2<=back.w/2+1e-8);
+   assert(Math.abs(a.y-back.y)+a.ht/2<=back.ht/2+1e-8);
+   assert(Math.abs(bv(a)-.03)<1e-8);
+   assert(back.d/2<bv(a)+a.d/2);
+  }
+  for(const q of rails)assert(back.d/2<bv(q)+q.d/2);
   // Each continuous dark joint covers exactly the six panes of its own row.
   for(const q of rails){
    const row=ap.filter(a=>a.angle===q.angle&&Math.abs(q.y-a.y-p.h/12+(a.y+a.ht/2>p.h-.02?.012:0))<1e-8);
