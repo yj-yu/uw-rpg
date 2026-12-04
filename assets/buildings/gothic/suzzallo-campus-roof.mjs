@@ -427,3 +427,30 @@ export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail:'auto',baked:true};
   root.add(lod);model.add(root);model.updateMatrixWorld(true);return root;
 }
+
+
+// Use the existing engine GLTFLoader; this helper owns only the two roof
+// requests. Coalesce repeated requests for the same authoritative model,
+// and never attach to an entry replaced during asynchronous loading.
+const pendingBakedRoofs=new WeakMap();
+export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
+  highURL='assets/buildings/gothic/suzzallo-south-roof-high.glb',
+  lowURL='assets/buildings/gothic/suzzallo-south-roof-low.glb'
+}={}){
+  const model=entry?.mesh;
+  if(!planCampusSuzzalloRoof(entry)||!model?.isObject3D||
+     model.getObjectByName(ROOF_NAME)||typeof loader?.loadAsync!=='function'||
+     typeof highURL!=='string'||typeof lowURL!=='string'||!highURL||!lowURL||highURL===lowURL)
+    return Promise.resolve(null);
+  const pending=pendingBakedRoofs.get(model);
+  if(pending)return pending.entry===entry?pending.promise:Promise.resolve(null);
+  // Defer invocation so the pending record is in place even if a loader
+  // calls back synchronously. Wait for both requests to settle before retry.
+  const load=url=>Promise.resolve().then(()=>loader.loadAsync(url));
+  const promise=Promise.allSettled([load(highURL),load(lowURL)]).then(([high,low])=>{
+    if(entry.mesh!==model||high.status!=='fulfilled'||low.status!=='fulfilled')return null;
+    return attachCampusSuzzalloBakedRoofLOD(T,entry,high.value?.scene,low.value?.scene);
+  }).catch(()=>null).finally(()=>pendingBakedRoofs.delete(model));
+  pendingBakedRoofs.set(model,{entry,promise});
+  return promise;
+}
