@@ -263,6 +263,16 @@ export function opposingLaneDivider(tags,lanes,width){
  return 0;
 }
 
+// Seattle-specific extension of the existing SNU lane offset and KAIST strip renderer.
+// Only explicitly mapped two-way left-turn lanes qualify; no inferred widths.
+// FHWA MUTCD 11th ed. §3B.05: solid outside, broken inside the shared lane.
+// https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/part3.pdf
+export function sharedTurnBounds(tags,lanes,width){
+ const f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']);
+ if(['yes','1','true','-1'].includes(tags.oneway)||tags['lanes:both_ways']!=='1'||tags['turn:lanes:both_ways']!=='left'||!Number.isInteger(f)||!Number.isInteger(b)||f<1||b<1||f+b+1!==lanes||!Number.isFinite(width)||width/lanes<.5)return null;
+ return [width*(b/lanes-.5),width*((b+1)/lanes-.5)];
+}
+
 // Adapt SNU hasSide precedence to mapped shared bicycle lanes; never paint the
 // opposite side merely because one side is shared. OSM sides are way-relative.
 export function sharrowDirections(tags){
@@ -312,7 +322,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const surface=roadSurface(t,motor);
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
  const oneWay=['yes','1','true','-1'].includes(t.oneway);
- const center=opposingLaneDivider(t,lanes,w);
+ const center=opposingLaneDivider(t,lanes,w),sharedTurn=sharedTurnBounds(t,lanes,w);
  const crossing=t.footway==='crossing',marking=crossingStyle(t);
  const zebra=/^(zebra|ladder)(:|$)/.test(marking??'');
  const edgeLines=/^(lines|ladder)(:|$)/.test(marking??'');
@@ -386,12 +396,21 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   const paintStart=deck?0:crossingGaps.get(String(a))??0;
   const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
-   for(const offset of [center-.10,center+.10])strip('yellow',point(paintStart),point(paintEnd),.10,offset,.07,t,deck);
+   if(sharedTurn){
+    for(const [index,boundary] of sharedTurn.entries()){
+     const outward=index===0?-1:1;
+     strip('yellow',point(paintStart),point(paintEnd),.10,boundary+outward*.10,.07,t,deck);
+     for(let j=-(wayDistance%9);j<len;j+=9){
+      const start=Math.max(paintStart,j),end=Math.min(j+3,paintEnd);
+      if(end>start)strip('yellow',point(start),point(end),.10,boundary-outward*.10,.07,t,deck);
+     }
+    }
+   }else for(const offset of [center-.10,center+.10])strip('yellow',point(paintStart),point(paintEnd),.10,offset,.07,t,deck);
   }
   if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'){
    for(let lane=1;lane<lanes;lane++){
     const off=w*(lane/lanes-.5);
-    if(!oneWay&&Math.abs(off-center)<.25)continue;
+    if(!oneWay&&(sharedTurn?sharedTurn.some(boundary=>Math.abs(off-boundary)<.25):Math.abs(off-center)<.25))continue;
     for(let j=-(wayDistance%9);j<len;j+=9){
      const start=Math.max(paintStart,j),end=Math.min(j+3,paintEnd);
      if(end>start)strip('white',point(start),point(end),.10,off,.075,t,deck);
