@@ -110,6 +110,25 @@ export function districtPedestrianPlaces(roads, anchors, blocked) {
   return result;
 }
 
+// Distinct OSM ways can describe the same narrow sidewalk in opposite
+// directions. Reserve overlapping corridors rather than spawning two walkers
+// that cannot pass without leaving their verified routes. Crossing paths
+// still use the existing dynamic yielding logic (UW PR #38).
+function sharedCorridor(a,b){
+  return a.segments.some(p=>b.segments.some(q=>{
+    const parallel=Math.abs(p.dx*q.dx+p.dz*q.dz);
+    if(parallel<.995)return false;
+    const ax=q.ax-p.ax,az=q.az-p.az;
+    const bx=ax+q.dx*q.length,bz=az+q.dz*q.length;
+    const t0=ax*p.dx+az*p.dz,t1=bx*p.dx+bz*p.dz;
+    const lo=Math.max(0,Math.min(t0,t1)),hi=Math.min(p.length,Math.max(t0,t1));
+    if(hi-lo<.8)return false;
+    const cross0=ax*p.dz-az*p.dx,cross1=bx*p.dz-bz*p.dx;
+    const lateral=t=>cross0+(cross1-cross0)*(t-t0)/(t1-t0);
+    return Math.max(Math.abs(lateral(lo)),Math.abs(lateral(hi)))<.8;
+  }));
+}
+
 export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=null) {
   const group = new T.Group();
   group.name = 'UW campus pedestrians';
@@ -169,7 +188,7 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
         }
         return true;
       });
-      if (!clear) continue;
+      if (!clear || people.some(p=>sharedCorridor(p.route,route))) continue;
       const index = people.length;
       const persona=personalities[place]?.[selected]??null;
       const routine=persona?routines[persona.name]:null;
