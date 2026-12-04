@@ -1875,3 +1875,36 @@ if(T){
  }
  console.log('Quad central leader: rejected support suppresses only its crown, preserves mapped sites and seeded petals');
 }
+
+ 
+// A rejected first pendant twig must not promote the second twig into the
+// autumn crown. Preserve its original seeded side and every surviving transform.
+{
+ for(const scale of [1,.69/.95,.5]){
+  const tip=[2,6,3],angle=0,flat=()=>0;
+  const both=quadHangingTwigs(tip,angle,flat,()=>false,scale);
+  assert.deepEqual(both.map(t=>t.index),[0,1]);
+  for(const rejected of both){
+   const [x,,z]=rejected.end;
+   const remaining=quadHangingTwigs(tip,angle,flat,(u,v)=>Math.hypot(u-x,v-z)<.001,scale);
+   assert.deepEqual(remaining,[both[1-rejected.index]]);
+   assert.equal(remaining.filter(t=>t.index===0).length,rejected.index===0?0:1);
+  }
+ }
+}
+if(T){
+ const map={...w,trees:[{point:[-20,10],tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[],treeRows:[]};
+ const opts={heightAt:()=>30,season:'autumn'};
+ const name='Yoshino seasonal crowns';
+ const original=createQuadDistrict(T,map,opts).getObjectByName(name);
+ // Deterministic fixture: first pendant cluster on a clear terminal branch.
+ const x=-15.300714492797852,z=12.3840970993042;
+ const blocked=(u,v,r)=>r===.12&&Math.hypot(u-x,v-z)<.001;
+ const filtered=createQuadDistrict(T,map,{...opts,blocked}).getObjectByName(name);
+ const rows=m=>Array.from({length:m.count},(_,i)=>Array.from(m.instanceMatrix.array.slice(i*16,i*16+16)).join(','));
+ const baseline=new Set(rows(original));
+ assert.equal(original.count,21);
+ assert.equal(filtered.count,20);
+ assert(rows(filtered).every(row=>baseline.has(row)));
+ console.log('Autumn pendant crown: blocked first twig cannot promote the second seeded cluster');
+}
