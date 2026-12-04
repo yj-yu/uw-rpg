@@ -754,7 +754,7 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
 // Low ornamental groundcover proxies, not surveyed plants or tree nodes.
 // Reuse the KAIST n10-forecourt.js shrub sphere (blob b8903776b4d6a7f112372e0f136d24f28ce9533d),
 // with a smaller decorative scale and instancing. Only Seattle OSM garden polygons seed sites.
-export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocations=[],mappedAreas=[]){
+export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocations=[],mappedAreas=[],promenades=[]){
  if(!drape)return [];
  const sites=[],pools=[],radius=.32,step=1.45;
  const exclusions=[];
@@ -765,6 +765,9 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
   if((!isGroundExclusion(area)&&!restrictedGarden)||!validClosedRing(ring))continue;
   exclusions.push(ringBounds(ring));
  }
+ // Share the existing KAIST ribbon exclusion with SNU CC0 furniture.
+ // The centerline envelope misses the outer mitre of a paved bend.
+ exclusions.push(...villageRibbonBounds(promenades));
  const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads));
  const nearRoot=makeVillageRootClearance(treeLocations);
  for(const area of areas){
@@ -857,8 +860,8 @@ export function gardenCoverVerticalScale(x,z,radius){
  const rand = Math.abs(Math.sin(x * 37.1 + z * 8.2) * 2131.9) % 1;
  return radius*.48 * (0.91 + 0.16 * rand) * (0.96 + 0.1 * rand);
 }
-export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[]){
- const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas);
+export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[],promenades=[]){
+ const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas,promenades);
  if(!sites.length)return 0;
  // Reuse both KAIST crown geometries; normalize each to the original
  // clearance envelope. Placement, color and collision are unchanged.
@@ -1015,5 +1018,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape,wetness),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,[...selectTreeLocations(world.trees,world.treeRows,blocked,walkLine),...guide],world.areas||[])};
+ return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape,wetness),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,[...selectTreeLocations(world.trees,world.treeRows,blocked,walkLine),...guide],world.areas||[],partitionVillageRoads(world).promenades)};
 }
