@@ -1275,7 +1275,7 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
 
 
 // SNU CC0 props remain upright. Reuse streetscape.js flatOK's four
-// support samples and strict 0.45 m limit with the Seattle DEM height.
+// support samples and strict 0.45 m limit, plus KAIST diagonal probes.
 {
  const flat=villageFurnitureFlatOK;
  assert(flat(()=>3,0,0,1.4));
@@ -1284,6 +1284,21 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(!flat((x,z)=>Math.abs(x)*.45,0,0,1));
  assert(flat((x,z)=>Math.abs(x)*.449,0,0,1));
  assert(!flat((x,z)=>x===1.4?NaN:0,0,0,1.4));
+
+ // The KAIST eight-edge footprint catches steep diagonal support that
+ // passes all four original SNU cardinal samples.
+ for(const radius of [.32,.5,1.4,2]){
+  const diagonal=(x,z)=>(x+z)*.35/radius;
+  assert(!flat(diagonal,0,0,radius));
+  assert(flat((x,z)=>(x+z)*.30/radius,0,0,radius));
+  const d=radius/Math.sqrt(2);
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   assert(!flat((x,z)=>Math.hypot(x-sx*d,z-sz*d)<1e-8?NaN:0,0,0,radius));
+  }
+ }
+ assert(!flat(()=>NaN,0,0,1.4));
+ assert(!flat(()=>0,0,0,NaN));
+ assert(!flat(()=>0,0,0,-1));
  const ground=new T.PlaneGeometry(8,8,2,2).rotateX(-Math.PI/2);
  const pos=ground.attributes.position;
  for(let i=0;i<pos.count;i++)pos.setY(i,pos.getX(i)*.5);

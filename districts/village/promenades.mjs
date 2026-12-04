@@ -482,7 +482,13 @@ export function villageFurnitureRoads(world){
 // Direct SNU streetscape.js flatOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
 // Use the existing Seattle rendered DEM sampler with the CC0 loader's
 // footprint radius; no new grading, elevations, or collision changes.
-export function villageFurnitureFlatOK(gnd,x,z,r){const h=gnd(x,z);return Math.abs(gnd(x+r,z)-h)<0.45&&Math.abs(gnd(x-r,z)-h)<0.45&&Math.abs(gnd(x,z+r)-h)<0.45&&Math.abs(gnd(x,z-r)-h)<0.45;}
+export function villageFurnitureFlatOK(gnd,x,z,r){
+ const h=gnd(x,z);
+ if(!Number.isFinite(h)||!Number.isFinite(r)||r<0)return false;
+ // Retain the SNU strict 45 cm threshold, but reuse the existing KAIST
+ // circular eight-edge probe to catch diagonal slopes and DEM saddle cells.
+ return villageGardenFootprintFree((a,b)=>!(Math.abs(gnd(a,b)-h)<0.45),x,z,r);
+}
 
 // Direct KAIST riverPlants four-cardinal footprint probe, also used by the
 // SNU streetscape notRoad guard. The shared Seattle blocked callback can

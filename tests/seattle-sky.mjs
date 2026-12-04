@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {createSeattleSky,sunAt,clockParts} from '../systems/seattle-sky.js';
+import {createSeattleSky,sunAt,clockParts,moonAt} from '../systems/seattle-sky.js';
 
 const scene=new T.Scene();
 scene.fog=new T.Fog(0xffffff,250,1600);
@@ -47,3 +47,41 @@ for(const [quality,octaves] of [['ultralow',1],['low',2],['mid',3],['high',4],['
   assert.equal(s.uniforms.uOct.value,octaves,quality+' survives weather and review updates');
 }
 console.log('SNU sky quality:',10,'checks passed');
+
+ // SNU bounced daylight and directional moonlight use Seattle solar/lunar positions.
+{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(),light=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ const sky=createSeattleSky(T,scene,cam,light,ambient,{now});
+ const start=Date.UTC(2026,2,21,12);
+ const noon=sunAt(clockParts(start).doy,12),degrees=noon.el*180/Math.PI;
+ assert(degrees>32&&degrees<70,'noon fixture falls between known color keys');
+ const ground=new T.Color('#828968').lerp(new T.Color('#848b6a'),(degrees-32)/38);
+ for(const wet of [false,true]){
+   sky.setOvercast(wet);
+   const bounce=light.color.clone().multiplyScalar(light.intensity*noon.y*.14/Math.max(.3,ambient.intensity));
+   bounce.r*=.95;bounce.b*=.85;
+   close(ambient.groundColor,ground.clone().add(bounce),'sunlight reflected from ground');
+ }
+ sky.setOvercast(false);
+ let visible=0,hidden=0,checked=0;
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+ for(let hour=1;hour<=72;hour++){
+   sky.update(150);
+   const ms=start+hour*3600000,{doy,hour:h}=clockParts(ms),s=sunAt(doy,h),m=moonAt(ms);
+   const deg=s.el*180/Math.PI,md=m.el*180/Math.PI;
+   if(deg>=-9)continue;
+   const intensity=.35*smooth(-1,8,md);
+   for(const wet of [false,true]){
+     sky.setOvercast(wet);
+     assert(Math.abs(light.intensity-intensity*(1-(wet?.65:0)*.8))<1e-9,'moon intensity and weather attenuation');checked++;
+     if(md>-1){
+       close(light.color,new T.Color('#a9bdf5'),'moon tint');
+       close(light.position,new T.Vector3(m.x,Math.max(m.y,.08),m.z).normalize().multiplyScalar(400),'Seattle moon direction');
+       visible++;
+     }else{hidden++;}
+   }
+   sky.setOvercast(false);
+ }
+ assert(visible>0&&hidden>0,'fixture covers risen and set moon');
+ console.log('SNU directional moonlight: '+checked+' intensity checks, '+visible+' visible and '+hidden+' hidden cases');
+}
