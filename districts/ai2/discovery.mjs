@@ -424,7 +424,9 @@ function attachWaterEvidence(target, terrain, world) {
     }
   }
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
-  let bearingAmbiguous=false;
+  // Retain candidates within the current minimum tolerance; determine ties
+  // against the final minimum, not a chain of successively closer edges.
+  let nearCandidates=[];
   const tieTolerance=1e-6; // Numerical tolerance, not a survey accuracy claim.
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
   const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
@@ -463,9 +465,8 @@ function attachWaterEvidence(target, terrain, world) {
         // Two distinct equally near points do not define a unique bearing.
         // Keep the canonical nearest point for reproducibility, but withhold
         // the compass cue. Adjacent edges sharing a closest vertex are not ambiguous.
-        if(d<distance-tieTolerance)bearingAmbiguous=false;
-        else if(nearest && Math.abs(d-distance)<=tieTolerance && Math.hypot(x-nearest[0],z-nearest[1])>tieTolerance)
-          bearingAmbiguous=true;
+        if(d<distance-tieTolerance)nearCandidates=[];
+        if(d<=distance+tieTolerance)nearCandidates.push({d,x,z});
         if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
           distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
         }
@@ -482,6 +483,8 @@ function attachWaterEvidence(target, terrain, world) {
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
+  const bearingAmbiguous=nearCandidates.some(q=>q.d-distance<=tieTolerance &&
+    Math.hypot(q.x-nearest[0],q.z-nearest[1])>tieTolerance);
   target.waterEvidence={
     waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:lakes[0].level,
