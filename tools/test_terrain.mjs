@@ -818,3 +818,57 @@ function sidewalkRegression(sidewalkSigns,buildStreets,assert){
  return count;
 }
 console.log('SNU sidewalk-side geometry assertions passed:',sidewalkRegression(sidewalkSigns,buildStreets,assert));
+
+// Directional road paint: SNU right normal and laneCentre, using existing Seattle widths.
+import {opposingLaneDivider,sharrowDirections,sharrowPose} from '../systems/streets.js';
+function directionalPaintRegression(buildStreets,opposingLaneDivider,sharrowDirections,sharrowPose,world,assert){
+ let count=0;
+ const check=(value,message)=>{assert(value,message);count++;};
+ const eq=(a,b)=>{assert.deepEqual(a,b);count++;};
+ const close=(a,b)=>check(Math.abs(a-b)<1e-8,'Expected '+b+', got '+a);
+ const cases=[
+  [{lanes:'3','lanes:forward':'2','lanes:backward':'1'},-1,[1]],
+  [{lanes:'3','lanes:forward':'1','lanes:backward':'2'},1,[-1]],
+  [{lanes:'3','lanes:forward':'2'},-1,[1]],
+  [{lanes:'3','lanes:backward':'2'},1,[-1]]
+ ];
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [tags,center,white] of cases){
+  close(opposingLaneDivider(tags,3,6),center);
+  for(const [ux,uz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[ux*6,uz*6]],tags:{highway:'secondary',width:'6',sidewalk:'no',...tags}}]);
+   const offsets=kind=>bins[kind].map(([x,,z])=>x*-uz+z*ux);
+   const yellow=offsets('yellow'),dashed=offsets('white');
+   eq(yellow.length,2);close(yellow[0],center-.1);close(yellow[1],center+.1);
+   eq(dashed.length,white.length);white.forEach((v,i)=>close(dashed[i],v));
+   for(const sign of [-1,1]){
+    const pose=sharrowPose([0,0],ux,uz,3,sign,6,2);
+    close(pose.center[0]*-uz+pose.center[1]*ux,sign*1.5);
+    close(pose.center[0]*ux+pose.center[1]*uz,3);
+    close(pose.along[0],ux*sign);close(pose.along[1],uz*sign);
+   }
+  }
+ }
+ close(opposingLaneDivider({'lanes:forward':'2','lanes:backward':'2'},3,6),0);
+ close(opposingLaneDivider({'lanes:forward':'2','lanes:both_ways':'1'},4,8),0);
+ close(opposingLaneDivider({'lanes:forward':'1.5'},3,6),0);
+ const shared='shared_lane';
+ for(const [tags,expected] of [
+  [{cycleway:shared},[1,-1]],[{'cycleway:right':shared},[1]],[{'cycleway:left':shared},[-1]],
+  [{cycleway:shared,'cycleway:left':'track'},[1]],
+  [{cycleway:shared,'cycleway:both':'no','cycleway:left':shared},[-1]],
+  [{oneway:'yes','cycleway:left':shared},[]],[{oneway:'yes','cycleway:right':shared},[1]],
+  [{oneway:'-1','cycleway:left':shared},[-1]],[{oneway:'-1','cycleway:right':shared},[]],
+  [{oneway:'1',cycleway:shared},[1]],[{oneway:'true',cycleway:shared},[1]],[{},[]]
+ ])eq(sharrowDirections(tags),expected);
+ for(const r of world.roads){
+  const tags=r.tags||{},f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']),n=Number(tags.lanes);
+  if(!(f>0&&b>0&&f!==b&&f+b===n&&n<=8&&Number.isInteger(f)&&Number.isInteger(b))||Number(tags['lanes:both_ways'])>0)continue;
+  const divider=opposingLaneDivider(tags,n,10);
+  close(5-divider,10*f/n);close(divider+5,10*b/n);
+ }
+ return count;
+}
+console.log('SNU directional road paint assertions passed:',directionalPaintRegression(buildStreets,opposingLaneDivider,sharrowDirections,sharrowPose,world,assert));
