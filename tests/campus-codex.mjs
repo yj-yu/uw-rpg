@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,156);
+assert.ok(denny);assert.equal(LORE.length,159);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -1389,3 +1389,35 @@ console.log('Ocean robot notebook and main ground-stop guard passed');
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-zine-build'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Edit a Fictional Campus Anthology'));
  }
+
+// Commuter study day: inline quest continuation, visit gating, staged exercise and reload.
+{
+ const route=RALLIES.find(r=>r.id==='uw-commuter-study-trail');assert.ok(route);
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-commuter-build':true}));store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow '+route.name);button('Next quest step');
+ const continuation=()=>all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent==='Continue followed quest');
+ for(const [index,id] of route.stops.entries()){
+  const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);assert.equal(continuation().hidden,true);assert.equal(ui.count,index);
+  if(card.exercise){
+   assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+   button(card.exercise[0].options[card.exercise[0].answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);assert.equal(continuation().hidden,true);
+   progress.state.visited.push(card.place);
+   for(const [i,q] of card.exercise.entries()){
+    button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));assert.equal(continuation().hidden,true);
+    button(q.options[q.answer]);if(i<card.exercise.length-1){assert.equal(ui.count,index);assert.equal(continuation().hidden,true);button('Next review');}
+   }
+  }else{
+   assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+   button(card.options[(card.answer+1)%card.options.length]);assert.ok(has('Not quite'));assert.equal(continuation().hidden,true);
+   button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);assert.equal(continuation().hidden,true);
+   progress.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(continuation().hidden,false);button(card.options[card.answer]);assert.equal(ui.count,index+1);
+  }
+  assert.equal(ui.count,index+1);
+  if(index<route.stops.length-1)button('Continue followed quest');else assert.equal(continuation().hidden,true);
+ }
+ assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-commuter-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Plan a Fictional Study Day'));
+ // An unrelated card must not offer a continuation into a previously followed route.
+ button('Campus quests');button('Follow Postdoc Poster Trail');button('All cards');button('A University Before Seattle Grew');button('1861');assert.equal(continuation().hidden,true);
+}

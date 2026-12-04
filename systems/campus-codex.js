@@ -158,7 +158,10 @@ export const LORE=[
  {"id":"uw-au-fiction","title":"Alternate Universe: Beyond the Ordinary","category":"Student organizations","place":"Odegaard Undergraduate Library","fact":"UW's student-run AU journal focuses on speculative fiction, including fantasy and science fiction. Odegaard is a game information stop, not a claim about the journal's office.","question":"Which type of writing is AU known for?","options":["Speculative fiction","Building maintenance logs","Official course transcripts"],"answer":0,"source":"https://english.washington.edu/affiliated-journals-and-publications"},
  {"id":"uw-zine-editor-review","title":"Edit a Fictional Campus Anthology","category":"Campus life","place":"The Quad","fiction":true,"fact":"Your imaginary campus zine needs an editor. Choose a balanced lineup and check permission before sending it to a fictional printer. No real submission, publication or affiliation is implied.","exercise":[{"question":"The pretend issue has 12 pages. Poetry uses 4 and art uses 3. How many pages remain?","options":["7","5","9"],"answer":1,"explain":"12 minus 4 minus 3 leaves 5 pages."},{"question":"A friend shares an unpublished illustration but has not approved printing it. What should the editor do?","options":["Print it anyway","Remove the artist's name","Ask for explicit permission before publishing"],"answer":2,"explain":"Receiving a copy is not permission to publish."},{"question":"A fictional story is set in the real Quad. How should the editor label it?","options":["A work of fiction set on campus","Verified campus news","An official UW announcement"],"answer":0,"explain":"A real setting does not make an invented story factual."}]},
  {"id":"burke-rail-trail","title":"From Rails to Trails","category":"Neighborhoods","place":"Burke-Gilman Trail","fact":"The Burke-Gilman follows a former railroad corridor. It was dedicated as a shared-use trail in 1978.","question":"What originally occupied this corridor?","options":["A railroad","An airport runway","A canal lock"],"answer":0,"source":"https://www.seattle.gov/parks/parks/burke-gilman-trail"},
- {"id":"uvillage-open-air","title":"Shopping Under the Sky","category":"Neighborhoods","place":"University Village Promenade","fact":"University Village is an outdoor shopping and dining center near UW, with both locally owned businesses and national retailers.","question":"What kind of shopping center is University Village?","options":["An underground market","A campus dining hall","An outdoor shopping center"],"answer":2,"source":"https://uvillage.com/about/"}
+ {"id":"uvillage-open-air","title":"Shopping Under the Sky","category":"Neighborhoods","place":"University Village Promenade","fact":"University Village is an outdoor shopping and dining center near UW, with both locally owned businesses and national retailers.","question":"What kind of shopping center is University Village?","options":["An underground market","A campus dining hall","An outdoor shopping center"],"answer":2,"source":"https://uvillage.com/about/"},
+ {"id":"uw-commuter-commons","title":"A Home Base Between Classes","category":"Campus life","place":"Husky Union Building","fact":"The Commuter & Transfer Commons in the HUB supports commuting and transfer students with a study area, kitchenette and day-use lockers. This game stamp does not reserve a locker.","question":"Which resource can help a commuter avoid carrying a heavy bag all day?","options":["A day-use locker","A stadium ticket","An exam grade"],"answer":0,"source":"https://nstp.washington.edu/ctc/"},
+ {"id":"uw-clue-peer-learning","title":"Ask a Fellow Husky","category":"Academics","place":"Odegaard Undergraduate Library","fact":"UW's CLUE program offers peer academic support including drop-in tutoring and exam reviews. Its campus location is Mary Gates Hall; Odegaard is only this game's information stop.","question":"What is CLUE designed to provide?","options":["A vehicle rental","Peer academic support","A housing contract"],"answer":1,"source":"https://www.washington.edu/newhuskies/campus-directory/"},
+ {"id":"uw-commuter-study-review","title":"Plan a Fictional Study Day","category":"Campus life","place":"The Quad","fiction":true,"fact":"An imaginary transfer student has a class, a study session and a bus ride home. Help them organize a realistic day. No actual appointment, course registration or transit schedule is provided.","exercise":[{"question":"Class ends at 2:00 and tutoring starts at 2:30. Walking takes 12 minutes. How much time remains before tutoring?","options":["12 minutes","30 minutes","18 minutes"],"answer":2,"explain":"Thirty minutes minus twelve leaves eighteen minutes."},{"question":"A difficult problem remains after class. What should the student bring to peer tutoring?","options":["Their attempted solution and a specific question","Someone else's answer to copy","Only a blank page"],"answer":0,"explain":"An attempted solution gives a tutor useful context."},{"question":"The fictional bus leaves at 5:10 and the walk takes 15 minutes. When should the student leave to allow an extra 10 minutes?","options":["5:00","4:45","5:10"],"answer":1,"explain":"Subtract fifteen minutes of walking and ten minutes of buffer from 5:10."}]}
 ];
 // Directly adapted from Gwanak tour.js routeProg (blob 1a934fa0902e5bef400b2d58c1711ec6aa6a7a91).
 export function routeProg(R,stamps){return R.stops.filter(s=>stamps[s]).length;}
@@ -211,7 +214,8 @@ export const RALLIES=[
  {"id":"bike-commute-workshop-trail","name":"Husky Bike Workshop","story":"Fictional activity: learn about student bicycle repair and parking, then review an imaginary courier's commute. No actual repair, delivery, shop entry or event registration is implied.","stops":["uw-bike-shop","uw-bike-parking-access","bike-commute-review"]},
  {"id":"uwild-weekend-trail","name":"Husky UWild Weekend","story":"Fictional activity: collect two outdoor recreation information stamps and review an imaginary packing manifest at the Quad. No actual trip, reservation, equipment rental or outdoor safety instruction is provided.","stops":["uw-uwild-gear","uw-uwild-adventures","uwild-pack-review"]},
  {"id":"uw-campus-zine-trail","name":"Husky Campus Zine","story":"Fictional activity: discover two UW student publications at existing campus information stops, then edit a pretend anthology on the Quad. No actual submission or publication is made.","stops":["uw-bricolage-annual","uw-au-fiction","uw-zine-editor-review"]},
- {"id":"neighborhood-notebook","name":"The Neighborhood Notebook","story":"Fictional activity: a student zine editor wants a three-stop field report. Find the art-fair history on The Ave, follow the old railway corridor, and finish at University Village. The editor has promised to pay in exposure. Again. No real event or business affiliation is implied.","stops":["ave-streetfair","burke-rail-trail","uvillage-open-air"]}
+ {"id":"neighborhood-notebook","name":"The Neighborhood Notebook","story":"Fictional activity: a student zine editor wants a three-stop field report. Find the art-fair history on The Ave, follow the old railway corridor, and finish at University Village. The editor has promised to pay in exposure. Again. No real event or business affiliation is implied.","stops":["ave-streetfair","burke-rail-trail","uvillage-open-air"]},
+ {"id":"uw-commuter-study-trail","name":"Husky Commuter Study Day","story":"Fictional activity: collect two student-resource information stamps and help an imaginary transfer student plan a study day. No real booking, transit schedule or university credit is provided.","stops":["uw-commuter-commons","uw-clue-peer-learning","uw-commuter-study-review"]}
 ];
 // Gwanak tour.js nextStop: first unfinished mapped stop; UW also supports knowledge-only cards.
 export function nextRallyCard(route,stamps,landmarks){
@@ -295,15 +299,16 @@ export function mountCodex({progress,landmarks=[]}){
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.fiction?' · Fictional game activity':'')+(card.place?' · '+instruction(card):'') ));body.append(row);cardRows.push([card,row]);}applyFilter();
  }
  // Staged review adapted from UW PR #82 (6d357e3), inspired by SNU researchgames.js.
- function grant(card,feedback){
+ function grant(card,feedback,continuation){
   refreshStamps();
   if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return false;}
   const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();
   feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';
-  status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';return true;
+  status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+  continuation.hidden=!(active?.stops.includes(card.id)&&next());return true;
  }
- function exercise(card,feedback){
-  const panel=create('section');body.append(panel,feedback);let step=0;
+ function exercise(card,feedback,continuation){
+  const panel=create('section');body.append(panel,feedback,continuation);let step=0;
   function draw(){
    panel.replaceChildren();const q=card.exercise[step];let answered=false;
    panel.append(create('p','Review '+(step+1)+' / '+card.exercise.length),create('h4',q.question));
@@ -316,7 +321,7 @@ export function mountCodex({progress,landmarks=[]}){
      refreshStamps();
      if(!stamps[card.id]&&!canEarn(card)){feedback.textContent=instruction(card)+'.';return;}
      const final=step===card.exercise.length-1;
-     if(final&&!grant(card,feedback))return;
+     if(final&&!grant(card,feedback,continuation))return;
      answered=true;choices.forEach(x=>x.disabled=true);
      feedback.textContent=final?q.explain+' '+feedback.textContent:q.explain;
      if(final)return;
@@ -329,9 +334,11 @@ export function mountCodex({progress,landmarks=[]}){
   body.append(create('h3',card.title),create('p',card.fiction?'Fictional game activity: '+card.fact:'Real campus fact: '+card.fact));
   if(card.source){const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
   const feedback=create('p');feedback.setAttribute('role','status');
-  if(card.exercise){exercise(card,feedback);return;}
+  const continuation=create('button','Continue followed quest');continuation.type='button';continuation.hidden=true;
+  continuation.onclick=()=>{refreshStamps();const target=next();if(target)detail(target);else continuation.hidden=true;};
+  if(card.exercise){exercise(card,feedback,continuation);return;}
   body.append(create('h4',card.question));
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}grant(card,feedback);};body.append(b);}body.append(feedback);}
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}grant(card,feedback,continuation);};body.append(b);}body.append(feedback,continuation);}
 
  back.onclick=home;
  return {open(){home();if(!dialog.open)dialog.showModal();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
