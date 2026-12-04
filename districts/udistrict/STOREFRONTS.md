@@ -207,3 +207,6 @@ The current main game builder selects special research/landmark meshes before ca
 ### 2026-12-04: alternate clear road rays
 
 The full swept-strip proof remains mandatory. For overlapping surface ways choose the nearest unobstructed sample projection instead of rejecting a bay because its nearest projection is blocked. A synthetic angled alternate restores a fourth bay; reversing road order preserves the plan and removing the alternate leaves three bays. No collision or material changes. Current main OSM and NAVD88 snapshots: 26 buildings, 16192 triangles; 210771 assertion calls passed in an isolated JavaScript runtime with SNU Three.js r160 CPU geometry (not native Node or WebGL). No new photo evidence or upstream source copy.
+
+
+Coincident or exactly equidistant Ave centerlines now use a deterministic string-form OSM ID tie-breaker. Reordering identical centerlines no longer changes the surveyed plan key or hides the mounted overlay. Regression checks cover reversed road order in the fixture and the current Seattle world; no new imagery, collisions, or geometry are implied.
