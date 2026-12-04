@@ -583,10 +583,11 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=(3.0+rnd()*1.7)*shapeScale;
       const joint=[x+Math.cos(a)*reach*.5,upperY(h*.49),z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,upperY(h*(.68+rnd()*.15)),z+Math.sin(a)*reach];
       const arch=quadArchJoint(fork,joint,tip,a,i%2===0?1:-1,heightAt,blocked);
-      branch(fork,arch,.16+rnd()*.05,0x52443c,true);branch(arch,tip,.08+rnd()*.035,0x63534a,true);
+      // Keep the existing stock southwest crown proportion in the supporting limbs.
+      branch(fork,arch,(.16+rnd()*.05)*shapeScale,0x52443c,true);branch(arch,tip,(.08+rnd()*.035)*shapeScale,0x63534a,true);
       for(let k=0;k<2;k++){
         const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85*shapeScale,tip[1]+.55*shapeScale+rnd()*.55*shapeScale,tip[2]+Math.sin(angle)*.85*shapeScale];
-        branch(tip,end,.04,0x806a5e,true);
+        branch(tip,end,.04*shapeScale,0x806a5e,true);
         const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85].map(v=>v*shapeScale),rotation=rnd()*6.28,paletteIndex=rnd();
         if(hues.length)crown.push({p:end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
