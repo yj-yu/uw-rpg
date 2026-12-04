@@ -152,9 +152,15 @@ export function elevationRange(heights){
 // Maintainer-authorized SNU render.js patchWater (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e).
 // Reuse its directional sky gradient in the existing Three r160 standard material.
 // This is an artistic surface reflection, not bathymetry or a measured optical model.
+const waterSkyBindings=new WeakMap();
 export function bindWaterSky(material,sky){
  const keys={uwWaterTop:'top',uwWaterHor:'hor',uwWaterHaze:'uSunHaze',uwWaterScat:'uScat',uwWaterSun:'sunDir'};
- if(!sky||!Object.values(keys).every(key=>sky[key]))return false;
+ if(!sky||!Object.values(keys).every(key=>sky[key]&&Object.hasOwn(sky[key],'value')))return false;
+ // Like SNU's gwWater material marker, bind each material only once.
+ // A repeated wrapper would declare the same GLSL symbols twice. The live
+ // uniform objects belong to one sky instance; a new sky needs a new material.
+ const bound=waterSkyBindings.get(material);
+ if(bound)return Object.values(keys).every(key=>bound[key]===sky[key]);
  const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey();
  material.onBeforeCompile=function(shader,renderer){
   previous?.call(this,shader,renderer);
@@ -171,6 +177,7 @@ export function bindWaterSky(material,sky){
     #include <opaque_fragment>`);
  };
  material.customProgramCacheKey=()=>cacheKey+'|uw-snu-water-sky-v1';
+ waterSkyBindings.set(material,{...sky});
  material.needsUpdate=true;
  return true;
 }
