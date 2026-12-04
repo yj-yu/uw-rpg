@@ -584,6 +584,28 @@ if(process.argv.includes('--three')){
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
  assert.equal(mounted.mesh.visible,true);
  assert.equal(scene.children.length,1);
+ // A coherent same-object DEM edit must also reject the stale geometry:
+ // matching revised node values and triangle heights do not make the
+ // already-built storefront elevations current. Restore the exact source.
+ const savedHeight=g.heights[node];
+ try{
+  g.heights[node]=savedHeight+1;
+  groundPos.setY(node,savedHeight+1);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+  assert.equal(mounted.mesh.visible,false);
+  assert.equal(scene.children.length,1);
+ }finally{
+  g.heights[node]=savedHeight;
+  groundPos.setY(node,originalY);
+ }
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ // An unrelated DEM node must not invalidate the district overlay.
+ const outside=g.heights[0],outsideY=groundPos.getY(0);
+ try{
+  g.heights[0]=outside+1;groundPos.setY(0,outside+1);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ }finally{g.heights[0]=outside;groundPos.setY(0,outsideY);}
  // Mutating the same terrain object must not bypass the survey gate.
  const originalWet=terrain.wet;
  terrain.wet=()=>true;

@@ -530,7 +530,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  const planKey=JSON.stringify(plans);
  if(mounted&&previous.planKey!==planKey)return empty();
  if(!Array.isArray(g.heights)||g.heights.length!==pos.count)return empty();
- const checked=new Set(),checkedCells=new Set();
+ const checked=new Set(),checkedCells=new Set(),surveyedHeights=[];
  const checkCell=(ix,iz)=>{
   const k=iz*(g.nx-1)+ix;
   if(checkedCells.has(k))return true;
@@ -559,6 +559,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
       terrain.wet?.(px,pz)||
       !(Math.abs(pos.getY(k)-expected)<.001)||
       !(Math.abs(terrain.height(px,pz)-expected)<.001))return false;
+   surveyedHeights.push(k,expected);
   }
   for(let iz=j0;iz<=j1;iz++)for(let ix=i0;ix<=i1;ix++)if(!checkCell(ix,iz))return false;
   return true;
@@ -573,7 +574,12 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
    if(!checkArea([at(l,0),at(r,0),at(l,.075),at(r,.075)]))return empty();
   }
  }
+ // A coherent same-object DEM edit can pass every agreement check yet
+ // leave the previous geometry at its old elevations. Snapshot only the
+ // touched nodes and grid transform, not the entire Seattle raster.
+ const surveyKey=JSON.stringify([g.x,g.z,g.dx,g.dz,g.nx,g.nz,surveyedHeights]);
  if(mounted){
+  if(previous.surveyKey!==surveyKey)return empty();
   if(previous.suspended){
    previous.result.mesh.visible=previous.wasVisible;
    previous.suspended=false;
@@ -582,6 +588,6 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  }
  const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
  if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
-  position:pos,positionVersion:pos.version,planKey,result});
+  position:pos,positionVersion:pos.version,planKey,surveyKey,result});
  return result;
 }

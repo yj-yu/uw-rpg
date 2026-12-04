@@ -78,3 +78,59 @@ const {districtPedestrianPlaces,addCampusPedestrians}=await import(asModule(read
  assert.equal(addCampusPedestrians({Group:GroupStub},new GroupStub(),roadFixtures,()=>2,clear).count,0);
  assert.equal(districtPedestrianPlaces([walk(607520191,[[1400,1400],[1430,1400]],{footway:'sidewalk','oneway:foot':'yes'})],[],clear).length,0);
  console.log('Actual OSM district anchors and no-DEM fallback guard passed');
+
+// Codex and district dispatch share public ground-level discovery targets.
+// Keep the existing Seattle OSM identities while rejecting unavailable ways.
+const {appendCodexTargets}=await import(asModule(read('codex-targets.js')));
+const stopWorld={origin:[-122.3,47.6],buildings:[{id:26447602,tags:{name:'Odegaard Undergraduate Library'},points:[[0,0],[10,0],[10,10],[0,10]]}]};
+const validStop={id:42,tags:{highway:'footway',name:'University Village Place Northeast'},points:[[0,-4],[10,-4]]};
+for(const tags of [{status:'closed'},{construction:'yes'},{'disused:highway':'footway'},{foot:'destination'},{access:'private'},{level:'1'},{indoor:'room'},{'foot:conditional':'no @ (sunset-sunrise)'},{seasonal:'yes'},{opening_hours:'Mo-Fr'},{smoothness:'impassable'}]){
+ const roads=[{...validStop,tags:{...validStop.tags,...tags}}],a=[],b=[];
+ appendCodexTargets(a,{...stopWorld,roads},()=>false);
+ appendSeattleCultureTargets(b,{roads},()=>false,[0,0]);
+ assert.equal(a.length,0);assert.equal(b.length,0);
+}
+for(const points of [[[NaN,0],[10,0]],[null,[10,0]],[[0,0],[Infinity,0]]]){
+ const roads=[{...validStop,points}],a=[],b=[];
+ appendCodexTargets(a,{...stopWorld,roads},()=>false);
+ appendSeattleCultureTargets(b,{roads},()=>false,[0,0]);
+ assert.equal(a.length,0);assert.equal(b.length,0);
+}
+const positive=[],positiveCulture=[];
+appendCodexTargets(positive,{...stopWorld,roads:[validStop]},()=>false);
+appendSeattleCultureTargets(positiveCulture,{roads:[validStop]},()=>false,[0,0]);
+assert.equal(positive[0].roadId,42);assert.equal(positiveCulture[0].roadId,42);
+const actualStops=[];
+appendCodexTargets(actualStops,world,()=>false);
+assert.deepEqual(actualStops.map(s=>s.roadId),[446019015,475716379,459456117,438077626]);
+assert.deepEqual(village.map(s=>s.roadId),[335690397,537610611,861227964]);
+console.log('Public ground-level codex and district stops: 28 negative assertions, two positive fixtures and seven unchanged Seattle OSM way IDs passed');
+
+// The real pedestrian module rotates local jokes on simulation time, retains
+// hysteresis, and never changes walking paths, crowd size or persistence.
+{
+ const scene=new GroupStub();
+ const crowd=addCampusPedestrians({Group:GroupStub},scene,[walk(101,[[500,500],[530,500]])],()=>2,clear,[anchorFixtures[0]]);
+ const walker=scene.children[0].children[0];
+ const camera={x:515,z:500};
+ const pos=()=>({x:walker.position.x,z:walker.position.z});
+ crowd.update(0,camera);
+ const first=crowd.banter(pos());
+ assert.ok(first.startsWith('The Ave NPC:'));
+ crowd.update(0,camera);assert.equal(crowd.banter(pos()),first);
+ crowd.update(5,camera);assert.equal(crowd.banter(pos()),first);
+ crowd.update(1,camera);const second=crowd.banter(pos());assert.notEqual(second,first);
+ assert.equal(crowd.banter(pos()),second);
+ crowd.update(6,camera);const third=crowd.banter(pos());assert.notEqual(third,second);assert.notEqual(third,first);
+ crowd.update(6,camera);assert.equal(crowd.banter(pos()),first);
+ const p=pos();assert.equal(crowd.banter({x:p.x,z:p.z+9}),first);
+ assert.equal(crowd.banter({x:p.x,z:p.z+11}),'');
+ assert.equal(crowd.banter(pos()),second);
+ crowd.update(0,{x:0,z:0});assert.equal(crowd.banter(pos()),'');
+ crowd.update(0,camera);assert.equal(crowd.banter(pos()),third);
+ const quadScene=new GroupStub();
+ const quad=addCampusPedestrians({Group:GroupStub},quadScene,[walk(102,[[41,-264],[71,-264]])],()=>2,clear);
+ quad.update(0,{x:41,z:-264});const q=quadScene.children[0].children[0].position;
+ assert.ok(quad.banter(q).includes('attendance record'));
+ console.log('Pedestrian dialogue rotation, pause, hysteresis, re-entry and Quad-specific banter passed');
+}

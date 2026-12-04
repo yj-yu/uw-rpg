@@ -17,7 +17,24 @@ console.log('Terrain triangle orientation, noData rejection and Seattle extent p
 
 // KAIST surface clip regression: a polygon over a non-planar 2x2 Seattle DEM.
 // Every emitted triangle remains on one rendered terrain plane.
-import {terrainClip} from '../systems/landcover.js';
+import {terrainClip,validParcelRing} from '../systems/landcover.js';
+// KAIST translated-area guard: reject malformed or collapsed OSM parcels
+// before passing them to Three.Shape and the woodland proxy generator.
+{
+ const ring=[[10,-20],[14,-20],[14,-16],[10,-16],[10,-20]];
+ const sparse=ring.slice();delete sparse[1];
+ const sparsePoint=ring.slice();sparsePoint[1]=[, -20];
+ const bad=[null,[],sparse,sparsePoint,Array(5),
+  [[0,0],[1,1],[2,2],[0,0]],[[0,0],[1,0],[1,0],[0,0]],ring.slice(1),
+  ring.map((q,i)=>i===1?[NaN,0]:q),ring.map((q,i)=>i===1?[Infinity,0]:q),
+  ring.map((q,i)=>i===1?["14",-20]:q)];
+ for(const p of bad)assert.equal(validParcelRing(p),false);
+ for(let i=0;i<48;i++){
+  const x=i*50-1000,z=500-i*17,p=[[x,z],[x+4,z],[x+4,z+2],[x,z+2],[x,z]];
+  assert(validParcelRing(p));assert(validParcelRing(p.slice().reverse()));
+ }
+ console.log('OSM landcover ring guard: 107 synthetic cases passed');
+}
 const clip=terrainClip([10,-20,14,-16],{parameters:{widthSegments:1,heightSegments:1}});
 let pieces=[];clip([[10,-20],[14,-20],[14,-16],[10,-16]],p=>pieces.push(p));
 const area=p=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-a[1]*b[0]},0))/2;
@@ -92,6 +109,22 @@ assert.equal(osmWaterwayLines([tagged('yes'),tagged('culvert'),tagged('building_
 assert.equal(osmWaterwayLines([tagged('no','6 ft')])[0].width,1.8288000000000002);
 assert.equal(osmWaterwayLines([tagged(undefined,'3 m')])[0].width,3);
 assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
+// Optional OSM overlay corruption must not invalidate the independently
+// validated DEM/NHD dataset or create imaginary connecting segments.
+{
+ const good=tagged('no','3 m'),badPoints=[null,[],[[0,0]],[[0,0],,[1,1]],Array(2),[[0,0],[,1]],[[0,0],[1,]],[[0,0],[NaN,1]],[[0,0],[1,Infinity]],[[0,0],['1',1]],[[0,0],[1,2,3]]];
+ for(const points of badPoints){
+  const lines=osmWaterwayLines([null,{...good,points},good]);
+  assert.equal(lines.length,1);
+  assert.equal(lines[0].points,good.points);
+  validateTerrainDataset({...dem,waterways:[...dem.waterways,...lines]});
+ }
+ for(const invalid of [null,undefined,{},'bad',42])assert.deepEqual(osmWaterwayLines(invalid),[]);
+ const sparse=[good,,good];assert.equal(osmWaterwayLines(sparse).length,2);
+ const coincident={...good,points:[[0,0],[0,0]]};
+ assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
+ console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
+}
 const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
 assert.equal(osmLines.length,exposed.length);
 for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
@@ -592,3 +625,48 @@ import {flowlineSides} from '../systems/terrain.js';
   }
   console.log('Swept bridge landing: 48 assertions across both ends, sides and three orientations passed');
  }
+
+
+ // Sparse adapter arrays must not crash the KAIST clipper or emit partial
+ // tree rows. JSON is dense, but runtime feature adapters can be sparse.
+ import {walkLine} from '../systems/landcover.js';
+ {
+  const sparseRings=[[[10,-20],,[14,-16]], [[10,-20],[14,-20],[, -16]], Array(3)];
+  for(const ring of sparseRings){let n=0;clip(ring,()=>n++);assert.equal(n,0);}
+  const samples=points=>{const out=[];walkLine(points,8,(x,z)=>out.push([x,z]));return out;};
+  for(const way of [[[0,0],[24,0],,[32,0]], [[0,0],[24,0],[,0]], Array(3), [[0,0],[24,0],[32,]]])assert.deepEqual(samples(way),[]);
+  assert.deepEqual(samples([[0,0],[3,0],[24,0]]),[[4,0],[12,0],[20,0]]);
+  let faces=0;clip([[10,-20],[14,-20],[14,-16],[10,-16]],()=>faces++);assert.equal(faces,2);
+  console.log('Sparse terrain/planting adapter checks passed');
+ }
+
+
+// A side approach near a landing must not snap onto a raised bridge.
+// Reuse the same KAIST projection/interpolation as the swept exit guard.
+{
+ const h=(x,z)=>12+.01*x;
+ let checks=0;
+ const check=(v,m)=>{assert(v,m);checks++;};
+ for(const points of [[[0,0],[10,0]],[[0,0],[0,10]],[[0,0],[-6,8]]]){
+  const decks=createBridgeDecks([{id:4921383,tags:{highway:'footway',bridge:'yes',layer:'1',width:'2.4 m'},points}],h);
+  const id='4921383',d=decks.get(id);
+  const [a,b]=points,ux=(b[0]-a[0])/d.length,uz=(b[1]-a[1])/d.length;
+  const p=(s,l=0)=>[a[0]+ux*s-uz*l,a[1]+uz*s+ux*l];
+  for(const sign of [-1,1])for(const side of [-1,1]){
+   const end=sign<0?0:d.length,into=p(end-sign*.2,side*.65);
+   for(const from of [p(end-sign*.1,side*1.05),p(end+sign*.1,side*1.1)]){
+    const step=advanceBridgeWalk(decks,null,from,into,h);
+    check(step.id===null&&!step.blocked,'Side approach stays on ground');
+    check(step.y===h(...into),'Ground height');
+   }
+   for(const from of [p(end+sign*.2,side*.5),p(end-sign*.1,side*.4)]){
+    const step=advanceBridgeWalk(decks,null,from,into,h);
+    check(step.id===id&&!step.blocked,'Open end or restored landing');
+    check(Math.abs(step.y-d.deck(...into)-.062)<1e-8,'Deck height');
+   }
+   check(advanceBridgeWalk(decks,null,p(d.length/2,1),p(d.length/2),h).id===null,'Underpass');
+   check(advanceBridgeWalk(decks,null,p(end+sign*.2),into,()=>NaN).id===null,'Non-finite ground cannot attach');
+  }
+ }
+ console.log('Swept bridge landing entry: '+checks+' assertions passed');
+}
