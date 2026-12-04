@@ -1323,3 +1323,30 @@ test('peer surface evidence distinguishes missing and malformed tags and does no
   const noTags={...w,roads:w.roads.map(r=>({...r,tags:{...r.tags,surface:undefined}}))};
   assert(append([],noTags,open,terrainStub(()=>7)).every(p=>!p.story.includes('compare OpenStreetMap way surfaces')));
 });
+
+test('peer width notes use the mapped Waterway 15 width and do not invent missing trail or sidewalk widths',()=>{
+  const w={...world,roads:[
+    {...trail,points:[[0,0],[20,0]]},
+    {...water,tags:{...water.tags,width:'2'},points:[[0,100],[20,100]]},
+    {...sidewalk,points:[[100,0],[120,0]]}
+  ]};
+  const [a,b,c]=append([],w,open,terrainStub(()=>7));
+  assert.deepEqual([a,b,c].map(p=>[p.comparisonEvidence.localMappedWidthMetres,p.comparisonEvidence.peerMappedWidthMetres]),[[null,null],[2,null],[null,2]]);
+  assert(!a.story.includes('compare OpenStreetMap way widths'));
+  assert(b.story.includes('2 m here versus not recorded at '+a.name));
+  assert(c.story.includes('not recorded here versus 2 m at '+b.name));
+  assert(c.story.includes('mapped widths do not establish usable clearance or accessibility'));
+});
+test('peer width notes accept explicit metric tags and reject ambiguous or nonpositive widths',()=>{
+  for(const width of ['0','-2','2;3','2 ft','<img>','9'.repeat(400),undefined]){
+    const w={...world,roads:[
+      {...trail,tags:{...trail.tags,width:'2.5 m'},points:[[0,0],[20,0]]},
+      {...water,tags:{...water.tags,width},points:[[0,100],[20,100]]}
+    ]};
+    const [a,b]=append([],w,open,terrainStub(()=>7));
+    assert.deepEqual([a.comparisonEvidence.localMappedWidthMetres,a.comparisonEvidence.peerMappedWidthMetres],[2.5,null]);
+    assert.equal(b.comparisonEvidence.localMappedWidthMetres,null);
+    assert(b.story.includes('not recorded here versus 2.5 m at '+a.name));
+    assert(!b.story.includes('<img>'));
+  }
+});
