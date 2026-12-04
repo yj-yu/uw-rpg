@@ -385,7 +385,9 @@ test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level'
     {name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]}
   ]};
   const [p]=append([],w,open,terrain);
-  assert.deepEqual(p.waterEvidence,{primaryApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},
+  assert.deepEqual(p.waterEvidence,{primaryApproachBoundaryDistance:{minimumMetres:8,maximumMetres:8},
+    alternativeApproachBoundaryDistance:{minimumMetres:8,maximumMetres:8},
+    primaryApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},
     alternativeApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},
     waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:5.669,mappedBoundaryDistanceMetres:8,
@@ -1687,4 +1689,28 @@ test('inland datum ranges withhold a blocked alternate or missing reference',()=
   const [b]=append([],w,open,{...terrainStub(h),polygons:[]});
   assert.equal(b.waterReferenceEvidence,undefined);
   assert(!b.story.includes('Compare the sampled inland 6 m entry elevations'));
+});
+
+test('waterfront entries compare sampled boundary distance along the mapped walking path',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[12,8],[30,8],[30,20],[12,20],[12,8]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[{...lake,outer}]});
+    assert.deepEqual(p.waterEvidence.primaryApproachBoundaryDistance,{minimumMetres:8.2,maximumMetres:11.3});
+    assert.deepEqual(p.waterEvidence.alternativeApproachBoundaryDistance,{minimumMetres:8,maximumMetres:8.2});
+    assert(p.story.includes('sampled straight-line distances to the mapped NHD boundary'));
+    assert(p.story.includes('not a walking route or waterfront clearance survey'));
+  }
+});
+test('waterfront boundary range rejects a mapped-water sample despite a dry callback',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[13,-2],[20,-2],[20,2],[13,2],[13,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,3);
+  assert.deepEqual(p.waterEvidence.primaryApproachBoundaryDistance,{minimumMetres:3,maximumMetres:9});
+  assert.equal(p.waterEvidence.alternativeApproachBoundaryDistance,undefined);
+  assert(!p.story.includes('alternative entry 0.0 to'));
+  const [q]=append([],w,open,{...terrainStub(()=>8),polygons:[]});
+  assert.equal(q.waterEvidence,undefined);
+  assert(!q.story.includes('sampled straight-line distances to the mapped NHD boundary'));
 });
