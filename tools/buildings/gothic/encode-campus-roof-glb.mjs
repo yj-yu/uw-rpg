@@ -6,16 +6,18 @@ export function encodeCampusRoofGlb(root){
     nodes:[{name:root.name,children:[]}],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[{byteLength:0}]};
   const chunks=[];let offset=0;
   const append=(values,component,type,target)=>{
-    const size=component===5123?2:4, bytes=new Uint8Array(values.length*size),view=new DataView(bytes.buffer);
+    const size=component===5121?1:component===5123?2:4, bytes=new Uint8Array(values.length*size),view=new DataView(bytes.buffer);
     for(let i=0;i<values.length;i++){
       if(!Number.isFinite(values[i]))throw Error('Non-finite roof attribute');
       if(component===5123){if(values[i]<0||values[i]>65535||!Number.isInteger(values[i]))throw Error('Invalid roof index');view.setUint16(i*size,values[i],true);}
+      else if(component===5121){if(values[i]<0||values[i]>255||!Number.isInteger(values[i]))throw Error('Invalid roof color');view.setUint8(i,values[i]);}
       else view.setFloat32(i*size,values[i],true);
     }
     const pad=(4-bytes.length%4)%4,idx=j.bufferViews.length;
     j.bufferViews.push({buffer:0,byteOffset:offset,byteLength:bytes.length,target});
     chunks.push(bytes,new Uint8Array(pad));offset+=bytes.length+pad;
-    const count=type==='VEC3'?values.length/3:values.length,acc={bufferView:idx,componentType:component,count,type};
+    const count=type==='VEC4'?values.length/4:type==='VEC3'?values.length/3:values.length,acc={bufferView:idx,componentType:component,count,type};
+    if(component===5121)acc.normalized=true;
     if(type==='VEC3'&&target===34962){
       acc.min=[Infinity,Infinity,Infinity];acc.max=[-Infinity,-Infinity,-Infinity];
       for(let i=0;i<values.length;i++){const k=i%3;acc.min[k]=Math.min(acc.min[k],values[i]);acc.max[k]=Math.max(acc.max[k],values[i]);}
@@ -27,7 +29,20 @@ export function encodeCampusRoofGlb(root){
     // Bake the adapter's root translation into local x/z. Y remains above original ground.
     for(let i=0;i<positions.length;i++)positions[i]=Math.fround(positions[i]+[root.position.x,root.position.y,root.position.z][i%3]);
     const attrs={POSITION:append(positions,5126,'VEC3',34962),NORMAL:append(Array.from(g.attributes.normal.array),5126,'VEC3',34962)};
-    if(g.attributes.color)attrs.COLOR_0=append(Array.from(g.attributes.color.array),5126,'VEC3',34962);
+    // Vertex colors are linear multipliers in [0,1]. RGBA8 keeps each
+    // vertex four-byte aligned in glTF; opaque alpha is exactly preserved.
+    // Quantization error is at most 0.5/255 per channel.
+    if(g.attributes.color){
+      const c=g.attributes.color,rgba=[];
+      for(let i=0;i<c.count;i++){
+        for(const v of [c.getX(i),c.getY(i),c.getZ(i)]){
+          if(!Number.isFinite(v)||v<0||v>1)throw Error('Roof color outside normalized range');
+          rgba.push(Math.round(v*255));
+        }
+        rgba.push(255);
+      }
+      attrs.COLOR_0=append(rgba,5121,'VEC4',34962);
+    }
     const indices=append(g.index?Array.from(g.index.array):Array.from({length:g.attributes.position.count},(_,i)=>i),5123,'SCALAR',34963);
     const material=j.materials.length;
     j.materials.push({name:mesh.name,pbrMetallicRoughness:{baseColorFactor:[m.color.r,m.color.g,m.color.b,1],metallicFactor:m.metalness,roughnessFactor:m.roughness}});

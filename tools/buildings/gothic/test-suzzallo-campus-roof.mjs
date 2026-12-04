@@ -94,3 +94,20 @@ for(const [level,count] of [[lod.levels[0],1447],[lod.levels[1],6]]){
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(level.object,true).length,0);
 }
 model.remove(automatic);assert.equal(model.children.length,before);
+
+// The checked-in high GLB uses tightly packed, normalized RGBA8 colors.
+// Check both the glTF accessor contract and GLTFLoader's decoded values.
+const packed=read('assets/buildings/gothic/suzzallo-south-roof-high.glb');
+const meta=JSON.parse(packed.subarray(20,20+packed.readUInt32LE(12)).toString('utf8'));
+const colorIndex=meta.meshes[0].primitives[0].attributes.COLOR_0;
+const colorAccessor=meta.accessors[colorIndex];
+assert.equal(colorAccessor.componentType,5121);assert.equal(colorAccessor.type,'VEC4');
+assert.equal(colorAccessor.normalized,true);assert.equal(colorAccessor.count,2145);
+const {scene:packedRoof}=await new GLTFLoader().parseAsync(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength),'');
+const packedColors=packedRoof.getObjectByName('South wing slate slopes').geometry.attributes.color;
+const originalColors=patch.children[0].geometry.attributes.color;
+assert.equal(packedColors.count,originalColors.count);assert.equal(packedColors.itemSize,4);
+for(let i=0;i<packedColors.count;i++){
+ assert.equal(packedColors.getW(i),1);
+ for(const key of ['getX','getY','getZ'])assert(Math.abs(packedColors[key](i)-originalColors[key](i))<=.5/255+1e-7);
+}
