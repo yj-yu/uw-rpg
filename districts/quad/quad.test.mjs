@@ -1639,3 +1639,32 @@ if(T){
  }
  console.log('Southwest supporting limbs: proportional radius, stable sites and shared seasonal wood');
 }
+
+
+// A rotated, curled airborne petal straddling a real overlay-height step
+// needs vertex clearance even when its centre meets the shared 13 cm floor.
+if(T){
+ const {quadAirborneFloorLift,quadPetalGeometry}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const geo=quadPetalGeometry(T,true),o=new T.Object3D(),v=new T.Vector3(),matrix=new T.Matrix4();
+ const surface=x=>x>0?.123:0;
+ o.position.set(-.002,.13,0);o.rotation.z=Math.PI/2;o.scale.setScalar(.062);o.updateMatrix();matrix.copy(o.matrix);
+ const p=geo.attributes.position;
+ let min=Infinity;
+ for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(matrix);min=Math.min(min,v.y-surface(v.x));}
+ assert(min<0);
+ const lift=quadAirborneFloorLift(T,geo,matrix,surface,0);
+ assert(lift>0);
+ const before=matrix.elements.slice();
+ matrix.elements[13]+=lift;
+ for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(matrix);assert(v.y>=surface(v.x)+.002-1e-8);}
+ assert.deepEqual(matrix.elements.filter((_,i)=>i!==13),before.filter((_,i)=>i!==13));
+ assert.equal(quadAirborneFloorLift(T,geo,matrix,surface,0),0);
+ matrix.elements[13]=.01;assert(Math.abs(quadAirborneFloorLift(T,geo,matrix,()=>0,0)-.12)<1e-8);
+ matrix.elements[13]=1;
+ let calls=0;
+ assert.equal(quadAirborneFloorLift(T,geo,matrix,()=>{calls++;return 0;},0),0);
+ assert.equal(calls,0);
+ assert.equal(quadAirborneFloorLift(T,geo,matrix,()=>0,NaN),0);
+ geo.dispose();
+ console.log('Airborne petal vertex clearance: raised overlay, centre floor, no high-altitude surface queries');
+}
