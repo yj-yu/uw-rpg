@@ -78,3 +78,30 @@ const {districtPedestrianPlaces,addCampusPedestrians}=await import(asModule(read
  assert.equal(addCampusPedestrians({Group:GroupStub},new GroupStub(),roadFixtures,()=>2,clear).count,0);
  assert.equal(districtPedestrianPlaces([walk(607520191,[[1400,1400],[1430,1400]],{footway:'sidewalk','oneway:foot':'yes'})],[],clear).length,0);
  console.log('Actual OSM district anchors and no-DEM fallback guard passed');
+
+// Codex and district dispatch share public ground-level discovery targets.
+// Keep the existing Seattle OSM identities while rejecting unavailable ways.
+const {appendCodexTargets}=await import(asModule(read('codex-targets.js')));
+const stopWorld={origin:[-122.3,47.6],buildings:[{id:26447602,tags:{name:'Odegaard Undergraduate Library'},points:[[0,0],[10,0],[10,10],[0,10]]}]};
+const validStop={id:42,tags:{highway:'footway',name:'University Village Place Northeast'},points:[[0,-4],[10,-4]]};
+for(const tags of [{status:'closed'},{construction:'yes'},{'disused:highway':'footway'},{foot:'destination'},{access:'private'},{level:'1'},{indoor:'room'},{'foot:conditional':'no @ (sunset-sunrise)'},{seasonal:'yes'},{opening_hours:'Mo-Fr'},{smoothness:'impassable'}]){
+ const roads=[{...validStop,tags:{...validStop.tags,...tags}}],a=[],b=[];
+ appendCodexTargets(a,{...stopWorld,roads},()=>false);
+ appendSeattleCultureTargets(b,{roads},()=>false,[0,0]);
+ assert.equal(a.length,0);assert.equal(b.length,0);
+}
+for(const points of [[[NaN,0],[10,0]],[null,[10,0]],[[0,0],[Infinity,0]]]){
+ const roads=[{...validStop,points}],a=[],b=[];
+ appendCodexTargets(a,{...stopWorld,roads},()=>false);
+ appendSeattleCultureTargets(b,{roads},()=>false,[0,0]);
+ assert.equal(a.length,0);assert.equal(b.length,0);
+}
+const positive=[],positiveCulture=[];
+appendCodexTargets(positive,{...stopWorld,roads:[validStop]},()=>false);
+appendSeattleCultureTargets(positiveCulture,{roads:[validStop]},()=>false,[0,0]);
+assert.equal(positive[0].roadId,42);assert.equal(positiveCulture[0].roadId,42);
+const actualStops=[];
+appendCodexTargets(actualStops,world,()=>false);
+assert.deepEqual(actualStops.map(s=>s.roadId),[446019015,475716379,459456117,438077626]);
+assert.deepEqual(village.map(s=>s.roadId),[335690397,537610611,861227964]);
+console.log('Public ground-level codex and district stops: 28 negative assertions, two positive fixtures and seven unchanged Seattle OSM way IDs passed');
