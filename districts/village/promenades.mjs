@@ -433,7 +433,7 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  // Reuse the existing garden exclusion contract for the SNU furniture loader.
  // Unspecified pedestrian surfaces still define a mapped walking area.
  const exclusions=[...(world.areas||[]),...(world.roads||[])].filter(a=>
-  isGroundExclusion(a)&&a.tags?.leisure!=='outdoor_seating');
+  isGroundExclusion(a)&&(a.tags?.leisure!=='outdoor_seating'||!villagePublicFootAccess(a.tags||{})));
  const rings=[...beds,...exclusions].map(a=>a.points).filter(validClosedRing).map(ringBounds);
  // Same mapped nodes and row samples as the shared KAIST-derived landcover
  // renderer. Preserve its global deduplication and original collision filter;
@@ -725,13 +725,17 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  const exclusions=[];
  for(const area of [...mappedAreas,...(roads||[])]){
   const ring=area.points;
-  if(!isGroundExclusion(area)||!validClosedRing(ring))continue;
+  // Keep decorative shrubs out of explicitly restricted overlapping garden parcels.
+  const restrictedGarden=villageLandcoverKind(area)==='garden'&&isGroundTagged(area.tags||{})&&!villagePublicFootAccess(area.tags||{});
+  if((!isGroundExclusion(area)&&!restrictedGarden)||!validClosedRing(ring))continue;
   exclusions.push(ringBounds(ring));
  }
  const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads));
  const nearRoot=makeVillageRootClearance(treeLocations);
  for(const area of areas){
-  if(villageLandcoverKind(area)!=='garden')continue;
+  // Reuse the Village access guard already used by the SNU furniture adapter.
+  // Preserve mapped landcover and trees; only synthetic groundcover is omitted.
+  if(villageLandcoverKind(area)!=='garden'||!villagePublicFootAccess(area.tags||{}))continue;
   const ring=area.points;
   if(!validClosedRing(ring)||!ring.every(p=>drape.contains(...p)))continue;
   const pool=[];

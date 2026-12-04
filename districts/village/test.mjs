@@ -1509,3 +1509,38 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village crosswalk furniture seed exclusions passed');
 }
+
+
+// Restricted seating still reserves its mapped footprint for SNU CC0
+// furniture. Restricted gardens retain mapped landcover and tree data but
+// do not seed illustrative KAIST groundcover, including overlapping parcels.
+{
+ const polygon=(id,tags,x0,z0,x1,z1)=>({id,tags,points:[pt(x0,z0),pt(x0,z1),pt(x1,z1),pt(x1,z0),pt(x0,z0)]});
+ const drape={contains:()=>true,height:()=>0};
+ for(const access of [undefined,'yes','customers','private','no'])
+  for(const foot of [undefined,'yes','private','no']){
+   const denied=access==='private'||access==='no'||foot==='private'||foot==='no';
+   const seating=polygon(4410,{leisure:'outdoor_seating',access,foot},-8,-8,8,8);
+   const garden=polygon(4411,{leisure:'garden',access,foot},-8,-8,8,8);
+   const world={origin,areas:[seating],roads:[]},before=JSON.stringify(world);
+   const clearance=villageFurnitureClearance(world);
+   assert.equal(clearance(...pt(0,0),1.4),denied);
+   assert.equal(clearance(...pt(8.5,0),1.4),denied);
+   assert.equal(clearance(...pt(12,0),1.4),false);
+   assert.equal(JSON.stringify(world),before);
+   const gardenWorld={origin,areas:[garden],roads:[]},gardenBefore=JSON.stringify(gardenWorld);
+   assert.equal(partitionVillageAreas(gardenWorld).landscaped[0],garden);
+   assert.equal(gardenCoverSites([garden],[],drape).length>0,!denied);
+   assert.equal(JSON.stringify(gardenWorld),gardenBefore);
+  }
+ const publicBed=polygon(4412,{leisure:'garden'},-10,-10,10,10);
+ const restricted=polygon(4413,{leisure:'garden',access:'private'},-4,-4,4,4);
+ const sites=gardenCoverSites([publicBed,restricted],[],drape,()=>false,[],[publicBed,restricted]);
+ assert(sites.length>0);
+ for(const p of sites){
+  assert.equal(p.areaId,publicBed.id);
+  const [x,z]=pt(0,0);
+  assert(Math.hypot(Math.max(0,Math.abs(p.x-x)-4),Math.max(0,Math.abs(p.z-z)-4))>=.32);
+ }
+ console.log('Village restricted ornamental planting and seating clearance passed');
+}

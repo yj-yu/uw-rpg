@@ -85,3 +85,145 @@ console.log('SNU sky quality:',10,'checks passed');
  assert(visible>0&&hidden>0,'fixture covers risen and set moon');
  console.log('SNU directional moonlight: '+checked+' intensity checks, '+visible+' visible and '+hidden+' hidden cases');
 }
+
+ // SNU separates the sun disk fade and star/moon night factor from ambient daylight.
+{
+ const cam=new T.PerspectiveCamera(),light=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ const sky=createSeattleSky(T,new T.Scene(),cam,light,ambient,{now});
+ const start=Date.UTC(2026,2,21,12);
+ let twilight=0,daylight=0,night=0,checks=0;
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+ for(let min=0;min<1440;min++){
+   if(min)sky.update(2.5);
+   const ms=start+min*60000,{doy,hour}=clockParts(ms),deg=sunAt(doy,hour).el*180/Math.PI;
+   if(deg>5||deg<-12)continue;
+   const m=moonAt(ms),n=1-Math.max(0,Math.min(1,(deg+10)/8));
+   for(const wet of [false,true]){
+     const k=wet?.65:0;sky.setOvercast(wet);
+     const u=sky.uniforms;
+     assert(Math.abs(u.uNight.value-n*(1-k)*(1-.6*Math.max(0,m.y)))<1e-9,'star twilight factor');checks++;
+     close(u.uMoonCol.value,new T.Color('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*n)),'moon twilight tint');checks++;
+     if(deg>=-3.5){
+       close(u.sunCol.value,light.color.clone().multiplyScalar(smooth(-2,1,deg)*(1-k*.95)*1.2),'solar disk fade');checks++;
+       if(deg>-2&&deg<1)twilight++;
+       if(deg>=1)daylight++;
+     }else{
+       close(u.sunCol.value,new T.Color(0),'hidden solar disk at night');checks++;night++;
+     }
+   }
+ }
+ assert(twilight>0&&daylight>0&&night>0,'covers visible, fading, and hidden sun');
+ console.log('SNU twilight:',checks,'checks passed');
+}
+
+ // SNU's directional-light floor is separate from the physical sky direction.
+ // Color backgrounds track the horizon even when a scene has no fog.
+{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(),light=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ const bg=new T.Color(0xff00ff);scene.background=bg;scene.fog=new T.Fog(0xffffff,250,1600);
+ const sky=createSeattleSky(T,scene,cam,light,ambient,{now});
+ const start=Date.UTC(2026,2,21,12);
+ let checked=0,low=0,high=0;
+ for(let min=0;min<1440;min+=5){
+   if(min)sky.update(12.5);
+   const ms=start+min*60000,{doy,hour}=clockParts(ms),s=sunAt(doy,hour),m=moonAt(ms);
+   for(const wet of [false,true]){
+     sky.setOvercast(wet);
+     assert.equal(scene.background,bg,'preserve background object');
+     close(bg,sky.uniforms.hor.value,'background tracks horizon');
+     close(scene.fog.color,bg,'fog and background agree');checked+=3;
+     close(sky.uniforms.sunDir.value,new T.Vector3(s.x,s.y,s.z),'physical solar direction unchanged');checked++;
+     if(s.el*180/Math.PI>=-3.5||m.el*180/Math.PI<=-1){
+       close(light.position,new T.Vector3(s.x,Math.max(s.y,.05),s.z).normalize().multiplyScalar(400),'donor directional floor');checked++;
+       if(s.y<.05)low++;else high++;
+     }
+   }
+ }
+ assert(low>0&&high>0,'covers clamped and unclamped sun');
+ scene.fog=null;sky.setOvercast(false);close(bg,sky.uniforms.hor.value,'background without fog');
+ const texture=new T.Texture();scene.background=texture;sky.setOvercast(true);assert.equal(scene.background,texture,'texture preserved');
+ scene.background=null;sky.setOvercast(false);assert.equal(scene.background,null,'null background preserved');
+ console.log('SNU horizon and directional floor:',checked+4,'checks passed');
+}
+
+ // SNU artistic urban horizon glow: clear and rainy nights, twilight, and daylight.
+{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(),light=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ scene.background=new T.Color();scene.fog=new T.Fog(0xffffff,250,1600);
+ const sky=createSeattleSky(T,scene,cam,light,ambient,{now});
+ const start=Date.UTC(2026,2,21,12);
+ const keys=[[-18,'#15203b','#18233e'],[-9,'#24325c','#3b3356'],[-3.5,'#596090','#de7e5c'],[.5,'#b598a8','#ff9452'],[5,'#cbbec0','#ffb87a'],[14,'#b4cce6','#f4dec2'],[32,'#a4c4e6','#e2ebf2'],[70,'#a0c2e6','#e4ecf4']];
+ const clamp=x=>Math.max(0,Math.min(1,x));
+ let checked=0,night=0,twilight=0,day=0;
+ for(let min=0;min<1440;min+=5){
+   if(min)sky.update(12.5);
+   const {doy,hour}=clockParts(start+min*60000),deg=sunAt(doy,hour).el*180/Math.PI;
+   let hi=keys.findIndex(row=>row[0]>=deg);if(hi<0)hi=keys.length-1;
+   const lo=Math.max(0,hi-1),a=keys[lo],b=keys[hi],f=lo===hi?0:clamp((deg-a[0])/(b[0]-a[0]));
+   const n=1-clamp((deg+10)/8);
+   if(n===1)night++;else if(n===0)day++;else twilight++;
+   for(const wet of [false,true]){
+     sky.setOvercast(wet);
+     const grey=new T.Color('#1e2329').lerp(new T.Color('#7f8a93'),clamp((deg+6)/12));
+     const glow=new T.Color('#2a2530');
+     const hor=new T.Color(a[1]).lerp(new T.Color(b[1]),f).lerp(glow,n*.35).lerp(grey,wet?.65*.85:0);
+     const haze=new T.Color(a[2]).lerp(new T.Color(b[2]),f).lerp(glow,n*.35).lerp(grey,wet?.65*.9:0);
+     close(sky.uniforms.hor.value,hor,'SNU urban night horizon');
+     close(sky.uniforms.uSunHaze.value,haze,'SNU urban night haze');
+     close(scene.background,hor,'night background continuity');
+     close(scene.fog.color,hor,'night fog continuity');checked+=4;
+   }
+ }
+ assert(night>0&&twilight>0&&day>0,'fixture includes night, twilight and day');
+ console.log('SNU artistic urban glow:',checked,'checks passed');
+}
+
+import {bindWaterSky} from '../systems/terrain.js';
+
+ // Water reflection is a visual-only adaptation of SNU patchWater.
+{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight(),hemi=new T.HemisphereLight();
+ const sky=createSeattleSky(T,scene,camera,sun,hemi,{now});
+ const material=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08});
+ const original=material.customProgramCacheKey();let called=0;
+ material.onBeforeCompile=()=>{called++};
+ const priorKey=material.customProgramCacheKey();
+ assert.equal(bindWaterSky(material,sky.uniforms),true);
+ assert.notEqual(material.customProgramCacheKey(),priorKey);
+ assert.notEqual(material.customProgramCacheKey(),original);
+ const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ material.onBeforeCompile(shader);
+ assert.equal(called,1);
+ assert(shader.fragmentShader.includes('inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix)'));
+ assert(shader.fragmentShader.includes('outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF)'));
+ assert.equal(shader.fragmentShader.split('#include <opaque_fragment>').length,2);
+ assert.equal(shader.uniforms.uwWaterTop,sky.uniforms.top);
+ assert.equal(shader.uniforms.uwWaterHor,sky.uniforms.hor);
+ assert.equal(shader.uniforms.uwWaterSun,sky.uniforms.sunDir);
+ assert.equal(shader.uniforms.uwWaterHaze,sky.uniforms.uSunHaze);
+ assert.equal(shader.uniforms.uwWaterScat,sky.uniforms.uScat);
+ const before=shader.uniforms.uwWaterHor.value.clone();
+ sky.setOvercast(true);
+ assert(!shader.uniforms.uwWaterHor.value.equals(before),'shared uniforms update without recompilation');
+ const plain=new T.MeshStandardMaterial(),key=plain.customProgramCacheKey();
+ assert.equal(bindWaterSky(plain,null),false);
+ assert.equal(plain.customProgramCacheKey(),key);
+ const unsupported={uniforms:{},fragmentShader:'void main() {}'};
+ material.onBeforeCompile(unsupported);
+ assert.equal(unsupported.fragmentShader,'void main() {}');
+ assert.deepEqual(unsupported.uniforms,{});
+ // The shared material must not receive nested copies of the same GLSL hook.
+ const hook=material.onBeforeCompile,cacheKey=material.customProgramCacheKey(),version=material.version;
+ assert.equal(bindWaterSky(material,sky.uniforms),true);
+ assert.equal(bindWaterSky(material,{...sky.uniforms}),true);
+ assert.equal(material.onBeforeCompile,hook);
+ assert.equal(material.customProgramCacheKey(),cacheKey);
+ assert.equal(material.version,version);
+ assert.equal(bindWaterSky(material,{...sky.uniforms,top:{value:new T.Color()}}),false);
+ const repeated={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ material.onBeforeCompile(repeated);
+ assert.equal(repeated.fragmentShader.match(/uniform vec3 uwWaterTop/g).length,1);
+ assert.equal(repeated.uniforms.uwWaterTop,sky.uniforms.top);
+ assert.equal(bindWaterSky(new T.MeshStandardMaterial(),{...sky.uniforms,top:{}}),false);
+ console.log('SNU water sky reflection: material, shader-contract and repeated binding checks passed');
+}

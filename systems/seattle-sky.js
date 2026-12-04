@@ -77,6 +77,8 @@ const KEYS=[
   [32, "#3071cc","#a4c4e6","#e2ebf2","#fff4e6",3.05,"#dceaff","#828968",0.96,1.02,0.3],
   [70, "#2c6ac6","#a0c2e6","#e4ecf4","#fff9f0",3.2,"#dceaff","#848b6a",0.96,1.02,0.25]];
 const lerp=(a,b,t)=>a+(b-a)*t;
+// SNU render.js blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e: clamped twilight interpolation.
+const sstep=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 // SNU render.js daily cloud cover, wind drift and rain fog interpolation.
 // Clear fog range retains UW's compact map; overcast is a simulated preset.
 export function weatherProfile(doy,k=0){
@@ -134,9 +136,15 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   sample(KC,deg,1,U.top.value);sample(KC,deg,2,U.hor.value);sample(KC,deg,3,U.uSunHaze.value);
   sample(KC,deg,4,sun.color);sample(KC,deg,6,hemi.color);sample(KC,deg,7,hemi.groundColor);
   let sunI=sample(KC,deg,5),hemiI=sample(KC,deg,8),scat=sample(KC,deg,10);
+  // SNU render.js blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, update():
+  // Artistic urban night glow, reused for Seattle; not measured light pollution.
+  const cloudNight=1-Math.max(0,Math.min(1,(deg+10)/8));
+  if(cloudNight>0){temp.set('#2a2530');U.hor.value.lerp(temp,cloudNight*.35);U.uSunHaze.value.lerp(temp,cloudNight*.35);}
   if(k){const g=temp.copy(rainNight).lerp(rain,daylight);U.top.value.lerp(g,k*.85);U.hor.value.lerp(g,k*.85);U.uSunHaze.value.lerp(g,k*.9);sunI*=1-.85*k;hemiI*=1-.12*k;scat*=1-k;hemi.color.lerp(g,k*.5);}
   const M=moonAt(minute*60000);U.uMoonDir.value.set(M.x,M.y,M.z);
-  U.sunDir.value.set(S.x,S.y,S.z);U.sunCol.value.copy(sun.color).multiplyScalar(daylight*(1-k*.95)*1.2);
+  U.sunDir.value.set(S.x,S.y,S.z);// SNU separates the visible solar disk/glow from ambient daylight.
+  // Do not keep a bright solar disk below the Seattle horizon at twilight.
+  U.sunCol.value.copy(sun.color).multiplyScalar(sstep(-2,1,deg)*(1-k*.95)*1.2);
   U.uCloudLit.value.copy(sun.color).multiplyScalar(.55*daylight+.04).add(temp.copy(hemi.color).multiplyScalar(.55));
   // SNU render.js (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, line 841):
   // Rain clouds use the donor's grey light tint, not the clear-sky orange/blue
@@ -144,24 +152,27 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   // SNU render.js (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, line 841):
   // At night, use the donor's blue-grey cloud palette; blend the darker
   // cloud layer back toward the local zenith instead of flat multiplication.
-  const cloudNight=1-Math.max(0,Math.min(1,(deg+10)/8));
   U.uCloudLit.value.lerp(temp.set('#2b3346'),cloudNight);
   U.uCloudLit.value.lerp(temp.copy(rain).multiplyScalar(.4+.6*daylight),k*.7);
   U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.55).lerp(U.top.value,.2);
-  U.uScat.value=scat;U.uNight.value=(1-daylight)*(1-k)*(1-.6*Math.max(0,M.y));
-  U.uMoonCol.value.set('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*(1-daylight)));
-  sun.position.set(S.x*400,S.y*400,S.z*400);sun.intensity=sunI;
+  U.uScat.value=scat;U.uNight.value=cloudNight*(1-k)*(1-.6*Math.max(0,M.y));
+  U.uMoonCol.value.set('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*cloudNight));
+  // SNU render.js blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e: keep the
+  // directional light above the ground while retaining the true sky direction.
+  sun.position.set(S.x,Math.max(S.y,.05),S.z).normalize().multiplyScalar(400);sun.intensity=sunI;
   // SNU render.js, blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, update():
   // Approximate sunlight bounced from the ground into shaded facades. This is
   // a lighting heuristic, not measured Seattle surface reflectance.
   if(sunI>0.05&&S.y>0){temp.copy(sun.color).multiplyScalar(sunI*S.y*0.14/Math.max(0.3,hemiI));temp.r*=0.95;temp.b*=0.85;hemi.groundColor.add(temp);}
   // Reuse SNU's moonlight with the existing Seattle lunar approximation.
   // Clamp the interpolation, including the descending twilight interval.
-  const sstep=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
   const mdeg=M.el*180/Math.PI,moonUp=mdeg>-1,moonK=moonUp?sstep(-1,8,mdeg):0;
   if(deg<-3.5&&moonUp){sun.position.set(M.x,Math.max(M.y,.08),M.z).normalize().multiplyScalar(400);sun.color.set('#a9bdf5');sun.intensity=.35*moonK*sstep(-3.5,-9,deg)*(1-k*.8);}
   // Keep the donor's minimum ambient lighting for UW's incomplete street lights.
   hemi.intensity=hemiI*(1+.15*cloudNight*moonK);
+  // SNU render.js keeps the color background and fog at the sky horizon.
+  // Do not replace a texture or an intentionally absent background.
+  if(scene.background?.isColor)scene.background.copy(U.hor.value);
   if(scene.fog){scene.fog.color.copy(U.hor.value);scene.fog.near=weather.fogNear;scene.fog.far=weather.fogFar;}
   onClock(clock,day+' · Game PST');
  }
