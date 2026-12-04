@@ -424,6 +424,8 @@ function attachWaterEvidence(target, terrain, world) {
     }
   }
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
+  let bearingAmbiguous=false;
+  const tieTolerance=1e-6; // Numerical tolerance, not a survey accuracy claim.
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
   const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
   for(const lake of lakes){
@@ -458,6 +460,12 @@ function attachWaterEvidence(target, terrain, world) {
         const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
         if(!Number.isFinite(d))continue;
         const segment=[start,end];
+        // Two distinct equally near points do not define a unique bearing.
+        // Keep the canonical nearest point for reproducibility, but withhold
+        // the compass cue. Adjacent edges sharing a closest vertex are not ambiguous.
+        if(d<distance-tieTolerance)bearingAmbiguous=false;
+        else if(nearest && Math.abs(d-distance)<=tieTolerance && Math.hypot(x-nearest[0],z-nearest[1])>tieTolerance)
+          bearingAmbiguous=true;
         if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
           distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
         }
@@ -483,7 +491,8 @@ function attachWaterEvidence(target, terrain, world) {
     nearestMappedBoundaryXZ:nearest.map(v=>Math.round(v*100)/100 || 0),
     boundaryKind,
     mappedBoundarySegmentXZ:nearestSegment.map(p=>p.slice()),
-    boundaryBearingDegrees:distance<1e-6?null:
+    ...(distance>=tieTolerance && bearingAmbiguous?{boundaryBearingAmbiguous:true}:{}),
+    boundaryBearingDegrees:distance<tieTolerance || bearingAmbiguous?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
     modelGroundMinusWaterMetres:signedDecimetres(ground-lakes[0].level),
     source:'Washington Ecology NHD / USACE Seattle District'
@@ -654,6 +663,8 @@ function withFieldNotes(target) {
     if(w.boundaryKind==='hole')notes.push('The nearest edge bounds an interior dry area in the mapped water polygon, not necessarily the mainland shoreline.');
     if(w.boundaryBearingDegrees!==null)
       notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
+    else if(w.boundaryBearingAmbiguous)
+      notes.push('Equally near mapped boundary points give no unique compass bearing; record the distance without selecting a direction.');
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
   }else if(target.osmId===66775791){
