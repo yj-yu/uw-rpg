@@ -544,6 +544,7 @@ function withFieldNotes(target) {
     const c=target.comparisonEvidence;
     if(c.dispatchId)notes.push('Optional dispatch: '+c.dispatchTitle+' uses this same checkpoint order. Start it from the existing dispatch menu.');
     notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
+    notes.push('Compare the two validated 6 m entries: maximum sampled grade '+c.localMaxGradePercent.toFixed(1)+'% here versus '+c.peerMaxGradePercent.toFixed(1)+'% at the peer. Record both, even when equal; these are local model samples, not route-wide or surveyed accessibility grades.');
     notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'within the 0.1 m comparison precision of':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. The NAVD88 model difference is rounded after subtraction, not a walking route or surveyed grade.');
   }
   if(target.waterReferenceEvidence){
@@ -626,7 +627,11 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       target.comparisonEvidence={...(linked?{dispatchId:job.id,dispatchTitle:job.title}:{}),peerName:peer.name,peerOsmId:peer.osmId,
         peerXZ:[peer.x,peer.z],separationMetres:Math.round(Math.hypot(dx,dz)*10)/10,
         bearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
-        differenceMetres:Math.sign(delta)*Math.round(Math.abs(delta)*10)/10||0};
+        differenceMetres:Math.sign(delta)*Math.round(Math.abs(delta)*10)/10||0,
+        // Reuse the independently sampled primary approach summaries. Do not
+        // derive a grade from the straight-line separation of the checkpoints.
+        localMaxGradePercent:target.observation.maxSampledGradePercent,
+        peerMaxGradePercent:peer.observation.maxSampledGradePercent};
     }
     // Subtract the water datum from the unrounded validated model height,
     // as the waterfront observation does. Rounding the displayed ground
