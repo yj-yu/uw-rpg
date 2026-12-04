@@ -608,7 +608,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     for(const [a,b,r,shade] of quadCrownLeader(fork,centerTip,spin,heightAt,blocked,shapeScale))branch(a,b,r,shade,true);
     if(hues.length)crown.push({p:centerTip,s:[2.05,.95,1.9].map(v=>v*shapeScale),a:spin,color:crownHues[0]});
     if(season==='spring')for(let i=0;i<80;i++){
-      const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*4.2,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
+      // Fit the existing seeded petal scatter to the stock smaller southwest crowns.
+      // Keep the 0.5 m inner radius and all candidate draws; recheck the actual DEM and roads.
+      const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*(4.2*shapeScale),px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
       const surfaceBias=quadPetalLift(px,pz,roads);
       const frame=quadPetalFrame(px,pz,heightAt,blocked,surfaceBias,terrainGrade),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
       if(frame)petals.push({...frame,s,a:rotation,surfaceBias,color:hues[i%hues.length]});
