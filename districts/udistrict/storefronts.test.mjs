@@ -76,7 +76,7 @@ for(const p of [...plans,fixture,reverse]){
  const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
  for(let i=0;i<a.positions.length;i+=9){
   // The solid sill has upward, downward and lateral faces tested below.
-  if(a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
+  if(a.colors[i]===.205||a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
@@ -859,3 +859,35 @@ for(const p of [fixture,reverse]){
  }
  assert.ok(count>0);
 }
+
+
+// Level plinth trim is a generic visual profile, not a surveyed shop detail.
+// Both wall windings retain the same outward, upper, lower and side normals.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),normals=new Set();let vertices=0;
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.205)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3){
+   const [x,y,z]=mesh.positions.slice(j,j+3);
+   assert.ok(x>=.275-1e-9&&x<=2.625+1e-9&&y>=.19-1e-9&&y<=.28+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9);
+   assert.ok(mesh.materialIndices[1].includes(j/3));vertices++;
+  }
+ }
+ assert.equal(vertices,30);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+}
+// A steep or uneven bay must still put the trim entirely above its highest
+// sampled grade, and below the sill. The existing projection is unchanged.
+const raisedTrim=storefrontVertices([fixture],ridge);
+const trimY=raisedTrim.positions.filter((_,i)=>i%3===1&&raisedTrim.colors[i-1]===.205);
+const raisedSill=raisedTrim.positions.filter((_,i)=>i%3===1&&raisedTrim.colors[i-1]===.23);
+assert.equal(trimY.length,30);
+assert.ok(Math.min(...trimY)>1.2);
+assert.ok(Math.max(...trimY)<Math.min(...raisedSill));
+const trimTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.205).length;
+assert.equal(trimTriangles,sillTriangles);
+console.log(JSON.stringify({plinthTrimTriangles:trimTriangles,trimBays:trimTriangles/10}));
