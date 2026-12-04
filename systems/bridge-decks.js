@@ -51,7 +51,18 @@ export function advanceBridgeWalk(decks,current,from,to,height){
  for(const d of decks.values()){
   if(!inside(d,to))continue;
   const near=Math.min(Math.hypot(from[0]-d.first[0],from[1]-d.first[1]),Math.hypot(from[0]-d.last[0],from[1]-d.last[1]));
-  if(near<=1.5&&Math.abs(height(...from)-d.deck(...to))<=.8)return {id:d.id,y:d.deck(...to)+.062,blocked:false};
+  if(!(near<=1.5&&Math.abs(height(...from)-d.deck(...to))<=.8))continue;
+  // KAIST campus-roads.js landing-only access and mix(a,b,t) (blob
+  // 5cb227c85e1e7312c2d4a200917fa165273721f0). For a step from outside
+  // the deck, cross an open end before entering the rail corridor.
+  // A player restored inside a landing corridor may still reacquire it.
+  const s0=d.station(...from),s1=d.station(...to),a=d.lateral(...from),b=d.lateral(...to);
+  const half=d.width/2-.4;
+  if(s0<0||s0>d.length){
+   const end=s0<0?0:d.length,t=(end-s0)/(s1-s0);
+   if(Math.abs(a+(b-a)*t)>half+1e-9)continue;
+  }else if(Math.abs(a)>half+1e-9)continue;
+  return {id:d.id,y:d.deck(...to)+.062,blocked:false};
  }
  return ground();
 }
