@@ -9,7 +9,7 @@ function inside(x,z,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){
 const blocked=(x,z,r)=>rings.some(b=>x+r>=b.x0&&x-r<=b.x1&&z+r>=b.z0&&z-r<=b.z1&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.p)));
 const landmarks=[{name:'The Quad',x:0,z:0},{name:'Paul G. Allen Center',x:99999,z:99999}];
 const got=appendCodexTargets(landmarks,world,blocked);
-assert.equal(got.length,CODEX_SITES.length);assert.equal(landmarks.length,5);
+assert.equal(got.length,CODEX_SITES.length);assert.equal(landmarks.length,8);
 for(const v of got){assert.ok(!blocked(v.x,v.z,1));assert.ok(world.roads.some(r=>r.id===v.roadId))}
 assert.equal(appendCodexTargets(landmarks,{...world,origin:null},blocked).length,0);
 assert.equal(appendCodexTargets([],world,()=>true).length,0);
@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,27);
+assert.ok(denny);assert.equal(LORE.length,30);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
