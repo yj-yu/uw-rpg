@@ -1582,3 +1582,29 @@ if(T){
   assert.equal(leaders,2);
  }
 }
+
+
+// A missing DEM sample or corrupt instance must not contaminate the grove
+// bounding sphere. The shared factory can restore the same slot next frame.
+{
+ const {quadHideUnsupportedPetal,quadScaleAirbornePetal}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const make=()=>new Float32Array([.05,0,0,0,0,.05,0,0,0,0,1,0,10,32,20,1]);
+ let m=make();
+ assert.equal(quadHideUnsupportedPetal(m,30),false);
+ assert(quadScaleAirbornePetal(m));
+ assert(Math.abs(m[10]-.05)<1e-7);
+ for(const height of [NaN,Infinity,-Infinity,undefined,null]){
+  m=make();assert(quadHideUnsupportedPetal(m,height));
+  assert(m.every(Number.isFinite));
+  assert.equal(m[0]+m[5]+m[10],0);
+  assert.deepEqual(Array.from(m.slice(12,15)),[10,32,20]);
+ }
+ for(let i=0;i<16;i++){
+  m=make();m[i]=NaN;
+  assert(quadHideUnsupportedPetal(m,30));
+  assert(m.every(Number.isFinite));
+  assert.equal(m[0]+m[5]+m[10],0);assert.equal(m[15],1);
+ }
+ m=make();assert.equal(quadHideUnsupportedPetal(m,30),false);assert(m[0]>0);
+ console.log('Airborne petals: unsupported terrain and nonfinite transforms isolated');
+}
