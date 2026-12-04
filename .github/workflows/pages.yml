@@ -29,6 +29,8 @@ jobs:
         run: node tools/test_seattle_traffic.mjs
       - name: Verify timed campus dispatch and legacy saves
         run: node tools/test_dispatch.mjs
+      - name: Verify fictional campus pedestrian behavior
+        run: node tests/campus-pedestrians.mjs
       - name: Verify preview geometry
         run: |
           node --input-type=module <<'JS'

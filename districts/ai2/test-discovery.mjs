@@ -1406,3 +1406,26 @@ test('mapped incline notes distinguish level, missing, ambiguous and nonfinite v
   assert.deepEqual(level.mappedInclineEvidence,{primaryWalkingPercent:0,alternativeWalkingPercent:0});
   assert(level.story.includes('0% (level tag)'));
 });
+
+
+test('a dry callback conflicting with mapped Lake Union water suppresses the shared waterfront datum',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const outer=[[-20,80],[40,80],[40,120],[-20,120],[-20,80]];
+  const lake={name:'Lake Union',level:5.669,outer,holes:[]};
+  for(const polygon of [lake,{...lake,outer:outer.slice().reverse()}]){
+    const [a,b]=append([],w,open,{...terrainStub(()=>7),polygons:[polygon]});
+    assert(a&&b);
+    assert.equal(b.waterEvidence,undefined);
+    assert.equal(a.waterReferenceEvidence,undefined);
+    assert(b.story.includes('Mapped shoreline observation unavailable'));
+    assert(a.comparisonEvidence);
+  }
+});
+test('a mapped interior dry area remains an eligible shoreline reference',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,80],[40,80],[40,120],[-20,120],[-20,80]],holes:[[[0,92],[20,92],[20,108],[0,108],[0,92]]]};
+  const [a,b]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(b.waterEvidence.boundaryKind,'hole');
+  assert.equal(b.waterEvidence.mappedBoundaryDistanceMetres,8);
+  assert.equal(a.waterReferenceEvidence.modelWaterLevelMetres,5.669);
+});

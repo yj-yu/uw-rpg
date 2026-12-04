@@ -449,6 +449,12 @@ function attachWaterEvidence(target, terrain, world) {
       }
     }
   }
+  // The shared wet() predicate and mapped NHD polygons must agree on
+  // strictly interior water. Preserve the existing exact-edge observation
+  // (no compass bearing), but never propagate a contradictory dry interior
+  // observation as the common water datum for other field checkpoints.
+  if(distance>1e-6 && lakes.some(lake=>ring(target.x,target.z,lake.outer) &&
+    !lake.holes.some(h=>ring(target.x,target.z,h))))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   const ground=terrain.height(target.x,target.z);
