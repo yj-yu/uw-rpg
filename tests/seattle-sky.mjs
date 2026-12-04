@@ -85,3 +85,33 @@ console.log('SNU sky quality:',10,'checks passed');
  assert(visible>0&&hidden>0,'fixture covers risen and set moon');
  console.log('SNU directional moonlight: '+checked+' intensity checks, '+visible+' visible and '+hidden+' hidden cases');
 }
+
+ // SNU separates the sun disk fade and star/moon night factor from ambient daylight.
+{
+ const cam=new T.PerspectiveCamera(),light=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ const sky=createSeattleSky(T,new T.Scene(),cam,light,ambient,{now});
+ const start=Date.UTC(2026,2,21,12);
+ let twilight=0,daylight=0,night=0,checks=0;
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+ for(let min=0;min<1440;min++){
+   if(min)sky.update(2.5);
+   const ms=start+min*60000,{doy,hour}=clockParts(ms),deg=sunAt(doy,hour).el*180/Math.PI;
+   if(deg>5||deg<-12)continue;
+   const m=moonAt(ms),n=1-Math.max(0,Math.min(1,(deg+10)/8));
+   for(const wet of [false,true]){
+     const k=wet?.65:0;sky.setOvercast(wet);
+     const u=sky.uniforms;
+     assert(Math.abs(u.uNight.value-n*(1-k)*(1-.6*Math.max(0,m.y)))<1e-9,'star twilight factor');checks++;
+     close(u.uMoonCol.value,new T.Color('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*n)),'moon twilight tint');checks++;
+     if(deg>=-3.5){
+       close(u.sunCol.value,light.color.clone().multiplyScalar(smooth(-2,1,deg)*(1-k*.95)*1.2),'solar disk fade');checks++;
+       if(deg>-2&&deg<1)twilight++;
+       if(deg>=1)daylight++;
+     }else{
+       close(u.sunCol.value,new T.Color(0),'hidden solar disk at night');checks++;night++;
+     }
+   }
+ }
+ assert(twilight>0&&daylight>0&&night>0,'covers visible, fading, and hidden sun');
+ console.log('SNU twilight:',checks,'checks passed');
+}

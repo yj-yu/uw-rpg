@@ -250,6 +250,13 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
       quad(a,b,c,d,new T.Vector3(0,1,0));
       const [ox,oz]=plan.at(start,-edge),[ix,iz]=plan.at(start,-innerDepth);
       quad(a,e,f,b,new T.Vector3(ox-ix,0,oz-iz));
+      // Close the ridge-facing return and both gable ends of the raised strip.
+      // The existing slate slope supports its underside.
+      const g=v(start,innerDepth,y(innerDepth)),h=v(end,innerDepth,y(innerDepth));
+      quad(d,c,h,g,new T.Vector3(ix-ox,0,iz-oz));
+      const [sx,sz]=plan.at(start,0),[ex,ez]=plan.at(end,0);
+      quad(a,d,g,e,new T.Vector3(sx-ex,0,sz-ez));
+      quad(b,f,h,c,new T.Vector3(ex-sx,0,ez-sz));
     }
     const edgeGeo=new T.BufferGeometry();
     edgeGeo.setAttribute('position',new T.Float32BufferAttribute(edging,3));
@@ -385,7 +392,7 @@ function validateBakedRoof(T,p,scene,detail){
         ![n.getX(i),n.getY(i),n.getZ(i)].every(Number.isFinite))valid=false;
     }
   });
-  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4649:6))return null;
+  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4661:6))return null;
   const box=new T.Box3().setFromObject(scene);
   if(Math.abs(box.min.y-eave)>1e-4||Math.abs(box.max.y-ridge-(detail==='high'?.065:0))>1e-4)return null;
   // Confirm the baked bearing and datum against the mapped roof plan.
