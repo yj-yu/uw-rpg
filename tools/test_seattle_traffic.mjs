@@ -59,8 +59,10 @@ const {districtPedestrianPlaces,addCampusPedestrians}=await import(asModule(read
    crowd.update(0,{x:a[0],z:a[1]});
    assert.ok(walker.visible);
    const p={x:walker.position.x,z:walker.position.z};
-   assert.ok(crowd.banter(p).startsWith(name+' NPC:'));
-   assert.ok(crowd.banter({x:p.x,z:p.z+9}).startsWith(name+' NPC:'));
+   const label=['Maya (Barista)','Robin (Shopper)','Casey (Trail runner)','Sam (Researcher)'][i];
+   assert.ok(walker.name.startsWith(name+' pedestrian'));
+   assert.ok(crowd.banter(p).startsWith(label+':'));
+   assert.ok(crowd.banter({x:p.x,z:p.z+9}).startsWith(label+':'));
    assert.equal(crowd.banter({x:p.x,z:p.z+11}),'');
    assert.equal(crowd.banter({x:NaN,z:p.z}),'');
  }
@@ -116,13 +118,15 @@ console.log('Public ground-level codex and district stops: 28 negative assertion
  const pos=()=>({x:walker.position.x,z:walker.position.z});
  crowd.update(0,camera);
  const first=crowd.banter(pos());
- assert.ok(first.startsWith('The Ave NPC:'));
+ assert.ok(first.startsWith('Maya (Barista):'));
+ // Live simulation clamps large deltas; use exact fractional frame steps.
+ const advance=seconds=>{for(let i=0;i<seconds*16;i++)crowd.update(1/16,camera);};
  crowd.update(0,camera);assert.equal(crowd.banter(pos()),first);
- crowd.update(5,camera);assert.equal(crowd.banter(pos()),first);
- crowd.update(1,camera);const second=crowd.banter(pos());assert.notEqual(second,first);
+ advance(5);assert.equal(crowd.banter(pos()),first);
+ advance(1);const second=crowd.banter(pos());assert.notEqual(second,first);
  assert.equal(crowd.banter(pos()),second);
- crowd.update(6,camera);const third=crowd.banter(pos());assert.notEqual(third,second);assert.notEqual(third,first);
- crowd.update(6,camera);assert.equal(crowd.banter(pos()),first);
+ advance(6);const third=crowd.banter(pos());assert.notEqual(third,second);assert.notEqual(third,first);
+ advance(6);assert.equal(crowd.banter(pos()),first);
  const p=pos();assert.equal(crowd.banter({x:p.x,z:p.z+9}),first);
  assert.equal(crowd.banter({x:p.x,z:p.z+11}),'');
  assert.equal(crowd.banter(pos()),second);
