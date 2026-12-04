@@ -154,7 +154,9 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.55).lerp(U.top.value,.2);
   U.uScat.value=scat;U.uNight.value=cloudNight*(1-k)*(1-.6*Math.max(0,M.y));
   U.uMoonCol.value.set('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*cloudNight));
-  sun.position.set(S.x*400,S.y*400,S.z*400);sun.intensity=sunI;
+  // SNU render.js blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e: keep the
+  // directional light above the ground while retaining the true sky direction.
+  sun.position.set(S.x,Math.max(S.y,.05),S.z).normalize().multiplyScalar(400);sun.intensity=sunI;
   // SNU render.js, blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, update():
   // Approximate sunlight bounced from the ground into shaded facades. This is
   // a lighting heuristic, not measured Seattle surface reflectance.
@@ -165,6 +167,9 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   if(deg<-3.5&&moonUp){sun.position.set(M.x,Math.max(M.y,.08),M.z).normalize().multiplyScalar(400);sun.color.set('#a9bdf5');sun.intensity=.35*moonK*sstep(-3.5,-9,deg)*(1-k*.8);}
   // Keep the donor's minimum ambient lighting for UW's incomplete street lights.
   hemi.intensity=hemiI*(1+.15*cloudNight*moonK);
+  // SNU render.js keeps the color background and fog at the sky horizon.
+  // Do not replace a texture or an intentionally absent background.
+  if(scene.background?.isColor)scene.background.copy(U.hor.value);
   if(scene.fog){scene.fog.color.copy(U.hor.value);scene.fog.near=weather.fogNear;scene.fog.far=weather.fogFar;}
   onClock(clock,day+' · Game PST');
  }
