@@ -238,6 +238,21 @@ function drawSharrow(dest,center,along,height,drape){
  for(const z of [.16,.48]){paint([-.57,z],[0,z+.29],.12);paint([0,z+.29],[.57,z],.12);}
 }
 
+// Maintainer-authorized SNU roads.js attrOf/hasSide (blob 28f85758013625e041b5ce5da5a14b522f88b880).
+// Seattle x points east and z south. The right normal of the stored OSM way
+// is (-dz, dx), even for oneway=-1. Explicit side tags take precedence.
+export function sidewalkSigns(tags,fallback=true){
+ const hasSide=name=>{
+  const explicit=tags["sidewalk:"+name];
+  if(explicit)return explicit==="yes";
+  const both=tags["sidewalk:both"];
+  if(both)return both==="yes";
+  if(tags.sidewalk)return tags.sidewalk===name||tags.sidewalk==="both"||tags.sidewalk==="yes";
+  return fallback;
+ };
+ return [-1,1].filter(sign=>hasSide(sign===-1?"left":"right"));
+}
+
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
  const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[]};
  const gp=ground?.attributes.position;
@@ -341,8 +356,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    sharrowDistance=(sharrowDistance+len)%37;
   }
   if(t.bridge&&t.bridge!=='no'){strip('rail',a,b,.16,w/2-.08,.72,t,deck);strip('rail',a,b,.16,-w/2+.08,.72,t,deck)}
-  const side=t.sidewalk??t['sidewalk:both'];const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind))&&side!=='no'&&side!=='separate';
-  if(sidewalk)for(const sign of [-1,1]){const specific=t[sign===1?'sidewalk:left':'sidewalk:right'];if(specific==='no'||specific==='separate'||side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
+  const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind));
+  if(sidewalk)for(const sign of sidewalkSigns(t)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
   const paintStart=deck?0:crossingGaps.get(String(a))??0;
   const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
