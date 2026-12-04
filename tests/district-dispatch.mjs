@@ -169,3 +169,35 @@ console.log('District dispatch with library loop and HUD: '+checks+' assertions 
  eq(p.notice.includes('Split '),false);
 }
 console.log('District dispatch with checkpoint splits: '+checks+' assertions passed');
+
+// Cross-district shopping dispatch: no new coordinates, missing targets fail closed,
+// timeout is unrewarded, replay only improves the existing best-time record.
+{
+ storage.clear();
+ const j=DISTRICT_JOBS.find(x=>x.id==='bag-to-the-future');
+ const pts=[...new Set(j.stops)].map((name,i)=>({name,x:i*100,z:0}));
+ const p=createProgress(pts);
+ eq(j.district,'University Village');eq(j.stops.length,4);
+ eq(createProgress(pts.slice(0,2)).startJob(j.id),false);
+ eq(p.startJob(j.id),true);p.update(1,pts[0]);
+ eq(p.job.next,pts[1].name);
+ p.update(j.seconds+1,pts[0]);eq(p.job,null);
+ eq(p.state.dispatch[j.id],undefined);eq(p.state.cash,25);
+ function loop(dt){
+  eq(p.startJob(j.id),true);p.update(1,pts[0]);
+  for(let x=10;x<=100;x+=10)p.update(dt,{x,z:0});
+  eq(p.job.next,pts[2].name);
+  for(let x=110;x<=200;x+=10)p.update(dt,{x,z:0});
+  eq(p.job.next,pts[0].name);
+  for(let x=190;x>=0;x-=10)p.update(dt,{x,z:0});
+  eq(p.job,null);
+ }
+ loop(12);eq(dispatchMedal(j,p.state.dispatch[j.id]),'Silver');
+ const cash=p.state.cash,xp=p.state.xp,best=p.state.dispatch[j.id];
+ eq(cash,3*25+j.cash);eq(xp,3*100+j.xp);
+ loop(2);eq(dispatchMedal(j,p.state.dispatch[j.id]),'Gold');
+ eq(p.state.dispatch[j.id]<best,true);eq(p.state.cash,cash);eq(p.state.xp,xp);
+ const restored=createProgress(pts);eq(restored.state.dispatch[j.id],p.state.dispatch[j.id]);
+ eq(districtReputation(restored.state.dispatch,j.district),3);
+}
+console.log('District dispatch with village shopping loop: '+checks+' assertions passed');
