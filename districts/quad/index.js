@@ -836,6 +836,19 @@ export function quadHideUnsupportedPetal(e,height){
  return true;
 }
 
+// The shared factory's 13 cm floor applies at the centre only. A curled,
+// rotating petal can still intersect the raised brick edge or a DEM crease.
+// Reuse the fallen-petal vertex support check only near the ground, where
+// the .123 m overlay and the centimetre-scale petal can meet.
+export function quadAirborneFloorLift(T,geometry,matrix,particleHeight,centerHeight,vertex=new T.Vector3()){
+ const e=matrix.elements;
+ if(!Number.isFinite(centerHeight)||e[13]>=centerHeight+.33)return 0;
+ const floor=particleHeight(e[12],e[14],centerHeight)+.13;
+ const centerLift=Number.isFinite(floor)&&e[13]<floor-1e-5?floor-e[13]:0;
+ const edgeLift=quadPetalSupportLift(T,geometry,matrix,particleHeight,0,vertex);
+ return Math.max(centerLift,edgeLift?edgeLift+1e-5:0);
+}
+
 export function quadScaleAirbornePetal(e){
  const size=Math.hypot(e[0],e[1],e[2]),depth=Math.hypot(e[8],e[9],e[10]);
  if(!Number.isFinite(size)||!Number.isFinite(depth)||depth===0||Math.abs(size-depth)<1e-7)return false;
@@ -960,7 +973,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    mesh.castShadow=false;
    originalGeometry.dispose();
    airborneVisible=()=>mesh.visible;
-   const matrix=new T.Matrix4(),particleSphere=new T.Sphere();
+   const matrix=new T.Matrix4(),particleSphere=new T.Sphere(),vertex=new T.Vector3();
    if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
    if(!mesh.boundingSphere)mesh.boundingSphere=new T.Sphere();
    // The shared engine's floor is spawn-relative. Recheck the current
@@ -982,10 +995,8 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
       mesh.setMatrixAt(i,matrix);changed=true;continue;
      }
      let corrected=quadScaleAirbornePetal(e);
-     if(Number.isFinite(y)&&e[13]<y+.26){
-      const floor=particleHeight(e[12],e[14],y)+.13;
-      if(Number.isFinite(floor)&&e[13]<floor-1e-5){e[13]=floor;corrected=true;}
-     }
+     const lift=quadAirborneFloorLift(T,mesh.geometry,matrix,particleHeight,y,vertex);
+     if(lift){e[13]+=lift;corrected=true;}
      // Hide only the rendered instance while its flight enters a mapped
      // building. The next factory update restores the original trajectory
      // and fade; keep translation, floor correction and particle count.
