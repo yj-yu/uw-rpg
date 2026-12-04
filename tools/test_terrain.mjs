@@ -277,14 +277,17 @@ console.log('SNU simulated weather: deterministic daily cover, cloud drift and v
    constructor(x=0,y=0,z=0,w=0){this.set(x,y,z,w)}
    set(x,y,z,w=0){Object.assign(this,{x,y,z,w});return this}
    copy(v){return this.set(v.x,v.y,v.z,v.w)}
+   // Match Three.js Vector3's chainable API used by the SNU sun/moon light floor.
+   multiplyScalar(s){this.x*=s;this.y*=s;this.z*=s;return this}
+   normalize(){return this.multiplyScalar(1/(Math.hypot(this.x,this.y,this.z)||1))}
   }
   class Mesh{constructor(g,m){this.geometry=g;this.material=m;this.position=new Vector()}}
   class Material{constructor(o){Object.assign(this,o)}}
   const T={Color,Vector3:Vector,Vector4:Vector,Mesh,ShaderMaterial:Material,SphereGeometry:class{}};
   const scene=()=>({fog:{color:new Color()},add(){}});
   const light=()=>({color:new Color(),groundColor:new Color(),position:new Vector()});
-  const cam={position:new Vector(1,2,3)},s=scene();
-  const sky=createSeattleSky(T,s,cam,light(),light(),{now:new Date('2026-12-04T00:00:00Z')});
+  const cam={position:new Vector(1,2,3)},s=scene(),sun=light();
+  const sky=createSeattleSky(T,s,cam,sun,light(),{now:new Date('2026-12-04T00:00:00Z')});
   const u=sky.uniforms.uCloud.value,near=(a,b)=>Math.abs(a-b)<1e-10;
   for(let i=0;i<100;i++)sky.update(.1);
   check(near(u.y,.04)&&near(u.z,.025),'clear wind rate');
@@ -302,6 +305,17 @@ console.log('SNU simulated weather: deterministic daily cover, cloud drift and v
   const review=createSeattleSky(T,scene(),cam,light(),light(),{review:true});
   review.update(10);review.setOvercast(true);review.update(10);
   check(review.uniforms.uCloud.value.y===0&&review.uniforms.uCloud.value.z===0,'deterministic review cloud phase');
+  // Exercise the actual adapter over a full winter day, including the lunar branch.
+  let lunar=0,solar=0;
+  for(let hour=0;hour<24;hour++){
+   sky.update(150);
+   const S=sky.uniforms.sunDir.value,M=sky.uniforms.uMoonDir.value;
+   const useMoon=S.y<Math.sin(-3.5*Math.PI/180)&&M.y>Math.sin(-Math.PI/180);
+   const d=useMoon?M:S,y=Math.max(d.y,useMoon?.08:.05),scale=400/Math.hypot(d.x,y,d.z);
+   check(near(sun.position.x,d.x*scale)&&near(sun.position.y,y*scale)&&near(sun.position.z,d.z*scale),'SNU normalized light floor');
+   if(useMoon)lunar++;else solar++;
+  }
+  check(lunar>0&&solar>0,'winter fixture covers both solar and lunar light');
   return checks;
  }
  console.log('SNU continuous Seattle cloud drift: '+cloudDriftRegression(createSeattleSky,assert)+' checks passed');

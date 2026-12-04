@@ -149,7 +149,32 @@ export function elevationRange(heights){
  for(const h of heights){minH=Math.min(minH,h);maxH=Math.max(maxH,h);}
  return [minH,maxH];
 }
-export function makeTerrain(T,scene,data){
+// Maintainer-authorized SNU render.js patchWater (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e).
+// Reuse its directional sky gradient in the existing Three r160 standard material.
+// This is an artistic surface reflection, not bathymetry or a measured optical model.
+export function bindWaterSky(material,sky){
+ const keys={uwWaterTop:'top',uwWaterHor:'hor',uwWaterHaze:'uSunHaze',uwWaterScat:'uScat',uwWaterSun:'sunDir'};
+ if(!sky||!Object.values(keys).every(key=>sky[key]))return false;
+ const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey();
+ material.onBeforeCompile=function(shader,renderer){
+  previous?.call(this,shader,renderer);
+  const marker='#include <opaque_fragment>';
+  if(!shader.fragmentShader.includes(marker))return;
+  for(const [name,key] of Object.entries(keys))shader.uniforms[name]=sky[key];
+  shader.fragmentShader='uniform vec3 uwWaterTop,uwWaterHor,uwWaterHaze,uwWaterSun;\nuniform float uwWaterScat;\n'+shader.fragmentShader.replace(marker,`
+    vec3 uwR = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+    float uwRy = max(uwR.y, 0.0);
+    vec3 uwHz = mix(uwWaterHor, uwWaterHaze, uwWaterScat * pow(max(dot(uwR, uwWaterSun), 0.0), 6.0));
+    vec3 uwSkyR = mix(uwHz, uwWaterTop, pow(uwRy, 0.48));
+    float uwF = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0);
+    outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF);
+    #include <opaque_fragment>`);
+ };
+ material.customProgramCacheKey=()=>cacheKey+'|uw-snu-water-sky-v1';
+ material.needsUpdate=true;
+ return true;
+}
+export function makeTerrain(T,scene,data,skyUniforms){
  validateTerrainDataset(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
  const polygons=(data.water||[]).map(waterBounds);
@@ -182,6 +207,7 @@ export function makeTerrain(T,scene,data){
  }
  geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeBoundingSphere();const ground=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.name='USGS 3DEP bare-earth terrain';scene.add(ground);
  const waterMat=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide});
+ bindWaterSky(waterMat,skyUniforms);
  const makePath=(points,shape)=>{points.forEach(([a,b],i)=>i?shape.lineTo(a,-b):shape.moveTo(a,-b));shape.closePath();return shape};
  for(const p of polygons){const s=makePath(p.outer,new T.Shape());for(const h of p.holes)s.holes.push(makePath(h,new T.Path()));const g=new T.ShapeGeometry(s);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,waterMat);m.position.y=p.level;m.name=p.name||'NHD waterbody';scene.add(m)}
  // Flowline widths are cartographic approximations; centreline geometry is from WA Ecology NHD.
