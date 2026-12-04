@@ -1376,3 +1376,33 @@ test('shared-use evidence distinguishes mapped separation from missing or ambigu
     else assert(!a.story.includes('observe the mapped separation')&&!a.story.includes('observe shared use'));
   }
 });
+
+test('mapped numeric incline is interpreted in the independently validated walking direction',()=>{
+  const road={...trail,tags:{...trail.tags,incline:'0.7%'},points:[[0,0],[20,0]]};
+  const w={...world,roads:[road]};
+  const [a]=append([],w,open,terrainStub(()=>7));
+  assert.deepEqual(a.mappedInclineEvidence,{primaryWalkingPercent:0.7,alternativeWalkingPercent:-0.7});
+  assert(a.story.includes('primary entry 0.7% uphill; alternative entry 0.7% downhill'));
+  assert(a.story.includes('not a measurement of either 6 m approach'));
+  assert.equal(a.observation.maxSampledGradePercent,0);
+  // Reversing OSM nodes requires reversing a signed incline tag too.
+  const reversed={...road,points:road.points.slice().reverse(),tags:{...road.tags,incline:'-0.7%'}};
+  const [b]=append([],{...w,roads:[reversed]},open,terrainStub(()=>7));
+  assert.deepEqual(b.mappedInclineEvidence,a.mappedInclineEvidence);
+  assert.deepEqual(b.approach,a.approach);
+  const [c]=append([],w,x=>x<8,terrainStub(()=>7));
+  assert.deepEqual(c.mappedInclineEvidence,{primaryWalkingPercent:-0.7});
+  assert(c.story.includes('primary entry 0.7% downhill'));
+  assert(!c.story.includes('alternative entry 0.7%'));
+});
+test('mapped incline notes distinguish level, missing, ambiguous and nonfinite values',()=>{
+  for(const incline of ['up','down','0.7','1;2%','9'.repeat(400)+'%',undefined]){
+    const [a]=append([],{...world,roads:[{...trail,tags:{...trail.tags,incline}}]},open,terrainStub(()=>7));
+    assert.equal(a.mappedInclineEvidence,undefined);
+    assert(!a.story.includes('mapped way incline in walking order'));
+    assert(!a.story.includes('way incline '+incline));
+  }
+  const [level]=append([],{...world,roads:[{...trail,tags:{...trail.tags,incline:'-0%'}}]},open,terrainStub(()=>7));
+  assert.deepEqual(level.mappedInclineEvidence,{primaryWalkingPercent:0,alternativeWalkingPercent:0});
+  assert(level.story.includes('0% (level tag)'));
+});
