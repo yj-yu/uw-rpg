@@ -181,7 +181,8 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
   // Estimated folded slate ridge flashing: a narrow raised crown hides the
   // meeting line of the two slopes. Its outer edges sit on the existing
   // slope, and the end profile closes against the original gable.
-  if(detail==='high'){
+  {
+    // Keep the same ridge silhouette across LODs; only six extra triangles.
     const {start,end,near,far,eave,ridge}=plan.roof,mid=(near+far)/2;
     const halfWidth=.14,rise=.065;
     const y=ridge-(ridge-eave)*halfWidth/((far-near)/2);
@@ -196,6 +197,7 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
     capGeo.computeVertexNormals();capGeo.computeBoundingBox();capGeo.computeBoundingSphere();
     const cap=new T.Mesh(capGeo,new T.MeshStandardMaterial({color:0x515b56,roughness:.85}));
     cap.name='South wing folded ridge cap';root.add(cap);
+    if(detail!=='high')return root;
     // Estimated stone rake band on the two gable ends. End before the
     // eaves so the trim stays above the original flat supporting slab.
     // Keep this thin visual detail within the guarded mapped rectangle.
@@ -380,8 +382,8 @@ function validBakedRoofColors(g,m,name,detail){
 
 function validateBakedRoof(T,p,scene,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
-  const expected=new Set(['South wing slate slopes','South wing brick gables',
-    ...(detail==='high'?['South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging']:[])]);
+  const expected=new Set(['South wing slate slopes','South wing brick gables','South wing folded ridge cap',
+    ...(detail==='high'?['South wing stone rake bands','South wing slate eave edging']:[])]);
   const names=new Set();let valid=true,triangles=0;
   scene.updateMatrixWorld(true);
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
@@ -404,14 +406,14 @@ function validateBakedRoof(T,p,scene,detail){
     for(let i=0;i<a.count;i++){
       const x=a.getX(i),y=a.getY(i),z=a.getZ(i),[t,d]=local(x,z);
       if(![x,y,z].every(Number.isFinite)||t<start-.025||t>end+.025||d<near-.001||d>far+.001||
-        y<eave-.001||y>ridge+(detail==='high'?.066:.001)||
+        y<eave-.001||y>ridge+.066||
         Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)>1e-4||
         ![n.getX(i),n.getY(i),n.getZ(i)].every(Number.isFinite))valid=false;
     }
   });
-  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4661:6))return null;
+  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4661:12))return null;
   const box=new T.Box3().setFromObject(scene);
-  if(Math.abs(box.min.y-eave)>1e-4||Math.abs(box.max.y-ridge-(detail==='high'?.065:0))>1e-4)return null;
+  if(Math.abs(box.min.y-eave)>1e-4||Math.abs(box.max.y-ridge-.065)>1e-4)return null;
   // Confirm the baked bearing and datum against the mapped roof plan.
   for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){
     const [x,z]=p.at(start+(end-start)*i/10,-d);

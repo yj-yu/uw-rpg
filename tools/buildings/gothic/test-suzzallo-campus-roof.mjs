@@ -62,14 +62,14 @@ const low=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert.equal(low,null
 model.traverse(o=>{const mats=Array.isArray(o.material)?o.material:[o.material];for(const mat of mats)if(mat?.name==='upgraded roof')mat.name='Later wings muted roof';});
 assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'invalid'}),null);
 const coarse=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert(coarse);assert.equal(coarse.userData.detail,'low');
-assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),6);
+assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),12);
 model.remove(coarse);
-for(const [detail,count] of [['high',4661],['low',6]]){
+for(const [detail,count] of [['high',4661],['low',12]]){
  const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
  const {scene:roof}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
  roof.position.copy(model.position);roof.updateMatrixWorld(true);
  let triangles=0;roof.traverse(o=>{if(o.isMesh)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});assert.equal(triangles,count);
- const bounds=new T.Box3().setFromObject(roof);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-(detail==='high'?34.765:34.7))<1e-4);
+ const bounds=new T.Box3().setFromObject(roof);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-34.765)<1e-4);
  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(roof,true)[0];const expected=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-expected)<1e-4);}
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(roof,true).length,0);
 }
@@ -87,9 +87,9 @@ for(const [distance,expected] of [[30,0],[90,1],[80,1],[70,0],[84,0],[86,1]]){
  lod.update(camera);assert.equal(lod.getCurrentLevel(),expected);
  assert(lod.levels[expected].object.visible&&!lod.levels[1-expected].object.visible);
 }
-for(const [level,count] of [[lod.levels[0],4661],[lod.levels[1],6]]){
+for(const [level,count] of [[lod.levels[0],4661],[lod.levels[1],12]]){
  let triangles=0;level.object.traverse(m=>{if(m.isMesh)triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;});assert.equal(triangles,count);
- const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-(count===4661?34.765:34.7))<1e-4);
+ const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-34.765)<1e-4);
  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(level.object,true)[0];const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-y)<1e-4);}
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(level.object,true).length,0);
 }
@@ -136,7 +136,7 @@ const {scene:lowDecoded}=await new GLTFLoader().parseAsync(lowBin.buffer.slice(l
 for(const channel of ['r','g','b'])assert(Math.abs(lowDecoded.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing slate slopes')).material.color[channel]-coarse.children[0].material.color[channel])<1e-7);
 
 
-// Raised ridge cap is a near-only detail; its edges join the old slate slope.
+// The shared ridge cap preserves the same silhouette in both detail levels.
 model.add(patch);model.updateMatrixWorld(true);
 const ridgeCap=patch.getObjectByName('South wing folded ridge cap');assert(ridgeCap);
 assert.equal(ridgeCap.geometry.attributes.position.count,18);
@@ -332,4 +332,14 @@ model.remove(roofLOD);assert.equal(model.children.length,before);
  assert.equal(await pending,null);entry.mesh=model;
  assert.equal(model.children.length,before);
  assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,{...entry,id:'way/2955450'},loader,urls),null);
+}
+
+// The actual baked cap must be identical at both LODs, including material and winding.
+{
+ const decode=async detail=>{const b=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');return (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')).scene;};
+ const name=T.PropertyBinding.sanitizeNodeName('South wing folded ridge cap');
+ const a=(await decode('high')).getObjectByName(name),b=(await decode('low')).getObjectByName(name);assert(a&&b);
+ for(const attr of ['position','normal'])assert.deepEqual(a.geometry.attributes[attr].array,b.geometry.attributes[attr].array);
+ assert.deepEqual(a.geometry.index.array,b.geometry.index.array);assert(a.material.color.equals(b.material.color));
+ for(const detail of ['high','low']){const cap=(await decode(detail)).getObjectByName(name);cap.updateMatrixWorld(true);for(const x of [0.2,0.5,0.8]){const [wx,wz]=p.at(start+(end-start)*x,-(near+far)/2);const hit=new T.Raycaster(new T.Vector3(wx-model.position.x,100,wz-model.position.z),new T.Vector3(0,-1,0)).intersectObject(cap,true)[0];assert(hit&&Math.abs(hit.point.y-ridge-.065)<1e-4);}}
 }
