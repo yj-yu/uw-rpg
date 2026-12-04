@@ -686,6 +686,8 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     // sample each footprint edge without moving the mapped garden outline.
     if(!villageFootprintEdgesFree(blocked,x,z,radius))continue;
     const y=drape.height(x,z);if(!Number.isFinite(y))continue;
+    // Share the SNU support check with furniture, using the crown radius.
+    if(!villageFurnitureFlatOK(drape.height,x,z,radius))continue;
     pool.push({x,z,y,areaId:area.id,radius});
    }
   }
@@ -789,6 +791,9 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
    color.set(gardenCoverTint(x,z)).multiplyScalar(gardenCoverTone(x,z));mesh.setColorAt(slot,color);
   });
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+  // KAIST riverPlants receives terrain/structure shadows on woody cover.
+  // The renderer controls actual shadow work; treeSectorLOD copies the flag.
+  mesh.receiveShadow=true;
   mesh.computeBoundingSphere();mesh.name='Village garden groundcover proxies '+key;
   mesh.userData.osmGardenIds=[...new Set(sector.map(({site})=>site.areaId))];
   // Shared KAIST LOD helper: preserve buffers, world offsets and hysteresis.
