@@ -422,3 +422,33 @@ for(const detail of ['high','low']){
  assert(slope);const keys=planeKeys(slope.geometry);assert.equal(keys.size,2);slopeNormalSets.push([...keys].sort());
 }
 assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
+
+// Actual GLTFLoader scenes receive a shared metric running-bond texture at
+// attachment, not in the serialized GLBs. It must not alter their positions.
+{
+ const decode=async detail=>{const b=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');return (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')).scene;};
+ const hi=await decode('high'),lo=await decode('low');
+ const name=T.PropertyBinding.sanitizeNodeName('South wing brick gables');
+ const high=hi.getObjectByName(name),low=lo.getObjectByName(name);
+ const originals=[high,low].map(m=>({g:m.geometry,mat:m.material,positions:m.geometry.attributes.position.array.slice()}));
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ const tex=high.material.map;assert(tex?.isDataTexture);assert.equal(tex,low.material.map);
+ assert.equal(tex.image.width,64);assert.equal(tex.image.height,32);
+ assert.equal(tex.image.data.byteLength,8192);assert.equal(tex.wrapS,T.RepeatWrapping);
+ assert.equal(tex.wrapT,T.RepeatWrapping);assert.equal(tex.minFilter,T.LinearMipmapLinearFilter);assert(tex.generateMipmaps);
+ for(const [i,m] of [high,low].entries()){
+  assert.notEqual(m.geometry,originals[i].g);assert.notEqual(m.material,originals[i].mat);
+  assert.equal(originals[i].g.attributes.uv,undefined);assert.equal(originals[i].mat.map,null);
+  assert.deepEqual(m.geometry.attributes.position.array,originals[i].positions);
+  const a=m.geometry.attributes.position,uv=m.geometry.attributes.uv;
+  assert.equal(uv.count,a.count);
+  for(let j=0;j<a.count;j++){
+   const d=(a.getX(j)+model.position.x-cx)*(cx-ax)+(a.getZ(j)+model.position.z-cz)*(cz-az)+1;
+   assert(Math.abs(uv.getX(j)-(d-near)/.44)<1e-4);
+   assert(Math.abs(uv.getY(j)-(a.getY(j)-eave)/.15)<1e-4);
+  }
+ }
+ const data=tex.image.data;
+ assert.equal(data[4*64],255);assert.equal(data[4*(17*64+16)],255);assert(data[4*17*64]<255);
+ model.remove(root);assert.equal(model.children.length,before);
+}
