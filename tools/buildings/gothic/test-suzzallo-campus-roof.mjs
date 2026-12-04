@@ -111,3 +111,18 @@ for(let i=0;i<packedColors.count;i++){
  assert.equal(packedColors.getW(i),1);
  for(const key of ['getX','getY','getZ'])assert(Math.abs(packedColors[key](i)-originalColors[key](i))<=.5/255+1e-7);
 }
+
+// Area-weighted linear slate color prevents a systematic brightness jump at the LOD boundary.
+let slateArea=0,slateWeighted=0;
+const va=new T.Vector3(),vb=new T.Vector3(),vc=new T.Vector3(),ab=new T.Vector3(),ac=new T.Vector3();
+for(let i=0;i<tileGeo.index.count;i+=3){
+ const [a,b,c]=[0,1,2].map(k=>tileGeo.index.getX(i+k));
+ va.fromBufferAttribute(tilePositions,a);vb.fromBufferAttribute(tilePositions,b);vc.fromBufferAttribute(tilePositions,c);
+ const area=ab.subVectors(vb,va).cross(ac.subVectors(vc,va)).length()/2;
+ slateArea+=area;slateWeighted+=area*(originalColors.getX(a)+originalColors.getX(b)+originalColors.getX(c))/3;
+}
+const slateMean=slateWeighted/slateArea;
+for(const channel of ['r','g','b'])assert(Math.abs(coarse.children[0].material.color[channel]/patch.children[0].material.color[channel]-slateMean)<1e-7);
+const lowBin=read('assets/buildings/gothic/suzzallo-south-roof-low.glb');
+const {scene:lowDecoded}=await new GLTFLoader().parseAsync(lowBin.buffer.slice(lowBin.byteOffset,lowBin.byteOffset+lowBin.byteLength),'');
+for(const channel of ['r','g','b'])assert(Math.abs(lowDecoded.getObjectByName('South wing slate slopes').material.color[channel]-coarse.children[0].material.color[channel])<1e-7);

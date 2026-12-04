@@ -38,6 +38,23 @@ function suzzalloRoofLattice(p,detail){
   };
   return {ts,ds,courses,columns,vertex};
 }
+// The distant slate material uses the surface-area weighted mean of the
+// near tiles in linear RGB, not the brightest tile's untinted base color.
+// Every course spans equal slope distance; end tiles cover half a column.
+const slateShade=(side,row,col)=>.88+.12*(((col+(row%2))*37+row*17+side*13)%19)/18;
+function meanSlateShade(p){
+  const {columns,courses}=suzzalloRoofLattice(p,'high');
+  let sum=0,area=0;
+  for(let side=0;side<2;side++)for(let row=0;row<courses;row++){
+    const stagger=(side*courses+row)%2===1;
+    const count=columns+(stagger?1:0);
+    for(let col=0;col<count;col++){
+      const weight=stagger&&(col===0||col===count-1)?.5:1;
+      sum+=weight*slateShade(side,row,col);area+=weight;
+    }
+  }
+  return sum/area;
+}
 function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
   const {ts,ds,courses,columns,vertex}=suzzalloRoofLattice(p,detail);
   const positions=[],colors=[],indices=[],high=detail==='high';
@@ -68,7 +85,7 @@ function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
         for(let i=0;i<farEdge.length-1;i++)indices.push(index,farEdge[i],farEdge[i+1]);
         if(high){
           // Coplanar groups, no invented raised seams or extra draw calls.
-          const shade=.88+.12*(((col+(row%2))*37+row*17+side*13)%19)/18;
+          const shade=slateShade(side,row,col);
           for(let i=index;i<positions.length/3;i++)colors.push(shade,shade,shade);
         }
       }
@@ -81,6 +98,7 @@ function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
   g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
   const material=baseMaterial.clone();
   material.color.setHex(0x59665f);material.vertexColors=high;material.side=T.FrontSide;
+  if(!high)material.color.multiplyScalar(meanSlateShade(p));
   const mesh=new T.Mesh(g,material);mesh.name='Inset slate reading-room roof';
   return mesh;
 }
