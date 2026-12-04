@@ -508,6 +508,16 @@ export function villageFurnitureSiteBlocked(world,blocked,mappedClearance,exactH
  return !inVillage(world,x,z)||blocked(x,z,r)||!villageGardenFootprintFree(blocked,x,z,r)||mappedClearance(x,z,r)||!villageFurnitureFlatOK(exactHeight,x,z,Math.max(.5,r));
 }
 
+// SNU streetscape.js:mountLayer (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
+// Publish only this loader's furniture group, receiving existing shadows.
+// Keep casters, instance matrices, geometry and materials unchanged.
+export function publishVillageFurniture(scene,staging){
+ for(const group of [...staging.children]){
+  group.traverse(mesh=>{if(mesh.isInstancedMesh)mesh.receiveShadow=true;});
+  scene.add(group);
+ }
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
@@ -516,7 +526,12 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,gro
  const drape=promenadeDrape(groundGeometry);
  const exactHeight=(x,z)=>drape?.contains(x,z)?drape.height(x,z):height(x,z);
  const mappedClearance=villageFurnitureClearance(world,blocked);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>villageFurnitureSiteBlocked(world,blocked,mappedClearance,exactHeight,x,z,r),center,exactHeight);
+ // The global furniture loader may also run concurrently. Stage only the
+ // Village call, then publish its existing root without a new hierarchy.
+ const staging=new T.Group();
+ const count=await addCampusFurniture(T,staging,nearby,(x,z,r)=>villageFurnitureSiteBlocked(world,blocked,mappedClearance,exactHeight,x,z,r),center,exactHeight);
+ publishVillageFurniture(scene,staging);
+ return count;
 }
 
 

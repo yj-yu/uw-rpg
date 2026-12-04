@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -1371,4 +1371,29 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  assert(villageFurnitureSiteBlocked(world,clear,clear,level,...pt(231,0),1.4));
  console.log('Village SNU furniture adapter rejects all eight blocked footprint edges');
+}
+
+ 
+// SNU streetscape shadow policy must affect only the Village loader's
+// instances, even if the shared loader publishes elsewhere concurrently.
+{
+ const scene=new T.Scene(),staging=new T.Group(),village=new T.Group(),other=new T.Group();
+ const geometry=new T.BoxGeometry(1,1,1),material=new T.MeshStandardMaterial();
+ const matrix=new T.Matrix4().makeTranslation(12,3,-7);
+ const local=new T.InstancedMesh(geometry,material,2),remote=new T.InstancedMesh(geometry,material,1);
+ local.setMatrixAt(0,matrix);local.setMatrixAt(1,new T.Matrix4().makeScale(2,1,1));
+ const previous=Array.from(local.instanceMatrix.array);
+ village.add(local);other.add(remote);scene.add(other);staging.add(village);
+ publishVillageFurniture(scene,staging);
+ assert.equal(staging.children.length,0);
+ assert.equal(village.parent,scene);
+ assert.equal(scene.children.length,2);
+ assert(local.receiveShadow);assert(!local.castShadow);
+ assert(!remote.receiveShadow);assert(!remote.castShadow);
+ assert.equal(local.geometry,geometry);assert.equal(local.material,material);
+ assert.deepEqual(Array.from(local.instanceMatrix.array),previous);
+ assert.equal(local.count,2);
+ publishVillageFurniture(scene,staging);assert.equal(scene.children.length,2);
+ geometry.dispose();material.dispose();
+ console.log('Village SNU furniture shadow reception is isolated to its loaded instances');
 }
