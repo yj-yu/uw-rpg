@@ -434,7 +434,18 @@ for(const m of turfMeshes){
  assert.equal(tex.version,version,'Repeated turf draw re-uploaded texture');
  m.onBeforeRender({capabilities:{getMaxAnisotropy:()=>2}});
  assert.equal(tex.anisotropy,2);
- const p=m.geometry.attributes.position,uv=m.geometry.attributes.uv;
+ const p=m.geometry.attributes.position,uv=m.geometry.attributes.uv,c=m.geometry.attributes.color;
+ const green=new T.Color(0x638b49),shades=new Set();
+ // Direct DEM parcels retain the shared donor's spatial brightness.
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i);
+  const noise=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13);
+  assert(Math.abs(c.getX(i)-green.r*noise)<1e-5);
+  assert(Math.abs(c.getY(i)-green.g*noise)<1e-5);
+  assert(Math.abs(c.getZ(i)-green.b*noise)<1e-5);
+  shades.add(c.getY(i));
+ }
+ assert(shades.size>1,'Tagged turf must retain donor vertex variation');
  assert.equal(p.count,uv.count);
  for(let i=0;i<p.count;i++){assert(Math.abs(uv.getX(i)-p.getX(i)*2)<.001);assert(Math.abs(uv.getY(i)-p.getZ(i)*2)<.001);}
 }
