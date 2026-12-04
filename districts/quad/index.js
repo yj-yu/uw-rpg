@@ -230,7 +230,18 @@ export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false){
   const joint=[tip[0]+dx*.24,tip[1]-.14,tip[2]+dz*.24];
   const end=[tip[0]+dx*.52,tip[1]-.49-i*.11,tip[2]+dz*.52];
   const safe=p=>{const y=heightAt(p[0],p[2]);return Number.isFinite(y)&&p[1]-y>=2.5&&!blocked(p[0],p[2],.12)};
-  if(safe(joint)&&safe(end))result.push({joint,end});
+  // Keep the same DEM and building-clearance checks along both connected
+  // woody segments, not just at their tips. A short branchlet can cross a
+  // steep terrain edge or a footprint between otherwise clear endpoints.
+  const clearSegment=(a,b)=>{
+   const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.10));
+   for(let j=0;j<=steps;j++){
+    const t=j/steps;
+    if(!safe(a.map((v,k)=>v+(b[k]-v)*t)))return false;
+   }
+   return true;
+  };
+  if(clearSegment(tip,joint)&&clearSegment(joint,end))result.push({joint,end});
  }
  return result;
 }
