@@ -288,7 +288,7 @@ export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false,scale=1){
    }
    return true;
   };
-  if(clearSegment(tip,joint)&&clearSegment(joint,end))result.push({joint,end});
+  if(clearSegment(tip,joint)&&clearSegment(joint,end))result.push({joint,end,index:i});
  }
  return result;
 }
@@ -621,12 +621,13 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
         if(hues.length)crown.push({p:end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
         // crown batch for smaller pendant blossom clusters, not more draw calls.
-        for(const [twigIndex,twig] of quadHangingTwigs(end,angle,heightAt,blocked,shapeScale).entries()){
+        for(const twig of quadHangingTwigs(end,angle,heightAt,blocked,shapeScale)){
           branch(end,twig.joint,.023*shapeScale,0x786357,true);
           branch(twig.joint,twig.end,.012*shapeScale,0x877164,true);
           // Keep the existing KAIST-derived crown geometry/material for all leafy seasons.
-          // Summer retains fine terminal foliage; autumn sheds half of these clusters.
-          if(season==='spring'||season==='summer'||(season==='autumn'&&twigIndex===0)){
+          // Summer retains fine terminal foliage; autumn sheds the second seeded cluster.
+          // Keep the original index even if the first branchlet is rejected.
+          if(season==='spring'||season==='summer'||(season==='autumn'&&twig.index===0)){
             const s=(season==='autumn'?[.22,.19,.22]:[.28,.24,.28]).map(v=>v*shapeScale);
             crown.push({p:twig.end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
           }
