@@ -394,6 +394,44 @@ function validBakedRoofColors(g,m,name,detail){
   return true;
 }
 
+// The five exported primitives are flat-faced and have fixed topology.
+// Sparse support rays cannot detect a missing, duplicated or back-facing
+// triangle between probe locations. Validate the actual indexed surfaces.
+function validBakedRoofFaces(g,name,detail,roof){
+  const counts={
+    'South wing slate slopes':detail==='high'?4537:4,
+    'South wing brick gables':detail==='high'?66:2,
+    'South wing folded ridge cap':6,
+    'South wing stone rake bands':32,
+    'South wing slate eave edging':20
+  };
+  const a=g.attributes.position,n=g.attributes.normal,idx=g.index;
+  if(idx.count!==3*counts[name])return false;
+  const keys=new Set();let area=0;
+  const point=i=>[a.getX(i),a.getY(i),a.getZ(i)];
+  for(let i=0;i<idx.count;i+=3){
+    const ids=[idx.getX(i),idx.getX(i+1),idx.getX(i+2)];
+    if(ids.some(k=>!Number.isInteger(k)||k<0||k>=a.count))return false;
+    const [p,q,r]=ids.map(point);
+    const u=q.map((v,k)=>v-p[k]),v=r.map((v,k)=>v-p[k]);
+    const x=u[1]*v[2]-u[2]*v[1],y=u[2]*v[0]-u[0]*v[2],z=u[0]*v[1]-u[1]*v[0];
+    const length=Math.hypot(x,y,z);
+    if(!Number.isFinite(length)||length<1e-6)return false;
+    const key=[p,q,r].map(p=>p.join(',')).sort().join('|');
+    if(keys.has(key))return false;
+    keys.add(key);area+=length/2;
+    for(const k of ids){
+      const dot=(x*n.getX(k)+y*n.getY(k)+z*n.getZ(k))/length;
+      if(!Number.isFinite(dot)||dot<.9999)return false;
+    }
+  }
+  if(name==='South wing slate slopes'){
+    const expected=2*(roof.end-roof.start)*Math.hypot((roof.far-roof.near)/2,roof.ridge-roof.eave);
+    if(Math.abs(area-expected)>expected*1e-5)return false;
+  }
+  return true;
+}
+
 function validateBakedRoof(T,p,scene,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
   const expected=new Set(['South wing slate slopes','South wing brick gables','South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging']);
@@ -413,7 +451,7 @@ function validateBakedRoof(T,p,scene,detail){
       !g.index||g.index.count%3||g.drawRange.start!==0||g.drawRange.count<g.index.count||
       !m.visible||m.transparent||m.opacity!==1||m.alphaTest!==0||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
       ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
-    if(!validBakedRoofColors(g,m,name,detail)){valid=false;return;}
+    if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)){valid=false;return;}
     names.add(name);triangles+=g.index.count/3;
     for(let i=0;i<g.index.count;i++)if(!Number.isInteger(g.index.getX(i))||g.index.getX(i)<0||g.index.getX(i)>=a.count)valid=false;
     for(let i=0;i<a.count;i++){

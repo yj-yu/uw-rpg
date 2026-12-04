@@ -254,6 +254,24 @@ changedColors.setW(0,0);rejectColor();
 changedColors.setW(0,1);changedColors.setX(0,0);rejectColor();
 highSlope.geometry.setAttribute('color',highColors);
 lowSlope.material.vertexColors=true;rejectColor();lowSlope.material.vertexColors=false;
+// Sparse rays alone miss damaged topology or inverted lighting between probes.
+const indices=lowSlope.geometry.index;
+const [a0,a1,a2]=[indices.getX(0),indices.getX(1),indices.getX(2)];
+const rejectTopology=()=>{
+ assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+ assert.equal(attachCampusSuzzalloBakedRoof(T,entry,lo,{detail:'low'}),null);
+ assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+ assert.equal(model.children.length,before);
+};
+indices.setX(1,a0);rejectTopology();indices.setX(1,a1);
+indices.setX(1,a2);indices.setX(2,a1);rejectTopology();
+indices.setX(1,a1);indices.setX(2,a2);
+const normal=lowSlope.geometry.attributes.normal;
+const savedNormal=[normal.getX(a0),normal.getY(a0),normal.getZ(a0)];
+normal.setXYZ(a0,...savedNormal.map(v=>-v));rejectTopology();normal.setXYZ(a0,...savedNormal);
+const savedFace=[indices.getX(3),indices.getX(4),indices.getX(5)];
+for(let k=0;k<3;k++)indices.setX(3+k,[a0,a1,a2][k]);
+rejectTopology();for(let k=0;k<3;k++)indices.setX(3+k,savedFace[k]);
 const roofLOD=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(roofLOD);
 assert.equal(roofLOD.userData.probes,55);assert.equal(roofLOD.userData.detail,'auto');
 assert.equal(model.children.length,before+1);
