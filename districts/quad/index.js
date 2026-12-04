@@ -1028,7 +1028,9 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
      // and fade; keep translation, floor correction and particle count.
      if(airborneBlocked(e[12],e[14])){
       for(const j of [0,1,2,4,5,6,8,9,10])e[j]=0;
-      corrected=true;
+      // As with unsupported DEM samples, a hidden slot contributes no
+      // visible geometry. Exclude it from the shared culling sphere.
+      mesh.setMatrixAt(i,matrix);changed=true;continue;
      }
      if(corrected){
       // Match the Float32 instance buffer before computing its exact bounds.
