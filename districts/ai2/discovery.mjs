@@ -115,7 +115,7 @@ function validatedApproach(p, points, blocked, height, direction) {
 // Both independent entries share the same walking-order summary. Retain
 // the final mapped leg, not just the entry-to-checkpoint chord.
 function summarizeApproach(g) {
-  const roundMetre=v=>Math.round(v*10)/10 || 0;
+  const roundMetre=signedDecimetres;
   const route=g.points, entry=route[0], end=route.at(-1);
   const previous=route.slice(0,-1).reverse().find(q=>Math.hypot(end[0]-q[0],end[1]-q[1])>1e-6);
   return {
@@ -156,7 +156,7 @@ function steepestSection(g) {
   return {startDistanceMetres:round(6-best.a.distanceFromCheckpoint),
     endDistanceMetres:round(6-best.b.distanceFromCheckpoint),
     startXZ:best.a.xz.slice(),endXZ:best.b.xz.slice(),
-    signedGradePercent:Math.round(best.grade*10)/10||0};
+    signedGradePercent:signedDecimetres(best.grade)};
 }
 export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
   // The demo world is not geographic. The collision callback must be the shared
@@ -217,7 +217,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(!Number.isFinite(y))return false;
         // Values describe the rendered dry-ground model, not a survey, water
         // depth or accessibility rating. The shared terrain loader validates NAVD88.
-        p.observation={approachMetres:6,maxSampledGradePercent:Math.round(chosen.maxGrade*1000)/10,groundElevationMetres:Math.round(y*10)/10,
+        p.observation={approachMetres:6,maxSampledGradePercent:Math.round(chosen.maxGrade*1000)/10,groundElevationMetres:signedDecimetres(y),
           maxSampledUphillGradePercent:Math.round(chosen.maxUphill*1000)/10 || 0,
           maxSampledDownhillGradePercent:Math.round(chosen.maxDownhill*1000)/10 || 0};
         // A local six-metre approach cue for the shared journal/map; not a
