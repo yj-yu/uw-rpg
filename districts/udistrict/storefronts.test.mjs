@@ -746,7 +746,7 @@ for(const [material,hex] of [['brick',[167,120,100]],['concrete',[197,193,186]]]
   assert.ok(colored.materialIndices[0].includes(i/3));
   changed++;
  }
- assert.equal(changed,12);
+ assert.equal(changed,18);
 }
 const noShellTags=storefrontVertices(plans.map(({shellMaterial,...p})=>p),h,dem.grid);
 assert.deepEqual(exact.positions,noShellTags.positions);
@@ -867,7 +867,7 @@ for(let shellTint=0;shellTint<shellPalette.length;shellTint++){
   assert.deepEqual(tinted.colors.slice(i,i+3),cap?expected.map(v=>v*.70):expected);
   assert.ok(tinted.materialIndices[0].includes(i/3));changed++;
  }
- assert.equal(changed,12);
+ assert.equal(changed,18);
 }
 const tintPlans=plans.filter(p=>p.shellTint!==undefined);
 assert.ok(tintPlans.length>0);
@@ -1168,3 +1168,23 @@ for(const p of [fixture,reverse]){
 const upperStopTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.225).length;
 assert.equal(upperStopTriangles,shoeTriangles);
 console.log(JSON.stringify({upperGlazingStops:upperStopTriangles/10,upperStopTriangles}));
+
+// The exposed 35 mm side returns blend from the darker base to the existing
+// fascia cap tint without adding faces or a new material group.
+for(const p of [fixture,reverse]){
+ for(const shellTint of [undefined,0,4]){
+  const mesh=storefrontVertices([{...p,shellTint}],()=>0);
+  const expected=shellTint===undefined?[.26,.23,.21]:[shellPalette[shellTint]>>16&255,shellPalette[shellTint]>>8&255,shellPalette[shellTint]&255].map(v=>linearByte(v)*.70);
+  let sideVertices=0,topVertices=0;
+  for(let i=0;i<mesh.positions.length;i+=9){
+   if(mesh.colors[i]!==.25)continue;
+   for(let j=i;j<i+9;j+=3){
+    const top=Math.abs(mesh.positions[j+1]-3.15)<1e-9;
+    assert.deepEqual(mesh.colors.slice(j,j+3),top?expected:[.25,.22,.20]);
+    assert.ok(mesh.materialIndices[0].includes(j/3));
+    sideVertices++;if(top)topVertices++;
+   }
+  }
+  assert.equal(sideVertices,12);assert.equal(topVertices,6);
+ }
+}

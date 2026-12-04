@@ -496,7 +496,9 @@ export function storefrontVertices(plans,height,grid){
     const nx=-(fz-bz)*(top-low),nz=(fx-bx)*(top-low);
     const flip=(nx*dx+nz*dz)*side<0;
     for(const j of flip?[0,2,1,0,3,2]:[0,1,2,0,2,3]){
-     materialIndices[0].push(positions.length/3);positions.push(...corners[j]);colors.push(...palette.sideReturn);
+     materialIndices[0].push(positions.length/3);// Match the adjacent fascia cap at the top; preserve the darker plinth edge.
+     // The existing vertex-color interpolation keeps this narrow return in one material batch.
+     positions.push(...corners[j]);colors.push(...(j<2?palette.sideReturn:headerReturn));
     }
    }
   }
