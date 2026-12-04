@@ -115,3 +115,33 @@ console.log('SNU sky quality:',10,'checks passed');
  assert(twilight>0&&daylight>0&&night>0,'covers visible, fading, and hidden sun');
  console.log('SNU twilight:',checks,'checks passed');
 }
+
+ // SNU's directional-light floor is separate from the physical sky direction.
+ // Color backgrounds track the horizon even when a scene has no fog.
+{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(),light=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ const bg=new T.Color(0xff00ff);scene.background=bg;scene.fog=new T.Fog(0xffffff,250,1600);
+ const sky=createSeattleSky(T,scene,cam,light,ambient,{now});
+ const start=Date.UTC(2026,2,21,12);
+ let checked=0,low=0,high=0;
+ for(let min=0;min<1440;min+=5){
+   if(min)sky.update(12.5);
+   const ms=start+min*60000,{doy,hour}=clockParts(ms),s=sunAt(doy,hour),m=moonAt(ms);
+   for(const wet of [false,true]){
+     sky.setOvercast(wet);
+     assert.equal(scene.background,bg,'preserve background object');
+     close(bg,sky.uniforms.hor.value,'background tracks horizon');
+     close(scene.fog.color,bg,'fog and background agree');checked+=3;
+     close(sky.uniforms.sunDir.value,new T.Vector3(s.x,s.y,s.z),'physical solar direction unchanged');checked++;
+     if(s.el*180/Math.PI>=-3.5||m.el*180/Math.PI<=-1){
+       close(light.position,new T.Vector3(s.x,Math.max(s.y,.05),s.z).normalize().multiplyScalar(400),'donor directional floor');checked++;
+       if(s.y<.05)low++;else high++;
+     }
+   }
+ }
+ assert(low>0&&high>0,'covers clamped and unclamped sun');
+ scene.fog=null;sky.setOvercast(false);close(bg,sky.uniforms.hor.value,'background without fog');
+ const texture=new T.Texture();scene.background=texture;sky.setOvercast(true);assert.equal(scene.background,texture,'texture preserved');
+ scene.background=null;sky.setOvercast(false);assert.equal(scene.background,null,'null background preserved');
+ console.log('SNU horizon and directional floor:',checked+4,'checks passed');
+}
