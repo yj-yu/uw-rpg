@@ -674,7 +674,12 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     if(nearStreet(x,z,radius+.15))continue;
     // Leave a clear root collar around shared mapped tree/row locations.
     if(nearRoot(x,z,radius))continue;
-    pool.push({x,z,y:drape.height(x,z),areaId:area.id,radius});
+    // KAIST campus-planting.js riverPlants footprint probe (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
+    // The shared blocked callback tests wetness at its center only; also
+    // sample each footprint edge without moving the mapped garden outline.
+    if(![[radius,0],[-radius,0],[0,radius],[0,-radius]].every(([dx,dz])=>!blocked(x+dx,z+dz,0)))continue;
+    const y=drape.height(x,z);if(!Number.isFinite(y))continue;
+    pool.push({x,z,y,areaId:area.id,radius});
    }
   }
   if(pool.length)pools.push({pool,used:new Uint8Array(pool.length),nearest:new Float64Array(pool.length).fill(Infinity),cx:(minX+maxX)/2,cz:(minZ+maxZ)/2,placed:0,left:pool.length});

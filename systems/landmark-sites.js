@@ -27,6 +27,18 @@ export function insideBuilding(x,z,outer,holes=[]){
  return insideRing(x,z,outer)&&!holes.some(ring=>insideRing(x,z,ring));
 }
 
+export function allenLibraryPassage(roads){
+ const way=roads.find(road=>String(road.id)==='476746218'&&road.tags?.covered==='yes');
+ if(!way?.points?.length)return null;
+ const [ax,az]=way.points[0], [bx,bz]=way.points.at(-1);
+ const length=Math.hypot(bx-ax,bz-az);
+ if(length<5||length>15)return null;
+ const dx=(bx-ax)/length,dz=(bz-az)/length;
+ // The opening uses the mapped walk's axis and extends beyond both portal faces.
+ const point=(along,across)=>[ax+dx*along-dz*across,az+dz*along+dx*across];
+ return [point(-1.5,-1.9),point(length+1.5,-1.9),point(length+1.5,1.9),point(-1.5,1.9)];
+}
+
 export function footprintShape(T,outer,holes=[]){
  const path=(ring,shape)=>{
   ring.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));

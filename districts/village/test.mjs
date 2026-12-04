@@ -1261,3 +1261,22 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  ground.dispose();
  console.log('Village SNU furniture terrain flatness guard passed');
 }
+
+ 
+// KAIST riverPlants footprint probes also protect Village groundcover
+// against center-only terrain wetness tests. No water edge is synthesized.
+{
+ const area={id:4200,tags:{leisure:'garden'},points:[[-5,-5],[-5,5],[5,5],[5,-5],[-5,-5]]};
+ const drape={contains:()=>true,height:(x,z)=>x*.05+z*.03};
+ const sites=gardenCoverSites([area],[],drape);
+ assert.equal(sites.length,49);
+ for(const site of sites)for(const [dx,dz] of [[.32,0],[-.32,0],[0,.32],[0,-.32]]){
+  const blocked=(x,z)=>Math.hypot(x-site.x-dx,z-site.z-dz)<.01;
+  const filtered=gardenCoverSites([area],[],drape,blocked);
+  assert(!filtered.some(p=>p.x===site.x&&p.z===site.z));
+  assert(filtered.every(p=>sites.some(q=>p.x===q.x&&p.z===q.z)));
+ }
+ const invalid={...drape,height:(x,z)=>x===0&&z===0?NaN:drape.height(x,z)};
+ assert(gardenCoverSites([area],[],invalid).every(p=>Number.isFinite(p.y)));
+ console.log('Village KAIST garden footprint clearance passed');
+}

@@ -11,7 +11,7 @@ import {orbitControls} from './systems/camera.js';
 import {buildStreets,n22CrossingProfile} from './systems/streets.js';
 import {createBridgeDecks,advanceBridgeWalk} from './systems/bridge-decks.js';
 import {createLandmark,rejectedLandmarkAlias} from './systems/landmark-buildings.js';
-import {addLandmarkSites,footprintShape,insideBuilding} from './systems/landmark-sites.js';
+import {addLandmarkSites,allenLibraryPassage,footprintShape,insideBuilding} from './systems/landmark-sites.js';
 import {createResearchBuilding,researchProfile} from './assets/buildings/research/cse-facades.mjs';
 import {createBuildingBatches} from './systems/building-batches.js';
 import {appendCodexTargets,appendSeattleCultureTargets} from './systems/codex-targets.js';
@@ -59,7 +59,9 @@ const ground=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshSta
 const player=new THREE.Group();const student=createStudent(THREE);student.position.y=-.85;player.add(student);scene.add(player);let gait=0;
 const keys=new Set();let yaw=0,drag=false,loaded=false;const obstacles=[];const reviewBuildings=[];const buildingLabels=[];let reviewTarget=null;
 function addObstacle(ring,holes){
- obstacles.push({ring,holes,minX:Math.min(...ring.map(v=>v[0])),maxX:Math.max(...ring.map(v=>v[0])),minZ:Math.min(...ring.map(v=>v[1])),maxZ:Math.max(...ring.map(v=>v[1]))});
+ const obstacle={ring,holes,minX:Math.min(...ring.map(v=>v[0])),maxX:Math.max(...ring.map(v=>v[0])),minZ:Math.min(...ring.map(v=>v[1])),maxZ:Math.max(...ring.map(v=>v[1]))};
+ obstacles.push(obstacle);
+ return obstacle;
 }
 function local(lon,lat){return [(lon+122.308)*111320*Math.cos(47.655*Math.PI/180),(47.655-lat)*110574]}
 let spawn=[0,-245]; let active=null,speed=0; const cars=[]; const wanted=createWanted(),progress=createProgress(landmarks);let city=null,previewMode=false;let mapBounds=[-950,-550,950,420];
@@ -91,10 +93,17 @@ async function loadLandmarkAssets(){
    const manifest=await response.json();
    return (manifest.models||[]).map(item=>({item,directory}));
   }));
-  const loader=new GLTFLoader(),replaced=new Set();
-  for(const {item,directory} of manifests.flatMap(result=>result.status==='fulfilled'?result.value:[])){
-   const entry=reviewBuildings.find(b=>String(b.id)===String(item.osm_id));if(!entry||entry.source==='research-facade')continue;
-   if(replaced.has(entry.id))continue;
+  const loader=new GLTFLoader();
+  const entries=new Map(reviewBuildings.map(entry=>[String(entry.id),entry]));
+  const candidates=new Map();
+  for(const asset of manifests.flatMap(result=>result.status==='fulfilled'?result.value:[])){
+   const id=String(asset.item.osm_id),entry=entries.get(id);
+   if(!entry)continue;
+   if(entry.source==='research-facade'&&!(id==='522343055'&&asset.directory===directories[0]&&asset.item.file==='life-sciences-building.glb'))continue;
+   if(!candidates.has(id))candidates.set(id,[]);
+   candidates.get(id).push(asset);
+  }
+  async function load(entry,{item,directory}){
    try{
     // Generated assets are optional. Bound the network wait and keep the mapped
     // procedural replacement if the self-contained GLB is missing or invalid.
@@ -111,7 +120,9 @@ async function loadLandmarkAssets(){
     // The GLB replaces the facade, not the OSM collision polygon. Retain a
     // footprint-shaped plinth below the asset datum on sloping ground.
     const {footprint,holes,foundationBottom}=entry,datum=model.position.y;
-    if(footprint&&Number.isFinite(foundationBottom)&&datum>foundationBottom){
+    const passage=item.file==='allen-library.glb'&&String(entry.id)==='222831554'
+      ?allenLibraryPassage(worldData.roads):null;
+    if(!passage&&footprint&&Number.isFinite(foundationBottom)&&datum>foundationBottom){
       const shape=footprintShape(THREE,footprint,holes);
       const geo=new THREE.ExtrudeGeometry(shape,{depth:datum-foundationBottom+.08,bevelEnabled:false});geo.rotateX(-Math.PI/2);
       const plinth=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x85837b,roughness:.95}));
@@ -119,11 +130,23 @@ async function loadLandmarkAssets(){
       plinth.position.set(-model.position.x,foundationBottom-datum,-model.position.z);model.add(plinth);
     }
     scene.remove(entry.mesh);entry.mesh=model;entry.glbFile=item.file;scene.add(model);
-    replaced.add(entry.id);
-    const label=buildingLabels.find(b=>b.name===item.name);if(label)label.sprite.position.y=datum+item.height+2;
+    if(passage)entry.obstacle.holes=[...(holes??[]),passage];
+    const label=buildingLabels.find(b=>b.name===entry.name);if(label)label.sprite.position.y=datum+item.height+2;
     landmarkGlbCount++;
-   }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message)}
+    return true;
+   }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message);return false;}
   }
+  // Keep the campus manifest ahead of generated fallbacks for each building
+  // while fetching independent buildings in parallel.
+  const queue=[...candidates];
+  let next=0;
+  async function worker(){
+   while(next<queue.length){
+    const [id,choices]=queue[next++];
+    for(const candidate of choices)if(await load(entries.get(id),candidate))break;
+   }
+  }
+  await Promise.all(Array.from({length:Math.min(4,queue.length)},worker));
  }catch(e){console.info('Using procedural landmark meshes:',e.message)}
  return landmarkGlbCount;
 }
@@ -148,7 +171,7 @@ const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buil
 // Follow the original footprint: extend the shell down to its lowest sampled edge.
 // This is a visual plinth, not a surveyed foundation or a collision expansion.
 if(data.origin)for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length],n=Math.max(1,Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/4));for(let j=0;j<n;j++){const t=j/n;foundation=Math.max(foundation,base-height(a[0]+t*(q[0]-a[0]),a[1]+t*(q[1]-a[1])));}}
-const special=data.origin?(createResearchBuilding(THREE,b,h,foundation+.25)??createLandmark(THREE,b,h,foundation+.25)):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,source:researchProfile(b)?'research-facade':'landmark',footprint:p,holes:b.holes,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=(!rejectedLandmarkAlias(b.id)&&b.landmark?.name)||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);addObstacle(p,b.holes);}
+const obstacle=addObstacle(p,b.holes);const special=data.origin?(createResearchBuilding(THREE,b,h,foundation+.25)??createLandmark(THREE,b,h,foundation+.25)):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,source:researchProfile(b)?'research-facade':'landmark',footprint:p,holes:b.holes,obstacle,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=(!rejectedLandmarkAlias(b.id)&&b.landmark?.name)||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);}
 console.info('Batched building cells:',batches.finish());
 const groundGeometry=terrain?.ground.geometry;
 const fountain=data.origin?addDrumhellerLandscape(THREE,scene,data,height,groundGeometry):null;
