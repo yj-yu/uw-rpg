@@ -91,6 +91,47 @@ function checkPedestrians(addCampusPedestrians){
   for(let i=0;i<25;i++)routineCrowd.update(.1,near);
   check(barista.position.z<150&&barista.position.z>=100,'resumes on original mapped path');
   check(Math.abs(barista.position.y-height(barista.position.x,barista.position.z)-.05)<1e-9,'routine preserves terrain placement');
+  // PR #38 long-way coverage: use a local continuous slice of a real-shaped
+  // OSM fixture, not a straight shortcut between points.
+  const longScene=new Group();
+  const longRoad={id:99,tags:{highway:'footway'},points:[[1500,0],[1500,200],[1700,200]]};
+  const broken={id:100,tags:{highway:'footway'},points:[[1510,0],[NaN,0],[1510,200]]};
+  const longCrowd=addCampusPedestrians(T,longScene,[longRoad,broken],height,()=>false,[{name:'The Ave',x:1500,z:110}]);
+  check(longCrowd.count===1,'long OSM way supplies one local pedestrian, invalid way rejected');
+  const local=longScene.children[0].children[0];
+  check(local.userData.persona.name==='Maya','long way retains district identity');
+  let onMapped=true,low=Infinity,high=-Infinity;
+  for(let i=0;i<2500;i++){
+    longCrowd.update(.1,{x:1500,z:110});
+    const {x,z,y}=local.position;
+    onMapped&&=Number.isFinite(y)&&Math.abs(x-1500)<1e-8&&z>=0&&z<=400/3+1e-8;
+    low=Math.min(low,z);high=Math.max(high,z);
+  }
+  check(onMapped&&high-low>100,'local slice follows original mapped way and stays in district');
+  check(Math.abs(local.position.y-height(local.position.x,local.position.z)-.05)<1e-8,'long way retains DEM placement');
+  // Intersecting OSM-shaped footways, with synchronized crossing arrivals.
+  const crossScene=new Group();
+  const crossCrowd=addCampusPedestrians(T,crossScene,[
+    {id:201,tags:{highway:'footway'},points:[[1800,100],[1800,150]]},
+    {id:202,tags:{highway:'footway'},points:[[1759,120],[1809,120]]}
+  ],height,()=>false,[{name:'The Ave',x:1800,z:120}]);
+  const [first,second]=crossScene.children[0].children;
+  const view={x:1800,z:120};
+  crossCrowd.update(0,view);
+  let minimum=Infinity,waited=false,range=[Infinity,-Infinity],mapped=true;
+  for(let i=0;i<1800;i++){
+    const old=second.position.x;
+    crossCrowd.update(.1,view);
+    const a=first.position,b=second.position;
+    minimum=Math.min(minimum,Math.hypot(a.x-b.x,a.z-b.z));
+    waited||=Math.abs(b.x-old)<1e-8&&b.x>1759.01&&b.x<1808.99;
+    range[0]=Math.min(range[0],b.x);range[1]=Math.max(range[1],b.x);
+    mapped&&=Math.abs(a.x-1800)<1e-8&&Math.abs(b.z-120)<1e-8&&Math.abs(b.y-height(b.x,b.z)-.05)<1e-8;
+  }
+  check(minimum>=.8-1e-8,'pedestrians maintain crossing clearance: '+minimum);
+  check(waited,'lower-priority walker waits at crossing');
+  check(range[1]-range[0]>48,'walker eventually continues after crossing');
+  check(mapped,'crossing avoidance preserves mapped route and DEM');
   return checks;
 }
 console.log('Campus pedestrian behavior: '+checkPedestrians(addCampusPedestrians)+' checks passed.');
