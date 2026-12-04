@@ -552,6 +552,22 @@ export function quadCrownLeader(fork,tip,angle,heightAt,blocked=()=>false,scale=
  return rows;
 }
 
+// Reuse the existing branchlet clearance sampling for the crown's terminal
+// woody support, including its embedded start and widest bark radius.
+// A failed terminal span must not leave an unsupported crown or branchlets.
+export function quadTerminalClear(a,b,heightAt,blocked=()=>false,scale=1){
+ if(!Number.isFinite(scale)||scale<=0||scale>1||
+    ![a,b].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))return false;
+ const radius=.04*scale,start=quadBranchStart(a,b,radius);
+ const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-start[0],b[2]-start[2])/.10));
+ for(let i=0;i<=steps;i++){
+  const t=i/steps,x=start[0]+(b[0]-start[0])*t,y=start[1]+(b[1]-start[1])*t,z=start[2]+(b[2]-start[2])*t;
+  const h=heightAt(x,z);
+  if(!Number.isFinite(h)||y-h<1.9||blocked(x,z,radius*1.145))return false;
+ }
+ return true;
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
@@ -597,8 +613,11 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       branch(fork,arch,(.16+rnd()*.05)*shapeScale,0x52443c,true);branch(arch,tip,(.08+rnd()*.035)*shapeScale,0x63534a,true);
       for(let k=0;k<2;k++){
         const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85*shapeScale,tip[1]+.55*shapeScale+rnd()*.55*shapeScale,tip[2]+Math.sin(angle)*.85*shapeScale];
-        branch(tip,end,.04*shapeScale,0x806a5e,true);
         const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85].map(v=>v*shapeScale),rotation=rnd()*6.28,paletteIndex=rnd();
+        // Consume the same seeded draws even when an unsupported terminal
+        // is omitted, so the other limbs and fallen petals never move.
+        if(!quadTerminalClear(tip,end,heightAt,blocked,shapeScale))continue;
+        branch(tip,end,.04*shapeScale,0x806a5e,true);
         if(hues.length)crown.push({p:end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
         // crown batch for smaller pendant blossom clusters, not more draw calls.
