@@ -210,3 +210,7 @@ The full swept-strip proof remains mandatory. For overlapping surface ways choos
 
 
 Coincident or exactly equidistant Ave centerlines now use a deterministic string-form OSM ID tie-breaker. Reordering identical centerlines no longer changes the surveyed plan key or hides the mounted overlay. Regression checks cover reversed road order in the fixture and the current Seattle world; no new imagery, collisions, or geometry are implied.
+
+
+### Stable building collection order (2026-12-05)
+Canonicalize storefront render plans by string-form OSM ID. Reversing the full Seattle building collection previously changed the plan key and could hide the mounted overlay on retry; the same input geometry now yields an identical plan and indexed source stream regardless of collection order. Per-building geometry, materials, collision and positions are unchanged. Main e78ef8372e7b50649c895b2bad1a575eb4e9725e, OSM 6a85f1d41e39b659189af704ff68e03350ef584b, NAVD88 91e1c8735219aead0c4a1e3a8854f3ad811dc58a: 26 rendered buildings, 16192 triangles, 12646 adapted JavaScript assertion calls passed without the optional Three.js branch. No browser/WebGL or new imagery verification; upstream root LICENSE requests returned 404, and no new donor code/assets were copied. Shared entrypoint remains integration-owned.
