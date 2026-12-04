@@ -1685,3 +1685,26 @@ if(T){
  assert.equal(quadAirborneCrownPosition(e,[0,0],()=>{throw Error('unexpected sample')},30,1),30);
  assert.deepEqual(e,before);
 }
+
+
+// Fallen petals use the same stock southwest stature rule as the crown.
+// Preserve the seeded count, mapped site, and local DEM rather than flattening.
+if(T){
+ const {quadUpperCrownScale}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ for(const point of [[34.04,-208.26],[40.34,-199.62]]){
+  const [x,z]=point,scale=quadUpperCrownScale(x,z),heightAt=(u,v)=>30+(u-x)*.1-(v-z)*.05;
+  const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[x-12,z-12],[x+12,z-12],[x+12,z+12],[x-12,z+12],[x-12,z-12]]}],trees:[{point,tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[]};
+  const group=createQuadDistrict(T,map,{heightAt,season:'spring'});
+  const petals=group.getObjectByName('Fallen cherry petals'),matrix=new T.Matrix4(),p=new T.Vector3();
+  assert.deepEqual(group.userData.sites,[point]);assert.equal(petals.count,80);
+  let max=0;
+  for(let i=0;i<petals.count;i++){
+   petals.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix);
+   const r=Math.hypot(p.x-x,p.z-z);max=Math.max(max,r);
+   assert(r>=.5-1e-4&&r<=.5+4.2*scale+1e-4);
+   assert(matrix.elements.every(Number.isFinite));assert(p.y>=heightAt(p.x,p.z));
+  }
+  assert(max>.5+4.2*scale*.9);
+ }
+ console.log('Fallen petals: southwest crown-scaled scatter, stable count and DEM contact');
+}
