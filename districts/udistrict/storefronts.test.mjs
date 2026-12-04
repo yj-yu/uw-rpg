@@ -905,3 +905,14 @@ for(const p of [fixture,reverse]){
 }
 const badOuter=(x,z)=>z<-.07?NaN:0;
 assert.deepEqual(storefrontVertices([fixture],badOuter).ids,[]);
+
+// A DEM grid node inside the shallow projection can be higher than both
+// long edges, even with exact edge cuts. Keep the sill above the clipped
+// terrain maximum, with identical behavior for reversed wall winding.
+const interiorGrid={nx:4,nz:3,x:0,z:-1.055,dx:1,dz:1,heights:[0,0,0,0,0,1,0,0,0,0,0,0]};
+const interiorHeight=(x,z)=>triangleHeight(interiorGrid,interiorGrid.heights,x,z);
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],interiorHeight,interiorGrid);
+ assert.ok(Math.abs(glassFloor(mesh)-1.5)<1e-9);
+ assert.ok(mesh.positions.every(Number.isFinite));
+}
