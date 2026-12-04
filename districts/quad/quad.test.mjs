@@ -1546,3 +1546,39 @@ if(T){
  }
  console.log('Proportional southwest branchlets: fixed DEM clearance and seasonal scale');
 }
+
+
+// Central crown support is tapered, connected, terrain checked and seasonal.
+{
+ const {quadCrownLeader}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const fork=[0,32.1,0],tip=[0,36,0],flat=()=>30;
+ const rows=quadCrownLeader(fork,tip,0,flat);
+ assert.equal(rows.length,2);
+ assert.deepEqual(rows[0][0],fork);
+ assert.deepEqual(rows[0][1],rows[1][0]);
+ assert.deepEqual(rows[1][1],tip);
+ assert(rows[0][2]>rows[1][2]);
+ assert.equal(quadCrownLeader(fork,tip,0,flat,x=>x>.1).length,0);
+ assert.equal(quadCrownLeader(fork,tip,0,x=>x>.1?NaN:30).length,0);
+ assert.equal(quadCrownLeader(fork,tip,0,flat,()=>false,NaN).length,0);
+ const small=quadCrownLeader(fork,tip,0,flat,()=>false,.69/.95);
+ assert(Math.abs(small[0][2]-.12*.69/.95)<1e-9);
+ if(T){
+  const a=createQuadDistrict(T,w,{heightAt:flat,season:'spring',crownLod:true});
+  const b=createQuadDistrict(T,w,{heightAt:flat,season:'winter',crownLod:true});
+  const wood=a.getObjectByName('Yoshino trunks and branches'),winter=b.getObjectByName(wood.name);
+  assert.deepEqual(wood.instanceMatrix.array,winter.instanceMatrix.array);
+  const crown=a.getObjectByName('Yoshino seasonal crowns'),m=new T.Matrix4(),axis=new T.Vector3(),tip=new T.Vector3(),p=new T.Vector3();
+  let leaders=0;
+  for(let i=0;i<wood.count;i++){
+   wood.getMatrixAt(i,m);
+   if(Math.abs(axis.setFromMatrixColumn(m,0).length()-.065)>1e-6)continue;
+   axis.setFromMatrixColumn(m,1);
+   tip.setFromMatrixPosition(m).addScaledVector(axis,.5);
+   let match=false;
+   for(let j=0;j<crown.count;j++){crown.getMatrixAt(j,m);if(p.setFromMatrixPosition(m).distanceTo(tip)<1e-5){match=true;break;}}
+   assert(match);leaders++;
+  }
+  assert.equal(leaders,2);
+ }
+}
