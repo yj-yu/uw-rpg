@@ -829,19 +829,21 @@ for(const b of hits){
   assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(rails.length,30);
   for(const a of ap){
    assert(Math.sin(a.angle)>.30&&Math.cos(a.angle)<-.30);
-   assert(a.y>p.h/6&&Math.abs(a.ht-(p.h/6-.09))<1e-8);
+   assert(a.y>p.h/6&&Math.abs(a.ht-(p.h/6-.024))<1e-8);
    const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
    const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
    const nearby=(q,offset)=>q.angle===a.angle&&Math.abs(outward(q)-offset)<1e-8&&Math.abs(along(q))<a.w/2;
    const pair=ac.filter(q=>nearby(q,.05)&&q.y-q.ht/2<=a.y-a.ht/2+1e-8&&q.y+q.ht/2>=a.y+a.ht/2-1e-8);
    const fasteners=clips.filter(q=>nearby(q,.08)&&Math.abs(q.y-a.y)<a.ht/2);
-   const rail=rails.filter(q=>nearby(q,.05)&&Math.abs(q.y-a.y-p.h/12+.03)<1e-8);
+   const roofPane=a.y+a.ht/2>p.h-.02;
+   const rail=rails.filter(q=>nearby(q,.02)&&Math.abs(q.y-a.y-p.h/12+(roofPane?.012:0))<1e-8);
+   assert(rail.every(q=>q.mat==='black'&&q.ht===.024&&q.d===.06&&q.y+q.ht/2<=p.h+1e-8&&outward(q)+q.d/2<a.d/2));
    assert.equal(pair.length,2);assert.equal(fasteners.length,4);assert.equal(rail.length,1);
    for(const c of pair){
     assert(Math.abs(Math.abs(along(c))-a.w*.35)<1e-8);
-    assert(Math.abs(c.ht-(p.h*5/6-.09))<1e-8);assert.equal(c.w,.018);
-    assert(Math.abs(c.y-c.ht/2-(p.h/6+.045))<1e-8);
-    assert(Math.abs(c.y+c.ht/2-(p.h-.045))<1e-8);
+    assert(Math.abs(c.ht-(p.h*5/6-.024))<1e-8);assert.equal(c.w,.018);
+    assert(Math.abs(c.y-c.ht/2-(p.h/6+.012))<1e-8);
+    assert(Math.abs(c.y+c.ht/2-(p.h-.012))<1e-8);
     const matching=fasteners.filter(q=>Math.abs(along(q)-along(c))<1e-8);
     assert.equal(matching.length,2);
     assert(matching.every(q=>Math.abs(Math.abs(q.y-a.y)-a.ht*.39)<1e-8));
