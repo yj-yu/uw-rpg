@@ -891,3 +891,17 @@ assert.ok(Math.max(...trimY)<Math.min(...raisedSill));
 const trimTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.205).length;
 assert.equal(trimTriangles,sillTriangles);
 console.log(JSON.stringify({plinthTrimTriangles:trimTriangles,trimBays:trimTriangles/10}));
+
+
+// The outer sill edge must not use only the backing face's grade.
+// Both directions retain a horizontal sill while the wall-side base stays put.
+const crossGrade=(x,z)=>Math.max(0,-z*10);
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],crossGrade);
+ assert.ok(Math.abs(glassFloor(mesh)-1.25)<1e-9);
+ const trim=mesh.positions.filter((_,i)=>i%3===1&&mesh.colors[i-1]===.205);
+ assert.ok(Math.min(...trim)>.75);
+ assert.ok(mesh.positions.some((v,i)=>i%3===1&&Math.abs(v-.47)<1e-9&&mesh.colors[i-1]===.29));
+}
+const badOuter=(x,z)=>z<-.07?NaN:0;
+assert.deepEqual(storefrontVertices([fixture],badOuter).ids,[]);
