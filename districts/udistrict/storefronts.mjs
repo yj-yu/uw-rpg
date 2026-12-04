@@ -276,7 +276,7 @@ const shellHeaders=[0xb89c85,0xd1c4b1,0x9d8273,0xb7b9b3,0xc7ac8d]
  .map(hex=>[hex>>16&255,hex>>8&255,hex&255].map(srgbByteToLinear));
 export function storefrontVertices(plans,height,grid){
  const positions=[],colors=[],ids=[],materialIndices=[[],[],[]];
- const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27],headerReturn:[.26,.23,.21],sideReturn:[.25,.22,.20],baseReturn:[.28,.24,.21]};
+ const palette={frame:[.13,.15,.16],glass:[.16,.25,.29],transom:[.24,.36,.39],base:[.29,.25,.22],baseUpper:[.34,.30,.26],sill:[.23,.25,.26],ledge:[.21,.23,.24],stileDepth:[.18,.20,.21],railDepth:[.19,.21,.22],jambDepth:[.17,.19,.20],headDepth:[.22,.24,.25],header:[.37,.31,.27],headerReturn:[.26,.23,.21],sideReturn:[.25,.22,.20],baseReturn:[.28,.24,.21]};
  for(const p of plans){
   const header=p.shellMaterial==='brick'?brickHeader:p.shellMaterial==='concrete'?concreteHeader:shellHeaders[p.shellTint]??palette.header;
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
@@ -334,7 +334,9 @@ export function storefrontVertices(plans,height,grid){
    if(glassTop<=glassBottom+.25||w<=2*f)continue;
    for(let j=0;j<steps;j++){
     const a=samples[j],b=samples[j+1];
-    quad(a.u,b.u,a.y,b.y,glassBottom-.10,glassBottom-.10,palette.base);
+    // A subtle masonry plinth gradient reuses the glazing's vertex-color path.
+    // Preserve the surveyed lower edge and level sill; no extra geometry.
+    quad(a.u,b.u,a.y,b.y,glassBottom-.10,glassBottom-.10,palette.base,palette.base,palette.baseUpper);
     // Close the underside of the raised base strip against its supporting
     // wall. Reuse each exact DEM/linear wall intersection sample so a
     // slope or ridge cannot create an open seam between the two planes.
