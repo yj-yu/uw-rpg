@@ -309,6 +309,13 @@ export function researchPlan(b) {
        add("lsbSilver",len/2,y+fh-.065,len-.04,.13,.22,.12);
        panels.at(-1).lsbSolarBand=true;
       }
+     }else if(copper){
+      // Mission Glass's exterior close-up shows fine dark joints instead
+      // of silver spandrels interrupting the vertical timber strips.
+      // Recess the estimated 60 mm floor seam behind the timber face.
+      const seam=f===profile.floors-1?.03:.06;
+      add("black",t,y+fh-(f===profile.floors-1?seam/2:0),w,seam,.08,.06);
+      panels.at(-1).lsbTimberSeam=true;
      }else add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
      if(solar&&f>=2){
       // Project solar-fin close-up: slender horizontal glass
