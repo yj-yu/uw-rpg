@@ -766,6 +766,7 @@ for(const b of hits){
   const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);
   const popouts=p.panels.filter(a=>a.mat==='iebTrim'&&a.d===.48);
   assert.equal(returns.length,popouts.length*2);
+  assert.equal(p.panels.filter(q=>q.iebReturnRail).length,returns.length*2);
   for(const box of popouts){
    const pair=returns.filter(a=>Math.abs(a.y-box.y)<1e-8&&Math.abs(a.angle-box.angle-Math.PI/2)<1e-8&&Math.hypot(a.x-box.x,a.z-box.z)<2.5);
    assert.equal(pair.length,2);
@@ -776,6 +777,11 @@ for(const b of hits){
     const jamb=p.panels.filter(q=>q.mat==='iebTrim'&&q.w===.05&&q.d===.065&&q.ht===g.ht&&q.angle===g.angle&&q.y===g.y&&
      Math.abs(q.x-g.x+.175*Math.sin(box.angle))<1e-7&&Math.abs(q.z-g.z+.175*Math.cos(box.angle))<1e-7);
     assert.equal(jamb.length,1);
+    const rails=p.panels.filter(q=>q.iebReturnRail&&q.angle===g.angle&&
+     Math.hypot(q.x-g.x,q.z-g.z)<1e-7&&Math.abs(Math.abs(q.y-g.y)-g.ht/2)<1e-7);
+    assert.equal(rails.length,2);
+    assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
+    for(const q of rails){assert.equal(q.mat,'iebTrim');assert.equal(q.w,g.w);assert.equal(q.ht,.05);assert.equal(q.d,.065);}
    }
    const fascia=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.18&&q.d===.55&&q.angle===box.angle&&
     Math.abs(q.x-box.x-.03*Math.sin(box.angle))<1e-7&&Math.abs(q.z-box.z-.03*Math.cos(box.angle))<1e-7&&Math.abs(q.y-(box.y-(box.ht-.08)/2-.04))<1e-7);
