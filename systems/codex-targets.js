@@ -12,6 +12,24 @@ export const CODEX_SITES=[
  {id:160546421,name:'IMA Building'},
  {id:54457682,name:'Conibear Shellhouse'}
 ];
+// Reuse the existing UW campus-pedestrians.js publicPath access/surface
+// guards (blob 09ce929ef69163b52ee1a194cc1efd6dde2464ca), without its
+// NPC-only direction/crossing rules. KAIST campus-roads.js likewise
+// excludes underground/indoor ways. These are discovery points, not routes.
+export function publicGroundStop(tags){
+ const {access,foot,bridge,tunnel,layer,level,indoor}=tags;
+ return [access,foot].every(v=>v==null||['yes','designated','permissive','public'].includes(v)) &&
+  (!bridge||bridge==='no')&&(!tunnel||tunnel==='no')&&
+  [layer,level].every(v=>v==null||v===0||typeof v==='string'&&/^[+-]?0+(?:\.0+)?$/.test(v))&&
+  (!indoor||indoor==='no')&&(!tags.ford||tags.ford==='no')&&
+  (!tags.opening_hours||tags.opening_hours==='24/7')&&(!tags.seasonal||tags.seasonal==='no')&&
+  (!tags.construction||tags.construction==='no')&&tags.smoothness!=='impassable'&&tags.status!=='closed'&&
+  !Object.keys(tags).some(k=>/^(?:disused|abandoned|demolished|razed|removed):highway$|^(?:access|foot):(?:conditional|forward|backward)(?::|$)/.test(k))&&
+  !['construction','proposed','abandoned','disused','razed','demolished','removed'].includes(tags.highway);
+}
+function finiteSegment(a,b){
+ return [a,b].every(p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
+}
 function segmentDistance(x,z,a,b){
  const dx=b[0]-a[0],dz=b[1]-a[1],q=dx*dx+dz*dz;
  const t=q?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/q)):0;
@@ -24,7 +42,7 @@ function perimeterDistance(x,z,ring){
 }
 export function appendCodexTargets(landmarks,world,blocked){
  if(!world?.origin||!Array.isArray(world.buildings)||!Array.isArray(world.roads)||typeof blocked!=='function')return [];
- const paths=world.roads.filter(r=>/^(footway|path|pedestrian|living_street)$/.test(r.tags?.highway||'')&&!['private','no','customers'].includes(r.tags?.access)&&!['private','no','customers'].includes(r.tags?.foot)&&(!r.tags?.bridge||r.tags.bridge==='no')&&(!r.tags?.tunnel||r.tags.tunnel==='no')&&(!r.tags?.layer||r.tags.layer==='0')&&r.tags?.indoor!=='yes');
+ const paths=world.roads.filter(r=>/^(footway|path|pedestrian|living_street)$/.test(r.tags?.highway||'')&&publicGroundStop(r.tags||{})&&Array.isArray(r.points));
  const added=[];
  for(const site of CODEX_SITES){
   const building=world.buildings.find(b=>String(b.id)===String(site.id)&&b.tags?.name===site.name);
@@ -32,7 +50,7 @@ export function appendCodexTargets(landmarks,world,blocked){
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),minX=Math.min(...xs)-22,maxX=Math.max(...xs)+22,minZ=Math.min(...zs)-22,maxZ=Math.max(...zs)+22;
   let best=null;
   for(const road of paths)for(let i=1;i<road.points.length;i++){
-   const a=road.points[i-1],b=road.points[i];
+   const a=road.points[i-1],b=road.points[i];if(!finiteSegment(a,b))continue;
    if(Math.max(a[0],b[0])<minX||Math.min(a[0],b[0])>maxX||Math.max(a[1],b[1])<minZ||Math.min(a[1],b[1])>maxZ)continue;
    const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
    for(let j=0;j<=n;j++){
@@ -57,9 +75,9 @@ export function appendSeattleCultureTargets(landmarks,world,blocked,origin){
  const added=[];
  for(const site of [{name:'The Ave',match:/^University Way (NE|Northeast)$/i,walk:false},{name:'Burke-Gilman Trail',match:/Burke[-– ]Gilman Trail/i,walk:true},{name:'University Village Promenade',match:/^University Village Place (NE|Northeast)$/i,walk:true}]){
   let best=null;
-  for(const r of world.roads||[]){const t=r.tags||{};if(!site.match.test(t.name||'')||['private','no','customers'].includes(t.access)||['private','no','customers'].includes(t.foot)||t.indoor==='yes'||t.tunnel&&t.tunnel!=='no'||t.bridge&&t.bridge!=='no'||Number(t.layer))continue;
+  for(const r of world.roads||[]){const t=r.tags||{};if(!site.match.test(t.name||'')||!publicGroundStop(t)||!Array.isArray(r.points))continue;
    if(site.walk&&!['cycleway','path','footway','pedestrian'].includes(t.highway))continue;
-   for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<4)continue;
+   for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i];if(!finiteSegment(a,b))continue;const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<4)continue;
     for(const off of site.walk?[0]:[5,-5]){const x=(a[0]+b[0])/2-dz/l*off,z=(a[1]+b[1])/2+dx/l*off,d=Math.hypot(x-origin[0],z-origin[1]);if(blocked(x,z,1)||best&&d>=best.d)continue;best={name:site.name,x,z,d,roadId:r.id};}
    }
   }
