@@ -1055,3 +1055,14 @@ const alternateGeometry=storefrontVertices(alternatePlans,()=>0);
 const blockedGeometry=storefrontVertices(planStorefronts({...alternateWorld,roads:[alternateRoads[0]]}),()=>0);
 assert.ok(alternateGeometry.positions.length>blockedGeometry.positions.length);
 assert.deepEqual(alternateGeometry.ids,blockedGeometry.ids);
+
+
+// Coincident mapped ways must not invalidate an otherwise unchanged mount
+// merely because the OSM input order changed. Keep the same geometry.
+const coincidentWorld={...partialWorld,roads:[partialWorld.roads[0],{...partialWorld.roads[0],id:11}]};
+const coincidentPlans=planStorefronts(coincidentWorld);
+const coincidentReordered=planStorefronts({...coincidentWorld,roads:[...coincidentWorld.roads].reverse()});
+assert.equal(coincidentPlans[0].roadId,10);
+assert.deepEqual(coincidentReordered,coincidentPlans);
+assert.deepEqual(storefrontVertices(coincidentReordered,()=>0),storefrontVertices(clear,()=>0));
+assert.deepEqual(planStorefronts({...world,roads:[...world.roads].reverse()}),plans);
