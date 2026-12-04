@@ -524,6 +524,11 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  // long/diagonal walls into half-cell segments to keep this conservative
  // rectangular cell coverage local. The largest projection is 75 mm.
  const plans=planStorefronts(world);
+ // The source object can be edited in place by an OSM reload. Snapshot
+ // the actual render plan, not its object identity or only its IDs: a
+ // changed bay, wall, height or material must not resurrect stale geometry.
+ const planKey=JSON.stringify(plans);
+ if(mounted&&previous.planKey!==planKey)return empty();
  if(!Array.isArray(g.heights)||g.heights.length!==pos.count)return empty();
  const checked=new Set(),checkedCells=new Set();
  const checkCell=(ix,iz)=>{
@@ -577,6 +582,6 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  }
  const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
  if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
-  position:pos,positionVersion:pos.version,result});
+  position:pos,positionVersion:pos.version,planKey,result});
  return result;
 }
