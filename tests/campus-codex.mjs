@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=async p=>import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL(p,import.meta.url),'utf8')).toString('base64'));
-const {appendCodexTargets,CODEX_SITES,publicGroundStop}=await load('../systems/codex-targets.js');
+const {appendCodexTargets,CODEX_SITES,publicGroundStop,appendSeattleCultureTargets}=await load('../systems/codex-targets.js');
 const {LORE,RALLIES,routeProg,nextRallyCard,matchesCodexCard,mountCodex}=await load('../systems/campus-codex.js');
 const world=JSON.parse(readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
 const rings=world.buildings.map(b=>({p:b.points,x0:Math.min(...b.points.map(p=>p[0])),x1:Math.max(...b.points.map(p=>p[0])),z0:Math.min(...b.points.map(p=>p[1])),z1:Math.max(...b.points.map(p=>p[1]))}));
@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,132);
+assert.ok(denny);assert.equal(LORE.length,135);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -404,7 +404,12 @@ console.log('Inclusive research: visit gates, factual source labels, staged revi
  const questRows=()=>all(questRoot).filter(e=>e.className==='gm-sec'&&e.style.display!=='none');
  assert.equal(questRows().length,RALLIES.length);
  questSearch.value='  prototype workshop  ';questSearch.oninput();assert.equal(questRows().length,1);
- assert.ok(has('1 matching quests'));questSearch.value='not a real quest name';questSearch.oninput();assert.equal(questRows().length,0);assert.ok(has('0 matching quests'));
+ assert.ok(has('1 matching quests'));
+ questFilter.value='ready';questFilter.onchange();assert.equal(questRows().length,0);
+ progress.state.visited.push('Husky Union Building');questFilter.onchange();assert.equal(questRows().length,1);
+ progress.state.visited=[];questFilter.onchange();assert.equal(questRows().length,0);
+ questFilter.value='all';questFilter.onchange();assert.equal(questRows().length,1);
+ questSearch.value='not a real quest name';questSearch.oninput();assert.equal(questRows().length,0);assert.ok(has('0 matching quests'));
  questSearch.value='';questFilter.value='completed';questFilter.onchange();assert.equal(questRows().length,0);
  questFilter.value='unfinished';questFilter.onchange();assert.equal(questRows().length,RALLIES.length);
  button('Follow Husky Prototype Workshop');questFilter.value='followed';questFilter.onchange();assert.equal(questRows().length,1);
@@ -428,6 +433,7 @@ console.log('Inclusive research: visit gates, factual source labels, staged revi
  }
  assert.equal(ui.count,3);assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
  button('Campus quests');assert.equal(questRows().length,0);questSearch.value='';questFilter.value='completed';questFilter.onchange();assert.equal(questRows().length,1);
+ questFilter.value='ready';questFilter.onchange();assert.ok(!questRows().some(row=>all(row).some(el=>el.textContent==='Husky Prototype Workshop')));
  questFilter.value='unfinished';questFilter.onchange();assert.equal(questRows().length,RALLIES.length-1);
  questFilter.value='followed';questFilter.onchange();assert.equal(questRows().length,1);button('Stop following');assert.equal(questRows().length,0);
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-maker-build'],true);
@@ -1125,4 +1131,36 @@ console.log('Ocean robot notebook and main ground-stop guard passed');
  assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-wind-tunnel-build'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Review a Fictional Wind Tunnel Notebook'));
+}
+
+{
+ // Neighborhood route uses only the same OSM-derived targets already mounted by game.js.
+ const districtLandmarks=[];
+ const culture=appendSeattleCultureTargets(districtLandmarks,world,blocked,[0,0]);
+ const neighborhood=RALLIES.find(r=>r.id==='neighborhood-notebook');
+ assert.equal(culture.length,3);
+ assert.deepEqual(neighborhood.stops.map(id=>LORE.find(c=>c.id===id).place),['The Ave','Burke-Gilman Trail','University Village Promenade']);
+ for(const target of culture){assert.ok(!blocked(target.x,target.z,1));assert.ok(world.roads.some(r=>r.id===target.roadId))}
+ assert.equal(nextRallyCard(neighborhood,{},[]),null);
+ const legacy=JSON.stringify({founding:true,'future-feature':true});
+ store.set('uw-campus-codex-v1',legacy);store.delete('uw-campus-codex-active-v1');
+ const districtProgress={state:{visited:[]}};
+ let districtUI=mountCodex({progress:districtProgress,landmarks:districtLandmarks});districtUI.open();
+ button('Campus quests');button('Follow The Neighborhood Notebook');
+ for(const [name,title,answer] of [
+ ['The Ave','Art on The Ave','1970'],
+ ['Burke-Gilman Trail','From Rails to Trails','A railroad'],
+ ['University Village Promenade','Shopping Under the Sky','An outdoor shopping center']
+ ]){
+  assert.equal(districtUI.nextTarget.name,name);
+  button('Next quest step');assert.ok(has(title));button(answer);assert.ok(has('Visit '+name));
+  const before=districtUI.count;districtProgress.state.visited.push(name);button(answer);assert.equal(districtUI.count,before+1);
+  button(answer);assert.equal(districtUI.count,before+1);
+ }
+ assert.ok(has('Quest complete!'));assert.equal(districtUI.nextTarget,null);
+ districtUI=mountCodex({progress:districtProgress,landmarks:districtLandmarks});districtUI.open();
+ assert.equal(districtUI.count,4);assert.ok(has('Quest complete!'));
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
+ console.log('Neighborhood rally: real mapped stops, visit gating, sequential guidance and legacy saves passed');
+
 }

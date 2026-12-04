@@ -41,6 +41,31 @@ check(!p.job&&!Object.hasOwn(p.state.dispatch,'poster-panic'),'timeout');
 p.startJob('poster-panic');
 check(p.cancelJob()&&!p.job&&!p.cancelJob(),'cancel');
 const w=createWanted();w.report('test');w.update(30);check(w.level===0,'existing wanted decay');
+
+ // Fictional security cooldown uses simulation time, not wall-clock time.
+ {
+  const heat=createWanted();
+  check(heat.notice===''&&heat.remaining===0,'no initial heat');
+  heat.report('Unauthorized vehicle use');
+  check(heat.level===1&&heat.remaining===30&&heat.notice.includes('Fictional security:'),'first report and countdown');
+  heat.update(0);heat.update(-5);heat.update(NaN);heat.update(Infinity);
+  check(heat.remaining===30,'pause and invalid elapsed ignored');
+  heat.update(9.5);
+  check(heat.remaining===20.5&&heat.notice.includes('21s'),'countdown rounds up');
+  heat.report('Second report');heat.report('Third report');heat.report('Fourth report');
+  check(heat.level===3&&heat.remaining===30&&heat.reason==='Fourth report','cap and reset on report');
+  heat.update(35);
+  check(heat.level===2&&heat.remaining===15,'carry elapsed across heat levels');
+  heat.update(15);
+  check(heat.level===1&&heat.remaining===20,'exact threshold');
+  heat.update(20);
+  check(heat.level===0&&heat.remaining===0&&heat.notice===''&&heat.reason==='','fully cooled');
+  heat.report('Again');heat.report('Again');heat.report('Again');heat.update(70);
+  check(heat.level===0&&heat.remaining===0,'large elapsed clears all levels');
+  heat.report('Reset');heat.reset();
+  check(!heat.level&&!heat.remaining&&!heat.notice,'manual reset clears UI');
+ }
+
 console.log('District dispatch:',checks,'checks passed');
 
 // Medal, round-trip checkpoint, and district reputation regressions.

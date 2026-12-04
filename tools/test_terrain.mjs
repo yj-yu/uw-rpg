@@ -109,6 +109,22 @@ assert.equal(osmWaterwayLines([tagged('yes'),tagged('culvert'),tagged('building_
 assert.equal(osmWaterwayLines([tagged('no','6 ft')])[0].width,1.8288000000000002);
 assert.equal(osmWaterwayLines([tagged(undefined,'3 m')])[0].width,3);
 assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
+// Optional OSM overlay corruption must not invalidate the independently
+// validated DEM/NHD dataset or create imaginary connecting segments.
+{
+ const good=tagged('no','3 m'),badPoints=[null,[],[[0,0]],[[0,0],,[1,1]],Array(2),[[0,0],[,1]],[[0,0],[1,]],[[0,0],[NaN,1]],[[0,0],[1,Infinity]],[[0,0],['1',1]],[[0,0],[1,2,3]]];
+ for(const points of badPoints){
+  const lines=osmWaterwayLines([null,{...good,points},good]);
+  assert.equal(lines.length,1);
+  assert.equal(lines[0].points,good.points);
+  validateTerrainDataset({...dem,waterways:[...dem.waterways,...lines]});
+ }
+ for(const invalid of [null,undefined,{},'bad',42])assert.deepEqual(osmWaterwayLines(invalid),[]);
+ const sparse=[good,,good];assert.equal(osmWaterwayLines(sparse).length,2);
+ const coincident={...good,points:[[0,0],[0,0]]};
+ assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
+ console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
+}
 const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
 assert.equal(osmLines.length,exposed.length);
 for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
@@ -243,6 +259,52 @@ for(let day=1;day<=366;day++){
  assert(b.fogNear<a.fogNear&&b.fogFar<a.fogFar&&b.fogFar>b.fogNear);
 }
 console.log('SNU simulated weather: deterministic daily cover, cloud drift and visibility limits passed');
+
+
+ // SNU continuous cloud drift: real sky adapter, synthetic renderer objects.
+ // This tests shader uniforms, not WebGL pixels.
+ import {createSeattleSky} from '../systems/seattle-sky.js';
+ function cloudDriftRegression(createSeattleSky,assert){
+  let checks=0;
+  const check=(ok,label)=>{assert(ok,label);checks++};
+  class Color{
+   constructor(v=0){this.v=v}
+   set(v){this.v=v;return this}
+   copy(c){this.v=c.v;return this}
+   lerp(){return this} multiplyScalar(){return this} add(){return this}
+  }
+  class Vector{
+   constructor(x=0,y=0,z=0,w=0){this.set(x,y,z,w)}
+   set(x,y,z,w=0){Object.assign(this,{x,y,z,w});return this}
+   copy(v){return this.set(v.x,v.y,v.z,v.w)}
+  }
+  class Mesh{constructor(g,m){this.geometry=g;this.material=m;this.position=new Vector()}}
+  class Material{constructor(o){Object.assign(this,o)}}
+  const T={Color,Vector3:Vector,Vector4:Vector,Mesh,ShaderMaterial:Material,SphereGeometry:class{}};
+  const scene=()=>({fog:{color:new Color()},add(){}});
+  const light=()=>({color:new Color(),groundColor:new Color(),position:new Vector()});
+  const cam={position:new Vector(1,2,3)},s=scene();
+  const sky=createSeattleSky(T,s,cam,light(),light(),{now:new Date('2026-12-04T00:00:00Z')});
+  const u=sky.uniforms.uCloud.value,near=(a,b)=>Math.abs(a-b)<1e-10;
+  for(let i=0;i<100;i++)sky.update(.1);
+  check(near(u.y,.04)&&near(u.z,.025),'clear wind rate');
+  const a=[u.y,u.z];sky.setOvercast(true);
+  check(near(u.y,a[0])&&near(u.z,a[1]),'no cloud jump entering rain');
+  check(s.fog.near<250&&s.fog.far<1600,'rain fog still updates');
+  sky.update(.5);
+  check(near(u.y,a[0]+.5*.004*2.3)&&near(u.z,a[1]+.5*.0025*2.3),'rain wind integrated');
+  const b=[u.y,u.z];sky.setOvercast(false);
+  check(near(u.y,b[0])&&near(u.z,b[1]),'no cloud jump leaving rain');
+  sky.update(0);sky.update(NaN);sky.update(-1);
+  check(near(u.y,b[0])&&near(u.z,b[1]),'pause and invalid delta preserve cloud phase');
+  sky.update(.25);
+  check(near(u.y,b[0]+.001)&&near(u.z,b[1]+.000625),'clear wind resumes continuously');
+  const review=createSeattleSky(T,scene(),cam,light(),light(),{review:true});
+  review.update(10);review.setOvercast(true);review.update(10);
+  check(review.uniforms.uCloud.value.y===0&&review.uniforms.uCloud.value.z===0,'deterministic review cloud phase');
+  return checks;
+ }
+ console.log('SNU continuous Seattle cloud drift: '+cloudDriftRegression(createSeattleSky,assert)+' checks passed');
 
 // SNU precipitation particle buffers and frame-delta handling.
 import {createSeattleRain} from '../systems/seattle-rain.js';

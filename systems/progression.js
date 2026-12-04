@@ -76,7 +76,27 @@ export function createProgress(landmarks){
  }
  return {update,startJob,cancelJob,available,get state(){return state},get position(){return lastPosition},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){if(job){const count=(job.index+1)+'/'+job.def.stops.length;const split=job.split&&job.elapsed<job.split.until?(job.split.index===1?' · Package collected':' · Split '+job.split.elapsed.toFixed(1)+'s'):'';const best=state.dispatch[job.def.id],pb=Number.isFinite(best)?' · PB '+best.toFixed(1)+'s':'';return (job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+count+' · '+job.def.stops[job.index]+split+pb;}return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
 }
+// Fictional campus-security heat. KAIST wanted.js (blob 84938a7dd05625a994eef93e5a49f20666cb691b)
+// resets its search clock on a report and clears all state at zero heat. UW has
+// no patrol sight/dispatch adapter yet, so this is only a local cooldown.
 export function createWanted(){
  let level=0,quiet=0,reason='';
- return {report(message){level=Math.min(3,level+1);quiet=30;reason=message},update(dt){if(level){quiet-=dt;if(quiet<=0){level--;quiet=level?20:0;if(!level)reason=''}}},reset(){level=0;quiet=0;reason=''},get level(){return level},get reason(){return reason}};
+ function reset(){level=0;quiet=0;reason='';}
+ return {
+  report(message){level=Math.min(3,level+1);quiet=30;reason=message},
+  update(dt){
+   if(!level||!Number.isFinite(dt)||dt<=0)return;
+   quiet-=dt;
+   while(level&&quiet<=0){
+    level--;
+    if(level)quiet+=20;
+    else reset();
+   }
+  },
+  reset,
+  get level(){return level},
+  get reason(){return reason},
+  get remaining(){return Math.max(0,quiet)},
+  get notice(){return level?'Fictional security: '+reason+' · Heat drops in '+Math.ceil(quiet)+'s':''}
+ };
 }
