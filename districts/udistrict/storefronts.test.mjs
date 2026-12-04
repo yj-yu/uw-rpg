@@ -997,3 +997,43 @@ for(const p of [fixture,reverse])for(const missing of [NaN,Infinity,-Infinity]){
  const badInterior=(x,z)=>Math.abs(x-1)<1e-9&&Math.abs(z+.055)<1e-9?missing:interiorHeight(x,z);
  assert.deepEqual(storefrontVertices([p],badInterior,interiorGrid).ids,[]);
 }
+
+
+// Retain all footprint occluders while decorating only actual batched shells.
+const batchIds=new Set(plans.map(p=>p.id));
+assert.deepEqual(planStorefronts(world,batchIds),plans);
+const batchSubset=new Set(plans.slice(0,Math.max(1,plans.length-1)).map(p=>p.id));
+const subsetPlans=planStorefronts(world,batchSubset);
+assert.deepEqual(subsetPlans,plans.filter(p=>batchSubset.has(p.id)));
+assert.deepEqual(planStorefronts(world,new Set()),[]);
+assert.deepEqual(planStorefronts(world,[]),[]);
+assert.deepEqual(planStorefronts(world,null),[]);
+assert.deepEqual(planStorefronts(obstructed,new Set([1])),planStorefronts(obstructed));
+assert.deepEqual(planStorefronts(obstructed,new Set([2])),[]);
+const subsetVertices=storefrontVertices(subsetPlans,h,dem.grid);
+assert.deepEqual(subsetVertices.ids,exact.ids.filter(id=>batchSubset.has(id)));
+if(process.argv.includes('--three')){
+ const T=await import('three'),g=dem.grid,scene=new T.Scene();
+ const ground=new T.Mesh(new T.PlaneGeometry(g.dx*(g.nx-1),g.dz*(g.nz-1),g.nx-1,g.nz-1));
+ ground.geometry.rotateX(-Math.PI/2);
+ ground.geometry.translate(g.x+g.dx*(g.nx-1)/2,0,g.z+g.dz*(g.nz-1)/2);
+ scene.add(ground);
+ const groundPos=ground.geometry.getAttribute('position');
+ for(let k=0;k<groundPos.count;k++)groundPos.setY(k,g.heights[k]);
+ const runtime={height:h,wet:()=>false,ground,grid:{nx:g.nx,nz:g.nz,dx:g.dx,dz:g.dz}};
+ const mounted=mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset);
+ assert.deepEqual(mounted.ids,subsetVertices.ids);
+ assert.equal(mounted.mesh.geometry.index.count,subsetVertices.positions.length/3);
+ assert.equal(scene.children.length,2);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,new Set(batchSubset)).mesh,mounted.mesh);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,new Set()).count,0);
+ assert.equal(mounted.mesh.visible,false);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset).mesh,mounted.mesh);
+ assert.equal(mounted.mesh.visible,true);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ assert.equal(scene.children.length,1);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,new Set()).count,0);
+ assert.equal(scene.children.length,1);
+ ground.geometry.dispose();ground.material.dispose();
+}
+console.log(JSON.stringify({eligibleBatchBuildings:subsetVertices.ids.length,eligibleBatchTriangles:subsetVertices.positions.length/9}));
