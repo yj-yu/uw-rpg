@@ -216,6 +216,15 @@ export function researchPlan(b) {
        }
        add("iebBrick",t,cy+ht/2+.03,w+.20,.06,.28,.14);
        panels.at(-1).upperNarrowReveal="head";
+       // UW's close exterior photographs show dark perimeter framing inside
+       // the masonry recess. Keep the existing sill, and add slim inner
+       // jambs and a head rail, proud of the pane but behind the brick face.
+       for(const side of [-1,1]){
+        add("iebTrim",t+side*(w/2-.0225),cy,.045,ht,.08,.185);
+        panels.at(-1).iebNarrowFrame="jamb";
+       }
+       add("iebTrim",t,cy+ht/2-.025,w,.05,.08,.185);
+       panels.at(-1).iebNarrowFrame="head";
       }
      }
      // KieranTimberlake describes darker honed brick interspersed in a
