@@ -476,6 +476,10 @@ function steepIntervalNote(section, label) {
   const grade=section.signedGradePercent;
   return label+': '+where+' from its entry, '+Math.abs(grade).toFixed(1)+'% '+(grade>0?'uphill':'downhill')+' (sampled model grade).';
 }
+// OSM surface tags describe the mapped way, not the entire route or its
+// condition today. Reuse the same display guard for local and peer notes.
+const displaySurface = value => typeof value==='string' && /^[a-z][a-z_]{0,39}$/.test(value)
+  ? value.replace(/_/g,' ') : null;
 function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
@@ -528,8 +532,8 @@ function withFieldNotes(target) {
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
-  if(typeof mapped.surface==='string' && /^[a-z][a-z_]{0,39}$/.test(mapped.surface))
-    attributes.push('surface '+mapped.surface.replace(/_/g,' '));
+  const surface=displaySurface(mapped.surface);
+  if(surface)attributes.push('surface '+surface);
   if(typeof mapped.width==='string' && /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(mapped.width) && Number.isFinite(parseFloat(mapped.width)) && parseFloat(mapped.width)>0)
     attributes.push('width '+parseFloat(mapped.width)+' m');
   if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
@@ -543,6 +547,10 @@ function withFieldNotes(target) {
   }
   if(target.comparisonEvidence){
     const c=target.comparisonEvidence;
+    if(c.localMappedSurface || c.peerMappedSurface){
+      const local=c.localMappedSurface || 'not recorded',peer=c.peerMappedSurface || 'not recorded';
+      notes.push('Field task: compare OpenStreetMap way surfaces: '+local+' here versus '+peer+' at '+c.peerName+'. Record missing tags as unknown; surface tags do not establish current conditions, traction, or accessibility.');
+    }
     if(c.dispatchId)notes.push('Optional dispatch: '+c.dispatchTitle+' uses this same checkpoint order. Start it from the existing dispatch menu.');
     notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
     notes.push('Compare the two validated 6 m entries: maximum sampled grade '+c.localMaxGradePercent.toFixed(1)+'% here versus '+c.peerMaxGradePercent.toFixed(1)+'% at the peer. Record both, even when equal; these are local model samples, not route-wide or surveyed accessibility grades.');
@@ -632,6 +640,8 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
         differenceMetres:Math.sign(delta)*Math.round(Math.abs(delta)*10)/10||0,
         // Reuse the independently sampled primary approach summaries. Do not
         // derive a grade from the straight-line separation of the checkpoints.
+        localMappedSurface:displaySurface(target.mapEvidence?.surface),
+        peerMappedSurface:displaySurface(peer.mapEvidence?.surface),
         localMaxGradePercent:target.observation.maxSampledGradePercent,
         peerMaxGradePercent:peer.observation.maxSampledGradePercent,
         localUphillGradePercent:target.observation.maxSampledUphillGradePercent,
