@@ -826,7 +826,15 @@ for(const b of hits){
   const atrium=p.panels.filter(a=>a.pointAtrium);
   const ap=atrium.filter(a=>a.pointAtrium==='pane'),ac=atrium.filter(a=>a.pointAtrium==='cable');
   const clips=atrium.filter(a=>a.pointAtrium==='clip'),rails=atrium.filter(a=>a.pointAtrium==='rail');
-  assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(rails.length,30);
+  assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(rails.length,5);
+  // Each continuous dark joint covers exactly the six panes of its own row.
+  for(const q of rails){
+   const row=ap.filter(a=>a.angle===q.angle&&Math.abs(q.y-a.y-p.h/12+(a.y+a.ht/2>p.h-.02?.012:0))<1e-8);
+   assert.equal(row.length,6);
+   const u=a=>(a.x-q.x)*Math.cos(q.angle)-(a.z-q.z)*Math.sin(q.angle);
+   const left=Math.min(...row.map(a=>u(a)-a.w/2)),right=Math.max(...row.map(a=>u(a)+a.w/2));
+   assert(Math.abs(left+q.w/2)<1e-8&&Math.abs(right-q.w/2)<1e-8);
+  }
   for(const a of ap){
    assert(Math.sin(a.angle)>.30&&Math.cos(a.angle)<-.30);
    assert(a.y>p.h/6&&Math.abs(a.ht-(p.h/6-.024))<1e-8);
@@ -836,7 +844,7 @@ for(const b of hits){
    const pair=ac.filter(q=>nearby(q,.05)&&q.y-q.ht/2<=a.y-a.ht/2+1e-8&&q.y+q.ht/2>=a.y+a.ht/2-1e-8);
    const fasteners=clips.filter(q=>nearby(q,.08)&&Math.abs(q.y-a.y)<a.ht/2);
    const roofPane=a.y+a.ht/2>p.h-.02;
-   const rail=rails.filter(q=>nearby(q,.02)&&Math.abs(q.y-a.y-p.h/12+(roofPane?.012:0))<1e-8);
+   const rail=rails.filter(q=>q.angle===a.angle&&Math.abs(outward(q)-.02)<1e-8&&Math.abs(along(q))+a.w/2<=q.w/2+1e-8&&Math.abs(q.y-a.y-p.h/12+(roofPane?.012:0))<1e-8);
    assert(rail.every(q=>q.mat==='black'&&q.ht===.024&&q.d===.06&&q.y+q.ht/2<=p.h+1e-8&&outward(q)+q.d/2<a.d/2));
    assert.equal(pair.length,2);assert.equal(fasteners.length,4);assert.equal(rail.length,1);
    for(const c of pair){
