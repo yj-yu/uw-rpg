@@ -8,15 +8,17 @@ export function advanceWet(wet,rain,dt){
 }
 export function createStreetWetness(){
  let wet=0;
- const mats=[];
+ const mats=[],registered=new WeakSet();
  // SNU roads.js applyWet (blob ce5e29e60d7a15d6de77cd424d7c3a20e5c37014)
  // shares its sidewalk material with BRICK. Use the same donor coefficients
  // for UW's separately batched mapped concrete, brick and paver surfaces.
+ // UW's concrete expansion joints share the slab's response, preserving contrast.
  // These are artistic weather responses, not measured Seattle materials.
  const pavement=[.3,.45];
- const style={asphalt:[.38,.6],walk:pavement,concrete:pavement,brick:pavement,pavers:pavement,curb:pavement,yellow:[.15,0],white:[.15,0]};
+ const style={asphalt:[.38,.6],walk:pavement,concrete:pavement,brick:pavement,pavers:pavement,curb:pavement,joint:pavement,yellow:[.15,0],white:[.15,0]};
  function register(kind,material){
-  if(!style[kind])return;
+  if(!Object.hasOwn(style,kind)||registered.has(material))return;
+  registered.add(material);
   const [dark,rough]=style[kind],base=material.color.clone(),dryRoughness=material.roughness;
   mats.push({kind,material,base,dryRoughness,dark,rough});
   apply(mats[mats.length-1]);
