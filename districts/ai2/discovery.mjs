@@ -567,6 +567,9 @@ function withFieldNotes(target) {
     if(Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
+    if([alt.sampledAscentMetres,alt.sampledDescentMetres,a?.sampledAscentMetres,a?.sampledDescentMetres].every(Number.isFinite)){
+      notes.push('Field task: compare cumulative model climb / descent on the two validated local entries: '+a.sampledAscentMetres.toFixed(1)+' / '+a.sampledDescentMetres.toFixed(1)+' m on the primary entry; '+alt.sampledAscentMetres.toFixed(1)+' / '+alt.sampledDescentMetres.toFixed(1)+' m on the alternative. Even a level net change can include climbing and descending. These are sampled local terrain changes, not accessibility or energy estimates.');
+    }
   }
   // Expose the steep interval as a fieldwork cue in the existing story
   // slot. A flat or unavailable interval is not a fabricated slope.
@@ -636,6 +639,8 @@ function withFieldNotes(target) {
       const label=v=>v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
       notes.push('Compare signed mean model grades of the primary entries: '+label(c.localMeanGradePercent)+' here versus '+label(c.peerMeanGradePercent)+' at '+c.peerName+'. A small net grade can hide steeper intervals; these are local 6 m observations, not grades between checkpoints.');
     }
+    if([c.localAscentMetres,c.localDescentMetres,c.peerAscentMetres,c.peerDescentMetres].every(Number.isFinite))
+      notes.push('Field task: compare cumulative model climb / descent of the primary entries: '+c.localAscentMetres.toFixed(1)+' / '+c.localDescentMetres.toFixed(1)+' m here versus '+c.peerAscentMetres.toFixed(1)+' / '+c.peerDescentMetres.toFixed(1)+' m at '+c.peerName+'. These are separate local samples, not the climb between checkpoints.');
     notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'within the 0.1 m comparison precision of':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. The NAVD88 model difference is rounded after subtraction, not a walking route or surveyed grade.');
   }
   if(target.waterReferenceEvidence){
@@ -727,6 +732,12 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
         peerMappedWidthMetres:displayWidthMetres(peer.mapEvidence?.width),
         // Signed net grade is distinct from maximum absolute sample grade.
         // Both values describe independently validated entries in walking order.
+        // Compare sampled cumulative vertical changes, not just net grade.
+        // Use the same validated walking-order summaries already in the journal.
+        localAscentMetres:target.approach.sampledAscentMetres,
+        localDescentMetres:target.approach.sampledDescentMetres,
+        peerAscentMetres:peer.approach.sampledAscentMetres,
+        peerDescentMetres:peer.approach.sampledDescentMetres,
         localMeanGradePercent:target.modelMeanGradeEvidence.primaryWalkingPercent,
         peerMeanGradePercent:peer.modelMeanGradeEvidence.primaryWalkingPercent,
         localMaxGradePercent:target.observation.maxSampledGradePercent,
