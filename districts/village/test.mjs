@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -1411,4 +1411,35 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  publishVillageFurniture(scene,staging);assert.equal(scene.children.length,2);
  geometry.dispose();material.dispose();
  console.log('Village SNU furniture shadow reception is isolated to its loaded instances');
+}
+
+
+// The shared triangle sampler clamps out-of-grid values. With a real grid,
+// keep all SNU support probes on that grid rather than mixing fallback heights.
+{
+ const ground=new T.PlaneGeometry(20,20,5,5).rotateX(-Math.PI/2);
+ const drape=promenadeDrape(ground);assert(drape);
+ let fallbackCalls=0;
+ const fallback=()=>{fallbackCalls++;return 0;};
+ const exact=villageFurnitureHeight(fallback,drape);
+ const clear=()=>false;
+ for(const r of [.5,1.4,2])for(const sign of [-1,1])for(const axis of [0,1]){
+  const p=[0,0];p[axis]=sign*(10-r*.5);
+  assert(drape.contains(...p));
+  assert(!villageFurnitureFlatOK(exact,...p,r));
+  p[axis]=sign*(10-r-.1);
+  assert(villageFurnitureFlatOK(exact,...p,r));
+  p[axis]=sign*11;
+  assert(Number.isNaN(exact(...p)));
+ }
+ assert.equal(fallbackCalls,0);
+ assert.equal(villageFurnitureHeight(fallback,null),fallback);
+ // Test the actual Village predicate with the rendered grid at Village center.
+ ground.translate(center[0],0,center[1]);
+ const local=promenadeDrape(ground);assert(local);
+ const y=villageFurnitureHeight(fallback,local);
+ assert(villageFurnitureSiteBlocked({origin},clear,clear,y,...pt(9.8,0),1.4));
+ assert(!villageFurnitureSiteBlocked({origin},clear,clear,y,...pt(8,0),1.4));
+ ground.dispose();
+ console.log('Village furniture keeps complete support footprint inside rendered DEM');
 }
