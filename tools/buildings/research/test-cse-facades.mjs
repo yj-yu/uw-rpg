@@ -108,6 +108,21 @@ for(const b of hits){
     assert(Math.abs(Math.abs(along(q))+q.w/2-g.w/2)<1e-8);
    }
   }
+  const rails=p.panels.filter(a=>a.allenWindowRail);
+  assert.equal(rails.length,upper.length*2);
+  for(const g of upper){
+   const along=q=>(q.x-g.x)*Math.cos(g.angle)-(q.z-g.z)*Math.sin(g.angle);
+   const outward=q=>(q.x-g.x)*Math.sin(g.angle)+(q.z-g.z)*Math.cos(g.angle);
+   const pair=rails.filter(q=>q.angle===g.angle&&Math.abs(along(q))<1e-8&&
+    Math.abs(outward(q)-.06)<1e-8&&Math.abs(Math.abs(q.y-g.y)-(g.ht/2-.025))<1e-8);
+   assert.equal(pair.length,2);
+   assert(pair.some(q=>q.y>g.y)&&pair.some(q=>q.y<g.y));
+   for(const q of pair){
+    assert.equal(q.mat,'metal');assert.equal(q.ht,.05);assert.equal(q.d,.095);
+    assert(Math.abs(q.w+.10-g.w)<1e-8);
+    assert(Math.abs(Math.abs(q.y-g.y)+q.ht/2-g.ht/2)<1e-8);
+   }
+  }
   const transoms=p.panels.filter(a=>a.mat==='metal'&&a.ht===.045&&a.d===.16);
   assert(upper.length>0);assert.equal(transoms.length,upper.length);
   for(const g of upper){
