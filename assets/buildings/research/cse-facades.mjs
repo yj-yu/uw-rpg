@@ -470,6 +470,14 @@ export function researchPlan(b) {
        add("shade",t,y+fh*.91,w+.16,.13,.60,.29,angle,false,pitch);
        for(const k of [-1,1])add("metal",t+k*w*.43,y+fh*.88,.09,.12,.56,.29,angle,false,pitch);
        add("metal",t,y+fh*.91-drop,w+.18,.10,.08,.29+.30*Math.cos(pitch),angle,false,pitch);
+       // Lara Swimmer's street-corner photograph shows triangular side supports
+       // beneath the projecting metal shades. Original metric approximation:
+       // each strut runs from the wall to the underside of the existing shade.
+       const run=.47,rise=.26;
+       for(const k of [-1,1]){
+        add("metal",t+k*w*.43,y+fh*.91-.23,.055,.055,Math.hypot(run,rise),.275,angle,false,-Math.atan2(rise,run));
+        panels.at(-1).allenShadeStrut=true;
+       }
       }
       add("plinth",t,y+fh*.24,w+.14,.13,.20,.12);
      }
