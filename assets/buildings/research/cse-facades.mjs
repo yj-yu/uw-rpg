@@ -567,7 +567,24 @@ export function researchPlan(b) {
       add("metal",t,cy,w+.10,gh+.10,.10,.065);
       add("glass",t,cy,w,gh,.11,.12);
       for(const k of [-1,1])add("metal",t+k*w/6,cy,.055,gh,.16,.18);
-      add("metal",t,bottom+gh*.73,w,.065,.16,.18);
+      // Ed LaCasse's street photo shows framed lower glazing. Keep the two
+      // existing mullions; add estimated 50 mm perimeter sections and split
+      // the transom at the mullions to avoid overlapping coplanar faces.
+      if(w>.30){
+       for(const side of [-1,1]){
+        add("metal",t+side*(w/2-.025),cy,.05,gh,.095,.18);
+        panels.at(-1).allenGroundFrame="jamb";
+        add("metal",t,cy+side*(gh/2-.025),w-.10,.05,.095,.18);
+        panels.at(-1).allenGroundFrame="rail";
+       }
+       const outer=w/3-.0775,mid=w/3-.055;
+       for(const side of [-1,1]){
+        add("metal",t+side*(w/6+.0275+outer/2),bottom+gh*.73,outer,.065,.16,.18);
+        panels.at(-1).allenGroundFrame="transom";
+       }
+       add("metal",t,bottom+gh*.73,mid,.065,.16,.18);
+       panels.at(-1).allenGroundFrame="transom";
+      }else add("metal",t,bottom+gh*.73,w,.065,.16,.18);
       add("shade",t,(top+.10+fh-.18)/2,w+.10,fh-.18-top-.10,.13,.10);
       add("plinth",t,bottom-.055,w+.14,.11,.20,.12);
      }else{
