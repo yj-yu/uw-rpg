@@ -574,6 +574,14 @@ export function researchPlan(b) {
       add("metal",t,y+fh*.56,w+.10,fh*.62,.10,.065);
       add("glass",t,y+fh*.56,w,fh*.57,.11,.12);
       add("metal",t,y+fh*.56,.055,fh*.57,.16,.18);
+      // UW's published Allen Center exterior shows repeated framed glazing.
+      // Add narrow projecting perimeter jambs to the regular upper windows,
+      // leaving the atrium, shades and opaque OSM shell untouched.
+      // The 50 x 95 mm profile is an illustrative dimension.
+      if(w>.15)for(const side of [-1,1]){
+       add("metal",t+side*(w/2-.025),y+fh*.56,.05,fh*.57,.095,.18);
+       panels.at(-1).allenWindowJamb=true;
+      }
       // The UW-hosted Allen exterior shows horizontal divisions in upper glazing.
       // Estimated 45 mm transom, kept inside the existing glass opening and metal batch.
       add("metal",t,y+fh*.70,w,.045,.16,.18);

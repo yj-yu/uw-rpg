@@ -77,6 +77,38 @@ const path = require('node:path');
     if(!Array.isArray(sky.cloud)||sky.cloud.length!==4||Math.abs(sky.cloud[0]-0.47355177651450503)>1e-6||sky.cloud[3]!==.45||sky.fog?.[0]!==250||sky.fog?.[1]!==1600)throw Error('SNU daily cloud or UW clear fog missing: '+JSON.stringify(sky));
     fs.writeFileSync(out+'/sky.json',JSON.stringify(sky,null,2));
 
+    // Compile the actual SNU-derived water material with the pinned game Three
+    // module. A small offscreen render checks live uniform updates rather than
+    // only checking injected shader text. Synthetic colors are test inputs,
+    // not a Seattle water measurement or a gameplay screenshot.
+    const waterShader=await page.evaluate(async()=>{
+      const T=await import('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js');
+      const {bindWaterSky}=await import('/systems/terrain.js');
+      const renderer=new T.WebGLRenderer({antialias:false});
+      const target=new T.WebGLRenderTarget(8,8);
+      const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
+      camera.position.set(0,3,0);camera.up.set(0,0,-1);camera.lookAt(0,0,0);
+      const geometry=new T.PlaneGeometry(4,4);geometry.rotateX(-Math.PI/2);
+      const material=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide});
+      const top={value:new T.Color(1,0,0)},hor={value:new T.Color(1,0,0)},uSunHaze={value:new T.Color(1,0,0)};
+      const uniforms={top,hor,uSunHaze,uScat:{value:0},sunDir:{value:new T.Vector3(0,1,0)}};
+      try{
+        if(!bindWaterSky(material,uniforms)||!bindWaterSky(material,uniforms))throw Error('Water material binding failed');
+        scene.add(new T.Mesh(geometry,material));
+        const sample=()=>{
+          renderer.setRenderTarget(target);renderer.render(scene,camera);
+          const pixel=new Uint8Array(4);renderer.readRenderTargetPixels(target,4,4,1,1,pixel);
+          return [...pixel];
+        };
+        const red=sample();
+        for(const u of [top,hor,uSunHaze])u.value.setRGB(0,0,1);
+        const blue=sample();
+        return {red,blue,programs:renderer.info.programs.length};
+      }finally{renderer.setRenderTarget(null);target.dispose();geometry.dispose();material.dispose();renderer.dispose();}
+    });
+    if(!(waterShader.red[0]>waterShader.red[2]&&waterShader.blue[2]>waterShader.blue[0]&&waterShader.programs===1))throw Error('Water reflection shader or live uniform update failed: '+JSON.stringify(waterShader));
+    fs.writeFileSync(out+'/water-shader.json',JSON.stringify(waterShader,null,2));
+
     const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landscapes:window.__uwReview.landscapes,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
     if(!diagnostics.terrain||diagnostics.terrain.nx<500||diagnostics.terrain.nz<500)throw Error('High-resolution DEM did not load in browser');
     if(!diagnostics.terrain.water?.some(n=>/Lake Union/i.test(n||''))||!diagnostics.terrain.water?.some(n=>/Lake Washington/i.test(n||'')))throw Error('Real lake surfaces missing in browser');
@@ -96,7 +128,7 @@ const path = require('node:path');
     }
     const models=await page.evaluate(()=>window.__uwReview.models());
     // The exact landmark relations load independently of these legacy way aliases.
-    if(models.some(m=>['222831554','238213605'].includes(String(m.id))))throw Error('Misidentified legacy landmark rendered');
+    if(models.some(m=>String(m.id)==='238213605'||String(m.id)==='222831554'&&m.name!=='Allen Library'))throw Error('Misidentified legacy landmark rendered');
     if(!models.some(m=>String(m.id)==='53533396'&&/marine studies/i.test(m.name)))throw Error('Marine Studies replacement is missing');
     fs.writeFileSync(out+'/models.json',JSON.stringify(models,null,2));
     if(!models.length)throw Error('No named OSM landmarks matched');
@@ -130,6 +162,9 @@ const path = require('node:path');
     if(!await page.evaluate(()=>window.__uwReview.advanceWetness(10)))throw Error('Review wetness clock missing');
     const soaked=await page.evaluate(()=>window.__uwReview.streetWetness());
     if(Math.abs(soaked.wet-1)>1e-6||!soaked.materials.filter(m=>m.kind==='asphalt').every(m=>Math.abs(m.roughness-(m.dryRoughness-.6))<1e-6&&m.color.every((c,i)=>Math.abs(c-.62*m.dryColor[i])<1e-6)))throw Error('SNU wet asphalt material response missing');
+    // Check the actual mapped concrete street material and every loaded paved batch.
+    const pavedKinds=['concrete','brick','pavers','curb','joint'];
+    if(!soaked.materials.some(m=>m.kind==='concrete')||!soaked.materials.filter(m=>pavedKinds.includes(m.kind)).every(m=>Math.abs(m.roughness-(m.dryRoughness-.45))<1e-6&&m.color.every((v,i)=>Math.abs(v-.7*m.dryColor[i])<1e-6)))throw Error('SNU paved street material response missing');
     await screenshot('campus-wet-streets.png');
     await page.evaluate(()=>window.__uwReview.weather('clear'));
     if(await page.evaluate(()=>window.__uwReview.rain().visible))throw Error('Rain did not clear');

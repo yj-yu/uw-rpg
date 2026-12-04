@@ -11,7 +11,7 @@ import {orbitControls} from './systems/camera.js';
 import {buildStreets,n22CrossingProfile} from './systems/streets.js';
 import {createBridgeDecks,advanceBridgeWalk} from './systems/bridge-decks.js';
 import {createLandmark,rejectedLandmarkAlias} from './systems/landmark-buildings.js';
-import {addLandmarkSites,footprintShape,insideBuilding} from './systems/landmark-sites.js';
+import {addLandmarkSites,allenLibraryPassage,footprintShape,insideBuilding} from './systems/landmark-sites.js';
 import {createResearchBuilding,researchProfile} from './assets/buildings/research/cse-facades.mjs';
 import {createBuildingBatches} from './systems/building-batches.js';
 import {appendCodexTargets,appendSeattleCultureTargets} from './systems/codex-targets.js';
@@ -54,12 +54,14 @@ let rainSeed=20260321;
 const rainFX=createSeattleRain(THREE,scene,{mobile:matchMedia('(pointer: coarse)').matches,random:reviewMode?()=>{rainSeed=(Math.imul(rainSeed,1664525)+1013904223)>>>0;return rainSeed/4294967296;}:Math.random});
 let snowSeed=20260322;
 const snowFX=createSeattleSnow(THREE,scene,{mobile:matchMedia('(pointer: coarse)').matches,random:reviewMode?()=>{snowSeed=(Math.imul(snowSeed,1664525)+1013904223)>>>0;return snowSeed/4294967296;}:Math.random});
-const sky=createSeattleSky(THREE,scene,camera,sun,hemi,{review:reviewMode,overcast:weatherPreset!=='clear',onClock:(clock,day)=>{document.querySelector('#clock').textContent=clock;document.querySelector('#day').textContent=day;}});
+const sky=createSeattleSky(THREE,scene,camera,sun,hemi,{review:reviewMode,overcast:weatherPreset!=='clear',quality:new URLSearchParams(location.search).get('skyQuality')||'mid',onClock:(clock,day)=>{document.querySelector('#clock').textContent=clock;document.querySelector('#day').textContent=day;}});
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:0x728d61}));ground.rotation.x=-Math.PI/2;scene.add(ground);
 const player=new THREE.Group();const student=createStudent(THREE);student.position.y=-.85;player.add(student);scene.add(player);let gait=0;
 const keys=new Set();let yaw=0,drag=false,loaded=false;const obstacles=[];const reviewBuildings=[];const buildingLabels=[];let reviewTarget=null;
 function addObstacle(ring,holes){
- obstacles.push({ring,holes,minX:Math.min(...ring.map(v=>v[0])),maxX:Math.max(...ring.map(v=>v[0])),minZ:Math.min(...ring.map(v=>v[1])),maxZ:Math.max(...ring.map(v=>v[1]))});
+ const obstacle={ring,holes,minX:Math.min(...ring.map(v=>v[0])),maxX:Math.max(...ring.map(v=>v[0])),minZ:Math.min(...ring.map(v=>v[1])),maxZ:Math.max(...ring.map(v=>v[1]))};
+ obstacles.push(obstacle);
+ return obstacle;
 }
 function local(lon,lat){return [(lon+122.308)*111320*Math.cos(47.655*Math.PI/180),(47.655-lat)*110574]}
 let spawn=[0,-245]; let active=null,speed=0; const cars=[]; const wanted=createWanted(),progress=createProgress(landmarks);let city=null,previewMode=false;let mapBounds=[-950,-550,950,420];
@@ -91,10 +93,17 @@ async function loadLandmarkAssets(){
    const manifest=await response.json();
    return (manifest.models||[]).map(item=>({item,directory}));
   }));
-  const loader=new GLTFLoader(),replaced=new Set();
-  for(const {item,directory} of manifests.flatMap(result=>result.status==='fulfilled'?result.value:[])){
-   const entry=reviewBuildings.find(b=>String(b.id)===String(item.osm_id));if(!entry||entry.source==='research-facade')continue;
-   if(replaced.has(entry.id))continue;
+  const loader=new GLTFLoader();
+  const entries=new Map(reviewBuildings.map(entry=>[String(entry.id),entry]));
+  const candidates=new Map();
+  for(const asset of manifests.flatMap(result=>result.status==='fulfilled'?result.value:[])){
+   const id=String(asset.item.osm_id),entry=entries.get(id);
+   if(!entry)continue;
+   if(entry.source==='research-facade'&&!(id==='522343055'&&asset.directory===directories[0]&&asset.item.file==='life-sciences-building.glb'))continue;
+   if(!candidates.has(id))candidates.set(id,[]);
+   candidates.get(id).push(asset);
+  }
+  async function load(entry,{item,directory}){
    try{
     // Generated assets are optional. Bound the network wait and keep the mapped
     // procedural replacement if the self-contained GLB is missing or invalid.
@@ -111,7 +120,9 @@ async function loadLandmarkAssets(){
     // The GLB replaces the facade, not the OSM collision polygon. Retain a
     // footprint-shaped plinth below the asset datum on sloping ground.
     const {footprint,holes,foundationBottom}=entry,datum=model.position.y;
-    if(footprint&&Number.isFinite(foundationBottom)&&datum>foundationBottom){
+    const passage=item.file==='allen-library.glb'&&String(entry.id)==='222831554'
+      ?allenLibraryPassage(worldData.roads):null;
+    if(!passage&&footprint&&Number.isFinite(foundationBottom)&&datum>foundationBottom){
       const shape=footprintShape(THREE,footprint,holes);
       const geo=new THREE.ExtrudeGeometry(shape,{depth:datum-foundationBottom+.08,bevelEnabled:false});geo.rotateX(-Math.PI/2);
       const plinth=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x85837b,roughness:.95}));
@@ -119,11 +130,23 @@ async function loadLandmarkAssets(){
       plinth.position.set(-model.position.x,foundationBottom-datum,-model.position.z);model.add(plinth);
     }
     scene.remove(entry.mesh);entry.mesh=model;entry.glbFile=item.file;scene.add(model);
-    replaced.add(entry.id);
-    const label=buildingLabels.find(b=>b.name===item.name);if(label)label.sprite.position.y=datum+item.height+2;
+    if(passage)entry.obstacle.holes=[...(holes??[]),passage];
+    const label=buildingLabels.find(b=>b.name===entry.name);if(label)label.sprite.position.y=datum+item.height+2;
     landmarkGlbCount++;
-   }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message)}
+    return true;
+   }catch(e){console.warn('Landmark GLB unavailable:',item.file,e.message);return false;}
   }
+  // Keep the campus manifest ahead of generated fallbacks for each building
+  // while fetching independent buildings in parallel.
+  const queue=[...candidates];
+  let next=0;
+  async function worker(){
+   while(next<queue.length){
+    const [id,choices]=queue[next++];
+    for(const candidate of choices)if(await load(entries.get(id),candidate))break;
+   }
+  }
+  await Promise.all(Array.from({length:Math.min(4,queue.length)},worker));
  }catch(e){console.info('Using procedural landmark meshes:',e.message)}
  return landmarkGlbCount;
 }
@@ -148,7 +171,7 @@ const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buil
 // Follow the original footprint: extend the shell down to its lowest sampled edge.
 // This is a visual plinth, not a surveyed foundation or a collision expansion.
 if(data.origin)for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length],n=Math.max(1,Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/4));for(let j=0;j<n;j++){const t=j/n;foundation=Math.max(foundation,base-height(a[0]+t*(q[0]-a[0]),a[1]+t*(q[1]-a[1])));}}
-const special=data.origin?(createResearchBuilding(THREE,b,h,foundation+.25)??createLandmark(THREE,b,h,foundation+.25)):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,source:researchProfile(b)?'research-facade':'landmark',footprint:p,holes:b.holes,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=(!rejectedLandmarkAlias(b.id)&&b.landmark?.name)||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);addObstacle(p,b.holes);}
+const obstacle=addObstacle(p,b.holes);const special=data.origin?(createResearchBuilding(THREE,b,h,foundation+.25)??createLandmark(THREE,b,h,foundation+.25)):null;let displayHeight=h;if(special){special.position.y=height(cx,cz);displayHeight=special.userData.height||h;scene.add(special);reviewBuildings.push({id:b.id,name:b.landmark?.name||b.tags.name||special.name,mesh:special,source:researchProfile(b)?'research-facade':'landmark',footprint:p,holes:b.holes,obstacle,foundationBottom:base-foundation-.25});console.info('Landmark model:',b.id,b.landmark?.name||b.tags.name||special.userData.landmarkType);}else{batches.add(b,h);}const buildingName=(!rejectedLandmarkAlias(b.id)&&b.landmark?.name)||b.tags.name||b.tags['name:en']||b.tags.official_name;if(buildingName)makeBuildingLabel(buildingName,cx,height(cx,cz)+displayHeight+2,cz);}
 console.info('Batched building cells:',batches.finish());
 const groundGeometry=terrain?.ground.geometry;
 const fountain=data.origin?addDrumhellerLandscape(THREE,scene,data,height,groundGeometry):null;
@@ -168,7 +191,7 @@ for(const ring of sylvan?.columnBounds??[])addObstacle(ring);
 const districtAnchors=data.origin&&terrain?[]:null;
 if(districtAnchors)appendSeattleCultureTargets(districtAnchors,data,blocked,spawn);
 const pedestrians=campusPedestrians=data.origin?addCampusPedestrians(THREE,scene,data.roads,movementHeight,blocked,districtAnchors):null;
-if(pedestrians)outdoorEffects.push(pedestrians.update);
+if(pedestrians)outdoorEffects.push((dt,view)=>pedestrians.update(dt,view,(active??player).position,Boolean(active)));
 campusShuttle=data.origin?addCampusShuttle(THREE,scene,data.roads,movementHeight):null;
 if(campusShuttle)outdoorEffects.push((dt,view)=>campusShuttle.update(dt,view,(active??player).position));
 landscapeStats={redSquare:Boolean(plaza),quad:quad.stats,northlake,memorialWay:Boolean(memorial),sylvan,n22Crossing:Boolean(raisedCrossing),pedestrians:pedestrians?.count??0,shuttle:campusShuttle?.stats(),drumheller:fountain&&{jets:fountain.jetCount,shrubs:fountain.shrubs,spray:fountain.spray}};
@@ -238,7 +261,7 @@ async function initializeWorld(){
       const sites=fetch('./data/landmark-sites.json',{signal:AbortSignal.timeout(8000)})
         .then(response=>response.ok?response.json():null).catch(()=>null);
       try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=osmWaterwayLines(data.waterways);
-      terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]});ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
+      terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]},sky.uniforms);ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
       try{const supplements=await sites;if(supplements)data=addLandmarkSites(data,supplements);}catch(e){console.warn('Supplemental landmarks unavailable:',e.message);}
       build(data);
       await loadLandmarkAssets();
@@ -294,4 +317,4 @@ if(active){const spec=active.userData.spec;speed=THREE.MathUtils.clamp(speed+f*d
 else{const norm=Math.max(1,Math.hypot(f,s));const x=player.position.x+(s*Math.cos(yaw)-f*Math.sin(yaw))*dt*9/norm,z=player.position.z+(-s*Math.sin(yaw)-f*Math.cos(yaw))*dt*9/norm;if(!blocked(x,z)){const step=advanceBridgeWalk(bridgeDecks,walkingBridge,[player.position.x,player.position.z],[x,z],movementHeight);if(!step.blocked){walkingBridge=step.id;player.position.x=x;player.position.z=z;player.position.y=step.y+.85}}}
 if(!active){const moving=Math.hypot(f,s)>0;const magnitude=Math.min(1,Math.hypot(f,s));gait+=dt*11*magnitude;student.userData.animate(gait,moving?magnitude:0);if(moving)student.rotation.y=Math.atan2(-(s*Math.cos(yaw)-f*Math.sin(yaw)),-(-s*Math.sin(yaw)-f*Math.cos(yaw)));}
 const d=orbit.distance,flat=Math.cos(orbit.pitch)*d;camera.position.set(target.position.x+Math.sin(orbit.yaw)*flat,target.position.y+1+Math.sin(orbit.pitch)*d,target.position.z+Math.cos(orbit.yaw)*flat);camera.lookAt(target.position.x,target.position.y+1,target.position.z);
-let nearestBuilding=null,nearestBuildingDistance=Infinity;for(const label of buildingLabels){const d=Math.hypot(label.x-target.position.x,label.z-target.position.z);label.sprite.visible=d<95;if(d<nearestBuildingDistance){nearestBuildingDistance=d;nearestBuilding=label}}info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';const exitHint=vehicleExitHint(performance.now());if(exitHint)info.textContent+=' · '+exitHint;if(nearestBuilding&&nearestBuildingDistance<55)info.textContent+=' · '+nearestBuilding.name;const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);}else seattleTraffic?.update(dt,target.position);if(loaded&&dt>0){progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||(wanted.level?wanted.reason+' · heat cooling down':'')||(!active?campusPedestrians?.banter(target.position)||'':'');}if(reviewTarget){const {center,r,offset=[-.95,.48,.70]}=reviewTarget;camera.position.set(center.x+r*offset[0],center.y+r*offset[1],center.z+r*offset[2]);camera.lookAt(center);}for(const update of outdoorEffects)update(dt,camera.position);sky.update(dt);rainFX.update(dt,weatherPreset==='rain'?.65:0,camera.position,height);snowFX.update(dt,weatherPreset==='snow'?.65:0,camera.position,height,.2,.125);streetWetness.update(dt,weatherPreset==='rain'?.65:0);campusUI?.update(performance.now());renderer.render(scene,camera);if(reviewMode)renderer.getContext().finish()}frame();
+let nearestBuilding=null,nearestBuildingDistance=Infinity;for(const label of buildingLabels){const d=Math.hypot(label.x-target.position.x,label.z-target.position.z);label.sprite.visible=d<95;if(d<nearestBuildingDistance){nearestBuildingDistance=d;nearestBuilding=label}}info.textContent=active?(active.userData.spec?.name||'Vehicle')+' · '+Math.round(Math.abs(speed)*3.6)+' km/h':'On foot · E to enter a nearby vehicle';const exitHint=vehicleExitHint(performance.now());if(exitHint)info.textContent+=' · '+exitHint;if(nearestBuilding&&nearestBuildingDistance<55)info.textContent+=' · '+nearestBuilding.name;const nearest=landmarks.reduce((a,b)=>Math.hypot(b.x-target.position.x,b.z-target.position.z)<Math.hypot(a.x-target.position.x,a.z-target.position.z)?b:a);mini.textContent=!previewMode?'OSM mode':nearest.name+' · '+Math.round(Math.hypot(nearest.x-target.position.x,nearest.z-target.position.z))+' m';if(previewMode){city?.update(dt,target.position,active);}else seattleTraffic?.update(dt,target.position);if(loaded&&dt>0){progress.update(dt,target.position);wanted.update(dt);stats.textContent='Level '+progress.rank+' · '+progress.state.xp+' XP · '+String.fromCharCode(36)+progress.state.cash+' · '+('★'.repeat(wanted.level)+'☆'.repeat(3-wanted.level));notice.textContent=progress.notice||wanted.notice||(!active?campusPedestrians?.banter(target.position)||'':'');}if(reviewTarget){const {center,r,offset=[-.95,.48,.70]}=reviewTarget;camera.position.set(center.x+r*offset[0],center.y+r*offset[1],center.z+r*offset[2]);camera.lookAt(center);}for(const update of outdoorEffects)update(dt,camera.position);sky.update(dt);rainFX.update(dt,weatherPreset==='rain'?.65:0,camera.position,height);snowFX.update(dt,weatherPreset==='snow'?.65:0,camera.position,height,.2,.125);streetWetness.update(dt,weatherPreset==='rain'?.65:0);campusUI?.update(performance.now());renderer.render(scene,camera);if(reviewMode)renderer.getContext().finish()}frame();

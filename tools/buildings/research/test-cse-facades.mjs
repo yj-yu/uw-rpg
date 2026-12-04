@@ -92,6 +92,22 @@ for(const b of hits){
   }
   // Each regular upper pane receives one aligned horizontal metal transom.
   const upper=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.ht-p.h/6*.57)<1e-8);
+  const jambs=p.panels.filter(a=>a.allenWindowJamb);
+  assert.equal(jambs.length,upper.length*2);
+  for(const g of upper){
+   const along=q=>(q.x-g.x)*Math.cos(g.angle)-(q.z-g.z)*Math.sin(g.angle);
+   const outward=q=>(q.x-g.x)*Math.sin(g.angle)+(q.z-g.z)*Math.cos(g.angle);
+   const match=jambs.filter(q=>q.angle===g.angle&&Math.abs(q.y-g.y)<1e-8&&
+    Math.abs(outward(q)-.06)<1e-8&&Math.abs(Math.abs(along(q))-(g.w/2-.025))<1e-8);
+   assert.equal(match.length,2);
+   assert(match.some(q=>along(q)<0)&&match.some(q=>along(q)>0));
+   for(const q of match){
+    assert.equal(q.mat,'metal');assert.equal(q.w,.05);assert.equal(q.d,.095);
+    assert.equal(q.ht,g.ht);
+    assert(outward(q)+q.d/2>g.d/2);
+    assert(Math.abs(Math.abs(along(q))+q.w/2-g.w/2)<1e-8);
+   }
+  }
   const transoms=p.panels.filter(a=>a.mat==='metal'&&a.ht===.045&&a.d===.16);
   assert(upper.length>0);assert.equal(transoms.length,upper.length);
   for(const g of upper){

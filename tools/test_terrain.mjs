@@ -17,7 +17,24 @@ console.log('Terrain triangle orientation, noData rejection and Seattle extent p
 
 // KAIST surface clip regression: a polygon over a non-planar 2x2 Seattle DEM.
 // Every emitted triangle remains on one rendered terrain plane.
-import {terrainClip} from '../systems/landcover.js';
+import {terrainClip,validParcelRing} from '../systems/landcover.js';
+// KAIST translated-area guard: reject malformed or collapsed OSM parcels
+// before passing them to Three.Shape and the woodland proxy generator.
+{
+ const ring=[[10,-20],[14,-20],[14,-16],[10,-16],[10,-20]];
+ const sparse=ring.slice();delete sparse[1];
+ const sparsePoint=ring.slice();sparsePoint[1]=[, -20];
+ const bad=[null,[],sparse,sparsePoint,Array(5),
+  [[0,0],[1,1],[2,2],[0,0]],[[0,0],[1,0],[1,0],[0,0]],ring.slice(1),
+  ring.map((q,i)=>i===1?[NaN,0]:q),ring.map((q,i)=>i===1?[Infinity,0]:q),
+  ring.map((q,i)=>i===1?["14",-20]:q)];
+ for(const p of bad)assert.equal(validParcelRing(p),false);
+ for(let i=0;i<48;i++){
+  const x=i*50-1000,z=500-i*17,p=[[x,z],[x+4,z],[x+4,z+2],[x,z+2],[x,z]];
+  assert(validParcelRing(p));assert(validParcelRing(p.slice().reverse()));
+ }
+ console.log('OSM landcover ring guard: 107 synthetic cases passed');
+}
 const clip=terrainClip([10,-20,14,-16],{parameters:{widthSegments:1,heightSegments:1}});
 let pieces=[];clip([[10,-20],[14,-20],[14,-16],[10,-16]],p=>pieces.push(p));
 const area=p=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-a[1]*b[0]},0))/2;
@@ -92,6 +109,22 @@ assert.equal(osmWaterwayLines([tagged('yes'),tagged('culvert'),tagged('building_
 assert.equal(osmWaterwayLines([tagged('no','6 ft')])[0].width,1.8288000000000002);
 assert.equal(osmWaterwayLines([tagged(undefined,'3 m')])[0].width,3);
 assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
+// Optional OSM overlay corruption must not invalidate the independently
+// validated DEM/NHD dataset or create imaginary connecting segments.
+{
+ const good=tagged('no','3 m'),badPoints=[null,[],[[0,0]],[[0,0],,[1,1]],Array(2),[[0,0],[,1]],[[0,0],[1,]],[[0,0],[NaN,1]],[[0,0],[1,Infinity]],[[0,0],['1',1]],[[0,0],[1,2,3]]];
+ for(const points of badPoints){
+  const lines=osmWaterwayLines([null,{...good,points},good]);
+  assert.equal(lines.length,1);
+  assert.equal(lines[0].points,good.points);
+  validateTerrainDataset({...dem,waterways:[...dem.waterways,...lines]});
+ }
+ for(const invalid of [null,undefined,{},'bad',42])assert.deepEqual(osmWaterwayLines(invalid),[]);
+ const sparse=[good,,good];assert.equal(osmWaterwayLines(sparse).length,2);
+ const coincident={...good,points:[[0,0],[0,0]]};
+ assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
+ console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
+}
 const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
 assert.equal(osmLines.length,exposed.length);
 for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
@@ -183,6 +216,18 @@ assert.equal(clockParts(Date.UTC(2028,11,31,23,59)).doy,366);
 assert.equal(clockParts(Date.UTC(2026,11,31,23,59)+60000).day,'2027-01-01');
 console.log('SNU Seattle solar direction, seasonal altitude and Pacific game clock passed');
 
+
+// Keep GLSL's smoothstep edge order defined on all WebGL implementations.
+// SNU's descending star and lunar limb masks are equivalent to complements
+// of ascending Hermite curves; the shader must not rely on undefined GLSL.
+const skySource=readFileSync(new URL('../systems/seattle-sky.js',import.meta.url),'utf8');
+assert(skySource.includes('(1.0-smoothstep(0.0,0.28,dd))'));
+assert(skySource.includes('(1.0-smoothstep(0.86,1.0,rr))'));
+const constantSteps=[...skySource.matchAll(/smoothstep\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,/g)];
+assert(constantSteps.length>=8);
+for(const m of constantSteps)assert(Number(m[1])<Number(m[2]),'Undefined GLSL smoothstep edge order: '+m[0]);
+console.log('SNU night sky: star and moon masks use defined ascending smoothstep edges');
+
 // SNU lunar approximation uses an absolute epoch and fixed Seattle PST, not the donor calendar.
 import {moonAt} from '../systems/seattle-sky.js';
 for(const year of [2024,2026,2028])for(const month of [0,3,6,9])for(const hour of [0,6,12,18]){
@@ -214,6 +259,66 @@ for(let day=1;day<=366;day++){
  assert(b.fogNear<a.fogNear&&b.fogFar<a.fogFar&&b.fogFar>b.fogNear);
 }
 console.log('SNU simulated weather: deterministic daily cover, cloud drift and visibility limits passed');
+
+
+ // SNU continuous cloud drift: real sky adapter, synthetic renderer objects.
+ // This tests shader uniforms, not WebGL pixels.
+ import {createSeattleSky} from '../systems/seattle-sky.js';
+ function cloudDriftRegression(createSeattleSky,assert){
+  let checks=0;
+  const check=(ok,label)=>{assert(ok,label);checks++};
+  class Color{
+   constructor(v=0){this.v=v}
+   set(v){this.v=v;return this}
+   copy(c){this.v=c.v;return this}
+   lerp(){return this} multiplyScalar(){return this} add(){return this}
+  }
+  class Vector{
+   constructor(x=0,y=0,z=0,w=0){this.set(x,y,z,w)}
+   set(x,y,z,w=0){Object.assign(this,{x,y,z,w});return this}
+   copy(v){return this.set(v.x,v.y,v.z,v.w)}
+   // Match Three.js Vector3's chainable API used by the SNU sun/moon light floor.
+   multiplyScalar(s){this.x*=s;this.y*=s;this.z*=s;return this}
+   normalize(){return this.multiplyScalar(1/(Math.hypot(this.x,this.y,this.z)||1))}
+  }
+  class Mesh{constructor(g,m){this.geometry=g;this.material=m;this.position=new Vector()}}
+  class Material{constructor(o){Object.assign(this,o)}}
+  const T={Color,Vector3:Vector,Vector4:Vector,Mesh,ShaderMaterial:Material,SphereGeometry:class{}};
+  const scene=()=>({fog:{color:new Color()},add(){}});
+  const light=()=>({color:new Color(),groundColor:new Color(),position:new Vector()});
+  const cam={position:new Vector(1,2,3)},s=scene(),sun=light();
+  const sky=createSeattleSky(T,s,cam,sun,light(),{now:new Date('2026-12-04T00:00:00Z')});
+  const u=sky.uniforms.uCloud.value,near=(a,b)=>Math.abs(a-b)<1e-10;
+  for(let i=0;i<100;i++)sky.update(.1);
+  check(near(u.y,.04)&&near(u.z,.025),'clear wind rate');
+  const a=[u.y,u.z];sky.setOvercast(true);
+  check(near(u.y,a[0])&&near(u.z,a[1]),'no cloud jump entering rain');
+  check(s.fog.near<250&&s.fog.far<1600,'rain fog still updates');
+  sky.update(.5);
+  check(near(u.y,a[0]+.5*.004*2.3)&&near(u.z,a[1]+.5*.0025*2.3),'rain wind integrated');
+  const b=[u.y,u.z];sky.setOvercast(false);
+  check(near(u.y,b[0])&&near(u.z,b[1]),'no cloud jump leaving rain');
+  sky.update(0);sky.update(NaN);sky.update(-1);
+  check(near(u.y,b[0])&&near(u.z,b[1]),'pause and invalid delta preserve cloud phase');
+  sky.update(.25);
+  check(near(u.y,b[0]+.001)&&near(u.z,b[1]+.000625),'clear wind resumes continuously');
+  const review=createSeattleSky(T,scene(),cam,light(),light(),{review:true});
+  review.update(10);review.setOvercast(true);review.update(10);
+  check(review.uniforms.uCloud.value.y===0&&review.uniforms.uCloud.value.z===0,'deterministic review cloud phase');
+  // Exercise the actual adapter over a full winter day, including the lunar branch.
+  let lunar=0,solar=0;
+  for(let hour=0;hour<24;hour++){
+   sky.update(150);
+   const S=sky.uniforms.sunDir.value,M=sky.uniforms.uMoonDir.value;
+   const useMoon=S.y<Math.sin(-3.5*Math.PI/180)&&M.y>Math.sin(-Math.PI/180);
+   const d=useMoon?M:S,y=Math.max(d.y,useMoon?.08:.05),scale=400/Math.hypot(d.x,y,d.z);
+   check(near(sun.position.x,d.x*scale)&&near(sun.position.y,y*scale)&&near(sun.position.z,d.z*scale),'SNU normalized light floor');
+   if(useMoon)lunar++;else solar++;
+  }
+  check(lunar>0&&solar>0,'winter fixture covers both solar and lunar light');
+  return checks;
+ }
+ console.log('SNU continuous Seattle cloud drift: '+cloudDriftRegression(createSeattleSky,assert)+' checks passed');
 
 // SNU precipitation particle buffers and frame-delta handling.
 import {createSeattleRain} from '../systems/seattle-rain.js';
@@ -266,6 +371,58 @@ function wetRegression(createStreetWetness,assert){
  return n;
 }
 console.log('SNU street wetness assertions passed:',wetRegression(createStreetWetness,assert));
+
+ // UW splits the donor paved surface into several OSM material batches.
+ function pavedWetRegression(createStreetWetness,assert){
+  let count=0;const check=(v,m)=>{assert(v,m);count++};
+  const near=(a,b)=>Math.abs(a-b)<1e-9;
+  class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+  const c=createStreetWetness(),paved=['concrete','brick','pavers','curb'];
+  const mats=paved.map((kind,i)=>({kind,material:{color:new Color(.55+i*.1),roughness:.95-i*.02}}));
+  for(const {kind,material} of mats)c.register(kind,material);
+  check(c.stats().materials.length===paved.length,'all paved batches registered');
+  c.update(5,.65);
+  check(near(c.stats().wet,.5),'half wet');
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,(.55+i*.1)*.85),'half wet color');
+   check(near(m.roughness,.95-i*.02-.225),'half wet roughness');
+  }
+  c.update(5,.65);
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,(.55+i*.1)*.7),'soaked color');
+   check(near(m.roughness,.95-i*.02-.45),'soaked roughness');
+  }
+  c.update(101,0);
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,.55+i*.1),'restored color');
+   check(near(m.roughness,.95-i*.02),'restored roughness');
+  }
+  return count;
+ }
+ console.log('SNU paved street rain assertions passed:',pavedWetRegression(createStreetWetness,assert));
+
+function jointWetRegression(createStreetWetness,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ const near=(a,b)=>Math.abs(a-b)<1e-9;
+ class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+ const c=createStreetWetness(),mat=v=>({color:new Color(v),roughness:.95});
+ const slab=mat(.7),joint=mat(.5);c.register('concrete',slab);c.register('joint',joint);
+ check(c.stats().materials.length===2,'concrete joints registered');
+ for(const [dt,rain,expected] of [[5,.65,.5],[5,.65,1],[50,0,.5],[51,0,0]]){
+  c.update(dt,rain);check(near(c.stats().wet,expected),'wet amount');
+  check(near(joint.color.v/slab.color.v,.5/.7),'joint/slab contrast preserved');
+  check(near(joint.roughness,.95-.45*expected),'joint roughness');
+ }
+ c.update(5,.65);c.register('joint',joint);check(c.stats().materials.length===2,'shared material only registered once');
+ check(near(joint.color.v,.5*.85),'duplicate registration does not darken twice');
+ const late=mat(.4);c.register('joint',late);check(near(late.color.v,.4*.85),'late material inherits rain');
+ c.update(101,0);check(near(joint.color.v,.5)&&near(late.color.v,.4),'dry baselines restored');
+ c.register('constructor',mat(.2));check(c.stats().materials.length===3,'unsupported surface ignored');
+ return count;
+}
+console.log('SNU wet concrete joint assertions passed:',jointWetRegression(createStreetWetness,assert));
+
+
 
 
 import {createSeattleSnow} from '../systems/seattle-snow.js';
@@ -580,3 +737,84 @@ import {flowlineSides} from '../systems/terrain.js';
   }
   console.log('Swept bridge landing: 48 assertions across both ends, sides and three orientations passed');
  }
+
+
+ // Sparse adapter arrays must not crash the KAIST clipper or emit partial
+ // tree rows. JSON is dense, but runtime feature adapters can be sparse.
+ import {walkLine} from '../systems/landcover.js';
+ {
+  const sparseRings=[[[10,-20],,[14,-16]], [[10,-20],[14,-20],[, -16]], Array(3)];
+  for(const ring of sparseRings){let n=0;clip(ring,()=>n++);assert.equal(n,0);}
+  const samples=points=>{const out=[];walkLine(points,8,(x,z)=>out.push([x,z]));return out;};
+  for(const way of [[[0,0],[24,0],,[32,0]], [[0,0],[24,0],[,0]], Array(3), [[0,0],[24,0],[32,]]])assert.deepEqual(samples(way),[]);
+  assert.deepEqual(samples([[0,0],[3,0],[24,0]]),[[4,0],[12,0],[20,0]]);
+  let faces=0;clip([[10,-20],[14,-20],[14,-16],[10,-16]],()=>faces++);assert.equal(faces,2);
+  console.log('Sparse terrain/planting adapter checks passed');
+ }
+
+
+// A side approach near a landing must not snap onto a raised bridge.
+// Reuse the same KAIST projection/interpolation as the swept exit guard.
+{
+ const h=(x,z)=>12+.01*x;
+ let checks=0;
+ const check=(v,m)=>{assert(v,m);checks++;};
+ for(const points of [[[0,0],[10,0]],[[0,0],[0,10]],[[0,0],[-6,8]]]){
+  const decks=createBridgeDecks([{id:4921383,tags:{highway:'footway',bridge:'yes',layer:'1',width:'2.4 m'},points}],h);
+  const id='4921383',d=decks.get(id);
+  const [a,b]=points,ux=(b[0]-a[0])/d.length,uz=(b[1]-a[1])/d.length;
+  const p=(s,l=0)=>[a[0]+ux*s-uz*l,a[1]+uz*s+ux*l];
+  for(const sign of [-1,1])for(const side of [-1,1]){
+   const end=sign<0?0:d.length,into=p(end-sign*.2,side*.65);
+   for(const from of [p(end-sign*.1,side*1.05),p(end+sign*.1,side*1.1)]){
+    const step=advanceBridgeWalk(decks,null,from,into,h);
+    check(step.id===null&&!step.blocked,'Side approach stays on ground');
+    check(step.y===h(...into),'Ground height');
+   }
+   for(const from of [p(end+sign*.2,side*.5),p(end-sign*.1,side*.4)]){
+    const step=advanceBridgeWalk(decks,null,from,into,h);
+    check(step.id===id&&!step.blocked,'Open end or restored landing');
+    check(Math.abs(step.y-d.deck(...into)-.062)<1e-8,'Deck height');
+   }
+   check(advanceBridgeWalk(decks,null,p(d.length/2,1),p(d.length/2),h).id===null,'Underpass');
+   check(advanceBridgeWalk(decks,null,p(end+sign*.2),into,()=>NaN).id===null,'Non-finite ground cannot attach');
+  }
+ }
+ console.log('Swept bridge landing entry: '+checks+' assertions passed');
+}
+
+
+// SNU hasSide reuse: explicit OSM side tags and the actual Seattle street bins.
+import {sidewalkSigns,buildStreets} from '../systems/streets.js';
+function sidewalkRegression(sidewalkSigns,buildStreets,assert){
+ const cases=[
+  [{},[-1,1]],[{sidewalk:'left'},[-1]],[{sidewalk:'right'},[1]],
+  [{sidewalk:'both'},[-1,1]],[{sidewalk:'no'},[]],[{sidewalk:'separate'},[]],
+  [{'sidewalk:both':'no'},[]],[{'sidewalk:both':'yes'},[-1,1]],
+  [{'sidewalk:both':'separate','sidewalk:right':'yes'},[1]],
+  [{sidewalk:'both','sidewalk:right':'separate'},[-1]],
+  [{sidewalk:'left','sidewalk:left':'no','sidewalk:right':'yes'},[1]],
+  [{sidewalk:'no','sidewalk:left':'yes'},[-1]],
+  [{sidewalk:'left',oneway:'-1'},[-1]],
+  [{'sidewalk:left':'separate','sidewalk:right':'no'},[]]
+ ];
+ let count=0;
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [tags,expected] of cases){
+  assert.deepEqual(sidewalkSigns(tags),expected);count++;
+  for(const [a,b] of [[[0,0],[0,-6]],[[0,0],[6,0]],[[0,0],[0,6]],[[0,0],[-6,0]]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[a,b],tags:{highway:'residential',width:'6',...tags}}]);
+   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   for(const [kind,offset] of [['walk',3.85],['curb',3.075]]){
+    const sides=bins[kind].map(([x,,z])=>((x-(a[0]+b[0])/2)*-dz+(z-(a[1]+b[1])/2)*dx)/len);
+    assert.equal(sides.length,expected.length);count++;
+    for(let i=0;i<sides.length;i++){assert(Math.abs(sides[i]-expected[i]*offset)<1e-8);count++}
+   }
+  }
+ }
+ assert.deepEqual(sidewalkSigns({},false),[]);count++;
+ return count;
+}
+console.log('SNU sidewalk-side geometry assertions passed:',sidewalkRegression(sidewalkSigns,buildStreets,assert));
