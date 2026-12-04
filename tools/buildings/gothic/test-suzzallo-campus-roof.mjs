@@ -219,6 +219,22 @@ lo.position.y=1;
 assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
 assert.equal(hi.parent,null);assert.equal(lo.parent,null);assert.equal(model.children.length,before);
 lo.position.y=0;
+// A raycast can hit an invisible object, so validate the render state too.
+const lowSlope=lo.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing slate slopes'));
+const rejects=[
+ [lo,'visible',false], [lowSlope,'visible',false],
+ [lowSlope.material,'visible',false], [lowSlope.material,'opacity',0],
+ [lowSlope.material,'transparent',true], [lowSlope.material,'alphaTest',1],
+ [lowSlope.geometry.drawRange,'count',3], [lowSlope.geometry.drawRange,'start',3],
+ [lowSlope.layers,'mask',2], [lowSlope.material.color,'r',NaN],
+];
+for(const [object,key,value] of rejects){
+ const original=object[key];object[key]=value;
+ assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+ assert.equal(attachCampusSuzzalloBakedRoof(T,entry,lo,{detail:'low'}),null);
+ assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+ assert.equal(model.children.length,before);object[key]=original;
+}
 const roofLOD=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(roofLOD);
 assert.equal(roofLOD.userData.probes,55);assert.equal(roofLOD.userData.detail,'auto');
 assert.equal(model.children.length,before+1);

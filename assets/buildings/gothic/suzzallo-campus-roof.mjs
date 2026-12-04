@@ -343,12 +343,16 @@ function validateBakedRoof(T,p,scene,detail){
   const local=(x,z)=>[(x+CENTER[0]-ax)*(bx-ax)+(z+CENTER[1]-az)*(bz-az),
     (x+CENTER[0]-ax)*(cx-ax)+(z+CENTER[1]-az)*(cz-az)];
   scene.traverse(o=>{
-    if(o.matrixWorld.elements.some((v,i)=>!Number.isFinite(v)||Math.abs(v-(i%5===0?1:0))>1e-6))valid=false;
+    // Raycaster ignores visibility and material opacity. Reject assets that
+    // pass a geometric probe but would disappear in the actual renderer.
+    if(!o.visible||!o.layers.isEnabled(0)||o.matrixWorld.elements.some((v,i)=>!Number.isFinite(v)||Math.abs(v-(i%5===0?1:0))>1e-6))valid=false;
     if(!o.isMesh){if(!o.isGroup&&!o.isScene&&o.type!=='Object3D')valid=false;return;}
     // GLTFLoader sanitizes node names; material labels survive unchanged.
     const g=o.geometry,m=o.material,name=m?.name,a=g?.attributes?.position,n=g?.attributes?.normal;
     if(!expected.has(name)||names.has(name)||!a||!n||a.itemSize!==3||n.itemSize!==3||a.count!==n.count||
-      !g.index||g.index.count%3||m.side!==T.FrontSide||!m.isMeshStandardMaterial){valid=false;return;}
+      !g.index||g.index.count%3||g.drawRange.start!==0||g.drawRange.count<g.index.count||
+      !m.visible||m.transparent||m.opacity!==1||m.alphaTest!==0||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
+      ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
     names.add(name);triangles+=g.index.count/3;
     for(let i=0;i<g.index.count;i++)if(!Number.isInteger(g.index.getX(i))||g.index.getX(i)<0||g.index.getX(i)>=a.count)valid=false;
     for(let i=0;i<a.count;i++){
