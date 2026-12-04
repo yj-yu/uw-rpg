@@ -418,6 +418,35 @@ function approachDatumRange(profile,height,level) {
   return {minimumMetres:signedDecimetres(Math.min(...offsets)),
     maximumMetres:signedDecimetres(Math.max(...offsets))};
 }
+// Shared projection for the checkpoint and each validated walking sample.
+function boundaryProjection(x,z,start,end) {
+  const [ax,az]=start,[bx,bz]=end;
+  const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+  if(!Number.isFinite(len2)||len2===0)return null;
+  const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/len2));
+  const px=ax+t*dx,pz=az+t*dz,d=Math.hypot(x-px,z-pz);
+  return Number.isFinite(d)?{x:px,z:pz,d}:null;
+}
+// Distances are to the existing NHD polygon boundary, not a walkable route.
+// A clipped extent or a sample inside mapped water cannot establish a dry
+// local approach's boundary-distance range, even if a callback reports dry.
+function approachBoundaryRange(profile,lakes,segments,world) {
+  if(!Array.isArray(profile)||!profile.length)return null;
+  let minimum=Infinity,maximum=0;
+  for(const sample of profile){
+    const [x,z]=sample.xz;
+    if(lakes.some(lake=>ring(x,z,lake.outer)&&!lake.holes.some(h=>ring(x,z,h))))return null;
+    let d=Infinity;
+    for(const [a,b] of segments){
+      const q=boundaryProjection(x,z,a,b);
+      if(q)d=Math.min(d,q.d);
+    }
+    const coverage=distanceToCoverageEdge({x,z},world);
+    if(!Number.isFinite(d)||!Number.isFinite(coverage)||d<=1e-6||d+.002>=coverage)return null;
+    minimum=Math.min(minimum,d);maximum=Math.max(maximum,d);
+  }
+  return {minimumMetres:signedDecimetres(minimum),maximumMetres:signedDecimetres(maximum)};
+}
 function attachWaterEvidence(target, terrain, world, sampledHeight) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
@@ -437,6 +466,7 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
   // Retain candidates within the current minimum tolerance; determine ties
   // against the final minimum, not a chain of successively closer edges.
   let nearCandidates=[];
+  const segments=[];
   const tieTolerance=1e-6; // Numerical tolerance, not a survey accuracy claim.
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
   const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
@@ -465,13 +495,10 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
         // under NHD ring reversal, rotation or polygon ordering.
         const a=ring[i-1], b=ring[i];
         const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
-        const [ax,az]=start, [bx,bz]=end;
-        const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
-        if(!Number.isFinite(len2)||len2===0)continue;
-        const t=Math.max(0,Math.min(1,((target.x-ax)*dx+(target.z-az)*dz)/len2));
-        const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
-        if(!Number.isFinite(d))continue;
-        const segment=[start,end];
+        const projection=boundaryProjection(target.x,target.z,start,end);
+        if(!projection)continue;
+        const {x,z,d}=projection,segment=[start,end];
+        segments.push(segment);
         // Two distinct equally near points do not define a unique bearing.
         // Keep the canonical nearest point for reproducibility, but withhold
         // the compass cue. Adjacent edges sharing a closest vertex are not ambiguous.
@@ -497,7 +524,11 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
     Math.hypot(q.x-nearest[0],q.z-nearest[1])>tieTolerance);
   const primary=approachDatumRange(target.approachProfile,sampledHeight,lakes[0].level);
   const alternative=approachDatumRange(target.alternativeApproachProfile,sampledHeight,lakes[0].level);
+  const primaryBoundary=approachBoundaryRange(target.approachProfile,lakes,segments,world);
+  const alternativeBoundary=approachBoundaryRange(target.alternativeApproachProfile,lakes,segments,world);
   target.waterEvidence={
+    ...(primaryBoundary?{primaryApproachBoundaryDistance:primaryBoundary}:{}),
+    ...(alternativeBoundary?{alternativeApproachBoundaryDistance:alternativeBoundary}:{}),
     ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
     ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
     waterBody:'Lake Union',verticalDatum:'NAVD88',
@@ -687,6 +718,13 @@ function withFieldNotes(target) {
       notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
     else if(w.boundaryBearingAmbiguous)
       notes.push('Equally near mapped boundary points give no unique compass bearing; record the distance without selecting a direction.');
+    const primaryBoundary=w.primaryApproachBoundaryDistance, alternativeBoundary=w.alternativeApproachBoundaryDistance;
+    if(primaryBoundary||alternativeBoundary){
+      const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
+      const entries=[primaryBoundary?'primary entry '+range(primaryBoundary):null,
+        alternativeBoundary?'alternative entry '+range(alternativeBoundary):null].filter(Boolean).join('; ');
+      notes.push('Field task: compare sampled straight-line distances to the mapped NHD boundary along the 6 m local entries: '+entries+'. These are sampled distances, not a walking route or waterfront clearance survey.');
+    }
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
     const primary=w.primaryApproachGroundMinusWater, alternative=w.alternativeApproachGroundMinusWater;
