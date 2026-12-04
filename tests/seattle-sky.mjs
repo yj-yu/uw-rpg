@@ -38,3 +38,12 @@ for(const hours of [0,6,6]){
   close(U.uCloudLit.value,dry,'clearing restores light without drift');
 }
 console.log('Seattle SNU cloud night and weather tint:',count,'checks passed');
+
+// The SNU octave tiers must survive weather updates; high reaches the cirrus branch.
+for(const [quality,octaves] of [['ultralow',1],['low',2],['mid',3],['high',4],['invalid',3]]){
+  const s=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{review:true,quality});
+  assert.equal(s.uniforms.uOct.value,octaves,quality+' cloud quality');
+  s.setOvercast(true);s.update(5);
+  assert.equal(s.uniforms.uOct.value,octaves,quality+' survives weather and review updates');
+}
+console.log('SNU sky quality:',10,'checks passed');
