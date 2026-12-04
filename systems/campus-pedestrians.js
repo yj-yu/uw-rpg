@@ -121,23 +121,46 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
     const paths = [];
     for (const way of candidates) {
       if (used.has(way.id)) continue;
-      let nearest = Infinity, distance = 0;
-      const segments = [];
-      for (let i = 1; i < way.points.length; i++) {
-        const [ax, az] = way.points[i - 1], [bx, bz] = way.points[i];
-        const length = Math.hypot(bx - ax, bz - az);
-        if (length < .1) continue;
-        const dx = (bx - ax) / length, dz = (bz - az) / length;
-        const at = Math.max(0, Math.min(length, (x - ax)*dx + (z - az)*dz));
-        nearest = Math.min(nearest, Math.hypot(ax + dx*at - x, az + dz*at - z));
-        segments.push({ax, az, dx, dz, distance, length});
-        distance += length;
+      // Split long OSM ways into continuous local walks rather than dropping
+      // them. Adapt the mapped-people PR #38 (6058753) and KAIST vehicles.js
+      // cumulative-distance route approach. No synthetic links or coordinates.
+      if(!Array.isArray(way.points)||way.points.length<2||
+         way.points.some(p=>!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1])))continue;
+      let nearest=Infinity,distance=0,segments=[];
+      const flush=()=>{
+        if(nearest<68&&distance>=19)paths.push({way,segments,distance,nearest});
+        nearest=Infinity;distance=0;segments=[];
+      };
+      // Equal-length windows avoid a short orphan at the end of a long way.
+      const total=way.points.slice(1).reduce((sum,b,i)=>{
+        const a=way.points[i];const l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        return sum+(l>=.1?l:0);
+      },0);
+      if(!Number.isFinite(total)||total<19)continue;
+      const limit=total/Math.ceil(total/155);
+      for(let i=1;i<way.points.length;i++){
+        const [ax,az]=way.points[i-1],[bx,bz]=way.points[i];
+        const length=Math.hypot(bx-ax,bz-az);
+        if(length<.1)continue;
+        const dx=(bx-ax)/length,dz=(bz-az)/length;
+        let offset=0;
+        while(offset<length-1e-8){
+          const take=Math.min(length-offset,limit-distance);
+          if(take<=1e-8){flush();continue;}
+          const sx=ax+dx*offset,sz=az+dz*offset;
+          const at=Math.max(0,Math.min(take,(x-sx)*dx+(z-sz)*dz));
+          nearest=Math.min(nearest,Math.hypot(sx+dx*at-x,sz+dz*at-z));
+          segments.push({ax:sx,az:sz,dx,dz,distance,length:take});
+          distance+=take;offset+=take;
+          if(distance>=limit-1e-8)flush();
+        }
       }
-      if (nearest < 68 && distance >= 19 && distance <= 155) paths.push({way, segments, distance, nearest});
+      flush();
     }
 
     let selected = 0;
     for (const route of paths.sort((a,b) => a.nearest - b.nearest || a.way.id - b.way.id)) {
+      if(used.has(route.way.id))continue;
       const clear = route.segments.every(({ax, az, dx, dz, length}) => {
         const steps = Math.ceil(length / .75);
         for (let i = 0; i <= steps; i++) {
