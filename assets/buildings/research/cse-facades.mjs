@@ -242,7 +242,12 @@ export function researchPlan(b) {
      }
     }else if(lsb){
      const podium=f===0,glassHeight=fh*(podium?.66:.88),w=bay-2*margin;
-     const copper=!solar&&nx<-.35&&((column%5)===0||column%5===1)&&f>0;
+     // The architect describes natural timber on the north elevation.
+     // Model alternating full-height wood bays on the long northeast-facing
+     // edges; preserve the six central atrium bays and existing west accents.
+     // Bay rhythm and placement are illustrative, not a surveyed panel schedule.
+     const northTimber=nx>.30&&nz<-.30&&len>=8&&j%2===0;
+     const copper=!solar&&f>0&&(northTimber||(nx<-.35&&((column%5)===0||column%5===1)));
      const pointAtrium=e===atriumEdge&&!podium&&j>=Math.floor(n/2)-3&&j<Math.floor(n/2)+3;
      // Kawneer documents wider custom mullions for the PV-bearing bays.
      // Estimated 105 mm face and 220 mm depth; preserve the glazing and fin roots.
@@ -284,6 +289,7 @@ export function researchPlan(b) {
       // and panel subdivisions are estimated, not a measured panel schedule.
       const ht=fh-.06, cols=w>=1.10?2:1, rows=2, gap=.014;
       add("black",t,y+fh*.5,w,ht,.08,.06);
+      if(northTimber)panels.at(-1).lsbNorthTimber=true;
       const pw=(w-gap*(cols-1))/cols, ph=(ht-gap*(rows-1))/rows;
       for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
        add("lsbCopper",t+(col-(cols-1)/2)*(pw+gap),
