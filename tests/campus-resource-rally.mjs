@@ -77,4 +77,21 @@ const saved=JSON.parse(store.get('uw-campus-codex-v1'));
 check(saved.founding&&saved['foreign-valid-stamp']&&saved[card.id],'Old and unknown stamps retained');
 button(card.options[card.answer]).onclick();
 check(codex.count===2,'Repeated answer idempotent');
+
+ // Invalid footprint geometry or a collapsed road must not invent a discovery stop.
+ const fixtureBuilding={id:26447602,tags:{name:'Odegaard Undergraduate Library'},points:[[0,0],[10,0],[10,10],[0,10]]};
+ const fixtureRoad={id:900,tags:{highway:'footway'},points:[[4,-3],[4,-3]]};
+ const validRoad={id:901,tags:{highway:'footway'},points:[[0,-7],[10,-7]]};
+ const fixtureWorld={origin:world.origin,buildings:[fixtureBuilding],roads:[fixtureRoad,validRoad]};
+ const fixtureStops=[];
+ appendCodexTargets(fixtureStops,fixtureWorld,()=>false);
+ check(fixtureStops.length===1&&fixtureStops[0].roadId===901,'Collapsed road cannot beat valid path');
+ for(const points of [[[0,0],[5,0],[10,0]],[[0,0],null,[10,10]],[[0,0],[10,0],[Infinity,10]]]){
+  const bad=[];
+  appendCodexTargets(bad,{...fixtureWorld,buildings:[{...fixtureBuilding,points}]},()=>false);
+  check(bad.length===0,'Malformed or collapsed footprint ignored');
+ }
+ const noPath=[];appendCodexTargets(noPath,{...fixtureWorld,roads:[fixtureRoad]},()=>false);
+ check(noPath.length===0,'Collapsed-only road cannot produce a stamp location');
+
 console.log('Campus resource rally assertions passed:',count);
