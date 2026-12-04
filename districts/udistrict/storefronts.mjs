@@ -354,8 +354,12 @@ export function storefrontVertices(plans,height,grid){
       for(let ix=Math.ceil(Math.min(...xs));ix<=Math.floor(Math.max(...xs));ix++){
        const x=grid.x+ix*grid.dx,z=grid.z+iz*grid.dz;
        const rx=x-p.a[0],rz=z-p.a[1],u=rx*dx+rz*dz,offset=rx*p.n[0]+rz*p.n[1];
-       if(u>=l-1e-9&&u<=r+1e-9&&offset>=.035-1e-9&&offset<=.075+1e-9)
-        high=Math.max(high,height(x,z)+.12);
+       if(u>=l-1e-9&&u<=r+1e-9&&offset>=.035-1e-9&&offset<=.075+1e-9){
+        const sample=height(x,z);
+        // Math.max can silently ignore -Infinity. Reject invalid interior
+        // DEM samples just like the boundary sampler.
+        high=Number.isFinite(sample)?Math.max(high,sample+.12):NaN;
+       }
       }
     }
    }
