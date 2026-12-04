@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,144);
+assert.ok(denny);assert.equal(LORE.length,147);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -405,6 +405,9 @@ console.log('Inclusive research: visit gates, factual source labels, staged revi
  assert.equal(questRows().length,RALLIES.length);
  questSearch.value='  prototype workshop  ';questSearch.oninput();assert.equal(questRows().length,1);
  assert.ok(has('1 matching quests'));
+ questFilter.value='visit';questFilter.onchange();assert.equal(questRows().length,1);
+ progress.state.visited.push('Husky Union Building');questFilter.onchange();assert.equal(questRows().length,0);
+ progress.state.visited=[];questFilter.onchange();assert.equal(questRows().length,1);
  questFilter.value='ready';questFilter.onchange();assert.equal(questRows().length,0);
  progress.state.visited.push('Husky Union Building');questFilter.onchange();assert.equal(questRows().length,1);
  progress.state.visited=[];questFilter.onchange();assert.equal(questRows().length,0);
@@ -1257,4 +1260,45 @@ console.log('Ocean robot notebook and main ground-stop guard passed');
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-stage-build'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Plan a Fictional Student Showcase'));
  console.log('Student stage rehearsal: sourced past events, visit gates, staged review, reload passed');
+}
+
+// Coding sprint: sourced game information stops, visit gating, staged review and flat-v1 saves.
+{
+ const route=RALLIES.find(r=>r.id==='campus-code-sprint-trail');assert.ok(route);
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-code-build':true}));
+ store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow '+route.name);
+ for(const [index,id] of route.stops.entries()){
+  const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);button('Next quest step');assert.equal(ui.count,index);
+  if(card.exercise){
+   assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+   button(card.exercise[0].options[card.exercise[0].answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);
+   for(const [i,q] of card.exercise.entries()){
+    button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+    button(q.options[q.answer]);if(i<card.exercise.length-1){assert.equal(ui.count,index);button('Next review');}
+   }
+  }else{
+   assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+   assert.ok(has('game information stop'));
+   button(card.options[(card.answer+1)%card.options.length]);assert.ok(has('Not quite'));
+   button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);button(card.options[card.answer]);
+  }
+  assert.equal(ui.count,index+1);
+ }
+ assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-code-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Review a Fictional Campus Game Build'));
+ console.log('Coding sprint: sourced game information stops, visit gates, staged review, reload passed');
+}
+
+{
+ store.set('uw-campus-codex-v1',JSON.stringify(Object.fromEntries(LORE.map(c=>[c.id,true]))));
+ const completeUI=mountCodex({progress:{state:{visited:[]}},landmarks});completeUI.open();button('Campus quests');
+ let filter=all(document.body.children.at(-1)).find(e=>e['aria-label']==='Filter campus quests');filter.value='visit';filter.onchange();assert.ok(has('0 matching quests'));
+ store.set('uw-campus-codex-v1','{}');
+ // All knowledge-only cards remain answerable, but no unmapped destination is a map-visit quest.
+ const missingUI=mountCodex({progress:{state:{visited:[]}},landmarks:[]});missingUI.open();button('Campus quests');
+ filter=all(document.body.children.at(-1)).find(e=>e['aria-label']==='Filter campus quests');filter.value='visit';filter.onchange();assert.ok(has('0 matching quests'));
 }
