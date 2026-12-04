@@ -562,8 +562,20 @@ for(const b of hits){
    const fascia=p.panels.filter(a=>a.iebEntryCanopy==='fascia');
    const lamps=p.panels.filter(a=>a.iebEntryCanopy==='light');
    assert.equal(fascia.length,1);
-   const f=fascia[0], canopy=p.panels.find(a=>a.mat==='black'&&a.ht===.22&&a.d===.72&&a.angle===f.angle&&a.w===f.w&&Math.abs(a.y-f.y-.05)<1e-8);
-   assert(canopy);assert.equal(f.mat,'iebTrim');
+   const f=fascia[0], cap=p.panels.filter(a=>a.iebEntryCanopy==='cap'), soffits=p.panels.filter(a=>a.iebEntryCanopy==='soffit');
+   assert.equal(cap.length,1);assert.equal(soffits.length,1);
+   const c=cap[0], s=soffits[0];
+   assert.equal(c.mat,'black');assert.equal(s.mat,'plinth');
+   assert.equal(c.ht,.18);assert.equal(s.ht,.04);
+   assert.equal(c.w,f.w);assert.equal(s.w,c.w);
+   assert.equal(c.d,.72);assert.equal(s.d,c.d);
+   assert.equal(c.x,s.x);assert.equal(c.z,s.z);assert.equal(c.angle,s.angle);assert.equal(c.angle,f.angle);
+   assert(Math.abs(c.y-c.ht/2-(s.y+s.ht/2))<1e-8);
+   // Reconstruct the prior envelope for existing fascia and fixture checks.
+   const canopy={...c,y:c.y-.02,ht:.22};
+   assert(Math.abs(c.y+c.ht/2-(canopy.y+canopy.ht/2))<1e-8);
+   assert(Math.abs(s.y-s.ht/2-(canopy.y-canopy.ht/2))<1e-8);
+   assert.equal(f.mat,'iebTrim');
    const tangent=q=>-(q.x-canopy.x)*Math.cos(canopy.angle)+(q.z-canopy.z)*Math.sin(canopy.angle);
    const normal=q=>(q.x-canopy.x)*Math.sin(canopy.angle)+(q.z-canopy.z)*Math.cos(canopy.angle);
    assert(Math.abs(normal(f)-.34)<1e-8);
