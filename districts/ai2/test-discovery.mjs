@@ -1497,3 +1497,34 @@ test('independent model means remain available when OSM incline is missing or am
     assert(!a.story.includes('mapped way incline in walking order'));
   }
 });
+
+
+test('peer field notes compare signed primary mean grades independently of mapped incline',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  // Force opposite entry directions without inventing any OSM incline tags.
+  const blocked=(x,z)=>z<50?x>12:x<8;
+  const [a,b]=append([],w,blocked,terrainStub(x=>7+x*.02));
+  assert(a&&b);
+  assert.equal(a.comparisonEvidence.localMeanGradePercent,2);
+  assert.equal(a.comparisonEvidence.peerMeanGradePercent,-2);
+  assert.equal(b.comparisonEvidence.localMeanGradePercent,-2);
+  assert.equal(b.comparisonEvidence.peerMeanGradePercent,2);
+  assert(a.story.includes('2.0% uphill here versus 2.0% downhill'));
+  assert(b.story.includes('2.0% downhill here versus 2.0% uphill'));
+  assert.equal(a.mappedInclineEvidence,undefined);
+  assert.equal(b.mappedInclineEvidence,undefined);
+});
+
+test('peer mean grade distinguishes net level from steep local intervals',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const [a,b]=append([],w,(x,z)=>z<50&&x>12,terrainStub((x,z)=>z<50?7+Math.max(0,3-Math.abs(x-7))*.1:7));
+  assert(a&&b);
+  assert.equal(a.comparisonEvidence.localMeanGradePercent,0);
+  assert.equal(a.comparisonEvidence.peerMeanGradePercent,0);
+  assert.equal(a.comparisonEvidence.localMaxGradePercent,10);
+  assert.equal(a.comparisonEvidence.peerMaxGradePercent,0);
+  assert(a.story.includes('0.0% net grade (rounded) here versus 0.0% net grade (rounded)'));
+  const [only]=append([],{...w,roads:[w.roads[0]]},open,terrainStub(()=>7));
+  assert.equal(only.comparisonEvidence,undefined);
+  assert(!only.story.includes('Compare signed mean model grades of the primary entries'));
+});
