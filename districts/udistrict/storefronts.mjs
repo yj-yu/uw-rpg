@@ -5,7 +5,10 @@ function bayLayout(len){
  const margin=.25,usable=len-2*margin,count=Math.max(1,Math.floor(usable/2.4));
  return {margin,count,width:usable/count};
 }
-export function planStorefronts(world){
+export function planStorefronts(world,batchedIds){
+ // Keep all footprints as occluders, but decorate only actual batched shells
+ // when the integration owner supplies the IDs passed to batches.add().
+ if(batchedIds!==undefined&&!(batchedIds instanceof Set))return [];
  // Only actual ground-level Ave centerlines support retail frontage. Treat
  // explicit OSM bridge=no/tunnel=no as surface ways, as the shared UW
  // streets and terrain modules do. Never join across an invalid station.
@@ -101,6 +104,7 @@ export function planStorefronts(world){
  const result=[];
  const protectedTypes=new Set(['university','school','college','kindergarten','hospital','civic','public','church','chapel','cathedral','mosque','synagogue','temple','dormitory','house','detached','semidetached_house','terrace','residential','apartments']);
  for(const {b,p} of rings){
+  if(batchedIds!==undefined&&!batchedIds.has(b.id))continue;
   const t=b.tags||{};
   // A shop tag can describe an institutional workshop or a business inside
   // a residential building. Preserve the mapped institutional or residential shell.
@@ -469,8 +473,8 @@ export function groupedStorefrontIndices(groups,remap,vertexCount){
  return indices;
 }
 
-export function addStorefronts(T,scene,world,height,grid){
- return buildStorefrontMesh(T,scene,planStorefronts(world),height,grid);
+export function addStorefronts(T,scene,world,height,grid,batchedIds){
+ return buildStorefrontMesh(T,scene,planStorefronts(world,batchedIds),height,grid);
 }
 function buildStorefrontMesh(T,scene,plans,height,grid){
  const data=storefrontVertices(plans,height,grid);
@@ -517,7 +521,7 @@ function buildStorefrontMesh(T,scene,plans,height,grid){
 // makeTerrain().grid (which intentionally omits its origin). The runtime
 // height callback remains authoritative for terrain and wall placement.
 const surveyedMounts=new WeakMap();
-export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
+export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  const previous=surveyedMounts.get(scene);
  // A rejected revalidation must not leave stale geometry visible. Preserve
  // caller ownership of disposal and restore only the visibility we changed.
@@ -571,7 +575,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  // frontage envelope, not only the endpoints and building center. Split
  // long/diagonal walls into half-cell segments to keep this conservative
  // rectangular cell coverage local. The largest projection is 75 mm.
- const plans=planStorefronts(world);
+ const plans=planStorefronts(world,batchedIds);
  // The source object can be edited in place by an OSM reload. Snapshot
  // the actual render plan, not its object identity or only its IDs: a
  // changed bay, wall, height or material must not resurrect stale geometry.
