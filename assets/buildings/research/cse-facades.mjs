@@ -529,7 +529,20 @@ export function researchPlan(b) {
   }
   if(e===entry){
    const t=(Math.floor(n/2)+.5)*bay;
-   add(gates||ieb?"black":"shade",t,Math.min(3.32,fh-.12),Math.min(len-.2,bay*1.8),.22,.72,.34);
+   const cy=Math.min(3.32,fh-.12), span=Math.min(len-.2,bay*1.8);
+   add(gates||ieb?"black":"shade",t,cy,span,.22,.72,.34);
+   // PAE project courtyard photographs show a continuous dark canopy edge
+   // and warm recessed soffit lights. Fit illustrative profiles to the existing
+   // entry canopy only; no real opening, grade change or dynamic lights.
+   if(ieb&&span>=1.4){
+    add("iebTrim",t,cy-.05,span,.12,.08,.68);
+    panels.at(-1).iebEntryCanopy="fascia";
+    const count=Math.max(1,Math.floor(span/1.4));
+    for(let k=0;k<count;k++){
+     add("soffitLight",t+span*((k+.5)/count-.5),cy-.122,.14,.024,.14,.45);
+     panels.at(-1).iebEntryCanopy="light";
+    }
+   }
   }
  }
  // UW Engineering documents a rooftop solar array on the IEB. This is an
