@@ -458,8 +458,12 @@ export function villageFurnitureRoads(world){
   const t=road.tags||{};
   // Like SNU street placement, seed from ground-level routes, not indoor
   // paths, elevated links, closed plaza outlines or restricted paths.
+  // SNU streetscape.js notRoad rejects crosswalks (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
+  // Crossings are clearance obstacles in the full-world guard, never seeds
+  // for benches/planters along the crossing itself.
   if(!t.highway||!isGroundTagged(t)||t.area==='yes'||!villagePublicFootAccess(t)||
-   ['proposed','construction','raceway','corridor','elevator'].includes(t.highway))continue;
+   ['proposed','construction','raceway','corridor','elevator','crossing'].includes(t.highway)||
+   t.footway==='crossing'||(t.crossing&&t.crossing!=='no'))continue;
   let run=[];
   const flush=()=>{
    if(run.length>1&&run.some((b,i)=>i>0&&Math.hypot(b[0]-run[i-1][0],b[1]-run[i-1][1])>=.1&&
