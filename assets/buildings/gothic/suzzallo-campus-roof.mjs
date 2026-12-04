@@ -362,6 +362,22 @@ export function attachCampusSuzzalloBakedRoof(T,entry,scene,{detail='high'}={}){
   root.add(scene);model.add(root);model.updateMatrixWorld(true);return root;
 }
 
+// Baked near slate uses opaque, neutral linear-RGB tile variation. A
+// geometrically valid GLB with lost or corrupt colors must not silently
+// replace it with a flat, tinted, or partly transparent roof.
+function validBakedRoofColors(g,m,name,detail){
+  const color=g.attributes.color;
+  const required=detail==='high'&&name==='South wing slate slopes';
+  if(!required)return !color&&!m.vertexColors;
+  if(!m.vertexColors||!color||color.itemSize!==4||color.count!==g.attributes.position.count)return false;
+  for(let i=0;i<color.count;i++){
+    const r=color.getX(i),g=color.getY(i),b=color.getZ(i),a=color.getW(i);
+    if(![r,g,b,a].every(Number.isFinite)||r<.88-.5/255-1e-6||r>1||
+       Math.abs(r-g)>1e-6||Math.abs(r-b)>1e-6||Math.abs(a-1)>1e-6)return false;
+  }
+  return true;
+}
+
 function validateBakedRoof(T,p,scene,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
   const expected=new Set(['South wing slate slopes','South wing brick gables',
@@ -382,6 +398,7 @@ function validateBakedRoof(T,p,scene,detail){
       !g.index||g.index.count%3||g.drawRange.start!==0||g.drawRange.count<g.index.count||
       !m.visible||m.transparent||m.opacity!==1||m.alphaTest!==0||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
       ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
+    if(!validBakedRoofColors(g,m,name,detail)){valid=false;return;}
     names.add(name);triangles+=g.index.count/3;
     for(let i=0;i<g.index.count;i++)if(!Number.isInteger(g.index.getX(i))||g.index.getX(i)<0||g.index.getX(i)>=a.count)valid=false;
     for(let i=0;i<a.count;i++){

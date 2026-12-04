@@ -235,6 +235,25 @@ for(const [object,key,value] of rejects){
  assert.equal(hi.parent,null);assert.equal(lo.parent,null);
  assert.equal(model.children.length,before);object[key]=original;
 }
+// Geometry alone cannot establish the intended opaque slate coloration.
+const highSlope=hi.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing slate slopes'));
+const highColors=highSlope.geometry.getAttribute('color');
+assert(highColors&&highColors.itemSize===4);
+const rejectColor=()=>{
+ assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+ assert.equal(attachCampusSuzzalloBakedRoof(T,entry,hi,{detail:'high'}),null);
+ assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+ assert.equal(model.children.length,before);
+};
+highSlope.geometry.deleteAttribute('color');rejectColor();
+highSlope.geometry.setAttribute('color',highColors);
+highSlope.material.vertexColors=false;rejectColor();highSlope.material.vertexColors=true;
+const changedColors=highColors.clone();
+highSlope.geometry.setAttribute('color',changedColors);
+changedColors.setW(0,0);rejectColor();
+changedColors.setW(0,1);changedColors.setX(0,0);rejectColor();
+highSlope.geometry.setAttribute('color',highColors);
+lowSlope.material.vertexColors=true;rejectColor();lowSlope.material.vertexColors=false;
 const roofLOD=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(roofLOD);
 assert.equal(roofLOD.userData.probes,55);assert.equal(roofLOD.userData.detail,'auto');
 assert.equal(model.children.length,before+1);
