@@ -177,7 +177,9 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // continuous full-width surface, not a decorative dark border.
   const concrete=['concrete','concrete:plates'].includes(road.tags.surface);
   const kind=asphalt?2:units?1:0,before=bins[kind].pos.length;
-  const tint=asphalt?0x8b9097:road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:concrete?0xa7a298:0xbab5aa;
+  // Asphalt uses the shared street material's base color; white vertices
+  // preserve the exact SNU wetness multiplication at district seams.
+  const tint=asphalt?0xffffff:road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:concrete?0xa7a298:0xbab5aa;
   // Remove duplicate nodes before densification; preserve actual endpoints.
   const p=promenadePoints(road);
   if(p.length<2)continue;
@@ -303,7 +305,9 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
   if(hasPlain)applyVillagePavementGrain(plain,grain);
   if(hasUnits)applyVillagePaverShade(units,grain);
   if(g.userData.osmAsphaltIds.length)
-   materials.push(new T.MeshStandardMaterial({vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
+   // Match the KAIST-derived UW buildStreets asphalt palette and dry roughness
+   // (systems/streets.js blob eeaf3b116a2690c8b91159eedd1b6bee18377d0d).
+   materials.push(new T.MeshStandardMaterial({color:0x81848a,vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
  }
  // Use the SNU-derived shared street wetness controller; register only
  // material groups actually rendered. No separate rain timer or weather state.

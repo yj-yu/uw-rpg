@@ -134,7 +134,7 @@ for(let i=0;i<3;i++){
 assert.deepEqual(wetMesh.geometry.attributes.position.array,wetPositions);
 const late=addVillagePaving(T,new T.Scene(),[asphaltRoad],()=>0,undefined,villageWetness);
 assert.equal(villageWetness.stats().materials.length,4,'Only rendered groups register');
-assert(Math.abs(late.material[2].color.r-.62)<1e-8);
+assert(Math.abs(late.material[2].color.r-dryMaterials[2].color.r*.62)<1e-8);
 villageWetness.update(100,0);
 assert.equal(villageWetness.stats().wet,0);
 for(let i=0;i<3;i++){
@@ -367,6 +367,28 @@ fs.writeFileSync('village-review/matches.json',JSON.stringify({matched,vertices:
 console.log('Fixture checks passed; real mapped matches:',JSON.stringify(matched));
 assert.deepEqual(realGeom.userData.osmAsphaltIds.slice().sort((a,b)=>a-b),[607273315,607284762,607284766]);
 console.log('Actual explicitly tagged Village asphalt paths:',realGeom.userData.osmAsphaltIds);
+
+// Actual mapped asphalt paths must use the same dry and wet appearance as
+// the shared KAIST-derived renderer, with no geometry/UV replacement.
+{
+ const roads=p.promenades.filter(r=>r.tags.surface==='asphalt');
+ const {buildStreets}=await import('../../systems/streets.js');
+ const sharedScene=new T.Scene(),villageScene=new T.Scene(),wetness=createStreetWetness();
+ buildStreets(T,sharedScene,roads,()=>0,null,wetness);
+ const shared=sharedScene.children.find(m=>m.name==='Street asphalt');
+ const village=addVillagePaving(T,villageScene,roads,()=>0,undefined,wetness);
+ assert(shared&&village);
+ const vm=village.material[2],sm=shared.material,colors=village.geometry.attributes.color;
+ for(const channel of colors.array)assert.equal(channel,1,'Asphalt base tint belongs to the material, not the vertices');
+ assert.deepEqual(vm.map.image.data,sm.map.image.data);
+ for(const [dt,rain] of [[0,0],[1,.3],[10,.65],[8,0],[120,0]]){
+  wetness.update(dt,rain);
+  assert(vm.color.equals(sm.color),'Shared and Village asphalt must have identical wet/dry tint');
+  assert.equal(vm.roughness,sm.roughness);
+ }
+ console.log('Actual mapped Village asphalt uses the shared renderer palette and wetness');
+}
+
 const textured=matched.filter(r=>['paving_stones','sett','bricks'].includes(r.surface));
 assert(textured.length>0,'No tagged unit pavers in snapshot');
 console.log('Tagged unit-paver ways:',JSON.stringify(textured));
