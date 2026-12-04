@@ -109,6 +109,22 @@ assert.equal(osmWaterwayLines([tagged('yes'),tagged('culvert'),tagged('building_
 assert.equal(osmWaterwayLines([tagged('no','6 ft')])[0].width,1.8288000000000002);
 assert.equal(osmWaterwayLines([tagged(undefined,'3 m')])[0].width,3);
 assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
+// Optional OSM overlay corruption must not invalidate the independently
+// validated DEM/NHD dataset or create imaginary connecting segments.
+{
+ const good=tagged('no','3 m'),badPoints=[null,[],[[0,0]],[[0,0],,[1,1]],Array(2),[[0,0],[,1]],[[0,0],[1,]],[[0,0],[NaN,1]],[[0,0],[1,Infinity]],[[0,0],['1',1]],[[0,0],[1,2,3]]];
+ for(const points of badPoints){
+  const lines=osmWaterwayLines([null,{...good,points},good]);
+  assert.equal(lines.length,1);
+  assert.equal(lines[0].points,good.points);
+  validateTerrainDataset({...dem,waterways:[...dem.waterways,...lines]});
+ }
+ for(const invalid of [null,undefined,{},'bad',42])assert.deepEqual(osmWaterwayLines(invalid),[]);
+ const sparse=[good,,good];assert.equal(osmWaterwayLines(sparse).length,2);
+ const coincident={...good,points:[[0,0],[0,0]]};
+ assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
+ console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
+}
 const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
 assert.equal(osmLines.length,exposed.length);
 for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
