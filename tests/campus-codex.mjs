@@ -1302,3 +1302,32 @@ console.log('Ocean robot notebook and main ground-stop guard passed');
  const missingUI=mountCodex({progress:{state:{visited:[]}},landmarks:[]});missingUI.open();button('Campus quests');
  filter=all(document.body.children.at(-1)).find(e=>e['aria-label']==='Filter campus quests');filter.value='visit';filter.onchange();assert.ok(has('0 matching quests'));
 }
+
+ // Bike workshop: exterior visit gates, staged review and save reload.
+ {
+ const route=RALLIES.find(r=>r.id==='bike-commute-workshop-trail');assert.ok(route);
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-bike-build':true}));
+ store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow '+route.name);
+ for(const [index,id] of route.stops.entries()){
+  const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);button('Next quest step');assert.equal(ui.count,index);
+  if(card.exercise){
+   assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+   button(card.exercise[0].options[card.exercise[0].answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);
+   for(const [i,q] of card.exercise.entries()){
+    button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+    button(q.options[q.answer]);if(i<card.exercise.length-1){assert.equal(ui.count,index);button('Next review');}
+   }
+  }else{
+   assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));
+   button(card.options[(card.answer+1)%card.options.length]);assert.ok(has('Not quite'));
+   button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);button(card.options[card.answer]);
+  }
+  assert.equal(ui.count,index+1);
+ }
+ assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-bike-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Plan a Fictional Bike Commute'));
+ }
