@@ -124,6 +124,34 @@ for(const b of hits){
    assert(Math.abs(a.w-pier.w-.06)<1e-8);
    assert(Math.abs(a.y-a.ht/2-pier.y-pier.ht/2)<1e-8);
   }
+  // The terrace is confined to one visible southwest edge and internal pier bays.
+  const terrace=p.panels.filter(a=>a.allenTerraceRail);
+  assert(terrace.length>0);
+  assert.equal(new Set(terrace.map(a=>a.terraceEdge)).size,1);
+  const e=terrace[0].terraceEdge, a0=p.ring[e], a1=p.ring[(e+1)%p.ring.length];
+  const len=Math.hypot(a1[0]-a0[0],a1[1]-a0[1]),nx=(a1[1]-a0[1])/len,nz=-(a1[0]-a0[0])/len;
+  assert(nx<-.30&&nz>.30);
+  const bay=len/Math.max(1,Math.round(len/3.15));
+  const bays=[...new Set(terrace.map(a=>a.terraceBay))];
+  assert.equal(bays.length,Math.round(len/3.15)-2);
+  for(const j of bays){
+   const parts=terrace.filter(a=>a.terraceBay===j),g=parts.find(a=>a.allenTerraceRail==='glass'),top=parts.find(a=>a.allenTerraceRail==='top'),bottom=parts.find(a=>a.allenTerraceRail==='bottom'),skirt=parts.find(a=>a.allenTerraceRail==='skirt');
+   const posts=parts.filter(a=>a.allenTerraceRail==='post');
+   assert.equal(parts.length,6);assert(g&&top&&bottom&&skirt);assert.equal(posts.length,2);
+   assert.equal(g.mat,'glass');assert(parts.filter(a=>a!==g).every(a=>a.mat==='metal'));
+   assert(parts.every(a=>a.y+a.ht/2<=p.h-.94+1e-8&&a.y-a.ht/2>=p.h-1.98));
+   assert(Math.abs(top.y-top.ht/2-g.y-g.ht/2)<1e-8);
+   assert(Math.abs(g.y-g.ht/2-(bottom.y+bottom.ht/2)-.01)<1e-8);
+   assert(Math.abs(skirt.y+skirt.ht/2-(bottom.y-bottom.ht/2))<1e-8);
+   const ux=(a1[0]-a0[0])/len,uz=(a1[1]-a0[1])/len;
+   for(const q of parts){
+    const u=(q.x-a0[0])*ux+(q.z-a0[1])*uz,v=(q.x-a0[0])*nx+(q.z-a0[1])*nz;
+    assert(Math.abs(v-.31)<1e-7);
+    const pierWidth=Math.min(.45,bay*.15);
+    assert(u-q.w/2>=j*bay+(pierWidth+.06)/2-1e-7);
+    assert(u+q.w/2<=(j+1)*bay-(pierWidth+.06)/2+1e-7);
+   }
+  }
   const shades=p.panels.filter(a=>a.mat==='shade'&&a.d===.60);
   assert(shades.length>0);
   for(const a of shades){
