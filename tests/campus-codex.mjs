@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,171);
+assert.ok(denny);assert.equal(LORE.length,174);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -1556,4 +1556,23 @@ console.log('Ocean robot notebook and main ground-stop guard passed');
  assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-rowing-build'],true);
  ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Read a Fictional Rowing Split Log'));
+}
+
+{
+ const route=RALLIES.find(r=>r.id==='uw-commons-poster-trail');assert.ok(route);assert.equal(route.stops.length,3);
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-commons-build':true}));store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow '+route.name);button('Next quest step');
+ for(const [index,id] of route.stops.entries()){
+  const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);assert.equal(ui.count,index);
+  const q=card.exercise?card.exercise[0]:card;button(q.options[q.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+  progress.state.visited.push(card.place);
+  if(card.exercise){
+   for(const [i,review] of card.exercise.entries()){button(review.options[(review.answer+1)%review.options.length]);assert.equal(ui.count,index);button(review.options[review.answer]);if(i<card.exercise.length-1){assert.equal(ui.count,index);button('Next review');}}
+  }else{button(card.options[card.answer]);button(card.options[card.answer]);}
+  assert.equal(ui.count,index+1);if(index<route.stops.length-1)button('Continue followed quest');
+ }
+ assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-commons-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);
+ const row=all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.textContent==='✓ A Place to Share Research'));
+ assert.ok(row);assert.ok(row.children.some(c=>c.textContent.endsWith(' · Collected')));
 }

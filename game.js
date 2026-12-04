@@ -261,7 +261,7 @@ async function initializeWorld(){
       const sites=fetch('./data/landmark-sites.json',{signal:AbortSignal.timeout(8000)})
         .then(response=>response.ok?response.json():null).catch(()=>null);
       try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=osmWaterwayLines(data.waterways);
-      terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]});ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
+      terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]},sky.uniforms);ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
       try{const supplements=await sites;if(supplements)data=addLandmarkSites(data,supplements);}catch(e){console.warn('Supplemental landmarks unavailable:',e.message);}
       build(data);
       await loadLandmarkAssets();

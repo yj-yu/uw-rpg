@@ -177,3 +177,53 @@ console.log('SNU sky quality:',10,'checks passed');
  assert(night>0&&twilight>0&&day>0,'fixture includes night, twilight and day');
  console.log('SNU artistic urban glow:',checked,'checks passed');
 }
+
+import {bindWaterSky} from '../systems/terrain.js';
+
+ // Water reflection is a visual-only adaptation of SNU patchWater.
+{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight(),hemi=new T.HemisphereLight();
+ const sky=createSeattleSky(T,scene,camera,sun,hemi,{now});
+ const material=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08});
+ const original=material.customProgramCacheKey();let called=0;
+ material.onBeforeCompile=()=>{called++};
+ const priorKey=material.customProgramCacheKey();
+ assert.equal(bindWaterSky(material,sky.uniforms),true);
+ assert.notEqual(material.customProgramCacheKey(),priorKey);
+ assert.notEqual(material.customProgramCacheKey(),original);
+ const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ material.onBeforeCompile(shader);
+ assert.equal(called,1);
+ assert(shader.fragmentShader.includes('inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix)'));
+ assert(shader.fragmentShader.includes('outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF)'));
+ assert.equal(shader.fragmentShader.split('#include <opaque_fragment>').length,2);
+ assert.equal(shader.uniforms.uwWaterTop,sky.uniforms.top);
+ assert.equal(shader.uniforms.uwWaterHor,sky.uniforms.hor);
+ assert.equal(shader.uniforms.uwWaterSun,sky.uniforms.sunDir);
+ assert.equal(shader.uniforms.uwWaterHaze,sky.uniforms.uSunHaze);
+ assert.equal(shader.uniforms.uwWaterScat,sky.uniforms.uScat);
+ const before=shader.uniforms.uwWaterHor.value.clone();
+ sky.setOvercast(true);
+ assert(!shader.uniforms.uwWaterHor.value.equals(before),'shared uniforms update without recompilation');
+ const plain=new T.MeshStandardMaterial(),key=plain.customProgramCacheKey();
+ assert.equal(bindWaterSky(plain,null),false);
+ assert.equal(plain.customProgramCacheKey(),key);
+ const unsupported={uniforms:{},fragmentShader:'void main() {}'};
+ material.onBeforeCompile(unsupported);
+ assert.equal(unsupported.fragmentShader,'void main() {}');
+ assert.deepEqual(unsupported.uniforms,{});
+ // The shared material must not receive nested copies of the same GLSL hook.
+ const hook=material.onBeforeCompile,cacheKey=material.customProgramCacheKey(),version=material.version;
+ assert.equal(bindWaterSky(material,sky.uniforms),true);
+ assert.equal(bindWaterSky(material,{...sky.uniforms}),true);
+ assert.equal(material.onBeforeCompile,hook);
+ assert.equal(material.customProgramCacheKey(),cacheKey);
+ assert.equal(material.version,version);
+ assert.equal(bindWaterSky(material,{...sky.uniforms,top:{value:new T.Color()}}),false);
+ const repeated={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ material.onBeforeCompile(repeated);
+ assert.equal(repeated.fragmentShader.match(/uniform vec3 uwWaterTop/g).length,1);
+ assert.equal(repeated.uniforms.uwWaterTop,sky.uniforms.top);
+ assert.equal(bindWaterSky(new T.MeshStandardMaterial(),{...sky.uniforms,top:{}}),false);
+ console.log('SNU water sky reflection: material, shader-contract and repeated binding checks passed');
+}

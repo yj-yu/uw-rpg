@@ -372,6 +372,58 @@ function wetRegression(createStreetWetness,assert){
 }
 console.log('SNU street wetness assertions passed:',wetRegression(createStreetWetness,assert));
 
+ // UW splits the donor paved surface into several OSM material batches.
+ function pavedWetRegression(createStreetWetness,assert){
+  let count=0;const check=(v,m)=>{assert(v,m);count++};
+  const near=(a,b)=>Math.abs(a-b)<1e-9;
+  class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+  const c=createStreetWetness(),paved=['concrete','brick','pavers','curb'];
+  const mats=paved.map((kind,i)=>({kind,material:{color:new Color(.55+i*.1),roughness:.95-i*.02}}));
+  for(const {kind,material} of mats)c.register(kind,material);
+  check(c.stats().materials.length===paved.length,'all paved batches registered');
+  c.update(5,.65);
+  check(near(c.stats().wet,.5),'half wet');
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,(.55+i*.1)*.85),'half wet color');
+   check(near(m.roughness,.95-i*.02-.225),'half wet roughness');
+  }
+  c.update(5,.65);
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,(.55+i*.1)*.7),'soaked color');
+   check(near(m.roughness,.95-i*.02-.45),'soaked roughness');
+  }
+  c.update(101,0);
+  for(const [i,{material:m}] of mats.entries()){
+   check(near(m.color.v,.55+i*.1),'restored color');
+   check(near(m.roughness,.95-i*.02),'restored roughness');
+  }
+  return count;
+ }
+ console.log('SNU paved street rain assertions passed:',pavedWetRegression(createStreetWetness,assert));
+
+function jointWetRegression(createStreetWetness,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ const near=(a,b)=>Math.abs(a-b)<1e-9;
+ class Color{constructor(v){this.v=v}clone(){return new Color(this.v)}copy(c){this.v=c.v;return this}multiplyScalar(s){this.v*=s;return this}toArray(){return [this.v,this.v,this.v]}}
+ const c=createStreetWetness(),mat=v=>({color:new Color(v),roughness:.95});
+ const slab=mat(.7),joint=mat(.5);c.register('concrete',slab);c.register('joint',joint);
+ check(c.stats().materials.length===2,'concrete joints registered');
+ for(const [dt,rain,expected] of [[5,.65,.5],[5,.65,1],[50,0,.5],[51,0,0]]){
+  c.update(dt,rain);check(near(c.stats().wet,expected),'wet amount');
+  check(near(joint.color.v/slab.color.v,.5/.7),'joint/slab contrast preserved');
+  check(near(joint.roughness,.95-.45*expected),'joint roughness');
+ }
+ c.update(5,.65);c.register('joint',joint);check(c.stats().materials.length===2,'shared material only registered once');
+ check(near(joint.color.v,.5*.85),'duplicate registration does not darken twice');
+ const late=mat(.4);c.register('joint',late);check(near(late.color.v,.4*.85),'late material inherits rain');
+ c.update(101,0);check(near(joint.color.v,.5)&&near(late.color.v,.4),'dry baselines restored');
+ c.register('constructor',mat(.2));check(c.stats().materials.length===3,'unsupported surface ignored');
+ return count;
+}
+console.log('SNU wet concrete joint assertions passed:',jointWetRegression(createStreetWetness,assert));
+
+
+
 
 import {createSeattleSnow} from '../systems/seattle-snow.js';
 function snowRegression(createSeattleSnow,assert){
@@ -730,3 +782,39 @@ import {flowlineSides} from '../systems/terrain.js';
  }
  console.log('Swept bridge landing entry: '+checks+' assertions passed');
 }
+
+
+// SNU hasSide reuse: explicit OSM side tags and the actual Seattle street bins.
+import {sidewalkSigns,buildStreets} from '../systems/streets.js';
+function sidewalkRegression(sidewalkSigns,buildStreets,assert){
+ const cases=[
+  [{},[-1,1]],[{sidewalk:'left'},[-1]],[{sidewalk:'right'},[1]],
+  [{sidewalk:'both'},[-1,1]],[{sidewalk:'no'},[]],[{sidewalk:'separate'},[]],
+  [{'sidewalk:both':'no'},[]],[{'sidewalk:both':'yes'},[-1,1]],
+  [{'sidewalk:both':'separate','sidewalk:right':'yes'},[1]],
+  [{sidewalk:'both','sidewalk:right':'separate'},[-1]],
+  [{sidewalk:'left','sidewalk:left':'no','sidewalk:right':'yes'},[1]],
+  [{sidewalk:'no','sidewalk:left':'yes'},[-1]],
+  [{sidewalk:'left',oneway:'-1'},[-1]],
+  [{'sidewalk:left':'separate','sidewalk:right':'no'},[]]
+ ];
+ let count=0;
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [tags,expected] of cases){
+  assert.deepEqual(sidewalkSigns(tags),expected);count++;
+  for(const [a,b] of [[[0,0],[0,-6]],[[0,0],[6,0]],[[0,0],[0,6]],[[0,0],[-6,0]]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[a,b],tags:{highway:'residential',width:'6',...tags}}]);
+   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   for(const [kind,offset] of [['walk',3.85],['curb',3.075]]){
+    const sides=bins[kind].map(([x,,z])=>((x-(a[0]+b[0])/2)*-dz+(z-(a[1]+b[1])/2)*dx)/len);
+    assert.equal(sides.length,expected.length);count++;
+    for(let i=0;i<sides.length;i++){assert(Math.abs(sides[i]-expected[i]*offset)<1e-8);count++}
+   }
+  }
+ }
+ assert.deepEqual(sidewalkSigns({},false),[]);count++;
+ return count;
+}
+console.log('SNU sidewalk-side geometry assertions passed:',sidewalkRegression(sidewalkSigns,buildStreets,assert));
