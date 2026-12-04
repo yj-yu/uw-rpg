@@ -208,6 +208,25 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
           c=v(t,d1,edgeY(d1)),d=v(t,d1,edgeY(d1)-.16);
         const faces=reverse?[a,c,b,b,c,d]:[a,b,c,b,d,c];
         trim.push(...faces.flat());
+        // Close the 18 mm projection back to the gable plane rather than
+        // leaving the stone band as a floating single-sided decal. All
+        // returns stay inside the existing 25 mm footprint clearance.
+        const innerT=reverse?end:start;
+        const ia=v(innerT,d0,edgeY(d0)),ib=v(innerT,d0,edgeY(d0)-.16),
+          ic=v(innerT,d1,edgeY(d1)),id=v(innerT,d1,edgeY(d1)-.16);
+        const quad=(a,b,c,d,normal)=>{
+          const u=new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a));
+          const w=new T.Vector3().fromArray(c).sub(new T.Vector3().fromArray(a));
+          const corners=u.cross(w).dot(normal)>0?[a,b,c,a,c,d]:[a,c,b,a,d,c];
+          trim.push(...corners.flat());
+        };
+        quad(a,ia,ic,c,new T.Vector3(0,1,0));
+        quad(b,d,id,ib,new T.Vector3(0,-1,0));
+        // Close only the two terminal ends, not the shared ridge seam.
+        const [dx,dz]=plan.at(t,-(d0+1)),[ox,oz]=plan.at(t,-d0);
+        const inward=new T.Vector3(dx-ox,0,dz-oz);
+        if(i===0)quad(a,b,ib,ia,inward.clone().negate());
+        if(i===1)quad(c,ic,id,d,inward);
       }
     }
     const trimGeo=new T.BufferGeometry();

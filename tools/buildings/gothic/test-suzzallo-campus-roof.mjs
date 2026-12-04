@@ -64,7 +64,7 @@ assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'invalid'}),null);
 const coarse=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert(coarse);assert.equal(coarse.userData.detail,'low');
 assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),6);
 model.remove(coarse);
-for(const [detail,count] of [['high',1461],['low',6]]){
+for(const [detail,count] of [['high',1485],['low',6]]){
  const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
  const {scene:roof}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
  roof.position.copy(model.position);roof.updateMatrixWorld(true);
@@ -87,9 +87,9 @@ for(const [distance,expected] of [[30,0],[90,1],[80,1],[70,0],[84,0],[86,1]]){
  lod.update(camera);assert.equal(lod.getCurrentLevel(),expected);
  assert(lod.levels[expected].object.visible&&!lod.levels[1-expected].object.visible);
 }
-for(const [level,count] of [[lod.levels[0],1461],[lod.levels[1],6]]){
+for(const [level,count] of [[lod.levels[0],1485],[lod.levels[1],6]]){
  let triangles=0;level.object.traverse(m=>{if(m.isMesh)triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;});assert.equal(triangles,count);
- const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-(count===1461?34.765:34.7))<1e-4);
+ const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-(count===1485?34.765:34.7))<1e-4);
  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(level.object,true)[0];const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-y)<1e-4);}
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(level.object,true).length,0);
 }
@@ -152,7 +152,7 @@ model.remove(patch);
 // Gable rake bands face outwards, keep clear of the eaves and survive export.
 model.add(patch);model.updateMatrixWorld(true);
 const bands=patch.getObjectByName('South wing stone rake bands');
-assert.equal(bands.geometry.attributes.position.count,24);
+assert.equal(bands.geometry.attributes.position.count,96);
 const highBandBin=read('assets/buildings/gothic/suzzallo-south-roof-high.glb');
 const {scene:bandExport}=await new GLTFLoader().parseAsync(highBandBin.buffer.slice(highBandBin.byteOffset,highBandBin.byteOffset+highBandBin.byteLength),'');
 bandExport.position.copy(model.position);bandExport.updateMatrixWorld(true);
@@ -166,4 +166,17 @@ for(const obj of [patch,bandExport])for(const [t,sign] of [[start,-1],[end,1]]){
   assert.equal(h?.object.name,'South wing stone rake bands');assert(Math.abs(h.distance-.182)<1e-4);
  }
 }
+
+ // The return surfaces close the existing 18 mm projection at the top,
+ // bottom and terminal edges. Exercise both runtime and actual export.
+ for(const [t,sign] of [[start,-1],[end,1]])for(const d of [near+.6,near+1.4,far-1.4,far-.6]){
+  const y=10+eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2));
+  const [x,z]=p.at(t+sign*.009,-d);
+  for(const obj of [patch,bandExport]){
+   const top=new T.Raycaster(new T.Vector3(x,y+.25,z),new T.Vector3(0,-1,0)).intersectObject(obj,true)[0];
+   assert.equal(top?.object.name,'South wing stone rake bands');assert(Math.abs(top.point.y-y)<1e-4);
+   const bottom=new T.Raycaster(new T.Vector3(x,y-.35,z),new T.Vector3(0,1,0)).intersectObject(obj,true)[0];
+   assert.equal(bottom?.object.name,'South wing stone rake bands');assert(Math.abs(bottom.point.y-y+.16)<1e-4);
+  }
+ }
 model.remove(patch);
