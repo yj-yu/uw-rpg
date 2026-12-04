@@ -824,6 +824,17 @@ export function quadAirborneBuildingBlocker(world,sites,blocked=()=>false){
   x+r>=x0&&x-r<=x1&&z+r>=z0&&z-r<=z1)&&blocked(x,z,r);
 }
 
+// Missing DEM support must not poison the shared instance buffer or its
+// bounding sphere. A collapsed instance is restored by the next factory
+// frame; never invent a replacement terrain elevation for a failed sample.
+export function quadHideUnsupportedPetal(e,height){
+ if(Number.isFinite(height)&&e.every(Number.isFinite))return false;
+ for(const j of [0,1,2,4,5,6,8,9,10])e[j]=0;
+ for(const j of [12,13,14])if(!Number.isFinite(e[j]))e[j]=0;
+ e[3]=e[7]=e[11]=0;e[15]=1;
+ return true;
+}
+
 export function quadScaleAirbornePetal(e){
  const size=Math.hypot(e[0],e[1],e[2]),depth=Math.hypot(e[8],e[9],e[10]);
  if(!Number.isFinite(size)||!Number.isFinite(depth)||depth===0||Math.abs(size-depth)<1e-7)return false;
@@ -963,6 +974,12 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
     for(let i=0;i<mesh.count;i++){
      mesh.getMatrixAt(i,matrix);
      const e=matrix.elements,y=heightAt(e[12],e[14]);
+     // The shared factory may have sampled a missing DEM cell at spawn,
+     // or wind may carry a petal into one. Collapse just that instance;
+     // exclude its placeholder position from the visible grove bounds.
+     if(quadHideUnsupportedPetal(e,y)){
+      mesh.setMatrixAt(i,matrix);changed=true;continue;
+     }
      let corrected=quadScaleAirbornePetal(e);
      if(Number.isFinite(y)&&e[13]<y+.26){
       const floor=particleHeight(e[12],e[14],y)+.13;
