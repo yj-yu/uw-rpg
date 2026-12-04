@@ -849,6 +849,22 @@ export function quadAirborneFloorLift(T,geometry,matrix,particleHeight,centerHei
  return Math.max(centerLift,edgeLift?edgeLift+1e-5:0);
 }
 
+// The current shared cherryPetals factory emits eleven consecutive slots
+// per mapped tree. Keep its motion, seed and petal size; fit the flight
+// envelope to the stock smaller southwest crowns. Re-sample the DEM at
+// the moved position, preserving height above the shared .13 m floor.
+export function quadAirborneCrownPosition(e,site,heightAt,oldHeight,scale){
+ if(scale===1)return oldHeight;
+ if(!Number.isFinite(oldHeight)||!Number.isFinite(e[13]))return NaN;
+ const x=Math.fround(site[0]+(e[12]-site[0])*scale);
+ const z=Math.fround(site[1]+(e[14]-site[1])*scale);
+ const h=heightAt(x,z);
+ if(!Number.isFinite(h))return NaN;
+ e[13]=Math.fround(h+.13+(e[13]-oldHeight-.13)*scale);
+ e[12]=x;e[14]=z;
+ return h;
+}
+
 export function quadScaleAirbornePetal(e){
  const size=Math.hypot(e[0],e[1],e[2]),depth=Math.hypot(e[8],e[9],e[10]);
  if(!Number.isFinite(size)||!Number.isFinite(depth)||depth===0||Math.abs(size-depth)<1e-7)return false;
@@ -973,6 +989,10 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    mesh.castShadow=false;
    originalGeometry.dispose();
    airborneVisible=()=>mesh.visible;
+   // Match the pinned shared factory's contiguous 11 slots per tree.
+   // Do not guess an assignment when another factory changes the count.
+   const flightSites=mesh.count===nodes.length*11&&airborne.count===mesh.count
+    ?nodes.map(node=>({point:node.point,scale:quadUpperCrownScale(...node.point)})):null;
    const matrix=new T.Matrix4(),particleSphere=new T.Sphere(),vertex=new T.Vector3();
    if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
    if(!mesh.boundingSphere)mesh.boundingSphere=new T.Sphere();
@@ -987,14 +1007,18 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
     sphere.makeEmpty();
     for(let i=0;i<mesh.count;i++){
      mesh.getMatrixAt(i,matrix);
-     const e=matrix.elements,y=heightAt(e[12],e[14]);
+     const e=matrix.elements;
+     let y=Number.isFinite(e[12])&&Number.isFinite(e[14])?heightAt(e[12],e[14]):NaN;
+     const flight=flightSites?.[Math.floor(i/11)];
+     const scaled=!!flight&&flight.scale!==1;
+     if(scaled)y=quadAirborneCrownPosition(e,flight.point,heightAt,y,flight.scale);
      // The shared factory may have sampled a missing DEM cell at spawn,
      // or wind may carry a petal into one. Collapse just that instance;
      // exclude its placeholder position from the visible grove bounds.
      if(quadHideUnsupportedPetal(e,y)){
       mesh.setMatrixAt(i,matrix);changed=true;continue;
      }
-     let corrected=quadScaleAirbornePetal(e);
+     let corrected=quadScaleAirbornePetal(e)||scaled;
      const lift=quadAirborneFloorLift(T,mesh.geometry,matrix,particleHeight,y,vertex);
      if(lift){e[13]+=lift;corrected=true;}
      // Hide only the rendered instance while its flight enters a mapped

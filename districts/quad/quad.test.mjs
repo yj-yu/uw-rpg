@@ -1668,3 +1668,20 @@ if(T){
  geo.dispose();
  console.log('Airborne petal vertex clearance: raised overlay, centre floor, no high-altitude surface queries');
 }
+
+
+// The shared factory emits 11 consecutive slots per tree. Fit only the
+// smaller southwest crowns, preserving petal dimensions and the DEM floor.
+{
+ const {quadAirborneCrownPosition}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const e=[1,0,0,0,0,1,0,0,0,0,1,0,4,35,6,1];
+ assert.equal(quadAirborneCrownPosition(e,[0,0],()=>30,30,.5),30);
+ assert.deepEqual(e.slice(0,12),[1,0,0,0,0,1,0,0,0,0,1,0]);
+ assert.equal(e[12],2);assert.equal(e[14],3);
+ assert(Math.abs(e[13]-32.565)<1e-5);
+ const before=e.slice();
+ assert(Number.isNaN(quadAirborneCrownPosition(e,[0,0],()=>NaN,30,.5)));
+ assert.deepEqual(e,before);
+ assert.equal(quadAirborneCrownPosition(e,[0,0],()=>{throw Error('unexpected sample')},30,1),30);
+ assert.deepEqual(e,before);
+}

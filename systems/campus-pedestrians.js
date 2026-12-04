@@ -61,15 +61,15 @@ const personalities={
  // to pauses at existing verified route endpoints; not real UW schedules.
  // Durations use simulation seconds, so pause and review mode freeze them.
 const routines={
- Maya:{wait:5,line:"Checking my coffee orders. Even imaginary foam has standards.",accessory:"apron"},
- Eli:{wait:2,line:"Checking my class notes. The last page is just coffee stains."},
- Robin:{wait:4,line:"Inventory check: one tote, three plans, no budget."},
- Casey:{wait:1.5,line:"Quick recovery break. The trail is not going anywhere.",accessory:"cap"},
- Sam:{wait:6,line:"Logging an imaginary experiment. Results pending snacks."},
- Nora:{wait:3,line:"Checking my map again. Campus has a plot twist."},
- "Professor Rowan":{wait:7,line:"A moment to review my notes before the next fictional lecture."},
- Jordan:{wait:4,line:"Taking a look around the plaza. All clear.",accessory:"cap"},
- Alex:{wait:3.5,line:"Checking the club agenda. It has acquired a subcommittee."}
+ Maya:{gesture:'check',wait:5,line:"Checking my coffee orders. Even imaginary foam has standards.",accessory:"apron"},
+ Eli:{gesture:'check',wait:2,line:"Checking my class notes. The last page is just coffee stains."},
+ Robin:{gesture:'check',wait:4,line:"Inventory check: one tote, three plans, no budget."},
+ Casey:{gesture:'rest',wait:1.5,line:"Quick recovery break. The trail is not going anywhere.",accessory:"cap"},
+ Sam:{gesture:'check',wait:6,line:"Logging an imaginary experiment. Results pending snacks."},
+ Nora:{gesture:'check',wait:3,line:"Checking my map again. Campus has a plot twist."},
+ "Professor Rowan":{gesture:'check',wait:7,line:"A moment to review my notes before the next fictional lecture."},
+ Jordan:{gesture:'scan',wait:4,line:"Taking a look around the plaza. All clear.",accessory:"cap"},
+ Alex:{gesture:'check',wait:3.5,line:"Checking the club agenda. It has acquired a subcommittee."}
 };
 
 function publicPath(tags) {
@@ -108,6 +108,25 @@ export function districtPedestrianPlaces(roads, anchors, blocked) {
     if(p)result.push(['Ai2 Northlake',p.x,p.z]);
   }
   return result;
+}
+
+// Distinct OSM ways can describe the same narrow sidewalk in opposite
+// directions. Reserve overlapping corridors rather than spawning two walkers
+// that cannot pass without leaving their verified routes. Crossing paths
+// still use the existing dynamic yielding logic (UW PR #38).
+function sharedCorridor(a,b){
+  return a.segments.some(p=>b.segments.some(q=>{
+    const parallel=Math.abs(p.dx*q.dx+p.dz*q.dz);
+    if(parallel<.995)return false;
+    const ax=q.ax-p.ax,az=q.az-p.az;
+    const bx=ax+q.dx*q.length,bz=az+q.dz*q.length;
+    const t0=ax*p.dx+az*p.dz,t1=bx*p.dx+bz*p.dz;
+    const lo=Math.max(0,Math.min(t0,t1)),hi=Math.min(p.length,Math.max(t0,t1));
+    if(hi-lo<.8)return false;
+    const cross0=ax*p.dz-az*p.dx,cross1=bx*p.dz-bz*p.dx;
+    const lateral=t=>cross0+(cross1-cross0)*(t-t0)/(t1-t0);
+    return Math.max(Math.abs(lateral(lo)),Math.abs(lateral(hi)))<.8;
+  }));
 }
 
 export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=null) {
@@ -169,7 +188,7 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
         }
         return true;
       });
-      if (!clear) continue;
+      if (!clear || people.some(p=>sharedCorridor(p.route,route))) continue;
       const index = people.length;
       const persona=personalities[place]?.[selected]??null;
       const routine=persona?routines[persona.name]:null;
@@ -216,7 +235,6 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       const current=sample(person,person.seconds);
       const proposed=sample(person,person.seconds+step);
       walker.visible=Math.hypot(current.x-camera.x,current.z-camera.z)<160;
-      if(!walker.visible){person.seconds+=step;person.yielding=false;continue;}
       const radius=inVehicle?3.5:persona?.yieldRadius??1.25;
       // Only stop if approaching the player; a walker already moving away
       // may clear the path. No lateral teleport or synthetic route.
@@ -225,15 +243,31 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       const moving=Math.hypot(proposed.x-current.x,proposed.z-current.z)>1e-7;
       const yielding=step>0&&moving&&hasTarget&&nextGap<radius&&nextGap<=gap;
       if(step>0)person.yielding=yielding;
-      const stop=yielding||(step>0&&blocked(proposed.x,proposed.z,.36));
+      // Adapt PR #38's 0.8 m pedestrian separation check to the existing
+      // continuous OSM route sampler. Earlier roster entries have priority
+      // at crossings; later entries wait before the shared space.
+      // Never push a walker off its mapped path. Sample hidden walkers too.
+      const crowdStop=step>0&&moving&&people.some(other=>{
+        if(other===person)return false;
+        const p=sample(other,other.seconds);
+        const gap=Math.hypot(current.x-p.x,current.z-p.z);
+        const nextGap=Math.hypot(proposed.x-p.x,proposed.z-p.z);
+        if(nextGap>=gap-1e-8)return false;
+        const margin=other.index<person.index?1.6:.8;
+        return nextGap<margin;
+      });
+      const stop=yielding||crowdStop||(step>0&&blocked(proposed.x,proposed.z,.36));
       const point=stop?current:proposed;
       const y=height(point.x,point.z);
       if(!Number.isFinite(y)){walker.visible=false;continue;}
       if(!stop)person.seconds+=step;
+      // Camera culling must not change the simulation: hidden walkers still
+      // yield and respect the same mapped clearance, but skip mesh updates.
+      if(!walker.visible){person.ready=false;continue;}
       walker.position.set(point.x,y+.05,point.z);person.ready=true;person.idle=point.idle;
       walker.rotation.y=point.yaw;
       // Keep stopped pedestrians planted instead of walking in place.
-      if(step>0||!person.yielding)walker.userData.animate(phase+person.seconds*speed*5.9,stop||person.yielding||point.idle?0:.61);
+      if(step>0||!person.yielding)walker.userData.animate(phase+person.seconds*speed*5.9,stop||person.yielding||point.idle?0:.61,!stop&&!person.yielding&&point.idle?person.routine?.gesture:null);
     }
   }
   // Reuse the existing HUD notice slot; no overlay or extra persistent state.

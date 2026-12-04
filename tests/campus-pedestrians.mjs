@@ -109,6 +109,63 @@ function checkPedestrians(addCampusPedestrians){
   }
   check(onMapped&&high-low>100,'local slice follows original mapped way and stays in district');
   check(Math.abs(local.position.y-height(local.position.x,local.position.z)-.05)<1e-8,'long way retains DEM placement');
+  // Intersecting OSM-shaped footways, with synchronized crossing arrivals.
+  const crossScene=new Group();
+  const crossCrowd=addCampusPedestrians(T,crossScene,[
+    {id:201,tags:{highway:'footway'},points:[[1800,100],[1800,150]]},
+    {id:202,tags:{highway:'footway'},points:[[1759,120],[1809,120]]}
+  ],height,()=>false,[{name:'The Ave',x:1800,z:120}]);
+  const [first,second]=crossScene.children[0].children;
+  const view={x:1800,z:120};
+  crossCrowd.update(0,view);
+  let minimum=Infinity,waited=false,range=[Infinity,-Infinity],mapped=true;
+  for(let i=0;i<1800;i++){
+    const old=second.position.x;
+    crossCrowd.update(.1,view);
+    const a=first.position,b=second.position;
+    minimum=Math.min(minimum,Math.hypot(a.x-b.x,a.z-b.z));
+    waited||=Math.abs(b.x-old)<1e-8&&b.x>1759.01&&b.x<1808.99;
+    range[0]=Math.min(range[0],b.x);range[1]=Math.max(range[1],b.x);
+    mapped&&=Math.abs(a.x-1800)<1e-8&&Math.abs(b.z-120)<1e-8&&Math.abs(b.y-height(b.x,b.z)-.05)<1e-8;
+  }
+  check(minimum>=.8-1e-8,'pedestrians maintain crossing clearance: '+minimum);
+  check(waited,'lower-priority walker waits at crossing');
+  check(range[1]-range[0]>48,'walker eventually continues after crossing');
+  check(mapped,'crossing avoidance preserves mapped route and DEM');
+  // Duplicate/reversed OSM ways and partially shared narrow corridors
+  // must not spawn a second walker who would have nowhere to pass.
+  const narrowScene=new Group();
+  const narrowCrowd=addCampusPedestrians(T,narrowScene,[
+    {id:301,tags:{highway:'footway'},points:[[1900,100],[1900,150]]},
+    {id:302,tags:{highway:'footway'},points:[[1900,150],[1900,100]]},
+    {id:303,tags:{highway:'footway'},points:[[1900.3,115],[1900.3,165]]},
+    {id:304,tags:{highway:'footway'},points:[[1903,100],[1903,150]]}
+  ],height,()=>false,[{name:'The Ave',x:1900,z:125}]);
+  const [leader,follower]=narrowScene.children[0].children;
+  check(narrowCrowd.count===2,'duplicate and partially overlapping ways skipped; alternative route retained');
+  narrowCrowd.update(0,{x:1900,z:125});
+  check(leader.position.x===1900&&follower.position.x===1903,'walkers stay on distinct mapped corridors');
+  check(follower.userData.persona.name==='Eli','alternative path retains named character');
+  for(let i=0;i<1800;i++)narrowCrowd.update(.1,{x:1900,z:125});
+  check(Math.abs(leader.position.x-follower.position.x)===3,'parallel paths stay separated');
+  // Camera culling must not change walking state or obstacle clearance.
+  const makeHidden=()=>{const scene=new Group();let closed=false;const c=addCampusPedestrians(T,scene,[road(401,2100,100)],height,()=>closed,[{name:'The Ave',x:2100,z:125}]);return {c,w:scene.children[0].children[0],close:()=>{closed=true;}};};
+  const visible=makeHidden(),hidden=makeHidden(),here={x:2100,z:125},away={x:0,z:0};
+  visible.c.update(0,here);hidden.c.update(0,here);
+  visible.close();hidden.close();
+  for(let i=0;i<20;i++){visible.c.update(.1,here);hidden.c.update(.1,away);}
+  hidden.c.update(0,here);
+  check(Math.abs(visible.w.position.z-hidden.w.position.z)<1e-8,'offscreen walkers respect the same obstruction');
+  // The existing rig is also used by the player; gestures must reset cleanly.
+  const rig=barista;const arms=rig.children[0].children.filter(m=>m.position.y===1.38);
+  rig.userData.animate(0,0,'check');
+  check(arms.length===2&&arms.every(a=>a.rotation.x===-.95),'role check raises both arms');
+  rig.userData.animate(0,0,'rest');
+  check(arms.every(a=>a.rotation.x===-.25),'runner recovery differs from checking notes');
+  rig.userData.animate(10,0,'scan');
+  check(Math.abs(rig.children[0].rotation.y)>.1,'steward scans surroundings');
+  rig.userData.animate(0,.61);
+  check(arms.every(a=>a.rotation.z===0&&a.rotation.x===0)&&rig.children[0].rotation.y===0,'normal walk resets role pose');
   return checks;
 }
 console.log('Campus pedestrian behavior: '+checkPedestrians(addCampusPedestrians)+' checks passed.');
