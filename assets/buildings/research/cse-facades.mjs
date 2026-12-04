@@ -179,6 +179,13 @@ export function researchPlan(b) {
       for(const side of [-1,1]){
        const returnT=t+side*((w+.08)/2+.018);
        add("glass",returnT,cy,.40,ht-.08,.035,.275,angle+Math.PI/2);
+       // UW Engineering's pop-out close-up shows dark horizontal perimeter
+       // rails around the side glazing. Reuse the existing metal trim batch;
+       // dimensions are illustrative and the mapped shell stays untouched.
+       for(const end of [-1,1]){
+        add("iebTrim",returnT,cy+end*(ht-.08)/2,.40,.05,.065,.275,angle+Math.PI/2);
+        panels.at(-1).iebReturnRail=true;
+       }
        // UW Mark Stone exterior: a dark perimeter frames the projecting window.
        // Estimate a slim rear jamb at the wall-side end of each glazed return.
        add("iebTrim",returnT,cy,.05,ht-.08,.065,.10,angle+Math.PI/2);
