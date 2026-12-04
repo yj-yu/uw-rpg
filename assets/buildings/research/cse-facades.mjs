@@ -581,6 +581,20 @@ export function researchPlan(b) {
     panels.at(-1).iebEntryCanopy="cap";
     add("plinth",t,cy-.09,span,.04,.72,.34);
     panels.at(-1).iebEntryCanopy="soffit";
+   }else if(lsb&&n>=2){
+    // Northshore Exteriors' entrance photograph shows warm timber soffits
+    // below a dark glazed frontage. Center the estimated canopy on both
+    // existing door bays, not just the right-hand leaf. No new walkable area.
+    const center=t-bay/2, width=Math.min(len-.2,2*bay-.10);
+    add("black",center,cy+.02,width,.18,.72,.34);
+    panels.at(-1).lsbEntryCanopy="cap";
+    add("lsbCopper",center,cy-.09,width,.04,.72,.34);
+    panels.at(-1).lsbEntryCanopy="soffit";
+    // Narrow warm linear soffit fixtures; no actual dynamic light source.
+    for(const side of [-1,1]){
+     add("soffitLight",center+side*width/4,cy-.12,width*.28,.02,.045,.49);
+     panels.at(-1).lsbEntryCanopy="light";
+    }
    }else add(gates||ieb?"black":"shade",t,cy,span,.22,.72,.34);
    // PAE project courtyard photographs show a continuous dark canopy edge
    // and warm recessed soffit lights. Fit illustrative profiles to the existing
