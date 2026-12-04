@@ -107,7 +107,7 @@ function validatedApproach(p, points, blocked, height, direction) {
     // shortcut. Return the route in walking order, entry to checkpoint.
     route.push(last);
     remaining-=travel;
-    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,ascent,descent,maxUphill,maxDownhill,points:route.reverse(),samples};
+    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,ascent,descent,maxUphill,maxDownhill,points:route.reverse(),samples,walkingWayDirection:-direction};
     x=bx;z=bz;
   }
   return null;
@@ -223,6 +223,10 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // A local six-metre approach cue for the shared journal/map; not a
         // full route from the player, nor a surveyed accessibility claim.
         p.approach=summarizeApproach(chosen);
+        // OSM incline is signed in node order. The validated samples walk
+        // from entry toward the checkpoint, opposite the outward scan.
+        const mappedIncline=inclinePercent(typeof t.incline==='string'?t.incline.trim():null);
+        if(mappedIncline!==null)p.mappedInclineEvidence={primaryWalkingPercent:mappedIncline*chosen.walkingWayDirection||0};
         p.approachProfile=summarizeProfile(chosen);
         p.approachSteepestSection=steepestSection(chosen);
         const entry=p.approach.points[0];
@@ -231,6 +235,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(alternate){
           const e=alternate.points[0], dx=e[0]-p.x,dz=e[1]-p.z;
           if(Math.hypot(e[0]-entry[0],e[1]-entry[1])>=1 && Math.hypot(dx,dz)>=1){
+            if(p.mappedInclineEvidence)p.mappedInclineEvidence.alternativeWalkingPercent=mappedIncline*alternate.walkingWayDirection||0;
             p.alternativeApproachProfile=summarizeProfile(alternate);
             p.alternativeApproachSteepestSection=steepestSection(alternate);
             p.alternativeApproach={
@@ -264,7 +269,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         for(const key of ['surface','width','incline','bicycle','foot','segregated']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.mappedInclineEvidence?{mappedInclineEvidence:p.mappedInclineEvidence}:{}),...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
   }
@@ -484,6 +489,12 @@ const displaySurface = value => typeof value==='string' && /^[a-z][a-z_]{0,39}$/
 const displayWidthMetres = value => typeof value==='string' &&
   /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(value) &&
   Number.isFinite(parseFloat(value)) && parseFloat(value)>0 ? parseFloat(value) : null;
+// https://wiki.openstreetmap.org/wiki/Key:incline — signed percent in way direction.
+// Only numeric finite percent tags are eligible; do not interpret "up" or "down".
+function inclinePercent(value) {
+  return typeof value==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(value) &&
+    Number.isFinite(Number(value.slice(0,-1))) ? Number(value.slice(0,-1)) : null;
+}
 function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
@@ -540,9 +551,16 @@ function withFieldNotes(target) {
   if(surface)attributes.push('surface '+surface);
   const width=displayWidthMetres(mapped.width);
   if(width!==null)attributes.push('width '+width+' m');
-  if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
+  if(inclinePercent(mapped.incline)!==null)
     attributes.push('way incline '+mapped.incline);
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
+  const mappedGrade=target.mappedInclineEvidence;
+  if(mappedGrade){
+    const label=v=>v===0?'0% (level tag)':Math.abs(v)+'% '+(v>0?'uphill':'downhill');
+    const alternative=Number.isFinite(mappedGrade.alternativeWalkingPercent)
+      ? '; alternative entry '+label(mappedGrade.alternativeWalkingPercent):'';
+    notes.push('Field task: compare the mapped way incline in walking order: primary entry '+label(mappedGrade.primaryWalkingPercent)+alternative+'. This is the OSM way-level tag interpreted in the selected entry direction, not a measurement of either 6 m approach. Compare with the sampled model grades without assuming they should agree.');
+  }
   // A designated cycleway with designated pedestrian access and explicit
   // segregated=no is a mapped shared-use path, not a promise of safe passing
   // clearance. Never infer separation or bicycle access from missing tags.
