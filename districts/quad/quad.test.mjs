@@ -1420,3 +1420,29 @@ if(T){
   assert(clear.every(([a,b])=>[...a,...b].every(Number.isFinite)));
  }
 }
+
+
+// Photo-guided limb bends keep fork/tip coordinates and branch count fixed.
+// Both sides of the fan curve, but insufficient terrain or building
+// clearance retains the original joint rather than inventing a new site.
+{
+ const {quadArchJoint}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const fork=[0,32.1,0],joint=[2,33,0],tip=[4,34,0],flat=()=>30;
+ const left=quadArchJoint(fork,joint,tip,0,1,flat),right=quadArchJoint(fork,joint,tip,0,-1,flat);
+ assert(Math.abs(left[2]-.3)<1e-9);
+ assert(Math.abs(right[2]+.3)<1e-9);
+ assert.equal(left[1],33.1);
+ assert.deepEqual(fork,[0,32.1,0]);assert.deepEqual(tip,[4,34,0]);
+ assert.deepEqual(joint,[2,33,0]);
+ assert.equal(quadArchJoint(fork,joint,tip,0,1,flat,(x,z)=>z>.1),joint);
+ assert.equal(quadArchJoint(fork,joint,tip,0,1,(x,z)=>z>.1?NaN:30),joint);
+ assert.equal(quadArchJoint(fork,joint,tip,0,1,()=>32),joint);
+ for(let i=0;i<100;i++){
+  const angle=i*Math.PI/50,side=i%2?1:-1;
+  const a=[0,32.1,0],b=[2*Math.cos(angle),33,2*Math.sin(angle)],c=[4*Math.cos(angle),34,4*Math.sin(angle)];
+  const bent=quadArchJoint(a,b,c,angle,side,flat);
+  assert(Math.abs(Math.hypot(bent[0]-b[0],bent[2]-b[2])-.3)<1e-8);
+  assert(Math.abs((bent[0]-b[0])*Math.cos(angle)+(bent[2]-b[2])*Math.sin(angle))<1e-8);
+  assert.equal(bent[1],33.1);
+ }
+}
