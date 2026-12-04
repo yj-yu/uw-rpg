@@ -606,3 +606,34 @@ import {flowlineSides} from '../systems/terrain.js';
   let faces=0;clip([[10,-20],[14,-20],[14,-16],[10,-16]],()=>faces++);assert.equal(faces,2);
   console.log('Sparse terrain/planting adapter checks passed');
  }
+
+
+// A side approach near a landing must not snap onto a raised bridge.
+// Reuse the same KAIST projection/interpolation as the swept exit guard.
+{
+ const h=(x,z)=>12+.01*x;
+ let checks=0;
+ const check=(v,m)=>{assert(v,m);checks++;};
+ for(const points of [[[0,0],[10,0]],[[0,0],[0,10]],[[0,0],[-6,8]]]){
+  const decks=createBridgeDecks([{id:4921383,tags:{highway:'footway',bridge:'yes',layer:'1',width:'2.4 m'},points}],h);
+  const id='4921383',d=decks.get(id);
+  const [a,b]=points,ux=(b[0]-a[0])/d.length,uz=(b[1]-a[1])/d.length;
+  const p=(s,l=0)=>[a[0]+ux*s-uz*l,a[1]+uz*s+ux*l];
+  for(const sign of [-1,1])for(const side of [-1,1]){
+   const end=sign<0?0:d.length,into=p(end-sign*.2,side*.65);
+   for(const from of [p(end-sign*.1,side*1.05),p(end+sign*.1,side*1.1)]){
+    const step=advanceBridgeWalk(decks,null,from,into,h);
+    check(step.id===null&&!step.blocked,'Side approach stays on ground');
+    check(step.y===h(...into),'Ground height');
+   }
+   for(const from of [p(end+sign*.2,side*.5),p(end-sign*.1,side*.4)]){
+    const step=advanceBridgeWalk(decks,null,from,into,h);
+    check(step.id===id&&!step.blocked,'Open end or restored landing');
+    check(Math.abs(step.y-d.deck(...into)-.062)<1e-8,'Deck height');
+   }
+   check(advanceBridgeWalk(decks,null,p(d.length/2,1),p(d.length/2),h).id===null,'Underpass');
+   check(advanceBridgeWalk(decks,null,p(end+sign*.2),into,()=>NaN).id===null,'Non-finite ground cannot attach');
+  }
+ }
+ console.log('Swept bridge landing entry: '+checks+' assertions passed');
+}
