@@ -590,6 +590,51 @@ export function researchPlan(b) {
    }
   }
  }
+ // UW construction photographs document a penthouse deck and air handlers;
+ // Ed LaCasse's elevation and the Commons exterior show the raised metal volume.
+ // Approximate its envelope independently of the gabled atrium and original shell.
+ if(profile.kind==="allen"){
+  const axis=edges.reduce((best,e)=>e.len>best.len?e:best,edges[0]);
+  const {ux,uz,nx,nz}=axis,angle=Math.atan2(nx,nz);
+  const local=ring.map(([x,z])=>[x*ux+z*uz,x*nx+z*nz]);
+  const amin=Math.min(...local.map(p=>p[0])),amax=Math.max(...local.map(p=>p[0]));
+  const bmin=Math.min(...local.map(p=>p[1])),bmax=Math.max(...local.map(p=>p[1]));
+  const clear=(x,z)=>{
+   let inside=false,min=Infinity;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+    const k=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+    min=Math.min(min,Math.hypot(x-a[0]-k*dx,z-a[1]-k*dz));
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside&&min>=1.5;
+  };
+  const w=16,d=6,ht=1.60,atrium=panels.filter(p=>p.atriumRoof);
+  const candidates=[];
+  for(let u=amin+w/2+.25;u<=amax-w/2;u+=.5)for(let v=bmin+d/2+.25;v<=bmax-d/2;v+=.5){
+   if(atrium.some(p=>{
+    const du=Math.abs(u-p.x*ux-p.z*uz),dv=Math.abs(v-p.x*nx-p.z*nz);
+    const radius=Math.hypot(p.w,p.d,p.ht)/2;
+    return du<w/2+.12+radius+1&&dv<d/2+.12+radius+1;
+   }))continue;
+   candidates.push({u,v,score:Math.hypot(u-(amin+amax)/2,v-(bmin+bmax)/2)});
+  }
+  candidates.sort((a,b)=>a.score-b.score||a.u-b.u||a.v-b.v);
+  const samples=n=>Array.from({length:Math.ceil(n/.5)+1},(_,i)=>-n/2+n*i/Math.ceil(n/.5));
+  const chosen=candidates.find(({u,v})=>samples(w+.24).every(a=>samples(d+.24).every(b=>
+   clear((u+a)*ux+(v+b)*nx,(u+a)*uz+(v+b)*nz))));
+  if(chosen){
+   const {u,v}=chosen;
+   const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,x:(u+a)*ux+(v+b)*nx,y:h+y,z:(u+a)*uz+(v+b)*nz,w,ht,d,angle:angle+rot,roofFixture:true,allenPenthouse:kind});
+   part("metal",0,0,.74,w,1.48,d,0,"core");
+   part("metal",0,0,1.54,w+.24,.12,d+.24,0,"cap");
+   // Narrow raised standing seams, estimated rhythm, no borrowed photo texture.
+   for(const side of [-1,1]){
+    for(let k=0;k<32;k++)part("shade",(k-15.5)*w/32,side*(d/2+.018),.76,.04,1.44,.036,0,"seam");
+    for(let k=0;k<12;k++)part("shade",side*(w/2+.018),(k-5.5)*d/12,.76,.04,1.44,.036,Math.PI/2,"seam");
+   }
+  }
+ }
  // Cladding Corp's aerial photograph shows the dark-framed rectangular
  // atrium rooflight. Dimensions and location are illustrative, not surveyed.
  // Keep the existing shell and collision; reuse the existing material batches.
@@ -718,7 +763,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
  const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
- const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=panels.some(p=>p.roofPavilion)?h+3.25:h;
+ const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h+(panels.some(p=>p.roofPavilion)?3.25:panels.some(p=>p.allenPenthouse)?1.60:0);
  const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0],gatesRoof:[0xa49f93,.96,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
