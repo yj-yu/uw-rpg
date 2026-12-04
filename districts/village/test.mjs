@@ -1567,3 +1567,24 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  for(const p of local)assert(clear(...p,1.4));
  console.log('Village mapped scrub and partial parcel furniture clearance passed');
 }
+
+
+// Existing KAIST bounded-miter ribbon geometry extends outside the SNU
+// circular centerline envelope at bends. Reserve the actual projected
+// triangles, including the real mapped Village paths, without moving them.
+{
+ const bend=road(4601,{...base,width:'2'},[pt(-5,0),pt(0,0),pt(0,5)]);
+ const fixture={origin,roads:[bend]},clear=villageFurnitureClearance(fixture);
+ assert(clear(...pt(1,-1),.1),'Outer mitre must be reserved');
+ assert(!clear(...pt(2,-2),.1),'Unrelated off-ribbon site remains free');
+ const mapped=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+ const paths=partitionVillageRoads(mapped).promenades.filter(r=>r.tags.area!=='yes');
+ assert(paths.length>0);
+ for(const path of paths){
+  const guard=villageFurnitureClearance({origin:mapped.origin,roads:[path]});
+  const g=pavingGeometry(T,[path],()=>0),p=g.attributes.position;
+  for(let i=0;i<p.count;i++)assert(guard(p.getX(i),p.getZ(i),.001),'Mapped ribbon vertex must be reserved: '+path.id);
+  g.dispose();
+ }
+ console.log('Village mapped ribbon miter furniture clearance passed');
+}
