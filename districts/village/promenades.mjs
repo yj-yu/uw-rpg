@@ -11,6 +11,12 @@ const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates'
 const width={footway:2.1,pedestrian:4,path:1.4};
 // OSM layer is relative ordering, not surveyed height. For replacement
 // meshes require ground-level tags; explicit no/zero tags are not elevation.
+// Share the existing SNU furniture adapter's access exclusions across the
+// Village replacement renderers. Restricted OSM features stay in the
+// original renderer; this is not a gameplay access or collision change.
+function villagePublicFootAccess(t){
+ return t.access!=='private'&&t.access!=='no'&&t.foot!=='no';
+}
 function isGroundTagged(t){
  return t.location!=='underground'&&t.parking!=='underground'&&
   (!t.indoor||t.indoor==='no')&&(!t.bridge||t.bridge==='no')&&
@@ -38,7 +44,7 @@ export function partitionVillageRoads(world){
   const t=road.tags||{},p=road.points||[];
   // Explicit paved materials only: unknown surfaces keep the existing street.
   // No bridges, stairs, crossings, tunnels, elevated ways or private access.
-  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!t.crossing&&t.footway!=='crossing'&&t.footway!=='sidewalk'&&t.access!=='private'&&t.foot!=='no'&&(t.area!=='yes'||isVillagePlaza(road))&&p.length>=2&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
+  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!t.crossing&&t.footway!=='crossing'&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&(t.area!=='yes'||isVillagePlaza(road))&&p.length>=2&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
   (eligible?promenades:remaining).push(road);
  }
  return {remaining,promenades};
@@ -452,7 +458,7 @@ export function villageFurnitureRoads(world){
   const t=road.tags||{};
   // Like SNU street placement, seed from ground-level routes, not indoor
   // paths, elevated links, closed plaza outlines or restricted paths.
-  if(!t.highway||!isGroundTagged(t)||t.area==='yes'||t.access==='private'||t.access==='no'||t.foot==='no'||
+  if(!t.highway||!isGroundTagged(t)||t.area==='yes'||!villagePublicFootAccess(t)||
    ['proposed','construction','raceway','corridor','elevator'].includes(t.highway))continue;
   let run=[];
   const flush=()=>{
@@ -639,7 +645,7 @@ export function partitionVillageSeating(world){
  const seating=[],remaining=[];
  for(const area of world.areas||[]){
   const t=area.tags||{},p=area.points||[];
-  const match=t.leisure==='outdoor_seating'&&t.access!=='private'&&isGroundTagged(t)&&
+  const match=t.leisure==='outdoor_seating'&&villagePublicFootAccess(t)&&isGroundTagged(t)&&
    validClosedRing(p)&&p.every(q=>inVillage(world,...q));
   (match?seating:remaining).push(area);
  }
