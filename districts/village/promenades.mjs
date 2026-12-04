@@ -480,6 +480,13 @@ export function villageFurnitureRoads(world){
 // footprint radius; no new grading, elevations, or collision changes.
 export function villageFurnitureFlatOK(gnd,x,z,r){const h=gnd(x,z);return Math.abs(gnd(x+r,z)-h)<0.45&&Math.abs(gnd(x-r,z)-h)<0.45&&Math.abs(gnd(x,z+r)-h)<0.45&&Math.abs(gnd(x,z-r)-h)<0.45;}
 
+// Direct KAIST riverPlants four-cardinal footprint probe, also used by the
+// SNU streetscape notRoad guard. The shared Seattle blocked callback can
+// report wetness at the query center only. Sample existing data at each edge.
+export function villageFootprintEdgesFree(blocked,x,z,radius){
+ return [[radius,0],[-radius,0],[0,radius],[0,-radius]].every(([dx,dz])=>!blocked(x+dx,z+dz,0));
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
@@ -488,7 +495,7 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,gro
  const drape=promenadeDrape(groundGeometry);
  const exactHeight=(x,z)=>drape?.contains(x,z)?drape.height(x,z):height(x,z);
  const mappedClearance=villageFurnitureClearance(world,blocked);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||mappedClearance(x,z,r)||!villageFurnitureFlatOK(exactHeight,x,z,Math.max(.5,r)),center,exactHeight);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||!villageFootprintEdgesFree(blocked,x,z,r)||mappedClearance(x,z,r)||!villageFurnitureFlatOK(exactHeight,x,z,Math.max(.5,r)),center,exactHeight);
 }
 
 
@@ -677,7 +684,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     // KAIST campus-planting.js riverPlants footprint probe (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
     // The shared blocked callback tests wetness at its center only; also
     // sample each footprint edge without moving the mapped garden outline.
-    if(![[radius,0],[-radius,0],[0,radius],[0,-radius]].every(([dx,dz])=>!blocked(x+dx,z+dz,0)))continue;
+    if(!villageFootprintEdgesFree(blocked,x,z,radius))continue;
     const y=drape.height(x,z);if(!Number.isFinite(y))continue;
     pool.push({x,z,y,areaId:area.id,radius});
    }

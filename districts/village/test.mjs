@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -1285,4 +1285,23 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  const invalid={...drape,height:(x,z)=>x===0&&z===0?NaN:drape.height(x,z)};
  assert(gardenCoverSites([area],[],invalid).every(p=>Number.isFinite(p.y)));
  console.log('Village KAIST garden footprint clearance passed');
+}
+
+
+// SNU CC0 furniture must not straddle a wet/blocked footprint edge even
+// when the shared terrain callback reports a dry center. Reuse KAIST's
+// exact four-cardinal sampling and preserve the existing radius.
+{
+ const center=[-25.5,48.75];
+ for(const radius of [.32,.5,1.4]){
+  const probes=[];
+  assert(villageFootprintEdgesFree((x,z,r)=>{probes.push([x,z,r]);return false;},...center,radius));
+  assert.deepEqual(probes,[[center[0]+radius,center[1],0],[center[0]-radius,center[1],0],[center[0],center[1]+radius,0],[center[0],center[1]-radius,0]]);
+  for(const [x,z] of probes){
+   const blocked=(a,b)=>Math.hypot(a-x,b-z)<.001;
+   assert(!blocked(...center));
+   assert(!villageFootprintEdgesFree(blocked,...center,radius));
+  }
+ }
+ console.log('Village furniture and groundcover footprint edge sampling passed');
 }
