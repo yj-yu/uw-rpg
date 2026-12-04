@@ -539,6 +539,19 @@ if(process.argv.includes('--three')){
  assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,height:bilinear},dem).count,0);
  assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,wet:(x,z)=>Math.abs(x-sampleX)<1e-8&&Math.abs(z-sampleZ)<1e-8},dem).count,0);
  assert.equal(scene.children.length,0);
+ // Same vertex buffer and CPU sampler, but the visible terrain has the
+ // opposite diagonal in a touched cell. Reject both first and repeat mounts.
+ const groundIndex=ground.geometry.getIndex(),cellOffset=(row*(g.nx-1)+col)*6;
+ const savedIndices=Array.from(groundIndex.array.slice(cellOffset,cellOffset+6));
+ const nw=row*g.nx+col,ne=nw+1,sw=nw+g.nx,se=sw+1;
+ const flipped=[nw,sw,se,nw,se,ne];
+ groundIndex.array.set(flipped,cellOffset);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(scene.children.length,0);
+ groundIndex.array.set(savedIndices,cellOffset);
+ ground.geometry.setIndex(null);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ ground.geometry.setIndex(groundIndex);
  const mounted=mountSurveyedStorefronts(T,scene,world,terrain,dem);
  assert.deepEqual(mounted.ids,exact.ids);
  assert.equal(mounted.mesh.geometry.index.count,exact.positions.length/3);
@@ -549,6 +562,14 @@ if(process.argv.includes('--three')){
   assert.deepEqual(Array.from(mounted.mesh.geometry.getAttribute(name).array),Array.from(direct.mesh.geometry.getAttribute(name).array));
  }
  assert.deepEqual(Array.from(mounted.mesh.geometry.index.array),Array.from(direct.mesh.geometry.index.array));
+ // In-place index edits do not change BufferAttribute identity.
+ groundIndex.array.set(flipped,cellOffset);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mounted.mesh.visible,false);
+ assert.equal(scene.children.length,1);
+ groundIndex.array.set(savedIndices,cellOffset);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mounted.mesh.visible,true);
  // Retrying the surveyed integration hook must not stack coplanar meshes.
  for(let i=0;i<3;i++){
   assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
