@@ -226,11 +226,10 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // OSM incline is signed in node order. The validated samples walk
         // from entry toward the checkpoint, opposite the outward scan.
         const mappedIncline=inclinePercent(typeof t.incline==='string'?t.incline.trim():null);
+        // The validated model mean is independent of mapper-supplied incline.
+        p.modelMeanGradeEvidence={primaryWalkingPercent:meanWalkingGrade(chosen)};
         if(mappedIncline!==null){
           p.mappedInclineEvidence={primaryWalkingPercent:mappedIncline*chosen.walkingWayDirection||0};
-          // Compare a signed net model grade, not the maximum absolute grade.
-          // Use the unrounded rise over the validated 6 m path length.
-          p.modelMeanGradeEvidence={primaryWalkingPercent:meanWalkingGrade(chosen)};
           const difference=gradeDifference(chosen,mappedIncline);
           if(difference!==null)p.modelMinusMappedGradeEvidence={primaryPercentagePoints:difference};
         }
@@ -242,9 +241,9 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(alternate){
           const e=alternate.points[0], dx=e[0]-p.x,dz=e[1]-p.z;
           if(Math.hypot(e[0]-entry[0],e[1]-entry[1])>=1 && Math.hypot(dx,dz)>=1){
+            p.modelMeanGradeEvidence.alternativeWalkingPercent=meanWalkingGrade(alternate);
             if(p.mappedInclineEvidence){
               p.mappedInclineEvidence.alternativeWalkingPercent=mappedIncline*alternate.walkingWayDirection||0;
-              p.modelMeanGradeEvidence.alternativeWalkingPercent=meanWalkingGrade(alternate);
               const difference=gradeDifference(alternate,mappedIncline);
               if(p.modelMinusMappedGradeEvidence && difference!==null)
                 p.modelMinusMappedGradeEvidence.alternativePercentagePoints=difference;
@@ -282,7 +281,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         for(const key of ['surface','width','incline','bicycle','foot','segregated']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.mappedInclineEvidence?{mappedInclineEvidence:p.mappedInclineEvidence,modelMeanGradeEvidence:p.modelMeanGradeEvidence}:{}),...(p.modelMinusMappedGradeEvidence?{modelMinusMappedGradeEvidence:p.modelMinusMappedGradeEvidence}:{}),...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,modelMeanGradeEvidence:p.modelMeanGradeEvidence,...(p.mappedInclineEvidence?{mappedInclineEvidence:p.mappedInclineEvidence}:{}),...(p.modelMinusMappedGradeEvidence?{modelMinusMappedGradeEvidence:p.modelMinusMappedGradeEvidence}:{}),...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
   }
@@ -583,18 +582,18 @@ function withFieldNotes(target) {
   if(inclinePercent(mapped.incline)!==null)
     attributes.push('way incline '+mapped.incline);
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
+  const mean=target.modelMeanGradeEvidence;
+  if(mean){
+    const meanLabel=v=>v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
+    const other=Number.isFinite(mean.alternativeWalkingPercent)?'; alternative entry '+meanLabel(mean.alternativeWalkingPercent):'';
+    notes.push('Signed mean model grade over 6 m (net rise divided by path length): primary entry '+meanLabel(mean.primaryWalkingPercent)+other+'. This is interpolated model terrain, not the maximum sampled grade or a survey.');
+  }
   const mappedGrade=target.mappedInclineEvidence;
   if(mappedGrade){
     const label=v=>v===0?'0% (level tag)':Math.abs(v)+'% '+(v>0?'uphill':'downhill');
     const alternative=Number.isFinite(mappedGrade.alternativeWalkingPercent)
       ? '; alternative entry '+label(mappedGrade.alternativeWalkingPercent):'';
     notes.push('Field task: compare the mapped way incline in walking order: primary entry '+label(mappedGrade.primaryWalkingPercent)+alternative+'. This is the OSM way-level tag interpreted in the selected entry direction, not a measurement of either 6 m approach. Compare with the sampled model grades without assuming they should agree.');
-    const mean=target.modelMeanGradeEvidence;
-    if(mean){
-      const meanLabel=v=>v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
-      const other=Number.isFinite(mean.alternativeWalkingPercent)?'; alternative entry '+meanLabel(mean.alternativeWalkingPercent):'';
-      notes.push('Signed mean model grade over 6 m (net rise divided by path length): primary entry '+meanLabel(mean.primaryWalkingPercent)+other+'. This is interpolated model terrain, not the maximum sampled grade or a survey.');
-    }
     const difference=target.modelMinusMappedGradeEvidence;
     if(difference){
       const signed=v=>(v>0?'+':'')+v.toFixed(1);
