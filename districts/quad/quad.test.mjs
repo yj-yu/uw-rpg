@@ -1828,3 +1828,19 @@ if(T){
  }
  console.log('Terminal crown supports: embedded start, intermediate DEM and obstacle checks');
 }
+
+
+if(T){
+ const map={...w,roads:[],buildings:[],trees:[{point:[-20,10],tags:{species:'Yoshino Cherry'}}]};
+ const opts={heightAt:()=>30,season:'spring'};
+ const a=createQuadDistrict(T,map,opts);
+ // Synthetic predicate isolates the new terminal-support clearance only.
+ const b=createQuadDistrict(T,map,{...opts,blocked:(x,z,r)=>Math.abs(r-.04*1.145)<1e-10});
+ const wood='Yoshino trunks and branches',crown='Yoshino seasonal crowns',petals='Fallen cherry petals';
+ assert.deepEqual(a.userData.sites,b.userData.sites);
+ assert.equal(a.getObjectByName(wood).count-b.getObjectByName(wood).count,50);
+ assert.equal(a.getObjectByName(crown).count,31);
+ assert.equal(b.getObjectByName(crown).count,1);
+ assert.deepEqual(a.getObjectByName(petals).instanceMatrix.array,b.getObjectByName(petals).instanceMatrix.array);
+ console.log('Rejected terminal supports remove their dependent geometry without shifting fallen petals');
+}
