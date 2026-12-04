@@ -1544,3 +1544,26 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village restricted ornamental planting and seating clearance passed');
 }
+
+// SNU vegetation reservations must include mapped planting parcels even when
+// the Village replacement window clips them; scrub is existing landcover.
+{
+ const poly=(id,tags,x0,z0,x1,z1)=>({id,tags,points:[pt(x0,z0),pt(x0,z1),pt(x1,z1),pt(x1,z0),pt(x0,z0)]});
+ for(const tags of [{leisure:'garden'},{landuse:'grass'},{natural:'scrub'}])for(const [x0,x1] of [[-8,8],[220,240]]){
+  const area=poly(4501,tags,x0,-8,x1,8),fixture={origin,areas:[area],roads:[]},before=JSON.stringify(fixture);
+  const clear=villageFurnitureClearance(fixture);
+  assert(clear(...pt(x0+2,0),1.4));assert(clear(...pt(x0-1,0),1.4));assert(!clear(...pt(x0-3,0),1.4));
+  assert.equal(JSON.stringify(fixture),before);
+  for(const tag of [{bridge:'yes'},{layer:'1'},{indoor:'yes'}])assert(!villageFurnitureClearance({...fixture,areas:[{...area,tags:{...tags,...tag}}]})(...pt(x0+2,0),1.4));
+ }
+ const garden=poly(4502,{leisure:'garden'},-10,-10,10,10),scrub=poly(4503,{natural:'scrub'},-4,-4,4,4);
+ const sites=gardenCoverSites([garden],[],{contains:()=>true,height:()=>0},()=>false,[],[scrub]);
+ assert(sites.length>0);
+ for(const p of sites)assert(Math.hypot(Math.max(0,Math.abs(p.x-center[0])-4),Math.max(0,Math.abs(p.z-center[1])-4))>=.4-1e-8);
+ const actualWorld=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+ const mapped=actualWorld.areas.find(a=>a.id===408375941);assert.equal(mapped.tags.natural,'scrub');
+ const local=mapped.points.filter(p=>inVillage(actualWorld,...p));assert(local.length>0&&local.length<mapped.points.length);
+ const clear=villageFurnitureClearance({origin:actualWorld.origin,roads:[],areas:[mapped]});
+ for(const p of local)assert(clear(...p,1.4));
+ console.log('Village mapped scrub and partial parcel furniture clearance passed');
+}
