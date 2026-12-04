@@ -173,6 +173,19 @@ export function quadRootSegments(x,z,heightAt,blocked,phase){
   }
   if(!valid)continue;
   const a=[x+dx*.13,y+.37,z+dz*.13],b=[midX,midY+.14,midZ],c=[tipX,tipLow-capRadius-.008,tipZ];
+  // Reuse the existing hanging-twig segment clearance pattern for root
+  // flares: reject the connected pair if either span crosses an obstacle
+  // between its sampled endpoints. The same conservative radii cover the
+  // irregular bark and the outer segment's embedded start.
+  const clear=(from,to,radius)=>{
+   const steps=Math.max(1,Math.ceil(Math.hypot(to[0]-from[0],to[2]-from[2])/.05));
+   for(let j=0;j<=steps;j++){
+    const t=j/steps,px=from[0]+(to[0]-from[0])*t,pz=from[2]+(to[2]-from[2])*t;
+    if(!Number.isFinite(heightAt(px,pz))||blocked(px,pz,radius))return false;
+   }
+   return true;
+  };
+  if(!clear(a,b,.19)||!clear(quadBranchStart(b,c,.095),c,.12))continue;
   roots.push([a,b,.16,0x51483b],[b,c,.095,0x56513c]);
  }
  return roots;
