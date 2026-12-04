@@ -61,7 +61,19 @@ export function quadGroveRoadSurfaces(world,sites){
 // Use the mapped Quad park polygon rather than a rectangle inferred from four halls.
 // OSM species tags describe map records, not an independently surveyed inventory.
 const quadParkId=253552729;
-const validPoint=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+const validPoint=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+// Same translated triangle-fan area check as UW landcover's KAIST-derived
+// surface draper. Iterate explicitly: Array.every skips sparse array slots.
+function validQuadRing(ring){
+ if(!Array.isArray(ring)||ring.length<3)return false;
+ for(const p of ring)if(!validPoint(p))return false;
+ const a=ring[0];let twiceArea=0;
+ for(let i=1;i+1<ring.length;i++){
+  const b=ring[i],c=ring[i+1];
+  twiceArea+=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ }
+ return Number.isFinite(twiceArea)&&Math.abs(twiceArea)>1e-10;
+}
 function insideRing(p,ring){
  let hit=false;
  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
@@ -79,7 +91,7 @@ export function quadBuildingRings(world,bounds,clearance=.8){
  const rings=[];
  for(const building of world.buildings||[]){
   const ring=building?.points;
-  if(!Array.isArray(ring)||ring.length<3||!ring.every(validPoint))continue;
+  if(!validQuadRing(ring))continue;
   let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
   for(const [x,z] of ring){
    minX=Math.min(minX,x);maxX=Math.max(maxX,x);
@@ -98,7 +110,7 @@ export function quadTreeRecords(world,{blocked=()=>false}={}){
  const origin=world?.origin;
  if(!validPoint(origin)||Math.abs(origin[0]+122.308)>1e-5||Math.abs(origin[1]-47.655)>1e-5)return [];
  const ring=world.areas?.find(a=>Number(a.id)===quadParkId&&a.tags?.leisure==='park')?.points;
- if(!Array.isArray(ring)||ring.length<4||!ring.every(validPoint)||ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])return [];
+ if(!validQuadRing(ring)||ring.length<4||ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])return [];
  const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))];
  const center=[(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2];
  const paths=quadRoadSegments(world,center,Math.hypot(bounds[2]-bounds[0],bounds[3]-bounds[1])/2+30);
