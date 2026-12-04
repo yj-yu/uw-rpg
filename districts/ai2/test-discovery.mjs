@@ -1452,8 +1452,9 @@ test('mean grade is distinct from steepest sample and missing alternate entry',(
   assert.equal(a.observation.maxSampledGradePercent,10);
   assert(a.story.includes('primary entry 0.0% net grade (rounded)'));
   const [b]=append([],{...w,roads:[{...road,tags:{...road.tags,incline:'up'}}]},open,terrainStub(()=>7));
-  assert.equal(b.modelMeanGradeEvidence,undefined);
-  assert(!b.story.includes('Signed mean model grade'));
+  assert.deepEqual(b.modelMeanGradeEvidence,{primaryWalkingPercent:0,alternativeWalkingPercent:0});
+  assert(b.story.includes('Signed mean model grade'));
+  assert.equal(b.mappedInclineEvidence,undefined);
 });
 
 
@@ -1480,5 +1481,19 @@ test('grade cross-check preserves a single validated entry and does not invent m
     const [b]=append([],{...w,roads:[{...road,tags:{...road.tags,incline}}]},open,terrainStub(()=>7));
     assert.equal(b.modelMinusMappedGradeEvidence,undefined);
     assert(!b.story.includes('signed model mean minus mapped way incline'));
+  }
+});
+
+
+test('independent model means remain available when OSM incline is missing or ambiguous',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  for(const incline of [undefined,'up','1;2%']){
+    const road={...w.roads[0],tags:{...trail.tags,incline}};
+    const [a]=append([],{...w,roads:[road]},open,terrainStub(x=>7+x*.015));
+    assert.deepEqual(a.modelMeanGradeEvidence,{primaryWalkingPercent:1.5,alternativeWalkingPercent:-1.5});
+    assert.equal(a.mappedInclineEvidence,undefined);
+    assert.equal(a.modelMinusMappedGradeEvidence,undefined);
+    assert(a.story.includes('primary entry 1.5% uphill; alternative entry 1.5% downhill'));
+    assert(!a.story.includes('mapped way incline in walking order'));
   }
 });
