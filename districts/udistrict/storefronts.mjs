@@ -542,6 +542,15 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
     !['nx','nz','dx','dz'].every(k=>g[k]===summary[k]))return empty();
  // Match the rendered terrain buffer's extent and orientation to the full
  // grid. The tolerance accounts for Float32 mesh coordinates.
+ // Shared makeTerrain() adds its baked DEM mesh directly to this scene.
+ // Local buffer agreement alone is insufficient if the terrain is moved,
+ // scaled, rotated, detached or parented elsewhere. Check the actual local
+ // matrix that will be used by Three.js (including manual matrix mode).
+ const ground=terrain.ground;
+ if(!ground||ground.parent!==scene)return empty();
+ if(ground.matrixAutoUpdate)ground.updateMatrix();
+ const elements=ground.matrix.elements;
+ for(let i=0;i<16;i++)if(elements[i]!==((i%5===0)?1:0))return empty();
  const pos=terrain.ground?.geometry?.getAttribute('position');
  const index=terrain.ground?.geometry?.getIndex();
  if(!pos||pos.count!==g.nx*g.nz||!index||index.count!==6*(g.nx-1)*(g.nz-1))return empty();
