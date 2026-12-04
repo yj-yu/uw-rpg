@@ -876,6 +876,17 @@ for(const b of hits){
    if(cols===2){for(const row of [lower,upper])assert(Math.abs(Math.abs(along(row[0])-along(row[1]))-pw-.014)<1e-8);}
   }
   assert.equal(panelCount,timber.length);
+  // Recessed dark floor seams preserve the vertical timber strips.
+  const seams=p.panels.filter(a=>a.lsbTimberSeam), timberFH=p.h/6;
+  assert.equal(seams.length,backing.length);
+  for(const a of seams){
+   assert.equal(a.mat,'black');assert.equal(a.d,.08);
+   const matches=backing.filter(q=>q.angle===a.angle&&Math.abs(q.x-a.x)<1e-7&&Math.abs(q.z-a.z)<1e-7&&
+    Math.abs(a.y+a.ht/2-(q.y+timberFH/2+(q.y+timberFH/2<p.h-1e-8?.03:0)))<1e-7);
+   assert.equal(matches.length,1);
+   assert.equal(a.w,matches[0].w);
+   assert(a.y+a.ht/2<=p.h+1e-8);
+  }
   // Northern timber bands repeat vertically, leaving the central atrium intact.
   const north=p.panels.filter(a=>a.lsbNorthTimber);
   const northEdges=p.ring.map((a,i)=>{
