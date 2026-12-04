@@ -253,6 +253,32 @@ export function sidewalkSigns(tags,fallback=true){
  return [-1,1].filter(sign=>hasSide(sign===-1?"left":"right"));
 }
 
+// SNU roads.js laneCentre and right-hand normal (blob 28f85758013625e041b5ce5da5a14b522f88b880).
+// UW keeps its existing approximate road widths; positive offset is right of the OSM way.
+export function opposingLaneDivider(tags,lanes,width){
+ const f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']);
+ if(Number(tags['lanes:both_ways'])>0)return 0;
+ if(Number.isInteger(f)&&f>0&&f<lanes&&(!tags['lanes:backward']||b===lanes-f))return width*(.5-f/lanes);
+ if(!tags['lanes:forward']&&Number.isInteger(b)&&b>0&&b<lanes)return width*(b/lanes-.5);
+ return 0;
+}
+
+// Adapt SNU hasSide precedence to mapped shared bicycle lanes; never paint the
+// opposite side merely because one side is shared. OSM sides are way-relative.
+export function sharrowDirections(tags){
+ const dirs=tags.oneway==='-1'?[-1]:['yes','1','true'].includes(tags.oneway)?[1]:[1,-1];
+ return dirs.filter(sign=>{
+  const side=sign===1?'right':'left';
+  return (tags['cycleway:'+side]||tags['cycleway:both']||tags.cycleway)==='shared_lane';
+ });
+}
+
+export function sharrowPose(a,ux,uz,at,sign,width,lanes){
+ // SNU laneCentre: outside edge minus half one lane, signed by travel direction.
+ const lane=lanes===1?0:sign*(width/2-width/lanes*.5);
+ return {center:[a[0]+ux*at-uz*lane,a[1]+uz*at+ux*lane],along:[ux*sign,uz*sign]};
+}
+
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
  const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[]};
  const gp=ground?.attributes.position;
@@ -281,13 +307,12 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
  for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||t.tunnel==='yes'||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=Math.max(1,Math.min(8,parseInt(t.lanes)||(/primary|secondary|tertiary|residential/.test(kind)?2:1)));const w=mappedRoadWidth(t.width)||WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
- const sharedLane=[t.cycleway,t['cycleway:both'],t['cycleway:left'],t['cycleway:right']].includes('shared_lane');
- const campusSharrow=drape&&motor&&!deck&&sharedLane&&campusStreet;
+ const sharrowSigns=sharrowDirections(t);
+ const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;
  const surface=roadSurface(t,motor);
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
- const oneWay=t.oneway==='yes'||t.oneway==='-1';
- const forward=Number(t['lanes:forward']);
- const center=forward>0&&forward<lanes?w*(forward/lanes-.5):0;
+ const oneWay=['yes','1','true','-1'].includes(t.oneway);
+ const center=opposingLaneDivider(t,lanes,w);
  const crossing=t.footway==='crossing',marking=crossingStyle(t);
  const zebra=/^(zebra|ladder)(:|$)/.test(marking??'');
  const edgeLines=/^(lines|ladder)(:|$)/.test(marking??'');
@@ -348,9 +373,9 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    const ux=dx/len,uz=dz/len;
    for(let at=12+(r.id%9)-sharrowDistance;at<len-1.4;at+=37){
     if(at<1.4)continue;
-    for(const sign of (t.oneway==='yes'?[1]:t.oneway==='-1'?[-1]:[1,-1])){
-     const lane=lanes===1?0:sign*w*(.5-.5/lanes);
-     drawSharrow(surfaces.white,[a[0]+ux*at+uz*lane,a[1]+uz*at-ux*lane],[ux*sign,uz*sign],height,drape);
+    for(const sign of sharrowSigns){
+     const pose=sharrowPose(a,ux,uz,at,sign,w,lanes);
+     drawSharrow(surfaces.white,pose.center,pose.along,height,drape);
     }
    }
    sharrowDistance=(sharrowDistance+len)%37;
