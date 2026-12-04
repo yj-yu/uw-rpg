@@ -253,7 +253,26 @@ highSlope.geometry.setAttribute('color',changedColors);
 changedColors.setW(0,0);rejectColor();
 changedColors.setW(0,1);changedColors.setX(0,0);rejectColor();
 highSlope.geometry.setAttribute('color',highColors);
-lowSlope.material.vertexColors=true;rejectColor();lowSlope.material.vertexColors=false;
+// Only the low asset is corrupt here; the valid high asset must not be
+// passed to rejectColor (that would legitimately attach it).
+lowSlope.material.vertexColors=true;
+assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+assert.equal(attachCampusSuzzalloBakedRoof(T,entry,lo,{detail:'low'}),null);
+assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+assert.equal(model.children.length,before);lowSlope.material.vertexColors=false;
+// A valid standalone trim can still disagree with its sibling LOD.
+const lowTrim=lo.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing stone rake bands'));
+const priorTint=lowTrim.material.color.r;
+lowTrim.material.color.r=priorTint*.95;
+assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+assert.equal(model.children.length,before);lowTrim.material.color.r=priorTint;
+const trimPos=lowTrim.geometry.attributes.position;
+const savedTrim=trimPos.array.slice();
+for(let i=0;i<trimPos.count;i++)trimPos.setX(i,trimPos.getX(i)+.0001);
+assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+assert.equal(model.children.length,before);trimPos.array.set(savedTrim);
 // Sparse rays alone miss damaged topology or inverted lighting between probes.
 const indices=lowSlope.geometry.index;
 const [a0,a1,a2]=[indices.getX(0),indices.getX(1),indices.getX(2)];
