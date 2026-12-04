@@ -225,6 +225,12 @@ export function planStorefronts(world,batchedIds){
    result.push(best);
   }
  }
+ // Canonicalize render-plan order by mapped ID so a reordered OSM building
+ // collection does not hide the existing surveyed mesh on a retry.
+ result.sort((a,b)=>{
+  const x=String(a.id),y=String(b.id);
+  return x<y?-1:x>y?1:0;
+ });
  return result;
 }
 
