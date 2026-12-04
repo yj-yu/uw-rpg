@@ -61,11 +61,12 @@ export function createProgress(landmarks){
   job.index++;
   if(job.index<def.stops.length){job.split={index:index+1,elapsed:job.elapsed,until:job.elapsed+3};say((index===0?'Package collected':'Checkpoint cleared')+' · Next: '+def.stops[job.index]);return;}
   const first=!Object.hasOwn(state.dispatch,def.id),elapsed=Math.round(job.elapsed*10)/10;
-  const before=districtReputation(state.dispatch,def.district);
+  const before=districtReputation(state.dispatch,def.district),previous=state.dispatch[def.id];
   if(first||elapsed<state.dispatch[def.id])state.dispatch[def.id]=elapsed;
   if(first){state.cash+=def.cash;state.xp+=def.xp;}
   const medal=dispatchMedal(def,state.dispatch[def.id]),gain=districtReputation(state.dispatch,def.district)-before;
-  job=null;save();say('Dispatch complete! '+medal+' · '+(first?'+'+def.xp+' XP · +$'+def.cash:elapsed.toFixed(1)+'s · Best '+state.dispatch[def.id].toFixed(1)+'s')+(gain?' · '+def.district+' reputation +'+gain:''));
+  const result=first?'+'+def.xp+' XP · +$'+def.cash:elapsed<previous?'New personal best! '+elapsed.toFixed(1)+'s · '+(previous-elapsed).toFixed(1)+'s faster':elapsed===previous?'Personal best matched · '+elapsed.toFixed(1)+'s':elapsed.toFixed(1)+'s · Best '+previous.toFixed(1)+'s';
+  job=null;save();say('Dispatch complete! '+medal+' · '+result+(gain?' · '+def.district+' reputation +'+gain:''));
  }
  function update(dt,pos){
   if(!Number.isFinite(dt)||dt<=0||!Number.isFinite(pos?.x)||!Number.isFinite(pos?.z))return;
@@ -73,7 +74,7 @@ export function createProgress(landmarks){
   for(const p of landmarks){if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||state.visited.includes(p.name)||Math.hypot(pos.x-p.x,pos.z-p.z)>24)continue;state.visited.push(p.name);state.cash+=25;state.xp+=100;say('Discovered '+p.name+' · +100 XP · +$25');save()}
   updateJob(dt,pos);
  }
- return {update,startJob,cancelJob,available,get state(){return state},get position(){return lastPosition},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){if(job){const count=(job.index+1)+'/'+job.def.stops.length;const split=job.split&&job.elapsed<job.split.until?(job.split.index===1?' · Package collected':' · Split '+job.split.elapsed.toFixed(1)+'s'):'';return (job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+count+' · '+job.def.stops[job.index]+split;}return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
+ return {update,startJob,cancelJob,available,get state(){return state},get position(){return lastPosition},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){if(job){const count=(job.index+1)+'/'+job.def.stops.length;const split=job.split&&job.elapsed<job.split.until?(job.split.index===1?' · Package collected':' · Split '+job.split.elapsed.toFixed(1)+'s'):'';const best=state.dispatch[job.def.id],pb=Number.isFinite(best)?' · PB '+best.toFixed(1)+'s':'';return (job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+count+' · '+job.def.stops[job.index]+split+pb;}return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
 }
 export function createWanted(){
  let level=0,quiet=0,reason='';

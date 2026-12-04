@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -868,7 +868,8 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
    assert(index>=0&&!seen.has(index));seen.add(index);
    const s=sites[index];localIds.add(s.areaId);
    assert(Math.abs(e[13]-s.y-s.radius*.36)<.001);
-   assert.equal(color.getHex(),gardenCoverTint(s.x,s.z));
+   const expected=new T.Color(gardenCoverTint(s.x,s.z)).multiplyScalar(gardenCoverTone(s.x,s.z));
+   assert(Math.abs(color.r-expected.r)<1e-6&&Math.abs(color.g-expected.g)<1e-6&&Math.abs(color.b-expected.b)<1e-6);
    assert(mesh.name.endsWith(Math.floor(s.x/240)+','+Math.floor(s.z/240)));
   }
   assert.deepEqual(new Set(mesh.userData.osmGardenIds),localIds);
@@ -897,7 +898,12 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
    assert.equal(result.size,count);return result;
   };
   const a=poseColors(beds),b=poseColors([...beds].reverse());
-  assert(a.size>0);assert.deepEqual(a,b);assert.equal(new Set([...a.values()].map(v=>v[0])).size,3);
+  assert(a.size>0);assert.deepEqual(a,b);assert(new Set([...a.values()].map(v=>v[0])).size>3);
+  for(let i=0;i<256;i++){
+   const x=i*1.45-220,z=i*2.9-140,tone=gardenCoverTone(x,z);
+   assert(tone>=.90&&tone<1.09);
+   assert.equal(tone,.90+.19*(gardenCoverYaw(x,z)/(Math.PI*2)));
+  }
   const line={tags:{highway:'footway'},points:[[-10,0],[-5,0],null,[5,0],[10,0],[NaN,0]]};
   const guard=villageFurnitureClearance({roads:[line]});
   assert(guard(-7,0,0));assert(guard(7,0,0));assert(!guard(0,0,0));

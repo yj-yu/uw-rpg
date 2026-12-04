@@ -736,6 +736,13 @@ export function gardenCoverTint(x,z){
  const r=Math.abs(Math.sin(x*18.31+z*71.73)*613.39)%1;
  return [0x3f6b33,0x4d7a3c,0x567a40][Math.floor(r*3)];
 }
+// KAIST campus-planting.js riverPlants/submit (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5):
+// reuse the donor's per-instance linear brightness variation, seeded by the
+// existing SNU coordinate hash rather than order-dependent random state.
+export function gardenCoverTone(x,z){
+ const tone=gardenCoverYaw(x,z)/(Math.PI*2);
+ return .90 + .19 * tone;
+}
 export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[]){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas);
  if(!sites.length)return 0;
@@ -779,7 +786,7 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
    // KAIST riverPlants: vary the minor crown axis using the existing
    // coordinate-seeded turn. The major radius and vertical support stay fixed.
    o.scale.set(radius,radius*.48,radius*(.69+.26*(yaw/(Math.PI*2))));o.updateMatrix();mesh.setMatrixAt(slot,o.matrix);
-   color.set(gardenCoverTint(x,z));mesh.setColorAt(slot,color);
+   color.set(gardenCoverTint(x,z)).multiplyScalar(gardenCoverTone(x,z));mesh.setColorAt(slot,color);
   });
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
   mesh.computeBoundingSphere();mesh.name='Village garden groundcover proxies '+key;
