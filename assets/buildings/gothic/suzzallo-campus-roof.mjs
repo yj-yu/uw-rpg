@@ -56,9 +56,19 @@ function meanSlateShade(p){
   }
   return sum/area;
 }
+// Both roof planes are analytically flat. Use one exact unit normal per
+// side instead of recomputing normals from rounded, tiny slate triangles.
+// Keep the hard ridge and identical near/far lighting.
+function slatePlaneNormal(p,side){
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(0,-1);
+  const slope=(p.roof.ridge-p.roof.eave)/((p.roof.far-p.roof.near)/2);
+  const sign=side===0?-1:1;
+  const x=sign*(bx-ax)*slope,z=sign*(bz-az)*slope,len=Math.hypot(x,1,z);
+  return [x/len,1/len,z/len];
+}
 function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
   const {ts,ds,courses,columns,vertex}=suzzalloRoofLattice(p,detail);
-  const positions=[],colors=[],indices=[],high=detail==='high';
+  const positions=[],normals=[],colors=[],indices=[],high=detail==='high';
   // Conform every shared course edge to both staggered tile grids. This
   // removes T-junctions without changing the color boundaries or roof profile.
   const cuts=row=>high&&row%2===1?[ts[0],...ts.slice(0,-1).map((t,i)=>(t+ts[i+1])/2),ts[ts.length-1]]:ts;
@@ -84,6 +94,8 @@ function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
         const farEdge=[index+3,...split(course+1,d1),index+2];
         for(let i=0;i<nearEdge.length-1;i++)indices.push(nearEdge[i],index+2,nearEdge[i+1]);
         for(let i=0;i<farEdge.length-1;i++)indices.push(index,farEdge[i],farEdge[i+1]);
+        const normal=slatePlaneNormal(p,side);
+        for(let i=index;i<positions.length/3;i++)normals.push(...normal);
         if(high){
           // Coplanar groups, no invented raised seams or extra draw calls.
           const shade=slateShade(side,row,col);
@@ -96,7 +108,8 @@ function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   if(high)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   g.setIndex(indices);
-  g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.computeBoundingBox();g.computeBoundingSphere();
   const material=baseMaterial.clone();
   material.color.setHex(0x59665f);material.vertexColors=high;material.side=T.FrontSide;
   if(!high)material.color.multiplyScalar(meanSlateShade(p));

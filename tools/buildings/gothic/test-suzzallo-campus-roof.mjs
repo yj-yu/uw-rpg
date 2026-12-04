@@ -361,3 +361,14 @@ model.remove(roofLOD);assert.equal(model.children.length,before);
  for(const attr of ['position','normal'])assert.deepEqual(a.geometry.attributes[attr].array,b.geometry.attributes[attr].array);
  assert.deepEqual(a.geometry.index.array,b.geometry.index.array);assert.equal(b.geometry.index.count,60);assert(a.material.color.equals(b.material.color));
 }
+
+// Planar slate uses exactly two normal vectors, shared by both distance levels.
+const planeKeys=g=>new Set(Array.from({length:g.attributes.normal.count},(_,i)=>[g.attributes.normal.getX(i),g.attributes.normal.getY(i),g.attributes.normal.getZ(i)].join(',')));
+const slopeNormalSets=[];
+for(const detail of ['high','low']){
+ const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
+ const {scene}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
+ let slope;scene.traverse(o=>{if(o.material?.name==='South wing slate slopes')slope=o;});
+ assert(slope);const keys=planeKeys(slope.geometry);assert.equal(keys.size,2);slopeNormalSets.push([...keys].sort());
+}
+assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
