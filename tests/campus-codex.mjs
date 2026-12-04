@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=async p=>import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL(p,import.meta.url),'utf8')).toString('base64'));
-const {appendCodexTargets,CODEX_SITES}=await load('../systems/codex-targets.js');
+const {appendCodexTargets,appendSeattleCultureTargets,CODEX_SITES}=await load('../systems/codex-targets.js');
 const {LORE,RALLIES,routeProg,nextRallyCard,matchesCodexCard,mountCodex}=await load('../systems/campus-codex.js');
 const world=JSON.parse(readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
 const rings=world.buildings.map(b=>({p:b.points,x0:Math.min(...b.points.map(p=>p[0])),x1:Math.max(...b.points.map(p=>p[0])),z0:Math.min(...b.points.map(p=>p[1])),z1:Math.max(...b.points.map(p=>p[1]))}));
@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,24);
+assert.ok(denny);assert.equal(LORE.length,27);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -107,3 +107,33 @@ button('All cards');category.value='all';input.value='burke';input.oninput();but
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['research-opportunities'],true);
 console.log('Category, reconciled rally, and cross-build stamp persistence tests passed');
+
+
+ // Neighborhood route uses only the same OSM-derived targets already mounted by game.js.
+ const districtLandmarks=[];
+ const culture=appendSeattleCultureTargets(districtLandmarks,world,blocked,[0,0]);
+ const neighborhood=RALLIES.find(r=>r.id==='neighborhood-notebook');
+ assert.equal(culture.length,3);
+ assert.deepEqual(neighborhood.stops.map(id=>LORE.find(c=>c.id===id).place),['The Ave','Burke-Gilman Trail','University Village Promenade']);
+ for(const target of culture){assert.ok(!blocked(target.x,target.z,1));assert.ok(world.roads.some(r=>r.id===target.roadId))}
+ assert.equal(nextRallyCard(neighborhood,{},[]),null);
+ const legacy=JSON.stringify({founding:true,'future-feature':true});
+ store.set('uw-campus-codex-v1',legacy);store.delete('uw-campus-codex-active-v1');
+ const districtProgress={state:{visited:[]}};
+ let districtUI=mountCodex({progress:districtProgress,landmarks:districtLandmarks});districtUI.open();
+ button('Campus quests');button('Follow The Neighborhood Notebook');
+ for(const [name,title,answer] of [
+ ['The Ave','Art on The Ave','1970'],
+ ['Burke-Gilman Trail','From Rails to Trails','A railroad'],
+ ['University Village Promenade','Shopping Under the Sky','An outdoor shopping center']
+ ]){
+  assert.equal(districtUI.nextTarget.name,name);
+  button('Next quest step');assert.ok(has(title));button(answer);assert.ok(has('Visit '+name));
+  const before=districtUI.count;districtProgress.state.visited.push(name);button(answer);assert.equal(districtUI.count,before+1);
+  button(answer);assert.equal(districtUI.count,before+1);
+ }
+ assert.ok(has('Quest complete!'));assert.equal(districtUI.nextTarget,null);
+ districtUI=mountCodex({progress:districtProgress,landmarks:districtLandmarks});districtUI.open();
+ assert.equal(districtUI.count,4);assert.ok(has('Quest complete!'));
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
+ console.log('Neighborhood rally: real mapped stops, visit gating, sequential guidance and legacy saves passed');
