@@ -225,7 +225,20 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       const moving=Math.hypot(proposed.x-current.x,proposed.z-current.z)>1e-7;
       const yielding=step>0&&moving&&hasTarget&&nextGap<radius&&nextGap<=gap;
       if(step>0)person.yielding=yielding;
-      const stop=yielding||(step>0&&blocked(proposed.x,proposed.z,.36));
+      // Adapt PR #38's 0.8 m pedestrian separation check to the existing
+      // continuous OSM route sampler. Earlier roster entries have priority
+      // at crossings; later entries wait before the shared space.
+      // Never push a walker off its mapped path. Sample hidden walkers too.
+      const crowdStop=step>0&&moving&&people.some(other=>{
+        if(other===person)return false;
+        const p=sample(other,other.seconds);
+        const gap=Math.hypot(current.x-p.x,current.z-p.z);
+        const nextGap=Math.hypot(proposed.x-p.x,proposed.z-p.z);
+        if(nextGap>=gap-1e-8)return false;
+        const margin=other.index<person.index?1.6:.8;
+        return nextGap<margin;
+      });
+      const stop=yielding||crowdStop||(step>0&&blocked(proposed.x,proposed.z,.36));
       const point=stop?current:proposed;
       const y=height(point.x,point.z);
       if(!Number.isFinite(y)){walker.visible=false;continue;}
