@@ -636,3 +636,19 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
   position:pos,positionVersion:pos.version,planKey,surveyKey,result});
  return result;
 }
+
+// Release only the surveyed overlay owned by this scene. Integration can
+// explicitly rebuild after a coherent world/DEM reload without leaking GPU
+// resources or touching the shared building batches or other scene objects.
+// A mesh detached or reparented by the caller remains the caller's responsibility.
+export function releaseSurveyedStorefronts(scene){
+ const previous=surveyedMounts.get(scene);
+ if(!previous)return false;
+ const mesh=previous.result.mesh;
+ surveyedMounts.delete(scene);
+ if(mesh.parent!==scene)return false;
+ scene.remove(mesh);
+ mesh.geometry.dispose();
+ for(const material of mesh.material)material.dispose();
+ return true;
+}
