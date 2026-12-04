@@ -1341,3 +1341,39 @@ if(T){
  }
  assert(culled>0);assert(restored>0);
 }
+
+
+// Invalid frame samples must not poison the shared particle clock or
+// change the last valid visibility. Valid frames still use its exact motion.
+if(T){
+ const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../../systems/flowering-cherry.js',import.meta.url))).toString('base64'));
+ const build=()=>{
+  const scene=new T.Scene();
+  const result=replaceQuadLandscapeTrees(T,scene,w,{heightAt:slope,ground:{},
+   addQuadLandscape:(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}}),
+   addFallingPetals:cherryPetals});
+  return {result,mesh:scene.getObjectByName('Falling Yoshino petals')};
+ };
+ const a=build(),b=build(),near={x:-20,z:10},far={x:10000,z:10000};
+ const same=()=>{
+  assert.equal(a.mesh.visible,b.mesh.visible);
+  assert.deepEqual(a.mesh.instanceMatrix.array,b.mesh.instanceMatrix.array);
+  assert(a.mesh.instanceMatrix.array.every(Number.isFinite));
+  assert(a.mesh.boundingSphere.equals(b.mesh.boundingSphere));
+ };
+ for(const state of [a,b])state.result.update(.1,near);
+ for(const bad of [NaN,Infinity,-Infinity,-.1,undefined]){
+  a.result.update(bad,near);b.result.update(0,near);same();
+ }
+ for(const bad of [{x:NaN,z:0},{x:0,z:Infinity},{}]){
+  a.result.update(.1,bad);b.result.update(.1);same();
+ }
+ for(const state of [a,b])state.result.update(.1,far);
+ a.result.update(.1,{x:NaN,z:0});b.result.update(.1);same();
+ for(const state of [a,b])state.result.update(0,near);
+ same();
+ for(let frame=0;frame<30;frame++){
+  for(const state of [a,b])state.result.update(.1,near);
+  same();
+ }
+}
