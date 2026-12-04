@@ -852,9 +852,27 @@ for(const b of hits){
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.60&&a.d===.075).length,2);
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
   assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
+  // Timber-lined canopy covers the two adjacent entrance door leaves.
+  const canopy=p.panels.filter(a=>a.lsbEntryCanopy);
+  const cap=canopy.find(a=>a.lsbEntryCanopy==='cap'), soffit=canopy.find(a=>a.lsbEntryCanopy==='soffit');
+  const lights=canopy.filter(a=>a.lsbEntryCanopy==='light');
+  assert.equal(canopy.length,4);assert(cap&&soffit);assert.equal(lights.length,2);
+  assert.equal(cap.mat,'black');assert.equal(soffit.mat,'lsbCopper');
+  assert.equal(cap.w,soffit.w);assert.equal(cap.d,soffit.d);
+  assert(Math.abs(cap.y-cap.ht/2-soffit.y-soffit.ht/2)<1e-8);
+  const along=q=>(q.x-cap.x)*Math.cos(cap.angle)-(q.z-cap.z)*Math.sin(cap.angle);
+  const outward=q=>(q.x-cap.x)*Math.sin(cap.angle)+(q.z-cap.z)*Math.cos(cap.angle);
+  assert(Math.abs(along(leaves[0])+along(leaves[1]))<1e-8);
+  for(const q of leaves){assert.equal(q.angle,cap.angle);assert(Math.abs(along(q))+q.w/2<cap.w/2);}
+  for(const q of lights){
+   assert.equal(q.mat,'soffitLight');assert.equal(q.angle,cap.angle);
+   assert(Math.abs(q.y+q.ht/2-(soffit.y-soffit.ht/2))<1e-8);
+   assert(Math.abs(along(q))+q.w/2<cap.w/2);
+   assert(Math.abs(outward(q))+q.d/2<cap.d/2);
+  }
   // Timber panel joints expose a recessed backing without changing the former face plane.
   const backing=p.panels.filter(a=>a.mat==='black'&&a.d===.08&&Math.abs(a.ht-(p.h/6-.06))<1e-8);
-  const timber=p.panels.filter(a=>a.mat==='lsbCopper');
+  const timber=p.panels.filter(a=>a.mat==='lsbCopper'&&!a.lsbEntryCanopy);
   assert(backing.length>0);
   let panelCount=0;
   for(const a of backing){
