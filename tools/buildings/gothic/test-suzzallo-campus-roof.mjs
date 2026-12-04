@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const site=JSON.parse(read('data/landmark-sites.json')).buildings.find(b=>b.id==='relation/2955450');
@@ -204,4 +204,39 @@ for(const detail of ['high','low']){
  }
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(baked,true).length,0);
  model.remove(baked);assert.equal(model.children.length,before);
+}
+
+{
+// Atomic baked LOD attachment: use both checked-in GLBs.
+const decodeRoof=async detail=>{
+ const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
+ return (await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'')).scene;
+};
+const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,lo,hi),null);
+assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,hi),null);
+lo.position.y=1;
+assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+assert.equal(hi.parent,null);assert.equal(lo.parent,null);assert.equal(model.children.length,before);
+lo.position.y=0;
+const roofLOD=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(roofLOD);
+assert.equal(roofLOD.userData.probes,55);assert.equal(roofLOD.userData.detail,'auto');
+assert.equal(model.children.length,before+1);
+const bakedLOD=roofLOD.children[0];assert(bakedLOD.isLOD);
+const center=bakedLOD.getWorldPosition(new T.Vector3()), cameraLOD=new T.PerspectiveCamera();
+for(const [distance,level] of [[20,0],[90,1],[80,1],[70,0]]){
+ cameraLOD.position.copy(center).add(new T.Vector3(distance,0,0));cameraLOD.updateMatrixWorld(true);bakedLOD.update(cameraLOD);
+ assert.equal(bakedLOD.getCurrentLevel(),level);
+ assert.equal(bakedLOD.levels.filter(x=>x.object.visible).length,1);
+ const selected=bakedLOD.levels[level].object;
+ for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){
+  const [x,z]=p.at(start+(end-start)*i/10,-d);
+  const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(selected,true)[0];
+  assert.equal(hit?.object.material.name,'South wing slate slopes');
+  assert(Math.abs(hit.point.y-(10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2))))<1e-4);
+ }
+ assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(selected,true).length,0);
+}
+assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')),null);
+model.remove(roofLOD);assert.equal(model.children.length,before);
 }

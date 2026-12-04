@@ -326,7 +326,15 @@ export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
 export function attachCampusSuzzalloBakedRoof(T,entry,scene,{detail='high'}={}){
   if((detail!=='high'&&detail!=='low')||!scene?.isObject3D||scene.parent||scene===entry?.mesh)return null;
   const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
-  const {p,model,probes}=supported,{start,end,near,far,eave,ridge}=p.roof;
+  if(!validateBakedRoof(T,supported.p,scene,detail))return null;
+  const {model,probes}=supported;
+  const root=new T.Group();root.name=ROOF_NAME;
+  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail,baked:true};
+  root.add(scene);model.add(root);model.updateMatrixWorld(true);return root;
+}
+
+function validateBakedRoof(T,p,scene,detail){
+  const {start,end,near,far,eave,ridge}=p.roof;
   const expected=new Set(['South wing slate slopes','South wing brick gables',
     ...(detail==='high'?['South wing folded ridge cap','South wing stone rake bands']:[])]);
   const names=new Set();let valid=true,triangles=0;
@@ -361,7 +369,28 @@ export function attachCampusSuzzalloBakedRoof(T,entry,scene,{detail='high'}={}){
     const y=eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));
     if(!hit||hit.object.material?.name!=='South wing slate slopes'||Math.abs(hit.point.y-y)>1e-4)return null;
   }
+  return true;
+}
+
+// Both detached decoded GLBs must pass before either is parented.
+export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
+  if(!highScene?.isObject3D||!lowScene?.isObject3D||
+     highScene===lowScene||highScene.parent||lowScene.parent||
+     highScene===entry?.mesh||lowScene===entry?.mesh)return null;
+  const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
+  const {p,model,probes}=supported;
+  if(!validateBakedRoof(T,p,highScene,'high')||!validateBakedRoof(T,p,lowScene,'low'))return null;
+  const {start,end,near,far,eave}=p.roof;
+  const [x,z]=p.at((start+end)/2,-(near+far)/2);
   const root=new T.Group();root.name=ROOF_NAME;
-  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail,baked:true};
-  root.add(scene);model.add(root);model.updateMatrixWorld(true);return root;
+  const lod=new T.LOD();lod.name='Baked south roof distance detail';
+  lod.position.set(x-CENTER[0],eave,z-CENTER[1]);
+  for(const [scene,detail,distance,hysteresis] of [[highScene,'high',0,0],[lowScene,'low',85,.12]]){
+    const level=new T.Group();level.name='Baked south roof '+detail;
+    level.position.copy(lod.position).negate();
+    level.add(scene);lod.addLevel(level,distance,hysteresis);
+  }
+  lod.levels[1].object.visible=false;
+  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail:'auto',baked:true};
+  root.add(lod);model.add(root);model.updateMatrixWorld(true);return root;
 }
