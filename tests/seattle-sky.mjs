@@ -212,5 +212,18 @@ import {bindWaterSky} from '../systems/terrain.js';
  material.onBeforeCompile(unsupported);
  assert.equal(unsupported.fragmentShader,'void main() {}');
  assert.deepEqual(unsupported.uniforms,{});
- console.log('SNU water sky reflection: 16 material and shader-contract checks passed');
+ // The shared material must not receive nested copies of the same GLSL hook.
+ const hook=material.onBeforeCompile,cacheKey=material.customProgramCacheKey(),version=material.version;
+ assert.equal(bindWaterSky(material,sky.uniforms),true);
+ assert.equal(bindWaterSky(material,{...sky.uniforms}),true);
+ assert.equal(material.onBeforeCompile,hook);
+ assert.equal(material.customProgramCacheKey(),cacheKey);
+ assert.equal(material.version,version);
+ assert.equal(bindWaterSky(material,{...sky.uniforms,top:{value:new T.Color()}}),false);
+ const repeated={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ material.onBeforeCompile(repeated);
+ assert.equal(repeated.fragmentShader.match(/uniform vec3 uwWaterTop/g).length,1);
+ assert.equal(repeated.uniforms.uwWaterTop,sky.uniforms.top);
+ assert.equal(bindWaterSky(new T.MeshStandardMaterial(),{...sky.uniforms,top:{}}),false);
+ console.log('SNU water sky reflection: material, shader-contract and repeated binding checks passed');
 }
