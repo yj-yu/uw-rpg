@@ -275,8 +275,14 @@ export function researchPlan(b) {
       add("lsbGlass",t,cy,w,gh,.11,.07);
       panels.at(-1).pointAtrium="pane";
       for(const side of [-1,1]){
-       add("metal",t+side*w*.35,cy,.018,gh,.065,.12);
-       panels.at(-1).pointAtrium="cable";
+       // The point-supported glass uses vertical cables, rather than
+       // separate floor-height frame pieces. Bridge the inter-floor gaps
+       // with one uninterrupted cable per position, within the old pane limits.
+       if(f===1){
+        const low=fh+.045,high=h-.045;
+        add("metal",t+side*w*.35,(low+high)/2,.018,high-low,.065,.12);
+        panels.at(-1).pointAtrium="cable";
+       }
        for(const level of [-1,1]){
         add("metal",t+side*w*.35,cy+level*gh*.39,.07,.07,.08,.15);
         panels.at(-1).pointAtrium="clip";
