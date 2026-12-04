@@ -933,15 +933,37 @@ for(const b of hits){
    return {a,q,len,nx:dz/len,nz:-dx/len};
   }).filter(e=>e.len>=1.4&&e.nx<-.30&&e.nz>.30);
   assert.equal(bands.length,solarEdges.length*4);
+  const longest=solarEdges.reduce((a,b)=>a.len>b.len?a:b);
   for(const e of solarEdges)for(let f=2;f<6;f++){
    const y=(f+1)*p.h/6-.065,angle=Math.atan2(e.nx,e.nz);
-   const x=(e.a[0]+e.q[0])/2+e.nx*.12,z=(e.a[1]+e.q[1])/2+e.nz*.12;
+   const outer=e===longest&&(f===3||f===5),offset=outer?.26:.12;
+   const x=(e.a[0]+e.q[0])/2+e.nx*offset,z=(e.a[1]+e.q[1])/2+e.nz*offset;
    const matching=bands.filter(q=>Math.abs(q.y-y)<1e-7&&Math.abs(q.x-x)<1e-7&&Math.abs(q.z-z)<1e-7&&q.angle===angle);
    assert.equal(matching.length,1);
    const q=matching[0];
    assert.equal(q.mat,'lsbSilver');assert(Math.abs(q.w-e.len+.04)<1e-7);
-   assert.equal(q.ht,.13);assert.equal(q.d,.22);
+   assert.equal(q.ht,.13);assert.equal(q.d,outer?.52:.22);
+   assert.equal(q.lsbSolarFrame,outer?'band':undefined);
    assert(q.y+q.ht/2<=p.h+1e-8);
+  }
+  const frame=p.panels.filter(q=>q.lsbSolarFrame),angle=Math.atan2(longest.nx,longest.nz);
+  const base=frame.filter(q=>q.lsbSolarFrame==='base'),jambs=frame.filter(q=>q.lsbSolarFrame==='jamb');
+  assert.equal(frame.length,7);assert.equal(base.length,1);assert.equal(jambs.length,4);
+  const local=q=>(q.x-longest.a[0])*longest.nz*-1+(q.z-longest.a[1])*longest.nx;
+  for(const q of frame){
+   assert.equal(q.mat,'lsbSilver');assert.equal(q.angle,angle);assert.equal(q.d,.52);
+   assert(Math.abs((q.x-longest.a[0])*longest.nx+(q.z-longest.a[1])*longest.nz-.26)<1e-7);
+  }
+  assert(Math.abs(base[0].y-p.h/3-.065)<1e-8);
+  assert(Math.abs(base[0].w-longest.len+.04)<1e-7);
+  for(const q of jambs){
+   assert.equal(q.w,.12);
+   assert(Math.abs(local(q)-.18)<1e-7||Math.abs(local(q)-longest.len+.18)<1e-7);
+   const lo=q.y-q.ht/2,hi=q.y+q.ht/2;
+   assert(Math.abs(lo-p.h/3-.13)<1e-8||Math.abs(lo-p.h*2/3)<1e-8);
+   assert(Math.abs(hi-p.h*2/3+.13)<1e-8||Math.abs(hi-p.h+.13)<1e-8);
+   for(const fin of p.panels.filter(a=>a.mat==='pv'&&!a.roofFixture&&a.angle===angle))
+    assert(Math.abs(local(fin)-local(q))>(q.w+fin.w)/2);
   }
   const fins=p.panels.filter(a=>a.mat==='pv'&&!a.roofFixture),fh=p.h/6;
   assert.equal(fins.length,496);

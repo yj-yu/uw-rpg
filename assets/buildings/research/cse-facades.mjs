@@ -306,8 +306,25 @@ export function researchPlan(b) {
       // with one original strip per straight OSM edge and floor, retaining
       // the previous vertical envelope and edge clearance. Estimated profile.
       if(j===0){
-       add("lsbSilver",len/2,y+fh-.065,len-.04,.13,.22,.12);
+       // The architect's solar-fin close-up shows a pale perimeter frame
+       // around stacked glazed volumes. Strengthen the long elevation's
+       // middle and roof edges, without moving the OSM shell or PV fins.
+       const outerFrame=e===solarLongest&&(f===3||f===5);
+       add("lsbSilver",len/2,y+fh-.065,len-.04,.13,outerFrame?.52:.22,outerFrame?.26:.12);
        panels.at(-1).lsbSolarBand=true;
+       if(outerFrame)panels.at(-1).lsbSolarFrame="band";
+       if(e===solarLongest&&(f===2||f===4)){
+        // Estimated shallow relief, not the actual multi-metre cantilever.
+        if(f===2){
+         add("lsbSilver",len/2,y+.065,len-.04,.13,.52,.26);
+         panels.at(-1).lsbSolarFrame="base";
+        }
+        const low=y+(f===2?.13:0),high=y+2*fh-.13;
+        for(const end of [.18,len-.18]){
+         add("lsbSilver",end,(low+high)/2,.12,high-low,.52,.26);
+         panels.at(-1).lsbSolarFrame="jamb";
+        }
+       }
       }
      }else if(copper){
       // Mission Glass's exterior close-up shows fine dark joints instead
