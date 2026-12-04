@@ -1324,6 +1324,7 @@ if(T){
  const a=build({...world,buildings:[]}),b=build(world);
  assert.equal(a.mesh.count,22);assert.equal(b.mesh.count,22);
  let culled=0,restored=0;const was=new Set();
+ const bounds=new T.Sphere(),part=new T.Sphere(),matrix=new T.Matrix4();
  for(let frame=0;frame<180;frame++){
   for(const s of [a,b])s.result.update(.1,{x:0,z:0});
   const aa=a.mesh.instanceMatrix.array,bb=b.mesh.instanceMatrix.array;
@@ -1338,6 +1339,15 @@ if(T){
     for(let j=0;j<16;j++)assert.equal(aa[k+j],bb[k+j]);
    }
   }
+  // Hidden wall slots are degenerate geometry. Only visible particle
+  // matrices belong in the culling sphere, including after restoration.
+  bounds.makeEmpty();
+  for(let i=0;i<b.mesh.count;i++){
+   b.mesh.getMatrixAt(i,matrix);
+   if([0,1,2,4,5,6,8,9,10].every(j=>matrix.elements[j]===0))continue;
+   bounds.union(part.copy(b.mesh.geometry.boundingSphere).applyMatrix4(matrix));
+  }
+  assert(b.mesh.boundingSphere.equals(bounds));
  }
  assert(culled>0);assert(restored>0);
 }
