@@ -109,6 +109,29 @@ function checkPedestrians(addCampusPedestrians){
   }
   check(onMapped&&high-low>100,'local slice follows original mapped way and stays in district');
   check(Math.abs(local.position.y-height(local.position.x,local.position.z)-.05)<1e-8,'long way retains DEM placement');
+  // Intersecting OSM-shaped footways, with synchronized crossing arrivals.
+  const crossScene=new Group();
+  const crossCrowd=addCampusPedestrians(T,crossScene,[
+    {id:201,tags:{highway:'footway'},points:[[1800,100],[1800,150]]},
+    {id:202,tags:{highway:'footway'},points:[[1759,120],[1809,120]]}
+  ],height,()=>false,[{name:'The Ave',x:1800,z:120}]);
+  const [first,second]=crossScene.children[0].children;
+  const view={x:1800,z:120};
+  crossCrowd.update(0,view);
+  let minimum=Infinity,waited=false,range=[Infinity,-Infinity],mapped=true;
+  for(let i=0;i<1800;i++){
+    const old=second.position.x;
+    crossCrowd.update(.1,view);
+    const a=first.position,b=second.position;
+    minimum=Math.min(minimum,Math.hypot(a.x-b.x,a.z-b.z));
+    waited||=Math.abs(b.x-old)<1e-8&&b.x>1759.01&&b.x<1808.99;
+    range[0]=Math.min(range[0],b.x);range[1]=Math.max(range[1],b.x);
+    mapped&&=Math.abs(a.x-1800)<1e-8&&Math.abs(b.z-120)<1e-8&&Math.abs(b.y-height(b.x,b.z)-.05)<1e-8;
+  }
+  check(minimum>=.8-1e-8,'pedestrians maintain crossing clearance: '+minimum);
+  check(waited,'lower-priority walker waits at crossing');
+  check(range[1]-range[0]>48,'walker eventually continues after crossing');
+  check(mapped,'crossing avoidance preserves mapped route and DEM');
   return checks;
 }
 console.log('Campus pedestrian behavior: '+checkPedestrians(addCampusPedestrians)+' checks passed.');

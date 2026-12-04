@@ -138,8 +138,13 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   // SNU render.js (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, line 841):
   // Rain clouds use the donor's grey light tint, not the clear-sky orange/blue
   // light alone. Keep the existing UW cloud geometry and simulated presets.
+  // SNU render.js (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, line 841):
+  // At night, use the donor's blue-grey cloud palette; blend the darker
+  // cloud layer back toward the local zenith instead of flat multiplication.
+  const cloudNight=1-Math.max(0,Math.min(1,(deg+10)/8));
+  U.uCloudLit.value.lerp(temp.set('#2b3346'),cloudNight);
   U.uCloudLit.value.lerp(temp.copy(rain).multiplyScalar(.4+.6*daylight),k*.7);
-  U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.52);
+  U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.55).lerp(U.top.value,.2);
   U.uScat.value=scat;U.uNight.value=(1-daylight)*(1-k)*(1-.6*Math.max(0,M.y));
   U.uMoonCol.value.set('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*(1-daylight)));
   sun.position.set(S.x*400,S.y*400,S.z*400);sun.intensity=sunI;

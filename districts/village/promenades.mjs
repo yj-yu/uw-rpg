@@ -500,6 +500,14 @@ export function villageGardenFootprintFree(blocked,x,z,radius){
  return [-.5,.5].every(a=>[-.5,.5].every(b=>!blocked(x+a*span,z+b*span,0)));
 }
 
+// Apply the already ported KAIST hedgeSections eight-edge footprint guard
+// (campus-planting.js blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5)
+// to the SNU CC0 furniture candidates as well as the garden proxies. The
+// donor loader's 1.4 m clearance circle and SNU slope threshold are unchanged.
+export function villageFurnitureSiteBlocked(world,blocked,mappedClearance,exactHeight,x,z,r){
+ return !inVillage(world,x,z)||blocked(x,z,r)||!villageGardenFootprintFree(blocked,x,z,r)||mappedClearance(x,z,r)||!villageFurnitureFlatOK(exactHeight,x,z,Math.max(.5,r));
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
@@ -508,7 +516,7 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,gro
  const drape=promenadeDrape(groundGeometry);
  const exactHeight=(x,z)=>drape?.contains(x,z)?drape.height(x,z):height(x,z);
  const mappedClearance=villageFurnitureClearance(world,blocked);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||!villageFootprintEdgesFree(blocked,x,z,r)||mappedClearance(x,z,r)||!villageFurnitureFlatOK(exactHeight,x,z,Math.max(.5,r)),center,exactHeight);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>villageFurnitureSiteBlocked(world,blocked,mappedClearance,exactHeight,x,z,r),center,exactHeight);
 }
 
 

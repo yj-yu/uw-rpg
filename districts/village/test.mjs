@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -1350,4 +1350,25 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   assert.equal(lod.levels[0].object.instanceMatrix,lod.levels[1].object.instanceMatrix);
  }
  console.log('Village SNU crown support and KAIST shadow receiving passed');
+}
+
+// Exercise the actual SNU CC0 loader adapter predicate, including the KAIST
+// diagonal footprint probes. Center-only wetness must not admit a prop.
+{
+ const clear=()=>false, level=()=>0, world={origin};
+ const spots=[pt(0,0),pt(17,-8),pt(-55,36),pt(90,90)];
+ for(const [x,z] of spots)for(const radius of [.5,1.4,2]){
+  assert(!villageFurnitureSiteBlocked(world,clear,clear,level,x,z,radius));
+  const d=radius/Math.sqrt(2);
+  for(const [dx,dz] of [[radius,0],[-radius,0],[0,radius],[0,-radius],[d,d],[d,-d],[-d,d],[-d,-d]]){
+   const blocked=(a,b)=>Math.hypot(a-x-dx,b-z-dz)<1e-6;
+   assert(!blocked(x,z));
+   assert(villageFurnitureSiteBlocked(world,blocked,clear,level,x,z,radius));
+  }
+  assert(villageFurnitureSiteBlocked(world,()=>true,clear,level,x,z,radius));
+  assert(villageFurnitureSiteBlocked(world,clear,()=>true,level,x,z,radius));
+  assert(villageFurnitureSiteBlocked(world,clear,clear,(a,b)=>a*2,x,z,radius));
+ }
+ assert(villageFurnitureSiteBlocked(world,clear,clear,level,...pt(231,0),1.4));
+ console.log('Village SNU furniture adapter rejects all eight blocked footprint edges');
 }
