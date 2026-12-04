@@ -480,6 +480,10 @@ function steepIntervalNote(section, label) {
 // condition today. Reuse the same display guard for local and peer notes.
 const displaySurface = value => typeof value==='string' && /^[a-z][a-z_]{0,39}$/.test(value)
   ? value.replace(/_/g,' ') : null;
+// OSM width is a way-level annotation, not a measured clear path width.
+const displayWidthMetres = value => typeof value==='string' &&
+  /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(value) &&
+  Number.isFinite(parseFloat(value)) && parseFloat(value)>0 ? parseFloat(value) : null;
 function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
@@ -534,8 +538,8 @@ function withFieldNotes(target) {
   const mapped=target.mapEvidence||{}, attributes=[];
   const surface=displaySurface(mapped.surface);
   if(surface)attributes.push('surface '+surface);
-  if(typeof mapped.width==='string' && /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(mapped.width) && Number.isFinite(parseFloat(mapped.width)) && parseFloat(mapped.width)>0)
-    attributes.push('width '+parseFloat(mapped.width)+' m');
+  const width=displayWidthMetres(mapped.width);
+  if(width!==null)attributes.push('width '+width+' m');
   if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
     attributes.push('way incline '+mapped.incline);
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
@@ -550,6 +554,10 @@ function withFieldNotes(target) {
     if(c.localMappedSurface || c.peerMappedSurface){
       const local=c.localMappedSurface || 'not recorded',peer=c.peerMappedSurface || 'not recorded';
       notes.push('Field task: compare OpenStreetMap way surfaces: '+local+' here versus '+peer+' at '+c.peerName+'. Record missing tags as unknown; surface tags do not establish current conditions, traction, or accessibility.');
+    }
+    if(c.localMappedWidthMetres!==null || c.peerMappedWidthMetres!==null){
+      const widthLabel=v=>v===null?'not recorded':v+' m';
+      notes.push('Field task: compare OpenStreetMap way widths: '+widthLabel(c.localMappedWidthMetres)+' here versus '+widthLabel(c.peerMappedWidthMetres)+' at '+c.peerName+'. Missing or ambiguous widths are unknown; mapped widths do not establish usable clearance or accessibility.');
     }
     if(c.dispatchId)notes.push('Optional dispatch: '+c.dispatchTitle+' uses this same checkpoint order. Start it from the existing dispatch menu.');
     notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
@@ -642,6 +650,8 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
         // derive a grade from the straight-line separation of the checkpoints.
         localMappedSurface:displaySurface(target.mapEvidence?.surface),
         peerMappedSurface:displaySurface(peer.mapEvidence?.surface),
+        localMappedWidthMetres:displayWidthMetres(target.mapEvidence?.width),
+        peerMappedWidthMetres:displayWidthMetres(peer.mapEvidence?.width),
         localMaxGradePercent:target.observation.maxSampledGradePercent,
         peerMaxGradePercent:peer.observation.maxSampledGradePercent,
         localUphillGradePercent:target.observation.maxSampledUphillGradePercent,
