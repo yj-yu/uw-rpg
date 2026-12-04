@@ -1108,3 +1108,23 @@ for(const p of [fixture,reverse]){
 const shoeTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.215).length;
 assert.ok(shoeTriangles>0&&shoeTriangles%20===0);
 console.log(JSON.stringify({lowerGlazingShoes:shoeTriangles/10,shoeTriangles}));
+
+// Closed OSM ways may change the starting node or direction on a map refresh.
+// Preserve the same plan and mesh, including obstruction-selected bays.
+const permuteRing=(b,i)=>{
+ const p=b.points;
+ if(!Array.isArray(p)||p.length<4||p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])return b;
+ let a=p.slice(0,-1);
+ if(i%2)a.reverse();
+ const k=i%a.length;a=a.slice(k).concat(a.slice(0,k));
+ return {...b,points:[...a,a[0]]};
+};
+for(let i=0;i<8;i++){
+ const changedWorld={...obstructed,buildings:obstructed.buildings.map((b,j)=>permuteRing(b,i+j))};
+ const changedPlan=planStorefronts(changedWorld);
+ assert.deepEqual(changedPlan,planStorefronts(obstructed));
+ assert.deepEqual(storefrontVertices(changedPlan,()=>0),storefrontVertices(planStorefronts(obstructed),()=>0));
+}
+const ringReorderedWorld={...world,buildings:world.buildings.map(permuteRing)};
+assert.deepEqual(planStorefronts(ringReorderedWorld),plans);
+assert.deepEqual(storefrontVertices(planStorefronts(ringReorderedWorld),h,dem.grid),exact);
