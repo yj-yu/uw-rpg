@@ -1291,3 +1291,35 @@ test('construction and other lifecycle-prefixed stale highway tags fail closed w
   const unrelated={...trail,tags:{...trail.tags,'construction:amenity':'bench'}};
   assert.deepEqual(select({...world,roads:[unrelated]},open,()=>7),select({...world,roads:[trail]},open,()=>7));
 });
+
+test('Ai2 peer fieldwork compares actual Seattle OSM surface tags in dispatch order',()=>{
+  // Surface values from UW data/world.json: 163631482, 66775791, 607520191.
+  const w={...world,roads:[
+    {...trail,tags:{...trail.tags,surface:'asphalt'},points:[[0,0],[20,0]]},
+    {...water,tags:{...water.tags,surface:'gravel'},points:[[0,100],[20,100]]},
+    {...sidewalk,points:[[100,0],[120,0]]}
+  ]};
+  const points=append([],w,open,terrainStub(()=>7));
+  assert.equal(points.length,3);
+  const [a,b,c]=points;
+  assert.deepEqual(points.map(p=>[p.comparisonEvidence.localMappedSurface,p.comparisonEvidence.peerMappedSurface]),[['asphalt','concrete'],['gravel','asphalt'],['concrete','gravel']]);
+  assert(a.story.includes('asphalt here versus concrete at '+c.name));
+  assert(b.story.includes('gravel here versus asphalt at '+a.name));
+  assert(c.story.includes('surface tags do not establish current conditions, traction, or accessibility'));
+});
+test('peer surface evidence distinguishes missing and malformed tags and does not claim an unmapped surface',()=>{
+  const w={...world,roads:[
+    {...trail,tags:{...trail.tags,surface:'paving_stones'},points:[[0,0],[20,0]]},
+    {...water,tags:{...water.tags,surface:'<img>'},points:[[0,100],[20,100]]}
+  ]};
+  const [a,b]=append([],w,open,terrainStub(()=>7));
+  assert.equal(a.comparisonEvidence.localMappedSurface,'paving stones');
+  assert.equal(a.comparisonEvidence.peerMappedSurface,null);
+  assert(a.story.includes('paving stones here versus not recorded at '+b.name));
+  assert(b.story.includes('not recorded here versus paving stones at '+a.name));
+  assert(!b.story.includes('<img>'));
+  const [only]=append([],w,(x,z)=>z>50,terrainStub(()=>7));
+  assert(!only.story.includes('compare OpenStreetMap way surfaces'));
+  const noTags={...w,roads:w.roads.map(r=>({...r,tags:{...r.tags,surface:undefined}}))};
+  assert(append([],noTags,open,terrainStub(()=>7)).every(p=>!p.story.includes('compare OpenStreetMap way surfaces')));
+});
