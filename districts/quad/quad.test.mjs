@@ -1402,3 +1402,21 @@ if(T){
   assert.equal(quadRoadSegments({roads:[{tags:{highway:'footway'},points:[point,[1,1]]}]},[0,0],20).length,0);
  }
 }
+
+
+// Root flares must not cross a narrow obstacle or missing DEM sample
+// between otherwise clear endpoints. Clear roots retain exact geometry.
+{
+ const barrier=(x,z)=>x>.47&&x<.57&&Math.abs(z)<.02;
+ const flat=()=>30;
+ const baseline=quadRootSegments(0,0,flat,()=>false,0);
+ assert.equal(baseline.length,10);
+ assert.deepEqual(quadRootSegments(0,0,flat,barrier,0),baseline.slice(2));
+ assert.deepEqual(quadRootSegments(0,0,(x,z)=>barrier(x,z)?NaN:30,()=>false,0),baseline.slice(2));
+ for(let i=0;i<100;i++){
+  const h=(x,z)=>30+.2*Math.sin(i)*x+.1*Math.cos(i)*z;
+  const clear=quadRootSegments(0,0,h,()=>false,i/10);
+  assert.equal(clear.length,10);
+  assert(clear.every(([a,b])=>[...a,...b].every(Number.isFinite)));
+ }
+}
