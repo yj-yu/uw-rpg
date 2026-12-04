@@ -28,7 +28,8 @@ const unavailableWalk = t =>
   (t.construction!=null && t.construction!=='no') ||
   // A stale highway tag can coexist with an OSM lifecycle marker. A static
   // research walk must not route onto a proposed or retired facility.
-  ['disused','abandoned','proposed','demolished','removed'].some(k=>
+  // https://wiki.openstreetmap.org/wiki/Lifecycle_prefix
+  ['construction','disused','abandoned','proposed','planned','demolished','removed','razed','destroyed','was'].some(k=>
     (t[k]!=null && t[k]!=='no') || Object.hasOwn(t,k+':highway'));
 const directionalAccess = t => Object.keys(t).some(k=>/^(foot|access):(forward|backward)(:|$)/.test(k));
 // A conditional tag whose value is missing or malformed is not proof of
