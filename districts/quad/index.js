@@ -248,6 +248,25 @@ export function quadPetalFrame(x,z,heightAt,blocked=()=>false,surfaceLift=.045,t
 }
 
 // Small drooping branchlets at existing branch ends, never new tree sites.
+// Mature Quad limbs curve laterally instead of forming a perfectly radial fan.
+// Reuse the existing two-segment limb and sampled branchlet clearance pattern.
+// The fork and tip (including their attached crown and twigs) stay fixed.
+// These modest bends are photo-guided estimates, not surveyed branch positions.
+export function quadArchJoint(fork,joint,tip,angle,side,heightAt,blocked=()=>false){
+ const offset=Math.min(.32,Math.hypot(tip[0]-fork[0],tip[2]-fork[2])*.075);
+ const bent=[joint[0]-Math.sin(angle)*offset*side,joint[1]+.10,joint[2]+Math.cos(angle)*offset*side];
+ const clear=(a,b,r)=>{
+  const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.10));
+  for(let i=0;i<=n;i++){
+   const t=i/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t,h=heightAt(x,z);
+   if(!Number.isFinite(h)||y-h<1.9||blocked(x,z,r))return false;
+  }
+  return true;
+ };
+ // Include the actual overlapping cylinder starts and maximum bark ridge.
+ return clear(quadBranchStart(fork,bent,.21),bent,.25)&&clear(quadBranchStart(bent,tip,.115),tip,.14)?bent:joint;
+}
+
 export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false){
  const result=[];
  for(let i=0;i<2;i++){
@@ -516,7 +535,8 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     for(let i=0;i<5;i++){
       const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=3.0+rnd()*1.7;
       const joint=[x+Math.cos(a)*reach*.5,y+h*.49,z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,y+h*(.68+rnd()*.15),z+Math.sin(a)*reach];
-      branch(fork,joint,.16+rnd()*.05,0x52443c,true);branch(joint,tip,.08+rnd()*.035,0x63534a,true);
+      const arch=quadArchJoint(fork,joint,tip,a,i%2===0?1:-1,heightAt,blocked);
+      branch(fork,arch,.16+rnd()*.05,0x52443c,true);branch(arch,tip,.08+rnd()*.035,0x63534a,true);
       for(let k=0;k<2;k++){
         const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85,tip[1]+.55+rnd()*.55,tip[2]+Math.sin(angle)*.85];
         branch(tip,end,.04,0x806a5e,true);
