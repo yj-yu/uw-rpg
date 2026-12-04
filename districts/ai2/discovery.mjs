@@ -544,7 +544,7 @@ function withFieldNotes(target) {
     const c=target.comparisonEvidence;
     if(c.dispatchId)notes.push('Optional dispatch: '+c.dispatchTitle+' uses this same checkpoint order. Start it from the existing dispatch menu.');
     notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
-    notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'at the same rounded model elevation as':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. These are rounded NAVD88 model elevations, not a walking route or surveyed grade.');
+    notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'within the 0.1 m comparison precision of':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. The NAVD88 model difference is rounded after subtraction, not a walking route or surveyed grade.');
   }
   if(target.waterReferenceEvidence){
     const r=target.waterReferenceEvidence;
@@ -620,10 +620,13 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       // Derive the peer location from the selected, collision-checked marker,
       // not the original way midpoint or a guessed building entrance.
       const dx=peer.x-target.x,dz=peer.z-target.z;
+      // Subtract before rounding. Round the magnitude, then restore the sign
+      // so reciprocal observations agree even at a half-tenth boundary.
+      const delta=sampledHeight(target.x,target.z)-sampledHeight(peer.x,peer.z);
       target.comparisonEvidence={...(linked?{dispatchId:job.id,dispatchTitle:job.title}:{}),peerName:peer.name,peerOsmId:peer.osmId,
         peerXZ:[peer.x,peer.z],separationMetres:Math.round(Math.hypot(dx,dz)*10)/10,
         bearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
-        differenceMetres:Math.round((target.observation.groundElevationMetres-peer.observation.groundElevationMetres)*10)/10||0};
+        differenceMetres:Math.sign(delta)*Math.round(Math.abs(delta)*10)/10||0};
     }
     // Subtract the water datum from the unrounded validated model height,
     // as the waterfront observation does. Rounding the displayed ground
