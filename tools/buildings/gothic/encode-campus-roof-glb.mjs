@@ -28,12 +28,12 @@ export function encodeCampusRoofGlb(root){
     const g=mesh.geometry,m=mesh.material, positions=Array.from(g.attributes.position.array);
     // Bake the adapter's root translation into local x/z. Y remains above original ground.
     for(let i=0;i<positions.length;i++)positions[i]=Math.fround(positions[i]+[root.position.x,root.position.y,root.position.z][i%3]);
-    const attrs={POSITION:append(positions,5126,'VEC3',34962),NORMAL:append(Array.from(g.attributes.normal.array),5126,'VEC3',34962)};
-    // Vertex colors are linear multipliers in [0,1]. RGBA8 keeps each
-    // vertex four-byte aligned in glTF; opaque alpha is exactly preserved.
-    // Quantization error is at most 0.5/255 per channel.
+    // Reuse only exactly identical exported vertices within each material.
+    // Include normals and packed colors in the key to preserve hard edges
+    // and slate color boundaries. Keep triangle order and winding intact.
+    const normals=Array.from(g.attributes.normal.array), rgba=[];
     if(g.attributes.color){
-      const c=g.attributes.color,rgba=[];
+      const c=g.attributes.color;
       for(let i=0;i<c.count;i++){
         for(const v of [c.getX(i),c.getY(i),c.getZ(i)]){
           if(!Number.isFinite(v)||v<0||v>1)throw Error('Roof color outside normalized range');
@@ -41,9 +41,20 @@ export function encodeCampusRoofGlb(root){
         }
         rgba.push(255);
       }
-      attrs.COLOR_0=append(rgba,5121,'VEC4',34962);
     }
-    const indices=append(g.index?Array.from(g.index.array):Array.from({length:g.attributes.position.count},(_,i)=>i),5123,'SCALAR',34963);
+    const rawIndices=g.index?Array.from(g.index.array):Array.from({length:g.attributes.position.count},(_,i)=>i);
+    const seen=new Map(),pos=[],nor=[],col=[];
+    const packedIndices=rawIndices.map(i=>{
+      if(!Number.isInteger(i)||i<0||i>=g.attributes.position.count)throw Error('Invalid roof index');
+      const p=positions.slice(i*3,i*3+3),n=normals.slice(i*3,i*3+3),c=rgba.slice(i*4,i*4+4);
+      const key=[...p,...n,...c].map(v=>Object.is(v,-0)?'-0':String(v)).join(',');
+      let k=seen.get(key);
+      if(k===undefined){k=seen.size;seen.set(key,k);pos.push(...p);nor.push(...n);col.push(...c);}
+      return k;
+    });
+    const attrs={POSITION:append(pos,5126,'VEC3',34962),NORMAL:append(nor,5126,'VEC3',34962)};
+    if(g.attributes.color)attrs.COLOR_0=append(col,5121,'VEC4',34962);
+    const indices=append(packedIndices,5123,'SCALAR',34963);
     const material=j.materials.length;
     j.materials.push({name:mesh.name,pbrMetallicRoughness:{baseColorFactor:[m.color.r,m.color.g,m.color.b,1],metallicFactor:m.metalness,roughnessFactor:m.roughness}});
     const meshIndex=j.meshes.length;

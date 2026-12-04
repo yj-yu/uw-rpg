@@ -102,14 +102,22 @@ const meta=JSON.parse(packed.subarray(20,20+packed.readUInt32LE(12)).toString('u
 const colorIndex=meta.meshes[0].primitives[0].attributes.COLOR_0;
 const colorAccessor=meta.accessors[colorIndex];
 assert.equal(colorAccessor.componentType,5121);assert.equal(colorAccessor.type,'VEC4');
-assert.equal(colorAccessor.normalized,true);assert.equal(colorAccessor.count,2145);
+assert.equal(colorAccessor.normalized,true);assert(colorAccessor.count<=2145);
 const {scene:packedRoof}=await new GLTFLoader().parseAsync(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength),'');
 const packedColors=packedRoof.getObjectByName('South wing slate slopes').geometry.attributes.color;
 const originalColors=patch.children[0].geometry.attributes.color;
-assert.equal(packedColors.count,originalColors.count);assert.equal(packedColors.itemSize,4);
-for(let i=0;i<packedColors.count;i++){
- assert.equal(packedColors.getW(i),1);
- for(const key of ['getX','getY','getZ'])assert(Math.abs(packedColors[key](i)-originalColors[key](i))<=.5/255+1e-7);
+assert(packedColors.count<=originalColors.count);assert.equal(packedColors.itemSize,4);
+const packedSlope=packedRoof.getObjectByName('South wing slate slopes').geometry;
+assert.equal(packedSlope.index.count,tileGeo.index.count);
+for(let i=0;i<tileGeo.index.count;i++){
+ const a=tileGeo.index.getX(i),b=packedSlope.index.getX(i);
+ assert.equal(packedColors.getW(b),1);
+ for(const key of ['getX','getY','getZ']){
+  assert(Math.abs(packedColors[key](b)-originalColors[key](a))<=.5/255+1e-7);
+  const off=[patch.position.x,patch.position.y,patch.position.z][['getX','getY','getZ'].indexOf(key)];
+  assert(Math.abs(packedSlope.attributes.position[key](b)-Math.fround(tileGeo.attributes.position[key](a)+off))<1e-5);
+  assert.equal(packedSlope.attributes.normal[key](b),tileGeo.attributes.normal[key](a));
+ }
 }
 
 // Area-weighted linear slate color prevents a systematic brightness jump at the LOD boundary.
