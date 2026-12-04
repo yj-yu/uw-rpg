@@ -1455,3 +1455,30 @@ test('mean grade is distinct from steepest sample and missing alternate entry',(
   assert.equal(b.modelMeanGradeEvidence,undefined);
   assert(!b.story.includes('Signed mean model grade'));
 });
+
+
+test('grade cross-check subtracts unrounded model and mapped grades in the same walking direction',()=>{
+  const road={...trail,tags:{...trail.tags,incline:'0.66%'},points:[[0,0],[20,0]]};
+  const w={...world,roads:[road]};
+  const height=x=>7+x*.0074;
+  const [a]=append([],w,open,terrainStub(height));
+  // Both values round to 0.7% but their difference rounds to +0.1 pp.
+  assert.deepEqual(a.modelMinusMappedGradeEvidence,{primaryPercentagePoints:0.1,alternativePercentagePoints:-0.1});
+  assert(a.story.includes('primary entry +0.1; alternative entry -0.1'));
+  assert(a.story.includes('a difference does not establish which source is more accurate'));
+  const reverse={...road,points:road.points.slice().reverse(),tags:{...road.tags,incline:'-0.66%'}};
+  const [b]=append([],{...w,roads:[reverse]},open,terrainStub(height));
+  assert.deepEqual(b.modelMinusMappedGradeEvidence,a.modelMinusMappedGradeEvidence);
+});
+test('grade cross-check preserves a single validated entry and does not invent missing numeric incline',()=>{
+  const road={...trail,tags:{...trail.tags,incline:'0.7%'},points:[[0,0],[20,0]]};
+  const w={...world,roads:[road]};
+  const [a]=append([],w,x=>x>12,terrainStub(x=>7+x*.007));
+  assert.deepEqual(a.modelMinusMappedGradeEvidence,{primaryPercentagePoints:0});
+  assert(a.story.includes('percentage points): primary entry 0.0.'));
+  for(const incline of [undefined,'up','1;2%']){
+    const [b]=append([],{...w,roads:[{...road,tags:{...road.tags,incline}}]},open,terrainStub(()=>7));
+    assert.equal(b.modelMinusMappedGradeEvidence,undefined);
+    assert(!b.story.includes('signed model mean minus mapped way incline'));
+  }
+});
