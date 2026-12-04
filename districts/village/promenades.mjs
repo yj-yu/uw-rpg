@@ -807,6 +807,11 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
   mesh.userData.osmGardenIds=[...new Set(sector.map(({site})=>site.areaId))];
   // Shared KAIST LOD helper: preserve buffers, world offsets and hysteresis.
   const lod=treeSectorLOD(T,mesh,farGeometry);
+  // KAIST campus-planting.js roadside shrub batch (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5):
+  // use its standard-tier 85 m margin and 10% hysteresis for these small crowns,
+  // rather than the shared full-size tree's 220 m margin. Keep the shared buffers.
+  lod.levels[1].distance=mesh.boundingSphere.radius+85;
+  lod.levels[1].hysteresis=.1;
   lod.name=mesh.name+' LOD';
   lod.userData.osmGardenIds=mesh.userData.osmGardenIds;
   lod.levels[1].object.userData.osmGardenIds=mesh.userData.osmGardenIds;

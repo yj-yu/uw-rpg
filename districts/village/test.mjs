@@ -856,7 +856,8 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   assert.equal(far.object.instanceMatrix,mesh.instanceMatrix);
   assert.equal(far.object.instanceColor,mesh.instanceColor);
   assert.equal(far.object.count,mesh.count);
-  assert.equal(far.hysteresis,.12);
+  assert.equal(far.hysteresis,.1);
+  assert.equal(far.distance,mesh.boundingSphere.radius+85);
   assert.equal(far.object.visible,false);
   assert(lod.position.clone().add(mesh.position).length()<1e-6);
   assert(lod.position.clone().add(far.object.position).length()<1e-6);
@@ -868,8 +869,12 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   const camera=new T.PerspectiveCamera();
   camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.updateMatrixWorld(true);lod.update(camera);
   assert(mesh.visible&&!far.object.visible);
-  camera.position.x+=far.distance+10;camera.updateMatrixWorld(true);lod.update(camera);
+  camera.position.x=lod.position.x+far.distance+1;camera.updateMatrixWorld(true);lod.update(camera);
   assert(!mesh.visible&&far.object.visible);
+  camera.position.x=lod.position.x+far.distance*.95;camera.updateMatrixWorld(true);lod.update(camera);
+  assert(!mesh.visible&&far.object.visible,'Keep the distant crown within the hysteresis band');
+  camera.position.x=lod.position.x+far.distance*.89;camera.updateMatrixWorld(true);lod.update(camera);
+  assert(mesh.visible&&!far.object.visible,'Restore the detailed crown on approach');
   const localIds=new Set();
   for(let i=0;i<mesh.count;i++){
    mesh.getMatrixAt(i,matrix);mesh.getColorAt(i,color);
