@@ -901,6 +901,9 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
     if(!g)continue;
     mesh.geometry.dispose();mesh.geometry=g;
    }
+   // KAIST campus-roads.js and SNU roads.js: receive existing scene
+   // shadows on mapped ground surfaces without adding shadow casters.
+   mesh.receiveShadow=true;
    replaced++;
    if(area&&isTurf(area)&&mesh.name==='OSM grass area'){
     if(!turfMap){

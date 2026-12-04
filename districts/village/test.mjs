@@ -296,6 +296,7 @@ trunks.getMatrixAt(0,trunkMatrix);originalTrunks.getMatrixAt(0,originalTrunkMatr
 assert(Math.abs(trunkMatrix.elements[13]-originalTrunkMatrix.elements[13]-drape.height(2,2))<.0001,'Mapped tree must retain exact Village ground contact with shared KAIST stem geometry');
 assert.equal(areaStats.villageDrapedAreas,1);
 const areaMesh=areaScene.children.find(m=>m.name==='OSM grass area');
+assert(areaMesh.receiveShadow&&!areaMesh.castShadow,'Draped Village grass receives existing shadows');
 const areaPos=areaMesh.geometry.attributes.position;
 const originalMesh=originalScene.children.find(m=>m.name==='OSM grass area');
 assert(areaPos.count>originalMesh.geometry.attributes.position.count);
@@ -414,6 +415,7 @@ assert.equal(landscapeStats.villageDrapedAreas,actualAreas.landscaped.length);
 const actualTurf=actualAreas.landscaped.filter(a=>a.tags?.surface==='artificial_turf');
 const turfMeshes=demScene.children.filter(m=>m.name==='OSM grass area (artificial turf)');
 assert(actualTurf.length>0);
+assert(turfMeshes.every(m=>m.receiveShadow&&!m.castShadow),'Mapped synthetic turf receives existing shadows');
 assert.equal(landscapeStats.villageTurfAreas,actualTurf.length);
 assert.deepEqual(turfMeshes.map(m=>m.userData.osmAreaId).sort(),actualTurf.map(a=>a.id).sort());
 assert.equal(new Set(turfMeshes.map(m=>m.material)).size,1,'Tagged turf shares a single isolated material');
@@ -1226,6 +1228,8 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   assert.equal(fallbackStats.villageDrapedAreas,1);
   const mixedGardens=fallbackScene.children.filter(m=>m.name==='OSM garden area');
   assert.equal(mixedGardens.length,2);
+  assert(mixedGardens[0].receiveShadow&&!mixedGardens[0].castShadow);
+  assert(!mixedGardens[1].receiveShadow,'Unreplaced partial DEM polygon keeps shared renderer policy');
   // The fully covered parcel must still use the donor's exact geometry and
   // final-vertex colors when an unrelated parcel straddles the DEM boundary.
   const directGarden=scene.children.find(m=>m.name==='OSM garden area');

@@ -12,6 +12,7 @@ on:
       - 'systems/campus-pedestrians.js'
       - 'systems/student.js'
       - 'systems/seattle-sky.js'
+      - 'tests/seattle-sky.mjs'
       - 'systems/seattle-traffic.js'
       - 'tools/stage_cc0.py'
       - 'tools/test_stage_cc0.py'
@@ -74,6 +75,8 @@ jobs:
         run: |
           node tools/test_seattle_traffic.mjs
           node tests/campus-pedestrians.mjs
+      - name: Verify SNU cloud tint in Seattle weather presets
+        run: node tests/seattle-sky.mjs
       - name: Verify DEM grid orientation and triangle sampling
         run: node tools/test_terrain.mjs
       - name: Verify campus stamp rallies and saves
