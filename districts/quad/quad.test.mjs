@@ -1765,3 +1765,39 @@ if(T){
  assert.equal(sample(NaN,0,0),null);
  console.log('Quad overlay broad phase: exact transformed surface and vertical interval');
 }
+
+
+// At an exact fade endpoint, the stock factory retains unit depth despite
+// zero planar area. The invisible instance must not trigger a DEM sample
+// or enlarge the rendered bounds; its next nonzero frame must reappear.
+if(T){
+ const {quadCollapseFadedPetal}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[],treeRows:[]};
+ const scene=new T.Scene();let remoteQueries=0,mesh,phase=0;
+ const heightAt=(x,z)=>{if(x>100)remoteQueries++;return 30;};
+ const addQuadLandscape=(t,s,w)=>({stats:{trees:0,replacedTreeNodes:0,petals:0},landcoverData:w,update(){}});
+ const addFallingPetals=(t,g)=>{
+  mesh=new t.InstancedMesh(new t.BoxGeometry(1,1,1),new t.MeshStandardMaterial(),2);
+  mesh.name='Falling Yoshino petals';g.add(mesh);
+  const o=new t.Object3D();
+  const write=()=>{
+   o.position.set(-20,32,10);o.scale.set(.04,.04,1);o.updateMatrix();mesh.setMatrixAt(0,o.matrix);
+   o.position.set(phase===0?300:-19,32,10);o.scale.set(phase===0?0:.04,phase===0?0:.04,1);o.updateMatrix();mesh.setMatrixAt(1,o.matrix);
+  };
+  write();return {count:2,update(dt){if(dt>0)phase++;write();}};
+ };
+ const res=replaceQuadLandscapeTrees(T,scene,map,{heightAt,ground:{},crownLod:false,addQuadLandscape,addFallingPetals});
+ assert.equal(remoteQueries,0);
+ assert(mesh.boundingSphere.radius<1);
+ assert.equal(res.stats.quadYoshino,1);assert.equal(res.stats.quadAirbornePetals,2);
+ const mat=new T.Matrix4();mesh.getMatrixAt(1,mat);
+ assert(mat.elements.slice(0,11).every(v=>v===0));
+ res.update(.1,{x:-20,z:10});mesh.getMatrixAt(1,mat);
+ assert(mat.elements[0]>.03&&mat.elements[10]>.03);
+ assert(mesh.boundingSphere.radius>.4&&mesh.boundingSphere.radius<2);
+ for(let i=0;i<16;i++){
+  const e=new T.Matrix4().elements;e[0]=e[5]=0;e[i]=NaN;
+  assert.equal(quadCollapseFadedPetal(e),false);
+ }
+ console.log('Exact petal fade: no remote DEM lookup or invisible bounds; next frame restored');
+}

@@ -877,6 +877,16 @@ export function quadAirborneCrownPosition(e,site,heightAt,oldHeight,scale){
  return h;
 }
 
+// At the shared factory's exact fade endpoints both planar axes are zero.
+// Collapse its remaining unit depth before terrain sampling and exclude the
+// invisible slot from the grove's culling bounds. The next factory frame
+// still restores the original seed, trajectory and size.
+export function quadCollapseFadedPetal(e){
+ if(!e.every(Number.isFinite)||[0,1,2,4,5,6].some(i=>e[i]!==0))return false;
+ e[8]=e[9]=e[10]=0;
+ return true;
+}
+
 export function quadScaleAirbornePetal(e){
  const size=Math.hypot(e[0],e[1],e[2]),depth=Math.hypot(e[8],e[9],e[10]);
  if(!Number.isFinite(size)||!Number.isFinite(depth)||depth===0||Math.abs(size-depth)<1e-7)return false;
@@ -1035,6 +1045,9 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
     for(let i=0;i<mesh.count;i++){
      mesh.getMatrixAt(i,matrix);
      const e=matrix.elements;
+     if(quadCollapseFadedPetal(e)){
+      mesh.setMatrixAt(i,matrix);changed=true;continue;
+     }
      let y=Number.isFinite(e[12])&&Number.isFinite(e[14])?heightAt(e[12],e[14]):NaN;
      const flight=flightSites?.[Math.floor(i/11)];
      const scaled=!!flight&&flight.scale!==1;
