@@ -1528,3 +1528,24 @@ test('peer mean grade distinguishes net level from steep local intervals',()=>{
   assert.equal(only.comparisonEvidence,undefined);
   assert(!only.story.includes('Compare signed mean model grades of the primary entries'));
 });
+
+test('shoreline and shared NAVD88 datum differences round negative half-tenths symmetrically',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  for(const [delta,expected] of [[-.25,-.3],[.25,.3],[-.125,-.1],[.125,.1]]){
+    const [a,b]=append([],w,open,{...terrainStub(()=>lake.level+delta),polygons:[lake]});
+    assert.equal(a.waterReferenceEvidence.roundedGroundMinusWaterMetres,expected);
+    assert.equal(b.waterEvidence.modelGroundMinusWaterMetres,expected);
+    assert(a.story.includes('reference: '+expected.toFixed(1)+' m'));
+    assert(b.story.includes('Model ground minus water elevation: '+expected.toFixed(1)+' m.'));
+  }
+});
+test('opposite dry model differences use equal magnitudes and do not imply depth',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  const [a,b]=append([],w,open,{...terrainStub((x,z)=>lake.level+(z<50?.25:-.25)),polygons:[lake]});
+  assert.equal(a.waterReferenceEvidence.roundedGroundMinusWaterMetres,.3);
+  assert.equal(b.waterEvidence.modelGroundMinusWaterMetres,-.3);
+  assert(a.story.includes('not a local shoreline distance, flood prediction or water depth'));
+  assert(b.story.includes('This is not water depth.'));
+});
