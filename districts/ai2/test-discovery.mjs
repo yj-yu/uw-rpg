@@ -1238,3 +1238,28 @@ test('peer comparisons subtract unrounded model heights and round reciprocal mag
     if(!expected)assert(a.story.includes('within the 0.1 m comparison precision of'));
   }
 });
+
+test('peer fieldwork compares validated local approach grades rather than a straight-line route grade',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const [a,b]=append([],w,open,terrainStub((x,z)=>z>50?7+x*.15:7+x*.04));
+  assert.equal(a.comparisonEvidence.localMaxGradePercent,4);
+  assert.equal(a.comparisonEvidence.peerMaxGradePercent,15);
+  assert.equal(b.comparisonEvidence.localMaxGradePercent,15);
+  assert.equal(b.comparisonEvidence.peerMaxGradePercent,4);
+  assert(a.story.includes('4.0% here versus 15.0% at the peer'));
+  assert(b.story.includes('15.0% here versus 4.0% at the peer'));
+  assert(a.story.includes('not route-wide or surveyed accessibility grades'));
+  assert.equal(a.comparisonEvidence.peerName,b.name);
+});
+test('equal or missing peer grades retain the existing evidence boundaries',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const points=append([],w,open,terrainStub(()=>7));
+  for(const p of points){
+    assert.equal(p.comparisonEvidence.localMaxGradePercent,0);
+    assert.equal(p.comparisonEvidence.peerMaxGradePercent,0);
+    assert(p.story.includes('0.0% here versus 0.0% at the peer'));
+  }
+  const [only]=append([],w,(x,z)=>z>50,terrainStub(()=>7));
+  assert.equal(only.comparisonEvidence,undefined);
+  assert(!only.story.includes('Compare the two validated 6 m entries'));
+});
