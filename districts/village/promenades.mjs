@@ -287,6 +287,10 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
  // material groups actually rendered. No separate rain timer or weather state.
  for(const group of g.groups)wetness?.register(group.materialIndex===2?'asphalt':'walk',materials[group.materialIndex]);
  const mesh=new T.Mesh(g,materials);mesh.name='University Village mapped paved promenades';
+ // KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+ // and SNU roads.js (blob 7526551774102645486b61549741f383cd01a39e):
+ // ground surfaces receive scene shadows without casting extra shadows.
+ mesh.receiveShadow=true;
  mesh.onBeforeRender=renderer=>setVillageAnisotropy(renderer,textures);
  scene.add(mesh);return mesh;
 }
@@ -651,6 +655,7 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
   }
   const mesh=new T.Mesh(geometry,material);
   mesh.name='OSM outdoor seating area';mesh.userData.osmAreaId=area.id;
+  mesh.receiveShadow=true;
   mesh.userData.surfaceEvidence=area.tags?.surface||'unspecified';
   mesh.onBeforeRender=renderer=>setVillageAnisotropy(renderer,[grain]);
   scene.add(mesh);count++;

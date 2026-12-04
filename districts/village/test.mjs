@@ -165,6 +165,8 @@ assert.equal(relief[(40*64+8)*4],255);
 for(let i=0;i<relief.length;i+=4)assert.equal(relief[i+3],255);
 const scene=new T.Scene();const mesh=addVillagePaving(T,scene,p.promenades,height);
 assert(mesh);assert.equal(scene.children.length,1);assert.equal(mesh.material[1].map.wrapS,T.RepeatWrapping);
+assert(mesh.receiveShadow&&!mesh.castShadow,'Mapped paving receives but does not cast shadows');
+assert(wetMesh.receiveShadow&&!wetMesh.castShadow,'Mixed wet pavement keeps the same shadow policy');
 assert.equal(mesh.material[1].map.colorSpace,T.SRGBColorSpace);
 assert.equal(mesh.material[1].bumpMap.colorSpace,T.NoColorSpace);
 assert.equal(mesh.material[1].bumpMap.wrapT,T.RepeatWrapping);
@@ -516,6 +518,7 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
  let seatTriangles=0,seatResidual=0;
  for(const mesh of seatMeshes){
   assertSeatVertexColors(mesh);
+  assert(mesh.receiveShadow&&!mesh.castShadow,'Mapped seating receives but does not cast shadows');
   const p=mesh.geometry.attributes.position;seatTriangles+=p.count/3;
   for(let i=0;i<p.count;i+=3){
    const x=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3,z=(p.getZ(i)+p.getZ(i+1)+p.getZ(i+2))/3,y=(p.getY(i)+p.getY(i+1)+p.getY(i+2))/3;

@@ -115,9 +115,15 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
  const rain=new T.Color('#7f8a93'),rainNight=new T.Color('#1e2329'),temp=new T.Color();
  function update(dt=0){
   // 1 real second = 24 game seconds; paused/review frames do not advance.
-  if(!review&&Number.isFinite(dt)&&dt>0){ms+=dt*24000;elapsed+=dt;}
+  if(!review&&Number.isFinite(dt)&&dt>0){
+   ms+=dt*24000;elapsed+=dt;
+   // SNU render.js (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e):
+   // integrate current wind rather than elapsed time times the new rate.
+   // Weather toggles must not teleport the procedural cloud field.
+   U.uCloud.value.y+=dt*.004*(1+k*2);U.uCloud.value.z+=dt*.0025*(1+k*2);
+  }
   sky.position.copy(camera.position);
-  U.uTime.value=elapsed;U.uCloud.value.y=elapsed*.004*(1+k*2);U.uCloud.value.z=elapsed*.0025*(1+k*2);
+  U.uTime.value=elapsed;
   const minute=Math.floor(ms/60000);if(minute===previousMinute)return;previousMinute=minute;
   const {doy,hour,clock,day}=clockParts(ms),S=sunAt(doy,hour),deg=S.el*180/Math.PI;
   const daylight=Math.max(0,Math.min(1,(deg+6)/12)),weather=weatherProfile(doy,k);

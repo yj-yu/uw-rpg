@@ -56,6 +56,22 @@ const personalities={
   {name:'Alex',role:'Club organizer',jacket:0xb15a42,bag:0x365e4a,speed:1.4,yieldRadius:1.25,yieldLine:"After you! I have enough meetings already."}]
 };
 
+ // Role-specific fictional walking routines. Adapt Gwanak npc-mind.js
+ // goals()/doingNow() (blob 8488041ebc4b972f2c434b7f6b24f3e723d6b9d9)
+ // to pauses at existing verified route endpoints; not real UW schedules.
+ // Durations use simulation seconds, so pause and review mode freeze them.
+const routines={
+ Maya:{wait:5,line:"Checking my coffee orders. Even imaginary foam has standards.",accessory:"apron"},
+ Eli:{wait:2,line:"Checking my class notes. The last page is just coffee stains."},
+ Robin:{wait:4,line:"Inventory check: one tote, three plans, no budget."},
+ Casey:{wait:1.5,line:"Quick recovery break. The trail is not going anywhere.",accessory:"cap"},
+ Sam:{wait:6,line:"Logging an imaginary experiment. Results pending snacks."},
+ Nora:{wait:3,line:"Checking my map again. Campus has a plot twist."},
+ "Professor Rowan":{wait:7,line:"A moment to review my notes before the next fictional lecture."},
+ Jordan:{wait:4,line:"Taking a look around the plaza. All clear.",accessory:"cap"},
+ Alex:{wait:3.5,line:"Checking the club agenda. It has acquired a subcommittee."}
+};
+
 function publicPath(tags) {
   const {highway, footway, access, foot, bridge, tunnel, layer, indoor, level}=tags;
   return (['footway','pedestrian','path'].includes(highway) ||
@@ -133,16 +149,18 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       if (!clear) continue;
       const index = people.length;
       const persona=personalities[place]?.[selected]??null;
+      const routine=persona?routines[persona.name]:null;
       const walker = createStudent(T, persona?.jacket??jackets[index % jackets.length], {
         skin:skin[index % skin.length], hair:hair[(index * 3) % hair.length],
         bag:persona?.bag??(index % 2 ? 0x605240 : 0x393742), pants:index % 3 ? 0x283443 : 0x524940,
+        accessory:routine?.accessory,
       });
       if(persona)walker.userData.persona={name:persona.name,role:persona.role};
       walker.name = place + ' pedestrian ' + (selected + 1);
       walker.scale.setScalar(.9 + (index * 13 % 19) * .01);
       group.add(walker);
       used.add(route.way.id);
-      people.push({walker, route, place, index, persona, ready:false, yielding:false,
+      people.push({walker, route, place, index, persona, routine, idle:false, ready:false, yielding:false,
         seconds:route.distance * (.18 + (index * 19 % 7)*.10),
         speed:persona?.speed??(1.04 + (index * 13 % 17)*.023), phase:index * 1.32});
       if (++selected === (Object.hasOwn(chatter,place)?2:4)) break;
@@ -154,14 +172,17 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
   let dialogueClock=0, nextLineAt=0;
   const heard=new Map();
   function sample(person, seconds) {
-    const {route,speed}=person;
-    const travel=(seconds*speed)%(route.distance*2);
-    const direction=travel<route.distance?1:-1;
-    const at=direction===1?travel:route.distance*2-travel;
+    const {route,speed,routine}=person;
+    const duration=route.distance/speed, wait=routine?.wait??0;
+    const t=seconds%(duration*2+wait*1.5);
+    const direction=t<duration+wait?1:-1;
+    const idle=(t>=duration&&t<duration+wait)||t>=duration*2+wait;
+    const at=direction===1?Math.min(route.distance,t*speed):
+      Math.max(0,route.distance-(t-duration-wait)*speed);
     const segment=route.segments.find(s=>at<=s.distance+s.length)??route.segments.at(-1);
     const offset=at-segment.distance;
     return {x:segment.ax+segment.dx*offset,z:segment.az+segment.dz*offset,
-      yaw:Math.atan2(-segment.dx*direction,-segment.dz*direction)};
+      yaw:Math.atan2(-segment.dx*direction,-segment.dz*direction),idle};
   }
   function update(dt, camera, target=null, inVehicle=false) {
     const step=Number.isFinite(dt)&&dt>0?Math.min(dt,.1):0;
@@ -178,17 +199,18 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       // may clear the path. No lateral teleport or synthetic route.
       const gap=hasTarget?Math.hypot(current.x-target.x,current.z-target.z):Infinity;
       const nextGap=hasTarget?Math.hypot(proposed.x-target.x,proposed.z-target.z):Infinity;
-      const yielding=step>0&&hasTarget&&nextGap<radius&&nextGap<=gap;
+      const moving=Math.hypot(proposed.x-current.x,proposed.z-current.z)>1e-7;
+      const yielding=step>0&&moving&&hasTarget&&nextGap<radius&&nextGap<=gap;
       if(step>0)person.yielding=yielding;
       const stop=yielding||(step>0&&blocked(proposed.x,proposed.z,.36));
       const point=stop?current:proposed;
       const y=height(point.x,point.z);
       if(!Number.isFinite(y)){walker.visible=false;continue;}
       if(!stop)person.seconds+=step;
-      walker.position.set(point.x,y+.05,point.z);person.ready=true;
+      walker.position.set(point.x,y+.05,point.z);person.ready=true;person.idle=point.idle;
       walker.rotation.y=point.yaw;
       // Keep stopped pedestrians planted instead of walking in place.
-      if(step>0||!person.yielding)walker.userData.animate(phase+person.seconds*speed*5.9,stop||person.yielding?0:.61);
+      if(step>0||!person.yielding)walker.userData.animate(phase+person.seconds*speed*5.9,stop||person.yielding||point.idle?0:.61);
     }
   }
   // Reuse the existing HUD notice slot; no overlay or extra persistent state.
@@ -212,7 +234,8 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       nextLineAt=dialogueClock+6;
     }
     const label=speaker.persona?speaker.persona.name+' ('+speaker.persona.role+')':speaker.place+' NPC';
-    const line=speaker.yielding&&speaker.persona?speaker.persona.yieldLine:lines[heard.get(speaker)];
+    const line=speaker.yielding&&speaker.persona?speaker.persona.yieldLine:
+      speaker.idle&&speaker.routine?speaker.routine.line:lines[heard.get(speaker)];
     return label+': “'+line+'”';
   }
   return {count:people.length, update, banter};

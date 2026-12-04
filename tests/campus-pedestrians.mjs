@@ -63,6 +63,34 @@ function checkPedestrians(addCampusPedestrians){
   crowd.update(.05,{x:1000,z:120});
   check(!maya.visible&&casey.visible,'camera culling keeps district identities');
   check(!crowd.banter({x:NaN,z:0}),'invalid player position safe');
+  // Isolated routine fixture: same mapped route, real student rig and clock.
+  const routineScene=new Group(), routineCrowd=addCampusPedestrians(T,routineScene,
+    [road(11,800,100),road(12,810,100),road(13,1000,100)],height,()=>false,
+    [{name:'The Ave',x:800,z:120},{name:'Burke-Gilman Trail',x:1000,z:120}]);
+  const roster=routineScene.children[0].children;
+  const barista=roster.find(w=>w.userData.persona?.name==='Maya');
+  const runner=roster.find(w=>w.userData.persona?.name==='Casey');
+  const other=roster.find(w=>w.userData.persona?.name==='Eli');
+  check(barista.children[0].children.some(m=>m.name==='role apron'),'barista apron');
+  check(runner.children[0].children.some(m=>m.name==='role cap brim'),'runner cap');
+  check(!other.children[0].children.some(m=>m.name?.startsWith('role ')),'no extra default role mesh');
+  const near={x:800,z:150};
+  routineCrowd.update(0,near);
+  let reached=false;
+  for(let i=0;i<1000;i++){
+    routineCrowd.update(.1,near);
+    if(Math.abs(barista.position.z-150)<1e-8){reached=true;break;}
+  }
+  check(reached,'barista reaches mapped endpoint');
+  check(routineCrowd.banter(near).includes('Checking my coffee orders'),'routine contextual line');
+  check(barista.children[0].position.y===0,'resting feet planted');
+  for(let i=0;i<100;i++)routineCrowd.update(0,near);
+  check(barista.position.z===150&&routineCrowd.banter(near).includes('Checking my coffee orders'),'pause freezes routine');
+  for(let i=0;i<30;i++)routineCrowd.update(.1,near);
+  check(barista.position.z===150,'barista rests for more than three simulation seconds');
+  for(let i=0;i<25;i++)routineCrowd.update(.1,near);
+  check(barista.position.z<150&&barista.position.z>=100,'resumes on original mapped path');
+  check(Math.abs(barista.position.y-height(barista.position.x,barista.position.z)-.05)<1e-9,'routine preserves terrain placement');
   return checks;
 }
 console.log('Campus pedestrian behavior: '+checkPedestrians(addCampusPedestrians)+' checks passed.');
