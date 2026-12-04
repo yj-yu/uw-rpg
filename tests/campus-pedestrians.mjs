@@ -1,0 +1,114 @@
+// Actual UW crowd and shared lightweight student rig; synthetic road and Three.js fixtures.
+import {readFileSync} from 'node:fs';
+const src=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+const uri=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const {addCampusPedestrians}=await import(uri(src('../systems/campus-pedestrians.js').replace('./student.js',uri(src('../systems/student.js')))));
+function checkPedestrians(addCampusPedestrians){
+  let checks=0;
+  function check(value,label){if(!value)throw Error(label);checks++;}
+  class Group{
+    constructor(){this.children=[];this.userData={};this.position={set(x,y,z){Object.assign(this,{x,y,z});}};this.rotation={};this.scale={setScalar(v){this.value=v;}};this.visible=true;}
+    add(child){this.children.push(child);}
+  }
+  class Mesh extends Group{constructor(geometry,material){super();this.geometry=geometry;this.material=material;}}
+  class Material{constructor(options){Object.assign(this,options);}}
+  class Geometry{}
+  const T={Group,Mesh,MeshStandardMaterial:Material,SphereGeometry:Geometry,CapsuleGeometry:Geometry,BoxGeometry:Geometry};
+  const scene=new Group(), road=(id,x,z)=>({id,points:[[x,z],[x,z+50]],tags:{highway:'footway'}});
+  const roads=[road(1,800,100),road(2,810,100),road(3,41,-280),road(4,1000,100)];
+  let obstruct=false;
+  const height=(x,z)=>z*.1;
+  const blocked=(x,z)=>obstruct&&x===800;
+  const crowd=addCampusPedestrians(T,scene,roads,height,blocked,[{name:'The Ave',x:800,z:120},{name:'Burke-Gilman Trail',x:1000,z:120}]);
+  const walkers=scene.children[0].children;
+  const maya=walkers.find(w=>w.userData.persona?.name==='Maya');
+  const eli=walkers.find(w=>w.userData.persona?.name==='Eli');
+  const nora=walkers.find(w=>w.userData.persona?.name==='Nora');
+  const casey=walkers.find(w=>w.userData.persona?.name==='Casey');
+  check(maya&&eli&&nora&&casey,'four stable fictional identities');
+  check(maya.userData.persona.role==='Barista'&&casey.userData.persona.role==='Trail runner','distinct roles');
+  check(maya.children[0].children[0].material.color!==eli.children[0].children[0].material.color,'distinct jacket material');
+  const camera={x:800,z:120};
+  crowd.update(0,camera);
+  check(maya.visible&&!casey.visible,'distance culling');
+  check(Math.abs(maya.position.y-height(maya.position.x,maya.position.z)-.05)<1e-9,'DEM placement');
+  const m0=maya.position.z,e0=eli.position.z;
+  crowd.update(.05,camera);
+  check(Math.abs(maya.position.z-m0-.048)<1e-9,'barista walking pace');
+  check(Math.abs(eli.position.z-e0-.0675)<1e-9,'student walking pace');
+  const before=maya.position.z;
+  const approach={x:800,z:before+.9};
+  crowd.update(.05,camera,approach);
+  check(maya.position.z===before,'yield to approaching player');
+  check(crowd.banter(approach).includes('Maya (Barista)')&&crowd.banter(approach).includes('espresso'),'contextual named response');
+  check(maya.children[0].position.y===0,'no walking in place');
+  crowd.update(0,camera,approach);
+  check(maya.position.z===before,'paused walker');
+  crowd.update(.05,camera,{x:800,z:before-0.5});
+  check(maya.position.z>before,'clear path when walking away');
+  const v=maya.position.z;
+  crowd.update(.05,camera,{x:800,z:v+3},true);
+  check(maya.position.z===v,'larger vehicle yielding radius');
+  crowd.update(.05,camera,{x:850,z:120});
+  check(maya.position.z>v,'resumes after vehicle passes');
+  const b=maya.position.z;
+  obstruct=true;
+  crowd.update(.05,camera);
+  check(maya.position.z===b,'runtime obstruction stops movement');
+  obstruct=false;
+  crowd.update(NaN,camera);
+  check(maya.position.z===b,'invalid delta ignored');
+  crowd.update(.05,camera);
+  check(maya.position.z>b,'resumes after obstruction removed');
+  crowd.update(.05,{x:1000,z:120});
+  check(!maya.visible&&casey.visible,'camera culling keeps district identities');
+  check(!crowd.banter({x:NaN,z:0}),'invalid player position safe');
+  // Isolated routine fixture: same mapped route, real student rig and clock.
+  const routineScene=new Group(), routineCrowd=addCampusPedestrians(T,routineScene,
+    [road(11,800,100),road(12,810,100),road(13,1000,100)],height,()=>false,
+    [{name:'The Ave',x:800,z:120},{name:'Burke-Gilman Trail',x:1000,z:120}]);
+  const roster=routineScene.children[0].children;
+  const barista=roster.find(w=>w.userData.persona?.name==='Maya');
+  const runner=roster.find(w=>w.userData.persona?.name==='Casey');
+  const other=roster.find(w=>w.userData.persona?.name==='Eli');
+  check(barista.children[0].children.some(m=>m.name==='role apron'),'barista apron');
+  check(runner.children[0].children.some(m=>m.name==='role cap brim'),'runner cap');
+  check(!other.children[0].children.some(m=>m.name?.startsWith('role ')),'no extra default role mesh');
+  const near={x:800,z:150};
+  routineCrowd.update(0,near);
+  let reached=false;
+  for(let i=0;i<1000;i++){
+    routineCrowd.update(.1,near);
+    if(Math.abs(barista.position.z-150)<1e-8){reached=true;break;}
+  }
+  check(reached,'barista reaches mapped endpoint');
+  check(routineCrowd.banter(near).includes('Checking my coffee orders'),'routine contextual line');
+  check(barista.children[0].position.y===0,'resting feet planted');
+  for(let i=0;i<100;i++)routineCrowd.update(0,near);
+  check(barista.position.z===150&&routineCrowd.banter(near).includes('Checking my coffee orders'),'pause freezes routine');
+  for(let i=0;i<30;i++)routineCrowd.update(.1,near);
+  check(barista.position.z===150,'barista rests for more than three simulation seconds');
+  for(let i=0;i<25;i++)routineCrowd.update(.1,near);
+  check(barista.position.z<150&&barista.position.z>=100,'resumes on original mapped path');
+  check(Math.abs(barista.position.y-height(barista.position.x,barista.position.z)-.05)<1e-9,'routine preserves terrain placement');
+  // PR #38 long-way coverage: use a local continuous slice of a real-shaped
+  // OSM fixture, not a straight shortcut between points.
+  const longScene=new Group();
+  const longRoad={id:99,tags:{highway:'footway'},points:[[1500,0],[1500,200],[1700,200]]};
+  const broken={id:100,tags:{highway:'footway'},points:[[1510,0],[NaN,0],[1510,200]]};
+  const longCrowd=addCampusPedestrians(T,longScene,[longRoad,broken],height,()=>false,[{name:'The Ave',x:1500,z:110}]);
+  check(longCrowd.count===1,'long OSM way supplies one local pedestrian, invalid way rejected');
+  const local=longScene.children[0].children[0];
+  check(local.userData.persona.name==='Maya','long way retains district identity');
+  let onMapped=true,low=Infinity,high=-Infinity;
+  for(let i=0;i<2500;i++){
+    longCrowd.update(.1,{x:1500,z:110});
+    const {x,z,y}=local.position;
+    onMapped&&=Number.isFinite(y)&&Math.abs(x-1500)<1e-8&&z>=0&&z<=400/3+1e-8;
+    low=Math.min(low,z);high=Math.max(high,z);
+  }
+  check(onMapped&&high-low>100,'local slice follows original mapped way and stays in district');
+  check(Math.abs(local.position.y-height(local.position.x,local.position.z)-.05)<1e-8,'long way retains DEM placement');
+  return checks;
+}
+console.log('Campus pedestrian behavior: '+checkPedestrians(addCampusPedestrians)+' checks passed.');

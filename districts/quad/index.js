@@ -521,6 +521,15 @@ export function quadBarkShoulder(y){
  return 1+.45*t*(1-t)*(1-t);
 }
 
+// Reuse the current UW quad-landscape.js photo-guided stature rule
+// (blob ec47e10d936104f24f9cb81fb1be7d0b0fc28a60). The shorter trees
+// near the southwest end should not acquire the mature row's full crown.
+// Normalize the original .69/.95 baselines; retain the mapped trunk/fork
+// and terrain-contact roots. This is an artistic estimate, not tree survey data.
+export function quadUpperCrownScale(x,z){
+ const u=(x+16-z-207)*Math.SQRT1_2,v=(x+16+z+207)*Math.SQRT1_2;
+ return v>0&&v<41&&u<49?.69/.95:1;
+}
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
   const sites=records.map(t=>t.point.slice());
@@ -537,6 +546,8 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
     const rnd=seedRand(quadSiteSeed(x,z));
     const crownHues=quadSeasonalCrownHues(T,hues,x,z);
+    const shapeScale=quadUpperCrownScale(x,z);
+    const upperY=offset=>shapeScale===1?y+offset:y+2.1+(offset-2.1)*shapeScale;
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
     const fork=[x+leanX,y+2.1,z+leanZ],trunkRadius=.35+rnd()*.12;
     branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y,fork),z],fork,trunkRadius,0x473c34);
@@ -547,14 +558,14 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     // KAIST-derived limb overlap. Leave its buried tip and the trunk fixed.
     for(const [i,[a,b,r,shade]] of quadRootSegments(x,z,heightAt,rootBlocked,spin).entries())branch(a,b,r,shade,i%2===1);
     for(let i=0;i<5;i++){
-      const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=3.0+rnd()*1.7;
-      const joint=[x+Math.cos(a)*reach*.5,y+h*.49,z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,y+h*(.68+rnd()*.15),z+Math.sin(a)*reach];
+      const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=(3.0+rnd()*1.7)*shapeScale;
+      const joint=[x+Math.cos(a)*reach*.5,upperY(h*.49),z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,upperY(h*(.68+rnd()*.15)),z+Math.sin(a)*reach];
       const arch=quadArchJoint(fork,joint,tip,a,i%2===0?1:-1,heightAt,blocked);
       branch(fork,arch,.16+rnd()*.05,0x52443c,true);branch(arch,tip,.08+rnd()*.035,0x63534a,true);
       for(let k=0;k<2;k++){
-        const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85,tip[1]+.55+rnd()*.55,tip[2]+Math.sin(angle)*.85];
+        const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85*shapeScale,tip[1]+.55*shapeScale+rnd()*.55*shapeScale,tip[2]+Math.sin(angle)*.85*shapeScale];
         branch(tip,end,.04,0x806a5e,true);
-        const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85],rotation=rnd()*6.28,paletteIndex=rnd();
+        const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85].map(v=>v*shapeScale),rotation=rnd()*6.28,paletteIndex=rnd();
         if(hues.length)crown.push({p:end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
         // crown batch for smaller pendant blossom clusters, not more draw calls.
@@ -570,7 +581,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
         }
       }
     }
-    if(hues.length)crown.push({p:[x+leanX,y+h,z+leanZ],s:[2.05,.95,1.9],a:spin,color:crownHues[0]});
+    if(hues.length)crown.push({p:[x+leanX,upperY(h),z+leanZ],s:[2.05,.95,1.9].map(v=>v*shapeScale),a:spin,color:crownHues[0]});
     if(season==='spring')for(let i=0;i<80;i++){
       const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*4.2,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
       const surfaceBias=quadPetalLift(px,pz,roads);

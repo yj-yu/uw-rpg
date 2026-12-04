@@ -128,6 +128,67 @@
       "center": [-61.448, 160.669],
       "groundAnchor": [-92.453, 181.504],
       "height": 26.38
+    },
+    {
+      "osm_id": 222831554,
+      "name": "Allen Library",
+      "file": "allen-library.glb",
+      "center": [65.451, -76.985],
+      "groundAnchor": [51.72, -101.66],
+      "height": 23.8
+    },
+    {
+      "osm_id": 30922695,
+      "name": "Parrington Hall",
+      "file": "parrington-hall.glb",
+      "center": [-172.587, -269.934],
+      "groundAnchor": [-159.392, -254.844],
+      "height": 23.6
+    },
+    {
+      "osm_id": 56008700,
+      "name": "Lewis Hall",
+      "file": "lewis-hall.glb",
+      "center": [195.749, -425.043],
+      "height": 16.65
+    },
+    {
+      "osm_id": 222822504,
+      "name": "Hutchinson Hall",
+      "file": "hutchinson-hall.glb",
+      "center": [100.834, -512.307],
+      "height": 25.72
+    },
+    {
+      "osm_id": 135677815,
+      "name": "PACCAR Hall",
+      "file": "paccar-hall.glb",
+      "center": [-38.290, -454.489],
+      "groundAnchor": [-10.779, -425.443],
+      "height": 23.63
+    },
+    {
+      "osm_id": 30896763,
+      "name": "Communications Building",
+      "file": "communications-building.glb",
+      "center": [191.258, -218.450],
+      "groundAnchor": [191.449, -234.197],
+      "height": 23.16
+    },
+    {
+      "osm_id": 30896795,
+      "name": "Thomson Hall",
+      "file": "thomson-hall.glb",
+      "center": [158.979, -171.777],
+      "height": 20.8
+    },
+    {
+      "osm_id": 522343055,
+      "name": "Life Sciences Building",
+      "file": "life-sciences-building.glb",
+      "center": [-130.481, 315.620],
+      "groundAnchor": [-172.409, 306.291],
+      "height": 27.36
     }
   ]
 }

@@ -1483,3 +1483,31 @@ if(T){
  assert.deepEqual(quadSeasonalCrownHues(T,[],0,0),[]);
  console.log('Summer/autumn site-seeded crown hues: stable across map order and shared LODs');
 }
+
+// Preserve the existing stock Quad's shorter southwest crowns while keeping
+// the mapped site, fork, terrain and seed sequence. No new planted locations.
+{
+ const {quadUpperCrownScale}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ assert.equal(quadUpperCrownScale(34.04,-208.26),.69/.95);
+ assert.equal(quadUpperCrownScale(40.34,-199.62),1);
+ assert.equal(quadUpperCrownScale(110.6,-268.95),1);
+ assert.equal(quadUpperCrownScale(-20,10),1);
+ if(T){
+  const x=34.04,z=-208.26,point=[x,z],factor=.69/.95;
+  const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[x-12,z-12],[x+12,z-12],[x+12,z+12],[x-12,z+12],[x-12,z-12]]}],trees:[{id:7797158569,point,tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[]};
+  const h=5+2.2*((Math.imul(quadSiteSeed(x,z),1664525)+1013904223)>>>0)/4294967296;
+  const position=new T.Vector3(),rotation=new T.Quaternion(),size=new T.Vector3(),matrix=new T.Matrix4();
+  for(const season of ['spring','summer','autumn']){
+   const group=createQuadDistrict(T,map,{heightAt:()=>30,season,crownLod:true});
+   assert.deepEqual(group.userData.sites,[point]);
+   const crown=group.getObjectByName('Yoshino seasonal crowns');
+   crown.getMatrixAt(crown.count-1,matrix);matrix.decompose(position,rotation,size);
+   assert(Math.abs(position.y-(32.1+(h-2.1)*factor))<1e-5);
+   assert(Math.abs(size.x-2.05*factor)<1e-5);
+   assert(Math.abs(size.y-.95*factor)<1e-5);
+   assert(Math.abs(size.z-1.9*factor)<1e-5);
+   assert.equal(crown.instanceMatrix,group.getObjectByName(crown.name+' distant').instanceMatrix);
+  }
+ }
+ console.log('Stock southwest crown scale preserved in all leafy seasons');
+}
