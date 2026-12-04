@@ -900,14 +900,18 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
  }
  const update=airborne?.update
   ? (dt,camera)=>{
-   legacy.update?.(dt,camera);
+   // The shared factory accumulates age and writes matrices directly. A
+   // non-finite frame delta permanently poisons its age; a non-finite view
+   // incorrectly hides the grove. Treat either as a missing sample, not
+   // as a new simulation state. Valid frames use the original factory.
+   const step=Number.isFinite(dt)&&dt>0?dt:0;
+   const view=camera&&Number.isFinite(camera.x)&&Number.isFinite(camera.z)?camera:undefined;
+   if(view||step>0)legacy.update?.(step,view);
    // Camera-free paused calls must not regenerate uncorrected matrices.
    // Without a new camera sample, preserve the last distance visibility.
-   // The shared factory otherwise advances hidden particles without correcting
-   // their matrices, which a paused camera re-entry can expose.
-   if(camera||(dt>0&&airborneVisible())){
-    airborne.update(dt,airborneCamera(camera));
-    if(dt>0)groundAirborne();
+   if(view||(step>0&&airborneVisible())){
+    airborne.update(step,airborneCamera(view));
+    if(step>0)groundAirborne();
    }
   }
   : legacy.update;
