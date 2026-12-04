@@ -184,7 +184,11 @@ export function planStorefronts(world,batchedIds){
      if(d+.08<6||d+.08>32||(vx*n[0]+vz*n[1])/d<.9)continue;
      // Choose the nearest clear mapped segment, not a blocked nearer way.
      // The full swept-strip proof in covered() is still mandatory.
-     if((!nearest||d<nearest.d)&&!blockedRay(start,end))nearest={start,end,d,id:s.id};
+     // Coincident or equally distant OSM ways can arrive in a different
+     // order after a data refresh. Use a stable ID tie-breaker so the
+     // surveyed mount's plan key does not invalidate an unchanged mesh.
+     const prefer=!nearest||d<nearest.d||(d===nearest.d&&String(s.id)<String(nearest.id));
+     if(prefer&&!blockedRay(start,end))nearest={start,end,d,id:s.id};
     }
     return nearest;
    };
