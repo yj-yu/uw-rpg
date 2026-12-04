@@ -562,7 +562,17 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   const up=new T.Vector3(0,1,0),o=new T.Object3D();
   const colors={spring:[0xffe2e9,0xf5c2d0,0xfff0f0,0xe9b2c7],summer:[0x587e3e,0x76954b,0x426b37],autumn:[0xcf8848,0xb75236,0xf2ad59],winter:[]};
   const hues=colors[season]||colors.spring;
-  function branch(a,b,r,shade,join=false){const start=new T.Vector3(...(join?quadBranchStart(a,b,r):a)),end=new T.Vector3(...b),axis=end.clone().sub(start);wood.push({position:start.clone().lerp(end,.5),rotation:new T.Quaternion().setFromUnitVectors(up,axis.clone().normalize()),scale:[r,axis.length(),r],shade})}
+  // Reuse the stock UW flowering-cherry.js axial bark rotation, but seed it
+  // from each limb's existing endpoints instead of the batch index. The
+  // branch axis, taper, mapped tree sites and season-independent geometry
+  // stay fixed even if another mapped tree is removed from the inventory.
+  function branch(a,b,r,shade,join=false){
+    const start=new T.Vector3(...(join?quadBranchStart(a,b,r):a)),end=new T.Vector3(...b),axis=end.clone().sub(start);
+    const rotation=new T.Quaternion().setFromUnitVectors(up,axis.clone().normalize());
+    const seed=(quadSiteSeed(a[0],a[2])^Math.imul(quadSiteSeed(b[0],b[2]),31)^Math.imul(Math.round((b[1]-a[1])*100),19349663))>>>0;
+    rotation.multiply(new T.Quaternion().setFromAxisAngle(up,seed/4294967296*Math.PI*2));
+    wood.push({position:start.clone().lerp(end,.5),rotation,scale:[r,axis.length(),r],shade});
+  }
   const groveRoads=quadGroveRoadSurfaces(world,sites);
   for(const [siteIndex,[x,z]] of sites.entries()){
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
