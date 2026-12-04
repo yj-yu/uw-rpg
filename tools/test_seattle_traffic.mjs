@@ -104,9 +104,9 @@ appendSeattleCultureTargets(positiveCulture,{roads:[validStop]},()=>false,[0,0])
 assert.equal(positive[0].roadId,42);assert.equal(positiveCulture[0].roadId,42);
 const actualStops=[];
 appendCodexTargets(actualStops,world,()=>false);
-assert.deepEqual(actualStops.map(s=>s.roadId),[446019015,475716379,459456117,438077626]);
+assert.deepEqual(actualStops.map(s=>[s.name,s.roadId]),[["Odegaard Undergraduate Library",446019015],["Husky Union Building",475716379],["Paul G. Allen Center",459456117],["Bill & Melinda Gates Center",438077626],["Allen Library",430666192],["Mary Gates Hall",436978998],["Meany Hall",447083067]]);
 assert.deepEqual(village.map(s=>s.roadId),[335690397,537610611,861227964]);
-console.log('Public ground-level codex and district stops: 28 negative assertions, two positive fixtures and seven unchanged Seattle OSM way IDs passed');
+console.log('Public ground-level codex and district stops: 28 negative assertions, two positive fixtures and ten pinned Seattle OSM way IDs passed');
 
 // The real pedestrian module rotates local jokes on simulation time, retains
 // hysteresis, and never changes walking paths, crowd size or persistence.
