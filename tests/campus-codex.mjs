@@ -9,7 +9,7 @@ function inside(x,z,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){
 const blocked=(x,z,r)=>rings.some(b=>x+r>=b.x0&&x-r<=b.x1&&z+r>=b.z0&&z-r<=b.z1&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.p)));
 const landmarks=[{name:'The Quad',x:0,z:0},{name:'Paul G. Allen Center',x:99999,z:99999}];
 const got=appendCodexTargets(landmarks,world,blocked);
-assert.equal(got.length,CODEX_SITES.length);assert.equal(landmarks.length,9);
+assert.equal(got.length,CODEX_SITES.length);assert.equal(landmarks.length,11);
 for(const v of got){assert.ok(!blocked(v.x,v.z,1));assert.ok(world.roads.some(r=>r.id===v.roadId))}
 assert.equal(appendCodexTargets(landmarks,{...world,origin:null},blocked).length,0);
 assert.equal(appendCodexTargets([],world,()=>true).length,0);
@@ -73,7 +73,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,111);
+assert.ok(denny);assert.equal(LORE.length,114);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -913,3 +913,36 @@ console.log('Clean energy trail visit gates, source labels, staged review and pe
  ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has("✓ Review a Fictional Neighborhood Survey"));
 }
 console.log('Population health trail visit gates, source labels, staged review and persistence passed');
+
+ 
+// Recreation relay: genuine mapped exteriors, source labels, fictional staged review, flat saves.
+{
+ const route=RALLIES.find(r=>r.id==='campus-recreation-relay-trail');assert.ok(route);
+ assert.ok(got.some(v=>v.name==='IMA Building'&&v.osmId===160546421));
+ assert.ok(got.some(v=>v.name==='Conibear Shellhouse'&&v.osmId===54457682));
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-recreation-build':true}));
+ store.set('uw-campus-codex-active-v1','');progress.state.visited=[];
+ ui=mountCodex({progress,landmarks});ui.open();button('Campus quests');button('Follow '+route.name);
+ for(const [index,id] of route.stops.entries()){
+  const card=LORE.find(c=>c.id===id);assert.equal(ui.nextTarget.name,card.place);button('Next quest step');assert.equal(ui.count,index);
+  if(card.exercise){
+   assert.ok(has('Fictional game activity'));assert.ok(!has('Source:'));
+   button(card.exercise[0].options[card.exercise[0].answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);
+   for(const [i,q] of card.exercise.entries()){
+    button(q.options[(q.answer+1)%q.options.length]);assert.ok(has('Try a more'));
+    button(q.options[q.answer]);if(i<card.exercise.length-1){assert.equal(ui.count,index);button('Next review');}
+   }
+  }else{
+   assert.ok(has('Real campus fact:'));assert.ok(has('Source:'));assert.ok(has('exterior information stop'));
+   button(card.options[(card.answer+1)%card.options.length]);assert.ok(has('Not quite'));
+   button(card.options[card.answer]);assert.ok(has('Visit '+card.place));assert.equal(ui.count,index);
+   progress.state.visited.push(card.place);button(card.options[card.answer]);
+  }
+  assert.equal(ui.count,index+1);
+ }
+ assert.ok(has('Quest complete!'));assert.equal(ui.nextTarget,null);
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-recreation-build'],true);
+ ui=mountCodex({progress,landmarks});ui.open();assert.equal(ui.count,3);assert.ok(has('✓ Plan a Fictional Campus Recreation Relay'));
+}
+console.log('Recreation relay mapped visits, factual source labels, staged review and persistence passed');

@@ -8,7 +8,9 @@ export const CODEX_SITES=[
  {id:26447635,name:'Art Building'},
  {id:26447608,name:'Meany Hall'},
  {id:522343055,name:'Life Sciences Building'},
- {id:37119927,name:'Hitchcock Hall'}
+ {id:37119927,name:'Hitchcock Hall'},
+ {id:160546421,name:'IMA Building'},
+ {id:54457682,name:'Conibear Shellhouse'}
 ];
 function segmentDistance(x,z,a,b){
  const dx=b[0]-a[0],dz=b[1]-a[1],q=dx*dx+dz*dz;
