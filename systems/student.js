@@ -36,9 +36,20 @@ export function createStudent(T, jacket=0x4b2e83, {skin=0xe9ba98, hair=0x302622,
   mesh('hand',ball(.075),skin,arm,0,-.46,0);
   limbs.push({leg,arm,side});
  }
- root.userData.animate=(phase,amount)=>{
+ // Low-cost role gestures use the existing joints, with no new geometry.
+ root.userData.animate=(phase,amount,gesture=null)=>{
   const swing=Math.sin(phase)*.65*amount;
   for(const {leg,arm,side} of limbs){leg.rotation.x=swing*side;arm.rotation.x=-swing*side*.8}
+  body.rotation.y=0;
+  if(gesture==='check'){
+   // Hold a fictional note/order in front of the chest; no extra mesh.
+   for(const {arm,side} of limbs){arm.rotation.x=-.95;arm.rotation.z=side*.16;}
+  }else if(gesture==='rest'){
+   for(const {arm,side} of limbs){arm.rotation.x=-.25;arm.rotation.z=-side*.20;}
+  }else if(gesture==='scan'){
+   body.rotation.y=Math.sin(phase*.12)*.30;
+  }
+  if(gesture!=='check'&&gesture!=='rest')for(const {arm} of limbs)arm.rotation.z=0;
   body.position.y=Math.abs(Math.sin(phase))*.045*amount;
  };
  return root;

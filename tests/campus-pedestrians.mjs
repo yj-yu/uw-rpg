@@ -148,6 +148,24 @@ function checkPedestrians(addCampusPedestrians){
   check(follower.userData.persona.name==='Eli','alternative path retains named character');
   for(let i=0;i<1800;i++)narrowCrowd.update(.1,{x:1900,z:125});
   check(Math.abs(leader.position.x-follower.position.x)===3,'parallel paths stay separated');
+  // Camera culling must not change walking state or obstacle clearance.
+  const makeHidden=()=>{const scene=new Group();let closed=false;const c=addCampusPedestrians(T,scene,[road(401,2100,100)],height,()=>closed,[{name:'The Ave',x:2100,z:125}]);return {c,w:scene.children[0].children[0],close:()=>{closed=true;}};};
+  const visible=makeHidden(),hidden=makeHidden(),here={x:2100,z:125},away={x:0,z:0};
+  visible.c.update(0,here);hidden.c.update(0,here);
+  visible.close();hidden.close();
+  for(let i=0;i<20;i++){visible.c.update(.1,here);hidden.c.update(.1,away);}
+  hidden.c.update(0,here);
+  check(Math.abs(visible.w.position.z-hidden.w.position.z)<1e-8,'offscreen walkers respect the same obstruction');
+  // The existing rig is also used by the player; gestures must reset cleanly.
+  const rig=barista;const arms=rig.children[0].children.filter(m=>m.position.y===1.38);
+  rig.userData.animate(0,0,'check');
+  check(arms.length===2&&arms.every(a=>a.rotation.x===-.95),'role check raises both arms');
+  rig.userData.animate(0,0,'rest');
+  check(arms.every(a=>a.rotation.x===-.25),'runner recovery differs from checking notes');
+  rig.userData.animate(10,0,'scan');
+  check(Math.abs(rig.children[0].rotation.y)>.1,'steward scans surroundings');
+  rig.userData.animate(0,.61);
+  check(arms.every(a=>a.rotation.z===0&&a.rotation.x===0)&&rig.children[0].rotation.y===0,'normal walk resets role pose');
   return checks;
 }
 console.log('Campus pedestrian behavior: '+checkPedestrians(addCampusPedestrians)+' checks passed.');
