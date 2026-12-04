@@ -183,6 +183,18 @@ assert.equal(clockParts(Date.UTC(2028,11,31,23,59)).doy,366);
 assert.equal(clockParts(Date.UTC(2026,11,31,23,59)+60000).day,'2027-01-01');
 console.log('SNU Seattle solar direction, seasonal altitude and Pacific game clock passed');
 
+
+// Keep GLSL's smoothstep edge order defined on all WebGL implementations.
+// SNU's descending star and lunar limb masks are equivalent to complements
+// of ascending Hermite curves; the shader must not rely on undefined GLSL.
+const skySource=readFileSync(new URL('../systems/seattle-sky.js',import.meta.url),'utf8');
+assert(skySource.includes('(1.0-smoothstep(0.0,0.28,dd))'));
+assert(skySource.includes('(1.0-smoothstep(0.86,1.0,rr))'));
+const constantSteps=[...skySource.matchAll(/smoothstep\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,/g)];
+assert(constantSteps.length>=8);
+for(const m of constantSteps)assert(Number(m[1])<Number(m[2]),'Undefined GLSL smoothstep edge order: '+m[0]);
+console.log('SNU night sky: star and moon masks use defined ascending smoothstep edges');
+
 // SNU lunar approximation uses an absolute epoch and fixed Seattle PST, not the donor calendar.
 import {moonAt} from '../systems/seattle-sky.js';
 for(const year of [2024,2026,2028])for(const month of [0,3,6,9])for(const hour of [0,6,12,18]){
@@ -579,4 +591,18 @@ import {flowlineSides} from '../systems/terrain.js';
    }
   }
   console.log('Swept bridge landing: 48 assertions across both ends, sides and three orientations passed');
+ }
+
+
+ // Sparse adapter arrays must not crash the KAIST clipper or emit partial
+ // tree rows. JSON is dense, but runtime feature adapters can be sparse.
+ import {walkLine} from '../systems/landcover.js';
+ {
+  const sparseRings=[[[10,-20],,[14,-16]], [[10,-20],[14,-20],[, -16]], Array(3)];
+  for(const ring of sparseRings){let n=0;clip(ring,()=>n++);assert.equal(n,0);}
+  const samples=points=>{const out=[];walkLine(points,8,(x,z)=>out.push([x,z]));return out;};
+  for(const way of [[[0,0],[24,0],,[32,0]], [[0,0],[24,0],[,0]], Array(3), [[0,0],[24,0],[32,]]])assert.deepEqual(samples(way),[]);
+  assert.deepEqual(samples([[0,0],[3,0],[24,0]]),[[4,0],[12,0],[20,0]]);
+  let faces=0;clip([[10,-20],[14,-20],[14,-16],[10,-16]],()=>faces++);assert.equal(faces,2);
+  console.log('Sparse terrain/planting adapter checks passed');
  }
