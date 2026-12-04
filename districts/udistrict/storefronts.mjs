@@ -335,7 +335,31 @@ export function storefrontVertices(plans,height,grid){
    // backing samples for the plinth itself. No added geometry or collision.
    const outer=baySamples(l,r,u=>point(u,.075),height,wallBottom,grid);
    if(outer.length<2)continue;
-   const high=Math.max(...samples.map(s=>s.y),...outer.map(s=>s.y));
+   let high=Math.max(...samples.map(s=>s.y),...outer.map(s=>s.y));
+   // A piecewise-linear DEM can peak inside the narrow projection strip,
+   // not just on its two long edges. Include its end cuts and interior
+   // grid nodes; these are the remaining vertices of the clipped triangles.
+   // No extra mesh geometry or invented elevations.
+   if(grid&&Number.isInteger(grid.nx)&&Number.isInteger(grid.nz)&&grid.nx>=2&&grid.nz>=2&&
+      [grid.x,grid.z,grid.dx,grid.dz].every(Number.isFinite)&&grid.dx>0&&grid.dz>0){
+    const corners=[point(l),point(r),point(l,.075),point(r,.075)];
+    const xs=corners.map(c=>(c[0]-grid.x)/grid.dx),zs=corners.map(c=>(c[1]-grid.z)/grid.dz);
+    if(Math.min(...xs)>=0&&Math.max(...xs)<=grid.nx-1&&Math.min(...zs)>=0&&Math.max(...zs)<=grid.nz-1){
+     for(const u of [l,r]){
+      const cap=baySamples(.035,.075,offset=>point(u,offset),height,()=>wallBottom(u),grid);
+      if(cap.length<2){high=NaN;break;}
+      for(const s of cap)high=Math.max(high,s.y);
+     }
+     for(let iz=Math.ceil(Math.min(...zs));iz<=Math.floor(Math.max(...zs));iz++)
+      for(let ix=Math.ceil(Math.min(...xs));ix<=Math.floor(Math.max(...xs));ix++){
+       const x=grid.x+ix*grid.dx,z=grid.z+iz*grid.dz;
+       const rx=x-p.a[0],rz=z-p.a[1],u=rx*dx+rz*dz,offset=rx*p.n[0]+rz*p.n[1];
+       if(u>=l-1e-9&&u<=r+1e-9&&offset>=.035-1e-9&&offset<=.075+1e-9)
+        high=Math.max(high,height(x,z)+.12);
+      }
+    }
+   }
+   if(!Number.isFinite(high))continue;
    const band=top-.32,glassTop=band-.42,glassBottom=high+.38,f=.07,mullion=.055;
    if(glassTop<=glassBottom+.25||w<=2*f)continue;
    for(let j=0;j<steps;j++){
