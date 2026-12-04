@@ -365,6 +365,10 @@ function addGableMasonry(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=g;mesh.material=mesh.material.clone();mesh.material.map=map;
+    // Brighter mortar texels are recessed: invert the existing linear data
+    // texture as a height field. No additional texture or triangles.
+    // Scale is visual estimation, not surveyed masonry depth.
+    mesh.material.bumpMap=map;mesh.material.bumpScale=-.025;
     mesh.material.needsUpdate=true;
   }
 }
