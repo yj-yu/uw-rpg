@@ -99,16 +99,19 @@ export function clockParts(ms){
  const hour=d.getUTCHours()+d.getUTCMinutes()/60;
  return {doy,hour,clock:String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0'),day:d.toISOString().slice(0,10)};
 }
-export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=false,now=new Date(),onClock=()=>{}}={}){
+export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=false,quality='mid',now=new Date(),onClock=()=>{}}={}){
  const initial=review?Date.UTC(2026,2,21,12):gameDate(now);
  let ms=initial,previousMinute=-1,elapsed=0;
  let k=overcast?.65:0;
+ // SNU render.js blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, lines 80–83, 677:
+ // reuse its procedural-cloud octave budget; high enables the existing cirrus layer.
+ const oct=quality==='high'?4:quality==='low'?2:quality==='ultralow'?1:3;
  const KC=KEYS.map(k=>k.map(v=>typeof v==='string'?new T.Color(v):v));
  const color=()=>({value:new T.Color()});
  const U={top:color(),hor:color(),sunDir:{value:new T.Vector3()},sunCol:color(),uSunHaze:color(),
    uMoonDir:{value:new T.Vector3(0,-1,0)},uCloudLit:color(),uCloudDark:color(),uMoonCol:{value:new T.Color('#dfe6ff')},
    uCloud:{value:new T.Vector4(overcast?.85:.34,0,0,.6)},uScat:{value:.5},uNight:{value:0},
-   uTime:{value:0},uOct:{value:3},uSunSize:{value:.00008}};
+   uTime:{value:0},uOct:{value:oct},uSunSize:{value:.00008}};
  const sky=new T.Mesh(new T.SphereGeometry(2200,32,16),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,fog:false,uniforms:U,vertexShader:SKY_VS,fragmentShader:SKY_FS}));
  sky.frustumCulled=false;sky.renderOrder=-1000;sky.name='SNU Seattle procedural sky';scene.add(sky);
@@ -138,8 +141,13 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   // SNU render.js (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, line 841):
   // Rain clouds use the donor's grey light tint, not the clear-sky orange/blue
   // light alone. Keep the existing UW cloud geometry and simulated presets.
+  // SNU render.js (blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e, line 841):
+  // At night, use the donor's blue-grey cloud palette; blend the darker
+  // cloud layer back toward the local zenith instead of flat multiplication.
+  const cloudNight=1-Math.max(0,Math.min(1,(deg+10)/8));
+  U.uCloudLit.value.lerp(temp.set('#2b3346'),cloudNight);
   U.uCloudLit.value.lerp(temp.copy(rain).multiplyScalar(.4+.6*daylight),k*.7);
-  U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.52);
+  U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.55).lerp(U.top.value,.2);
   U.uScat.value=scat;U.uNight.value=(1-daylight)*(1-k)*(1-.6*Math.max(0,M.y));
   U.uMoonCol.value.set('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*(1-daylight)));
   sun.position.set(S.x*400,S.y*400,S.z*400);sun.intensity=sunI;
