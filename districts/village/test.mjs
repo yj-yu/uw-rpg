@@ -1311,3 +1311,21 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village furniture and groundcover footprint edge sampling passed');
 }
+
+// SNU support checks and KAIST woody-cover shadow receiving on both LODs.
+{
+ const area={id:4300,tags:{leisure:'garden'},points:[[-5,-5],[-5,5],[5,5],[5,-5],[-5,-5]]};
+ const flat={contains:()=>true,height:(x,z)=>x*.05+z*.03};
+ const sites=gardenCoverSites([area],[],flat);
+ assert.equal(sites.length,49);
+ assert.equal(gardenCoverSites([area],[],{...flat,height:(x,z)=>2*x}).length,0);
+ const p=sites[0];
+ const invalid={...flat,height:(x,z)=>Math.hypot(x-p.x-.32,z-p.z)<1e-6?NaN:flat.height(x,z)};
+ assert(!gardenCoverSites([area],[],invalid).some(q=>q.x===p.x&&q.z===p.z));
+ const scene=new T.Scene();assert.equal(addVillageGardenCover(T,scene,[area],[],flat),sites.length);
+ for(const lod of scene.children){
+  assert(lod.isLOD);assert(lod.levels.every(({object})=>object.receiveShadow&&!object.castShadow));
+  assert.equal(lod.levels[0].object.instanceMatrix,lod.levels[1].object.instanceMatrix);
+ }
+ console.log('Village SNU crown support and KAIST shadow receiving passed');
+}
