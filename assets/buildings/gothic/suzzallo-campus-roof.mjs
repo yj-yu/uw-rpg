@@ -235,6 +235,27 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
     trimGeo.computeVertexNormals();trimGeo.computeBoundingBox();trimGeo.computeBoundingSphere();
     const trimMesh=new T.Mesh(trimGeo,new T.MeshStandardMaterial({color:0xb6a68d,roughness:.9}));
     trimMesh.name='South wing stone rake bands';root.add(trimMesh);
+    // Estimated inset slate eave edging; never extend beyond the mapped roof.
+    const edging=[];
+    for(const [edge,innerDepth] of [[near,near+.16],[far,far-.16]]){
+      const y=d=>eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2));
+      const a=v(start,edge,y(edge)+.025),b=v(end,edge,y(edge)+.025);
+      const c=v(end,innerDepth,y(innerDepth)+.025),d=v(start,innerDepth,y(innerDepth)+.025);
+      const e=v(start,edge,y(edge)),f=v(end,edge,y(edge));
+      const quad=(a,b,c,d,normal)=>{
+        const ab=new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a));
+        const ac=new T.Vector3().fromArray(c).sub(new T.Vector3().fromArray(a));
+        edging.push(...(ab.cross(ac).dot(normal)>0?[a,b,c,a,c,d]:[a,c,b,a,d,c]).flat());
+      };
+      quad(a,b,c,d,new T.Vector3(0,1,0));
+      const [ox,oz]=plan.at(start,-edge),[ix,iz]=plan.at(start,-innerDepth);
+      quad(a,e,f,b,new T.Vector3(ox-ix,0,oz-iz));
+    }
+    const edgeGeo=new T.BufferGeometry();
+    edgeGeo.setAttribute('position',new T.Float32BufferAttribute(edging,3));
+    edgeGeo.computeVertexNormals();edgeGeo.computeBoundingBox();edgeGeo.computeBoundingSphere();
+    const edgeMesh=new T.Mesh(edgeGeo,new T.MeshStandardMaterial({color:0x4f5b55,roughness:.85}));
+    edgeMesh.name='South wing slate eave edging';root.add(edgeMesh);
   }
   return root;
 }
@@ -337,7 +358,7 @@ export function attachCampusSuzzalloBakedRoof(T,entry,scene,{detail='high'}={}){
 function validateBakedRoof(T,p,scene,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
   const expected=new Set(['South wing slate slopes','South wing brick gables',
-    ...(detail==='high'?['South wing folded ridge cap','South wing stone rake bands']:[])]);
+    ...(detail==='high'?['South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging']:[])]);
   const names=new Set();let valid=true,triangles=0;
   scene.updateMatrixWorld(true);
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
@@ -364,7 +385,7 @@ function validateBakedRoof(T,p,scene,detail){
         ![n.getX(i),n.getY(i),n.getZ(i)].every(Number.isFinite))valid=false;
     }
   });
-  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4641:6))return null;
+  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4649:6))return null;
   const box=new T.Box3().setFromObject(scene);
   if(Math.abs(box.min.y-eave)>1e-4||Math.abs(box.max.y-ridge-(detail==='high'?.065:0))>1e-4)return null;
   // Confirm the baked bearing and datum against the mapped roof plan.

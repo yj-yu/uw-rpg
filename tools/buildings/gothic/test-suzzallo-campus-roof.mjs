@@ -64,7 +64,7 @@ assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'invalid'}),null);
 const coarse=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert(coarse);assert.equal(coarse.userData.detail,'low');
 assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),6);
 model.remove(coarse);
-for(const [detail,count] of [['high',4641],['low',6]]){
+for(const [detail,count] of [['high',4649],['low',6]]){
  const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
  const {scene:roof}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
  roof.position.copy(model.position);roof.updateMatrixWorld(true);
@@ -87,9 +87,9 @@ for(const [distance,expected] of [[30,0],[90,1],[80,1],[70,0],[84,0],[86,1]]){
  lod.update(camera);assert.equal(lod.getCurrentLevel(),expected);
  assert(lod.levels[expected].object.visible&&!lod.levels[1-expected].object.visible);
 }
-for(const [level,count] of [[lod.levels[0],4641],[lod.levels[1],6]]){
+for(const [level,count] of [[lod.levels[0],4649],[lod.levels[1],6]]){
  let triangles=0;level.object.traverse(m=>{if(m.isMesh)triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;});assert.equal(triangles,count);
- const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-(count===4641?34.765:34.7))<1e-4);
+ const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-(count===4649?34.765:34.7))<1e-4);
  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(level.object,true)[0];const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-y)<1e-4);}
  assert.equal(new T.Raycaster(new T.Vector3(-35,100,-75),new T.Vector3(0,-1,0)).intersectObject(level.object,true).length,0);
 }
@@ -255,4 +255,19 @@ for(const [distance,level] of [[20,0],[90,1],[80,1],[70,0]]){
 }
 assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')),null);
 model.remove(roofLOD);assert.equal(model.children.length,before);
+}
+
+// Estimated near-only slate edging remains within the original mapped roof.
+{
+ const bytes=read('assets/buildings/gothic/suzzallo-south-roof-high.glb');
+ const {scene:edgeRoof}=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+ const edging=edgeRoof.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing slate eave edging'));
+ assert.equal(edging.geometry.index.count,24);
+ edgeRoof.position.copy(model.position);edgeRoof.updateMatrixWorld(true);
+ for(let i=1;i<19;i++)for(const d of [near+.04,near+.12,far-.04,far-.12]){
+  const [x,z]=p.at(start+(end-start)*i/19,-d);
+  const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(edgeRoof,true)[0];
+  const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2))+.025;
+  assert.equal(hit?.object.material.name,'South wing slate eave edging');assert(Math.abs(hit.point.y-y)<1e-4);
+ }
 }
