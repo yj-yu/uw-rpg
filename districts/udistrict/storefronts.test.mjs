@@ -76,6 +76,8 @@ for(const p of [...plans,fixture,reverse]){
  const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
  for(let i=0;i<a.positions.length;i+=9){
   // The solid sill has upward, downward and lateral faces tested below.
+  const [x0,y0,z0,x1,y1,z1,x2,y2,z2]=a.positions.slice(i,i+9);
+  if(y0===y1&&y1===y2&&(z1-z0)*(x2-x0)-(x1-x0)*(z2-z0)>0)continue;
   if(a.colors[i]===.225||a.colors[i]===.215||a.colors[i]===.205||a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
@@ -395,7 +397,14 @@ for(const p of [fixture,reverse]){
  assert.ok(verts.some(v=>Math.abs(v[2])<1e-9));
  assert.ok(verts.some(v=>Math.abs(v[2]+.035)<1e-9));
 }
-const returnTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.26).length;
+const returnTriangles=plans.reduce((count,p)=>{
+ const m=storefrontVertices([p],h,dem.grid),top=h(...p.center)+Math.min(3.15,p.h-.15);
+ for(let i=0;i<m.positions.length;i+=9){
+  const [x,y,z,X,Y,Z,U,V,W]=m.positions.slice(i,i+9);
+  if(y===top&&Y===top&&V===top&&(Z-z)*(U-x)-(X-x)*(W-z)>0)count++;
+ }
+ return count;
+},0);
 assert.equal(returnTriangles,flashingTriangles/5);
 
 // Side returns close the existing 35 mm offset only at exposed run ends.
@@ -731,12 +740,13 @@ for(const [material,hex] of [['brick',[167,120,100]],['concrete',[197,193,186]]]
  for(let i=0;i<neutral.colors.length;i+=3){
   const before=neutral.colors.slice(i,i+3),after=colored.colors.slice(i,i+3);
   if(before.join(',')===after.join(','))continue;
-  assert.deepEqual(before,[.37,.31,.27]);
-  assert.deepEqual(after,expected);
+  const cap=before.join(',')==='0.26,0.23,0.21';
+  if(!cap)assert.deepEqual(before,[.37,.31,.27]);
+  assert.deepEqual(after,cap?expected.map(v=>v*.70):expected);
   assert.ok(colored.materialIndices[0].includes(i/3));
   changed++;
  }
- assert.equal(changed,6);
+ assert.equal(changed,12);
 }
 const noShellTags=storefrontVertices(plans.map(({shellMaterial,...p})=>p),h,dem.grid);
 assert.deepEqual(exact.positions,noShellTags.positions);
@@ -745,7 +755,7 @@ assert.deepEqual(exact.ids,noShellTags.ids);
 let mappedHeaderVertices=0;
 for(let i=0;i<exact.colors.length;i+=3){
  if(exact.colors[i]===noShellTags.colors[i]&&exact.colors[i+1]===noShellTags.colors[i+1]&&exact.colors[i+2]===noShellTags.colors[i+2])continue;
- assert.deepEqual(noShellTags.colors.slice(i,i+3),[.37,.31,.27]);
+ assert.ok([[.37,.31,.27],[.26,.23,.21]].some(c=>c.every((v,j)=>v===noShellTags.colors[i+j])));
  assert.ok(exact.materialIndices[0].includes(i/3));
  mappedHeaderVertices++;
 }
@@ -852,11 +862,12 @@ for(let shellTint=0;shellTint<shellPalette.length;shellTint++){
  let changed=0;
  for(let i=0;i<tinted.colors.length;i+=3){
   if(tinted.colors.slice(i,i+3).every((c,j)=>c===neutral.colors[i+j]))continue;
-  assert.deepEqual(neutral.colors.slice(i,i+3),[.37,.31,.27]);
-  assert.deepEqual(tinted.colors.slice(i,i+3),expected);
+  const cap=neutral.colors.slice(i,i+3).join(',')==='0.26,0.23,0.21';
+  if(!cap)assert.deepEqual(neutral.colors.slice(i,i+3),[.37,.31,.27]);
+  assert.deepEqual(tinted.colors.slice(i,i+3),cap?expected.map(v=>v*.70):expected);
   assert.ok(tinted.materialIndices[0].includes(i/3));changed++;
  }
- assert.equal(changed,6);
+ assert.equal(changed,12);
 }
 const tintPlans=plans.filter(p=>p.shellTint!==undefined);
 assert.ok(tintPlans.length>0);
@@ -869,7 +880,7 @@ let tintVertices=0;
 const masonryTint=new Set(exact.materialIndices[0]);
 for(let i=0;i<exact.colors.length;i+=3){
  if(exact.colors.slice(i,i+3).every((c,j)=>c===untinted.colors[i+j]))continue;
- assert.deepEqual(untinted.colors.slice(i,i+3),[.37,.31,.27]);
+ assert.ok([[.37,.31,.27],[.26,.23,.21]].some(c=>c.every((v,j)=>v===untinted.colors[i+j])));
  assert.ok(masonryTint.has(i/3));tintVertices++;
 }
 assert.ok(tintVertices>0);
