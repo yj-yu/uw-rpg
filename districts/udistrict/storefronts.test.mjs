@@ -1073,3 +1073,16 @@ const reorderedBuildings={...world,buildings:[...world.buildings].reverse()};
 const reorderedPlans=planStorefronts(reorderedBuildings);
 assert.deepEqual(reorderedPlans,plans);
 assert.deepEqual(storefrontVertices(reorderedPlans,h,dem.grid),exact);
+
+
+// Duplicate identifiers cannot safely select a common batch owner. Keep
+// their footprints as occluders but do not stack storefront meshes.
+const duplicateIdWorld={...partialWorld,buildings:[...partialWorld.buildings,
+ {...partialWorld.buildings[0],points:[[20,0],[30,0],[30,8],[20,8],[20,0]]}]};
+assert.deepEqual(planStorefronts(duplicateIdWorld),[]);
+assert.deepEqual(planStorefronts(duplicateIdWorld,new Set([1])),[]);
+assert.deepEqual(planStorefronts({...duplicateIdWorld,buildings:[...duplicateIdWorld.buildings].reverse()}),[]);
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[{...partialWorld.buildings[0],id:null}]}),[]);
+const duplicatedBlockers={...obstructed,buildings:[...obstructed.buildings,
+ {...obstructed.buildings[1],points:[[25,-8],[26,-8],[26,-7],[25,-7],[25,-8]]}]};
+assert.deepEqual(planStorefronts(duplicatedBlockers),planStorefronts(obstructed));
