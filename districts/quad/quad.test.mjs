@@ -70,6 +70,20 @@ assert.equal(quadHangingTwigs(tip,.6,()=>4).length,0);
 assert.equal(quadHangingTwigs(tip,.6,()=>NaN).length,0);
 assert.equal(quadHangingTwigs(tip,.6,flat,()=>true).length,0);
 assert.equal(quadHangingTwigs(tip,.6,flat,(x,z)=>z>3.1).length,1);
+
+ // A narrow terrain/obstacle issue between otherwise clear endpoints must
+ // remove only that branchlet, preserving the other mapped tree detail.
+ for(let k=0;k<twigs.length;k++){
+  const twig=twigs[k];
+  for(const [a,b] of [[tip,twig.joint],[twig.joint,twig.end]]){
+   const steps=Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.10);
+   const x=a[0]+(b[0]-a[0])/steps,z=a[2]+(b[2]-a[2])/steps;
+   const hit=(u,v)=>Math.hypot(u-x,v-z)<.009;
+   assert.deepEqual(quadHangingTwigs(tip,.6,flat,hit),[twigs[1-k]]);
+   assert.deepEqual(quadHangingTwigs(tip,.6,(u,v)=>hit(u,v)?4:0),[twigs[1-k]]);
+   assert.deepEqual(quadHangingTwigs(tip,.6,(u,v)=>hit(u,v)?NaN:0),[twigs[1-k]]);
+  }
+ }
 console.log('Hanging branchlet determinism and ground/obstacle clearance checks passed');
 const worldPath=new URL('../../data/world.json',import.meta.url);
 if(existsSync(worldPath)){
