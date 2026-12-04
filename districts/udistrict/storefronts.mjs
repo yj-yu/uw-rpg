@@ -504,9 +504,12 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
  // identical geometry (z-fighting and extra draw calls), or silently reuse
  // an overlay belonging to a different terrain or world instance.
  const previous=surveyedMounts.get(scene);
- if(previous?.result.mesh.parent===scene){
-  return previous.world===world&&previous.terrain===terrain&&previous.dem===dem&&previous.height===terrain.height&&previous.ground===terrain.ground?previous.result:empty();
- }
+ const mounted=previous?.result.mesh.parent===scene;
+ if(mounted&&!(previous.world===world&&previous.terrain===terrain&&previous.dem===dem&&
+    previous.height===terrain.height&&previous.wet===terrain.wet&&previous.ground===terrain.ground&&
+    previous.position===pos&&previous.positionVersion===pos.version))return empty();
+ // Even unchanged references can have invalid in-place terrain edits. Recheck
+ // the touched cells before returning a cached overlay; never add a second mesh.
  // Verify every DEM cell touched by the supporting wall and its shallow
  // frontage envelope, not only the endpoints and building center. Split
  // long/diagonal walls into half-cell segments to keep this conservative
@@ -556,7 +559,9 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem){
    if(!checkArea([at(l,0),at(r,0),at(l,.075),at(r,.075)]))return empty();
   }
  }
+ if(mounted)return previous.result;
  const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
- if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,ground:terrain.ground,result});
+ if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
+  position:pos,positionVersion:pos.version,result});
  return result;
 }

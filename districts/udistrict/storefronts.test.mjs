@@ -558,6 +558,22 @@ if(process.argv.includes('--three')){
  assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain},dem).count,0);
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,{...dem}).count,0);
  assert.equal(scene.children.length,1);
+ // Mutating the same terrain object must not bypass the survey gate.
+ const originalWet=terrain.wet;
+ terrain.wet=()=>true;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ terrain.wet=originalWet;
+ groundPos.setY(interior,interiorY+1);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ groundPos.setY(interior,interiorY);
+ const replacementPosition=groundPos.clone();
+ ground.geometry.setAttribute('position',replacementPosition);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ ground.geometry.setAttribute('position',groundPos);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ groundPos.needsUpdate=true;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(scene.children.length,1);
  // Explicit removal permits a fresh mount; the caller owns disposal.
  scene.remove(mounted.mesh);
  mounted.mesh.geometry.dispose();mounted.mesh.material.forEach(m=>m.dispose());
