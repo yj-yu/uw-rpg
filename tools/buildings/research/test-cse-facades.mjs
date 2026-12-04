@@ -559,6 +559,26 @@ for(const b of hits){
   assert(transoms.every(a=>a.y<fh));assert(sideMullions.every(a=>a.y<fh));
  }
  if(p.profile.kind==='ieb'){
+   const fascia=p.panels.filter(a=>a.iebEntryCanopy==='fascia');
+   const lamps=p.panels.filter(a=>a.iebEntryCanopy==='light');
+   assert.equal(fascia.length,1);
+   const f=fascia[0], canopy=p.panels.find(a=>a.mat==='black'&&a.ht===.22&&a.d===.72&&a.angle===f.angle&&a.w===f.w&&Math.abs(a.y-f.y-.05)<1e-8);
+   assert(canopy);assert.equal(f.mat,'iebTrim');
+   const tangent=q=>-(q.x-canopy.x)*Math.cos(canopy.angle)+(q.z-canopy.z)*Math.sin(canopy.angle);
+   const normal=q=>(q.x-canopy.x)*Math.sin(canopy.angle)+(q.z-canopy.z)*Math.cos(canopy.angle);
+   assert(Math.abs(normal(f)-.34)<1e-8);
+   assert(Math.abs(tangent(f))<1e-8);
+   assert(Math.abs(f.y-f.ht/2-(canopy.y-canopy.ht/2))<1e-8);
+   assert.equal(lamps.length,Math.max(1,Math.floor(canopy.w/1.4)));
+   for(const [i,q] of lamps.entries()){
+    assert.equal(q.mat,'soffitLight');assert.equal(q.angle,canopy.angle);
+    assert(Math.abs(q.y+q.ht/2-(canopy.y-canopy.ht/2))<1e-8);
+    assert(Math.abs(normal(q)-.11)<1e-8);
+    assert(Math.abs(tangent(q)-canopy.w*((i+.5)/lamps.length-.5))<1e-8);
+    assert(Math.abs(tangent(q))+q.w/2<canopy.w/2);
+    assert(Math.abs(normal(q))+q.d/2<canopy.d/2);
+   }
+
   // East-facing workshop glazing: tall visual cues, no collision edits.
   const workshop=p.panels.filter(a=>a.workshopGlazing);
   const wp=workshop.filter(a=>a.workshopGlazing==='pane');
