@@ -782,3 +782,39 @@ import {flowlineSides} from '../systems/terrain.js';
  }
  console.log('Swept bridge landing entry: '+checks+' assertions passed');
 }
+
+
+// SNU hasSide reuse: explicit OSM side tags and the actual Seattle street bins.
+import {sidewalkSigns,buildStreets} from '../systems/streets.js';
+function sidewalkRegression(sidewalkSigns,buildStreets,assert){
+ const cases=[
+  [{},[-1,1]],[{sidewalk:'left'},[-1]],[{sidewalk:'right'},[1]],
+  [{sidewalk:'both'},[-1,1]],[{sidewalk:'no'},[]],[{sidewalk:'separate'},[]],
+  [{'sidewalk:both':'no'},[]],[{'sidewalk:both':'yes'},[-1,1]],
+  [{'sidewalk:both':'separate','sidewalk:right':'yes'},[1]],
+  [{sidewalk:'both','sidewalk:right':'separate'},[-1]],
+  [{sidewalk:'left','sidewalk:left':'no','sidewalk:right':'yes'},[1]],
+  [{sidewalk:'no','sidewalk:left':'yes'},[-1]],
+  [{sidewalk:'left',oneway:'-1'},[-1]],
+  [{'sidewalk:left':'separate','sidewalk:right':'no'},[]]
+ ];
+ let count=0;
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [tags,expected] of cases){
+  assert.deepEqual(sidewalkSigns(tags),expected);count++;
+  for(const [a,b] of [[[0,0],[0,-6]],[[0,0],[6,0]],[[0,0],[0,6]],[[0,0],[-6,0]]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[a,b],tags:{highway:'residential',width:'6',...tags}}]);
+   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   for(const [kind,offset] of [['walk',3.85],['curb',3.075]]){
+    const sides=bins[kind].map(([x,,z])=>((x-(a[0]+b[0])/2)*-dz+(z-(a[1]+b[1])/2)*dx)/len);
+    assert.equal(sides.length,expected.length);count++;
+    for(let i=0;i<sides.length;i++){assert(Math.abs(sides[i]-expected[i]*offset)<1e-8);count++}
+   }
+  }
+ }
+ assert.deepEqual(sidewalkSigns({},false),[]);count++;
+ return count;
+}
+console.log('SNU sidewalk-side geometry assertions passed:',sidewalkRegression(sidewalkSigns,buildStreets,assert));
