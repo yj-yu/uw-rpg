@@ -335,15 +335,17 @@ export function researchPlan(b) {
       panels.at(-1).lsbTimberSeam=true;
      }else add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
      if(solar&&f>=2){
-      // Project solar-fin close-up: slender horizontal glass
-      // divisions behind the vertical fins. Estimated 45 mm metal profile,
-      // kept behind the existing center mullion and inside each glass bay.
-      add("metal",t,y+fh*.52,w,.045,.10,.13);
-      // Project detail shows several horizontal curtain-wall divisions between
-      // the broad silver spandrels. Two slim intermediate rails, not fin frames.
-      // Their positions and 40 mm profile are illustrative, not surveyed.
-      for(const side of [-1,1])
-       add("metal",t,y+fh*.52+side*glassHeight*.28,w,.04,.10,.13);
+      // Keep the three aligned transom lines continuous behind the solar
+      // fins, across one straight mapped edge only. Reuse the existing
+      // metal batch and section; no joins across corners or change to glass.
+      if(j===0){
+       add("metal",len/2,y+fh*.52,len-.04,.045,.10,.13);
+       panels.at(-1).lsbSolarTransom="center";
+       for(const side of [-1,1]){
+        add("metal",len/2,y+fh*.52+side*glassHeight*.28,len-.04,.04,.10,.13);
+        panels.at(-1).lsbSolarTransom=side<0?"lower":"upper";
+       }
+      }
       // The project documents two frameless glass segments per story/module,
       // eight vertically stacked across four levels, held by custom mullions.
       // Alternate existing bays to approximate the documented column count;

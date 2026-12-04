@@ -1034,28 +1034,32 @@ for(const b of hits){
   const custom=p.panels.filter(a=>a.mat==='metal'&&a.w===.105&&a.d===.22);
   assert.equal(custom.length,62*4);
   assert(custom.every(a=>Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30&&a.y-a.ht/2>=p.h/3));
-  const transoms=p.panels.filter(a=>a.mat==='metal'&&a.ht===.045&&a.d===.10);
-  assert(transoms.length>=400);
-  assert.equal(transoms.length,p.panels.filter(a=>a.mat==='lsbGlass'&&a.y>p.h/3&&Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30).length);
-  const intermediate=p.panels.filter(a=>a.mat==='metal'&&a.ht===.04&&a.d===.10);
-  assert.equal(intermediate.length,transoms.length*2);
-  for(const a of transoms){
-   const pair=intermediate.filter(q=>q.angle===a.angle&&q.w===a.w&&Math.abs(q.x-a.x)<1e-7&&Math.abs(q.z-a.z)<1e-7&&Math.abs(Math.abs(q.y-a.y)-fh*.88*.28)<1e-7);
-   assert.equal(pair.length,2);
-   assert((pair[0].y-a.y)*(pair[1].y-a.y)<0);
-   assert(pair.every(q=>Math.abs(q.y-a.y)+q.ht/2<fh*.88/2));
-  }
-  for(const a of transoms){
-   assert(Math.sin(a.angle)<-.30&&Math.cos(a.angle)>.30);
-   assert(a.y-a.ht/2>=p.h/3);
-   const g=p.panels.filter(q=>q.mat==='lsbGlass'&&q.angle===a.angle&&Math.abs(q.y-a.y)<1e-8&&
-    Math.abs(a.x-q.x-.06*Math.sin(a.angle))<1e-7&&Math.abs(a.z-q.z-.06*Math.cos(a.angle))<1e-7);
-   assert.equal(g.length,1);
-   assert.equal(a.w,g[0].w);
-   assert(a.ht<g[0].ht);
-   const mullions=p.panels.filter(q=>q.mat==='metal'&&((q.w===.055&&q.d===.16)||(q.w===.105&&q.d===.22))&&q.angle===a.angle&&
-    Math.abs(q.y-a.y)<1e-8&&Math.abs(q.x-a.x-.01*Math.sin(a.angle))<1e-7&&Math.abs(q.z-a.z-.01*Math.cos(a.angle))<1e-7);
-   assert.equal(mullions.length,1);
+  // Continuous transoms must cover every original glazed bay without
+  // extending past an OSM edge or changing the custom mullion geometry.
+  const transoms=p.panels.filter(a=>a.lsbSolarTransom);
+  assert.equal(transoms.length,solarEdges.length*4*3);
+  for(const e of solarEdges)for(let f=2;f<6;f++){
+   const angle=Math.atan2(e.nx,e.nz),x=(e.a[0]+e.q[0])/2+e.nx*.13,z=(e.a[1]+e.q[1])/2+e.nz*.13;
+   const cy=(f+.52)*fh;
+   const rails=transoms.filter(q=>q.angle===angle&&Math.hypot(q.x-x,q.z-z)<1e-7&&Math.abs(q.y-cy)<fh*.4);
+   assert.equal(rails.length,3);
+   for(const q of rails){
+    const offset=q.lsbSolarTransom==='center'?0:(q.lsbSolarTransom==='lower'?-1:1)*fh*.88*.28;
+    assert.equal(q.mat,'metal');assert.equal(q.d,.10);
+    assert.equal(q.ht,q.lsbSolarTransom==='center'?.045:.04);
+    assert(Math.abs(q.y-cy-offset)<1e-7);
+    assert(Math.abs(q.w-e.len+.04)<1e-7);
+    assert(Math.abs(offset)+q.ht/2<fh*.88/2);
+   }
+   const n=Math.max(1,Math.round(e.len)),bay=e.len/n;
+   for(let j=0;j<n;j++){
+    const t=(j+.5)/n,gx=e.a[0]+(e.q[0]-e.a[0])*t+e.nx*.07,gz=e.a[1]+(e.q[1]-e.a[1])*t+e.nz*.07;
+    const glass=p.panels.filter(q=>q.mat==='lsbGlass'&&q.angle===angle&&Math.abs(q.y-cy)<1e-7&&Math.hypot(q.x-gx,q.z-gz)<1e-7);
+    assert.equal(glass.length,1);
+    assert(Math.abs((j+.5)*bay-e.len/2)+glass[0].w/2<=rails[0].w/2+1e-8);
+    const mullions=p.panels.filter(q=>q.mat==='metal'&&((q.w===.055&&q.d===.16)||(q.w===.105&&q.d===.22))&&q.angle===angle&&Math.abs(q.y-cy)<1e-7&&Math.hypot(q.x-gx-e.nx*.07,q.z-gz-e.nz*.07)<1e-7);
+    assert.equal(mullions.length,1);
+   }
   }
  }
  for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?(a.roofPavilion?3.251:.79):p.profile.kind==='allen'?(a.allenPenthouse?1.601:.70):.29):.001));}
