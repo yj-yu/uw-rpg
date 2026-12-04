@@ -1295,3 +1295,49 @@ if(T){
  };
  assert.deepEqual(buildOverlay(true),buildOverlay(false));
 }
+
+
+// Reuse the mapped building broad phase and live predicate for airborne
+// petals; hide the instance only while it overlaps the building footprint.
+if(T){
+ const {quadAirborneBuildingBlocker}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../../systems/flowering-cherry.js',import.meta.url))).toString('base64'));
+ const block={points:[[-17.5,7],[-16,7],[-16,13],[-17.5,13],[-17.5,7]]};
+ const world={...w,buildings:[block],roads:[],trees:[{id:721,point:[-20,10],tags:{species:'Yoshino Cherry'}},{id:722,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
+ const blocked=(x,z,r)=>x+r>=-17.5&&x-r<=-16&&z+r>=7&&z-r<=13;
+ let calls=0;
+ const probe=quadAirborneBuildingBlocker(world,[[-20,10],[20,-10]],(x,z,r)=>{calls++;return blocked(x,z,r)});
+ assert(!probe(20,-10));assert.equal(calls,0);
+ assert(probe(-17,10));assert.equal(calls,1);
+ assert(!probe(-18,10));assert.equal(calls,1);
+ // A courtyard or other permitted opening remains governed by the live
+ // predicate rather than the coarse bounding box.
+ assert(!quadAirborneBuildingBlocker(world,[[-20,10]],()=>false)(-17,10));
+ const build=world=>{
+  const scene=new T.Scene();
+  const result=replaceQuadLandscapeTrees(T,scene,world,{heightAt:(x,z)=>30+.01*x,blocked,ground:{},
+   addQuadLandscape:(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}}),addFallingPetals:cherryPetals});
+  return {result,mesh:scene.getObjectByName('Falling Yoshino petals')};
+ };
+ // Removing the map broad-phase building reproduces the old flight
+ // behavior while keeping the same collision predicate and tree nodes.
+ const a=build({...world,buildings:[]}),b=build(world);
+ assert.equal(a.mesh.count,22);assert.equal(b.mesh.count,22);
+ let culled=0,restored=0;const was=new Set();
+ for(let frame=0;frame<180;frame++){
+  for(const s of [a,b])s.result.update(.1,{x:0,z:0});
+  const aa=a.mesh.instanceMatrix.array,bb=b.mesh.instanceMatrix.array;
+  for(let i=0;i<a.mesh.count;i++){
+   const k=i*16;
+   for(const j of [12,13,14,15])assert.equal(aa[k+j],bb[k+j]);
+   if(blocked(aa[k+12],aa[k+14],.07)){
+    culled++;was.add(i);
+    for(const j of [0,1,2,4,5,6,8,9,10])assert.equal(bb[k+j],0);
+   }else{
+    if(was.delete(i))restored++;
+    for(let j=0;j<16;j++)assert.equal(aa[k+j],bb[k+j]);
+   }
+  }
+ }
+ assert(culled>0);assert(restored>0);
+}
