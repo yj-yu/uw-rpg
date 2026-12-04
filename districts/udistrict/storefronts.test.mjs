@@ -558,6 +558,15 @@ if(process.argv.includes('--three')){
  assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain},dem).count,0);
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,{...dem}).count,0);
  assert.equal(scene.children.length,1);
+ assert.equal(mounted.mesh.visible,false);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ // A caller-hidden overlay must stay hidden after a rejected retry.
+ mounted.mesh.visible=false;
+ assert.equal(mountSurveyedStorefronts(T,scene,{...world},terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mounted.mesh.visible,false);
+ mounted.mesh.visible=true;
  // Mutating the same terrain object must not bypass the survey gate.
  const originalWet=terrain.wet;
  terrain.wet=()=>true;
@@ -565,15 +574,18 @@ if(process.argv.includes('--three')){
  terrain.wet=originalWet;
  groundPos.setY(interior,interiorY+1);
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mounted.mesh.visible,false);
  groundPos.setY(interior,interiorY);
  const replacementPosition=groundPos.clone();
  ground.geometry.setAttribute('position',replacementPosition);
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
  ground.geometry.setAttribute('position',groundPos);
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mounted.mesh.visible,true);
  groundPos.needsUpdate=true;
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
  assert.equal(scene.children.length,1);
+ assert.equal(mounted.mesh.visible,false);
  // Explicit removal permits a fresh mount; the caller owns disposal.
  scene.remove(mounted.mesh);
  mounted.mesh.geometry.dispose();mounted.mesh.material.forEach(m=>m.dispose());
