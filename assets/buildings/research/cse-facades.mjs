@@ -271,7 +271,8 @@ export function researchPlan(b) {
       // Vitro's case study photograph shows a tall, minimally framed glazed
       // atrium with cable-supported panes. Use opaque exterior glazing cues,
       // not a transparent interior. All fitting dimensions are estimates.
-      const cy=y+fh*.5, gh=fh-.09;
+      // Narrow the estimated horizontal glazing joint from 90 mm to 24 mm.
+      const cy=y+fh*.5, gh=fh-.024;
       add("lsbGlass",t,cy,w,gh,.11,.07);
       panels.at(-1).pointAtrium="pane";
       for(const side of [-1,1]){
@@ -279,7 +280,7 @@ export function researchPlan(b) {
        // separate floor-height frame pieces. Bridge the inter-floor gaps
        // with one uninterrupted cable per position, within the old pane limits.
        if(f===1){
-        const low=fh+.045,high=h-.045;
+        const low=fh+.012,high=h-.012;
         add("metal",t+side*w*.35,(low+high)/2,.018,high-low,.065,.12);
         panels.at(-1).pointAtrium="cable";
        }
@@ -304,7 +305,9 @@ export function researchPlan(b) {
      }
      else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,finBay?.105:.055,glassHeight,finBay?.22:.16,.14);}
      if(pointAtrium){
-      add("metal",t,y+fh-.03,bay-.04,.06,.10,.12);
+      // Point-supported glass has fine joints, not projecting metal transoms.
+      // Keep the dark joint behind the glass face, and inside the roof height.
+      add("black",t,y+fh-(f===profile.floors-1?.012:0),bay-.04,.024,.06,.09);
       panels.at(-1).pointAtrium="rail";
      }else if(solar&&f>=2){
       // The south elevation has continuous pale metal bands across the
