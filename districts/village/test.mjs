@@ -619,11 +619,11 @@ const sidewalkBed={id:110,tags:{leisure:'garden'},points:[[0,0],[0,20],[20,20],[
 const sidewalkRoad={tags:{highway:'residential',width:'6',sidewalk:'left'},points:[[0,10],[20,10]]};
 const leftCover=gardenCoverSites([sidewalkBed],[sidewalkRoad],flatDrape);
 assert(leftCover.length>0);
-assert(leftCover.every(s=>s.z<=6.53||s.z>=15.17));
-assert(leftCover.some(s=>s.z<6.53));
+assert(leftCover.every(s=>s.z<=4.83||s.z>=13.47));
+assert(leftCover.some(s=>s.z>13.47));
 const rightCover=gardenCoverSites([sidewalkBed],[{...sidewalkRoad,tags:{...sidewalkRoad.tags,sidewalk:'right'}}],flatDrape);
-assert(rightCover.every(s=>s.z<=4.83||s.z>=13.47));
-assert(rightCover.some(s=>s.z>13.47));
+assert(rightCover.every(s=>s.z<=6.53||s.z>=15.17));
+assert(rightCover.some(s=>s.z<6.53));
 const noSidewalk=gardenCoverSites([sidewalkBed],[{...sidewalkRoad,tags:{...sidewalkRoad.tags,sidewalk:'separate'}}],flatDrape);
 assert(noSidewalk.some(s=>s.z>13.47&&s.z<15.17));
 assert(noSidewalk.length>leftCover.length);
@@ -756,8 +756,8 @@ console.log('Mapped Village garden, turf and plaza furniture clearance passed');
 // The shared street renderer adds 1.7 m sidewalks beyond the carriageway.
 const propStreet=road(990,{highway:'residential',width:'6',sidewalk:'left'},[pt(-10,0),pt(10,0)]);
 const leftPropGuard=villageFurnitureClearance({origin,roads:[propStreet]});
-for(const [x,z,r,expected] of [[0,5.5,1.4,true],[0,-5.5,1.4,false],[0,6.2,1.4,false],[0,-4.3,1.4,true],[0,0,0,true]])assert.equal(leftPropGuard(...pt(x,z),r),expected);
-for(const [side,z,expected] of [['right',-5.5,true],['right',5.5,false],['separate',5.5,false],['no',5.5,false]]){
+for(const [x,z,r,expected] of [[0,-5.5,1.4,true],[0,5.5,1.4,false],[0,-6.2,1.4,false],[0,4.3,1.4,true],[0,0,0,true]])assert.equal(leftPropGuard(...pt(x,z),r),expected);
+for(const [side,z,expected] of [['right',5.5,true],['right',-5.5,false],['separate',5.5,false],['no',5.5,false]]){
  const guard=villageFurnitureClearance({origin,roads:[{...propStreet,tags:{...propStreet.tags,sidewalk:side}}]});
  assert.equal(guard(...pt(0,z),1.4),expected);
 }
@@ -767,12 +767,18 @@ for(const [tags,left,right] of [
  [{'sidewalk:both':'separate'},false,false],
  [{'sidewalk:both':'yes','sidewalk:left':'no'},false,true],
  [{'sidewalk:both':'yes','sidewalk:right':'separate'},true,false],
- [{sidewalk:'left','sidewalk:both':'no'},true,false],
+ [{sidewalk:'left','sidewalk:both':'no'},false,false],
+ [{sidewalk:'no','sidewalk:left':'yes'},true,false],
+ [{sidewalk:'left','sidewalk:right':'yes'},true,true],
+ [{sidewalk:'both','sidewalk:left':'private'},false,true],
  [{sidewalk:'both','sidewalk:left':'separate','sidewalk:right':'no'},false,false],
 ]){
  const guard=villageFurnitureClearance({origin,roads:[road(991,{highway:'residential',width:'6',...tags},[pt(-10,0),pt(10,0)])]});
- assert.equal(guard(...pt(0,5.5),1.4),left);
- assert.equal(guard(...pt(0,-5.5),1.4),right);
+ assert.equal(guard(...pt(0,-5.5),1.4),left);
+ assert.equal(guard(...pt(0,5.5),1.4),right);
+ const reversed=villageFurnitureClearance({origin,roads:[road(992,{highway:'residential',width:'6',...tags},[pt(10,0),pt(-10,0)])]});
+ assert.equal(reversed(...pt(0,5.5),1.4),left);
+ assert.equal(reversed(...pt(0,-5.5),1.4),right);
  assert.equal(guard(...pt(0,0),0),true);
 }
 console.log('Village furniture shared sidewalk and carriageway clearance passed');

@@ -1,7 +1,7 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing,colorParcelVertices,drapeTriangles} from '../../systems/landcover.js';
-import {roadGrain,mappedRoadWidth} from '../../systems/streets.js';
+import {roadGrain,mappedRoadWidth,sidewalkSigns} from '../../systems/streets.js';
 import {triangleHeight,flowlineSides} from '../../systems/terrain.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
@@ -376,14 +376,13 @@ function surfaceClearanceSegments(roads){
   if((t.area==='yes'&&!validClosedRing(road.points))||!t.highway||['proposed','construction','raceway','corridor','elevator'].includes(t.highway)||
    t.tunnel==='yes'||(t.bridge&&t.bridge!=='no')||t.location==='underground'||
    (t.indoor&&t.indoor!=='no')||(t.level&&String(t.level)!=='0'))continue;
-  // Mirror the current shared KAIST-derived street renderer's widths and
-  // sidewalk offsets (systems/streets.js, blob 317921e73e4e9ed47ae371f3a53e60066acc6a0f).
+  // Reuse the shared SNU-derived sidewalk side/precedence helper (UW main
+  // systems/streets.js blob eeaf3b116a2690c8b91159eedd1b6bee18377d0d).
   // Decorative meshes must not occupy rendered sidewalks.
   const fallback={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
   const half=(mappedRoadWidth(t.width)||fallback[t.highway]||fallback[t.highway.replace(/_link$/,'')]||3)/2;
   const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(t.highway);
-  const side=t.sidewalk??t['sidewalk:both'];
-  const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway)&&side!=='no'&&side!=='separate';
+  const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway);
   for(let i=1;i<(road.points||[]).length;i++){
    const a=road.points[i-1],b=road.points[i];
    // Shared woodland input validation: never bridge gaps in malformed ways.
@@ -391,9 +390,7 @@ function surfaceClearanceSegments(roads){
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(len<.05)continue;
    segments.push([a,b,half]);
-   if(sidewalk)for(const sign of [-1,1]){
-    const specific=t[sign===1?'sidewalk:left':'sidewalk:right'];
-    if(specific==='no'||specific==='separate'||side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;
+   if(sidewalk)for(const sign of sidewalkSigns(t)){
     const off=sign*(half+.85),ox=-dz/len*off,oz=dx/len*off;
     segments.push([[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85]);
    }
