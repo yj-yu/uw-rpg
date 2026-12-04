@@ -408,7 +408,17 @@ function simpleBoundary(r) {
 // Round signed elevation differences symmetrically, including negative half-tenths.
 // Use the same convention for shoreline, shared datum and peer comparisons.
 const signedDecimetres = value => Math.sign(value)*Math.round(Math.abs(value)*10)/10 || 0;
-function attachWaterEvidence(target, terrain, world) {
+// Compare the same validated dry approach samples with the existing model datum.
+// Re-sample the unrounded heights at those coordinates, not the displayed profile.
+// This is a range of sampled land elevations, not a flood or depth estimate.
+function approachDatumRange(profile,height,level) {
+  if(!Array.isArray(profile)||!profile.length)return null;
+  const offsets=profile.map(s=>height(...s.xz)-level);
+  if(!offsets.every(Number.isFinite))return null;
+  return {minimumMetres:signedDecimetres(Math.min(...offsets)),
+    maximumMetres:signedDecimetres(Math.max(...offsets))};
+}
+function attachWaterEvidence(target, terrain, world, sampledHeight) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
@@ -485,7 +495,11 @@ function attachWaterEvidence(target, terrain, world) {
   if(!Number.isFinite(ground))return;
   const bearingAmbiguous=nearCandidates.some(q=>q.d-distance<=tieTolerance &&
     Math.hypot(q.x-nearest[0],q.z-nearest[1])>tieTolerance);
+  const primary=approachDatumRange(target.approachProfile,sampledHeight,lakes[0].level);
+  const alternative=approachDatumRange(target.alternativeApproachProfile,sampledHeight,lakes[0].level);
   target.waterEvidence={
+    ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
+    ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
     waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:lakes[0].level,
     mappedBoundaryDistanceMetres:Math.round(distance*10)/10 || 0,
@@ -670,6 +684,11 @@ function withFieldNotes(target) {
       notes.push('Equally near mapped boundary points give no unique compass bearing; record the distance without selecting a direction.');
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    const primary=w.primaryApproachGroundMinusWater, alternative=w.alternativeApproachGroundMinusWater;
+    if(primary){
+      const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
+      notes.push('Field task: sampled dry-ground elevation minus the same model water datum along the primary 6 m entry: '+range(primary)+(alternative?'; alternative entry: '+range(alternative):'')+'. These are local model offsets, not flood extent, clearance, or water depth.');
+    }
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
   }
@@ -708,7 +727,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
-    attachWaterEvidence(target,terrain,world);
+    attachWaterEvidence(target,terrain,world,sampledHeight);
   }
   // Follow the existing dispatch's ordered stops when all of its distinct
   // checkpoints were independently validated. If any is missing, keep an
