@@ -181,6 +181,14 @@
       "file": "thomson-hall.glb",
       "center": [158.979, -171.777],
       "height": 20.8
+    },
+    {
+      "osm_id": 522343055,
+      "name": "Life Sciences Building",
+      "file": "life-sciences-building.glb",
+      "center": [-130.481, 315.620],
+      "groundAnchor": [-172.409, 306.291],
+      "height": 27.36
     }
   ]
 }
