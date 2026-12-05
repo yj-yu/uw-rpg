@@ -794,7 +794,10 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
   // Neutral illustrative finish, not a surveyed surface. Reuse the existing
   // pavement shader, one scene texture and one rain-responsive material.
   if(!material){
-   material=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide});
+   // Match KAIST-derived paved surface raster bias at the shared 45 mm
+   // landcover lift. No change to mapped geometry or elevation.
+   material=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
    grain=villageGrain(T,scene);
    applyVillagePavementGrain(material,grain);
    wetness?.register('walk',material);
