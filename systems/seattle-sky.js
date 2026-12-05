@@ -28,7 +28,7 @@ const SKY_VS="varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mo
 // GLSL smoothstep is undefined when edge0 >= edge1. Keep SNU's intended
 // falling star/limb masks with ascending edges and an explicit complement.
 const SKY_FS=`uniform vec3 top,hor,sunDir,sunCol,uSunHaze,uMoonDir,uCloudLit,uCloudDark,uMoonCol;
-uniform vec4 uCloud;uniform float uScat,uNight,uTime,uOct,uSunSize,uMoonPhase,uMoonHalo;
+uniform vec4 uCloud;uniform float uScat,uNight,uTime,uOct,uSunSize,uMoonPhase,uMoonHalo,uTwilightNight;
 varying vec3 vD;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float h31(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -39,7 +39,7 @@ void main(){
   float s=max(dot(d,sunDir),0.0);
   vec3 hz=mix(hor,uSunHaze,uScat*pow(s,4.5));
   vec3 c=mix(hz,top,pow(h,0.46));
-  c=mix(c,hz*1.06+vec3(0.028),pow(1.0-h,8.0)*(1.0-uNight*0.75)*0.55);
+  c=mix(c,hz*1.06+vec3(0.028),pow(1.0-h,8.0)*(1.0-uTwilightNight*0.75)*0.55);
   c+=uSunHaze*uScat*(pow(s,3.0)*0.22+pow(s,14.0)*0.18)*(1.0-h*0.85);
   if(uNight>0.01){vec3 q=d*165.0;vec3 cell=floor(q);float r=h31(cell);
     if(r>0.974){vec3 sp=cell+0.5+(vec3(h31(cell+7.1),h31(cell+3.3),h31(cell+1.7))-0.5)*0.62;float dd=length(q-sp);
@@ -62,10 +62,10 @@ void main(){
     cc+=sunCol*(0.32*pow(s,6.0)+0.45*pow(s,24.0))*(1.0-thick*0.75);
     cc=mix(cc,mix(cc,uSunHaze*1.12,0.45),uScat*(1.0-thick*0.5)*0.55);
     c=mix(c,cc,den*0.88);}
-  if(uOct>3.5&&d.y>0.02&&uNight<0.55){vec2 cu=d.xz/(d.y+0.24)*1.65+uCloud.yz*0.55+vec2(3.1,7.7);
+  if(uOct>3.5&&d.y>0.02&&uTwilightNight<0.55){vec2 cu=d.xz/(d.y+0.24)*1.65+uCloud.yz*0.55+vec2(3.1,7.7);
     vec2 cw=vec2(vn(cu*1.2),vn(cu*1.2+vec2(5.2,1.3)))-0.5;
     float ci=fbm(cu*vec2(1.0,1.9)+cw*0.9);
-    float cm=smoothstep(0.54,0.82,ci)*smoothstep(0.05,0.34,d.y)*(1.0-uCloud.x*0.65)*(1.0-uNight*1.8);
+    float cm=smoothstep(0.54,0.82,ci)*smoothstep(0.05,0.34,d.y)*(1.0-uCloud.x*0.65)*(1.0-uTwilightNight*1.8);
     vec3 ciCol=mix(uCloudLit*1.04,uSunHaze*1.15,uScat*0.55);
     c=mix(c,ciCol,cm*0.26);}
   c+=sunCol*(smoothstep(1.0-uSunSize,1.0-uSunSize*0.6,s)*14.0+pow(s,1400.0)*3.0+pow(s,90.0)*0.35);
@@ -120,7 +120,7 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
  const U={top:color(),hor:color(),sunDir:{value:new T.Vector3()},sunCol:color(),uSunHaze:color(),
    uMoonDir:{value:new T.Vector3(0,-1,0)},uCloudLit:color(),uCloudDark:color(),uMoonCol:{value:new T.Color('#dfe6ff')},
    uCloud:{value:new T.Vector4(overcast?.85:.34,0,0,.6)},uScat:{value:.5},uNight:{value:0},
-   uTime:{value:0},uMoonPhase:{value:0},uMoonHalo:{value:0},uOct:{value:oct},uSunSize:{value:.00008}};
+   uTime:{value:0},uMoonPhase:{value:0},uMoonHalo:{value:0},uTwilightNight:{value:0},uOct:{value:oct},uSunSize:{value:.00008}};
  const sky=new T.Mesh(new T.SphereGeometry(2200,32,16),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,fog:false,uniforms:U,vertexShader:SKY_VS,fragmentShader:SKY_FS}));
  sky.frustumCulled=false;sky.renderOrder=-1000;sky.name='SNU Seattle procedural sky';scene.add(sky);
@@ -164,6 +164,10 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   U.uCloudDark.value.copy(U.uCloudLit.value).multiplyScalar(.55).lerp(U.top.value,.2);
   const phase=moonIllumination(S,M);
   U.uMoonPhase.value=phase;
+  // SNU's horizon and cirrus are driven by solar twilight, not by the
+  // visibility of stars. Rain and a bright moon must not restore daylight
+  // cirrus or brighten the horizon band at midnight. Keep uNight for stars.
+  U.uTwilightNight.value=cloudNight;
   U.uScat.value=scat;U.uNight.value=cloudNight*(1-k)*(1-.6*Math.max(0,M.y)*phase);
   U.uMoonCol.value.set('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*cloudNight));
   // SNU render.js blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e: keep the
