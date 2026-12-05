@@ -682,3 +682,26 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert.deepEqual(meshes[0].geometry.attributes.uv.array,meshes[1].geometry.attributes.uv.array);
  model.remove(root);assert.equal(model.children.length,before);
 }
+
+
+// Exact matching trim buffers can be reused across the two LODs without
+// aliasing object transforms, materials, or the distinct slate/gable meshes.
+{
+ const trim=['South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging'];
+ const find=(root,name)=>{let mesh;root.traverse(o=>{if(o.isMesh&&(o.material?.name===name||o.name===name))mesh=o;});return mesh;};
+ for(const baked of [false,true]){
+  const hi=baked?await decodeRoof('high'):null,lo=baked?await decodeRoof('low'):null;
+  const sourceGeometry=baked?trim.map(name=>find(hi,name).geometry):[];
+  const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+  assert(root);
+  const [h,l]=root.children[0].levels.map(level=>level.object);
+  for(const [i,name] of trim.entries()){
+   const a=find(h,name),b=find(l,name);
+   assert(a&&b&&a!==b);assert.equal(a.geometry,b.geometry);assert.notEqual(a.material,b.material);
+   if(baked)assert.notEqual(a.geometry,sourceGeometry[i]);
+  }
+  for(const name of ['South wing slate slopes','South wing brick gables'])
+   assert.notEqual(find(h,name).geometry,find(l,name).geometry);
+  model.remove(root);assert.equal(model.children.length,before);
+ }
+}
