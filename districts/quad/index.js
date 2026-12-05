@@ -446,25 +446,49 @@ function quadCrownGeometry(T, distant = false) {
 // Reuse the authorized KAIST leaf-detail shader and CanvasTexture, changing
 // only the grayscale pattern from leaves to five-petal Yoshino blossoms.
 // No photo pixels, additional geometry or draw calls.
+// UW's Brockman tree tour describes 3.5 cm white flowers in groups of
+// five or six. Keep the KAIST-derived 0.55 tile/m shader and 256 px tile:
+// 3.5 cm is about 5 px. The cluster offsets and tonal range are illustrative.
+// Source: https://sites.google.com/uw.edu/schoolofenvironmentalandforest/brockman-memorial-tree-tour/yoshino-cherry
+// No source pixels, additional textures, meshes, or draw calls.
+export function quadBlossomClusters(size){
+ const clusters=[];
+ let seed=2901962;
+ const rnd=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+ const wrap=v=>((v%size)+size)%size;
+ const unit=size/256;
+ for(let i=0;i<224;i++){
+  const x=rnd()*size,y=rnd()*size,spin=rnd()*Math.PI*2;
+  const count=5+i%2,flowers=[];
+  for(let j=0;j<count;j++){
+   const a=spin+j*Math.PI*2/(count-1)+(rnd()-.5)*.25;
+   const reach=j===0?0:(3.3+rnd()*1.8)*unit;
+   flowers.push({x:wrap(x+Math.cos(a)*reach),y:wrap(y+Math.sin(a)*reach),
+    r:(1.6+rnd()*.7)*unit,angle:rnd()*Math.PI*2,light:Math.round(210+rnd()*35)});
+  }
+  clusters.push(flowers);
+ }
+ return clusters;
+}
+
 export function quadBlossomMaterial(T,leafMaterial,canvas){
  const pen=canvas?.getContext?.('2d');
  if(typeof leafMaterial!=='function'||!pen)return new T.MeshStandardMaterial({color:0xffffff,roughness:.92,vertexColors:true});
  const material=leafMaterial(T,0xffffff,canvas);
  const size=canvas.width;
  pen.fillStyle='#b9b9b9';pen.fillRect(0,0,size,size);
- let seed=2901962;
- const rnd=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
- for(let i=0;i<1250;i++){
-  const x=rnd()*size,y=rnd()*size,r=1.1+rnd()*1.8,angle=rnd()*Math.PI*2;
-  const light=Math.round(196+rnd()*48),edge=r*1.65;
-  const dx=x<edge?size:x>size-edge?-size:0,dy=y<edge?size:y>size-edge?-size:0;
-  for(const u of dx?[0,dx]:[0])for(const v of dy?[0,dy]:[0]){
-   pen.fillStyle='rgb('+light+','+light+','+light+')';
-   for(let j=0;j<5;j++){
-    const a=angle+j*Math.PI*2/5;
-    pen.beginPath();pen.ellipse(x+u+Math.cos(a)*r*.58,y+v+Math.sin(a)*r*.58,r*.76,r*.47,a,0,Math.PI*2);pen.fill();
+ for(const cluster of quadBlossomClusters(size)){
+  for(const {x,y,r,angle,light} of cluster){
+   const edge=r*1.65;
+   const dx=x<edge?size:x>size-edge?-size:0,dy=y<edge?size:y>size-edge?-size:0;
+   for(const u of dx?[0,dx]:[0])for(const v of dy?[0,dy]:[0]){
+    pen.fillStyle='rgb('+light+','+light+','+light+')';
+    for(let j=0;j<5;j++){
+     const a=angle+j*Math.PI*2/5;
+     pen.beginPath();pen.ellipse(x+u+Math.cos(a)*r*.58,y+v+Math.sin(a)*r*.58,r*.76,r*.47,a,0,Math.PI*2);pen.fill();
+    }
+    pen.fillStyle='#a6a6a6';pen.beginPath();pen.ellipse(x+u,y+v,r*.26,r*.26,0,0,Math.PI*2);pen.fill();
    }
-   pen.fillStyle='#a6a6a6';pen.beginPath();pen.ellipse(x+u,y+v,r*.26,r*.26,0,0,Math.PI*2);pen.fill();
   }
  }
  material.userData.uwBlossomDetail=true;
