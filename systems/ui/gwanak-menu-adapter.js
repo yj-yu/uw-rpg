@@ -22,11 +22,60 @@ function open(tab){if(titleEl)hideTitle();if(pauseEl)resume(true);tab=TABS.some(
 function close(){if(!menuEl)return;menuEl.remove();menuEl=null;snd("close");try{G.setSpeed(menuSpeed||1);}catch(_){}menuSpeed=null;}
 function show(tab){cur=tab;const T=TABS.find(t=>t.id===tab);menuEl.querySelectorAll(".gm-tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===tab?"true":"false"));
   menuEl.querySelector(".gm-page").style.setProperty("--tc",T.c);$("gm-h").textContent=T.n;$("gm-sub").textContent="";
-  const body=$("gm-body");try{body.innerHTML="";R[tab](body);}catch(e){console.warn("menu",tab,e);body.innerHTML=`<p class="gm-empty">This screen could not be loaded. Try reopening it.</p>`;}}
+  const body=$("gm-body");try{body.innerHTML="";R[tab](body);if(tab==="char")renderCampusRoles(body);}catch(e){console.warn("menu",tab,e);body.innerHTML=`<p class="gm-empty">This screen could not be loaded. Try reopening it.</p>`;}}
 const rerender=()=>{if(menuEl)show(cur);};
 const sub=t=>{const s=$("gm-sub");if(s)s.textContent=t;};
 const btn=(label,fn,pri)=>{const b=document.createElement("button");b.type="button";b.textContent=label;if(pri)b.className="pri";b.onclick=e=>{e.stopPropagation();fn();};return b;};
 
+
+ /* Role model adapted from SNU rpg.js rolePicker(), pinned d4ede5159c1ae6197e5128a2640ba63ccff93cef. */
+ function createCampusRoles(storage,poi){
+ const KEY="uw.role.v1";
+ const ROLES={
+  student:{icon:"🎓",name:"Undergraduate",pitch:"Find study spaces and campus gathering places.",match:/library|quad|red square|hall|hub/i,goal:3},
+  postdoc:{icon:"🔬",name:"Postdoctoral researcher",pitch:"Explore Seattle research buildings and laboratories.",match:/research|ai2|allen|gates|lab|science|engineering|northlake/i,goal:3},
+  staff:{icon:"🪪",name:"University staff",pitch:"Get familiar with campus services and shared spaces.",match:/hub|hall|union|village|red square|fountain/i,goal:3},
+  visitor:{icon:"🧭",name:"Visitor",pitch:"Discover the campus landmarks at your own pace.",match:/./,goal:2}
+ };
+ const valid=k=>typeof k==="string"&&Object.prototype.hasOwnProperty.call(ROLES,k);
+ let role=null;
+ try{const saved=JSON.parse(storage().getItem(KEY)||"null");if(valid(saved))role=saved;}catch(_){}
+ const names=[...new Set((poi||[]).map(p=>p.n).filter(n=>typeof n==="string"&&n.trim()))];
+ function choose(k){if(!valid(k))return false;role=k;try{storage().setItem(KEY,JSON.stringify(k));}catch(_){}return true;}
+ function objective(k,visited){
+  if(!valid(k))return null;
+  const r=ROLES[k],matches=names.filter(n=>r.match.test(n)),fallback=matches.length===0;
+  const targets=fallback?names:matches,goal=Math.min(r.goal,targets.length);
+  const count=Math.min(goal,targets.filter(n=>visited.has(n)).length);
+  return {targets,goal,count,complete:goal>0&&count===goal,fallback};
+ }
+ return {ROLES,choose,objective,get role(){return role}};
+}
+
+ // SNU rpg.js rolePicker() grid loop, adapted to the existing SNU menu CSS.
+ // No SNU student records, schedules, perks, or gameplay saves are imported.
+ const campusRoles=createCampusRoles(()=>localStorage,w.D.poi);
+ function renderCampusRoles(body){
+   const roles=campusRoles,ROLES=roles.ROLES,visited=UWRPG.getVisited();
+   const section=document.createElement("div");section.className="gm-sec";
+   const heading=document.createElement("h3");heading.textContent="Campus role";section.appendChild(heading);
+   const grid=document.createElement("div");grid.className="gm-bag";grid.setAttribute("aria-label","Choose a campus role");
+   // Directly adapted from upstream rolePicker: iterate roles, render icon/name/pitch, choose on click.
+   for(const k in ROLES){const ro=ROLES[k];const b=document.createElement("button");b.type="button";b.dataset.role=k;b.className="gm-item";
+     b.setAttribute("aria-pressed",String(roles.role===k));b.innerHTML=`<span class="n">${ro.icon} ${E(ro.name)}</span><span class="d">${E(ro.pitch)}</span><span class="a">${roles.role===k?"Selected":"Choose role"}</span>`;
+     b.onclick=()=>{roles.choose(k);rerender();const selected=body.querySelector('[data-role="'+k+'"]');selected?.focus();};grid.appendChild(b);}
+   section.appendChild(grid);
+   const note=document.createElement("p");note.className="note";note.textContent="Roles set personal exploration goals. Switching roles keeps your existing XP, cash and discoveries.";section.appendChild(note);
+   if(roles.role){const ro=ROLES[roles.role],o=roles.objective(roles.role,visited);sub(ro.icon+" "+ro.name);
+     const avatar=body.querySelector(".gm-id .gm-avatar"),name=body.querySelector(".gm-id .nm");
+     if(avatar)avatar.textContent=ro.icon;if(name&&!w.multiplayer?.you?.name)name.textContent=ro.name;
+     const row=document.createElement("div");row.className="gm-q"+(o.complete?" done":"");
+     row.innerHTML=`<span class="ck">${o.complete?"✓":""}</span><div><div class="t">${o.fallback?"Discover available campus landmarks":"Explore role-related campus landmarks"}</div><div class="src">${o.goal?o.count+"/"+o.goal:"No mapped discovery targets yet"}</div><div class="pg"><i style="width:${o.goal?100*o.count/o.goal:0}%"></i></div></div>`;
+     section.appendChild(row);
+     if(o.targets.length){const list=document.createElement("ul");list.className="note";for(const name of o.targets){const item=document.createElement("li");item.textContent=(visited.has(name)?"✓ ":"")+name;list.appendChild(item)}section.appendChild(list);}
+   }
+   body.appendChild(section);
+ }
 
  const R={
  char(body){const v=UWRPG.getVisited(),qs=UWRPG.questProgress(v),xp=v.size*10+qs.filter(q=>q.complete).reduce((s,q)=>s+q.reward,0),level=1+Math.floor(xp/100);body.innerHTML='<div class="gm-id"><div class="gm-avatar">🎓</div><div><div class="nm">'+E(w.multiplayer?.you?.name||"UW student")+'</div><div class="meta">Lv '+level+' · '+xp+' XP</div><div class="gm-xp"><i style="width:'+(xp%100)+'%"></i></div></div></div><div class="gm-sec"><h3>Campus exploration</h3><dl class="gm-kv"><dt>Visited places</dt><dd>'+v.size+'/'+w.D.poi.length+'</dd><dt>Completed quests</dt><dd>'+qs.filter(q=>q.complete).length+'/'+qs.length+'</dd></dl></div>';body.append(btn("Campus map",()=>{close();openMap()},true));},
