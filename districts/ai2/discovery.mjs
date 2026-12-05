@@ -727,6 +727,21 @@ function withFieldNotes(target) {
       notes.push('Field task: record signed model mean minus mapped way incline (percentage points): primary entry '+signed(difference.primaryPercentagePoints)+other+'. Subtract before rounding; a difference does not establish which source is more accurate.');
     }
   }
+  // When the primary entry conflicts with mapped water, the independently
+  // dry alternative still has a complete model and mapped-incline record.
+  // Do not reintroduce the invalid primary through a combined comparison.
+  if(primaryConflict&&alt&&Number.isFinite(mean?.alternativeWalkingPercent)){
+    const v=mean.alternativeWalkingPercent;
+    const label=v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
+    notes.push('Alternative-only field task: signed mean model grade over 6 m: '+label+'. The primary entry is excluded; this is interpolated model terrain.');
+    if(Number.isFinite(mappedGrade?.alternativeWalkingPercent)){
+      const m=mappedGrade.alternativeWalkingPercent;
+      const mappedLabel=m===0?'0% (level tag)':Math.abs(m)+'% '+(m>0?'uphill':'downhill');
+      notes.push('Alternative mapped way incline in walking order: '+mappedLabel+'. This is a way-level tag, not a measured local slope.');
+      const d=target.modelMinusMappedGradeEvidence?.alternativePercentagePoints;
+      if(Number.isFinite(d))notes.push('Alternative model mean minus mapped incline: '+(d>0?'+':'')+d.toFixed(1)+' percentage points. A difference does not establish which source is more accurate.');
+    }
+  }
   // A designated cycleway with designated pedestrian access and explicit
   // segregated=no is a mapped shared-use path, not a promise of safe passing
   // clearance. Never infer separation or bicycle access from missing tags.
