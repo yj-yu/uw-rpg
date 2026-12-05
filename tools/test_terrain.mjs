@@ -125,7 +125,41 @@ assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
  assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
  console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
 }
-const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
+// Explicit concealed courses are not ground-level ribbons. A negative layer
+// or partial cover alone does not establish which parts are underground.
+{
+ const hidden=[
+  {location:'underground'},{location:'underwater'},{waterway:'pressurised'},
+  {man_made:'pipeline'},{covered:'yes'},{tunnel:'flooded'},{tunnel:'culvert'},
+  {tunnel:'no',location:'underground'},{covered:'no',waterway:'pressurised'}
+ ];
+ const visible=[
+  {},{location:'overground'},{covered:'no'},{covered:'partial'},
+  {layer:'-1'},{bridge:'no'},{tunnel:'no'},{layer:'-2',tunnel:'no'},
+  {waterway:'ditch',intermittent:'yes'},{waterway:'canal',covered:'partial'}
+ ];
+ const way=tags=>({tags:{waterway:'stream',...tags},points:[[0,0],[4,1]]});
+ const original=JSON.stringify(world.waterways);
+ for(const tags of hidden){
+  const concealed=way(tags),open=way({});
+  const result=osmWaterwayLines([concealed,open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ for(const tags of visible){
+  const open=way(tags),result=osmWaterwayLines([open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ assert.equal(JSON.stringify(world.waterways),original);
+ console.log('Explicit buried, pressurised and fully covered OSM course overlay guards passed');
+}
+const exposed=world.waterways.filter(w=>{
+ const t=w.tags||{};
+ return (!t.tunnel||t.tunnel==='no')&&
+  !['underground','underwater'].includes(t.location)&&
+  t.waterway!=='pressurised'&&t.man_made!=='pipeline'&&t.covered!=='yes';
+});
 assert.equal(osmLines.length,exposed.length);
 for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
 assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===328051619)?.points));

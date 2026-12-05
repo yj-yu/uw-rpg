@@ -75,7 +75,15 @@ export function osmWaterwayLines(ways){
  return (Array.isArray(ways)?ways:[]).filter(w=>{
   if(!w||!validFlowlinePoints(w.points))return false;
   const t=w.tags||{};
-  return !t.tunnel||t.tunnel==='no';
+  // Both upstream road engines skip their r.tu segments. Extend the same
+  // surface-only rule to explicit buried/pressurised Seattle OSM courses.
+  // Negative layer alone does not mean buried; partial covers do not give
+  // enough geometry to determine which portion is hidden.
+  // https://wiki.openstreetmap.org/wiki/Key:waterway
+  // https://wiki.openstreetmap.org/wiki/Key:covered
+  return (!t.tunnel||t.tunnel==='no')&&
+   !['underground','underwater'].includes(t.location)&&
+   t.waterway!=='pressurised'&&t.man_made!=='pipeline'&&t.covered!=='yes';
  }).map(w=>{
   const t=w.tags||{},width=mappedRoadWidth(t.width);
   return {name:t.name||t.waterway||'OSM waterway',ftype:['canal','ditch'].includes(t.waterway)?336:460,order:1,width:width?Math.max(.5,Math.min(12,width)):undefined,intermittent:t.intermittent==='yes'||(!!t.seasonal&&t.seasonal!=='no'),points:w.points};
