@@ -70,10 +70,13 @@ console.log('SNU sky quality:',10,'checks passed');
    const ms=start+hour*3600000,{doy,hour:h}=clockParts(ms),s=sunAt(doy,h),m=moonAt(ms);
    const deg=s.el*180/Math.PI,md=m.el*180/Math.PI;
    if(deg>=-9)continue;
-   const intensity=.35*smooth(-1,8,md);
+   const phase=Math.max(0,Math.min(1,(1-(s.x*m.x+s.y*m.y+s.z*m.z))/2));
+   const intensity=.35*smooth(-1,8,md)*phase;
    for(const wet of [false,true]){
      sky.setOvercast(wet);
-     assert(Math.abs(light.intensity-intensity*(1-(wet?.65:0)*.8))<1e-9,'moon intensity and weather attenuation');checked++;
+     assert(Math.abs(light.intensity-intensity*(1-(wet?.65:0)*.8))<1e-9,'moon intensity, phase and weather attenuation');checked++;
+     assert(Math.abs(sky.uniforms.uMoonPhase.value-phase)<1e-9,'live lunar phase');checked++;
+     assert(Math.abs(sky.uniforms.uMoonHalo.value-(1-(wet?.65:0))*smooth(-1,8,md))<1e-9,'halo fades with altitude and weather independently of stars');checked++;
      if(md>-1){
        close(light.color,new T.Color('#a9bdf5'),'moon tint');
        close(light.position,new T.Vector3(m.x,Math.max(m.y,.08),m.z).normalize().multiplyScalar(400),'Seattle moon direction');
@@ -95,13 +98,15 @@ console.log('SNU sky quality:',10,'checks passed');
  const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
  for(let min=0;min<1440;min++){
    if(min)sky.update(2.5);
-   const ms=start+min*60000,{doy,hour}=clockParts(ms),deg=sunAt(doy,hour).el*180/Math.PI;
+   const ms=start+min*60000,{doy,hour}=clockParts(ms),s=sunAt(doy,hour),deg=s.el*180/Math.PI;
    if(deg>5||deg<-12)continue;
    const m=moonAt(ms),n=1-Math.max(0,Math.min(1,(deg+10)/8));
+   const phase=Math.max(0,Math.min(1,(1-(s.x*m.x+s.y*m.y+s.z*m.z))/2));
    for(const wet of [false,true]){
      const k=wet?.65:0;sky.setOvercast(wet);
      const u=sky.uniforms;
-     assert(Math.abs(u.uNight.value-n*(1-k)*(1-.6*Math.max(0,m.y)))<1e-9,'star twilight factor');checks++;
+     assert(Math.abs(u.uNight.value-n*(1-k)*(1-.6*Math.max(0,m.y)*phase))<1e-9,'phase-aware star twilight factor');checks++;
+     assert(Math.abs(u.uMoonHalo.value-n*(1-k)*smooth(-1,8,m.el*180/Math.PI))<1e-9,'independent horizon-faded lunar halo');checks++;
      close(u.uMoonCol.value,new T.Color('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*n)),'moon twilight tint');checks++;
      if(deg>=-3.5){
        close(u.sunCol.value,light.color.clone().multiplyScalar(smooth(-2,1,deg)*(1-k*.95)*1.2),'solar disk fade');checks++;
