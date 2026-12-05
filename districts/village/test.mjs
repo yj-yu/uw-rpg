@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {makeVillageRingLookup,villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {villageShrubGeometry,villageShrubLODGeometries,makeVillageRingLookup,villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -616,6 +616,32 @@ assert(groundCover.isInstancedMesh);
 assert.equal(groundCover.geometry.attributes.position.count,480);
 assert.equal(gardenScene.children[0].levels[1].object.geometry.attributes.position.count,120);
 assert.equal(groundCover.count,gardenSites.length);
+
+// KAIST uses a single coordinate transform for both shrub LODs. Shared
+// original icosahedron corners must remain coincident after normalization.
+{
+ const [near,far]=villageShrubLODGeometries(T);
+ const rawNear=villageShrubGeometry(T),rawFar=villageShrubGeometry(T,true);
+ const a=rawNear.attributes.position,b=rawFar.attributes.position;
+ const n=near.attributes.position,f=far.attributes.position;
+ const pos=(p,i)=>new T.Vector3().fromBufferAttribute(p,i);
+ let matches=0,minY=Infinity;
+ for(let j=0;j<b.count;j++){
+  const q=pos(b,j),k=Array.from({length:a.count},(_,i)=>i).find(i=>pos(a,i).distanceTo(q)<1e-6);
+  assert.notEqual(k,undefined,'Coarse donor corner must exist in detailed donor crown');
+  assert(pos(n,k).distanceTo(pos(f,j))<1e-6,'A shared corner must not move when switching LOD');
+  assert(Math.hypot(f.getX(j),f.getZ(j))<=1.000001);
+  assert(Math.abs(f.getY(j))<=1.000001);
+  minY=Math.min(minY,f.getY(j));matches++;
+ }
+ assert.equal(matches,120);
+ // At the existing maximum vertical scale the coarse crown remains below
+ // the center ground sample with the original 12% radius burial.
+ assert((minY+1)*.48*1.07*1.06<.12);
+ for(const g of [near,far,rawNear,rawFar])g.dispose();
+ console.log('Village shrub shared LOD transform passed');
+}
+
 assert(groundCover.material.vertexColors);
 assert.equal(groundCover.material.userData.uwLeafDetail,true,'Use the shared KAIST leaf material');
 const leafShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
