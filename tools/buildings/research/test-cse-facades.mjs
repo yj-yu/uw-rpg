@@ -409,6 +409,31 @@ for(const b of hits){
    const dv=Math.abs((a.x-core.x)*nx+(a.z-core.z)*nz);
    assert(du>=roofCap.w/2+a.w/2+1-1e-8||dv>=roofCap.d/2+a.d/2+1-1e-8);
   }
+  // Photo-guided closed rooftop enclosure; no hole or collision change.
+  const enclosure=p.panels.filter(a=>a.roofEnclosure);
+  assert.equal(enclosure.length,6);
+  const encBase=enclosure.find(a=>a.roofEnclosure==='base');
+  assert(encBase&&encBase.x>curb.x);
+  assert.equal(encBase.w,5);assert.equal(encBase.d,1.6);
+  assert(Math.abs(encBase.y-encBase.ht/2-p.h)<1e-8);
+  assert.equal(enclosure.filter(a=>a.roofEnclosure==='longRim').length,2);
+  assert.equal(enclosure.filter(a=>a.roofEnclosure==='endRim').length,2);
+  const inset=enclosure.find(a=>a.roofEnclosure==='inset');
+  assert(Math.abs(inset.w-4.76)<1e-8&&Math.abs(inset.d-1.36)<1e-8);
+  for(const a of enclosure){
+   assert(a.roofFixture&&a.angle===curb.angle);
+   const du=(a.x-encBase.x)*ux+(a.z-encBase.z)*uz;
+   const dv=(a.x-encBase.x)*nx+(a.z-encBase.z)*nz;
+   assert(Math.abs(du)+a.w/2<=encBase.w/2+1e-8);
+   assert(Math.abs(dv)+a.d/2<=encBase.d/2+1e-8);
+   for(const i of [-a.w/2,0,a.w/2])for(const j of [-a.d/2,0,a.d/2])
+    assert(check(a.x+i*ux+j*nx,a.z+i*uz+j*nz));
+  }
+  for(const a of [...rooflight,...equipment,...pavilion]){
+   const du=Math.abs((a.x-encBase.x)*ux+(a.z-encBase.z)*uz);
+   const dv=Math.abs((a.x-encBase.x)*nx+(a.z-encBase.z)*nz);
+   assert(du>=encBase.w/2+a.w/2+1-1e-8||dv>=encBase.d/2+a.d/2+1-1e-8);
+  }
   // Check the roof edge alignment, paired contact and cap clearance.
   {
    const parapets=p.panels.filter(a=>a.roofParapet);

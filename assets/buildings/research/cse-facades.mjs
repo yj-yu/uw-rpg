@@ -965,6 +965,33 @@ export function researchPlan(b) {
      };
      facade(pw,8,pd,true);facade(pd,4,pw,false);
     }
+   // Contractor aerial shows a dark rectangular feature east of the rooflight.
+   // Function and dimensions are unknown; represent a closed low enclosure.
+   const ew=5,ed=1.6,trim=.12;
+   const occupied=panels.filter(q=>q.rooflight||q.roofEquipment||q.roofPavilion);
+   const east=Math.sign(ux)||1;
+   let enclosure=null;
+   for(const dist of [23,21,25,19,27,17]){
+    for(const off of [0,-2,2,-4,4]){
+     const eu=u+dist*east,ev=v+off;
+     if(occupied.some(q=>Math.abs(eu-q.x*ux-q.z*uz)<ew/2+q.w/2+1&&
+       Math.abs(ev-q.x*nx-q.z*nz)<ed/2+q.d/2+1))continue;
+     if(!grid(ew).every(i=>grid(ed).every(j=>clear((eu+i)*ux+(ev+j)*nx,(eu+i)*uz+(ev+j)*nz))))continue;
+     enclosure={eu,ev};break;
+    }
+    if(enclosure)break;
+   }
+   if(enclosure){
+    const {eu,ev}=enclosure;
+    const part=(mat,i,j,y,w,ht,d,kind)=>panels.push({mat,x:(eu+i)*ux+(ev+j)*nx,
+     y:h+y,z:(eu+i)*uz+(ev+j)*nz,w,ht,d,angle,roofFixture:true,roofEnclosure:kind});
+    part("metal",0,0,.10,ew,.20,ed,"base");
+    part("black",0,0,.22,ew-2*trim,.04,ed-2*trim,"inset");
+    for(const side of [-1,1]){
+     part("metal",0,side*(ed-trim)/2,.26,ew,.12,trim,"longRim");
+     part("metal",side*(ew-trim)/2,0,.26,trim,.12,ed-2*trim,"endRim");
+    }
+   }
    }
   }
  }
