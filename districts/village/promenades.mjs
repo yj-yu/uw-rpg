@@ -815,7 +815,7 @@ export function partitionVillageSeating(world){
 }
 export function addVillageSeating(T,scene,areas,drape,wetness=null){
  if(!drape)return 0;
- let count=0,material=null,grain=null;
+ let count=0,material=null,grain=null,relief=null;
  for(const area of areas){
   if(!validClosedRing(area.points)||!area.points.every(q=>drape.contains(...q)))continue;
   // Same ShapeGeometry orientation as shared landcover; reuse the existing
@@ -850,6 +850,13 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
   const pos=geometry.attributes.position,colors=geometry.attributes.color;
   colorParcelVertices(pos,colors.array,neutral,drape.height);
   pos.needsUpdate=colors.needsUpdate=true;
+  // Match the KAIST-derived shared street world UV convention (2 m tile).
+  // The seating surface is not surveyed; the subtle aggregate relief is illustrative.
+  const uv=new Float32Array(pos.count*2);
+  for(let i=0;i<pos.count;i++){
+   uv[i*2]=pos.getX(i)*.5;uv[i*2+1]=pos.getZ(i)*.5;
+  }
+  geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
   geometry.computeVertexNormals();geometry.computeBoundingSphere();
   // Neutral illustrative finish, not a surveyed surface. Reuse the existing
   // pavement shader, one scene texture and one rain-responsive material.
@@ -859,6 +866,10 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
    material=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
    grain=villageGrain(T,scene);
+   // Reuse the shared KAIST concrete aggregate conversion, not a new image.
+   // Like Village pavers, use shader-only bump relief; no physical displacement.
+   relief=villageConcreteGrain(T,scene,grain);
+   material.bumpMap=relief;material.bumpScale=.002;
    applyVillagePavementGrain(material,grain);
    wetness?.register('walk',material);
   }
@@ -866,7 +877,7 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
   mesh.name='OSM outdoor seating area';mesh.userData.osmAreaId=area.id;
   mesh.receiveShadow=true;
   mesh.userData.surfaceEvidence=area.tags?.surface||'unspecified';
-  mesh.onBeforeRender=renderer=>setVillageAnisotropy(renderer,[grain]);
+  mesh.onBeforeRender=renderer=>setVillageAnisotropy(renderer,[grain,relief]);
   scene.add(mesh);count++;
  }
  return count;
