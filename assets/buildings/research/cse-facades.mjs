@@ -877,14 +877,20 @@ export function researchPlan(b) {
    }
    return hit&&min>=2;
   };
-  const width=10,depth=4.8,sites=[];
-  for(let u=a0+6;u<=a1-6;u+=1)for(let v=b0+3.4;v<=b1-3.4;v+=1){
-   if(![-5,0,5].every(i=>[-2.4,0,2.4].every(j=>clear((u+i)*ux+(v+j)*nx,(u+i)*uz+(v+j)*nz))))continue;
+  // Contractor aerial shows a much wider glazed field than the old placeholder.
+  // Dimensions are conservative visual estimates; keep the OSM envelope fixed.
+  const width=16,depth=6.4,sites=[];
+  for(let u=a0+width/2+2;u<=a1-width/2-2;u+=1)for(let v=b0+depth/2+2;v<=b1-depth/2-2;v+=1){
+   if(![-width/2,0,width/2].every(i=>[-depth/2,0,depth/2].every(j=>clear((u+i)*ux+(v+j)*nx,(u+i)*uz+(v+j)*nz))))continue;
    sites.push({u,v,score:Math.hypot(u-(a0+a1)/2,v-(b0+b1)/2)});
   }
   sites.sort((a,b)=>a.score-b.score||a.u-b.u||a.v-b.v);
-  if(sites.length){
-   const {u,v}=sites[0];
+  // Check the complete rooflight footprint in ranked order, not just corners.
+  const grid=n=>Array.from({length:Math.ceil(n/.5)+1},(_,i)=>-n/2+n*i/Math.ceil(n/.5));
+  const gu=grid(width),gv=grid(depth);
+  const site=sites.find(({u,v})=>gu.every(i=>gv.every(j=>clear((u+i)*ux+(v+j)*nx,(u+i)*uz+(v+j)*nz))));
+  if(site){
+   const {u,v}=site;
    const box=(mat,i,j,y,w,ht,d)=>panels.push({mat,x:(u+i)*ux+(v+j)*nx,y:h+y,z:(u+i)*uz+(v+j)*nz,w,ht,d,angle,roofFixture:true,rooflight:true});
    box("black",0,0,.19,width,.38,depth);
    const cw=(width-.24)/6,cd=(depth-.24)/3;
@@ -898,8 +904,8 @@ export function researchPlan(b) {
    // Cladding Corp's aerial view shows four small equipment housings in a
    // row beside the glazed rooflight. Scale, exact alignment and finish
    // are estimated. Keep the complete row clear of the roof edge and glass.
-   const stations=[-3.6,-1.2,1.2,3.6];
-   const side=[3.35,-3.35].find(j=>stations.every(i=>
+   const stations=[-.36,-.12,.12,.36].map(k=>k*width);
+   const side=[depth/2+.95,-depth/2-.95].find(j=>stations.every(i=>
     [-.58,0,.58].every(a=>[-.51,0,.51].every(b=>
      clear((u+i+a)*ux+(v+j+b)*nx,(u+i+a)*uz+(v+j+b)*nz)))));
    if(side!==undefined)for(const [unit,i] of stations.entries()){
