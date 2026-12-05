@@ -291,6 +291,16 @@ export function streetVisualWidth(tags){
  return WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;
 }
 
+// Adapt KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+// its missing-lanes one-way branch does not invent a divider. UW needs a
+// positive lane count for sharrow offsets, so use one lane in that case.
+// Keep the existing two-way class fallback and eight-lane rendering cap.
+export function streetLaneCount(tags){
+ const oneWay=['yes','1','true','-1'].includes(tags.oneway);
+ const explicit=oneWay?(/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0):parseInt(tags.lanes);
+ return Math.max(1,Math.min(8,explicit||(oneWay?1:/primary|secondary|tertiary|residential/.test(tags.highway||'')?2:1)));
+}
+
 export function roadSurface(tags,motor) {
  // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
  // path/track default to dirt; rock and unhewn cobbles select stone.
@@ -396,7 +406,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
- for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||!exteriorStreet(t)||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=Math.max(1,Math.min(8,parseInt(t.lanes)||(/primary|secondary|tertiary|residential/.test(kind)?2:1)));const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
+ for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||!exteriorStreet(t)||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;

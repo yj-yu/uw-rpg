@@ -1328,3 +1328,46 @@ function linkWidthRegression(buildStreets,streetVisualWidth,world,assert){
  return {counts,checks};
 }
 console.log('KAIST mapped connector lane width parity:',linkWidthRegression(buildStreets,streetVisualWidth,world,assert));
+
+
+import {streetLaneCount} from '../systems/streets.js';
+function oneWayMarkingRegression(buildStreets,streetLaneCount,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const render=road=>buildStreets(T,{add(){}},[road],(x,z)=>x*.01+z*.02);
+ const base={highway:'primary_link',oneway:'yes',sidewalk:'no'};
+ for(const direction of ['yes','1','true','-1']){
+  for(const lanes of [undefined,'','2;3','2.5','0','-2']){
+   const tags={...base,oneway:direction,lanes};
+   eq(streetLaneCount(tags),1);
+   const bins=render({id:'fixture',tags,points:[[0,0],[20,0]]});
+   eq(bins.white.length,0);eq(bins.yellow.length,0);
+  }
+  for(const lanes of ['1','2','3']){
+   const tags={...base,oneway:direction,lanes};
+   eq(streetLaneCount(tags),Number(lanes));
+   const bins=render({id:'fixture',tags,points:[[0,0],[20,0]]});
+   eq(bins.white.length>0,lanes!=='1');eq(bins.yellow.length,0);
+  }
+ }
+ for(const highway of ['primary','secondary','tertiary','residential','primary_link']){
+  eq(streetLaneCount({highway}),2);
+  eq(streetLaneCount({highway,oneway:'no'}),2);
+ }
+ eq(streetLaneCount({highway:'service'}),1);
+ eq(streetLaneCount({...base,lanes:'12'}),8);
+ let mapped=0,formerlyPainted=0;
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(!exteriorStreet(tags)||!['yes','1','true','-1'].includes(tags.oneway)||tags.lanes||
+      !/^(primary|secondary|tertiary|residential)(?:_link)?$/.test(tags.highway||''))continue;
+  const bins=render(road);
+  eq(streetLaneCount(tags),1);eq(bins.white.length,0);eq(bins.yellow.length,0);
+  if(tags.lane_markings!=='no')formerlyPainted++;
+  mapped++;
+ }
+ return {checks,mapped,formerlyPainted};
+}
+console.log('KAIST one-way lane marking parity:',oneWayMarkingRegression(buildStreets,streetLaneCount,world,assert));
