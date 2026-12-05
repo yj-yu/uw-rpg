@@ -1039,16 +1039,27 @@ for(const b of hits){
   }
   const leaves=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065&&a.y<p.h/6*.5);
   assert.equal(leaves.length,2);
-  assert(leaves.every(a=>Math.abs(a.y-a.ht/2-.105)<1e-8));
+  assert(leaves.every(a=>Math.abs(a.y-a.ht/2-.345)<1e-8));
   assert.equal(leaves[0].angle,leaves[1].angle);
   const entryTrim=p.panels.filter(a=>a.lsbEntryTrim);
   const pulls=entryTrim.filter(a=>a.lsbEntryTrim==='pull');
+  const kicks=entryTrim.filter(a=>a.lsbEntryTrim==='kickRail');
+  assert.equal(kicks.length,2);
   assert.equal(pulls.length,2);
   assert.equal(entryTrim.filter(a=>a.lsbEntryTrim==='upperJamb').length,4);
   assert.equal(entryTrim.filter(a=>a.lsbEntryTrim==='mount').length,4);
   for(const leaf of leaves){
    const u=q=>(q.x-leaf.x)*Math.cos(leaf.angle)-(q.z-leaf.z)*Math.sin(leaf.angle);
    const v=q=>(q.x-leaf.x)*Math.sin(leaf.angle)+(q.z-leaf.z)*Math.cos(leaf.angle);
+   const kick=kicks.filter(q=>q.angle===leaf.angle&&Math.abs(u(q))<1e-7);
+   assert.equal(kick.length,1);
+   const rail=kick[0];
+   assert.equal(rail.mat,'black');assert.equal(rail.ht,.30);assert.equal(rail.d,.11);
+   assert(Math.abs(rail.y-rail.ht/2-.045)<1e-8);
+   assert(Math.abs(rail.y+rail.ht/2-(leaf.y-leaf.ht/2))<1e-8);
+   assert(Math.abs(rail.w-leaf.w-.045)<1e-8);
+   assert(Math.abs(v(rail)-.02)<1e-7);
+   assert(v(rail)+rail.d/2>leaf.d/2);
    const pull=pulls.filter(q=>q.angle===leaf.angle&&Math.abs(u(q))<leaf.w/2);
    assert.equal(pull.length,1);
    const bar=pull[0];
