@@ -2450,3 +2450,31 @@ if(T){
   assert(high>0);assert(near>0);
   console.log('Quad airborne petals release spawn pavement bias while clearing the actual current surface');
  }
+
+
+ // UW Brockman tree tour: individual flowers are grouped in fives or sixes.
+ // The existing leaf shader uses a 0.55 tile/m repeat; keep the cluster
+ // plan deterministic, bounded, and seamless at both tile edges.
+ {
+  const {quadBlossomClusters}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+  const clusters=quadBlossomClusters(256);
+  assert.equal(clusters.length,224);
+  assert.equal(clusters.flat().length,1232);
+  assert.deepEqual(quadBlossomClusters(256),clusters);
+  let edgeFlowers=0;
+  for(const cluster of clusters){
+   assert([5,6].includes(cluster.length));
+   for(const flower of cluster){
+    const {x,y,r,light}=flower;
+    assert(x>=0&&x<256&&y>=0&&y<256);
+    assert(r>=1.6&&r<=2.3);
+    assert(light>=210&&light<=245);
+    const dx=Math.min(Math.abs(x-cluster[0].x),256-Math.abs(x-cluster[0].x));
+    const dy=Math.min(Math.abs(y-cluster[0].y),256-Math.abs(y-cluster[0].y));
+    assert(Math.hypot(dx,dy)<=5.1000001);
+    if(x<r*1.65||x>256-r*1.65||y<r*1.65||y>256-r*1.65)edgeFlowers++;
+   }
+  }
+  assert(edgeFlowers>0);
+  console.log('Yoshino flower cluster size, toroidal spacing, palette, and deterministic seed passed');
+ }
