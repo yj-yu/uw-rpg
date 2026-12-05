@@ -275,6 +275,20 @@ assert(lunarDot(moonAt(Date.UTC(2024,3,8,10,17)),sunAt(99,10+17/60))>.98);
 assert(lunarDot(moonAt(Date.UTC(2024,2,24,23)),sunAt(84,23))<-.98);
 console.log('SNU lunar ephemeris: unit vectors, altitude and broad phase checks passed');
 
+// Phase uses the same sun/moon direction vectors as the donor disk shader.
+import {moonIllumination} from '../systems/seattle-sky.js';
+const unitX={x:1,y:0,z:0};
+assert.equal(moonIllumination(unitX,unitX),0);
+assert.equal(moonIllumination(unitX,{x:-1,y:0,z:0}),1);
+assert.equal(moonIllumination(unitX,{x:0,y:1,z:0}),.5);
+assert.equal(moonIllumination(unitX,{x:1+1e-12,y:0,z:0}),0);
+assert.equal(moonIllumination(unitX,{x:-1-1e-12,y:0,z:0}),1);
+assert(moonIllumination(sunAt(99,10+17/60),moonAt(Date.UTC(2024,3,8,10,17)))<.01);
+assert(moonIllumination(sunAt(84,23),moonAt(Date.UTC(2024,2,24,23)))>.99);
+assert(skySource.includes('uNight*uMoonPhase'));
+console.log('SNU lunar lighting phase: new/full/quarter, clamp and shader uniform checks passed');
+
+
 // SNU weather profile: stable daily cover, rain-biased cloud thickness/drift
 // and compact Seattle visibility, without implying a live weather forecast.
 import {weatherProfile} from '../systems/seattle-sky.js';
@@ -347,6 +361,14 @@ console.log('SNU simulated weather: deterministic daily cover, cloud drift and v
    const useMoon=S.y<Math.sin(-3.5*Math.PI/180)&&M.y>Math.sin(-Math.PI/180);
    const d=useMoon?M:S,y=Math.max(d.y,useMoon?.08:.05),scale=400/Math.hypot(d.x,y,d.z);
    check(near(sun.position.x,d.x*scale)&&near(sun.position.y,y*scale)&&near(sun.position.z,d.z*scale),'SNU normalized light floor');
+   const phase=moonIllumination(S,M);
+   check(near(sky.uniforms.uMoonPhase.value,phase)&&phase>=0&&phase<=1,'live lunar phase uniform');
+   if(useMoon){
+    const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+    const mdeg=Math.asin(M.y)*180/Math.PI,deg=Math.asin(S.y)*180/Math.PI;
+    check(near(sun.intensity,.35*smooth(-1,8,mdeg)*smooth(-3.5,-9,deg)*phase),'phase-scaled moonlight');
+   }
+
    if(useMoon)lunar++;else solar++;
   }
   check(lunar>0&&solar>0,'winter fixture covers both solar and lunar light');
