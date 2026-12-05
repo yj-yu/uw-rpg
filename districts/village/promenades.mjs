@@ -469,11 +469,11 @@ export function makeVillageRingLookup(rings,inclusive=true){
 // Reuse the SNU-derived segment grid for the shared KAIST tree inventory.
 // A zero-length segment is exactly a root-collar circle. Keep the original
 // strict distance threshold; no mapped tree position or radius changes.
-export function makeVillageRootClearance(locations){
+export function makeVillageRootClearance(locations,rootRadius=.8){
  return makeVillageSegmentLookup(locations
   .map(t=>t?.point)
   .filter(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))
-  .map(p=>[p,p,.8]));
+  .map(p=>[p,p,rootRadius]));
 }
 
 // The SNU CC0 loader's circular centerline clearance misses the outer
@@ -514,7 +514,9 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  // The generic SNU loader checks road centerlines but not the extra sidewalks
  // drawn by the shared renderer. Use its existing footprint radius here.
  const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads));
- const nearRoot=makeVillageRootClearance(trees),nearParcel=makeVillageRingLookup(rings);
+ // SNU streetscape.js marks mapped tree spots with a 1.2 m vegetation reserve.
+ // Keep the existing .8 m garden crown collar; only CC0 furniture needs this donor margin.
+ const nearRoot=makeVillageRootClearance(trees,1.2),nearParcel=makeVillageRingLookup(rings);
  return (x,z,radius=0)=>{
   const margin=Math.max(0,radius);
   return nearStreet(x,z,margin)||nearRoot(x,z,margin)||nearParcel(x,z,margin);

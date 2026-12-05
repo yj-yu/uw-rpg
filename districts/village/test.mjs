@@ -786,7 +786,7 @@ console.log('Mapped Village garden, turf and plaza furniture clearance passed');
  ],treeRows:[{id:3,points:[pt(0,20),pt(16,20)]}]};
  const treeBlocked=(x,z)=>Math.hypot(x-pt(30,0)[0],z-pt(30,0)[1])<.01;
  const treeGuard=villageFurnitureClearance(treeFixture,treeBlocked);
- for(const [x,z,r,expected] of [[0,0,0,true],[2.1,0,1.4,true],[2.3,0,1.4,false],[30,0,1.4,false],[4,20,0,true],[12,20,0,true],[8,20,1.4,false]])assert.equal(treeGuard(...pt(x,z),r),expected);
+ for(const [x,z,r,expected] of [[0,0,0,true],[2.1,0,1.4,true],[2.3,0,1.4,true],[2.7,0,1.4,false],[30,0,1.4,false],[4,20,0,true],[12,20,0,true],[8,20,1.4,false]])assert.equal(treeGuard(...pt(x,z),r),expected);
  const {selectTreeLocations}=await import('../../systems/tree-placement.js');
  const {walkLine}=await import('../../systems/landcover.js');
  const mappedVillageTrees=selectTreeLocations(world.trees,world.treeRows,()=>false,walkLine).filter(({point})=>inVillage(world,...point));
@@ -1679,4 +1679,28 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(inclusive(1900,1900,0));assert(!inclusive(900,900,10));
  assert(inclusive(0,0,1));assert(inclusive(-1000,-1000,3000));
  console.log('Village indexed parcel clearance boundaries passed');
+}
+
+
+// SNU streetscape.js reserves 1.2 m around existing tree spots; retain the
+// smaller KAIST-derived garden crown collar. Use the actual mapped inventory
+// and the same node/row sampling as landcover, with no inferred trees.
+{
+ const {selectTreeLocations}=await import('../../systems/tree-placement.js');
+ const {walkLine}=await import('../../systems/landcover.js');
+ const mapped=selectTreeLocations(world.trees,world.treeRows,()=>false,walkLine);
+ const local=mapped.filter(t=>inVillage(world,...t.point));
+ assert(local.length>0);
+ const guard=villageFurnitureClearance({origin:world.origin,roads:[],areas:[],trees:world.trees,treeRows:world.treeRows});
+ const garden=makeVillageRootClearance(mapped);
+ let changed=0;
+ for(const t of local)for(let i=0;i<32;i++)for(const r of [0,.32,1.4])for(const d of [.4,.79,.81,1,1.19,1.21,1.4,2.3,2.5,2.7,3]){
+  const a=i*Math.PI/16,x=t.point[0]+(d+r)*Math.cos(a),z=t.point[1]+(d+r)*Math.sin(a);
+  const old=mapped.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<.8+r);
+  const donor=mapped.some(({point:p})=>Math.hypot(x-p[0],z-p[1])<1.2+r);
+  assert.equal(guard(x,z,r),donor);assert.equal(garden(x,z,r),old);
+  if(old!==donor)changed++;
+ }
+ assert(changed>0,'Mapped tree probes must distinguish the SNU furniture reserve');
+ console.log('Village donor tree furniture clearance passed:',local.length,'mapped locations,',changed,'changed probe decisions (not placed props)');
 }
