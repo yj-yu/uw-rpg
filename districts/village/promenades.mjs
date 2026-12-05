@@ -566,13 +566,11 @@ export function villageFurnitureRoads(world){
    if(run.length>1&&run.some((b,i)=>i>0&&Math.hypot(b[0]-run[i-1][0],b[1]-run[i-1][1])>=.1&&
     segmentDistance(center[0],center[1],run[i-1],b)<RADIUS+60))
     {
-     // The SNU CC0 loader uses Number(tags.width). Adapt its input using the
-     // same KAIST-derived metric parser as the rendered street/clearance.
-     // Keep original OSM tags and coordinates immutable; invalid widths
-     // deliberately use the donor's existing highway fallback.
-     const metres=mappedRoadWidth(t.width);
-     const tags={...t};
-     if(metres)tags.width=String(metres);else delete tags.width;
+     // The SNU CC0 loader uses Number(tags.width) for both its road guard
+     // and candidate offsets. Supply the shared KAIST-derived render width,
+     // including untagged service subtypes and separately mapped sidewalks.
+     // This is a transient adapter value, never an edit to source OSM tags.
+     const tags={...t,width:String(streetVisualWidth(t))};
      roads.push({...road,tags,points:run});
     }
    run=[];

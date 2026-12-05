@@ -1225,20 +1225,34 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   const source=road(2100,tags,points);
   const [run]=villageFurnitureRoads({origin,roads:[source]});
   assert(run);
-  assert(Math.abs(Number(run.tags.width||0)-expected)<1e-8);
-  assert.equal('width' in run.tags,expected>0);
+  assert(Math.abs(Number(run.tags.width)-(expected||2.1))<1e-8);
+  assert('width' in run.tags);
   assert.notEqual(run.tags,tags);assert.equal(tags.width,width);
   assert.equal(run.points[0],points[0]);assert.equal(run.points[1],points[1]);
  }
- const {mappedRoadWidth}=await import('../../systems/streets.js');
+ const {streetVisualWidth}=await import('../../systems/streets.js');
  const originals=new Map(world.roads.map(r=>[r.id,r]));
  for(const run of villageFurnitureRoads(world)){
   const source=originals.get(run.id);
-  assert.equal(Number(run.tags.width||0),mappedRoadWidth(source.tags?.width));
+  assert.equal(Number(run.tags.width),streetVisualWidth(source.tags||{}));
   const withoutWidth=({width,...tags})=>tags;
   assert.deepEqual(withoutWidth(run.tags),withoutWidth(source.tags));
  }
- console.log('Village SNU furniture metric width adapter passed');
+ for(const [tags,expected] of [
+  [{highway:'service',service:'driveway'},3.35],
+  [{highway:'service',service:'parking_aisle'},4.5],
+  [{highway:'footway',footway:'sidewalk'},2.35],
+  [{highway:'footway',footway:'sidewalk',segregated:'yes'},3.5],
+  [{highway:'steps'},1.8],[{highway:'primary_link'},11]
+ ]){
+  const source=road(2101,tags,points);
+  const before=JSON.stringify(source);
+  const [run]=villageFurnitureRoads({origin,roads:[source]});
+  assert.equal(Number(run.tags.width),expected);
+  assert.equal(JSON.stringify(source),before);
+  assert.equal(run.points[0],points[0]);
+ }
+ console.log('Village SNU furniture shared rendered width adapter passed');
 }
 
 
