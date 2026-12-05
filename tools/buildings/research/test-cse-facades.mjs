@@ -1118,6 +1118,39 @@ for(const b of hits){
   }
   assert(expected>0);assert.equal(north.length,expected);
   assert(north.every(q=>Math.sin(q.angle)>.30&&Math.cos(q.angle)<-.30));
+  // Frame only ordinary north-facing upper glazing, with no overlap at
+  // the central mullion, jambs or head/sill joints.
+  const northFrames=p.panels.filter(a=>a.lsbNorthWindowFrame);
+  let framed=0;
+  for(const e of northEdges){
+   const n=Math.max(1,Math.round(e.len/1.45)),bay=e.len/n;
+   const w=bay-2*Math.min(.12,bay*.07),angle=Math.atan2(e.nx,e.nz),fh=p.h/6;
+   if(w<=.32)continue;
+   for(let j=1;j<n;j+=2){
+    if(e===atriumEdge&&j>=Math.floor(n/2)-3&&j<Math.floor(n/2)+3)continue;
+    for(let f=1;f<6;f++){
+     const cy=(f+.52)*fh,x=e.a[0]+(e.q[0]-e.a[0])*(j+.5)/n+e.nx*.16,z=e.a[1]+(e.q[1]-e.a[1])*(j+.5)/n+e.nz*.16;
+     const along=q=>(q.x-x)*Math.cos(angle)-(q.z-z)*Math.sin(angle);
+     const outward=q=>(q.x-x)*Math.sin(angle)+(q.z-z)*Math.cos(angle);
+     const group=northFrames.filter(q=>q.angle===angle&&Math.abs(outward(q))<1e-7&&Math.abs(along(q))<w/2&&Math.abs(q.y-cy)<fh/2);
+     assert.equal(group.length,6);framed++;
+     const half=(w-.10-.055)/2,gh=fh*.88;
+     for(const q of group){
+      assert.equal(q.mat,'metal');assert.equal(q.d,.08);
+      if(q.lsbNorthWindowFrame==='jamb'){
+       assert.equal(q.w,.05);assert.equal(q.ht,gh);
+       assert(Math.abs(Math.abs(along(q))-(w-.05)/2)<1e-7);
+      }else{
+       assert(Math.abs(q.w-half)<1e-8);assert.equal(q.ht,.045);
+       assert(Math.abs(Math.abs(along(q))-q.w/2-.055/2)<1e-7);
+       assert(Math.abs(Math.abs(along(q))+q.w/2-w/2+.05)<1e-7);
+       assert(Math.abs(q.y-cy-(q.lsbNorthWindowFrame==='sill'?-1:1)*(gh-.045)/2)<1e-7);
+      }
+     }
+    }
+   }
+  }
+  assert(framed>0);assert.equal(northFrames.length,framed*6);
   // Continuous solar spandrels span one straight OSM edge, never the adjacent facade.
   const bands=p.panels.filter(a=>a.lsbSolarBand);
   const solarEdges=p.ring.map((a,i)=>{
