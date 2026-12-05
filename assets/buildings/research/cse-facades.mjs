@@ -282,7 +282,20 @@ export function researchPlan(b) {
       add("lobby",t,(top+sill+dh)/2,dw-.09,top-sill-dh-.09,.065,.18);
       add("black",t,top-.035,w,.07,.13,.20);
       const inner=j===Math.floor(n/2)?-1:1;
-      add("metal",t+inner*dw*.32,sill+dh*.48,.04,.60,.075,.27);
+      // Northshore exterior shows long pull bars and dark jambs around the
+      // upper entrance glazing. Dimensions are visual estimates.
+      const transomBottom=sill+dh+.045,transomTop=top-.07;
+      for(const side of [-1,1]){
+       add("black",t+side*dw/2,(transomBottom+transomTop)/2,.055,transomTop-transomBottom,.12,.20);
+       panels.at(-1).lsbEntryTrim="upperJamb";
+      }
+      const handleT=t+inner*dw*.32,handleY=sill+dh*.48;
+      add("metal",handleT,handleY,.04,.95,.075,.27);
+      panels.at(-1).lsbEntryTrim="pull";
+      for(const side of [-1,1]){
+       add("metal",handleT,handleY+side*.38,.035,.04,.065,.235);
+       panels.at(-1).lsbEntryTrim="mount";
+      }
      }else if(pointAtrium){
       // Vitro's case study photograph shows a tall, minimally framed glazed
       // atrium with cable-supported panes. Use opaque exterior glazing cues,

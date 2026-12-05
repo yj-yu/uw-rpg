@@ -1041,7 +1041,37 @@ for(const b of hits){
   assert.equal(leaves.length,2);
   assert(leaves.every(a=>Math.abs(a.y-a.ht/2-.105)<1e-8));
   assert.equal(leaves[0].angle,leaves[1].angle);
-  assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.60&&a.d===.075).length,2);
+  const entryTrim=p.panels.filter(a=>a.lsbEntryTrim);
+  const pulls=entryTrim.filter(a=>a.lsbEntryTrim==='pull');
+  assert.equal(pulls.length,2);
+  assert.equal(entryTrim.filter(a=>a.lsbEntryTrim==='upperJamb').length,4);
+  assert.equal(entryTrim.filter(a=>a.lsbEntryTrim==='mount').length,4);
+  for(const leaf of leaves){
+   const u=q=>(q.x-leaf.x)*Math.cos(leaf.angle)-(q.z-leaf.z)*Math.sin(leaf.angle);
+   const v=q=>(q.x-leaf.x)*Math.sin(leaf.angle)+(q.z-leaf.z)*Math.cos(leaf.angle);
+   const pull=pulls.filter(q=>q.angle===leaf.angle&&Math.abs(u(q))<leaf.w/2);
+   assert.equal(pull.length,1);
+   const bar=pull[0];
+   assert.equal(bar.ht,.95);assert.equal(bar.d,.075);
+   assert(bar.y-bar.ht/2>leaf.y-leaf.ht/2+.12);
+   assert(bar.y+bar.ht/2<leaf.y+leaf.ht/2);
+   const mounts=entryTrim.filter(q=>q.lsbEntryTrim==='mount'&&q.angle===leaf.angle&&Math.abs(u(q)-u(bar))<1e-7);
+   assert.equal(mounts.length,2);
+   for(const q of mounts){
+    assert(Math.abs(Math.abs(q.y-bar.y)-.38)<1e-8);
+    assert(v(q)-q.d/2<=leaf.d/2);
+    assert(v(q)+q.d/2>=v(bar)-bar.d/2);
+   }
+   const upper=p.panels.find(q=>q.mat==='lobby'&&q.d===.065&&q.y>leaf.y&&q.angle===leaf.angle&&Math.abs(u(q))<1e-7);
+   assert(upper);
+   const jambs=entryTrim.filter(q=>q.lsbEntryTrim==='upperJamb'&&q.angle===leaf.angle&&Math.abs(u(q))<leaf.w/2+.06);
+   assert.equal(jambs.length,2);
+   for(const q of jambs){
+    assert(Math.abs(Math.abs(u(q))-(leaf.w+.10)/2)<1e-7);
+    assert(Math.abs(q.y-q.ht/2-(upper.y-upper.ht/2))<1e-7);
+    assert(q.y+q.ht/2<=p.h/6);
+   }
+  }
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
   assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
   // Timber-lined canopy covers the two adjacent entrance door leaves.
