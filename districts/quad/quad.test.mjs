@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-const {quadPetalCamera,replaceQuadLandscapeTrees,quadBranchStart,quadSpringCrownHues,quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+const {quadPetalCamera,replaceQuadLandscapeTrees,quadBranchStart,quadSpringCrownHues,quadTrunkBase,quadBuildingRings,quadLandcoverBlocker,quadRemainingTrees,quadGroveRoadSurfaces,quadRoadSegments,quadPetalLift,quadTerrainGrade,quadTreeSites,quadRootSegments,quadSiteSeed,quadPetalFrame,quadHangingTwigs,quadBlossomMaterial,createQuadDistrict,replaceQuadTrees,buildQuadLandcover}=await import('./index.js');
 const hall=(name,x,z)=>({tags:{name},points:[[x-12,z-25],[x+12,z-25],[x+12,z+25],[x-12,z+25],[x-12,z-25]]});
 const w={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],buildings:[hall('Savery Hall',-38,30),hall('Raitt Hall',-38,-30),hall('Smith Hall',38,30),hall('Miller Hall',38,-30)],roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],trees:[{point:[-20,10],tags:{species:'Prunus × yedoensis'}},{point:[20,-10],tags:{species:'Yoshino Cherry'}},{point:[0,12],tags:{species:'Yoshino cherry'}},{point:[-20,-10],tags:{}},{point:[19,20],tags:{species:'Prunus laurel'}},{point:[-20,10],tags:{species:'Cherry'}},{point:[85,10],tags:{species:'Cherry'}}],treeRows:[{points:[[-20,10],[-20,26]],tags:{genus:'Prunus'}}]};
 assert.deepEqual(quadTreeSites(w),[[-20,10],[20,-10]]);
@@ -482,7 +482,7 @@ if(T){
 // The curled petal uses the same projected silhouette, index buffer and
 // instance transforms as the established flat petal; no new triangles.
 if(T){
- const {quadPetalGeometry}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadPetalGeometry}=await import('./index.js');
  const shape=new T.Shape();
  shape.moveTo(0,-.5);shape.bezierCurveTo(-.52,-.35,-.62,.22,-.32,.46);
  shape.quadraticCurveTo(-.12,.60,0,.36);shape.quadraticCurveTo(.12,.60,.32,.46);
@@ -950,7 +950,7 @@ if(T){
 
 // Reuse Three's exact surface raycast and bounding boxes without stale hits.
 if(T){
- const {quadSurfaceSampler}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadSurfaceSampler}=await import('./index.js');
  const group=new T.Group();group.position.set(3,2,-4);
  const make=(y)=>{const m=new T.Mesh(new T.PlaneGeometry(10,10).rotateX(-Math.PI/2),new T.MeshStandardMaterial({side:T.DoubleSide}));m.position.y=y;group.add(m);return m;};
  const lawn=make(.075),brick=make(.123),sample=quadSurfaceSampler(T,[lawn,brick]);
@@ -1102,7 +1102,7 @@ if(T){
  const url=new URL('../../systems/flowering-cherry.js',import.meta.url);
  if(existsSync(url)){
   const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(url)).toString('base64'));
-  const {quadPetalGeometry}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+  const {quadPetalGeometry}=await import('./index.js');
   const world={...w,trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},
    {id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
   const heightAt=()=>30,scene=new T.Scene();
@@ -1184,7 +1184,7 @@ if(T){
 // centre still lies on a flat triangle. Seat its visible vertices without
 // disturbing its X/Z, rotation, scale, or the terrain itself.
 if(T){
- const {quadPetalGeometry,quadPetalSupportLift}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadPetalGeometry,quadPetalSupportLift}=await import('./index.js');
  const geo=quadPetalGeometry(T),o=new T.Object3D(),v=new T.Vector3(),up=new T.Vector3(0,1,0);
  o.scale.set(.04,1,.027);
  for(const h of [()=>30,(x,z)=>30+.3*x-.4*z]){
@@ -1211,7 +1211,7 @@ if(T){
 // A fallen petal can straddle the visible brick edge with its centre on
 // the lower lawn (or outside both meshes). Sample the actual mesh vertices.
 if(T){
- const {quadPetalGeometry,quadOverlayPetalLift,quadSurfaceSampler}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadPetalGeometry,quadOverlayPetalLift,quadSurfaceSampler}=await import('./index.js');
  const geo=quadPetalGeometry(T),o=new T.Object3D(),v=new T.Vector3();
  const plane=(x,y)=>{const mesh=new T.Mesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),new T.MeshStandardMaterial({side:T.DoubleSide}));mesh.position.set(x,y,0);return mesh;};
  const lawn=plane(-1,30.075),brick=plane(1,30.123);
@@ -1300,7 +1300,7 @@ if(T){
 // Reuse the mapped building broad phase and live predicate for airborne
 // petals; hide the instance only while it overlaps the building footprint.
 if(T){
- const {quadAirborneBuildingBlocker}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadAirborneBuildingBlocker}=await import('./index.js');
  const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../../systems/flowering-cherry.js',import.meta.url))).toString('base64'));
  const block={points:[[-17.5,7],[-16,7],[-16,13],[-17.5,13],[-17.5,7]]};
  const world={...w,buildings:[block],roads:[],trees:[{id:721,point:[-20,10],tags:{species:'Yoshino Cherry'}},{id:722,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
@@ -1436,7 +1436,7 @@ if(T){
 // Both sides of the fan curve, but insufficient terrain or building
 // clearance retains the original joint only if that span is also clear.
 {
- const {quadArchJoint}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadArchJoint}=await import('./index.js');
  const fork=[0,32.1,0],joint=[2,33,0],tip=[4,34,0],flat=()=>30;
  const left=quadArchJoint(fork,joint,tip,0,1,flat),right=quadArchJoint(fork,joint,tip,0,-1,flat);
  assert(Math.abs(left[2]-.3)<1e-9);
@@ -1462,8 +1462,7 @@ if(T){
 
 // Fuller mature branch shoulders retain both end caps and the clearance envelope.
 {
- const source=readFileSync(new URL('./index.js',import.meta.url));
- const {quadBarkShoulder}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const {quadBarkShoulder}=await import('./index.js');
  assert.equal(quadBarkShoulder(-.5),1);
  assert.equal(quadBarkShoulder(.5),1);
  assert(quadBarkShoulder(-.25)>1.06);
@@ -1478,7 +1477,7 @@ if(T){
 // Extend the existing KAIST-derived site tint to summer and autumn without
 // changing spring/winter, placement, geometry, or shared LOD buffers.
 if(T){
- const {quadSeasonalCrownHues}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadSeasonalCrownHues}=await import('./index.js');
  for(const [season,hues] of [['summer',[0x587e3e,0x76954b,0x426b37]],['autumn',[0xcf8848,0xb75236,0xf2ad59]]]){
   const before=hues.slice(),a=quadSeasonalCrownHues(T,hues,-20,10),b=quadSeasonalCrownHues(T,hues,20,-10);
   assert.notDeepEqual(a.map(c=>c.toArray()),b.map(c=>c.toArray()));
@@ -1499,7 +1498,7 @@ if(T){
 // Preserve the existing stock Quad's shorter southwest crowns while keeping
 // the mapped site, fork, terrain and seed sequence. No new planted locations.
 {
- const {quadUpperCrownScale}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadUpperCrownScale}=await import('./index.js');
  assert.equal(quadUpperCrownScale(34.04,-208.26),.69/.95);
  assert.equal(quadUpperCrownScale(40.34,-199.62),1);
  assert.equal(quadUpperCrownScale(110.6,-268.95),1);
@@ -1562,7 +1561,7 @@ if(T){
 
 // Central crown support is tapered, connected, terrain checked and seasonal.
 {
- const {quadCrownLeader}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadCrownLeader}=await import('./index.js');
  const fork=[0,32.1,0],tip=[0,36,0],flat=()=>30;
  const rows=quadCrownLeader(fork,tip,0,flat);
  assert.equal(rows.length,2);
@@ -1599,7 +1598,7 @@ if(T){
 // A missing DEM sample or corrupt instance must not contaminate the grove
 // bounding sphere. The shared factory can restore the same slot next frame.
 {
- const {quadHideUnsupportedPetal,quadScaleAirbornePetal}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadHideUnsupportedPetal,quadScaleAirbornePetal}=await import('./index.js');
  const make=()=>new Float32Array([.05,0,0,0,0,.05,0,0,0,0,1,0,10,32,20,1]);
  let m=make();
  assert.equal(quadHideUnsupportedPetal(m,30),false);
@@ -1656,7 +1655,7 @@ if(T){
 // A rotated, curled airborne petal straddling a real overlay-height step
 // needs vertex clearance even when its centre meets the shared 13 cm floor.
 if(T){
- const {quadAirborneFloorLift,quadPetalGeometry}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadAirborneFloorLift,quadPetalGeometry}=await import('./index.js');
  const geo=quadPetalGeometry(T,true),o=new T.Object3D(),v=new T.Vector3(),matrix=new T.Matrix4();
  const surface=x=>x>0?.123:0;
  o.position.set(-.002,.13,0);o.rotation.z=Math.PI/2;o.scale.setScalar(.062);o.updateMatrix();matrix.copy(o.matrix);
@@ -1685,7 +1684,7 @@ if(T){
 // The shared factory emits 11 consecutive slots per tree. Fit only the
 // smaller southwest crowns, preserving petal dimensions and the DEM floor.
 {
- const {quadAirborneCrownPosition}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadAirborneCrownPosition}=await import('./index.js');
  const e=[1,0,0,0,0,1,0,0,0,0,1,0,4,35,6,1];
  assert.equal(quadAirborneCrownPosition(e,[0,0],()=>30,30,.5),30);
  assert.deepEqual(e.slice(0,12),[1,0,0,0,0,1,0,0,0,0,1,0]);
@@ -1702,7 +1701,7 @@ if(T){
 // Fallen petals use the same stock southwest stature rule as the crown.
 // Preserve the seeded count, mapped site, and local DEM rather than flattening.
 if(T){
- const {quadUpperCrownScale}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadUpperCrownScale}=await import('./index.js');
  for(const point of [[34.04,-208.26],[40.34,-199.62]]){
   const [x,z]=point,scale=quadUpperCrownScale(x,z),heightAt=(u,v)=>30+(u-x)*.1-(v-z)*.05;
   const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[x-12,z-12],[x+12,z-12],[x+12,z+12],[x-12,z+12],[x-12,z-12]]}],trees:[{point,tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[]};
@@ -1750,7 +1749,7 @@ if(T){
 // Static draped surface broad phase must preserve exact nearest hits, including
 // transformed meshes, coincident edges and the vertical ray interval.
 if(T){
- const {quadSurfaceSampler}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadSurfaceSampler}=await import('./index.js');
  const make=(y,x)=>{const mesh=new T.Mesh(new T.PlaneGeometry(4,4).rotateX(-Math.PI/2),new T.MeshBasicMaterial({side:T.DoubleSide}));mesh.position.set(x,y,0);return mesh;};
  const lawn=make(.075,0),brick=make(.123,0),remote=make(.123,20);
  const root=new T.Group();root.position.set(2,3,4);root.rotation.y=.3;root.add(lawn,brick,remote);
@@ -1773,7 +1772,7 @@ if(T){
 // zero planar area. The invisible instance must not trigger a DEM sample
 // or enlarge the rendered bounds; its next nonzero frame must reappear.
 if(T){
- const {quadCollapseFadedPetal}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadCollapseFadedPetal}=await import('./index.js');
  const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[],treeRows:[]};
  const scene=new T.Scene();let remoteQueries=0,mesh,phase=0;
  const heightAt=(x,z)=>{if(x>100)remoteQueries++;return 30;};
@@ -1809,7 +1808,7 @@ if(T){
 // missing/obstructed DEM sample even between clear endpoints, including
 // the embedded branch start. The actual placement uses the original seed.
 {
- const {quadTerminalClear}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadTerminalClear}=await import('./index.js');
  const a=[2,5,3],b=[3,5.7,3.2],flat=()=>0;
  assert(quadTerminalClear(a,b,flat));
  assert(!quadTerminalClear(a,b,()=>NaN));
@@ -1851,7 +1850,7 @@ if(T){
 // A rejected central leader must suppress only its own crown; preserve
 // mapped trees, the remaining branch/crown transforms and seeded petals.
 if(T){
- const {quadUpperCrownScale}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadUpperCrownScale}=await import('./index.js');
  const flat=()=>30,names=['Yoshino trunks and branches','Yoshino seasonal crowns','Fallen cherry petals'];
  const map={...w,roads:[],buildings:[],trees:w.trees.slice(0,1)};
  const scale=quadUpperCrownScale(...map.trees[0].point);
@@ -1951,7 +1950,7 @@ if(T){
 
 // Actual scaled primary cylinder cap and nominal joint regression.
 {
- const {quadArchJoint}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadArchJoint}=await import('./index.js');
 
  const fork=[0,32.1,0],joint=[2,33,0],tip=[4,34,0],flat=()=>30;
  for(const scale of [1,.69/.95,.5]){
@@ -1977,7 +1976,7 @@ if(T){
 // Check that point using the individual cylinder radius, including a central
 // leader's second span whose parent uses a different clearance radius.
 {
- const {quadCrownLeader,quadTerminalClear}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadCrownLeader,quadTerminalClear}=await import('./index.js');
  const a=[2,5,3],b=[3,5.7,3.2],tip=[2.4,8,3.5],flat=()=>0;
  for(const scale of [1,.69/.95,.5]){
   const leader=quadCrownLeader(a,tip,.5,flat,()=>false,scale);
@@ -2174,7 +2173,7 @@ if(T){
 // when the centre has only turf clearance. Retain the centre bias and
 // check the existing road/curb/fan support at each vertex.
 {
- const {quadPetalSupportLift}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadPetalSupportLift}=await import('./index.js');
  const vertex={fromBufferAttribute(p,i){[this.x,this.y,this.z]=p.rows[i];return this;},applyMatrix4(){return this;}};
  const geometry={attributes:{position:{count:2,rows:[[1.99,30.065,0],[2.07,30.065,0]]}}};
  const strips=quadRoadSegments({roads:[{tags:{highway:'footway',width:'4'},points:[[0,-10],[0,10]]}]},[0,0],50,true);
@@ -2254,7 +2253,7 @@ if(T){
  // Apply the exact existing mesh support guard to tree records, roots and
  // the airborne factory, without changing the legacy height callback.
  {
-  const {quadSupportedHeight}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+  const {quadSupportedHeight}=await import('./index.js');
   const points=[[0,30,0],[4,31,0],[0,32,4],[4,33,4]];
   const ground={parameters:{widthSegments:1,heightSegments:1},attributes:{position:{
    count:4,getX:i=>points[i][0],getY:i=>points[i][1],getZ:i=>points[i][2]
@@ -2300,7 +2299,7 @@ if(T){
 // Airborne petals share the existing street/curb and fan support as well
 // as the Quad lawn/brick meshes. No turf offset is added to bare DEM.
 {
- const {quadAirborneSurfaceHeight}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const {quadAirborneSurfaceHeight}=await import('./index.js');
  const fixture={roads:[
   {tags:{highway:'residential',width:'6',sidewalk:'both'},points:[[0,-10],[0,10]]},
   {tags:{highway:'footway',width:'4'},points:[[10,0],[20,0],[20,10]]}
@@ -2321,7 +2320,7 @@ if(T){
  // Preserve the factory's local fall height on both rising and falling
  // DEM, without moving X/Z, changing size, or inventing missing heights.
  {
-  const {quadAirborneTerrainFollow}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+  const {quadAirborneTerrainFollow}=await import('./index.js');
   for(const [spawn,local] of [[30,31],[31,30],[30,30],[30,30.021],[30,29.986],[NaN,30],[30,Infinity]]){
    const e=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,12,35,-8,1]),old=e.slice();
    const expected=Number.isFinite(spawn)&&Number.isFinite(local)?Math.fround(old[13]+local-spawn):old[13];
@@ -2456,7 +2455,7 @@ if(T){
  // The existing leaf shader uses a 0.55 tile/m repeat; keep the cluster
  // plan deterministic, bounded, and seamless at both tile edges.
  {
-  const {quadBlossomClusters}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+  const {quadBlossomClusters}=await import('./index.js');
   const clusters=quadBlossomClusters(256);
   assert.equal(clusters.length,224);
   assert.equal(clusters.flat().length,1232);
@@ -2605,4 +2604,27 @@ if(T){
  assert.deepEqual(quadTreeSites(map),[[2.5,0]]);
  assert.deepEqual(quadTreeSites({...map,...road({...tags,lanes:'2'})}),[]);
  console.log('Quad ordinary one-way width and tree/petal clearance match current Seattle streets');
+}
+
+// Compare the live shared renderer rather than keeping another pinned width table.
+{
+ const {streetVisualWidth,sidewalkSigns,exteriorStreet}=await import('../../systems/streets.js');
+ const url=new URL('../../data/world.json',import.meta.url);
+ if(existsSync(url)){
+  const world=JSON.parse(readFileSync(url,'utf8'));
+  let checked=0;
+  for(const road of world.roads){
+   const tags=road.tags||{},kind=tags.highway;
+   const rows=quadRoadSegments({roads:[{tags,points:[[0,-10],[0,10]]}]},[0,0],50,true);
+   if(!kind||!exteriorStreet(tags)||(tags.bridge&&tags.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind)){
+    assert.equal(rows.length,0);continue;
+   }
+   assert.equal(rows[0][2],streetVisualWidth(tags)/2);
+   const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(kind);
+   const signs=motor?sidewalkSigns(tags,/primary|secondary|tertiary|residential/.test(kind)):[];
+   assert.equal(rows.length,1+2*signs.length);
+   checked++;
+  }
+  console.log('Quad live street width/sidewalk policy: '+checked+' OSM road tag records');
+ }
 }
