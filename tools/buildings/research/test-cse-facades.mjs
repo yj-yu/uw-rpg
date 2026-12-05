@@ -324,7 +324,15 @@ for(const b of hits){
     for(const b of neighbors)assert(Math.abs(Math.abs(local(b)[0]-u)-a.w/2-b.w/2)<1e-8);
    }
   assert(Math.abs(curb.y-curb.ht/2-p.h)<1e-8);
-  assert.equal(curb.w,10);assert.equal(curb.d,4.8);
+  assert.equal(curb.w,16);assert.equal(curb.d,6.4);
+  const panes=rooflight.filter(a=>a.mat==='glass');
+  assert(panes.reduce((sum,a)=>sum+a.w*a.d,0)>90);
+  for(const a of panes){
+   const [u,v]=local(a),cw=(curb.w-.24)/6,cd=(curb.d-.24)/3;
+   assert(Math.abs(a.w-cw+.045)<1e-8);assert(Math.abs(a.d-cd+.045)<1e-8);
+   assert(Math.abs(u/cw+2.5-Math.round(u/cw+2.5))<1e-8);
+   assert(Math.abs(v/cd+1-Math.round(v/cd+1))<1e-8);
+  }
   const ux=Math.cos(curb.angle),uz=-Math.sin(curb.angle),nx=Math.sin(curb.angle),nz=Math.cos(curb.angle);
   const check=(x,z)=>{
    let hit=false,min=Infinity;
@@ -336,8 +344,10 @@ for(const b of hits){
    }
    return hit&&min>=2-1e-8;
   };
-  for(let u=-5;u<=5;u+=.25)for(let v=-2.4;v<=2.4+1e-8;v+=.24)
+  for(let i=0;i<=64;i++)for(let j=0;j<=32;j++){
+   const u=(i/64-.5)*curb.w,v=(j/32-.5)*curb.d;
    assert(check(curb.x+u*ux+v*nx,curb.z+u*uz+v*nz));
+  }
   for(const a of rooflight){
    assert(a.roofFixture&&a.angle===curb.angle);
    const dx=a.x-curb.x,dz=a.z-curb.z;
@@ -357,6 +367,8 @@ for(const b of hits){
     top=a.y+a.ht/2;
     const dx=a.x-curb.x,dz=a.z-curb.z;
     assert(Math.abs(dx*nx+dz*nz)-a.d/2>curb.d/2);
+    assert(Math.abs(dx*ux+dz*uz-[-.36,-.12,.12,.36][unit]*curb.w)<1e-8);
+    assert(Math.abs(Math.abs(dx*nx+dz*nz)-curb.d/2-.95)<1e-8);
     for(const u of [-a.w/2,0,a.w/2])for(const v of [-a.d/2,0,a.d/2])
      assert(check(a.x+u*ux+v*nx,a.z+u*uz+v*nz));
    }
