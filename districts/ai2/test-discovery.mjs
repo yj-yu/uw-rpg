@@ -1978,3 +1978,26 @@ test('unknown water level at exact boundary retains zero distance without a dry 
   assert.equal(p.waterEvidence.modelGroundMinusWaterMetres,undefined);
   assert(p.story.includes('vertical datum comparison is unavailable'));
 });
+
+test('journal withholds contradictory primary local grades but retains the dry alternative',()=>{
+  const w={...world,roads:[{...trail,tags:{...trail.tags,incline:'2%'},points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(x=>8+x*.02),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+  assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
+  assert(!p.story.includes('Local model approach:'));
+  assert(!p.story.includes('Signed mean model grade over 6 m'));
+  assert(!p.story.includes('compare the two validated local entries'));
+  assert(p.story.includes('Alternative validated local entry:'));
+});
+test('journal keeps primary cues but withholds contradictory alternative comparisons',()=>{
+  const w={...world,roads:[{...trail,tags:{...trail.tags,incline:'2%'},points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(x=>8+x*.02),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+  assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+  assert(p.story.includes('Local model approach:'));
+  assert(!p.story.includes('Alternative validated local entry:'));
+  assert(!p.story.includes('alternative entry 2%'));
+  assert(!p.story.includes('compare cumulative model climb / descent on the two'));
+});
