@@ -228,6 +228,18 @@ import {bindWaterSky} from '../systems/terrain.js';
  const before=shader.uniforms.uwWaterHor.value.clone();
  sky.setOvercast(true);
  assert(!shader.uniforms.uwWaterHor.value.equals(before),'shared uniforms update without recompilation');
+ // Replacing a property on the caller's map must not silently retarget an
+ // already bound material when Three recompiles it.
+ const mutable={...sky.uniforms},pinned=new T.MeshStandardMaterial();
+ const twilight=mutable.uTwilightNight;
+ assert.equal(bindWaterSky(pinned,mutable),true);
+ mutable.uTwilightNight={value:0};
+ assert.equal(bindWaterSky(pinned,mutable),false);
+ const recompiled={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ pinned.onBeforeCompile(recompiled);
+ assert.equal(recompiled.uniforms.uwWaterTwilight,twilight);
+ assert.equal(bindWaterSky(pinned,sky.uniforms),true);
+ pinned.dispose();
  const plain=new T.MeshStandardMaterial(),key=plain.customProgramCacheKey();
  assert.equal(bindWaterSky(plain,null),false);
  assert.equal(plain.customProgramCacheKey(),key);
