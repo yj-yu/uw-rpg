@@ -246,6 +246,26 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  check(all(body).some(e=>e.textContent==='3 / '+LORE.length+' history stamps'),'resume updates stamp count');
  }
 
+ // Live cross-tab updates, without a dialog rebuild or per-frame storage reads.
+ {
+ body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({'future-stamp':true}));store.set('uw-campus-codex-active-v1',route.id);
+ let listener;doc.defaultView={addEventListener:(kind,fn)=>{check(kind==='storage','storage listener type');listener=fn;}};
+ const live=mount({progress:{state:{visited:[]}},landmarks},doc,storage);live.open();
+ const search=all(body).find(e=>e.tag==='input');search.focus();
+ const first=LORE.find(x=>x.id===ids[0]),second=LORE.find(x=>x.id===ids[1]);
+ check(live.nextTarget.name===first.place,'initial map guidance');
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-stamp':true,[first.id]:true}));
+ listener({key:'unrelated',storageArea:storage});check(live.count===0,'ignore unrelated events');
+ listener({key:'uw-campus-codex-v1',storageArea:{}});check(live.count===0,'ignore session storage events');
+ listener({key:'uw-campus-codex-v1',storageArea:storage});check(live.count===1&&live.nextTarget.name===second.place,'live HUD and next map target');
+ check(doc.activeElement===search,'live event preserves search focus');check(!!button('✓ '+first.title),'live list stamp label');
+ click('Campus quests');click(second.title);const heading=doc.activeElement;
+ const done={'future-stamp':true};for(const id of ids)done[id]=true;store.set('uw-campus-codex-v1',JSON.stringify(done));
+ listener({key:'uw-campus-codex-v1',storageArea:storage});check(live.count===3&&live.nextTarget===null,'live completion clears map target');
+ check(doc.activeElement===heading,'live event preserves detail focus');check(button('Next quest step').hidden&&button('Continue followed quest').hidden,'live completion hides continuation');
+ check(all(body).some(e=>e.textContent.includes('Stamp already collected in another tab')),'live detail external stamp message');
+ click('Back to campus quests');check(all(body).some(e=>e.textContent==='3 / 3 stamps · Quest complete!'),'live route summary');delete doc.defaultView;
+ }
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
