@@ -639,3 +639,34 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert.deepEqual(meshes[0].geometry.attributes.uv.array,meshes[1].geometry.attributes.uv.array);
  model.remove(root);assert.equal(model.children.length,before);
 }
+
+
+// Ridge-cap joint relief is shared between LODs and retains exact metric
+// coordinates and nondegenerate UVs on every folded and end face.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const name='South wing folded ridge cap';
+ const find=scene=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name===name)m=o;});return m;};
+ const meshes=[find(hi),find(lo)],original=meshes.map(m=>({g:m.geometry,mat:m.material,positions:m.geometry.attributes.position.array.slice()}));
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ const map=meshes[0].material.bumpMap;assert.equal(map,meshes[1].material.bumpMap);
+ assert.equal(map.image.data.byteLength,128);assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.ClampToEdgeWrapping);
+ const pixels=map.image.data;assert(pixels[0]<pixels[12]);assert.equal(pixels[4],pixels[124]);
+ for(const [i,m] of meshes.entries()){
+  const g=m.geometry,a=g.attributes.position,uv=g.attributes.uv,idx=g.index;
+  assert.equal(m.material.bumpScale,.004);assert.equal(idx.count,24);
+  assert.notEqual(g,original[i].g);assert.notEqual(m.material,original[i].mat);
+  assert.equal(original[i].g.attributes.uv,undefined);assert.equal(original[i].mat.bumpMap,null);
+  assert.deepEqual(a.array,original[i].positions);assert.equal(uv.count,a.count);
+  for(let j=0;j<idx.count;j+=3){
+   const [u,v,w]=[idx.getX(j),idx.getX(j+1),idx.getX(j+2)];
+   assert(Math.abs((uv.getX(v)-uv.getX(u))*(uv.getY(w)-uv.getY(u))-(uv.getY(v)-uv.getY(u))*(uv.getX(w)-uv.getX(u)))>1e-7);
+   for(const [k,l] of [[u,v],[v,w],[w,u]]){
+    const length=Math.hypot(a.getX(k)-a.getX(l),a.getY(k)-a.getY(l),a.getZ(k)-a.getZ(l));
+    assert(Math.abs(length-.75*Math.hypot(uv.getX(k)-uv.getX(l),uv.getY(k)-uv.getY(l)))<.00007);
+   }
+  }
+ }
+ assert.deepEqual(meshes[0].geometry.attributes.uv.array,meshes[1].geometry.attributes.uv.array);
+ model.remove(root);assert.equal(model.children.length,before);
+}
