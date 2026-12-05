@@ -418,7 +418,7 @@ function addSlateRelief(T,p,scenes,baked){
     if(o.isMesh&&(o.name==='South wing slate slopes'||o.material?.name==='South wing slate slopes'))meshes.push(o);
   });
   if(meshes.length!==scenes.length)return;
-  const size=64,pixels=new Uint8Array(size*size*4);
+  const size=64,pixels=new Uint8Array(size*size*4),tints=new Uint8Array(size*size*4);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const row=Math.floor(y/32),shift=row*32;
     const along=(x+shift)%size,course=y%32;
@@ -428,12 +428,21 @@ function addSlateRelief(T,p,scenes,baked){
     const lap=Math.min(1,course/2)*(1-.35*Math.max(0,course-2)/29);
     const height=Math.round(120+110*Math.min(1,edge/2)*lap);
     const i=(y*size+x)*4;pixels.set([height,height,height,255],i);
+    // Subtle independent diffuse seam shading remains visible in overcast light.
+    // Neutral linear RGB multiplies the existing high/low slate palette.
+    const tint=Math.round(255-24*(1-Math.min(1,edge/2,course/2)));
+    tints.set([tint,tint,tint,255],i);
   }
   const map=new T.DataTexture(pixels,size,size,T.RGBAFormat,T.UnsignedByteType);
   map.name='Suzzallo estimated slate lap relief';
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;
+  const tint=new T.DataTexture(tints,size,size,T.RGBAFormat,T.UnsignedByteType);
+  tint.name='Suzzallo estimated slate seam tint';
+  tint.wrapS=tint.wrapT=T.RepeatWrapping;
+  tint.magFilter=T.LinearFilter;tint.minFilter=T.LinearMipmapLinearFilter;
+  tint.generateMipmaps=true;tint.needsUpdate=true;
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
   const {start,end,near,far}=p.roof;
   const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
@@ -451,7 +460,7 @@ function addSlateRelief(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=g;mesh.material=mesh.material.clone();
-    mesh.material.bumpMap=map;mesh.material.bumpScale=.018;
+    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.bumpScale=.018;
     mesh.material.needsUpdate=true;
   }
   // Continue the same slate lap field across the raised eave strips.
@@ -480,7 +489,7 @@ function addSlateRelief(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=g;mesh.material=mesh.material.clone();
-    mesh.material.bumpMap=map;mesh.material.bumpScale=.006;
+    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.bumpScale=.006;
     mesh.material.needsUpdate=true;
   });
 
