@@ -85,7 +85,8 @@ const path = require('node:path');
       const T=await import('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js');
       const {bindWaterSky}=await import('/systems/terrain.js');
       const renderer=new T.WebGLRenderer({antialias:false});
-      const target=new T.WebGLRenderTarget(8,8);
+      // An odd-sized target puts pixel (4,4) exactly on the camera axis.
+      const target=new T.WebGLRenderTarget(9,9);
       const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
       camera.position.set(0,3,0);camera.up.set(0,0,-1);camera.lookAt(0,0,0);
       const geometry=new T.PlaneGeometry(12,12);geometry.rotateX(-Math.PI/2);
@@ -111,17 +112,20 @@ const path = require('node:path');
         const orthoDelta=Math.max(...orthoCenter.slice(0,3).map((v,i)=>Math.abs(v-orthoEdge[i])));
         top.value.setRGB(0,0,1);
         camera.left=-1;camera.right=1;camera.updateProjectionMatrix();
-        // At a grazing angle the solar horizon band is visible. Keep all
-        // other uniforms fixed and change only the bound twilight value.
-        camera.position.set(0,.5,3);camera.up.set(0,1,0);camera.lookAt(0,0,0);
+        // At a genuinely grazing angle (~1.43 degrees), the solar horizon
+        // band changes by about four linear RGBA8 codes in this fixture.
+        // The old 0.5/3 slope rounded both blue samples to 75, even for
+        // correct GLSL. Keep all other uniforms fixed.
+        camera.position.set(0,.075,3);camera.up.set(0,1,0);camera.lookAt(0,0,0);
         const dayHorizon=sample();
         uniforms.uTwilightNight.value=1;
         const nightHorizon=sample();
         return {red,blue,orthoCenter,orthoEdge,orthoDelta,dayHorizon,nightHorizon,programs:renderer.info.programs.length};
       }finally{renderer.setRenderTarget(null);target.dispose();geometry.dispose();material.dispose();renderer.dispose();}
     });
-    if(!(waterShader.red[0]>waterShader.red[2]&&waterShader.blue[2]>waterShader.blue[0]&&waterShader.dayHorizon[2]>waterShader.nightHorizon[2]&&waterShader.orthoDelta<=1&&waterShader.programs===1))throw Error('Water reflection shader or live uniform update failed: '+JSON.stringify(waterShader));
+    // Preserve the diagnostic artifact even when a GPU assertion fails.
     fs.writeFileSync(out+'/water-shader.json',JSON.stringify(waterShader,null,2));
+    if(!(waterShader.red[0]>waterShader.red[2]&&waterShader.blue[2]>waterShader.blue[0]&&waterShader.dayHorizon[2]-waterShader.nightHorizon[2]>=2&&waterShader.orthoCenter[0]>waterShader.orthoCenter[2]&&waterShader.orthoEdge[0]>waterShader.orthoEdge[2]&&waterShader.orthoDelta<=1&&waterShader.programs===1))throw Error('Water reflection shader or live uniform update failed: '+JSON.stringify(waterShader));
 
     const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landscapes:window.__uwReview.landscapes,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
     if(!diagnostics.terrain||diagnostics.terrain.nx<500||diagnostics.terrain.nz<500)throw Error('High-resolution DEM did not load in browser');
