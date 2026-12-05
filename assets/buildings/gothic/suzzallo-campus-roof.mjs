@@ -373,6 +373,51 @@ function addGableMasonry(T,p,scenes,baked){
   }
 }
 
+// Estimated slate lap and joint relief, aligned to the existing tile lattice.
+// A single linear height texture, not a photograph or measured tile profile.
+// Keep the color average and triangle budget unchanged at both distances.
+function addSlateRelief(T,p,scenes,baked){
+  const meshes=[];
+  for(const scene of scenes)scene.traverse(o=>{
+    if(o.isMesh&&(o.name==='South wing slate slopes'||o.material?.name==='South wing slate slopes'))meshes.push(o);
+  });
+  if(meshes.length!==scenes.length)return;
+  const size=64,pixels=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const row=Math.floor(y/32),shift=row*32;
+    const along=(x+shift)%size,course=y%32;
+    // Narrow tapered joints and a shallow overlap at each course edge.
+    const edge=Math.min(along,size-along),lap=Math.min(course,32-course);
+    const height=Math.round(120+110*Math.min(1,edge/2,lap/2));
+    const i=(y*size+x)*4;pixels.set([height,height,height,255],i);
+  }
+  const map=new T.DataTexture(pixels,size,size,T.RGBAFormat,T.UnsignedByteType);
+  map.name='Suzzallo estimated slate lap relief';
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const {start,end,near,far}=p.roof;
+  const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
+  for(const mesh of meshes){
+    const g=mesh.geometry.clone(),a=g.attributes.position,uv=new Float32Array(a.count*2);
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0),z=a.getZ(i)+(baked?CENTER[1]:0);
+      uv[2*i]=((x-ax)*(bx-ax)+(z-az)*(bz-az)-start)/tile;
+      uv[2*i+1]=((x-ax)*(cx-ax)+(z-az)*(cz-az)-near)/(2*course);
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.bumpMap=map;mesh.material.bumpScale=.018;
+    mesh.material.needsUpdate=true;
+  }
+}
+
+function addRoofSurfaceDetails(T,p,scenes,baked){
+  addGableMasonry(T,p,scenes,baked);
+  addSlateRelief(T,p,scenes,baked);
+}
+
 export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
   if(detail!=='high'&&detail!=='low'&&detail!=='auto')return null;
   const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
@@ -393,7 +438,7 @@ export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
       level.name='South roof '+name;
       level.position.copy(lod.position).negate();
     }
-    addGableMasonry(T,p,[high,low],false);
+    addRoofSurfaceDetails(T,p,[high,low],false);
     lod.addLevel(high,0);
     lod.addLevel(low,85,.12); // metres, with hysteresis to avoid flicker
     low.visible=false;
@@ -401,7 +446,7 @@ export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
   }else{
     root=createSuzzalloSouthRoof(T,p.b,p.relief,detail);
     if(!root)return null;
-    addGableMasonry(T,p,[root],false);
+    addRoofSurfaceDetails(T,p,[root],false);
   }
   root.position.set(-model.position.x,0,-model.position.z);
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail};
@@ -419,7 +464,7 @@ export function attachCampusSuzzalloBakedRoof(T,entry,scene,{detail='high'}={}){
   const {model,probes}=supported;
   const root=new T.Group();root.name=ROOF_NAME;
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail,baked:true};
-  addGableMasonry(T,supported.p,[scene],true);
+  addRoofSurfaceDetails(T,supported.p,[scene],true);
   root.add(scene);model.add(root);model.updateMatrixWorld(true);return root;
 }
 
@@ -575,7 +620,7 @@ export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
   const {p,model,probes}=supported;
   if(!validateBakedRoof(T,p,highScene,'high')||!validateBakedRoof(T,p,lowScene,'low')||
      !sameBakedRoofSilhouette(highScene,lowScene)||!sameBakedSlateTint(highScene,lowScene))return null;
-  addGableMasonry(T,p,[highScene,lowScene],true);
+  addRoofSurfaceDetails(T,p,[highScene,lowScene],true);
   const {start,end,near,far,eave}=p.roof;
   const [x,z]=p.at((start+end)/2,-(near+far)/2);
   const root=new T.Group();root.name=ROOF_NAME;
