@@ -1057,7 +1057,16 @@ for(const b of hits){
    assert.equal(rail.mat,'black');assert.equal(rail.ht,.30);assert.equal(rail.d,.11);
    assert(Math.abs(rail.y-rail.ht/2-.045)<1e-8);
    assert(Math.abs(rail.y+rail.ht/2-(leaf.y-leaf.ht/2))<1e-8);
-   assert(Math.abs(rail.w-leaf.w-.045)<1e-8);
+   assert(Math.abs(rail.w-leaf.w)<1e-8);
+   const lowerJambs=entryTrim.filter(q=>q.lsbEntryTrim==='lowerJamb'&&q.angle===leaf.angle&&Math.abs(u(q))<leaf.w/2+.06);
+   assert.equal(lowerJambs.length,2);
+   const head=p.panels.find(q=>q.mat==='black'&&q.ht===.09&&q.d===.13&&q.angle===leaf.angle&&Math.abs(u(q))<1e-7&&Math.abs(q.y-q.ht/2-leaf.y-leaf.ht/2)<1e-7);
+   assert(head);
+   for(const q of lowerJambs){
+    assert(Math.abs(Math.abs(u(q))-q.w/2-leaf.w/2)<1e-7);
+    assert(Math.abs(q.y+q.ht/2-(head.y-head.ht/2))<1e-7);
+    assert(Math.abs(q.y-q.ht/2-.045)<1e-7);
+   }
    assert(Math.abs(v(rail)-.02)<1e-7);
    assert(v(rail)+rail.d/2>leaf.d/2);
    const pull=pulls.filter(q=>q.angle===leaf.angle&&Math.abs(u(q))<leaf.w/2);
@@ -1078,7 +1087,7 @@ for(const b of hits){
    const jambs=entryTrim.filter(q=>q.lsbEntryTrim==='upperJamb'&&q.angle===leaf.angle&&Math.abs(u(q))<leaf.w/2+.06);
    assert.equal(jambs.length,2);
    for(const q of jambs){
-    assert(Math.abs(Math.abs(u(q))-(leaf.w+.10)/2)<1e-7);
+    assert(Math.abs(Math.abs(u(q))-(leaf.w+.055)/2)<1e-7);
     assert(Math.abs(q.y-q.ht/2-(upper.y-upper.ht/2))<1e-7);
     assert(Math.abs(q.y+q.ht/2-(upper.y+upper.ht/2))<1e-7);
     assert(Math.abs(Math.abs(u(q))-q.w/2-upper.w/2)<1e-7);
