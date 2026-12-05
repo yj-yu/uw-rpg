@@ -293,6 +293,46 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  check(store.get('uw-campus-codex-active-v1')==='unknown-future-route','unknown route not overwritten');
  delete doc.defaultView;
  }
+ // Library Lifeline: sourced factual visits, fictional source triage, and delayed route event.
+ {
+ body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));store.set('uw-campus-codex-active-v1','');
+ const trail=RALLIES.find(r=>r.id==='uw-library-lifeline');
+ check(trail.stops.join()==='uw-library-course-reserves,uw-library-research-help,uw-library-source-triage','library stable IDs');
+ const lp={state:{visited:[]}}, lu=mount({progress:lp,landmarks},doc,storage);lu.open();
+ click('Campus quests');click('Follow '+trail.name);check(lu.nextTarget.name==='Odegaard Undergraduate Library','library target');
+ for(const [i,id] of trail.stops.slice(0,2).entries()){
+  const c=LORE.find(x=>x.id===id);click(i?'Continue followed quest':'Next quest step');
+  check(all(body).some(e=>e.tag==='a'&&e.href===c.source),'library source');
+  click(c.options[(c.answer+1)%c.options.length]);check(lu.count===i+1,'library wrong answer');
+  if(!i){click(c.options[c.answer]);check(lu.count===1,'library visit gate');lp.state.visited.push(c.place);}
+  click(c.options[c.answer]);check(lu.count===i+2,'library stamp');click(c.options[c.answer]);check(lu.count===i+2,'library duplicate');
+ }
+ check(lu.nextTarget.name==='The Quad','library next mapped stop');
+ click('Continue followed quest');const c=LORE.find(x=>x.id===trail.stops[2]);
+ check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'library fiction label');
+ check(!all(body).some(e=>e.tag==='a'),'no fake library citation');
+ click(c.exercise[0].options[c.exercise[0].answer]);check(lu.count===3&&!button('Next review'),'fictional visit gate');lp.state.visited.push(c.place);
+ for(const [i,q] of c.exercise.entries()){
+  click(q.options[(q.answer+1)%q.options.length]);check(lu.count===3,'library review retry');
+  click(q.options[q.answer]);if(i<c.exercise.length-1){check(lu.count===3,'library partial not awarded');click('Next review');}
+ }
+ check(lu.count===4&&lu.nextTarget===null,'library complete');
+ const ls=JSON.parse(store.get('uw-campus-codex-v1'));check(trail.stops.every(id=>ls[id])&&ls.founding&&ls['future-stamp'],'library save preservation');
+ body.replaceChildren();const lr=mount({progress:lp,landmarks},doc,storage);lr.open();check(lr.count===4,'library restore');
+ }
+ {
+ body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({[ids[0]]:true}));store.set('uw-campus-codex-active-v1',route.id);
+ const live=mount({progress:{state:{visited:[]}},landmarks},doc,storage);live.open();
+ click('Campus quests');click('✓ '+LORE.find(x=>x.id===ids[0]).title);
+ const heading=doc.activeElement;store.set('uw-campus-codex-active-v1','hub-community');
+ click('Continue followed quest');
+ check(doc.activeElement===heading,'stale continuation does not open unrelated quest');
+ check(button('Continue followed quest').hidden,'stale continuation hidden');
+ check(live.nextTarget.name==='Husky Union Building','latest route map target without event');
+ store.set('uw-campus-codex-active-v1',route.id);
+ click('Next quest step');check(all(body).some(e=>e.tag==='h3'&&e.textContent===LORE.find(x=>x.id===ids[1]).title),'resume reads latest route before queued event');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
