@@ -895,10 +895,19 @@ for(const b of hits){
    const frame=p.panels.filter(q=>q.iebNarrowFrame&&q.angle===pane.angle&&
     Math.abs(normal(q)-.045)<1e-7&&Math.abs(along(q))<=pane.w/2+1e-7&&
     Math.abs(q.y-pane.y)<=pane.ht/2+1e-7);
-   assert.equal(frame.length,3);
-   const rails=frame.filter(q=>q.iebNarrowFrame==='head');
-   assert.equal(rails.length,1);assert.equal(rails[0].w,pane.w);
-   assert.equal(rails[0].ht,.05);assert(Math.abs(rails[0].y+.025-pane.y-pane.ht/2)<1e-7);
+   assert.equal(frame.length,4);
+   const rails=frame.filter(q=>q.iebNarrowFrame==='head'||q.iebNarrowFrame==='sill');
+   assert.equal(rails.length,2);
+   assert.equal(rails.filter(q=>q.iebNarrowFrame==='head').length,1);
+   assert.equal(rails.filter(q=>q.iebNarrowFrame==='sill').length,1);
+   for(const q of rails){
+    assert(Math.abs(q.w-(pane.w-.09))<1e-8);
+    assert.equal(q.ht,.05);
+    const side=q.iebNarrowFrame==='head'?1:-1;
+    assert(Math.abs(q.y-pane.y-side*(pane.ht/2-.025))<1e-7);
+    assert(Math.abs(along(q))<1e-7);
+    assert(Math.abs(q.w/2-(pane.w/2-.045))<1e-8);
+   }
    const bars=frame.filter(q=>q.iebNarrowFrame==='jamb');
    assert.equal(bars.length,2);assert(along(bars[0])*along(bars[1])<0);
    for(const q of bars){assert.equal(q.w,.045);assert.equal(q.ht,pane.ht);
@@ -908,7 +917,7 @@ for(const b of hits){
    claimed.add(head);
   }
   assert.equal(claimed.size,upperReveals.length);
-  assert.equal(p.panels.filter(q=>q.iebNarrowFrame).length,upperReveals.length);
+  assert.equal(p.panels.filter(q=>q.iebNarrowFrame).length,upperReveals.length/3*4);
   const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);
   const popouts=p.panels.filter(a=>a.mat==='iebTrim'&&a.d===.48);
   assert.equal(returns.length,popouts.length*2);
