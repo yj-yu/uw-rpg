@@ -557,8 +557,18 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
  const map=meshes[0].material.map;assert(map?.isDataTexture);assert.equal(map,meshes[1].material.map);
  assert.equal(map.image.data.byteLength,4096);assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);assert(map.generateMipmaps);
+ const grain=meshes[0].material.bumpMap;
+ assert(grain?.isDataTexture);assert.notEqual(grain,map);assert.equal(grain,meshes[1].material.bumpMap);
+ assert.equal(grain.image.width,16);assert.equal(grain.image.height,16);
+ assert.equal(grain.image.data.byteLength,1024);assert.equal(grain.wrapS,T.RepeatWrapping);assert.equal(grain.wrapT,T.RepeatWrapping);assert(grain.generateMipmaps);
+ const heights=new Set();
+ for(let i=0;i<grain.image.data.length;i+=4){
+  const [r,g,b,a]=grain.image.data.subarray(i,i+4);
+  assert(r>=104&&r<=152&&r===g&&g===b&&a===255);heights.add(r);
+ }
+ assert(heights.size>10);
  for(const [i,m] of meshes.entries()){
-  assert.equal(m.material.bumpMap,map);assert.equal(m.material.bumpScale,.004);
+  assert.equal(m.material.bumpMap,grain);assert.equal(m.material.bumpScale,.004);
   assert.notEqual(m.geometry,original[i].g);assert.notEqual(m.material,original[i].mat);
   assert.equal(original[i].g.attributes.uv,undefined);assert.equal(original[i].mat.map,null);
   assert.deepEqual(m.geometry.attributes.position.array,original[i].positions);
