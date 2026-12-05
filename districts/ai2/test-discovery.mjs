@@ -1756,3 +1756,30 @@ test('a mapped edge touching an interval between samples is not verified dry',()
   assert.equal(p.waterEvidence.alternativeApproachBoundaryDistance,undefined);
   assert.equal(p.waterEvidence.alternativeApproachGroundMinusWater,undefined);
 });
+
+test('inland datum omits the mapped-water crossing but retains the dry alternative',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const shore={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  // Synthetic narrow strip between two inland half-metre samples.
+  const inlet={name:'Lake Union',level:shore.level,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  for(const outer of [inlet.outer,inlet.outer.slice().reverse()]){
+    const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons:[shore,{...inlet,outer}]});
+    assert(b.waterEvidence);
+    assert.equal(a.waterReferenceEvidence.primaryApproachGroundMinusWater,undefined);
+    assert.deepEqual(a.waterReferenceEvidence.alternativeApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+    const note=a.story.split('Compare the sampled inland 6 m entry elevations')[1];
+    assert(note.includes('alternative 2.3 to 2.3 m'));
+    assert(!note.includes('primary '));
+  }
+});
+test('inland marker inside or touching mapped water cannot claim a dry datum comparison',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const shore={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  for(const left of [9,10]){
+    const inlet={name:'Lake Union',level:shore.level,outer:[[left,-2],[12,-2],[12,2],[left,2],[left,-2]],holes:[]};
+    const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons:[shore,inlet]});
+    assert(b.waterEvidence);
+    assert.equal(a.waterReferenceEvidence,undefined);
+    assert(!a.story.includes('Rounded model ground minus that reference'));
+  }
+});
