@@ -150,7 +150,7 @@ export function mountCodex({progress,landmarks=[]}){
   continuation.onclick=()=>{refreshStamps();const target=next();if(target)detail(target,true);else continuation.hidden=true;};
   if(card.exercise){exercise(card,feedback,continuation);heading.focus?.({preventScroll:true});return;}
   body.append(create('h4',card.question));
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}grant(card,feedback,continuation);};body.append(b);}body.append(feedback,continuation);heading.focus?.({preventScroll:true});}
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(grant(card,feedback,continuation)){if(!continuation.hidden)continuation.focus?.({preventScroll:true});else{feedback.tabIndex=-1;feedback.focus?.({preventScroll:true});}}};body.append(b);}body.append(feedback,continuation);heading.focus?.({preventScroll:true});}
 
  const focusHome=()=>{const touch=globalThis.matchMedia?.('(pointer: coarse), (any-pointer: coarse)')?.matches;(touch?title:search).focus?.({preventScroll:true})};
  back.onclick=()=>{home();focusHome()};
