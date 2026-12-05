@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {VILLAGE_GARDEN_SURFACE_LIFT,villageShrubGeometry,villageShrubLODGeometries,makeVillageRingLookup,villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {VILLAGE_GARDEN_SURFACE_LIFT,villageShrubGeometry,villageShrubLODGeometries,makeVillageRingLookup,villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverHueFactors,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -981,6 +981,10 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
    assert(Math.abs(e[13]-s.y-VILLAGE_GARDEN_SURFACE_LIFT-gardenCoverVerticalScale(s.x,s.z,s.radius)+s.radius*.12)<.001);
   assert(Math.abs(e[13]-e[5]-(s.y+VILLAGE_GARDEN_SURFACE_LIFT-s.radius*.12))<.001,'Crown base must remain grounded');
    const expected=new T.Color(gardenCoverTint(s.x,s.z)).multiplyScalar(gardenCoverTone(s.x,s.z));
+   const rand=Math.abs(Math.sin(s.x*37.1+s.z*8.2)*2131.9)%1;
+   const factors=[.9+rand*.12,.93+rand*.07,1-rand*.14];
+   assert.deepEqual(gardenCoverHueFactors(s.x,s.z),factors);
+   expected.setRGB(expected.r*factors[0],expected.g*factors[1],expected.b*factors[2]);
    assert(Math.abs(color.r-expected.r)<1e-6&&Math.abs(color.g-expected.g)<1e-6&&Math.abs(color.b-expected.b)<1e-6);
    assert(mesh.name.endsWith(Math.floor(s.x/240)+','+Math.floor(s.z/240)));
   }
@@ -1015,6 +1019,8 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
    const x=i*1.45-220,z=i*2.9-140,tone=gardenCoverTone(x,z);
    assert(tone>=.90&&tone<1.09);
    assert.equal(tone,.90+.19*(gardenCoverYaw(x,z)/(Math.PI*2)));
+   const rand=Math.abs(Math.sin(x*37.1+z*8.2)*2131.9)%1;
+   assert.deepEqual(gardenCoverHueFactors(x,z),[.9+rand*.12,.93+rand*.07,1-rand*.14]);
   }
   const line={tags:{highway:'footway'},points:[[-10,0],[-5,0],null,[5,0],[10,0],[NaN,0]]};
   const guard=villageFurnitureClearance({roads:[line]});
