@@ -387,8 +387,10 @@ test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level'
   const [p]=append([],w,open,terrain);
   assert.deepEqual(p.waterEvidence,{primaryApproachBoundaryDistance:{minimumMetres:8,maximumMetres:8},
     primaryApproachBoundaryNetChangeMetres:0,
+    primaryApproachClosestBoundarySample:{firstChainageMetres:0,lastChainageMetres:6,count:13},
     alternativeApproachBoundaryDistance:{minimumMetres:8,maximumMetres:8},
     alternativeApproachBoundaryNetChangeMetres:0,
+    alternativeApproachClosestBoundarySample:{firstChainageMetres:0,lastChainageMetres:6,count:13},
     primaryApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},
     alternativeApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},
     waterBody:'Lake Union',verticalDatum:'NAVD88',
@@ -1834,4 +1836,28 @@ test('boundary change is withheld on a crossed entry and can be level on a dry e
   const [r]=append([],w,open,{...terrainStub(()=>8),polygons:[]});
   assert.equal(r.waterEvidence,undefined);
   assert(!r.story.includes('Net change while walking from entry to checkpoint'));
+});
+
+
+test('closest waterfront sample can be inside the entry rather than at its checkpoint',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[6.9,8],[7.1,8],[7.1,20],[6.9,20],[6.9,8]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[{...lake,outer}]});
+    assert.deepEqual(p.waterEvidence.primaryApproachClosestBoundarySample,{firstChainageMetres:3,lastChainageMetres:3,count:1});
+    assert.deepEqual(p.waterEvidence.alternativeApproachClosestBoundarySample,{firstChainageMetres:6,lastChainageMetres:6,count:1});
+    assert(p.story.includes('primary 3.00 m from entry'));
+    assert(p.story.includes('unsampled points may be closer'));
+  }
+});
+test('parallel shoreline reports tied samples without inventing a unique station; crossed paths omit stations',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[30,8],[30,20],[0,20],[0,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.waterEvidence.primaryApproachClosestBoundarySample,{firstChainageMetres:0,lastChainageMetres:6,count:13});
+  assert(p.story.includes('13 equally close samples'));
+  const inlet={name:'Lake Union',level:lake.level,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const [q]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,inlet]});
+  assert.equal(q.waterEvidence.alternativeApproachClosestBoundarySample,undefined);
+  assert(q.waterEvidence.primaryApproachClosestBoundarySample);
 });
