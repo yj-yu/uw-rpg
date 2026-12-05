@@ -806,3 +806,24 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  }
  model.remove(root);assert.equal(model.children.length,before);
 }
+
+ 
+// Independent masonry roughness follows the existing running-bond recesses.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ const gable=scene=>{let found;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing brick gables')found=o;});return found;};
+ const a=gable(hi).material,b=gable(lo).material,rough=a.roughnessMap;
+ assert(rough);assert.equal(b.roughnessMap,rough);
+ assert.notEqual(rough,a.map);assert.notEqual(rough,a.bumpMap);
+ assert.equal(rough.colorSpace,T.NoColorSpace);
+ assert.deepEqual(rough.repeat.toArray(),a.bumpMap.repeat.toArray());
+ assert.equal(rough.image.width,64);assert.equal(rough.image.height,32);
+ for(let y=0;y<32;y++)for(let x=0;x<64;x++){
+  const joint=y%16===0||(x+Math.floor(y/16)*16)%32===0;
+  const k=4*(y*64+x),v=joint?255:232;
+  assert.deepEqual(Array.from(rough.image.data.slice(k,k+4)),[v,v,v,255]);
+  assert.equal(a.bumpMap.image.data[k]===96,joint);
+ }
+ model.remove(root);
+}
