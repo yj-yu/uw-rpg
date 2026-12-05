@@ -754,8 +754,9 @@ for(const [material,hex] of [['brick',[167,120,100]],['concrete',[197,193,186]]]
   const before=neutral.colors.slice(i,i+3),after=colored.colors.slice(i,i+3);
   if(before.join(',')===after.join(','))continue;
   const cap=before.join(',')==='0.26,0.23,0.21';
-  if(!cap)assert.deepEqual(before,[.37,.31,.27]);
-  assert.deepEqual(after,cap?expected.map(v=>v*.70):expected);
+  const shaded=before.every((v,j)=>v===[.37,.31,.27][j]*.88);
+  if(!cap&&!shaded)assert.deepEqual(before,[.37,.31,.27]);
+  assert.deepEqual(after,cap?expected.map(v=>v*.70):shaded?expected.map(v=>v*.88):expected);
   assert.ok(colored.materialIndices[0].includes(i/3));
   changed++;
  }
@@ -768,7 +769,7 @@ assert.deepEqual(exact.ids,noShellTags.ids);
 let mappedHeaderVertices=0;
 for(let i=0;i<exact.colors.length;i+=3){
  if(exact.colors[i]===noShellTags.colors[i]&&exact.colors[i+1]===noShellTags.colors[i+1]&&exact.colors[i+2]===noShellTags.colors[i+2])continue;
- assert.ok([[.37,.31,.27],[.26,.23,.21]].some(c=>c.every((v,j)=>v===noShellTags.colors[i+j])));
+ assert.ok([[.37,.31,.27],[.37,.31,.27].map(v=>v*.88),[.26,.23,.21]].some(c=>c.every((v,j)=>v===noShellTags.colors[i+j])));
  assert.ok(exact.materialIndices[0].includes(i/3));
  mappedHeaderVertices++;
 }
@@ -876,8 +877,9 @@ for(let shellTint=0;shellTint<shellPalette.length;shellTint++){
  for(let i=0;i<tinted.colors.length;i+=3){
   if(tinted.colors.slice(i,i+3).every((c,j)=>c===neutral.colors[i+j]))continue;
   const cap=neutral.colors.slice(i,i+3).join(',')==='0.26,0.23,0.21';
-  if(!cap)assert.deepEqual(neutral.colors.slice(i,i+3),[.37,.31,.27]);
-  assert.deepEqual(tinted.colors.slice(i,i+3),cap?expected.map(v=>v*.70):expected);
+  const shaded=neutral.colors.slice(i,i+3).every((v,j)=>v===[.37,.31,.27][j]*.88);
+  if(!cap&&!shaded)assert.deepEqual(neutral.colors.slice(i,i+3),[.37,.31,.27]);
+  assert.deepEqual(tinted.colors.slice(i,i+3),cap?expected.map(v=>v*.70):shaded?expected.map(v=>v*.88):expected);
   assert.ok(tinted.materialIndices[0].includes(i/3));changed++;
  }
  assert.equal(changed,18);
@@ -893,7 +895,7 @@ let tintVertices=0;
 const masonryTint=new Set(exact.materialIndices[0]);
 for(let i=0;i<exact.colors.length;i+=3){
  if(exact.colors.slice(i,i+3).every((c,j)=>c===untinted.colors[i+j]))continue;
- assert.ok([[.37,.31,.27],[.26,.23,.21]].some(c=>c.every((v,j)=>v===untinted.colors[i+j])));
+ assert.ok([[.37,.31,.27],[.37,.31,.27].map(v=>v*.88),[.26,.23,.21]].some(c=>c.every((v,j)=>v===untinted.colors[i+j])));
  assert.ok(masonryTint.has(i/3));tintVertices++;
 }
 assert.ok(tintVertices>0);
@@ -1302,4 +1304,26 @@ for(const p of [fixture,reverse]){
  const negativeLevels={...partialWorld,buildings:[{...partialWorld.buildings[0],
   tags:{building:'retail','building:levels':'-1'}}]};
  assert.deepEqual(planStorefronts(negativeLevels),[]);
+}
+
+
+// The fascia uses the existing vertex-color gradient; keep its upper edge
+// flush with the common shell color and its lower edge subtly shadowed.
+for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
+ const mesh=storefrontVertices([{...p,shellTint}],()=>0);
+ const hex=shellPalette[shellTint];
+ const color=hex===undefined?[.37,.31,.27]:[hex>>16&255,hex>>8&255,hex&255].map(linearByte);
+ let lower=0,upper=0;
+ for(let i=0;i<mesh.positions.length;i+=9){
+  const tri=[0,3,6].map(j=>mesh.positions.slice(i+j,i+j+3));
+  if(!tri.every(v=>Math.abs(v[2]+.035)<1e-8&&(Math.abs(v[1]-2.83)<1e-8||Math.abs(v[1]-3.15)<1e-8)))continue;
+  if(!tri.some(v=>Math.abs(v[1]-2.83)<1e-8)||!tri.some(v=>Math.abs(v[1]-3.15)<1e-8))continue;
+  for(let j=i;j<i+9;j+=3){
+   const bottom=Math.abs(mesh.positions[j+1]-2.83)<1e-8;
+   assert.deepEqual(mesh.colors.slice(j,j+3),bottom?color.map(v=>v*.88):color);
+   assert.ok(mesh.materialIndices[0].includes(j/3));
+   if(bottom)lower++;else upper++;
+  }
+ }
+ assert.equal(lower,3);assert.equal(upper,3);
 }
