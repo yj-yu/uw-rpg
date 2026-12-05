@@ -284,12 +284,14 @@ export function researchPlan(b) {
       panels.at(-1).lsbEntryTrim="kickRail";
       for(const side of [-1,1])add("black",t+side*dw/2,sill+dh/2,.055,dh,.12,.20);
       add("black",t,sill+dh,dw+.06,.09,.13,.20);
-      add("lobby",t,(top+sill+dh)/2,dw-.09,top-sill-dh-.09,.065,.18);
+      // Fit the upper glazing to the clear opening between the dark jambs
+      // and rails, eliminating the 25 mm overlap at the top and side gaps.
+      const transomBottom=sill+dh+.045,transomTop=top-.07;
+      add("lobby",t,(transomTop+transomBottom)/2,dw-.055,transomTop-transomBottom,.065,.18);
       add("black",t,top-.035,w,.07,.13,.20);
       const inner=j===Math.floor(n/2)?-1:1;
       // Northshore exterior shows long pull bars and dark jambs around the
       // upper entrance glazing. Dimensions are visual estimates.
-      const transomBottom=sill+dh+.045,transomTop=top-.07;
       for(const side of [-1,1]){
        add("black",t+side*dw/2,(transomBottom+transomTop)/2,.055,transomTop-transomBottom,.12,.20);
        panels.at(-1).lsbEntryTrim="upperJamb";

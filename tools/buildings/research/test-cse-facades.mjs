@@ -1080,7 +1080,14 @@ for(const b of hits){
    for(const q of jambs){
     assert(Math.abs(Math.abs(u(q))-(leaf.w+.10)/2)<1e-7);
     assert(Math.abs(q.y-q.ht/2-(upper.y-upper.ht/2))<1e-7);
-    assert(q.y+q.ht/2<=p.h/6);
+    assert(Math.abs(q.y+q.ht/2-(upper.y+upper.ht/2))<1e-7);
+    assert(Math.abs(Math.abs(u(q))-q.w/2-upper.w/2)<1e-7);
+   }
+   const topRail=p.panels.find(q=>q.mat==="black"&&q.ht===.07&&q.d===.13&&q.angle===leaf.angle&&Math.abs(u(q))<1e-7&&Math.abs(q.y-(p.h/6*.88-.035))<1e-7);
+   assert(topRail);
+   assert(Math.abs(topRail.y-topRail.ht/2-(upper.y+upper.ht/2))<1e-7);
+   assert(upper.ht>0&&upper.w>0);
+   {
    }
   }
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
