@@ -2168,3 +2168,31 @@ if(T){
  assert.equal(quadPetalLift(2,-2,rows),.045);
  console.log('Quad fallen petals follow shared street bend fan and preserve placement clearance');
 }
+
+
+// The actual curled petal vertices can overlap the shared pavement even
+// when the centre has only turf clearance. Retain the centre bias and
+// check the existing road/curb/fan support at each vertex.
+{
+ const {quadPetalSupportLift}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const vertex={fromBufferAttribute(p,i){[this.x,this.y,this.z]=p.rows[i];return this;},applyMatrix4(){return this;}};
+ const geometry={attributes:{position:{count:2,rows:[[1.99,30.065,0],[2.07,30.065,0]]}}};
+ const strips=quadRoadSegments({roads:[{tags:{highway:'footway',width:'4'},points:[[0,-10],[0,10]]}]},[0,0],50,true);
+ const center=quadPetalLift(2.03,0,strips),height=()=>30;
+ assert.equal(center,.045);
+ assert.equal(quadPetalSupportLift(null,geometry,null,height,center,vertex),0);
+ assert(Math.abs(quadPetalSupportLift(null,geometry,null,height,(x,z)=>Math.max(center,quadPetalLift(x,z,strips)),vertex)-.002)<1e-9);
+ for(const type of ['footway','service','residential'])for(const angle of [0,.25,.8,Math.PI/2,2,-.25,-.8,-Math.PI/2]){
+  const world={roads:[{tags:{highway:type,width:'4'},points:[[-10,0],[0,0],[10*Math.cos(angle),10*Math.sin(angle)]]}]};
+  const all=quadRoadSegments(world,[0,0],50,true),local=quadGroveRoadSurfaces(world,[[0,0]])[0];
+  for(let x=-3;x<=3;x+=.25)for(let z=-3;z<=3;z+=.25){
+   const center=quadPetalLift(x,z,local),bias=(px,pz)=>Math.max(center,quadPetalLift(px,pz,local));
+   const rows=[[x-.04,30+center+.01,z],[x+.04,30+center+.01,z],[x,30+center+.01,z-.04],[x,30+center+.01,z+.04]];
+   const geo={attributes:{position:{count:4,rows}}};
+   const prev=quadPetalSupportLift(null,geo,null,height,center,vertex),lift=quadPetalSupportLift(null,geo,null,height,bias,vertex);
+   assert(lift+1e-9>=prev);
+   for(const [px,py,pz] of rows)assert(py+lift+1e-5>=30+Math.max(center,quadPetalLift(px,pz,all))+.002);
+  }
+ }
+ console.log('Quad petal vertices follow raised road edges without reducing existing clearance');
+}
