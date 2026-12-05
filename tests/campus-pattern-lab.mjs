@@ -397,6 +397,39 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  click('Stop following');check(live.nextTarget===null,'explicit stop clears target');
 }
 
+ // Archive to Stage: location gates, source links, staged fictional review and legacy saves.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));store.set('uw-campus-codex-active-v1','');
+  const trail=RALLIES.find(r=>r.id==='uw-archive-arts-trail');
+  check(!!trail,'archive route present');
+  check(trail.stops.join()==='uw-archive-special-collections,uw-meany-creative-learning,uw-archive-exhibit-review','archive stable IDs');
+  const points=[{name:'Allen Library',x:1,z:1},{name:'Meany Hall',x:2,z:2},{name:'The Quad',x:3,z:3}];
+  const ap={state:{visited:[]}},au=mount({progress:ap,landmarks:points},doc,storage);au.open();
+  click('Campus quests');click('Follow '+trail.name);
+  for(const [i,id] of trail.stops.slice(0,2).entries()){
+   const c=LORE.find(x=>x.id===id);check(au.nextTarget?.name===c.place,'archive map destination');
+   click(i?'Continue followed quest':'Next quest step');
+   check(all(body).some(e=>e.tag==='a'&&e.href===c.source),'archive fact source');
+   click(c.options[(c.answer+1)%c.options.length]);check(au.count===i+1,'archive wrong answer');
+   click(c.options[c.answer]);check(au.count===i+1,'archive visit required');
+   ap.state.visited.push(c.place);click(c.options[c.answer]);check(au.count===i+2,'archive award');
+   click(c.options[c.answer]);check(au.count===i+2,'archive repeat safe');
+  }
+  check(au.nextTarget?.name==='The Quad','archive exhibit destination');
+  click('Continue followed quest');const c=LORE.find(x=>x.id===trail.stops[2]);
+  check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'archive fictional label');
+  check(!all(body).some(e=>e.tag==='a'),'archive fictional exercise has no invented citation');
+  click(c.exercise[0].options[c.exercise[0].answer]);check(au.count===3&&!button('Next review'),'archive exercise visit required');
+  ap.state.visited.push(c.place);
+  for(const [i,q] of c.exercise.entries()){
+   click(q.options[(q.answer+1)%q.options.length]);check(au.count===3,'archive incorrect retry');
+   click(q.options[q.answer]);if(i<c.exercise.length-1){check(au.count===3,'archive no partial award');click('Next review');}
+  }
+  check(au.count===4&&au.nextTarget===null,'archive completed');
+  const saved=JSON.parse(store.get('uw-campus-codex-v1'));check(trail.stops.every(id=>saved[id])&&saved.founding&&saved['future-stamp'],'archive existing and unknown stamps preserved');
+  body.replaceChildren();const ar=mount({progress:ap,landmarks:points},doc,storage);ar.open();check(ar.count===4&&ar.nextTarget===null,'archive restore');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
