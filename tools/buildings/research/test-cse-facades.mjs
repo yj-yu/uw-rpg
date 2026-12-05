@@ -1527,6 +1527,18 @@ for(const b of hits){
  assert(Math.abs(gb.min.y+4.25)<.001);assert(Math.abs(gb.max.y-roofTop)<.001);
  assert(Math.abs(gb.min.x-bounds.min.x)<.001&&Math.abs(gb.max.x-bounds.max.x)<.001);
  assert(Math.abs(gb.min.z-bounds.min.z)<.001&&Math.abs(gb.max.z-bounds.max.z)<.001);
+ if(p.profile.kind==='allen'||p.profile.kind==='ieb'){
+  const shell=grounded.children.find(c=>!c.isInstancedMesh);
+  const {position:pos,normal,uv}=shell.geometry.attributes;
+  let bottom=0,top=0;
+  for(let i=0;i<pos.count;i++)if(Math.abs(normal.getY(i))<=.001){
+   const y=pos.getY(i)+shell.position.y;
+   assert(Math.abs(uv.getY(i)-y)<1e-5);
+   if(Math.abs(y+4.25)<1e-5)bottom++;
+   if(Math.abs(y-p.h)<1e-5)top++;
+  }
+  assert(bottom>0&&top>0);
+ }
  assert.equal(grounded.children.length,m.children.length);
  assert.equal(grounded.userData.height,m.userData.height);
  console.log(b.id,p.profile.kind,p.panels.length,'instances',m.children.length,'draw objects');
