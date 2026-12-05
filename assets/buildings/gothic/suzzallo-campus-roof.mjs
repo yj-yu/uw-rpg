@@ -881,6 +881,48 @@ function validBakedRidgeEnvelope(g,p,local){
   return expected.size===0;
 }
 
+// The two rake bands must follow the planned gable slopes, including the
+// narrow returns. Equal LODs and aggregate bounds alone allow displaced stone.
+function validBakedRakeEnvelope(g,p,local){
+  const {start,end,near,far,eave,ridge}=p.roof,mid=(near+far)/2;
+  const depth=[near+.25,mid,far-.25],eps=.0002;
+  const corners=[],quads=[];
+  for(const [outer,inner] of [[start-.018,start],[end+.018,end]]){
+    const base=corners.length;
+    for(const t of [outer,inner])for(const d of depth){
+      const top=eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2));
+      corners.push([t,d,top],[t,d,top-.16]);
+    }
+    for(let i=0;i<2;i++){
+      const a=base+2*i,b=a+1,c=a+2,d=a+3;
+      quads.push([a,b,d,c],[a,a+6,c+6,c],[b,d,d+6,b+6]);
+    }
+    quads.push([base,base+1,base+7,base+6],[base+4,base+10,base+11,base+5]);
+  }
+  const a=g.attributes.position,idx=g.index,ids=[];
+  for(let i=0;i<a.count;i++){
+    const [t,d]=local(a.getX(i),a.getZ(i)),y=a.getY(i);
+    const k=corners.findIndex(([ct,cd,cy])=>Math.abs(t-ct)<eps&&Math.abs(d-cd)<eps&&Math.abs(y-cy)<eps);
+    if(k<0)return false;
+    ids.push(k);
+  }
+  const key=f=>f.slice().sort((a,b)=>a-b).join(',');
+  const faces=new Set();
+  if(idx.count!==96)return false;
+  for(let i=0;i<idx.count;i+=3){
+    const f=[ids[idx.getX(i)],ids[idx.getX(i+1)],ids[idx.getX(i+2)]];
+    if(f.some(k=>k===undefined)||new Set(f).size!==3||faces.has(key(f)))return false;
+    faces.add(key(f));
+  }
+  for(const [a,b,c,d] of quads){
+    const pairs=[[[a,b,c],[a,c,d]],[[a,b,d],[b,c,d]]];
+    const pair=pairs.find(pair=>pair.every(f=>faces.has(key(f))));
+    if(!pair)return false;
+    for(const f of pair)faces.delete(key(f));
+  }
+  return faces.size===0;
+}
+
 function validateBakedRoof(T,p,scene,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
   const expected=new Set(['South wing slate slopes','South wing brick gables','South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging']);
@@ -903,7 +945,8 @@ function validateBakedRoof(T,p,scene,detail){
     if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)||
        (name==='South wing brick gables'&&!validBakedGableEnvelope(g,p,local))||
        (name==='South wing slate eave edging'&&!validBakedEaveEnvelope(g,p,local))||
-       (name==='South wing folded ridge cap'&&!validBakedRidgeEnvelope(g,p,local))){valid=false;return;}
+       (name==='South wing folded ridge cap'&&!validBakedRidgeEnvelope(g,p,local))||
+       (name==='South wing stone rake bands'&&!validBakedRakeEnvelope(g,p,local))){valid=false;return;}
     names.add(name);triangles+=g.index.count/3;
     for(let i=0;i<g.index.count;i++)if(!Number.isInteger(g.index.getX(i))||g.index.getX(i)<0||g.index.getX(i)>=a.count)valid=false;
     for(let i=0;i<a.count;i++){
