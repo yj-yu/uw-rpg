@@ -2420,3 +2420,33 @@ if(T){
   assert.deepEqual(quadTreeSites(tree({highway:'service',service:'driveway',sidewalk:'left'},[2.7,0])),[]);
   assert.deepEqual(quadTreeSites(tree({highway:'service',service:'driveway',sidewalk:'left'},[-2.7,0])),[[-2.7,0]]);
  }
+
+ // The shared factory starts above the sampled rendered surface, not just
+ // the DEM. Its original curb/brick lift must not persist high in the air;
+ // the existing current-surface floor still wins near contact.
+ if(T){
+  const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../../systems/flowering-cherry.js',import.meta.url))).toString('base64'));
+  const world={...w,roads:[],buildings:[],trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}}]};
+  const h=()=>30,scene=new T.Scene();
+  const effect=replaceQuadLandscapeTrees(T,scene,world,{heightAt:h,ground:{},
+   addQuadLandscape:(t,s,data)=>{
+    const mesh=new T.Mesh(new T.PlaneGeometry(40,40).rotateX(-Math.PI/2),new T.MeshStandardMaterial({side:T.DoubleSide}));
+    mesh.position.set(-20,30.123,10);mesh.name='Liberal Arts Quad brick walks';s.add(mesh);
+    return {landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}};
+   },addFallingPetals:cherryPetals});
+  const mesh=scene.getObjectByName('Falling Yoshino petals'),rawGroup=new T.Group();
+  const raw=cherryPetals(T,rawGroup,world.trees,()=>30.123),rawMesh=rawGroup.children[0];
+  let high=0,near=0;
+  for(let i=0;i<160;i++){
+   effect.update(.1,{x:-20,z:10});raw.update(.1,{x:-20,z:10});
+   for(let slot=0;slot<mesh.count;slot++){
+    const e=mesh.instanceMatrix.array.subarray(slot*16,slot*16+16),q=rawMesh.instanceMatrix.array.subarray(slot*16,slot*16+16);
+    if(Math.hypot(q[0],q[1],q[2])===0)continue;
+    if(q[13]>30.7){assert(Math.abs(e[13]-Math.fround(q[13]-.123))<1e-5);high++;}
+    if(q[13]<30.33){assert(e[13]>=30.253-2e-5);near++;}
+    assert.equal(e[12],q[12]);assert.equal(e[14],q[14]);
+   }
+  }
+  assert(high>0);assert(near>0);
+  console.log('Quad airborne petals release spawn pavement bias while clearing the actual current surface');
+ }
