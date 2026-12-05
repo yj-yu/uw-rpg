@@ -190,7 +190,7 @@ export function mountCodex({progress,landmarks=[]}){
   const continuation=create('button','Continue followed quest');continuation.type='button';continuation.hidden=!(stamps[card.id]&&active?.stops.includes(card.id)&&next());
   if(stamps[card.id])feedback.textContent='Stamp already collected. You may revisit this activity.';
   detailView={card,feedback,continuation};
-  continuation.onclick=()=>{refreshStamps();refreshActive();refreshGuidance();renderStampCount();const target=active?.stops.includes(card.id)&&stamps[card.id]?next():null;if(target)detail(target,true);else continuation.hidden=true;};
+  continuation.onclick=()=>{refreshStamps();refreshActive();refreshGuidance();renderStampCount();const target=active?.stops.includes(card.id)&&stamps[card.id]?next():null;if(target)detail(target,true);else{const focused=document.activeElement===continuation;continuation.hidden=true;if(focused){guidance.tabIndex=-1;guidance.focus?.({preventScroll:true});}}};
   if(card.exercise){exercise(card,feedback,continuation);heading.focus?.({preventScroll:true});return;}
   body.append(create('h4',card.question));
   for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(grant(card,feedback,continuation)){if(!continuation.hidden)continuation.focus?.({preventScroll:true});else{feedback.tabIndex=-1;feedback.focus?.({preventScroll:true});}}};body.append(b);}body.append(feedback,continuation);heading.focus?.({preventScroll:true});}
