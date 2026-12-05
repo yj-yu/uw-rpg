@@ -1,0 +1,948 @@
+// A roof-only refinement for the authoritative campus GLB, not the alternate Gothic building.
+// OSM contributors, ODbL 1.0. Original estimated roof geometry; no photographs embedded.
+// Reuses the exact-ring guard and aligned slate/gable construction from scoped PR #31.
+// Keep independent of #31 so the integration owner can review against current main.
+const outer=[[39.2,-58.17],[7.66,-64.01],[8.08,-66.85],[5.51,-67.3],[5.02,-65.68],[-6.43,-60.21],[-4.91,-56.97],[-7.55,-55.75],[-9.1,-55.03],[-10.47,-54.4],[-11.97,-57.61],[-48.17,-40.57],[-49.83,-41.35],[-53.83,-49.75],[-55.1,-52.4],[-57.06,-55.82],[-57.33,-56.88],[-57.54,-59.41],[-57.78,-62.76],[-51.95,-95.58],[-46.34,-127.68],[-42.46,-127.04],[-42.34,-128.07],[-38.64,-131.63],[-33.65,-130.69],[-31.45,-126.13],[-31.59,-125.23],[-27.38,-124.43],[-27.56,-123.39],[-26.36,-123.2],[-25.85,-123.12],[-25.76,-123.52],[8.47,-117.44],[6.53,-105.58],[46.69,-98.38]];
+const inner=[[-19.9,-75.52],[-24.01,-76.1],[-24.73,-72.12],[-32.51,-73.43],[-31.63,-78.58],[-35.12,-81.17],[-35.64,-83.42],[-39.17,-63.71],[-38.26,-63.55],[-38.78,-60.23],[-17.34,-70.24]];
+const same=(a,b)=>Array.isArray(a)&&a.length===2&&a.every((v,i)=>Number.isFinite(v)&&Math.abs(v-b[i])<=.006);
+// The legacy fixture rounds to centimetres; main projects the original OSM lon/lat.
+// Allow only 6 mm per axis, then use the actual incoming points in canonical order.
+function alignedRing(p,r){
+  const n=r.length;
+  if(!Array.isArray(p)||p.length!==n+1||!same(p[0],p[n]))return null;
+  const start=r.findIndex(q=>same(p[0],q));
+  if(start<0)return null;
+  const d=[1,-1].find(d=>p.slice(0,n).every((q,i)=>same(q,r[(start+d*i+n)%n])));
+  return d===undefined?null:r.map((_,i)=>p[((i-start)*d+n*2)%n]);
+}
+function isSuzzalloRelation(b){
+  return (b?.id==='relation/2955450'||(Number(b?.id)===2955450&&b.osmType==='relation'))&&
+    (b.osmType===undefined||b.osmType==='relation');
+}
+function matchedRings(b){
+  if(!isSuzzalloRelation(b)||b.tags?.name!=='Suzzallo Library'||!Array.isArray(b.holes)||b.holes.length!==1)return null;
+  const a=alignedRing(b.points,outer),h=alignedRing(b.holes[0],inner);
+  return a&&h?[a,h]:null;
+}
+function matchesSuzzalloFoundation(b){return !!matchedRings(b);}
+function suzzalloRoofLattice(p,detail){
+  const {start,end,near,far,eave,ridge}=p.roof;
+  // Finer estimated slate courses, not measured tile dimensions.
+  const mid=(near+far)/2, courses=detail==='high'?16:1;
+  const columns=detail==='high'?Math.ceil((end-start)/.75):1;
+  const ts=Array.from({length:columns+1},(_,i)=>i===columns?end:start+(end-start)*i/columns);
+  const ds=Array.from({length:2*courses+1},(_,i)=>i===courses?mid:i===2*courses?far:
+    i<courses?near+(mid-near)*i/courses:mid+(far-mid)*(i-courses)/courses);
+  const vertex=(t,d)=>{
+    const [x,z]=p.at(t,-d);
+    return [x,eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2)),z];
+  };
+  return {ts,ds,courses,columns,vertex};
+}
+// The distant slate material uses the surface-area weighted mean of the
+// near tiles in linear RGB, not the brightest tile's untinted base color.
+// Every course spans equal slope distance; end tiles cover half a column.
+const slateShade=(side,row,col)=>.88+.12*(((col+(row%2))*37+row*17+side*13)%19)/18;
+function meanSlateShade(p){
+  const {columns,courses}=suzzalloRoofLattice(p,'high');
+  let sum=0,area=0;
+  for(let side=0;side<2;side++)for(let row=0;row<courses;row++){
+    const stagger=(side*courses+row)%2===1;
+    const count=columns+(stagger?1:0);
+    for(let col=0;col<count;col++){
+      const weight=stagger&&(col===0||col===count-1)?.5:1;
+      sum+=weight*slateShade(side,row,col);area+=weight;
+    }
+  }
+  return sum/area;
+}
+// Both roof planes are analytically flat. Use one exact unit normal per
+// side instead of recomputing normals from rounded, tiny slate triangles.
+// Keep the hard ridge and identical near/far lighting.
+function slatePlaneNormal(p,side){
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(0,-1);
+  const slope=(p.roof.ridge-p.roof.eave)/((p.roof.far-p.roof.near)/2);
+  const sign=side===0?-1:1;
+  const x=sign*(bx-ax)*slope,z=sign*(bz-az)*slope,len=Math.hypot(x,1,z);
+  return [x/len,1/len,z/len];
+}
+function createSuzzalloAlignedSlate(T,p,detail,baseMaterial){
+  const {ts,ds,courses,columns,vertex}=suzzalloRoofLattice(p,detail);
+  const positions=[],normals=[],colors=[],indices=[],high=detail==='high';
+  // Conform every shared course edge to both staggered tile grids. This
+  // removes T-junctions without changing the color boundaries or roof profile.
+  const cuts=row=>high&&row%2===1?[ts[0],...ts.slice(0,-1).map((t,i)=>(t+ts[i+1])/2),ts[ts.length-1]]:ts;
+  for(let side=0;side<2;side++){
+    for(let row=0;row<courses;row++){
+      const d0=ds[side*courses+row],d1=ds[side*courses+row+1];
+      // Alternate half-width end tiles: stagger joints between successive courses.
+      // The slope stays coplanar; color changes, not overlapping surface strips.
+      const course=side*courses+row,rowTs=cuts(course);
+      for(let col=0;col<rowTs.length-1;col++){
+        const t0=rowTs[col],t1=rowTs[col+1];
+        const a=vertex(t0,d0),b=vertex(t1,d0),c=vertex(t1,d1),d=vertex(t0,d1);
+        // Four vertices per tile: preserve color boundaries and the hard ridge.
+        const index=positions.length/3;
+        positions.push(...a,...b,...c,...d);
+        const split=(neighbor,depth)=>{
+          if(!high||neighbor<0||neighbor>=2*courses)return [];
+          return cuts(neighbor).filter(t=>t>t0+1e-8&&t<t1-1e-8).map(t=>{
+            const i=positions.length/3;positions.push(...vertex(t,depth));return i;
+          });
+        };
+        const nearEdge=[index,...split(course-1,d0),index+1];
+        const farEdge=[index+3,...split(course+1,d1),index+2];
+        for(let i=0;i<nearEdge.length-1;i++)indices.push(nearEdge[i],index+2,nearEdge[i+1]);
+        for(let i=0;i<farEdge.length-1;i++)indices.push(index,farEdge[i],farEdge[i+1]);
+        const normal=slatePlaneNormal(p,side);
+        for(let i=index;i<positions.length/3;i++)normals.push(...normal);
+        if(high){
+          // Coplanar groups, no invented raised seams or extra draw calls.
+          const shade=slateShade(side,row,col);
+          for(let i=index;i<positions.length/3;i++)colors.push(shade,shade,shade);
+        }
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  if(high)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.computeBoundingBox();g.computeBoundingSphere();
+  const material=baseMaterial.clone();
+  material.color.setHex(0x59665f);material.vertexColors=high;material.side=T.FrontSide;
+  if(!high)material.color.multiplyScalar(meanSlateShade(p));
+  const mesh=new T.Mesh(g,material);mesh.name='Inset slate reading-room roof';
+  return mesh;
+}
+// Clip each projected ring segment against the closed rectangle (slab test).
+function crossesRect(a,b,min,max){
+  let lo=0,hi=1;
+  for(let axis=0;axis<2;axis++){
+    const delta=b[axis]-a[axis];
+    if(Math.abs(delta)<1e-12){
+      if(a[axis]<min[axis]||a[axis]>max[axis])return false;
+      continue;
+    }
+    const t0=(min[axis]-a[axis])/delta,t1=(max[axis]-a[axis])/delta;
+    lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+    if(lo>hi)return false;
+  }
+  return true;
+}
+function inside(point,ring){
+  let hit=false;
+  for(let i=1;i<ring.length;i++){
+    const a=ring[i-1],b=ring[i];
+    if((a[1]>point[1])!==(b[1]>point[1])&&point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+  }
+  return hit;
+}
+function planSuzzalloSouthRoof(b,relief){
+  if(!relief)return null;
+  const [a,c]=relief.edge,L=relief.L,[nx,nz]=relief.normal;
+  const ux=(c[0]-a[0])/L,uz=(c[1]-a[1])/L;
+  const at=(t,out)=>[a[0]+ux*t+nx*out,a[1]+uz*t+nz*out];
+  // Inset from the exact Grant Lane edge; depth and ridge height are estimates.
+  const roof={start:1.5,end:28.5,near:.75,far:10,eave:20.38,ridge:24.7};
+  // Include the 18 mm outward-facing gable trim in the footprint guard.
+  const min=[roof.start-.025,roof.near],max=[roof.end+.025,roof.far];
+  const local=([x,z])=>[(x-a[0])*ux+(z-a[1])*uz,-(x-a[0])*nx-(z-a[1])*nz];
+  const rings=[b.points,...b.holes].map(r=>r.map(local));
+  const center=min.map((v,i)=>(v+max[i])/2);
+  if(!inside(center,rings[0])||rings.slice(1).some(r=>inside(center,r)))return null;
+  for(const ring of rings)for(let i=1;i<ring.length;i++)
+    if(crossesRect(ring[i-1],ring[i],min,max))return null;
+  const vertex=(t,d,y)=>{const [x,z]=at(t,-d);return [x,y,z];};
+  const {start,end,near,far,eave,ridge}=roof,mid=(near+far)/2;
+  const A=vertex(start,near,eave),B=vertex(end,near,eave),
+    C=vertex(end,mid,ridge),D=vertex(start,mid,ridge),
+    E=vertex(start,far,eave),F=vertex(end,far,eave);
+  return {at,roof,gables:[A,E,D,B,C,F]};
+}
+function createSuzzalloSouthRoof(T,b,relief,detail){
+  const plan=planSuzzalloSouthRoof(b,relief);if(!plan)return null;
+  const root=new T.Group();root.name='Suzzallo campus Grant Lane roof refinement';
+  const slate=new T.MeshStandardMaterial({color:0x4b5a60,roughness:.85});
+  const slope=createSuzzalloAlignedSlate(T,plan,detail,slate);slate.dispose();
+  slope.name='South wing slate slopes';
+  const geo=new T.BufferGeometry();
+  // Match the slope lattice at both gable ends, including the ridge.
+  // The bottom remains open to the existing building envelope.
+  let gablePositions=plan.gables.flat(),gableIndices=null;
+  if(detail==='high'){
+    const {ts,ds,vertex}=suzzalloRoofLattice(plan,detail);
+    gablePositions=[];gableIndices=[];
+    for(const [t,reverse] of [[ts[0],false],[ts[ts.length-1],true]]){
+      const profile=ds.map(d=>vertex(t,d));
+      const ring=[profile[0],...profile.slice(1).reverse()];
+      if(reverse)ring.reverse();
+      const center=profile[0].map((v,i)=>(v+profile[profile.length-1][i]+profile[(profile.length-1)/2][i])/3);
+      // One indexed fan per end; never weld across the two distinct planes.
+      const base=gablePositions.length/3;
+      gablePositions.push(...center,...ring.flat());
+      for(let i=0;i<ring.length;i++)gableIndices.push(base,base+1+i,base+1+(i+1)%ring.length);
+    }
+  }
+  geo.setAttribute('position',new T.Float32BufferAttribute(gablePositions,3));
+  if(gableIndices)geo.setIndex(gableIndices);
+  geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+  const gable=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x986c51,roughness:.85}));
+  gable.name='South wing brick gables';
+  root.add(slope,gable);
+  // Estimated folded slate ridge flashing: a narrow raised crown hides the
+  // meeting line of the two slopes. Its outer edges sit on the existing
+  // slope, and the end profile closes against the original gable.
+  {
+    // Keep the same ridge silhouette across LODs; eight triangles, with end faces above the gable.
+    const {start,end,near,far,eave,ridge}=plan.roof,mid=(near+far)/2;
+    const halfWidth=.14,rise=.065;
+    const y=ridge-(ridge-eave)*halfWidth/((far-near)/2);
+    const v=(t,d,h)=>{const [x,z]=plan.at(t,-d);return [x,h,z];};
+    const a=v(start,mid-halfWidth,y),b=v(end,mid-halfWidth,y),
+      c=v(end,mid,ridge+rise),d=v(start,mid,ridge+rise),
+      e=v(start,mid+halfWidth,y),f=v(end,mid+halfWidth,y);
+    // The old triangular closure filled the wedge already occupied by
+    // the coplanar brick gable. Follow both roof planes to the base ridge,
+    // leaving only the exposed flashing and avoiding competing faces.
+    const r0=v(start,mid,ridge),r1=v(end,mid,ridge);
+    const pos=[...a,...d,...b,...b,...d,...c,...d,...e,...c,...c,...e,...f,
+      ...a,...r0,...d,...r0,...e,...d,...b,...c,...r1,...r1,...c,...f];
+    const capGeo=new T.BufferGeometry();
+    capGeo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    capGeo.computeVertexNormals();capGeo.computeBoundingBox();capGeo.computeBoundingSphere();
+    const cap=new T.Mesh(capGeo,new T.MeshStandardMaterial({color:0x515b56,roughness:.85}));
+    cap.name='South wing folded ridge cap';root.add(cap);
+    // Keep the stone rake silhouette at both distances.
+    // Estimated stone rake band on the two gable ends. End before the
+    // eaves so the trim stays above the original flat supporting slab.
+    // Keep this thin visual detail within the guarded mapped rectangle.
+    const trim=[];
+    for(const [t,reverse] of [[start-.018,false],[end+.018,true]]){
+      const depth=[near+.25,mid,far-.25];
+      const edgeY=d=>eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2));
+      for(let i=0;i<2;i++){
+        const d0=depth[i],d1=depth[i+1];
+        const a=v(t,d0,edgeY(d0)),b=v(t,d0,edgeY(d0)-.16),
+          c=v(t,d1,edgeY(d1)),d=v(t,d1,edgeY(d1)-.16);
+        const faces=reverse?[a,c,b,b,c,d]:[a,b,c,b,d,c];
+        trim.push(...faces.flat());
+        // Close the 18 mm projection back to the gable plane rather than
+        // leaving the stone band as a floating single-sided decal. All
+        // returns stay inside the existing 25 mm footprint clearance.
+        const innerT=reverse?end:start;
+        const ia=v(innerT,d0,edgeY(d0)),ib=v(innerT,d0,edgeY(d0)-.16),
+          ic=v(innerT,d1,edgeY(d1)),id=v(innerT,d1,edgeY(d1)-.16);
+        const quad=(a,b,c,d,normal)=>{
+          const u=new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a));
+          const w=new T.Vector3().fromArray(c).sub(new T.Vector3().fromArray(a));
+          const corners=u.cross(w).dot(normal)>0?[a,b,c,a,c,d]:[a,c,b,a,d,c];
+          trim.push(...corners.flat());
+        };
+        quad(a,ia,ic,c,new T.Vector3(0,1,0));
+        quad(b,d,id,ib,new T.Vector3(0,-1,0));
+        // Close only the two terminal ends, not the shared ridge seam.
+        const [dx,dz]=plan.at(t,-(d0+1)),[ox,oz]=plan.at(t,-d0);
+        const inward=new T.Vector3(dx-ox,0,dz-oz);
+        if(i===0)quad(a,b,ib,ia,inward.clone().negate());
+        if(i===1)quad(c,ic,id,d,inward);
+      }
+    }
+    const trimGeo=new T.BufferGeometry();
+    trimGeo.setAttribute('position',new T.Float32BufferAttribute(trim,3));
+    trimGeo.computeVertexNormals();trimGeo.computeBoundingBox();trimGeo.computeBoundingSphere();
+    const trimMesh=new T.Mesh(trimGeo,new T.MeshStandardMaterial({color:0xb6a68d,roughness:.9}));
+    trimMesh.name='South wing stone rake bands';root.add(trimMesh);
+    // Preserve the eave silhouette at both distances.
+    // Estimated inset slate eave edging; never extend beyond the mapped roof.
+    const edging=[];
+    for(const [edge,innerDepth] of [[near,near+.16],[far,far-.16]]){
+      const y=d=>eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2));
+      const a=v(start,edge,y(edge)+.025),b=v(end,edge,y(edge)+.025);
+      // Taper the raised slate lip toward the ridge instead of leaving a 25 mm step.
+      // Both offsets are estimates; the supported underside and plan stay unchanged.
+      const c=v(end,innerDepth,y(innerDepth)+.008),d=v(start,innerDepth,y(innerDepth)+.008);
+      const e=v(start,edge,y(edge)),f=v(end,edge,y(edge));
+      const quad=(a,b,c,d,normal)=>{
+        const ab=new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a));
+        const ac=new T.Vector3().fromArray(c).sub(new T.Vector3().fromArray(a));
+        edging.push(...(ab.cross(ac).dot(normal)>0?[a,b,c,a,c,d]:[a,c,b,a,d,c]).flat());
+      };
+      quad(a,b,c,d,new T.Vector3(0,1,0));
+      const [ox,oz]=plan.at(start,-edge),[ix,iz]=plan.at(start,-innerDepth);
+      quad(a,e,f,b,new T.Vector3(ox-ix,0,oz-iz));
+      // Close the ridge-facing return and both gable ends of the raised strip.
+      // The existing slate slope supports its underside.
+      const g=v(start,innerDepth,y(innerDepth)),h=v(end,innerDepth,y(innerDepth));
+      quad(d,c,h,g,new T.Vector3(ix-ox,0,iz-oz));
+      const [sx,sz]=plan.at(start,0),[ex,ez]=plan.at(end,0);
+      quad(a,d,g,e,new T.Vector3(sx-ex,0,sz-ez));
+      quad(b,f,h,c,new T.Vector3(ex-sx,0,ez-sz));
+    }
+    const edgeGeo=new T.BufferGeometry();
+    edgeGeo.setAttribute('position',new T.Float32BufferAttribute(edging,3));
+    edgeGeo.computeVertexNormals();edgeGeo.computeBoundingBox();edgeGeo.computeBoundingSphere();
+    const edgeMesh=new T.Mesh(edgeGeo,new T.MeshStandardMaterial({color:0x4f5b55,roughness:.85}));
+    edgeMesh.name='South wing slate eave edging';root.add(edgeMesh);
+  }
+  return root;
+}
+
+const ROOF_NAME='Suzzallo campus Grant Lane roof refinement';
+const SOURCE_ROOF='Later wings muted roof';
+const CENTER=[-52.057917,-95.220800];
+const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.012;
+
+export function planCampusSuzzalloRoof(entry){
+  if(entry?.id!=='relation/2955450'||entry.name!=='Suzzallo Library'||
+     entry.glbFile!=='suzzallo-library.glb'||entry.source!=='landmark')return null;
+  const b={id:entry.id,tags:{name:entry.name},points:entry.footprint,holes:entry.holes};
+  if(!matchesSuzzalloFoundation(b))return null;
+  const ring=b.points.slice(0,-1),i=ring.findIndex(p=>near(p,[-11.97,-57.61]));
+  if(i<0)return null;
+  const a=ring[i],c=[ring[(i+1)%ring.length],ring[(i+ring.length-1)%ring.length]].find(p=>near(p,[-48.17,-40.57]));
+  if(!c)return null;
+  const L=Math.hypot(c[0]-a[0],c[1]-a[1]);
+  if(L<39.99||L>40.03)return null;
+  const relief={edge:[a,c],L,normal:[(c[1]-a[1])/L,-(c[0]-a[0])/L]};
+  const plan=planSuzzalloSouthRoof(b,relief);
+  return plan?{b,relief,...plan}:null;
+}
+
+// Only attach to an already loaded, unmodified campus GLB at its verified
+// translation. Probe the *actual* roof before building any geometry. A future
+// upgraded GLB, a missing slab, a wrong datum or a second invocation is a no-op.
+// The existing flat deck becomes the concealed underside of the new roof;
+// do not add the fallback library or alter any collision, label or registration.
+function supportedCampusSuzzalloRoof(T,entry){
+  const p=planCampusSuzzalloRoof(entry),model=entry?.mesh;
+  if(!p||!model?.isObject3D||model.getObjectByName(ROOF_NAME))return null;
+  if(Math.abs(model.position.x-CENTER[0])>.001||Math.abs(model.position.z-CENTER[1])>.001||
+     !Number.isFinite(model.position.y))return null;
+  model.updateWorldMatrix(true,true);
+  const matrix=model.matrixWorld.elements;
+  if(matrix.some((n,i)=>!Number.isFinite(n)||Math.abs(n-(i===12?model.position.x:i===13?model.position.y:i===14?model.position.z:i%5===0?1:0))>1e-6))return null;
+  const {start,end,near,far}=p.roof;
+  let probes=0;
+  for(let i=0;i<=10;i++)for(let j=0;j<=4;j++){
+    const t=start+(end-start)*i/10,d=near+(far-near)*j/4;
+    const [x,z]=p.at(t,-d);
+    const ray=new T.Raycaster(new T.Vector3(x,model.position.y+50,z),new T.Vector3(0,-1,0));
+    const hit=ray.intersectObject(model,true)[0];
+    const material=hit&&(Array.isArray(hit.object.material)?hit.object.material[hit.face.materialIndex]:hit.object.material);
+    if(!hit||material?.name!==SOURCE_ROOF||Math.abs(hit.point.y-model.position.y-20.4)>.025)return null;
+    probes++;
+  }
+  return {p,model,probes};
+}
+
+// Original procedural running-bond masonry, not a photograph or a measured
+// historic bond. One small repeat texture for both gable ends and both LODs.
+// Bake the existing brick palette and an estimated warm mortar into linear RGB.
+// A separate compact linear height field keeps shade independent of relief.
+function addGableMasonry(T,p,scenes,baked){
+  const meshes=[];
+  for(const scene of scenes)scene.traverse(o=>{
+    if(o.isMesh&&(o.name==='South wing brick gables'||o.material?.name==='South wing brick gables'))meshes.push(o);
+  });
+  if(meshes.length!==scenes.length)return;
+  // Four courses and four bricks per repeat suppress the conspicuous two-brick
+  // color tiling without changing the existing estimated brick dimensions.
+  const width=128,height=64,pixels=new Uint8Array(width*height*4);
+  const brickShades=[226,238,230,232,235,229,237,225,231,236,227,234,233,224,239,228];
+  const brick=new T.Color(0x986c51),mortar=new T.Color(0xb7a58e);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const row=Math.floor(y/16),shift=row*16;
+    const column=Math.floor(((x+shift)%width)/32);
+    const joint=y%16===0||((x+shift)%32===0);
+    const shade=joint?1:brickShades[row*4+column]/255;
+    const color=joint?mortar:brick;
+    const i=(y*width+x)*4;
+    pixels.set([Math.round(255*color.r*shade),Math.round(255*color.g*shade),Math.round(255*color.b*shade),255],i);
+  }
+  const map=new T.DataTexture(pixels,width,height,T.RGBAFormat,T.UnsignedByteType);
+  map.name='Suzzallo estimated running bond';
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  // Independent compact height field: brick color must not change relief.
+  // Repeat two staggered courses twice per axis to match the color atlas.
+  const bw=64,bh=32,heights=new Uint8Array(bw*bh*4);
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
+    const joint=y%16===0||(x+Math.floor(y/16)*16)%32===0;
+    const value=joint?96:224;
+    heights.set([value,value,value,255],4*(y*bw+x));
+  }
+  const bump=new T.DataTexture(heights,bw,bh,T.RGBAFormat,T.UnsignedByteType);
+  bump.name='Suzzallo estimated mortar recess';
+  bump.wrapS=bump.wrapT=T.RepeatWrapping;bump.repeat.set(2,2);
+  bump.magFilter=T.LinearFilter;bump.minFilter=T.LinearMipmapLinearFilter;
+  bump.generateMipmaps=true;bump.needsUpdate=true;
+  const [ax,az]=p.at(0,0),[dx,dz]=p.at(0,-1);
+  for(const mesh of meshes){
+    // A detached clone avoids changing cached geometry/material instances.
+    const g=mesh.geometry.clone(),a=g.attributes.position,uv=new Float32Array(a.count*2);
+    const normals=new Float32Array(a.count*3);
+    const [bx,bz]=p.at(1,0),ux=bx-ax,uz=bz-az;
+    const mid=(p.roof.start+p.roof.end)/2;
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0),z=a.getZ(i)+(baked?CENTER[1]:0);
+      const depth=(x-ax)*(dx-ax)+(z-az)*(dz-az);
+      // The high fan and low triangle represent the same vertical planes.
+      // Use one analytic unit normal per end; rounded fan triangles must
+      // not produce a slightly different lighting normal at the LOD switch.
+      const sign=(x-ax)*ux+(z-az)*uz<mid?-1:1;
+      normals.set([sign*ux,0,sign*uz],i*3);
+      uv[2*i]=(depth-p.roof.near)/.88;
+      uv[2*i+1]=(a.getY(i)-p.roof.eave)/.30;
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    // Keep the original brick tint in the untextured standalone GLB.
+    mesh.material.userData.gothicUntexturedColor=mesh.material.color.toArray();
+    mesh.material.color.setHex(0xffffff);mesh.material.map=map;
+    // Scale is visual estimation, not surveyed masonry depth.
+    mesh.material.bumpMap=bump;mesh.material.bumpScale=.025;
+    mesh.material.needsUpdate=true;
+  }
+}
+
+// Estimated slate lap and joint relief, aligned to the existing tile lattice.
+// A single linear height texture, not a photograph or measured tile profile.
+// Keep the color average and triangle budget unchanged at both distances.
+function addSlateRelief(T,p,scenes,baked){
+  const meshes=[];
+  for(const scene of scenes)scene.traverse(o=>{
+    if(o.isMesh&&(o.name==='South wing slate slopes'||o.material?.name==='South wing slate slopes'))meshes.push(o);
+  });
+  if(meshes.length!==scenes.length)return;
+  const size=64,pixels=new Uint8Array(size*size*4),tints=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const row=Math.floor(y/32),shift=row*32;
+    const along=(x+shift)%size,course=y%32;
+    // From eave to ridge: recessed seam, raised tile lip, then taper
+    // toward the next overlapping course. The profile is an estimate.
+    const edge=Math.min(along,size-along);
+    const lap=Math.min(1,course/2)*(1-.35*Math.max(0,course-2)/29);
+    const height=Math.round(120+110*Math.min(1,edge/2)*lap);
+    const i=(y*size+x)*4;pixels.set([height,height,height,255],i);
+    // Subtle independent diffuse seam shading remains visible in overcast light.
+    // Neutral linear RGB multiplies the existing high/low slate palette.
+    const tint=Math.round(255-24*(1-Math.min(1,edge/2,course/2)));
+    tints.set([tint,tint,tint,255],i);
+  }
+  const map=new T.DataTexture(pixels,size,size,T.RGBAFormat,T.UnsignedByteType);
+  map.name='Suzzallo estimated slate lap relief';
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  const tint=new T.DataTexture(tints,size,size,T.RGBAFormat,T.UnsignedByteType);
+  tint.name='Suzzallo estimated slate seam tint';
+  tint.wrapS=tint.wrapT=T.RepeatWrapping;
+  tint.magFilter=T.LinearFilter;tint.minFilter=T.LinearMipmapLinearFilter;
+  tint.generateMipmaps=true;tint.needsUpdate=true;
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const {start,end,near,far}=p.roof;
+  const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
+  for(const mesh of meshes){
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(a.count*2);
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0),z=a.getZ(i)+(baked?CENTER[1]:0);
+      const d=(x-ax)*(cx-ax)+(z-az)*(cz-az);
+      // The two hard ridge normals identify the slope even at the ridge
+      // itself. Reverse V on the far slope so both laps face downhill.
+      // Mirroring 16 courses reverses stagger parity: shift U by half a tile.
+      const farSide=n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az)>0;
+      uv[2*i]=((x-ax)*(bx-ax)+(z-az)*(bz-az)-start)/tile+(farSide?.5:0);
+      uv[2*i+1]=(farSide?far-d:d-near)/(2*course);
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.bumpScale=.018;
+    mesh.material.needsUpdate=true;
+  }
+  // Continue the same slate lap field across the raised eave strips.
+  // The top faces align with the adjacent roof courses; the narrow solid
+  // returns use their own non-degenerate metric projections. Share the
+  // existing bump texture rather than allocating another one per LOD.
+  const slopeLength=Math.hypot(1,2*(p.roof.ridge-p.roof.eave)/(far-near));
+  for(const scene of scenes)scene.traverse(mesh=>{
+    const name='South wing slate eave edging';
+    if(!mesh.isMesh||(mesh.name!==name&&mesh.material?.name!==name))return;
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(a.count*2);
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
+      const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az);
+      const farSide=d>(near+far)/2,phase=farSide?.5:0;
+      const nt=Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az));
+      const nd=Math.abs(n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az));
+      if(Math.abs(n.getY(i))>.5){
+        uv[2*i]=t/tile+phase;
+        uv[2*i+1]=(farSide?far-d:d-near)/(2*course);
+      }else{
+        // End returns span roof depth; long returns span ridge length.
+        uv[2*i]=(nt>nd?(d-near):t)/tile+phase;
+        uv[2*i+1]=(a.getY(i)-p.roof.eave)/(2*course*slopeLength);
+      }
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.bumpScale=.006;
+    mesh.material.needsUpdate=true;
+  });
+
+}
+
+// Original subtle mineral variation on the existing estimated stone rake bands.
+// Use metric, face-aligned UVs on the exposed bands and their solid returns.
+// The texture is procedural, not a surveyed stone finish or copied photograph.
+function addRakeStone(T,p,scenes,baked){
+  const name='South wing stone rake bands';
+  const meshes=[];
+  for(const scene of scenes)scene.traverse(o=>{
+    if(o.isMesh&&(o.name===name||o.material?.name===name))meshes.push(o);
+  });
+  if(meshes.length!==scenes.length)return;
+  const size=32,pixels=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const u=2*Math.PI*x/size,v=2*Math.PI*y/size;
+    // Integer-frequency waves wrap seamlessly; no random state or image input.
+    const noise=.45*Math.sin(3*u+2*v)+.3*Math.cos(5*u-4*v)+.25*Math.sin(7*u+9*v);
+    const shade=Math.round(245+10*noise);
+    pixels.set([shade,shade,shade,255],4*(y*size+x));
+  }
+  const map=new T.DataTexture(pixels,size,size,T.RGBAFormat,T.UnsignedByteType);
+  map.name='Suzzallo estimated stone mineral variation';
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  // Mineral color is not surface height. A separate shallow, seamless
+  // micro-relief field avoids embossed dark mineral streaks under raking light.
+  // The 16 x 16 field repeats at the existing metric UV scale.
+  const grainSize=16,grainPixels=new Uint8Array(grainSize*grainSize*4);
+  for(let y=0;y<grainSize;y++)for(let x=0;x<grainSize;x++){
+    const u=2*Math.PI*x/grainSize,v=2*Math.PI*y/grainSize;
+    const h=Math.round(128+24*(.5*Math.sin(5*u+3*v)+.3*Math.cos(3*u-5*v)+.2*Math.sin(7*u-v)));
+    grainPixels.set([h,h,h,255],4*(y*grainSize+x));
+  }
+  const grain=new T.DataTexture(grainPixels,grainSize,grainSize,T.RGBAFormat,T.UnsignedByteType);
+  grain.name='Suzzallo estimated stone microrelief';
+  grain.wrapS=grain.wrapT=T.RepeatWrapping;
+  grain.magFilter=T.LinearFilter;grain.minFilter=T.LinearMipmapLinearFilter;
+  grain.generateMipmaps=true;grain.needsUpdate=true;
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const ux=bx-ax,uz=bz-az,dx=cx-ax,dz=cz-az;
+  const repeat=.48; // illustrative world-space texture period, not a stone-block size
+  // The two sloped returns have equal pitch. Unfold the rake along its
+  // actual surface length, not its horizontal projection, to keep the
+  // mineral texture metric and continuous across the ridge.
+  const rakeLengthScale=Math.hypot(1,2*(p.roof.ridge-p.roof.eave)/(p.roof.far-p.roof.near));
+  for(const mesh of meshes){
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
+    const uv=new Float32Array(a.count*2);
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
+      const t=x*ux+z*uz-p.roof.start,d=x*dx+z*dz-p.roof.near,y=a.getY(i)-p.roof.eave;
+      const nt=Math.abs(n.getX(i)*ux+n.getZ(i)*uz),nd=Math.abs(n.getX(i)*dx+n.getZ(i)*dz),ny=Math.abs(n.getY(i));
+      // Front/back: depth and height. Top/bottom: depth and length.
+      // Terminal returns: length and height. Avoid collapsed UV triangles.
+      const pair=ny>=nt&&ny>=nd?[d*rakeLengthScale,t]:nt>=nd?[d,y]:[t,y];
+      uv[2*i]=pair[0]/repeat;uv[2*i+1]=pair[1]/repeat;
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.map=map;mesh.material.bumpMap=grain;mesh.material.bumpScale=.004;
+    mesh.material.needsUpdate=true;
+  }
+}
+
+// Estimated overlapping ridge flashing sections. A small shared linear height
+// field gives the existing eight-triangle cap a legible longitudinal joint
+// rhythm without adding geometry or changing the silhouette. No photo pixels.
+function addRidgeFlashing(T,p,scenes,baked){
+  const name='South wing folded ridge cap';
+  const meshes=[];
+  for(const scene of scenes)scene.traverse(o=>{
+    if(o.isMesh&&(o.name===name||o.material?.name===name))meshes.push(o);
+  });
+  if(meshes.length!==scenes.length)return;
+  const size=32,pixels=new Uint8Array(size*4);
+  for(let x=0;x<size;x++){
+    const d=Math.min(x,size-x);
+    const value=Math.round(150+90*Math.min(1,d/3));
+    pixels.set([value,value,value,255],4*x);
+  }
+  const map=new T.DataTexture(pixels,size,1,T.RGBAFormat,T.UnsignedByteType);
+  map.name='Suzzallo estimated ridge flashing joints';
+  map.wrapS=T.RepeatWrapping;map.wrapT=T.ClampToEdgeWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const {start,end,near,far,eave,ridge}=p.roof;
+  const mid=(near+far)/2,period=(end-start)/Math.ceil((end-start)/.75);
+  // Unfold the raised cap, not the underlying roof, at metric scale.
+  const slope=Math.hypot(1,2*(ridge-eave)/(far-near)+.065/.14);
+  for(const mesh of meshes){
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
+    const uv=new Float32Array(a.count*2);
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
+      const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az)-mid;
+      const nt=Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az));
+      const endFace=nt>.5;
+      uv[2*i]=(endFace?d:t)/period;
+      uv[2*i+1]=(endFace?a.getY(i)-ridge:d*slope)/period;
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.bumpMap=map;mesh.material.bumpScale=.004;
+    mesh.material.needsUpdate=true;
+  }
+}
+
+// Near/far trim has the same surface, normal and UV streams. Share only
+// byte-equivalent buffers within this one roof instance; never share with
+// another building or with a caller's cached GLB. Keep independent materials
+// and object transforms. A future LOD with different trim stays independent.
+function shareRoofLODTrimGeometry(high,low){
+  const names=['South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging'];
+  const collect=root=>{
+    const result=new Map();
+    root.traverse(o=>{if(o.isMesh)result.set(o.material?.name||o.name,o);});
+    return result;
+  };
+  const a=collect(high),b=collect(low);
+  const equal=(x,y)=>x&&y&&x.itemSize===y.itemSize&&x.normalized===y.normalized&&
+    x.array.constructor===y.array.constructor&&x.array.length===y.array.length&&
+    x.array.every((v,i)=>Object.is(v,y.array[i]));
+  for(const name of names){
+    const h=a.get(name),l=b.get(name);
+    if(!h||!l)continue;
+    const g=h.geometry,k=l.geometry,attrs=Object.keys(g.attributes);
+    if(attrs.length!==Object.keys(k.attributes).length||
+       !attrs.every(n=>equal(g.attributes[n],k.attributes[n]))||
+       (!!g.index!==!!k.index)||(g.index&&!equal(g.index,k.index))||
+       g.drawRange.start!==k.drawRange.start||g.drawRange.count!==k.drawRange.count||
+       g.groups.length||k.groups.length||
+       Object.keys(g.morphAttributes).length||Object.keys(k.morphAttributes).length)continue;
+    // Both are detached at this point. The roof owns both levels, so the
+    // shared geometry has the same lifetime and only one GPU buffer set.
+    l.geometry=g;
+  }
+}
+
+function addRoofSurfaceDetails(T,p,scenes,baked){
+  addGableMasonry(T,p,scenes,baked);
+  addSlateRelief(T,p,scenes,baked);
+  addRakeStone(T,p,scenes,baked);
+  addRidgeFlashing(T,p,scenes,baked);
+  if(scenes.length===2)shareRoofLODTrimGeometry(scenes[0],scenes[1]);
+}
+
+export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
+  if(detail!=='high'&&detail!=='low'&&detail!=='auto')return null;
+  const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
+  const {p,model,probes}=supported;
+  const {start,end,near,far}=p.roof;
+  let root;
+  if(detail==='auto'){
+    // One visual patch, two mutually exclusive render levels. Anchor distance
+    // at the roof center, not the remote model origin or world origin.
+    const high=createSuzzalloSouthRoof(T,p.b,p.relief,'high');
+    const low=createSuzzalloSouthRoof(T,p.b,p.relief,'low');
+    if(!high||!low)return null;
+    root=new T.Group();root.name=ROOF_NAME;
+    const lod=new T.LOD();lod.name='South roof distance detail';
+    const [x,z]=p.at((start+end)/2,-(near+far)/2);
+    lod.position.set(x,p.roof.eave,z);
+    for(const [level,name] of [[high,'high'],[low,'low']]){
+      level.name='South roof '+name;
+      level.position.copy(lod.position).negate();
+    }
+    addRoofSurfaceDetails(T,p,[high,low],false);
+    lod.addLevel(high,0);
+    lod.addLevel(low,85,.12); // metres, with hysteresis to avoid flicker
+    low.visible=false;
+    root.add(lod);
+  }else{
+    root=createSuzzalloSouthRoof(T,p.b,p.relief,detail);
+    if(!root)return null;
+    addRoofSurfaceDetails(T,p,[root],false);
+  }
+  root.position.set(-model.position.x,0,-model.position.z);
+  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail};
+  model.add(root);model.updateMatrixWorld(true);
+  return root;
+}
+
+// The checked-in GLBs contain model-local metric positions. Decode a fresh,
+// detached scene with the existing engine GLTFLoader; never apply the
+// procedural adapter's inverse center a second time.
+export function attachCampusSuzzalloBakedRoof(T,entry,scene,{detail='high'}={}){
+  if((detail!=='high'&&detail!=='low')||!scene?.isObject3D||scene.parent||scene===entry?.mesh)return null;
+  const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
+  if(!validateBakedRoof(T,supported.p,scene,detail))return null;
+  const {model,probes}=supported;
+  const root=new T.Group();root.name=ROOF_NAME;
+  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail,baked:true};
+  addRoofSurfaceDetails(T,supported.p,[scene],true);
+  root.add(scene);model.add(root);model.updateMatrixWorld(true);return root;
+}
+
+// Baked near slate uses opaque, neutral linear-RGB tile variation. A
+// geometrically valid GLB with lost or corrupt colors must not silently
+// replace it with a flat, tinted, or partly transparent roof.
+function validBakedRoofColors(g,m,name,detail){
+  const color=g.attributes.color;
+  const required=detail==='high'&&name==='South wing slate slopes';
+  if(!required)return !color&&!m.vertexColors;
+  if(!m.vertexColors||!color||color.itemSize!==4||color.count!==g.attributes.position.count)return false;
+  for(let i=0;i<color.count;i++){
+    const r=color.getX(i),g=color.getY(i),b=color.getZ(i),a=color.getW(i);
+    if(![r,g,b,a].every(Number.isFinite)||r<.88-.5/255-1e-6||r>1||
+       Math.abs(r-g)>1e-6||Math.abs(r-b)>1e-6||Math.abs(a-1)>1e-6)return false;
+  }
+  return true;
+}
+
+// The five exported primitives are flat-faced and have fixed topology.
+// Sparse support rays cannot detect a missing, duplicated or back-facing
+// triangle between probe locations. Validate the actual indexed surfaces.
+function validBakedRoofFaces(g,name,detail,roof){
+  const counts={
+    'South wing slate slopes':detail==='high'?4537:4,
+    'South wing brick gables':detail==='high'?66:2,
+    'South wing folded ridge cap':8,
+    'South wing stone rake bands':32,
+    'South wing slate eave edging':20
+  };
+  const a=g.attributes.position,n=g.attributes.normal,idx=g.index;
+  if(idx.count!==3*counts[name])return false;
+  const keys=new Set();let area=0;
+  const point=i=>[a.getX(i),a.getY(i),a.getZ(i)];
+  for(let i=0;i<idx.count;i+=3){
+    const ids=[idx.getX(i),idx.getX(i+1),idx.getX(i+2)];
+    if(ids.some(k=>!Number.isInteger(k)||k<0||k>=a.count))return false;
+    const [p,q,r]=ids.map(point);
+    const u=q.map((v,k)=>v-p[k]),v=r.map((v,k)=>v-p[k]);
+    const x=u[1]*v[2]-u[2]*v[1],y=u[2]*v[0]-u[0]*v[2],z=u[0]*v[1]-u[1]*v[0];
+    const length=Math.hypot(x,y,z);
+    if(!Number.isFinite(length)||length<1e-6)return false;
+    const key=[p,q,r].map(p=>p.join(',')).sort().join('|');
+    if(keys.has(key))return false;
+    keys.add(key);area+=length/2;
+    for(const k of ids){
+      const dot=(x*n.getX(k)+y*n.getY(k)+z*n.getZ(k))/length;
+      if(!Number.isFinite(dot)||dot<.9999)return false;
+    }
+  }
+  if(name==='South wing slate slopes'){
+    const expected=2*(roof.end-roof.start)*Math.hypot((roof.far-roof.near)/2,roof.ridge-roof.eave);
+    if(Math.abs(area-expected)>expected*1e-5)return false;
+  }
+  return true;
+}
+
+// Gable coverage is independent of the slope probes. Reject an end wall
+// moved inward, shortened, tilted or missing part of its triangular face.
+// Coordinates are in the actual OSM-aligned local roof frame.
+function validBakedGableEnvelope(g,p,local){
+  const {start,end,near,far,eave,ridge}=p.roof;
+  const a=g.attributes.position,idx=g.index,eps=.0002;
+  const points=[];
+  for(let i=0;i<a.count;i++){
+    const [t,d]=local(a.getX(i),a.getZ(i)),y=a.getY(i);
+    const side=Math.abs(t-start)<eps?0:Math.abs(t-end)<eps?1:-1;
+    const top=eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));
+    if(side<0||d<near-eps||d>far+eps||y<eave-eps||y>top+eps)return false;
+    points.push([side,d,y]);
+  }
+  const area=[0,0];
+  for(let i=0;i<idx.count;i+=3){
+    const [a,b,c]=[0,1,2].map(k=>points[idx.getX(i+k)]);
+    if(!a||!b||!c||a[0]!==b[0]||a[0]!==c[0])return false;
+    area[a[0]]+=Math.abs((b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]))/2;
+  }
+  const expected=(far-near)*(ridge-eave)/2;
+  return area.every(v=>Number.isFinite(v)&&Math.abs(v-expected)<expected*1e-5);
+}
+
+// Reject stale constant-height eaves and shifted corners in baked assets.
+function validBakedEaveEnvelope(g,p,local){
+  const {start,end,near,far,eave,ridge}=p.roof;
+  const a=g.attributes.position,eps=.0002,corners=new Set();
+  for(let i=0;i<a.count;i++){
+    const [t,d]=local(a.getX(i),a.getZ(i)),y=a.getY(i);
+    const endIndex=Math.abs(t-start)<eps?0:Math.abs(t-end)<eps?1:-1;
+    const k=[near,near+.16,far-.16,far].findIndex(v=>Math.abs(v-d)<eps);
+    if(endIndex<0||k<0)return false;
+    const base=eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));
+    const lip=(k===0||k===3)?.025:.008;
+    const layer=Math.abs(y-base)<eps?0:Math.abs(y-base-lip)<eps?1:-1;
+    if(layer<0)return false;
+    corners.add(endIndex+':'+k+':'+layer);
+  }
+  return corners.size===16;
+}
+
+function validateBakedRoof(T,p,scene,detail){
+  const {start,end,near,far,eave,ridge}=p.roof;
+  const expected=new Set(['South wing slate slopes','South wing brick gables','South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging']);
+  const names=new Set();let valid=true,triangles=0;
+  scene.updateMatrixWorld(true);
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const local=(x,z)=>[(x+CENTER[0]-ax)*(bx-ax)+(z+CENTER[1]-az)*(bz-az),
+    (x+CENTER[0]-ax)*(cx-ax)+(z+CENTER[1]-az)*(cz-az)];
+  scene.traverse(o=>{
+    // Raycaster ignores visibility and material opacity. Reject assets that
+    // pass a geometric probe but would disappear in the actual renderer.
+    if(!o.visible||!o.layers.isEnabled(0)||o.matrixWorld.elements.some((v,i)=>!Number.isFinite(v)||Math.abs(v-(i%5===0?1:0))>1e-6))valid=false;
+    if(!o.isMesh){if(!o.isGroup&&!o.isScene&&o.type!=='Object3D')valid=false;return;}
+    // GLTFLoader sanitizes node names; material labels survive unchanged.
+    const g=o.geometry,m=o.material,name=m?.name,a=g?.attributes?.position,n=g?.attributes?.normal;
+    if(!expected.has(name)||names.has(name)||!a||!n||a.itemSize!==3||n.itemSize!==3||a.count!==n.count||
+      !g.index||g.index.count%3||g.drawRange.start!==0||g.drawRange.count<g.index.count||
+      !m.visible||m.transparent||m.opacity!==1||m.alphaTest!==0||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
+      ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
+    if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)||
+       (name==='South wing brick gables'&&!validBakedGableEnvelope(g,p,local))||
+       (name==='South wing slate eave edging'&&!validBakedEaveEnvelope(g,p,local))){valid=false;return;}
+    names.add(name);triangles+=g.index.count/3;
+    for(let i=0;i<g.index.count;i++)if(!Number.isInteger(g.index.getX(i))||g.index.getX(i)<0||g.index.getX(i)>=a.count)valid=false;
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i),y=a.getY(i),z=a.getZ(i),[t,d]=local(x,z);
+      if(![x,y,z].every(Number.isFinite)||t<start-.025||t>end+.025||d<near-.001||d>far+.001||
+        y<eave-.001||y>ridge+.066||
+        Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)>1e-4||
+        ![n.getX(i),n.getY(i),n.getZ(i)].every(Number.isFinite))valid=false;
+    }
+  });
+  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4663:66))return null;
+  const box=new T.Box3().setFromObject(scene);
+  if(Math.abs(box.min.y-eave)>1e-4||Math.abs(box.max.y-ridge-.065)>1e-4)return null;
+  // Confirm the baked bearing and datum against the mapped roof plan.
+  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){
+    const [x,z]=p.at(start+(end-start)*i/10,-d);
+    const hit=new T.Raycaster(new T.Vector3(x-CENTER[0],50,z-CENTER[1]),new T.Vector3(0,-1,0)).intersectObject(scene,true)[0];
+    const y=eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));
+    if(!hit||hit.object.material?.name!=='South wing slate slopes'||Math.abs(hit.point.y-y)>1e-4)return null;
+  }
+  return true;
+}
+
+// The three trim primitives deliberately share the exact expanded surface
+// at both distances. Validate the pair, not just each standalone roof, so
+// a mismatched cached or regenerated GLB cannot pop at the LOD boundary.
+function sameBakedRoofSilhouette(high,low){
+  const names=['South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging'];
+  const collect=scene=>{const meshes=new Map();scene.traverse(o=>{if(o.isMesh)meshes.set(o.material.name,o);});return meshes;};
+  const a=collect(high),b=collect(low);
+  for(const name of names){
+    const x=a.get(name),y=b.get(name);
+    if(!x||!y||!x.material.color.equals(y.material.color)||
+       x.material.roughness!==y.material.roughness||x.material.metalness!==y.material.metalness)return false;
+    const g=x.geometry,k=y.geometry;
+    if(g.index.count!==k.index.count)return false;
+    for(let i=0;i<g.index.count;i++){
+      const j=g.index.getX(i),l=k.index.getX(i);
+      for(const attr of ['position','normal']){
+        const p=g.attributes[attr],q=k.attributes[attr];
+        if(p.getX(j)!==q.getX(l)||p.getY(j)!==q.getY(l)||p.getZ(j)!==q.getZ(l))return false;
+      }
+    }
+  }
+  return true;
+}
+
+// Compare the visible linear-RGB slate tint using the actual packed high
+// vertex colors and indexed triangle areas. A valid but stale low material
+// must not brighten or darken the entire roof at the distance threshold.
+// Half a quantization step in the 8-bit neutral shade is the export budget.
+function sameBakedSlateTint(high,low){
+  const find=scene=>{let mesh;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing slate slopes')mesh=o;});return mesh;};
+  const h=find(high),l=find(low);
+  if(!h||!l||h.material.roughness!==l.material.roughness||h.material.metalness!==l.material.metalness)return false;
+  const g=h.geometry,a=g.attributes.position,c=g.attributes.color,idx=g.index;
+  let area=0,weighted=0;
+  for(let i=0;i<idx.count;i+=3){
+    const j=idx.getX(i),k=idx.getX(i+1),n=idx.getX(i+2);
+    const ux=a.getX(k)-a.getX(j),uy=a.getY(k)-a.getY(j),uz=a.getZ(k)-a.getZ(j);
+    const vx=a.getX(n)-a.getX(j),vy=a.getY(n)-a.getY(j),vz=a.getZ(n)-a.getZ(j);
+    const w=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
+    area+=w;weighted+=w*(c.getX(j)+c.getX(k)+c.getX(n))/3;
+  }
+  if(!Number.isFinite(weighted)||!Number.isFinite(area)||area<=0)return false;
+  const mean=weighted/area;
+  return ['r','g','b'].every(k=>Math.abs(l.material.color[k]-h.material.color[k]*mean)<=h.material.color[k]*(.5/255+1e-6)+1e-7);
+}
+
+// Both detached decoded GLBs must pass before either is parented.
+export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
+  if(!highScene?.isObject3D||!lowScene?.isObject3D||
+     highScene===lowScene||highScene.parent||lowScene.parent||
+     highScene===entry?.mesh||lowScene===entry?.mesh)return null;
+  const supported=supportedCampusSuzzalloRoof(T,entry);if(!supported)return null;
+  const {p,model,probes}=supported;
+  if(!validateBakedRoof(T,p,highScene,'high')||!validateBakedRoof(T,p,lowScene,'low')||
+     !sameBakedRoofSilhouette(highScene,lowScene)||!sameBakedSlateTint(highScene,lowScene))return null;
+  addRoofSurfaceDetails(T,p,[highScene,lowScene],true);
+  const {start,end,near,far,eave}=p.roof;
+  const [x,z]=p.at((start+end)/2,-(near+far)/2);
+  const root=new T.Group();root.name=ROOF_NAME;
+  const lod=new T.LOD();lod.name='Baked south roof distance detail';
+  lod.position.set(x-CENTER[0],eave,z-CENTER[1]);
+  for(const [scene,detail,distance,hysteresis] of [[highScene,'high',0,0],[lowScene,'low',85,.12]]){
+    const level=new T.Group();level.name='Baked south roof '+detail;
+    level.position.copy(lod.position).negate();
+    level.add(scene);lod.addLevel(level,distance,hysteresis);
+  }
+  lod.levels[1].object.visible=false;
+  root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail:'auto',baked:true};
+  root.add(lod);model.add(root);model.updateMatrixWorld(true);return root;
+}
+
+
+// Use the existing engine GLTFLoader; this helper owns only the two roof
+// requests. Coalesce repeated requests for the same authoritative model,
+// and never attach to an entry replaced during asynchronous loading.
+const pendingBakedRoofs=new WeakMap();
+export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
+  highURL='assets/buildings/gothic/suzzallo-south-roof-high.glb',
+  lowURL='assets/buildings/gothic/suzzallo-south-roof-low.glb',
+  timeoutMs=15000,fallbackOnLoadError=false
+}={}){
+  const model=entry?.mesh;
+  if(!planCampusSuzzalloRoof(entry)||!model?.isObject3D||
+     model.getObjectByName(ROOF_NAME)||typeof loader?.loadAsync!=='function'||
+     typeof highURL!=='string'||typeof lowURL!=='string'||!highURL||!lowURL||highURL===lowURL||
+     !Number.isFinite(timeoutMs)||timeoutMs<=0||timeoutMs>60000||typeof fallbackOnLoadError!=='boolean')
+    return Promise.resolve(null);
+  const pending=pendingBakedRoofs.get(model);
+  if(pending)return pending.entry===entry?pending.promise:Promise.resolve(null);
+  const parent=model.parent;
+  // Optional assets must not hold the public startup hostage. The existing
+  // loader may not expose cancellation; late completions never attach.
+  let timer;
+  const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),timeoutMs);});
+  const load=url=>Promise.resolve().then(()=>loader.loadAsync(url));
+  const requests=Promise.allSettled([load(highURL),load(lowURL)]);
+  const promise=Promise.race([requests,deadline]).then(result=>{
+    if(entry.mesh!==model||model.parent!==parent)return null;
+    if(!result||result.some(r=>r.status!=='fulfilled')){
+      // Explicit integration opt-in: regenerate the very same guarded
+      // near/far visual geometry on transport failure, not on invalid GLBs.
+      if(!fallbackOnLoadError)return null;
+      const root=attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+      if(root)root.userData.transportFallback=true;
+      return root;
+    }
+    const [high,low]=result;
+    return attachCampusSuzzalloBakedRoofLOD(T,entry,high.value?.scene,low.value?.scene);
+  }).catch(()=>null).finally(()=>{
+    clearTimeout(timer);pendingBakedRoofs.delete(model);
+  });
+  pendingBakedRoofs.set(model,{entry,promise});
+  return promise;
+}
