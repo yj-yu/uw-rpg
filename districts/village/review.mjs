@@ -162,7 +162,7 @@ console.log('Photo camera proximity (not a confirmed visible-way match):',JSON.s
  }
  let wetness=null;
  if(hasWetness){
-  const read=()=>page.evaluate(()=>[...window.__villagePaving.material,...new Set(window.__villageSeats.map(m=>m.material))].map(m=>({color:m.color.r,roughness:m.roughness})));
+  const read=()=>page.evaluate(()=>[...window.__villagePaving.geometry.groups.map(g=>window.__villagePaving.material[g.materialIndex]),...new Set(window.__villageSeats.map(m=>m.material))].map(m=>({color:m.color.r,roughness:m.roughness})));
   assert(await page.evaluate(()=>window.__villageSeats.length>0&&window.__villageSeats.every(m=>m.material.userData.uwVillageGrain)),'Mapped seating grain missing');
   const dry=await read();
   await page.evaluate(()=>{window.__uwReview.weather('rain');window.__uwReview.advanceWetness(10);});

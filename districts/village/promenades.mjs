@@ -150,7 +150,7 @@ function promenadeRows(p){
 
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
- const bins=[{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]},{pos:[],colors:[],uv:[]}],color=new T.Color(),plazaIds=[],asphaltIds=[];
+ const bins=Array.from({length:4},()=>({pos:[],colors:[],uv:[]})),color=new T.Color(),plazaIds=[],asphaltIds=[];
  function tri(a,b,c,tint,kind,lift=.065){
   const bin=bins[kind];color.set(tint);
   const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
@@ -176,10 +176,10 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // Match the shared KAIST-derived path renderer: explicit concrete is a
   // continuous full-width surface, not a decorative dark border.
   const concrete=['concrete','concrete:plates'].includes(road.tags.surface);
-  const kind=asphalt?2:units?1:0,before=bins[kind].pos.length;
+  const kind=asphalt?2:units?1:concrete?3:0,before=bins[kind].pos.length;
   // Asphalt uses the shared street material's base color; white vertices
   // preserve the exact SNU wetness multiplication at district seams.
-  const tint=asphalt?0xffffff:road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:concrete?0xa7a298:0xbab5aa;
+  const tint=asphalt||concrete?0xffffff:road.tags.surface==='bricks'?0xb8a293:units?0xa7a6a3:0xbab5aa;
   // Remove duplicate nodes before densification; preserve actual endpoints.
   const p=promenadePoints(road);
   if(p.length<2)continue;
@@ -188,7 +188,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    // Remove the closing duplicate; preserve the concave surveyed OSM outline.
    // World-metre UVs keep the same 0.24 m paver repeat across the entire plaza.
    const ring=p.slice(0,-1).map(([x,z])=>new T.Vector2(x,z));
-   const vertices=ring.map(({x,y:z})=>[x,z,asphalt?x*.5:x/.24,asphalt?z*.5:z/.24]);
+   const vertices=ring.map(({x,y:z})=>[x,z,asphalt||concrete?x*.5:x/.24,asphalt||concrete?z*.5:z/.24]);
    // The more specific mapped area finish wins over coincident route strips.
    // The 13 mm difference is a rendering bias, not a surveyed elevation.
    for(const [a,b,c] of T.ShapeUtils.triangulateShape(ring,[]))
@@ -208,7 +208,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // incoming/outgoing tangents at both sides of the closure.
   const sections=promenadeSides(rows,w).map((pair,i)=>[pair[1],pair[0]].map(([x,z],j)=>{
    const off=j===0?-w/2:w/2;
-   return [x,z,asphalt?x*.5:units?x/.24:off/.24,asphalt?z*.5:units?z/.24:rows[i][2]/.24];
+   return [x,z,asphalt||concrete?x*.5:units?x/.24:off/.24,asphalt||concrete?z*.5:units?z/.24:rows[i][2]/.24];
   }));
   for(let i=1;i<sections.length;i++)for(let j=0;j<sections[i].length-1;j++){
    const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1];
@@ -258,7 +258,7 @@ export function applyVillagePaverShade(material,grain){
 }
 // Share the existing KAIST grain allocation across Village surfaces in a
 // single scene; old scenes are not held alive by the cache.
-const villageGrainByScene=new WeakMap();
+const villageGrainByScene=new WeakMap(),villageConcreteByScene=new WeakMap();
 function villageGrain(T,scene){
  let grain=villageGrainByScene.get(scene);
  if(!grain){
@@ -268,6 +268,20 @@ function villageGrain(T,scene){
   villageGrainByScene.set(scene,grain);
  }
  return grain;
+}
+// Reuse the shared UW buildStreets concrete aggregate conversion, derived
+// from KAIST (systems/streets.js blob eeaf3b116a2690c8b91159eedd1b6bee18377d0d).
+function villageConcreteGrain(T,scene,grain){
+ let texture=villageConcreteByScene.get(scene);
+ if(!texture){
+  const {data,width,height}=grain.image;
+  const bytes=data.map((value,index)=>index%4===3?255:Math.round(195+value*.32));
+  texture=new T.DataTexture(bytes,width,height);
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.magFilter=T.LinearFilter;
+  texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;texture.needsUpdate=true;
+  villageConcreteByScene.set(scene,texture);
+ }
+ return texture;
 }
 // SNU roads.js (10b3e55eac56fd62236f246efd866e08157995a1) and KAIST
 // campus-roads.js (5cb227c85e1e7312c2d4a200917fa165273721f0) cap
@@ -299,19 +313,23 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
  // exposed by UW streets.js. Same two-metre world UV scale and road tint;
  // do not infer asphalt from generic 'paved' or untagged footways.
  const materials=[plain,units],textures=[map,bumpMap];
- const hasPlain=g.groups.some(group=>group.materialIndex===0),hasUnits=g.groups.some(group=>group.materialIndex===1);
- if(hasPlain||hasUnits||g.userData.osmAsphaltIds.length){
+ const hasPlain=g.groups.some(group=>group.materialIndex===0),hasUnits=g.groups.some(group=>group.materialIndex===1),hasConcrete=g.groups.some(group=>group.materialIndex===3);
+ if(hasPlain||hasUnits||hasConcrete||g.userData.osmAsphaltIds.length){
   const grain=villageGrain(T,scene);textures.push(grain);
   if(hasPlain)applyVillagePavementGrain(plain,grain);
   if(hasUnits)applyVillagePaverShade(units,grain);
-  if(g.userData.osmAsphaltIds.length)
+  if(g.userData.osmAsphaltIds.length||hasConcrete)
    // Match the KAIST-derived UW buildStreets asphalt palette and dry roughness
    // (systems/streets.js blob eeaf3b116a2690c8b91159eedd1b6bee18377d0d).
    materials.push(new T.MeshStandardMaterial({color:0x81848a,vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
+  if(hasConcrete){
+   const concrete=villageConcreteGrain(T,scene,grain);textures.push(concrete);
+   materials.push(new T.MeshStandardMaterial({color:0xb6b3aa,vertexColors:true,roughness:.95,side:T.DoubleSide,map:concrete}));
+  }
  }
  // Use the SNU-derived shared street wetness controller; register only
  // material groups actually rendered. No separate rain timer or weather state.
- for(const group of g.groups)wetness?.register(group.materialIndex===2?'asphalt':'walk',materials[group.materialIndex]);
+ for(const group of g.groups)wetness?.register(group.materialIndex===2?'asphalt':group.materialIndex===3?'concrete':'walk',materials[group.materialIndex]);
  const mesh=new T.Mesh(g,materials);mesh.name='University Village mapped paved promenades';
  // KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
  // and SNU roads.js (blob 7526551774102645486b61549741f383cd01a39e):

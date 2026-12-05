@@ -49,10 +49,10 @@ function assertWorldPaverUV(g){
 }
 assertWorldPaverUV(geom);
 const concrete=pavingGeometry(T,[road(8,{...base,surface:'concrete'},[pt(0,0),pt(0,8)])],height);
-assert.deepEqual(concrete.groups.map(g=>g.materialIndex),[0]);
+assert.deepEqual(concrete.groups.map(g=>g.materialIndex),[3]);
 for(const surface of ['concrete','concrete:plates']){
  const g=pavingGeometry(T,[road(84,{...base,surface,width:'2'},[[0,0],[0,8]])],()=>0);
- const p=g.attributes.position,col=g.attributes.color,expected=new T.Color(0xa7a298);
+ const p=g.attributes.position,col=g.attributes.color,expected=new T.Color(0xffffff);
  assert.equal(p.count,24,'No fabricated edge strips');
  let area=0;
  for(let i=0;i<p.count;i++){
@@ -85,7 +85,7 @@ assert.equal(asphaltMesh.material[2].map.wrapS,T.RepeatWrapping);
 // rendered materials while retaining the surveyed geometry and dry settings.
 const {createStreetWetness}=await import('../../systems/street-wetness.js');
 const villageWetness=createStreetWetness();
-const wetMesh=addVillagePaving(T,new T.Scene(),[...p.promenades,asphaltRoad,road(85,{...base,surface:'concrete'},[[0,0],[0,8]])],()=>0,undefined,villageWetness);
+const wetMesh=addVillagePaving(T,new T.Scene(),[...p.promenades,asphaltRoad,road(85,{...base,surface:'paved'},[[0,0],[0,8]]),road(851,{...base,surface:'concrete'},[[0,0],[0,8]])],()=>0,undefined,villageWetness);
 // Plain pavement uses the donor's neutral-centered, world-space grit and
 // the same grain allocation as asphalt; pavers keep their own color/bump maps.
 const plainShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
@@ -96,7 +96,7 @@ assert.match(plainShader.vertexShader,/villageGroundXZ=position\.xz/);
 assert.match(plainShader.fragmentShader,/villageGroundXZ\/2\.15/);
 assert.match(plainShader.fragmentShader,/diffuseColor\.rgb\*=1\.\+villageGrit\*\.37/);
 // Verify actual material textures at the renderer boundary, without a GPU.
-const filteringTextures=[wetMesh.material[1].map,wetMesh.material[1].bumpMap,wetMesh.material[2].map];
+const filteringTextures=[wetMesh.material[1].map,wetMesh.material[1].bumpMap,wetMesh.material[2].map,wetMesh.material[3].map];
 const versions=filteringTextures.map(t=>t.version);
 for(const [limit,value,increment] of [[4,4,1],[4,4,1],[16,8,2],[0,1,3]]){
  wetMesh.onBeforeRender({capabilities:{getMaxAnisotropy:()=>limit}});
@@ -116,34 +116,44 @@ assert.match(paverShader.fragmentShader,/mod\(c,251\.\)/);
 assert.equal(asphaltMesh.material[1].userData.uwVillagePaverShade,undefined);
 
 assert.equal(asphaltMesh.material[0].userData.uwVillageGrain,undefined);
-const plainOnly=addVillagePaving(T,new T.Scene(),[road(86,{...base,surface:'concrete'},[[0,0],[0,8]])],()=>0);
+const plainOnly=addVillagePaving(T,new T.Scene(),[road(86,{...base,surface:'paved'},[[0,0],[0,8]])],()=>0);
 const soloShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
 plainOnly.material[0].onBeforeCompile(soloShader);
 assert.deepEqual(soloShader.uniforms.villageRoadGrain.value.image.data,roadGrain().bytes);
 assert.equal(plainOnly.material.length,2);
+assert.equal(wetMesh.material[3].color.getHex(),0xb6b3aa);
+assert.equal(wetMesh.material[3].roughness,.95);
+assert.deepEqual(wetMesh.material[3].map.image.data,roadGrain().bytes.map((v,i)=>i%4===3?255:Math.round(195+v*.32)));
+const concreteUV=wetMesh.geometry.attributes.uv,concretePos=wetMesh.geometry.attributes.position;
+for(const group of wetMesh.geometry.groups.filter(g=>g.materialIndex===3)){
+ for(let i=group.start;i<group.start+group.count;i++){
+  assert(Math.abs(concreteUV.getX(i)-concretePos.getX(i)*.5)<.001);
+  assert(Math.abs(concreteUV.getY(i)-concretePos.getZ(i)*.5)<.001);
+ }
+}
 const dryMaterials=wetMesh.material.map(m=>({color:m.color.clone(),roughness:m.roughness}));
 const wetPositions=wetMesh.geometry.attributes.position.array.slice();
-assert.deepEqual(villageWetness.stats().materials.map(m=>m.kind),['walk','walk','asphalt']);
+assert.deepEqual(villageWetness.stats().materials.map(m=>m.kind),['walk','walk','asphalt','concrete']);
 villageWetness.update(10,.65);
 assert.equal(villageWetness.stats().wet,1);
-for(let i=0;i<3;i++){
+for(let i=0;i<4;i++){
  const m=wetMesh.material[i],dry=dryMaterials[i];
  assert(Math.abs(m.color.r-dry.color.r*(i===2?.62:.7))<1e-8);
  assert(Math.abs(m.roughness-(dry.roughness-(i===2?.6:.45)))<1e-8);
 }
 assert.deepEqual(wetMesh.geometry.attributes.position.array,wetPositions);
 const late=addVillagePaving(T,new T.Scene(),[asphaltRoad],()=>0,undefined,villageWetness);
-assert.equal(villageWetness.stats().materials.length,4,'Only rendered groups register');
+assert.equal(villageWetness.stats().materials.length,5,'Only rendered groups register');
 assert(Math.abs(late.material[2].color.r-dryMaterials[2].color.r*.62)<1e-8);
 villageWetness.update(100,0);
 assert.equal(villageWetness.stats().wet,0);
-for(let i=0;i<3;i++){
+for(let i=0;i<4;i++){
  assert(wetMesh.material[i].color.equals(dryMaterials[i].color));
  assert.equal(wetMesh.material[i].roughness,dryMaterials[i].roughness);
 }
-console.log('Village shared rain wetness: three material groups, late registration and drying passed');
+console.log('Village shared rain wetness: four material groups, late registration and drying passed');
 const mixed=pavingGeometry(T,[...p.promenades,road(81,{...base,surface:'concrete'},[pt(0,0),pt(0,8)])],height);
-assert.deepEqual(mixed.groups.map(g=>g.materialIndex),[0,1]);
+assert.deepEqual(mixed.groups.map(g=>g.materialIndex),[1,3]);
 assert.equal(mixed.groups.reduce((n,g)=>n+g.count,0),mixed.attributes.position.count);
 const straight=pavingGeometry(T,[road(82,{...base,width:'2'},[[0,0],[0,8]])],()=>0);
 let pavingArea=0;const sp=straight.attributes.position;
@@ -710,7 +720,7 @@ console.log('Garden proxy clearance from shared street sidewalks passed');
 const concreteWays=partitionVillageRoads(world).promenades.filter(r=>['concrete','concrete:plates'].includes(r.tags.surface)&&!isVillagePlaza(r));
 assert(concreteWays.length>0);
 const actualConcrete=pavingGeometry(T,concreteWays,realTerrain.height,realTerrain.ground.geometry);
-const concreteColor=new T.Color(0xa7a298),cp=actualConcrete.attributes.position,cc=actualConcrete.attributes.color;
+const concreteColor=new T.Color(0xffffff),cp=actualConcrete.attributes.position,cc=actualConcrete.attributes.color;
 assert(cp.count>0);
 for(let i=0;i<cp.count;i++){
  assert(Math.abs(cc.getX(i)-concreteColor.r)<1e-6&&Math.abs(cc.getY(i)-concreteColor.g)<1e-6&&Math.abs(cc.getZ(i)-concreteColor.b)<1e-6);
