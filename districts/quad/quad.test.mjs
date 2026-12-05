@@ -2361,3 +2361,30 @@ if(T){
   effect.update(0,camera);assert.deepEqual(mesh.instanceMatrix.array,paused);
   console.log('Shared factory follows sloping DEM in both directions and preserves paused matrices');
  }
+
+ // Match the KAIST-derived streetVisualWidth in UW systems/streets.js
+ // (blob 81d8b3942e96fa32e0c0a9b762722c2799d98196).
+ {
+  const road=tags=>({roads:[{tags,points:[[0,-10],[0,10]]}]});
+  for(const [tags,width] of [
+   [{highway:'service',service:'driveway'},3.35],
+   [{highway:'service',service:'parking_aisle'},4.5],
+   [{highway:'service',service:'alley'},4.2],
+   [{highway:'service_link',service:'driveway'},4.2],
+   [{highway:'service',service:'driveway',width:'6 ft'},1.8288],
+   [{highway:'service',service:'parking_aisle',width:'3'},3],
+   [{highway:'service',service:'parking_aisle',width:'0'},4.5]
+  ]){
+   const rows=quadRoadSegments(road(tags),[0,0],50,true);
+   assert.equal(rows.length,1);assert(Math.abs(rows[0][2]-width/2)<1e-9);
+  }
+  assert.equal(quadRoadSegments(road({highway:'footway',tunnel:'building_passage'}),[0,0],50,true).length,0);
+  const tree=(tags,point)=>({...w,buildings:[],...road(tags),trees:[{id:1,point,tags:{species:'Yoshino cherry'}}]});
+  assert.deepEqual(quadTreeSites(tree({highway:'service',service:'driveway'},[2.3,0])),[[2.3,0]]);
+  assert.deepEqual(quadTreeSites(tree({highway:'service',service:'parking_aisle'},[2.65,0])),[]);
+  assert.deepEqual(quadTreeSites(tree({highway:'footway',tunnel:'building_passage'},[.1,0])),[[.1,0]]);
+  const driveway=quadRoadSegments(road({highway:'service',service:'driveway'}),[0,0],50,true);
+  const aisle=quadRoadSegments(road({highway:'service',service:'parking_aisle'}),[0,0],50,true);
+  assert.equal(quadPetalLift(1.9,0,driveway,0),0);
+  assert.equal(quadPetalLift(2.2,0,aisle,0),.047);
+ }
