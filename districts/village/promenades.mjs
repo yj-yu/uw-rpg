@@ -1011,11 +1011,13 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
  // Reuse the sector grouping from the shared KAIST-derived addTreeSectorMeshes
  // (UW landcover.js blob 9c80d165c5eccfc9a064bdc61aaf4e110dc69c30;
  // KAIST campus-planting.js blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
+ // Match KAIST campus-planting.js roadside batch's 180 m sectors for low
+ // foliage rather than the shared full-tree 240 m sectors.
  // A tight per-sector sphere permits normal Three.js frustum culling. Keep
  // the coordinate-seeded color and share one geometry/material.
  const sectors=new Map();
  for(const site of sites){
-  const key=Math.floor(site.x/240)+","+Math.floor(site.z/240);
+  const key=Math.floor(site.x/180)+","+Math.floor(site.z/180);
   if(!sectors.has(key))sectors.set(key,[]);
   sectors.get(key).push({site});
  }
@@ -1047,6 +1049,10 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
   // KAIST campus-planting.js roadside shrub batch (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5):
   // use its standard-tier 85 m margin and 10% hysteresis for these small crowns,
   // rather than the shared full-size tree's 220 m margin. Keep the shared buffers.
+  // The KAIST roadside batch uses a common conservative world-space sphere.
+  // The coarse donor corners are a subset of the detailed crown; the shared
+  // matrices preserve this bound. Clone it so both LODs cull consistently.
+  lod.levels[1].object.boundingSphere=mesh.boundingSphere.clone();
   lod.levels[1].distance=mesh.boundingSphere.radius+85;
   lod.levels[1].hysteresis=.1;
   lod.name=mesh.name+' LOD';
