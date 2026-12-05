@@ -544,9 +544,9 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
   // (no compass bearing), but never propagate a contradictory dry interior
   // observation as the common water datum for other field checkpoints.
   if(distance>1e-6 && lakes.some(lake=>ring(target.x,target.z,lake.outer) &&
-    !lake.holes.some(h=>ring(target.x,target.z,h))))return;
+    !lake.holes.some(h=>ring(target.x,target.z,h))))return {lakes,segments};
   const coverage=distanceToCoverageEdge(target,world);
-  if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
+  if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return {lakes,segments};
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
   const bearingAmbiguous=nearCandidates.some(q=>q.d-distance<=tieTolerance &&
@@ -834,18 +834,26 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   // independent comparison loop and do not advertise an unavailable dispatch.
   // Reuse progression's definition; do not duplicate the quest or reward.
   const job=DISTRICT_JOBS.find(j=>j.id==='ai2-field-notes');
-  const byName=new Map(added.map(p=>[p.name,p]));
+  // A contradictory NHD primary entry cannot be described as a validated
+  // peer elevation/grade comparison, even when the runtime reports dry.
+  // Keep the existing markers and rewards; omit only the misleading notes.
+  const comparable=waterGeometry?added.filter(p=>
+    mappedDryProfile(p.approachProfile,waterGeometry.lakes,waterGeometry.segments)):added;
+  const byName=new Map(comparable.map(p=>[p.name,p]));
   const stops=job?.stops;
   const loop=Array.isArray(stops)&&stops.length>=3&&stops[0]===stops.at(-1)?stops.slice(0,-1):[];
   const linked=loop.length===added.length&&new Set(loop).size===loop.length&&loop.every(n=>byName.has(n));
-  const order=linked?loop.map(n=>byName.get(n)):added;
+  const order=linked?loop.map(n=>byName.get(n)):comparable;
   // Reuse the independently validated waterfront observation as a common
   // vertical reference. Never infer a shoreline or water level at inland
   // checkpoints, nor publish the comparison when NHD evidence is unavailable.
   const waterReference=added.find(p=>p.osmId===66775791 && Number.isFinite(p.waterEvidence?.modelGroundMinusWaterMetres));
   // Keep the landmark array in its existing order for stable discoveries.
   for(const target of added){
-    if(order.length>1){
+    if(!comparable.includes(target)){
+      target.story+=' The mapped Lake Union boundary contradicts the primary local entry; peer elevation and grade comparison withheld.';
+    }
+    if(order.length>1&&order.includes(target)){
       const peer=order[(order.indexOf(target)+1)%order.length];
       // Derive the peer location from the selected, collision-checked marker,
       // not the original way midpoint or a guessed building entrance.
