@@ -323,8 +323,29 @@ export function researchPlan(b) {
       }
      }
      else{
-      add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);
-      add("metal",t,y+fh*.52,finBay?.105:.055,glassHeight,finBay?.22:.16,.14);
+      // Northshore's entrance image shows tall dark-framed ground glazing
+      // beneath the timber volume. Extend ordinary north podium bays to the
+      // existing plinth; preserve entry leaves and the upper facade.
+      // Frame section, head height and exact bay positions are estimates.
+      const northPodium=podium&&nx>.30&&nz<-.30&&len>=8&&w>.32;
+      const low=.56,high=fh*.94;
+      const gh=northPodium?high-low:glassHeight;
+      const cy=northPodium?(low+high)/2:y+fh*.52;
+      add(podium?"lobby":"lsbGlass",t,cy,w,gh,.11,.07);
+      if(northPodium)panels.at(-1).lsbPodiumFrame="glass";
+      add("metal",t,cy,finBay?.105:.055,gh,finBay?.22:.16,.14);
+      if(northPodium){
+       panels.at(-1).lsbPodiumFrame="mullion";
+       const jamb=.055,rail=.055,center=.055,half=(w-2*jamb-center)/2;
+       for(const side of [-1,1]){
+        add("black",t+side*(w-jamb)/2,cy,jamb,gh,.08,.16);
+        panels.at(-1).lsbPodiumFrame="jamb";
+        for(const level of [-1,1]){
+         add("black",t+side*(center/2+half/2),cy+level*(gh-rail)/2,half,rail,.08,.16);
+         panels.at(-1).lsbPodiumFrame=level<0?"sill":"head";
+        }
+       }
+      }
       // The north timber/glazing photo shows dark perimeter framing around
       // the narrow vertical windows. Approximate the casing only on the
       // ordinary upper north bays; leave the point-supported atrium and
