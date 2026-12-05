@@ -1199,13 +1199,16 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   const particleHeight=(x,z,y=heightAt(x,z))=>
    quadAirborneSurfaceHeight(x,z,y,flightRoads,surfaceHeight);
   // The current shared factory samples height once per seeded row in slot
-  // order. Capture the underlying DEM (not its road/overlay bias); only
-  // use this mapping when the known eleven-slot contract is confirmed.
+  // order. Record the exact height supplied to it, including any draped
+  // road or overlay. The animation follows the local DEM above its floor;
+  // retaining the original surface bias would carry a raised brick or curb
+  // height into unrelated airspace after the petal drifts off the pavement.
+  // The current surface is still enforced by the existing floor correction.
   const spawnHeights=[];
   airborne=addFallingPetals(T,replacement.group,nodes,(x,z)=>{
-   const y=heightAt(x,z);
+   const y=particleHeight(x,z);
    spawnHeights.push(y);
-   return particleHeight(x,z,y);
+   return y;
   });
    airborneCamera=camera=>quadPetalCamera(camera,nodes);
   const airborneBlocked=quadAirborneBuildingBlocker(world,replacement.group.userData.sites,blocked);
