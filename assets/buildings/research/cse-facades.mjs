@@ -891,7 +891,10 @@ export function researchPlan(b) {
    for(let i=0;i<6;i++)for(let j=0;j<3;j++)
     box("glass",(i-2.5)*cw,(j-1)*cd,.42,cw-.045,.08,cd-.045);
    for(let i=0;i<=6;i++)box("metal",(i-3)*cw,0,.46,.065,.10,depth-.12);
-   for(let j=0;j<=3;j++)box("metal",0,(j-1.5)*cd,.46,width-.12,.10,.065);
+   // Fit transverse bars between the uninterrupted longitudinal bars.
+   // Avoid coplanar overlap at all 28 intersections; same 65 mm profile.
+   for(let j=0;j<=3;j++)for(let i=0;i<6;i++)
+    box("metal",(i-2.5)*cw,(j-1.5)*cd,.46,cw-.065,.10,.065);
    // Cladding Corp's aerial view shows four small equipment housings in a
    // row beside the glazed rooflight. Scale, exact alignment and finish
    // are estimated. Keep the complete row clear of the roof edge and glass.
