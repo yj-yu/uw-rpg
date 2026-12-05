@@ -360,6 +360,26 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  delete doc.defaultView;
  }
 
+ // A queued active-route event must not leave a newly earned stamp pointing at the old quest.
+ {
+ body.replaceChildren();store.set('uw-campus-codex-v1','{}');store.set('uw-campus-codex-active-v1',route.id);
+ const first=LORE.find(x=>x.id===ids[0]);
+ const live=mount({progress:{state:{visited:[first.place]}},landmarks},doc,storage);live.open();
+ click('Campus quests');click(first.title);
+ store.set('uw-campus-codex-active-v1','hub-community');
+ click(first.options[first.answer]);
+ check(live.count===1,'queued route change still awards correct stamp');
+ check(live.nextTarget.name==='Husky Union Building','grant reads latest followed route');
+ check(button('Continue followed quest').hidden,'grant hides old-route continuation');
+ check(doc.activeElement.textContent.includes('History stamp collected'),'grant focuses visible feedback');
+ store.set('uw-campus-codex-active-v1',route.id);
+ click('Back to campus quests');
+ store.set('uw-campus-codex-active-v1','hub-community');
+ click('✓ '+first.title);
+ check(button('Continue followed quest').hidden,'detail reads latest route before queued event');
+ check(live.nextTarget.name==='Husky Union Building','detail reconciles latest map target');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
