@@ -705,3 +705,32 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   model.remove(root);assert.equal(model.children.length,before);
  }
 }
+
+
+// Both LODs use the same analytic vertical gable normals, and a baked end
+// displaced inward while all slate probes remain valid is rejected.
+{
+ const find=scene=>{let mesh;scene.traverse(o=>{if(o.isMesh&&(o.material.name==='South wing brick gables'||o.name==='South wing brick gables'))mesh=o;});return mesh;};
+ const ux=bx-ax,uz=bz-az,mid=(start+end)/2;
+ for(const baked of [false,true]){
+  const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+  assert(root);
+  for(const level of root.children[0].levels){
+   const g=find(level.object).geometry,a=g.attributes.position,n=g.attributes.normal;
+   for(let i=0;i<a.count;i++){
+    const t=(a.getX(i)+(baked?model.position.x:0)-ax)*ux+(a.getZ(i)+(baked?model.position.z:0)-az)*uz;
+    const sign=t<mid?-1:1;
+    assert(Math.abs(n.getX(i)-sign*ux)<1e-7&&n.getY(i)===0&&Math.abs(n.getZ(i)-sign*uz)<1e-7);
+   }
+  }
+  model.remove(root);
+ }
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low'),a=find(lo).geometry.attributes.position;
+ for(let i=0;i<a.count;i++){
+  const t=(a.getX(i)+model.position.x-ax)*ux+(a.getZ(i)+model.position.z-az)*uz;
+  if(t<mid){a.setX(i,a.getX(i)+.01*ux);a.setZ(i,a.getZ(i)+.01*uz);}
+ }
+ a.needsUpdate=true;
+ assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+ assert.equal(model.children.length,before);
+}
