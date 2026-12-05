@@ -1376,3 +1376,24 @@ for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
   assert.deepEqual(planStorefronts(input(tags)),[]);
  }
 }
+
+
+// The mapped post office can reuse the same service frontage without
+// inventing a business, signage, or a separate mesh. Protected shells remain.
+{
+ const input=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags}]});
+ const postal=input({building:'yes',amenity:'post_office'});
+ assert.deepEqual(planStorefronts(postal),clear);
+ assert.deepEqual(storefrontVertices(planStorefronts(postal),()=>0),storefrontVertices(clear,()=>0));
+ assert.deepEqual(planStorefronts(postal,new Set()),[]);
+ assert.deepEqual(planStorefronts(postal,new Set([1])),clear);
+ for(const tags of [
+  {building:'public',amenity:'post_office'},
+  {building:'apartments',amenity:'post_office'},
+  {building:'yes','building:use':'university',amenity:'post_office'},
+  {building:'yes',amenity:'post_office',window:'no'},
+  {building:'yes',amenity:'post_office','building:part':'yes'},
+  {building:'yes',amenity:'post_office',operator:'University of Washington'}
+ ])assert.deepEqual(planStorefronts(input(tags)),[]);
+ assert.deepEqual(planStorefronts({...postal,roads:[]}),[]);
+}
