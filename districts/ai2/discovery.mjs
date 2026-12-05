@@ -731,6 +731,14 @@ function withFieldNotes(target) {
     notes.push('Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
     if(Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
+    // The primary entry's altitude is not representative of the other
+    // approach. Keep both independent model elevation logs comparable.
+    const altRange=target.alternativeApproachElevationRange;
+    if(!primaryConflict&&altRange&&[alt.entryElevationMetres,alt.netRiseMetres,altRange.minimumMetres,altRange.maximumMetres].every(Number.isFinite)){
+      const rise=alt.netRiseMetres;
+      const change=rise===0?'0.0 m (rounded)':(rise>0?'+':'')+rise.toFixed(1)+' m';
+      notes.push('Alternative model elevation log (NAVD88): entry '+alt.entryElevationMetres.toFixed(1)+' m; sampled range '+altRange.minimumMetres.toFixed(1)+'–'+altRange.maximumMetres.toFixed(1)+' m; signed net rise '+change+'. Interpolated, not surveyed.');
+    }
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
     if(!primaryConflict&&[alt.sampledAscentMetres,alt.sampledDescentMetres,a?.sampledAscentMetres,a?.sampledDescentMetres].every(Number.isFinite)){
       notes.push('Field task: compare cumulative model climb / descent on the two validated local entries: '+a.sampledAscentMetres.toFixed(1)+' / '+a.sampledDescentMetres.toFixed(1)+' m on the primary entry; '+alt.sampledAscentMetres.toFixed(1)+' / '+alt.sampledDescentMetres.toFixed(1)+' m on the alternative. Even a level net change can include climbing and descending. These are sampled local terrain changes, not accessibility or energy estimates.');
