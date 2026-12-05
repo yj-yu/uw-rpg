@@ -171,7 +171,7 @@ export function bindWaterSky(material,sky){
  if(bound)return Object.values(keys).every(key=>bound[key]===sky[key]);
  // Pin the uniform wrappers at binding time, not the caller's mutable map.
  const binding=Object.fromEntries(Object.values(keys).map(key=>[key,sky[key]]));
- const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey();
+ const previous=material.onBeforeCompile,previousKey=material.customProgramCacheKey,cacheKey=previousKey.call(material);
  material.onBeforeCompile=function(shader,renderer){
   previous?.call(this,shader,renderer);
   const marker='#include <opaque_fragment>';
@@ -194,7 +194,15 @@ export function bindWaterSky(material,sky){
     outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF);
     #include <opaque_fragment>`);
  };
- material.customProgramCacheKey=()=>cacheKey+'|uw-snu-water-sky-v3';
+ // SNU patchWater delegates to the previous cache-key function on every
+ // lookup. Preserve that behavior for changing upstream shader variants.
+ // Three's default key is onBeforeCompile.toString(); after wrapping it
+ // would describe only our common hook, losing the original hook identity.
+ material.customProgramCacheKey=function(){
+  const liveKey=previousKey.call(this);
+  const key=liveKey===this.onBeforeCompile.toString()?cacheKey:JSON.stringify([cacheKey,liveKey]);
+  return key+'|uw-snu-water-sky-v3';
+ };
  waterSkyBindings.set(material,binding);
  material.needsUpdate=true;
  return true;
