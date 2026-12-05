@@ -575,6 +575,8 @@ function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
   const ground=sampledHeight(target.x,target.z);
   if(!Number.isFinite(ground))return;
   if(distance+.002>=coverage){
+    target.shorelineCoverageLimited=true;
+    target.shorelineDatumUnavailable=!Number.isFinite(level);
     // A cropped extent cannot establish the nearest shoreline, but does not
     // invalidate the independently sourced Lake Union vertical datum.
     // Keep this local-only record separate from waterEvidence: no nearest
@@ -885,6 +887,10 @@ function withFieldNotes(target) {
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
     const d=target.waterDatumEvidence;
+    if(target.shorelineCoverageLimited){
+      notes.push('The loaded map extent cannot establish the nearest NHD shoreline. Do not infer its distance or direction.');
+      if(target.shorelineDatumUnavailable)notes.push('Water level is unavailable; do not infer a vertical offset.');
+    }
     if(d){
       notes.push('Independent vertical datum only: Lake Union model water level '+d.modelWaterLevelMetres+' m NAVD88; rounded model ground minus that reference '+d.modelGroundMinusWaterMetres.toFixed(1)+' m. The loaded extent may omit a nearer shoreline. This is not a local water depth, flood prediction, or direction.');
       const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
