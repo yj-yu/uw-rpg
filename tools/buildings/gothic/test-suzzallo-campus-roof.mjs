@@ -881,3 +881,33 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const restored=attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low'));
  assert(restored);assert.equal(restored.userData.probes,55);model.remove(restored);
 }
+
+// Oblique diffuse sampling is bounded and shared; relief sampling and
+// the geometry budget are unchanged. Check both procedural and baked paths.
+{
+ for(const baked of [false,true]){
+  const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+  assert(root);
+  try{
+   const maps=new Set(),levels=root.children[0].levels;
+   for(const [i,level] of levels.entries()){
+    let triangles=0,meshes=0;
+    level.object.traverse(o=>{
+     if(!o.isMesh)return;
+     meshes++;
+     triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;
+     const m=o.material;
+     assert(m.map?.isDataTexture);maps.add(m.map);
+     assert.equal(m.map.anisotropy,4);
+     assert.equal(m.map.minFilter,T.LinearMipmapLinearFilter);
+     assert.equal(m.map.generateMipmaps,true);
+     assert.equal(m.bumpMap.anisotropy,1);
+     if(m.roughnessMap)assert.equal(m.roughnessMap.anisotropy,1);
+    });
+    assert.equal(meshes,5);assert.equal(triangles,[4663,66][i]);
+   }
+   assert.equal(maps.size,4);
+  }finally{model.remove(root);}
+  assert.equal(model.children.length,before);
+ }
+}
