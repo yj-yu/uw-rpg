@@ -1923,3 +1923,42 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('KAIST roadside sector boundary and common conservative sphere passed');
 }
+
+ 
+// Reuse current main's KAIST service-width helper for decorative clearance.
+// Test each real service segment in isolation so adjacent roads cannot mask
+// a bad boundary. Width defaults are visual estimates, not field surveys.
+{
+ const {streetVisualWidth}=await import('../../systems/streets.js');
+ let checks=0,ways=0,segments=0;
+ function verify(tags,a,b,expected){
+  assert.equal(streetVisualWidth(tags),expected);
+  const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+  const guard=villageFurnitureClearance({origin:world.origin,roads:[{id:4901,tags,points:[a,b]}]});
+  for(const radius of [0,.32,1.4])for(const sign of [-1,1])for(const delta of [-.01,.01]){
+   const d=sign*(expected/2+radius+delta);
+   const x=(a[0]+b[0])/2-dz/len*d,z=(a[1]+b[1])/2+dx/len*d;
+   assert.equal(guard(x,z,radius),delta<0,'Service road clearance: '+JSON.stringify(tags));
+   checks++;
+  }
+ }
+ for(const [tags,expected] of [
+  [{service:'driveway'},3.35],[{service:'parking_aisle'},4.5],[{},4.2],
+  [{service:'driveway',width:'5 m'},5],[{service:'parking_aisle',width:'12 ft'},12*.3048]
+ ])verify({highway:'service',...tags},pt(-6,0),pt(6,0),expected);
+ for(const r of world.roads){
+  const t=r.tags||{};
+  if(t.highway!=='service'||!['driveway','parking_aisle'].includes(t.service)||
+   !r.points.some(q=>inVillage(world,...q))||t.area==='yes'||t.tunnel==='yes'||
+   (t.bridge&&t.bridge!=='no')||t.location==='underground'||
+   (t.indoor&&t.indoor!=='no')||(t.level&&String(t.level)!=='0'))continue;
+  ways++;
+  for(let i=1;i<r.points.length;i++){
+   const a=r.points[i-1],b=r.points[i];
+   if(Math.hypot(b[0]-a[0],b[1]-a[1])<.05)continue;
+   verify(t,a,b,streetVisualWidth(t));segments++;
+  }
+ }
+ assert(ways>0&&segments>0);
+ console.log('Village service-width clearance:',ways,'mapped ways;',segments,'segments;',checks,'boundary checks');
+}

@@ -125,7 +125,41 @@ assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
  assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
  console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
 }
-const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
+// Explicit concealed courses are not ground-level ribbons. A negative layer
+// or partial cover alone does not establish which parts are underground.
+{
+ const hidden=[
+  {location:'underground'},{location:'underwater'},{waterway:'pressurised'},
+  {man_made:'pipeline'},{covered:'yes'},{tunnel:'flooded'},{tunnel:'culvert'},
+  {tunnel:'no',location:'underground'},{covered:'no',waterway:'pressurised'}
+ ];
+ const visible=[
+  {},{location:'overground'},{covered:'no'},{covered:'partial'},
+  {layer:'-1'},{bridge:'no'},{tunnel:'no'},{layer:'-2',tunnel:'no'},
+  {waterway:'ditch',intermittent:'yes'},{waterway:'canal',covered:'partial'}
+ ];
+ const way=tags=>({tags:{waterway:'stream',...tags},points:[[0,0],[4,1]]});
+ const original=JSON.stringify(world.waterways);
+ for(const tags of hidden){
+  const concealed=way(tags),open=way({});
+  const result=osmWaterwayLines([concealed,open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ for(const tags of visible){
+  const open=way(tags),result=osmWaterwayLines([open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ assert.equal(JSON.stringify(world.waterways),original);
+ console.log('Explicit buried, pressurised and fully covered OSM course overlay guards passed');
+}
+const exposed=world.waterways.filter(w=>{
+ const t=w.tags||{};
+ return (!t.tunnel||t.tunnel==='no')&&
+  !['underground','underwater'].includes(t.location)&&
+  t.waterway!=='pressurised'&&t.man_made!=='pipeline'&&t.covered!=='yes';
+});
 assert.equal(osmLines.length,exposed.length);
 for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
 assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===328051619)?.points));
@@ -241,6 +275,20 @@ assert(lunarDot(moonAt(Date.UTC(2024,3,8,10,17)),sunAt(99,10+17/60))>.98);
 assert(lunarDot(moonAt(Date.UTC(2024,2,24,23)),sunAt(84,23))<-.98);
 console.log('SNU lunar ephemeris: unit vectors, altitude and broad phase checks passed');
 
+// Phase uses the same sun/moon direction vectors as the donor disk shader.
+import {moonIllumination} from '../systems/seattle-sky.js';
+const unitX={x:1,y:0,z:0};
+assert.equal(moonIllumination(unitX,unitX),0);
+assert.equal(moonIllumination(unitX,{x:-1,y:0,z:0}),1);
+assert.equal(moonIllumination(unitX,{x:0,y:1,z:0}),.5);
+assert.equal(moonIllumination(unitX,{x:1+1e-12,y:0,z:0}),0);
+assert.equal(moonIllumination(unitX,{x:-1-1e-12,y:0,z:0}),1);
+assert(moonIllumination(sunAt(99,10+17/60),moonAt(Date.UTC(2024,3,8,10,17)))<.01);
+assert(moonIllumination(sunAt(84,23),moonAt(Date.UTC(2024,2,24,23)))>.99);
+assert(skySource.includes('uMoonHalo*uMoonPhase'));
+console.log('SNU lunar lighting phase: new/full/quarter, clamp and shader uniform checks passed');
+
+
 // SNU weather profile: stable daily cover, rain-biased cloud thickness/drift
 // and compact Seattle visibility, without implying a live weather forecast.
 import {weatherProfile} from '../systems/seattle-sky.js';
@@ -313,6 +361,14 @@ console.log('SNU simulated weather: deterministic daily cover, cloud drift and v
    const useMoon=S.y<Math.sin(-3.5*Math.PI/180)&&M.y>Math.sin(-Math.PI/180);
    const d=useMoon?M:S,y=Math.max(d.y,useMoon?.08:.05),scale=400/Math.hypot(d.x,y,d.z);
    check(near(sun.position.x,d.x*scale)&&near(sun.position.y,y*scale)&&near(sun.position.z,d.z*scale),'SNU normalized light floor');
+   const phase=moonIllumination(S,M);
+   check(near(sky.uniforms.uMoonPhase.value,phase)&&phase>=0&&phase<=1,'live lunar phase uniform');
+   if(useMoon){
+    const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+    const mdeg=Math.asin(M.y)*180/Math.PI,deg=Math.asin(S.y)*180/Math.PI;
+    check(near(sun.intensity,.35*smooth(-1,8,mdeg)*smooth(-3.5,-9,deg)*phase),'phase-scaled moonlight');
+   }
+
    if(useMoon)lunar++;else solar++;
   }
   check(lunar>0&&solar>0,'winter fixture covers both solar and lunar light');
@@ -998,3 +1054,76 @@ console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buil
  assert(real.stream.position.every(Number.isFinite)&&real.channel.position.every(Number.isFinite));
  console.log('OSM intermittent channel: mapped ditch preserved, separate terrain ribbon, lake offset and finite geometry verified');
 }
+
+
+ // Upstream campus tu flag parity: do not render exterior streets through
+ // building passages. Preserve covered ways, open bridges and source inventory.
+import {exteriorStreet} from '../systems/streets.js';
+function exteriorStreetRegression(buildStreets,exteriorStreet,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const render=roads=>buildStreets(T,{add(){}},roads);
+ let count=0;
+ for(const tunnel of [undefined,'no','yes','building_passage','covered']){
+  const visible=!['yes','building_passage'].includes(tunnel);
+  assert.equal(exteriorStreet({tunnel}),visible);count++;
+  for(const highway of ['residential','footway','steps']){
+   const bins=render([{id:1,points:[[0,0],[6,0]],tags:{highway,tunnel}}]);
+   assert.equal(Object.values(bins).some(b=>b.length>0),visible);count++;
+  }
+ }
+ const road={id:1,points:[[0,0],[6,0]],tags:{highway:'residential',lanes:'2',sidewalk:'no'}};
+ const crossing={id:2,points:[[0,0],[0,6]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+ const open=render([road]),hidden=render([road,{...crossing,tags:{...crossing.tags,tunnel:'building_passage'}}]);
+ assert.deepEqual(hidden,open);count++;
+ assert.notDeepEqual(render([road,crossing]),open);count++;
+ const bridge=render([{...road,tags:{...road.tags,bridge:'yes'}}]);
+ assert(bridge.rail.length>0);count++;
+ const passages=world.roads.filter(r=>r.tags?.tunnel==='building_passage');
+ assert(passages.length>0);count++;
+ const snapshot=JSON.stringify(passages);
+ const mapped=render(passages);
+ assert(Object.values(mapped).every(b=>b.length===0));count++;
+ assert.equal(JSON.stringify(passages),snapshot);count++;
+ return {count,passages:passages.length};
+}
+console.log('SNU/KAIST exterior road parity:',exteriorStreetRegression(buildStreets,exteriorStreet,world,assert));
+
+// KAIST service-road visual width defaults, with explicit OSM widths taking priority.
+import {streetVisualWidth,mappedRoadWidth as parseServiceWidth} from '../systems/streets.js';
+function serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const cases=[
+  [{highway:'service',service:'driveway'},3.35],
+  [{highway:'service',service:'parking_aisle'},4.5],
+  [{highway:'service',service:'alley'},4.2],
+  [{highway:'service'},4.2],
+  [{highway:'service',service:'driveway',width:'5 m'},5],
+  [{highway:'service',service:'parking_aisle',width:'10 ft'},3.048],
+  [{highway:'service',service:'driveway',width:'unknown'},3.35],
+  [{highway:'residential',service:'driveway'},6],
+  [{highway:'footway',service:'parking_aisle'},2.1],
+  [{highway:'primary_link'},11]
+ ];
+ let checks=0;
+ for(const [tags,expected] of cases){
+  assert(Math.abs(streetVisualWidth(tags)-expected)<1e-9);checks++;
+  const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[6,0]],tags}],(x,z)=>x*.1);
+  const surface=bins.asphalt.length?bins.asphalt:bins.concrete;
+  assert(surface.length>0&&surface.every(s=>Math.abs(s[4]-expected)<1e-9&&s.every(Number.isFinite)));checks++;
+ }
+ const counts={driveway:0,parking_aisle:0,explicit:0};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(tags.highway!=='service'||!['driveway','parking_aisle'].includes(tags.service))continue;
+  const width=parseServiceWidth(tags.width);
+  assert.equal(streetVisualWidth(tags),width||(tags.service==='driveway'?3.35:4.5));checks++;
+  if(width)counts.explicit++;else counts[tags.service]++;
+ }
+ assert(counts.driveway>0&&counts.parking_aisle>0);checks++;
+ return {checks,counts};
+}
+console.log('KAIST service width parity:',serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert));

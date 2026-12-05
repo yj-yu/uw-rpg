@@ -1,7 +1,7 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing,colorParcelVertices,drapeTriangles} from '../../systems/landcover.js';
-import {roadGrain,mappedRoadWidth,sidewalkSigns} from '../../systems/streets.js';
+import {roadGrain,mappedRoadWidth,sidewalkSigns,streetVisualWidth} from '../../systems/streets.js';
 import {triangleHeight,flowlineSides} from '../../systems/terrain.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {leafMaterial} from '../../systems/tree-geometry.js';
@@ -415,8 +415,8 @@ function surfaceClearanceSegments(roads,crossingReserve=0,stairsReserve=0){
   // Reuse the shared SNU-derived sidewalk side/precedence helper (UW main
   // systems/streets.js blob eeaf3b116a2690c8b91159eedd1b6bee18377d0d).
   // Decorative meshes must not occupy rendered sidewalks.
-  const fallback={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
-  const half=(mappedRoadWidth(t.width)||fallback[t.highway]||fallback[t.highway.replace(/_link$/,'')]||3)/2;
+  // Use the current shared KAIST-derived width, including service subtypes.
+  const half=streetVisualWidth(t)/2;
   const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(t.highway);
   const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway);
   for(let i=1;i<(road.points||[]).length;i++){
