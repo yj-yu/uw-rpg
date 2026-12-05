@@ -750,19 +750,32 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     // moss to the existing instance colors at both detail levels.
     barkColors.set([shade,shade,shade],i*3);
   }
-  bp.needsUpdate=true;barkGeo.setAttribute('color',new T.BufferAttribute(barkColors,3));barkGeo.computeVertexNormals();
-  // CylinderGeometry splits its side at the UV seam. After the irregular bark
-  // deformation, independently computed normals leave a visible vertical line.
-  // Smooth only the two coincident side vertices per ring; keep caps sharp.
-  // Normalize the shared normal, as in the existing KAIST crown geometry.
+  bp.needsUpdate=true;barkGeo.setAttribute('color',new T.BufferAttribute(barkColors,3));
+  // Keep the existing tapered, ridged cylinder and KAIST-derived smooth
+  // shading. As for the ripple-aware Quad crown, differentiate the actual
+  // radial displacement instead of averaging coarse triangle normals.
+  // The six-sided distant bark retains the same underlying lighting profile.
   const normals=barkGeo.attributes.normal;
-  const seamNormal=new T.Vector3();
+  const sideCount=(radialSegments+1)*(heightSegments+1);
+  for(let i=0;i<sideCount;i++){
+    const y=bp.getY(i),a=Math.atan2(bp.getZ(i),bp.getX(i)),t=y+.5;
+    const base=1-.46*t,shoulder=quadBarkShoulder(y);
+    const ridge=1+.10*Math.cos(a*5)+.045*Math.sin(a*9+y*13);
+    const ridgeA=-.50*Math.sin(a*5)+.405*Math.cos(a*9+y*13);
+    const ridgeY=.585*Math.cos(a*9+y*13);
+    const shoulderY=.45*(1-t)*(1-3*t);
+    const radiusY=(-.46*shoulder+base*shoulderY)*ridge+base*shoulder*ridgeY;
+    const slopeA=ridgeA/ridge;
+    const c=Math.cos(a),s=Math.sin(a);
+    const nx=c+s*slopeA,ny=-radiusY,nz=s-c*slopeA;
+    const len=Math.hypot(nx,ny,nz);
+    normals.setXYZ(i,nx/len,ny/len,nz/len);
+  }
+  // Three's duplicated UV seam must match bit-for-bit. Its original
+  // cylinder cap normals remain valid because deformation is radial only.
   for(let row=0;row<=heightSegments;row++){
     const first=row*(radialSegments+1),last=first+radialSegments;
-    seamNormal.set(normals.getX(first)+normals.getX(last),
-      normals.getY(first)+normals.getY(last),normals.getZ(first)+normals.getZ(last)).normalize();
-    normals.setXYZ(first,seamNormal.x,seamNormal.y,seamNormal.z);
-    normals.setXYZ(last,seamNormal.x,seamNormal.y,seamNormal.z);
+    normals.setXYZ(last,normals.getX(first),normals.getY(first),normals.getZ(first));
   }
   normals.needsUpdate=true;
   return barkGeo;
