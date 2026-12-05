@@ -382,6 +382,14 @@ for(const p of [fixture,reverse]){
  assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
  assert.ok(verts.every(([x,y,z])=>x>=.275-1e-9&&x<=2.625+1e-9&&y>=2.93-1e-9&&y<=3.01+1e-9&&z>=-.065-1e-9&&z<=-.035+1e-9));
  assert.ok(verts.some(v=>Math.abs(v[2]+.065)<1e-9));
+ // The generic head flashing sheds rain outwards: its rear upper edge
+ // stays at the fascia height while the street-facing edge drops 6 mm.
+ for(const [offset,expected] of [[.035,3.01],[.065,3.004]]){
+  const edge=verts.filter(v=>Math.abs(v[2]+offset)<1e-9);
+  assert.ok(edge.length>0);
+  assert.ok(Math.abs(Math.max(...edge.map(v=>v[1]))-expected)<1e-9);
+ }
+
 }
 // Count the actual mapped flashing panels; each contains exactly ten triangles.
 const flashingTriangles=exact.colors.filter((v,i)=>i%9===0&&(v===.22||v===.22*.78)).length;
