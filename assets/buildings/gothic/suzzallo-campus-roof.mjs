@@ -338,7 +338,7 @@ function supportedCampusSuzzalloRoof(T,entry){
 // Original procedural running-bond masonry, not a photograph or a measured
 // historic bond. One small repeat texture for both gable ends and both LODs.
 // Bake the existing brick palette and an estimated warm mortar into linear RGB.
-// The red channel doubles as the inverse height field, with no extra allocation.
+// A separate compact linear height field keeps shade independent of relief.
 function addGableMasonry(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -364,6 +364,19 @@ function addGableMasonry(T,p,scenes,baked){
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;
+  // Independent compact height field: brick color must not change relief.
+  // Repeat two staggered courses twice per axis to match the color atlas.
+  const bw=64,bh=32,heights=new Uint8Array(bw*bh*4);
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
+    const joint=y%16===0||(x+Math.floor(y/16)*16)%32===0;
+    const value=joint?96:224;
+    heights.set([value,value,value,255],4*(y*bw+x));
+  }
+  const bump=new T.DataTexture(heights,bw,bh,T.RGBAFormat,T.UnsignedByteType);
+  bump.name='Suzzallo estimated mortar recess';
+  bump.wrapS=bump.wrapT=T.RepeatWrapping;bump.repeat.set(2,2);
+  bump.magFilter=T.LinearFilter;bump.minFilter=T.LinearMipmapLinearFilter;
+  bump.generateMipmaps=true;bump.needsUpdate=true;
   const [ax,az]=p.at(0,0),[dx,dz]=p.at(0,-1);
   for(const mesh of meshes){
     // A detached clone avoids changing cached geometry/material instances.
@@ -376,10 +389,8 @@ function addGableMasonry(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=g;mesh.material=mesh.material.clone();mesh.material.color.setHex(0xffffff);mesh.material.map=map;
-    // Brighter mortar texels are recessed: invert the existing linear data
-    // texture as a height field. No additional texture or triangles.
     // Scale is visual estimation, not surveyed masonry depth.
-    mesh.material.bumpMap=map;mesh.material.bumpScale=-.025;
+    mesh.material.bumpMap=bump;mesh.material.bumpScale=.025;
     mesh.material.needsUpdate=true;
   }
 }

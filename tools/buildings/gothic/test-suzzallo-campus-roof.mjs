@@ -459,7 +459,16 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const originals=[high,low].map(m=>({g:m.geometry,mat:m.material,positions:m.geometry.attributes.position.array.slice()}));
  const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
  const tex=high.material.map;assert(tex?.isDataTexture);assert.equal(tex,low.material.map);
- for(const m of [high,low]){assert.equal(m.material.bumpMap,tex);assert.equal(m.material.bumpScale,-.025);}
+ const bump=high.material.bumpMap;assert(bump?.isDataTexture);assert.notEqual(bump,tex);assert.equal(bump,low.material.bumpMap);
+ for(const m of [high,low])assert.equal(m.material.bumpScale,.025);
+ assert.equal(bump.image.width,64);assert.equal(bump.image.height,32);
+ assert.equal(bump.image.data.byteLength,8192);assert.deepEqual(bump.repeat.toArray(),[2,2]);
+ assert.equal(bump.wrapS,T.RepeatWrapping);assert.equal(bump.wrapT,T.RepeatWrapping);assert(bump.generateMipmaps);
+ for(let y=0;y<64;y++)for(let x=0;x<128;x++){
+  const joint=y%16===0||(x+Math.floor(y/16)*16)%32===0;
+  const k=4*((y%32)*64+x%64);
+  assert.deepEqual(Array.from(bump.image.data.slice(k,k+4)),[joint?96:224,joint?96:224,joint?96:224,255]);
+ }
  for(const original of originals)assert.equal(original.mat.bumpMap,null);
  assert.equal(tex.image.width,128);assert.equal(tex.image.height,64);
  assert.equal(tex.image.data.byteLength,32768);assert.equal(tex.wrapS,T.RepeatWrapping);

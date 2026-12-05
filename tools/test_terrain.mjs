@@ -125,7 +125,41 @@ assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
  assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
  console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
 }
-const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
+// Explicit concealed courses are not ground-level ribbons. A negative layer
+// or partial cover alone does not establish which parts are underground.
+{
+ const hidden=[
+  {location:'underground'},{location:'underwater'},{waterway:'pressurised'},
+  {man_made:'pipeline'},{covered:'yes'},{tunnel:'flooded'},{tunnel:'culvert'},
+  {tunnel:'no',location:'underground'},{covered:'no',waterway:'pressurised'}
+ ];
+ const visible=[
+  {},{location:'overground'},{covered:'no'},{covered:'partial'},
+  {layer:'-1'},{bridge:'no'},{tunnel:'no'},{layer:'-2',tunnel:'no'},
+  {waterway:'ditch',intermittent:'yes'},{waterway:'canal',covered:'partial'}
+ ];
+ const way=tags=>({tags:{waterway:'stream',...tags},points:[[0,0],[4,1]]});
+ const original=JSON.stringify(world.waterways);
+ for(const tags of hidden){
+  const concealed=way(tags),open=way({});
+  const result=osmWaterwayLines([concealed,open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ for(const tags of visible){
+  const open=way(tags),result=osmWaterwayLines([open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ assert.equal(JSON.stringify(world.waterways),original);
+ console.log('Explicit buried, pressurised and fully covered OSM course overlay guards passed');
+}
+const exposed=world.waterways.filter(w=>{
+ const t=w.tags||{};
+ return (!t.tunnel||t.tunnel==='no')&&
+  !['underground','underwater'].includes(t.location)&&
+  t.waterway!=='pressurised'&&t.man_made!=='pipeline'&&t.covered!=='yes';
+});
 assert.equal(osmLines.length,exposed.length);
 for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
 assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===328051619)?.points));
@@ -241,6 +275,20 @@ assert(lunarDot(moonAt(Date.UTC(2024,3,8,10,17)),sunAt(99,10+17/60))>.98);
 assert(lunarDot(moonAt(Date.UTC(2024,2,24,23)),sunAt(84,23))<-.98);
 console.log('SNU lunar ephemeris: unit vectors, altitude and broad phase checks passed');
 
+// Phase uses the same sun/moon direction vectors as the donor disk shader.
+import {moonIllumination} from '../systems/seattle-sky.js';
+const unitX={x:1,y:0,z:0};
+assert.equal(moonIllumination(unitX,unitX),0);
+assert.equal(moonIllumination(unitX,{x:-1,y:0,z:0}),1);
+assert.equal(moonIllumination(unitX,{x:0,y:1,z:0}),.5);
+assert.equal(moonIllumination(unitX,{x:1+1e-12,y:0,z:0}),0);
+assert.equal(moonIllumination(unitX,{x:-1-1e-12,y:0,z:0}),1);
+assert(moonIllumination(sunAt(99,10+17/60),moonAt(Date.UTC(2024,3,8,10,17)))<.01);
+assert(moonIllumination(sunAt(84,23),moonAt(Date.UTC(2024,2,24,23)))>.99);
+assert(skySource.includes('uMoonHalo*uMoonPhase'));
+console.log('SNU lunar lighting phase: new/full/quarter, clamp and shader uniform checks passed');
+
+
 // SNU weather profile: stable daily cover, rain-biased cloud thickness/drift
 // and compact Seattle visibility, without implying a live weather forecast.
 import {weatherProfile} from '../systems/seattle-sky.js';
@@ -313,6 +361,14 @@ console.log('SNU simulated weather: deterministic daily cover, cloud drift and v
    const useMoon=S.y<Math.sin(-3.5*Math.PI/180)&&M.y>Math.sin(-Math.PI/180);
    const d=useMoon?M:S,y=Math.max(d.y,useMoon?.08:.05),scale=400/Math.hypot(d.x,y,d.z);
    check(near(sun.position.x,d.x*scale)&&near(sun.position.y,y*scale)&&near(sun.position.z,d.z*scale),'SNU normalized light floor');
+   const phase=moonIllumination(S,M);
+   check(near(sky.uniforms.uMoonPhase.value,phase)&&phase>=0&&phase<=1,'live lunar phase uniform');
+   if(useMoon){
+    const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+    const mdeg=Math.asin(M.y)*180/Math.PI,deg=Math.asin(S.y)*180/Math.PI;
+    check(near(sun.intensity,.35*smooth(-1,8,mdeg)*smooth(-3.5,-9,deg)*phase),'phase-scaled moonlight');
+   }
+
    if(useMoon)lunar++;else solar++;
   }
   check(lunar>0&&solar>0,'winter fixture covers both solar and lunar light');
@@ -971,7 +1027,25 @@ console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buil
   }
   const flooded=waterwayOverlays([line],ground,()=>({level:5}),emit);
   const wetBin=expected?flooded.channel:flooded.stream;
-  for(let i=1;i<wetBin.position.length;i+=3)assert(Math.abs(wetBin.position[i]-4.98)<1e-9);
+  for(let i=0;i<wetBin.position.length;i+=3){
+   const [x,y,z]=wetBin.position.slice(i,i+3);
+   assert(Math.abs(y-(expected?Math.min(ground(x,z)+.025,4.98):4.98))<1e-9);
+  }
+  // Deep and shallow synthetic ground, plus a shoreline transition.
+  // Only the schematic earth ribbon is kept on the terrain; the permanent
+  // stream still uses the existing lake-level rendering rule.
+  for(const terrain of [()=>-2,()=>6,ground]){
+   for(const waterAt of [()=>({level:5}),x=>x>2?{level:5}:undefined]){
+    const overlay=waterwayOverlays([line],terrain,waterAt,emit);
+    const bin=expected?overlay.channel:overlay.stream;
+    assert(bin.index.length>0);
+    for(let i=0;i<bin.position.length;i+=3){
+     const [x,y,z]=bin.position.slice(i,i+3),lake=waterAt(x,z),h=terrain(x,z);
+     const target=expected?(lake?Math.min(h+.025,lake.level-.02):h+.025):(lake?lake.level-.02:h+.14);
+     assert(Math.abs(y-target)<1e-9);
+    }
+   }
+  }
  }
  const malformed={points:[[0,0],[4,0]],ftype:460,order:'unknown'};
  assert.deepEqual(waterwayOverlays([malformed],ground,none,emit),waterwayOverlays([{...malformed,order:1}],ground,none,emit));

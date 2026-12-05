@@ -88,10 +88,10 @@ const path = require('node:path');
       const target=new T.WebGLRenderTarget(8,8);
       const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
       camera.position.set(0,3,0);camera.up.set(0,0,-1);camera.lookAt(0,0,0);
-      const geometry=new T.PlaneGeometry(4,4);geometry.rotateX(-Math.PI/2);
+      const geometry=new T.PlaneGeometry(12,12);geometry.rotateX(-Math.PI/2);
       const material=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide});
       const top={value:new T.Color(1,0,0)},hor={value:new T.Color(1,0,0)},uSunHaze={value:new T.Color(1,0,0)};
-      const uniforms={top,hor,uSunHaze,uScat:{value:0},sunDir:{value:new T.Vector3(0,1,0)}};
+      const uniforms={top,hor,uSunHaze,uScat:{value:0},sunDir:{value:new T.Vector3(0,1,0)},uTwilightNight:{value:0}};
       try{
         if(!bindWaterSky(material,uniforms)||!bindWaterSky(material,uniforms))throw Error('Water material binding failed');
         scene.add(new T.Mesh(geometry,material));
@@ -103,10 +103,16 @@ const path = require('node:path');
         const red=sample();
         for(const u of [top,hor,uSunHaze])u.value.setRGB(0,0,1);
         const blue=sample();
-        return {red,blue,programs:renderer.info.programs.length};
+        // At a grazing angle the solar horizon band is visible. Keep all
+        // other uniforms fixed and change only the bound twilight value.
+        camera.position.set(0,.5,3);camera.up.set(0,1,0);camera.lookAt(0,0,0);
+        const dayHorizon=sample();
+        uniforms.uTwilightNight.value=1;
+        const nightHorizon=sample();
+        return {red,blue,dayHorizon,nightHorizon,programs:renderer.info.programs.length};
       }finally{renderer.setRenderTarget(null);target.dispose();geometry.dispose();material.dispose();renderer.dispose();}
     });
-    if(!(waterShader.red[0]>waterShader.red[2]&&waterShader.blue[2]>waterShader.blue[0]&&waterShader.programs===1))throw Error('Water reflection shader or live uniform update failed: '+JSON.stringify(waterShader));
+    if(!(waterShader.red[0]>waterShader.red[2]&&waterShader.blue[2]>waterShader.blue[0]&&waterShader.dayHorizon[2]>waterShader.nightHorizon[2]&&waterShader.programs===1))throw Error('Water reflection shader or live uniform update failed: '+JSON.stringify(waterShader));
     fs.writeFileSync(out+'/water-shader.json',JSON.stringify(waterShader,null,2));
 
     const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landscapes:window.__uwReview.landscapes,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
