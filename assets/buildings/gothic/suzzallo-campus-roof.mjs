@@ -426,6 +426,36 @@ function addSlateRelief(T,p,scenes,baked){
     mesh.material.bumpMap=map;mesh.material.bumpScale=.018;
     mesh.material.needsUpdate=true;
   }
+  // Continue the same slate lap field across the raised eave strips.
+  // The top faces align with the adjacent roof courses; the narrow solid
+  // returns use their own non-degenerate metric projections. Share the
+  // existing bump texture rather than allocating another one per LOD.
+  const slopeLength=Math.hypot(1,2*(p.roof.ridge-p.roof.eave)/(far-near));
+  for(const scene of scenes)scene.traverse(mesh=>{
+    const name='South wing slate eave edging';
+    if(!mesh.isMesh||(mesh.name!==name&&mesh.material?.name!==name))return;
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(a.count*2);
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
+      const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az);
+      const farSide=d>(near+far)/2,phase=farSide?.5:0;
+      const nt=Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az));
+      const nd=Math.abs(n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az));
+      if(Math.abs(n.getY(i))>.5){
+        uv[2*i]=t/tile+phase;
+        uv[2*i+1]=(farSide?far-d:d-near)/(2*course);
+      }else{
+        // End returns span roof depth; long returns span ridge length.
+        uv[2*i]=(nt>nd?(d-near):t)/tile+phase;
+        uv[2*i+1]=(a.getY(i)-p.roof.eave)/(2*course*slopeLength);
+      }
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.bumpMap=map;mesh.material.bumpScale=.006;
+    mesh.material.needsUpdate=true;
+  });
+
 }
 
 // Original subtle mineral variation on the existing estimated stone rake bands.
