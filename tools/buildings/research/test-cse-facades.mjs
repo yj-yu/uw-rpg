@@ -304,9 +304,25 @@ for(const b of hits){
  if(p.profile.kind==='gates'){
   // Glazed atrium rooflight: roof-based curb, bounded placement, shared batches.
   const rooflight=p.panels.filter(a=>a.rooflight),curb=rooflight.find(a=>a.mat==='black');
-  assert.equal(rooflight.length,30);assert(curb);
+  assert.equal(rooflight.length,50);assert(curb);
   assert.equal(rooflight.filter(a=>a.mat==='glass').length,18);
-  assert.equal(rooflight.filter(a=>a.mat==='metal').length,11);
+  assert.equal(rooflight.filter(a=>a.mat==='metal').length,31);
+   // The two rail directions must meet without sharing top-face area.
+   const rails=rooflight.filter(a=>a.mat==='metal');
+   const longitudinal=rails.filter(a=>a.w===.065),transverse=rails.filter(a=>a.d===.065);
+   assert.equal(longitudinal.length,7);assert.equal(transverse.length,24);
+   const local=a=>[(a.x-curb.x)*Math.cos(curb.angle)-(a.z-curb.z)*Math.sin(curb.angle),
+    (a.x-curb.x)*Math.sin(curb.angle)+(a.z-curb.z)*Math.cos(curb.angle)];
+   for(const a of transverse){
+    const [u,v]=local(a),cw=(curb.w-.24)/6,cd=(curb.d-.24)/3;
+    assert(Math.abs(a.w-cw+.065)<1e-8);
+    assert.equal(a.ht,.10);assert(Math.abs(a.y-p.h-.46)<1e-8);
+    assert(Math.abs(v/cd+1.5-Math.round(v/cd+1.5))<1e-8);
+    const neighbors=longitudinal.filter(b=>Math.abs(Math.abs(local(b)[0]-u)-cw/2)<1e-8);
+    assert.equal(neighbors.length,2);
+    for(const b of longitudinal)assert(Math.abs(local(b)[0]-u)>=a.w/2+b.w/2-1e-8);
+    for(const b of neighbors)assert(Math.abs(Math.abs(local(b)[0]-u)-a.w/2-b.w/2)<1e-8);
+   }
   assert(Math.abs(curb.y-curb.ht/2-p.h)<1e-8);
   assert.equal(curb.w,10);assert.equal(curb.d,4.8);
   const ux=Math.cos(curb.angle),uz=-Math.sin(curb.angle),nx=Math.sin(curb.angle),nz=Math.cos(curb.angle);
