@@ -14,7 +14,8 @@ function quadMappedRoadWidth(value) {
  return metric>0&&metric<50?metric:0;
 }
 // Direct reuse of UW systems/streets.js streetVisualWidth (blob 81d8b3942e96fa32e0c0a9b762722c2799d98196),
-// including its authorized KAIST campus-roads.js service defaults. Retain
+// including its authorized KAIST campus-roads.js service defaults. The
+// separate sidewalk rule follows UW streets.js blob b69fa3882a52ac7ab1f1f9d731a853444bc01e4a. Retain
 // mapped widths and use the same footprint for Quad roots and petals.
 function quadStreetVisualWidth(tags){
  const mapped=quadMappedRoadWidth(tags.width);
@@ -24,6 +25,7 @@ function quadStreetVisualWidth(tags){
   if(tags.service==='driveway')return 3.35;
   if(tags.service==='parking_aisle')return 4.5;
  }
+ if(kind==='footway'&&tags.footway==='sidewalk')return tags.segregated==='yes'?3.5:2.35;
  return quadRoadWidths[kind]||quadRoadWidths[kind.replace(/_link$/,'')]||3;
 }
 // Direct reuse of UW systems/streets.js sidewalkSigns (blob 64cbd8fe46c59fc575a252917d5b963be915f861).
@@ -65,7 +67,7 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
   if(!kind||['yes','building_passage'].includes(t.tunnel)||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
   const w=quadStreetVisualWidth(t);
   const motor=quadMotor.test(kind);
-  const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind));
+  const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
   for(let i=1;i<(r.points?.length||0);i++){
    const a=r.points[i-1],b=r.points[i];if(!validPoint(a)||!validPoint(b))continue;
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
@@ -83,7 +85,9 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
     if(ring)paths.push([b,b,w/2,bias,ring]);
    }
    // Same directed sidewalk offsets as the actual renderer; include curb within the strip.
-   if(sidewalk)for(const sign of quadSidewalkSigns(t)){
+   // Match buildStreets: explicit OSM sidewalks apply on every motor way;
+   // only the default sidewalk policy is restricted to the four classes.
+   if(motor)for(const sign of quadSidewalkSigns(t,sidewalkFallback)){
     const d=sign*(w/2+.85),ox=-dz/len*d,oz=dx/len*d;
     const strip=[[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85];
     paths.push(withSurfaces?[...strip,.085]:strip);
