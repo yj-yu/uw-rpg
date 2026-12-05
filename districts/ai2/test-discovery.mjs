@@ -476,7 +476,8 @@ test('runtime quest story includes modeled field notes and reuses existing rewar
   const [p]=append([],gradeWorld,open,terrainStub(x=>6+x*.1));
   assert.equal(p.name,select(gradeWorld,open,()=>0)[0].name);
   assert(p.story.includes('Model field notes (NAVD88): ground 7.0 m; maximum sampled grade 10.0% along the 6 m approach.'));
-  assert(!p.story.includes('Lake Union'));
+  assert(!p.story.includes('Mapped Lake Union boundary:'));
+  assert(!p.story.includes('model water level'));
 });
 test('runtime shoreline story describes available or missing evidence without inventing observations',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
@@ -532,7 +533,7 @@ test('local field notes distinguish net descent from a flat approach',()=>{
   const [p]=append([],gradeWorld,open,terrainStub(x=>6-x*.1));
   const [flat]=append([],gradeWorld,open,terrainStub(()=>6));
   assert(p.story.includes('net descent 0.6 m toward the checkpoint.'));
-  assert(flat.story.includes('no net elevation change toward the checkpoint.'));
+  assert(flat.story.includes('no net elevation change at 0.1 m precision toward the checkpoint.'));
 });
 test('overflowing mapped width stays raw and is not displayed as a measured number',()=>{
   const width='9'.repeat(400);
@@ -2047,4 +2048,25 @@ test('alternative-only elevation log distinguishes rounded flat values and withh
   assert.deepEqual(wet.localNhdEvidence,{primaryDry:false,alternativeDry:false});
   assert(!wet.story.includes('Alternative-only elevation log'));
   assert(!wet.story.includes('Alternative-only sampled cumulative ascent'));
+});
+
+test('inland journal distinguishes missing NHD geometry from an independent dry check',()=>{
+  const [missing]=append([],gradeWorld,open,terrainStub(()=>8));
+  const lake={name:'Lake Union',level:5.669,outer:[[40,-2],[41,-2],[41,2],[40,2],[40,-2]],holes:[]};
+  const [valid]=append([],gradeWorld,open,{...terrainStub(()=>8),polygons:[lake]});
+  const [invalid]=append([],gradeWorld,open,{...terrainStub(()=>8),polygons:[{...lake,outer:lake.outer.slice(0,-1)}]});
+  for(const p of [missing,invalid]){
+    assert.equal(p.localNhdEvidence,undefined);
+    assert(p.story.includes('Independent Lake Union NHD geometry check unavailable'));
+    assert(p.story.includes('model-only observations'));
+    assert(p.story.includes('Local model approach:'));
+  }
+  assert.deepEqual(valid.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+  assert(!valid.story.includes('Independent Lake Union NHD geometry check unavailable'));
+});
+test('primary net rise rounded to zero is not a claim of exactly flat terrain',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>8+x*.005));
+  assert.equal(p.approach.netRiseMetres,0);
+  assert(p.story.includes('no net elevation change at 0.1 m precision toward the checkpoint.'));
+  assert(!p.story.includes('no net elevation change toward the checkpoint.'));
 });
