@@ -141,7 +141,13 @@ export function planStorefronts(world,batchedIds){
   // Apply the same explicit OSM surface policy as the Ave centerline above;
   // keep its footprint in the occlusion index, never invent an exterior.
   if(!surfaceTag(t.indoor)||['underground','underwater'].includes(t.location))continue;
-  if(b.landmark||!surfaceTag(t['building:part'])||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery','bank','post_office'].includes(t.amenity)))continue;
+  // A mapped single-storey commercial shell with an explicit Ave address
+  // can reuse generic ground-floor glazing without inventing a shop or sign.
+  // Unspecified commercial uses elsewhere still use only the common shell.
+  const aveCommercial=t.building==='commercial'&&t['building:levels']==='1'&&
+   /^(University Way (Northeast|NE))$/i.test(t['addr:street']||'')&&
+   !t.amenity&&!t.office&&!t.craft&&!t.shop;
+  if(b.landmark||!surfaceTag(t['building:part'])||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(aveCommercial||t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery','bank','post_office'].includes(t.amenity)))continue;
   // Match the shared UW building batch's windowless/service shell rule.
   // Never cover a mapped blank wall or service roof with invented glazing.
   if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
