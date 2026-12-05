@@ -643,8 +643,12 @@ function inclinePercent(value) {
 }
 function withFieldNotes(target) {
   const o=target.observation;
-  const notes=[target.story,
-    'Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.'];
+  const primaryConflict=target.localNhdEvidence?.primaryDry===false;
+  const alternativeConflict=target.localNhdEvidence?.alternativeDry===false;
+  const notes=[target.story];
+  if(primaryConflict)notes.push('Primary entry conflicts with mapped NHD water; do not follow it as a verified dry path. Local model grade and route cues withheld.');
+  else notes.push('Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.');
+  if(alternativeConflict)notes.push('Alternative entry conflicts with mapped NHD water; its model grade and route cues are withheld.');
   // Interpolation density is not DEM resolution. Report the actual grid
   // spacing independently of the local sampling step; the renderer also
   // adjusts the surface near the mapped shoreline.
@@ -652,12 +656,12 @@ function withFieldNotes(target) {
   if(e)notes.push('Model evidence: terrain grid spacing '+e.gridSpacingMetres[0].toFixed(2)+' × '+e.gridSpacingMetres[1].toFixed(2)+' m; approach samples at most '+e.maxApproachSampleSpacingMetres+' m apart are interpolated from the rendered surface, not independent elevation measurements.');
   // Directional grades use the same samples in walking order, not the
   // direction in which OSM nodes happen to be stored.
-  notes.push('Sampled walking grades: uphill '+o.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+o.maxSampledDownhillGradePercent.toFixed(1)+'% (maximum magnitudes).');
+  if(!primaryConflict)notes.push('Sampled walking grades: uphill '+o.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+o.maxSampledDownhillGradePercent.toFixed(1)+'% (maximum magnitudes).');
   // Give the player a local fieldwork cue using the already validated path.
   // The compass points from the checkpoint toward its entry, not along a
   // straight-line shortcut or a complete route from the player's position.
   const a=target.approach, entry=a?.points?.[0];
-  if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
+  if(!primaryConflict&&point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
     const dx=entry[0]-target.x,dz=entry[1]-target.z;
     const direction=Math.hypot(dx,dz)>=1?
       ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
@@ -672,17 +676,17 @@ function withFieldNotes(target) {
       notes.push('Sampled cumulative ascent '+a.sampledAscentMetres.toFixed(1)+' m; descent '+a.sampledDescentMetres.toFixed(1)+' m. These describe the rendered terrain, including shoreline adjustments, not a raw DEM survey.');
   }
   const profile=target.approachProfile;
-  if(profile?.length){
+  if(!primaryConflict&&profile?.length){
     const elevations=profile.map(s=>s.modelElevationMetres);
     notes.push('Sampled model elevation range: '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m NAVD88 along the local approach; interpolated, not surveyed.');
   }
-  const alt=target.alternativeApproach;
+  const alt=alternativeConflict?null:target.alternativeApproach;
   if(alt){
     notes.push('Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
     if(Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
-    if([alt.sampledAscentMetres,alt.sampledDescentMetres,a?.sampledAscentMetres,a?.sampledDescentMetres].every(Number.isFinite)){
+    if(!primaryConflict&&[alt.sampledAscentMetres,alt.sampledDescentMetres,a?.sampledAscentMetres,a?.sampledDescentMetres].every(Number.isFinite)){
       notes.push('Field task: compare cumulative model climb / descent on the two validated local entries: '+a.sampledAscentMetres.toFixed(1)+' / '+a.sampledDescentMetres.toFixed(1)+' m on the primary entry; '+alt.sampledAscentMetres.toFixed(1)+' / '+alt.sampledDescentMetres.toFixed(1)+' m on the alternative. Even a level net change can include climbing and descending. These are sampled local terrain changes, not accessibility or energy estimates.');
     }
   }
@@ -690,9 +694,9 @@ function withFieldNotes(target) {
   // slot. A flat or unavailable interval is not a fabricated slope.
   const steep=steepIntervalNote(target.approachSteepestSection,'Primary steepest sampled interval');
   const alternateSteep=steepIntervalNote(target.alternativeApproachSteepestSection,'Alternative steepest sampled interval');
-  if(steep)notes.push(steep);
+  if(!primaryConflict&&steep)notes.push(steep);
   if(alt&&alternateSteep)notes.push(alternateSteep);
-  if(alt&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
+  if(!primaryConflict&&alt&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
@@ -704,21 +708,21 @@ function withFieldNotes(target) {
     attributes.push('way incline '+mapped.incline);
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
   const mean=target.modelMeanGradeEvidence;
-  if(mean){
+  if(mean&&!primaryConflict){
     const meanLabel=v=>v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
-    const other=Number.isFinite(mean.alternativeWalkingPercent)?'; alternative entry '+meanLabel(mean.alternativeWalkingPercent):'';
+    const other=!alternativeConflict&&Number.isFinite(mean.alternativeWalkingPercent)?'; alternative entry '+meanLabel(mean.alternativeWalkingPercent):'';
     notes.push('Signed mean model grade over 6 m (net rise divided by path length): primary entry '+meanLabel(mean.primaryWalkingPercent)+other+'. This is interpolated model terrain, not the maximum sampled grade or a survey.');
   }
   const mappedGrade=target.mappedInclineEvidence;
-  if(mappedGrade){
+  if(mappedGrade&&!primaryConflict){
     const label=v=>v===0?'0% (level tag)':Math.abs(v)+'% '+(v>0?'uphill':'downhill');
-    const alternative=Number.isFinite(mappedGrade.alternativeWalkingPercent)
+    const alternative=!alternativeConflict&&Number.isFinite(mappedGrade.alternativeWalkingPercent)
       ? '; alternative entry '+label(mappedGrade.alternativeWalkingPercent):'';
     notes.push('Field task: compare the mapped way incline in walking order: primary entry '+label(mappedGrade.primaryWalkingPercent)+alternative+'. This is the OSM way-level tag interpreted in the selected entry direction, not a measurement of either 6 m approach. Compare with the sampled model grades without assuming they should agree.');
     const difference=target.modelMinusMappedGradeEvidence;
     if(difference){
       const signed=v=>(v>0?'+':'')+v.toFixed(1);
-      const other=Number.isFinite(difference.alternativePercentagePoints)
+      const other=!alternativeConflict&&Number.isFinite(difference.alternativePercentagePoints)
         ? '; alternative entry '+signed(difference.alternativePercentagePoints):'';
       notes.push('Field task: record signed model mean minus mapped way incline (percentage points): primary entry '+signed(difference.primaryPercentagePoints)+other+'. Subtract before rounding; a difference does not establish which source is more accurate.');
     }
@@ -844,6 +848,11 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
+    if(waterGeometry){
+      const {lakes,segments}=waterGeometry;
+      target.localNhdEvidence={primaryDry:mappedDryProfile(target.approachProfile,lakes,segments),
+        ...(target.alternativeApproachProfile?{alternativeDry:mappedDryProfile(target.alternativeApproachProfile,lakes,segments)}:{})};
+    }
     attachWaterEvidence(target,terrain,world,sampledHeight,waterGeometry);
   }
   // Follow the existing dispatch's ordered stops when all of its distinct
@@ -854,8 +863,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   // A contradictory NHD primary entry cannot be described as a validated
   // peer elevation/grade comparison, even when the runtime reports dry.
   // Keep the existing markers and rewards; omit only the misleading notes.
-  const comparable=waterGeometry?added.filter(p=>
-    mappedDryProfile(p.approachProfile,waterGeometry.lakes,waterGeometry.segments)):added;
+  const comparable=added.filter(p=>p.localNhdEvidence?.primaryDry!==false);
   const byName=new Map(comparable.map(p=>[p.name,p]));
   const stops=job?.stops;
   const loop=Array.isArray(stops)&&stops.length>=3&&stops[0]===stops.at(-1)?stops.slice(0,-1):[];
