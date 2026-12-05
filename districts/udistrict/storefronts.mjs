@@ -550,7 +550,9 @@ export function storefrontVertices(plans,height,grid){
     quad(left,right,glassTop-mullion,glassTop-mullion,glassTop,glassTop,palette.frame);
     // Raised horizontal transom rail, inset from the side frames and
     // center stile so perpendicular metal pieces never intersect.
-    metalProjection(left+.006,right-.006,glassTop-mullion+.006,glassTop-.006,.055,palette.railDepth);
+    // Reuse the plinth's chamfer profile on the exposed horizontal rail.
+    // Keep the same backing, clearance and 55 mm projection envelope.
+    metalProjection(left+.006,right-.006,glassTop-mullion+.006,glassTop-.006,.055,palette.railDepth,1,0,.004);
     quad(left,right,glassTop,glassTop,band,band,palette.transom,transomBottom,transomTop);
     // The upper glazing stop reuses the existing metal profile, inset
     // from the jambs and center stile and below the opaque fascia.
