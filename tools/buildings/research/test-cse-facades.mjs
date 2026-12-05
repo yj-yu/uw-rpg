@@ -1074,6 +1074,33 @@ for(const b of hits){
   }
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
   assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
+  // Ensure sign strokes touch upper glass, stay within the pane,
+  // do not overlap and read correctly from the outside.
+  const sign=p.panels.filter(q=>q.lsbEntrySign), centers=[];
+  assert(sign.length>100);
+  for(const word of ['LIFE SCIENCES','BUILDING']){
+   const strokes=sign.filter(q=>q.lsbEntrySign===word);
+   assert(strokes.length>0);
+   const first=strokes[0],u=q=>q.x*Math.cos(first.angle)-q.z*Math.sin(first.angle);
+   const v=q=>q.x*Math.sin(first.angle)+q.z*Math.cos(first.angle);
+   centers.push((Math.min(...strokes.map(q=>u(q)-q.w/2))+Math.max(...strokes.map(q=>u(q)+q.w/2)))/2);
+   const pane=p.panels.find(q=>q.mat==='lobby'&&q.d===.065&&q.y>p.h/6*.5&&q.angle===first.angle&&
+    strokes.every(s=>Math.abs(u(s)-u(q))+s.w/2<=q.w/2+1e-8&&Math.abs(s.y-q.y)+s.ht/2<=q.ht/2+1e-8&&
+     Math.abs(v(s)-s.d/2-v(q)-q.d/2)<1e-7));
+   assert(pane);
+   const letters=[...new Set(strokes.map(q=>q.signGlyph))];
+   assert.deepEqual(letters,[...word].map((c,i)=>c===' '?-1:i).filter(i=>i>=0));
+   for(const s of strokes){
+    assert.equal(s.mat,'lsbSilver');assert.equal(s.d,.012);assert(s.ht>=.008);
+    assert.equal(s.angle,first.angle);
+    for(const q of strokes)if(q!==s)
+     assert(Math.abs(u(s)-u(q))>=(s.w+q.w)/2-1e-7||Math.abs(s.y-q.y)>=(s.ht+q.ht)/2-1e-7);
+   }
+   const ranges=letters.map(k=>strokes.filter(q=>q.signGlyph===k));
+   for(let i=1;i<ranges.length;i++)
+    assert(Math.max(...ranges[i-1].map(q=>u(q)+q.w/2))<Math.min(...ranges[i].map(q=>u(q)-q.w/2)));
+  }
+  assert(centers[0]<centers[1]);
   // Timber-lined canopy covers the two adjacent entrance door leaves.
   const canopy=p.panels.filter(a=>a.lsbEntryCanopy);
   const cap=canopy.find(a=>a.lsbEntryCanopy==='cap'), backingSoffit=canopy.find(a=>a.lsbEntryCanopy==='soffitBacking');
