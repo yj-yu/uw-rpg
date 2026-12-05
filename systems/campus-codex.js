@@ -119,25 +119,27 @@ export function mountCodex({progress,landmarks=[]}){
  }
  function exercise(card,feedback,continuation){
   const panel=create('section');body.append(panel,feedback,continuation);let step=0;
-  function draw(){
+  function draw(moveFocus=false){
    panel.replaceChildren();const q=card.exercise[step];let answered=false;
-   panel.append(create('p','Review '+(step+1)+' / '+card.exercise.length),create('h4',q.question));
+   const prompt=create('h4',q.question);prompt.tabIndex=-1;
+   panel.append(create('p','Review '+(step+1)+' / '+card.exercise.length),prompt);
    const choices=[];
    for(const [i,opt] of q.options.entries()){
     const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';choices.push(b);panel.append(b);
     b.onclick=()=>{
      if(answered)return;
-     if(i!==q.answer){feedback.textContent='Try a more specific, honest revision.';return;}
+     if(i!==q.answer){feedback.textContent='Not quite. Check the reasoning and try again.';return;}
      refreshStamps();
      if(!stamps[card.id]&&!canEarn(card)){feedback.textContent=instruction(card)+'.';return;}
      const final=step===card.exercise.length-1;
      if(final&&!grant(card,feedback,continuation))return;
      answered=true;choices.forEach(x=>x.disabled=true);
      feedback.textContent=final?q.explain+' '+feedback.textContent:q.explain;
-     if(final)return;
-     const more=create('button','Next review');more.type='button';more.onclick=()=>{if(more.disabled)return;more.disabled=true;step++;feedback.textContent='';draw()};panel.append(more);
+     if(final){if(!continuation.hidden)continuation.focus?.({preventScroll:true});else{feedback.tabIndex=-1;feedback.focus?.({preventScroll:true});}return;}
+     const more=create('button','Next review');more.type='button';more.onclick=()=>{if(more.disabled)return;more.disabled=true;step++;feedback.textContent='';draw(true)};panel.append(more);more.focus?.({preventScroll:true});
     };
    }
+   if(moveFocus)prompt.focus?.({preventScroll:true});
   }draw();
  }
  function detail(card){refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
