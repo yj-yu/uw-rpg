@@ -2,7 +2,7 @@
 // KAIST campus-roads.js (blob 540a997d362ac091fdeb71bc826bbce32d9b979f):
 // reuse its clipped polygon fan and reversed map-coordinate winding.
 // The Seattle adapter shares the existing KAIST DEM triangle clipper.
-import {terrainClip} from './landcover.js';
+import {terrainClip,validParcelRing} from './landcover.js';
 export function appendStreetTriangles(dest,poly,height,offset,drape){
  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
  const emit=ring=>{
@@ -18,6 +18,23 @@ export function appendStreetTriangles(dest,poly,height,offset,drape){
   }
  };
  drape(poly,emit);
+}
+
+// Maintainer-authorized KAIST campus-roads.js makeWay (blob
+// 5cb227c85e1e7312c2d4a200917fa165273721f0): triangulate a closed OSM
+// highway area before draping. UW's existing KAIST-derived terrain clipper
+// requires convex input, so clip each triangle rather than the concave ring.
+// Only at-grade pedestrian areas are in scope; keep road routing unchanged.
+export function appendPedestrianArea(T,dest,points,tags,height,offset,drape){
+ if(!drape||tags.area!=='yes'||!['pedestrian','footway'].includes(tags.highway)||
+    tags.footway==='crossing'||tags.indoor&&tags.indoor!=='no'||
+    tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags)||
+    !validParcelRing(points))return false;
+ const outline=points.slice(0,-1);
+ const triangles=T.ShapeUtils.triangulateShape(outline.map(v=>new T.Vector2(...v)),[]);
+ if(!triangles.length)return false;
+ for(const tri of triangles)appendStreetTriangles(dest,tri.map(i=>outline[i]),height,offset,drape);
+ return true;
 }
 
 function addRibbonBend(dest,a,b,c,radius,height,offset,drape){
@@ -371,6 +388,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const sharrowSigns=sharrowDirections(t);
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;
  const surface=roadSurface(t,motor);
+ // A mapped plaza is a filled surface, not a perimeter road ribbon.
+ if(appendPedestrianArea(T,surfaces[surface],points,t,height,.062,drape))continue;
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
  const oneWay=['yes','1','true','-1'].includes(t.oneway);
  const center=opposingLaneDivider(t,lanes,w),sharedTurn=sharedTurnBounds(t,lanes,w);
