@@ -333,6 +333,33 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  click('Next quest step');check(all(body).some(e=>e.tag==='h3'&&e.textContent===LORE.find(x=>x.id===ids[1]).title),'resume reads latest route before queued event');
  }
 
+ // Interleaved cross-tab writes: event payloads can contain earned IDs absent from the current snapshot.
+ {
+ body.replaceChildren();const key='uw-campus-codex-v1',activeKey='uw-campus-codex-active-v1';
+ store.set(key,'{}');store.set(activeKey,route.id);
+ let listener;doc.defaultView={addEventListener:(_,fn)=>{listener=fn;}};
+ let writes=0;const counted={getItem:storage.getItem,setItem:(k,v)=>{writes++;storage.setItem(k,v);}};
+ const live=mount({progress:{state:{visited:[]}},landmarks},doc,counted);live.open();
+ const first=LORE.find(x=>x.id===ids[0]),second=LORE.find(x=>x.id===ids[1]);
+ store.set(key,JSON.stringify({[second.id]:true,'future-second':true}));
+ listener({key,storageArea:counted,oldValue:JSON.stringify({'future-first':true}),newValue:JSON.stringify({[first.id]:true})});
+ check(live.count===2,'queued event preserves overwritten stamp');
+ check(live.nextTarget.name===landmarks[2].name,'queued event advances map target');
+ const union=JSON.parse(store.get(key));
+ check(union[first.id]&&union[second.id]&&union['future-first']&&union['future-second'],'repair persists valid known and future ids');
+ check(writes===1,'missing IDs repaired once');
+ listener({key,storageArea:counted,oldValue:'{}',newValue:JSON.stringify(union)});
+ check(writes===1,'identical repair does not echo');
+ listener({key,storageArea:counted,oldValue:'{',newValue:JSON.stringify({'invalid key':true,founding:false})});
+ check(writes===1&&live.count===2,'invalid event values ignored');
+ store.set(activeKey,'hub-community');
+ listener({key,storageArea:counted,newValue:JSON.stringify(union)});
+ check(live.nextTarget.name==='Husky Union Building','stamp event reads latest followed route');
+ store.delete(key);listener({key,storageArea:counted,oldValue:JSON.stringify(union),newValue:null});
+ check(!store.has(key),'deletion event does not repopulate storage');
+ delete doc.defaultView;
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
