@@ -146,7 +146,11 @@ export function planStorefronts(world,batchedIds){
   const levels=String(t.level??'').trim().split(';').map(v=>v.trim());
   const numericLevels=levels.every(v=>/^[+-]?\d+(?:\.\d+)?$/.test(v));
   const raised=Number.parseFloat(t['building:min_level'])>0||Number.parseFloat(t.min_height)>0;
-  if(!surfaceTag(t.indoor)||['underground','underwater','roof','rooftop'].includes(t.location)||
+  // Reuse the same explicit bridge/tunnel surface policy as the mapped Ave.
+  // A retail-tagged bridge or tunnel shell is not a confirmed street-level
+  // frontage. Preserve its mapped footprint as an obstruction.
+  if(!surfaceTag(t.indoor)||!surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||t.building==='bridge'||
+     ['underground','underwater','roof','rooftop'].includes(t.location)||
      raised||(numericLevels&&!levels.some(v=>Number(v)===0)))continue;
   // A mapped single-storey commercial shell with an explicit Ave address
   // can reuse generic ground-floor glazing without inventing a shop or sign.
