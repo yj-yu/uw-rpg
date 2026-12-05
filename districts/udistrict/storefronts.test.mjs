@@ -1420,3 +1420,25 @@ for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
  const blocker={id:97,tags:{building:'retail',indoor:'yes'},points:[[0,-5],[12,-5],[12,-2],[0,-2],[0,-5]]};
  assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,blocker]}),[]);
 }
+
+// Only an explicitly mapped single-storey commercial address on The Ave
+// may reuse generic bays. This does not assert a particular business.
+{
+ const tags={building:'commercial','building:levels':'1','addr:street':'University Way Northeast'};
+ const input=extra=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags:{...tags,...extra}}]});
+ const expected=clear.map(p=>({...p,h:3.2}));
+ assert.deepEqual(planStorefronts(input({})),expected);
+ assert.deepEqual(planStorefronts(input({'addr:street':'University Way NE'})),expected);
+ assert.deepEqual(planStorefronts(input({}),new Set()),[]);
+ assert.deepEqual(planStorefronts(input({}),new Set([1])),expected);
+ for(const extra of [{'addr:street':'Roosevelt Way Northeast'},{'addr:street':undefined},
+  {'building:levels':'2'},{'building:levels':undefined},{office:'yes'},
+  {amenity:'place_of_worship'},{craft:'yes'},{shop:'no'},
+  {window:'no'},{'operator:abbr':'UW'},{'building:use':'apartments'},{indoor:'yes'}]){
+  assert.deepEqual(planStorefronts(input(extra)),[]);
+ }
+ const mapped=planStorefronts(world).find(p=>p.id===223485679);
+ assert.ok(mapped);
+ assert.equal(mapped.visibleBays.length,3);
+ assert.ok(storefrontVertices([mapped],h,dem.grid).ids.includes(mapped.id));
+}
