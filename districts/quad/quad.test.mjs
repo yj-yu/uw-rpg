@@ -2248,3 +2248,50 @@ if(T){
  assert(quadPetalFrame(2,2,height,()=>false,.065));
  console.log('Exact DEM grade: clamped out-of-bounds samples rejected; valid edges and legacy fallback preserved');
 }
+
+
+ // A clamped shared navigation height is not evidence of rendered ground.
+ // Apply the exact existing mesh support guard to tree records, roots and
+ // the airborne factory, without changing the legacy height callback.
+ {
+  const {quadSupportedHeight}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+  const points=[[0,30,0],[4,31,0],[0,32,4],[4,33,4]];
+  const ground={parameters:{widthSegments:1,heightSegments:1},attributes:{position:{
+   count:4,getX:i=>points[i][0],getY:i=>points[i][1],getZ:i=>points[i][2]
+  }}};
+  const height=(x,z)=>30+Math.max(0,Math.min(4,x))/4+Math.max(0,Math.min(4,z))/2;
+  const supported=quadSupportedHeight(height,quadTerrainGrade(ground));
+  for(const [x,z] of [[-1,2],[5,2],[2,-1],[2,5],[NaN,2],[2,Infinity]])assert(Number.isNaN(supported(x,z)));
+  for(const [x,z] of [[0,0],[4,4],[0,4],[4,0],[2,2]])assert.equal(supported(x,z),height(x,z));
+  assert.equal(quadSupportedHeight(height,null),height);
+  const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-2,-2],[6,-2],[6,6],[-2,6],[-2,-2]]}],trees:[
+   {id:1,point:[-1,2],tags:{species:'Yoshino cherry'}},{id:2,point:[2,2],tags:{species:'Yoshino cherry'}}
+  ]};
+  assert.deepEqual(quadTreeSites(map,{heightAt:height}),[[-1,2],[2,2]]);
+  assert.deepEqual(quadTreeSites(map,{heightAt:supported}),[[2,2]]);
+  assert(quadRootSegments(.1,2,height,()=>false,Math.PI).length>quadRootSegments(.1,2,supported,()=>false,Math.PI).length);
+  points[3][1]=NaN;assert(Number.isNaN(supported(2,2)));points[3][1]=33;
+  if(T){
+   const scene=new T.Scene();
+   const grove=createQuadDistrict(T,map,{heightAt:height,ground,season:'winter'});
+   assert.deepEqual(grove.userData.sites,[[2,2]]);
+   let sampled=false;
+   const result=replaceQuadLandscapeTrees(T,scene,map,{heightAt:height,ground,
+    addQuadLandscape:(_T,_scene,data,h)=>{
+     assert.equal(h,height);
+     assert.deepEqual(data.trees,[]);
+     return {landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}};
+    },
+    addFallingPetals:(_T,_group,nodes,h)=>{
+     assert.deepEqual(nodes,[map.trees[1]]);
+     assert(Number.isNaN(h(-1,2)));
+     assert.equal(h(2,2),height(2,2));sampled=true;
+     return null;
+    }
+   });
+   assert(sampled);
+   assert.equal(result.stats.quadYoshino,1);
+   assert.equal(result.stats.quadRejectedTreeNodes,1);
+  }
+  console.log('Quad grove support: clamped heights cannot create unsupported trees, roots or airborne particles');
+ }
