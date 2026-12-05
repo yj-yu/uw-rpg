@@ -926,18 +926,18 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
 }
 
  
-// Groundcover uses the shared 240 m sector contract without moving any proxy,
+// Groundcover uses the KAIST roadside 180 m sector contract without moving any proxy,
 // changing its coordinate-seeded tint, or multiplying geometry/material resources.
 {
  // Separate these small beds by more than one sector; the original
  // fixture put two distant beds in the same sector and wrongly required
- // a 20 m sphere around both. A sector may legitimately span 240 m.
+ // a 20 m sphere around both. A sector may legitimately span 180 m.
  const gardens=[-245,475,955].map((x,i)=>({id:1300+i,tags:{leisure:'garden'},points:[[x,-5],[x,5],[x+10,5],[x+10,-5],[x,-5]]}));
  const sectorDrape={contains:()=>true,height:(x,z)=>.01*x-.02*z};
  const sites=gardenCoverSites(gardens,[],sectorDrape);
  const scene=new T.Scene();
  assert.equal(addVillageGardenCover(T,scene,gardens,[],sectorDrape),sites.length);
- const keys=new Set(sites.map(s=>Math.floor(s.x/240)+','+Math.floor(s.z/240)));
+ const keys=new Set(sites.map(s=>Math.floor(s.x/180)+','+Math.floor(s.z/180)));
  assert(keys.size>2);
  assert.equal(scene.children.length,keys.size);
  const nearMeshes=scene.children.map(lod=>lod.levels[0].object),farMeshes=scene.children.map(lod=>lod.levels[1].object);
@@ -953,6 +953,8 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   assert.equal(far.object.instanceMatrix,mesh.instanceMatrix);
   assert.equal(far.object.instanceColor,mesh.instanceColor);
   assert.equal(far.object.count,mesh.count);
+  assert.notEqual(far.object.boundingSphere,mesh.boundingSphere);
+  assert(far.object.boundingSphere.equals(mesh.boundingSphere));
   assert.equal(far.hysteresis,.1);
   assert.equal(far.distance,mesh.boundingSphere.radius+85);
   assert.equal(far.object.visible,false);
@@ -986,7 +988,7 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
    assert.deepEqual(gardenCoverHueFactors(s.x,s.z),factors);
    expected.setRGB(expected.r*factors[0],expected.g*factors[1],expected.b*factors[2]);
    assert(Math.abs(color.r-expected.r)<1e-6&&Math.abs(color.g-expected.g)<1e-6&&Math.abs(color.b-expected.b)<1e-6);
-   assert(mesh.name.endsWith(Math.floor(s.x/240)+','+Math.floor(s.z/240)));
+   assert(mesh.name.endsWith(Math.floor(s.x/180)+','+Math.floor(s.z/180)));
   }
   assert.deepEqual(new Set(mesh.userData.osmGardenIds),localIds);
  }
@@ -1906,4 +1908,18 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   }
  }
  assert.equal(checked,count);console.log('Mapped garden surface burial passed:',checked,'DEM fixture transforms');
+}
+
+// Direct donor 180 m sector boundary: two small beds previously shared a 240 m group.
+{
+ const square=x=>({id:x,tags:{leisure:'garden'},points:[[x,5],[x+6,5],[x+6,11],[x,11],[x,5]]});
+ const scene=new T.Scene(),flat={contains:()=>true,height:()=>0};
+ const n=addVillageGardenCover(T,scene,[square(170),square(190)],[],flat);
+ assert(n>0);assert.equal(scene.children.length,2);
+ for(const lod of scene.children){
+  const [near,far]=lod.levels.map(v=>v.object),m=new T.Matrix4(),v=new T.Vector3(),p=far.geometry.attributes.position;
+  assert(far.boundingSphere.equals(near.boundingSphere));
+  for(let i=0;i<far.count;i++){far.getMatrixAt(i,m);for(let j=0;j<p.count;j++)assert(v.fromBufferAttribute(p,j).applyMatrix4(m).distanceTo(far.boundingSphere.center)<=far.boundingSphere.radius+1e-5);}
+ }
+ console.log('KAIST roadside sector boundary and common conservative sphere passed');
 }
