@@ -840,12 +840,16 @@ export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,seaso
  // generic landcover: both may draw a tree on a path or invalid DEM cell.
  // Filter only explicit cherry records within the same verified park ring.
  // Source inventory, distinct neighbouring species and rows remain intact.
+ const rejected=remaining.filter(node=>quadParkCherry(node,ring));
  const trees=remaining.filter(node=>!quadParkCherry(node,ring));
- group.userData.rejectedTreeNodes=remaining.length-trees.length;
- if(!sites.length)return {world:trees.length===(world.trees||[]).length?world:{...world,trees},group,landcoverBlocked:blocked};
- // Mapped nodes take precedence. A nearby row/proxy can be suppressed without
- // removing a distinct mapped neighbour from the generic pass.
- const landcoverBlocked=quadLandcoverBlocker(trees,sites,blocked);
+ group.userData.rejectedTreeNodes=rejected.length;
+ // A rejected mapped planting must not be silently replaced by an estimated
+ // tree-row or woodland proxy. Apply the existing KAIST-derived 4 m exclusion
+ // to rejected positions too, preserving distinct mapped neighbours and the
+ // original collision callback. This is visual landcover only.
+ const occupied=[...sites,...rejected.map(node=>node.point)];
+ const landcoverBlocked=occupied.length?quadLandcoverBlocker(trees,occupied,blocked):blocked;
+ if(!sites.length)return {world:trees.length===(world.trees||[]).length?world:{...world,trees},group,landcoverBlocked};
  scene.add(group);
  return {world:{...world,trees},group,landcoverBlocked};
 }
