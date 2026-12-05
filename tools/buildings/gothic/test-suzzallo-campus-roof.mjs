@@ -456,3 +456,37 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert(high.material.bumpScale*data[4*64]<high.material.bumpScale*data[4*17*64]);
  model.remove(root);assert.equal(model.children.length,before);
 }
+
+
+// The slate height map uses the same metric tile lattice as the existing
+// near colors and is shared across distance levels without touching GLBs.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const find=scene=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing slate slopes')m=o;});return m;};
+ const meshes=[find(hi),find(lo)],original=meshes.map(m=>({g:m.geometry,mat:m.material,positions:m.geometry.attributes.position.array.slice(),index:m.geometry.index.array.slice()}));
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ const map=meshes[0].material.bumpMap;assert(map?.isDataTexture);assert.equal(map,meshes[1].material.bumpMap);
+ assert.equal(map.image.width,64);assert.equal(map.image.height,64);assert.equal(map.image.data.byteLength,16384);
+ assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
+ assert.equal(map.minFilter,T.LinearMipmapLinearFilter);assert(map.generateMipmaps);
+ const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+ const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
+ for(const [i,m] of meshes.entries()){
+  assert.equal(m.material.bumpScale,.018);assert.notEqual(m.geometry,original[i].g);
+  assert.notEqual(m.material,original[i].mat);assert.equal(original[i].mat.bumpMap,null);
+  assert.equal(original[i].g.attributes.uv,undefined);
+  assert.equal(m.material.vertexColors,original[i].mat.vertexColors);
+  assert.deepEqual(m.geometry.attributes.position.array,original[i].positions);
+  assert.deepEqual(m.geometry.index.array,original[i].index);
+  const a=m.geometry.attributes.position,uv=m.geometry.attributes.uv;assert.equal(uv.count,a.count);
+  for(let j=0;j<a.count;j++){
+   const x=a.getX(j)+model.position.x,z=a.getZ(j)+model.position.z;
+   assert(Math.abs(uv.getX(j)-((x-ax)*(bx-ax)+(z-az)*(bz-az)-start)/tile)<1e-4);
+   assert(Math.abs(uv.getY(j)-((x-ax)*(cx-ax)+(z-az)*(cz-az)-near)/(2*course))<1e-4);
+  }
+ }
+ const data=map.image.data,at=(x,y)=>data[4*(64*y+x)];
+ assert(at(0,16)<at(32,16));assert(at(32,48)<at(0,48));
+ assert(at(16,32)<at(16,34));
+ model.remove(root);assert.equal(model.children.length,before);
+}
