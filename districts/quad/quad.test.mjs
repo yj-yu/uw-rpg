@@ -2478,3 +2478,30 @@ if(T){
   assert(edgeFlowers>0);
   console.log('Yoshino flower cluster size, toroidal spacing, palette, and deterministic seed passed');
  }
+
+
+ // KAIST-derived connector widths landed in UW main (#157). The planting
+ // and petal support strips must use the same rendered width and exclusions.
+ {
+  const tags={highway:'primary_link',oneway:'yes',lanes:'1',sidewalk:'no'};
+  const road=tags=>({roads:[{tags,points:[[0,-10],[0,10]]}]});
+  const strips=tags=>quadRoadSegments(road(tags),[0,0],50,true);
+  for(const [overrides,width] of [
+   [{},3.45],[{lanes:'2'},6.5],[{oneway:'-1'},3.45],
+   [{oneway:'no'},11],[{lanes:'3'},11],[{width:'bad'},11],
+   [{width:'4.2'},4.2],[{highway:'residential_link'},6],
+   [{bridge:'no'},3.45]
+  ]){
+   assert.equal(strips({...tags,...overrides}).length,1);
+   assert(Math.abs(strips({...tags,...overrides})[0][2]-width/2)<1e-9);
+  }
+  assert.equal(strips({...tags,bridge:'yes'}).length,0);
+  assert.equal(strips({...tags,tunnel:'building_passage'}).length,0);
+  assert.equal(quadPetalLift(1,0,strips(tags),0),.055);
+  assert.equal(quadPetalLift(2.5,0,strips(tags),0),0);
+  const tree={...w,buildings:[],...road(tags),
+   trees:[{id:1,point:[2.5,0],tags:{species:'Yoshino cherry'}}]};
+  assert.deepEqual(quadTreeSites(tree),[[2.5,0]]);
+  assert.deepEqual(quadTreeSites({...tree,...road({...tags,lanes:'2'})}),[]);
+  console.log('Quad ramp widths match the current KAIST-derived Seattle street renderer');
+ }
