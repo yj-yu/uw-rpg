@@ -420,9 +420,55 @@ function addSlateRelief(T,p,scenes,baked){
   }
 }
 
+// Original subtle mineral variation on the existing estimated stone rake bands.
+// Use metric, face-aligned UVs on the exposed bands and their solid returns.
+// The texture is procedural, not a surveyed stone finish or copied photograph.
+function addRakeStone(T,p,scenes,baked){
+  const name='South wing stone rake bands';
+  const meshes=[];
+  for(const scene of scenes)scene.traverse(o=>{
+    if(o.isMesh&&(o.name===name||o.material?.name===name))meshes.push(o);
+  });
+  if(meshes.length!==scenes.length)return;
+  const size=32,pixels=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const u=2*Math.PI*x/size,v=2*Math.PI*y/size;
+    // Integer-frequency waves wrap seamlessly; no random state or image input.
+    const noise=.45*Math.sin(3*u+2*v)+.3*Math.cos(5*u-4*v)+.25*Math.sin(7*u+9*v);
+    const shade=Math.round(245+10*noise);
+    pixels.set([shade,shade,shade,255],4*(y*size+x));
+  }
+  const map=new T.DataTexture(pixels,size,size,T.RGBAFormat,T.UnsignedByteType);
+  map.name='Suzzallo estimated stone mineral variation';
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const ux=bx-ax,uz=bz-az,dx=cx-ax,dz=cz-az;
+  const repeat=.48; // illustrative world-space texture period, not a stone-block size
+  for(const mesh of meshes){
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
+    const uv=new Float32Array(a.count*2);
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
+      const t=x*ux+z*uz-p.roof.start,d=x*dx+z*dz-p.roof.near,y=a.getY(i)-p.roof.eave;
+      const nt=Math.abs(n.getX(i)*ux+n.getZ(i)*uz),nd=Math.abs(n.getX(i)*dx+n.getZ(i)*dz),ny=Math.abs(n.getY(i));
+      // Front/back: depth and height. Top/bottom: depth and length.
+      // Terminal returns: length and height. Avoid collapsed UV triangles.
+      const pair=ny>=nt&&ny>=nd?[d,t]:nt>=nd?[d,y]:[t,y];
+      uv[2*i]=pair[0]/repeat;uv[2*i+1]=pair[1]/repeat;
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.map=map;mesh.material.bumpMap=map;mesh.material.bumpScale=.004;
+    mesh.material.needsUpdate=true;
+  }
+}
+
 function addRoofSurfaceDetails(T,p,scenes,baked){
   addGableMasonry(T,p,scenes,baked);
   addSlateRelief(T,p,scenes,baked);
+  addRakeStone(T,p,scenes,baked);
 }
 
 export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
