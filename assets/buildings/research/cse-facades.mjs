@@ -1134,7 +1134,7 @@ export function researchPlan(b) {
 // Original procedural running-bond brick, no photo pixels. The repeating tile
 // spans 0.46 x 0.152 metres; dimensions and colors are illustrative.
 function allenMasonry(T,wall){
- const width=128,height=64,pixels=new Uint8Array(width*height*4);
+ const width=128,height=64,pixels=new Uint8Array(width*height*4),relief=new Uint8Array(width*height*4);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const row=Math.floor(y/32),shifted=(x+row*32)%128;
   const joint=y%32<4||shifted%64<3;
@@ -1143,6 +1143,11 @@ function allenMasonry(T,wall){
   const rgb=joint?[230,224,214]:[193+tone+grain,155+tone+grain,126+tone+grain];
   const i=(y*width+x)*4;
   pixels.set([...rgb,255],i);
+  // Original scalar height field: recessed joints and a one-texel softened edge.
+  // Keep the same bond, metric UVs and mip levels as the color map.
+  const edge=Math.min(y%32-4,31-y%32,shifted%64-3,63-shifted%64);
+  const value=joint?36:edge===0?144:220+grain;
+  relief.set([value,value,value,255],i);
  }
  const map=new T.DataTexture(pixels,width,height,T.RGBAFormat);
  map.colorSpace=T.SRGBColorSpace;
@@ -1150,7 +1155,14 @@ function allenMasonry(T,wall){
  map.repeat.set(1/.46,1/.152);
  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
  map.generateMipmaps=true;map.needsUpdate=true;
+ const bump=new T.DataTexture(relief,width,height,T.RGBAFormat);
+ bump.colorSpace=T.NoColorSpace;
+ bump.wrapS=bump.wrapT=T.RepeatWrapping;
+ bump.repeat.copy(map.repeat);
+ bump.magFilter=map.magFilter;bump.minFilter=map.minFilter;
+ bump.generateMipmaps=true;bump.needsUpdate=true;
  const material=wall.clone();material.color.setHex(0xc7a78e);material.map=map;
+ material.bumpMap=bump;material.bumpScale=.006;
  return material;
 }
 // Project onto each vertical face's actual tangent rather than the dominant
