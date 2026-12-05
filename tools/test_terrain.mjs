@@ -1089,3 +1089,285 @@ function exteriorStreetRegression(buildStreets,exteriorStreet,world,assert){
  return {count,passages:passages.length};
 }
 console.log('SNU/KAIST exterior road parity:',exteriorStreetRegression(buildStreets,exteriorStreet,world,assert));
+
+// KAIST service-road visual width defaults, with explicit OSM widths taking priority.
+import {streetVisualWidth,mappedRoadWidth as parseServiceWidth} from '../systems/streets.js';
+function serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const cases=[
+  [{highway:'service',service:'driveway'},3.35],
+  [{highway:'service',service:'parking_aisle'},4.5],
+  [{highway:'service',service:'alley'},4.2],
+  [{highway:'service'},4.2],
+  [{highway:'service',service:'driveway',width:'5 m'},5],
+  [{highway:'service',service:'parking_aisle',width:'10 ft'},3.048],
+  [{highway:'service',service:'driveway',width:'unknown'},3.35],
+  [{highway:'residential',service:'driveway'},6],
+  [{highway:'footway',service:'parking_aisle'},2.1],
+  [{highway:'primary_link'},11]
+ ];
+ let checks=0;
+ for(const [tags,expected] of cases){
+  assert(Math.abs(streetVisualWidth(tags)-expected)<1e-9);checks++;
+  const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[6,0]],tags}],(x,z)=>x*.1);
+  const surface=bins.asphalt.length?bins.asphalt:bins.concrete;
+  assert(surface.length>0&&surface.every(s=>Math.abs(s[4]-expected)<1e-9&&s.every(Number.isFinite)));checks++;
+ }
+ const counts={driveway:0,parking_aisle:0,explicit:0};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(tags.highway!=='service'||!['driveway','parking_aisle'].includes(tags.service))continue;
+  const width=parseServiceWidth(tags.width);
+  assert.equal(streetVisualWidth(tags),width||(tags.service==='driveway'?3.35:4.5));checks++;
+  if(width)counts.explicit++;else counts[tags.service]++;
+ }
+ assert(counts.driveway>0&&counts.parking_aisle>0);checks++;
+ return {checks,counts};
+}
+console.log('KAIST service width parity:',serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert));
+
+ // KAIST separately mapped sidewalk widths and SNU explicit sidewalk precedence.
+ function sidewalkWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,exteriorStreet,world,assert){
+  let checks=0;
+  const eq=(a,b)=>{assert.equal(a,b);checks++;};
+  const check=(v,m)=>{assert(v,m);checks++;};
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  const render=tags=>buildStreets(T,{add(){}},[{id:1,points:[[0,0],[6,0]],tags}],(x,z)=>x*.1);
+  const cases=[
+   [{highway:'footway',footway:'sidewalk'},2.35],
+   [{highway:'footway',footway:'sidewalk',segregated:'yes'},3.5],
+   [{highway:'footway',footway:'sidewalk',segregated:'no'},2.35],
+   [{highway:'footway',footway:'sidewalk',width:'1.6 m'},1.6],
+   [{highway:'footway',footway:'sidewalk',width:'8 ft'},2.4384],
+   [{highway:'footway',footway:'sidewalk',width:'unknown'},2.35],
+   [{highway:'footway'},2.1],
+   [{highway:'cycleway',footway:'sidewalk'},2.8]
+  ];
+  for(const [tags,width] of cases){
+   check(Math.abs(streetVisualWidth(tags)-width)<1e-9);
+   const bins=render(tags),surface=bins.concrete.length?bins.concrete:bins.asphalt;
+   check(surface.length>0&&surface.every(x=>Math.abs(x[4]-width)<1e-9&&x.every(Number.isFinite)));
+  }
+  for(const [tags,sides] of [
+   [{highway:'service'},[]],
+   [{highway:'service',sidewalk:'left'},[-1]],
+   [{highway:'service',sidewalk:'both','sidewalk:left':'separate'},[1]],
+   [{highway:'unclassified','sidewalk:both':'yes'},[-1,1]],
+   [{highway:'trunk',sidewalk:'no'},[]],
+   [{highway:'residential'},[-1,1]],
+   [{highway:'residential',sidewalk:'separate'},[]],
+   [{highway:'footway',sidewalk:'yes'},[]],
+   [{highway:'service',sidewalk:'both',tunnel:'yes'},[]]
+  ]){
+   const bins=render(tags);
+   eq(bins.walk.length,sides.length);eq(bins.curb.length,sides.length);
+   for(let i=0;i<sides.length;i++){
+    check(Math.abs(bins.walk[i][2]-sides[i]*(streetVisualWidth(tags)/2+.85))<1e-9);
+    check(bins.walk[i].every(Number.isFinite));
+   }
+  }
+  const counts={ordinary:0,segregated:0,explicit:0};
+  for(const {tags={}} of world.roads){
+   if(tags.highway!=='footway'||tags.footway!=='sidewalk'||!exteriorStreet(tags))continue;
+   const mapped=parseServiceWidth(tags.width);
+   const kind=mapped?'explicit':tags.segregated==='yes'?'segregated':'ordinary';
+   eq(streetVisualWidth(tags),mapped||(kind==='segregated'?3.5:2.35));counts[kind]++;
+  }
+  const thurston=world.roads.find(r=>Number(r.id)===49736332);
+  check(thurston?.tags.sidewalk==='left'&&thurston.tags.highway==='service');
+  const mapped=buildStreets(T,{add(){}},[thurston],(x,z)=>0);
+  check(mapped.walk.length>0&&mapped.curb.length===mapped.walk.length);
+  check(counts.ordinary>0);
+  return {checks,counts};
+ }
+ console.log('KAIST mapped sidewalk widths and SNU explicit side parity:',sidewalkWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,exteriorStreet,world,assert));
+
+ 
+// KAIST recognizes mapped cycleway crossings as well as footway crossings.
+// Verify the existing Seattle white-marking renderer and centerline clearance.
+import {markedCycleCrossing} from '../systems/streets.js';
+function cycleCrossingRegression(buildStreets,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const run=roads=>buildStreets(T,{add(){}},roads,(x,z)=>x*.1);
+ const counts={marked:0,other:0};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(tags.highway!=='cycleway'||tags.cycleway!=='crossing'||!exteriorStreet(tags))continue;
+  const bins=run([road]);
+  if(markedCycleCrossing(tags)){
+   assert(bins.white.length>0,'Missing mapped crossing paint '+road.id);
+   assert.equal(bins.asphalt.length+bins.concrete.length,0);
+   assert(bins.white.every(x=>x.every(Number.isFinite)));
+   counts.marked++;
+  }else{
+   assert(bins.asphalt.length+bins.concrete.length>0,'Lost crossing surface '+road.id);
+   assert.equal(bins.white.length,0);
+   counts.other++;
+  }
+ }
+ assert(counts.marked>0&&counts.other>0);
+ const road={id:1,points:[[-10,0],[0,0],[10,0]],tags:{highway:'residential',lanes:'2'}};
+ const crossing={id:2,points:[[0,-3],[0,0],[0,3]],tags:{highway:'cycleway',cycleway:'crossing','crossing:markings':'zebra',width:'2 m'}};
+ const alone=run([road]),combined=run([road,crossing]);
+ const length=bins=>bins.yellow.reduce((s,x)=>s+x[5],0);
+ assert(combined.white.length>0);
+ assert(length(combined)<length(alone),'Through-road center paint must stop at the crossing');
+ assert.equal(length(run([road,{...crossing,tags:{...crossing.tags,tunnel:'yes'}}])),length(alone));
+ assert.equal(length(run([road,{...crossing,tags:{...crossing.tags,bridge:'yes'}}])),length(alone));
+ assert.equal(length(run([road,{...crossing,tags:{...crossing.tags,'crossing:markings':'no'}}])),length(alone));
+ return counts;
+}
+console.log('KAIST mapped bicycle crossing parity:',cycleCrossingRegression(buildStreets,world,assert));
+
+
+// KAIST makeWay material parity. The fallback for untagged paths is
+// illustrative; the mapped stone uses UW's existing paver material.
+import {roadSurface} from '../systems/streets.js';
+function pathSurfaceRegression(buildStreets,roadSurface,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const ok=(v,msg)=>{assert(v,msg);checks++};
+ const render=road=>buildStreets(T,{add(){}},[road],(x,z)=>x*.1+z*.04);
+ const run=(road,expected)=>{
+  const bins=render(road);
+  ok(bins[expected].length>0,'Missing '+expected+' on '+road.id);
+  ok(bins[expected].every(x=>x.every(Number.isFinite)&&x[4]>0&&x[5]>0),'Invalid street geometry '+road.id);
+  for(const other of ['asphalt','concrete','pavers','brick','gravel','earth','wood','grass']){
+   if(other!==expected)eq(bins[other].length,0,'Unexpected '+other+' on '+road.id);
+  }
+ };
+ const cases=[
+  [{highway:'path'},'earth'],[{highway:'track'},'earth'],
+  [{highway:'path',surface:'asphalt'},'asphalt'],[{highway:'track',surface:'concrete'},'concrete'],
+  [{highway:'path',surface:'grass'},'grass'],[{highway:'path',surface:'gravel'},'gravel'],
+  [{highway:'path',surface:'unknown'},'concrete'],[{highway:'footway',surface:'rock'},'pavers'],
+  [{highway:'footway',surface:'unhewn_cobblestone'},'pavers'],[{highway:'footway',surface:'stepping_stones'},'pavers'],
+  [{highway:'footway'},'concrete'],[{highway:'cycleway'},'asphalt'],
+  [{highway:'path',surface:'constructor'},'concrete']
+ ];
+ for(const [tags,expected] of cases){
+  eq(roadSurface(tags,false),expected);
+  run({id:'fixture',points:[[0,0],[6,0],[8,2]],tags},expected);
+ }
+ eq(roadSurface({highway:'residential'},true),'asphalt');
+ const counts={fallback:0,stone:0,explicit:0};
+ const known={compacted:'gravel',concrete:'concrete',dirt:'earth',ground:'earth',grass:'grass',asphalt:'asphalt',wood:'wood',gravel:'gravel'};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(!exteriorStreet(tags))continue;
+  if(['rock','unhewn_cobblestone','stepping_stones'].includes(tags.surface)){
+   run(road,'pavers');counts.stone++;
+  }else if(['path','track'].includes(tags.highway)){
+   if(!tags.surface){run(road,'earth');counts.fallback++;}
+   else if(Object.hasOwn(known,tags.surface)){run(road,known[tags.surface]);counts.explicit++;}
+  }
+ }
+ ok(counts.fallback>0&&counts.stone>0&&counts.explicit>0);
+ return {checks,counts};
+}
+console.log('KAIST path and mapped stone surface parity:',pathSurfaceRegression(buildStreets,roadSurface,world,assert));
+
+
+// KAIST mapped connector lane-width parity: keep explicit widths, bridges,
+// reversible/unknown directions and unspecified lane counts unchanged.
+function linkWidthRegression(buildStreets,streetVisualWidth,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;
+ const near=(a,b,msg)=>{assert(Math.abs(a-b)<1e-8,msg);checks++};
+ const ok=(a,msg)=>{assert(a,msg);checks++};
+ const render=(road,expected)=>{
+  const bins=buildStreets(T,{add(){}},[road],(x,z)=>x*.02+z*.03);
+  const deck=[...bins.asphalt,...bins.concrete,...bins.pavers,...bins.brick,...bins.gravel,...bins.earth,...bins.wood,...bins.grass];
+  ok(deck.length>0,'Missing connector surface '+road.id);
+  for(const row of deck){near(row[4],expected,'Connector width '+road.id);ok(row.every(Number.isFinite),'Nonfinite connector geometry '+road.id);}
+ };
+ const base={highway:'primary_link',oneway:'yes',lanes:'1'};
+ const cases=[
+  [base,3.45],[{...base,lanes:'2'},6.5],[{...base,oneway:'-1'},3.45],
+  [{...base,width:'4.2 m'},4.2],[{...base,width:'12 ft'},3.6576],
+  [{...base,bridge:'yes'},11],[{...base,tunnel:'yes'},11],
+  [{...base,oneway:'reversible'},11],[{...base,oneway:'no'},11],
+  [{...base,lanes:'3'},11],[{...base,lanes:undefined},11],
+  [{...base,width:'unknown'},11],[{...base,highway:'motorway_link'},3.45],
+  [{...base,highway:'residential'},3.45],
+  [{...base,highway:'residential',oneway:'no'},6],
+  [{...base,highway:'residential',parking:'lane'},6],
+  [{...base,highway:'residential',lanes:'2'},6.5]
+ ];
+ for(const [tags,expected] of cases)near(streetVisualWidth(tags),expected,JSON.stringify(tags));
+ render({id:0,tags:base,points:[[0,0],[5,0],[8,2]]},3.45);
+ render({id:1,tags:{...base,highway:'residential'},points:[[0,0],[5,0],[8,2]]},3.45);
+ render({id:2,tags:{...base,highway:'residential',lanes:'2'},points:[[0,0],[5,0],[8,2]]},6.5);
+ const counts={oneLane:0,twoLanes:0,retained:0};
+ const widths={motorway_link:14,trunk_link:12,primary_link:11,secondary_link:9,tertiary_link:7};
+ for(const road of world.roads){
+  const tags=road.tags||{},fallback=widths[tags.highway];
+  if(!fallback)continue;
+  const eligible=['yes','1','true','-1'].includes(tags.oneway)&&(!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&tags.width==null&&['1','2'].includes(String(tags.lanes));
+  if(eligible){
+   const expected=tags.lanes==='1'?3.45:6.5;
+   near(streetVisualWidth(tags),expected,'Mapped connector '+road.id);
+   render(road,expected);
+   counts[tags.lanes==='1'?'oneLane':'twoLanes']++;
+  }else{
+   near(streetVisualWidth(tags),parseServiceWidth(tags.width)||fallback,'Preserve connector '+road.id);
+   counts.retained++;
+  }
+ }
+ ok(counts.oneLane>0&&counts.twoLanes>0&&counts.retained>0,'Missing Seattle regression coverage');
+ return {counts,checks};
+}
+console.log('KAIST mapped connector lane width parity:',linkWidthRegression(buildStreets,streetVisualWidth,world,assert));
+
+
+import {streetLaneCount} from '../systems/streets.js';
+function oneWayMarkingRegression(buildStreets,streetLaneCount,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const render=road=>buildStreets(T,{add(){}},[road],(x,z)=>x*.01+z*.02);
+ const base={highway:'primary_link',oneway:'yes',sidewalk:'no'};
+ for(const direction of ['yes','1','true','-1']){
+  for(const lanes of [undefined,'','2;3','2.5','0','-2']){
+   const tags={...base,oneway:direction,lanes};
+   eq(streetLaneCount(tags),1);
+   const bins=render({id:'fixture',tags,points:[[0,0],[20,0]]});
+   eq(bins.white.length,0);eq(bins.yellow.length,0);
+  }
+  for(const lanes of ['1','2','3']){
+   const tags={...base,oneway:direction,lanes};
+   eq(streetLaneCount(tags),Number(lanes));
+   const bins=render({id:'fixture',tags,points:[[0,0],[20,0]]});
+   eq(bins.white.length>0,lanes!=='1');eq(bins.yellow.length,0);
+  }
+ }
+ for(const highway of ['primary','secondary','tertiary','residential','primary_link']){
+  eq(streetLaneCount({highway}),2);
+  eq(streetLaneCount({highway,oneway:'no'}),2);
+ }
+ eq(streetLaneCount({highway:'service'}),1);
+ eq(streetLaneCount({...base,lanes:'12'}),8);
+ let mapped=0,formerlyPainted=0;
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(!exteriorStreet(tags)||!['yes','1','true','-1'].includes(tags.oneway)||tags.lanes||
+      !/^(primary|secondary|tertiary|residential)(?:_link)?$/.test(tags.highway||''))continue;
+  const bins=render(road);
+  eq(streetLaneCount(tags),1);eq(bins.white.length,0);eq(bins.yellow.length,0);
+  if(tags.lane_markings!=='no')formerlyPainted++;
+  mapped++;
+ }
+ return {checks,mapped,formerlyPainted};
+}
+console.log('KAIST one-way lane marking parity:',oneWayMarkingRegression(buildStreets,streetLaneCount,world,assert));

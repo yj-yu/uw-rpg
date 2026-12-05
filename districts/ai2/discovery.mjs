@@ -579,8 +579,8 @@ function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
     target.shorelineDatumUnavailable=!Number.isFinite(level);
     // A cropped extent cannot establish the nearest shoreline, but does not
     // invalidate the independently sourced Lake Union vertical datum.
-    // Keep this local-only record separate from waterEvidence: no nearest
-    // point, bearing, route, or peer reference may be inferred from it.
+    // Keep the vertical-only record separate from waterEvidence: no nearest
+    // point, bearing, route, or horizontal peer reference may be inferred.
     if(Number.isFinite(level)&&mappedDryPoint([target.x,target.z],lakes,segments)){
       const dryRange=(profile,dry)=>dry===true?approachDatumRange(profile,sampledHeight,level):null;
       const primary=dryRange(target.approachProfile,target.localNhdEvidence?.primaryDry);
@@ -844,6 +844,7 @@ function withFieldNotes(target) {
   if(target.waterReferenceEvidence){
     const r=target.waterReferenceEvidence;
     const d=r.roundedGroundMinusWaterMetres;
+    if(r.referenceKind==='vertical-only')notes.push('Waterfront nearest shoreline unavailable because of map coverage; only the independently validated water-level datum is shared.');
     notes.push('Field task: compare this checkpoint with the validated '+r.referenceName+' water-level reference ('+r.modelWaterLevelMetres+' m NAVD88). Rounded model ground minus that reference: '+d.toFixed(1)+' m. This is a shared model datum comparison, not a local shoreline distance, flood prediction or water depth.');
     const primary=r.primaryApproachGroundMinusWater, alternative=r.alternativeApproachGroundMinusWater;
     if(primary||alternative){
@@ -970,7 +971,8 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   // Reuse the independently validated waterfront observation as a common
   // vertical reference. Never infer a shoreline or water level at inland
   // checkpoints, nor publish the comparison when NHD evidence is unavailable.
-  const waterReference=added.find(p=>p.osmId===66775791 && Number.isFinite(p.waterEvidence?.modelGroundMinusWaterMetres));
+  const waterReference=added.find(p=>p.osmId===66775791 &&
+    Number.isFinite((p.waterEvidence??p.waterDatumEvidence)?.modelGroundMinusWaterMetres));
   // Keep the landmark array in its existing order for stable discoveries.
   for(const target of added){
     if(!comparable.includes(target)){
@@ -1019,7 +1021,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     if(waterReference && waterGeometry && target!==waterReference &&
        mappedDryPoint([target.x,target.z],waterGeometry.lakes,waterGeometry.segments)){
       const ground=sampledHeight(target.x,target.z);
-      const w=waterReference.waterEvidence;
+      const w=waterReference.waterEvidence??waterReference.waterDatumEvidence;
       if(Number.isFinite(ground)) {
       // Compare inland entry profiles with the same validated waterfront datum.
       // This does not establish water or inundation at the inland marker.
@@ -1031,6 +1033,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
         ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
         ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
         referenceName:waterReference.name,referenceOsmId:waterReference.osmId,
+        ...(waterReference.waterDatumEvidence?{referenceKind:'vertical-only'}:{}),
         waterBody:w.waterBody,verticalDatum:w.verticalDatum,modelWaterLevelMetres:w.modelWaterLevelMetres,
         roundedGroundMinusWaterMetres:signedDecimetres(ground-w.modelWaterLevelMetres),
         source:w.source

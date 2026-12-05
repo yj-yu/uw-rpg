@@ -2274,3 +2274,24 @@ test('model-only alternative entry labels a rounded zero net rise without claimi
   assert(p.story.includes('Alternative model elevation log (NAVD88):'));
   assert(p.story.includes('signed net rise 0.0 m (rounded). Interpolated, not surveyed.'));
 });
+
+test('cropped waterfront marker supplies only a shared vertical reference to dry inland entries',()=>{
+  const w={...world,bounds:cropBounds(-20,-100,21,30),roads:[{...trail,points:[[0,-70],[20,-70]]},{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,15],[21,15],[21,25],[-20,25],[-20,15]],holes:[]};
+  const [a,b]=append([],w,open,{...terrainStub((x,z)=>z< -50?8:7),polygons:[lake]});
+  assert.equal(b.waterEvidence,undefined);
+  assert.equal(b.waterDatumEvidence.modelWaterLevelMetres,5.669);
+  assert.equal(a.waterReferenceEvidence.referenceKind,'vertical-only');
+  assert.equal(a.waterReferenceEvidence.roundedGroundMinusWaterMetres,2.3);
+  assert.deepEqual(a.waterReferenceEvidence.primaryApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  assert(!Object.hasOwn(a.waterReferenceEvidence,'mappedBoundaryDistanceMetres'));
+  assert(a.story.includes('Waterfront nearest shoreline unavailable'));
+});
+test('cropped reference with unavailable water level never propagates a shared vertical datum',()=>{
+  const w={...world,bounds:cropBounds(-20,-100,21,30),roads:[{...trail,points:[[0,-70],[20,-70]]},{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:null,outer:[[-20,15],[21,15],[21,25],[-20,25],[-20,15]],holes:[]};
+  const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(b.shorelineCoverageLimited,true);
+  assert.equal(b.waterDatumEvidence,undefined);
+  assert.equal(a.waterReferenceEvidence,undefined);
+});
