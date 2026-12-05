@@ -568,3 +568,39 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert.deepEqual(meshes[0].geometry.attributes.uv.array,meshes[1].geometry.attributes.uv.array);
  model.remove(root);assert.equal(model.children.length,before);
 }
+
+
+// A delayed optional asset must never block the preview or attach to a
+// detached model. The opt-in transport fallback uses the original mapped
+// source GLB guard and real procedural high/low meshes, not a second building.
+{
+ const failed={loadAsync:async()=>{throw Error('transport fixture');}};
+ assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,entry,failed),null);
+ const fallback=await loadCampusSuzzalloBakedRoofLOD(T,entry,failed,{fallbackOnLoadError:true});
+ assert(fallback?.userData.transportFallback);assert.equal(fallback.userData.probes,55);
+ assert.equal(model.children.length,before+1);
+ const lod=fallback.children[0];assert(lod.isLOD);
+ for(const [level,count] of [[lod.levels[0],4663],[lod.levels[1],66]]){
+  let triangles=0;level.object.traverse(o=>{if(o.isMesh)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});
+  assert.equal(triangles,count);
+ }
+ model.remove(fallback);
+ // Fully delivered but invalid scenes must still fail closed, not fall back.
+ const invalid={loadAsync:async()=>({scene:new T.Group()})};
+ assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,entry,invalid,{fallbackOnLoadError:true}),null);
+ // A hung transport may finish after the deadline, but must never mutate
+ // the building even after the fallback has been removed.
+ const release=[];
+ const hung={loadAsync:()=>new Promise(resolve=>release.push(resolve))};
+ const root=await loadCampusSuzzalloBakedRoofLOD(T,entry,hung,{timeoutMs:10,fallbackOnLoadError:true});
+ assert(root?.userData.transportFallback);assert.equal(release.length,2);
+ model.remove(root);
+ for(const resolve of release)resolve({scene:new T.Group()});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(model.children.length,before);
+ const parent=new T.Group();parent.add(model);
+ const pending=loadCampusSuzzalloBakedRoofLOD(T,entry,failed,{fallbackOnLoadError:true});
+ parent.remove(model);assert.equal(await pending,null);
+ assert.equal(model.children.length,before);
+ assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,entry,failed,{timeoutMs:0}),null);
+}
