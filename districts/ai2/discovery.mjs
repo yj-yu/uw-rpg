@@ -649,6 +649,9 @@ function withFieldNotes(target) {
   if(primaryConflict)notes.push('Primary entry conflicts with mapped NHD water; do not follow it as a verified dry path. Local model grade and route cues withheld.');
   else notes.push('Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.');
   if(alternativeConflict)notes.push('Alternative entry conflicts with mapped NHD water; its model grade and route cues are withheld.');
+  // Runtime collision and DEM validation are not proof of an independent NHD
+  // cross-check. Preserve gameplay, but explicitly disclose missing geometry.
+  if(!target.localNhdEvidence)notes.push('Independent Lake Union NHD geometry check unavailable; local entries are model-only observations, not independently verified dry paths.');
   // Interpolation density is not DEM resolution. Report the actual grid
   // spacing independently of the local sampling step; the renderer also
   // adjusts the surface near the mapped shoreline.
@@ -666,7 +669,7 @@ function withFieldNotes(target) {
     const direction=Math.hypot(dx,dz)>=1?
       ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
     const rise=a.netRiseMetres;
-    const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
+    const change=rise===0?'no net elevation change at 0.1 m precision':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
     if(Number.isInteger(a.arrivalBearingDegrees))
       notes.push('Mapped final-leg walking heading: '+a.arrivalBearingDegrees+'° (north = 0°).');
