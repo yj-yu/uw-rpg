@@ -239,6 +239,8 @@ export function streetVisualWidth(tags){
   if(tags.service==='driveway')return 3.35;
   if(tags.service==='parking_aisle')return 4.5;
  }
+ // KAIST makeWay, same pinned blob above: separately mapped sidewalks.
+ if(kind==='footway'&&tags.footway==='sidewalk')return tags.segregated==='yes'?3.5:2.35;
  return WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;
 }
 
@@ -415,8 +417,10 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    sharrowDistance=(sharrowDistance+len)%37;
   }
   if(t.bridge&&t.bridge!=='no'){strip('rail',a,b,.16,w/2-.08,.72,t,deck);strip('rail',a,b,.16,-w/2+.08,.72,t,deck)}
-  const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind));
-  if(sidewalk)for(const sign of sidewalkSigns(t)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
+  // SNU roads.js attrOf/hasSide: explicit OSM sidewalks override the fallback.
+  // Retain UW's previous default classes; do not invent sidewalks on service roads.
+  const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
+  if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
   const paintStart=deck?0:crossingGaps.get(String(a))??0;
   const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
