@@ -227,6 +227,25 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  check(all(body).some(e=>e.tag==='h3'&&e.textContent==='A Break Between Classes'),'legacy HUB stamp skips first stage');
  }
 
+ // Refresh stamps from another tab before selecting the next quest step.
+ {
+ body.replaceChildren();
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-stamp':true}));
+ store.set('uw-campus-codex-active-v1',route.id);
+ const live=mount({progress,landmarks},doc,storage);live.open();
+ store.set('uw-campus-codex-v1',JSON.stringify({'future-stamp':true,[ids[0]]:true}));
+ click('Next quest step');
+ check(all(body).some(e=>e.tag==='h3'&&e.textContent===LORE.find(x=>x.id===ids[1]).title),'resume skips externally earned stamp');
+ check(live.count===1,'resume refreshes collection');
+ const done={'future-stamp':true};for(const id of ids)done[id]=true;
+ store.set('uw-campus-codex-v1',JSON.stringify(done));
+ click('Next quest step');
+ check(live.count===3&&live.nextTarget===null,'resume recognizes external completion');
+ check(button('Next quest step').hidden,'completed quest hides resume');
+ check(doc.activeElement.textContent.includes('Quest complete!'),'completion focuses visible guidance');
+ check(all(body).some(e=>e.textContent==='3 / '+LORE.length+' history stamps'),'resume updates stamp count');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());

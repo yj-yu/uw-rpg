@@ -200,7 +200,11 @@ import {bindWaterSky} from '../systems/terrain.js';
  const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
  material.onBeforeCompile(shader);
  assert.equal(called,1);
- assert(shader.fragmentShader.includes('inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix)'));
+ assert(shader.fragmentShader.includes('isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition)'));
+ assert(shader.fragmentShader.includes('inverseTransformDirection(reflect(-uwView, normal), viewMatrix)'));
+ assert(shader.fragmentShader.includes('dot(uwView, normal)'));
+ assert(shader.fragmentShader.includes('clamp(uwR.y, 0.0, 1.0)'));
+ assert(shader.fragmentShader.includes('clamp(dot(uwR, uwWaterSun), 0.0, 1.0)'));
  assert(shader.fragmentShader.includes('outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF)'));
  assert.equal(shader.fragmentShader.split('#include <opaque_fragment>').length,2);
  assert.equal(shader.uniforms.uwWaterTop,sky.uniforms.top);
@@ -208,9 +212,38 @@ import {bindWaterSky} from '../systems/terrain.js';
  assert.equal(shader.uniforms.uwWaterSun,sky.uniforms.sunDir);
  assert.equal(shader.uniforms.uwWaterHaze,sky.uniforms.uSunHaze);
  assert.equal(shader.uniforms.uwWaterScat,sky.uniforms.uScat);
+ assert.equal(shader.uniforms.uwWaterTwilight,sky.uniforms.uTwilightNight);
+ // Reflection shares the existing SNU sky gradient, including its solar
+ // twilight horizon band; cloud/star attenuation must not drive this band.
+ for(const expression of ['pow(uwS, 4.5)','pow(uwRy, 0.46)','1.0 - uwWaterTwilight * 0.75','pow(uwS, 14.0)','if (uwR.y < 0.0)'])
+   assert(shader.fragmentShader.includes(expression),expression);
+ assert(material.customProgramCacheKey().endsWith('|uw-snu-water-sky-v3'));
+ sky.update(12*150);
+ assert.equal(shader.uniforms.uwWaterTwilight.value,1);
+ sky.setOvercast(true);
+ assert.equal(shader.uniforms.uwWaterTwilight.value,1);
+ assert(sky.uniforms.uNight.value<.55);
+ sky.setOvercast(false);
+ assert.equal(shader.uniforms.uwWaterTwilight.value,1);
+ sky.update(12*150);
+ assert.equal(shader.uniforms.uwWaterTwilight.value,0);
+ assert.equal(bindWaterSky(material,{...sky.uniforms,uTwilightNight:{value:0}}),false);
+ assert.equal(bindWaterSky(new T.MeshStandardMaterial(),{...sky.uniforms,uTwilightNight:null}),false);
  const before=shader.uniforms.uwWaterHor.value.clone();
  sky.setOvercast(true);
  assert(!shader.uniforms.uwWaterHor.value.equals(before),'shared uniforms update without recompilation');
+ // Replacing a property on the caller's map must not silently retarget an
+ // already bound material when Three recompiles it.
+ const mutable={...sky.uniforms},pinned=new T.MeshStandardMaterial();
+ const twilight=mutable.uTwilightNight;
+ assert.equal(bindWaterSky(pinned,mutable),true);
+ mutable.uTwilightNight={value:0};
+ assert.equal(bindWaterSky(pinned,mutable),false);
+ const recompiled={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ pinned.onBeforeCompile(recompiled);
+ assert.equal(recompiled.uniforms.uwWaterTwilight,twilight);
+ assert.equal(bindWaterSky(pinned,sky.uniforms),true);
+ pinned.dispose();
  const plain=new T.MeshStandardMaterial(),key=plain.customProgramCacheKey();
  assert.equal(bindWaterSky(plain,null),false);
  assert.equal(plain.customProgramCacheKey(),key);
