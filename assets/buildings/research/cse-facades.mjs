@@ -344,6 +344,11 @@ export function researchPlan(b) {
          add("black",t+side*(center/2+half/2),cy+level*(gh-rail)/2,half,rail,.08,.16);
          panels.at(-1).lsbPodiumFrame=level<0?"sill":"head";
         }
+        // Northshore entrance photo shows a horizontal storefront rail above
+        // the door heads. Estimated datum; fit between existing vertical bars.
+        const transomY=low+gh*.65;
+        add("black",t+side*(center/2+half/2),transomY,half,rail,.08,.16);
+        panels.at(-1).lsbPodiumFrame="transom";
        }
       }
       // The north timber/glazing photo shows dark perimeter framing around
