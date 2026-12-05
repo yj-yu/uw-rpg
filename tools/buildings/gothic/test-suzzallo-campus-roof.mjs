@@ -856,3 +856,28 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert.equal(attachCampusSuzzalloRoof(T,entry),null);source.layers.mask=mask;
  const restored=attachCampusSuzzalloRoof(T,entry);assert(restored);model.remove(restored);
 }
+
+// Renderer state can hide or distort a raycast-visible support or baked roof.
+// Rejection must leave both the original model and detached GLBs untouched.
+{
+ const find=(scene,name)=>{let result;scene.traverse(o=>{if(o.isMesh&&(o.name===name||o.material?.name===name))result=o;});return result;};
+ const source=find(model,'Later wings muted roof');assert(source);
+ const changes=[['colorWrite',false],['depthTest',false],['depthWrite',false],
+   ['wireframe',true],['alphaHash',true],['clippingPlanes',[new T.Plane(new T.Vector3(1,0,0),0)]]];
+ for(const [key,value] of changes){
+  const old=source.material[key];
+  try{
+   source.material[key]=value;
+   assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'auto'}),null,key);
+   assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')),null,key);
+   assert.equal(model.children.length,before);
+  }finally{source.material[key]=old;}
+  const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+  find(lo,'South wing slate slopes').material[key]=value;
+  assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null,key);
+  assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+  assert.equal(model.children.length,before);
+ }
+ const restored=attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low'));
+ assert(restored);assert.equal(restored.userData.probes,55);model.remove(restored);
+}
