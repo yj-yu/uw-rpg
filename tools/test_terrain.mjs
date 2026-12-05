@@ -937,3 +937,46 @@ console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buil
  check(createBridgeDecks([null,...real],h).size===3,'Null record does not discard valid spans');
  console.log('Reviewed bridge access and coordinate guards: '+checks+' assertions passed');
 }
+
+// The OSM intermittent ditch remains a mapped centerline, but the preview
+// must not represent uncertain flow as a permanent water surface.
+{
+ const {waterwayOverlays}=await import('../systems/terrain.js');
+ const source=world.waterways.find(w=>Number(w.id)===1149037106);
+ assert(source&&source.tags.intermittent==='yes');
+ const actual=osmWaterwayLines(world.waterways);
+ assert.equal(actual.filter(w=>w.intermittent).length,1);
+ assert.equal(actual.find(w=>w.intermittent).points,source.points);
+ const pass=poly=>poly; // actual triangle emission; no clipping for this small synthetic case
+ const emit=(poly,fn)=>fn(pass(poly));
+ const ground=(x,z)=>3+x*.1+z*.2;
+ const none=()=>undefined;
+ const tags={waterway:'ditch'};
+ const cases=[
+  [{...tags,intermittent:'yes'},true],
+  [{...tags,seasonal:'winter'},true],
+  [{...tags,seasonal:'yes'},true],
+  [{...tags,intermittent:'no',seasonal:'no'},false],
+  [tags,false]
+ ];
+ for(const [t,expected] of cases){
+  const line=osmWaterwayLines([{tags:t,points:[[0,0],[4,0]]}])[0];
+  assert.equal(line.intermittent,expected);
+  const {stream,channel}=waterwayOverlays([line],ground,none,emit);
+  const rendered=expected?channel:stream,empty=expected?stream:channel;
+  assert(rendered.index.length>0);assert.equal(empty.index.length,0);
+  for(let i=0;i<rendered.position.length;i+=3){
+   const [x,y,z]=rendered.position.slice(i,i+3);
+   assert(Math.abs(y-ground(x,z)-(expected?.025:.14))<1e-9);
+  }
+  const flooded=waterwayOverlays([line],ground,()=>({level:5}),emit);
+  const wetBin=expected?flooded.channel:flooded.stream;
+  for(let i=1;i<wetBin.position.length;i+=3)assert(Math.abs(wetBin.position[i]-4.98)<1e-9);
+ }
+ const malformed={points:[[0,0],[4,0]],ftype:460,order:'unknown'};
+ assert.deepEqual(waterwayOverlays([malformed],ground,none,emit),waterwayOverlays([{...malformed,order:1}],ground,none,emit));
+ const real=waterwayOverlays([...dem.waterways,...actual],ground,none,emit);
+ assert(real.stream.index.length>0&&real.channel.index.length>0);
+ assert(real.stream.position.every(Number.isFinite)&&real.channel.position.every(Number.isFinite));
+ console.log('OSM intermittent channel: mapped ditch preserved, separate terrain ribbon, lake offset and finite geometry verified');
+}
