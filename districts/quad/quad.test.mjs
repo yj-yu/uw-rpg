@@ -2138,3 +2138,33 @@ if(T){
  }
  console.log('Quad sidewalk strips match shared SNU-derived direction and tag precedence');
 }
+
+
+// The shared renderer fills the outside of a curved road with a DEM fan.
+// Fallen petals at those corners must use the fan, not the underlying turf.
+{
+ const source=readFileSync(new URL('../../systems/streets.js',import.meta.url),'utf8');
+ const start=source.indexOf('function addRibbonBend('),end=source.indexOf('\n}',start)+2;
+ const code='let ring;const appendStreetTriangles=(dest,p)=>{ring=p;};'+source.slice(start,end)+';export function expected(a,b,c,r){ring=undefined;addRibbonBend(null,a,b,c,r,null,null,null);return ring;}';
+ const {expected}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+ for(const angle of [0,.01,.03,.25,.8,Math.PI/2,2,3,Math.PI-.02,-.01,-.03,-.25,-.8,-Math.PI/2,-2,-3,-Math.PI+.02]){
+  for(const kind of ['footway','service','residential']){
+   const a=[-10,0],b=[0,0],c=[10*Math.cos(angle),10*Math.sin(angle)];
+   const world={roads:[{tags:{highway:kind,width:'4',sidewalk:'no'},points:[a,b,c]}]};
+   const rows=quadRoadSegments(world,[0,0],50,true),fan=expected(a,b,c,2);
+   assert.deepEqual(rows.filter(v=>v[4]).map(v=>v[4]),fan?[fan]:[]);
+   assert.equal(quadRoadSegments(world,[0,0],50).length,2);
+   const local=quadGroveRoadSurfaces(world,[[0,0]])[0];
+   for(let x=-2.5;x<=2.5;x+=.25)for(let z=-2.5;z<=2.5;z+=.25){
+    assert(quadPetalLift(x,z,rows)>=quadPetalLift(x,z,rows.filter(v=>!v[4])));
+    assert.equal(quadPetalLift(x,z,local),quadPetalLift(x,z,rows));
+   }
+  }
+ }
+ const fixture={roads:[{tags:{highway:'footway',width:'4'},points:[[-10,0],[0,0],[0,10]]}]};
+ const rows=quadRoadSegments(fixture,[0,0],50,true);
+ assert.equal(quadPetalLift(1.3,-1.3,rows.filter(v=>!v[4])),.045);
+ assert.equal(quadPetalLift(1.3,-1.3,rows),.065);
+ assert.equal(quadPetalLift(2,-2,rows),.045);
+ console.log('Quad fallen petals follow shared street bend fan and preserve placement clearance');
+}
