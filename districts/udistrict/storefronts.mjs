@@ -628,11 +628,19 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  // Local buffer agreement alone is insufficient if the terrain is moved,
  // scaled, rotated, detached or parented elsewhere. Check the actual local
  // matrix that will be used by Three.js (including manual matrix mode).
+ const identityInScene=object=>{
+  if(!object||object.parent!==scene||object.matrixWorldAutoUpdate===false)return false;
+  if(object.matrixAutoUpdate)object.updateMatrix();
+  const elements=object.matrix.elements;
+  for(let i=0;i<16;i++)if(elements[i]!==((i%5===0)?1:0))return false;
+  return true;
+ };
  const ground=terrain.ground;
- if(!ground||ground.parent!==scene)return empty();
- if(ground.matrixAutoUpdate)ground.updateMatrix();
- const elements=ground.matrix.elements;
- for(let i=0;i<16;i++)if(elements[i]!==((i%5===0)?1:0))return empty();
+ if(!identityInScene(ground))return empty();
+ // The overlay also uses baked Seattle coordinates. A caller may move it
+ // independently of the validated terrain between integration retries.
+ // Never return a displaced overlay as an aligned surveyed mount.
+ if(previous?.result.mesh.parent===scene&&!identityInScene(previous.result.mesh))return empty();
  const pos=terrain.ground?.geometry?.getAttribute('position');
  const index=terrain.ground?.geometry?.getIndex();
  if(!pos||pos.count!==g.nx*g.nz||!index||index.count!==6*(g.nx-1)*(g.nz-1))return empty();
