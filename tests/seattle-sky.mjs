@@ -200,7 +200,11 @@ import {bindWaterSky} from '../systems/terrain.js';
  const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
  material.onBeforeCompile(shader);
  assert.equal(called,1);
- assert(shader.fragmentShader.includes('inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix)'));
+ assert(shader.fragmentShader.includes('isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition)'));
+ assert(shader.fragmentShader.includes('inverseTransformDirection(reflect(-uwView, normal), viewMatrix)'));
+ assert(shader.fragmentShader.includes('dot(uwView, normal)'));
+ assert(shader.fragmentShader.includes('clamp(uwR.y, 0.0, 1.0)'));
+ assert(shader.fragmentShader.includes('clamp(dot(uwR, uwWaterSun), 0.0, 1.0)'));
  assert(shader.fragmentShader.includes('outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF)'));
  assert.equal(shader.fragmentShader.split('#include <opaque_fragment>').length,2);
  assert.equal(shader.uniforms.uwWaterTop,sky.uniforms.top);
@@ -213,7 +217,7 @@ import {bindWaterSky} from '../systems/terrain.js';
  // twilight horizon band; cloud/star attenuation must not drive this band.
  for(const expression of ['pow(uwS, 4.5)','pow(uwRy, 0.46)','1.0 - uwWaterTwilight * 0.75','pow(uwS, 14.0)','if (uwR.y < 0.0)'])
    assert(shader.fragmentShader.includes(expression),expression);
- assert(material.customProgramCacheKey().endsWith('|uw-snu-water-sky-v2'));
+ assert(material.customProgramCacheKey().endsWith('|uw-snu-water-sky-v3'));
  sky.update(12*150);
  assert.equal(shader.uniforms.uwWaterTwilight.value,1);
  sky.setOvercast(true);
