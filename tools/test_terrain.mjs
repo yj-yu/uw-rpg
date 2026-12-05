@@ -908,3 +908,32 @@ function sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert){
  return {count,mapped};
 }
 console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert));
+
+
+// Reviewed OSM bridge IDs remain valid, but refreshes can add access
+// restrictions or malformed coordinates. Do not silently open such spans.
+{
+ const h=(x,z)=>12+x*.01,ids=[4921383,160546651,4704942];
+ let checks=0;
+ const check=(v,m)=>{assert.ok(v,m);checks++;};
+ const real=world.roads.filter(r=>ids.includes(Number(r.id)));
+ check(real.length===3,'Three reviewed OSM bridge ways');
+ check(createBridgeDecks(real,h).size===3,'Existing reviewed bridge IDs retained');
+ for(const road of real){
+  const id=String(road.id);
+  for(const tags of [{access:'customers'},{foot:'destination'},{opening_hours:'Mo-Fr 08:00-17:00'},
+   {seasonal:'yes'},{construction:'yes'},{status:'closed'},{smoothness:'impassable'},
+   {tunnel:'yes'},{indoor:'yes'},{'oneway:foot':'yes'},{'foot:oneway':'-1'},
+   {'access:conditional':'no @ (sunset-sunrise)'},{'foot:forward':'no'},{'foot:oneway:conditional':'yes @ (Mo-Fr)'}])
+   check(!createBridgeDecks([{...road,tags:{...road.tags,...tags}}],h).has(id),'Restricted bridge '+JSON.stringify(tags));
+  for(const points of [[null,[10,0]],[[0,0],null],[[0,0],[10,NaN]],[[0,0],[10]],[[0,0],[10,0,0]],Array(2)])
+   check(createBridgeDecks([{...road,points}],h).size===0,'Malformed bridge points');
+  for(const tags of [{},{access:'yes',foot:'designated'},{opening_hours:'24/7',seasonal:'no',construction:'no',tunnel:'no',indoor:'no','oneway:foot':'no'}]){
+   const decks=createBridgeDecks([{...road,tags:{...road.tags,...tags},points:[[0,0],[10,0]]}],h);
+   check(decks.has(id),'Public bridge retained');
+   check(advanceBridgeWalk(decks,null,[-.2,0],[.2,0],h).id===id,'Landing preserved');
+  }
+ }
+ check(createBridgeDecks([null,...real],h).size===3,'Null record does not discard valid spans');
+ console.log('Reviewed bridge access and coordinate guards: '+checks+' assertions passed');
+}
