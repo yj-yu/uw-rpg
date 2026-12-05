@@ -4,7 +4,7 @@ import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing,colo
 import {roadGrain,mappedRoadWidth,sidewalkSigns} from '../../systems/streets.js';
 import {triangleHeight,flowlineSides} from '../../systems/terrain.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
-import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
+import {leafMaterial} from '../../systems/tree-geometry.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks','asphalt']);
@@ -927,13 +927,59 @@ export function gardenCoverVerticalScale(x,z,radius){
  const rand = Math.abs(Math.sin(x * 37.1 + z * 8.2) * 2131.9) % 1;
  return radius*.48 * (0.91 + 0.16 * rand) * (0.96 + 0.1 * rand);
 }
+// KAIST campus-planting.js foliage(false), blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5.
+// Reuse the two-lobe roadside shrub mesh, not a miniaturized tree crown.
+// Seattle's existing instance palette and placement remain authoritative.
+export function villageShrubGeometry(T, distant = false) {
+  const v = new T.Vector3(), m = new T.Matrix4();
+  const positions = [],
+    normals = [],
+    colors = [];
+  // Identical vertices get identical displacement to avoid cracks.
+  function add(geo, tr) {
+    const matrix = new T.Matrix3().getNormalMatrix(tr);
+    const pos = geo.attributes.position,
+      normal = geo.attributes.normal,
+      attribute = geo.index,
+      count = attribute?.count || pos.count;
+    for (let j = 0; j < count; j++) {
+      const i = attribute ? attribute.getX(j) : j;
+      v.fromBufferAttribute(pos, i);
+      const rough = Math.sin(v.x * 12 + v.y * 4) * Math.cos(v.z * 9 - v.y * 8);
+      v.multiplyScalar(1 + 0.091 * rough);
+      v.applyMatrix4(tr);
+      positions.push(v.x, v.y, v.z);
+      const tintFactor = 0.82 + 0.18 * Math.max(-0.6, Math.min(1, (v.y - 0.38) * 0.65)) + 0.13 * rough;
+      // The existing Seattle instance tint supplies the foliage palette.
+      colors.push(tintFactor, tintFactor, tintFactor);
+      v.fromBufferAttribute(normal, i).applyMatrix3(matrix).normalize();
+      normals.push(v.x, v.y, v.z);
+    }
+    geo.dispose();
+  }
+  function lobe(x, y, z, rx, ry, rz) {
+    m.compose(new T.Vector3(x, y, z), new T.Quaternion(), new T.Vector3(rx, ry, rz));
+    add(new T.IcosahedronGeometry(1, distant ? 0 : 1), m);
+  }
+  lobe(0, 0.44, 0, 1.05, 0.57, 0.88);
+  lobe(-0.47, 0.35, 0.02, 0.67, 0.4, 0.71);
+  const geo = new T.BufferGeometry();
+  for (const [name, list] of [
+    ["position", positions],
+    ["normal", normals],
+    ["color", colors]
+  ])
+    geo.setAttribute(name, new T.Float32BufferAttribute(list, 3));
+  return geo;
+}
+
 export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[],promenades=[]){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas,promenades);
  if(!sites.length)return 0;
- // Reuse both KAIST crown geometries; normalize each to the original
- // clearance envelope. Placement, color and collision are unchanged.
- const normalizedCrown=(low,far)=>{
-  const geometry=crownGeometry(T,low,far);
+ // Normalize the donor's near/far shrub geometry to the prior clearance
+ // envelope. Preserve placement, instance tint and collision.
+ const normalizedCrown=(far)=>{
+  const geometry=villageShrubGeometry(T,far);
   const p=geometry.attributes.position;
   let radius=0,minY=Infinity,maxY=-Infinity;
   for(let i=0;i<p.count;i++){
@@ -944,7 +990,7 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
   geometry.scale(1/radius,2/(maxY-minY),1/radius);
   return geometry;
  };
- const geometry=normalizedCrown(false,false),farGeometry=normalizedCrown(true,true);
+ const geometry=normalizedCrown(false),farGeometry=normalizedCrown(true);
  // Use the existing KAIST-derived procedural leaf shader, not a second foliage texture.
  const material=leafMaterial(T,0xffffff);
  // Reuse the sector grouping from the shared KAIST-derived addTreeSectorMeshes

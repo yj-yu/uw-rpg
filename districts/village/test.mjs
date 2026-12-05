@@ -612,6 +612,9 @@ const gardenScene=new T.Scene();
 assert.equal(addVillageGardenCover(T,gardenScene,[gardenFixture],[gardenRoad],gardenDrape,(x,z)=>z<2),gardenSites.length);
 const groundCover=gardenScene.children[0].levels[0].object,gardenMatrix=new T.Matrix4();
 assert(groundCover.isInstancedMesh);
+// KAIST roadside shrub donor uses two icosahedron lobes, detail 1/0.
+assert.equal(groundCover.geometry.attributes.position.count,480);
+assert.equal(gardenScene.children[0].levels[1].object.geometry.attributes.position.count,120);
 assert.equal(groundCover.count,gardenSites.length);
 assert(groundCover.material.vertexColors);
 assert.equal(groundCover.material.userData.uwLeafDetail,true,'Use the shared KAIST leaf material');
