@@ -827,3 +827,32 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  }
  model.remove(root);
 }
+
+
+// Independent diffuse folded-cap tint, and source visibility guards.
+// The real library GLB's support mesh must be visible to the game camera.
+{
+ const find=(scene,name)=>{let result;scene.traverse(o=>{if(o.isMesh&&(o.name===name||o.material?.name===name))result=o;});return result;};
+ for(const baked of [false,true]){
+  const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+  assert(root);assert.equal(root.userData.probes,55);
+  const [a,b]=root.children[0].levels.map(l=>find(l.object,'South wing folded ridge cap').material);
+  const tint=a.map;assert(tint?.isDataTexture);assert.equal(tint,b.map);assert.notEqual(tint,a.bumpMap);
+  assert.equal(tint.image.width,32);assert.equal(tint.image.height,1);assert.equal(tint.colorSpace,T.NoColorSpace);
+  for(let x=0;x<32;x++){
+   const d=Math.min(x,32-x),v=Math.round(255-18*(1-Math.min(1,d/2)));
+   assert.deepEqual(Array.from(tint.image.data.slice(4*x,4*x+4)),[v,v,v,255]);
+  }
+  model.remove(root);assert.equal(model.children.length,before);
+ }
+ const source=find(model,'Later wings muted roof');assert(source);
+ const changes=[[source,'visible',false],[source.material,'visible',false],[source.material,'transparent',true],[source.material,'opacity',.9],[source.material,'alphaTest',.1]];
+ for(const [o,key,value] of changes){
+  const original=o[key];o[key]=value;
+  assert.equal(attachCampusSuzzalloRoof(T,entry),null);
+  assert.equal(model.children.length,before);o[key]=original;
+ }
+ const mask=source.layers.mask;source.layers.set(1);
+ assert.equal(attachCampusSuzzalloRoof(T,entry),null);source.layers.mask=mask;
+ const restored=attachCampusSuzzalloRoof(T,entry);assert(restored);model.remove(restored);
+}
