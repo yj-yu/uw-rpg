@@ -170,7 +170,8 @@ export function mountCodex({progress,landmarks=[]}){
   const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p',card.fiction?'Fictional game activity: '+card.fact:'Real campus fact: '+card.fact));
   if(card.source){const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
   const feedback=create('p');feedback.setAttribute('role','status');
-  const continuation=create('button','Continue followed quest');continuation.type='button';continuation.hidden=true;
+  const continuation=create('button','Continue followed quest');continuation.type='button';continuation.hidden=!(stamps[card.id]&&active?.stops.includes(card.id)&&next());
+  if(stamps[card.id])feedback.textContent='Stamp already collected. You may revisit this activity.';
   continuation.onclick=()=>{refreshStamps();const target=next();if(target)detail(target,true);else continuation.hidden=true;};
   if(card.exercise){exercise(card,feedback,continuation);heading.focus?.({preventScroll:true});return;}
   body.append(create('h4',card.question));
