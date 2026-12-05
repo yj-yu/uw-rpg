@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageShrubGeometry,villageShrubLODGeometries,makeVillageRingLookup,villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {VILLAGE_GARDEN_SURFACE_LIFT,villageShrubGeometry,villageShrubLODGeometries,makeVillageRingLookup,villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -636,7 +636,7 @@ assert.equal(groundCover.count,gardenSites.length);
  }
  assert.equal(matches,120);
  // At the existing maximum vertical scale the coarse crown remains below
- // the center ground sample with the original 12% radius burial.
+ // the rendered garden surface with the original 12% radius burial.
  assert((minY+1)*.48*1.07*1.06<.12);
  for(const g of [near,far,rawNear,rawFar])g.dispose();
  console.log('Village shrub shared LOD transform passed');
@@ -662,8 +662,8 @@ for(let i=0;i<gardenSites.length;i++){
  groundCover.getMatrixAt(i,gardenMatrix);
  const s=gardenSites[i],e=gardenMatrix.elements;
  assert(Math.abs(e[12]-s.x)<.001&&Math.abs(e[14]-s.z)<.001);
- assert(Math.abs(e[13]-s.y-gardenCoverVerticalScale(s.x,s.z,s.radius)+s.radius*.12)<.001);
-  assert(Math.abs(e[13]-e[5]-(s.y-s.radius*.12))<.001,'Crown base must remain grounded');
+ assert(Math.abs(e[13]-s.y-VILLAGE_GARDEN_SURFACE_LIFT-gardenCoverVerticalScale(s.x,s.z,s.radius)+s.radius*.12)<.001);
+  assert(Math.abs(e[13]-e[5]-(s.y+VILLAGE_GARDEN_SURFACE_LIFT-s.radius*.12))<.001,'Crown base must remain grounded');
 }
 gardenGround.dispose();
 const mappedGardenSites=gardenCoverSites(actualAreas.landscaped,world.roads,realDrape);
@@ -753,7 +753,7 @@ console.log('Garden proxy clearance from shared street sidewalks passed');
   assert(Math.abs(e[10]-Math.cos(yaw)*minor)<.0001);
   assert(Math.abs(Math.hypot(e[8],e[10])-minor)<.0001);
   assert(Math.abs(e[5]-gardenCoverVerticalScale(p.x,p.z,p.radius))<.0001);
-  assert(Math.abs(e[13]-e[5]-(p.y-p.radius*.12))<.001);
+  assert(Math.abs(e[13]-e[5]-(p.y+VILLAGE_GARDEN_SURFACE_LIFT-p.radius*.12))<.001);
   assert(minor<p.radius,'KAIST minor axis must remain inside the reserved footprint');
  }
  console.log('Mapped hardscape exclusions and deterministic crown rotations passed',unguarded.length,guarded.length);
@@ -978,8 +978,8 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
    const e=matrix.elements,index=sites.findIndex(s=>Math.abs(e[12]-s.x)<.001&&Math.abs(e[14]-s.z)<.001);
    assert(index>=0&&!seen.has(index));seen.add(index);
    const s=sites[index];localIds.add(s.areaId);
-   assert(Math.abs(e[13]-s.y-gardenCoverVerticalScale(s.x,s.z,s.radius)+s.radius*.12)<.001);
-  assert(Math.abs(e[13]-e[5]-(s.y-s.radius*.12))<.001,'Crown base must remain grounded');
+   assert(Math.abs(e[13]-s.y-VILLAGE_GARDEN_SURFACE_LIFT-gardenCoverVerticalScale(s.x,s.z,s.radius)+s.radius*.12)<.001);
+  assert(Math.abs(e[13]-e[5]-(s.y+VILLAGE_GARDEN_SURFACE_LIFT-s.radius*.12))<.001,'Crown base must remain grounded');
    const expected=new T.Color(gardenCoverTint(s.x,s.z)).multiplyScalar(gardenCoverTone(s.x,s.z));
    assert(Math.abs(color.r-expected.r)<1e-6&&Math.abs(color.g-expected.g)<1e-6&&Math.abs(color.b-expected.b)<1e-6);
    assert(mesh.name.endsWith(Math.floor(s.x/240)+','+Math.floor(s.z/240)));
@@ -1880,4 +1880,24 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   assert(JSON.stringify([garden,path])===before,'Mapped inputs must remain unchanged');
  }
  console.log('Village crossing and stair approach garden clearance passed');
+}
+
+{
+ const {colorParcelVertices}=await import('../../systems/landcover.js');
+ const scene=new T.Scene(),sites=gardenCoverSites(actualAreas.landscaped,world.roads,realDrape);
+ const count=addVillageGardenCover(T,scene,actualAreas.landscaped,world.roads,realDrape);
+ assert.equal(count,sites.length);assert(count>0);
+ const m=new T.Matrix4(),sample=new T.Float32BufferAttribute([0,0,0],3),colors=new Float32Array(3),base=new T.Color(0xffffff);
+ let checked=0;
+ for(const lod of scene.children){
+  const [near,far]=lod.levels.map(v=>v.object);assert.equal(near.instanceMatrix,far.instanceMatrix);
+  for(let i=0;i<near.count;i++){
+   near.getMatrixAt(i,m);const e=m.elements;
+   const site=sites.find(s=>Math.abs(s.x-e[12])<.001&&Math.abs(s.z-e[14])<.001);assert(site);
+   sample.setXYZ(0,site.x,0,site.z);colorParcelVertices(sample,colors,base,realDrape.height);
+   assert(Math.abs(e[13]-e[5]+site.radius*.12-sample.getY(0))<.001);
+   assert(Math.abs(site.y-realDrape.height(site.x,site.z))<1e-8);checked++;
+  }
+ }
+ assert.equal(checked,count);console.log('Mapped garden surface burial passed:',checked,'DEM fixture transforms');
 }
