@@ -1810,3 +1810,26 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village stair furniture clearance passed:',mapped.length,'mapped stair ways');
 }
+
+// SNU nearCW/lampOK: share the already ported crossing and stair approach
+// clearance with KAIST garden crowns, not just the CC0 furniture loader.
+{
+ const garden={id:4701,tags:{leisure:'garden'},points:[[-8,-8],[8,-8],[8,8],[-8,8],[-8,-8]]};
+ const drape={contains:()=>true,height:()=>0};
+ for(const [highway,tags,probe] of [['footway',{footway:'crossing',width:'2'},2.9],['steps',{width:'1.8'},1.45]]){
+  const path={id:4702,tags:{highway,...tags},points:[[0,-7],[0,7]]};
+  const ordinary={...path,tags:{highway:'footway',width:tags.width}};
+  const hasProbe=p=>Math.abs(Math.abs(p.x)-probe)<1e-8&&Math.abs(p.z)<1e-8;
+  const before=JSON.stringify([garden,path]);
+  assert(gardenCoverSites([garden],[ordinary],drape).some(hasProbe),'Ordinary path leaves the probe clear');
+  const sites=gardenCoverSites([garden],[path],drape);
+  assert(sites.length>0&&!sites.some(hasProbe),'Approach reserve must keep the crown clear');
+  for(const p of sites){
+   const distance=Math.hypot(p.x,Math.max(0,Math.abs(p.z)-7));
+   const reserve=highway==='steps'?1.5:2.5;
+   assert(distance>=reserve+p.radius+.15-1e-8,'Crown and existing border must clear the approach');
+  }
+  assert(JSON.stringify([garden,path])===before,'Mapped inputs must remain unchanged');
+ }
+ console.log('Village crossing and stair approach garden clearance passed');
+}
