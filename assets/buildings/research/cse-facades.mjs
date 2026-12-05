@@ -1131,6 +1131,39 @@ export function researchPlan(b) {
  return {profile,ring,h,panels,...(gates?{lowerRing,splitY}:{})};
 }
 
+// Original procedural running-bond brick, no photo pixels. The repeating tile
+// spans 0.46 x 0.152 metres; dimensions and colors are illustrative.
+function allenMasonry(T,wall){
+ const width=128,height=64,pixels=new Uint8Array(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const row=Math.floor(y/32),shifted=(x+row*32)%128;
+  const joint=y%32<4||shifted%64<3;
+  const tone=((Math.floor(shifted/64)+row*2)*7)%19-8;
+  const grain=((x*13+y*17+x*y*3)%9)-4;
+  const rgb=joint?[230,224,214]:[193+tone+grain,155+tone+grain,126+tone+grain];
+  const i=(y*width+x)*4;
+  pixels.set([...rgb,255],i);
+ }
+ const map=new T.DataTexture(pixels,width,height,T.RGBAFormat);
+ map.colorSpace=T.SRGBColorSpace;
+ map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.repeat.set(1/.46,1/.152);
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;
+ const material=wall.clone();material.color.setHex(0xc7a78e);material.map=map;
+ return material;
+}
+// Project onto each vertical face's actual tangent rather than the dominant
+// world axis, so oblique OSM edges keep metric bond.
+function metricMasonryUV(shell){
+ const p=shell.attributes.position,n=shell.attributes.normal,uv=shell.attributes.uv;
+ for(let i=0;i<p.count;i++){
+  if(Math.abs(n.getY(i))>.001)continue;
+  uv.setXY(i,-n.getZ(i)*p.getX(i)+n.getX(i)*p.getZ(i),p.getY(i));
+ }
+ uv.needsUpdate=true;
+}
+
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
@@ -1140,10 +1173,12 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");
+ const shellWall=profile.kind==="allen"?allenMasonry(T,wall):wall;
  const addShell=(outline,base,depth,cap)=>{
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
-  const mesh=new T.Mesh(shell,[cap,wall]);mesh.position.y=base;group.add(mesh);
+  if(profile.kind==="allen")metricMasonryUV(shell);
+  const mesh=new T.Mesh(shell,[cap,shellWall]);mesh.position.y=base;group.add(mesh);
  };
  if(plan.lowerRing){
   addShell(plan.lowerRing,-footing,plan.splitY+footing,wall);

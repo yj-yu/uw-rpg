@@ -253,7 +253,15 @@ export function streetVisualWidth(tags){
 }
 
 export function roadSurface(tags,motor) {
- return SURFACE[tags.surface]??(motor||tags.highway==='cycleway'?'asphalt':'concrete');
+ // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // path/track default to dirt; rock and unhewn cobbles select stone.
+ // Reuse UW's existing paver material as a stone proxy. Preserve explicit
+ // known surface tags; a missing surface is a visual estimate, not a survey.
+ const mapped=Object.hasOwn(SURFACE,tags.surface)?SURFACE[tags.surface]:null;
+ if(mapped)return mapped;
+ if(['rock','unhewn_cobblestone','stepping_stones'].includes(tags.surface))return 'pavers';
+ if(!tags.surface&&!motor&&['path','track'].includes(tags.highway))return 'earth';
+ return motor||tags.highway==='cycleway'?'asphalt':'concrete';
 }
 
 function drawSharrow(dest,center,along,height,drape){

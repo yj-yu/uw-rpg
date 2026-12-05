@@ -1456,6 +1456,23 @@ for(const b of hits){
    assert(Math.abs(outer.y-(a.y-a.d*.5*Math.sin(a.pitch)))<1e-5);
   }
  }
+ if(p.profile.kind==='allen'){
+  const shell=m.children.find(c=>!c.isInstancedMesh),map=shell.material[1].map;
+  assert(map&&map.isDataTexture);assert.equal(map.image.width,128);assert.equal(map.image.height,64);
+  assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
+  assert.equal(map.colorSpace,T.SRGBColorSpace);assert.equal(map.generateMipmaps,true);
+  assert(Math.abs(map.repeat.x-1/.46)<1e-8);assert(Math.abs(map.repeat.y-1/.152)<1e-8);
+  const pixels=map.image.data,red=(x,y)=>pixels[(y*128+x)*4];
+  assert(red(0,16)>red(32,16));assert(red(32,48)>red(0,48));
+  const {position:pos,normal,uv}=shell.geometry.attributes;
+  let sideCount=0;
+  for(let i=0;i<pos.count;i++)if(Math.abs(normal.getY(i))<=.001){
+   sideCount++;
+   assert(Math.abs(uv.getX(i)-(-normal.getZ(i)*pos.getX(i)+normal.getX(i)*pos.getZ(i)))<1e-3);
+   assert(Math.abs(uv.getY(i)-pos.getY(i))<1e-5);
+  }
+  assert(sideCount>0);
+ }else for(const c of m.children.filter(c=>!c.isInstancedMesh))assert(!c.material[1].map);
  const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
  if(p.profile.kind==='allen')assert(Math.abs(roofTop-p.h-1.60)<1e-8);
  if(p.profile.kind==='gates')assert(Math.abs(roofTop-p.h-3.25)<1e-8);
