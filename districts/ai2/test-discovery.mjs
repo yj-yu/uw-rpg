@@ -2116,3 +2116,27 @@ test('dry alternative journal rounds raw extrema consistently with its entry ele
   assert(p.story.includes('Alternative-only elevation log (NAVD88): entry 0.0 m; sampled range 0.0–0.0 m'));
   assert.deepEqual(p.alternativeApproachElevationRange,{minimumMetres:0,maximumMetres:0});
 });
+
+test('cropped nearest-boundary range does not erase an independently dry entry datum',()=>{
+  const w={...world,bounds:cropBounds(-1,-25,40,25),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-1,8],[40,8],[40,20],[-1,20],[-1,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+  assert.equal(p.waterEvidence.primaryApproachBoundaryDistance,undefined);
+  assert.deepEqual(p.waterEvidence.alternativeApproachBoundaryDistance,{minimumMetres:8,maximumMetres:8});
+  assert.deepEqual(p.waterEvidence.primaryApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  assert.deepEqual(p.waterEvidence.alternativeApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  assert(p.story.includes('Nearest mapped boundary distance range unavailable for primary entry.'));
+});
+test('both clipped distance ranges may be absent while the dry NAVD88 profiles remain valid',()=>{
+  const w={...world,bounds:cropBounds(-1,-25,21,25),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-1,8],[21,8],[21,20],[-1,20],[-1,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(p.waterEvidence.primaryApproachBoundaryDistance,undefined);
+  assert.equal(p.waterEvidence.alternativeApproachBoundaryDistance,undefined);
+  assert.deepEqual(p.waterEvidence.primaryApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  assert.deepEqual(p.waterEvidence.alternativeApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  assert(p.story.includes('Nearest mapped boundary distance range unavailable for primary entry and alternative entry.'));
+  assert(!p.story.includes('sampled straight-line distances to the mapped NHD boundary along the 6 m local entries'));
+});
