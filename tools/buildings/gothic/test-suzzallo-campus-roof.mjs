@@ -604,3 +604,38 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert.equal(model.children.length,before);
  assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,entry,failed,{timeoutMs:0}),null);
 }
+
+
+// The raised slate eave is part of the same roof surface, not a flat strip.
+// Check the actual decoded baked assets, with identical near/far texture
+// mapping, no changed geometry, and noncollapsed UVs on every solid return.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const find=(scene,name)=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name===name)m=o;});return m;};
+ const name='South wing slate eave edging',meshes=[find(hi,name),find(lo,name)];
+ const original=meshes.map(m=>m.geometry.attributes.position.array.slice());
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ for(const [i,m] of meshes.entries()){
+  const g=m.geometry,a=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv,idx=g.index;
+  assert.equal(m.material.bumpMap,find([hi,lo][i],'South wing slate slopes').material.bumpMap);
+  assert.equal(m.material.bumpScale,.006);assert.equal(idx.count,60);
+  assert.deepEqual(a.array,original[i]);assert.equal(u.count,a.count);
+  const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
+  for(let j=0;j<a.count;j++){
+   assert(Number.isFinite(u.getX(j))&&Number.isFinite(u.getY(j)));
+   if(Math.abs(n.getY(j))>.5){
+    const x=a.getX(j)+model.position.x-ax,z=a.getZ(j)+model.position.z-az;
+    const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az),farSide=d>(near+far)/2;
+    assert(Math.abs(u.getX(j)-(t/tile+(farSide?.5:0)))<1e-5);
+    assert(Math.abs(u.getY(j)-(farSide?far-d:d-near)/(2*course))<1e-5);
+   }
+  }
+  for(let j=0;j<idx.count;j+=3){
+   const [a,b,c]=[idx.getX(j),idx.getX(j+1),idx.getX(j+2)];
+   const area=Math.abs((u.getX(b)-u.getX(a))*(u.getY(c)-u.getY(a))-(u.getY(b)-u.getY(a))*(u.getX(c)-u.getX(a)));
+   assert(area>1e-7);
+  }
+ }
+ assert.deepEqual(meshes[0].geometry.attributes.uv.array,meshes[1].geometry.attributes.uv.array);
+ model.remove(root);assert.equal(model.children.length,before);
+}
