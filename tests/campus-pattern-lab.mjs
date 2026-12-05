@@ -380,6 +380,23 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  check(live.nextTarget.name==='Husky Union Building','detail reconciles latest map target');
  }
 
+// Follow buttons honor the displayed action even before another tab's event arrives.
+{
+ body.replaceChildren();const key='uw-campus-codex-active-v1';store.set('uw-campus-codex-v1','{}');store.set(key,route.id);
+ const live=mount({progress:{state:{visited:[]}},landmarks},doc,storage);live.open();click('Campus quests');
+ store.set(key,'hub-community');
+ click('Stop following');
+ check(store.get(key)==='hub-community','stale stop must not clear another tab route');
+ check(live.nextTarget.name==='Husky Union Building','stale stop preserves current map destination');
+ check(doc.activeElement===button('Follow '+route.name),'stale stop keeps row focus');
+ click('Stop following');check(store.get(key)==='','current stop clears its route');
+ store.set(key,route.id);
+ click('Follow '+route.name);
+ check(store.get(key)===route.id,'stale follow remains explicit follow');
+ check(live.nextTarget.name===landmarks[0].name,'follow map target');
+ click('Stop following');check(live.nextTarget===null,'explicit stop clears target');
+}
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
