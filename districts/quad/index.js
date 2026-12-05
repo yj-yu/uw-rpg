@@ -1,71 +1,12 @@
 ﻿// Quad-specific mapped tree replacement. No invented tree coordinates.
 // See README.md for sources and integration.
 const quadSegmentDistance=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*dz,t=d?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/d)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dz)};
-// Ground-road widths and sidewalk rules adapted from the existing UW
-// systems/streets.js (317921e73e4e9ed47ae371f3a53e60066acc6a0f), not survey widths.
-const quadRoadWidths={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
+// Use the live authorized KAIST/SNU-derived UW renderer instead of maintaining
+// a second width parser and sidewalk policy. Shared changes (including
+// explicit OSM widths) now reach the Quad without copying rules again.
+// Keep the Quad's at-grade-only bridge exclusion and its own visual support.
+import {streetVisualWidth as quadStreetVisualWidth, sidewalkSigns as quadSidewalkSigns, exteriorStreet} from '../../systems/streets.js';
 const quadMotor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
-// Direct reuse of UW systems/streets.js mappedRoadWidth (blob 59b0fe00f1a6705c2b535e51cc111080f92beba4).
-// Keep this adapter self-contained for the existing data-URL module tests.
-function quadMappedRoadWidth(value) {
- const match=String(value??'').trim().match(/^(\d+(?:\.\d+)?)\s*(m|ft|feet|')?(?:\s*(\d+(?:\.\d+)?)\s*(?:in|"))?$/i);
- if(!match||match[3]&&!/^(ft|feet|')$/i.test(match[2]??''))return 0;
- const metric=/^(ft|feet|')$/i.test(match[2]??'')?Number(match[1])*.3048+Number(match[3]??0)*.0254:Number(match[1]);
- return metric>0&&metric<50?metric:0;
-}
-// Direct reuse of UW systems/streets.js streetVisualWidth (blob 81d8b3942e96fa32e0c0a9b762722c2799d98196),
-// including its authorized KAIST campus-roads.js service defaults. The
-// separate sidewalk rule follows UW streets.js blob b69fa3882a52ac7ab1f1f9d731a853444bc01e4a. Retain
-// mapped widths and use the same footprint for Quad roots and petals.
-function quadStreetVisualWidth(tags){
- const mapped=quadMappedRoadWidth(tags.width);
- if(mapped)return mapped;
- const kind=tags.highway||'';
- // Match UW streets.js at ad4dc6ed (#157), which reuses the authorized
- // KAIST makeWay lane estimate for explicitly mapped at-grade ramps.
- // As in the street renderer, an invalid but present width is not a
- // missing width. Exclude bridge decks and indoor passages.
- if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&
-    (!tags.bridge||tags.bridge==='no')&&!['yes','building_passage'].includes(tags.tunnel)&&
-    tags.width==null&&['1','2'].includes(String(tags.lanes))){
-  return Number(tags.lanes)*3.05+.4;
- }
- // Reuse UW streets.js (1aa2e547f85a90c80d17993453bd0c30ae42c1b2) ordinary one-way
- // lane widths from KAIST makeWay; keep the same conservative exclusions.
- // KAIST makeWay uses lane count before the road-class default. Extend the
- // pinned formula to ordinary Seattle one-way roads only where two or fewer
- // lanes are explicitly mapped and no mapped parking/shoulder/deck complicates
- // the estimate. Preserve service subtypes and all ambiguous geometry.
- if(/^(primary|secondary|tertiary|residential|unclassified|living_street|service)$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&
-    ['1','2'].includes(String(tags.lanes))&&!tags.service&&
-    (!tags.bridge||tags.bridge==='no')&&(!tags.tunnel||tags.tunnel==='no')&&
-    (!tags.indoor||tags.indoor==='no')&&(!tags.area||tags.area==='no')&&
-    (!tags.covered||tags.covered==='no')&&(!tags.layer||tags.layer==='0')&&
-    !Object.keys(tags).some(k=>/^(parking|shoulder|width:|lanes:)/.test(k))){
-  return Number(tags.lanes)*3.05+.4;
- }
- if(kind==='service'){
-  if(tags.service==='driveway')return 3.35;
-  if(tags.service==='parking_aisle')return 4.5;
- }
- if(kind==='footway'&&tags.footway==='sidewalk')return tags.segregated==='yes'?3.5:2.35;
- return quadRoadWidths[kind]||quadRoadWidths[kind.replace(/_link$/,'')]||3;
-}
-// Direct reuse of UW systems/streets.js sidewalkSigns (blob 64cbd8fe46c59fc575a252917d5b963be915f861).
-// Its authorized SNU roads.js adaptation uses the OSM way's right normal.
-function quadSidewalkSigns(tags,fallback=true){
- const hasSide=name=>{
-  const explicit=tags["sidewalk:"+name];
-  if(explicit)return explicit==="yes";
-  const both=tags["sidewalk:both"];
-  if(both)return both==="yes";
-  if(tags.sidewalk)return tags.sidewalk===name||tags.sidewalk==="both"||tags.sidewalk==="yes";
-  return fallback;
- };
- return [-1,1].filter(sign=>hasSide(sign===-1?"left":"right"));
-}
 // Reuse the existing UW street renderer's outer bend fan (systems/streets.js
 // blob 64cbd8fe46c59fc575a252917d5b963be915f861). Keep the same angular subdivision, including its
 // near-straight and U-turn guards; no new road geometry or map coordinates.
@@ -107,7 +48,7 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
  const paths=[];
  for(const r of world.roads||[]){
   const t=r?.tags||{},kind=t.highway;
-  if(!kind||['yes','building_passage'].includes(t.tunnel)||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
+  if(!kind||!exteriorStreet(t)||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
   if(quadPedestrianArea(r,t)){
    if(quadRingDistance(origin,r.points)<=radius+1.7)
     paths.push([r.points[0],r.points[0],0,withSurfaces?.062:undefined,r.points]);
