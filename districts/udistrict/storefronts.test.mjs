@@ -1280,3 +1280,26 @@ for(const p of [fixture,reverse]){
  assert.deepEqual(result[0].visibleBays,[0,1]);
  assert.deepEqual(planStorefronts({...mixed,roads:[...mixed.roads].reverse()}),result);
 }
+
+
+// The common shell uses its parsed OSM height without a 2 m minimum.
+// An overlay must not float above a short roof or decorate a broken shell.
+{
+ const input=height=>({...partialWorld,buildings:[{...partialWorld.buildings[0],
+  tags:{building:'retail',height}}]});
+ for(const height of ['-2','Infinity','-Infinity']){
+  assert.deepEqual(planStorefronts(input(height)),[]);
+ }
+ const low=planStorefronts(input('1.1'));
+ assert.equal(low[0].h,1.1);
+ assert.deepEqual(storefrontVertices(low,()=>0).ids,[]);
+ const short=planStorefronts(input('1.7'));
+ assert.equal(short[0].h,1.7);
+ const mesh=storefrontVertices(short,()=>0);
+ assert.equal(mesh.ids.length,1);
+ assert.ok(mesh.positions.filter((_,i)=>i%3===1).every(y=>y<=1.55+1e-9));
+ assert.deepEqual(planStorefronts(input(undefined)),clear);
+ const negativeLevels={...partialWorld,buildings:[{...partialWorld.buildings[0],
+  tags:{building:'retail','building:levels':'-1'}}]};
+ assert.deepEqual(planStorefronts(negativeLevels),[]);
+}
