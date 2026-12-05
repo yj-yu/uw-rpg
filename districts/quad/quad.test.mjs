@@ -2033,3 +2033,36 @@ if(T){
 
  console.log('Quad rejected candidates: road/building/DEM guard survives legacy composition, inventory preserved');
 }
+
+
+// Even when all mapped cherries fail the DEM guard, estimated row/woodland
+// proxies must not repopulate their locations. Exact neighbouring nodes win.
+{
+ const cherry=(id,point)=>({id,point,tags:{species:'Yoshino cherry'}});
+ const map={...w,roads:[],buildings:[],trees:[cherry(1,[-20,10]),cherry(2,[20,-10]),
+  {id:3,point:[-19,10],tags:{species:'fir'}}],
+  treeRows:[{id:4,points:[[20,-14],[20,14]],tags:{genus:'Prunus'}}]};
+ // The zero-tree path needs no GPU or Three.js dependency.
+ const stub={Group:class{constructor(){this.userData={};}}};
+ const scene={add(){throw Error('Invalid DEM must not create a cherry mesh');}};
+ const result=replaceQuadTrees(stub,scene,map,{heightAt:()=>NaN});
+ assert.equal(result.group.userData.treeCount,0);
+ assert.equal(result.group.userData.rejectedTreeNodes,2);
+ assert.deepEqual(result.world.trees.map(t=>t.id),[3]);
+ assert.equal(result.world.treeRows,map.treeRows);
+ assert.equal(map.trees.length,3);
+ assert.equal(result.landcoverBlocked(20,-10,.8),true);
+ assert.equal(result.landcoverBlocked(23.99,-10,.8),true);
+ assert.equal(result.landcoverBlocked(24,-10,.8),false);
+ assert.equal(result.landcoverBlocked(-19,10,.8),false);
+ const placementUrl=new URL('../../systems/tree-placement.js',import.meta.url);
+ const {selectTreeLocations}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(placementUrl)).toString('base64'));
+ // Midpoint samples of the 28 m row at the shared 8 m spacing.
+ const sampleRow=(points,spacing,place)=>{
+  assert.equal(spacing,8);
+  for(let z=points[0][1]+spacing/2;z<points[1][1];z+=spacing)place(20,z);
+ };
+ const placed=selectTreeLocations(result.world.trees,result.world.treeRows,result.landcoverBlocked,sampleRow);
+ assert.deepEqual(placed.map(t=>t.point),[[-19,10],[20,-2],[20,6]]);
+ console.log('Rejected Quad planting sites exclude estimated proxies without removing mapped neighbours');
+}
