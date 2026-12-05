@@ -556,6 +556,11 @@ export function quadCrownLeader(fork,tip,angle,heightAt,blocked=()=>false,scale=
   fork[1]+(tip[1]-fork[1])*.56,(fork[2]+tip[2])/2+Math.sin(angle)*reach];
  const rows=[[fork,joint,.12*scale,0x52443c],[joint,tip,.065*scale,0x63534a]];
  for(const [a,b,r] of rows){
+  // The embedded-start grid does not necessarily land on the nominal
+  // connection. Check it explicitly at this cylinder's own bark radius,
+  // as in quadArchJoint; preserve all existing samples.
+  const h=heightAt(a[0],a[2]);
+  if(!Number.isFinite(h)||a[1]-h<1.9||blocked(a[0],a[2],r*1.145))return [];
   const start=quadBranchStart(a,b,r),n=Math.max(1,Math.ceil(Math.hypot(b[0]-start[0],b[2]-start[2])/.10));
   for(let i=0;i<=n;i++){
    const t=i/n,x=start[0]+(b[0]-start[0])*t,y=start[1]+(b[1]-start[1])*t,z=start[2]+(b[2]-start[2])*t,h=heightAt(x,z);
@@ -572,6 +577,9 @@ export function quadTerminalClear(a,b,heightAt,blocked=()=>false,scale=1){
  if(!Number.isFinite(scale)||scale<=0||scale>1||
     ![a,b].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))return false;
  const radius=.04*scale,start=quadBranchStart(a,b,radius);
+ // Test the nominal joint as well as the existing embedded-start grid.
+ const h=heightAt(a[0],a[2]);
+ if(!Number.isFinite(h)||a[1]-h<1.9||blocked(a[0],a[2],radius*1.145))return false;
  const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-start[0],b[2]-start[2])/.10));
  for(let i=0;i<=steps;i++){
   const t=i/steps,x=start[0]+(b[0]-start[0])*t,y=start[1]+(b[1]-start[1])*t,z=start[2]+(b[2]-start[2])*t;

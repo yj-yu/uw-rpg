@@ -1971,3 +1971,27 @@ if(T){
 
  console.log('Primary limb caps and nominal connections checked at all crown scales');
 }
+
+
+// The embedded cylinder's sampling grid may skip its nominal connection.
+// Check that point using the individual cylinder radius, including a central
+// leader's second span whose parent uses a different clearance radius.
+{
+ const {quadCrownLeader,quadTerminalClear}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const a=[2,5,3],b=[3,5.7,3.2],tip=[2.4,8,3.5],flat=()=>0;
+ for(const scale of [1,.69/.95,.5]){
+  const leader=quadCrownLeader(a,tip,.5,flat,()=>false,scale);
+  assert.equal(leader.length,2);
+  assert(quadTerminalClear(a,b,flat,()=>false,scale));
+  for(const [p,,radius] of leader){
+   const hit=(x,z,r)=>Math.hypot(x-p[0],z-p[2])<1e-8&&Math.abs(r-radius*1.145)<1e-10;
+   assert.equal(quadCrownLeader(a,tip,.5,flat,hit,scale).length,0);
+  }
+  const hit=(x,z)=>Math.hypot(x-a[0],z-a[2])<1e-8;
+  for(const [height,blocked] of [[flat,hit],[(x,z)=>hit(x,z)?NaN:0,()=>false],[(x,z)=>hit(x,z)?5:0,()=>false]]){
+   assert(!quadTerminalClear(a,b,height,blocked,scale));
+   assert.equal(quadCrownLeader(a,tip,.5,height,blocked,scale).length,0);
+  }
+ }
+ console.log('Central leader and terminal limb nominal connection clearance');
+}
