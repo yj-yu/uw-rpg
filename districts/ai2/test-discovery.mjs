@@ -1714,3 +1714,22 @@ test('waterfront boundary range rejects a mapped-water sample despite a dry call
   assert.equal(q.waterEvidence,undefined);
   assert(!q.story.includes('sampled straight-line distances to the mapped NHD boundary'));
 });
+
+test('waterfront dry-ground offsets exclude an entry contradicted by mapped water',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[13,-2],[20,-2],[20,2],[13,2],[13,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.waterEvidence.primaryApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  assert.equal(p.waterEvidence.alternativeApproachGroundMinusWater,undefined);
+  assert(p.story.includes('sampled dry-ground elevation minus the same model water datum'));
+});
+test('a contradicted primary entry does not hide the independent dry alternative',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,-2],[7,-2],[7,2],[0,2],[0,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(p.waterEvidence.primaryApproachGroundMinusWater,undefined);
+  assert.deepEqual(p.waterEvidence.alternativeApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  const note=p.story.split('Field task: sampled dry-ground elevation minus the same model water datum')[1];
+  assert(note.includes('alternative entry 2.3 to 2.3 m'));
+  assert(!note.includes('primary entry'));
+});
