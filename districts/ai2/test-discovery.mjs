@@ -1894,3 +1894,29 @@ test('a valid primary entry remains comparable if only its alternative crosses m
   assert.equal(a.waterReferenceEvidence.alternativeApproachGroundMinusWater,undefined);
   assert(!a.story.includes('peer elevation and grade comparison withheld'));
 });
+
+test('inland peer comparison cross-checks NHD even when Waterway 15 is absent',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const markers=[];
+    const [a,b]=append(markers,w,open,{...terrainStub(()=>8),polygons:[{...lake,outer}]});
+    assert.equal(markers.length,2);
+    assert.equal(a.comparisonEvidence,undefined);
+    assert.equal(b.comparisonEvidence,undefined);
+    assert(a.story.includes('peer elevation and grade comparison withheld'));
+    assert.equal(a.waterReferenceEvidence,undefined);
+  }
+});
+test('NHD cross-check survives a reserved waterfront checkpoint without inventing a shared datum',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const reserved={name:'Ai2 Research Walk — Waterway 15',x:10,z:100};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  const markers=[reserved];
+  const [a,b]=append(markers,w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(markers.length,3);
+  assert.equal(markers[0],reserved);
+  assert.equal(a.comparisonEvidence,undefined);
+  assert.equal(b.comparisonEvidence,undefined);
+  assert.equal(b.waterReferenceEvidence,undefined);
+});
