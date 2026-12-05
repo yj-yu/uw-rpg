@@ -734,6 +734,18 @@ function withFieldNotes(target) {
     const v=mean.alternativeWalkingPercent;
     const label=v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
     notes.push('Alternative-only field task: signed mean model grade over 6 m: '+label+'. The primary entry is excluded; this is interpolated model terrain.');
+    // Preserve the complete dry alternative's field log, not just its grade.
+    // Elevations and vertical movement are rounded model samples, not a survey.
+    const profile=target.alternativeApproachProfile;
+    if(profile?.length && [alt.entryElevationMetres,alt.netRiseMetres,alt.sampledAscentMetres,alt.sampledDescentMetres].every(Number.isFinite)){
+      const elevations=profile.map(s=>s.modelElevationMetres);
+      if(elevations.every(Number.isFinite)){
+        const rise=alt.netRiseMetres;
+        const change=rise===0?'0.0 m (rounded)':(rise>0?'+':'')+rise.toFixed(1)+' m';
+        notes.push('Alternative-only elevation log (NAVD88): entry '+alt.entryElevationMetres.toFixed(1)+' m; sampled range '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m; signed net rise '+change+'.');
+        notes.push('Alternative-only sampled cumulative ascent '+alt.sampledAscentMetres.toFixed(1)+' m; descent '+alt.sampledDescentMetres.toFixed(1)+' m. These are rounded interpolated terrain observations, not surveyed path elevations or accessibility estimates.');
+      }
+    }
     if(Number.isFinite(mappedGrade?.alternativeWalkingPercent)){
       const m=mappedGrade.alternativeWalkingPercent;
       const mappedLabel=m===0?'0% (level tag)':Math.abs(m)+'% '+(m>0?'uphill':'downhill');
