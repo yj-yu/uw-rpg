@@ -269,6 +269,21 @@ export function streetVisualWidth(tags){
     tags.width==null&&['1','2'].includes(String(tags.lanes))){
   return Number(tags.lanes)*3.05+.4;
  }
+ // KAIST makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // missing-lane connector default is 3.7 m. Apply it only to explicitly
+ // one-way, at-grade connectors with explicit no-parking on both sides.
+ // This is a visual estimate, not a measured Seattle carriageway width.
+ if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&tags.lanes==null&&
+    (tags['parking:both']==='no'||tags['parking:lane:both']==='no_parking')&&
+    ['bridge','tunnel','indoor','covered','area'].every(k=>!tags[k]||tags[k]==='no')&&
+    (!tags.layer||tags.layer==='0')&&!tags.junction&&
+    !Object.keys(tags).some(k=>/^(shoulder|width:|lanes:|turn:lanes)/.test(k)||
+      k.startsWith('parking')&&!((k==='parking:both'&&tags[k]==='no')||
+        (k==='parking:lane:both'&&tags[k]==='no_parking'))||
+      k.startsWith('cycleway')&&!['no','separate'].includes(tags[k]))){
+  return 3.7;
+ }
  // KAIST makeWay uses lane count before the road-class default. Extend the
  // pinned formula to ordinary Seattle one-way roads only where two or fewer
  // lanes are explicitly mapped and no mapped parking/shoulder/deck complicates
