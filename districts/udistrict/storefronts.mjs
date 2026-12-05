@@ -137,6 +137,10 @@ export function planStorefronts(world,batchedIds){
   // Keep institutional/residential shells and all existing visibility guards.
   // A shop tag can describe an institutional workshop or a business inside
   // a residential building. Preserve the mapped institutional or residential shell.
+  // An indoor shop or subterranean building is not a street-facing shell.
+  // Apply the same explicit OSM surface policy as the Ave centerline above;
+  // keep its footprint in the occlusion index, never invent an exterior.
+  if(!surfaceTag(t.indoor)||['underground','underwater'].includes(t.location))continue;
   if(b.landmark||!surfaceTag(t['building:part'])||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery','bank','post_office'].includes(t.amenity)))continue;
   // Match the shared UW building batch's windowless/service shell rule.
   // Never cover a mapped blank wall or service roof with invented glazing.
