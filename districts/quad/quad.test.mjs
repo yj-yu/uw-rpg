@@ -2066,3 +2066,28 @@ if(T){
  assert.deepEqual(placed.map(t=>t.point),[[-19,10],[20,-2],[20,6]]);
  console.log('Rejected Quad planting sites exclude estimated proxies without removing mapped neighbours');
 }
+
+
+// A DEM-rejected candidate cannot reserve a duplicate ID or the existing
+// 5 cm exact-node clearance before a later usable mapped candidate.
+{
+ const cherry=(id,point)=>({id,point,tags:{species:'Yoshino cherry'}});
+ const fixture={...w,roads:[],buildings:[],trees:[
+  cherry(1,[-20,10]),cherry(1,[-20.02,10]),
+  cherry(2,[20,-10]),cherry(3,[20.02,-10]),cherry(4,[10,30])
+ ]};
+ const expected=[[-20.02,10],[20.02,-10],[10,30]];
+ for(const bad of [NaN,Infinity,-Infinity]){
+  const heightAt=x=>x===-20||x===20?bad:30;
+  assert.deepEqual(quadTreeSites(fixture,{heightAt}),expected);
+ }
+ assert.deepEqual(quadTreeSites(fixture,{heightAt:()=>30}),quadTreeSites(fixture));
+ assert.deepEqual(quadTreeSites(fixture,{heightAt:()=>NaN}),[]);
+ assert.deepEqual(quadTreeSites(fixture,{heightAt:x=>x===-20||x===20?NaN:30,blocked:x=>x===-20.02}),[[20.02,-10],[10,30]]);
+ if(T){
+  const grove=createQuadDistrict(T,fixture,{heightAt:x=>x===-20||x===20?NaN:30});
+  assert.deepEqual(grove.userData.sites,expected);
+  assert.deepEqual(grove.userData.osmTreeIds,[1,3,4]);
+ }
+ console.log('Quad DEM validation precedes duplicate ID and proximity reservation');
+}
