@@ -278,11 +278,16 @@ export function researchPlan(b) {
       // Northshore's entrance photo shows broad dark bottom door rails.
       // Approximate a 300 mm kick rail, with the glass stopping at its head
       // and the rail fitted between the existing 55 mm vertical jambs.
-      const kickHeight=.30, glassBottom=sill+kickHeight, glassTop=sill+dh-.06;
-      add("lobby",t,(glassBottom+glassTop)/2,dw-.10,glassTop-glassBottom,.065,.18);
+      // Fit the lower pane to the clear jamb span and underside of the head rail.
+      const kickHeight=.30, glassBottom=sill+kickHeight, glassTop=sill+dh-.045;
+      add("lobby",t,(glassBottom+glassTop)/2,dw-.055,glassTop-glassBottom,.065,.18);
       add("black",t,sill+kickHeight/2,dw-.055,kickHeight,.11,.20);
       panels.at(-1).lsbEntryTrim="kickRail";
-      for(const side of [-1,1])add("black",t+side*dw/2,sill+dh/2,.055,dh,.12,.20);
+      // Stop lower jambs at the underside of the continuous head rail.
+      for(const side of [-1,1]){
+       add("black",t+side*dw/2,sill+(dh-.045)/2,.055,dh-.045,.12,.20);
+       panels.at(-1).lsbEntryTrim="lowerJamb";
+      }
       add("black",t,sill+dh,dw+.06,.09,.13,.20);
       // Fit the upper glazing to the clear opening between the dark jambs
       // and rails, eliminating the 25 mm overlap at the top and side gaps.
