@@ -331,7 +331,12 @@ function supportedCampusSuzzalloRoof(T,entry){
     const ray=new T.Raycaster(new T.Vector3(x,model.position.y+50,z),new T.Vector3(0,-1,0));
     const hit=ray.intersectObject(model,true)[0];
     const material=hit&&(Array.isArray(hit.object.material)?hit.object.material[hit.face.materialIndex]:hit.object.material);
-    if(!hit||material?.name!==SOURCE_ROOF||Math.abs(hit.point.y-model.position.y-20.4)>.025)return null;
+    if(!hit||material?.name!==SOURCE_ROOF||!material.visible||material.transparent||
+       material.opacity!==1||material.alphaTest!==0||
+       Math.abs(hit.point.y-model.position.y-20.4)>.025)return null;
+    // Raycaster ignores render visibility; never authorize a floating roof.
+    if(!hit.object.layers.isEnabled(0))return null;
+    for(let object=hit.object;object;object=object.parent)if(!object.visible)return null;
     probes++;
   }
   return {p,model,probes};
@@ -600,17 +605,25 @@ function addRidgeFlashing(T,p,scenes,baked){
     if(o.isMesh&&(o.name===name||o.material?.name===name))meshes.push(o);
   });
   if(meshes.length!==scenes.length)return;
-  const size=32,pixels=new Uint8Array(size*4);
+  const size=32,pixels=new Uint8Array(size*4),tints=new Uint8Array(size*4);
   for(let x=0;x<size;x++){
     const d=Math.min(x,size-x);
     const value=Math.round(150+90*Math.min(1,d/3));
     pixels.set([value,value,value,255],4*x);
+    // Independent neutral diffuse shading of the estimated folded joints.
+    const shade=Math.round(255-18*(1-Math.min(1,d/2)));
+    tints.set([shade,shade,shade,255],4*x);
   }
   const map=new T.DataTexture(pixels,size,1,T.RGBAFormat,T.UnsignedByteType);
   map.name='Suzzallo estimated ridge flashing joints';
   map.wrapS=T.RepeatWrapping;map.wrapT=T.ClampToEdgeWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;
+  const tint=new T.DataTexture(tints,size,1,T.RGBAFormat,T.UnsignedByteType);
+  tint.name='Suzzallo estimated ridge flashing seam tint';
+  tint.wrapS=T.RepeatWrapping;tint.wrapT=T.ClampToEdgeWrapping;
+  tint.magFilter=T.LinearFilter;tint.minFilter=T.LinearMipmapLinearFilter;
+  tint.generateMipmaps=true;tint.needsUpdate=true;
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
   const {start,end,near,far,eave,ridge}=p.roof;
   const mid=(near+far)/2,period=(end-start)/Math.ceil((end-start)/.75);
@@ -629,7 +642,7 @@ function addRidgeFlashing(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=g;mesh.material=mesh.material.clone();
-    mesh.material.bumpMap=map;mesh.material.bumpScale=.004;
+    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.bumpScale=.004;
     mesh.material.needsUpdate=true;
   }
 }
