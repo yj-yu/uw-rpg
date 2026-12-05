@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {createSuzzalloGLBLOD,installSuzzalloVisual,loadAndInstallSuzzalloVisual} from '../../../assets/buildings/gothic/suzzallo-glb.mjs';
+const b=JSON.parse(readFileSync(new URL('./suzzallo-fixture.json',import.meta.url)));
+const loader=new GLTFLoader();
+const load=detail=>{const bytes=readFileSync(new URL('../../../assets/buildings/gothic/suzzallo-'+detail+'.glb',import.meta.url));return loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');};
+const pair=async()=>{const [high,low]=await Promise.all(['high','low'].map(load));return {high,low};};
+const terrainHeightAt=(x,z)=>2+.02*x+.01*z;
+const scene=new T.Scene(),old=new T.Group();old.position.y=5;scene.add(old);
+const entry={id:b.id,name:'Suzzallo Library',mesh:old,source:'mapped-relation',footprint:b.points,holes:b.holes};
+const args={scene,buildings:[b],reviewBuildings:[entry],terrainHeightAt};
+const assets=await pair();
+assert.equal(installSuzzalloVisual(T,{...args,...assets,buildings:[b,b]}),null);
+assert.equal(installSuzzalloVisual(T,{...args,...assets,reviewBuildings:[{...entry,holes:[]}]}),null);
+assert.throws(()=>installSuzzalloVisual(T,{...args,...assets,terrainHeightAt:()=>NaN}));
+assert.equal(old.parent,scene);assert.equal(entry.mesh,old);
+const root=installSuzzalloVisual(T,{...args,...assets});
+assert(root);assert.equal(scene.children.length,1);assert.equal(old.parent,null);assert.equal(entry.mesh,root);
+assert.equal(root.position.y,5);assert.equal(entry.holes,b.holes);assert.equal(root.children.length,2);
+const lod=root.children[0],skirt=root.children[1];assert(lod.isLOD);assert(skirt.isMesh);
+const camera=new T.PerspectiveCamera();
+for(const [distance,index] of [[20,0],[100,1],[90,1],[80,0]]){
+ camera.position.copy(root.position).x+=distance;camera.updateMatrixWorld(true);lod.update(camera);
+ assert.equal(lod.getCurrentLevel(),index);assert.equal(lod.levels[index].object.visible,true);assert.equal(lod.levels[1-index].object.visible,false);assert(skirt.visible);
+}
+assert.equal(installSuzzalloVisual(T,{...args,...await pair()}),null);
+assert.equal(createSuzzalloGLBLOD(T,{...b,holes:[]},...Object.values(await pair()),{terrainHeightAt}),null);
+const old2=new T.Group();old2.position.y=5;scene.remove(root);scene.add(old2);entry.mesh=old2;entry.source='mapped-relation';
+let requests=0;const parsed=await pair();
+const fake={loadAsync:async url=>{requests++;return url.endsWith('high.glb')?parsed.high:parsed.low;}};
+const a=loadAndInstallSuzzalloVisual(T,args,fake),c=loadAndInstallSuzzalloVisual(T,args,fake);
+assert.equal(a,c);assert(await a);assert.equal(requests,2);assert.equal(scene.children.length,1);
+console.log('Suzzallo actual GLTFLoader, single swap, courtyard, failure and LOD checks passed');
