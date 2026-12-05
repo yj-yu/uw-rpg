@@ -1245,3 +1245,25 @@ for(const p of [fixture,reverse]){
  assert.deepEqual(planStorefronts({...partialWorld,roads:[wide,narrow]}),result);
  assert.ok(storefrontVertices(result,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
 }
+
+
+// Indoor or explicitly concealed roads cannot provide ground-level facade
+// frontage. Covered outdoor ways and explicit indoor=no remain eligible.
+{
+ const road=partialWorld.roads[0];
+ const input=tags=>({...partialWorld,roads:[{...road,tags:{...road.tags,...tags}}]});
+ for(const tags of [{indoor:'yes'},{indoor:'corridor'},{location:'underground'},
+                    {location:'underwater'},{indoor:'no',location:'underground'}]){
+  const plans=planStorefronts(input(tags));
+  assert.deepEqual(plans,[]);
+  assert.deepEqual(storefrontVertices(plans,()=>0).ids,[]);
+ }
+ for(const tags of [{indoor:'no'},{location:'surface'},{covered:'yes'},{indoor:'no',layer:'0'}]){
+  assert.deepEqual(planStorefronts(input(tags)),clear);
+ }
+ const mixed={...partialWorld,roads:[{...road,points:[[-20,-12],[6,-12]]},
+  {...road,id:11,tags:{...road.tags,indoor:'yes'},points:[[6,-12],[32,-12]]}]};
+ const result=planStorefronts(mixed);
+ assert.deepEqual(result[0].visibleBays,[0,1]);
+ assert.deepEqual(planStorefronts({...mixed,roads:[...mixed.roads].reverse()}),result);
+}
