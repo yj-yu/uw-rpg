@@ -2388,3 +2388,35 @@ if(T){
   assert.equal(quadPetalLift(1.9,0,driveway,0),0);
   assert.equal(quadPetalLift(2.2,0,aisle,0),.047);
  }
+
+ // Use the actual KAIST-derived separately mapped sidewalk widths and
+ // explicit sidewalk tags even on service / living-street motor roads.
+ {
+  const road=tags=>({roads:[{tags,points:[[0,-10],[0,10]]}]});
+  for(const [tags,width] of [
+   [{highway:'footway',footway:'sidewalk'},2.35],
+   [{highway:'footway',footway:'sidewalk',segregated:'yes'},3.5],
+   [{highway:'footway',footway:'sidewalk',segregated:'no'},2.35],
+   [{highway:'footway',footway:'sidewalk',segregated:'yes',width:'2'},2],
+   [{highway:'footway'},2.1]
+  ]){
+   const strips=quadRoadSegments(road(tags),[0,0],50,true);
+   assert.equal(strips.length,1);
+   assert(Math.abs(strips[0][2]-width/2)<1e-9);
+  }
+  for(const highway of ['service','living_street','unclassified','trunk']){
+   for(const [tags,count] of [[{},1],[{sidewalk:'both'},5],[{sidewalk:'left'},3],[{sidewalk:'no'},1],[{'sidewalk:right':'yes'},3],[{sidewalk:'both','sidewalk:left':'no'},3]]){
+    const strips=quadRoadSegments(road({highway,...tags}),[0,0],50,true);
+    assert.equal(strips.length,count);
+   }
+  }
+  const wide=quadRoadSegments(road({highway:'footway',footway:'sidewalk',segregated:'yes'}),[0,0],50,true);
+  assert.equal(quadPetalLift(1.5,0,wide,0),.065);
+  const explicit=quadRoadSegments(road({highway:'service',service:'driveway',sidewalk:'left'}),[0,0],50,true);
+  assert.equal(quadPetalLift(2.3,0,explicit,0),.085);
+  assert.equal(quadPetalLift(-2.3,0,explicit,0),0);
+  const tree=(tags,point)=>({...w,buildings:[],...road(tags),trees:[{id:1,point,tags:{species:'Yoshino cherry'}}]});
+  assert.deepEqual(quadTreeSites(tree({highway:'footway',footway:'sidewalk',segregated:'yes'},[2,0])),[]);
+  assert.deepEqual(quadTreeSites(tree({highway:'service',service:'driveway',sidewalk:'left'},[2.7,0])),[]);
+  assert.deepEqual(quadTreeSites(tree({highway:'service',service:'driveway',sidewalk:'left'},[-2.7,0])),[[-2.7,0]]);
+ }
