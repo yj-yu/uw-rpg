@@ -125,7 +125,41 @@ assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
  assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
  console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
 }
-const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
+// Explicit concealed courses are not ground-level ribbons. A negative layer
+// or partial cover alone does not establish which parts are underground.
+{
+ const hidden=[
+  {location:'underground'},{location:'underwater'},{waterway:'pressurised'},
+  {man_made:'pipeline'},{covered:'yes'},{tunnel:'flooded'},{tunnel:'culvert'},
+  {tunnel:'no',location:'underground'},{covered:'no',waterway:'pressurised'}
+ ];
+ const visible=[
+  {},{location:'overground'},{covered:'no'},{covered:'partial'},
+  {layer:'-1'},{bridge:'no'},{tunnel:'no'},{layer:'-2',tunnel:'no'},
+  {waterway:'ditch',intermittent:'yes'},{waterway:'canal',covered:'partial'}
+ ];
+ const way=tags=>({tags:{waterway:'stream',...tags},points:[[0,0],[4,1]]});
+ const original=JSON.stringify(world.waterways);
+ for(const tags of hidden){
+  const concealed=way(tags),open=way({});
+  const result=osmWaterwayLines([concealed,open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ for(const tags of visible){
+  const open=way(tags),result=osmWaterwayLines([open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ assert.equal(JSON.stringify(world.waterways),original);
+ console.log('Explicit buried, pressurised and fully covered OSM course overlay guards passed');
+}
+const exposed=world.waterways.filter(w=>{
+ const t=w.tags||{};
+ return (!t.tunnel||t.tunnel==='no')&&
+  !['underground','underwater'].includes(t.location)&&
+  t.waterway!=='pressurised'&&t.man_made!=='pipeline'&&t.covered!=='yes';
+});
 assert.equal(osmLines.length,exposed.length);
 for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
 assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===328051619)?.points));
@@ -818,3 +852,183 @@ function sidewalkRegression(sidewalkSigns,buildStreets,assert){
  return count;
 }
 console.log('SNU sidewalk-side geometry assertions passed:',sidewalkRegression(sidewalkSigns,buildStreets,assert));
+
+// Directional road paint: SNU right normal and laneCentre, using existing Seattle widths.
+import {opposingLaneDivider,sharrowDirections,sharrowPose} from '../systems/streets.js';
+function directionalPaintRegression(buildStreets,opposingLaneDivider,sharrowDirections,sharrowPose,world,assert){
+ let count=0;
+ const check=(value,message)=>{assert(value,message);count++;};
+ const eq=(a,b)=>{assert.deepEqual(a,b);count++;};
+ const close=(a,b)=>check(Math.abs(a-b)<1e-8,'Expected '+b+', got '+a);
+ const cases=[
+  [{lanes:'3','lanes:forward':'2','lanes:backward':'1'},-1,[1]],
+  [{lanes:'3','lanes:forward':'1','lanes:backward':'2'},1,[-1]],
+  [{lanes:'3','lanes:forward':'2'},-1,[1]],
+  [{lanes:'3','lanes:backward':'2'},1,[-1]]
+ ];
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [tags,center,white] of cases){
+  close(opposingLaneDivider(tags,3,6),center);
+  for(const [ux,uz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[ux*6,uz*6]],tags:{highway:'secondary',width:'6',sidewalk:'no',...tags}}]);
+   const offsets=kind=>bins[kind].map(([x,,z])=>x*-uz+z*ux);
+   const yellow=offsets('yellow'),dashed=offsets('white');
+   eq(yellow.length,2);close(yellow[0],center-.1);close(yellow[1],center+.1);
+   eq(dashed.length,white.length);white.forEach((v,i)=>close(dashed[i],v));
+   for(const sign of [-1,1]){
+    const pose=sharrowPose([0,0],ux,uz,3,sign,6,2);
+    close(pose.center[0]*-uz+pose.center[1]*ux,sign*1.5);
+    close(pose.center[0]*ux+pose.center[1]*uz,3);
+    close(pose.along[0],ux*sign);close(pose.along[1],uz*sign);
+   }
+  }
+ }
+ close(opposingLaneDivider({'lanes:forward':'2','lanes:backward':'2'},3,6),0);
+ close(opposingLaneDivider({'lanes:forward':'2','lanes:both_ways':'1'},4,8),0);
+ close(opposingLaneDivider({'lanes:forward':'1.5'},3,6),0);
+ const shared='shared_lane';
+ for(const [tags,expected] of [
+  [{cycleway:shared},[1,-1]],[{'cycleway:right':shared},[1]],[{'cycleway:left':shared},[-1]],
+  [{cycleway:shared,'cycleway:left':'track'},[1]],
+  [{cycleway:shared,'cycleway:both':'no','cycleway:left':shared},[-1]],
+  [{oneway:'yes','cycleway:left':shared},[]],[{oneway:'yes','cycleway:right':shared},[1]],
+  [{oneway:'-1','cycleway:left':shared},[-1]],[{oneway:'-1','cycleway:right':shared},[]],
+  [{oneway:'1',cycleway:shared},[1]],[{oneway:'true',cycleway:shared},[1]],[{},[]]
+ ])eq(sharrowDirections(tags),expected);
+ for(const r of world.roads){
+  const tags=r.tags||{},f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']),n=Number(tags.lanes);
+  if(!(f>0&&b>0&&f!==b&&f+b===n&&n<=8&&Number.isInteger(f)&&Number.isInteger(b))||Number(tags['lanes:both_ways'])>0)continue;
+  const divider=opposingLaneDivider(tags,n,10);
+  close(5-divider,10*f/n);close(divider+5,10*b/n);
+ }
+ return count;
+}
+console.log('SNU directional road paint assertions passed:',directionalPaintRegression(buildStreets,opposingLaneDivider,sharrowDirections,sharrowPose,world,assert));
+
+
+import {sharedTurnBounds} from '../systems/streets.js';
+function sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ const close=(a,b)=>check(Math.abs(a-b)<1e-8,'Expected '+b+', got '+a);
+ const tags={highway:'primary',sidewalk:'no','lanes:both_ways':'1','turn:lanes:both_ways':'left'};
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [f,b] of [[1,1],[2,2],[2,1],[1,2]]){
+  const lanes=f+b+1,width=lanes*3,t={...tags,lanes:String(lanes),width:String(width),'lanes:forward':String(f),'lanes:backward':String(b)};
+  const expected=[b*3-width/2,(b+1)*3-width/2],bounds=sharedTurnBounds(t,lanes,width);
+  close(bounds[0],expected[0]);close(bounds[1],expected[1]);
+  for(const [ux,uz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[ux*6,uz*6]],tags:t}]);
+   const offsets=kind=>bins[kind].map(([x,,z])=>x*-uz+z*ux).sort((a,b)=>a-b);
+   const y=offsets('yellow'),white=offsets('white');
+   check(y.length===4,'Four shared-turn boundary lines');
+   [expected[0]-.1,expected[0]+.1,expected[1]-.1,expected[1]+.1].forEach((v,i)=>close(y[i],v));
+   check(white.length===lanes-3,'No white line inside shared turn lane');
+   for(const off of white)check(off<expected[0]||off>expected[1],'White line outside shared lane');
+   check(bins.yellow.filter(x=>x[5]<4).length===2,'Two broken inner lines');
+   const disabled=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[ux*6,uz*6]],tags:{...t,lane_markings:'no'}}]);
+   check(disabled.yellow.length===0&&disabled.white.length===0,'Respect no markings');
+  }
+  for(const extra of [{oneway:'-1'},{'turn:lanes:both_ways':undefined},{'lanes:backward':'0'},{'lanes:both_ways':'2'}])check(sharedTurnBounds({...t,...extra},lanes,width)===null,'Reject ambiguous layout');
+ }
+ let mapped=0;
+ for(const r of world.roads){const t=r.tags||{},lanes=Number(t.lanes);if(t['lanes:both_ways']!=='1'||t['turn:lanes:both_ways']!=='left')continue;
+  const bounds=sharedTurnBounds(t,lanes,lanes*3);check(!!bounds,'Mapped shared turn lane '+r.id);close(bounds[1]-bounds[0],3);mapped++;
+ }
+ check(mapped>0,'Mapped Seattle turn lanes exist');
+ return {count,mapped};
+}
+console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert));
+
+
+// Reviewed OSM bridge IDs remain valid, but refreshes can add access
+// restrictions or malformed coordinates. Do not silently open such spans.
+{
+ const h=(x,z)=>12+x*.01,ids=[4921383,160546651,4704942];
+ let checks=0;
+ const check=(v,m)=>{assert.ok(v,m);checks++;};
+ const real=world.roads.filter(r=>ids.includes(Number(r.id)));
+ check(real.length===3,'Three reviewed OSM bridge ways');
+ check(createBridgeDecks(real,h).size===3,'Existing reviewed bridge IDs retained');
+ for(const road of real){
+  const id=String(road.id);
+  for(const tags of [{access:'customers'},{foot:'destination'},{opening_hours:'Mo-Fr 08:00-17:00'},
+   {seasonal:'yes'},{construction:'yes'},{status:'closed'},{smoothness:'impassable'},
+   {tunnel:'yes'},{indoor:'yes'},{'oneway:foot':'yes'},{'foot:oneway':'-1'},
+   {'access:conditional':'no @ (sunset-sunrise)'},{'foot:forward':'no'},{'foot:oneway:conditional':'yes @ (Mo-Fr)'}])
+   check(!createBridgeDecks([{...road,tags:{...road.tags,...tags}}],h).has(id),'Restricted bridge '+JSON.stringify(tags));
+  for(const points of [[null,[10,0]],[[0,0],null],[[0,0],[10,NaN]],[[0,0],[10]],[[0,0],[10,0,0]],Array(2)])
+   check(createBridgeDecks([{...road,points}],h).size===0,'Malformed bridge points');
+  for(const tags of [{},{access:'yes',foot:'designated'},{opening_hours:'24/7',seasonal:'no',construction:'no',tunnel:'no',indoor:'no','oneway:foot':'no'}]){
+   const decks=createBridgeDecks([{...road,tags:{...road.tags,...tags},points:[[0,0],[10,0]]}],h);
+   check(decks.has(id),'Public bridge retained');
+   check(advanceBridgeWalk(decks,null,[-.2,0],[.2,0],h).id===id,'Landing preserved');
+  }
+ }
+ check(createBridgeDecks([null,...real],h).size===3,'Null record does not discard valid spans');
+ console.log('Reviewed bridge access and coordinate guards: '+checks+' assertions passed');
+}
+
+// The OSM intermittent ditch remains a mapped centerline, but the preview
+// must not represent uncertain flow as a permanent water surface.
+{
+ const {waterwayOverlays}=await import('../systems/terrain.js');
+ const source=world.waterways.find(w=>Number(w.id)===1149037106);
+ assert(source&&source.tags.intermittent==='yes');
+ const actual=osmWaterwayLines(world.waterways);
+ assert.equal(actual.filter(w=>w.intermittent).length,1);
+ assert.equal(actual.find(w=>w.intermittent).points,source.points);
+ const pass=poly=>poly; // actual triangle emission; no clipping for this small synthetic case
+ const emit=(poly,fn)=>fn(pass(poly));
+ const ground=(x,z)=>3+x*.1+z*.2;
+ const none=()=>undefined;
+ const tags={waterway:'ditch'};
+ const cases=[
+  [{...tags,intermittent:'yes'},true],
+  [{...tags,seasonal:'winter'},true],
+  [{...tags,seasonal:'yes'},true],
+  [{...tags,intermittent:'no',seasonal:'no'},false],
+  [tags,false]
+ ];
+ for(const [t,expected] of cases){
+  const line=osmWaterwayLines([{tags:t,points:[[0,0],[4,0]]}])[0];
+  assert.equal(line.intermittent,expected);
+  const {stream,channel}=waterwayOverlays([line],ground,none,emit);
+  const rendered=expected?channel:stream,empty=expected?stream:channel;
+  assert(rendered.index.length>0);assert.equal(empty.index.length,0);
+  for(let i=0;i<rendered.position.length;i+=3){
+   const [x,y,z]=rendered.position.slice(i,i+3);
+   assert(Math.abs(y-ground(x,z)-(expected?.025:.14))<1e-9);
+  }
+  const flooded=waterwayOverlays([line],ground,()=>({level:5}),emit);
+  const wetBin=expected?flooded.channel:flooded.stream;
+  for(let i=0;i<wetBin.position.length;i+=3){
+   const [x,y,z]=wetBin.position.slice(i,i+3);
+   assert(Math.abs(y-(expected?Math.min(ground(x,z)+.025,4.98):4.98))<1e-9);
+  }
+  // Deep and shallow synthetic ground, plus a shoreline transition.
+  // Only the schematic earth ribbon is kept on the terrain; the permanent
+  // stream still uses the existing lake-level rendering rule.
+  for(const terrain of [()=>-2,()=>6,ground]){
+   for(const waterAt of [()=>({level:5}),x=>x>2?{level:5}:undefined]){
+    const overlay=waterwayOverlays([line],terrain,waterAt,emit);
+    const bin=expected?overlay.channel:overlay.stream;
+    assert(bin.index.length>0);
+    for(let i=0;i<bin.position.length;i+=3){
+     const [x,y,z]=bin.position.slice(i,i+3),lake=waterAt(x,z),h=terrain(x,z);
+     const target=expected?(lake?Math.min(h+.025,lake.level-.02):h+.025):(lake?lake.level-.02:h+.14);
+     assert(Math.abs(y-target)<1e-9);
+    }
+   }
+  }
+ }
+ const malformed={points:[[0,0],[4,0]],ftype:460,order:'unknown'};
+ assert.deepEqual(waterwayOverlays([malformed],ground,none,emit),waterwayOverlays([{...malformed,order:1}],ground,none,emit));
+ const real=waterwayOverlays([...dem.waterways,...actual],ground,none,emit);
+ assert(real.stream.index.length>0&&real.channel.index.length>0);
+ assert(real.stream.position.every(Number.isFinite)&&real.channel.position.every(Number.isFinite));
+ console.log('OSM intermittent channel: mapped ditch preserved, separate terrain ribbon, lake offset and finite geometry verified');
+}
