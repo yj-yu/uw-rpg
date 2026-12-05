@@ -465,6 +465,22 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   body.replaceChildren();const rr=mount({progress:rp,landmarks:points},doc,storage);rr.open();check(rr.count===4&&rr.nextTarget===null,'radio restore');
  }
 
+
+ // A queued route change must not leave keyboard focus on a hidden continuation.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1','{}');store.set('uw-campus-codex-active-v1',route.id);
+  const first=LORE.find(x=>x.id===ids[0]);
+  const live=mount({progress:{state:{visited:[first.place]}},landmarks},doc,storage);live.open();
+  click('Next quest step');click(first.options[first.answer]);
+  const continuation=button('Continue followed quest');
+  check(doc.activeElement===continuation,'continuation initially focused');
+  store.set('uw-campus-codex-active-v1','hub-community');
+  click('Continue followed quest');
+  check(continuation.hidden,'stale continuation hidden');
+  check(doc.activeElement!==continuation&&doc.activeElement.textContent.includes('HUB Community Night'),'stale continuation moves focus to current guidance');
+  check(live.count===1,'stale continuation does not grant another stamp');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
