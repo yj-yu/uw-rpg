@@ -507,10 +507,55 @@ function addRakeStone(T,p,scenes,baked){
   }
 }
 
+// Estimated overlapping ridge flashing sections. A small shared linear height
+// field gives the existing eight-triangle cap a legible longitudinal joint
+// rhythm without adding geometry or changing the silhouette. No photo pixels.
+function addRidgeFlashing(T,p,scenes,baked){
+  const name='South wing folded ridge cap';
+  const meshes=[];
+  for(const scene of scenes)scene.traverse(o=>{
+    if(o.isMesh&&(o.name===name||o.material?.name===name))meshes.push(o);
+  });
+  if(meshes.length!==scenes.length)return;
+  const size=32,pixels=new Uint8Array(size*4);
+  for(let x=0;x<size;x++){
+    const d=Math.min(x,size-x);
+    const value=Math.round(150+90*Math.min(1,d/3));
+    pixels.set([value,value,value,255],4*x);
+  }
+  const map=new T.DataTexture(pixels,size,1,T.RGBAFormat,T.UnsignedByteType);
+  map.name='Suzzallo estimated ridge flashing joints';
+  map.wrapS=T.RepeatWrapping;map.wrapT=T.ClampToEdgeWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const {start,end,near,far,eave,ridge}=p.roof;
+  const mid=(near+far)/2,period=(end-start)/Math.ceil((end-start)/.75);
+  // Unfold the raised cap, not the underlying roof, at metric scale.
+  const slope=Math.hypot(1,2*(ridge-eave)/(far-near)+.065/.14);
+  for(const mesh of meshes){
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
+    const uv=new Float32Array(a.count*2);
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
+      const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az)-mid;
+      const nt=Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az));
+      const endFace=nt>.5;
+      uv[2*i]=(endFace?d:t)/period;
+      uv[2*i+1]=(endFace?a.getY(i)-ridge:d*slope)/period;
+    }
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.bumpMap=map;mesh.material.bumpScale=.004;
+    mesh.material.needsUpdate=true;
+  }
+}
+
 function addRoofSurfaceDetails(T,p,scenes,baked){
   addGableMasonry(T,p,scenes,baked);
   addSlateRelief(T,p,scenes,baked);
   addRakeStone(T,p,scenes,baked);
+  addRidgeFlashing(T,p,scenes,baked);
 }
 
 export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
