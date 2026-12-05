@@ -10,7 +10,7 @@ if(typeof globalThis.document==='undefined'){
   return {getContext(type){assert.equal(type,'2d');return {fillRect(){},beginPath(){},ellipse(){},fill(){}};}};
  }};
 }
-import {villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+import {makeVillageRingLookup,villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -247,7 +247,7 @@ function surfaceHits(g,x,z){
 }
 const overlap=pavingGeometry(T,[plazaFixture,road(203,{...base,surface:'concrete',width:'1'},[[1,2],[7,2]])],()=>-999,ground);
 const overlapHits=surfaceHits(overlap,4.1,2.1);
-assert(overlapHits.some(h=>h.kind===0)&&overlapHits.some(h=>h.kind===1));
+assert(overlapHits.some(h=>h.kind===3)&&overlapHits.some(h=>h.kind===1));
 assert.equal(overlapHits.sort((a,b)=>b.y-a.y)[0].kind,1,'Mapped plaza material must be visible above overlapping centerline');
 assert(Math.abs(overlapHits[0].y-drape.height(4.1,2.1)-.078)<.0001);
 assert(!isVillagePlaza({...plazaFixture,points:plazaFixture.points.slice(0,-1)}));
@@ -416,7 +416,7 @@ const villageLane=p.promenades.find(r=>r.id===114714427);
 assert(villageLane&&villageLane.tags.surface==='concrete');
 const [laneA,laneB]=villageLane.points.slice(1,3);
 const laneHits=surfaceHits(realGeom,(laneA[0]+laneB[0])/2,(laneA[1]+laneB[1])/2);
-assert(laneHits.some(h=>h.kind===0)&&laneHits.some(h=>h.kind===1));
+assert(laneHits.some(h=>h.kind===3)&&laneHits.some(h=>h.kind===1));
 assert.equal(laneHits.sort((a,b)=>b.y-a.y)[0].kind,1);
 const villageGreenLoop=p.promenades.find(r=>r.id===913605367);
 assert(villageGreenLoop);assertLoopSeam(villageGreenLoop);
@@ -1663,4 +1663,20 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.deepEqual(gardenCoverSites(...args,eligible),sites);
  assert.equal(JSON.stringify(world),before);
  console.log('Village garden crown mitre clearance passed');
+}
+
+// Keep exact inclusive furniture and strict garden boundaries, including
+// negative grid coordinates, concave gaps and oversized parcel overflow.
+{
+ const square=(x,z,s)=>[[x,z],[x+s,z],[x+s,z+s],[x,z+s],[x,z]];
+ const bounds=ring=>({ring,minX:Math.min(...ring.map(p=>p[0])),minZ:Math.min(...ring.map(p=>p[1])),maxX:Math.max(...ring.map(p=>p[0])),maxZ:Math.max(...ring.map(p=>p[1]))});
+ const rings=[square(20,20,8),square(-25,-25,10),square(1000,1000,1800),[[0,0],[8,0],[8,2],[2,2],[2,8],[0,8],[0,0]]].map(bounds);
+ const inclusive=makeVillageRingLookup(rings),strict=makeVillageRingLookup(rings,false);
+ assert(inclusive(19,24,1));assert(!strict(19,24,1));
+ assert(inclusive(-26,-20,1));assert(!strict(-26,-20,1));
+ assert(inclusive(20,24,0));assert(strict(24,24,0));
+ assert(!inclusive(5,5,1));assert(inclusive(1,5,0));
+ assert(inclusive(1900,1900,0));assert(!inclusive(900,900,10));
+ assert(inclusive(0,0,1));assert(inclusive(-1000,-1000,3000));
+ console.log('Village indexed parcel clearance boundaries passed');
 }

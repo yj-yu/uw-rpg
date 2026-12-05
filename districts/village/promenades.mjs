@@ -425,27 +425,45 @@ function surfaceClearanceSegments(roads){
 // adapter (systems/campus-furniture.js, blob 0a04ac4c2fda64c851515866a45b6cc2c171464c).
 // Index the true half-width; expand the query by the caller's radius.
 // Keep the exact distance predicate, including strict boundary semantics.
-export function makeVillageSegmentLookup(segments){
+// Share the existing SNU-derived broad phase between exact segments and parcel rings.
+function makeVillageBoundsLookup(items,bounds,hit){
  const cell=20,grid=new Map(),overflow=[];
  const key=(x,z)=>x+','+z;
- for(const s of segments){
-  const [a,b,h]=s;
-  const x0=Math.floor((Math.min(a[0],b[0])-h)/cell),x1=Math.floor((Math.max(a[0],b[0])+h)/cell);
-  const z0=Math.floor((Math.min(a[1],b[1])-h)/cell),z1=Math.floor((Math.max(a[1],b[1])+h)/cell);
+ for(const s of items){
+  const [minX,minZ,maxX,maxZ]=bounds(s);
+  const x0=Math.floor(minX/cell),x1=Math.floor(maxX/cell);
+  const z0=Math.floor(minZ/cell),z1=Math.floor(maxZ/cell);
   if(![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>4096){overflow.push(s);continue;}
   for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
    const k=key(x,z);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(s);
   }
  }
  return (x,z,margin=0)=>{
-  const hit=([a,b,h])=>segmentDistance(x,z,a,b)<h+margin;
+  const match=s=>hit(s,x,z,margin);
   const x0=Math.floor((x-margin)/cell),x1=Math.floor((x+margin)/cell);
   const z0=Math.floor((z-margin)/cell),z1=Math.floor((z+margin)/cell);
-  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||margin<0||(x1-x0+1)*(z1-z0+1)>4096)return segments.some(hit);
-  if(overflow.some(hit))return true;
-  for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++)if((grid.get(key(gx,gz))||[]).some(hit))return true;
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||margin<0||(x1-x0+1)*(z1-z0+1)>4096)return items.some(match);
+  if(overflow.some(match))return true;
+  for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++)if((grid.get(key(gx,gz))||[]).some(match))return true;
   return false;
  };
+}
+
+export function makeVillageSegmentLookup(segments){
+ return makeVillageBoundsLookup(segments,([a,b,h])=>[
+  Math.min(a[0],b[0])-h,Math.min(a[1],b[1])-h,
+  Math.max(a[0],b[0])+h,Math.max(a[1],b[1])+h
+ ],([a,b,h],x,z,margin)=>segmentDistance(x,z,a,b)<h+margin);
+}
+
+// Keep the exact KAIST ribbon triangles and OSM rings as the narrow phase.
+// Large parcels fall back to the overflow list, not to bounding rectangles.
+export function makeVillageRingLookup(rings,inclusive=true){
+ return makeVillageBoundsLookup(rings,b=>[b.minX,b.minZ,b.maxX,b.maxZ],(b,x,z,margin)=>{
+  if(outsideRingBounds(x,z,b,margin))return false;
+  const c=ringClearance(x,z,b.ring);
+  return c.inside||(inclusive?c.edge<=margin:c.edge<margin);
+ });
 }
 
 // Reuse the SNU-derived segment grid for the shared KAIST tree inventory.
@@ -496,14 +514,10 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  // The generic SNU loader checks road centerlines but not the extra sidewalks
  // drawn by the shared renderer. Use its existing footprint radius here.
  const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads));
- const nearRoot=makeVillageRootClearance(trees);
+ const nearRoot=makeVillageRootClearance(trees),nearParcel=makeVillageRingLookup(rings);
  return (x,z,radius=0)=>{
   const margin=Math.max(0,radius);
-  return nearStreet(x,z,margin)||nearRoot(x,z,margin)||rings.some(bounds=>{
-   if(outsideRingBounds(x,z,bounds,margin))return false;
-   const hit=ringClearance(x,z,bounds.ring);
-   return hit.inside||hit.edge<=margin;
-  });
+  return nearStreet(x,z,margin)||nearRoot(x,z,margin)||nearParcel(x,z,margin);
  };
 }
 
@@ -791,6 +805,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  // Share the existing KAIST ribbon exclusion with SNU CC0 furniture.
  // The centerline envelope misses the outer mitre of a paved bend.
  exclusions.push(...villageRibbonBounds(promenades));
+ const nearParcel=makeVillageRingLookup(exclusions,false);
  const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads));
  const nearRoot=makeVillageRootClearance(treeLocations);
  for(const area of areas){
@@ -805,10 +820,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
    for(let z=Math.ceil(minZ/step)*step;z<maxZ;z+=step){
     const {inside,edge}=ringClearance(x,z,ring);
     if(!inside||edge<radius+.08||blocked(x,z,radius))continue;
-    if(exclusions.some(bounds=>{
-     if(outsideRingBounds(x,z,bounds,radius+.08))return false;
-     const c=ringClearance(x,z,bounds.ring);return c.inside||c.edge<radius+.08;
-    }))continue;
+    if(nearParcel(x,z,radius+.08))continue;
     if(nearStreet(x,z,radius+.15))continue;
     // Leave a clear root collar around shared mapped tree/row locations.
     if(nearRoot(x,z,radius))continue;

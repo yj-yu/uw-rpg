@@ -872,3 +872,68 @@ function directionalPaintRegression(buildStreets,opposingLaneDivider,sharrowDire
  return count;
 }
 console.log('SNU directional road paint assertions passed:',directionalPaintRegression(buildStreets,opposingLaneDivider,sharrowDirections,sharrowPose,world,assert));
+
+
+import {sharedTurnBounds} from '../systems/streets.js';
+function sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert){
+ let count=0;const check=(v,m)=>{assert(v,m);count++};
+ const close=(a,b)=>check(Math.abs(a-b)<1e-8,'Expected '+b+', got '+a);
+ const tags={highway:'primary',sidewalk:'no','lanes:both_ways':'1','turn:lanes:both_ways':'left'};
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [f,b] of [[1,1],[2,2],[2,1],[1,2]]){
+  const lanes=f+b+1,width=lanes*3,t={...tags,lanes:String(lanes),width:String(width),'lanes:forward':String(f),'lanes:backward':String(b)};
+  const expected=[b*3-width/2,(b+1)*3-width/2],bounds=sharedTurnBounds(t,lanes,width);
+  close(bounds[0],expected[0]);close(bounds[1],expected[1]);
+  for(const [ux,uz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[ux*6,uz*6]],tags:t}]);
+   const offsets=kind=>bins[kind].map(([x,,z])=>x*-uz+z*ux).sort((a,b)=>a-b);
+   const y=offsets('yellow'),white=offsets('white');
+   check(y.length===4,'Four shared-turn boundary lines');
+   [expected[0]-.1,expected[0]+.1,expected[1]-.1,expected[1]+.1].forEach((v,i)=>close(y[i],v));
+   check(white.length===lanes-3,'No white line inside shared turn lane');
+   for(const off of white)check(off<expected[0]||off>expected[1],'White line outside shared lane');
+   check(bins.yellow.filter(x=>x[5]<4).length===2,'Two broken inner lines');
+   const disabled=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[ux*6,uz*6]],tags:{...t,lane_markings:'no'}}]);
+   check(disabled.yellow.length===0&&disabled.white.length===0,'Respect no markings');
+  }
+  for(const extra of [{oneway:'-1'},{'turn:lanes:both_ways':undefined},{'lanes:backward':'0'},{'lanes:both_ways':'2'}])check(sharedTurnBounds({...t,...extra},lanes,width)===null,'Reject ambiguous layout');
+ }
+ let mapped=0;
+ for(const r of world.roads){const t=r.tags||{},lanes=Number(t.lanes);if(t['lanes:both_ways']!=='1'||t['turn:lanes:both_ways']!=='left')continue;
+  const bounds=sharedTurnBounds(t,lanes,lanes*3);check(!!bounds,'Mapped shared turn lane '+r.id);close(bounds[1]-bounds[0],3);mapped++;
+ }
+ check(mapped>0,'Mapped Seattle turn lanes exist');
+ return {count,mapped};
+}
+console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert));
+
+
+// Reviewed OSM bridge IDs remain valid, but refreshes can add access
+// restrictions or malformed coordinates. Do not silently open such spans.
+{
+ const h=(x,z)=>12+x*.01,ids=[4921383,160546651,4704942];
+ let checks=0;
+ const check=(v,m)=>{assert.ok(v,m);checks++;};
+ const real=world.roads.filter(r=>ids.includes(Number(r.id)));
+ check(real.length===3,'Three reviewed OSM bridge ways');
+ check(createBridgeDecks(real,h).size===3,'Existing reviewed bridge IDs retained');
+ for(const road of real){
+  const id=String(road.id);
+  for(const tags of [{access:'customers'},{foot:'destination'},{opening_hours:'Mo-Fr 08:00-17:00'},
+   {seasonal:'yes'},{construction:'yes'},{status:'closed'},{smoothness:'impassable'},
+   {tunnel:'yes'},{indoor:'yes'},{'oneway:foot':'yes'},{'foot:oneway':'-1'},
+   {'access:conditional':'no @ (sunset-sunrise)'},{'foot:forward':'no'},{'foot:oneway:conditional':'yes @ (Mo-Fr)'}])
+   check(!createBridgeDecks([{...road,tags:{...road.tags,...tags}}],h).has(id),'Restricted bridge '+JSON.stringify(tags));
+  for(const points of [[null,[10,0]],[[0,0],null],[[0,0],[10,NaN]],[[0,0],[10]],[[0,0],[10,0,0]],Array(2)])
+   check(createBridgeDecks([{...road,points}],h).size===0,'Malformed bridge points');
+  for(const tags of [{},{access:'yes',foot:'designated'},{opening_hours:'24/7',seasonal:'no',construction:'no',tunnel:'no',indoor:'no','oneway:foot':'no'}]){
+   const decks=createBridgeDecks([{...road,tags:{...road.tags,...tags},points:[[0,0],[10,0]]}],h);
+   check(decks.has(id),'Public bridge retained');
+   check(advanceBridgeWalk(decks,null,[-.2,0],[.2,0],h).id===id,'Landing preserved');
+  }
+ }
+ check(createBridgeDecks([null,...real],h).size===3,'Null record does not discard valid spans');
+ console.log('Reviewed bridge access and coordinate guards: '+checks+' assertions passed');
+}
