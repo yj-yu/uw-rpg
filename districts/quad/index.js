@@ -252,7 +252,7 @@ export function quadPetalFrame(x,z,heightAt,blocked=()=>false,surfaceLift=.045,t
 // Reuse the existing two-segment limb and sampled branchlet clearance pattern.
 // The fork and tip (including their attached crown and twigs) stay fixed.
 // These modest bends are photo-guided estimates, not surveyed branch positions.
-export function quadArchJoint(fork,joint,tip,angle,side,heightAt,blocked=()=>false){
+export function quadArchJoint(fork,joint,tip,angle,side,heightAt,blocked=()=>false,innerRadius=.21,outerRadius=.115){
  const offset=Math.min(.32,Math.hypot(tip[0]-fork[0],tip[2]-fork[2])*.075);
  const bent=[joint[0]-Math.sin(angle)*offset*side,joint[1]+.10,joint[2]+Math.cos(angle)*offset*side];
  const clear=(a,b,r)=>{
@@ -264,7 +264,11 @@ export function quadArchJoint(fork,joint,tip,angle,side,heightAt,blocked=()=>fal
   return true;
  };
  // Include the actual overlapping cylinder starts and maximum bark ridge.
- const supported=p=>clear(quadBranchStart(fork,p,.21),p,.25)&&clear(quadBranchStart(p,tip,.115),tip,.14);
+ // Keep the existing conservative clearance envelope, but test the actual
+ // scaled cylinder cap and nominal connection separately. Translating the
+ // entire sample grid by the maximum-radius overlap can miss both.
+ const span=(a,b,r,clearance)=>clear(quadBranchStart(a,b,r),a,clearance)&&clear(a,b,clearance);
+ const supported=p=>span(fork,p,innerRadius,.25)&&span(p,tip,outerRadius,.14);
  // The straight fallback must pass the same clearance checks. Otherwise
  // reject this limb and its attached geometry instead of rendering it
  // through a mapped obstacle or an unsupported DEM cell.
@@ -617,9 +621,9 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     for(let i=0;i<5;i++){
       const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=(3.0+rnd()*1.7)*shapeScale;
       const joint=[x+Math.cos(a)*reach*.5,upperY(h*.49),z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,upperY(h*(.68+rnd()*.15)),z+Math.sin(a)*reach];
-      const arch=quadArchJoint(fork,joint,tip,a,i%2===0?1:-1,heightAt,blocked);
       // Keep the existing stock southwest crown proportion in the supporting limbs.
       const innerRadius=(.16+rnd()*.05)*shapeScale,outerRadius=(.08+rnd()*.035)*shapeScale;
+      const arch=quadArchJoint(fork,joint,tip,a,i%2===0?1:-1,heightAt,blocked,innerRadius,outerRadius);
       if(arch){branch(fork,arch,innerRadius,0x52443c,true);branch(arch,tip,outerRadius,0x63534a,true);}
       for(let k=0;k<2;k++){
         const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85*shapeScale,tip[1]+.55*shapeScale+rnd()*.55*shapeScale,tip[2]+Math.sin(angle)*.85*shapeScale];

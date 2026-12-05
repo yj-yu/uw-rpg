@@ -1947,3 +1947,27 @@ if(T){
  }
  console.log('Pendant woody overlap: actual embedded spans reject blocked, missing or high DEM samples');
 }
+
+
+// Actual scaled primary cylinder cap and nominal joint regression.
+{
+ const {quadArchJoint}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+
+ const fork=[0,32.1,0],joint=[2,33,0],tip=[4,34,0],flat=()=>30;
+ for(const scale of [1,.69/.95,.5]){
+  const inner=.17*scale,outer=.09*scale;
+  const bend=quadArchJoint(fork,joint,tip,0,1,flat,()=>false,inner,outer);
+  for(const [a,b,r] of [[fork,bend,inner],[bend,tip,outer]]){
+   const [x,,z]=quadBranchStart(a,b,r);
+   const hit=(u,v)=>Math.hypot(u-x,v-z)<1e-8;
+   assert.deepEqual(quadArchJoint(fork,joint,tip,0,1,flat,hit,inner,outer),joint);
+   assert.deepEqual(quadArchJoint(fork,joint,tip,0,1,(u,v)=>hit(u,v)?NaN:30,()=>false,inner,outer),joint);
+   assert.deepEqual(quadArchJoint(fork,joint,tip,0,1,(u,v)=>hit(u,v)?40:30,()=>false,inner,outer),joint);
+  }
+  const forkHit=(u,v)=>Math.hypot(u-fork[0],v-fork[2])<1e-8;
+  assert.deepEqual(quadArchJoint(fork,joint,tip,0,1,flat,forkHit,inner,outer),null);
+  assert.deepEqual(quadArchJoint(fork,joint,tip,0,1,(u,v)=>forkHit(u,v)?NaN:30,()=>false,inner,outer),null);
+ }
+
+ console.log('Primary limb caps and nominal connections checked at all crown scales');
+}
