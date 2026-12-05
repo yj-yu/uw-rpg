@@ -238,6 +238,57 @@ function drawSharrow(dest,center,along,height,drape){
  for(const z of [.16,.48]){paint([-.57,z],[0,z+.29],.12);paint([0,z+.29],[.57,z],.12);}
 }
 
+// Maintainer-authorized SNU roads.js attrOf/hasSide (blob 28f85758013625e041b5ce5da5a14b522f88b880).
+// Seattle x points east and z south. The right normal of the stored OSM way
+// is (-dz, dx), even for oneway=-1. Explicit side tags take precedence.
+export function sidewalkSigns(tags,fallback=true){
+ const hasSide=name=>{
+  const explicit=tags["sidewalk:"+name];
+  if(explicit)return explicit==="yes";
+  const both=tags["sidewalk:both"];
+  if(both)return both==="yes";
+  if(tags.sidewalk)return tags.sidewalk===name||tags.sidewalk==="both"||tags.sidewalk==="yes";
+  return fallback;
+ };
+ return [-1,1].filter(sign=>hasSide(sign===-1?"left":"right"));
+}
+
+// SNU roads.js laneCentre and right-hand normal (blob 28f85758013625e041b5ce5da5a14b522f88b880).
+// UW keeps its existing approximate road widths; positive offset is right of the OSM way.
+export function opposingLaneDivider(tags,lanes,width){
+ const f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']);
+ if(Number(tags['lanes:both_ways'])>0)return 0;
+ if(Number.isInteger(f)&&f>0&&f<lanes&&(!tags['lanes:backward']||b===lanes-f))return width*(.5-f/lanes);
+ if(!tags['lanes:forward']&&Number.isInteger(b)&&b>0&&b<lanes)return width*(b/lanes-.5);
+ return 0;
+}
+
+// Seattle-specific extension of the existing SNU lane offset and KAIST strip renderer.
+// Only explicitly mapped two-way left-turn lanes qualify; no inferred widths.
+// FHWA MUTCD 11th ed. §3B.05: solid outside, broken inside the shared lane.
+// https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/part3.pdf
+export function sharedTurnBounds(tags,lanes,width){
+ const f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']);
+ if(['yes','1','true','-1'].includes(tags.oneway)||tags['lanes:both_ways']!=='1'||tags['turn:lanes:both_ways']!=='left'||!Number.isInteger(f)||!Number.isInteger(b)||f<1||b<1||f+b+1!==lanes||!Number.isFinite(width)||width/lanes<.5)return null;
+ return [width*(b/lanes-.5),width*((b+1)/lanes-.5)];
+}
+
+// Adapt SNU hasSide precedence to mapped shared bicycle lanes; never paint the
+// opposite side merely because one side is shared. OSM sides are way-relative.
+export function sharrowDirections(tags){
+ const dirs=tags.oneway==='-1'?[-1]:['yes','1','true'].includes(tags.oneway)?[1]:[1,-1];
+ return dirs.filter(sign=>{
+  const side=sign===1?'right':'left';
+  return (tags['cycleway:'+side]||tags['cycleway:both']||tags.cycleway)==='shared_lane';
+ });
+}
+
+export function sharrowPose(a,ux,uz,at,sign,width,lanes){
+ // SNU laneCentre: outside edge minus half one lane, signed by travel direction.
+ const lane=lanes===1?0:sign*(width/2-width/lanes*.5);
+ return {center:[a[0]+ux*at-uz*lane,a[1]+uz*at+ux*lane],along:[ux*sign,uz*sign]};
+}
+
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
  const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[]};
  const gp=ground?.attributes.position;
@@ -266,13 +317,12 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
  for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||t.tunnel==='yes'||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=Math.max(1,Math.min(8,parseInt(t.lanes)||(/primary|secondary|tertiary|residential/.test(kind)?2:1)));const w=mappedRoadWidth(t.width)||WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
- const sharedLane=[t.cycleway,t['cycleway:both'],t['cycleway:left'],t['cycleway:right']].includes('shared_lane');
- const campusSharrow=drape&&motor&&!deck&&sharedLane&&campusStreet;
+ const sharrowSigns=sharrowDirections(t);
+ const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;
  const surface=roadSurface(t,motor);
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
- const oneWay=t.oneway==='yes'||t.oneway==='-1';
- const forward=Number(t['lanes:forward']);
- const center=forward>0&&forward<lanes?w*(forward/lanes-.5):0;
+ const oneWay=['yes','1','true','-1'].includes(t.oneway);
+ const center=opposingLaneDivider(t,lanes,w),sharedTurn=sharedTurnBounds(t,lanes,w);
  const crossing=t.footway==='crossing',marking=crossingStyle(t);
  const zebra=/^(zebra|ladder)(:|$)/.test(marking??'');
  const edgeLines=/^(lines|ladder)(:|$)/.test(marking??'');
@@ -333,25 +383,34 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    const ux=dx/len,uz=dz/len;
    for(let at=12+(r.id%9)-sharrowDistance;at<len-1.4;at+=37){
     if(at<1.4)continue;
-    for(const sign of (t.oneway==='yes'?[1]:t.oneway==='-1'?[-1]:[1,-1])){
-     const lane=lanes===1?0:sign*w*(.5-.5/lanes);
-     drawSharrow(surfaces.white,[a[0]+ux*at+uz*lane,a[1]+uz*at-ux*lane],[ux*sign,uz*sign],height,drape);
+    for(const sign of sharrowSigns){
+     const pose=sharrowPose(a,ux,uz,at,sign,w,lanes);
+     drawSharrow(surfaces.white,pose.center,pose.along,height,drape);
     }
    }
    sharrowDistance=(sharrowDistance+len)%37;
   }
   if(t.bridge&&t.bridge!=='no'){strip('rail',a,b,.16,w/2-.08,.72,t,deck);strip('rail',a,b,.16,-w/2+.08,.72,t,deck)}
-  const side=t.sidewalk??t['sidewalk:both'];const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind))&&side!=='no'&&side!=='separate';
-  if(sidewalk)for(const sign of [-1,1]){const specific=t[sign===1?'sidewalk:left':'sidewalk:right'];if(specific==='no'||specific==='separate'||side==='left'&&sign!==1||side==='right'&&sign!==-1)continue;strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
+  const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind));
+  if(sidewalk)for(const sign of sidewalkSigns(t)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
   const paintStart=deck?0:crossingGaps.get(String(a))??0;
   const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
-   for(const offset of [center-.10,center+.10])strip('yellow',point(paintStart),point(paintEnd),.10,offset,.07,t,deck);
+   if(sharedTurn){
+    for(const [index,boundary] of sharedTurn.entries()){
+     const outward=index===0?-1:1;
+     strip('yellow',point(paintStart),point(paintEnd),.10,boundary+outward*.10,.07,t,deck);
+     for(let j=-(wayDistance%9);j<len;j+=9){
+      const start=Math.max(paintStart,j),end=Math.min(j+3,paintEnd);
+      if(end>start)strip('yellow',point(start),point(end),.10,boundary-outward*.10,.07,t,deck);
+     }
+    }
+   }else for(const offset of [center-.10,center+.10])strip('yellow',point(paintStart),point(paintEnd),.10,offset,.07,t,deck);
   }
   if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'){
    for(let lane=1;lane<lanes;lane++){
     const off=w*(lane/lanes-.5);
-    if(!oneWay&&Math.abs(off-center)<.25)continue;
+    if(!oneWay&&(sharedTurn?sharedTurn.some(boundary=>Math.abs(off-boundary)<.25):Math.abs(off-center)<.25))continue;
     for(let j=-(wayDistance%9);j<len;j+=9){
      const start=Math.max(paintStart,j),end=Math.min(j+3,paintEnd);
      if(end>start)strip('white',point(start),point(end),.10,off,.075,t,deck);
