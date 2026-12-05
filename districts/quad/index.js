@@ -279,6 +279,14 @@ export function quadTerrainGrade(ground){
   return u-i+v-j<=1?[(ne-nw)/dx,(sw-nw)/dz]:[(se-sw)/dx,(se-ne)/dz];
  };
 }
+// The shared triangleHeight intentionally clamps outside the grid for player
+// navigation. Quad visual geometry must not treat those clamped values as
+// real ground. Reuse the existing exact mesh grade guard for all placement
+// and particle samples, without changing the shared height or collision API.
+export function quadSupportedHeight(heightAt,terrainGrade){
+ if(typeof heightAt!=='function'||typeof terrainGrade!=='function')return heightAt;
+ return (x,z)=>terrainGrade(x,z)==null?NaN:heightAt(x,z);
+}
 export function quadPetalFrame(x,z,heightAt,blocked=()=>false,surfaceLift=.045,terrainGrade=null){
  if(blocked(x,z,.04))return null;
  const h=heightAt(x,z);
@@ -649,12 +657,14 @@ export function quadTerminalClear(a,b,heightAt,blocked=()=>false,scale=1){
 }
 
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
+  const terrainGrade=quadTerrainGrade(ground);
+  heightAt=quadSupportedHeight(heightAt,terrainGrade);
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked,heightAt}):[];
   const sites=records.map(t=>t.point.slice());
   const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),siteTreeIds:records.map(t=>t.id??null),season};
   if(!sites.length)return group;
   const seedRand=(seed)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
-  const wood=[],crown=[],petals=[],terrainGrade=quadTerrainGrade(ground);
+  const wood=[],crown=[],petals=[];
   const up=new T.Vector3(0,1,0),o=new T.Object3D();
   const colors={spring:[0xffe2e9,0xf5c2d0,0xfff0f0,0xe9b2c7],summer:[0x587e3e,0x76954b,0x426b37],autumn:[0xcf8848,0xb75236,0xf2ad59],winter:[]};
   const hues=colors[season]||colors.spring;
@@ -1090,6 +1100,9 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
  const replacement=replaceQuadTrees(T,scene,world,{heightAt,blocked,ground,season,leafMaterial,crownLod,shadows});
  const before=new Set(scene.children);
  const legacy=addQuadLandscape(T,scene,replacement.world,heightAt,blocked,ground);
+ // Preserve the legacy renderer's shared height interface. Only the new
+ // mapped grove and its particle correction use the exact mesh support guard.
+ heightAt=quadSupportedHeight(heightAt,quadTerrainGrade(ground));
  const count=replacement.group.userData.treeCount;
  // The existing Quad renderer overlays mapped lawns (+.075 m) and brick
  // walks (+.123 m). Reuse its actual draped meshes, not a second path-width
