@@ -1962,3 +1962,38 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(ways>0&&segments>0);
  console.log('Village service-width clearance:',ways,'mapped ways;',segments,'segments;',checks,'boundary checks');
 }
+
+ 
+// Match the shared buildStreets sidewalk policy for ALL motor ways.
+// The fallback is restricted to the donor's existing major/residential
+// types; explicit OSM side tags override it for service and other roads.
+{
+ const {streetVisualWidth,sidewalkSigns}=await import('../../systems/streets.js');
+ const tagsList=[{}, {sidewalk:'both'}, {sidewalk:'left'}, {sidewalk:'right'}, {sidewalk:'separate'},
+  {'sidewalk:both':'yes','sidewalk:left':'no'}, {'sidewalk:both':'no','sidewalk:right':'yes'},
+  {'sidewalk:left':'separate','sidewalk:right':'no'}, {sidewalk:'yes',oneway:'-1'}];
+ let checks=0;
+ function verify(tags,a,b){
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)return;
+  const half=streetVisualWidth(tags)/2;
+  const signs=sidewalkSigns(tags,/primary|secondary|tertiary|residential/.test(tags.highway));
+  const guard=villageFurnitureClearance({origin:world.origin,roads:[{id:5101,tags,points:[a,b]}]});
+  for(const sign of [-1,1])for(const radius of [0,.32,1.4]){
+   // Sample outside the main road but inside the expected sidewalk envelope.
+   const d=sign*(half+radius+.85),x=(a[0]+b[0])/2-(b[1]-a[1])/len*d,z=(a[1]+b[1])/2+(b[0]-a[0])/len*d;
+   assert.equal(guard(x,z,radius),signs.includes(sign),'Sidewalk clearance '+JSON.stringify(tags));checks++;
+  }
+ }
+ for(const highway of ['motorway','trunk','primary','secondary','tertiary','residential','unclassified','living_street','service','trunk_link','primary_link'])
+  for(const tags of tagsList)verify({highway,width:'6',...tags},pt(-10,0),pt(10,0));
+ let mapped=0;
+ for(const r of world.roads){
+  const t=r.tags||{};
+  if(!/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(t.highway)||
+   t.area==='yes'||t.tunnel==='yes'||(t.bridge&&t.bridge!=='no')||t.location==='underground'||
+   (t.indoor&&t.indoor!=='no')||(t.level&&String(t.level)!=='0')||
+   !r.points.some(q=>inVillage(world,...q)))continue;
+  for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i];if(Math.hypot(b[0]-a[0],b[1]-a[1])<.05)continue;verify(t,a,b);mapped++;}
+ }
+ assert(mapped>0);console.log('Village explicit sidewalk clearance:',mapped,'mapped segments;',checks,'side checks');
+}

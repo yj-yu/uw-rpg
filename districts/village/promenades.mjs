@@ -414,11 +414,13 @@ function surfaceClearanceSegments(roads,crossingReserve=0,stairsReserve=0){
    (t.indoor&&t.indoor!=='no')||(t.level&&String(t.level)!=='0'))continue;
   // Reuse the shared SNU-derived sidewalk side/precedence helper (UW main
   // systems/streets.js blob eeaf3b116a2690c8b91159eedd1b6bee18377d0d).
+  // Match buildStreets: explicit sidewalk tags apply to every motor road;
+  // only untagged primary/secondary/tertiary/residential ways get the fallback.
   // Decorative meshes must not occupy rendered sidewalks.
   // Use the current shared KAIST-derived width, including service subtypes.
   const half=streetVisualWidth(t)/2;
   const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/.test(t.highway);
-  const sidewalk=motor&&/primary|secondary|tertiary|residential/.test(t.highway);
+  const sidewalkFallback=/primary|secondary|tertiary|residential/.test(t.highway);
   for(let i=1;i<(road.points||[]).length;i++){
    const a=road.points[i-1],b=road.points[i];
    // Shared woodland input validation: never bridge gaps in malformed ways.
@@ -432,7 +434,7 @@ function surfaceClearanceSegments(roads,crossingReserve=0,stairsReserve=0){
    // the actual Seattle OSM step way width, then the same decorative buffer.
    const reserve=t.highway==='steps'?half+stairsReserve:half;
    segments.push([a,b,villageCrossing(t)?Math.max(reserve,crossingReserve):reserve]);
-   if(sidewalk)for(const sign of sidewalkSigns(t)){
+   if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){
     const off=sign*(half+.85),ox=-dz/len*off,oz=dx/len*off;
     segments.push([[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85]);
    }
