@@ -730,6 +730,19 @@ export function quadTerminalClear(a,b,heightAt,blocked=()=>false,scale=1){
  return true;
 }
 
+// Use the existing mapped footprint distance and the actual crown mesh's
+// horizontal envelope. Only foliage is fitted; branch axes, mapped tree
+// sites, collisions and DEM are unchanged. With no verified facade heights,
+// keep the crown outside the entire footprint (conservative visual policy).
+export function quadCrownBuildingScale(p,s,rings,unitRadius){
+ const radius=Math.max(s[0],s[2])*unitRadius;
+ if(!Number.isFinite(radius)||radius<=0)return 0;
+ let distance=Infinity;
+ for(const ring of rings)distance=Math.min(distance,quadRingDistance([p[0],p[2]],ring));
+ // A tiny margin keeps Float32 instance transforms clear of the footprint.
+ return Math.max(0,Math.min(1,(distance-.02)/radius));
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const terrainGrade=quadTerrainGrade(ground);
   heightAt=quadSupportedHeight(heightAt,terrainGrade);
@@ -885,7 +898,24 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   const crownMaterial=leafy&&typeof leafMaterial==='function'?()=>leafMaterial(T,0xffffff):
     season==='spring'&&typeof leafMaterial==='function'&&globalThis.document?.createElement?
       ()=>quadBlossomMaterial(T,leafMaterial,globalThis.document.createElement('canvas')):undefined;
-  const nearCrown=batch('Yoshino seasonal crowns',blossomGeo,crown,apply,crownMaterial);
+  // The near geometry includes all vertices of the distant lobes. Its
+  // horizontal radius conservatively covers both shared-buffer LODs.
+  const cp=blossomGeo.attributes.position;
+  let crownRadius=0;
+  for(let i=0;i<cp.count;i++)crownRadius=Math.max(crownRadius,Math.hypot(cp.getX(i),cp.getZ(i)));
+  const groveBounds=[Math.min(...sites.map(p=>p[0])),Math.min(...sites.map(p=>p[1])),
+    Math.max(...sites.map(p=>p[0])),Math.max(...sites.map(p=>p[1]))];
+  const crownBuildings=quadBuildingRings(world,groveBounds,12);
+  const fittedCrown=[];
+  let fitted=0,omitted=0;
+  for(const row of crown){
+    const factor=quadCrownBuildingScale(row.p,row.s,crownBuildings,crownRadius);
+    if(factor<.15){omitted++;continue;}
+    if(factor<1){fitted++;fittedCrown.push({...row,s:row.s.map(v=>v*factor)});}
+    else fittedCrown.push(row);
+  }
+  group.userData.crownFootprintFit={fitted,omitted};
+  const nearCrown=batch('Yoshino seasonal crowns',blossomGeo,fittedCrown,apply,crownMaterial);
   // Reuse KAIST campus-planting.js's shared-buffer LOD pattern for this single
   // compact mapped grove. The low-detail lobes retain the same envelopes.
   function attachDetailLod(near,geometry,name,distance){
