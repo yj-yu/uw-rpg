@@ -131,6 +131,12 @@ function summarizeApproach(g) {
 }
 // Walking order, with chainage measured from the validated entry. Keep the
 // profile separate from the compact map polyline and report model values only.
+// Journal ranges round the original samples directly to decimetres.
+// Rounding the millimetre profile first can cross a half-decimetre boundary.
+function elevationRange(g) {
+  const elevations=g.samples.map(s=>s.elevation);
+  return {minimumMetres:signedDecimetres(Math.min(...elevations)),maximumMetres:signedDecimetres(Math.max(...elevations))};
+}
 function summarizeProfile(g) {
   const round=v=>Math.round(v*1000)/1000 || 0;
   return g.samples.slice().reverse().map((s,i,a)=>({
@@ -234,6 +240,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
           if(difference!==null)p.modelMinusMappedGradeEvidence={primaryPercentagePoints:difference};
         }
         p.approachProfile=summarizeProfile(chosen);
+        p.approachElevationRange=elevationRange(chosen);
         p.approachSteepestSection=steepestSection(chosen);
         const entry=p.approach.points[0];
         // Preserve a second independently validated local entry when it is
@@ -249,6 +256,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
                 p.modelMinusMappedGradeEvidence.alternativePercentagePoints=difference;
             }
             p.alternativeApproachProfile=summarizeProfile(alternate);
+            p.alternativeApproachElevationRange=elevationRange(alternate);
             p.alternativeApproachSteepestSection=steepestSection(alternate);
             p.alternativeApproach={
               // Preserve the actual validated polyline for the existing map adapter.
@@ -281,7 +289,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         for(const key of ['surface','width','incline','bicycle','foot','segregated']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,modelMeanGradeEvidence:p.modelMeanGradeEvidence,...(p.mappedInclineEvidence?{mappedInclineEvidence:p.mappedInclineEvidence}:{}),...(p.modelMinusMappedGradeEvidence?{modelMinusMappedGradeEvidence:p.modelMinusMappedGradeEvidence}:{}),...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachElevationRange:p.approachElevationRange,approachSteepestSection:p.approachSteepestSection,mapEvidence,modelMeanGradeEvidence:p.modelMeanGradeEvidence,...(p.mappedInclineEvidence?{mappedInclineEvidence:p.mappedInclineEvidence}:{}),...(p.modelMinusMappedGradeEvidence?{modelMinusMappedGradeEvidence:p.modelMinusMappedGradeEvidence}:{}),...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachElevationRange:p.alternativeApproachElevationRange,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
   }
@@ -694,10 +702,9 @@ function withFieldNotes(target) {
     if(Number.isFinite(a.sampledAscentMetres)&&Number.isFinite(a.sampledDescentMetres))
       notes.push('Sampled cumulative ascent '+a.sampledAscentMetres.toFixed(1)+' m; descent '+a.sampledDescentMetres.toFixed(1)+' m. These describe the rendered terrain, including shoreline adjustments, not a raw DEM survey.');
   }
-  const profile=target.approachProfile;
-  if(!primaryConflict&&profile?.length){
-    const elevations=profile.map(s=>s.modelElevationMetres);
-    notes.push('Sampled model elevation range: '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m NAVD88 along the local approach; interpolated, not surveyed.');
+  const range=target.approachElevationRange;
+  if(!primaryConflict&&range){
+    notes.push('Sampled model elevation range: '+range.minimumMetres.toFixed(1)+'–'+range.maximumMetres.toFixed(1)+' m NAVD88 along the local approach; interpolated, not surveyed.');
   }
   const alt=alternativeConflict?null:target.alternativeApproach;
   if(alt){
@@ -755,15 +762,12 @@ function withFieldNotes(target) {
     notes.push('Alternative-only field task: signed mean model grade over 6 m: '+label+'. The primary entry is excluded; this is interpolated model terrain.');
     // Preserve the complete dry alternative's field log, not just its grade.
     // Elevations and vertical movement are rounded model samples, not a survey.
-    const profile=target.alternativeApproachProfile;
-    if(profile?.length && [alt.entryElevationMetres,alt.netRiseMetres,alt.sampledAscentMetres,alt.sampledDescentMetres].every(Number.isFinite)){
-      const elevations=profile.map(s=>s.modelElevationMetres);
-      if(elevations.every(Number.isFinite)){
-        const rise=alt.netRiseMetres;
-        const change=rise===0?'0.0 m (rounded)':(rise>0?'+':'')+rise.toFixed(1)+' m';
-        notes.push('Alternative-only elevation log (NAVD88): entry '+alt.entryElevationMetres.toFixed(1)+' m; sampled range '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m; signed net rise '+change+'.');
-        notes.push('Alternative-only sampled cumulative ascent '+alt.sampledAscentMetres.toFixed(1)+' m; descent '+alt.sampledDescentMetres.toFixed(1)+' m. These are rounded interpolated terrain observations, not surveyed path elevations or accessibility estimates.');
-      }
+    const range=target.alternativeApproachElevationRange;
+    if(range && [alt.entryElevationMetres,alt.netRiseMetres,alt.sampledAscentMetres,alt.sampledDescentMetres,range.minimumMetres,range.maximumMetres].every(Number.isFinite)){
+      const rise=alt.netRiseMetres;
+      const change=rise===0?'0.0 m (rounded)':(rise>0?'+':'')+rise.toFixed(1)+' m';
+      notes.push('Alternative-only elevation log (NAVD88): entry '+alt.entryElevationMetres.toFixed(1)+' m; sampled range '+range.minimumMetres.toFixed(1)+'–'+range.maximumMetres.toFixed(1)+' m; signed net rise '+change+'.');
+      notes.push('Alternative-only sampled cumulative ascent '+alt.sampledAscentMetres.toFixed(1)+' m; descent '+alt.sampledDescentMetres.toFixed(1)+' m. These are rounded interpolated terrain observations, not surveyed path elevations or accessibility estimates.');
     }
     if(Number.isFinite(mappedGrade?.alternativeWalkingPercent)){
       const m=mappedGrade.alternativeWalkingPercent;
