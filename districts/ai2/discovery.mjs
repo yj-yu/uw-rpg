@@ -430,18 +430,29 @@ function boundaryProjection(x,z,start,end) {
 // Distances are to the existing NHD polygon boundary, not a walkable route.
 // A clipped extent or a sample inside mapped water cannot establish a dry
 // local approach's boundary-distance range, even if a callback reports dry.
-function approachBoundaryRange(profile,lakes,segments,world) {
-  if(!Array.isArray(profile)||!profile.length)return null;
-  let minimum=Infinity,maximum=0;
+// Reuse the validated NHD polygons for inland datum notes as well as
+// waterfront distance notes. A segment touching a mapped boundary cannot
+// establish dry land, even when the runtime wet callback disagrees.
+function mappedDryPoint(xz,lakes,segments) {
+  const [x,z]=xz;
+  return !lakes.some(lake=>ring(x,z,lake.outer)&&!lake.holes.some(h=>ring(x,z,h))) &&
+    !segments.some(([a,b])=>boundarySegmentsTouch(xz,xz,a,b));
+}
+function mappedDryProfile(profile,lakes,segments) {
+  if(!Array.isArray(profile)||!profile.length)return false;
   let previous=null;
+  for(const {xz} of profile){
+    if(!mappedDryPoint(xz,lakes,segments) ||
+       (previous&&segments.some(([a,b])=>boundarySegmentsTouch(previous,xz,a,b))))return false;
+    previous=xz;
+  }
+  return true;
+}
+function approachBoundaryRange(profile,lakes,segments,world) {
+  if(!mappedDryProfile(profile,lakes,segments))return null;
+  let minimum=Infinity,maximum=0;
   for(const sample of profile){
     const [x,z]=sample.xz;
-    // A narrow mapped inlet can cross between two dry half-metre samples.
-    // Test each actual polyline interval, not a chord across a mapped bend.
-    // Touching the mapped boundary also invalidates the dry-entry evidence.
-    if(previous&&segments.some(([a,b])=>boundarySegmentsTouch(previous,sample.xz,a,b)))return null;
-    previous=sample.xz;
-    if(lakes.some(lake=>ring(x,z,lake.outer)&&!lake.holes.some(h=>ring(x,z,h))))return null;
     let d=Infinity;
     for(const [a,b] of segments){
       const q=boundaryProjection(x,z,a,b);
@@ -554,6 +565,7 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
     modelGroundMinusWaterMetres:signedDecimetres(ground-lakes[0].level),
     source:'Washington Ecology NHD / USACE Seattle District'
   };
+  return {lakes,segments};
 }
 // Use the existing quest story slot so the journal does not need a second
 // renderer, save schema or reward path. These are virtual field notes, not
@@ -714,9 +726,10 @@ function withFieldNotes(target) {
     const d=r.roundedGroundMinusWaterMetres;
     notes.push('Field task: compare this checkpoint with the validated '+r.referenceName+' water-level reference ('+r.modelWaterLevelMetres+' m NAVD88). Rounded model ground minus that reference: '+d.toFixed(1)+' m. This is a shared model datum comparison, not a local shoreline distance, flood prediction or water depth.');
     const primary=r.primaryApproachGroundMinusWater, alternative=r.alternativeApproachGroundMinusWater;
-    if(primary){
+    if(primary||alternative){
       const range=v=>v.minimumMetres.toFixed(1)+' to '+v.maximumMetres.toFixed(1)+' m';
-      notes.push('Compare the sampled inland 6 m entry elevations against the same waterfront model datum: primary '+range(primary)+(alternative?'; alternative '+range(alternative):'')+'. These offsets do not imply local water, flood extent, or depth.');
+      const entries=[primary?'primary '+range(primary):null,alternative?'alternative '+range(alternative):null].filter(Boolean).join('; ');
+      notes.push('Compare the sampled inland 6 m entry elevations against the same waterfront model datum: '+entries+'. These offsets do not imply local water, flood extent, or depth.');
     }
   }
   if(target.waterEvidence){
@@ -769,6 +782,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     ?terrain.height(x,z):NaN;
   const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
     sampledHeight,landmarks);
+  let waterGeometry=null;
   for(const target of added){
     target.elevationEvidence={
       verticalDatum:'NAVD88',
@@ -781,7 +795,8 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
-    attachWaterEvidence(target,terrain,world,sampledHeight);
+    const geometry=attachWaterEvidence(target,terrain,world,sampledHeight);
+    if(geometry)waterGeometry=geometry;
   }
   // Follow the existing dispatch's ordered stops when all of its distinct
   // checkpoints were independently validated. If any is missing, keep an
@@ -837,14 +852,17 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     // Subtract the water datum from the unrounded validated model height,
     // as the waterfront observation does. Rounding the displayed ground
     // first can shift a comparison by 0.1 m or change its sign near zero.
-    if(waterReference && target!==waterReference){
+    if(waterReference && waterGeometry && target!==waterReference &&
+       mappedDryPoint([target.x,target.z],waterGeometry.lakes,waterGeometry.segments)){
       const ground=sampledHeight(target.x,target.z);
       const w=waterReference.waterEvidence;
       if(Number.isFinite(ground)) {
       // Compare inland entry profiles with the same validated waterfront datum.
       // This does not establish water or inundation at the inland marker.
-      const primary=approachDatumRange(target.approachProfile,sampledHeight,w.modelWaterLevelMetres);
-      const alternative=approachDatumRange(target.alternativeApproachProfile,sampledHeight,w.modelWaterLevelMetres);
+      const dryRange=profile=>mappedDryProfile(profile,waterGeometry.lakes,waterGeometry.segments)
+        ?approachDatumRange(profile,sampledHeight,w.modelWaterLevelMetres):null;
+      const primary=dryRange(target.approachProfile);
+      const alternative=dryRange(target.alternativeApproachProfile);
       target.waterReferenceEvidence={
         ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
         ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
