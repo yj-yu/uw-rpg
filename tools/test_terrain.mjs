@@ -1185,3 +1185,42 @@ console.log('KAIST service width parity:',serviceWidthRegression(buildStreets,st
   return {checks,counts};
  }
  console.log('KAIST mapped sidewalk widths and SNU explicit side parity:',sidewalkWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,exteriorStreet,world,assert));
+
+ 
+// KAIST recognizes mapped cycleway crossings as well as footway crossings.
+// Verify the existing Seattle white-marking renderer and centerline clearance.
+import {markedCycleCrossing} from '../systems/streets.js';
+function cycleCrossingRegression(buildStreets,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const run=roads=>buildStreets(T,{add(){}},roads,(x,z)=>x*.1);
+ const counts={marked:0,other:0};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(tags.highway!=='cycleway'||tags.cycleway!=='crossing'||!exteriorStreet(tags))continue;
+  const bins=run([road]);
+  if(markedCycleCrossing(tags)){
+   assert(bins.white.length>0,'Missing mapped crossing paint '+road.id);
+   assert.equal(bins.asphalt.length+bins.concrete.length,0);
+   assert(bins.white.every(x=>x.every(Number.isFinite)));
+   counts.marked++;
+  }else{
+   assert(bins.asphalt.length+bins.concrete.length>0,'Lost crossing surface '+road.id);
+   assert.equal(bins.white.length,0);
+   counts.other++;
+  }
+ }
+ assert(counts.marked>0&&counts.other>0);
+ const road={id:1,points:[[-10,0],[0,0],[10,0]],tags:{highway:'residential',lanes:'2'}};
+ const crossing={id:2,points:[[0,-3],[0,0],[0,3]],tags:{highway:'cycleway',cycleway:'crossing','crossing:markings':'zebra',width:'2 m'}};
+ const alone=run([road]),combined=run([road,crossing]);
+ const length=bins=>bins.yellow.reduce((s,x)=>s+x[5],0);
+ assert(combined.white.length>0);
+ assert(length(combined)<length(alone),'Through-road center paint must stop at the crossing');
+ assert.equal(length(run([road,{...crossing,tags:{...crossing.tags,tunnel:'yes'}}])),length(alone));
+ assert.equal(length(run([road,{...crossing,tags:{...crossing.tags,bridge:'yes'}}])),length(alone));
+ assert.equal(length(run([road,{...crossing,tags:{...crossing.tags,'crossing:markings':'no'}}])),length(alone));
+ return counts;
+}
+console.log('KAIST mapped bicycle crossing parity:',cycleCrossingRegression(buildStreets,world,assert));
