@@ -4,7 +4,10 @@ export const CODEX_SITES=[
  {id:26447602,name:'Odegaard Undergraduate Library'},
  {id:222822705,name:'Husky Union Building'},
  {id:222825541,name:'Paul G. Allen Center'},
- {id:1491155067,name:'Bill & Melinda Gates Center'}
+ {id:1491155067,name:'Bill & Melinda Gates Center'},
+ {"id":222831554,"name":"Allen Library"},
+ {"id":1491155057,"name":"Mary Gates Hall"},
+ {"id":26447608,"name":"Meany Hall"}
 ];
 // Reuse the existing UW campus-pedestrians.js publicPath access/surface
 // guards (blob 09ce929ef69163b52ee1a194cc1efd6dde2464ca), without its
@@ -40,13 +43,19 @@ export function appendCodexTargets(landmarks,world,blocked){
  const added=[];
  for(const site of CODEX_SITES){
   const building=world.buildings.find(b=>String(b.id)===String(site.id)&&b.tags?.name===site.name);
-  const ring=building?.points;if(!ring||ring.length<3)continue;
+  const ring=building?.points;
+  if(!Array.isArray(ring)||ring.length<3||!ring.every(p=>finiteSegment(p,p)))continue;
+  // A collapsed footprint is not a reliable landmark perimeter.
+  const area2=ring.reduce((sum,p,i)=>{const q=ring[(i+1)%ring.length];return sum+p[0]*q[1]-q[0]*p[1]},0);
+  if(!Number.isFinite(area2)||Math.abs(area2)<1e-8)continue;
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),minX=Math.min(...xs)-22,maxX=Math.max(...xs)+22,minZ=Math.min(...zs)-22,maxZ=Math.max(...zs)+22;
   let best=null;
   for(const road of paths)for(let i=1;i<road.points.length;i++){
    const a=road.points[i-1],b=road.points[i];if(!finiteSegment(a,b))continue;
    if(Math.max(a[0],b[0])<minX||Math.min(a[0],b[0])>maxX||Math.max(a[1],b[1])<minZ||Math.min(a[1],b[1])>maxZ)continue;
-   const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
+   const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(!Number.isFinite(length)||length===0)continue;
+   const n=Math.max(1,Math.ceil(length/2));
    for(let j=0;j<=n;j++){
     const t=j/n,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
     if(x<minX||x>maxX||z<minZ||z>maxZ)continue;
