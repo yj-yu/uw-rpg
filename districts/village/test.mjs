@@ -1408,6 +1408,13 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  const sites=gardenCoverSites([area],[],flat);
  assert.equal(sites.length,49);
  assert.equal(gardenCoverSites([area],[],{...flat,height:(x,z)=>2*x}).length,0);
+ // A 32 cm relief passes the furniture threshold but exceeds a small
+ // KAIST crown half-height. Keep props on gentle support, not steep banks.
+ assert(villageFurnitureFlatOK((x,z)=>x,0,0,.32));
+ assert.equal(gardenCoverSites([area],[],{...flat,height:(x,z)=>x}).length,0);
+ const nearEdge=sites[0];
+ const clipped={...flat,contains:(x,z)=>Math.hypot(x-nearEdge.x-.32,z-nearEdge.z)>1e-6};
+ assert(!gardenCoverSites([area],[],clipped).some(q=>q.x===nearEdge.x&&q.z===nearEdge.z));
  const p=sites[0];
  const invalid={...flat,height:(x,z)=>Math.hypot(x-p.x-.32,z-p.z)<1e-6?NaN:flat.height(x,z)};
  assert(!gardenCoverSites([area],[],invalid).some(q=>q.x===p.x&&q.z===p.z));
