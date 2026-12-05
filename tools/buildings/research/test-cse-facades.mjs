@@ -1151,6 +1151,36 @@ for(const b of hits){
    }
   }
   assert(framed>0);assert.equal(northFrames.length,framed*6);
+  // Tall northern podium glazing meets the plinth. Head/sill pieces fit
+  // between uninterrupted jambs and the central mullion.
+  const podiumFrames=p.panels.filter(a=>a.lsbPodiumFrame);
+  const podiumGlass=podiumFrames.filter(a=>a.lsbPodiumFrame==='glass');
+  assert(podiumGlass.length>0);assert.equal(podiumFrames.length,podiumGlass.length*8);
+  for(const a of podiumGlass){
+   assert.equal(a.mat,'lobby');assert(Math.sin(a.angle)>.30&&Math.cos(a.angle)<-.30);
+   assert(Math.abs(a.y-a.ht/2-.56)<1e-8);
+   assert(Math.abs(a.y+a.ht/2-p.h/6*.94)<1e-8);
+   const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+   const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+   const group=podiumFrames.filter(q=>q.lsbPodiumFrame!=='glass'&&q.angle===a.angle&&Math.abs(along(q))<a.w/2&&Math.abs(q.y-a.y)<a.ht/2&&outward(q)>.06&&outward(q)<.10);
+   assert.equal(group.length,7);
+   const mullion=group.find(q=>q.lsbPodiumFrame==='mullion');
+   assert(mullion);assert.equal(mullion.w,.055);assert.equal(mullion.ht,a.ht);
+   assert(Math.abs(along(mullion))<1e-7);
+   for(const q of group.filter(q=>q!==mullion)){
+    assert.equal(q.mat,'black');assert.equal(q.d,.08);
+    assert(Math.abs(outward(q)-.09)<1e-7);
+    if(q.lsbPodiumFrame==='jamb'){
+     assert.equal(q.w,.055);assert.equal(q.ht,a.ht);
+     assert(Math.abs(Math.abs(along(q))-(a.w-.055)/2)<1e-7);
+    }else{
+     assert.equal(q.ht,.055);
+     assert(Math.abs(Math.abs(along(q))-q.w/2-.055/2)<1e-7);
+     assert(Math.abs(Math.abs(along(q))+q.w/2-a.w/2+.055)<1e-7);
+     assert(Math.abs(q.y-a.y-(q.lsbPodiumFrame==='sill'?-1:1)*(a.ht-.055)/2)<1e-7);
+    }
+   }
+  }
   // Continuous solar spandrels span one straight OSM edge, never the adjacent facade.
   const bands=p.panels.filter(a=>a.lsbSolarBand);
   const solarEdges=p.ring.map((a,i)=>{
