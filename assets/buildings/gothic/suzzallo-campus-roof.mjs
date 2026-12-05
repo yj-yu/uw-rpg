@@ -315,6 +315,14 @@ export function planCampusSuzzalloRoof(entry){
 // upgraded GLB, a missing slab, a wrong datum or a second invocation is a no-op.
 // The existing flat deck becomes the concealed underside of the new roof;
 // do not add the fallback library or alter any collision, label or registration.
+// Ray intersections do not guarantee a filled, depth-tested surface.
+// Reject invisible depth-only, clipped or wireframe replacements.
+function isOpaqueFilledSurface(m){
+  return !!m&&m.visible===true&&m.colorWrite===true&&m.depthTest===true&&
+    m.depthWrite===true&&!m.wireframe&&!m.transparent&&!m.alphaHash&&
+    m.opacity===1&&m.alphaTest===0&&!m.clippingPlanes?.length;
+}
+
 function supportedCampusSuzzalloRoof(T,entry){
   const p=planCampusSuzzalloRoof(entry),model=entry?.mesh;
   if(!p||!model?.isObject3D||model.getObjectByName(ROOF_NAME))return null;
@@ -331,8 +339,7 @@ function supportedCampusSuzzalloRoof(T,entry){
     const ray=new T.Raycaster(new T.Vector3(x,model.position.y+50,z),new T.Vector3(0,-1,0));
     const hit=ray.intersectObject(model,true)[0];
     const material=hit&&(Array.isArray(hit.object.material)?hit.object.material[hit.face.materialIndex]:hit.object.material);
-    if(!hit||material?.name!==SOURCE_ROOF||!material.visible||material.transparent||
-       material.opacity!==1||material.alphaTest!==0||
+    if(!hit||material?.name!==SOURCE_ROOF||!isOpaqueFilledSurface(material)||
        Math.abs(hit.point.y-model.position.y-20.4)>.025)return null;
     // Raycaster ignores render visibility; never authorize a floating roof.
     if(!hit.object.layers.isEnabled(0))return null;
@@ -849,7 +856,7 @@ function validateBakedRoof(T,p,scene,detail){
     const g=o.geometry,m=o.material,name=m?.name,a=g?.attributes?.position,n=g?.attributes?.normal;
     if(!expected.has(name)||names.has(name)||!a||!n||a.itemSize!==3||n.itemSize!==3||a.count!==n.count||
       !g.index||g.index.count%3||g.drawRange.start!==0||g.drawRange.count<g.index.count||
-      !m.visible||m.transparent||m.opacity!==1||m.alphaTest!==0||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
+      !isOpaqueFilledSurface(m)||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
       ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
     if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)||
        (name==='South wing brick gables'&&!validBakedGableEnvelope(g,p,local))||
