@@ -1738,3 +1738,39 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village crossing approach furniture reserve passed:',mapped.length,'mapped crossing ways');
 }
+
+
+// The existing SNU CC0 placement disk must remain inside the review circle.
+// This is not a real parcel boundary, collision, or gameplay restriction.
+{
+ const clear=()=>false,flat=()=>0;
+ for(let angle=0;angle<360;angle+=10)for(const d of [0,228,228.7,229,230,231]){
+  const x=center[0]+Math.cos(angle*Math.PI/180)*d,z=center[1]+Math.sin(angle*Math.PI/180)*d;
+  const dist=Math.hypot(x-center[0],z-center[1]);
+  for(const radius of [0,.32,1.4,2]){
+   assert.equal(inVillage({origin},x,z,radius),dist+radius<=230);
+   assert.equal(villageFurnitureSiteBlocked({origin},clear,clear,flat,x,z,radius),dist+radius>230);
+  }
+ }
+ for(const r of [-1,NaN,Infinity])assert(villageFurnitureSiteBlocked({origin},clear,clear,flat,...center,r));
+ // Actual mapped SNU candidate offsets before occupancy and terrain guards.
+ const c=villageCenter(world),widths={footway:2.1,pedestrian:4,path:1.4};
+ let candidates=0,border=0;
+ for(const road of villageFurnitureRoads(world)){
+  if(!widths[road.tags.highway])continue;
+  const w=Number(road.tags.width)||widths[road.tags.highway];
+  for(let i=1;i<road.points.length;i++){
+   const a=road.points[i-1],b=road.points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   if(len<12)continue;
+   for(const side of [-1,1]){
+    const off=Math.min(20,w)/2+2.2,x=(a[0]+b[0])/2-dz/len*off*side,z=(a[1]+b[1])/2+dx/len*off*side;
+    const d=Math.hypot(x-c[0],z-c[1]);
+    assert.equal(villageFurnitureSiteBlocked(world,clear,clear,flat,x,z,1.4),d+1.4>230);
+    if(d<=230&&d+1.4>230)border++;
+    candidates++;
+   }
+  }
+ }
+ assert(candidates>0);
+ console.log('Village full furniture scope:',candidates,'mapped candidate offsets;',border,'boundary overlaps before other guards');
+}
