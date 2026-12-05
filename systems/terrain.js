@@ -169,12 +169,14 @@ export function bindWaterSky(material,sky){
  // uniform objects belong to one sky instance; a new sky needs a new material.
  const bound=waterSkyBindings.get(material);
  if(bound)return Object.values(keys).every(key=>bound[key]===sky[key]);
+ // Pin the uniform wrappers at binding time, not the caller's mutable map.
+ const binding=Object.fromEntries(Object.values(keys).map(key=>[key,sky[key]]));
  const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey();
  material.onBeforeCompile=function(shader,renderer){
   previous?.call(this,shader,renderer);
   const marker='#include <opaque_fragment>';
   if(!shader.fragmentShader.includes(marker))return;
-  for(const [name,key] of Object.entries(keys))shader.uniforms[name]=sky[key];
+  for(const [name,key] of Object.entries(keys))shader.uniforms[name]=binding[key];
   shader.fragmentShader='uniform vec3 uwWaterTop,uwWaterHor,uwWaterHaze,uwWaterSun;\nuniform float uwWaterScat,uwWaterTwilight;\n'+shader.fragmentShader.replace(marker,`
     vec3 uwR = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
     float uwRy = max(uwR.y, 0.0);
@@ -191,7 +193,7 @@ export function bindWaterSky(material,sky){
     #include <opaque_fragment>`);
  };
  material.customProgramCacheKey=()=>cacheKey+'|uw-snu-water-sky-v2';
- waterSkyBindings.set(material,{...sky});
+ waterSkyBindings.set(material,binding);
  material.needsUpdate=true;
  return true;
 }
