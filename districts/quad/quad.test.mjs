@@ -2091,3 +2091,26 @@ if(T){
  }
  console.log('Quad DEM validation precedes duplicate ID and proximity reservation');
 }
+
+
+// Airborne particles must inherit the exact accepted record and order, not
+// the first source node found at an accepted coordinate. The shared factory
+// seeds its animation by OSM ID.
+if(T){
+ const cherry=(id,point)=>({id,point,tags:{species:'Yoshino cherry'}});
+ const map={...w,roads:[],buildings:[],trees:[
+  cherry(1,[-20,10]),cherry(1,[20,-10]),cherry(3,[10,30]),
+  cherry(2,[20,-10]),cherry(undefined,[-10,-30])
+ ]};
+ let accepted;
+ const legacy=(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,lawns:0,petals:0}});
+ const result=replaceQuadLandscapeTrees(T,new T.Scene(),map,{
+  heightAt:()=>30,ground:{},addQuadLandscape:legacy,
+  addFallingPetals:(t,g,nodes)=>{accepted=nodes;return null;}
+ });
+ assert.deepEqual(accepted,[map.trees[0],map.trees[2],map.trees[3],map.trees[4]]);
+ assert.equal(result.stats.quadYoshino,4);
+ assert.equal(map.trees.length,5);
+ assert.equal(result.landcoverData.trees.length,0);
+ console.log('Airborne petals preserve accepted OSM record identity and order');
+}
