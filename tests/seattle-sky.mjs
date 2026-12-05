@@ -106,6 +106,7 @@ console.log('SNU sky quality:',10,'checks passed');
      const k=wet?.65:0;sky.setOvercast(wet);
      const u=sky.uniforms;
      assert(Math.abs(u.uNight.value-n*(1-k)*(1-.6*Math.max(0,m.y)*phase))<1e-9,'phase-aware star twilight factor');checks++;
+     assert.equal(u.uTwilightNight.value,n,'solar twilight independent of stars, moon and weather');checks++;
      assert(Math.abs(u.uMoonHalo.value-n*(1-k)*smooth(-1,8,m.el*180/Math.PI))<1e-9,'independent horizon-faded lunar halo');checks++;
      close(u.uMoonCol.value,new T.Color('#dfe6ff').multiplyScalar(.9*(1-k)*(.25+.75*n)),'moon twilight tint');checks++;
      if(deg>=-3.5){
@@ -231,4 +232,23 @@ import {bindWaterSky} from '../systems/terrain.js';
  assert.equal(repeated.uniforms.uwWaterTop,sky.uniforms.top);
  assert.equal(bindWaterSky(new T.MeshStandardMaterial(),{...sky.uniforms,top:{}}),false);
  console.log('SNU water sky reflection: material, shader-contract and repeated binding checks passed');
+}
+
+// Rain and moonlight can dim stars, but must not activate daylight cirrus at night.
+{
+ const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{now,quality:'high'});
+ const shader=sky.sky.material.fragmentShader;
+ assert(shader.includes('1.0-uTwilightNight*0.75'));
+ assert(shader.includes('d.y>0.02&&uTwilightNight<0.55'));
+ assert(shader.includes('1.0-uTwilightNight*1.8'));
+ assert(shader.includes('if(uNight>0.01)'));
+ sky.update(12*150);
+ sky.setOvercast(true);
+ assert.equal(sky.uniforms.uTwilightNight.value,1,'midnight remains night');
+ assert(sky.uniforms.uNight.value<.55,'rain dims stars below the old cirrus threshold');
+ sky.setOvercast(false);
+ assert.equal(sky.uniforms.uTwilightNight.value,1,'clearing does not change solar twilight');
+ sky.update(12*150);
+ assert.equal(sky.uniforms.uTwilightNight.value,0,'daylight cirrus remains available');
+ console.log('SNU solar twilight mask: 8 checks passed');
 }
