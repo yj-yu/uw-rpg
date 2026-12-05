@@ -34,8 +34,13 @@ export function villageCenter(world){
  if(Math.abs(lon+122.308)>.1||Math.abs(lat-47.655)>.1)return null;
  return [(CENTER[0]-lon)*111320*Math.cos(lat*Math.PI/180),(lat-CENTER[1])*110574];
 }
-export function inVillage(world,x,z){
- const c=villageCenter(world);return !!c&&Math.hypot(x-c[0],z-c[1])<=RADIUS;
+// SNU streetscape inside() scopes decorative sites. For CC0 furniture,
+// extend that existing district guard to the full donor clearance disk,
+// so a center inside the review circle cannot reserve space outside it.
+// This is a worker boundary, not a surveyed parcel or gameplay barrier.
+export function inVillage(world,x,z,radius=0){
+ const c=villageCenter(world);
+ return !!c&&Number.isFinite(radius)&&radius>=0&&Math.hypot(x-c[0],z-c[1])+radius<=RADIUS;
 }
 // OSM pedestrian area ways are closed rings, not looped centerlines.
 export function isVillagePlaza(road){
@@ -599,7 +604,7 @@ export function villageGardenFootprintFree(blocked,x,z,radius){
 // to the SNU CC0 furniture candidates as well as the garden proxies. The
 // donor loader's 1.4 m clearance circle and SNU slope threshold are unchanged.
 export function villageFurnitureSiteBlocked(world,blocked,mappedClearance,exactHeight,x,z,r){
- return !inVillage(world,x,z)||blocked(x,z,r)||!villageGardenFootprintFree(blocked,x,z,r)||mappedClearance(x,z,r)||!villageFurnitureFlatOK(exactHeight,x,z,Math.max(.5,r));
+ return !inVillage(world,x,z,r)||blocked(x,z,r)||!villageGardenFootprintFree(blocked,x,z,r)||mappedClearance(x,z,r)||!villageFurnitureFlatOK(exactHeight,x,z,Math.max(.5,r));
 }
 
 // SNU streetscape.js:mountLayer (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
