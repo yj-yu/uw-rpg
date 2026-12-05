@@ -575,7 +575,8 @@ export function quadPetalSupportLift(T,geometry,matrix,heightAt,surfaceBias,vert
  for(let i=0;i<p.count;i++){
   vertex.fromBufferAttribute(p,i).applyMatrix4(matrix);
   const h=heightAt(vertex.x,vertex.z);
-  if(Number.isFinite(h))lift=Math.max(lift,h+surfaceBias+.002-vertex.y);
+  const bias=typeof surfaceBias==='function'?surfaceBias(vertex.x,vertex.z):surfaceBias;
+  if(Number.isFinite(h)&&Number.isFinite(bias))lift=Math.max(lift,h+bias+.002-vertex.y);
  }
  return lift>1e-5?lift:0;
 }
@@ -718,7 +719,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*(4.2*shapeScale),px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
       const surfaceBias=quadPetalLift(px,pz,roads);
       const frame=quadPetalFrame(px,pz,heightAt,blocked,surfaceBias,terrainGrade),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
-      if(frame)petals.push({...frame,s,a:rotation,surfaceBias,color:hues[i%hues.length]});
+      if(frame)petals.push({...frame,s,a:rotation,surfaceBias,roadSurfaces:roads,color:hues[i%hues.length]});
     }
   }
   function batch(name,geometry,rows,apply,makeMaterial){
@@ -817,7 +818,13 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     let lifted=0;
     for(let i=0;i<nearPetals.count;i++){
       nearPetals.getMatrixAt(i,matrix);
-      const lift=quadPetalSupportLift(T,petalGeo,matrix,heightAt,petals[i].surfaceBias,vertex);
+      const {surfaceBias,roadSurfaces}=petals[i];
+      // A curled petal may cross a raised curb or the outside of a road
+      // bend even when its centre is on turf. Reuse the shared street-strip
+      // and fan support at each actual vertex; keep the centre bias as a
+      // minimum so existing clearances are never reduced.
+      const lift=quadPetalSupportLift(T,petalGeo,matrix,heightAt,
+        (x,z)=>Math.max(surfaceBias,quadPetalLift(x,z,roadSurfaces)),vertex);
       if(lift){
         matrix.elements[13]+=lift+1e-5;
         nearPetals.setMatrixAt(i,matrix);lifted++;
