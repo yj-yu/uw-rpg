@@ -114,7 +114,7 @@ function quadParkRing(world){
  return ring;
 }
 const quadParkCherry=(node,ring)=>!!node&&validPoint(node.point)&&isMappedCherry(node)&&insideRing(node.point,ring);
-export function quadTreeRecords(world,{blocked=()=>false}={}){
+export function quadTreeRecords(world,{blocked=()=>false,heightAt}={}){
  const ring=quadParkRing(world);
  if(!ring)return [];
  const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))];
@@ -125,6 +125,9 @@ export function quadTreeRecords(world,{blocked=()=>false}={}){
  for(const t of world.trees||[]){
   if(!quadParkCherry(t,ring))continue;
   const p=t.point;
+  // Invalid DEM candidates must not reserve an ID or the shared 5 cm node
+  // exclusion radius before a later valid mapped record is considered.
+  if(typeof heightAt==='function'&&!Number.isFinite(heightAt(...p)))continue;
   if(t.id!=null&&ids.has(t.id))continue;
   if(records.some(q=>Math.hypot(p[0]-q.point[0],p[1]-q.point[1])<.05))continue;
   if(blocked(p[0],p[1],.8)||buildings.some(r=>insideRing(p,r)||r.some((q,i)=>quadSegmentDistance(p,q,r[(i+1)%r.length])<.8))||paths.some(([q,r,w])=>quadSegmentDistance(p,q,r)<w+.5))continue;
@@ -596,7 +599,7 @@ export function quadTerminalClear(a,b,heightAt,blocked=()=>false,scale=1){
 }
 
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
-  const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked}).filter(t=>Number.isFinite(heightAt(...t.point))):[];
+  const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked,heightAt}):[];
   const sites=records.map(t=>t.point.slice());
   const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),season};
   if(!sites.length)return group;
