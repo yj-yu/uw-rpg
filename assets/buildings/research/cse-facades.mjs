@@ -954,13 +954,18 @@ export function researchPlan(b) {
        u:(k-count/2)*(span-.22)/count,
        clay:long?k%2===0:k===0||k===count}));
       for(const q of piers)q.w=q.clay?.44:.08;
-      const place=(mat,u,offset,w,ht,depth,kind)=>long?
-       part(mat,u,side*(normal/2+offset),1.57,w,ht,depth,0,kind):
-       part(mat,side*(normal/2+offset),u,1.57,w,ht,depth,Math.PI/2,kind);
+      const place=(mat,u,offset,w,ht,depth,kind,y=1.57)=>long?
+       part(mat,u,side*(normal/2+offset),y,w,ht,depth,0,kind):
+       part(mat,side*(normal/2+offset),u,y,w,ht,depth,Math.PI/2,kind);
       for(const q of piers)place(q.clay?"clay0":"black",q.u,.09,q.w,2.86,.10,"pier");
       for(let k=0;k<count;k++){
        const left=piers[k].u+piers[k].w/2+.035,right=piers[k+1].u-piers[k+1].w/2-.035;
        place("glass",(left+right)/2,.04,right-left,2.66,.08,"glass");
+       // Estimated dark head and sill profiles; fit inside each glass bay.
+       // Keep the existing terracotta piers, glazing, and roof datum intact.
+       const rail=.055;
+       for(const y of [.24+rail/2,2.90-rail/2])
+        place("black",(left+right)/2,.085,right-left,rail,.05,"glazingRail",y);
       }
      };
      facade(pw,8,pd,true);facade(pd,4,pw,false);
