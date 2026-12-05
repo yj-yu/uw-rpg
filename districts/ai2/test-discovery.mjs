@@ -386,7 +386,9 @@ test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level'
   ]};
   const [p]=append([],w,open,terrain);
   assert.deepEqual(p.waterEvidence,{primaryApproachBoundaryDistance:{minimumMetres:8,maximumMetres:8},
+    primaryApproachBoundaryNetChangeMetres:0,
     alternativeApproachBoundaryDistance:{minimumMetres:8,maximumMetres:8},
+    alternativeApproachBoundaryNetChangeMetres:0,
     primaryApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},
     alternativeApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},
     waterBody:'Lake Union',verticalDatum:'NAVD88',
@@ -1805,4 +1807,31 @@ test('a positive dry boundary distance rounded to zero retains the valid datum',
   assert.equal(b.waterEvidence.mappedBoundaryDistanceMetres,0);
   assert.equal(b.waterEvidence.modelGroundMinusWaterMetres,2.3);
   assert.equal(a.waterReferenceEvidence.roundedGroundMinusWaterMetres,2.3);
+});
+
+
+test('waterfront fieldwork reports signed boundary distance change in walking order',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[12,8],[30,8],[30,20],[12,20],[12,8]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[{...lake,outer}]});
+    assert.equal(p.waterEvidence.primaryApproachBoundaryNetChangeMetres,-3.1);
+    assert.equal(p.waterEvidence.alternativeApproachBoundaryNetChangeMetres,.2);
+    assert(p.story.includes('primary 3.1 m closer to the mapped boundary'));
+    assert(p.story.includes('alternative 0.2 m farther from the mapped boundary'));
+  }
+});
+test('boundary change is withheld on a crossed entry and can be level on a dry entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[30,8],[30,20],[0,20],[0,8]],holes:[]};
+  const inlet={name:'Lake Union',level:lake.level,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(p.waterEvidence.primaryApproachBoundaryNetChangeMetres,0);
+  assert(p.story.includes('no net change at 0.1 m precision'));
+  const [q]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,inlet]});
+  assert.equal(q.waterEvidence.alternativeApproachBoundaryNetChangeMetres,undefined);
+  assert(Number.isFinite(q.waterEvidence.primaryApproachBoundaryNetChangeMetres));
+  const [r]=append([],w,open,{...terrainStub(()=>8),polygons:[]});
+  assert.equal(r.waterEvidence,undefined);
+  assert(!r.story.includes('Net change while walking from entry to checkpoint'));
 });
