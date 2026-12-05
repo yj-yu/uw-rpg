@@ -160,6 +160,41 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  check(all(body).some(e=>e.tag==='h3'&&e.textContent==='Beyond the Cherry Grove'),'legacy Quad stamp skips first stage');
  }
 
+
+ // Mapping Lab: preserve #85 IDs and exercise stages using the existing codex.
+ {
+ body.replaceChildren();
+ const trail=RALLIES.find(r=>r.id==='campus-mapping-trail');
+ check(trail.stops.join()==='uw-gis-support,uw-data-visualization,campus-map-review','mapping stable IDs');
+ const mp={state:{visited:[]}};
+ const mu=mount({progress:mp,landmarks},doc,storage);mu.open();
+ click('Campus quests');click('Follow '+trail.name);const start=mu.count;
+ for(const id of trail.stops.slice(0,2)){
+  const card=LORE.find(x=>x.id===id);
+  check(mu.nextTarget.name===card.place,'mapping next landmark');
+  click('Next quest step');
+  check(all(body).some(e=>e.tag==='a'&&e.href===card.source),'mapping source link');
+  const n=mu.count;click(card.options[(card.answer+1)%card.options.length]);check(mu.count===n,'mapping wrong answer');
+  click(card.options[card.answer]);check(mu.count===n,'mapping visit required');
+  mp.state.visited.push(card.place);click(card.options[card.answer]);check(mu.count===n+1,'mapping stamp');
+  click(card.options[card.answer]);check(mu.count===n+1,'mapping idempotent');
+ }
+ const task=LORE.find(x=>x.id===trail.stops[2]);check(mu.nextTarget.name===task.place,'mapping final target');
+ click('Continue followed quest');
+ check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'mapping fictional label');
+ click(task.exercise[0].options[task.exercise[0].answer]);check(!button('Next review'),'mapping review visit gate');
+ mp.state.visited.push(task.place);
+ for(const [i,q] of task.exercise.entries()){
+  click(q.options[(q.answer+1)%q.options.length]);check(mu.count===start+2,'mapping wrong answer no stamp');
+  click(q.options[q.answer]);if(i<task.exercise.length-1){check(mu.count===start+2,'mapping no partial award');click('Next review');}
+ }
+ check(mu.count===start+3&&mu.nextTarget===null,'mapping completed');
+ const saved=JSON.parse(store.get('uw-campus-codex-v1'));
+ check(trail.stops.every(id=>saved[id])&&saved.quad&&saved['future-stamp'],'mapping preserves old and future stamps');
+ body.replaceChildren();const restored=mount({progress:mp,landmarks},doc,storage);restored.open();
+ check(restored.count===start+3&&restored.nextTarget===null,'mapping restored');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
