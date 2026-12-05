@@ -1471,3 +1471,19 @@ for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
  const overhead={id:98,tags:{building:'retail',level:'1'},points:[[0,-5],[12,-5],[12,-2],[0,-2],[0,-5]]};
  assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,overhead]}),[]);
 }
+
+// Explicit bridge and tunnel shells must not receive ground-level glazing.
+// OSM bridge=no/tunnel=no and ordinary ground-level shops remain eligible.
+{
+ const input=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags:{building:'retail',...tags}}]});
+ for(const tags of [{bridge:'yes'},{bridge:'covered'},{tunnel:'yes'},{tunnel:'building_passage'},
+  {building:'bridge',shop:'convenience'}]){
+  assert.deepEqual(planStorefronts(input(tags)),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input(tags)),()=>0).ids,[]);
+ }
+ for(const tags of [{bridge:'no'},{tunnel:'no'},{bridge:'no',tunnel:'no'}]){
+  assert.deepEqual(planStorefronts(input(tags)),clear);
+ }
+ const bridge={id:99,tags:{building:'bridge',shop:'convenience'},points:[[0,-5],[12,-5],[12,-2],[0,-2],[0,-5]]};
+ assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,bridge]}),[]);
+}
