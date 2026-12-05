@@ -411,7 +411,7 @@ test('waterfront evidence includes mapped polygon holes and does not infer depth
 test('missing, malformed or inconsistent lake polygons never invent water evidence',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
   const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
-  for(const polygons of [undefined,[],[{...lake,level:NaN}],[{...lake,holes:null}],[{...lake,outer:[[0,8],[20,8]]}],[lake,{...lake,level:6}]]){
+  for(const polygons of [undefined,[],[{...lake,holes:null}],[{...lake,outer:[[0,8],[20,8]]}],[lake,{...lake,level:6}]]){
     const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
     assert.equal(p.waterEvidence,undefined);
   }
@@ -1944,8 +1944,37 @@ test('disjoint lake parts with conflicting levels still exclude crossed entries 
     assert.equal(a.comparisonEvidence,undefined);
     assert.equal(b.comparisonEvidence.peerName,c.name);
     assert.equal(c.comparisonEvidence.peerName,b.name);
-    assert.equal(b.waterEvidence,undefined);
+    assert.equal(b.waterEvidence.modelWaterLevelMetres,null);
+    assert.equal(b.waterEvidence.mappedBoundaryDistanceMetres,8);
+    assert.equal(b.waterEvidence.modelGroundMinusWaterMetres,undefined);
     assert([a,b,c].every(p=>!p.waterReferenceEvidence));
-    assert(b.story.includes('Mapped shoreline observation unavailable'));
+    assert(b.story.includes('model water level unavailable'));
   }
+});
+
+test('missing or nonfinite level preserves horizontal NHD observations but no vertical offsets',()=>{
+  const w={...world,roads:[{...trail,points:[[0,100],[20,100]]},{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[0,8],[30,8],[30,20],[0,20],[0,8]];
+  for(const level of [undefined,null,NaN,Infinity]){
+    const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons:[{name:'Lake Union',level,outer,holes:[]}]});
+    assert.equal(b.waterEvidence.mappedBoundaryDistanceMetres,8);
+    assert.equal(b.waterEvidence.modelWaterLevelMetres,null);
+    assert.equal(b.waterEvidence.boundaryBearingDegrees,180);
+    assert.deepEqual(b.waterEvidence.primaryApproachBoundaryDistance,{minimumMetres:8,maximumMetres:8});
+    assert.equal(b.waterEvidence.primaryApproachGroundMinusWater,undefined);
+    assert.equal(b.waterEvidence.modelGroundMinusWaterMetres,undefined);
+    assert.equal(a.waterReferenceEvidence,undefined);
+    assert(b.story.includes('record horizontal evidence only'));
+    assert(!b.story.includes('Model ground minus water elevation:'));
+    assert(!b.story.includes('model water level null'));
+  }
+});
+test('unknown water level at exact boundary retains zero distance without a dry datum',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[{name:'Lake Union',outer:[[0,0],[20,0],[20,20],[0,20],[0,0]],holes:[]}]});
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,0);
+  assert.equal(p.waterEvidence.boundaryBearingDegrees,null);
+  assert.equal(p.waterEvidence.primaryApproachBoundaryDistance,undefined);
+  assert.equal(p.waterEvidence.modelGroundMinusWaterMetres,undefined);
+  assert(p.story.includes('vertical datum comparison is unavailable'));
 });
