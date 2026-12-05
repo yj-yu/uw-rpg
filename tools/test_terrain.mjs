@@ -1054,3 +1054,38 @@ console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buil
  assert(real.stream.position.every(Number.isFinite)&&real.channel.position.every(Number.isFinite));
  console.log('OSM intermittent channel: mapped ditch preserved, separate terrain ribbon, lake offset and finite geometry verified');
 }
+
+
+ // Upstream campus tu flag parity: do not render exterior streets through
+ // building passages. Preserve covered ways, open bridges and source inventory.
+import {exteriorStreet} from '../systems/streets.js';
+function exteriorStreetRegression(buildStreets,exteriorStreet,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const render=roads=>buildStreets(T,{add(){}},roads);
+ let count=0;
+ for(const tunnel of [undefined,'no','yes','building_passage','covered']){
+  const visible=!['yes','building_passage'].includes(tunnel);
+  assert.equal(exteriorStreet({tunnel}),visible);count++;
+  for(const highway of ['residential','footway','steps']){
+   const bins=render([{id:1,points:[[0,0],[6,0]],tags:{highway,tunnel}}]);
+   assert.equal(Object.values(bins).some(b=>b.length>0),visible);count++;
+  }
+ }
+ const road={id:1,points:[[0,0],[6,0]],tags:{highway:'residential',lanes:'2',sidewalk:'no'}};
+ const crossing={id:2,points:[[0,0],[0,6]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+ const open=render([road]),hidden=render([road,{...crossing,tags:{...crossing.tags,tunnel:'building_passage'}}]);
+ assert.deepEqual(hidden,open);count++;
+ assert.notDeepEqual(render([road,crossing]),open);count++;
+ const bridge=render([{...road,tags:{...road.tags,bridge:'yes'}}]);
+ assert(bridge.rail.length>0);count++;
+ const passages=world.roads.filter(r=>r.tags?.tunnel==='building_passage');
+ assert(passages.length>0);count++;
+ const snapshot=JSON.stringify(passages);
+ const mapped=render(passages);
+ assert(Object.values(mapped).every(b=>b.length===0));count++;
+ assert.equal(JSON.stringify(passages),snapshot);count++;
+ return {count,passages:passages.length};
+}
+console.log('SNU/KAIST exterior road parity:',exteriorStreetRegression(buildStreets,exteriorStreet,world,assert));
