@@ -162,7 +162,7 @@ export function elevationRange(heights){
 // This is an artistic surface reflection, not bathymetry or a measured optical model.
 const waterSkyBindings=new WeakMap();
 export function bindWaterSky(material,sky){
- const keys={uwWaterTop:'top',uwWaterHor:'hor',uwWaterHaze:'uSunHaze',uwWaterScat:'uScat',uwWaterSun:'sunDir'};
+ const keys={uwWaterTop:'top',uwWaterHor:'hor',uwWaterHaze:'uSunHaze',uwWaterScat:'uScat',uwWaterSun:'sunDir',uwWaterTwilight:'uTwilightNight'};
  if(!sky||!Object.values(keys).every(key=>sky[key]&&Object.hasOwn(sky[key],'value')))return false;
  // Like SNU's gwWater material marker, bind each material only once.
  // A repeated wrapper would declare the same GLSL symbols twice. The live
@@ -175,16 +175,22 @@ export function bindWaterSky(material,sky){
   const marker='#include <opaque_fragment>';
   if(!shader.fragmentShader.includes(marker))return;
   for(const [name,key] of Object.entries(keys))shader.uniforms[name]=sky[key];
-  shader.fragmentShader='uniform vec3 uwWaterTop,uwWaterHor,uwWaterHaze,uwWaterSun;\nuniform float uwWaterScat;\n'+shader.fragmentShader.replace(marker,`
+  shader.fragmentShader='uniform vec3 uwWaterTop,uwWaterHor,uwWaterHaze,uwWaterSun;\nuniform float uwWaterScat,uwWaterTwilight;\n'+shader.fragmentShader.replace(marker,`
     vec3 uwR = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
     float uwRy = max(uwR.y, 0.0);
-    vec3 uwHz = mix(uwWaterHor, uwWaterHaze, uwWaterScat * pow(max(dot(uwR, uwWaterSun), 0.0), 6.0));
-    vec3 uwSkyR = mix(uwHz, uwWaterTop, pow(uwRy, 0.48));
+    // Keep the reflection's base gradient aligned with the SNU Seattle sky.
+    // Use solar twilight, not weather- and moon-attenuated star visibility.
+    float uwS = max(dot(uwR, uwWaterSun), 0.0);
+    vec3 uwHz = mix(uwWaterHor, uwWaterHaze, uwWaterScat * pow(uwS, 4.5));
+    vec3 uwSkyR = mix(uwHz, uwWaterTop, pow(uwRy, 0.46));
+    uwSkyR = mix(uwSkyR, uwHz * 1.06 + vec3(0.028), pow(1.0 - uwRy, 8.0) * (1.0 - uwWaterTwilight * 0.75) * 0.55);
+    uwSkyR += uwWaterHaze * uwWaterScat * (pow(uwS, 3.0) * 0.22 + pow(uwS, 14.0) * 0.18) * (1.0 - uwRy * 0.85);
+    if (uwR.y < 0.0) uwSkyR = mix(uwHz, uwHz * 0.85, clamp(-uwR.y * 4.0, 0.0, 1.0));
     float uwF = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0);
     outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF);
     #include <opaque_fragment>`);
  };
- material.customProgramCacheKey=()=>cacheKey+'|uw-snu-water-sky-v1';
+ material.customProgramCacheKey=()=>cacheKey+'|uw-snu-water-sky-v2';
  waterSkyBindings.set(material,{...sky});
  material.needsUpdate=true;
  return true;
