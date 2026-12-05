@@ -1402,3 +1402,21 @@ for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
  ])assert.deepEqual(planStorefronts(input(tags)),[]);
  assert.deepEqual(planStorefronts({...postal,roads:[]}),[]);
 }
+
+// Indoor and subterranean mapped shops cannot support an outdoor facade.
+// Explicit indoor=no and surface location preserve the same mapped shell.
+{
+ for(const tags of [{indoor:'yes'},{indoor:'room'},{location:'underground'},
+  {location:'underwater'},{indoor:'no',location:'underground'}]){
+  const input=tagFixture({building:'retail',...tags});
+  assert.deepEqual(planStorefronts(input),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input),()=>0).ids,[]);
+ }
+ for(const tags of [{indoor:'no'},{location:'overground'}, {indoor:'no',location:'surface'}]){
+  assert.deepEqual(planStorefronts(tagFixture({building:'retail',...tags})),clear);
+ }
+ // A mapped indoor footprint remains a conservative obstruction, even
+ // though it cannot itself receive an outdoor storefront overlay.
+ const blocker={id:97,tags:{building:'retail',indoor:'yes'},points:[[0,-5],[12,-5],[12,-2],[0,-2],[0,-5]]};
+ assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,blocker]}),[]);
+}
