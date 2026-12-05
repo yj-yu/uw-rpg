@@ -29,6 +29,35 @@ for(let i=0;i<f.exercise.length;i++){const q=f.exercise[i];click(q.options[(q.an
 check(c.nextTarget===null,'finished route clears target');check(!button('Continue followed quest')||button('Continue followed quest').hidden,'finished continuation hidden');
 const saved=JSON.parse(store.get('uw-campus-codex-v1'));check(saved.founding&&saved['future-stamp']&&ids.every(id=>saved[id]),'save forward compatibility');
 const restored=mount({progress,landmarks},doc,storage);restored.open();check(restored.count===4,'restore stamps');check(restored.nextTarget===null,'restore complete route');
+
+ // Selective Research Commons integration: unchanged IDs from UW #85.
+ body.replaceChildren();landmarks.push({name:'Husky Union Building',x:5,z:5});
+ const commons=RALLIES.find(r=>r.id==='uw-commons-poster-trail');
+ check(commons.stops.join()==='uw-research-commons-collaboration,uw-symposium-formats,uw-commons-poster-review','commons stable IDs');
+ const commonsProgress={state:{visited:[]}};
+ const cc=mount({progress:commonsProgress,landmarks},doc,storage);cc.open();
+ click('Campus quests');click('Follow '+commons.name);const before=cc.count;
+ for(const id of commons.stops.slice(0,2)){
+  const card=LORE.find(x=>x.id===id);check(cc.nextTarget.name===card.place,'commons map target');
+  click('Next quest step');const n=cc.count;click(card.options[(card.answer+1)%card.options.length]);check(cc.count===n,'commons wrong answer');
+  click(card.options[card.answer]);check(cc.count===n,'commons visit gate');
+  commonsProgress.state.visited.push(card.place);click(card.options[card.answer]);check(cc.count===n+1,'commons fact stamp');
+  click(card.options[card.answer]);check(cc.count===n+1,'commons no duplicate stamp');
+ }
+ const poster=LORE.find(x=>x.id===commons.stops[2]);check(cc.nextTarget.name===poster.place,'commons poster target');
+ click('Continue followed quest');check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'commons fictional label');
+ click(poster.exercise[0].options[poster.exercise[0].answer]);check(!button('Next review'),'commons poster visit gate');
+ commonsProgress.state.visited.push(poster.place);
+ for(const [i,q] of poster.exercise.entries()){
+  click(q.options[(q.answer+1)%q.options.length]);check(cc.count===before+2,'commons wrong answer no award');
+  click(q.options[q.answer]);if(i<poster.exercise.length-1){check(cc.count===before+2,'commons no partial award');click('Next review');}
+ }
+ check(cc.count===before+3&&cc.nextTarget===null,'commons completed');
+ const finalSave=JSON.parse(store.get('uw-campus-codex-v1'));
+ check(commons.stops.every(id=>finalSave[id])&&ids.every(id=>finalSave[id])&&finalSave['future-stamp'],'commons preserves old and future stamps');
+ body.replaceChildren();const ccRestored=mount({progress:commonsProgress,landmarks},doc,storage);ccRestored.open();
+ check(ccRestored.count===before+3&&ccRestored.nextTarget===null,'commons restored');
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
