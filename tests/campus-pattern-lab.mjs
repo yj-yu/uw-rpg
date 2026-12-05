@@ -123,6 +123,43 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  check(cr.count===before+3&&cr.nextTarget===null,'commute saved completion restored');
  }
 
+ // Blossom Notebook: preserve existing Quad stamp and same-stop continuation.
+ {
+ body.replaceChildren();
+ const trail=RALLIES.find(r=>r.id==='blossom-research-trail');
+ check(trail.stops.join()==='quad,brockman-tree-tour,bloom-observers-2020,bloom-notebook','blossom stable IDs');
+ const bp={state:{visited:[]}};
+ const bu=mount({progress:bp,landmarks},doc,storage);bu.open();
+ click('Campus quests');click('Follow '+trail.name);const before=bu.count;
+ check(bu.nextTarget.name==='The Quad','blossom initial map target');
+ const first=LORE.find(x=>x.id==='quad');click('Next quest step');
+ click(first.options[first.answer]);check(bu.count===before,'blossom requires Quad visit');
+ bp.state.visited.push('The Quad');click(first.options[first.answer]);check(bu.count===before+1,'existing Quad stamp earned');
+ check(bu.nextTarget===null,'no redundant map target for visited Quad');
+ for(const id of trail.stops.slice(1,3)){
+  const card=LORE.find(x=>x.id===id);click('Continue followed quest');const n=bu.count;
+  check(all(body).some(e=>e.tag==='a'&&e.href===card.source),'blossom official source link');
+  click(card.options[(card.answer+1)%card.options.length]);check(bu.count===n,'blossom wrong answer');
+  click(card.options[card.answer]);check(bu.count===n+1,'blossom fact stamp');
+  click(card.options[card.answer]);check(bu.count===n+1,'blossom duplicate prevented');
+ }
+ const task=LORE.find(x=>x.id===trail.stops[3]);click('Continue followed quest');
+ check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'blossom fictional label');
+ for(const [i,q] of task.exercise.entries()){
+  click(q.options[(q.answer+1)%q.options.length]);check(bu.count===before+3,'blossom wrong answer no stamp');
+  click(q.options[q.answer]);if(i<task.exercise.length-1){check(bu.count===before+3,'blossom no partial award');click('Next review');}
+ }
+ check(bu.count===before+4&&bu.nextTarget===null,'blossom completed');
+ const bs=JSON.parse(store.get('uw-campus-codex-v1'));
+ check(trail.stops.every(id=>bs[id])&&bs['future-stamp']&&bs['campus-commute-check'],'blossom preserves previous and future stamps');
+ body.replaceChildren();const br=mount({progress:bp,landmarks},doc,storage);br.open();
+ check(br.count===before+4&&br.nextTarget===null,'blossom saved completion restored');
+ store.set('uw-campus-codex-v1',JSON.stringify({quad:true,'future-stamp':true}));
+ body.replaceChildren();const legacy=mount({progress:bp,landmarks},doc,storage);legacy.open();
+ check(legacy.count===1,'legacy Quad stamp restored');click('Next quest step');
+ check(all(body).some(e=>e.tag==='h3'&&e.textContent==='Beyond the Cherry Grove'),'legacy Quad stamp skips first stage');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
