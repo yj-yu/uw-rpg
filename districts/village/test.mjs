@@ -2126,3 +2126,36 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  for(const way of partitionVillageRoads(world).promenades)assert.equal(promenadeWidth(way),streetVisualWidth(way.tags));
  console.log('Village Float32 ribbon and shared width regression passed');
 }
+
+
+// Keep the shared KAIST parcel index, vertex colors, and positions. Only
+// collapsed/reversed Float32 faces are removed/corrected before expansion.
+{
+ const {orientVillageParcelFaces}=await import('./promenades.mjs');
+ for(const base of [0,100,700,900,1200,-700,-1200]){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute([base,0,900,base+4,0,900,base+4,0,904,base+4,0,900.00001],3));
+  g.setAttribute('color',new T.Float32BufferAttribute([1,0,0,0,1,0,0,0,1,1,1,1],3));
+  g.setIndex([0,1,2,0,1,3]);
+  const positions=Array.from(g.attributes.position.array),colors=Array.from(g.attributes.color.array);
+  assert(orientVillageParcelFaces(g));
+  assert.equal(g.index.count,3);
+  assert.deepEqual(Array.from(g.index.array),[0,2,1]);
+  assert(!orientVillageParcelFaces(g));
+  assert.deepEqual(Array.from(g.attributes.position.array),positions);
+  assert.deepEqual(Array.from(g.attributes.color.array),colors);
+  g.computeVertexNormals();for(const i of g.index.array)assert(g.attributes.normal.getY(i)>0);
+  g.dispose();
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute([700,0,900,704,0,904,704,0,900],3));
+ g.setAttribute('color',new T.Float32BufferAttribute([1,0,0,0,1,0,0,0,1],3));
+ const drape={height:()=>0,split:(ring,emit)=>{
+  emit(ring);emit([[700,900],[704,900],[704,900.00001]]);return true;
+ }};
+ const out=drapeVillageAreaGeometry(T,g,drape);
+ assert.equal(out.attributes.position.count,3);
+ for(let i=0;i<3;i++)assert(out.attributes.normal.getY(i)>0);
+ out.dispose();g.dispose();
+ console.log('Village Float32 parcel face regression passed');
+}
