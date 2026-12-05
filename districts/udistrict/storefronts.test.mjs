@@ -1188,3 +1188,17 @@ for(const p of [fixture,reverse]){
   assert.equal(sideVertices,12);assert.equal(topVertices,6);
  }
 }
+
+// A malformed duplicate cannot establish exclusive ownership of a shell.
+// Numeric and string forms of an OSM ID must not create two overlays.
+{
+ const id=plans[0].id, shell=world.buildings.find(b=>b.id===id);
+ const duplicates=[{id,points:[]},{id,points:[[0,0],[1,0],[NaN,1]]},
+  {id:String(id),points:[]},{...shell,id:String(id)}];
+ for(const b of duplicates)for(const first of [true,false]){
+  const input={...world,buildings:first?[b,...world.buildings]:[...world.buildings,b]};
+  const actual=planStorefronts(input);
+  assert.ok(!actual.some(p=>p.id===id));
+  assert.deepEqual(actual,plans.filter(p=>p.id!==id));
+ }
+}
