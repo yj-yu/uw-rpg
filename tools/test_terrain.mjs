@@ -275,6 +275,20 @@ assert(lunarDot(moonAt(Date.UTC(2024,3,8,10,17)),sunAt(99,10+17/60))>.98);
 assert(lunarDot(moonAt(Date.UTC(2024,2,24,23)),sunAt(84,23))<-.98);
 console.log('SNU lunar ephemeris: unit vectors, altitude and broad phase checks passed');
 
+// Phase uses the same sun/moon direction vectors as the donor disk shader.
+import {moonIllumination} from '../systems/seattle-sky.js';
+const unitX={x:1,y:0,z:0};
+assert.equal(moonIllumination(unitX,unitX),0);
+assert.equal(moonIllumination(unitX,{x:-1,y:0,z:0}),1);
+assert.equal(moonIllumination(unitX,{x:0,y:1,z:0}),.5);
+assert.equal(moonIllumination(unitX,{x:1+1e-12,y:0,z:0}),0);
+assert.equal(moonIllumination(unitX,{x:-1-1e-12,y:0,z:0}),1);
+assert(moonIllumination(sunAt(99,10+17/60),moonAt(Date.UTC(2024,3,8,10,17)))<.01);
+assert(moonIllumination(sunAt(84,23),moonAt(Date.UTC(2024,2,24,23)))>.99);
+assert(skySource.includes('uMoonHalo*uMoonPhase'));
+console.log('SNU lunar lighting phase: new/full/quarter, clamp and shader uniform checks passed');
+
+
 // SNU weather profile: stable daily cover, rain-biased cloud thickness/drift
 // and compact Seattle visibility, without implying a live weather forecast.
 import {weatherProfile} from '../systems/seattle-sky.js';
@@ -347,6 +361,14 @@ console.log('SNU simulated weather: deterministic daily cover, cloud drift and v
    const useMoon=S.y<Math.sin(-3.5*Math.PI/180)&&M.y>Math.sin(-Math.PI/180);
    const d=useMoon?M:S,y=Math.max(d.y,useMoon?.08:.05),scale=400/Math.hypot(d.x,y,d.z);
    check(near(sun.position.x,d.x*scale)&&near(sun.position.y,y*scale)&&near(sun.position.z,d.z*scale),'SNU normalized light floor');
+   const phase=moonIllumination(S,M);
+   check(near(sky.uniforms.uMoonPhase.value,phase)&&phase>=0&&phase<=1,'live lunar phase uniform');
+   if(useMoon){
+    const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+    const mdeg=Math.asin(M.y)*180/Math.PI,deg=Math.asin(S.y)*180/Math.PI;
+    check(near(sun.intensity,.35*smooth(-1,8,mdeg)*smooth(-3.5,-9,deg)*phase),'phase-scaled moonlight');
+   }
+
    if(useMoon)lunar++;else solar++;
   }
   check(lunar>0&&solar>0,'winter fixture covers both solar and lunar light');
@@ -1032,3 +1054,173 @@ console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buil
  assert(real.stream.position.every(Number.isFinite)&&real.channel.position.every(Number.isFinite));
  console.log('OSM intermittent channel: mapped ditch preserved, separate terrain ribbon, lake offset and finite geometry verified');
 }
+
+
+ // Upstream campus tu flag parity: do not render exterior streets through
+ // building passages. Preserve covered ways, open bridges and source inventory.
+import {exteriorStreet} from '../systems/streets.js';
+function exteriorStreetRegression(buildStreets,exteriorStreet,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const render=roads=>buildStreets(T,{add(){}},roads);
+ let count=0;
+ for(const tunnel of [undefined,'no','yes','building_passage','covered']){
+  const visible=!['yes','building_passage'].includes(tunnel);
+  assert.equal(exteriorStreet({tunnel}),visible);count++;
+  for(const highway of ['residential','footway','steps']){
+   const bins=render([{id:1,points:[[0,0],[6,0]],tags:{highway,tunnel}}]);
+   assert.equal(Object.values(bins).some(b=>b.length>0),visible);count++;
+  }
+ }
+ const road={id:1,points:[[0,0],[6,0]],tags:{highway:'residential',lanes:'2',sidewalk:'no'}};
+ const crossing={id:2,points:[[0,0],[0,6]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+ const open=render([road]),hidden=render([road,{...crossing,tags:{...crossing.tags,tunnel:'building_passage'}}]);
+ assert.deepEqual(hidden,open);count++;
+ assert.notDeepEqual(render([road,crossing]),open);count++;
+ const bridge=render([{...road,tags:{...road.tags,bridge:'yes'}}]);
+ assert(bridge.rail.length>0);count++;
+ const passages=world.roads.filter(r=>r.tags?.tunnel==='building_passage');
+ assert(passages.length>0);count++;
+ const snapshot=JSON.stringify(passages);
+ const mapped=render(passages);
+ assert(Object.values(mapped).every(b=>b.length===0));count++;
+ assert.equal(JSON.stringify(passages),snapshot);count++;
+ return {count,passages:passages.length};
+}
+console.log('SNU/KAIST exterior road parity:',exteriorStreetRegression(buildStreets,exteriorStreet,world,assert));
+
+// KAIST service-road visual width defaults, with explicit OSM widths taking priority.
+import {streetVisualWidth,mappedRoadWidth as parseServiceWidth} from '../systems/streets.js';
+function serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const cases=[
+  [{highway:'service',service:'driveway'},3.35],
+  [{highway:'service',service:'parking_aisle'},4.5],
+  [{highway:'service',service:'alley'},4.2],
+  [{highway:'service'},4.2],
+  [{highway:'service',service:'driveway',width:'5 m'},5],
+  [{highway:'service',service:'parking_aisle',width:'10 ft'},3.048],
+  [{highway:'service',service:'driveway',width:'unknown'},3.35],
+  [{highway:'residential',service:'driveway'},6],
+  [{highway:'footway',service:'parking_aisle'},2.1],
+  [{highway:'primary_link'},11]
+ ];
+ let checks=0;
+ for(const [tags,expected] of cases){
+  assert(Math.abs(streetVisualWidth(tags)-expected)<1e-9);checks++;
+  const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[6,0]],tags}],(x,z)=>x*.1);
+  const surface=bins.asphalt.length?bins.asphalt:bins.concrete;
+  assert(surface.length>0&&surface.every(s=>Math.abs(s[4]-expected)<1e-9&&s.every(Number.isFinite)));checks++;
+ }
+ const counts={driveway:0,parking_aisle:0,explicit:0};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(tags.highway!=='service'||!['driveway','parking_aisle'].includes(tags.service))continue;
+  const width=parseServiceWidth(tags.width);
+  assert.equal(streetVisualWidth(tags),width||(tags.service==='driveway'?3.35:4.5));checks++;
+  if(width)counts.explicit++;else counts[tags.service]++;
+ }
+ assert(counts.driveway>0&&counts.parking_aisle>0);checks++;
+ return {checks,counts};
+}
+console.log('KAIST service width parity:',serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert));
+
+ // KAIST separately mapped sidewalk widths and SNU explicit sidewalk precedence.
+ function sidewalkWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,exteriorStreet,world,assert){
+  let checks=0;
+  const eq=(a,b)=>{assert.equal(a,b);checks++;};
+  const check=(v,m)=>{assert(v,m);checks++;};
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  const render=tags=>buildStreets(T,{add(){}},[{id:1,points:[[0,0],[6,0]],tags}],(x,z)=>x*.1);
+  const cases=[
+   [{highway:'footway',footway:'sidewalk'},2.35],
+   [{highway:'footway',footway:'sidewalk',segregated:'yes'},3.5],
+   [{highway:'footway',footway:'sidewalk',segregated:'no'},2.35],
+   [{highway:'footway',footway:'sidewalk',width:'1.6 m'},1.6],
+   [{highway:'footway',footway:'sidewalk',width:'8 ft'},2.4384],
+   [{highway:'footway',footway:'sidewalk',width:'unknown'},2.35],
+   [{highway:'footway'},2.1],
+   [{highway:'cycleway',footway:'sidewalk'},2.8]
+  ];
+  for(const [tags,width] of cases){
+   check(Math.abs(streetVisualWidth(tags)-width)<1e-9);
+   const bins=render(tags),surface=bins.concrete.length?bins.concrete:bins.asphalt;
+   check(surface.length>0&&surface.every(x=>Math.abs(x[4]-width)<1e-9&&x.every(Number.isFinite)));
+  }
+  for(const [tags,sides] of [
+   [{highway:'service'},[]],
+   [{highway:'service',sidewalk:'left'},[-1]],
+   [{highway:'service',sidewalk:'both','sidewalk:left':'separate'},[1]],
+   [{highway:'unclassified','sidewalk:both':'yes'},[-1,1]],
+   [{highway:'trunk',sidewalk:'no'},[]],
+   [{highway:'residential'},[-1,1]],
+   [{highway:'residential',sidewalk:'separate'},[]],
+   [{highway:'footway',sidewalk:'yes'},[]],
+   [{highway:'service',sidewalk:'both',tunnel:'yes'},[]]
+  ]){
+   const bins=render(tags);
+   eq(bins.walk.length,sides.length);eq(bins.curb.length,sides.length);
+   for(let i=0;i<sides.length;i++){
+    check(Math.abs(bins.walk[i][2]-sides[i]*(streetVisualWidth(tags)/2+.85))<1e-9);
+    check(bins.walk[i].every(Number.isFinite));
+   }
+  }
+  const counts={ordinary:0,segregated:0,explicit:0};
+  for(const {tags={}} of world.roads){
+   if(tags.highway!=='footway'||tags.footway!=='sidewalk'||!exteriorStreet(tags))continue;
+   const mapped=parseServiceWidth(tags.width);
+   const kind=mapped?'explicit':tags.segregated==='yes'?'segregated':'ordinary';
+   eq(streetVisualWidth(tags),mapped||(kind==='segregated'?3.5:2.35));counts[kind]++;
+  }
+  const thurston=world.roads.find(r=>Number(r.id)===49736332);
+  check(thurston?.tags.sidewalk==='left'&&thurston.tags.highway==='service');
+  const mapped=buildStreets(T,{add(){}},[thurston],(x,z)=>0);
+  check(mapped.walk.length>0&&mapped.curb.length===mapped.walk.length);
+  check(counts.ordinary>0);
+  return {checks,counts};
+ }
+ console.log('KAIST mapped sidewalk widths and SNU explicit side parity:',sidewalkWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,exteriorStreet,world,assert));
+
+ 
+// KAIST recognizes mapped cycleway crossings as well as footway crossings.
+// Verify the existing Seattle white-marking renderer and centerline clearance.
+import {markedCycleCrossing} from '../systems/streets.js';
+function cycleCrossingRegression(buildStreets,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const run=roads=>buildStreets(T,{add(){}},roads,(x,z)=>x*.1);
+ const counts={marked:0,other:0};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(tags.highway!=='cycleway'||tags.cycleway!=='crossing'||!exteriorStreet(tags))continue;
+  const bins=run([road]);
+  if(markedCycleCrossing(tags)){
+   assert(bins.white.length>0,'Missing mapped crossing paint '+road.id);
+   assert.equal(bins.asphalt.length+bins.concrete.length,0);
+   assert(bins.white.every(x=>x.every(Number.isFinite)));
+   counts.marked++;
+  }else{
+   assert(bins.asphalt.length+bins.concrete.length>0,'Lost crossing surface '+road.id);
+   assert.equal(bins.white.length,0);
+   counts.other++;
+  }
+ }
+ assert(counts.marked>0&&counts.other>0);
+ const road={id:1,points:[[-10,0],[0,0],[10,0]],tags:{highway:'residential',lanes:'2'}};
+ const crossing={id:2,points:[[0,-3],[0,0],[0,3]],tags:{highway:'cycleway',cycleway:'crossing','crossing:markings':'zebra',width:'2 m'}};
+ const alone=run([road]),combined=run([road,crossing]);
+ const length=bins=>bins.yellow.reduce((s,x)=>s+x[5],0);
+ assert(combined.white.length>0);
+ assert(length(combined)<length(alone),'Through-road center paint must stop at the crossing');
+ assert.equal(length(run([road,{...crossing,tags:{...crossing.tags,tunnel:'yes'}}])),length(alone));
+ assert.equal(length(run([road,{...crossing,tags:{...crossing.tags,bridge:'yes'}}])),length(alone));
+ assert.equal(length(run([road,{...crossing,tags:{...crossing.tags,'crossing:markings':'no'}}])),length(alone));
+ return counts;
+}
+console.log('KAIST mapped bicycle crossing parity:',cycleCrossingRegression(buildStreets,world,assert));
