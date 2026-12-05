@@ -1482,7 +1482,31 @@ for(const b of hits){
    assert(Math.abs(uv.getY(i)-pos.getY(i))<1e-5);
   }
   assert(sideCount>0);
- }else for(const c of m.children.filter(c=>!c.isInstancedMesh)){assert(!c.material[1].map);assert(!c.material[1].bumpMap);}
+ }else if(p.profile.kind==='ieb'){
+  const shell=m.children.find(c=>!c.isInstancedMesh),mat=shell.material[1];
+  const maps=[mat.map,mat.bumpMap,mat.roughnessMap];
+  assert(maps.every(t=>t&&t.isDataTexture&&t.image.width===256&&t.image.height===128));
+  for(const t of maps){
+   assert.equal(t.wrapS,T.RepeatWrapping);assert.equal(t.wrapT,T.RepeatWrapping);
+   assert.equal(t.generateMipmaps,true);assert.equal(t.minFilter,T.LinearMipmapLinearFilter);
+   assert(Math.abs(t.repeat.x-1/.92)<1e-8);assert(Math.abs(t.repeat.y-1/.304)<1e-8);
+  }
+  assert.equal(maps[0].colorSpace,T.SRGBColorSpace);
+  assert.equal(maps[1].colorSpace,T.NoColorSpace);assert.equal(maps[2].colorSpace,T.NoColorSpace);
+  assert.equal(mat.bumpScale,.004);assert.equal(mat.roughness,1);
+  const value=(t,x,y)=>t.image.data[(y*256+x)*4];
+  assert(value(mat.map,80,16)<value(mat.map,16,16));
+  assert(value(mat.roughnessMap,80,16)<value(mat.roughnessMap,16,16));
+  assert(value(mat.bumpMap,16,0)<value(mat.bumpMap,16,16));
+  assert.equal(value(mat.bumpMap,32,48),45);
+  const {position:pos,normal,uv}=shell.geometry.attributes;
+  let sides=0;
+  for(let i=0;i<pos.count;i++)if(Math.abs(normal.getY(i))<=.001){
+   sides++;assert(Math.abs(uv.getX(i)-(-normal.getZ(i)*pos.getX(i)+normal.getX(i)*pos.getZ(i)))<1e-3);
+   assert(Math.abs(uv.getY(i)-pos.getY(i))<1e-5);
+  }
+  assert(sides>0);
+ }else for(const c of m.children.filter(c=>!c.isInstancedMesh)){assert(!c.material[1].map);assert(!c.material[1].bumpMap);assert(!c.material[1].roughnessMap);}
  const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
  if(p.profile.kind==='allen')assert(Math.abs(roofTop-p.h-1.60)<1e-8);
  if(p.profile.kind==='gates')assert(Math.abs(roofTop-p.h-3.25)<1e-8);

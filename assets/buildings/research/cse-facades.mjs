@@ -1,5 +1,5 @@
 // UW-only, metric OSM shells and material-batched facade details.
-// No image textures or external model dependencies. See docs/RESEARCH_BUILDINGS.md.
+// Original procedural textures only; no external model dependencies. See docs/RESEARCH_BUILDINGS.md.
 export function researchProfile(b) {
  const id=String(b?.id), ref=b?.tags?.ref;
  if(id==="222825541" && ref==="CSE") return {kind:"allen",name:"Paul G. Allen Center",floors:6,estimatedHeight:22.2};
@@ -1165,6 +1165,34 @@ function allenMasonry(T,wall){
  material.bumpMap=bump;material.bumpScale=.006;
  return material;
 }
+// Original IEB masonry field: rugged brick with intermittent darker honed
+// units. Four courses by four units avoid the short Allen tile's repetition.
+// Nominal brick module, colors and finish values are estimates, not a survey.
+function iebMasonry(T,wall){
+ const width=256,height=128,colors=new Uint8Array(width*height*4),heights=new Uint8Array(colors.length),roughness=new Uint8Array(colors.length);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const row=Math.floor(y/32),u=(x+(row%2)*32)%width,col=Math.floor(u/64);
+  const joint=y%32<3||u%64<2;
+  const honed=(col+row*3)%5===1;
+  const tone=((col*11+row*7)%17)-8,grain=((x*13+y*17+x*y*3)%9)-4;
+  const rgb=joint?[103,91,83]:honed?[83+tone,65+tone,59+tone]:[126+tone+grain,95+tone+grain,79+tone+grain];
+  const edge=Math.min(y%32-3,31-y%32,u%64-2,63-u%64);
+  const value=joint?45:edge===0?148:honed?211:216+grain*3;
+  const rough=joint?240:honed?133:230;
+  const i=(y*width+x)*4;
+  colors.set([...rgb,255],i);heights.set([value,value,value,255],i);roughness.set([rough,rough,rough,255],i);
+ }
+ const texture=(data,space)=>{
+  const t=new T.DataTexture(data,width,height,T.RGBAFormat);
+  t.colorSpace=space;t.wrapS=t.wrapT=T.RepeatWrapping;
+  t.repeat.set(1/.92,1/.304);t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;
+  t.generateMipmaps=true;t.needsUpdate=true;return t;
+ };
+ const material=wall.clone();material.color.setHex(0xffffff);material.roughness=1;
+ material.map=texture(colors,T.SRGBColorSpace);material.bumpMap=texture(heights,T.NoColorSpace);
+ material.bumpScale=.004;material.roughnessMap=texture(roughness,T.NoColorSpace);
+ return material;
+}
 // Project onto each vertical face's actual tangent rather than the dominant
 // world axis, so oblique OSM edges keep metric bond.
 function metricMasonryUV(shell){
@@ -1185,11 +1213,11 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");
- const shellWall=profile.kind==="allen"?allenMasonry(T,wall):wall;
+ const shellWall=profile.kind==="allen"?allenMasonry(T,wall):profile.kind==="ieb"?iebMasonry(T,wall):wall;
  const addShell=(outline,base,depth,cap)=>{
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
-  if(profile.kind==="allen")metricMasonryUV(shell);
+  if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell);
   const mesh=new T.Mesh(shell,[cap,shellWall]);mesh.position.y=base;group.add(mesh);
  };
  if(plan.lowerRing){
