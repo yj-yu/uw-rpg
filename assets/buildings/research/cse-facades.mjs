@@ -275,8 +275,13 @@ export function researchPlan(b) {
      if(entryLeaf){
       const sill=.045,dh=Math.min(2.55,fh*.66),top=fh*.88,dw=w-.10;
       add("black",t,(top+sill)/2,w,top-sill,.13,.09);
-      add("lobby",t,sill+dh/2,dw-.10,dh-.12,.065,.18);
-      add("black",t,sill+.09,dw,.18,.11,.20);
+      // Northshore's entrance photo shows broad dark bottom door rails.
+      // Approximate a 300 mm kick rail, with the glass stopping at its head
+      // and the rail fitted between the existing 55 mm vertical jambs.
+      const kickHeight=.30, glassBottom=sill+kickHeight, glassTop=sill+dh-.06;
+      add("lobby",t,(glassBottom+glassTop)/2,dw-.10,glassTop-glassBottom,.065,.18);
+      add("black",t,sill+kickHeight/2,dw-.055,kickHeight,.11,.20);
+      panels.at(-1).lsbEntryTrim="kickRail";
       for(const side of [-1,1])add("black",t+side*dw/2,sill+dh/2,.055,dh,.12,.20);
       add("black",t,sill+dh,dw+.06,.09,.13,.20);
       add("lobby",t,(top+sill+dh)/2,dw-.09,top-sill-dh-.09,.065,.18);
