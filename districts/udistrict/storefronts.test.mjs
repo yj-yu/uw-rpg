@@ -602,6 +602,34 @@ if(process.argv.includes('--three')){
  assert.equal(mounted.mesh.geometry.index.count,exact.positions.length/3);
  assert.equal(scene.children.length,2);
  assert.equal(mounted.mesh.geometry.groups.length,3);
+ // Both ground and overlay have baked Seattle coordinates. Reject an
+ // independently transformed overlay, including manual matrix-world mode.
+ const overlay=mounted.mesh;
+ const transformCases=[
+  [()=>{overlay.position.x=1;},()=>{overlay.position.x=0;}],
+  [()=>{overlay.rotation.y=.1;},()=>{overlay.rotation.y=0;}],
+  [()=>{overlay.scale.z=2;},()=>{overlay.scale.z=1;}],
+  [()=>{overlay.matrixAutoUpdate=false;overlay.matrix.makeTranslation(0,1,0);},
+   ()=>{overlay.matrix.identity();overlay.matrixAutoUpdate=true;}],
+  [()=>{overlay.matrixWorldAutoUpdate=false;},()=>{overlay.matrixWorldAutoUpdate=true;}],
+  [()=>{ground.matrixWorldAutoUpdate=false;},()=>{ground.matrixWorldAutoUpdate=true;}]
+ ];
+ for(const [move,restore] of transformCases){
+  move();
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+  assert.equal(overlay.visible,false);
+  assert.equal(scene.children.length,2);
+  restore();
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+  assert.equal(overlay.visible,true);
+ }
+ overlay.visible=false;
+ overlay.position.y=1;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ overlay.position.y=0;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(overlay.visible,false);
+ overlay.visible=true;
  ground.position.y=1;
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(mounted.mesh.visible,false);
