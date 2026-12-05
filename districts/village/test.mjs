@@ -2011,3 +2011,43 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  assert(mapped>0);console.log('Village explicit sidewalk clearance:',mapped,'mapped segments;',checks,'side checks');
 }
+
+
+// Rendered pedestrian plazas are closed OSM polygons, not centerline
+// ribbons. Preserve the exact footprint and decorative clearance radius.
+{
+ const plazas=partitionVillageRoads(world).promenades.filter(isVillagePlaza);
+ assert(plazas.length>0);
+ function relation(x,z,ring){
+  let inside=false,edge=Infinity;
+  for(let i=1;i<ring.length;i++){
+   const a=ring[i-1],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+   if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+   edge=Math.min(edge,Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz));
+  }
+  return {inside,edge};
+ }
+ let edges=0,checks=0;
+ for(const plaza of plazas){
+  const guard=villageFurnitureClearance({origin:world.origin,roads:[plaza]});
+  const ring=plaza.points;
+  for(let i=1;i<ring.length;i++){
+   const a=ring[i-1],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
+   if(l<.05)continue;edges++;
+   for(const radius of [0,.32,1.4])for(const sign of [-1,1])for(const margin of [.05,.25,1]){
+    const d=sign*(radius+margin),x=(a[0]+b[0])/2-dz/l*d,z=(a[1]+b[1])/2+dx/l*d,c=relation(x,z,ring);
+    if(Math.abs(c.edge-radius)<1e-7)continue;
+    assert.equal(guard(x,z,radius),c.inside||c.edge<=radius,'Exact mapped plaza footprint '+plaza.id);checks++;
+   }
+  }
+ }
+ assert(edges>0&&checks>0);
+ const plaza=road(5001,{highway:'pedestrian',area:'yes',surface:'concrete'},[[0,0],[8,0],[8,8],[0,8],[0,0]]);
+ const garden={id:5002,tags:{leisure:'garden'},points:[[8.5,1],[14,1],[14,7],[8.5,7],[8.5,1]]};
+ const flat={contains:()=>true,height:()=>0};
+ const sites=gardenCoverSites([garden],[plaza],flat,()=>false,[],[],[plaza]);
+ assert(sites.some(s=>s.x<10.47),'Allow planting next to the actual plaza, not a phantom ribbon');
+ for(const s of sites){const c=relation(s.x,s.z,plaza.points);assert(!c.inside&&c.edge>=s.radius+.15-1e-8);}
+ console.log('Village exact rendered plaza clearance:',plazas.length,'mapped plazas;',edges,'edges;',checks,'probes');
+}
