@@ -337,7 +337,8 @@ function supportedCampusSuzzalloRoof(T,entry){
 
 // Original procedural running-bond masonry, not a photograph or a measured
 // historic bond. One small repeat texture for both gable ends and both LODs.
-// The texture modulates the existing brick material in linear RGB.
+// Bake the existing brick palette and an estimated warm mortar into linear RGB.
+// The red channel doubles as the inverse height field, with no extra allocation.
 function addGableMasonry(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -345,12 +346,15 @@ function addGableMasonry(T,p,scenes,baked){
   });
   if(meshes.length!==scenes.length)return;
   const width=64,height=32,pixels=new Uint8Array(width*height*4);
+  const brick=new T.Color(0x986c51),mortar=new T.Color(0xb7a58e);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const row=Math.floor(y/16),shift=row*16;
     const column=Math.floor(((x+shift)%width)/32);
     const joint=y%16===0||((x+shift)%32===0);
-    const shade=joint?255:228+((row*13+column*7)%13);
-    const i=(y*width+x)*4;pixels.set([shade,shade,shade,255],i);
+    const shade=joint?1:(228+((row*13+column*7)%13))/255;
+    const color=joint?mortar:brick;
+    const i=(y*width+x)*4;
+    pixels.set([Math.round(255*color.r*shade),Math.round(255*color.g*shade),Math.round(255*color.b*shade),255],i);
   }
   const map=new T.DataTexture(pixels,width,height,T.RGBAFormat,T.UnsignedByteType);
   map.name='Suzzallo estimated running bond';
@@ -368,7 +372,7 @@ function addGableMasonry(T,p,scenes,baked){
       uv[2*i+1]=(a.getY(i)-p.roof.eave)/.15;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-    mesh.geometry=g;mesh.material=mesh.material.clone();mesh.material.map=map;
+    mesh.geometry=g;mesh.material=mesh.material.clone();mesh.material.color.setHex(0xffffff);mesh.material.map=map;
     // Brighter mortar texels are recessed: invert the existing linear data
     // texture as a height field. No additional texture or triangles.
     // Scale is visual estimation, not surveyed masonry depth.
