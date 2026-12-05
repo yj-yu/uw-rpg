@@ -188,7 +188,14 @@ export function bindWaterSky(material,sky){
 export function waterwayOverlays(lines,height,waterAt,drape){
  const stream={position:[],uv:[],index:[]},channel={position:[],uv:[],index:[]};
  const surface=offset=>(px,pz)=>{const lake=waterAt(px,pz);return lake?lake.level-.02:height(px,pz)+offset;};
- const streamHeight=surface(.14),channelHeight=surface(.025);
+ const streamHeight=surface(.14);
+ // Keep the schematic channel on the existing DEM-derived terrain surface,
+ // including submerged sections. Raising it to lake level creates an
+ // artificial strip above the bed at shore crossings. Never imply bathymetry.
+ const channelHeight=(px,pz)=>{
+  const ground=height(px,pz)+.025,lake=waterAt(px,pz);
+  return lake?Math.min(ground,lake.level-.02):ground;
+ };
  for(const line of lines){
   const numericOrder=Number(line.order);
   const order=Number.isFinite(numericOrder)?Math.max(1,Math.min(8,numericOrder)):1;
