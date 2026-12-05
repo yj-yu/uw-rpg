@@ -1,0 +1,41 @@
+import {createOptions,KEY} from '../systems/ui/gwanak-options.mjs';
+import {orbitControls} from '../systems/camera.js';
+globalThis.addEventListener=()=>{};
+function run(){
+let n=0;
+function check(ok,msg){if(!ok)throw Error(msg);n++;}
+const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+const orbit={distance:14},p={state:{closed:false},open(){this.state.closed=false},close(){this.state.closed=true}};
+let opt=createOptions(storage,orbit,()=>p);
+check(opt.get("camSens")===1,"default sensitivity");
+check(orbit.sensitivityX===1&&orbit.sensitivityY===1,"default camera axes");
+opt.set("camSens",1.5);opt.set("camInvX",true);
+check(orbit.sensitivityX===-1.5&&orbit.sensitivityY===1.5,"horizontal inversion");
+opt.set("camInvY",true);check(orbit.sensitivityY===-1.5,"vertical inversion");
+opt.set("camSens",999);check(opt.get("camSens")===2,"upper clamp");
+opt.set("camSens",0);check(opt.get("camSens")===.3,"lower clamp");
+opt.set("camSens",NaN);check(opt.get("camSens")===1,"nonfinite fallback");
+opt.set("camDist",5);check(orbit.distance===5,"distance change");
+opt.set("camDist",500);check(orbit.distance===120,"distance upper bound");
+opt.set("camDist",-1);check(orbit.distance===4,"distance lower bound");
+opt.set("minimap",false);check(p.state.closed&&!opt.get("minimap"),"minimap close");
+opt.set("minimap",true);check(!p.state.closed&&opt.get("minimap"),"minimap reopen");
+check(data.has(KEY)&&data.size===1,"independent storage key");
+const next={distance:14};opt=createOptions(storage,next,()=>p);
+check(next.distance===4&&next.sensitivityX===-1&&next.sensitivityY===-1,"reload preferences");
+opt.set("unknown",true);check(opt.get("unknown")===undefined,"unknown option ignored");
+data.set(KEY,'{"camSens":"broken","camInvX":"false","camDist":null}');
+opt=createOptions(storage,next);check(opt.get("camSens")===1&&!opt.get("camInvX"),"invalid saved values");
+data.set(KEY,"{");check(createOptions(storage,next).get("camSens")===1,"malformed JSON");
+check(createOptions({getItem(){throw Error("blocked")},setItem(){throw Error("blocked")}},next).get("camSens")===1,"blocked storage");
+const listeners={};const canvas={addEventListener:(k,f)=>listeners[k]=f,setPointerCapture(){}};
+const o=orbitControls(canvas);o.sensitivityX=-2;o.sensitivityY=.5;
+listeners.pointerdown({pointerType:"mouse",button:0,pointerId:1,clientX:0,clientY:0});
+listeners.pointermove({pointerId:1,clientX:20,clientY:20});
+check(Math.abs(o.yaw-.2)<1e-9&&Math.abs(o.pitch-.46)<1e-9,"actual camera drag respects axes");
+listeners.pointercancel({pointerId:1});listeners.pointermove({pointerId:1,clientX:50,clientY:50});
+check(Math.abs(o.yaw-.2)<1e-9,"cancel releases camera");
+listeners.wheel({deltaY:200,preventDefault(){}});check(o.distance>14,"wheel zoom unchanged");
+return n;
+}
+console.log(run()+' assertions passed');
