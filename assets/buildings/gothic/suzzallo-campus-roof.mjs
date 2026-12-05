@@ -708,22 +708,39 @@ export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
 const pendingBakedRoofs=new WeakMap();
 export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   highURL='assets/buildings/gothic/suzzallo-south-roof-high.glb',
-  lowURL='assets/buildings/gothic/suzzallo-south-roof-low.glb'
+  lowURL='assets/buildings/gothic/suzzallo-south-roof-low.glb',
+  timeoutMs=15000,fallbackOnLoadError=false
 }={}){
   const model=entry?.mesh;
   if(!planCampusSuzzalloRoof(entry)||!model?.isObject3D||
      model.getObjectByName(ROOF_NAME)||typeof loader?.loadAsync!=='function'||
-     typeof highURL!=='string'||typeof lowURL!=='string'||!highURL||!lowURL||highURL===lowURL)
+     typeof highURL!=='string'||typeof lowURL!=='string'||!highURL||!lowURL||highURL===lowURL||
+     !Number.isFinite(timeoutMs)||timeoutMs<=0||timeoutMs>60000||typeof fallbackOnLoadError!=='boolean')
     return Promise.resolve(null);
   const pending=pendingBakedRoofs.get(model);
   if(pending)return pending.entry===entry?pending.promise:Promise.resolve(null);
-  // Defer invocation so the pending record is in place even if a loader
-  // calls back synchronously. Wait for both requests to settle before retry.
+  const parent=model.parent;
+  // Optional assets must not hold the public startup hostage. The existing
+  // loader may not expose cancellation; late completions never attach.
+  let timer;
+  const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),timeoutMs);});
   const load=url=>Promise.resolve().then(()=>loader.loadAsync(url));
-  const promise=Promise.allSettled([load(highURL),load(lowURL)]).then(([high,low])=>{
-    if(entry.mesh!==model||high.status!=='fulfilled'||low.status!=='fulfilled')return null;
+  const requests=Promise.allSettled([load(highURL),load(lowURL)]);
+  const promise=Promise.race([requests,deadline]).then(result=>{
+    if(entry.mesh!==model||model.parent!==parent)return null;
+    if(!result||result.some(r=>r.status!=='fulfilled')){
+      // Explicit integration opt-in: regenerate the very same guarded
+      // near/far visual geometry on transport failure, not on invalid GLBs.
+      if(!fallbackOnLoadError)return null;
+      const root=attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+      if(root)root.userData.transportFallback=true;
+      return root;
+    }
+    const [high,low]=result;
     return attachCampusSuzzalloBakedRoofLOD(T,entry,high.value?.scene,low.value?.scene);
-  }).catch(()=>null).finally(()=>pendingBakedRoofs.delete(model));
+  }).catch(()=>null).finally(()=>{
+    clearTimeout(timer);pendingBakedRoofs.delete(model);
+  });
   pendingBakedRoofs.set(model,{entry,promise});
   return promise;
 }
