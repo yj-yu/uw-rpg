@@ -38,7 +38,8 @@ export function planStorefronts(world,batchedIds){
   const sx=b[0]-a[0],sz=b[1]-a[1],sl=Math.hypot(sx,sz);
   // Match systems/streets.js: retain actual short mapped surface segments.
   // Discard only segments below the shared 5 cm road mesh threshold.
-  if(Number.isFinite(sl)&&sl>=.05)segments.push({s:{a,b,id:r.id},sx,sz,sl});
+  if(Number.isFinite(sl)&&sl>=.05)segments.push({s:{a,b,id:r.id},sx,sz,sl,
+   minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[1],b[1]),maxZ:Math.max(a[1],b[1])});
  }
  // Preserve valid triangular neighboring footprints, even when the input
  // ring omits its closing station. They can obstruct a mapped shop just
@@ -118,7 +119,7 @@ export function planStorefronts(world,batchedIds){
  }
  const result=[];
  const protectedTypes=new Set(['university','school','college','kindergarten','hospital','civic','public','church','chapel','cathedral','mosque','synagogue','temple','dormitory','house','detached','semidetached_house','terrace','residential','apartments']);
- for(const {b,p:rawRing} of rings){
+ for(const {b,p:rawRing,minX,maxX,minZ,maxZ} of rings){
   let p=rawRing;
   if(b.id==null||idCounts.get(String(b.id))!==1)continue;
   if(batchedIds!==undefined&&!batchedIds.has(b.id))continue;
@@ -130,6 +131,14 @@ export function planStorefronts(world,batchedIds){
   // Never cover a mapped blank wall or service roof with invented glazing.
   if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
   if(b.points[0][0]!==b.points.at(-1)[0]||b.points[0][1]!==b.points.at(-1)[1])continue;
+  // A frontage target cannot be more than 32 m from its supporting wall.
+  // Cull whole road segments by their bounds before testing each wall,
+  // retaining segments that cross the search envelope even when both ends
+  // are outside it. The extra 0.1 m safely covers projection roundoff.
+  // Keep all building rings in the occlusion index above.
+  const candidates=segments.filter(s=>s.minX<=maxX+32.1&&s.maxX>=minX-32.1&&
+   s.minZ<=maxZ+32.1&&s.maxZ>=minZ-32.1);
+  if(!candidates.length)continue;
   let area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
   if(!Number.isFinite(area)||Math.abs(area)<1)continue;
   // Match the common batch's CCW winding, then rotate to a stable start.
@@ -148,7 +157,7 @@ export function planStorefronts(world,batchedIds){
    const n=[Math.sign(area)*dz/len,-Math.sign(area)*dx/len],mid=[(a[0]+q[0])/2,(a[1]+q[1])/2];
    // The Ave is split into many OSM ways. Match each bay to the actual
    // aligned centerline, not to a single way chosen by the wall midpoint.
-   const aligned=segments.filter(({sx,sz,sl})=>Math.abs((dx*sx+dz*sz)/(len*sl))>=.85);
+   const aligned=candidates.filter(({sx,sz,sl})=>Math.abs((dx*sx+dz*sz)/(len*sl))>=.85);
    // Clip projected road coverage to the same setback and outward-facing
    // constraints as target(). Three sample rays can miss a narrow gap.
    const intervals=[];
