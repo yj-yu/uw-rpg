@@ -1,14 +1,13 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing,colorParcelVertices,drapeTriangles} from '../../systems/landcover.js';
-import {roadGrain,mappedRoadWidth,sidewalkSigns,streetVisualWidth,appendPedestrianArea} from '../../systems/streets.js';
+import {roadGrain,sidewalkSigns,streetVisualWidth,appendPedestrianArea} from '../../systems/streets.js';
 import {triangleHeight,flowlineSides} from '../../systems/terrain.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {leafMaterial} from '../../systems/tree-geometry.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks','asphalt']);
-const width={footway:2.1,pedestrian:4,path:1.4};
 // OSM layer is relative ordering, not surveyed height. For replacement
 // meshes require ground-level tags; explicit no/zero tags are not elevation.
 // Share the existing SNU furniture adapter's access exclusions across the
@@ -60,7 +59,9 @@ export function partitionVillageRoads(world){
  return {remaining,promenades};
 }
 export function promenadeWidth(road){
- return mappedRoadWidth(road.tags?.width)||width[road.tags?.highway]||2.1;
+ // Keep the shared KAIST-derived default width and explicit OSM precedence.
+ const tags=road.tags||{};
+ return streetVisualWidth({...tags,highway:pedestrian.has(tags.highway)?tags.highway:'footway'});
 }
 // Original procedural material, not a copied photograph. The grey staggered
 // rectangular units are a visual reference from Another Believer's CC BY-SA
@@ -153,6 +154,13 @@ function promenadeRows(p){
  return rows;
 }
 
+// Use the actual Float32 position precision for both donor plaza triangles
+// and clipped path strips. Double-precision slivers can collapse at the
+// buffer boundary even after the KAIST clipper removes duplicate nodes.
+function pavingBufferWinding(a,b,c){
+ const ax=Math.fround(a[0]),az=Math.fround(a[1]);
+ return (Math.fround(b[0])-ax)*(Math.fround(c[1])-az)-(Math.fround(b[1])-az)*(Math.fround(c[0])-ax);
+}
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
  const bins=Array.from({length:4},()=>({pos:[],colors:[],uv:[]})),color=new T.Color(),plazaIds=[],asphaltIds=[];
@@ -161,7 +169,8 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
   const det=cross(a,b,c);if(Math.abs(det)<1e-8)return;
   function emit(p,q,r,sample){
-   const winding=cross(p,q,r);if(Math.abs(winding)<1e-8)return;
+   if(Math.abs(cross(p,q,r))<1e-8)return;
+   const winding=pavingBufferWinding(p,q,r);if(!winding)return;
    // Preserve upward winding even if the clipper returns reversed vertices.
    for(const point of winding<0?[p,q,r]:[p,r,q]){
     const [x,z]=point,wb=cross(a,point,c)/det,wc=cross(a,b,point)/det,wa=1-wb-wc;
@@ -201,8 +210,8 @@ export function pavingGeometry(T,roads,height,groundGeometry){
       const ids=shared.index.slice(j,j+3).map(i=>i*3);
       // Clip fans can contain sub-millimetre slivers that collapse in
       // Float32 BufferGeometry. Reject those before computing normals.
-      const [a,b,c]=ids.map(i=>[Math.fround(shared.position[i]),Math.fround(shared.position[i+2])]);
-      const winding=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+      const [a,b,c]=ids.map(i=>[shared.position[i],shared.position[i+2]]);
+      const winding=pavingBufferWinding(a,b,c);
       if(!winding)continue;
       if(winding>0)[ids[1],ids[2]]=[ids[2],ids[1]];
       for(const k of ids){

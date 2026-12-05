@@ -2104,3 +2104,25 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(villageFurnitureClearance({origin,roads:[{...path,tags:{...path.tags,surface:'gravel'}}]})(-.8,0,.1));
  console.log('Village exact replacement ribbon and planting endcap clearance passed');
 }
+
+ 
+// Float32 positions, rather than double-precision clipping coordinates,
+// determine whether a path fan triangle has a real upward-facing normal.
+{
+ const ground=new T.PlaneGeometry(16,16,4,4);
+ ground.rotateX(-Math.PI/2);ground.translate(704,0,904);
+ const way=road(9901,{highway:'footway',surface:'paving_stones',width:'2'},[[700.5,900.5],[704.00001,900.5]]);
+ const geom=pavingGeometry(T,[way],()=>0,ground),p=geom.attributes.position,n=geom.attributes.normal;
+ let area=0;
+ for(let i=0;i<p.count;i+=3){
+  const cross=(p.getX(i+2)-p.getX(i))*(p.getZ(i+1)-p.getZ(i))-(p.getX(i+1)-p.getX(i))*(p.getZ(i+2)-p.getZ(i));
+  assert(cross>0,'Every uploaded ribbon triangle must have a positive projected area');
+  for(let k=i;k<i+3;k++)assert(n.getY(k)>0,'Uploaded ribbon normal faces up');
+  area+=cross/2;
+ }
+ assert(Math.abs(area-7)<1e-6,'Collapsed slivers have no projected Float32 area');
+ geom.dispose();ground.dispose();
+ const {streetVisualWidth}=await import('../../systems/streets.js');
+ for(const way of partitionVillageRoads(world).promenades)assert.equal(promenadeWidth(way),streetVisualWidth(way.tags));
+ console.log('Village Float32 ribbon and shared width regression passed');
+}
