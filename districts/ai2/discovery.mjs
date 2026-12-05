@@ -451,6 +451,7 @@ function mappedDryProfile(profile,lakes,segments) {
 function approachBoundaryRange(profile,lakes,segments,world) {
   if(!mappedDryProfile(profile,lakes,segments))return null;
   let minimum=Infinity,maximum=0,entryDistance=null,checkpointDistance=null;
+  const observations=[];
   for(const sample of profile){
     const [x,z]=sample.xz;
     let d=Infinity;
@@ -461,13 +462,19 @@ function approachBoundaryRange(profile,lakes,segments,world) {
     const coverage=distanceToCoverageEdge({x,z},world);
     if(!Number.isFinite(d)||!Number.isFinite(coverage)||d<=1e-6||d+.002>=coverage)return null;
     minimum=Math.min(minimum,d);maximum=Math.max(maximum,d);
+    observations.push({distance:d,chainage:sample.distanceMetres});
     if(entryDistance===null)entryDistance=d;
     checkpointDistance=d;
   }
   // Profiles are in walking order. Subtract unrounded distances so two
   // rounded endpoints cannot exaggerate or erase a local change.
+  // Identify the nearest sampled station, not the unsampled continuous minimum.
+  // Resolve ties against the final unrounded minimum; equal samples need
+  // not be contiguous, and do not define a unique closest station.
+  const closest=observations.filter(s=>s.distance-minimum<=1e-6);
   return {range:{minimumMetres:signedDecimetres(minimum),maximumMetres:signedDecimetres(maximum)},
-    netChangeMetres:signedDecimetres(checkpointDistance-entryDistance)};
+    netChangeMetres:signedDecimetres(checkpointDistance-entryDistance),
+    closestSample:{firstChainageMetres:closest[0].chainage,lastChainageMetres:closest.at(-1).chainage,count:closest.length}};
 }
 function attachWaterEvidence(target, terrain, world, sampledHeight) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
@@ -557,9 +564,11 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
   const dryMarker=distance>tieTolerance && mappedDryPoint([target.x,target.z],lakes,segments);
   target.waterEvidence={
     ...(primaryBoundary?{primaryApproachBoundaryDistance:primaryBoundary.range,
-      primaryApproachBoundaryNetChangeMetres:primaryBoundary.netChangeMetres}:{}),
+      primaryApproachBoundaryNetChangeMetres:primaryBoundary.netChangeMetres,
+      primaryApproachClosestBoundarySample:primaryBoundary.closestSample}:{}),
     ...(alternativeBoundary?{alternativeApproachBoundaryDistance:alternativeBoundary.range,
-      alternativeApproachBoundaryNetChangeMetres:alternativeBoundary.netChangeMetres}:{}),
+      alternativeApproachBoundaryNetChangeMetres:alternativeBoundary.netChangeMetres,
+      alternativeApproachClosestBoundarySample:alternativeBoundary.closestSample}:{}),
     ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
     ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
     waterBody:'Lake Union',verticalDatum:'NAVD88',
@@ -761,6 +770,13 @@ function withFieldNotes(target) {
         Number.isFinite(w.alternativeApproachBoundaryNetChangeMetres)?'alternative '+direction(w.alternativeApproachBoundaryNetChangeMetres):null].filter(Boolean).join('; ');
       notes.push('Field task: compare sampled straight-line distances to the mapped NHD boundary along the 6 m local entries: '+entries+'.'+(changes?' Net change while walking from entry to checkpoint: '+changes+'.':'')+' These are sampled distances, not a walking route or waterfront clearance survey.');
     }
+    // Chainage follows each mapped entry, not the straight-line chord.
+    const closestNote=(label,s)=>s.count===1
+      ?label+' '+s.firstChainageMetres.toFixed(2)+' m from entry'
+      :label+' '+s.count+' equally close samples (first at '+s.firstChainageMetres.toFixed(2)+' m, last at '+s.lastChainageMetres.toFixed(2)+' m from entry)';
+    const closest=[w.primaryApproachClosestBoundarySample?closestNote('primary',w.primaryApproachClosestBoundarySample):null,
+      w.alternativeApproachClosestBoundarySample?closestNote('alternative',w.alternativeApproachClosestBoundarySample):null].filter(Boolean).join('; ');
+    if(closest)notes.push('Field task: locate the closest sampled point(s) to the mapped boundary along each entry: '+closest+'. Chainage follows the mapped path; unsampled points may be closer.');
     const difference=w.modelGroundMinusWaterMetres;
     if(Number.isFinite(difference))notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
     else notes.push('The checkpoint touches the mapped boundary; a dry-ground datum comparison is unavailable.');
