@@ -1202,3 +1202,23 @@ for(const p of [fixture,reverse]){
   assert.deepEqual(actual,plans.filter(p=>p.id!==id));
  }
 }
+
+
+// Broad-phase road culling must retain long crossing segments, both street
+// directions, and the complete 32 m frontage envelope without extending
+// unmapped ways. Distant roads must not affect the existing plan or mesh.
+{
+ const road=partialWorld.roads[0];
+ const longRoad={...road,points:[[-10000,-12],[10000,-12]]};
+ const distant=Array.from({length:100},(_,i)=>({...road,id:1000+i,points:[[1000+i*40,-12],[1020+i*40,-12]]}));
+ const nearLimit={...road,points:[[-10000,-31.9],[10000,-31.9]]};
+ const beyondLimit={...road,points:[[-10000,-32.2],[10000,-32.2]]};
+ for(const points of [longRoad.points,[...longRoad.points].reverse()]){
+  const result=planStorefronts({...partialWorld,roads:[...distant,{...road,points}]});
+  assert.deepEqual(result,clear);
+  assert.deepEqual(storefrontVertices(result,()=>0),storefrontVertices(clear,()=>0));
+ }
+ assert.equal(planStorefronts({...partialWorld,roads:[nearLimit,...distant]}).length,1);
+ assert.deepEqual(planStorefronts({...partialWorld,roads:[beyondLimit,...distant]}),[]);
+ assert.deepEqual(planStorefronts({...partialWorld,roads:distant}),[]);
+}
