@@ -331,10 +331,14 @@ for(const p of [fixture,reverse]){
   for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
   assert.ok(mesh.materialIndices[1].includes(i/3));
  }
- assert.equal(verts.length,60);
- assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.equal(verts.length,108);
+ assert.deepEqual([...normals].sort(),['-1,0,-1','-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,-1','1,0,0']);
  assert.ok(verts.every(([x,y,z])=>(x>=.256-1e-9&&x<=.314+1e-9||x>=2.586-1e-9&&x<=2.644+1e-9)&&y>=.515-1e-9&&y<=2.815+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
- assert.ok(verts.some(v=>Math.abs(v[2]+.055)<1e-9));
+ const front=verts.filter(v=>Math.abs(v[2]+.055)<1e-9);
+ const shoulder=verts.filter(v=>Math.abs(v[2]+.051)<1e-9);
+ assert.ok(front.length>0&&shoulder.length>0);
+ assert.ok(front.every(([x])=>[.260,.310,2.590,2.640].some(v=>Math.abs(x-v)<1e-9)));
+ assert.ok(shoulder.every(([x])=>[.256,.314,2.586,2.644].some(v=>Math.abs(x-v)<1e-9)));
 }
 
 // Broad-phase buckets must preserve exact occlusion across negative cell
@@ -1522,3 +1526,11 @@ for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
  assert.deepEqual(planStorefronts(input({width:'30 ft',sidewalk:'both'})),[]);
  assert.deepEqual(planStorefronts(input({width:'30 ft',sidewalk:'no'})),p);
 }
+
+// Nonzero OSM layers do not prove a street-level retail shell.
+for(const layer of ['1','-1',1,-1]){
+ const input=tagFixture({building:'retail',layer});
+ assert.deepEqual(planStorefronts(input),[]);
+ assert.deepEqual(storefrontVertices(planStorefronts(input),()=>0).ids,[]);
+}
+for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture({building:'retail',layer})),clear);
