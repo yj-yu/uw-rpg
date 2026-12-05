@@ -1426,7 +1426,9 @@ test('a dry callback conflicting with mapped Lake Union water suppresses the sha
     assert.equal(b.waterEvidence,undefined);
     assert.equal(a.waterReferenceEvidence,undefined);
     assert(b.story.includes('Mapped shoreline observation unavailable'));
-    assert(a.comparisonEvidence);
+    assert.equal(a.comparisonEvidence,undefined);
+    assert.equal(b.comparisonEvidence,undefined);
+    assert(b.story.includes('peer elevation and grade comparison withheld'));
   }
 });
 test('a mapped interior dry area remains an eligible shoreline reference',()=>{
@@ -1860,4 +1862,35 @@ test('parallel shoreline reports tied samples without inventing a unique station
   const [q]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,inlet]});
   assert.equal(q.waterEvidence.alternativeApproachClosestBoundarySample,undefined);
   assert(q.waterEvidence.primaryApproachClosestBoundarySample);
+});
+
+
+test('peer comparison excludes a primary entry crossing a narrow mapped inlet without removing discoveries',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  const inlet={name:'Lake Union',level:lake.level,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  for(const outer of [inlet.outer,inlet.outer.slice().reverse()]){
+    const markers=[];
+    const [a,b,c]=append(markers,w,open,{...terrainStub(()=>8),polygons:[lake,{...inlet,outer}]});
+    assert.equal(markers.length,3);
+    assert.equal(a.comparisonEvidence,undefined);
+    assert(a.story.includes('peer elevation and grade comparison withheld'));
+    assert.equal(b.comparisonEvidence.peerName,c.name);
+    assert.equal(c.comparisonEvidence.peerName,b.name);
+    assert.equal(b.comparisonEvidence.dispatchId,undefined);
+    assert.equal(c.comparisonEvidence.dispatchId,undefined);
+    assert(!b.story.includes('Optional dispatch:'));
+    assert(b.waterEvidence);
+    assert(a.waterReferenceEvidence.alternativeApproachGroundMinusWater);
+  }
+});
+test('a valid primary entry remains comparable if only its alternative crosses mapped water',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  const inlet={name:'Lake Union',level:lake.level,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,inlet]});
+  assert.equal(a.comparisonEvidence.peerName,b.name);
+  assert.equal(b.comparisonEvidence.peerName,a.name);
+  assert.equal(a.waterReferenceEvidence.alternativeApproachGroundMinusWater,undefined);
+  assert(!a.story.includes('peer elevation and grade comparison withheld'));
 });
