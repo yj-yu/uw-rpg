@@ -433,8 +433,14 @@ function boundaryProjection(x,z,start,end) {
 function approachBoundaryRange(profile,lakes,segments,world) {
   if(!Array.isArray(profile)||!profile.length)return null;
   let minimum=Infinity,maximum=0;
+  let previous=null;
   for(const sample of profile){
     const [x,z]=sample.xz;
+    // A narrow mapped inlet can cross between two dry half-metre samples.
+    // Test each actual polyline interval, not a chord across a mapped bend.
+    // Touching the mapped boundary also invalidates the dry-entry evidence.
+    if(previous&&segments.some(([a,b])=>boundarySegmentsTouch(previous,sample.xz,a,b)))return null;
+    previous=sample.xz;
     if(lakes.some(lake=>ring(x,z,lake.outer)&&!lake.holes.some(h=>ring(x,z,h))))return null;
     let d=Infinity;
     for(const [a,b] of segments){
