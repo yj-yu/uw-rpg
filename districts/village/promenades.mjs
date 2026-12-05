@@ -923,6 +923,9 @@ export function gardenCoverTone(x,z){
 // KAIST campus-planting.js roadside batch (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
 // Adapt its coordinate-seeded scale to crown height only: keep the original
 // horizontal clearance circle and buried base. These are visual proxies.
+// SNU streetscape.js surfaceH placement (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
+// Shared KAIST-derived colorParcelVertices lifts the rendered garden by 45 mm.
+export const VILLAGE_GARDEN_SURFACE_LIFT=.045;
 export function gardenCoverVerticalScale(x,z,radius){
  const rand = Math.abs(Math.sin(x * 37.1 + z * 8.2) * 2131.9) % 1;
  return radius*.48 * (0.91 + 0.16 * rand) * (0.96 + 0.1 * rand);
@@ -1013,9 +1016,9 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
   const mesh=new T.InstancedMesh(geometry,material,sector.length);
   sector.forEach(({site:{x,z,y,radius}},slot)=>{
    // Low ornamental cover does not create a new collision obstacle.
-   // Sink the base slightly to maintain terrain contact on sloping beds.
+   // Retain raw DEM slope tests; bury the crown relative to rendered landcover.
    const vertical=gardenCoverVerticalScale(x,z,radius);
-   o.position.set(x,y+vertical-radius*.12,z);
+   o.position.set(x,y+VILLAGE_GARDEN_SURFACE_LIFT+vertical-radius*.12,z);
    const yaw=gardenCoverYaw(x,z);
    o.rotation.y=yaw;
    // KAIST riverPlants: vary the minor crown axis using the existing
