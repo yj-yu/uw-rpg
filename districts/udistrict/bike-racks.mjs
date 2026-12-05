@@ -1,3 +1,4 @@
+import * as streets from '../../systems/streets.js';
 // SDOT point inventory + shared Seattle road/terrain contracts. No surveyed yaw claimed.
 // Respect mapped tree nodes and continuous mapped tree-row corridors. The
 // clearance is a conservative visual allowance, not a measured trunk radius.
@@ -55,7 +56,13 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
  for(const r of world.roads||[]){
   const t=r.tags||{},k=String(t.highway||'').replace(/_link$/,'');
   if(!Object.hasOwn(widths,k)||(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||Number(t.layer||0)!==0)continue;
-  const w=parseFloat(t.width),width=Number.isFinite(w)&&w>0&&w<50?w:widths[k];
+  // Reuse the current renderer's KAIST-derived width policy, including
+  // imperial tags, one-way lane widths and mapped sidewalk subtypes. The
+  // old independent review branch predates this export: keep its exact
+  // previous renderer fallback until integration brings it onto main.
+  const w=parseFloat(t.width),width=typeof streets.streetVisualWidth==='function'
+   ?streets.streetVisualWidth(t)
+   :Number.isFinite(w)&&w>0&&w<50?w:widths[k];
   for(let i=1;i<(r.points||[]).length;i++){
    const [x,z]=r.points[i-1],dx=r.points[i][0]-x,dz=r.points[i][1]-z,l=Math.hypot(dx,dz);
    if(l>.2)segments.push({x,z,ux:dx/l,uz:dz/l,l,width,motor:motor.test(k),ave:/^University Way (NE|Northeast)$/i.test(t.name||''),id:r.id});
