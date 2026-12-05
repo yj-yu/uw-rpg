@@ -934,3 +934,19 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(model.children.length,before);
  }
 }
+
+// Both LODs may share the same stale rake band: exact planned geometry is authoritative.
+{
+ const find=scene=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing stone rake bands')m=o;});return m;};
+ for(const shift of [-.01,.01]){
+  const high=await decodeRoof('high'),low=await decodeRoof('low');
+  for(const scene of [high,low]){
+   const a=find(scene).geometry.attributes.position;
+   for(let i=0;i<a.count;i++)a.setY(i,a.getY(i)+shift);
+   a.needsUpdate=true;
+  }
+  assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,high,low),null);
+  assert.equal(high.parent,null);assert.equal(low.parent,null);
+  assert.equal(model.children.length,before);
+ }
+}
