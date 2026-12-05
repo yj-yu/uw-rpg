@@ -1359,3 +1359,20 @@ for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
  }
  assert.equal(lower,3);assert.equal(upper,3);
 }
+
+
+// Explicitly mapped bank frontages reuse the generic commercial bays.
+// Untagged commercial shells and protected campus/residential uses stay intact.
+{
+ const input=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags}]});
+ const bank=input({building:'yes',amenity:'bank'});
+ assert.deepEqual(planStorefronts(bank),clear);
+ assert.deepEqual(storefrontVertices(planStorefronts(bank),()=>0),storefrontVertices(clear,()=>0));
+ assert.deepEqual(planStorefronts(bank,new Set()),[]);
+ assert.deepEqual(planStorefronts(bank,new Set([1])),clear);
+ for(const tags of [{building:'commercial'},{building:'university',amenity:'bank'},
+  {building:'apartments',amenity:'bank'},{building:'yes',amenity:'bank',window:'no'},
+  {building:'yes',amenity:'bank','operator:abbr':'UW'}]){
+  assert.deepEqual(planStorefronts(input(tags)),[]);
+ }
+}
