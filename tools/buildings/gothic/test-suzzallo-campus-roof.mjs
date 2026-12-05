@@ -498,3 +498,30 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  for(const y of [0,32]){assert(at(16,y+2)>at(16,y+16));assert(at(16,y+16)>at(16,y+31));assert(at(16,y+31)>at(16,y));}
  model.remove(root);assert.equal(model.children.length,before);
 }
+
+
+// Original procedural mineral variation on the existing estimated stone bands.
+// All face projections must retain nondegenerate metric UVs, including returns.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const find=scene=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing stone rake bands')m=o;});return m;};
+ const meshes=[find(hi),find(lo)],original=meshes.map(m=>({g:m.geometry,mat:m.material,positions:m.geometry.attributes.position.array.slice()}));
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ const map=meshes[0].material.map;assert(map?.isDataTexture);assert.equal(map,meshes[1].material.map);
+ assert.equal(map.image.data.byteLength,4096);assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);assert(map.generateMipmaps);
+ for(const [i,m] of meshes.entries()){
+  assert.equal(m.material.bumpMap,map);assert.equal(m.material.bumpScale,.004);
+  assert.notEqual(m.geometry,original[i].g);assert.notEqual(m.material,original[i].mat);
+  assert.equal(original[i].g.attributes.uv,undefined);assert.equal(original[i].mat.map,null);
+  assert.deepEqual(m.geometry.attributes.position.array,original[i].positions);
+  const uv=m.geometry.attributes.uv,idx=m.geometry.index;assert.equal(idx.count,96);
+  assert.equal(uv.count,m.geometry.attributes.position.count);
+  for(let j=0;j<idx.count;j+=3){
+   const a=idx.getX(j),b=idx.getX(j+1),c=idx.getX(j+2);
+   const area=Math.abs((uv.getX(b)-uv.getX(a))*(uv.getY(c)-uv.getY(a))-(uv.getY(b)-uv.getY(a))*(uv.getX(c)-uv.getX(a)));
+   assert(area>1e-7);
+  }
+ }
+ assert.deepEqual(meshes[0].geometry.attributes.uv.array,meshes[1].geometry.attributes.uv.array);
+ model.remove(root);assert.equal(model.children.length,before);
+}
