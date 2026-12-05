@@ -332,6 +332,14 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
    materials.push(new T.MeshStandardMaterial({color:0xb6b3aa,vertexColors:true,roughness:.95,side:T.DoubleSide,map:concrete}));
   }
  }
+ // Match the existing KAIST-derived shared street depth bias (UW streets.js
+ // blob 64cbd8fe46c59fc575a252917d5b963be915f861). Village strips are only 3 mm above the
+ // shared path strips: using the same raster bias avoids mismatched depth
+ // treatment at intersections while keeping the mapped plaza lift, UVs,
+ // geometry and all collision/elevation data unchanged.
+ for(const material of materials){
+  material.polygonOffset=true;material.polygonOffsetFactor=-1;material.polygonOffsetUnits=-2;
+ }
  // Use the SNU-derived shared street wetness controller; register only
  // material groups actually rendered. No separate rain timer or weather state.
  for(const group of g.groups)wetness?.register(group.materialIndex===2?'asphalt':group.materialIndex===3?'concrete':'walk',materials[group.materialIndex]);
