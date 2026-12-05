@@ -481,6 +481,36 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   check(live.count===1,'stale continuation does not grant another stamp');
  }
 
+
+ // A delivered storage event can hide the currently focused route navigation button.
+ {
+  body.replaceChildren();const key='uw-campus-codex-active-v1',stampKey='uw-campus-codex-v1';
+  store.set(stampKey,'{}');store.set(key,route.id);
+  let listener;doc.defaultView={addEventListener:(_,fn)=>{listener=fn;}};
+  const first=LORE.find(x=>x.id===ids[0]);
+  const live=mount({progress:{state:{visited:[first.place]}},landmarks},doc,storage);live.open();
+  const resume=button('Next quest step');resume.focus();
+  store.set(key,'');listener({key,storageArea:storage});
+  check(resume.hidden,'external unfollow hides resume');
+  check(doc.activeElement===button('Campus quests'),'external unfollow focuses visible quest control');
+  store.set(key,route.id);listener({key,storageArea:storage});
+  resume.focus();click('Next quest step');click(first.options[first.answer]);
+  const continuation=button('Continue followed quest');
+  check(doc.activeElement===continuation,'external change test focuses continuation');
+  store.set(key,'hub-community');listener({key,storageArea:storage});
+  check(continuation.hidden,'external route change hides continuation');
+  check(doc.activeElement.textContent.includes('HUB Community Night'),'external route change focuses current guidance');
+  store.set(key,route.id);listener({key,storageArea:storage});
+  continuation.focus();
+  store.set(stampKey,JSON.stringify(Object.fromEntries(ids.map(id=>[id,true]))));listener({key:stampKey,storageArea:storage});
+  check(continuation.hidden&&resume.hidden,'external completion hides both navigation controls');
+  check(doc.activeElement.textContent.includes('Quest complete!'),'external completion focuses completed guidance');
+  store.set(key,'hub-community');listener({key,storageArea:storage});resume.focus();
+  click('Close');const outside=new El('button');outside.focus();
+  store.set(key,'');listener({key,storageArea:storage});
+  check(doc.activeElement===outside,'closed dialog never steals outside focus');
+  delete doc.defaultView;
+ }
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
