@@ -438,6 +438,18 @@ function addGableMasonry(T,p,scenes,baked){
 // Estimated slate lap and joint relief, aligned to the existing tile lattice.
 // A single linear height texture, not a photograph or measured tile profile.
 // Keep the color average and triangle budget unchanged at both distances.
+// One metric UV phase for diffuse seams and the lower-resolution roughness atlas.
+function slateJointCoverage(x,y){
+  const along=(x+Math.floor(y/32)*32)%64,course=y%32;
+  const edge=Math.min(along,64-along);
+  return 1-Math.min(1,edge/2,course/2);
+}
+export function slateRoughnessJoint(x,y){
+  // Area-filter the same 64px footprint into the 32px roughness atlas.
+  return (slateJointCoverage(2*x,2*y)+slateJointCoverage(2*x+1,2*y)+
+    slateJointCoverage(2*x,2*y+1)+slateJointCoverage(2*x+1,2*y+1))/4;
+}
+
 function addSlateRelief(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -456,7 +468,7 @@ function addSlateRelief(T,p,scenes,baked){
     const i=(y*size+x)*4;pixels.set([height,height,height,255],i);
     // Subtle independent diffuse seam shading remains visible in overcast light.
     // Neutral linear RGB multiplies the existing high/low slate palette.
-    const tint=Math.round(255-24*(1-Math.min(1,edge/2,course/2)));
+    const tint=Math.round(255-24*slateJointCoverage(x,y));
     tints.set([tint,tint,tint,255],i);
   }
   const map=new T.DataTexture(pixels,size,size,T.RGBAFormat,T.UnsignedByteType);
@@ -476,8 +488,7 @@ function addSlateRelief(T,p,scenes,baked){
   const roughSize=32,roughPixels=new Uint8Array(roughSize*roughSize*4);
   for(let y=0;y<roughSize;y++)for(let x=0;x<roughSize;x++){
     const course=y%16,along=(x+Math.floor(y/16)*16)%roughSize;
-    const edge=Math.min(along,roughSize-along);
-    const joint=1-Math.min(1,edge/2,course/2);
+    const joint=slateRoughnessJoint(x,y);
     const face=230+Math.round(6*Math.cos(2*Math.PI*along/roughSize)*Math.cos(2*Math.PI*course/16));
     const value=Math.round(face+(255-face)*joint);
     roughPixels.set([value,value,value,255],4*(y*roughSize+x));
