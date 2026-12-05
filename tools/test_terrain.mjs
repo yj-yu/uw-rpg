@@ -1089,3 +1089,41 @@ function exteriorStreetRegression(buildStreets,exteriorStreet,world,assert){
  return {count,passages:passages.length};
 }
 console.log('SNU/KAIST exterior road parity:',exteriorStreetRegression(buildStreets,exteriorStreet,world,assert));
+
+// KAIST service-road visual width defaults, with explicit OSM widths taking priority.
+import {streetVisualWidth,mappedRoadWidth as parseServiceWidth} from '../systems/streets.js';
+function serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const cases=[
+  [{highway:'service',service:'driveway'},3.35],
+  [{highway:'service',service:'parking_aisle'},4.5],
+  [{highway:'service',service:'alley'},4.2],
+  [{highway:'service'},4.2],
+  [{highway:'service',service:'driveway',width:'5 m'},5],
+  [{highway:'service',service:'parking_aisle',width:'10 ft'},3.048],
+  [{highway:'service',service:'driveway',width:'unknown'},3.35],
+  [{highway:'residential',service:'driveway'},6],
+  [{highway:'footway',service:'parking_aisle'},2.1],
+  [{highway:'primary_link'},11]
+ ];
+ let checks=0;
+ for(const [tags,expected] of cases){
+  assert(Math.abs(streetVisualWidth(tags)-expected)<1e-9);checks++;
+  const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[6,0]],tags}],(x,z)=>x*.1);
+  const surface=bins.asphalt.length?bins.asphalt:bins.concrete;
+  assert(surface.length>0&&surface.every(s=>Math.abs(s[4]-expected)<1e-9&&s.every(Number.isFinite)));checks++;
+ }
+ const counts={driveway:0,parking_aisle:0,explicit:0};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(tags.highway!=='service'||!['driveway','parking_aisle'].includes(tags.service))continue;
+  const width=parseServiceWidth(tags.width);
+  assert.equal(streetVisualWidth(tags),width||(tags.service==='driveway'?3.35:4.5));checks++;
+  if(width)counts.explicit++;else counts[tags.service]++;
+ }
+ assert(counts.driveway>0&&counts.parking_aisle>0);checks++;
+ return {checks,counts};
+}
+console.log('KAIST service width parity:',serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert));
