@@ -208,9 +208,38 @@ import {bindWaterSky} from '../systems/terrain.js';
  assert.equal(shader.uniforms.uwWaterSun,sky.uniforms.sunDir);
  assert.equal(shader.uniforms.uwWaterHaze,sky.uniforms.uSunHaze);
  assert.equal(shader.uniforms.uwWaterScat,sky.uniforms.uScat);
+ assert.equal(shader.uniforms.uwWaterTwilight,sky.uniforms.uTwilightNight);
+ // Reflection shares the existing SNU sky gradient, including its solar
+ // twilight horizon band; cloud/star attenuation must not drive this band.
+ for(const expression of ['pow(uwS, 4.5)','pow(uwRy, 0.46)','1.0 - uwWaterTwilight * 0.75','pow(uwS, 14.0)','if (uwR.y < 0.0)'])
+   assert(shader.fragmentShader.includes(expression),expression);
+ assert(material.customProgramCacheKey().endsWith('|uw-snu-water-sky-v2'));
+ sky.update(12*150);
+ assert.equal(shader.uniforms.uwWaterTwilight.value,1);
+ sky.setOvercast(true);
+ assert.equal(shader.uniforms.uwWaterTwilight.value,1);
+ assert(sky.uniforms.uNight.value<.55);
+ sky.setOvercast(false);
+ assert.equal(shader.uniforms.uwWaterTwilight.value,1);
+ sky.update(12*150);
+ assert.equal(shader.uniforms.uwWaterTwilight.value,0);
+ assert.equal(bindWaterSky(material,{...sky.uniforms,uTwilightNight:{value:0}}),false);
+ assert.equal(bindWaterSky(new T.MeshStandardMaterial(),{...sky.uniforms,uTwilightNight:null}),false);
  const before=shader.uniforms.uwWaterHor.value.clone();
  sky.setOvercast(true);
  assert(!shader.uniforms.uwWaterHor.value.equals(before),'shared uniforms update without recompilation');
+ // Replacing a property on the caller's map must not silently retarget an
+ // already bound material when Three recompiles it.
+ const mutable={...sky.uniforms},pinned=new T.MeshStandardMaterial();
+ const twilight=mutable.uTwilightNight;
+ assert.equal(bindWaterSky(pinned,mutable),true);
+ mutable.uTwilightNight={value:0};
+ assert.equal(bindWaterSky(pinned,mutable),false);
+ const recompiled={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ pinned.onBeforeCompile(recompiled);
+ assert.equal(recompiled.uniforms.uwWaterTwilight,twilight);
+ assert.equal(bindWaterSky(pinned,sky.uniforms),true);
+ pinned.dispose();
  const plain=new T.MeshStandardMaterial(),key=plain.customProgramCacheKey();
  assert.equal(bindWaterSky(plain,null),false);
  assert.equal(plain.customProgramCacheKey(),key);
