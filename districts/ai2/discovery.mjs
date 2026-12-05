@@ -481,7 +481,10 @@ function approachBoundaryRange(profile,lakes,segments,world) {
 function validatedLakeGeometry(terrain) {
   if(!Array.isArray(terrain.polygons))return null;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
-  if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
+  if(!lakes.length)return null;
+  // A missing or inconsistent water level invalidates the vertical datum,
+  // not the independently mapped polygon geometry used for dry-route checks.
+  const level=lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level)?lakes[0].level:null;
   // Multiple NHD parts may contain duplicate or intersecting exterior
   // rings. Without a verified polygon union their shared edges are not
   // trustworthy shoreline evidence. Fail closed for touching/overlapping
@@ -527,11 +530,11 @@ function validatedLakeGeometry(terrain) {
       }
     }
   }
-  return {lakes,segments,boundaryEdges};
+  return {lakes,segments,boundaryEdges,level};
 }
 function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
-  if(target.osmId!==66775791 || !geometry)return;
-  const {lakes,segments,boundaryEdges}=geometry;
+  if(target.osmId!==66775791 || !geometry || geometry.level===null)return;
+  const {lakes,segments,boundaryEdges,level}=geometry;
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
   // Retain candidates within the current minimum tolerance; determine ties
   // against the final minimum, not a chain of successively closer edges.
@@ -570,8 +573,8 @@ function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
   // Dry-ground offsets require the same independent NHD check as boundary
   // distances. A dry runtime callback can disagree with a mapped wet sample
   // or a clipped boundary; do not label that entry a dry-ground observation.
-  const primary=primaryBoundary?approachDatumRange(target.approachProfile,sampledHeight,lakes[0].level):null;
-  const alternative=alternativeBoundary?approachDatumRange(target.alternativeApproachProfile,sampledHeight,lakes[0].level):null;
+  const primary=primaryBoundary?approachDatumRange(target.approachProfile,sampledHeight,level):null;
+  const alternative=alternativeBoundary?approachDatumRange(target.alternativeApproachProfile,sampledHeight,level):null;
   // A marker exactly on the NHD edge is not verified dry ground, even
   // when the renderer's wet predicate says otherwise. Keep the boundary
   // observation but do not attach a land offset or share it as a dry reference.
@@ -586,7 +589,7 @@ function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
     ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
     ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
     waterBody:'Lake Union',verticalDatum:'NAVD88',
-    modelWaterLevelMetres:lakes[0].level,
+    modelWaterLevelMetres:level,
     mappedBoundaryDistanceMetres:Math.round(distance*10)/10 || 0,
     // Seattle local metres: east is +x, north is -z. A compass observation
     // points toward the mapped polygon edge, NOT a walkable route or depth.
@@ -596,7 +599,7 @@ function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
     ...(distance>=tieTolerance && bearingAmbiguous?{boundaryBearingAmbiguous:true}:{}),
     boundaryBearingDegrees:distance<tieTolerance || bearingAmbiguous?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
-    ...(dryMarker?{modelGroundMinusWaterMetres:signedDecimetres(ground-lakes[0].level)}:{}),
+    ...(dryMarker?{modelGroundMinusWaterMetres:signedDecimetres(ground-level)}:{}),
     source:'Washington Ecology NHD / USACE Seattle District'
   };
   return;
