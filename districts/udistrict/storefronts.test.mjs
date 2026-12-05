@@ -1222,3 +1222,26 @@ for(const p of [fixture,reverse]){
  assert.deepEqual(planStorefronts({...partialWorld,roads:[beyondLimit,...distant]}),[]);
  assert.deepEqual(planStorefronts({...partialWorld,roads:distant}),[]);
 }
+
+
+// Reuse the road mesh's explicit width parser. A shop must not receive a
+// facade facing a carriageway that already occupies its frontage envelope.
+// Default and invalid widths preserve the existing conservative setback.
+{
+ const road=partialWorld.roads[0];
+ const widthWorld=width=>({...partialWorld,roads:[{...road,tags:{...road.tags,width}}]});
+ for(const width of ['30','24 m','90 ft','80\' 0"']){
+  assert.deepEqual(planStorefronts(widthWorld(width)),[]);
+ }
+ for(const width of ['10 m','30 ft','30\' 6"','invalid',undefined]){
+  assert.deepEqual(planStorefronts(widthWorld(width)),clear);
+ }
+ // A width transition can suppress only the bays exposed to a wide
+ // segment; no continuation across that segment is manufactured.
+ const narrow={...road,points:[[-20,-12],[6,-12]]};
+ const wide={...road,tags:{...road.tags,width:'30 m'},points:[[6,-12],[32,-12]]};
+ const result=planStorefronts({...partialWorld,roads:[narrow,wide]});
+ assert.deepEqual(result[0].visibleBays,[0,1]);
+ assert.deepEqual(planStorefronts({...partialWorld,roads:[wide,narrow]}),result);
+ assert.ok(storefrontVertices(result,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
+}
