@@ -78,7 +78,7 @@ export function osmWaterwayLines(ways){
   return !t.tunnel||t.tunnel==='no';
  }).map(w=>{
   const t=w.tags||{},width=mappedRoadWidth(t.width);
-  return {name:t.name||t.waterway||'OSM waterway',ftype:['canal','ditch'].includes(t.waterway)?336:460,order:1,width:width?Math.max(.5,Math.min(12,width)):undefined,points:w.points};
+  return {name:t.name||t.waterway||'OSM waterway',ftype:['canal','ditch'].includes(t.waterway)?336:460,order:1,width:width?Math.max(.5,Math.min(12,width)):undefined,intermittent:t.intermittent==='yes'||(!!t.seasonal&&t.seasonal!=='no'),points:w.points};
  });
 }
 export function flowlineSides(points,width){
@@ -181,6 +181,23 @@ export function bindWaterSky(material,sky){
  material.needsUpdate=true;
  return true;
 }
+// Preserve mapped intermittent/seasonal courses but do not present them as
+// permanent water. https://wiki.openstreetmap.org/wiki/Key:intermittent
+// Reuse the KAIST-derived ribbon and terrain clipper for both materials.
+// Channel width and neutral earth colour are schematic; no flow or bed survey.
+export function waterwayOverlays(lines,height,waterAt,drape){
+ const stream={position:[],uv:[],index:[]},channel={position:[],uv:[],index:[]};
+ const surface=offset=>(px,pz)=>{const lake=waterAt(px,pz);return lake?lake.level-.02:height(px,pz)+offset;};
+ const streamHeight=surface(.14),channelHeight=surface(.025);
+ for(const line of lines){
+  const numericOrder=Number(line.order);
+  const order=Number.isFinite(numericOrder)?Math.max(1,Math.min(8,numericOrder)):1;
+  const width=Number(line.width)||(line.ftype===336?2.8:Math.min(5,.65*Math.pow(1.65,order-1)));
+  const intermittent=line.intermittent===true;
+  appendFlowlineSurface(intermittent?channel:stream,line.points,width,intermittent?channelHeight:streamHeight,drape);
+ }
+ return {stream,channel};
+}
 export function makeTerrain(T,scene,data,skyUniforms){
  validateTerrainDataset(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
@@ -218,16 +235,14 @@ export function makeTerrain(T,scene,data,skyUniforms){
  const makePath=(points,shape)=>{points.forEach(([a,b],i)=>i?shape.lineTo(a,-b):shape.moveTo(a,-b));shape.closePath();return shape};
  for(const p of polygons){const s=makePath(p.outer,new T.Shape());for(const h of p.holes)s.holes.push(makePath(h,new T.Path()));const g=new T.ShapeGeometry(s);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,waterMat);m.position.y=p.level;m.name=p.name||'NHD waterbody';scene.add(m)}
  // Flowline widths are cartographic approximations; centreline geometry is from WA Ecology NHD.
- const stream={position:[],uv:[],index:[]};
  const drape=terrainClip([x,z,x+dx*(nx-1),z+dz*(nz-1)],geo);
- // Lake polygons retain the published NAVD88 level. Keep overlapping
- // ribbons just below the lake mesh to avoid coplanar flicker.
- const streamHeight=(px,pz)=>{const lake=waterAt(px,pz);return lake?lake.level-.02:height(px,pz)+.14;};
- for(const line of data.waterways||[]){
-  const order=Math.max(1,Math.min(8,line.order||1)),width=Number(line.width)||(line.ftype===336?2.8:Math.min(5,.65*Math.pow(1.65,order-1)));
-  appendFlowlineSurface(stream,line.points,width,streamHeight,drape);
- }
- if(stream.index.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(stream.position,3));g.setIndex(stream.index);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,waterMat);mesh.name='Washington Ecology NHD and OSM centerline surfaces (estimated widths)';scene.add(mesh)}
+ const {stream,channel}=waterwayOverlays(data.waterways||[],height,waterAt,drape);
+ const addOverlay=(bin,material,name)=>{
+  if(!bin.index.length)return;
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(bin.position,3));g.setIndex(bin.index);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name=name;scene.add(mesh);
+ };
+ addOverlay(stream,waterMat,'Washington Ecology NHD and OSM centerline surfaces (estimated widths)');
+ if(channel.index.length)addOverlay(channel,new T.MeshStandardMaterial({color:0x77745b,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),'OSM intermittent/seasonal channel (schematic, flow unverified)');
  const defaultLevel=polygons.find(p=>/lake washington/i.test(p.name))?.level??5.1;
  return {height,wet,waterAt,waterLevel:defaultLevel,polygons,ground,grid:{nx,nz,dx,dz},flowlines:(data.waterways||[]).length};
 }

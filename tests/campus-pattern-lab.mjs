@@ -15,9 +15,12 @@ const body=new El('body'),store=new Map([['uw-campus-codex-v1',JSON.stringify({f
 const doc={body,createElement:t=>new El(t)},storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
 const landmarks=ids.map((id,i)=>({name:LORE.find(c=>c.id===id).place,x:i,z:i})),progress={state:{visited:[]}};
 const all=e=>[e,...e.children.flatMap(all)],button=t=>all(body).find(e=>e.tag==='button'&&e.textContent===t),click=t=>{const b=button(t);check(!!b,'button exists '+t);b.onclick();return b};
-const c=mount({progress,landmarks},doc,storage);c.open();check(c.count===1,'old stamp');
+const c=mount({progress,landmarks},doc,storage);c.open();check(c.count===1,'old stamp');check(doc.activeElement.tag==='input','desktop search focus');
+const originalMatch=globalThis.matchMedia;try{globalThis.matchMedia=()=>({matches:true});c.open();check(doc.activeElement.tag==='h2','touch opens without keyboard focus');}finally{globalThis.matchMedia=originalMatch;}c.open();
+const search=all(body).find(e=>e.tag==='input');search.value='pattern';search.oninput();
 click('Campus quests');click('Follow '+route.name);
 check(c.nextTarget.name===landmarks[0].name,'first map target');
+click('Next quest step');check(!button('Back to campus quests').hidden,'quest detail has return');click('Back to campus quests');check(button('Back to campus quests').hidden,'return hidden in quest list');check(doc.activeElement===button('Campus quests'),'return restores focus');check(c.nextTarget.name===landmarks[0].name,'return preserves active quest');click('All cards');check(search.value==='pattern','return preserves search');check(button('Back to campus quests').hidden,'home has no quest return');click('Campus quests');
 for(let i=0;i<2;i++){const f=LORE.find(c=>c.id===ids[i]);click('Next quest step');click(f.options[(f.answer+1)%f.options.length]);check(c.count===i+1,'wrong answer no stamp');click(f.options[f.answer]);check(c.count===i+1,'visit gate');progress.state.visited.push(f.place);click(f.options[f.answer]);check(c.count===i+2,'earned fact');click(f.options[f.answer]);check(c.count===i+2,'idempotent fact');check(c.nextTarget.name===landmarks[i+1].name,'next target');}
 const f=LORE.find(c=>c.id===ids[2]);click('Continue followed quest');check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'fiction marked');check(!all(body).some(e=>e.tag==='a'),'no invented source link');
 click(f.exercise[0].options[f.exercise[0].answer]);check(c.count===3&&!button('Next review'),'exercise visit gate');progress.state.visited.push(f.place);
