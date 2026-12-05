@@ -476,8 +476,10 @@ function approachBoundaryRange(profile,lakes,segments,world) {
     netChangeMetres:signedDecimetres(checkpointDistance-entryDistance),
     closestSample:{firstChainageMetres:closest[0].chainage,lastChainageMetres:closest.at(-1).chainage,count:closest.length}};
 }
-function attachWaterEvidence(target, terrain, world, sampledHeight) {
-  if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
+// Validate mapped water geometry independently of waterfront marker placement.
+// Inland research still needs this check when Waterway 15 is unavailable.
+function validatedLakeGeometry(terrain) {
+  if(!Array.isArray(terrain.polygons))return null;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
   // Multiple NHD parts may contain duplicate or intersecting exterior
@@ -491,14 +493,7 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
       if(!disjointHoles(lakes[i].outer,lakes[j].outer))return;
     }
   }
-  let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
-  // Retain candidates within the current minimum tolerance; determine ties
-  // against the final minimum, not a chain of successively closer edges.
-  let nearCandidates=[];
-  const segments=[];
-  const tieTolerance=1e-6; // Numerical tolerance, not a survey accuracy claim.
-  // Preserve the original mapped segment; the nearest edge may bound a dry island.
-  const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
+  const segments=[], boundaryEdges=[];
   for(const lake of lakes){
     if(!Array.isArray(lake.holes))return;
     // A hole cannot extend beyond the outer ring's bounding box. Reject
@@ -524,19 +519,38 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
         // under NHD ring reversal, rotation or polygon ordering.
         const a=ring[i-1], b=ring[i];
         const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
-        const projection=boundaryProjection(target.x,target.z,start,end);
-        if(!projection)continue;
-        const {x,z,d}=projection,segment=[start,end];
+        const len2=(end[0]-start[0])**2+(end[1]-start[1])**2;
+        if(!Number.isFinite(len2)||len2===0)continue;
+        const segment=[start,end];
         segments.push(segment);
-        // Two distinct equally near points do not define a unique bearing.
-        // Keep the canonical nearest point for reproducibility, but withhold
-        // the compass cue. Adjacent edges sharing a closest vertex are not ambiguous.
-        if(d<distance-tieTolerance)nearCandidates=[];
-        if(d<=distance+tieTolerance)nearCandidates.push({d,x,z});
-        if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
-          distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
-        }
+        boundaryEdges.push({segment,kind});
       }
+    }
+  }
+  return {lakes,segments,boundaryEdges};
+}
+function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
+  if(target.osmId!==66775791 || !geometry)return;
+  const {lakes,segments,boundaryEdges}=geometry;
+  let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
+  // Retain candidates within the current minimum tolerance; determine ties
+  // against the final minimum, not a chain of successively closer edges.
+  let nearCandidates=[];
+  const tieTolerance=1e-6; // Numerical tolerance, not a survey accuracy claim.
+  // Preserve the original mapped segment; the nearest edge may bound a dry island.
+  const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
+  for(const {segment,kind} of boundaryEdges){
+    const [start,end]=segment;
+    const projection=boundaryProjection(target.x,target.z,start,end);
+    if(!projection)continue;
+    const {x,z,d}=projection;
+    // Two distinct equally near points do not define a unique bearing.
+    // Keep the canonical nearest point for reproducibility, but withhold
+    // the compass cue. Adjacent edges sharing a closest vertex are not ambiguous.
+    if(d<distance-tieTolerance)nearCandidates=[];
+    if(d<=distance+tieTolerance)nearCandidates.push({d,x,z});
+    if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
+      distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
     }
   }
   // The shared wet() predicate and mapped NHD polygons must agree on
@@ -544,9 +558,9 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
   // (no compass bearing), but never propagate a contradictory dry interior
   // observation as the common water datum for other field checkpoints.
   if(distance>1e-6 && lakes.some(lake=>ring(target.x,target.z,lake.outer) &&
-    !lake.holes.some(h=>ring(target.x,target.z,h))))return {lakes,segments};
+    !lake.holes.some(h=>ring(target.x,target.z,h))))return;
   const coverage=distanceToCoverageEdge(target,world);
-  if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return {lakes,segments};
+  if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
   const bearingAmbiguous=nearCandidates.some(q=>q.d-distance<=tieTolerance &&
@@ -585,7 +599,7 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
     ...(dryMarker?{modelGroundMinusWaterMetres:signedDecimetres(ground-lakes[0].level)}:{}),
     source:'Washington Ecology NHD / USACE Seattle District'
   };
-  return {lakes,segments};
+  return;
 }
 // Use the existing quest story slot so the journal does not need a second
 // renderer, save schema or reward path. These are virtual field notes, not
@@ -813,7 +827,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     ?terrain.height(x,z):NaN;
   const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
     sampledHeight,landmarks);
-  let waterGeometry=null;
+  const waterGeometry=added.length?validatedLakeGeometry(terrain):null;
   for(const target of added){
     target.elevationEvidence={
       verticalDatum:'NAVD88',
@@ -826,8 +840,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
-    const geometry=attachWaterEvidence(target,terrain,world,sampledHeight);
-    if(geometry)waterGeometry=geometry;
+    attachWaterEvidence(target,terrain,world,sampledHeight,waterGeometry);
   }
   // Follow the existing dispatch's ordered stops when all of its distinct
   // checkpoints were independently validated. If any is missing, keep an
