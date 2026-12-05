@@ -599,6 +599,9 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
   }
   return {count:0,mesh:null,ids:[]};
  };
+ // A surveyed mount is a production overlay, unlike the standalone planner.
+ // Require explicit batch membership to avoid decorating replacement landmarks.
+ if(!(batchedIds instanceof Set)||!batchedIds.size)return empty();
  const g=dem?.grid,summary=terrain?.grid;
  const same=(a,b,n)=>{
   if(!Array.isArray(a)||!Array.isArray(b)||a.length!==n||b.length!==n)return false;

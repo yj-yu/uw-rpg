@@ -125,7 +125,41 @@ assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
  assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
  console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
 }
-const exposed=world.waterways.filter(w=>!w.tags?.tunnel||w.tags.tunnel==='no');
+// Explicit concealed courses are not ground-level ribbons. A negative layer
+// or partial cover alone does not establish which parts are underground.
+{
+ const hidden=[
+  {location:'underground'},{location:'underwater'},{waterway:'pressurised'},
+  {man_made:'pipeline'},{covered:'yes'},{tunnel:'flooded'},{tunnel:'culvert'},
+  {tunnel:'no',location:'underground'},{covered:'no',waterway:'pressurised'}
+ ];
+ const visible=[
+  {},{location:'overground'},{covered:'no'},{covered:'partial'},
+  {layer:'-1'},{bridge:'no'},{tunnel:'no'},{layer:'-2',tunnel:'no'},
+  {waterway:'ditch',intermittent:'yes'},{waterway:'canal',covered:'partial'}
+ ];
+ const way=tags=>({tags:{waterway:'stream',...tags},points:[[0,0],[4,1]]});
+ const original=JSON.stringify(world.waterways);
+ for(const tags of hidden){
+  const concealed=way(tags),open=way({});
+  const result=osmWaterwayLines([concealed,open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ for(const tags of visible){
+  const open=way(tags),result=osmWaterwayLines([open]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].points,open.points);
+ }
+ assert.equal(JSON.stringify(world.waterways),original);
+ console.log('Explicit buried, pressurised and fully covered OSM course overlay guards passed');
+}
+const exposed=world.waterways.filter(w=>{
+ const t=w.tags||{};
+ return (!t.tunnel||t.tunnel==='no')&&
+  !['underground','underwater'].includes(t.location)&&
+  t.waterway!=='pressurised'&&t.man_made!=='pipeline'&&t.covered!=='yes';
+});
 assert.equal(osmLines.length,exposed.length);
 for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].points);
 assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===328051619)?.points));
@@ -908,3 +942,93 @@ function sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert){
  return {count,mapped};
 }
 console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buildStreets,sharedTurnBounds,world,assert));
+
+
+// Reviewed OSM bridge IDs remain valid, but refreshes can add access
+// restrictions or malformed coordinates. Do not silently open such spans.
+{
+ const h=(x,z)=>12+x*.01,ids=[4921383,160546651,4704942];
+ let checks=0;
+ const check=(v,m)=>{assert.ok(v,m);checks++;};
+ const real=world.roads.filter(r=>ids.includes(Number(r.id)));
+ check(real.length===3,'Three reviewed OSM bridge ways');
+ check(createBridgeDecks(real,h).size===3,'Existing reviewed bridge IDs retained');
+ for(const road of real){
+  const id=String(road.id);
+  for(const tags of [{access:'customers'},{foot:'destination'},{opening_hours:'Mo-Fr 08:00-17:00'},
+   {seasonal:'yes'},{construction:'yes'},{status:'closed'},{smoothness:'impassable'},
+   {tunnel:'yes'},{indoor:'yes'},{'oneway:foot':'yes'},{'foot:oneway':'-1'},
+   {'access:conditional':'no @ (sunset-sunrise)'},{'foot:forward':'no'},{'foot:oneway:conditional':'yes @ (Mo-Fr)'}])
+   check(!createBridgeDecks([{...road,tags:{...road.tags,...tags}}],h).has(id),'Restricted bridge '+JSON.stringify(tags));
+  for(const points of [[null,[10,0]],[[0,0],null],[[0,0],[10,NaN]],[[0,0],[10]],[[0,0],[10,0,0]],Array(2)])
+   check(createBridgeDecks([{...road,points}],h).size===0,'Malformed bridge points');
+  for(const tags of [{},{access:'yes',foot:'designated'},{opening_hours:'24/7',seasonal:'no',construction:'no',tunnel:'no',indoor:'no','oneway:foot':'no'}]){
+   const decks=createBridgeDecks([{...road,tags:{...road.tags,...tags},points:[[0,0],[10,0]]}],h);
+   check(decks.has(id),'Public bridge retained');
+   check(advanceBridgeWalk(decks,null,[-.2,0],[.2,0],h).id===id,'Landing preserved');
+  }
+ }
+ check(createBridgeDecks([null,...real],h).size===3,'Null record does not discard valid spans');
+ console.log('Reviewed bridge access and coordinate guards: '+checks+' assertions passed');
+}
+
+// The OSM intermittent ditch remains a mapped centerline, but the preview
+// must not represent uncertain flow as a permanent water surface.
+{
+ const {waterwayOverlays}=await import('../systems/terrain.js');
+ const source=world.waterways.find(w=>Number(w.id)===1149037106);
+ assert(source&&source.tags.intermittent==='yes');
+ const actual=osmWaterwayLines(world.waterways);
+ assert.equal(actual.filter(w=>w.intermittent).length,1);
+ assert.equal(actual.find(w=>w.intermittent).points,source.points);
+ const pass=poly=>poly; // actual triangle emission; no clipping for this small synthetic case
+ const emit=(poly,fn)=>fn(pass(poly));
+ const ground=(x,z)=>3+x*.1+z*.2;
+ const none=()=>undefined;
+ const tags={waterway:'ditch'};
+ const cases=[
+  [{...tags,intermittent:'yes'},true],
+  [{...tags,seasonal:'winter'},true],
+  [{...tags,seasonal:'yes'},true],
+  [{...tags,intermittent:'no',seasonal:'no'},false],
+  [tags,false]
+ ];
+ for(const [t,expected] of cases){
+  const line=osmWaterwayLines([{tags:t,points:[[0,0],[4,0]]}])[0];
+  assert.equal(line.intermittent,expected);
+  const {stream,channel}=waterwayOverlays([line],ground,none,emit);
+  const rendered=expected?channel:stream,empty=expected?stream:channel;
+  assert(rendered.index.length>0);assert.equal(empty.index.length,0);
+  for(let i=0;i<rendered.position.length;i+=3){
+   const [x,y,z]=rendered.position.slice(i,i+3);
+   assert(Math.abs(y-ground(x,z)-(expected?.025:.14))<1e-9);
+  }
+  const flooded=waterwayOverlays([line],ground,()=>({level:5}),emit);
+  const wetBin=expected?flooded.channel:flooded.stream;
+  for(let i=0;i<wetBin.position.length;i+=3){
+   const [x,y,z]=wetBin.position.slice(i,i+3);
+   assert(Math.abs(y-(expected?Math.min(ground(x,z)+.025,4.98):4.98))<1e-9);
+  }
+  // Deep and shallow synthetic ground, plus a shoreline transition.
+  // Only the schematic earth ribbon is kept on the terrain; the permanent
+  // stream still uses the existing lake-level rendering rule.
+  for(const terrain of [()=>-2,()=>6,ground]){
+   for(const waterAt of [()=>({level:5}),x=>x>2?{level:5}:undefined]){
+    const overlay=waterwayOverlays([line],terrain,waterAt,emit);
+    const bin=expected?overlay.channel:overlay.stream;
+    assert(bin.index.length>0);
+    for(let i=0;i<bin.position.length;i+=3){
+     const [x,y,z]=bin.position.slice(i,i+3),lake=waterAt(x,z),h=terrain(x,z);
+     const target=expected?(lake?Math.min(h+.025,lake.level-.02):h+.025):(lake?lake.level-.02:h+.14);
+     assert(Math.abs(y-target)<1e-9);
+    }
+   }
+  }
+ }
+ const malformed={points:[[0,0],[4,0]],ftype:460,order:'unknown'};
+ assert.deepEqual(waterwayOverlays([malformed],ground,none,emit),waterwayOverlays([{...malformed,order:1}],ground,none,emit));
+ const real=waterwayOverlays([...dem.waterways,...actual],ground,none,emit);
+ assert(real.stream.index.length>0&&real.channel.index.length>0);
+ assert(real.stream.position.every(Number.isFinite)&&real.channel.position.every(Number.isFinite));
+ console.log('OSM intermittent channel: mapped ditch preserved, separate terrain ribbon, lake offset and finite geometry verified');
+}

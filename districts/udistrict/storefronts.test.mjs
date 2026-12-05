@@ -488,6 +488,7 @@ if(process.argv.includes('--three')){
  const groundPos=ground.geometry.getAttribute('position');
  for(let k=0;k<groundPos.count;k++)groundPos.setY(k,g.heights[k]);
  const terrain={height:h,wet:()=>false,ground,grid:{nx:g.nx,nz:g.nz,dx:g.dx,dz:g.dz}};
+ const allBatches=new Set(plans.map(p=>p.id));
  const fail=[
   [null,dem,world],
   [terrain,{...dem,grid:{...g,verticalDatum:'EGM96'}},world],
@@ -502,7 +503,7 @@ if(process.argv.includes('--three')){
   [{...terrain,wet:()=>true},dem,world]
  ];
  for(const [runtime,source,map] of fail){
-  assert.equal(mountSurveyedStorefronts(T,scene,map,runtime,source).count,0);
+  assert.equal(mountSurveyedStorefronts(T,scene,map,runtime,source,allBatches).count,0);
   assert.equal(scene.children.length,1);
  }
  // A same-size mesh with an incorrect local vertical coordinate must fail.
@@ -510,7 +511,7 @@ if(process.argv.includes('--three')){
  const node=Math.floor((pz-g.z)/g.dz)*g.nx+Math.floor((px-g.x)/g.dx);
  const originalY=groundPos.getY(node);
  groundPos.setY(node,originalY+1);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(scene.children.length,1);
  groundPos.setY(node,originalY);
  // Find a real intermediate wall node outside the old endpoint/center
@@ -527,12 +528,12 @@ if(process.argv.includes('--three')){
  assert.ok(Number.isInteger(interior));
  const interiorY=groundPos.getY(interior);
  groundPos.setY(interior,interiorY+1);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(scene.children.length,1);
  groundPos.setY(interior,interiorY);
  const ix=interior%g.nx,iz=Math.floor(interior/g.nx);
  const badRuntime={...terrain,wet:(x,z)=>Math.abs(x-(g.x+ix*g.dx))<1e-8&&Math.abs(z-(g.z+iz*g.dz))<1e-8};
- assert.equal(mountSurveyedStorefronts(T,scene,world,badRuntime,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,badRuntime,dem,allBatches).count,0);
  assert.equal(scene.children.length,1);
  // A sampler can agree at every DEM node while using bilinear interpolation
  // between them. Reject that mismatch on a real touched cell.
@@ -545,9 +546,9 @@ if(process.argv.includes('--three')){
  const col=Math.floor((cx-g.x)/g.dx),row=Math.floor((cz-g.z)/g.dz);
  const sampleX=g.x+(col+1/3)*g.dx,sampleZ=g.z+(row+1/3)*g.dz;
  const wrongInterior={...terrain,height:(x,z)=>Math.abs(x-sampleX)<1e-8&&Math.abs(z-sampleZ)<1e-8?h(x,z)+.05:h(x,z)};
- assert.equal(mountSurveyedStorefronts(T,scene,world,wrongInterior,dem).count,0);
- assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,height:bilinear},dem).count,0);
- assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,wet:(x,z)=>Math.abs(x-sampleX)<1e-8&&Math.abs(z-sampleZ)<1e-8},dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,wrongInterior,dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,height:bilinear},dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,wet:(x,z)=>Math.abs(x-sampleX)<1e-8&&Math.abs(z-sampleZ)<1e-8},dem,allBatches).count,0);
  assert.equal(scene.children.length,1);
  // Same vertex buffer and CPU sampler, but the visible terrain has the
  // opposite diagonal in a touched cell. Reject both first and repeat mounts.
@@ -556,46 +557,58 @@ if(process.argv.includes('--three')){
  const nw=row*g.nx+col,ne=nw+1,sw=nw+g.nx,se=sw+1;
  const flipped=[nw,sw,se,nw,se,ne];
  groundIndex.array.set(flipped,cellOffset);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(scene.children.length,1);
  groundIndex.array.set(savedIndices,cellOffset);
  ground.geometry.setIndex(null);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  ground.geometry.setIndex(groundIndex);
  // Buffers are valid but the actual scene-space terrain is not.
  ground.position.y=1;
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  ground.position.y=0;
  ground.scale.x=2;
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  ground.scale.x=1;
  ground.rotation.y=.1;
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  ground.rotation.y=0;
  ground.matrixAutoUpdate=false;ground.matrix.makeTranslation(0,1,0);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  ground.matrix.identity();ground.matrixAutoUpdate=true;
  const otherGroundScene=new T.Scene();otherGroundScene.add(ground);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  otherGroundScene.remove(ground);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  scene.add(ground);
- const mounted=mountSurveyedStorefronts(T,scene,world,terrain,dem);
+ // Valid terrain alone cannot establish common-shell ownership.
+ for(const ids of [undefined,null,[],new Set()]){
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+  assert.equal(scene.children.length,1);
+ }
+ const mounted=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
+ for(const ids of [undefined,null,[],new Set()]){
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+  assert.equal(mounted.mesh.visible,false);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+  assert.equal(mounted.mesh.visible,true);
+  assert.equal(scene.children.length,2);
+ }
  assert.deepEqual(mounted.ids,exact.ids);
  assert.equal(mounted.mesh.geometry.index.count,exact.positions.length/3);
  assert.equal(scene.children.length,2);
  assert.equal(mounted.mesh.geometry.groups.length,3);
  ground.position.y=1;
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(mounted.mesh.visible,false);
  ground.position.y=0;
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  assert.equal(mounted.mesh.visible,true);
  otherGroundScene.add(ground);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(mounted.mesh.visible,false);
  scene.add(ground);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  assert.equal(mounted.mesh.visible,true);
  const direct=addStorefronts(T,new T.Scene(),world,h,g);
  for(const name of ['position','normal','color']){
@@ -604,28 +617,28 @@ if(process.argv.includes('--three')){
  assert.deepEqual(Array.from(mounted.mesh.geometry.index.array),Array.from(direct.mesh.geometry.index.array));
  // In-place index edits do not change BufferAttribute identity.
  groundIndex.array.set(flipped,cellOffset);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(mounted.mesh.visible,false);
  assert.equal(scene.children.length,2);
  groundIndex.array.set(savedIndices,cellOffset);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  assert.equal(mounted.mesh.visible,true);
  // Retrying the surveyed integration hook must not stack coplanar meshes.
  for(let i=0;i<3;i++){
-  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
   assert.equal(scene.children.length,2);
  }
- assert.equal(mountSurveyedStorefronts(T,scene,{...world},terrain,dem).count,0);
- assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain},dem).count,0);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,{...dem}).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,{...world},terrain,dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain},dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,{...dem},allBatches).count,0);
  assert.equal(scene.children.length,2);
  assert.equal(mounted.mesh.visible,false);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  assert.equal(mounted.mesh.visible,true);
  // A caller-hidden overlay must stay hidden after a rejected retry.
  mounted.mesh.visible=false;
- assert.equal(mountSurveyedStorefronts(T,scene,{...world},terrain,dem).count,0);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mountSurveyedStorefronts(T,scene,{...world},terrain,dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  assert.equal(mounted.mesh.visible,false);
  mounted.mesh.visible=true;
  // Same-object OSM updates must not reuse obsolete frontage, even if
@@ -634,15 +647,15 @@ if(process.argv.includes('--three')){
  try{
   edited.tags={...savedTags,'building:material':savedTags['building:material']==='brick'?'concrete':'brick'};
   assert.deepEqual(planStorefronts(world).map(p=>p.id),plans.map(p=>p.id));
-  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
   assert.equal(mounted.mesh.visible,false);
   assert.equal(scene.children.length,2);
   edited.tags={...savedTags,window:'no'};
   assert.ok(!planStorefronts(world).some(p=>p.id===edited.id));
-  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
   assert.equal(mounted.mesh.visible,false);
  }finally{edited.tags=savedTags;}
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  assert.equal(mounted.mesh.visible,true);
  assert.equal(scene.children.length,2);
  // A coherent same-object DEM edit must also reject the stale geometry:
@@ -652,38 +665,38 @@ if(process.argv.includes('--three')){
  try{
   g.heights[node]=savedHeight+1;
   groundPos.setY(node,savedHeight+1);
-  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
   assert.equal(mounted.mesh.visible,false);
   assert.equal(scene.children.length,2);
  }finally{
   g.heights[node]=savedHeight;
   groundPos.setY(node,originalY);
  }
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  assert.equal(mounted.mesh.visible,true);
  // An unrelated DEM node must not invalidate the district overlay.
  const outside=g.heights[0],outsideY=groundPos.getY(0);
  try{
   g.heights[0]=outside+1;groundPos.setY(0,outside+1);
-  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  }finally{g.heights[0]=outside;groundPos.setY(0,outsideY);}
  // Mutating the same terrain object must not bypass the survey gate.
  const originalWet=terrain.wet;
  terrain.wet=()=>true;
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  terrain.wet=originalWet;
  groundPos.setY(interior,interiorY+1);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(mounted.mesh.visible,false);
  groundPos.setY(interior,interiorY);
  const replacementPosition=groundPos.clone();
  ground.geometry.setAttribute('position',replacementPosition);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  ground.geometry.setAttribute('position',groundPos);
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem),mounted);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  assert.equal(mounted.mesh.visible,true);
  groundPos.needsUpdate=true;
- assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(scene.children.length,2);
  assert.equal(mounted.mesh.visible,false);
  // Explicit release permits a fresh mount and disposes only the district
@@ -698,7 +711,7 @@ if(process.argv.includes('--three')){
  assert.deepEqual(scene.children,[ground,sentinel]);
  assert.equal(releaseSurveyedStorefronts(scene),false);
  assert.equal(disposed,4);
- const fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem);
+ const fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
  assert.ok(fresh.mesh!==mounted.mesh);
  assert.deepEqual(fresh.ids,mounted.ids);
  assert.equal(scene.children.length,3);
@@ -711,7 +724,7 @@ if(process.argv.includes('--three')){
  assert.deepEqual(scene.children,[ground,sentinel]);
  other.remove(fresh.mesh);fresh.mesh.geometry.dispose();fresh.mesh.material.forEach(m=>m.dispose());
  assert.equal(externalDisposals,1);
- const rebuilt=mountSurveyedStorefronts(T,scene,world,terrain,dem);
+ const rebuilt=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
  assert.deepEqual(rebuilt.ids,mounted.ids);
  assert.equal(releaseSurveyedStorefronts(scene),true);
  assert.deepEqual(scene.children,[ground,sentinel]);
