@@ -1006,8 +1006,8 @@ for(const p of [fixture,reverse]){
 }
 
 
-// Level plinth trim is a generic visual profile, not a surveyed shop detail.
-// Both wall windings retain the same outward, upper, lower and side normals.
+// Chamfered plinth trim is generic visual geometry, not a surveyed detail.
+// Both wall windings retain outward, upper, lower, side and bevel normals.
 for(const p of [fixture,reverse]){
  const mesh=storefrontVertices([p],()=>0),normals=new Set();let vertices=0;
  for(let i=0;i<mesh.positions.length;i+=9){
@@ -1022,20 +1022,23 @@ for(const p of [fixture,reverse]){
    assert.ok(mesh.materialIndices[1].includes(j/3));vertices++;
   }
  }
- assert.equal(vertices,30);
- assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.equal(vertices,42);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,-1','0,1,0','1,0,0']);
+ const edgeY=z=>Math.max(...mesh.positions.filter((v,i)=>i%3===1&&mesh.colors[i-1]===.205&&Math.abs(mesh.positions[i+1]-z)<1e-9));
+ assert.ok(Math.abs(edgeY(-.047)-.28)<1e-9);
+ assert.ok(Math.abs(edgeY(-.055)-.272)<1e-9);
 }
 // A steep or uneven bay must still put the trim entirely above its highest
 // sampled grade, and below the sill. The existing projection is unchanged.
 const raisedTrim=storefrontVertices([fixture],ridge);
 const trimY=raisedTrim.positions.filter((_,i)=>i%3===1&&raisedTrim.colors[i-1]===.205);
 const raisedSill=raisedTrim.positions.filter((_,i)=>i%3===1&&raisedTrim.colors[i-1]===.23);
-assert.equal(trimY.length,30);
+assert.equal(trimY.length,42);
 assert.ok(Math.min(...trimY)>1.2);
 assert.ok(Math.max(...trimY)<Math.min(...raisedSill));
 const trimTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.205).length;
-assert.equal(trimTriangles,sillTriangles);
-console.log(JSON.stringify({plinthTrimTriangles:trimTriangles,trimBays:trimTriangles/10}));
+assert.equal(trimTriangles*10,sillTriangles*14);
+console.log(JSON.stringify({plinthTrimTriangles:trimTriangles,trimBays:trimTriangles/14}));
 
 
 // The outer sill edge must not use only the backing face's grade.
