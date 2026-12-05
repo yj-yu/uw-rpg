@@ -198,6 +198,16 @@ for(const b of hits){
    const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
    const lips=p.panels.filter(q=>q.mat==='metal'&&q.d===.08&&q.pitch===a.pitch&&q.angle===a.angle&&Math.abs(along(q))<1e-7&&Math.abs(outward(q)-.30*Math.cos(a.pitch))<1e-7&&Math.abs(q.y-a.y+.30*Math.sin(a.pitch))<1e-7);
    assert.equal(lips.length,1);
+   const ribs=p.panels.filter(q=>q.allenShadeRib&&q.angle===a.angle&&Math.abs(along(q))<1e-7&&Math.abs(q.y-a.y)<.12&&Math.abs(outward(q))<.24);
+   assert.equal(ribs.length,a.w>.40?5:0);
+   for(const [i,q] of ribs.entries()){
+    const s=(i-2)*.09,v=-.073;
+    assert.equal(q.mat,'metal');assert.equal(q.pitch,a.pitch);
+    assert(Math.abs(q.w-(a.w-.36))<1e-8);assert.equal(q.ht,.016);assert.equal(q.d,.018);
+    assert(Math.abs(outward(q)-(v*Math.sin(a.pitch)+s*Math.cos(a.pitch)))<1e-7);
+    assert(Math.abs(q.y-a.y-(v*Math.cos(a.pitch)-s*Math.sin(a.pitch)))<1e-7);
+    assert(Math.abs(v+q.ht/2+.065)<1e-8);
+   }
    const struts=p.panels.filter(q=>q.allenShadeStrut&&q.angle===a.angle&&Math.abs(Math.abs(along(q))-(a.w-.16)*.43)<1e-7&&Math.abs(outward(q)+.015)<1e-7&&Math.abs(q.y-a.y+.23)<1e-7);
    assert.equal(struts.length,2);
    assert(along(struts[0])*along(struts[1])<0);
