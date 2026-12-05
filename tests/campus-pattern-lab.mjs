@@ -266,6 +266,33 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  check(all(body).some(e=>e.textContent.includes('Stamp already collected in another tab')),'live detail external stamp message');
  click('Back to campus quests');check(all(body).some(e=>e.textContent==='3 / 3 stamps · Quest complete!'),'live route summary');delete doc.defaultView;
  }
+ // Live followed quest selection stays consistent with the shared UW save key.
+ {
+ body.replaceChildren();store.set('uw-campus-codex-v1','{}');store.set('uw-campus-codex-active-v1',route.id);
+ let listener;doc.defaultView={addEventListener:(_,fn)=>{listener=fn;}};
+ const live=mount({progress:{state:{visited:[]}},landmarks},doc,storage);live.open();
+ click('Campus quests');const follow=button('Stop following');follow.focus();
+ const another=RALLIES.find(r=>r.id==='hub-community');
+ const otherButton=button('Follow '+another.name);
+ store.set('uw-campus-codex-active-v1',another.id);
+ listener({key:'uw-campus-codex-active-v1',storageArea:{}});
+ check(live.nextTarget.name===landmarks[0].name,'ignore session route event');
+ listener({key:'uw-campus-codex-active-v1',storageArea:storage});
+ check(live.nextTarget.name==='Husky Union Building','external route selects map target');
+ check(follow.textContent==='Follow '+route.name&&follow['aria-pressed']==='false','old follow control updates in place');
+ check(otherButton.textContent==='Stop following'&&otherButton['aria-pressed']==='true','new follow control updates in place');
+ check(doc.activeElement===follow,'route change preserves focus');
+ click('Next quest step');const heading=doc.activeElement;
+ store.set('uw-campus-codex-active-v1','');
+ listener({key:'uw-campus-codex-active-v1',storageArea:storage});
+ check(live.nextTarget===null&&button('Next quest step').hidden,'external unfollow clears target and resume');
+ check(doc.activeElement===heading,'external unfollow preserves detail');
+ store.set('uw-campus-codex-active-v1','unknown-future-route');
+ listener({key:'uw-campus-codex-active-v1',storageArea:storage});
+ check(live.nextTarget===null,'unknown route safe');
+ check(store.get('uw-campus-codex-active-v1')==='unknown-future-route','unknown route not overwritten');
+ delete doc.defaultView;
+ }
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
