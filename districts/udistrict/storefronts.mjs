@@ -366,19 +366,21 @@ export function storefrontVertices(plans,height,grid){
   // A generic shallow metal drip edge gives the level sill a real silhouette.
   // This is a small visual approximation, not a photo-surveyed projection.
   // Keep its ends inset so neighboring bays cannot produce coplanar end caps.
-  function metalProjection(l,r,low,high,front,color){
+  function metalProjection(l,r,low,high,front,color,undersideScale=1){
    if(r<=l||high<=low)return;
    const vertex=(u,v,offset)=>{const [x,z]=point(u,offset);return [x,v,z];};
    const back=.035;
    const a=vertex(l,low,back),b=vertex(r,low,back),c=vertex(r,high,back),d=vertex(l,high,back);
    const A=vertex(l,low,front),B=vertex(r,low,front),C=vertex(r,high,front),D=vertex(l,high,front);
    function face(corners,normal){
+    // A recessed underside receives less ambient light than the exposed face.
+    const faceColor=normal[1]<0&&undersideScale!==1?color.map(v=>v*undersideScale):color;
     const [u,v,w]=corners;
     const x=v.map((q,i)=>q-u[i]),z=w.map((q,i)=>q-u[i]);
     const cross=[x[1]*z[2]-x[2]*z[1],x[2]*z[0]-x[0]*z[2],x[0]*z[1]-x[1]*z[0]];
     const flip=cross.reduce((s,q,i)=>s+q*normal[i],0)<0;
     for(const i of flip?[0,2,1,0,3,2]:[0,1,2,0,2,3]){
-     materialIndices[1].push(positions.length/3);positions.push(...corners[i]);colors.push(...color);
+     materialIndices[1].push(positions.length/3);positions.push(...corners[i]);colors.push(...faceColor);
     }
    }
    // The existing flat frame/sill closes the back; no duplicate rear quad.
@@ -511,7 +513,8 @@ export function storefrontVertices(plans,height,grid){
    }
    // A shallow metal head flashing gives the upper fascia a real shadow line.
    // Inset ends avoid adjacent bay caps; stay inside the existing 75 mm envelope.
-   metalProjection(l+.025,r-.025,band+.10,band+.18,.065,palette.headDepth);
+   // Shade only the sheltered underside of the existing metal head flashing.
+   metalProjection(l+.025,r-.025,band+.10,band+.18,.065,palette.headDepth,.78);
    rendered.set(i,{l,r,lowL:samples[0].y,lowR:samples.at(-1).y});
    if(!ids.includes(p.id))ids.push(p.id);
   }
