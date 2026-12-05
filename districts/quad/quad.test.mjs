@@ -2196,3 +2196,31 @@ if(T){
  }
  console.log('Quad petal vertices follow raised road edges without reducing existing clearance');
 }
+
+
+// Compare the bark normals with numerical tangents of the existing
+// tapered radial profile, at both near and far detail levels.
+if(T){
+ const grove=createQuadDistrict(T,w,{heightAt:()=>30,crownLod:true});
+ const lod=grove.getObjectByName('Yoshino wood LOD');
+ const surface=(a,y)=>{
+  const t=y+.5,r=(1-.46*t)*(1+.45*t*(1-t)*(1-t))*
+   (1+.10*Math.cos(a*5)+.045*Math.sin(a*9+y*13));
+  return new T.Vector3(r*Math.cos(a),y,r*Math.sin(a));
+ };
+ const eps=1e-5;
+ for(const [mesh,radial,vertical] of [[lod.levels[0].object,12,4],[lod.levels[1].object,6,1]]){
+  const p=mesh.geometry.attributes.position,n=mesh.geometry.attributes.normal;
+  for(let i=0;i<(radial+1)*(vertical+1);i++){
+   const a=Math.atan2(p.getZ(i),p.getX(i)),y=p.getY(i);
+   const ta=surface(a+eps,y).sub(surface(a-eps,y)).normalize();
+   const ty=surface(a,y+eps).sub(surface(a,y-eps)).normalize();
+   const normal=new T.Vector3().fromBufferAttribute(n,i);
+   assert(Math.abs(normal.dot(ta))<1e-5);
+   assert(Math.abs(normal.dot(ty))<1e-5);
+   assert(Math.abs(normal.length()-1)<1e-6);
+   assert(normal.x*Math.cos(a)+normal.z*Math.sin(a)>0);
+  }
+ }
+ console.log('Quad bark normals match the existing tapered radial surface at both LODs');
+}
