@@ -106,18 +106,24 @@ function isMappedCherry(t){
  const tags=t.tags||{},s=[tags.species,tags['species:en'],tags['taxon:species']].filter(Boolean).join(' ').toLowerCase();
  return (tags['species:wikidata']==='Q163078'||/\byedoensis\b|\byoshino\b/.test(s))&&!/laurel|plum|peach|apricot|almond|cerasifera/.test(s);
 }
-export function quadTreeRecords(world,{blocked=()=>false}={}){
+function quadParkRing(world){
  const origin=world?.origin;
- if(!validPoint(origin)||Math.abs(origin[0]+122.308)>1e-5||Math.abs(origin[1]-47.655)>1e-5)return [];
- const ring=world.areas?.find(a=>Number(a.id)===quadParkId&&a.tags?.leisure==='park')?.points;
- if(!validQuadRing(ring)||ring.length<4||ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])return [];
+ if(!validPoint(origin)||Math.abs(origin[0]+122.308)>1e-5||Math.abs(origin[1]-47.655)>1e-5)return null;
+ const ring=world.areas?.find(a=>Number(a?.id)===quadParkId&&a.tags?.leisure==='park')?.points;
+ if(!validQuadRing(ring)||ring.length<4||ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])return null;
+ return ring;
+}
+const quadParkCherry=(node,ring)=>!!node&&validPoint(node.point)&&isMappedCherry(node)&&insideRing(node.point,ring);
+export function quadTreeRecords(world,{blocked=()=>false}={}){
+ const ring=quadParkRing(world);
+ if(!ring)return [];
  const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))];
  const center=[(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2];
  const paths=quadRoadSegments(world,center,Math.hypot(bounds[2]-bounds[0],bounds[3]-bounds[1])/2+30);
  const buildings=quadBuildingRings(world,bounds);
  const records=[],ids=new Set();
  for(const t of world.trees||[]){
-  if(!t||!validPoint(t.point)||!isMappedCherry(t)||!insideRing(t.point,ring))continue;
+  if(!quadParkCherry(t,ring))continue;
   const p=t.point;
   if(t.id!=null&&ids.has(t.id))continue;
   if(records.some(q=>Math.hypot(p[0]-q.point[0],p[1]-q.point[1])<.05))continue;
@@ -826,9 +832,17 @@ export function quadLandcoverBlocker(trees,sites,blocked=()=>false){
 
 export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,season,leafMaterial,crownLod=false,ground,shadows=true}={}){
  const group=createQuadDistrict(T,world,{heightAt,blocked,season,leafMaterial,crownLod,ground,shadows});
- if(!group.userData.treeCount)return {world,group,landcoverBlocked:blocked};
  const sites=group.userData.sites;
- const trees=quadRemainingTrees(world.trees,sites);
+ const ring=typeof heightAt==='function'?quadParkRing(world):null;
+ if(!ring)return {world,group,landcoverBlocked:blocked};
+ const remaining=quadRemainingTrees(world.trees,sites);
+ // Do not give a rejected Quad Yoshino back to the older Quad renderer or
+ // generic landcover: both may draw a tree on a path or invalid DEM cell.
+ // Filter only explicit cherry records within the same verified park ring.
+ // Source inventory, distinct neighbouring species and rows remain intact.
+ const trees=remaining.filter(node=>!quadParkCherry(node,ring));
+ group.userData.rejectedTreeNodes=remaining.length-trees.length;
+ if(!sites.length)return {world:trees.length===(world.trees||[]).length?world:{...world,trees},group,landcoverBlocked:blocked};
  // Mapped nodes take precedence. A nearby row/proxy can be suppressed without
  // removing a distinct mapped neighbour from the generic pass.
  const landcoverBlocked=quadLandcoverBlocker(trees,sites,blocked);
@@ -1155,5 +1169,5 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
  const stats=legacy.stats;
  return {...legacy,update,landcoverBlocked:replacement.landcoverBlocked,stats:{...stats,
   trees:stats.trees+count,replacedTreeNodes:stats.replacedTreeNodes+removed,
-  petals:stats.petals+(petals?.count||0)+(airborne?.count||0),quadYoshino:count,quadPetalsLifted:lifted,quadAirbornePetals:airborne?.count||0}};
+  petals:stats.petals+(petals?.count||0)+(airborne?.count||0),quadYoshino:count,quadRejectedTreeNodes:replacement.group.userData.rejectedTreeNodes||0,quadPetalsLifted:lifted,quadAirbornePetals:airborne?.count||0}};
 }
