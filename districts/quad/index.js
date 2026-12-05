@@ -87,13 +87,13 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
 // compact grove, rather than scanning every Seattle road for each tree.
 // A petal is at most 4.7 m from its tree; roots are within 0.8 m.
 // Six metres plus strip half-width conservatively includes either footprint.
-export function quadGroveRoadSurfaces(world,sites){
+export function quadGroveRoadSurfaces(world,sites,reach=6){
  if(!sites.length)return [];
  const center=[(Math.min(...sites.map(p=>p[0]))+Math.max(...sites.map(p=>p[0])))/2,
   (Math.min(...sites.map(p=>p[1]))+Math.max(...sites.map(p=>p[1])))/2];
  const radius=Math.max(...sites.map(p=>Math.hypot(p[0]-center[0],p[1]-center[1])));
  const strips=quadRoadSegments(world,center,radius+16,true);
- return sites.map(site=>strips.filter(([a,b,w])=>quadSegmentDistance(site,a,b)<=6+w));
+ return sites.map(site=>strips.filter(([a,b,w])=>quadSegmentDistance(site,a,b)<=reach+w));
 }
 
 // Use the mapped Quad park polygon rather than a rectangle inferred from four halls.
@@ -245,8 +245,8 @@ export function quadSiteSeed(x,z){
 
 // Existing rendered surface offsets, not measured curb elevations. Use the
 // actual finite rectangular strips rather than extending them past endpoints.
-export function quadPetalLift(x,z,surfaces=[]){
- let lift=.045; // shared landcover turf
+export function quadPetalLift(x,z,surfaces=[],minimum=.045){
+ let lift=minimum; // shared landcover turf by default
  for(const [a,b,w,h,ring] of surfaces){
   if(ring){
    if(Number.isFinite(h)&&(insideRing([x,z],ring)||ring.some((p,i)=>quadSegmentDistance([x,z],p,ring[(i+1)%ring.length])<=.025)))lift=Math.max(lift,h);
@@ -996,6 +996,14 @@ export function quadHideUnsupportedPetal(e,height){
 // rotating petal can still intersect the raised brick edge or a DEM crease.
 // Reuse the fallen-petal vertex support check only near the ground, where
 // the .123 m overlay and the centimetre-scale petal can meet.
+// Reuse the mapped street strips and bend fans for airborne petals.
+// Unlike ground petals, uncovered DEM receives no turf bias.
+export function quadAirborneSurfaceHeight(x,z,y,roadSurfaces,surfaceHeight){
+ if(!Number.isFinite(y))return y;
+ const street=y+quadPetalLift(x,z,roadSurfaces,0);
+ const overlay=surfaceHeight?.(x,z,y);
+ return Number.isFinite(overlay)?Math.max(street,overlay):street;
+}
 export function quadAirborneFloorLift(T,geometry,matrix,particleHeight,centerHeight,vertex=new T.Vector3()){
  const e=matrix.elements;
  if(!Number.isFinite(centerHeight)||e[13]>=centerHeight+.33)return 0;
@@ -1156,11 +1164,11 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   // coordinate, just as for the static petals. Keep physics on the DEM.
   // Reuse the already sampled DEM height during the animated floor check.
   // The shared factory still calls this with two arguments at spawn.
-  const particleHeight=(x,z,y=heightAt(x,z))=>{
-   if(!surfaceHeight||!Number.isFinite(y))return y;
-   const surface=surfaceHeight(x,z,y);
-   return Number.isFinite(surface)?Math.max(y,surface):y;
-  };
+  // Reuse the same strip objects throughout the 8 m flight envelope.
+  // Deduplicate by identity before testing spawn and animated floor.
+  const flightRoads=[...new Set(quadGroveRoadSurfaces(world,sites,8).flat())];
+  const particleHeight=(x,z,y=heightAt(x,z))=>
+   quadAirborneSurfaceHeight(x,z,y,flightRoads,surfaceHeight);
   airborne=addFallingPetals(T,replacement.group,nodes,particleHeight);
    airborneCamera=camera=>quadPetalCamera(camera,nodes);
   const airborneBlocked=quadAirborneBuildingBlocker(world,replacement.group.userData.sites,blocked);

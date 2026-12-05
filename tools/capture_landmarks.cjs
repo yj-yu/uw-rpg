@@ -85,29 +85,47 @@ const path = require('node:path');
       const T=await import('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js');
       const {bindWaterSky}=await import('/systems/terrain.js');
       const renderer=new T.WebGLRenderer({antialias:false});
-      const target=new T.WebGLRenderTarget(8,8);
+      // An odd-sized target puts pixel (4,4) exactly on the camera axis.
+      const target=new T.WebGLRenderTarget(9,9);
       const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
       camera.position.set(0,3,0);camera.up.set(0,0,-1);camera.lookAt(0,0,0);
-      const geometry=new T.PlaneGeometry(4,4);geometry.rotateX(-Math.PI/2);
+      const geometry=new T.PlaneGeometry(12,12);geometry.rotateX(-Math.PI/2);
       const material=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide});
       const top={value:new T.Color(1,0,0)},hor={value:new T.Color(1,0,0)},uSunHaze={value:new T.Color(1,0,0)};
-      const uniforms={top,hor,uSunHaze,uScat:{value:0},sunDir:{value:new T.Vector3(0,1,0)}};
+      const uniforms={top,hor,uSunHaze,uScat:{value:0},sunDir:{value:new T.Vector3(0,1,0)},uTwilightNight:{value:0}};
       try{
         if(!bindWaterSky(material,uniforms)||!bindWaterSky(material,uniforms))throw Error('Water material binding failed');
         scene.add(new T.Mesh(geometry,material));
-        const sample=()=>{
+        const sample=(x=4,y=4)=>{
           renderer.setRenderTarget(target);renderer.render(scene,camera);
-          const pixel=new Uint8Array(4);renderer.readRenderTargetPixels(target,4,4,1,1,pixel);
+          const pixel=new Uint8Array(4);renderer.readRenderTargetPixels(target,x,y,1,1,pixel);
           return [...pixel];
         };
         const red=sample();
         for(const u of [top,hor,uSunHaze])u.value.setRGB(0,0,1);
         const blue=sample();
-        return {red,blue,programs:renderer.info.programs.length};
+        // Parallel orthographic rays over a flat surface must reflect the
+        // same gradient at the center and edge, even with a wide camera.
+        top.value.setRGB(1,0,0);
+        camera.left=-5;camera.right=5;camera.updateProjectionMatrix();
+        const orthoCenter=sample(),orthoEdge=sample(0,4);
+        const orthoDelta=Math.max(...orthoCenter.slice(0,3).map((v,i)=>Math.abs(v-orthoEdge[i])));
+        top.value.setRGB(0,0,1);
+        camera.left=-1;camera.right=1;camera.updateProjectionMatrix();
+        // At a genuinely grazing angle (~1.43 degrees), the solar horizon
+        // band changes by about four linear RGBA8 codes in this fixture.
+        // The old 0.5/3 slope rounded both blue samples to 75, even for
+        // correct GLSL. Keep all other uniforms fixed.
+        camera.position.set(0,.075,3);camera.up.set(0,1,0);camera.lookAt(0,0,0);
+        const dayHorizon=sample();
+        uniforms.uTwilightNight.value=1;
+        const nightHorizon=sample();
+        return {red,blue,orthoCenter,orthoEdge,orthoDelta,dayHorizon,nightHorizon,programs:renderer.info.programs.length};
       }finally{renderer.setRenderTarget(null);target.dispose();geometry.dispose();material.dispose();renderer.dispose();}
     });
-    if(!(waterShader.red[0]>waterShader.red[2]&&waterShader.blue[2]>waterShader.blue[0]&&waterShader.programs===1))throw Error('Water reflection shader or live uniform update failed: '+JSON.stringify(waterShader));
+    // Preserve the diagnostic artifact even when a GPU assertion fails.
     fs.writeFileSync(out+'/water-shader.json',JSON.stringify(waterShader,null,2));
+    if(!(waterShader.red[0]>waterShader.red[2]&&waterShader.blue[2]>waterShader.blue[0]&&waterShader.dayHorizon[2]-waterShader.nightHorizon[2]>=2&&waterShader.orthoCenter[0]>waterShader.orthoCenter[2]&&waterShader.orthoEdge[0]>waterShader.orthoEdge[2]&&waterShader.orthoDelta<=1&&waterShader.programs===1))throw Error('Water reflection shader or live uniform update failed: '+JSON.stringify(waterShader));
 
     const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landscapes:window.__uwReview.landscapes,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
     if(!diagnostics.terrain||diagnostics.terrain.nx<500||diagnostics.terrain.nz<500)throw Error('High-resolution DEM did not load in browser');

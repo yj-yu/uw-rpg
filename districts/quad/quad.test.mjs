@@ -2295,3 +2295,24 @@ if(T){
   }
   console.log('Quad grove support: clamped heights cannot create unsupported trees, roots or airborne particles');
  }
+
+
+// Airborne petals share the existing street/curb and fan support as well
+// as the Quad lawn/brick meshes. No turf offset is added to bare DEM.
+{
+ const {quadAirborneSurfaceHeight}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+ const fixture={roads:[
+  {tags:{highway:'residential',width:'6',sidewalk:'both'},points:[[0,-10],[0,10]]},
+  {tags:{highway:'footway',width:'4'},points:[[10,0],[20,0],[20,10]]}
+ ]};
+ const strips=quadRoadSegments(fixture,[0,0],60,true);
+ for(const [x,z,expected] of [[0,0,.055],[3.075,0,.11],[3.85,0,.085],[8,0,0],[21.3,-1.3,.065]]){
+  assert(Math.abs(quadAirborneSurfaceHeight(x,z,30,strips,null)-(30+expected))<1e-9);
+  assert(Math.abs(quadAirborneSurfaceHeight(x,z,30,strips,()=>30.123)-30.123)<1e-9);
+  assert(Number.isNaN(quadAirborneSurfaceHeight(x,z,NaN,strips,()=>31)));
+ }
+ const edge={roads:[{tags:{highway:'footway',width:'2'},points:[[8.5,-10],[8.5,10]]}]};
+ assert.equal(quadGroveRoadSurfaces(edge,[[0,0]])[0].length,0);
+ assert.equal(quadGroveRoadSurfaces(edge,[[0,0]],8)[0].length,1);
+ console.log('Quad airborne street support: curb, bend, overlay precedence, DEM fallback, flight envelope');
+}

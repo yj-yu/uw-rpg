@@ -75,7 +75,15 @@ export function osmWaterwayLines(ways){
  return (Array.isArray(ways)?ways:[]).filter(w=>{
   if(!w||!validFlowlinePoints(w.points))return false;
   const t=w.tags||{};
-  return !t.tunnel||t.tunnel==='no';
+  // Both upstream road engines skip their r.tu segments. Extend the same
+  // surface-only rule to explicit buried/pressurised Seattle OSM courses.
+  // Negative layer alone does not mean buried; partial covers do not give
+  // enough geometry to determine which portion is hidden.
+  // https://wiki.openstreetmap.org/wiki/Key:waterway
+  // https://wiki.openstreetmap.org/wiki/Key:covered
+  return (!t.tunnel||t.tunnel==='no')&&
+   !['underground','underwater'].includes(t.location)&&
+   t.waterway!=='pressurised'&&t.man_made!=='pipeline'&&t.covered!=='yes';
  }).map(w=>{
   const t=w.tags||{},width=mappedRoadWidth(t.width);
   return {name:t.name||t.waterway||'OSM waterway',ftype:['canal','ditch'].includes(t.waterway)?336:460,order:1,width:width?Math.max(.5,Math.min(12,width)):undefined,intermittent:t.intermittent==='yes'||(!!t.seasonal&&t.seasonal!=='no'),points:w.points};
@@ -154,30 +162,48 @@ export function elevationRange(heights){
 // This is an artistic surface reflection, not bathymetry or a measured optical model.
 const waterSkyBindings=new WeakMap();
 export function bindWaterSky(material,sky){
- const keys={uwWaterTop:'top',uwWaterHor:'hor',uwWaterHaze:'uSunHaze',uwWaterScat:'uScat',uwWaterSun:'sunDir'};
+ const keys={uwWaterTop:'top',uwWaterHor:'hor',uwWaterHaze:'uSunHaze',uwWaterScat:'uScat',uwWaterSun:'sunDir',uwWaterTwilight:'uTwilightNight'};
  if(!sky||!Object.values(keys).every(key=>sky[key]&&Object.hasOwn(sky[key],'value')))return false;
  // Like SNU's gwWater material marker, bind each material only once.
  // A repeated wrapper would declare the same GLSL symbols twice. The live
  // uniform objects belong to one sky instance; a new sky needs a new material.
  const bound=waterSkyBindings.get(material);
  if(bound)return Object.values(keys).every(key=>bound[key]===sky[key]);
- const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey();
+ // Pin the uniform wrappers at binding time, not the caller's mutable map.
+ const binding=Object.fromEntries(Object.values(keys).map(key=>[key,sky[key]]));
+ const previous=material.onBeforeCompile,previousKey=material.customProgramCacheKey,cacheKey=previousKey.call(material);
  material.onBeforeCompile=function(shader,renderer){
   previous?.call(this,shader,renderer);
   const marker='#include <opaque_fragment>';
   if(!shader.fragmentShader.includes(marker))return;
-  for(const [name,key] of Object.entries(keys))shader.uniforms[name]=sky[key];
-  shader.fragmentShader='uniform vec3 uwWaterTop,uwWaterHor,uwWaterHaze,uwWaterSun;\nuniform float uwWaterScat;\n'+shader.fragmentShader.replace(marker,`
-    vec3 uwR = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
-    float uwRy = max(uwR.y, 0.0);
-    vec3 uwHz = mix(uwWaterHor, uwWaterHaze, uwWaterScat * pow(max(dot(uwR, uwWaterSun), 0.0), 6.0));
-    vec3 uwSkyR = mix(uwHz, uwWaterTop, pow(uwRy, 0.48));
-    float uwF = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0);
+  for(const [name,key] of Object.entries(keys))shader.uniforms[name]=binding[key];
+  shader.fragmentShader='uniform vec3 uwWaterTop,uwWaterHor,uwWaterHaze,uwWaterSun;\nuniform float uwWaterScat,uwWaterTwilight;\n'+shader.fragmentShader.replace(marker,`
+    // Match Three r160's standard-material view direction for both camera types.
+    vec3 uwView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+    vec3 uwR = inverseTransformDirection(reflect(-uwView, normal), viewMatrix);
+    float uwRy = clamp(uwR.y, 0.0, 1.0);
+    // Keep the reflection's base gradient aligned with the SNU Seattle sky.
+    // Use solar twilight, not weather- and moon-attenuated star visibility.
+    float uwS = clamp(dot(uwR, uwWaterSun), 0.0, 1.0);
+    vec3 uwHz = mix(uwWaterHor, uwWaterHaze, uwWaterScat * pow(uwS, 4.5));
+    vec3 uwSkyR = mix(uwHz, uwWaterTop, pow(uwRy, 0.46));
+    uwSkyR = mix(uwSkyR, uwHz * 1.06 + vec3(0.028), pow(1.0 - uwRy, 8.0) * (1.0 - uwWaterTwilight * 0.75) * 0.55);
+    uwSkyR += uwWaterHaze * uwWaterScat * (pow(uwS, 3.0) * 0.22 + pow(uwS, 14.0) * 0.18) * (1.0 - uwRy * 0.85);
+    if (uwR.y < 0.0) uwSkyR = mix(uwHz, uwHz * 0.85, clamp(-uwR.y * 4.0, 0.0, 1.0));
+    float uwF = pow(1.0 - clamp(dot(uwView, normal), 0.0, 1.0), 5.0);
     outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF);
     #include <opaque_fragment>`);
  };
- material.customProgramCacheKey=()=>cacheKey+'|uw-snu-water-sky-v1';
- waterSkyBindings.set(material,{...sky});
+ // SNU patchWater delegates to the previous cache-key function on every
+ // lookup. Preserve that behavior for changing upstream shader variants.
+ // Three's default key is onBeforeCompile.toString(); after wrapping it
+ // would describe only our common hook, losing the original hook identity.
+ material.customProgramCacheKey=function(){
+  const liveKey=previousKey.call(this);
+  const key=liveKey===this.onBeforeCompile.toString()?cacheKey:JSON.stringify([cacheKey,liveKey]);
+  return key+'|uw-snu-water-sky-v3';
+ };
+ waterSkyBindings.set(material,binding);
  material.needsUpdate=true;
  return true;
 }
@@ -188,7 +214,14 @@ export function bindWaterSky(material,sky){
 export function waterwayOverlays(lines,height,waterAt,drape){
  const stream={position:[],uv:[],index:[]},channel={position:[],uv:[],index:[]};
  const surface=offset=>(px,pz)=>{const lake=waterAt(px,pz);return lake?lake.level-.02:height(px,pz)+offset;};
- const streamHeight=surface(.14),channelHeight=surface(.025);
+ const streamHeight=surface(.14);
+ // Keep the schematic channel on the existing DEM-derived terrain surface,
+ // including submerged sections. Raising it to lake level creates an
+ // artificial strip above the bed at shore crossings. Never imply bathymetry.
+ const channelHeight=(px,pz)=>{
+  const ground=height(px,pz)+.025,lake=waterAt(px,pz);
+  return lake?Math.min(ground,lake.level-.02):ground;
+ };
  for(const line of lines){
   const numericOrder=Number(line.order);
   const order=Number.isFinite(numericOrder)?Math.max(1,Math.min(8,numericOrder)):1;
