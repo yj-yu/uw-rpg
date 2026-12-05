@@ -579,12 +579,12 @@ export function villageFurnitureRoads(world){
 // Direct SNU streetscape.js flatOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
 // Use the existing Seattle rendered DEM sampler with the CC0 loader's
 // footprint radius; no new grading, elevations, or collision changes.
-export function villageFurnitureFlatOK(gnd,x,z,r){
+export function villageFurnitureFlatOK(gnd,x,z,r,maxDelta=.45){
  const h=gnd(x,z);
- if(!Number.isFinite(h)||!Number.isFinite(r)||r<0)return false;
+ if(!Number.isFinite(h)||!Number.isFinite(r)||r<0||!Number.isFinite(maxDelta)||maxDelta<=0)return false;
  // Retain the SNU strict 45 cm threshold, but reuse the existing KAIST
  // circular eight-edge probe to catch diagonal slopes and DEM saddle cells.
- return villageGardenFootprintFree((a,b)=>!(Math.abs(gnd(a,b)-h)<0.45),x,z,r);
+ return villageGardenFootprintFree((a,b)=>!(Math.abs(gnd(a,b)-h)<maxDelta),x,z,r);
 }
 
 // Direct KAIST riverPlants four-cardinal footprint probe, also used by the
@@ -808,6 +808,8 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
 export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocations=[],mappedAreas=[],promenades=[]){
  if(!drape)return [];
  const sites=[],pools=[],radius=.32,step=1.45;
+ // Use the same non-clamping DEM adapter as the SNU furniture placement.
+ const exactHeight=villageFurnitureHeight(drape.height,drape);
  const exclusions=[];
  for(const area of [...mappedAreas,...(roads||[])]){
   const ring=area.points;
@@ -844,9 +846,12 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     // The shared blocked callback tests wetness at its center only; also
     // sample each footprint edge without moving the mapped garden outline.
     if(!villageGardenFootprintFree(blocked,x,z,radius))continue;
-    const y=drape.height(x,z);if(!Number.isFinite(y))continue;
-    // Share the SNU support check with furniture, using the crown radius.
-    if(!villageFurnitureFlatOK(drape.height,x,z,radius))continue;
+    const y=exactHeight(x,z);if(!Number.isFinite(y))continue;
+    // Reuse the SNU flatOK footprint probe, but bound the permissible
+    // relief by the existing KAIST crown half-height. A 45 cm furniture
+    // tolerance can exceed the entire height of these low visual proxies.
+    const relief=Math.min(.45,gardenCoverVerticalScale(x,z,radius));
+    if(!villageFurnitureFlatOK(exactHeight,x,z,radius,relief))continue;
     pool.push({x,z,y,areaId:area.id,radius});
    }
   }
