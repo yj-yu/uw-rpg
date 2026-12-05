@@ -973,24 +973,28 @@ export function villageShrubGeometry(T, distant = false) {
   return geo;
 }
 
+// The KAIST roadside batch applies one instance transform to both LODs.
+// Keep the detailed crown's existing clearance normalization for both meshes;
+// independent normalization stretches the coarse crown at every LOD switch.
+export function villageShrubLODGeometries(T){
+ const near=villageShrubGeometry(T,false),far=villageShrubGeometry(T,true);
+ const p=near.attributes.position;
+ let radius=0,minY=Infinity,maxY=-Infinity;
+ for(let i=0;i<p.count;i++){
+  radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
+  minY=Math.min(minY,p.getY(i));maxY=Math.max(maxY,p.getY(i));
+ }
+ for(const geometry of [near,far]){
+  geometry.translate(0,-(minY+maxY)/2,0);
+  geometry.scale(1/radius,2/(maxY-minY),1/radius);
+ }
+ return [near,far];
+}
+
 export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[],promenades=[]){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas,promenades);
  if(!sites.length)return 0;
- // Normalize the donor's near/far shrub geometry to the prior clearance
- // envelope. Preserve placement, instance tint and collision.
- const normalizedCrown=(far)=>{
-  const geometry=villageShrubGeometry(T,far);
-  const p=geometry.attributes.position;
-  let radius=0,minY=Infinity,maxY=-Infinity;
-  for(let i=0;i<p.count;i++){
-   radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
-   minY=Math.min(minY,p.getY(i));maxY=Math.max(maxY,p.getY(i));
-  }
-  geometry.translate(0,-(minY+maxY)/2,0);
-  geometry.scale(1/radius,2/(maxY-minY),1/radius);
-  return geometry;
- };
- const geometry=normalizedCrown(false),farGeometry=normalizedCrown(true);
+ const [geometry,farGeometry]=villageShrubLODGeometries(T);
  // Use the existing KAIST-derived procedural leaf shader, not a second foliage texture.
  const material=leafMaterial(T,0xffffff);
  // Reuse the sector grouping from the shared KAIST-derived addTreeSectorMeshes
