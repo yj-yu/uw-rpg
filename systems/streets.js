@@ -167,12 +167,20 @@ export function exteriorStreet(tags={}){
  return !['yes','building_passage'].includes(tags.tunnel);
 }
 
+// KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// recognises both footway and cycleway crossing tags. For Seattle, reuse
+// UW's existing white crossing renderer only for the supported mapped styles;
+// leave unmarked and other bicycle crossing surfaces intact.
+export function markedCycleCrossing(tags){
+ return tags.highway==='cycleway'&&tags.cycleway==='crossing'&&/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??'');
+}
+
 function crossingClearances(roads){
  const points=new Map();
  for(const {points:ring,tags={}} of roads){
-  if(tags.footway!=='crossing'||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
+  if((tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
-  const setback=(mappedRoadWidth(tags.width)||WIDTH.footway)*.65+.24;
+  const setback=(markedCycleCrossing(tags)?streetVisualWidth(tags):(mappedRoadWidth(tags.width)||WIDTH.footway))*.65+.24;
   for(const p of ring)points.set(String(p),Math.max(points.get(String(p))??0,setback));
  }
  return points;
@@ -349,7 +357,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
  const oneWay=['yes','1','true','-1'].includes(t.oneway);
  const center=opposingLaneDivider(t,lanes,w),sharedTurn=sharedTurnBounds(t,lanes,w);
- const crossing=t.footway==='crossing',marking=crossingStyle(t);
+ const crossing=t.footway==='crossing'||markedCycleCrossing(t),marking=crossingStyle(t);
  const zebra=/^(zebra|ladder)(:|$)/.test(marking??'');
  const edgeLines=/^(lines|ladder)(:|$)/.test(marking??'');
  let sharrowDistance=0,trailDistance=0,wayDistance=0;
