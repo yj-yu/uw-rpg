@@ -1733,3 +1733,26 @@ test('a contradicted primary entry does not hide the independent dry alternative
   assert(note.includes('alternative entry 2.3 to 2.3 m'));
   assert(!note.includes('primary entry'));
 });
+
+test('a narrow NHD inlet between dry samples invalidates only the crossed entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  // Synthetic topology regression: the mapped strip lies between samples
+  // at x=12 and x=12.5, so a dry height callback cannot detect the crossing.
+  const lake={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[{...lake,outer}]});
+    assert(p.waterEvidence);
+    assert.equal(p.waterEvidence.alternativeApproachBoundaryDistance,undefined);
+    assert.equal(p.waterEvidence.alternativeApproachGroundMinusWater,undefined);
+    assert(p.waterEvidence.primaryApproachBoundaryDistance);
+    assert.deepEqual(p.waterEvidence.primaryApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  }
+});
+test('a mapped edge touching an interval between samples is not verified dry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[12.25,0],[13,2],[11,2],[12.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert(p.waterEvidence.primaryApproachBoundaryDistance);
+  assert.equal(p.waterEvidence.alternativeApproachBoundaryDistance,undefined);
+  assert.equal(p.waterEvidence.alternativeApproachGroundMinusWater,undefined);
+});
