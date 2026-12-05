@@ -2224,3 +2224,23 @@ test('missing geometry is not misreported as a clipped shoreline',()=>{
   assert.equal(p.shorelineCoverageLimited,undefined);
   assert(!p.story.includes('The loaded map extent cannot establish the nearest NHD shoreline.'));
 });
+
+test('peer comparison explicitly distinguishes missing NHD cross-check from independently dry entries',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[40,-2],[41,-2],[41,2],[40,2],[40,-2]],holes:[]};
+  const model=append([],w,open,terrainStub(()=>8));
+  const dry=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(model.length,2);assert.equal(dry.length,2);
+  for(const p of model){
+    assert.equal(p.comparisonEvidence.localPrimaryNhdDryVerified,false);
+    assert.equal(p.comparisonEvidence.peerPrimaryNhdDryVerified,false);
+    assert(p.story.includes('independent NHD dry check unavailable for at least one'));
+    assert(!p.story.includes('independently NHD-checked dry 6 m entries'));
+  }
+  for(const p of dry){
+    assert.equal(p.comparisonEvidence.localPrimaryNhdDryVerified,true);
+    assert.equal(p.comparisonEvidence.peerPrimaryNhdDryVerified,true);
+    assert(p.story.includes('independently NHD-checked dry 6 m entries'));
+    assert(!p.story.includes('independent NHD dry check unavailable for at least one'));
+  }
+});
