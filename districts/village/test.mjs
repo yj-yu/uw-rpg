@@ -2159,3 +2159,34 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  out.dispose();g.dispose();
  console.log('Village Float32 parcel face regression passed');
 }
+
+
+// KAIST-derived concrete microrelief on real OSM outdoor seating. World UVs
+// must follow the existing shared street scale and must not alter DEM geometry.
+{
+ const scene=new T.Scene(),areas=partitionVillageSeating(world).seating;
+ assert(areas.length>0);
+ assert.equal(addVillageSeating(T,scene,areas,realDrape),areas.length);
+ const seats=[...scene.children],material=seats[0].material;
+ assert.equal(material.bumpScale,.002);
+ assert.equal(material.bumpMap.colorSpace,T.NoColorSpace);
+ assert.equal(material.bumpMap.wrapS,T.RepeatWrapping);
+ assert.equal(material.bumpMap.wrapT,T.RepeatWrapping);
+ for(const mesh of seats){
+  assert.equal(mesh.material,material);
+  const p=mesh.geometry.attributes.position,uv=mesh.geometry.attributes.uv;
+  assert.equal(uv.count,p.count);
+  for(let i=0;i<p.count;i++){
+   assert.equal(uv.getX(i),Math.fround(p.getX(i)*.5));
+   assert.equal(uv.getY(i),Math.fround(p.getZ(i)*.5));
+   assert(Math.abs(p.getY(i)-realDrape.height(p.getX(i),p.getZ(i))-.045)<.01);
+  }
+  mesh.onBeforeRender({capabilities:{getMaxAnisotropy:()=>6}});
+  assert.equal(material.bumpMap.anisotropy,6);
+ }
+ const concreteWay=partitionVillageRoads(world).promenades.find(r=>r.tags.surface==='concrete');
+ assert(concreteWay);
+ const pavement=addVillagePaving(T,scene,[concreteWay],realTerrain.height,realTerrain.ground.geometry);
+ assert.equal(pavement.material[3].map,material.bumpMap,'Reuse the same scene concrete aggregate texture');
+ console.log('Village seating world UV and shared microrelief passed');
+}
