@@ -2244,3 +2244,33 @@ test('peer comparison explicitly distinguishes missing NHD cross-check from inde
     assert(!p.story.includes('independent NHD dry check unavailable for at least one'));
   }
 });
+
+test('two dry entries retain their distinct elevation ranges and walking net rises in the journal',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[40,-2],[41,-2],[41,2],[40,2],[40,-2]],holes:[]};
+  const terrain={...terrainStub(x=>8+x*.1),polygons:[lake]};
+  for(const roads of [w.roads,[{...w.roads[0],points:w.roads[0].points.slice().reverse()}]]){
+    const [p]=append([],{...w,roads},open,terrain);
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+    const a=p.alternativeApproach, range=p.alternativeApproachElevationRange;
+    assert.notEqual(a.entryElevationMetres,p.approach.entryElevationMetres);
+    const rise=a.netRiseMetres;
+    assert.notEqual(rise,0);
+    assert(p.story.includes('Alternative model elevation log (NAVD88): entry '+a.entryElevationMetres.toFixed(1)+' m; sampled range '+range.minimumMetres.toFixed(1)+'–'+range.maximumMetres.toFixed(1)+' m; signed net rise '+(rise>0?'+':'')+rise.toFixed(1)+' m.'));
+  }
+});
+test('alternative journal elevation log is withheld for a contradictory mapped water entry',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[12.7,-2],[12.8,-2],[12.8,2],[12.7,2],[12.7,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+  assert(!p.story.includes('Alternative model elevation log'));
+  assert(p.story.includes('Sampled model elevation range: 8.0–8.0 m NAVD88'));
+});
+test('model-only alternative entry labels a rounded zero net rise without claiming flatness',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,terrainStub(x=>8+x*.001));
+  assert(p.story.includes('Independent Lake Union NHD geometry check unavailable'));
+  assert(p.story.includes('Alternative model elevation log (NAVD88):'));
+  assert(p.story.includes('signed net rise 0.0 m (rounded). Interpolated, not surveyed.'));
+});
