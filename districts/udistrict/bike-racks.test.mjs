@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
+import * as streets from '../../systems/streets.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {rackSurfaceHeight,planRacks,paintRacks,rackGrounding,singleRackLift,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks,createRackTreeGuard,rackSegmentDistance} from './bike-racks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
@@ -73,6 +74,18 @@ assert.ok(seamMount.plateLift>.05);
 assert.deepEqual([seamMount.x,seamMount.z],[10,20]);
 assert.ok(seamMount.top>=seamMount.plateY+.012);
 assert.ok(Math.abs(mount.plateLift)<1e-9);
+
+ // Keep the existing review branch compatible with its older street
+ // renderer. On current main exercise the exact shared width helper.
+ if(typeof streets.streetVisualWidth==='function'){
+  const widthFixture=(tags,x)=>planRacks({...w,roads:[{...w.roads[0],tags:{...w.roads[0].tags,...tags}}]},{features:[f('width',x,0,2)]});
+  assert.equal(widthFixture({width:'30 ft'},5).sites.length,1);
+  assert.equal(widthFixture({width:'30 ft'},4.5).sites.length,0);
+  assert.equal(widthFixture({width:'20\' 6"'},4).sites.length,1);
+  assert.equal(widthFixture({width:'8 m'},4.1).sites.length,0);
+  assert.equal(widthFixture({oneway:'yes',lanes:'1'},2.5).sites.length,1);
+ }
+
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
 const scene=new T.Scene(),height=(x,z)=>17+x*.01+z*.02;
