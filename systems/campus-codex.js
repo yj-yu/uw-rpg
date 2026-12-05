@@ -112,7 +112,9 @@ export function mountCodex({progress,landmarks=[]}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let cardRows=[];
+ let cardRows=[],stampViews=[],detailView=null;
+ const resetViews=()=>{cardRows=[];stampViews=[];detailView=null;};
+ const renderStampCount=()=>{status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
  search.oninput=filter.onchange=category.onchange=applyFilter;
  const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();const questBack=create('button','Back to campus quests');questBack.type='button';questBack.hidden=true;questBack.onclick=()=>{routeList();routes.focus?.({preventScroll:true})};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{refreshStamps();refreshGuidance();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';const card=next();if(card)detail(card,true);else{guidance.tabIndex=-1;guidance.focus?.({preventScroll:true});}};title.tabIndex=-1;title.setAttribute('autofocus','');dialog.append(title,status,routes,guidance,resume,filters,body,questBack,back,close);document.body.append(dialog);
@@ -124,13 +126,13 @@ export function mountCodex({progress,landmarks=[]}){
   const card=next();resume.hidden=!card;
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
  }
- function routeList(focusRouteId){questBack.hidden=true;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
-  for(const route of RALLIES){const row=create('div');row.className='gm-sec';const n=routeProg(route,stamps);row.append(create('h3',route.name),create('p',route.story),create('p',n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'')));
+ function routeList(focusRouteId){questBack.hidden=true;refreshStamps();filters.hidden=true;resetViews();refreshGuidance();body.replaceChildren();back.hidden=false;renderStampCount();
+  for(const route of RALLIES){const row=create('div');row.className='gm-sec';const summary=create('p');const updateSummary=()=>{const n=routeProg(route,stamps);summary.textContent=n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'');};updateSummary();stampViews.push(updateSummary);row.append(create('h3',route.name),create('p',route.story),summary);
    const follow=create('button',active===route?'Stop following':'Follow '+route.name);follow.type='button';follow.setAttribute('aria-pressed',String(active===route));follow.onclick=()=>{setActive(active===route?null:route);routeList(route.id)};row.append(follow);
-   for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card,true);row.append(b,create('p',card.place?card.place+' · '+(stamps[id]?'Collected':instruction(card)):'Knowledge quiz'));}body.append(row);if(focusRouteId===route.id)follow.focus?.({preventScroll:true});}
+   for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card,true);const note=create('p');const updateRow=()=>{b.textContent=(stamps[id]?'✓ ':'')+card.title;note.textContent=card.place?card.place+' · '+instruction(card):stamps[id]?'Knowledge quiz · Collected':'Knowledge quiz';};updateRow();stampViews.push(updateRow);row.append(b,note);}body.append(row);if(focusRouteId===route.id)follow.focus?.({preventScroll:true});}
  }
- function home(){questBack.hidden=true;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.fiction?' · Fictional game activity':'')+(card.place?' · '+instruction(card):'') ));body.append(row);cardRows.push([card,row]);}applyFilter();
+ function home(){questBack.hidden=true;refreshStamps();filters.hidden=false;resetViews();refreshGuidance();body.replaceChildren();renderStampCount();back.hidden=true;
+  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p');const updateRow=()=>{button.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=card.category+(card.fiction?' · Fictional game activity':'')+(card.place||stamps[card.id]?' · '+instruction(card):'');};updateRow();stampViews.push(updateRow);row.append(button,note);body.append(row);cardRows.push([card,row]);}applyFilter();
  }
  // Staged review adapted from UW PR #82 (6d357e3), inspired by SNU researchgames.js.
  function grant(card,feedback,continuation){
@@ -166,17 +168,29 @@ export function mountCodex({progress,landmarks=[]}){
    if(moveFocus)prompt.focus?.({preventScroll:true});
   }draw();
  }
- function detail(card,fromQuest=false){questBack.hidden=!fromQuest;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
+ function detail(card,fromQuest=false){questBack.hidden=!fromQuest;refreshStamps();filters.hidden=true;resetViews();refreshGuidance();body.replaceChildren();back.hidden=false;renderStampCount();
   const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p',card.fiction?'Fictional game activity: '+card.fact:'Real campus fact: '+card.fact));
   if(card.source){const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
   const feedback=create('p');feedback.setAttribute('role','status');
   const continuation=create('button','Continue followed quest');continuation.type='button';continuation.hidden=!(stamps[card.id]&&active?.stops.includes(card.id)&&next());
   if(stamps[card.id])feedback.textContent='Stamp already collected. You may revisit this activity.';
+  detailView={card,feedback,continuation};
   continuation.onclick=()=>{refreshStamps();const target=next();if(target)detail(target,true);else continuation.hidden=true;};
   if(card.exercise){exercise(card,feedback,continuation);heading.focus?.({preventScroll:true});return;}
   body.append(create('h4',card.question));
   for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(grant(card,feedback,continuation)){if(!continuation.hidden)continuation.focus?.({preventScroll:true});else{feedback.tabIndex=-1;feedback.focus?.({preventScroll:true});}}};body.append(b);}body.append(feedback,continuation);heading.focus?.({preventScroll:true});}
 
+ // Refresh existing controls and map getters outside the render loop; never rebuild an in-progress exercise.
+ const onStorage=e=>{if(e.key!==KEY||e.storageArea&&e.storageArea!==localStorage)return;
+  const oldCount=Object.keys(stamps).length,wasCollected=detailView&&stamps[detailView.card.id];refreshStamps();
+  if(Object.keys(stamps).length===oldCount)return;
+  renderStampCount();refreshGuidance();for(const update of stampViews)update();if(!filters.hidden)applyFilter();
+  if(detailView){const {card,feedback,continuation}=detailView;
+   if(stamps[card.id]&&!wasCollected&&!feedback.textContent)feedback.textContent='Stamp already collected in another tab. You may revisit this activity.';
+   continuation.hidden=!(stamps[card.id]&&active?.stops.includes(card.id)&&next());
+  }
+ };
+ document.defaultView?.addEventListener('storage',onStorage);
  const focusHome=()=>{const touch=globalThis.matchMedia?.('(pointer: coarse), (any-pointer: coarse)')?.matches;(touch?title:search).focus?.({preventScroll:true})};
  back.onclick=()=>{home();focusHome()};
  return {open(){home();if(!dialog.open)dialog.showModal();focusHome()},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
