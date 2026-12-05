@@ -178,21 +178,23 @@ export function bindWaterSky(material,sky){
   if(!shader.fragmentShader.includes(marker))return;
   for(const [name,key] of Object.entries(keys))shader.uniforms[name]=binding[key];
   shader.fragmentShader='uniform vec3 uwWaterTop,uwWaterHor,uwWaterHaze,uwWaterSun;\nuniform float uwWaterScat,uwWaterTwilight;\n'+shader.fragmentShader.replace(marker,`
-    vec3 uwR = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
-    float uwRy = max(uwR.y, 0.0);
+    // Match Three r160's standard-material view direction for both camera types.
+    vec3 uwView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+    vec3 uwR = inverseTransformDirection(reflect(-uwView, normal), viewMatrix);
+    float uwRy = clamp(uwR.y, 0.0, 1.0);
     // Keep the reflection's base gradient aligned with the SNU Seattle sky.
     // Use solar twilight, not weather- and moon-attenuated star visibility.
-    float uwS = max(dot(uwR, uwWaterSun), 0.0);
+    float uwS = clamp(dot(uwR, uwWaterSun), 0.0, 1.0);
     vec3 uwHz = mix(uwWaterHor, uwWaterHaze, uwWaterScat * pow(uwS, 4.5));
     vec3 uwSkyR = mix(uwHz, uwWaterTop, pow(uwRy, 0.46));
     uwSkyR = mix(uwSkyR, uwHz * 1.06 + vec3(0.028), pow(1.0 - uwRy, 8.0) * (1.0 - uwWaterTwilight * 0.75) * 0.55);
     uwSkyR += uwWaterHaze * uwWaterScat * (pow(uwS, 3.0) * 0.22 + pow(uwS, 14.0) * 0.18) * (1.0 - uwRy * 0.85);
     if (uwR.y < 0.0) uwSkyR = mix(uwHz, uwHz * 0.85, clamp(-uwR.y * 4.0, 0.0, 1.0));
-    float uwF = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0);
+    float uwF = pow(1.0 - clamp(dot(uwView, normal), 0.0, 1.0), 5.0);
     outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF);
     #include <opaque_fragment>`);
  };
- material.customProgramCacheKey=()=>cacheKey+'|uw-snu-water-sky-v2';
+ material.customProgramCacheKey=()=>cacheKey+'|uw-snu-water-sky-v3';
  waterSkyBindings.set(material,binding);
  material.needsUpdate=true;
  return true;
