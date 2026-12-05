@@ -393,6 +393,7 @@ function isGroundExclusion(area){
 
 // Shared KAIST-derived street envelope: match the current UW road widths
 // and one-sided sidewalks for both decorative shrubs and SNU furniture.
+const CROSSING_RESERVE=2.5,STAIR_RESERVE=.60;
 function surfaceClearanceSegments(roads,crossingReserve=0,stairsReserve=0){
  const segments=[];
  for(const road of roads||[]){
@@ -524,7 +525,7 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  const trees=selectTreeLocations(world.trees,world.treeRows,blocked,walkLine);
  // The generic SNU loader checks road centerlines but not the extra sidewalks
  // drawn by the shared renderer. Use its existing footprint radius here.
- const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads,2.5,.60));
+ const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads,CROSSING_RESERVE,STAIR_RESERVE));
  // SNU streetscape.js marks mapped tree spots with a 1.2 m vegetation reserve.
  // Keep the existing .8 m garden crown collar; only CC0 furniture needs this donor margin.
  const nearRoot=makeVillageRootClearance(trees,1.2),nearParcel=makeVillageRingLookup(rings);
@@ -819,7 +820,9 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  // The centerline envelope misses the outer mitre of a paved bend.
  exclusions.push(...villageRibbonBounds(promenades));
  const nearParcel=makeVillageRingLookup(exclusions,false);
- const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads));
+ // Reuse the SNU crossing/step approach reserves already applied to CC0
+ // furniture. Ornamental crowns must not obscure the same walking approaches.
+ const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads,CROSSING_RESERVE,STAIR_RESERVE));
  const nearRoot=makeVillageRootClearance(treeLocations);
  for(const area of areas){
   // Reuse the Village access guard already used by the SNU furniture adapter.
