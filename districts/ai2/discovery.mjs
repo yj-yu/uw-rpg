@@ -546,6 +546,10 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
   // or a clipped boundary; do not label that entry a dry-ground observation.
   const primary=primaryBoundary?approachDatumRange(target.approachProfile,sampledHeight,lakes[0].level):null;
   const alternative=alternativeBoundary?approachDatumRange(target.alternativeApproachProfile,sampledHeight,lakes[0].level):null;
+  // A marker exactly on the NHD edge is not verified dry ground, even
+  // when the renderer's wet predicate says otherwise. Keep the boundary
+  // observation but do not attach a land offset or share it as a dry reference.
+  const dryMarker=distance>tieTolerance && mappedDryPoint([target.x,target.z],lakes,segments);
   target.waterEvidence={
     ...(primaryBoundary?{primaryApproachBoundaryDistance:primaryBoundary}:{}),
     ...(alternativeBoundary?{alternativeApproachBoundaryDistance:alternativeBoundary}:{}),
@@ -562,7 +566,7 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
     ...(distance>=tieTolerance && bearingAmbiguous?{boundaryBearingAmbiguous:true}:{}),
     boundaryBearingDegrees:distance<tieTolerance || bearingAmbiguous?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
-    modelGroundMinusWaterMetres:signedDecimetres(ground-lakes[0].level),
+    ...(dryMarker?{modelGroundMinusWaterMetres:signedDecimetres(ground-lakes[0].level)}:{}),
     source:'Washington Ecology NHD / USACE Seattle District'
   };
   return {lakes,segments};
@@ -748,7 +752,8 @@ function withFieldNotes(target) {
       notes.push('Field task: compare sampled straight-line distances to the mapped NHD boundary along the 6 m local entries: '+entries+'. These are sampled distances, not a walking route or waterfront clearance survey.');
     }
     const difference=w.modelGroundMinusWaterMetres;
-    notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    if(Number.isFinite(difference))notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    else notes.push('The checkpoint touches the mapped boundary; a dry-ground datum comparison is unavailable.');
     const primary=w.primaryApproachGroundMinusWater, alternative=w.alternativeApproachGroundMinusWater;
     if(primary||alternative){
       const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
@@ -811,7 +816,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   // Reuse the independently validated waterfront observation as a common
   // vertical reference. Never infer a shoreline or water level at inland
   // checkpoints, nor publish the comparison when NHD evidence is unavailable.
-  const waterReference=added.find(p=>p.osmId===66775791 && p.waterEvidence);
+  const waterReference=added.find(p=>p.osmId===66775791 && Number.isFinite(p.waterEvidence?.modelGroundMinusWaterMetres));
   // Keep the landmark array in its existing order for stable discoveries.
   for(const target of added){
     if(order.length>1){

@@ -7,9 +7,18 @@ const REVIEWED=new Map([['4921383','footway'],['160546651','footway'],['4704942'
 export function createBridgeDecks(roads,height){
  const decks=new Map();
  for(const r of roads){
+  if(!r)continue;
   const id=String(r.id),tag=r.tags||{},kind=REVIEWED.get(id);
   if(!kind||tag.highway!==kind||tag.bridge!=='yes'||String(tag.layer)!=='1'||r.points?.length!==2||
-     ['private','no'].includes(tag.access)||['private','no'].includes(tag.foot))continue;
+     ![tag.access,tag.foot].every(v=>v==null||['yes','designated','permissive','public'].includes(v))||
+     (tag.opening_hours&&tag.opening_hours!=='24/7')||(tag.seasonal&&tag.seasonal!=='no')||
+     (tag.construction&&tag.construction!=='no')||tag.status==='closed'||tag.smoothness==='impassable'||
+     (tag.tunnel&&tag.tunnel!=='no')||(tag.indoor&&tag.indoor!=='no')||
+     (tag['oneway:foot']&&tag['oneway:foot']!=='no')||(tag['foot:oneway']&&tag['foot:oneway']!=='no')||
+     Object.keys(tag).some(k=>/^(?:(?:access|foot):(?:conditional|forward|backward)|(?:oneway:foot|foot:oneway):conditional)(?::|$)/.test(k)))continue;
+  // Reuse public-access guards from UW campus-pedestrians.js (blob 420adc013c2e19603858c567c1219ed356f16ca8).
+  // Unlike ground paths, the three reviewed layer-1 bridge identities remain allowed.
+  if(!Array.isArray(r.points)||![r.points[0],r.points[1]].every(p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])))continue;
   const [first,last]=r.points,l=Math.hypot(last[0]-first[0],last[1]-first[1]);
   if(!Number.isFinite(l)||l<=.3)continue;
   const dir=[(last[0]-first[0])/l,(last[1]-first[1])/l],start=height(...first),end=height(...last);

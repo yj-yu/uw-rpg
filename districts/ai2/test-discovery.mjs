@@ -1783,3 +1783,26 @@ test('inland marker inside or touching mapped water cannot claim a dry datum com
     assert(!a.story.includes('Rounded model ground minus that reference'));
   }
 });
+
+
+test('boundary marker keeps distance evidence but cannot supply dry ground or a shared datum',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,100],[20,100],[20,120],[0,120],[0,100]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons:[{...lake,outer}]});
+    assert.equal(b.waterEvidence.mappedBoundaryDistanceMetres,0);
+    assert.equal(b.waterEvidence.boundaryBearingDegrees,null);
+    assert.equal(b.waterEvidence.modelGroundMinusWaterMetres,undefined);
+    assert.equal(a.waterReferenceEvidence,undefined);
+    assert(b.story.includes('a dry-ground datum comparison is unavailable'));
+    assert(!b.story.includes('Model ground minus water elevation:'));
+  }
+});
+test('a positive dry boundary distance rounded to zero retains the valid datum',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,100.02],[20,100.02],[20,120],[0,120],[0,100.02]] ,holes:[]};
+  const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(b.waterEvidence.mappedBoundaryDistanceMetres,0);
+  assert.equal(b.waterEvidence.modelGroundMinusWaterMetres,2.3);
+  assert.equal(a.waterReferenceEvidence.roundedGroundMinusWaterMetres,2.3);
+});
