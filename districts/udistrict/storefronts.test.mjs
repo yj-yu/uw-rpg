@@ -230,6 +230,11 @@ for(const p of [fixture,reverse]){
  assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
  assert.ok(verts.every(([x,y,z])=>x>=.275-1e-9&&x<=2.625+1e-9&&y>=.418-1e-9&&y<=.482+1e-9&&z>=-.075-1e-9&&z<=-.035+1e-9));
  assert.ok(verts.some(v=>Math.abs(v[2]+.075)<1e-9));
+ const upperAt=z=>Math.max(...verts.filter(v=>Math.abs(v[2]-z)<1e-9).map(v=>v[1]));
+ // The rear edge remains seated on the sill; the outer edge drains away.
+ assert.ok(Math.abs(upperAt(-.035)-.482)<1e-9);
+ assert.ok(Math.abs(upperAt(-.075)-.476)<1e-9);
+ assert.ok(Math.abs(Math.min(...verts.map(v=>v[1]))-.418)<1e-9);
 }
 
 // The center stile uses the same five-face extrusion as the sill. It has

@@ -369,12 +369,12 @@ export function storefrontVertices(plans,height,grid){
   // A generic shallow metal drip edge gives the level sill a real silhouette.
   // This is a small visual approximation, not a photo-surveyed projection.
   // Keep its ends inset so neighboring bays cannot produce coplanar end caps.
-  function metalProjection(l,r,low,high,front,color,undersideScale=1){
-   if(r<=l||high<=low)return;
+  function metalProjection(l,r,low,high,front,color,undersideScale=1,frontDrop=0){
+   if(r<=l||high<=low||frontDrop<0||high-frontDrop<=low)return;
    const vertex=(u,v,offset)=>{const [x,z]=point(u,offset);return [x,v,z];};
    const back=.035;
    const a=vertex(l,low,back),b=vertex(r,low,back),c=vertex(r,high,back),d=vertex(l,high,back);
-   const A=vertex(l,low,front),B=vertex(r,low,front),C=vertex(r,high,front),D=vertex(l,high,front);
+   const A=vertex(l,low,front),B=vertex(r,low,front),C=vertex(r,high-frontDrop,front),D=vertex(l,high-frontDrop,front);
    function face(corners,normal){
     // A recessed underside receives less ambient light than the exposed face.
     const faceColor=normal[1]<0&&undersideScale!==1?color.map(v=>v*undersideScale):color;
@@ -458,7 +458,10 @@ export function storefrontVertices(plans,height,grid){
    // A continuous level metal sill partitions the base without protruding
    // into the sidewalk or overlapping the existing glazing.
    quad(l,r,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,palette.sill);
-   metalProjection(l+.025,r-.025,glassBottom-.082,glassBottom-.018,.075,palette.ledge);
+   // Slope the exposed drip edge 6 mm down towards the street so the
+   // generic rain-shedding profile reads as a projecting sill, not a flat shelf.
+   // Keep its rear attachment, underside, and existing collision envelope.
+   metalProjection(l+.025,r-.025,glassBottom-.082,glassBottom-.018,.075,palette.ledge,1,.006);
    // Adjacent panels partition the face; no stacked coplanar polygons.
    quad(l,l+f,glassBottom,glassBottom,band,band,palette.frame);
    quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
