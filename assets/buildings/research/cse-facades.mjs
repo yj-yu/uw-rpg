@@ -743,6 +743,15 @@ export function researchPlan(b) {
        // Eight degrees is an estimated slope; preserve existing depth and facade footprint.
        const pitch=Math.PI/22,drop=.30*Math.sin(pitch);
        add("shade",t,y+fh*.91,w+.16,.13,.60,.29,angle,false,pitch);
+       // Ed LaCasse's LMN_UW_DSC_13 close-up shows a fine gridded shade underside.
+       // Five simplified transverse ribs suggest that rhythm without a full grille.
+       // Local coordinates follow the tilted shade; all sizes/counts are estimates.
+       if(w>.24)for(const s of [-.18,-.09,0,.09,.18]){
+        const v=-.073;
+        add("metal",t,y+fh*.91+v*Math.cos(pitch)-s*Math.sin(pitch),w-.20,.016,.018,
+          .29+v*Math.sin(pitch)+s*Math.cos(pitch),angle,false,pitch);
+        panels.at(-1).allenShadeRib=true;
+       }
        for(const k of [-1,1])add("metal",t+k*w*.43,y+fh*.88,.09,.12,.56,.29,angle,false,pitch);
        add("metal",t,y+fh*.91-drop,w+.18,.10,.08,.29+.30*Math.cos(pitch),angle,false,pitch);
        // Lara Swimmer's street-corner photograph shows triangular side supports
