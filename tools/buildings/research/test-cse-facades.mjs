@@ -940,10 +940,15 @@ for(const b of hits){
     assert(normal(corner)-corner.d/2<.245+.055/2);
     assert(normal(corner)+corner.d/2>.245-.055/2);
     const rails=p.panels.filter(q=>q.iebReturnRail&&q.angle===g.angle&&
-     Math.hypot(q.x-g.x,q.z-g.z)<1e-7&&Math.abs(Math.abs(q.y-g.y)-g.ht/2)<1e-7);
+     Math.abs(along(q)-along(g))<1e-7&&Math.abs(normal(q)-normal(g))<.01&&Math.abs(Math.abs(q.y-g.y)-g.ht/2)<1e-7);
     assert.equal(rails.length,2);
     assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
-    for(const q of rails){assert.equal(q.mat,'iebTrim');assert.equal(q.w,g.w);assert.equal(q.ht,.05);assert.equal(q.d,.065);}
+    for(const q of rails){
+     assert.equal(q.mat,'iebTrim');assert.equal(q.ht,.05);assert.equal(q.d,.065);
+     assert(Math.abs(normal(q)-q.w/2-(normal(jamb[0])+jamb[0].w/2))<1e-7);
+     assert(Math.abs(normal(q)+q.w/2-(normal(corner)-corner.d/2))<1e-7);
+     assert(q.w>0&&q.w<g.w);
+    }
    }
    const width=box.w-.08;
    const along=q=>(q.x-box.x)*ux+(q.z-box.z)*uz;

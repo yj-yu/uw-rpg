@@ -182,8 +182,11 @@ export function researchPlan(b) {
        // UW Engineering's pop-out close-up shows dark horizontal perimeter
        // rails around the side glazing. Reuse the existing metal trim batch;
        // dimensions are illustrative and the mapped shell stays untouched.
+       // Fit the side head/sill between the rear jamb and front corner.
+       // Avoid intersecting coplanar trim faces; glass remains unchanged.
+       const railStart=.10+.05/2,railEnd=depth+.025-.155/2;
        for(const end of [-1,1]){
-        add("iebTrim",returnT,cy+end*(ht-.08)/2,.40,.05,.065,.275,angle+Math.PI/2);
+        add("iebTrim",returnT,cy+end*(ht-.08)/2,railEnd-railStart,.05,.065,(railStart+railEnd)/2,angle+Math.PI/2);
         panels.at(-1).iebReturnRail=true;
        }
        // UW Mark Stone exterior: a dark perimeter frames the projecting window.
