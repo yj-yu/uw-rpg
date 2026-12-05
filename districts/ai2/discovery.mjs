@@ -820,7 +820,10 @@ function withFieldNotes(target) {
       const widthLabel=v=>v===null?'not recorded':v+' m';
       notes.push('Field task: compare OpenStreetMap way widths: '+widthLabel(c.localMappedWidthMetres)+' here versus '+widthLabel(c.peerMappedWidthMetres)+' at '+c.peerName+'. Missing or ambiguous widths are unknown; mapped widths do not establish usable clearance or accessibility.');
     }
-    notes.push('Compare the two validated 6 m entries: maximum sampled grade '+c.localMaxGradePercent.toFixed(1)+'% here versus '+c.peerMaxGradePercent.toFixed(1)+'% at the peer. Record both, even when equal; these are local model samples, not route-wide or surveyed accessibility grades.');
+    const entryLabel=c.localPrimaryNhdDryVerified&&c.peerPrimaryNhdDryVerified
+      ?'Compare the two independently NHD-checked dry 6 m entries: '
+      :'Compare the two model-checked 6 m entries (independent NHD dry check unavailable for at least one): ';
+    notes.push(entryLabel+'maximum sampled grade '+c.localMaxGradePercent.toFixed(1)+'% here versus '+c.peerMaxGradePercent.toFixed(1)+'% at the peer. Record both, even when equal; these are local model samples, not route-wide or surveyed accessibility grades.');
     notes.push('Walking-direction comparison (entry to checkpoint): uphill/downhill maximum sampled grades '+c.localUphillGradePercent.toFixed(1)+'% / '+c.localDownhillGradePercent.toFixed(1)+'% here versus '+c.peerUphillGradePercent.toFixed(1)+'% / '+c.peerDownhillGradePercent.toFixed(1)+'% at '+c.peerName+'. Record the direction as well as the magnitude; reversing an entry can change uphill to downhill.');
     if(Number.isFinite(c.localMeanGradePercent)&&Number.isFinite(c.peerMeanGradePercent)){
       const label=v=>v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
@@ -979,6 +982,8 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
         differenceMetres:signedDecimetres(delta),
         // Reuse the independently sampled primary approach summaries. Do not
         // derive a grade from the straight-line separation of the checkpoints.
+        localPrimaryNhdDryVerified:target.localNhdEvidence?.primaryDry===true,
+        peerPrimaryNhdDryVerified:peer.localNhdEvidence?.primaryDry===true,
         localMappedSurface:displaySurface(target.mapEvidence?.surface),
         peerMappedSurface:displaySurface(peer.mapEvidence?.surface),
         localMappedWidthMetres:displayWidthMetres(target.mapEvidence?.width),
