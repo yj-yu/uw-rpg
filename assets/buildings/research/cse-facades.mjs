@@ -1195,11 +1195,13 @@ function iebMasonry(T,wall){
 }
 // Project onto each vertical face's actual tangent rather than the dominant
 // world axis, so oblique OSM edges keep metric bond.
-function metricMasonryUV(shell){
+// Anchor vertical courses at the building ground datum, not the bottom of
+// the extruded foundation. A deeper DEM footing must not shift the visible bond.
+function metricMasonryUV(shell,base){
  const p=shell.attributes.position,n=shell.attributes.normal,uv=shell.attributes.uv;
  for(let i=0;i<p.count;i++){
   if(Math.abs(n.getY(i))>.001)continue;
-  uv.setXY(i,-n.getZ(i)*p.getX(i)+n.getX(i)*p.getZ(i),p.getY(i));
+  uv.setXY(i,-n.getZ(i)*p.getX(i)+n.getX(i)*p.getZ(i),p.getY(i)+base);
  }
  uv.needsUpdate=true;
 }
@@ -1217,7 +1219,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const addShell=(outline,base,depth,cap)=>{
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
-  if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell);
+  if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell,base);
   const mesh=new T.Mesh(shell,[cap,shellWall]);mesh.position.y=base;group.add(mesh);
  };
  if(plan.lowerRing){
