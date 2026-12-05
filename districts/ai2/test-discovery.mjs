@@ -2199,3 +2199,28 @@ test('cropped checkpoint datum only retains the independently dry alternative pr
   assert.equal(p.waterDatumEvidence.primaryApproachGroundMinusWater,undefined);
   assert.deepEqual(p.waterDatumEvidence.alternativeApproachGroundMinusWater,{minimumMetres:1.3,maximumMetres:1.3});
 });
+
+test('cropped shoreline explicitly reports coverage even when water level is missing',()=>{
+  const w={...world,bounds:cropBounds(-20,-3,30,20),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,{...cropTerrain,polygons:[{...cropLake,level:null}]});
+  assert.equal(p.shorelineCoverageLimited,true);
+  assert.equal(p.waterEvidence,undefined);
+  assert.equal(p.waterDatumEvidence,undefined);
+  assert(p.story.includes('The loaded map extent cannot establish the nearest NHD shoreline.'));
+  assert(p.story.includes('Water level is unavailable'));
+  assert(!p.story.includes('Model bearing to mapped boundary'));
+});
+test('coverage warning does not claim missing water level when a local datum is available',()=>{
+  const w={...world,bounds:cropBounds(-20,-3,30,20),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,cropTerrain);
+  assert.equal(p.shorelineCoverageLimited,true);
+  assert(p.story.includes('The loaded map extent cannot establish the nearest NHD shoreline.'));
+  assert(p.story.includes('Independent vertical datum only:'));
+  assert(!p.story.includes('Water level is unavailable'));
+});
+test('missing geometry is not misreported as a clipped shoreline',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,terrainStub(()=>7));
+  assert.equal(p.shorelineCoverageLimited,undefined);
+  assert(!p.story.includes('The loaded map extent cannot establish the nearest NHD shoreline.'));
+});
