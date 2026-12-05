@@ -441,6 +441,35 @@ assert.deepEqual(dem.origin,world.origin);
 assert.deepEqual(dem.bounds,world.bounds);
 const demScene=new T.Scene(),realTerrain=makeTerrain(T,demScene,dem);
 const realDrape=promenadeDrape(realTerrain.ground.geometry);
+ // Shared KAIST highway-area helper on the actual Seattle DEM.
+ const {appendPedestrianArea}=await import('../../systems/streets.js');
+ for(const way of actualPlazas){
+  const shared={position:[],uv:[],index:[]};
+  if(!appendPedestrianArea(T,shared,way.points,way.tags,realDrape.height,.078,(ring,emit)=>realDrape.split(ring,emit)))continue;
+  const actual=pavingGeometry(T,[way],realTerrain.height,realTerrain.ground.geometry);
+  assert.deepEqual(actual.userData.osmPlazaIds,[way.id]);
+  const pos=actual.attributes.position,uv=actual.attributes.uv,norm=actual.attributes.normal;
+  const scale=['asphalt','concrete','concrete:plates'].includes(way.tags.surface) ? .5 : 1/.24;
+  let emitted=0;
+  for(let i=0;i<shared.index.length;i+=3){
+   const ids=shared.index.slice(i,i+3).map(k=>k*3);
+   const [a,b,c]=ids.map(k=>[Math.fround(shared.position[k]),Math.fround(shared.position[k+2])]);
+   const winding=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+   if(!winding)continue;
+   if(winding>0)[ids[1],ids[2]]=[ids[2],ids[1]];
+   for(const j of ids){
+    const k=emitted++;
+    assert(Math.abs(pos.getX(k)-shared.position[j])<.001);
+    assert(Math.abs(pos.getY(k)-shared.position[j+1])<.001);
+    assert(Math.abs(pos.getZ(k)-shared.position[j+2])<.001);
+    assert(Math.abs(uv.getX(k)-pos.getX(k)*scale)<.002);
+    assert(Math.abs(uv.getY(k)-pos.getZ(k)*scale)<.002);
+    assert(norm.getY(k)>0);
+   }
+  }
+  assert.equal(pos.count,emitted);
+ }
+
 assert(realDrape,'Expected the rendered DEM grid');
 const realAsphalt=pavingGeometry(T,p.promenades.filter(r=>r.tags.surface==='asphalt'),realTerrain.height,realTerrain.ground.geometry);
 const rap=realAsphalt.attributes.position;

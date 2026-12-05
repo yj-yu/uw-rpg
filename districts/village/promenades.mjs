@@ -1,7 +1,7 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {terrainClip as clipToTerrain,walkLine,treeSectorLOD,validParcelRing,colorParcelVertices,drapeTriangles} from '../../systems/landcover.js';
-import {roadGrain,mappedRoadWidth,sidewalkSigns,streetVisualWidth} from '../../systems/streets.js';
+import {roadGrain,mappedRoadWidth,sidewalkSigns,streetVisualWidth,appendPedestrianArea} from '../../systems/streets.js';
 import {triangleHeight,flowlineSides} from '../../systems/terrain.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {leafMaterial} from '../../systems/tree-geometry.js';
@@ -189,6 +189,31 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   const p=promenadePoints(road);
   if(p.length<2)continue;
   if(road.tags.area==='yes'){
+   // Use the shared KAIST highway-area mesh on the validated rendered DEM.
+   // Convert only the donor index/UV representation to our material bins.
+   // Retain the existing fallback for path areas or out-of-grid polygons.
+   if(drape&&p.every(q=>drape.contains(...q))){
+    const shared={position:[],uv:[],index:[]};
+    if(appendPedestrianArea(T,shared,p,road.tags,drape.height,PLAZA_LIFT,(ring,emit)=>drape.split(ring,emit))){
+     color.set(tint);
+     const bin=bins[kind],scale=(asphalt||concrete) ? .5 : 1/.24;
+     for(let j=0;j<shared.index.length;j+=3){
+      const ids=shared.index.slice(j,j+3).map(i=>i*3);
+      // Clip fans can contain sub-millimetre slivers that collapse in
+      // Float32 BufferGeometry. Reject those before computing normals.
+      const [a,b,c]=ids.map(i=>[Math.fround(shared.position[i]),Math.fround(shared.position[i+2])]);
+      const winding=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+      if(!winding)continue;
+      if(winding>0)[ids[1],ids[2]]=[ids[2],ids[1]];
+      for(const k of ids){
+       const x=shared.position[k],z=shared.position[k+2];
+       bin.pos.push(x,shared.position[k+1],z);
+       bin.colors.push(color.r,color.g,color.b);bin.uv.push(x*scale,z*scale);
+      }
+     }
+     if(bin.pos.length>before){plazaIds.push(road.id);if(asphalt)asphaltIds.push(road.id);continue;}
+    }
+   }
    // Reuse Three.js polygon triangulation and the existing KAIST DEM clipper.
    // Remove the closing duplicate; preserve the concave surveyed OSM outline.
    // World-metre UVs keep the same 0.24 m paver repeat across the entire plaza.
