@@ -375,7 +375,9 @@ for(const b of hits){
    assert(Math.abs(top-p.h-.78)<1e-8);
   }
   const pavilion=p.panels.filter(a=>a.roofPavilion);
-  assert.equal(pavilion.length,54);
+  assert.equal(pavilion.length,102);
+  const glazingRails=pavilion.filter(a=>a.roofPavilion==='glazingRail');
+  assert.equal(glazingRails.length,48);
   const core=pavilion.find(a=>a.roofPavilion==='core'),roofCap=pavilion.find(a=>a.roofPavilion==='roof');
   assert(core&&roofCap);
   assert.equal(core.w,30);assert.equal(core.d,14);
@@ -397,6 +399,17 @@ for(const b of hits){
     Math.abs(Math.abs((q.x-g.x)*nX+(q.z-g.z)*nZ)-.05)<1e-7);
    const gap=q=>Math.abs((q.x-g.x)*uX+(q.z-g.z)*uZ)-q.w/2-g.w/2;
    assert.equal(adjacent.filter(q=>Math.abs(gap(q)-.035)<1e-7).length,2);
+   const rails=glazingRails.filter(q=>q.angle===g.angle&&
+    Math.abs((q.x-g.x)*uX+(q.z-g.z)*uZ)<1e-7&&
+    Math.abs(Math.abs((q.x-g.x)*nX+(q.z-g.z)*nZ)-.045)<1e-7);
+   assert.equal(rails.length,2);
+   for(const q of rails){
+    assert.equal(q.mat,'black');assert.equal(q.w,g.w);
+    assert.equal(q.ht,.055);assert.equal(q.d,.05);
+    assert(Math.abs(Math.abs(q.y-g.y)+q.ht/2-g.ht/2)<1e-7);
+    // Rails project outward, never behind the glazing or beyond its bay.
+    assert((q.x-g.x)*(g.x-core.x)+(q.z-g.z)*(g.z-core.z)>0);
+   }
   }
   assert(core.x<curb.x-10);
   assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
