@@ -2505,3 +2505,32 @@ if(T){
   assert.deepEqual(quadTreeSites({...tree,...road({...tags,lanes:'2'})}),[]);
   console.log('Quad ramp widths match the current KAIST-derived Seattle street renderer');
  }
+
+
+// Main #158-era pedestrian polygons are filled DEM surfaces, not edge ribbons.
+// Keep the concave outline, exact surface offset, and existing fallback for
+// unsupported polygons. Do not create any new planting coordinates.
+{
+ const points=[[-12,-12],[12,-12],[12,-4],[-4,-4],[-4,12],[-12,12],[-12,-12]];
+ const tags={highway:'pedestrian',area:'yes'};
+ const road={tags,points};
+ const map={...w,buildings:[],roads:[road],trees:[
+  {id:1,point:[-8,0],tags:{species:'Yoshino cherry'}},
+  {id:2,point:[4,4],tags:{species:'Yoshino cherry'}}
+ ]};
+ const surfaces=quadRoadSegments(map,[-8,0],1,true);
+ assert.equal(surfaces.length,1);
+ assert.equal(quadPetalLift(-8,0,surfaces,0),.062);
+ assert.equal(quadPetalLift(4,4,surfaces,0),0);
+ assert.equal(quadPetalLift(-4,0,surfaces,0),.062);
+ assert.deepEqual(quadTreeSites(map),[[4,4]]);
+ assert.equal(quadGroveRoadSurfaces(map,[[-8,0]],.1)[0].length,1);
+ for(const overrides of [{area:'no'},{indoor:'yes'},{footway:'crossing'},{bridge:'yes'},
+  {tunnel:'building_passage'},{highway:'residential'}]){
+  const excluded={roads:[{tags:{...tags,...overrides},points}]};
+  assert(!quadRoadSegments(excluded,[0,0],40,true).some(s=>s[2]===0&&s[4]));
+ }
+ assert(!quadRoadSegments({roads:[{tags,points:points.slice(0,-1)}]},[0,0],40,true)
+  .some(s=>s[2]===0&&s[4]));
+ console.log('Quad clearance follows filled mapped pedestrian areas and concave gaps');
+}
