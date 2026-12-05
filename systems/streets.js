@@ -269,6 +269,19 @@ export function streetVisualWidth(tags){
     tags.width==null&&['1','2'].includes(String(tags.lanes))){
   return Number(tags.lanes)*3.05+.4;
  }
+ // KAIST makeWay uses lane count before the road-class default. Extend the
+ // pinned formula to ordinary Seattle one-way roads only where two or fewer
+ // lanes are explicitly mapped and no mapped parking/shoulder/deck complicates
+ // the estimate. Preserve service subtypes and all ambiguous geometry.
+ if(/^(primary|secondary|tertiary|residential|unclassified|living_street|service)$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&
+    ['1','2'].includes(String(tags.lanes))&&!tags.service&&
+    (!tags.bridge||tags.bridge==='no')&&(!tags.tunnel||tags.tunnel==='no')&&
+    (!tags.indoor||tags.indoor==='no')&&(!tags.area||tags.area==='no')&&
+    (!tags.covered||tags.covered==='no')&&(!tags.layer||tags.layer==='0')&&
+    !Object.keys(tags).some(k=>/^(parking|shoulder|width:|lanes:)/.test(k))){
+  return Number(tags.lanes)*3.05+.4;
+ }
  if(kind==='service'){
   if(tags.service==='driveway')return 3.35;
   if(tags.service==='parking_aisle')return 4.5;
