@@ -841,9 +841,13 @@ function withFieldNotes(target) {
       notes.push('Field task: compare sampled straight-line distances to the mapped NHD boundary along the 6 m local entries: '+entries+'.'+(changes?' Net change while walking from entry to checkpoint: '+changes+'.':'')+' These are sampled distances, not a walking route or waterfront clearance survey.');
     }
     // Chainage follows each mapped entry, not the straight-line chord.
-    const noDistance=[w.primaryApproachGroundMinusWater&&!primaryBoundary?'primary entry':null,
-      w.alternativeApproachGroundMinusWater&&!alternativeBoundary?'alternative entry':null].filter(Boolean);
-    if(noDistance.length)notes.push('Nearest mapped boundary distance range unavailable for '+noDistance.join(' and ')+'. Retain the independently dry model datum offsets only; the loaded extent may omit a closer boundary.');
+    const noDistance=[target.localNhdEvidence?.primaryDry===true&&!primaryBoundary?'primary entry':null,
+      target.localNhdEvidence?.alternativeDry===true&&!alternativeBoundary?'alternative entry':null].filter(Boolean);
+    if(noDistance.length){
+      const hasDatum=noDistance.some(entry=>entry==='primary entry'?w.primaryApproachGroundMinusWater:w.alternativeApproachGroundMinusWater);
+      notes.push('Nearest mapped boundary distance range unavailable for '+noDistance.join(' and ')+'. The loaded extent may omit a closer boundary.'+
+        (hasDatum?' Retain the independently dry model datum offsets where available.':' Record the independently dry entry without estimating its boundary-distance range or water datum.'));
+    }
     const closestNote=(label,s)=>s.count===1
       ?label+' '+s.firstChainageMetres.toFixed(2)+' m from entry'
       :label+' '+s.count+' equally close samples (first at '+s.firstChainageMetres.toFixed(2)+' m, last at '+s.lastChainageMetres.toFixed(2)+' m from entry)';
