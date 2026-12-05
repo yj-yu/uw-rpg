@@ -158,10 +158,19 @@ function crossingStyle(tags){
  return tags.crossing==='zebra'?'zebra':null;
 }
 
+// Directly reuse the upstream campus schema's tunnel flag:
+ // KAIST tools/build_campus.py (blob 29c06fb21ae0208cf1993948851c16927cdf867b)
+ // and SNU tools/build_campus.py (blob f1fb7e958aa456ca32654ac65bac639a36836540).
+ // Both exclude these ways from outdoor surfaces; keep the OSM inventory,
+ // bridge handling and navigation unchanged. A covered way alone is not buried.
+export function exteriorStreet(tags={}){
+ return !['yes','building_passage'].includes(tags.tunnel);
+}
+
 function crossingClearances(roads){
  const points=new Map();
  for(const {points:ring,tags={}} of roads){
-  if(tags.footway!=='crossing'||tags.bridge&&tags.bridge!=='no'||tags.tunnel==='yes')continue;
+  if(tags.footway!=='crossing'||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
   const setback=(mappedRoadWidth(tags.width)||WIDTH.footway)*.65+.24;
   for(const p of ring)points.set(String(p),Math.max(points.get(String(p))??0,setback));
@@ -315,7 +324,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
- for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||t.tunnel==='yes'||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=Math.max(1,Math.min(8,parseInt(t.lanes)||(/primary|secondary|tertiary|residential/.test(kind)?2:1)));const w=mappedRoadWidth(t.width)||WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
+ for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||!exteriorStreet(t)||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=Math.max(1,Math.min(8,parseInt(t.lanes)||(/primary|secondary|tertiary|residential/.test(kind)?2:1)));const w=mappedRoadWidth(t.width)||WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;
