@@ -565,11 +565,43 @@ function addRidgeFlashing(T,p,scenes,baked){
   }
 }
 
+// Near/far trim has the same surface, normal and UV streams. Share only
+// byte-equivalent buffers within this one roof instance; never share with
+// another building or with a caller's cached GLB. Keep independent materials
+// and object transforms. A future LOD with different trim stays independent.
+function shareRoofLODTrimGeometry(high,low){
+  const names=['South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging'];
+  const collect=root=>{
+    const result=new Map();
+    root.traverse(o=>{if(o.isMesh)result.set(o.material?.name||o.name,o);});
+    return result;
+  };
+  const a=collect(high),b=collect(low);
+  const equal=(x,y)=>x&&y&&x.itemSize===y.itemSize&&x.normalized===y.normalized&&
+    x.array.constructor===y.array.constructor&&x.array.length===y.array.length&&
+    x.array.every((v,i)=>Object.is(v,y.array[i]));
+  for(const name of names){
+    const h=a.get(name),l=b.get(name);
+    if(!h||!l)continue;
+    const g=h.geometry,k=l.geometry,attrs=Object.keys(g.attributes);
+    if(attrs.length!==Object.keys(k.attributes).length||
+       !attrs.every(n=>equal(g.attributes[n],k.attributes[n]))||
+       (!!g.index!==!!k.index)||(g.index&&!equal(g.index,k.index))||
+       g.drawRange.start!==k.drawRange.start||g.drawRange.count!==k.drawRange.count||
+       g.groups.length||k.groups.length||
+       Object.keys(g.morphAttributes).length||Object.keys(k.morphAttributes).length)continue;
+    // Both are detached at this point. The roof owns both levels, so the
+    // shared geometry has the same lifetime and only one GPU buffer set.
+    l.geometry=g;
+  }
+}
+
 function addRoofSurfaceDetails(T,p,scenes,baked){
   addGableMasonry(T,p,scenes,baked);
   addSlateRelief(T,p,scenes,baked);
   addRakeStone(T,p,scenes,baked);
   addRidgeFlashing(T,p,scenes,baked);
+  if(scenes.length===2)shareRoofLODTrimGeometry(scenes[0],scenes[1]);
 }
 
 export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
