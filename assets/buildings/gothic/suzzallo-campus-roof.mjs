@@ -454,6 +454,10 @@ function addRakeStone(T,p,scenes,baked){
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
   const ux=bx-ax,uz=bz-az,dx=cx-ax,dz=cz-az;
   const repeat=.48; // illustrative world-space texture period, not a stone-block size
+  // The two sloped returns have equal pitch. Unfold the rake along its
+  // actual surface length, not its horizontal projection, to keep the
+  // mineral texture metric and continuous across the ridge.
+  const rakeLengthScale=Math.hypot(1,2*(p.roof.ridge-p.roof.eave)/(p.roof.far-p.roof.near));
   for(const mesh of meshes){
     const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
     const uv=new Float32Array(a.count*2);
@@ -463,7 +467,7 @@ function addRakeStone(T,p,scenes,baked){
       const nt=Math.abs(n.getX(i)*ux+n.getZ(i)*uz),nd=Math.abs(n.getX(i)*dx+n.getZ(i)*dz),ny=Math.abs(n.getY(i));
       // Front/back: depth and height. Top/bottom: depth and length.
       // Terminal returns: length and height. Avoid collapsed UV triangles.
-      const pair=ny>=nt&&ny>=nd?[d,t]:nt>=nd?[d,y]:[t,y];
+      const pair=ny>=nt&&ny>=nd?[d*rakeLengthScale,t]:nt>=nd?[d,y]:[t,y];
       uv[2*i]=pair[0]/repeat;uv[2*i+1]=pair[1]/repeat;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
