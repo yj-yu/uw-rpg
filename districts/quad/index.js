@@ -21,6 +21,16 @@ function quadStreetVisualWidth(tags){
  const mapped=quadMappedRoadWidth(tags.width);
  if(mapped)return mapped;
  const kind=tags.highway||'';
+ // Match UW streets.js at ad4dc6ed (#157), which reuses the authorized
+ // KAIST makeWay lane estimate for explicitly mapped at-grade ramps.
+ // As in the street renderer, an invalid but present width is not a
+ // missing width. Exclude bridge decks and indoor passages.
+ if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&
+    (!tags.bridge||tags.bridge==='no')&&!['yes','building_passage'].includes(tags.tunnel)&&
+    tags.width==null&&['1','2'].includes(String(tags.lanes))){
+  return Number(tags.lanes)*3.05+.4;
+ }
  if(kind==='service'){
   if(tags.service==='driveway')return 3.35;
   if(tags.service==='parking_aisle')return 4.5;
