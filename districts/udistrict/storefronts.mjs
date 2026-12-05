@@ -132,9 +132,11 @@ export function planStorefronts(world,batchedIds){
   if(b.id==null||idCounts.get(String(b.id))!==1)continue;
   if(batchedIds!==undefined&&!batchedIds.has(b.id))continue;
   const t=b.tags||{};
+  // A mapped bank is a public-facing commercial frontage, not a claim about
+  // its signage or exact windows. Retain all institutional/residential exclusions.
   // A shop tag can describe an institutional workshop or a business inside
   // a residential building. Preserve the mapped institutional or residential shell.
-  if(b.landmark||!surfaceTag(t['building:part'])||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery'].includes(t.amenity)))continue;
+  if(b.landmark||!surfaceTag(t['building:part'])||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery','bank'].includes(t.amenity)))continue;
   // Match the shared UW building batch's windowless/service shell rule.
   // Never cover a mapped blank wall or service roof with invented glazing.
   if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
