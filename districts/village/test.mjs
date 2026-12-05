@@ -1774,3 +1774,39 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(candidates>0);
  console.log('Village full furniture scope:',candidates,'mapped candidate offsets;',border,'boundary overlaps before other guards');
 }
+
+
+// SNU lampOK stair-footprint clearance adapted to Seattle OSM stairs.
+// Only decorative furniture reserves the extra .60 m; road geometry is unchanged.
+{
+ const steps=road(4801,{highway:'steps',width:'2'},[pt(-5,0),pt(5,0)]);
+ const regular={...steps,tags:{highway:'footway',width:'2'}};
+ const clearance=r=>villageFurnitureClearance({origin,roads:[r]});
+ const stairGuard=clearance(steps),walkGuard=clearance(regular);
+ for(const r of [0,.32,1.4]){
+  assert(stairGuard(...pt(0,1.59+r),r));
+  assert(!stairGuard(...pt(0,1.61+r),r));
+  assert(!walkGuard(...pt(0,1.59+r),r));
+  assert(stairGuard(...pt(5+1.59+r,0),r));
+  assert(!stairGuard(...pt(5+1.61+r,0),r));
+ }
+ for(const tag of [{bridge:'yes'},{tunnel:'yes'},{indoor:'yes'},{level:'1'}]){
+  assert(!clearance({...steps,tags:{...steps.tags,...tag}})(...pt(0,0),1.4));
+ }
+ const {mappedRoadWidth}=await import('../../systems/streets.js');
+ const mapped=world.roads.filter(q=>q.tags.highway==='steps'&&q.points.some(v=>inVillage(world,...v))&&!q.tags.bridge&&!q.tags.tunnel&&!q.tags.indoor&&!q.tags.level);
+ assert(mapped.length>0);
+ for(const q of mapped){
+  const guard=villageFurnitureClearance({origin:world.origin,roads:[q]});
+  const half=(mappedRoadWidth(q.tags.width)||1.8)/2;
+  for(let i=1;i<q.points.length;i++){
+   const a=q.points[i-1],b=q.points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   if(len<.05)continue;
+   for(const r of [0,.32,1.4])for(const sign of [-1,1]){
+    const d=(half+r+.59)*sign;
+    assert(guard((a[0]+b[0])/2-dz/len*d,(a[1]+b[1])/2+dx/len*d,r),'Mapped stair reserve: '+q.id);
+   }
+  }
+ }
+ console.log('Village stair furniture clearance passed:',mapped.length,'mapped stair ways');
+}
