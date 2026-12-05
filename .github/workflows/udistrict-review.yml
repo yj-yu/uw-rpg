@@ -1,0 +1,51 @@
+name: Review U District SDOT crosswalks
+on:
+  push:
+    branches: [district/udistrict-sdot-crosswalks]
+    paths: ['districts/udistrict/*.mjs', 'districts/udistrict/import_crosswalks.py', '.github/workflows/udistrict-review.yml']
+  pull_request:
+    paths: ['districts/udistrict/*.mjs', 'districts/udistrict/import_crosswalks.py', '.github/workflows/udistrict-review.yml']
+permissions:
+  contents: read
+concurrency:
+  group: udistrict-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
+      - run: node districts/udistrict/crosswalks.test.mjs
+      - run: node districts/udistrict/street-names.test.mjs
+      - run: node districts/udistrict/signals.test.mjs
+      - run: python districts/udistrict/import_crosswalks.py
+      - run: node districts/udistrict/crosswalks.test.mjs --real
+      - run: node districts/udistrict/street-names.test.mjs --real
+      - run: node districts/udistrict/signals.test.mjs --real
+      - run: npx playwright install --with-deps chromium
+      - name: Review with game modules
+        run: |
+          python3 -m http.server 8000 >/tmp/udistrict-http.log 2>&1 &
+          node districts/udistrict/review.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: udistrict-sdot-review
+          path: |
+            districts/udistrict/crosswalks.geojson
+            districts/udistrict/curb-warnings.geojson
+            districts/udistrict/street-names.geojson
+            districts/udistrict/signals.geojson
+            udistrict-*.json
+            udistrict-*.png
+          if-no-files-found: warn
