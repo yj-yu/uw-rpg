@@ -364,7 +364,7 @@ model.remove(roofLOD);assert.equal(model.children.length,before);
  for(const [edge,innerDepth] of [[near,near+.16],[far,far-.16]]){
   const sign=Math.sign(innerDepth-edge),t=(start+end)/2;
   const [x,z]=p.at(t,-(innerDepth+sign*.005)),[ix,iz]=p.at(t,-innerDepth);
-  const sideHit=new T.Raycaster(new T.Vector3(x,slopeY(innerDepth)+.0125,z),new T.Vector3(ix-x,0,iz-z).normalize()).intersectObject(edging,true)[0];
+  const sideHit=new T.Raycaster(new T.Vector3(x,slopeY(innerDepth)+.004,z),new T.Vector3(ix-x,0,iz-z).normalize()).intersectObject(edging,true)[0];
   assert(sideHit&&Math.abs(sideHit.distance-.005)<1e-4);
   for(const [at,dir] of [[start,-1],[end,1]]){
    const d=(edge+innerDepth)/2,[x,z]=p.at(at+dir*.1,-d),[tx,tz]=p.at(at,-d);
@@ -375,7 +375,8 @@ model.remove(roofLOD);assert.equal(model.children.length,before);
  for(let i=1;i<19;i++)for(const d of [near+.04,near+.12,far-.04,far-.12]){
   const [x,z]=p.at(start+(end-start)*i/19,-d);
   const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(edgeRoof,true)[0];
-  const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2))+.025;
+  const distance=Math.min(d-near,far-d);
+   const y=slopeY(d)+.025-.017*distance/.16;
   assert.equal(hit?.object.material.name,'South wing slate eave edging');assert(Math.abs(hit.point.y-y)<1e-4);
  }
 }
@@ -729,6 +730,23 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  for(let i=0;i<a.count;i++){
   const t=(a.getX(i)+model.position.x-ax)*ux+(a.getZ(i)+model.position.z-az)*uz;
   if(t<mid){a.setX(i,a.getX(i)+.01*ux);a.setZ(i,a.getZ(i)+.01*uz);}
+ }
+ a.needsUpdate=true;
+ assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+ assert.equal(model.children.length,before);
+}
+
+// Keep the untextured baked brick tint and reject a stale constant-height eave.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const find=(scene,name)=>{let mesh;scene.traverse(o=>{if(o.isMesh&&o.material.name===name)mesh=o;});return mesh;};
+ for(const scene of [hi,lo])assert(find(scene,'South wing brick gables').material.color.equals(new T.Color(0x986c51)));
+ const a=find(lo,'South wing slate eave edging').geometry.attributes.position;
+ for(let i=0;i<a.count;i++){
+  const x=a.getX(i)+model.position.x-ax,z=a.getZ(i)+model.position.z-az;
+  const d=x*(cx-ax)+z*(cz-az);
+  const base=eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));
+  if((Math.abs(d-near-.16)<.0002||Math.abs(d-far+.16)<.0002)&&Math.abs(a.getY(i)-base-.008)<.0002)a.setY(i,a.getY(i)+.017);
  }
  a.needsUpdate=true;
  assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);

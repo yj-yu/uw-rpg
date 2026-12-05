@@ -260,7 +260,9 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
     for(const [edge,innerDepth] of [[near,near+.16],[far,far-.16]]){
       const y=d=>eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2));
       const a=v(start,edge,y(edge)+.025),b=v(end,edge,y(edge)+.025);
-      const c=v(end,innerDepth,y(innerDepth)+.025),d=v(start,innerDepth,y(innerDepth)+.025);
+      // Taper the raised slate lip toward the ridge instead of leaving a 25 mm step.
+      // Both offsets are estimates; the supported underside and plan stay unchanged.
+      const c=v(end,innerDepth,y(innerDepth)+.008),d=v(start,innerDepth,y(innerDepth)+.008);
       const e=v(start,edge,y(edge)),f=v(end,edge,y(edge));
       const quad=(a,b,c,d,normal)=>{
         const ab=new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a));
@@ -397,7 +399,10 @@ function addGableMasonry(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
-    mesh.geometry=g;mesh.material=mesh.material.clone();mesh.material.color.setHex(0xffffff);mesh.material.map=map;
+    mesh.geometry=g;mesh.material=mesh.material.clone();
+    // Keep the original brick tint in the untextured standalone GLB.
+    mesh.material.userData.gothicUntexturedColor=mesh.material.color.toArray();
+    mesh.material.color.setHex(0xffffff);mesh.material.map=map;
     // Scale is visual estimation, not surveyed masonry depth.
     mesh.material.bumpMap=bump;mesh.material.bumpScale=.025;
     mesh.material.needsUpdate=true;
@@ -741,6 +746,24 @@ function validBakedGableEnvelope(g,p,local){
   return area.every(v=>Number.isFinite(v)&&Math.abs(v-expected)<expected*1e-5);
 }
 
+// Reject stale constant-height eaves and shifted corners in baked assets.
+function validBakedEaveEnvelope(g,p,local){
+  const {start,end,near,far,eave,ridge}=p.roof;
+  const a=g.attributes.position,eps=.0002,corners=new Set();
+  for(let i=0;i<a.count;i++){
+    const [t,d]=local(a.getX(i),a.getZ(i)),y=a.getY(i);
+    const endIndex=Math.abs(t-start)<eps?0:Math.abs(t-end)<eps?1:-1;
+    const k=[near,near+.16,far-.16,far].findIndex(v=>Math.abs(v-d)<eps);
+    if(endIndex<0||k<0)return false;
+    const base=eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));
+    const lip=(k===0||k===3)?.025:.008;
+    const layer=Math.abs(y-base)<eps?0:Math.abs(y-base-lip)<eps?1:-1;
+    if(layer<0)return false;
+    corners.add(endIndex+':'+k+':'+layer);
+  }
+  return corners.size===16;
+}
+
 function validateBakedRoof(T,p,scene,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
   const expected=new Set(['South wing slate slopes','South wing brick gables','South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging']);
@@ -761,7 +784,8 @@ function validateBakedRoof(T,p,scene,detail){
       !m.visible||m.transparent||m.opacity!==1||m.alphaTest!==0||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
       ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
     if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)||
-       (name==='South wing brick gables'&&!validBakedGableEnvelope(g,p,local))){valid=false;return;}
+       (name==='South wing brick gables'&&!validBakedGableEnvelope(g,p,local))||
+       (name==='South wing slate eave edging'&&!validBakedEaveEnvelope(g,p,local))){valid=false;return;}
     names.add(name);triangles+=g.index.count/3;
     for(let i=0;i<g.index.count;i++)if(!Number.isInteger(g.index.getX(i))||g.index.getX(i)<0||g.index.getX(i)>=a.count)valid=false;
     for(let i=0;i<a.count;i++){

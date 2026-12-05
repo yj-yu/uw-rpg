@@ -56,7 +56,8 @@ export function encodeCampusRoofGlb(root){
     if(g.attributes.color)attrs.COLOR_0=append(col,5121,'VEC4',34962);
     const indices=append(packedIndices,5123,'SCALAR',34963);
     const material=j.materials.length;
-    j.materials.push({name:mesh.name,pbrMetallicRoughness:{baseColorFactor:[m.color.r,m.color.g,m.color.b,1],metallicFactor:m.metalness,roughnessFactor:m.roughness}});
+    const baseColor=m.userData.gothicUntexturedColor??[m.color.r,m.color.g,m.color.b];
+    j.materials.push({name:mesh.name,pbrMetallicRoughness:{baseColorFactor:[...baseColor,1],metallicFactor:m.metalness,roughnessFactor:m.roughness}});
     const meshIndex=j.meshes.length;
     j.meshes.push({name:mesh.name,primitives:[{attributes:attrs,indices,material,mode:4}]});
     j.nodes[0].children.push(j.nodes.length);j.nodes.push({name:mesh.name,mesh:meshIndex});

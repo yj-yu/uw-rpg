@@ -200,7 +200,11 @@ import {bindWaterSky} from '../systems/terrain.js';
  const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
  material.onBeforeCompile(shader);
  assert.equal(called,1);
- assert(shader.fragmentShader.includes('inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix)'));
+ assert(shader.fragmentShader.includes('isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition)'));
+ assert(shader.fragmentShader.includes('inverseTransformDirection(reflect(-uwView, normal), viewMatrix)'));
+ assert(shader.fragmentShader.includes('dot(uwView, normal)'));
+ assert(shader.fragmentShader.includes('clamp(uwR.y, 0.0, 1.0)'));
+ assert(shader.fragmentShader.includes('clamp(dot(uwR, uwWaterSun), 0.0, 1.0)'));
  assert(shader.fragmentShader.includes('outgoingLight = mix(outgoingLight, uwSkyR, 0.08 + 0.52 * uwF)'));
  assert.equal(shader.fragmentShader.split('#include <opaque_fragment>').length,2);
  assert.equal(shader.uniforms.uwWaterTop,sky.uniforms.top);
@@ -213,7 +217,7 @@ import {bindWaterSky} from '../systems/terrain.js';
  // twilight horizon band; cloud/star attenuation must not drive this band.
  for(const expression of ['pow(uwS, 4.5)','pow(uwRy, 0.46)','1.0 - uwWaterTwilight * 0.75','pow(uwS, 14.0)','if (uwR.y < 0.0)'])
    assert(shader.fragmentShader.includes(expression),expression);
- assert(material.customProgramCacheKey().endsWith('|uw-snu-water-sky-v2'));
+ assert(material.customProgramCacheKey().endsWith('|uw-snu-water-sky-v3'));
  sky.update(12*150);
  assert.equal(shader.uniforms.uwWaterTwilight.value,1);
  sky.setOvercast(true);
@@ -280,4 +284,39 @@ import {bindWaterSky} from '../systems/terrain.js';
  sky.update(12*150);
  assert.equal(sky.uniforms.uTwilightNight.value,0,'daylight cirrus remains available');
  console.log('SNU solar twilight mask: 8 checks passed');
+}
+
+
+// Preserve SNU patchWater's delegation to an existing shader variant key.
+// The default Three r160 key must still distinguish the original callbacks.
+{
+ const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{now});
+ const material=new T.MeshStandardMaterial();
+ material.userData.variant='clear';
+ material.onBeforeCompile=function(shader){shader.fragmentShader='// '+this.userData.variant+'\n'+shader.fragmentShader;};
+ material.customProgramCacheKey=function(){return this.userData.variant;};
+ assert(bindWaterSky(material,sky.uniforms));
+ const clearKey=material.customProgramCacheKey();
+ for(const variant of ['rain','snow','fog','clear']){
+  material.userData.variant=variant;
+  const key=material.customProgramCacheKey();
+  assert.equal(key===clearKey,variant==='clear');
+  const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+  material.onBeforeCompile(shader);
+  assert(shader.fragmentShader.includes('// '+variant+'\n'));
+  assert.equal(shader.uniforms.uwWaterTop,sky.uniforms.top);
+ }
+ assert(bindWaterSky(material,sky.uniforms));
+ assert.equal(material.customProgramCacheKey(),clearKey);
+ const a=new T.MeshStandardMaterial(),b=new T.MeshStandardMaterial(),c=new T.MeshStandardMaterial();
+ a.onBeforeCompile=function(s){s.a=1};
+ b.onBeforeCompile=function(s){s.b=2};
+ c.onBeforeCompile=function(s){s.a=1};
+ const original=a.customProgramCacheKey();
+ for(const m of [a,b,c])assert(bindWaterSky(m,sky.uniforms));
+ assert.equal(a.customProgramCacheKey(),original+'|uw-snu-water-sky-v3');
+ assert.notEqual(a.customProgramCacheKey(),b.customProgramCacheKey());
+ assert.equal(a.customProgramCacheKey(),c.customProgramCacheKey());
+ for(const m of [material,a,b,c])m.dispose();
+ console.log('SNU water shader cache: dynamic variants and original Three callback keys retained');
 }
