@@ -361,6 +361,11 @@ export function researchPlan(b) {
          add("metal",t+side*(center/2+half/2),cy+level*(glassHeight-rail)/2,half,rail,.08,.16);
          panels.at(-1).lsbNorthWindowFrame=level<0?"sill":"head";
         }
+        // Mission Glass close-up shows a slim horizontal joint across the
+        // vertical blue glazing. Split at the existing center mullion and
+        // jambs; estimated upper transom position and 35 mm face.
+        add("metal",t+side*(center/2+half/2),cy+glassHeight*.28,half,.035,.08,.16);
+        panels.at(-1).lsbNorthWindowFrame="transom";
        }
       }
      }

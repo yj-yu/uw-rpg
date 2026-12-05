@@ -1133,7 +1133,8 @@ for(const b of hits){
      const along=q=>(q.x-x)*Math.cos(angle)-(q.z-z)*Math.sin(angle);
      const outward=q=>(q.x-x)*Math.sin(angle)+(q.z-z)*Math.cos(angle);
      const group=northFrames.filter(q=>q.angle===angle&&Math.abs(outward(q))<1e-7&&Math.abs(along(q))<w/2&&Math.abs(q.y-cy)<fh/2);
-     assert.equal(group.length,6);framed++;
+     assert.equal(group.length,8);framed++;
+     assert.equal(group.filter(q=>q.lsbNorthWindowFrame==='transom').length,2);
      const half=(w-.10-.055)/2,gh=fh*.88;
      for(const q of group){
       assert.equal(q.mat,'metal');assert.equal(q.d,.08);
@@ -1141,16 +1142,18 @@ for(const b of hits){
        assert.equal(q.w,.05);assert.equal(q.ht,gh);
        assert(Math.abs(Math.abs(along(q))-(w-.05)/2)<1e-7);
       }else{
-       assert(Math.abs(q.w-half)<1e-8);assert.equal(q.ht,.045);
+       assert(Math.abs(q.w-half)<1e-8);assert.equal(q.ht,q.lsbNorthWindowFrame==='transom'?.035:.045);
        assert(Math.abs(Math.abs(along(q))-q.w/2-.055/2)<1e-7);
        assert(Math.abs(Math.abs(along(q))+q.w/2-w/2+.05)<1e-7);
-       assert(Math.abs(q.y-cy-(q.lsbNorthWindowFrame==='sill'?-1:1)*(gh-.045)/2)<1e-7);
+       const dy=q.lsbNorthWindowFrame==='transom'?gh*.28:(q.lsbNorthWindowFrame==='sill'?-1:1)*(gh-.045)/2;
+       assert(Math.abs(q.y-cy-dy)<1e-7);
+       if(q.lsbNorthWindowFrame==='transom')assert(dy+q.ht/2<gh/2-.045);
       }
      }
     }
    }
   }
-  assert(framed>0);assert.equal(northFrames.length,framed*6);
+  assert(framed>0);assert.equal(northFrames.length,framed*8);
   // Tall northern podium glazing meets the plinth. Head/sill pieces fit
   // between uninterrupted jambs and the central mullion.
   const podiumFrames=p.panels.filter(a=>a.lsbPodiumFrame);
