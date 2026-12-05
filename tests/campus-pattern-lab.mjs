@@ -223,7 +223,7 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  body.replaceChildren();const hr=mount({progress:hp,landmarks},doc,storage);hr.open();check(hr.count===before+4&&hr.nextTarget===null,'HUB restored');
  store.set('uw-campus-codex-v1',JSON.stringify({'hub-rso':true,'future-stamp':true}));
  body.replaceChildren();const legacy=mount({progress:hp,landmarks},doc,storage);legacy.open();
- check(legacy.count===1,'legacy HUB stamp restored');click('Next quest step');
+ check(legacy.count===1,'legacy HUB stamp restored');click('Campus quests');click('✓ Find Your People');check(!button('Continue followed quest').hidden,'collected step can continue without repeating quiz');check(all(body).some(e=>e.textContent==='Stamp already collected. You may revisit this activity.'),'collected status displayed');click('Continue followed quest');check(all(body).some(e=>e.tag==='h3'&&e.textContent==='A Break Between Classes'),'collected step continues directly');click('Next quest step');
  check(all(body).some(e=>e.tag==='h3'&&e.textContent==='A Break Between Classes'),'legacy HUB stamp skips first stage');
  }
 
