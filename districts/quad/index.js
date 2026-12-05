@@ -285,8 +285,15 @@ export function quadPetalFrame(x,z,heightAt,blocked=()=>false,surfaceLift=.045,t
  if(!Number.isFinite(h))return null;
  // The KAIST-derived exact triangle grade already contains both derivatives.
  // Do not sample across a DEM edge (or do four redundant height lookups).
- let grade=terrainGrade?.(x,z);
- if(grade==null){
+ // The shared Seattle triangleHeight clamps queries to the DEM extent.
+ // If an exact rendered mesh is available, a failed triangle lookup must
+ // not fall back to those clamped samples: they can fabricate a grade
+ // beyond the mesh boundary or across an invalid vertex.
+ let grade;
+ if(typeof terrainGrade==='function'){
+  grade=terrainGrade(x,z);
+  if(grade==null)return null;
+ }else{
   const d=.12,a=heightAt(x-d,z),b=heightAt(x+d,z),c=heightAt(x,z-d),e=heightAt(x,z+d);
   if(![a,b,c,e].every(Number.isFinite))return null;
   grade=[(b-a)/(2*d),(e-c)/(2*d)];
