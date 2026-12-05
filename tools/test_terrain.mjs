@@ -285,7 +285,7 @@ assert.equal(moonIllumination(unitX,{x:1+1e-12,y:0,z:0}),0);
 assert.equal(moonIllumination(unitX,{x:-1-1e-12,y:0,z:0}),1);
 assert(moonIllumination(sunAt(99,10+17/60),moonAt(Date.UTC(2024,3,8,10,17)))<.01);
 assert(moonIllumination(sunAt(84,23),moonAt(Date.UTC(2024,2,24,23)))>.99);
-assert(skySource.includes('uNight*uMoonPhase'));
+assert(skySource.includes('uMoonHalo*uMoonPhase'));
 console.log('SNU lunar lighting phase: new/full/quarter, clamp and shader uniform checks passed');
 
 
