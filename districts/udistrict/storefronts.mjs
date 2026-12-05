@@ -107,14 +107,20 @@ export function planStorefronts(world,batchedIds){
  };
  // A repeated OSM building ID is ambiguous: two overlays can share one
  // batch owner and overlap. Keep every valid ring as an occluder, but do
- // not decorate any shell with a duplicated or missing identifier.
+ // not decorate any shell with a duplicated or missing identifier. Count
+ // malformed records too: they still make ownership ambiguous, even when
+ // they cannot supply an occluding ring. Numeric/string IDs share a key.
  const idCounts=new Map();
- for(const {b} of rings)idCounts.set(b.id,(idCounts.get(b.id)||0)+1);
+ for(const b of Array.isArray(world.buildings)?world.buildings:[]){
+  if(b?.id==null)continue;
+  const id=String(b.id);
+  idCounts.set(id,(idCounts.get(id)||0)+1);
+ }
  const result=[];
  const protectedTypes=new Set(['university','school','college','kindergarten','hospital','civic','public','church','chapel','cathedral','mosque','synagogue','temple','dormitory','house','detached','semidetached_house','terrace','residential','apartments']);
  for(const {b,p:rawRing} of rings){
   let p=rawRing;
-  if(b.id==null||idCounts.get(b.id)!==1)continue;
+  if(b.id==null||idCounts.get(String(b.id))!==1)continue;
   if(batchedIds!==undefined&&!batchedIds.has(b.id))continue;
   const t=b.tags||{};
   // A shop tag can describe an institutional workshop or a business inside
