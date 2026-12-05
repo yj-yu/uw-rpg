@@ -16,6 +16,9 @@ export function planStorefronts(world,batchedIds){
  const surfaceTag=value=>value==null||value===''||value==='no';
  // An area highway is a surface outline, not a mapped centerline. A
  // nonzero layer is not confirmed at grade relative to the storefront.
+ // KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+ // excludes indoor roads. Preserve explicit indoor=no in this OSM adapter;
+ // an explicitly underground/underwater location cannot anchor a facade.
  const groundLayer=value=>value==null||value===''||value==='0'||value===0;
  // Match the shared terrain adapter's dense-input rule: Array.every skips holes.
  const station=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
@@ -25,7 +28,7 @@ export function planStorefronts(world,batchedIds){
   return true;
  };
  if(!station(world?.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
- const ave=(Array.isArray(world.roads)?world.roads:[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r?.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&groundLayer(r.tags?.layer)&&r.tags?.area!=='yes'&&Array.isArray(r.points));
+ const ave=(Array.isArray(world.roads)?world.roads:[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r?.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&groundLayer(r.tags?.layer)&&surfaceTag(r.tags?.indoor)&&!['underground','underwater'].includes(r.tags?.location)&&r.tags?.area!=='yes'&&Array.isArray(r.points));
  const segments=[];
  for(const r of ave)for(let i=1;i<r.points.length;i++){
   let a=r.points[i-1],b=r.points[i];
