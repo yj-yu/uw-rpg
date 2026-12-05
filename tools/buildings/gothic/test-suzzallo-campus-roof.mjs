@@ -461,8 +461,8 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const tex=high.material.map;assert(tex?.isDataTexture);assert.equal(tex,low.material.map);
  for(const m of [high,low]){assert.equal(m.material.bumpMap,tex);assert.equal(m.material.bumpScale,-.025);}
  for(const original of originals)assert.equal(original.mat.bumpMap,null);
- assert.equal(tex.image.width,64);assert.equal(tex.image.height,32);
- assert.equal(tex.image.data.byteLength,8192);assert.equal(tex.wrapS,T.RepeatWrapping);
+ assert.equal(tex.image.width,128);assert.equal(tex.image.height,64);
+ assert.equal(tex.image.data.byteLength,32768);assert.equal(tex.wrapS,T.RepeatWrapping);
  assert.equal(tex.wrapT,T.RepeatWrapping);assert.equal(tex.minFilter,T.LinearMipmapLinearFilter);assert(tex.generateMipmaps);
  for(const [i,m] of [high,low].entries()){
   assert.notEqual(m.geometry,originals[i].g);assert.notEqual(m.material,originals[i].mat);
@@ -472,23 +472,26 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(uv.count,a.count);
   for(let j=0;j<a.count;j++){
    const d=(a.getX(j)+model.position.x-cx)*(cx-ax)+(a.getZ(j)+model.position.z-cz)*(cz-az)+1;
-   assert(Math.abs(uv.getX(j)-(d-near)/.44)<1e-4);
-   assert(Math.abs(uv.getY(j)-(a.getY(j)-eave)/.15)<1e-4);
+   assert(Math.abs(uv.getX(j)-(d-near)/.88)<1e-4);
+   assert(Math.abs(uv.getY(j)-(a.getY(j)-eave)/.30)<1e-4);
   }
  }
  const data=tex.image.data;
  const mortar=new T.Color(0xb7a58e),brick=new T.Color(0x986c51);
  for(const m of [high,low])assert(m.material.color.equals(new T.Color(0xffffff)));
- for(let y=0;y<32;y++)for(let x=0;x<64;x++){
-  const row=Math.floor(y/16),column=Math.floor(((x+row*16)%64)/32);
+ const shades=[226,238,230,232,235,229,237,225,231,236,227,234,233,224,239,228];
+ for(let y=0;y<64;y++)for(let x=0;x<128;x++){
+  const row=Math.floor(y/16),column=Math.floor(((x+row*16)%128)/32);
   const joint=y%16===0||(x+row*16)%32===0;
-  const color=joint?mortar:brick,shade=joint?1:(228+(row*13+column*7)%13)/255;
-  const i=4*(y*64+x);
+  const color=joint?mortar:brick,shade=joint?1:shades[row*4+column]/255;
+  const i=4*(y*128+x);
   assert.deepEqual([...data.slice(i,i+4)],[...['r','g','b'].map(k=>Math.round(255*color[k]*shade)),255]);
  }
- assert(data[4*64]>data[4*17*64]);
+ const shadeAt=(row,col)=>data[4*((row*16+8)*128+(col*32+16-row*16+128)%128)];
+ assert(new Set(Array.from({length:16},(_,i)=>shadeAt(Math.floor(i/4),i%4))).size>=5);
+ assert(data[4*128]>shadeAt(1,0));
  // Negative height scale makes the brighter mortar lower than brick faces.
- assert(high.material.bumpScale*data[4*64]<high.material.bumpScale*data[4*17*64]);
+ assert(high.material.bumpScale*data[4*128]<high.material.bumpScale*shadeAt(1,0));
  model.remove(root);assert.equal(model.children.length,before);
 }
 
