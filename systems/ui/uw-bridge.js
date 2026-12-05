@@ -40,7 +40,7 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  $('ui-layout-reset').onclick=()=>window.Panels?.resetAll();
  $('ui-return').onclick=()=>{$('game-options').close();reset()};
  $('mp-chat-form').onsubmit=e=>{e.preventDefault()};
- addEventListener('keydown',e=>{if(e.repeat||e.target.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;if(e.code==='KeyO')window.__ui.openSettings();if(e.code==='KeyV')$('view-mode').click()});
+ addEventListener('keydown',e=>{if(e.repeat||e.target.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]')||document.body.classList.contains('pn-edit')||document.body.classList.contains('pn-drag-any'))return;if(e.code==='KeyO')window.__ui.openSettings();if(e.code==='KeyV')$('view-mode').click()});
  const menu=window.UWRPG.initGwanakUI(w);
  const hud=window.UWRPG.initGwanakPolish(w);
  const mini=$('mini'),c=mini.getContext('2d');
@@ -57,7 +57,7 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
   if(target){const mx=Math.max(9,Math.min(mini.width-9,X(target.x))),mz=Math.max(9,Math.min(mini.height-9,Z(target.z)));c.beginPath();c.moveTo(mx,mz-7);c.lineTo(mx+7,mz);c.lineTo(mx,mz+7);c.lineTo(mx-7,mz);c.closePath();c.fillStyle=progress.jobTarget?'#ffd46b':'#bfa1ff';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();}
   c.fillStyle='#ffcd58';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(mini.width/2,mini.height/2,5,0,Math.PI*2);c.fill();c.stroke();
  }
- return {get paused(){return w.uiPaused||!!document.querySelector('dialog[open]')||document.body.classList.contains('pn-edit')},update(t){
+ return {get paused(){return w.uiPaused||!!document.querySelector('dialog[open]')||(document.body.classList.contains('pn-edit')||document.body.classList.contains('pn-drag-any'))},update(t){
    menu(t);hud(t);if(t-last<350)return;last=t;
    $('ui-level').textContent='Lv '+progress.rank;$('ui-cash').textContent=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(progress.state.cash);$('ui-visited').textContent=progress.state.visited.length;$('xp-fill').style.width=(progress.state.xp%200)/2+'%';$('ui-xp').textContent=progress.state.xp+' XP';drawMini();
  }};
