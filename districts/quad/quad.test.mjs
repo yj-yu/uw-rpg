@@ -2534,3 +2534,45 @@ if(T){
   .some(s=>s[2]===0&&s[4]));
  console.log('Quad clearance follows filled mapped pedestrian areas and concave gaps');
 }
+
+
+// Crown fitting reuses the existing OSM footprint distance and actual
+// KAIST-derived crown envelope; no new planting sites or collision changes.
+if(T){
+ const rect=(x,z,X,Z)=>[[x,z],[X,z],[X,Z],[x,Z],[x,z]];
+ const map={...w,trees:[{id:1,point:[0,0],tags:{species:'Yoshino Cherry'}}],roads:[],buildings:[]};
+ const options={heightAt:()=>30,season:'spring',crownLod:true};
+ const group=createQuadDistrict(T,map,options);
+ assert.deepEqual(group.userData.crownFootprintFit,{fitted:0,omitted:0});
+ const crownName='Yoshino seasonal crowns';
+ const mesh=group.getObjectByName(crownName);
+ const maxRadius=g=>{
+  const p=g.attributes.position;let radius=0;
+  for(let i=0;i<p.count;i++)radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
+  return radius;
+ };
+ assert(maxRadius(mesh.geometry)>=maxRadius(group.getObjectByName(crownName+' distant').geometry));
+ let fitted=0;
+ for(const x of [2.5,3,3.5,4,4.5,5,5.5,6]){
+  const wall={points:rect(x,-9,x+5,9),tags:{building:'yes'}};
+  const layout={...map,buildings:[wall]};
+  const result=createQuadDistrict(T,layout,options);
+  const winter=createQuadDistrict(T,layout,{...options,season:'winter'});
+  assert.deepEqual(result.userData.sites,[[0,0]]);
+  assert.deepEqual(result.getObjectByName('Yoshino trunks and branches').instanceMatrix.array,
+    winter.getObjectByName('Yoshino trunks and branches').instanceMatrix.array);
+  fitted+=result.userData.crownFootprintFit.fitted;
+  for(const name of [crownName,crownName+' distant']){
+   const m=result.getObjectByName(name),matrix=new T.Matrix4(),v=new T.Vector3(),p=m.geometry.attributes.position;
+   for(let i=0;i<m.count;i++){
+    m.getMatrixAt(i,matrix);
+    for(let j=0;j<p.count;j++){
+     v.fromBufferAttribute(p,j).applyMatrix4(matrix);
+     assert(!(v.x>=x&&v.x<=x+5&&v.z>=-9&&v.z<=9));
+    }
+   }
+  }
+ }
+ assert(fitted>0);
+ console.log('Quad crown meshes stay outside mapped building footprints at both LODs');
+}
