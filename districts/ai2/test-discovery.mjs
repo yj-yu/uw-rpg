@@ -2140,3 +2140,29 @@ test('both clipped distance ranges may be absent while the dry NAVD88 profiles r
   assert(p.story.includes('Nearest mapped boundary distance range unavailable for primary entry and alternative entry.'));
   assert(!p.story.includes('sampled straight-line distances to the mapped NHD boundary along the 6 m local entries'));
 });
+
+
+test('missing water datum does not hide a clipped horizontal approach range',()=>{
+  const w={...world,bounds:cropBounds(-1,-25,40,25),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',outer:[[-1,8],[40,8],[40,20],[-1,20],[-1,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+  assert.equal(p.waterEvidence.modelWaterLevelMetres,null);
+  assert.equal(p.waterEvidence.primaryApproachBoundaryDistance,undefined);
+  assert.deepEqual(p.waterEvidence.alternativeApproachBoundaryDistance,{minimumMetres:8,maximumMetres:8});
+  assert.equal(p.waterEvidence.primaryApproachGroundMinusWater,undefined);
+  assert(p.story.includes('Nearest mapped boundary distance range unavailable for primary entry.'));
+  assert(p.story.includes('without estimating its boundary-distance range or water datum'));
+  assert(!p.story.includes('Retain the independently dry model datum offsets'));
+});
+test('both clipped horizontal ranges are explained when the vertical datum is missing',()=>{
+  const w={...world,bounds:cropBounds(-1,-25,21,25),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',outer:[[-1,8],[21,8],[21,20],[-1,20],[-1,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+  assert.equal(p.waterEvidence.primaryApproachBoundaryDistance,undefined);
+  assert.equal(p.waterEvidence.alternativeApproachBoundaryDistance,undefined);
+  assert(p.story.includes('Nearest mapped boundary distance range unavailable for primary entry and alternative entry.'));
+  assert(!p.story.includes('sampled straight-line distances to the mapped NHD boundary along the 6 m local entries'));
+  assert(!p.story.includes('Retain the independently dry model datum offsets'));
+});
