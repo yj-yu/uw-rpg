@@ -4,6 +4,7 @@
 // https://kingcounty.gov/en/dept/dnrp/nature-recreation/parks-recreation/king-county-parks/trails/leafline-trails/burke-gilman
 // https://www.weberthompson.com/ai-research-institute-northlake-commons/
 // Original adapter only: no upstream source copied, no new XP, UI or storage system.
+import {DISTRICT_JOBS} from '../../systems/progression.js';
 const sites = [
   {ids:[163631482,163631468], road:'Burke-Gilman Trail', name:'Ai2 Research Walk — Burke-Gilman Trail', highway:'cycleway', story:'Map a commuting corridor. Follow the former railway trail and record how a shared route connects research and campus life.', source:'https://kingcounty.gov/en/dept/dnrp/nature-recreation/parks-recreation/king-county-parks/trails/leafline-trails/burke-gilman'},
   {ids:[66775791], road:'Waterway 15 Path', name:'Ai2 Research Walk — Waterway 15', highway:'footway', story:'Collect a virtual shoreline observation. Compare mapped water and land elevation without assuming an underwater depth.', source:'https://www.openstreetmap.org/way/66775791'},
@@ -27,7 +28,8 @@ const unavailableWalk = t =>
   (t.construction!=null && t.construction!=='no') ||
   // A stale highway tag can coexist with an OSM lifecycle marker. A static
   // research walk must not route onto a proposed or retired facility.
-  ['disused','abandoned','proposed','demolished','removed'].some(k=>
+  // https://wiki.openstreetmap.org/wiki/Lifecycle_prefix
+  ['construction','disused','abandoned','proposed','planned','demolished','removed','razed','destroyed','was'].some(k=>
     (t[k]!=null && t[k]!=='no') || Object.hasOwn(t,k+':highway'));
 const directionalAccess = t => Object.keys(t).some(k=>/^(foot|access):(forward|backward)(:|$)/.test(k));
 // A conditional tag whose value is missing or malformed is not proof of
@@ -105,7 +107,7 @@ function validatedApproach(p, points, blocked, height, direction) {
     // shortcut. Return the route in walking order, entry to checkpoint.
     route.push(last);
     remaining-=travel;
-    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,ascent,descent,maxUphill,maxDownhill,points:route.reverse(),samples};
+    if(remaining<=1e-9)return {maxGrade,entryElevation:previous,netRise:checkpointElevation-previous,ascent,descent,maxUphill,maxDownhill,points:route.reverse(),samples,walkingWayDirection:-direction};
     x=bx;z=bz;
   }
   return null;
@@ -113,7 +115,7 @@ function validatedApproach(p, points, blocked, height, direction) {
 // Both independent entries share the same walking-order summary. Retain
 // the final mapped leg, not just the entry-to-checkpoint chord.
 function summarizeApproach(g) {
-  const roundMetre=v=>Math.round(v*10)/10 || 0;
+  const roundMetre=signedDecimetres;
   const route=g.points, entry=route[0], end=route.at(-1);
   const previous=route.slice(0,-1).reverse().find(q=>Math.hypot(end[0]-q[0],end[1]-q[1])>1e-6);
   return {
@@ -129,6 +131,12 @@ function summarizeApproach(g) {
 }
 // Walking order, with chainage measured from the validated entry. Keep the
 // profile separate from the compact map polyline and report model values only.
+// Journal ranges round the original samples directly to decimetres.
+// Rounding the millimetre profile first can cross a half-decimetre boundary.
+function elevationRange(g) {
+  const elevations=g.samples.map(s=>s.elevation);
+  return {minimumMetres:signedDecimetres(Math.min(...elevations)),maximumMetres:signedDecimetres(Math.max(...elevations))};
+}
 function summarizeProfile(g) {
   const round=v=>Math.round(v*1000)/1000 || 0;
   return g.samples.slice().reverse().map((s,i,a)=>({
@@ -154,7 +162,7 @@ function steepestSection(g) {
   return {startDistanceMetres:round(6-best.a.distanceFromCheckpoint),
     endDistanceMetres:round(6-best.b.distanceFromCheckpoint),
     startXZ:best.a.xz.slice(),endXZ:best.b.xz.slice(),
-    signedGradePercent:Math.round(best.grade*10)/10||0};
+    signedGradePercent:signedDecimetres(best.grade)};
 }
 export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
   // The demo world is not geographic. The collision callback must be the shared
@@ -215,13 +223,24 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(!Number.isFinite(y))return false;
         // Values describe the rendered dry-ground model, not a survey, water
         // depth or accessibility rating. The shared terrain loader validates NAVD88.
-        p.observation={approachMetres:6,maxSampledGradePercent:Math.round(chosen.maxGrade*1000)/10,groundElevationMetres:Math.round(y*10)/10,
+        p.observation={approachMetres:6,maxSampledGradePercent:Math.round(chosen.maxGrade*1000)/10,groundElevationMetres:signedDecimetres(y),
           maxSampledUphillGradePercent:Math.round(chosen.maxUphill*1000)/10 || 0,
           maxSampledDownhillGradePercent:Math.round(chosen.maxDownhill*1000)/10 || 0};
         // A local six-metre approach cue for the shared journal/map; not a
         // full route from the player, nor a surveyed accessibility claim.
         p.approach=summarizeApproach(chosen);
+        // OSM incline is signed in node order. The validated samples walk
+        // from entry toward the checkpoint, opposite the outward scan.
+        const mappedIncline=inclinePercent(typeof t.incline==='string'?t.incline.trim():null);
+        // The validated model mean is independent of mapper-supplied incline.
+        p.modelMeanGradeEvidence={primaryWalkingPercent:meanWalkingGrade(chosen)};
+        if(mappedIncline!==null){
+          p.mappedInclineEvidence={primaryWalkingPercent:mappedIncline*chosen.walkingWayDirection||0};
+          const difference=gradeDifference(chosen,mappedIncline);
+          if(difference!==null)p.modelMinusMappedGradeEvidence={primaryPercentagePoints:difference};
+        }
         p.approachProfile=summarizeProfile(chosen);
+        p.approachElevationRange=elevationRange(chosen);
         p.approachSteepestSection=steepestSection(chosen);
         const entry=p.approach.points[0];
         // Preserve a second independently validated local entry when it is
@@ -229,7 +248,15 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         if(alternate){
           const e=alternate.points[0], dx=e[0]-p.x,dz=e[1]-p.z;
           if(Math.hypot(e[0]-entry[0],e[1]-entry[1])>=1 && Math.hypot(dx,dz)>=1){
+            p.modelMeanGradeEvidence.alternativeWalkingPercent=meanWalkingGrade(alternate);
+            if(p.mappedInclineEvidence){
+              p.mappedInclineEvidence.alternativeWalkingPercent=mappedIncline*alternate.walkingWayDirection||0;
+              const difference=gradeDifference(alternate,mappedIncline);
+              if(p.modelMinusMappedGradeEvidence && difference!==null)
+                p.modelMinusMappedGradeEvidence.alternativePercentagePoints=difference;
+            }
             p.alternativeApproachProfile=summarizeProfile(alternate);
+            p.alternativeApproachElevationRange=elevationRange(alternate);
             p.alternativeApproachSteepestSection=steepestSection(alternate);
             p.alternativeApproach={
               // Preserve the actual validated polyline for the existing map adapter.
@@ -259,10 +286,10 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // Keep mapped attributes separate from DEM observations: OSM incline
         // is a way-level tag, not a measured grade at this checkpoint.
         const mapEvidence={url:'https://www.openstreetmap.org/way/'+wayId};
-        for(const key of ['surface','width','incline']){
+        for(const key of ['surface','width','incline','bicycle','foot','segregated']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachElevationRange:p.approachElevationRange,approachSteepestSection:p.approachSteepestSection,mapEvidence,modelMeanGradeEvidence:p.modelMeanGradeEvidence,...(p.mappedInclineEvidence?{mappedInclineEvidence:p.mappedInclineEvidence}:{}),...(p.modelMinusMappedGradeEvidence?{modelMinusMappedGradeEvidence:p.modelMinusMappedGradeEvidence}:{}),...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachElevationRange:p.alternativeApproachElevationRange,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
   }
@@ -301,7 +328,7 @@ function distanceToCoverageEdge(target, world) {
 // can still have three collinear vertices, and must not be presented as a
 // shoreline. Anchor the area calculation locally to avoid cancellation.
 function hasBoundaryArea(ring) {
-  if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
+  if(!Array.isArray(ring)||ring.length<4||!Array.from(ring).every(point)||
      ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]||
      new Set(ring.map(p=>p.join(','))).size<3)return false;
   const [x0,z0]=ring[0];
@@ -386,10 +413,86 @@ function simpleBoundary(r) {
   }
   return true;
 }
-function attachWaterEvidence(target, terrain, world) {
-  if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
+// Round signed elevation differences symmetrically, including negative half-tenths.
+// Use the same convention for shoreline, shared datum and peer comparisons.
+const signedDecimetres = value => Math.sign(value)*Math.round(Math.abs(value)*10)/10 || 0;
+// Compare the same validated dry approach samples with the existing model datum.
+// Re-sample the unrounded heights at those coordinates, not the displayed profile.
+// This is a range of sampled land elevations, not a flood or depth estimate.
+function approachDatumRange(profile,height,level) {
+  if(!Array.isArray(profile)||!profile.length)return null;
+  const offsets=profile.map(s=>height(...s.xz)-level);
+  if(!offsets.every(Number.isFinite))return null;
+  return {minimumMetres:signedDecimetres(Math.min(...offsets)),
+    maximumMetres:signedDecimetres(Math.max(...offsets))};
+}
+// Shared projection for the checkpoint and each validated walking sample.
+function boundaryProjection(x,z,start,end) {
+  const [ax,az]=start,[bx,bz]=end;
+  const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+  if(!Number.isFinite(len2)||len2===0)return null;
+  const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/len2));
+  const px=ax+t*dx,pz=az+t*dz,d=Math.hypot(x-px,z-pz);
+  return Number.isFinite(d)?{x:px,z:pz,d}:null;
+}
+// Distances are to the existing NHD polygon boundary, not a walkable route.
+// A clipped extent or a sample inside mapped water cannot establish a dry
+// local approach's boundary-distance range, even if a callback reports dry.
+// Reuse the validated NHD polygons for inland datum notes as well as
+// waterfront distance notes. A segment touching a mapped boundary cannot
+// establish dry land, even when the runtime wet callback disagrees.
+function mappedDryPoint(xz,lakes,segments) {
+  const [x,z]=xz;
+  return !lakes.some(lake=>ring(x,z,lake.outer)&&!lake.holes.some(h=>ring(x,z,h))) &&
+    !segments.some(([a,b])=>boundarySegmentsTouch(xz,xz,a,b));
+}
+function mappedDryProfile(profile,lakes,segments) {
+  if(!Array.isArray(profile)||!profile.length)return false;
+  let previous=null;
+  for(const {xz} of profile){
+    if(!mappedDryPoint(xz,lakes,segments) ||
+       (previous&&segments.some(([a,b])=>boundarySegmentsTouch(previous,xz,a,b))))return false;
+    previous=xz;
+  }
+  return true;
+}
+function approachBoundaryRange(profile,lakes,segments,world) {
+  if(!mappedDryProfile(profile,lakes,segments))return null;
+  let minimum=Infinity,maximum=0,entryDistance=null,checkpointDistance=null;
+  const observations=[];
+  for(const sample of profile){
+    const [x,z]=sample.xz;
+    let d=Infinity;
+    for(const [a,b] of segments){
+      const q=boundaryProjection(x,z,a,b);
+      if(q)d=Math.min(d,q.d);
+    }
+    const coverage=distanceToCoverageEdge({x,z},world);
+    if(!Number.isFinite(d)||!Number.isFinite(coverage)||d<=1e-6||d+.002>=coverage)return null;
+    minimum=Math.min(minimum,d);maximum=Math.max(maximum,d);
+    observations.push({distance:d,chainage:sample.distanceMetres});
+    if(entryDistance===null)entryDistance=d;
+    checkpointDistance=d;
+  }
+  // Profiles are in walking order. Subtract unrounded distances so two
+  // rounded endpoints cannot exaggerate or erase a local change.
+  // Identify the nearest sampled station, not the unsampled continuous minimum.
+  // Resolve ties against the final unrounded minimum; equal samples need
+  // not be contiguous, and do not define a unique closest station.
+  const closest=observations.filter(s=>s.distance-minimum<=1e-6);
+  return {range:{minimumMetres:signedDecimetres(minimum),maximumMetres:signedDecimetres(maximum)},
+    netChangeMetres:signedDecimetres(checkpointDistance-entryDistance),
+    closestSample:{firstChainageMetres:closest[0].chainage,lastChainageMetres:closest.at(-1).chainage,count:closest.length}};
+}
+// Validate mapped water geometry independently of waterfront marker placement.
+// Inland research still needs this check when Waterway 15 is unavailable.
+function validatedLakeGeometry(terrain) {
+  if(!Array.isArray(terrain.polygons))return null;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
-  if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
+  if(!lakes.length)return null;
+  // A missing or inconsistent water level invalidates the vertical datum,
+  // not the independently mapped polygon geometry used for dry-route checks.
+  const level=lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level)?lakes[0].level:null;
   // Multiple NHD parts may contain duplicate or intersecting exterior
   // rings. Without a verified polygon union their shared edges are not
   // trustworthy shoreline evidence. Fail closed for touching/overlapping
@@ -401,9 +504,7 @@ function attachWaterEvidence(target, terrain, world) {
       if(!disjointHoles(lakes[i].outer,lakes[j].outer))return;
     }
   }
-  let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
-  // Preserve the original mapped segment; the nearest edge may bound a dry island.
-  const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
+  const segments=[], boundaryEdges=[];
   for(const lake of lakes){
     if(!Array.isArray(lake.holes))return;
     // A hole cannot extend beyond the outer ring's bounding box. Reject
@@ -429,37 +530,87 @@ function attachWaterEvidence(target, terrain, world) {
         // under NHD ring reversal, rotation or polygon ordering.
         const a=ring[i-1], b=ring[i];
         const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
-        const [ax,az]=start, [bx,bz]=end;
-        const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+        const len2=(end[0]-start[0])**2+(end[1]-start[1])**2;
         if(!Number.isFinite(len2)||len2===0)continue;
-        const t=Math.max(0,Math.min(1,((target.x-ax)*dx+(target.z-az)*dz)/len2));
-        const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
-        if(!Number.isFinite(d))continue;
         const segment=[start,end];
-        if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
-          distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
-        }
+        segments.push(segment);
+        boundaryEdges.push({segment,kind});
       }
     }
   }
+  return {lakes,segments,boundaryEdges,level};
+}
+function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
+  if(target.osmId!==66775791 || !geometry)return;
+  const {lakes,segments,boundaryEdges,level}=geometry;
+  let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
+  // Retain candidates within the current minimum tolerance; determine ties
+  // against the final minimum, not a chain of successively closer edges.
+  let nearCandidates=[];
+  const tieTolerance=1e-6; // Numerical tolerance, not a survey accuracy claim.
+  // Preserve the original mapped segment; the nearest edge may bound a dry island.
+  const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
+  for(const {segment,kind} of boundaryEdges){
+    const [start,end]=segment;
+    const projection=boundaryProjection(target.x,target.z,start,end);
+    if(!projection)continue;
+    const {x,z,d}=projection;
+    // Two distinct equally near points do not define a unique bearing.
+    // Keep the canonical nearest point for reproducibility, but withhold
+    // the compass cue. Adjacent edges sharing a closest vertex are not ambiguous.
+    if(d<distance-tieTolerance)nearCandidates=[];
+    if(d<=distance+tieTolerance)nearCandidates.push({d,x,z});
+    if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
+      distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
+    }
+  }
+  // The shared wet() predicate and mapped NHD polygons must agree on
+  // strictly interior water. Preserve the existing exact-edge observation
+  // (no compass bearing), but never propagate a contradictory dry interior
+  // observation as the common water datum for other field checkpoints.
+  if(distance>1e-6 && lakes.some(lake=>ring(target.x,target.z,lake.outer) &&
+    !lake.holes.some(h=>ring(target.x,target.z,h))))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
+  const bearingAmbiguous=nearCandidates.some(q=>q.d-distance<=tieTolerance &&
+    Math.hypot(q.x-nearest[0],q.z-nearest[1])>tieTolerance);
+  const primaryBoundary=approachBoundaryRange(target.approachProfile,lakes,segments,world);
+  const alternativeBoundary=approachBoundaryRange(target.alternativeApproachProfile,lakes,segments,world);
+  // Dry-ground offsets require the same independent NHD check as boundary
+  // distances. A dry runtime callback can disagree with a mapped wet sample
+  // or a clipped boundary; do not label that entry a dry-ground observation.
+  const primary=primaryBoundary&&Number.isFinite(level)?approachDatumRange(target.approachProfile,sampledHeight,level):null;
+  const alternative=alternativeBoundary&&Number.isFinite(level)?approachDatumRange(target.alternativeApproachProfile,sampledHeight,level):null;
+  // A marker exactly on the NHD edge is not verified dry ground, even
+  // when the renderer's wet predicate says otherwise. Keep the boundary
+  // observation but do not attach a land offset or share it as a dry reference.
+  const dryMarker=distance>tieTolerance && mappedDryPoint([target.x,target.z],lakes,segments);
   target.waterEvidence={
+    ...(primaryBoundary?{primaryApproachBoundaryDistance:primaryBoundary.range,
+      primaryApproachBoundaryNetChangeMetres:primaryBoundary.netChangeMetres,
+      primaryApproachClosestBoundarySample:primaryBoundary.closestSample}:{}),
+    ...(alternativeBoundary?{alternativeApproachBoundaryDistance:alternativeBoundary.range,
+      alternativeApproachBoundaryNetChangeMetres:alternativeBoundary.netChangeMetres,
+      alternativeApproachClosestBoundarySample:alternativeBoundary.closestSample}:{}),
+    ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
+    ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
     waterBody:'Lake Union',verticalDatum:'NAVD88',
-    modelWaterLevelMetres:lakes[0].level,
+    modelWaterLevelMetres:level,
     mappedBoundaryDistanceMetres:Math.round(distance*10)/10 || 0,
     // Seattle local metres: east is +x, north is -z. A compass observation
     // points toward the mapped polygon edge, NOT a walkable route or depth.
     nearestMappedBoundaryXZ:nearest.map(v=>Math.round(v*100)/100 || 0),
     boundaryKind,
     mappedBoundarySegmentXZ:nearestSegment.map(p=>p.slice()),
-    boundaryBearingDegrees:distance<1e-6?null:
+    ...(distance>=tieTolerance && bearingAmbiguous?{boundaryBearingAmbiguous:true}:{}),
+    boundaryBearingDegrees:distance<tieTolerance || bearingAmbiguous?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
-    modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
+    ...(dryMarker&&Number.isFinite(level)?{modelGroundMinusWaterMetres:signedDecimetres(ground-level)}:{}),
     source:'Washington Ecology NHD / USACE Seattle District'
   };
+  return;
 }
 // Use the existing quest story slot so the journal does not need a second
 // renderer, save schema or reward path. These are virtual field notes, not
@@ -474,10 +625,57 @@ function steepIntervalNote(section, label) {
   const grade=section.signedGradePercent;
   return label+': '+where+' from its entry, '+Math.abs(grade).toFixed(1)+'% '+(grade>0?'uphill':'downhill')+' (sampled model grade).';
 }
+// OSM surface tags describe the mapped way, not the entire route or its
+// condition today. Reuse the same display guard for local and peer notes.
+const displaySurface = value => typeof value==='string' && /^[a-z][a-z_]{0,39}$/.test(value)
+  ? value.replace(/_/g,' ') : null;
+// OSM width is a way-level annotation, not a measured clear path width.
+const displayWidthMetres = value => typeof value==='string' &&
+  /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(value) &&
+  Number.isFinite(parseFloat(value)) && parseFloat(value)>0 ? parseFloat(value) : null;
+// https://wiki.openstreetmap.org/wiki/Key:incline — signed percent in way direction.
+// Only numeric finite percent tags are eligible; do not interpret "up" or "down".
+function meanWalkingGrade(approach) {
+  const percent=approach.netRise/6*100;
+  return Math.sign(percent)*Math.round(Math.abs(percent)*10)/10||0;
+}
+// Subtract the signed OSM way tag from the unrounded local model mean.
+// The result is a comparison in percentage points, not a survey error.
+function gradeDifference(approach,mappedIncline) {
+  const delta=approach.netRise/6*100-mappedIncline*approach.walkingWayDirection;
+  return Number.isFinite(delta*10)?Math.sign(delta)*Math.round(Math.abs(delta)*10)/10||0:null;
+}
+function inclinePercent(value) {
+  return typeof value==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(value) &&
+    Number.isFinite(Number(value.slice(0,-1))) ? Number(value.slice(0,-1)) : null;
+}
 function withFieldNotes(target) {
   const o=target.observation;
-  const notes=[target.story,
-    'Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.'];
+  const primaryConflict=target.localNhdEvidence?.primaryDry===false;
+  const alternativeConflict=target.localNhdEvidence?.alternativeDry===false;
+  // The shared journal displays one story string. Lead with the actionable
+  // field objective and conflicts before the detailed measurements, so the
+  // optional dispatch and usable entry are not buried in the long field log.
+  const c=target.comparisonEvidence, notes=[];
+  if(primaryConflict){
+    const dryAlternative=target.alternativeApproach && target.localNhdEvidence?.alternativeDry===true;
+    notes.push(dryAlternative
+      ?'Field objective: record the independently dry alternative entry only; exclude the primary entry.'
+      :'Field objective: record the NHD/model disagreement; no independently dry local entry is available. Do not use this marker as a walking direction.');
+  }else if(c){
+    notes.push('Field objective: record local model observations and compare them at '+c.peerName+' using its separate map marker.');
+  }else{
+    notes.push('Field objective: record local model observations only; no independent peer checkpoint is available.');
+  }
+  if(primaryConflict)notes.push('Primary entry conflicts with mapped NHD water; do not follow it as a verified dry path. Local model grade and route cues withheld.');
+  if(alternativeConflict)notes.push('Alternative entry conflicts with mapped NHD water; its model grade and route cues are withheld.');
+  // Runtime collision and DEM validation are not proof of an independent NHD
+  // cross-check. Preserve gameplay, but explicitly disclose missing geometry.
+  if(!target.localNhdEvidence)notes.push('Independent Lake Union NHD geometry check unavailable; local entries are model-only observations, not independently verified dry paths.');
+  notes.push(target.story);
+  if(c?.dispatchId)notes.push('Optional dispatch: '+c.dispatchTitle+' uses this same checkpoint order. Start it from the existing dispatch menu.');
+  if(c)notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
+  if(!primaryConflict)notes.push('Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.');
   // Interpolation density is not DEM resolution. Report the actual grid
   // spacing independently of the local sampling step; the renderer also
   // adjusts the surface near the mapped shoreline.
@@ -485,17 +683,17 @@ function withFieldNotes(target) {
   if(e)notes.push('Model evidence: terrain grid spacing '+e.gridSpacingMetres[0].toFixed(2)+' × '+e.gridSpacingMetres[1].toFixed(2)+' m; approach samples at most '+e.maxApproachSampleSpacingMetres+' m apart are interpolated from the rendered surface, not independent elevation measurements.');
   // Directional grades use the same samples in walking order, not the
   // direction in which OSM nodes happen to be stored.
-  notes.push('Sampled walking grades: uphill '+o.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+o.maxSampledDownhillGradePercent.toFixed(1)+'% (maximum magnitudes).');
+  if(!primaryConflict)notes.push('Sampled walking grades: uphill '+o.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+o.maxSampledDownhillGradePercent.toFixed(1)+'% (maximum magnitudes).');
   // Give the player a local fieldwork cue using the already validated path.
   // The compass points from the checkpoint toward its entry, not along a
   // straight-line shortcut or a complete route from the player's position.
   const a=target.approach, entry=a?.points?.[0];
-  if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
+  if(!primaryConflict&&point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
     const dx=entry[0]-target.x,dz=entry[1]-target.z;
     const direction=Math.hypot(dx,dz)>=1?
       ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
     const rise=a.netRiseMetres;
-    const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
+    const change=rise===0?'no net elevation change at 0.1 m precision':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
     if(Number.isInteger(a.arrivalBearingDegrees))
       notes.push('Mapped final-leg walking heading: '+a.arrivalBearingDegrees+'° (north = 0°).');
@@ -504,49 +702,161 @@ function withFieldNotes(target) {
     if(Number.isFinite(a.sampledAscentMetres)&&Number.isFinite(a.sampledDescentMetres))
       notes.push('Sampled cumulative ascent '+a.sampledAscentMetres.toFixed(1)+' m; descent '+a.sampledDescentMetres.toFixed(1)+' m. These describe the rendered terrain, including shoreline adjustments, not a raw DEM survey.');
   }
-  const profile=target.approachProfile;
-  if(profile?.length){
-    const elevations=profile.map(s=>s.modelElevationMetres);
-    notes.push('Sampled model elevation range: '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m NAVD88 along the local approach; interpolated, not surveyed.');
+  const range=target.approachElevationRange;
+  if(!primaryConflict&&range){
+    notes.push('Sampled model elevation range: '+range.minimumMetres.toFixed(1)+'–'+range.maximumMetres.toFixed(1)+' m NAVD88 along the local approach; interpolated, not surveyed.');
   }
-  const alt=target.alternativeApproach;
+  const alt=alternativeConflict?null:target.alternativeApproach;
   if(alt){
     notes.push('Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
     if(Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
+    if(!primaryConflict&&[alt.sampledAscentMetres,alt.sampledDescentMetres,a?.sampledAscentMetres,a?.sampledDescentMetres].every(Number.isFinite)){
+      notes.push('Field task: compare cumulative model climb / descent on the two validated local entries: '+a.sampledAscentMetres.toFixed(1)+' / '+a.sampledDescentMetres.toFixed(1)+' m on the primary entry; '+alt.sampledAscentMetres.toFixed(1)+' / '+alt.sampledDescentMetres.toFixed(1)+' m on the alternative. Even a level net change can include climbing and descending. These are sampled local terrain changes, not accessibility or energy estimates.');
+    }
   }
   // Expose the steep interval as a fieldwork cue in the existing story
   // slot. A flat or unavailable interval is not a fabricated slope.
   const steep=steepIntervalNote(target.approachSteepestSection,'Primary steepest sampled interval');
   const alternateSteep=steepIntervalNote(target.alternativeApproachSteepestSection,'Alternative steepest sampled interval');
-  if(steep)notes.push(steep);
+  if(!primaryConflict&&steep)notes.push(steep);
   if(alt&&alternateSteep)notes.push(alternateSteep);
-  if(alt&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
+  if(!primaryConflict&&alt&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
-  if(typeof mapped.surface==='string' && /^[a-z][a-z_]{0,39}$/.test(mapped.surface))
-    attributes.push('surface '+mapped.surface.replace(/_/g,' '));
-  if(typeof mapped.width==='string' && /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(mapped.width) && Number.isFinite(parseFloat(mapped.width)) && parseFloat(mapped.width)>0)
-    attributes.push('width '+parseFloat(mapped.width)+' m');
-  if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
+  const surface=displaySurface(mapped.surface);
+  if(surface)attributes.push('surface '+surface);
+  const width=displayWidthMetres(mapped.width);
+  if(width!==null)attributes.push('width '+width+' m');
+  if(inclinePercent(mapped.incline)!==null)
     attributes.push('way incline '+mapped.incline);
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
+  const mean=target.modelMeanGradeEvidence;
+  if(mean&&!primaryConflict){
+    const meanLabel=v=>v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
+    const other=!alternativeConflict&&Number.isFinite(mean.alternativeWalkingPercent)?'; alternative entry '+meanLabel(mean.alternativeWalkingPercent):'';
+    notes.push('Signed mean model grade over 6 m (net rise divided by path length): primary entry '+meanLabel(mean.primaryWalkingPercent)+other+'. This is interpolated model terrain, not the maximum sampled grade or a survey.');
+  }
+  const mappedGrade=target.mappedInclineEvidence;
+  if(mappedGrade&&!primaryConflict){
+    const label=v=>v===0?'0% (level tag)':Math.abs(v)+'% '+(v>0?'uphill':'downhill');
+    const alternative=!alternativeConflict&&Number.isFinite(mappedGrade.alternativeWalkingPercent)
+      ? '; alternative entry '+label(mappedGrade.alternativeWalkingPercent):'';
+    notes.push('Field task: compare the mapped way incline in walking order: primary entry '+label(mappedGrade.primaryWalkingPercent)+alternative+'. This is the OSM way-level tag interpreted in the selected entry direction, not a measurement of either 6 m approach. Compare with the sampled model grades without assuming they should agree.');
+    const difference=target.modelMinusMappedGradeEvidence;
+    if(difference){
+      const signed=v=>(v>0?'+':'')+v.toFixed(1);
+      const other=!alternativeConflict&&Number.isFinite(difference.alternativePercentagePoints)
+        ? '; alternative entry '+signed(difference.alternativePercentagePoints):'';
+      notes.push('Field task: record signed model mean minus mapped way incline (percentage points): primary entry '+signed(difference.primaryPercentagePoints)+other+'. Subtract before rounding; a difference does not establish which source is more accurate.');
+    }
+  }
+  // When the primary entry conflicts with mapped water, the independently
+  // dry alternative still has a complete model and mapped-incline record.
+  // Do not reintroduce the invalid primary through a combined comparison.
+  if(primaryConflict&&alt&&Number.isFinite(mean?.alternativeWalkingPercent)){
+    const v=mean.alternativeWalkingPercent;
+    const label=v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
+    notes.push('Alternative-only field task: signed mean model grade over 6 m: '+label+'. The primary entry is excluded; this is interpolated model terrain.');
+    // Preserve the complete dry alternative's field log, not just its grade.
+    // Elevations and vertical movement are rounded model samples, not a survey.
+    const range=target.alternativeApproachElevationRange;
+    if(range && [alt.entryElevationMetres,alt.netRiseMetres,alt.sampledAscentMetres,alt.sampledDescentMetres,range.minimumMetres,range.maximumMetres].every(Number.isFinite)){
+      const rise=alt.netRiseMetres;
+      const change=rise===0?'0.0 m (rounded)':(rise>0?'+':'')+rise.toFixed(1)+' m';
+      notes.push('Alternative-only elevation log (NAVD88): entry '+alt.entryElevationMetres.toFixed(1)+' m; sampled range '+range.minimumMetres.toFixed(1)+'–'+range.maximumMetres.toFixed(1)+' m; signed net rise '+change+'.');
+      notes.push('Alternative-only sampled cumulative ascent '+alt.sampledAscentMetres.toFixed(1)+' m; descent '+alt.sampledDescentMetres.toFixed(1)+' m. These are rounded interpolated terrain observations, not surveyed path elevations or accessibility estimates.');
+    }
+    if(Number.isFinite(mappedGrade?.alternativeWalkingPercent)){
+      const m=mappedGrade.alternativeWalkingPercent;
+      const mappedLabel=m===0?'0% (level tag)':Math.abs(m)+'% '+(m>0?'uphill':'downhill');
+      notes.push('Alternative mapped way incline in walking order: '+mappedLabel+'. This is a way-level tag, not a measured local slope.');
+      const d=target.modelMinusMappedGradeEvidence?.alternativePercentagePoints;
+      if(Number.isFinite(d))notes.push('Alternative model mean minus mapped incline: '+(d>0?'+':'')+d.toFixed(1)+' percentage points. A difference does not establish which source is more accurate.');
+    }
+  }
+  // A designated cycleway with designated pedestrian access and explicit
+  // segregated=no is a mapped shared-use path, not a promise of safe passing
+  // clearance. Never infer separation or bicycle access from missing tags.
+  if(mapped.bicycle==='designated' && mapped.foot==='designated'){
+    if(mapped.segregated==='no')notes.push('Field task: observe shared use on this mapped trail. OpenStreetMap records designated walking and cycling without separate lanes; yield to others. The tags do not establish current traffic or safe passing clearance.');
+    else if(mapped.segregated==='yes')notes.push('Field task: observe the mapped separation of designated walking and cycling. OpenStreetMap does not establish the location of the dividing line or current conditions.');
+  }
   if(target.osmId===66775791){
     // Architect's documented design, not a simulated hydrology result.
     // No assumption about the visibility, accessibility or depth of the swale.
     const context=target.siteContext;
     if(context)notes.push(context.documentedFact+' '+context.fieldTask);
   }
+  if(target.comparisonEvidence){
+    const c=target.comparisonEvidence;
+    if(c.localMappedSurface || c.peerMappedSurface){
+      const local=c.localMappedSurface || 'not recorded',peer=c.peerMappedSurface || 'not recorded';
+      notes.push('Field task: compare OpenStreetMap way surfaces: '+local+' here versus '+peer+' at '+c.peerName+'. Record missing tags as unknown; surface tags do not establish current conditions, traction, or accessibility.');
+    }
+    if(c.localMappedWidthMetres!==null || c.peerMappedWidthMetres!==null){
+      const widthLabel=v=>v===null?'not recorded':v+' m';
+      notes.push('Field task: compare OpenStreetMap way widths: '+widthLabel(c.localMappedWidthMetres)+' here versus '+widthLabel(c.peerMappedWidthMetres)+' at '+c.peerName+'. Missing or ambiguous widths are unknown; mapped widths do not establish usable clearance or accessibility.');
+    }
+    notes.push('Compare the two validated 6 m entries: maximum sampled grade '+c.localMaxGradePercent.toFixed(1)+'% here versus '+c.peerMaxGradePercent.toFixed(1)+'% at the peer. Record both, even when equal; these are local model samples, not route-wide or surveyed accessibility grades.');
+    notes.push('Walking-direction comparison (entry to checkpoint): uphill/downhill maximum sampled grades '+c.localUphillGradePercent.toFixed(1)+'% / '+c.localDownhillGradePercent.toFixed(1)+'% here versus '+c.peerUphillGradePercent.toFixed(1)+'% / '+c.peerDownhillGradePercent.toFixed(1)+'% at '+c.peerName+'. Record the direction as well as the magnitude; reversing an entry can change uphill to downhill.');
+    if(Number.isFinite(c.localMeanGradePercent)&&Number.isFinite(c.peerMeanGradePercent)){
+      const label=v=>v===0?'0.0% net grade (rounded)':Math.abs(v).toFixed(1)+'% '+(v>0?'uphill':'downhill');
+      notes.push('Compare signed mean model grades of the primary entries: '+label(c.localMeanGradePercent)+' here versus '+label(c.peerMeanGradePercent)+' at '+c.peerName+'. A small net grade can hide steeper intervals; these are local 6 m observations, not grades between checkpoints.');
+    }
+    if([c.localAscentMetres,c.localDescentMetres,c.peerAscentMetres,c.peerDescentMetres].every(Number.isFinite))
+      notes.push('Field task: compare cumulative model climb / descent of the primary entries: '+c.localAscentMetres.toFixed(1)+' / '+c.localDescentMetres.toFixed(1)+' m here versus '+c.peerAscentMetres.toFixed(1)+' / '+c.peerDescentMetres.toFixed(1)+' m at '+c.peerName+'. These are separate local samples, not the climb between checkpoints.');
+    notes.push('Field task: compare this model elevation with '+c.peerName+' (look for its separate discovery marker). This checkpoint is '+(c.differenceMetres===0?'within the 0.1 m comparison precision of':Math.abs(c.differenceMetres).toFixed(1)+' m '+(c.differenceMetres>0?'higher than':'lower than'))+' that checkpoint. The NAVD88 model difference is rounded after subtraction, not a walking route or surveyed grade.');
+  }
+  if(target.waterReferenceEvidence){
+    const r=target.waterReferenceEvidence;
+    const d=r.roundedGroundMinusWaterMetres;
+    notes.push('Field task: compare this checkpoint with the validated '+r.referenceName+' water-level reference ('+r.modelWaterLevelMetres+' m NAVD88). Rounded model ground minus that reference: '+d.toFixed(1)+' m. This is a shared model datum comparison, not a local shoreline distance, flood prediction or water depth.');
+    const primary=r.primaryApproachGroundMinusWater, alternative=r.alternativeApproachGroundMinusWater;
+    if(primary||alternative){
+      const range=v=>v.minimumMetres.toFixed(1)+' to '+v.maximumMetres.toFixed(1)+' m';
+      const entries=[primary?'primary '+range(primary):null,alternative?'alternative '+range(alternative):null].filter(Boolean).join('; ');
+      notes.push('Compare the sampled inland 6 m entry elevations against the same waterfront model datum: '+entries+'. These offsets do not imply local water, flood extent, or depth.');
+    }
+  }
   if(target.waterEvidence){
     const w=target.waterEvidence;
-    notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
+    notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; '+(Number.isFinite(w.modelWaterLevelMetres)?'model water level '+w.modelWaterLevelMetres+' m NAVD88.':'model water level unavailable; record horizontal evidence only.')+' Not a walking route or live gauge reading.');
     if(w.boundaryKind==='hole')notes.push('The nearest edge bounds an interior dry area in the mapped water polygon, not necessarily the mainland shoreline.');
     if(w.boundaryBearingDegrees!==null)
       notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
+    else if(w.boundaryBearingAmbiguous)
+      notes.push('Equally near mapped boundary points give no unique compass bearing; record the distance without selecting a direction.');
+    const primaryBoundary=w.primaryApproachBoundaryDistance, alternativeBoundary=w.alternativeApproachBoundaryDistance;
+    if(primaryBoundary||alternativeBoundary){
+      const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
+      const entries=[primaryBoundary?'primary entry '+range(primaryBoundary):null,
+        alternativeBoundary?'alternative entry '+range(alternativeBoundary):null].filter(Boolean).join('; ');
+      const direction=v=>v===0?'no net change at 0.1 m precision':Math.abs(v).toFixed(1)+' m '+(v<0?'closer to':'farther from')+' the mapped boundary';
+      const changes=[Number.isFinite(w.primaryApproachBoundaryNetChangeMetres)?'primary '+direction(w.primaryApproachBoundaryNetChangeMetres):null,
+        Number.isFinite(w.alternativeApproachBoundaryNetChangeMetres)?'alternative '+direction(w.alternativeApproachBoundaryNetChangeMetres):null].filter(Boolean).join('; ');
+      notes.push('Field task: compare sampled straight-line distances to the mapped NHD boundary along the 6 m local entries: '+entries+'.'+(changes?' Net change while walking from entry to checkpoint: '+changes+'.':'')+' These are sampled distances, not a walking route or waterfront clearance survey.');
+    }
+    // Chainage follows each mapped entry, not the straight-line chord.
+    const closestNote=(label,s)=>s.count===1
+      ?label+' '+s.firstChainageMetres.toFixed(2)+' m from entry'
+      :label+' '+s.count+' equally close samples (first at '+s.firstChainageMetres.toFixed(2)+' m, last at '+s.lastChainageMetres.toFixed(2)+' m from entry)';
+    const closest=[w.primaryApproachClosestBoundarySample?closestNote('primary',w.primaryApproachClosestBoundarySample):null,
+      w.alternativeApproachClosestBoundarySample?closestNote('alternative',w.alternativeApproachClosestBoundarySample):null].filter(Boolean).join('; ');
+    if(closest)notes.push('Field task: locate the closest sampled point(s) to the mapped boundary along each entry: '+closest+'. Chainage follows the mapped path; unsampled points may be closer.');
     const difference=w.modelGroundMinusWaterMetres;
-    notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    if(Number.isFinite(difference))notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    else if(Number.isFinite(w.modelWaterLevelMetres))notes.push('The checkpoint touches the mapped boundary; a dry-ground datum comparison is unavailable.');
+    else notes.push('The vertical datum comparison is unavailable; do not infer a water level or depth.');
+    const primary=w.primaryApproachGroundMinusWater, alternative=w.alternativeApproachGroundMinusWater;
+    if(primary||alternative){
+      const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
+      const entries=[primary?'primary entry '+range(primary):null,
+        alternative?'alternative entry '+range(alternative):null].filter(Boolean).join('; ');
+      notes.push('Field task: sampled dry-ground elevation minus the same model water datum along the 6 m local entries: '+entries+'. These are local model offsets, not flood extent, clearance, or water depth.');
+    }
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
   }
@@ -573,6 +883,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     ?terrain.height(x,z):NaN;
   const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
     sampledHeight,landmarks);
+  const waterGeometry=added.length?validatedLakeGeometry(terrain):null;
   for(const target of added){
     target.elevationEvidence={
       verticalDatum:'NAVD88',
@@ -585,7 +896,95 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
-    attachWaterEvidence(target,terrain,world);
+    if(waterGeometry){
+      const {lakes,segments}=waterGeometry;
+      target.localNhdEvidence={primaryDry:mappedDryProfile(target.approachProfile,lakes,segments),
+        ...(target.alternativeApproachProfile?{alternativeDry:mappedDryProfile(target.alternativeApproachProfile,lakes,segments)}:{})};
+    }
+    attachWaterEvidence(target,terrain,world,sampledHeight,waterGeometry);
+  }
+  // Follow the existing dispatch's ordered stops when all of its distinct
+  // checkpoints were independently validated. If any is missing, keep an
+  // independent comparison loop and do not advertise an unavailable dispatch.
+  // Reuse progression's definition; do not duplicate the quest or reward.
+  const job=DISTRICT_JOBS.find(j=>j.id==='ai2-field-notes');
+  // A contradictory NHD primary entry cannot be described as a validated
+  // peer elevation/grade comparison, even when the runtime reports dry.
+  // Keep the existing markers and rewards; omit only the misleading notes.
+  const comparable=added.filter(p=>p.localNhdEvidence?.primaryDry!==false);
+  const byName=new Map(comparable.map(p=>[p.name,p]));
+  const stops=job?.stops;
+  const loop=Array.isArray(stops)&&stops.length>=3&&stops[0]===stops.at(-1)?stops.slice(0,-1):[];
+  const linked=loop.length===added.length&&new Set(loop).size===loop.length&&loop.every(n=>byName.has(n));
+  const order=linked?loop.map(n=>byName.get(n)):comparable;
+  // Reuse the independently validated waterfront observation as a common
+  // vertical reference. Never infer a shoreline or water level at inland
+  // checkpoints, nor publish the comparison when NHD evidence is unavailable.
+  const waterReference=added.find(p=>p.osmId===66775791 && Number.isFinite(p.waterEvidence?.modelGroundMinusWaterMetres));
+  // Keep the landmark array in its existing order for stable discoveries.
+  for(const target of added){
+    if(!comparable.includes(target)){
+      target.story+=' The mapped Lake Union boundary contradicts the primary local entry; peer elevation and grade comparison withheld.';
+    }
+    if(order.length>1&&order.includes(target)){
+      const peer=order[(order.indexOf(target)+1)%order.length];
+      // Derive the peer location from the selected, collision-checked marker,
+      // not the original way midpoint or a guessed building entrance.
+      const dx=peer.x-target.x,dz=peer.z-target.z;
+      // Subtract before rounding. Round the magnitude, then restore the sign
+      // so reciprocal observations agree even at a half-tenth boundary.
+      const delta=sampledHeight(target.x,target.z)-sampledHeight(peer.x,peer.z);
+      target.comparisonEvidence={...(linked?{dispatchId:job.id,dispatchTitle:job.title}:{}),peerName:peer.name,peerOsmId:peer.osmId,
+        peerXZ:[peer.x,peer.z],separationMetres:Math.round(Math.hypot(dx,dz)*10)/10,
+        bearingDegrees:(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360,
+        differenceMetres:signedDecimetres(delta),
+        // Reuse the independently sampled primary approach summaries. Do not
+        // derive a grade from the straight-line separation of the checkpoints.
+        localMappedSurface:displaySurface(target.mapEvidence?.surface),
+        peerMappedSurface:displaySurface(peer.mapEvidence?.surface),
+        localMappedWidthMetres:displayWidthMetres(target.mapEvidence?.width),
+        peerMappedWidthMetres:displayWidthMetres(peer.mapEvidence?.width),
+        // Signed net grade is distinct from maximum absolute sample grade.
+        // Both values describe independently validated entries in walking order.
+        // Compare sampled cumulative vertical changes, not just net grade.
+        // Use the same validated walking-order summaries already in the journal.
+        localAscentMetres:target.approach.sampledAscentMetres,
+        localDescentMetres:target.approach.sampledDescentMetres,
+        peerAscentMetres:peer.approach.sampledAscentMetres,
+        peerDescentMetres:peer.approach.sampledDescentMetres,
+        localMeanGradePercent:target.modelMeanGradeEvidence.primaryWalkingPercent,
+        peerMeanGradePercent:peer.modelMeanGradeEvidence.primaryWalkingPercent,
+        localMaxGradePercent:target.observation.maxSampledGradePercent,
+        peerMaxGradePercent:peer.observation.maxSampledGradePercent,
+        localUphillGradePercent:target.observation.maxSampledUphillGradePercent,
+        localDownhillGradePercent:target.observation.maxSampledDownhillGradePercent,
+        peerUphillGradePercent:peer.observation.maxSampledUphillGradePercent,
+        peerDownhillGradePercent:peer.observation.maxSampledDownhillGradePercent};
+    }
+    // Subtract the water datum from the unrounded validated model height,
+    // as the waterfront observation does. Rounding the displayed ground
+    // first can shift a comparison by 0.1 m or change its sign near zero.
+    if(waterReference && waterGeometry && target!==waterReference &&
+       mappedDryPoint([target.x,target.z],waterGeometry.lakes,waterGeometry.segments)){
+      const ground=sampledHeight(target.x,target.z);
+      const w=waterReference.waterEvidence;
+      if(Number.isFinite(ground)) {
+      // Compare inland entry profiles with the same validated waterfront datum.
+      // This does not establish water or inundation at the inland marker.
+      const dryRange=profile=>mappedDryProfile(profile,waterGeometry.lakes,waterGeometry.segments)
+        ?approachDatumRange(profile,sampledHeight,w.modelWaterLevelMetres):null;
+      const primary=dryRange(target.approachProfile);
+      const alternative=dryRange(target.alternativeApproachProfile);
+      target.waterReferenceEvidence={
+        ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
+        ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
+        referenceName:waterReference.name,referenceOsmId:waterReference.osmId,
+        waterBody:w.waterBody,verticalDatum:w.verticalDatum,modelWaterLevelMetres:w.modelWaterLevelMetres,
+        roundedGroundMinusWaterMetres:signedDecimetres(ground-w.modelWaterLevelMetres),
+        source:w.source
+      };
+      }
+    }
     target.story=withFieldNotes(target);
   }
   landmarks.push(...added);
