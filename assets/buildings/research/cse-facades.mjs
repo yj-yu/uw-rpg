@@ -322,7 +322,27 @@ export function researchPlan(b) {
         y+fh*.5+(row-(rows-1)/2)*(ph+gap),pw,ph,.045,.1175);
       }
      }
-     else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,finBay?.105:.055,glassHeight,finBay?.22:.16,.14);}
+     else{
+      add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);
+      add("metal",t,y+fh*.52,finBay?.105:.055,glassHeight,finBay?.22:.16,.14);
+      // The north timber/glazing photo shows dark perimeter framing around
+      // the narrow vertical windows. Approximate the casing only on the
+      // ordinary upper north bays; leave the point-supported atrium and
+      // photovoltaic facade untouched. Fit rails between the jambs and
+      // existing uninterrupted central mullion (no coplanar intersections).
+      if(!podium&&nx>.30&&nz<-.30&&len>=8&&w>.32){
+       const jamb=.05,rail=.045,center=.055,cy=y+fh*.52;
+       const half=(w-2*jamb-center)/2;
+       for(const side of [-1,1]){
+        add("metal",t+side*(w-jamb)/2,cy,jamb,glassHeight,.08,.16);
+        panels.at(-1).lsbNorthWindowFrame="jamb";
+        for(const level of [-1,1]){
+         add("metal",t+side*(center/2+half/2),cy+level*(glassHeight-rail)/2,half,rail,.08,.16);
+         panels.at(-1).lsbNorthWindowFrame=level<0?"sill":"head";
+        }
+       }
+      }
+     }
      if(pointAtrium){
       // Point-supported glass has fine joints, not projecting metal transoms.
       // Keep the dark joint behind the glass face, and inside the roof height.
