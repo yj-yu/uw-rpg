@@ -601,7 +601,7 @@ export function quadTerminalClear(a,b,heightAt,blocked=()=>false,scale=1){
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked,heightAt}):[];
   const sites=records.map(t=>t.point.slice());
-  const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),season};
+  const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),siteTreeIds:records.map(t=>t.id??null),season};
   if(!sites.length)return group;
   const seedRand=(seed)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
   const wood=[],crown=[],petals=[],terrainGrade=quadTerrainGrade(ground);
@@ -1057,12 +1057,18 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
  // Integration supplies its existing cherryPetals export; no duplicate engine.
  let airborne=null,groundAirborne=()=>{},airborneCamera=camera=>camera,airborneVisible=()=>true;
  if(season==='spring'&&count&&typeof addFallingPetals==='function'){
-  const sites=new Set(replacement.group.userData.sites.map(p=>p.join(',')));
-  const nodes=[];
+  // Keep the exact accepted OSM identity and order. A rejected duplicate
+  // ID can share a coordinate with a later accepted record; the shared
+  // particle factory seeds each tree from its ID, not just its position.
+  const {sites,siteTreeIds}=replacement.group.userData;
+  const siteIndex=new Map(sites.map((p,i)=>[p.join(','),i]));
+  const matched=new Array(sites.length);
   for(const node of world.trees||[]){
    if(!validPoint(node?.point)||!isMappedCherry(node))continue;
-   if(sites.delete(node.point.join(',')))nodes.push(node);
+   const i=siteIndex.get(node.point.join(','));
+   if(i!==undefined&&!matched[i]&&(node.id??null)===siteTreeIds[i])matched[i]=node;
   }
+  const nodes=matched.filter(Boolean);
   // The shared particle factory samples the ground once at each seeded
   // spawn. Use the highest existing draped lawn/brick surface at that
   // coordinate, just as for the static petals. Keep physics on the DEM.
