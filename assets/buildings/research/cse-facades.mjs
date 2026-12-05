@@ -289,6 +289,35 @@ export function researchPlan(b) {
        add("black",t+side*dw/2,(transomBottom+transomTop)/2,.055,transomTop-transomBottom,.12,.20);
        panels.at(-1).lsbEntryTrim="upperJamb";
       }
+      // Northshore Exteriors shows pale capital letters on the upper glass.
+      // Original condensed 5x7 relief lettering, not a copied font or texture.
+      // Split at the existing central jamb; all dimensions are estimates.
+      const lettering=j===Math.floor(n/2)?"LIFE SCIENCES":"BUILDING";
+      const glyphs={L:[16,16,16,16,16,16,31],I:[31,4,4,4,4,4,31],
+       F:[31,16,16,30,16,16,16],E:[31,16,16,30,16,16,31],
+       S:[15,16,16,14,1,1,30],C:[15,16,16,16,16,16,15],
+       N:[17,25,25,21,19,19,17],B:[30,17,17,30,17,17,30],
+       U:[17,17,17,17,17,17,14],D:[30,17,17,17,17,17,30],
+       G:[14,17,16,23,17,17,15]};
+      const columns=lettering.length*6-1;
+      const sx=Math.min(.016,(dw-.19)/77);
+      const sy=Math.min(.018,(transomTop-transomBottom-.10)/7);
+      if(sx>=.005&&sy>=.008){
+       for(let k=0;k<lettering.length;k++){
+        const glyph=glyphs[lettering[k]];if(!glyph)continue;
+        for(let row=0;row<7;row++)for(let col=0;col<5;){
+         if(!(glyph[row]&(16>>col))){col++;continue;}
+         const start=col;while(col<5&&(glyph[row]&(16>>col)))col++;
+         const u=(k*6+(start+col)/2-columns/2)*sx;
+         // Increasing facade t points left when viewed from outside.
+         // Back of the 12 mm relief touches the upper glass face.
+         add("lsbSilver",t-u,(transomTop+transomBottom)/2+(3-row)*sy,
+          (col-start)*sx,sy,.012,.2185);
+         panels.at(-1).lsbEntrySign=lettering;
+         panels.at(-1).signGlyph=k;
+        }
+       }
+      }
       const handleT=t+inner*dw*.32,handleY=sill+dh*.48;
       add("metal",handleT,handleY,.04,.95,.075,.27);
       panels.at(-1).lsbEntryTrim="pull";
