@@ -498,7 +498,9 @@ export function storefrontVertices(plans,height,grid){
    // Reuse the sill extrusion for a shallow raised center stile. Keep it
    // inside the mapped bay and clear of the sill/header; no new collision.
    metalProjection(mid-half+.003,mid+half-.003,glassBottom+.015,band-.015,.060,palette.stileDepth);
-   quad(l,r,band,band,top,top,header);
+   // Reuse the existing vertex-color gradient for a restrained shadow
+   // under the upper trim, keeping the top flush with the common shell tint.
+   quad(l,r,band,band,top,top,header,header.map(v=>v*.88),header);
    // Close the 35 mm gap between the overlay and its existing support wall.
    // The cap is flush with the facade top and never extends beyond the
    // existing frontage envelope. Adjacent bays meet without overlapping.
