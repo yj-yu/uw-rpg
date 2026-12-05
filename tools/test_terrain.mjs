@@ -971,7 +971,25 @@ console.log('Seattle mapped shared turn paint checks:',sharedTurnRegression(buil
   }
   const flooded=waterwayOverlays([line],ground,()=>({level:5}),emit);
   const wetBin=expected?flooded.channel:flooded.stream;
-  for(let i=1;i<wetBin.position.length;i+=3)assert(Math.abs(wetBin.position[i]-4.98)<1e-9);
+  for(let i=0;i<wetBin.position.length;i+=3){
+   const [x,y,z]=wetBin.position.slice(i,i+3);
+   assert(Math.abs(y-(expected?Math.min(ground(x,z)+.025,4.98):4.98))<1e-9);
+  }
+  // Deep and shallow synthetic ground, plus a shoreline transition.
+  // Only the schematic earth ribbon is kept on the terrain; the permanent
+  // stream still uses the existing lake-level rendering rule.
+  for(const terrain of [()=>-2,()=>6,ground]){
+   for(const waterAt of [()=>({level:5}),x=>x>2?{level:5}:undefined]){
+    const overlay=waterwayOverlays([line],terrain,waterAt,emit);
+    const bin=expected?overlay.channel:overlay.stream;
+    assert(bin.index.length>0);
+    for(let i=0;i<bin.position.length;i+=3){
+     const [x,y,z]=bin.position.slice(i,i+3),lake=waterAt(x,z),h=terrain(x,z);
+     const target=expected?(lake?Math.min(h+.025,lake.level-.02):h+.025):(lake?lake.level-.02:h+.14);
+     assert(Math.abs(y-target)<1e-9);
+    }
+   }
+  }
  }
  const malformed={points:[[0,0],[4,0]],ftype:460,order:'unknown'};
  assert.deepEqual(waterwayOverlays([malformed],ground,none,emit),waterwayOverlays([{...malformed,order:1}],ground,none,emit));

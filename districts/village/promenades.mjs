@@ -388,7 +388,7 @@ function isGroundExclusion(area){
 
 // Shared KAIST-derived street envelope: match the current UW road widths
 // and one-sided sidewalks for both decorative shrubs and SNU furniture.
-function surfaceClearanceSegments(roads){
+function surfaceClearanceSegments(roads,crossingReserve=0){
  const segments=[];
  for(const road of roads||[]){
   const t=road.tags||{};
@@ -411,7 +411,10 @@ function surfaceClearanceSegments(roads){
    if(![a,b].every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))continue;
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(len<.05)continue;
-   segments.push([a,b,half]);
+   // SNU streetscape nearCW reserves 2.5 m around crossing approaches.
+   // Use the mapped Seattle segment rather than a donor campus crossing circle;
+   // the existing prop radius is added by the lookup. No new road geometry.
+   segments.push([a,b,villageCrossing(t)?Math.max(half,crossingReserve):half]);
    if(sidewalk)for(const sign of sidewalkSigns(t)){
     const off=sign*(half+.85),ox=-dz/len*off,oz=dx/len*off;
     segments.push([[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],.85]);
@@ -513,7 +516,7 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  const trees=selectTreeLocations(world.trees,world.treeRows,blocked,walkLine);
  // The generic SNU loader checks road centerlines but not the extra sidewalks
  // drawn by the shared renderer. Use its existing footprint radius here.
- const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads));
+ const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads,2.5));
  // SNU streetscape.js marks mapped tree spots with a 1.2 m vegetation reserve.
  // Keep the existing .8 m garden crown collar; only CC0 furniture needs this donor margin.
  const nearRoot=makeVillageRootClearance(trees,1.2),nearParcel=makeVillageRingLookup(rings);

@@ -1704,3 +1704,37 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(changed>0,'Mapped tree probes must distinguish the SNU furniture reserve');
  console.log('Village donor tree furniture clearance passed:',local.length,'mapped locations,',changed,'changed probe decisions (not placed props)');
 }
+
+
+// SNU streetscape nearCW: keep the 2.5 m crossing approach reserve for
+// decorative CC0 furniture, following the actual Seattle way segments.
+// Garden crowns retain their existing road envelope.
+{
+ const crossing=road(4701,{highway:'footway',footway:'crossing'},[pt(-5,0),pt(5,0)]);
+ const ordinary={...crossing,tags:{highway:'footway',crossing:'no'}};
+ const clearance=r=>villageFurnitureClearance({origin,roads:[r]});
+ const clear=clearance(crossing),normal=clearance(ordinary);
+ for(const radius of [0,.32,1.4]){
+  assert(clear(...pt(0,2.49+radius),radius));
+  assert(clear(...pt(5+2.49+radius,0),radius));
+  assert(!clear(...pt(0,2.51+radius),radius));
+  assert(!normal(...pt(0,2.49+radius),radius));
+ }
+ assert(!clearance({...crossing,tags:{...crossing.tags,bridge:'yes'}})(...pt(0,0),1.4));
+ assert(!clearance({...crossing,tags:{...crossing.tags,tunnel:'yes'}})(...pt(0,0),1.4));
+ assert(clearance({...crossing,tags:{...crossing.tags,width:'8'}})(...pt(0,3.9),0));
+ const mapped=world.roads.filter(r=>r.tags?.footway==='crossing'&&r.points.some(p=>inVillage(world,...p))&&!r.tags.bridge&&!r.tags.tunnel&&!r.tags.indoor&&!r.tags.level);
+ assert(mapped.length>0);
+ for(const r of mapped){
+  const guard=villageFurnitureClearance({origin:world.origin,roads:[r]});
+  for(let i=1;i<r.points.length;i++){
+   const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+   if(length<.05)continue;
+   for(const radius of [0,.32,1.4])for(const side of [-1,1]){
+    const offset=(2.49+radius)*side;
+    assert(guard((a[0]+b[0])/2-dz/length*offset,(a[1]+b[1])/2+dx/length*offset,radius),'Mapped crossing reserve: '+r.id);
+   }
+  }
+ }
+ console.log('Village crossing approach furniture reserve passed:',mapped.length,'mapped crossing ways');
+}
