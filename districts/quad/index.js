@@ -13,6 +13,19 @@ function quadMappedRoadWidth(value) {
  const metric=/^(ft|feet|')$/i.test(match[2]??'')?Number(match[1])*.3048+Number(match[3]??0)*.0254:Number(match[1]);
  return metric>0&&metric<50?metric:0;
 }
+// Direct reuse of UW systems/streets.js streetVisualWidth (blob 81d8b3942e96fa32e0c0a9b762722c2799d98196),
+// including its authorized KAIST campus-roads.js service defaults. Retain
+// mapped widths and use the same footprint for Quad roots and petals.
+function quadStreetVisualWidth(tags){
+ const mapped=quadMappedRoadWidth(tags.width);
+ if(mapped)return mapped;
+ const kind=tags.highway||'';
+ if(kind==='service'){
+  if(tags.service==='driveway')return 3.35;
+  if(tags.service==='parking_aisle')return 4.5;
+ }
+ return quadRoadWidths[kind]||quadRoadWidths[kind.replace(/_link$/,'')]||3;
+}
 // Direct reuse of UW systems/streets.js sidewalkSigns (blob 64cbd8fe46c59fc575a252917d5b963be915f861).
 // Its authorized SNU roads.js adaptation uses the OSM way's right normal.
 function quadSidewalkSigns(tags,fallback=true){
@@ -49,8 +62,8 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
  const paths=[];
  for(const r of world.roads||[]){
   const t=r?.tags||{},kind=t.highway;
-  if(!kind||t.tunnel==='yes'||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
-  const w=quadMappedRoadWidth(t.width)||quadRoadWidths[kind]||quadRoadWidths[kind.replace(/_link$/,'')]||3;
+  if(!kind||['yes','building_passage'].includes(t.tunnel)||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
+  const w=quadStreetVisualWidth(t);
   const motor=quadMotor.test(kind);
   const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind));
   for(let i=1;i<(r.points?.length||0);i++){
