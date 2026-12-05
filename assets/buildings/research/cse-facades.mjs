@@ -1,5 +1,5 @@
 // UW-only, metric OSM shells and material-batched facade details.
-// No image textures or external model dependencies. See docs/RESEARCH_BUILDINGS.md.
+// Original procedural textures only; no external model dependencies. See docs/RESEARCH_BUILDINGS.md.
 export function researchProfile(b) {
  const id=String(b?.id), ref=b?.tags?.ref;
  if(id==="222825541" && ref==="CSE") return {kind:"allen",name:"Paul G. Allen Center",floors:6,estimatedHeight:22.2};
@@ -41,72 +41,552 @@ export function researchPlan(b) {
  const joint=new Set(["140.3,172.41","143.78,166.61","173.94,177.56","175.1,174.75"]);
  const visible=edges.filter(e=>e.len>=1.4&&(profile.kind!=="allen"||!(joint.has(e.a.join(","))&&joint.has(e.q.join(",")))));
  const entry=visible.filter(e=>e.len>=4).sort((a,b)=>(b.len*(profile.kind==="allen"?b.nx:-b.nx))-(a.len*(profile.kind==="allen"?a.nx:-a.nx)))[0];
+ // Photo-guided terrace rail on the longest southwest-facing non-entry
+ // facade only. No actual setback, balcony floor or walkable roof implied.
+ const allenTerraceEdge=profile.kind==="allen"?visible.filter(e=>e!==entry&&e.nx<-.30&&e.nz>.30&&e.len>=8)
+  .reduce((best,e)=>!best||e.len>best.len?e:best,null):null;
+ // LSB project reports 496 individual fins in 62 eight-segment stacks.
+ // Preserve the existing short-edge placements; distribute the small count
+ // correction on the longest solar edge, avoiding a cluster of extra fins.
+ // The glass supplier documents a point-supported northeast atrium.
+ // Only the central six bays of the longest northeast edge are treated:
+ // their exact location and width are illustrative, not a surveyed elevation.
+ const atriumEdge=lsb?visible.filter(e=>e.nx>.30&&e.nz<-.30&&e.len>=12)
+  .reduce((best,e)=>!best||e.len>best.len?e:best,null):null;
+ const solarEdges=lsb?visible.filter(e=>e.nx<-.30&&e.nz>.30):[];
+ const solarLongest=solarEdges.reduce((best,e)=>!best||e.len>best.len?e:best,null);
+ const solarBayCount=e=>Math.max(1,Math.round(e.len));
+ const defaultStacks=solarEdges.reduce((sum,e)=>sum+Math.ceil(solarBayCount(e)/2),0);
+ const longBays=solarLongest?solarBayCount(solarLongest):0;
+ const correctedStacks=Math.ceil(longBays/2)+(62-defaultStacks);
+ // If the footprint is substantially revised, retain the ordinary rhythm
+ // instead of forcing a historical count onto incompatible geometry.
+ const longStackBays=new Set();
+ if(longBays&&Math.abs(62-defaultStacks)<=2&&correctedStacks>0&&correctedStacks<=longBays){
+  for(let k=0;k<correctedStacks;k++)longStackBays.add(Math.floor((k+.5)*longBays/correctedStacks));
+ }
  let column=0;
  for(const e of visible){
   const {a,len,ux,uz,nx,nz}=e,angle=Math.atan2(nx,nz);
   const cap=gates&&(a[0]+e.q[0])/2>maxX-16&&nx>.35;
-  const add=(mat,t,y,w,ht,d,offset,rotation=angle,fixedUpper=false)=>{
+  const add=(mat,t,y,w,ht,d,offset,rotation=angle,fixedUpper=false,pitch=0)=>{
    if(w<=0||ht<=0||d<=0)return;
    if(gates&&!fixedUpper&&y+ht/2<=splitY+1e-8&&e.ll>0){
     const f=t/len,lnx=e.luz,lnz=-e.lux;
     panels.push({mat,x:e.la[0]+e.lux*e.ll*f+lnx*offset,y,z:e.la[1]+e.luz*e.ll*f+lnz*offset,w:w*e.ll/len,ht,d,angle:rotation+Math.atan2(lnx,lnz)-angle,edge:e.i,t});
-   }else panels.push({mat,x:a[0]+ux*t+nx*offset,y,z:a[1]+uz*t+nz*offset,w,ht,d,angle:rotation,...(gates?{edge:e.i,t}:{})});
+   }else panels.push({mat,x:a[0]+ux*t+nx*offset,y,z:a[1]+uz*t+nz*offset,w,ht,d,angle:rotation,...(pitch?{pitch}:{}),...(gates?{edge:e.i,t}:{})});
   };
   const solar=lsb&&nx<-.30&&nz>.30;
   // Align the thin photovoltaic glass fins with the more closely spaced solar curtain-wall bays.
   // Pitch is an estimate, not a surveyed count or exact facade layout.
   const n=Math.max(1,Math.round(len/(solar?1.0:lsb?1.45:ieb?3.25:gates?2.35:3.15))),bay=len/n,margin=Math.min(.12,bay*.07);
-  add(gates?"black":"plinth",len/2,.28,len-margin*2,.56,.12,.06);
+  // The IEB east workshop photo shows a brick base instead of a light plinth.
+  const workshopBase=ieb&&nx>.65&&len>=8;
+  add(workshopBase?"iebBrick":gates?"black":"plinth",len/2,.28,len-margin*2,.56,.12,.06);
+  if(workshopBase)panels.at(-1).workshopBase=true;
   add(gates?"black":"metal",len/2,h-.18,len-margin*2,.36,.18,.09);
+  // Allen's street elevation has projecting brick piers between the window bays.
+  // Estimated relief and spacing, restricted to long visible non-entry edges.
+  // Keep the crown, concrete plinth, party walls and collision outline unchanged.
+  if(profile.kind==="allen"&&e!==entry&&len>=8){
+   const bottom=.56,top=h-1.05,pierWidth=Math.min(.45,bay*.15);
+   for(let j=1;j<n;j++){
+    add("brick",j*bay,(top+bottom)/2,pierWidth,top-bottom,.34,.16);
+    // Ed LaCasse's close-up shows pale coping blocks on the projecting
+    // brick piers. Estimated dimensions, no change to shell or crown.
+    add("plinth",j*bay,top+.055,pierWidth+.06,.11,.40,.16);
+    panels.at(-1).allenPierCoping=true;
+   }
+   // Ed LaCasse LMN_UW_DSC_13 shows framed glass and a metal skirt
+   // between the capped upper brick piers. Use the existing glass and
+   // metal batches; dimensions and selected OSM elevation are estimates.
+   if(e===allenTerraceEdge){
+    const span=bay-pierWidth-.08;
+    if(span>.6)for(let j=1;j<n-1;j++){
+     const t=(j+.5)*bay;
+     const part=(mat,u,y,w,ht,d,offset,kind)=>{
+      add(mat,t+u,y,w,ht,d,offset);
+      panels.at(-1).allenTerraceRail=kind;
+      panels.at(-1).terraceEdge=e.i;
+      panels.at(-1).terraceBay=j;
+     };
+     part("glass",0,h-1.38,span-.10,.76,.035,.31,"glass");
+     part("metal",0,h-.97,span,.06,.075,.31,"top");
+     part("metal",0,h-1.80,span,.06,.075,.31,"bottom");
+     part("metal",0,h-1.90,span,.14,.055,.31,"skirt");
+     for(const side of [-1,1])
+      part("metal",side*(span/2-.025),h-1.385,.05,.83,.075,.31,"post");
+    }
+   }
+  }
   for(let j=0;j<n;j++,column++){
    const t=(j+.5)*bay;
    for(let f=0;f<profile.floors;f++){
     const y=f*fh,door=f===0&&e===entry&&j===Math.floor(n/2);
     if(ieb){
-     const broad=(column+2*f)%5===0, pop=broad&&f>1&&(column+f)%3===0;
-     const w=Math.min(bay-.24,door?bay*.9:broad?bay*.78:bay*(.19+.11*((column+f)%3)));
-     const ht=door?fh*.88:fh*(broad?.78:.70), cy=y+fh*.52;
+     if(door){
+      // UW Engineering's entrance photo shows dark metal-framed glass.
+      // Ground-level paired leaves and transom are estimated decorative geometry.
+      const dw=Math.min(1.90,bay-.36),dh=Math.min(2.65,fh*.68),sill=.04,top=fh*.90;
+      add("iebTrim",t,(top+sill)/2,dw+.16,top-sill,.16,.10);
+      for(const side of [-1,1]){
+       add("lobby",t+side*dw/4,sill+dh/2,dw/2-.075,dh,.065,.205);
+       add("metal",t+side*.12,sill+dh*.48,.035,.46,.075,.28);
+       add("iebTrim",t+side*dw/2,(top+sill)/2,.06,top-sill,.18,.23);
+      }
+      add("iebTrim",t,sill+dh/2,.06,dh,.18,.23);
+      add("lobby",t,(top+sill+dh)/2,dw-.10,top-sill-dh-.10,.065,.205);
+      add("iebTrim",t,sill+dh,dw+.10,.08,.18,.23);
+      add("iebTrim",t,top-.035,dw+.16,.07,.18,.23);
+      add("metal",t,.035,dw+.10,.07,.20,.19);
+      continue;
+     }
+     // Lara Swimmer/Esto's east elevation shows tall ground-level workshop glazing.
+     // Only long east-facing edges; exact bay dimensions and assignment are estimates.
+     const workshop=f===0&&nx>.65&&len>=8;
+     const broad=workshop||(column+2*f)%5===0, pop=broad&&f>1&&(column+f)%3===0;
+     const w=Math.min(bay-.24,workshop?bay*.76:door?bay*.9:broad?bay*.78:bay*(.19+.11*((column+f)%3)));
+     const ht=workshop?fh*.84:door?fh*.88:fh*(broad?.78:.70), cy=workshop?fh*.49:y+fh*.52;
      const depth=pop?.48:.12;
      add("iebTrim",t,cy,w+.08,ht+.08,depth,depth/2+.02);
      add("glass",t,cy,w,ht,.055,depth+.025);
-     if(pop){
+     if(workshop){
+      panels.at(-1).workshopGlazing="pane";
+      // Slim perimeter bars stand proud of glass; maintain solid collision.
+      for(const side of [-1,1]){
+       add("iebTrim",t+side*(w/2-.025),cy,.05,ht,.075,.185);
+       panels.at(-1).workshopGlazing="jamb";
+       add("iebTrim",t,cy+side*(ht/2-.03),w-.10,.06,.075,.185);
+       panels.at(-1).workshopGlazing="rail";
+      }
+      add("iebTrim",t,cy,.045,ht-.12,.075,.185);
+      panels.at(-1).workshopGlazing="mullion";
+      // East elevation (Lara Swimmer/Esto): the dark workshop glazing reads
+      // as recessed behind narrow masonry returns. Add relief outside the
+      // existing dark casing, rather than carving the authoritative shell.
+      // 80 mm face and 300 mm projection are illustrative, not surveyed.
+      for(const side of [-1,1]){
+       add("iebBrick",t+side*(w/2+.08),cy,.08,ht+.08,.30,.15);
+       panels.at(-1).workshopReveal=true;
+      }
+      // Close the masonry reveal below the glazing with a matching brick sill.
+      // Its dimensions are an estimated visual cue, not a surveyed detail.
+      add("iebBrick",t,cy-ht/2-.04,w+.24,.08,.30,.15);
+      panels.at(-1).workshopSill=true;
+     }else if(pop){
       // The UW exterior photo shows glazed returns on the projecting black window box,
       // with slim front mullions. Keep the opaque shell/collision behind the decorative glazing.
       for(const side of [-1,1]){
-       add("glass",t+side*((w+.08)/2+.018),cy,.40,ht-.08,.035,.275,angle+Math.PI/2);
-       add("iebTrim",t+side*w/2,cy,.045,ht,.075,depth+.065);
+       const returnT=t+side*((w+.08)/2+.018);
+       add("glass",returnT,cy,.40,ht-.08,.035,.275,angle+Math.PI/2);
+       // UW Engineering's pop-out close-up shows dark horizontal perimeter
+       // rails around the side glazing. Reuse the existing metal trim batch;
+       // dimensions are illustrative and the mapped shell stays untouched.
+       // Fit the side head/sill between the rear jamb and front corner.
+       // Avoid intersecting coplanar trim faces; glass remains unchanged.
+       const railStart=.10+.05/2,railEnd=depth+.025-.155/2;
+       for(const end of [-1,1]){
+        add("iebTrim",returnT,cy+end*(ht-.08)/2,railEnd-railStart,.05,.065,(railStart+railEnd)/2,angle+Math.PI/2);
+        panels.at(-1).iebReturnRail=true;
+       }
+       // UW Mark Stone exterior: a dark perimeter frames the projecting window.
+       // Estimate a slim rear jamb at the wall-side end of each glazed return.
+       add("iebTrim",returnT,cy,.05,ht-.08,.065,.10,angle+Math.PI/2);
+       // Close the front/side glazing corner with a single deeper metal
+       // jamb. The former narrow bar missed the return pane at its outer end.
+       // UW Mark Stone photo shows continuous dark perimeter framing;
+       // the 100 x 155 mm section is an estimated visual detail.
+       add("iebTrim",t+side*(w/2+.035),cy,.10,ht,.155,depth+.025);
+       panels.at(-1).iebCornerJamb=true;
        add("iebTrim",t+side*w/6,cy,.045,ht,.075,depth+.065);
       }
+      // The UW pop-out close-up shows a slim low horizontal glazing rail.
+      // Segment it at the two existing vertical mullions and corner jambs
+      // so the front trim has no overlapping coplanar intersections.
+      const frontSegments=[[-w/2+.015,-w/6-.0225],
+       [-w/6+.0225,w/6-.0225],[w/6+.0225,w/2-.015]];
+      for(const [left,right] of frontSegments){
+       add("iebTrim",t+(left+right)/2,cy-ht*.38,right-left,.05,.075,depth+.065);
+       panels.at(-1).iebPopoutTransom=true;
+      }
       add("iebTrim",t,cy+ht/2,w+.13,.10,.55,.29);
-      add("iebTrim",t,cy-ht/2,w+.13,.10,.55,.29);
+      // The photographed lower black fascia is deeper than the top rail.
+      // Extend downward only; the existing glazing and upper contact stay fixed.
+      add("iebTrim",t,cy-ht/2-.04,w+.13,.18,.55,.29);
      }else if(broad||door)add("iebTrim",t,cy,.045,ht,.07,depth+.065);
-     // Sparse darker honed brick accents; not a measured brick-by-brick survey.
-     for(let k=0;k<3;k++){const yy=y+fh*(.15+.29*k);if((column*7+f*3+k)%4===0)add("iebAccent",t-bay*.39,yy,Math.min(.22,bay*.09),.075,.035,.026);}
+     else {
+      // Mark Stone/UW exterior: narrow vertical windows have dark projecting sills.
+      // Estimated 70 mm sill height, 210 mm depth; keep the existing dark trim batch.
+      add("iebTrim",t,cy-ht/2-.035,Math.min(bay-.08,w+.14),.07,.21,.115);
+      // The east exterior shows deeply shadowed narrow upper openings.
+      // Brick jambs and a head create a relative recess without cutting the OSM shell.
+      // Dimensions and assignment to upper narrow bays are estimates.
+      if(f>0&&bay-w>=.42){
+       for(const side of [-1,1]){
+        add("iebBrick",t+side*(w/2+.07),cy,.06,ht,.28,.14);
+        panels.at(-1).upperNarrowReveal="jamb";
+       }
+       add("iebBrick",t,cy+ht/2+.03,w+.20,.06,.28,.14);
+       panels.at(-1).upperNarrowReveal="head";
+       // UW's close exterior photographs show dark perimeter framing inside
+       // the masonry recess. Keep the existing sill, and add slim inner
+       // jambs and a head rail, proud of the pane but behind the brick face.
+       for(const side of [-1,1]){
+        add("iebTrim",t+side*(w/2-.0225),cy,.045,ht,.08,.185);
+        panels.at(-1).iebNarrowFrame="jamb";
+       }
+       // Fit head and sill between full-height jambs. The dark lower
+       // edge is visible in UW's exterior photo; rail dimensions are estimated.
+       for(const side of [-1,1]){
+        add("iebTrim",t,cy+side*(ht/2-.025),w-.09,.05,.08,.185);
+        panels.at(-1).iebNarrowFrame=side===1?"head":"sill";
+       }
+      }
+     }
+     // KieranTimberlake describes darker honed brick interspersed in a
+     // rough masonry field. Keep the estimated staggered accents strictly
+     // within exposed side piers, clear of the window casing and bay ends.
+     const inner=w/2+.13, space=bay/2-.12-inner, brickWidth=Math.min(.22,space*.62);
+     if(brickWidth>=.12){
+      for(const side of [-1,1])for(let k=0;k<7;k++){
+       if((column*3+f*7+k*5+(side===1?4:0))%11>=3)continue;
+       const fraction=((column+f+k)%3+1)/4;
+       const shift=inner+brickWidth/2+(space-brickWidth)*fraction;
+       add("iebAccent",t+side*shift,y+fh*(.20+.10*k),brickWidth,.075,.022,.016);
+       panels.at(-1).masonryAccent=true;
+      }
+     }
     }else if(lsb){
      const podium=f===0,glassHeight=fh*(podium?.66:.88),w=bay-2*margin;
-     const copper=!solar&&nx<-.35&&((column%5)===0||column%5===1)&&f>0;
-     if(copper){add("lsbCopper",t,y+fh*.5,w,fh-.06,.12,.08);}
-     else{add(podium?"lobby":"lsbGlass",t,y+fh*.52,w,glassHeight,.11,.07);add("metal",t,y+fh*.52,.055,glassHeight,.16,.14);}
-     add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
-     if(solar&&f>=2){add("pv",t-bay*.5+margin*.5,y+fh*.51,.028,fh*.90,.52,.29);}
-     if(door)add("metal",t,y+fh*.48,.06,fh*.76,.18,.16);
+     // The architect describes natural timber on the north elevation.
+     // Model alternating full-height wood bays on the long northeast-facing
+     // edges; preserve the six central atrium bays and existing west accents.
+     // Bay rhythm and placement are illustrative, not a surveyed panel schedule.
+     const northTimber=nx>.30&&nz<-.30&&len>=8&&j%2===0;
+     const copper=!solar&&f>0&&(northTimber||(nx<-.35&&((column%5)===0||column%5===1)));
+     const pointAtrium=e===atriumEdge&&!podium&&j>=Math.floor(n/2)-3&&j<Math.floor(n/2)+3;
+     // Kawneer documents wider custom mullions for the PV-bearing bays.
+     // Estimated 105 mm face and 220 mm depth; preserve the glazing and fin roots.
+     const finBay=solar&&f>=2&&(e===solarLongest&&longStackBays.size?longStackBays.has(j):j%2===0);
+     // Two adjacent storefront bays form a ground-based glazed entry.
+     // Reference photo: dark framed leaves, upper glazing and metal pull handles.
+     // Bay choice, hardware and dimensions are illustrative, not surveyed.
+     const entryLeaf=podium&&e===entry&&(j===Math.floor(n/2)||j===Math.floor(n/2)-1);
+     if(entryLeaf){
+      const sill=.045,dh=Math.min(2.55,fh*.66),top=fh*.88,dw=w-.10;
+      add("black",t,(top+sill)/2,w,top-sill,.13,.09);
+      // Northshore's entrance photo shows broad dark bottom door rails.
+      // Approximate a 300 mm kick rail, with the glass stopping at its head
+      // and the rail fitted between the existing 55 mm vertical jambs.
+      // Fit the lower pane to the clear jamb span and underside of the head rail.
+      const kickHeight=.30, glassBottom=sill+kickHeight, glassTop=sill+dh-.045;
+      add("lobby",t,(glassBottom+glassTop)/2,dw-.055,glassTop-glassBottom,.065,.18);
+      add("black",t,sill+kickHeight/2,dw-.055,kickHeight,.11,.20);
+      panels.at(-1).lsbEntryTrim="kickRail";
+      // Stop lower jambs at the underside of the continuous head rail.
+      for(const side of [-1,1]){
+       add("black",t+side*dw/2,sill+(dh-.045)/2,.055,dh-.045,.12,.20);
+       panels.at(-1).lsbEntryTrim="lowerJamb";
+      }
+      add("black",t,sill+dh,dw+.06,.09,.13,.20);
+      // Fit the upper glazing to the clear opening between the dark jambs
+      // and rails, eliminating the 25 mm overlap at the top and side gaps.
+      const transomBottom=sill+dh+.045,transomTop=top-.07;
+      add("lobby",t,(transomTop+transomBottom)/2,dw-.055,transomTop-transomBottom,.065,.18);
+      add("black",t,top-.035,w,.07,.13,.20);
+      const inner=j===Math.floor(n/2)?-1:1;
+      // Northshore exterior shows long pull bars and dark jambs around the
+      // upper entrance glazing. Dimensions are visual estimates.
+      for(const side of [-1,1]){
+       add("black",t+side*dw/2,(transomBottom+transomTop)/2,.055,transomTop-transomBottom,.12,.20);
+       panels.at(-1).lsbEntryTrim="upperJamb";
+      }
+      // Northshore Exteriors shows pale capital letters on the upper glass.
+      // Original condensed 5x7 relief lettering, not a copied font or texture.
+      // Split at the existing central jamb; all dimensions are estimates.
+      const lettering=j===Math.floor(n/2)?"LIFE SCIENCES":"BUILDING";
+      const glyphs={L:[16,16,16,16,16,16,31],I:[31,4,4,4,4,4,31],
+       F:[31,16,16,30,16,16,16],E:[31,16,16,30,16,16,31],
+       S:[15,16,16,14,1,1,30],C:[15,16,16,16,16,16,15],
+       N:[17,25,25,21,19,19,17],B:[30,17,17,30,17,17,30],
+       U:[17,17,17,17,17,17,14],D:[30,17,17,17,17,17,30],
+       G:[14,17,16,23,17,17,15]};
+      const columns=lettering.length*6-1;
+      const sx=Math.min(.016,(dw-.19)/77);
+      const sy=Math.min(.018,(transomTop-transomBottom-.10)/7);
+      if(sx>=.005&&sy>=.008){
+       for(let k=0;k<lettering.length;k++){
+        const glyph=glyphs[lettering[k]];if(!glyph)continue;
+        for(let row=0;row<7;row++)for(let col=0;col<5;){
+         if(!(glyph[row]&(16>>col))){col++;continue;}
+         const start=col;while(col<5&&(glyph[row]&(16>>col)))col++;
+         const u=(k*6+(start+col)/2-columns/2)*sx;
+         // Increasing facade t points left when viewed from outside.
+         // Back of the 12 mm relief touches the upper glass face.
+         add("lsbSilver",t-u,(transomTop+transomBottom)/2+(3-row)*sy,
+          (col-start)*sx,sy,.012,.2185);
+         panels.at(-1).lsbEntrySign=lettering;
+         panels.at(-1).signGlyph=k;
+        }
+       }
+      }
+      const handleT=t+inner*dw*.32,handleY=sill+dh*.48;
+      add("metal",handleT,handleY,.04,.95,.075,.27);
+      panels.at(-1).lsbEntryTrim="pull";
+      for(const side of [-1,1]){
+       add("metal",handleT,handleY+side*.38,.035,.04,.065,.235);
+       panels.at(-1).lsbEntryTrim="mount";
+      }
+     }else if(pointAtrium){
+      // Vitro's case study photograph shows a tall, minimally framed glazed
+      // atrium with cable-supported panes. Use opaque exterior glazing cues,
+      // not a transparent interior. All fitting dimensions are estimates.
+      // Narrow the estimated horizontal glazing joint from 90 mm to 24 mm.
+      const cy=y+fh*.5, gh=fh-.024;
+      // Fine vertical joints, matching the minimalist point-supported wall.
+      // Preserve existing cable and clip positions.
+      const paneWidth=bay-.024;
+      add("lsbGlass",t,cy,paneWidth,gh,.11,.07);
+      panels.at(-1).pointAtrium="pane";
+      for(const side of [-1,1]){
+       // The point-supported glass uses vertical cables, rather than
+       // separate floor-height frame pieces. Bridge the inter-floor gaps
+       // with one uninterrupted cable per position, within the old pane limits.
+       if(f===1){
+        const low=fh+.012,high=h-.012;
+        add("metal",t+side*w*.35,(low+high)/2,.018,high-low,.065,.12);
+        panels.at(-1).pointAtrium="cable";
+       }
+       for(const level of [-1,1]){
+        add("metal",t+side*w*.35,cy+level*gh*.39,.07,.07,.08,.15);
+        panels.at(-1).pointAtrium="clip";
+       }
+      }
+     }else if(copper){
+      // Parklex confirms Rustik natural timber cladding; Kevin Scott's
+      // exterior close-up shows tall rectangular panels with fine dark joints.
+      // Retain the existing facade extent and face plane. The 14 mm joints
+      // and panel subdivisions are estimated, not a measured panel schedule.
+      const ht=fh-.06, cols=w>=1.10?2:1, rows=2, gap=.014;
+      add("black",t,y+fh*.5,w,ht,.08,.06);
+      if(northTimber)panels.at(-1).lsbNorthTimber=true;
+      const pw=(w-gap*(cols-1))/cols, ph=(ht-gap*(rows-1))/rows;
+      for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+       add("lsbCopper",t+(col-(cols-1)/2)*(pw+gap),
+        y+fh*.5+(row-(rows-1)/2)*(ph+gap),pw,ph,.045,.1175);
+      }
+     }
+     else{
+      // Northshore's entrance image shows tall dark-framed ground glazing
+      // beneath the timber volume. Extend ordinary north podium bays to the
+      // existing plinth; preserve entry leaves and the upper facade.
+      // Frame section, head height and exact bay positions are estimates.
+      const northPodium=podium&&nx>.30&&nz<-.30&&len>=8&&w>.32;
+      const low=.56,high=fh*.94;
+      const gh=northPodium?high-low:glassHeight;
+      const cy=northPodium?(low+high)/2:y+fh*.52;
+      add(podium?"lobby":"lsbGlass",t,cy,w,gh,.11,.07);
+      if(northPodium)panels.at(-1).lsbPodiumFrame="glass";
+      add("metal",t,cy,finBay?.105:.055,gh,finBay?.22:.16,.14);
+      if(northPodium){
+       panels.at(-1).lsbPodiumFrame="mullion";
+       const jamb=.055,rail=.055,center=.055,half=(w-2*jamb-center)/2;
+       for(const side of [-1,1]){
+        add("black",t+side*(w-jamb)/2,cy,jamb,gh,.08,.16);
+        panels.at(-1).lsbPodiumFrame="jamb";
+        for(const level of [-1,1]){
+         add("black",t+side*(center/2+half/2),cy+level*(gh-rail)/2,half,rail,.08,.16);
+         panels.at(-1).lsbPodiumFrame=level<0?"sill":"head";
+        }
+        // Northshore entrance photo shows a horizontal storefront rail above
+        // the door heads. Estimated datum; fit between existing vertical bars.
+        const transomY=low+gh*.65;
+        add("black",t+side*(center/2+half/2),transomY,half,rail,.08,.16);
+        panels.at(-1).lsbPodiumFrame="transom";
+       }
+      }
+      // The north timber/glazing photo shows dark perimeter framing around
+      // the narrow vertical windows. Approximate the casing only on the
+      // ordinary upper north bays; leave the point-supported atrium and
+      // photovoltaic facade untouched. Fit rails between the jambs and
+      // existing uninterrupted central mullion (no coplanar intersections).
+      if(!podium&&nx>.30&&nz<-.30&&len>=8&&w>.32){
+       const jamb=.05,rail=.045,center=.055,cy=y+fh*.52;
+       const half=(w-2*jamb-center)/2;
+       for(const side of [-1,1]){
+        add("metal",t+side*(w-jamb)/2,cy,jamb,glassHeight,.08,.16);
+        panels.at(-1).lsbNorthWindowFrame="jamb";
+        for(const level of [-1,1]){
+         add("metal",t+side*(center/2+half/2),cy+level*(glassHeight-rail)/2,half,rail,.08,.16);
+         panels.at(-1).lsbNorthWindowFrame=level<0?"sill":"head";
+        }
+        // Mission Glass close-up shows a slim horizontal joint across the
+        // vertical blue glazing. Split at the existing center mullion and
+        // jambs; estimated upper transom position and 35 mm face.
+        add("metal",t+side*(center/2+half/2),cy+glassHeight*.28,half,.035,.08,.16);
+        panels.at(-1).lsbNorthWindowFrame="transom";
+       }
+      }
+     }
+     if(pointAtrium){
+      // Point-supported glass has fine joints, not projecting metal transoms.
+      // Keep the dark joint behind the glass face, and inside the roof height.
+      // One continuous recessed joint per row avoids bright shell slivers
+      // between adjacent panes. Match the glass run, not the entire OSM edge.
+      const first=Math.max(0,Math.floor(n/2)-3),last=Math.min(n,Math.floor(n/2)+3);
+      if(j===first){
+       // A single recessed dark backing conceals the opaque silver shell
+       // through all internal vertical joints, without adding visible mullions.
+       // Its face is behind the panes and horizontal joints. Not actual
+       // transparent glazing or a surveyed assembly.
+       if(f===1){
+        const low=fh+.012,high=h-.012;
+        add("black",(first+last)*bay/2,(low+high)/2,(last-first)*bay-.024,high-low,.04,.04);
+        panels.at(-1).pointAtrium="backing";
+       }
+       add("black",(first+last)*bay/2,y+fh-(f===profile.floors-1?.012:0),
+        (last-first)*bay-.024,.024,.06,.09);
+       panels.at(-1).pointAtrium="rail";
+      }
+     }else if(solar&&f>=2){
+      // The south elevation has continuous pale metal bands across the
+      // photovoltaic curtain wall. Replace the fragmented per-bay strips
+      // with one original strip per straight OSM edge and floor, retaining
+      // the previous vertical envelope and edge clearance. Estimated profile.
+      if(j===0){
+       // The architect's solar-fin close-up shows a pale perimeter frame
+       // around stacked glazed volumes. Strengthen the long elevation's
+       // middle and roof edges, without moving the OSM shell or PV fins.
+       const outerFrame=e===solarLongest&&(f===3||f===5);
+       add("lsbSilver",len/2,y+fh-.065,len-.04,.13,outerFrame?.52:.22,outerFrame?.26:.12);
+       panels.at(-1).lsbSolarBand=true;
+       if(outerFrame)panels.at(-1).lsbSolarFrame="band";
+       if(e===solarLongest&&(f===2||f===4)){
+        // Estimated shallow relief, not the actual multi-metre cantilever.
+        if(f===2){
+         add("lsbSilver",len/2,y+.065,len-.04,.13,.52,.26);
+         panels.at(-1).lsbSolarFrame="base";
+        }
+        const low=y+(f===2?.13:0),high=y+2*fh-.13;
+        for(const end of [.18,len-.18]){
+         add("lsbSilver",end,(low+high)/2,.12,high-low,.52,.26);
+         panels.at(-1).lsbSolarFrame="jamb";
+        }
+       }
+      }
+     }else if(copper){
+      // Mission Glass's exterior close-up shows fine dark joints instead
+      // of silver spandrels interrupting the vertical timber strips.
+      // Recess the estimated 60 mm floor seam behind the timber face.
+      const seam=f===profile.floors-1?.03:.06;
+      add("black",t,y+fh-(f===profile.floors-1?seam/2:0),w,seam,.08,.06);
+      panels.at(-1).lsbTimberSeam=true;
+     }else add("lsbSilver",t,y+fh-.065,bay-.04,.13,.20,.11);
+     if(solar&&f>=2){
+      // Keep the three aligned transom lines continuous behind the solar
+      // fins, across one straight mapped edge only. Reuse the existing
+      // metal batch and section; no joins across corners or change to glass.
+      if(j===0){
+       add("metal",len/2,y+fh*.52,len-.04,.045,.10,.13);
+       panels.at(-1).lsbSolarTransom="center";
+       for(const side of [-1,1]){
+        add("metal",len/2,y+fh*.52+side*glassHeight*.28,len-.04,.04,.10,.13);
+        panels.at(-1).lsbSolarTransom=side<0?"lower":"upper";
+       }
+      }
+      // The project documents two frameless glass segments per story/module,
+      // eight vertically stacked across four levels, held by custom mullions.
+      // Alternate existing bays to approximate the documented column count;
+      // retain every curtain-wall pane/transom and align roots with its mullion.
+      // Module height, 25 mm joint and projected dimensions are estimates.
+      if(finBay){
+       const moduleHeight=fh*.90, gap=.025, segmentHeight=(moduleHeight-gap)/2;
+       // Project reports 6412 square feet total fin area. Estimate projection
+       // from one broad face per segment, not a surveyed glass dimension.
+       const depth=Math.min(.70,Math.max(.45,6412*.09290304/496/segmentHeight));
+       const root=.15;
+       for(const side of [-1,1])
+        add("pv",t,y+fh*.51+side*(segmentHeight+gap)/2,.028,segmentHeight,depth,root+depth/2);
+      }
+     }
+     if(entryLeaf)add("metal",t,.025,w,.05,.20,.17);
     }else if(gates){
      // Pair consecutive stories into vertical rainscreen strips. Four finish variants
      // approximate the documented flat/grooved matte/gloss terracotta, not timber.
-     const tier=Math.floor((f-1)/2),solid=(f>0&&((column+tier)%3===0||(column+tier)%7===1))||(f===0&&cap&&!door&&column%3===0);
+     const tier=Math.floor((f-1)/2);
+     // The street panorama shows the curved end dominated by broad dark glazing,
+     // with isolated clay strips. Keep the denser alternating rhythm elsewhere.
+     const strip=cap?((column+tier)%5===0||(column+tier)%11===1):((column+tier)%3===0||(column+tier)%7===1);
+     const solid=(f>0&&strip)||(f===0&&cap&&!door&&column%3===0);
      if(solid){
       const w=bay-2*margin,finish=((column+tier)%4+4)%4,mat="clay"+finish;
-      const depth=finish>=2?.23:.15;
+      // Mapillary 1021371153329516 shows deep projecting upper clay bands
+      // around the curved end. ECO Cladding confirms varying cavity depths.
+      // Estimated additional 180 mm relief on the upper (non-setback) shell;
+      // keep the inner face fixed and move the joint cues with the clay face.
+      const depth=(finish>=2?.23:.15)+(cap&&f>=2?.18:0);
       // The east-end street panorama shows isolated short clay blocks below the
       // tall recessed glazing. Alternate their estimated position at ground level,
       // without altering the paired upper-story rainscreen or the collision shell.
-      const short=cap&&f===0, panelHeight=short?fh*.40:fh-.14;
-      const center=short?y+fh*(Math.floor(column/3)%2===0?.23:.76):y+fh*.5;
+      const short=cap&&f===0, low=short&&Math.floor(column/3)%2===0;
+      // Street panorama: short base panels alternate with substantially taller
+      // hanging clay strips, with dark glazed bays above the lower blocks.
+      // Heights and bay assignments are visual estimates, not measured dimensions.
+      const panelHeight=short?fh*(low?.36:.64):fh-.14;
+      const center=short?y+fh*(low?.20:.64):y+fh*.5;
+      if(low){
+       const cy=y+fh*.68, gh=fh*.52;
+       add("lobby",t,cy,w,gh,.085,.065);
+       add("black",t,cy,w,.045,.085,.135);
+       for(const side of [-1,1])add("black",t+side*w*.26,cy,.042,gh,.075,.135);
+      }
+      // Street panorama: the hanging clay blocks have a dark recessed base.
+      // Model a dark glazing cue with narrow metal frame, not a verified doorway.
+      // Keep the entire cue on the lower ring and below the clay edge.
+      if(short&&!low){
+       const bottom=.10,top=center-panelHeight/2-.08,gh=top-bottom,gw=w-.12;
+       if(gh>.20&&gw>.25){
+        const cy=(bottom+top)/2;
+        add("glass",t,cy,gw,gh,.085,.065);
+        for(const side of [-1,1])add("black",t+side*(gw/2-.025),cy,.05,gh,.105,.135);
+        for(const yy of [bottom+.025,top-.025])add("black",t,yy,gw-.10,.05,.105,.135);
+       }
+      }
       add(mat,t,center,w,panelHeight,depth,depth/2+.045);
+      // Mapillary 1021371153329516: a dark horizontal soffit closes the
+      // base of the projecting upper clay strips. Approximate the underside
+      // with a recessed metal closure at the setback, not a structural claim.
+      if(cap&&f===2){
+       const closureDepth=depth+.04;
+       add("black",t,splitY,w-.04,.14,closureDepth,closureDepth/2-.02,angle,true);
+       panels.at(-1).claySoffit=true;
+      }
+      // Mapillary 1021371153329516: deep dark vertical reveals flank the
+      // projecting clay at the curved east end. Estimate slim metal liners
+      // within the existing bay margin, recessed behind the clay face.
+      if(cap&&f>0&&margin>=.064){
+       for(const side of [-1,1])
+        add("black",t+side*(w/2+.032),center,.064,panelHeight-.08,.095,.075);
+      }
       for(const k of (finish%2===0?[0]:[-1,0,1]))add("clayJoint",t+k*w/4,center,.018,panelHeight-.08,.018,depth+.052);
-      for(const k of (short?[0]:[-.16,.17]))add("clayJoint",t,center+k*fh,w-.035,.016,.016,depth+.052);
+      // The curved-end panorama shows horizontal courses across the lower clay blocks.
+      // Approximate a maximum 0.65 m course height, leaving the upper rainscreen unchanged.
+      if(short){
+       const courses=Math.max(2,Math.ceil(panelHeight/.65));
+       for(let k=1;k<courses;k++)add("clayJoint",t,center+panelHeight*(k/courses-.5),w-.035,.016,.016,depth+.052);
+      }else for(const k of [-.16,.17])add("clayJoint",t,center+k*fh,w-.035,.016,.016,depth+.052);
+      // Panorama 1021371153329516 shows the horizontal terracotta courses
+      // continuing around the projecting upper ends. Carry the existing
+      // face seams onto both exposed side returns without widening the clay.
+      // A thin seam cue, not a measured rainscreen joint or source texture.
+      if(cap&&f>=2&&depth>.10){
+       for(const side of [-1,1])for(const k of [-.16,.17]){
+        add("clayJoint",t+side*(w/2+.007),center+k*fh,depth-.03,.016,.016,depth/2+.045,angle+Math.PI/2);
+        panels.at(-1).claySideJoint=true;
+       }
+      }
      }else{
-      const w=bay-2*margin;
+      const w=bay-2*(cap&&f>0?Math.min(.045,margin):margin);
       // East-end photo: dark base below the recessed ground-floor glazing.
       const eastBase=cap&&f===0&&!door;
       const cy=y+fh*(eastBase?.65:f===0?.51:.57), gh=fh*(eastBase?.54:f===0?.88:.68);
@@ -119,6 +599,20 @@ export function researchPlan(b) {
        if(w>=1.65)for(const k of [-1,1])add("black",t+k*w*.26,cy,.042,gh,.075,.135);
       }
       // Shallow black horizontal eyebrows over upper glazing on the photographed curved end.
+      if(cap&&f>0){
+       // Thin continuous-looking horizontal glazing division, estimated from the curved end.
+       add("black",t,cy+gh*.26,w,.052,.10,.135);
+       // Mapillary 1021371153329516: dark frame surrounds the broad end glazing.
+       // Approximate the narrow jambs using the existing black metal batch.
+       if(w>.42){
+        for(const side of [-1,1])
+         add("black",t+side*(w/2-.035),cy,.055,gh,.11,.14);
+        // Complete the dark perimeter visible around the projecting curved-end
+        // glazing (Mapillary 1021371153329516). Estimated 55 mm head/sill rails.
+        for(const side of [-1,1])
+         add("black",t,cy+side*(gh/2-.0275),w-.07,.055,.11,.14);
+       }
+      }
       if(cap&&f>=2){
        add("black",t,y+fh*.94,w,.10,.42,.25);
        add("black",t,y+fh*.94,w,.14,.08,.46);
@@ -139,8 +633,21 @@ export function researchPlan(b) {
     }else{
      const w=Math.min(bay*.72,2.35);
      if(door){
-      add("metal",t,y+1.65,w+.22,3.1,.13,.075);add("lobby",t,y+1.65,w,2.95,.10,.13);
-      add("metal",t,y+1.58,.075,2.9,.18,.19);
+      // Ed LaCasse's dusk exterior (LMN_UW_039) shows glazed entry leaves
+      // under a tall metal-framed atrium. Illustrative paired leaves, not an
+      // operable doorway: retain the exact OSM shell and collision.
+      const dw=w, sill=.06, dh=Math.min(2.42,fh*.65), top=Math.min(3.2,fh*.86);
+      add("metal",t,(top+sill)/2,dw+.18,top-sill,.13,.075);
+      for(const side of [-1,1]){
+       add("lobby",t+side*dw/4,sill+dh/2,dw/2-.09,dh,.065,.205);
+       add("metal",t+side*.12,sill+dh*.48,.035,.46,.075,.28);
+       add("metal",t+side*dw/2,(top+sill)/2,.065,top-sill,.18,.23);
+      }
+      add("metal",t,sill+dh/2,.065,dh,.18,.23);
+      add("lobby",t,(top+sill+dh)/2,dw-.10,top-sill-dh-.10,.065,.205);
+      add("metal",t,sill+dh,dw+.10,.08,.18,.23);
+      add("metal",t,top-.035,dw+.18,.07,.18,.23);
+      add("metal",t,.035,dw+.10,.07,.20,.19);
      }else if(e===entry&&j===Math.floor(n/2)){
       // The Allen facade has a tall metal-framed glazed entrance bay. Position
       // is a street-facing approximation, not a surveyed atrium reconstruction.
@@ -149,55 +656,587 @@ export function researchPlan(b) {
       for(const k of [-1,0,1])add("metal",t+k*aw/2,y+fh*.5,.075,fh-.05,.22,.18);
       add("metal",t,y+fh*.5,aw,.06,.20,.18);
       add("metal",t,y+fh-.055,aw,.11,.22,.18);
+      // UW-hosted Ed LaCasse LMN_UW_039: the atrium glazing has a fine
+      // horizontal grid and visible diagonal members behind it. Approximate
+      // two intermediate rails and a paired diagonal cue in the lower stories.
+      // These are decorative profiles, not surveyed structural members.
+      for(const side of [-1,1])
+       add("metal",t,y+fh*(.5+side*.25),aw-.075,.045,.12,.19);
+      if(f<=3){
+       const dx=aw*.44,dy=fh*.76;
+       for(const side of [-1,1]){
+        const u=side*dx/2,offset=.33;
+        panels.push({mat:"shade",x:a[0]+ux*(t+u)+nx*offset,
+         y:y+fh*.5,z:a[1]+uz*(t+u)+nz*offset,
+         w:Math.hypot(dx,dy),ht:.045,d:.055,angle,
+         roll:-Math.atan2(side*dy,dx),atriumBrace:true});
+       }
+      }
+      // UW-hosted Ed LaCasse exterior: two prominent continuous silver vertical
+      // profiles stand proud of the tall glazed bay. Their location and size are
+      // illustrative; start above the entry and stop below the roof edge.
+      if(f===1){
+       const bottom=fh+.06,top=h-.35;
+       for(const side of [-1,1])
+        add("shade",t+side*aw*.19,(bottom+top)/2,.095,top-bottom,.27,.29);
+      }
+     }else if(f===0){
+      // Ed LaCasse's Allen street elevation shows taller lower glazing below
+      // broad light-metal headers, narrow mullions and a concrete base.
+      // Heights and bay placement are estimated; retain the OSM collision shell.
+      const bottom=.52,top=fh*.78,gh=top-bottom,cy=(top+bottom)/2;
+      add("metal",t,cy,w+.10,gh+.10,.10,.065);
+      add("glass",t,cy,w,gh,.11,.12);
+      for(const k of [-1,1])add("metal",t+k*w/6,cy,.055,gh,.16,.18);
+      // Ed LaCasse's street photo shows framed lower glazing. Keep the two
+      // existing mullions; add estimated 50 mm perimeter sections and split
+      // the transom at the mullions to avoid overlapping coplanar faces.
+      if(w>.30){
+       for(const side of [-1,1]){
+        add("metal",t+side*(w/2-.025),cy,.05,gh,.095,.18);
+        panels.at(-1).allenGroundFrame="jamb";
+        add("metal",t,cy+side*(gh/2-.025),w-.10,.05,.095,.18);
+        panels.at(-1).allenGroundFrame="rail";
+       }
+       const outer=w/3-.0775,mid=w/3-.055;
+       for(const side of [-1,1]){
+        add("metal",t+side*(w/6+.0275+outer/2),bottom+gh*.73,outer,.065,.16,.18);
+        panels.at(-1).allenGroundFrame="transom";
+       }
+       add("metal",t,bottom+gh*.73,mid,.065,.16,.18);
+       panels.at(-1).allenGroundFrame="transom";
+      }else add("metal",t,bottom+gh*.73,w,.065,.16,.18);
+      add("shade",t,(top+.10+fh-.18)/2,w+.10,fh-.18-top-.10,.13,.10);
+      add("plinth",t,bottom-.055,w+.14,.11,.20,.12);
      }else{
       add("metal",t,y+fh*.56,w+.10,fh*.62,.10,.065);
       add("glass",t,y+fh*.56,w,fh*.57,.11,.12);
       add("metal",t,y+fh*.56,.055,fh*.57,.16,.18);
+      // UW's published Allen Center exterior shows repeated framed glazing.
+      // Add narrow projecting perimeter jambs to the regular upper windows,
+      // leaving the atrium, shades and opaque OSM shell untouched.
+      // The 50 x 95 mm profile is an illustrative dimension.
+      if(w>.15)for(const side of [-1,1]){
+       add("metal",t+side*(w/2-.025),y+fh*.56,.05,fh*.57,.095,.18);
+       panels.at(-1).allenWindowJamb=true;
+      }
+      // UW CSE's 2009 faculty booklet cover shows dark framed rectangular panes.
+      // Complete the perimeter with head and sill rails between the jambs;
+      // dimensions and repetition across regular upper bays are illustrative.
+      if(w>.15)for(const side of [-1,1]){
+       add("metal",t,y+fh*.56+side*(fh*.57/2-.025),w-.10,.05,.095,.18);
+       panels.at(-1).allenWindowRail=true;
+      }
+      // The UW-hosted Allen exterior shows horizontal divisions in upper glazing.
+      // Estimated 45 mm transom, kept inside the existing glass opening and metal batch.
+      // Split at the central mullion and stop at the jambs: avoid coplanar
+      // overlapping front faces without changing the visible opening.
+      if(w>.155){
+       const half=(w-.155)/2,center=.0275+half/2;
+       for(const side of [-1,1]){
+        add("metal",t+side*center,y+fh*.70,half,.045,.16,.18);
+        panels.at(-1).allenSplitTransom=true;
+       }
+      }else add("metal",t,y+fh*.70,w,.045,.16,.18);
       if(f>0&&f<profile.floors-1){
-       add("shade",t,y+fh*.91,w+.16,.13,.60,.29);
-       for(const k of [-1,1])add("metal",t+k*w*.43,y+fh*.88,.09,.12,.56,.29);
-       add("metal",t,y+fh*.91,w+.18,.10,.08,.59);
+       // Ed LaCasse street elevation: projecting silver sunshades tilt down toward the street.
+       // Eight degrees is an estimated slope; preserve existing depth and facade footprint.
+       const pitch=Math.PI/22,drop=.30*Math.sin(pitch);
+       add("shade",t,y+fh*.91,w+.16,.13,.60,.29,angle,false,pitch);
+       for(const k of [-1,1])add("metal",t+k*w*.43,y+fh*.88,.09,.12,.56,.29,angle,false,pitch);
+       add("metal",t,y+fh*.91-drop,w+.18,.10,.08,.29+.30*Math.cos(pitch),angle,false,pitch);
+       // Lara Swimmer's street-corner photograph shows triangular side supports
+       // beneath the projecting metal shades. Original metric approximation:
+       // each strut runs from the wall to the underside of the existing shade.
+       const run=.47,rise=.26;
+       for(const k of [-1,1]){
+        add("metal",t+k*w*.43,y+fh*.91-.23,.055,.055,Math.hypot(run,rise),.275,angle,false,-Math.atan2(rise,run));
+        panels.at(-1).allenShadeStrut=true;
+       }
       }
       add("plinth",t,y+fh*.24,w+.14,.13,.20,.12);
      }
      if(f===profile.floors-1){
       add("metal",t,h-.52,bay-margin,.96,.16,.09);
-      for(const k of [-.3,0,.3])add("shade",t+k*bay,h-.52,.035,.88,.045,.19);
+      // The UW-hosted exterior photo shows closely spaced vertical standing seams.
+      // Approximate the rib rhythm on the existing metal crown, not a measured panel schedule.
+      const crownWidth=bay-margin,ribs=Math.max(1,Math.round(crownWidth/.34));
+      for(let k=0;k<ribs;k++)add("shade",t+crownWidth*((k+.5)/ribs-.5),h-.52,.035,.88,.045,.19);
      }
     }
    }
   }
+  // Lara Swimmer/Esto east exterior: a continuous projecting masonry
+  // header and slender metal flashing visually unite the workshop bays.
+  // Fit to the existing OSM edge, above the glazing and below level 1.
+  // Depth, height and setbacks are estimates, not a measured lintel.
+  if(ieb&&nx>.65&&len>=8){
+   const w=len-.14, bottom=fh*.93, top=fh*.98;
+   add("iebBrick",len/2,(bottom+top)/2,w,top-bottom,.18,.09);
+   panels.at(-1).workshopHeader="masonry";
+   add("metal",len/2,fh-.025,w,.025,.20,.10);
+   panels.at(-1).workshopHeader="flashing";
+  }
   if(e===entry){
    const t=(Math.floor(n/2)+.5)*bay;
-   add(gates||ieb?"black":"shade",t,Math.min(3.32,fh-.12),Math.min(len-.2,bay*1.8),.22,.72,.34);
+   const cy=Math.min(3.32,fh-.12), span=Math.min(len-.2,bay*1.8);
+   // UW courtyard and entrance photographs show a pale continuous soffit
+   // below a dark canopy edge. Split the existing envelope rather than
+   // stacking coincident surfaces; keep the fixture contact plane unchanged.
+   if(ieb&&span>=1.4){
+    add("black",t,cy+.02,span,.18,.72,.34);
+    panels.at(-1).iebEntryCanopy="cap";
+    add("plinth",t,cy-.09,span,.04,.72,.34);
+    panels.at(-1).iebEntryCanopy="soffit";
+   }else if(lsb&&n>=2){
+    // Northshore Exteriors' entrance photograph shows warm timber soffits
+    // below a dark glazed frontage. Center the estimated canopy on both
+    // existing door bays, not just the right-hand leaf. No new walkable area.
+    const center=t-bay/2, width=Math.min(len-.2,2*bay-.10);
+    add("black",center,cy+.02,width,.18,.72,.34);
+    panels.at(-1).lsbEntryCanopy="cap";
+    // Photo-guided narrow timber joints; dimensions and count estimated.
+    // Recess the backing and preserve the original canopy envelope.
+    add("black",center,cy-.0825,width,.025,.72,.34);
+    panels.at(-1).lsbEntryCanopy="soffitBacking";
+    const gap=.012,stripDepth=(.72-2*gap)/3;
+    for(let k=-1;k<=1;k++){
+     add("lsbCopper",center,cy-.1025,width,.015,stripDepth,.34+k*(stripDepth+gap));
+     panels.at(-1).lsbEntryCanopy="soffit";
+    }
+    // Narrow warm linear soffit fixtures; no actual dynamic light source.
+    for(const side of [-1,1]){
+     add("soffitLight",center+side*width/4,cy-.12,width*.28,.02,.045,.49);
+     panels.at(-1).lsbEntryCanopy="light";
+    }
+   }else add(gates||ieb?"black":"shade",t,cy,span,.22,.72,.34);
+   // PAE project courtyard photographs show a continuous dark canopy edge
+   // and warm recessed soffit lights. Fit illustrative profiles to the existing
+   // entry canopy only; no real opening, grade change or dynamic lights.
+   if(ieb&&span>=1.4){
+    add("iebTrim",t,cy-.05,span,.12,.08,.68);
+    panels.at(-1).iebEntryCanopy="fascia";
+    const count=Math.max(1,Math.floor(span/1.4));
+    for(let k=0;k<count;k++){
+     add("soffitLight",t+span*((k+.5)/count-.5),cy-.122,.14,.024,.14,.45);
+     panels.at(-1).iebEntryCanopy="light";
+    }
+   }
+  }
+ }
+ // UW Engineering documents a rooftop solar array on the IEB. This is an
+ // illustrative low-profile rack layout, not a surveyed array or panel count.
+ // Orient to the longest actual roof edge, leave clearance around the OSM roof,
+ // and keep the shell, structural height, collision and terrain placement intact.
+ // UW-Solar's January 2020 report documents 286 Silfab 350 W modules
+ // on LSB ballasted roof racks. Reuse the IEB rack construction and
+ // existing materials. Roof massing, module size, tilt and layout are estimates.
+ if(ieb||lsb){
+  const axis=edges.reduce((best,e)=>e.len>best.len?e:best,edges[0]);
+  const ux=axis.ux,uz=axis.uz,nx=-uz,nz=ux,angle=Math.atan2(nx,nz);
+  const local=ring.map(([x,z])=>[x*ux+z*uz,x*nx+z*nz]);
+  const roofClear=(x,z)=>{
+   let inside=false,min=Infinity;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+    const k=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+    min=Math.min(min,Math.hypot(x-a[0]-k*dx,z-a[1]-k*dz));
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside&&min>=1.65;
+  };
+  const amin=Math.min(...local.map(p=>p[0])),amax=Math.max(...local.map(p=>p[0]));
+  const bmin=Math.min(...local.map(p=>p[1])),bmax=Math.max(...local.map(p=>p[1]));
+  const sites=[];
+  for(let u=amin+2.2;u<amax-1.65;u+=lsb?1.20:4.4)for(let v=bmin+1.7;v<bmax-1.65;v+=lsb?2.50:3.4){
+   const x=u*ux+v*nx,z=u*uz+v*nz;
+   if(!roofClear(x,z))continue;
+   if(lsb&&![-.50,.50].every(a=>[-.98,.98].every(b=>roofClear(x+ux*a+nx*b,z+uz*a+nz*b))))continue;
+   sites.push({x,z,u,v});
+  }
+  // Prefer complete rows on the south side; never force the documented
+  // count outside a revised OSM polygon.
+  if(lsb)sites.sort((a,b)=>(nz>=0?b.v-a.v:a.v-b.v)||a.u-b.u);
+  for(const {x,z} of (lsb?sites.slice(0,286):sites)){
+   const width=lsb?1.00:1.05,depth=lsb?1.96:1.70;
+   // +Z is south in the UW map. Keep the existing rack grid, but tilt toward
+   // the southern half-plane rather than following an arbitrary ring direction.
+   const pitch=nz>=0?.10:-.10;
+   panels.push({mat:"pv",x,y:h+.15,z,w:width,ht:.06,d:depth,angle,pitch,roofFixture:true});
+   // Estimated aluminum edge rails sit flush on the sloping module surface.
+   // Transform the local rail centers with the same pitch as the PV module.
+   const rail=(u,v,w,d)=>{
+    const up=.036,along=v*Math.cos(pitch)+up*Math.sin(pitch);
+    panels.push({mat:"metal",x:x+ux*u+nx*along,y:h+.15+up*Math.cos(pitch)-v*Math.sin(pitch),z:z+uz*u+nz*along,w,ht:.018,d,angle,pitch,roofFixture:true});
+   };
+   for(const s of [-1,1]){rail(s*(lsb?.488:.513),0,.024,depth);rail(0,s*(lsb?.968:.838),lsb?.952:1.002,.024);}
+   for(const s of [-.55,.55]){
+    const ht=.15-s*Math.tan(pitch)-.03/Math.cos(pitch);
+    panels.push({mat:lsb?"black":"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:lsb?.91:.96,ht,d:.12,angle,roofFixture:true});
+   }
+  }
+ }
+ // Ed LaCasse's dusk photograph shows a small gabled glazed atrium roof.
+ // Its size, height and setback are estimates; this is an exterior roof cue
+ // on the simplified shell, not a surveyed opening or reconstructed interior.
+ if(profile.kind==="allen"&&entry){
+  const n=Math.max(1,Math.round(entry.len/3.15)),t=(Math.floor(n/2)+.5)*entry.len/n;
+  const {a,ux,uz,nx,nz}=entry,angle=Math.atan2(ux,uz),pitch=.28;
+  const half=1.5,length=4,depth=half/Math.cos(pitch);
+  const x=a[0]+ux*t-nx*4,z=a[1]+uz*t-nz*4;
+  const clear=(px,pz)=>{
+   let inside=false,min=Infinity;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+    const k=l?Math.max(0,Math.min(1,((px-a[0])*dx+(pz-a[1])*dz)/l)):0;
+    min=Math.min(min,Math.hypot(px-a[0]-k*dx,pz-a[1]-k*dz));
+    if((a[1]>pz)!==(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside&&min>=1;
+  };
+  if([-2,0,2].every(u=>[-1.5,0,1.5].every(v=>clear(x+nx*u+ux*v,z+nz*u+uz*v)))){
+   const box=(mat,u,v,y,w,ht,d,pitch=0)=>panels.push({mat,x:x+nx*u+ux*v,y:h+y,z:z+nz*u+uz*v,w,ht,d,angle,pitch,roofFixture:true,atriumRoof:true});
+   box("metal",0,0,.09,length,.18,2*half);
+   for(const side of [-1,1]){
+    const p=side*pitch,v=side*half/2,y=.18+half/2*Math.tan(pitch);
+    box("glass",0,v,y,length-.12,.07,depth,p);
+    for(const u of [-1.94,0,1.94])box("shade",u,v+.04*Math.sin(p),y+.04*Math.cos(p),.065,.05,depth,p);
+   }
+   box("shade",0,0,.18+half*Math.tan(pitch)+.04,length,.08,.12);
+   // Continuous eave rails and intermediate longitudinal glazing bars.
+   // The photographed metal grid informs the detail; side spacing is estimated.
+   for(const side of [-1,1]){
+    box("shade",0,side*(half-.03),.22,length,.08,.06);
+    const p=side*pitch,v=side*half/2,y=.18+half/2*Math.tan(pitch);
+    box("shade",0,v+.04*Math.sin(p),y+.04*Math.cos(p),length-.12,.05,.065,p);
+   }
+   // Ed LaCasse dusk exterior: the visible gable is glazed with a central
+   // upright. Close both open ends with a true triangular prism, not a box.
+   // End thickness and mullion placement are illustrative; no interior implied.
+   const rise=(half-.06)*Math.tan(pitch);
+   for(const side of [-1,1]){
+    box("glass",side*1.91,0,.18+rise/2,.07,rise,2*half-.12);
+    panels.at(-1).shape="gable";
+    box("shade",side*1.96,0,.18+rise/2,.11,rise,.055);
+   }
+  }
+ }
+ // UW construction photographs document a penthouse deck and air handlers;
+ // Ed LaCasse's elevation and the Commons exterior show the raised metal volume.
+ // Approximate its envelope independently of the gabled atrium and original shell.
+ if(profile.kind==="allen"){
+  const axis=edges.reduce((best,e)=>e.len>best.len?e:best,edges[0]);
+  const {ux,uz,nx,nz}=axis,angle=Math.atan2(nx,nz);
+  const local=ring.map(([x,z])=>[x*ux+z*uz,x*nx+z*nz]);
+  const amin=Math.min(...local.map(p=>p[0])),amax=Math.max(...local.map(p=>p[0]));
+  const bmin=Math.min(...local.map(p=>p[1])),bmax=Math.max(...local.map(p=>p[1]));
+  const clear=(x,z)=>{
+   let inside=false,min=Infinity;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+    const k=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+    min=Math.min(min,Math.hypot(x-a[0]-k*dx,z-a[1]-k*dz));
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside&&min>=1.5;
+  };
+  const w=16,d=6,ht=1.60,atrium=panels.filter(p=>p.atriumRoof);
+  const candidates=[];
+  for(let u=amin+w/2+.25;u<=amax-w/2;u+=.5)for(let v=bmin+d/2+.25;v<=bmax-d/2;v+=.5){
+   if(atrium.some(p=>{
+    const du=Math.abs(u-p.x*ux-p.z*uz),dv=Math.abs(v-p.x*nx-p.z*nz);
+    const radius=Math.hypot(p.w,p.d,p.ht)/2;
+    return du<w/2+.12+radius+1&&dv<d/2+.12+radius+1;
+   }))continue;
+   candidates.push({u,v,score:Math.hypot(u-(amin+amax)/2,v-(bmin+bmax)/2)});
+  }
+  candidates.sort((a,b)=>a.score-b.score||a.u-b.u||a.v-b.v);
+  const samples=n=>Array.from({length:Math.ceil(n/.5)+1},(_,i)=>-n/2+n*i/Math.ceil(n/.5));
+  const chosen=candidates.find(({u,v})=>samples(w+.24).every(a=>samples(d+.24).every(b=>
+   clear((u+a)*ux+(v+b)*nx,(u+a)*uz+(v+b)*nz))));
+  if(chosen){
+   const {u,v}=chosen;
+   const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,x:(u+a)*ux+(v+b)*nx,y:h+y,z:(u+a)*uz+(v+b)*nz,w,ht,d,angle:angle+rot,roofFixture:true,allenPenthouse:kind});
+   part("metal",0,0,.74,w,1.48,d,0,"core");
+   part("metal",0,0,1.54,w+.24,.12,d+.24,0,"cap");
+   // Narrow raised standing seams, estimated rhythm, no borrowed photo texture.
+   for(const side of [-1,1]){
+    for(let k=0;k<32;k++)part("shade",(k-15.5)*w/32,side*(d/2+.018),.76,.04,1.44,.036,0,"seam");
+    for(let k=0;k<12;k++)part("shade",side*(w/2+.018),(k-5.5)*d/12,.76,.04,1.44,.036,Math.PI/2,"seam");
+   }
+  }
+ }
+ // Cladding Corp's aerial photograph shows the dark-framed rectangular
+ // atrium rooflight. Dimensions and location are illustrative, not surveyed.
+ // Keep the existing shell and collision; reuse the existing material batches.
+ if(gates){
+  // The aerial photo shows a light roof field bordered by a dark raised edge.
+  // Estimated low parapet relief, not a surveyed railing or extra story.
+  const insideRoof=(x,z)=>{
+   let inside=false;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i];
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside;
+  };
+  for(const e of edges){
+   if(e.len<1.4)continue;
+   const {a,len,ux,uz,nx,nz}=e,w=len-.48,angle=Math.atan2(nx,nz);
+   const x=a[0]+ux*len/2-nx*.14,z=a[1]+uz*len/2-nz*.14;
+   // Reject cap strips that cross concave returns or narrow roof edges.
+   if(!Array.from({length:Math.ceil(w/.25)+1},(_,i)=>-w/2+w*i/Math.ceil(w/.25))
+     .every(u=>[-.10,.10].every(v=>insideRoof(x+ux*u+nx*v,z+uz*u+nz*v))))continue;
+   panels.push({mat:"black",x,y:h+.18,z,w,ht:.36,d:.16,angle,roofFixture:true,roofParapet:"wall",roofEdge:e.i});
+   panels.push({mat:"black",x,y:h+.39,z,w,ht:.06,d:.20,angle,roofFixture:true,roofParapet:"cap",roofEdge:e.i});
+  }
+  const axis=edges.reduce((best,e)=>e.len>best.len?e:best,edges[0]);
+  const ux=axis.ux,uz=axis.uz,nx=-uz,nz=ux,angle=Math.atan2(nx,nz);
+  const local=ring.map(([x,z])=>[x*ux+z*uz,x*nx+z*nz]);
+  const a0=Math.min(...local.map(p=>p[0])),a1=Math.max(...local.map(p=>p[0]));
+  const b0=Math.min(...local.map(p=>p[1])),b1=Math.max(...local.map(p=>p[1]));
+  const clear=(x,z)=>{
+   let hit=false,min=Infinity;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+    const k=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+    min=Math.min(min,Math.hypot(x-a[0]-k*dx,z-a[1]-k*dz));
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+   }
+   return hit&&min>=2;
+  };
+  // Contractor aerial shows a much wider glazed field than the old placeholder.
+  // Dimensions are conservative visual estimates; keep the OSM envelope fixed.
+  const width=16,depth=6.4,sites=[];
+  for(let u=a0+width/2+2;u<=a1-width/2-2;u+=1)for(let v=b0+depth/2+2;v<=b1-depth/2-2;v+=1){
+   if(![-width/2,0,width/2].every(i=>[-depth/2,0,depth/2].every(j=>clear((u+i)*ux+(v+j)*nx,(u+i)*uz+(v+j)*nz))))continue;
+   sites.push({u,v,score:Math.hypot(u-(a0+a1)/2,v-(b0+b1)/2)});
+  }
+  sites.sort((a,b)=>a.score-b.score||a.u-b.u||a.v-b.v);
+  // Check the complete rooflight footprint in ranked order, not just corners.
+  const grid=n=>Array.from({length:Math.ceil(n/.5)+1},(_,i)=>-n/2+n*i/Math.ceil(n/.5));
+  const gu=grid(width),gv=grid(depth);
+  const site=sites.find(({u,v})=>gu.every(i=>gv.every(j=>clear((u+i)*ux+(v+j)*nx,(u+i)*uz+(v+j)*nz))));
+  if(site){
+   const {u,v}=site;
+   const box=(mat,i,j,y,w,ht,d)=>panels.push({mat,x:(u+i)*ux+(v+j)*nx,y:h+y,z:(u+i)*uz+(v+j)*nz,w,ht,d,angle,roofFixture:true,rooflight:true});
+   box("black",0,0,.19,width,.38,depth);
+   const cw=(width-.24)/6,cd=(depth-.24)/3;
+   for(let i=0;i<6;i++)for(let j=0;j<3;j++)
+    box("glass",(i-2.5)*cw,(j-1)*cd,.42,cw-.045,.08,cd-.045);
+   for(let i=0;i<=6;i++)box("metal",(i-3)*cw,0,.46,.065,.10,depth-.12);
+   // Fit transverse bars between the uninterrupted longitudinal bars.
+   // Avoid coplanar overlap at all 28 intersections; same 65 mm profile.
+   for(let j=0;j<=3;j++)for(let i=0;i<6;i++)
+    box("metal",(i-2.5)*cw,(j-1.5)*cd,.46,cw-.065,.10,.065);
+   // Cladding Corp's aerial view shows four small equipment housings in a
+   // row beside the glazed rooflight. Scale, exact alignment and finish
+   // are estimated. Keep the complete row clear of the roof edge and glass.
+   const stations=[-.36,-.12,.12,.36].map(k=>k*width);
+   const side=[depth/2+.95,-depth/2-.95].find(j=>stations.every(i=>
+    [-.58,0,.58].every(a=>[-.51,0,.51].every(b=>
+     clear((u+i+a)*ux+(v+j+b)*nx,(u+i+a)*uz+(v+j+b)*nz)))));
+   if(side!==undefined)for(const [unit,i] of stations.entries()){
+    const fixture=(mat,y,w,ht,d,part)=>panels.push({mat,x:(u+i)*ux+(v+side)*nx,y:h+y,z:(u+i)*uz+(v+side)*nz,w,ht,d,angle,roofFixture:true,roofEquipment:part,roofUnit:unit});
+    fixture("black",.07,1.16,.14,1.02,"base");
+    fixture("metal",.39,1.04,.50,.90,"housing");
+    fixture("black",.69,1.04,.10,.90,"vent");
+    fixture("metal",.76,1.12,.04,.98,"cap");
+   }
+   // LMN / Tim Griffith and Mortenson aerial views show a dark flat-roof
+   // glazed event pavilion west of the central rooflight. All dimensions
+   // are visual estimates. Retain the main roof datum and OSM collision.
+   // The Tim Griffith aerial shows a continuous projecting dark roof edge.
+   // 350 mm overhang and fascia thickness are visual estimates.
+   // Aerial views show a substantially longer western roof volume; 30 x 14 m
+   // and the revised bay rhythm are visual estimates, not measured dimensions.
+   const pw=30,pd=14,rw=pw+.70,rd=pd+.70,ph=3.25;
+   const fixtures=panels.filter(q=>q.rooflight||q.roofEquipment);
+   const candidates=[];
+   for(let pu=a0+rw/2;pu<=a1-rw/2;pu+=.5)for(let pv=b0+rd/2;pv<=b1-rd/2;pv+=.5){
+    const px=pu*ux+pv*nx,pz=pu*uz+pv*nz;
+    if(px>u*ux+v*nx-10)continue;
+    if(fixtures.some(q=>Math.abs(pu-q.x*ux-q.z*uz)<rw/2+q.w/2+1&&
+      Math.abs(pv-q.x*nx-q.z*nz)<rd/2+q.d/2+1))continue;
+    candidates.push({pu,pv,px,pz});
+   }
+   candidates.sort((a,b)=>a.px-b.px||Math.abs(a.pv-v)-Math.abs(b.pv-v)||a.pu-b.pu);
+   // Check candidates in the same deterministic ranking, stopping at the first
+   // valid one instead of exhaustively sampling every possible roof position.
+   const samples=n=>Array.from({length:Math.ceil(n/.5)+1},(_,i)=>-n/2+n*i/Math.ceil(n/.5));
+   const us=samples(rw),vs=samples(rd);
+   const chosen=candidates.find(({px,pz})=>us.every(a=>vs.every(b=>clear(px+ux*a+nx*b,pz+uz*a+nz*b))));
+   if(chosen){
+    const {px,pz}=chosen;
+    const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,
+     x:px+ux*a+nx*b,y:h+y,z:pz+uz*a+nz*b,w,ht,d,angle:angle+rot,
+     roofFixture:true,roofPavilion:kind});
+    part("black",0,0,1.50,pw,3,pd,0,"core");
+    part("black",0,0,ph-.175,rw,.35,rd,0,"roof");
+    for(const side of [-1,1]){
+     // The UW RAIVN and Mortenson aerials show broad orange vertical strips
+     // framing dark glass, not thin orange mullions. Width is estimated.
+     // Fit each glass panel between the adjacent pier faces with a 35 mm gap.
+     const facade=(span,count,normal,long)=>{
+      const piers=Array.from({length:count+1},(_,k)=>({
+       u:(k-count/2)*(span-.22)/count,
+       clay:long?k%2===0:k===0||k===count}));
+      for(const q of piers)q.w=q.clay?.44:.08;
+      const place=(mat,u,offset,w,ht,depth,kind,y=1.57)=>long?
+       part(mat,u,side*(normal/2+offset),y,w,ht,depth,0,kind):
+       part(mat,side*(normal/2+offset),u,y,w,ht,depth,Math.PI/2,kind);
+      for(const q of piers)place(q.clay?"clay0":"black",q.u,.09,q.w,2.86,.10,"pier");
+      for(let k=0;k<count;k++){
+       const left=piers[k].u+piers[k].w/2+.035,right=piers[k+1].u-piers[k+1].w/2-.035;
+       place("glass",(left+right)/2,.04,right-left,2.66,.08,"glass");
+       // Estimated dark head and sill profiles; fit inside each glass bay.
+       // Keep the existing terracotta piers, glazing, and roof datum intact.
+       const rail=.055;
+       for(const y of [.24+rail/2,2.90-rail/2])
+        place("black",(left+right)/2,.085,right-left,rail,.05,"glazingRail",y);
+      }
+     };
+     facade(pw,8,pd,true);facade(pd,4,pw,false);
+    }
+   // Contractor aerial shows a dark rectangular feature east of the rooflight.
+   // Function and dimensions are unknown; represent a closed low enclosure.
+   const ew=5,ed=1.6,trim=.12;
+   const occupied=panels.filter(q=>q.rooflight||q.roofEquipment||q.roofPavilion);
+   const east=Math.sign(ux)||1;
+   let enclosure=null;
+   for(const dist of [23,21,25,19,27,17]){
+    for(const off of [0,-2,2,-4,4]){
+     const eu=u+dist*east,ev=v+off;
+     if(occupied.some(q=>Math.abs(eu-q.x*ux-q.z*uz)<ew/2+q.w/2+1&&
+       Math.abs(ev-q.x*nx-q.z*nz)<ed/2+q.d/2+1))continue;
+     if(!grid(ew).every(i=>grid(ed).every(j=>clear((eu+i)*ux+(ev+j)*nx,(eu+i)*uz+(ev+j)*nz))))continue;
+     enclosure={eu,ev};break;
+    }
+    if(enclosure)break;
+   }
+   if(enclosure){
+    const {eu,ev}=enclosure;
+    const part=(mat,i,j,y,w,ht,d,kind)=>panels.push({mat,x:(eu+i)*ux+(ev+j)*nx,
+     y:h+y,z:(eu+i)*uz+(ev+j)*nz,w,ht,d,angle,roofFixture:true,roofEnclosure:kind});
+    part("metal",0,0,.10,ew,.20,ed,"base");
+    part("black",0,0,.22,ew-2*trim,.04,ed-2*trim,"inset");
+    for(const side of [-1,1]){
+     part("metal",0,side*(ed-trim)/2,.26,ew,.12,trim,"longRim");
+     part("metal",side*(ew-trim)/2,0,.26,trim,.12,ed-2*trim,"endRim");
+    }
+   }
+   }
   }
  }
  return {profile,ring,h,panels,...(gates?{lowerRing,splitY}:{})};
+}
+
+// Original procedural running-bond brick, no photo pixels. The repeating tile
+// spans 0.46 x 0.152 metres; dimensions and colors are illustrative.
+function allenMasonry(T,wall){
+ const width=128,height=64,pixels=new Uint8Array(width*height*4),relief=new Uint8Array(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const row=Math.floor(y/32),shifted=(x+row*32)%128;
+  const joint=y%32<4||shifted%64<3;
+  const tone=((Math.floor(shifted/64)+row*2)*7)%19-8;
+  const grain=((x*13+y*17+x*y*3)%9)-4;
+  const rgb=joint?[230,224,214]:[193+tone+grain,155+tone+grain,126+tone+grain];
+  const i=(y*width+x)*4;
+  pixels.set([...rgb,255],i);
+  // Original scalar height field: recessed joints and a one-texel softened edge.
+  // Keep the same bond, metric UVs and mip levels as the color map.
+  const edge=Math.min(y%32-4,31-y%32,shifted%64-3,63-shifted%64);
+  const value=joint?36:edge===0?144:220+grain;
+  relief.set([value,value,value,255],i);
+ }
+ const map=new T.DataTexture(pixels,width,height,T.RGBAFormat);
+ map.colorSpace=T.SRGBColorSpace;
+ map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.repeat.set(1/.46,1/.152);
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;
+ const bump=new T.DataTexture(relief,width,height,T.RGBAFormat);
+ bump.colorSpace=T.NoColorSpace;
+ bump.wrapS=bump.wrapT=T.RepeatWrapping;
+ bump.repeat.copy(map.repeat);
+ bump.magFilter=map.magFilter;bump.minFilter=map.minFilter;
+ bump.generateMipmaps=true;bump.needsUpdate=true;
+ const material=wall.clone();material.color.setHex(0xc7a78e);material.map=map;
+ material.bumpMap=bump;material.bumpScale=.006;
+ return material;
+}
+// Original IEB masonry field: rugged brick with intermittent darker honed
+// units. Four courses by four units avoid the short Allen tile's repetition.
+// Nominal brick module, colors and finish values are estimates, not a survey.
+function iebMasonry(T,wall){
+ const width=256,height=128,colors=new Uint8Array(width*height*4),heights=new Uint8Array(colors.length),roughness=new Uint8Array(colors.length);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const row=Math.floor(y/32),u=(x+(row%2)*32)%width,col=Math.floor(u/64);
+  const joint=y%32<3||u%64<2;
+  const honed=(col+row*3)%5===1;
+  const tone=((col*11+row*7)%17)-8,grain=((x*13+y*17+x*y*3)%9)-4;
+  const rgb=joint?[103,91,83]:honed?[83+tone,65+tone,59+tone]:[126+tone+grain,95+tone+grain,79+tone+grain];
+  const edge=Math.min(y%32-3,31-y%32,u%64-2,63-u%64);
+  const value=joint?45:edge===0?148:honed?211:216+grain*3;
+  const rough=joint?240:honed?133:230;
+  const i=(y*width+x)*4;
+  colors.set([...rgb,255],i);heights.set([value,value,value,255],i);roughness.set([rough,rough,rough,255],i);
+ }
+ const texture=(data,space)=>{
+  const t=new T.DataTexture(data,width,height,T.RGBAFormat);
+  t.colorSpace=space;t.wrapS=t.wrapT=T.RepeatWrapping;
+  t.repeat.set(1/.92,1/.304);t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;
+  t.generateMipmaps=true;t.needsUpdate=true;return t;
+ };
+ const material=wall.clone();material.color.setHex(0xffffff);material.roughness=1;
+ material.map=texture(colors,T.SRGBColorSpace);material.bumpMap=texture(heights,T.NoColorSpace);
+ material.bumpScale=.004;material.roughnessMap=texture(roughness,T.NoColorSpace);
+ return material;
+}
+// Project onto each vertical face's actual tangent rather than the dominant
+// world axis, so oblique OSM edges keep metric bond.
+function metricMasonryUV(shell){
+ const p=shell.attributes.position,n=shell.attributes.normal,uv=shell.attributes.uv;
+ for(let i=0;i<p.count;i++){
+  if(Math.abs(n.getY(i))>.001)continue;
+  uv.setXY(i,-n.getZ(i)*p.getX(i)+n.getX(i)*p.getZ(i),p.getY(i));
+ }
+ uv.needsUpdate=true;
 }
 
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
  const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
- const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h;
- const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.78,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.78,.15],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0]};
+ const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h+(panels.some(p=>p.roofPavilion)?3.25:panels.some(p=>p.allenPenthouse)?1.60:0);
+ const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0],gatesRoof:[0xa49f93,.96,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");
+ const shellWall=profile.kind==="allen"?allenMasonry(T,wall):profile.kind==="ieb"?iebMasonry(T,wall):wall;
  const addShell=(outline,base,depth,cap)=>{
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
-  const mesh=new T.Mesh(shell,[cap,wall]);mesh.position.y=base;group.add(mesh);
+  if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell);
+  const mesh=new T.Mesh(shell,[cap,shellWall]);mesh.position.y=base;group.add(mesh);
  };
  if(plan.lowerRing){
   addShell(plan.lowerRing,-footing,plan.splitY+footing,wall);
-  addShell(ring,plan.splitY,h-plan.splitY,mat("roof"));
+  addShell(ring,plan.splitY,h-plan.splitY,mat("gatesRoof"));
  }else addShell(ring,-footing,h+footing,mat("roof"));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
- for(const p of panels){if(!rows.has(p.mat))rows.set(p.mat,[]);rows.get(p.mat).push(p);}
+ for(const p of panels){const key=p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();
- for(const [key,batch] of rows){const m=new T.InstancedMesh(cube,mat(key),batch.length);
-  batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.y=p.angle;o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
+ let gableGeometry;
+ for(const [key,batch] of rows){
+  const triangular=batch[0].shape==="gable";
+  if(triangular&&!gableGeometry){
+   const shape=new T.Shape();shape.moveTo(-.5,-.5);shape.lineTo(.5,-.5);shape.lineTo(0,.5);shape.closePath();
+   gableGeometry=new T.ExtrudeGeometry(shape,{depth:1,bevelEnabled:false});
+   gableGeometry.translate(0,0,-.5);gableGeometry.rotateY(Math.PI/2);
+  }
+  const m=new T.InstancedMesh(triangular?gableGeometry:cube,mat(batch[0].mat),batch.length);
+  batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(p.pitch||0,p.angle,p.roll||0,'YXZ');o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
   m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);
  }
  return group;

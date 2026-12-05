@@ -430,6 +430,41 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   body.replaceChildren();const ar=mount({progress:ap,landmarks:points},doc,storage);ar.open();check(ar.count===4&&ar.nextTarget===null,'archive restore');
  }
 
+ // Husky On Air: sourced HUB cards, then fictional Quad radio exercise.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));store.set('uw-campus-codex-active-v1','');
+  const trail=RALLIES.find(r=>r.id==='uw-radio-field-trail');
+  check(!!trail,'radio route present');
+  check(trail.stops.join()==='uw-rainy-dawg-origin,uw-rainy-dawg-volunteer,uw-radio-segment-review','radio stable IDs');
+  const points=[{name:'Husky Union Building',x:1,z:1},{name:'The Quad',x:3,z:3}];
+  const rp={state:{visited:[]}},ru=mount({progress:rp,landmarks:points},doc,storage);ru.open();
+  click('Campus quests');click('Follow '+trail.name);
+  for(const [i,id] of trail.stops.slice(0,2).entries()){
+   const card=LORE.find(x=>x.id===id);
+   if(i===0)check(ru.nextTarget?.name===card.place,'radio HUB target');
+   else check(ru.nextTarget===null,'radio same visited stop needs no extra travel');
+   click(i?'Continue followed quest':'Next quest step');
+   check(all(body).some(e=>e.tag==='a'&&e.href===card.source),'radio source link');
+   click(card.options[(card.answer+1)%card.options.length]);check(ru.count===i+1,'radio wrong answer');
+   if(i===0){click(card.options[card.answer]);check(ru.count===1,'radio requires visit');rp.state.visited.push(card.place);}
+   click(card.options[card.answer]);check(ru.count===i+2,'radio award');
+   click(card.options[card.answer]);check(ru.count===i+2,'radio repeat safe');
+  }
+  check(ru.nextTarget?.name==='The Quad','radio Quad destination');
+  click('Continue followed quest');const card=LORE.find(x=>x.id===trail.stops[2]);
+  check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'radio fictional label');
+  check(!all(body).some(e=>e.tag==='a'),'radio fiction has no fabricated source');
+  click(card.exercise[0].options[card.exercise[0].answer]);check(ru.count===3&&!button('Next review'),'radio exercise requires visit');
+  rp.state.visited.push(card.place);
+  for(const [i,q] of card.exercise.entries()){
+   click(q.options[(q.answer+1)%q.options.length]);check(ru.count===3,'radio incorrect retry');
+   click(q.options[q.answer]);if(i<card.exercise.length-1){check(ru.count===3,'radio no partial award');click('Next review');}
+  }
+  check(ru.count===4&&ru.nextTarget===null,'radio route complete');
+  const saved=JSON.parse(store.get('uw-campus-codex-v1'));check(trail.stops.every(id=>saved[id])&&saved.founding&&saved['future-stamp'],'radio legacy and unknown stamps preserved');
+  body.replaceChildren();const rr=mount({progress:rp,landmarks:points},doc,storage);rr.open();check(rr.count===4&&rr.nextTarget===null,'radio restore');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
