@@ -945,6 +945,21 @@ for(const b of hits){
     assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
     for(const q of rails){assert.equal(q.mat,'iebTrim');assert.equal(q.w,g.w);assert.equal(q.ht,.05);assert.equal(q.d,.065);}
    }
+   const width=box.w-.08;
+   const along=q=>(q.x-box.x)*ux+(q.z-box.z)*uz;
+   const normal=q=>(q.x-box.x)*Math.sin(box.angle)+(q.z-box.z)*Math.cos(box.angle);
+   const transoms=p.panels.filter(q=>q.iebPopoutTransom&&q.angle===box.angle&&
+    Math.abs(q.y-box.y+(box.ht-.08)*.38)<1e-7&&
+    Math.abs(normal(q)-.285)<1e-7&&Math.abs(along(q))<width/2).sort((a,b)=>along(a)-along(b));
+   assert.equal(transoms.length,3);
+   const spans=[[-width/2+.015,-width/6-.0225],
+    [-width/6+.0225,width/6-.0225],[width/6+.0225,width/2-.015]];
+   for(let k=0;k<3;k++){
+    const q=transoms[k],span=spans[k];
+    assert.equal(q.mat,'iebTrim');assert.equal(q.ht,.05);assert.equal(q.d,.075);
+    assert(Math.abs(along(q)-q.w/2-span[0])<1e-7);
+    assert(Math.abs(along(q)+q.w/2-span[1])<1e-7);
+   }
    const fascia=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.18&&q.d===.55&&q.angle===box.angle&&
     Math.abs(q.x-box.x-.03*Math.sin(box.angle))<1e-7&&Math.abs(q.z-box.z-.03*Math.cos(box.angle))<1e-7&&Math.abs(q.y-(box.y-(box.ht-.08)/2-.04))<1e-7);
    assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.05)<1e-7);

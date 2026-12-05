@@ -197,6 +197,15 @@ export function researchPlan(b) {
        panels.at(-1).iebCornerJamb=true;
        add("iebTrim",t+side*w/6,cy,.045,ht,.075,depth+.065);
       }
+      // The UW pop-out close-up shows a slim low horizontal glazing rail.
+      // Segment it at the two existing vertical mullions and corner jambs
+      // so the front trim has no overlapping coplanar intersections.
+      const frontSegments=[[-w/2+.015,-w/6-.0225],
+       [-w/6+.0225,w/6-.0225],[w/6+.0225,w/2-.015]];
+      for(const [left,right] of frontSegments){
+       add("iebTrim",t+(left+right)/2,cy-ht*.38,right-left,.05,.075,depth+.065);
+       panels.at(-1).iebPopoutTransom=true;
+      }
       add("iebTrim",t,cy+ht/2,w+.13,.10,.55,.29);
       // The photographed lower black fascia is deeper than the top rail.
       // Extend downward only; the existing glazing and upper contact stay fixed.
