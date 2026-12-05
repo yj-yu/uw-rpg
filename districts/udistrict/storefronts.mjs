@@ -153,7 +153,7 @@ export function planStorefronts(world,batchedIds){
   // Reuse the same explicit bridge/tunnel surface policy as the mapped Ave.
   // A retail-tagged bridge or tunnel shell is not a confirmed street-level
   // frontage. Preserve its mapped footprint as an obstruction.
-  if(!surfaceTag(t.indoor)||!surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||t.building==='bridge'||
+  if(!surfaceTag(t.indoor)||!surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||!groundLayer(t.layer)||t.building==='bridge'||
      ['underground','underwater','roof','rooftop'].includes(t.location)||
      raised||(numericLevels&&!levels.some(v=>Number(v)===0)))continue;
   // A mapped single-storey commercial shell with an explicit Ave address
@@ -520,7 +520,9 @@ export function storefrontVertices(plans,height,grid){
    quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
    // Side jambs reuse the existing metal extrusion and remain inside the backing frame.
    for(const [left,right] of [[l+.006,l+f-.006],[r-f+.006,r-.006]]){
-    metalProjection(left,right,glassBottom+.015,band-.015,.055,palette.jambDepth);
+    // Reuse the center stile's existing chamfer profile on the outer jambs.
+    // Generic 4 mm corners remain inside the original frame envelope.
+    metalProjection(left,right,glassBottom+.015,band-.015,.055,palette.jambDepth,1,0,0,.004);
    }
    // Split wide glazing into two panes with a continuous central metal stile.
    // Partition rather than overlay the original rectangles: no z-fighting,
