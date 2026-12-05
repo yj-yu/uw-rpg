@@ -195,7 +195,7 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
   // meeting line of the two slopes. Its outer edges sit on the existing
   // slope, and the end profile closes against the original gable.
   {
-    // Keep the same ridge silhouette across LODs; only six extra triangles.
+    // Keep the same ridge silhouette across LODs; eight triangles, with end faces above the gable.
     const {start,end,near,far,eave,ridge}=plan.roof,mid=(near+far)/2;
     const halfWidth=.14,rise=.065;
     const y=ridge-(ridge-eave)*halfWidth/((far-near)/2);
@@ -203,8 +203,12 @@ function createSuzzalloSouthRoof(T,b,relief,detail){
     const a=v(start,mid-halfWidth,y),b=v(end,mid-halfWidth,y),
       c=v(end,mid,ridge+rise),d=v(start,mid,ridge+rise),
       e=v(start,mid+halfWidth,y),f=v(end,mid+halfWidth,y);
+    // The old triangular closure filled the wedge already occupied by
+    // the coplanar brick gable. Follow both roof planes to the base ridge,
+    // leaving only the exposed flashing and avoiding competing faces.
+    const r0=v(start,mid,ridge),r1=v(end,mid,ridge);
     const pos=[...a,...d,...b,...b,...d,...c,...d,...e,...c,...c,...e,...f,
-      ...a,...e,...d,...b,...c,...f];
+      ...a,...r0,...d,...r0,...e,...d,...b,...c,...r1,...r1,...c,...f];
     const capGeo=new T.BufferGeometry();
     capGeo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     capGeo.computeVertexNormals();capGeo.computeBoundingBox();capGeo.computeBoundingSphere();
@@ -544,7 +548,7 @@ function validBakedRoofFaces(g,name,detail,roof){
   const counts={
     'South wing slate slopes':detail==='high'?4537:4,
     'South wing brick gables':detail==='high'?66:2,
-    'South wing folded ridge cap':6,
+    'South wing folded ridge cap':8,
     'South wing stone rake bands':32,
     'South wing slate eave edging':20
   };
@@ -605,7 +609,7 @@ function validateBakedRoof(T,p,scene,detail){
         ![n.getX(i),n.getY(i),n.getZ(i)].every(Number.isFinite))valid=false;
     }
   });
-  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4661:64))return null;
+  if(!valid||names.size!==expected.size||triangles!==(detail==='high'?4663:66))return null;
   const box=new T.Box3().setFromObject(scene);
   if(Math.abs(box.min.y-eave)>1e-4||Math.abs(box.max.y-ridge-.065)>1e-4)return null;
   // Confirm the baked bearing and datum against the mapped roof plan.

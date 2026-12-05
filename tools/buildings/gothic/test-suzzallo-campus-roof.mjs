@@ -5,6 +5,10 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
+const decodeRoof=async detail=>{
+ const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
+ return (await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'')).scene;
+};
 const site=JSON.parse(read('data/landmark-sites.json')).buildings.find(b=>b.id==='relation/2955450');
 const [lon,lat]=JSON.parse(read('data/world.json')).origin;
 const rings=site.rings.map(r=>r.map(([x,z])=>[(x-lon)*111320*Math.cos(lat*Math.PI/180),(lat-z)*110574]));
@@ -62,9 +66,9 @@ const low=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert.equal(low,null
 model.traverse(o=>{const mats=Array.isArray(o.material)?o.material:[o.material];for(const mat of mats)if(mat?.name==='upgraded roof')mat.name='Later wings muted roof';});
 assert.equal(attachCampusSuzzalloRoof(T,entry,{detail:'invalid'}),null);
 const coarse=attachCampusSuzzalloRoof(T,entry,{detail:'low'});assert(coarse);assert.equal(coarse.userData.detail,'low');
-assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),64);
+assert.equal(coarse.children.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),66);
 model.remove(coarse);
-for(const [detail,count] of [['high',4661],['low',64]]){
+for(const [detail,count] of [['high',4663],['low',66]]){
  const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
  const {scene:roof}=await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'');
  roof.position.copy(model.position);roof.updateMatrixWorld(true);
@@ -87,7 +91,7 @@ for(const [distance,expected] of [[30,0],[90,1],[80,1],[70,0],[84,0],[86,1]]){
  lod.update(camera);assert.equal(lod.getCurrentLevel(),expected);
  assert(lod.levels[expected].object.visible&&!lod.levels[1-expected].object.visible);
 }
-for(const [level,count] of [[lod.levels[0],4661],[lod.levels[1],64]]){
+for(const [level,count] of [[lod.levels[0],4663],[lod.levels[1],66]]){
  let triangles=0;level.object.traverse(m=>{if(m.isMesh)triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;});assert.equal(triangles,count);
  const bounds=new T.Box3().setFromObject(level.object);assert(Math.abs(bounds.min.y-30.38)<1e-4&&Math.abs(bounds.max.y-34.765)<1e-4);
  for(let i=1;i<=9;i++)for(const d of [2,4,6,8]){const [x,z]=p.at(start+(end-start)*i/10,-d);const hit=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(level.object,true)[0];const y=10+eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));assert(hit&&Math.abs(hit.point.y-y)<1e-4);}
@@ -139,13 +143,38 @@ for(const channel of ['r','g','b'])assert(Math.abs(lowDecoded.getObjectByName(T.
 // The shared ridge cap preserves the same silhouette in both detail levels.
 model.add(patch);model.updateMatrixWorld(true);
 const ridgeCap=patch.getObjectByName('South wing folded ridge cap');assert(ridgeCap);
-assert.equal(ridgeCap.geometry.attributes.position.count,18);
+assert.equal(ridgeCap.geometry.attributes.position.count,24);
 const mid=(near+far)/2;
 for(let i=1;i<=53;i++)for(const off of [-.12,-.06,0,.06,.12]){
  const [x,z]=p.at(start+(end-start)*i/54,-(mid+off));
  const h=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0)).intersectObject(patch,true)[0];
  const expected=10+ridge+.065-(.065+(ridge-eave)*.14/((far-near)/2))*Math.abs(off)/.14;
  assert.equal(h?.object.name,'South wing folded ridge cap');assert(Math.abs(h.point.y-expected)<1e-4);
+}
+// The closure is a narrow chevron, not a filled gable triangle. Rays
+// below the roof plane must miss the cap; rays above it hit the flashing.
+{
+ const caps=[ridgeCap];
+ for(const detail of ['high','low']){
+  const decoded=await decodeRoof(detail);
+  decoded.position.copy(model.position);decoded.updateMatrixWorld(true);
+  const cap=decoded.getObjectByName(T.PropertyBinding.sanitizeNodeName('South wing folded ridge cap'));
+  assert.equal(cap.geometry.index.count,24);caps.push(cap);
+ }
+ for(const [t,sign] of [[start,-1],[end,1]]){
+  const [x0,z0]=p.at(t,0),[x1,z1]=p.at(t+1,0);
+  for(const off of [-.10,-.05,0,.05,.10]){
+   const depth=mid+off,baseY=10+ridge-(ridge-eave)*Math.abs(off)/((far-near)/2);
+   const thickness=.065*(1-Math.abs(off)/.14);
+   const [x,z]=p.at(t+sign*.2,-depth);
+   const dir=new T.Vector3(-sign*(x1-x0),0,-sign*(z1-z0));
+   for(const mesh of caps){
+    assert.equal(new T.Raycaster(new T.Vector3(x,baseY-.02,z),dir).intersectObject(mesh,true).length,0);
+    const hit=new T.Raycaster(new T.Vector3(x,baseY+thickness*.5,z),dir).intersectObject(mesh,true)[0];
+    assert(hit);assert(Math.abs(hit.distance-.2)<1e-4);
+   }
+  }
+ }
 }
 model.remove(patch);
 
@@ -208,10 +237,7 @@ for(const detail of ['high','low']){
 
 {
 // Atomic baked LOD attachment: use both checked-in GLBs.
-const decodeRoof=async detail=>{
- const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
- return (await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'')).scene;
-};
+// Shared decodeRoof helper is declared at module scope.
 const hi=await decodeRoof('high'),lo=await decodeRoof('low');
 assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,lo,hi),null);
 assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,hi),null);
