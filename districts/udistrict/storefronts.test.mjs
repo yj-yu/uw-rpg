@@ -237,8 +237,8 @@ for(const p of [fixture,reverse]){
  assert.ok(Math.abs(Math.min(...verts.map(v=>v[1]))-.418)<1e-9);
 }
 
-// The center stile uses the same five-face extrusion as the sill. It has
-// a separate tint, no rear face, and fits inside the original flat frame.
+// The center stile reuses the metal extrusion with two full-height chamfers.
+// No rear face, and the original flat frame envelope is unchanged.
 for(const p of [fixture,reverse]){
  const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
  for(let i=0;i<mesh.positions.length;i+=9){
@@ -250,10 +250,14 @@ for(const p of [fixture,reverse]){
   for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
   assert.ok(mesh.materialIndices[1].includes(i/3));
  }
- assert.equal(verts.length,30);
- assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.equal(verts.length,54);
+ assert.deepEqual([...normals].sort(),['-1,0,-1','-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,-1','1,0,0']);
  assert.ok(verts.every(([x,y,z])=>Math.abs(x-p.len/2)<=.0245+1e-9&&y>=.515-1e-9&&y<=2.815+1e-9&&z>=-.060-1e-9&&z<=-.035+1e-9));
- assert.ok(verts.some(v=>Math.abs(v[2]+.060)<1e-9));
+ const front=verts.filter(v=>Math.abs(v[2]+.060)<1e-9);
+ const shoulder=verts.filter(v=>Math.abs(v[2]+.056)<1e-9);
+ assert.ok(front.length>0&&shoulder.length>0);
+ assert.ok(front.every(v=>Math.abs(Math.abs(v[0]-p.len/2)-.0205)<1e-9));
+ assert.ok(shoulder.every(v=>Math.abs(Math.abs(v[0]-p.len/2)-.0245)<1e-9));
 }
 
 
