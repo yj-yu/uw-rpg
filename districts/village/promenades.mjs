@@ -404,12 +404,12 @@ function isGroundExclusion(area){
 const CROSSING_RESERVE=2.5,STAIR_RESERVE=.60;
 function surfaceClearanceSegments(roads,crossingReserve=0,stairsReserve=0,promenades=[]){
  const segments=[];
- // KAIST-derived plaza triangulation renders the mapped polygon itself,
- // not a road-width ribbon around its closed outline. The exact parcel
- // ring guard already reserves the surface and caller's footprint margin.
- const plazas=new Set(promenades.filter(isVillagePlaza));
+ // The KAIST-derived Village replacements already reserve their exact
+ // projected plaza or bounded-miter ribbon triangles. A second shared-road
+ // capsule invents wider strips and round endcaps that are not rendered.
+ const replaced=new Set(promenades);
  for(const road of roads||[]){
-  if(plazas.has(road))continue;
+  if(replaced.has(road))continue;
   const t=road.tags||{};
   // Match the non-rendered highway categories in the current shared
   // KAIST-derived streets.js. Retain passages and relative layer-only ways:
@@ -837,7 +837,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  }
  // Share the existing KAIST ribbon exclusion with SNU CC0 furniture.
  // The centerline envelope misses the outer mitre of a paved bend.
- exclusions.push(...villageRibbonBounds(promenades));
+ const nearRibbon=makeVillageRingLookup(villageRibbonBounds(promenades),false);
  const nearParcel=makeVillageRingLookup(exclusions,false);
  // Reuse the SNU crossing/step approach reserves already applied to CC0
  // furniture. Ornamental crowns must not obscure the same walking approaches.
@@ -858,7 +858,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     const {inside,edge}=ringClearance(x,z,ring);
     if(!inside||edge<radius+.08||blocked(x,z,radius))continue;
     if(nearParcel(x,z,radius+.08))continue;
-    if(nearStreet(x,z,radius+.15)||nearPlaza(x,z,radius+.15))continue;
+    if(nearStreet(x,z,radius+.15)||nearPlaza(x,z,radius+.15)||nearRibbon(x,z,radius+.15))continue;
     // Leave a clear root collar around shared mapped tree/row locations.
     if(nearRoot(x,z,radius))continue;
     // KAIST campus-planting.js riverPlants footprint probe (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).

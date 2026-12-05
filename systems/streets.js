@@ -243,6 +243,15 @@ export function streetVisualWidth(tags){
  const mapped=mappedRoadWidth(tags.width);
  if(mapped)return mapped;
  const kind=tags.highway||'';
+ // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // lanes * 3.05 + .4 for one or two lanes. Limit the estimate to mapped
+ // at-grade one-way connector ramps; leave ambiguous lanes and decks intact.
+ if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&
+    (!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&
+    tags.width==null&&['1','2'].includes(String(tags.lanes))){
+  return Number(tags.lanes)*3.05+.4;
+ }
  if(kind==='service'){
   if(tags.service==='driveway')return 3.35;
   if(tags.service==='parking_aisle')return 4.5;
@@ -253,7 +262,15 @@ export function streetVisualWidth(tags){
 }
 
 export function roadSurface(tags,motor) {
- return SURFACE[tags.surface]??(motor||tags.highway==='cycleway'?'asphalt':'concrete');
+ // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // path/track default to dirt; rock and unhewn cobbles select stone.
+ // Reuse UW's existing paver material as a stone proxy. Preserve explicit
+ // known surface tags; a missing surface is a visual estimate, not a survey.
+ const mapped=Object.hasOwn(SURFACE,tags.surface)?SURFACE[tags.surface]:null;
+ if(mapped)return mapped;
+ if(['rock','unhewn_cobblestone','stepping_stones'].includes(tags.surface))return 'pavers';
+ if(!tags.surface&&!motor&&['path','track'].includes(tags.highway))return 'earth';
+ return motor||tags.highway==='cycleway'?'asphalt':'concrete';
 }
 
 function drawSharrow(dest,center,along,height,drape){

@@ -1224,3 +1224,102 @@ function cycleCrossingRegression(buildStreets,world,assert){
  return counts;
 }
 console.log('KAIST mapped bicycle crossing parity:',cycleCrossingRegression(buildStreets,world,assert));
+
+
+// KAIST makeWay material parity. The fallback for untagged paths is
+// illustrative; the mapped stone uses UW's existing paver material.
+import {roadSurface} from '../systems/streets.js';
+function pathSurfaceRegression(buildStreets,roadSurface,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const ok=(v,msg)=>{assert(v,msg);checks++};
+ const render=road=>buildStreets(T,{add(){}},[road],(x,z)=>x*.1+z*.04);
+ const run=(road,expected)=>{
+  const bins=render(road);
+  ok(bins[expected].length>0,'Missing '+expected+' on '+road.id);
+  ok(bins[expected].every(x=>x.every(Number.isFinite)&&x[4]>0&&x[5]>0),'Invalid street geometry '+road.id);
+  for(const other of ['asphalt','concrete','pavers','brick','gravel','earth','wood','grass']){
+   if(other!==expected)eq(bins[other].length,0,'Unexpected '+other+' on '+road.id);
+  }
+ };
+ const cases=[
+  [{highway:'path'},'earth'],[{highway:'track'},'earth'],
+  [{highway:'path',surface:'asphalt'},'asphalt'],[{highway:'track',surface:'concrete'},'concrete'],
+  [{highway:'path',surface:'grass'},'grass'],[{highway:'path',surface:'gravel'},'gravel'],
+  [{highway:'path',surface:'unknown'},'concrete'],[{highway:'footway',surface:'rock'},'pavers'],
+  [{highway:'footway',surface:'unhewn_cobblestone'},'pavers'],[{highway:'footway',surface:'stepping_stones'},'pavers'],
+  [{highway:'footway'},'concrete'],[{highway:'cycleway'},'asphalt'],
+  [{highway:'path',surface:'constructor'},'concrete']
+ ];
+ for(const [tags,expected] of cases){
+  eq(roadSurface(tags,false),expected);
+  run({id:'fixture',points:[[0,0],[6,0],[8,2]],tags},expected);
+ }
+ eq(roadSurface({highway:'residential'},true),'asphalt');
+ const counts={fallback:0,stone:0,explicit:0};
+ const known={compacted:'gravel',concrete:'concrete',dirt:'earth',ground:'earth',grass:'grass',asphalt:'asphalt',wood:'wood',gravel:'gravel'};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(!exteriorStreet(tags))continue;
+  if(['rock','unhewn_cobblestone','stepping_stones'].includes(tags.surface)){
+   run(road,'pavers');counts.stone++;
+  }else if(['path','track'].includes(tags.highway)){
+   if(!tags.surface){run(road,'earth');counts.fallback++;}
+   else if(Object.hasOwn(known,tags.surface)){run(road,known[tags.surface]);counts.explicit++;}
+  }
+ }
+ ok(counts.fallback>0&&counts.stone>0&&counts.explicit>0);
+ return {checks,counts};
+}
+console.log('KAIST path and mapped stone surface parity:',pathSurfaceRegression(buildStreets,roadSurface,world,assert));
+
+
+// KAIST mapped connector lane-width parity: keep explicit widths, bridges,
+// reversible/unknown directions and unspecified lane counts unchanged.
+function linkWidthRegression(buildStreets,streetVisualWidth,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;
+ const near=(a,b,msg)=>{assert(Math.abs(a-b)<1e-8,msg);checks++};
+ const ok=(a,msg)=>{assert(a,msg);checks++};
+ const render=(road,expected)=>{
+  const bins=buildStreets(T,{add(){}},[road],(x,z)=>x*.02+z*.03);
+  const deck=[...bins.asphalt,...bins.concrete,...bins.pavers,...bins.brick,...bins.gravel,...bins.earth,...bins.wood,...bins.grass];
+  ok(deck.length>0,'Missing connector surface '+road.id);
+  for(const row of deck){near(row[4],expected,'Connector width '+road.id);ok(row.every(Number.isFinite),'Nonfinite connector geometry '+road.id);}
+ };
+ const base={highway:'primary_link',oneway:'yes',lanes:'1'};
+ const cases=[
+  [base,3.45],[{...base,lanes:'2'},6.5],[{...base,oneway:'-1'},3.45],
+  [{...base,width:'4.2 m'},4.2],[{...base,width:'12 ft'},3.6576],
+  [{...base,bridge:'yes'},11],[{...base,tunnel:'yes'},11],
+  [{...base,oneway:'reversible'},11],[{...base,oneway:'no'},11],
+  [{...base,lanes:'3'},11],[{...base,lanes:undefined},11],
+  [{...base,width:'unknown'},11],[{...base,highway:'motorway_link'},3.45],
+  [{...base,highway:'residential'},6]
+ ];
+ for(const [tags,expected] of cases)near(streetVisualWidth(tags),expected,JSON.stringify(tags));
+ render({id:0,tags:base,points:[[0,0],[5,0],[8,2]]},3.45);
+ const counts={oneLane:0,twoLanes:0,retained:0};
+ const widths={motorway_link:14,trunk_link:12,primary_link:11,secondary_link:9,tertiary_link:7};
+ for(const road of world.roads){
+  const tags=road.tags||{},fallback=widths[tags.highway];
+  if(!fallback)continue;
+  const eligible=['yes','1','true','-1'].includes(tags.oneway)&&(!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&tags.width==null&&['1','2'].includes(String(tags.lanes));
+  if(eligible){
+   const expected=tags.lanes==='1'?3.45:6.5;
+   near(streetVisualWidth(tags),expected,'Mapped connector '+road.id);
+   render(road,expected);
+   counts[tags.lanes==='1'?'oneLane':'twoLanes']++;
+  }else{
+   near(streetVisualWidth(tags),parseServiceWidth(tags.width)||fallback,'Preserve connector '+road.id);
+   counts.retained++;
+  }
+ }
+ ok(counts.oneLane>0&&counts.twoLanes>0&&counts.retained>0,'Missing Seattle regression coverage');
+ return {counts,checks};
+}
+console.log('KAIST mapped connector lane width parity:',linkWidthRegression(buildStreets,streetVisualWidth,world,assert));

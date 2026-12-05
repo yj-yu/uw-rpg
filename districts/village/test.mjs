@@ -2051,3 +2051,27 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  for(const s of sites){const c=relation(s.x,s.z,plaza.points);assert(!c.inside&&c.edge>=s.radius+.15-1e-8);}
  console.log('Village exact rendered plaza clearance:',plazas.length,'mapped plazas;',edges,'edges;',checks,'probes');
 }
+
+ 
+// The Village replacement is a butt-ended, bounded-miter strip. Use the
+// already ported KAIST triangles, not the shared-road round endcap.
+{
+ const origin=[-122.29892,47.66309];
+ const path=road(5003,{highway:'footway',surface:'paving_stones',width:'2'},[[0,0],[8,0]]);
+ const fixture={origin,roads:[path]};
+ const guard=villageFurnitureClearance(fixture);
+ assert(!guard(-.8,0,.1),'No phantom round endcap outside replacement mesh');
+ assert(guard(-.05,0,.1)&&guard(4,1.05,.1),'Retain endpoint and side footprint margin');
+ assert(!guard(4,1.2,.1));
+ const g=pavingGeometry(T,[path],()=>0),pos=g.attributes.position;
+ for(let i=0;i<pos.count;i++)assert(guard(pos.getX(i),pos.getZ(i),.001));
+ g.dispose();
+ const garden={id:5004,tags:{leisure:'garden'},points:[[-6,-3],[-.5,-3],[-.5,3],[-6,3],[-6,-3]]};
+ const flat={contains:()=>true,height:()=>0};
+ const sites=gardenCoverSites([garden],[path],flat,()=>false,[],[garden],[path]);
+ assert(sites.some(s=>Math.abs(s.x+1.45)<1e-8&&Math.abs(s.z)<1e-8),'Allow a crown outside the actual strip endpoint');
+ for(const s of sites)assert(!guard(s.x,s.z,s.radius+.15-1e-8),'Preserve the 15 cm planting margin');
+ // Non-replaced ways retain their original shared-road clearance.
+ assert(villageFurnitureClearance({origin,roads:[{...path,tags:{...path.tags,surface:'gravel'}}]})(-.8,0,.1));
+ console.log('Village exact replacement ribbon and planting endcap clearance passed');
+}
