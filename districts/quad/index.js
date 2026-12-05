@@ -70,11 +70,34 @@ function quadRibbonBend(a,b,c,radius){
  }
  return ring;
 }
+// Match the KAIST-derived filled pedestrian surface in UW streets.js
+// (3b9e9f94). An area is not a ribbon around its boundary. Reuse the
+// existing validated ring and point-in-polygon helpers for the footprint.
+function quadPedestrianArea(r,t){
+ const ring=r.points;
+ return t.area==='yes'&&['pedestrian','footway'].includes(t.highway)&&
+  t.footway!=='crossing'&&(!t.indoor||t.indoor==='no')&&
+  validQuadRing(ring)&&ring.length>=4&&
+  ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1];
+}
+function quadRingDistance(p,ring){
+ return insideRing(p,ring)?0:Math.min(...ring.map((q,i)=>quadSegmentDistance(p,q,ring[(i+1)%ring.length])));
+}
+// Filled areas use zero half-width; the existing bend fans retain their
+// conservative strip clearance. Distance is to the filled area, not its centroid.
+function quadRoadClearance(p,[a,b,w,h,ring]){
+ return ring&&w===0?quadRingDistance(p,ring):quadSegmentDistance(p,a,b)-w;
+}
 export function quadRoadSegments(world,origin,radius,withSurfaces=false){
  const paths=[];
  for(const r of world.roads||[]){
   const t=r?.tags||{},kind=t.highway;
   if(!kind||['yes','building_passage'].includes(t.tunnel)||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
+  if(quadPedestrianArea(r,t)){
+   if(quadRingDistance(origin,r.points)<=radius+1.7)
+    paths.push([r.points[0],r.points[0],0,withSurfaces?.062:undefined,r.points]);
+   continue;
+  }
   const w=quadStreetVisualWidth(t);
   const motor=quadMotor.test(kind);
   const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
@@ -120,7 +143,7 @@ export function quadGroveRoadSurfaces(world,sites,reach=6){
   (Math.min(...sites.map(p=>p[1]))+Math.max(...sites.map(p=>p[1])))/2];
  const radius=Math.max(...sites.map(p=>Math.hypot(p[0]-center[0],p[1]-center[1])));
  const strips=quadRoadSegments(world,center,radius+16,true);
- return sites.map(site=>strips.filter(([a,b,w])=>quadSegmentDistance(site,a,b)<=reach+w));
+ return sites.map(site=>strips.filter(strip=>quadRoadClearance(site,strip)<=reach));
 }
 
 // Use the mapped Quad park polygon rather than a rectangle inferred from four halls.
@@ -195,7 +218,7 @@ export function quadTreeRecords(world,{blocked=()=>false,heightAt}={}){
   if(typeof heightAt==='function'&&!Number.isFinite(heightAt(...p)))continue;
   if(t.id!=null&&ids.has(t.id))continue;
   if(records.some(q=>Math.hypot(p[0]-q.point[0],p[1]-q.point[1])<.05))continue;
-  if(blocked(p[0],p[1],.8)||buildings.some(r=>insideRing(p,r)||r.some((q,i)=>quadSegmentDistance(p,q,r[(i+1)%r.length])<.8))||paths.some(([q,r,w])=>quadSegmentDistance(p,q,r)<w+.5))continue;
+  if(blocked(p[0],p[1],.8)||buildings.some(r=>insideRing(p,r)||r.some((q,i)=>quadSegmentDistance(p,q,r[(i+1)%r.length])<.8))||paths.some(strip=>quadRoadClearance(p,strip)<.5))continue;
   if(t.id!=null)ids.add(t.id);
   records.push(t);
  }
@@ -742,7 +765,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y,fork),z],fork,trunkRadius,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
     const roads=groveRoads[siteIndex];
-    const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(([a,b,w])=>quadSegmentDistance([px,pz],a,b)<w+r);
+    const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(strip=>quadRoadClearance([px,pz],strip)<r);
     // Embed the tapered outer root into the inner flare using the existing
     // KAIST-derived limb overlap. Leave its buried tip and the trunk fixed.
     for(const [i,[a,b,r,shade]] of quadRootSegments(x,z,heightAt,rootBlocked,spin).entries())branch(a,b,r,shade,i%2===1);
