@@ -381,13 +381,22 @@ function addGableMasonry(T,p,scenes,baked){
   for(const mesh of meshes){
     // A detached clone avoids changing cached geometry/material instances.
     const g=mesh.geometry.clone(),a=g.attributes.position,uv=new Float32Array(a.count*2);
+    const normals=new Float32Array(a.count*3);
+    const [bx,bz]=p.at(1,0),ux=bx-ax,uz=bz-az;
+    const mid=(p.roof.start+p.roof.end)/2;
     for(let i=0;i<a.count;i++){
       const x=a.getX(i)+(baked?CENTER[0]:0),z=a.getZ(i)+(baked?CENTER[1]:0);
       const depth=(x-ax)*(dx-ax)+(z-az)*(dz-az);
+      // The high fan and low triangle represent the same vertical planes.
+      // Use one analytic unit normal per end; rounded fan triangles must
+      // not produce a slightly different lighting normal at the LOD switch.
+      const sign=(x-ax)*ux+(z-az)*uz<mid?-1:1;
+      normals.set([sign*ux,0,sign*uz],i*3);
       uv[2*i]=(depth-p.roof.near)/.88;
       uv[2*i+1]=(a.getY(i)-p.roof.eave)/.30;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
     mesh.geometry=g;mesh.material=mesh.material.clone();mesh.material.color.setHex(0xffffff);mesh.material.map=map;
     // Scale is visual estimation, not surveyed masonry depth.
     mesh.material.bumpMap=bump;mesh.material.bumpScale=.025;
@@ -708,6 +717,30 @@ function validBakedRoofFaces(g,name,detail,roof){
   return true;
 }
 
+// Gable coverage is independent of the slope probes. Reject an end wall
+// moved inward, shortened, tilted or missing part of its triangular face.
+// Coordinates are in the actual OSM-aligned local roof frame.
+function validBakedGableEnvelope(g,p,local){
+  const {start,end,near,far,eave,ridge}=p.roof;
+  const a=g.attributes.position,idx=g.index,eps=.0002;
+  const points=[];
+  for(let i=0;i<a.count;i++){
+    const [t,d]=local(a.getX(i),a.getZ(i)),y=a.getY(i);
+    const side=Math.abs(t-start)<eps?0:Math.abs(t-end)<eps?1:-1;
+    const top=eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));
+    if(side<0||d<near-eps||d>far+eps||y<eave-eps||y>top+eps)return false;
+    points.push([side,d,y]);
+  }
+  const area=[0,0];
+  for(let i=0;i<idx.count;i+=3){
+    const [a,b,c]=[0,1,2].map(k=>points[idx.getX(i+k)]);
+    if(!a||!b||!c||a[0]!==b[0]||a[0]!==c[0])return false;
+    area[a[0]]+=Math.abs((b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]))/2;
+  }
+  const expected=(far-near)*(ridge-eave)/2;
+  return area.every(v=>Number.isFinite(v)&&Math.abs(v-expected)<expected*1e-5);
+}
+
 function validateBakedRoof(T,p,scene,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
   const expected=new Set(['South wing slate slopes','South wing brick gables','South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging']);
@@ -727,7 +760,8 @@ function validateBakedRoof(T,p,scene,detail){
       !g.index||g.index.count%3||g.drawRange.start!==0||g.drawRange.count<g.index.count||
       !m.visible||m.transparent||m.opacity!==1||m.alphaTest!==0||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
       ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
-    if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)){valid=false;return;}
+    if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)||
+       (name==='South wing brick gables'&&!validBakedGableEnvelope(g,p,local))){valid=false;return;}
     names.add(name);triangles+=g.index.count/3;
     for(let i=0;i<g.index.count;i++)if(!Number.isInteger(g.index.getX(i))||g.index.getX(i)<0||g.index.getX(i)>=a.count)valid=false;
     for(let i=0;i<a.count;i++){
