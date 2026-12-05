@@ -37,11 +37,62 @@ function buildMini(){const mini=$("mini");if(!mini||$("pn-mini"))return;const bo
  const hud=$("hud"),head=hud.querySelector("h1").parentElement;head.id="hx-hudhead";
  const tracker=document.createElement("section");tracker.id="qn-tracker";tracker.className="panel";tracker.innerHTML='<div class="qh"><b>🎯 Objectives</b><button type="button" id="uw-target-fold" aria-label="Collapse objectives">−</button></div><div id="uw-target-list"></div>';document.body.append(tracker);$("uw-target-fold").onclick=()=>tracker.classList.toggle("fold");
  const quest=$("quest");quest.hidden=true; // keep original summary node and module contract
- buildBar();buildMini();
+ buildBar();buildMini();UWRPG.initPhoneTooltips();
  const mv=document.createElement("div");mv.id="hx-move";for(const [id,i,n,k,fn] of [["hx-vh","🚗","Enter/exit vehicle","E",()=>click("action")],["hx-view","🎥","View","V",()=>click("view-mode")],["hx-settings-move","⚙","Settings","O",()=>click("settings-open")]]){const b=document.createElement("button");b.className="hx-r";b.id=id;b.title=n;b.setAttribute("aria-label",n);b.innerHTML=i+'<kbd>'+k+'</kbd><span class="tip">'+n+'</span>';b.onclick=fn;mv.append(b)}document.body.append(mv);
  const suggest=document.createElement("div");suggest.id="hx-sug";suggest.innerHTML='<button type="button" class="hx-r" title="Suggestions" aria-label="Suggestions">💡</button>';suggest.firstChild.onclick=()=>window.open("https://github.com/yj-yu/uw-rpg/issues/new","_blank","noopener");document.body.append(suggest);
  const chat=document.createElement("section");chat.id="net-box";chat.className="panel";chat.innerHTML='<div class="ui-chathead"><b>💬 Chat</b> <button type="button" id="hx-chat-join">Multiplayer</button> <button type="button" id="hx-chat-fold">−</button></div><div class="uw-chat-body"></div>';document.body.append(chat);chat.querySelector(".uw-chat-body").append($("mp-chat-log"),$("mp-chat-form"));$("hx-chat-join").onclick=()=>click("b-multi");$("hx-chat-fold").onclick=()=>chat.classList.toggle("chat-fold");if(matchMedia("(max-width:760px)").matches)chat.classList.add("chat-fold");
  if(window.Panels){Panels.make(hud,{id:"hud",title:"Status",icon:"📊",handle:head,min:true,close:false});Panels.make(tracker,{id:"tracker",title:"Objectives",icon:"🎯",handle:tracker.querySelector(".qh b"),min:true,close:true,defMin:{desk:false,phone:true}});Panels.make(chat,{id:"chat",title:"Chat",icon:"💬",handle:chat.querySelector(".ui-chathead"),min:true,close:true})}
  addEventListener("keydown",e=>{if(e.code==="F1"){e.preventDefault();help()}if(e.code==="Escape"){for(const id of ["hx-more-ov","hx-help-ov"])$(id)?.remove()}});
  let sig="",last=-Infinity;return t=>{if(t-last<400)return;last=t;const v=UWRPG.getVisited(),qs=UWRPG.questProgress(v),next=qs.filter(q=>!q.complete).slice(0,3),k=next.map(q=>q.name+q.count).join("|");if(k!==sig){sig=k;const list=$("uw-target-list");list.replaceChildren();for(const [i,q] of next.entries()){const row=document.createElement("div");row.className="qr"+(i===0?" on":"");const ic=document.createElement("span");ic.className="ic";ic.textContent="📖";const tx=document.createElement("div");tx.className="tx";const title=document.createElement("div");title.className="t";title.textContent=q.name;const sub=document.createElement("div");sub.className="s";sub.textContent=q.story;const count=document.createElement("div");count.className="m";count.textContent=q.count+"/"+q.places.length+" · "+q.reward+" XP";tx.append(title,sub,count);const b=document.createElement("button");b.className="go";b.textContent="▶";b.onclick=()=>window.GameMenu.open("quests");row.append(ic,tx,b);list.append(row)}if(!next.length)list.textContent="Exploration complete"}}
+};
+/* SNU Online ui-phone.js @ 3db0067fabeba35a1360d11c3702a076cc9c467d
+ * blob b49924e649dcdc4987b3600eadb317de8e3a1be2: direct reuse of long-press tooltip rendering and styling.
+ * UW adaptation: only existing controls, coarse/touch activation and pointer-scoped suppression.
+ * Maintainer-authorized reuse; no upstream network, save or chat data. */
+UWRPG.initPhoneTooltips=function(){
+ const $=id=>document.getElementById(id);
+ if($("uw-ph-tip-css"))return;
+ const style=document.createElement("style");style.id="uw-ph-tip-css";style.textContent="#ph-tip{position:fixed;z-index:80;pointer-events:none;background:#17222cf5;color:var(--ink,#f3ecd9);border:1px solid var(--amber,#f0b33a);border-radius:10px;padding:6px 10px;font:600 13px/1.3 var(--body,system-ui);box-shadow:0 6px 18px #000a;max-width:min(260px,80vw);white-space:normal}";document.head.appendChild(style);
+ const LP_SEL="#hx-move .hx-r,#hx-sug .hx-r,#hx-bar>button,#pn-mini button";
+ const mq=matchMedia("(max-width:768px),(max-height:500px) and (pointer:coarse)");
+ const isOn=()=>mq.matches;
+ let lp=null,tipEl=null,eatClick=null,hideT=0,eatT=0;
+ function tipOf(b){let t=b.getAttribute("aria-label")||b.title||"";const s=b.querySelector(".tip");if(s&&s.textContent.trim())t=s.textContent.trim();return t||(b.textContent||"").trim();}
+function showTip(b){const t=tipOf(b);if(!t)return;if(!tipEl){tipEl=document.createElement("div");tipEl.id="ph-tip";tipEl.setAttribute("role","tooltip");document.body.appendChild(tipEl);}
+  tipEl.textContent=t;tipEl.hidden=false;const r=b.getBoundingClientRect(),w=tipEl.offsetWidth,h=tipEl.offsetHeight;
+  let x=r.left+r.width/2-w/2,y=r.top-h-10;if(y<8)y=r.bottom+10;x=Math.max(8,Math.min(innerWidth-w-8,x));tipEl.style.left=x+"px";tipEl.style.top=y+"px";
+  try{navigator.vibrate&&navigator.vibrate(12);}catch(_){}}
+function hideTip(){if(tipEl)tipEl.hidden=true;}
+
+ function clearPress(){if(lp)clearTimeout(lp.t);lp=null;}
+ function reset(){clearPress();clearTimeout(hideT);clearTimeout(eatT);eatClick=null;hideTip();}
+ document.addEventListener("pointerdown",e=>{
+   if(!isOn()||e.pointerType!=="touch"||e.button!==0||!e.isPrimary)return;
+   const b=e.target.closest?.(LP_SEL);if(!b)return;
+   reset();
+   lp={b,x:e.clientX,y:e.clientY,id:e.pointerId,shown:false,t:setTimeout(()=>{
+     if(lp&&lp.b.isConnected){lp.shown=true;showTip(lp.b);}
+   },450)};
+ },true);
+ document.addEventListener("pointermove",e=>{
+   if(lp&&e.pointerId===lp.id&&Math.hypot(e.clientX-lp.x,e.clientY-lp.y)>12){
+     clearTimeout(lp.t);if(!lp.shown)lp=null;else hideTip();
+   }
+ },true);
+ document.addEventListener("pointerup",e=>{
+   if(!lp||e.pointerId!==lp.id)return;
+   if(lp.shown){eatClick=lp.b;eatT=setTimeout(()=>{eatClick=null;},400);hideT=setTimeout(hideTip,900);}
+   clearPress();
+ },true);
+ document.addEventListener("pointercancel",e=>{if(lp&&e.pointerId===lp.id)reset();},true);
+ document.addEventListener("click",e=>{
+   if(!eatClick||e.detail===0||e.target.closest?.(LP_SEL)!==eatClick)return;
+   eatClick=null;clearTimeout(eatT);e.stopImmediatePropagation();e.preventDefault();
+ },true);
+ document.addEventListener("contextmenu",e=>{
+   if(isOn()&&e.target.closest?.(LP_SEL)&&(lp||eatClick))e.preventDefault();
+ },true);
+ addEventListener("blur",reset);
+ addEventListener("resize",reset);
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)reset();});
 };
