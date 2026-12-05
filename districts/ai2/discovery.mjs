@@ -522,10 +522,13 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
   if(!Number.isFinite(ground))return;
   const bearingAmbiguous=nearCandidates.some(q=>q.d-distance<=tieTolerance &&
     Math.hypot(q.x-nearest[0],q.z-nearest[1])>tieTolerance);
-  const primary=approachDatumRange(target.approachProfile,sampledHeight,lakes[0].level);
-  const alternative=approachDatumRange(target.alternativeApproachProfile,sampledHeight,lakes[0].level);
   const primaryBoundary=approachBoundaryRange(target.approachProfile,lakes,segments,world);
   const alternativeBoundary=approachBoundaryRange(target.alternativeApproachProfile,lakes,segments,world);
+  // Dry-ground offsets require the same independent NHD check as boundary
+  // distances. A dry runtime callback can disagree with a mapped wet sample
+  // or a clipped boundary; do not label that entry a dry-ground observation.
+  const primary=primaryBoundary?approachDatumRange(target.approachProfile,sampledHeight,lakes[0].level):null;
+  const alternative=alternativeBoundary?approachDatumRange(target.alternativeApproachProfile,sampledHeight,lakes[0].level):null;
   target.waterEvidence={
     ...(primaryBoundary?{primaryApproachBoundaryDistance:primaryBoundary}:{}),
     ...(alternativeBoundary?{alternativeApproachBoundaryDistance:alternativeBoundary}:{}),
@@ -728,9 +731,11 @@ function withFieldNotes(target) {
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
     const primary=w.primaryApproachGroundMinusWater, alternative=w.alternativeApproachGroundMinusWater;
-    if(primary){
+    if(primary||alternative){
       const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
-      notes.push('Field task: sampled dry-ground elevation minus the same model water datum along the primary 6 m entry: '+range(primary)+(alternative?'; alternative entry: '+range(alternative):'')+'. These are local model offsets, not flood extent, clearance, or water depth.');
+      const entries=[primary?'primary entry '+range(primary):null,
+        alternative?'alternative entry '+range(alternative):null].filter(Boolean).join('; ');
+      notes.push('Field task: sampled dry-ground elevation minus the same model water datum along the 6 m local entries: '+entries+'. These are local model offsets, not flood extent, clearance, or water depth.');
     }
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
