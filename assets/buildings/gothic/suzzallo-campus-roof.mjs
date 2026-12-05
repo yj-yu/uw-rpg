@@ -345,13 +345,16 @@ function addGableMasonry(T,p,scenes,baked){
     if(o.isMesh&&(o.name==='South wing brick gables'||o.material?.name==='South wing brick gables'))meshes.push(o);
   });
   if(meshes.length!==scenes.length)return;
-  const width=64,height=32,pixels=new Uint8Array(width*height*4);
+  // Four courses and four bricks per repeat suppress the conspicuous two-brick
+  // color tiling without changing the existing estimated brick dimensions.
+  const width=128,height=64,pixels=new Uint8Array(width*height*4);
+  const brickShades=[226,238,230,232,235,229,237,225,231,236,227,234,233,224,239,228];
   const brick=new T.Color(0x986c51),mortar=new T.Color(0xb7a58e);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const row=Math.floor(y/16),shift=row*16;
     const column=Math.floor(((x+shift)%width)/32);
     const joint=y%16===0||((x+shift)%32===0);
-    const shade=joint?1:(228+((row*13+column*7)%13))/255;
+    const shade=joint?1:brickShades[row*4+column]/255;
     const color=joint?mortar:brick;
     const i=(y*width+x)*4;
     pixels.set([Math.round(255*color.r*shade),Math.round(255*color.g*shade),Math.round(255*color.b*shade),255],i);
@@ -368,8 +371,8 @@ function addGableMasonry(T,p,scenes,baked){
     for(let i=0;i<a.count;i++){
       const x=a.getX(i)+(baked?CENTER[0]:0),z=a.getZ(i)+(baked?CENTER[1]:0);
       const depth=(x-ax)*(dx-ax)+(z-az)*(dz-az);
-      uv[2*i]=(depth-p.roof.near)/.44;
-      uv[2*i+1]=(a.getY(i)-p.roof.eave)/.15;
+      uv[2*i]=(depth-p.roof.near)/.88;
+      uv[2*i+1]=(a.getY(i)-p.roof.eave)/.30;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=g;mesh.material=mesh.material.clone();mesh.material.color.setHex(0xffffff);mesh.material.map=map;
