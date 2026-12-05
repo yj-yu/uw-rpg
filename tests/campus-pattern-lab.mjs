@@ -58,6 +58,39 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  body.replaceChildren();const ccRestored=mount({progress:commonsProgress,landmarks},doc,storage);ccRestored.open();
  check(ccRestored.count===before+3&&ccRestored.nextTarget===null,'commons restored');
 
+ // Nanoscale Notebook: original UW #85 IDs; same existing codex renderer.
+ {
+ body.replaceChildren();
+ const nano=RALLIES.find(r=>r.id==='uw-nanoscale-notebook-trail');
+ check(nano.stops.join()==='uw-nme-degree-option,uw-maf-instruments,uw-nano-scale-review','nano stable IDs');
+ const np={state:{visited:[]}};
+ const nc=mount({progress:np,landmarks},doc,storage);nc.open();
+ click('Campus quests');click('Follow '+nano.name);const start=nc.count;
+ for(const id of nano.stops.slice(0,2)){
+  const card=LORE.find(x=>x.id===id);
+  check(nc.nextTarget.name===card.place,'nano mapped target');
+  click('Next quest step');const n=nc.count;
+  click(card.options[(card.answer+1)%card.options.length]);check(nc.count===n,'nano wrong answer');
+  click(card.options[card.answer]);check(nc.count===n,'nano visit gate');
+  np.state.visited.push(card.place);click(card.options[card.answer]);check(nc.count===n+1,'nano fact stamp');
+  click(card.options[card.answer]);check(nc.count===n+1,'nano duplicate prevented');
+ }
+ const lab=LORE.find(x=>x.id===nano.stops[2]);check(nc.nextTarget.name===lab.place,'nano final target');
+ click('Continue followed quest');
+ check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'nano fiction label');
+ click(lab.exercise[0].options[lab.exercise[0].answer]);check(!button('Next review'),'nano review visit gate');
+ np.state.visited.push(lab.place);
+ for(const [i,q] of lab.exercise.entries()){
+  click(q.options[(q.answer+1)%q.options.length]);check(nc.count===start+2,'nano wrong answer no stamp');
+  click(q.options[q.answer]);if(i<lab.exercise.length-1){check(nc.count===start+2,'nano no partial stamp');click('Next review');}
+ }
+ check(nc.count===start+3&&nc.nextTarget===null,'nano completed');
+ const ns=JSON.parse(store.get('uw-campus-codex-v1'));
+ check(nano.stops.every(id=>ns[id])&&commons.stops.every(id=>ns[id])&&ns['future-stamp'],'nano preserves existing and future stamps');
+ body.replaceChildren();const nr=mount({progress:np,landmarks},doc,storage);nr.open();
+ check(nr.count===start+3&&nr.nextTarget===null,'nano saved completion restored');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
