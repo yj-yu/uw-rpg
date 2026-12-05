@@ -91,6 +91,38 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  check(nr.count===start+3&&nr.nextTarget===null,'nano saved completion restored');
  }
 
+ // Commute Trail: real UW transport facts, fictional checklist, stable IDs from #85.
+ {
+ body.replaceChildren();
+ const trail=RALLIES.find(r=>r.id==='campus-commute');
+ check(trail.stops.join()==='uw-upass-transit,hub-bike-walk,campus-commute-check','commute stable IDs');
+ const cp={state:{visited:[]}};
+ const cu=mount({progress:cp,landmarks},doc,storage);cu.open();
+ click('Campus quests');click('Follow '+trail.name);const before=cu.count;
+ for(const id of trail.stops.slice(0,2)){
+  const card=LORE.find(x=>x.id===id);check(cu.nextTarget.name===card.place,'commute mapped target');
+  click('Next quest step');const n=cu.count;
+  click(card.options[(card.answer+1)%card.options.length]);check(cu.count===n,'commute wrong answer');
+  click(card.options[card.answer]);check(cu.count===n,'commute visit gate');
+  cp.state.visited.push(card.place);click(card.options[card.answer]);check(cu.count===n+1,'commute fact stamp');
+  click(card.options[card.answer]);check(cu.count===n+1,'commute duplicate prevented');
+ }
+ const task=LORE.find(x=>x.id===trail.stops[2]);check(cu.nextTarget.name===task.place,'commute final target');
+ click('Continue followed quest');
+ check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'commute fictional label');
+ click(task.exercise[0].options[task.exercise[0].answer]);check(!button('Next review'),'commute review visit gate');
+ cp.state.visited.push(task.place);
+ for(const [i,q] of task.exercise.entries()){
+  click(q.options[(q.answer+1)%q.options.length]);check(cu.count===before+2,'commute wrong answer no stamp');
+  click(q.options[q.answer]);if(i<task.exercise.length-1){check(cu.count===before+2,'commute no partial stamp');click('Next review');}
+ }
+ check(cu.count===before+3&&cu.nextTarget===null,'commute completed');
+ const cs=JSON.parse(store.get('uw-campus-codex-v1'));
+ check(trail.stops.every(id=>cs[id])&&RALLIES.find(r=>r.id==='uw-nanoscale-notebook-trail').stops.every(id=>cs[id])&&cs['future-stamp'],'commute preserves existing and future stamps');
+ body.replaceChildren();const cr=mount({progress:cp,landmarks},doc,storage);cr.open();
+ check(cr.count===before+3&&cr.nextTarget===null,'commute saved completion restored');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
