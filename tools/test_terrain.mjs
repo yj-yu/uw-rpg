@@ -1224,3 +1224,53 @@ function cycleCrossingRegression(buildStreets,world,assert){
  return counts;
 }
 console.log('KAIST mapped bicycle crossing parity:',cycleCrossingRegression(buildStreets,world,assert));
+
+
+// KAIST makeWay material parity. The fallback for untagged paths is
+// illustrative; the mapped stone uses UW's existing paver material.
+import {roadSurface} from '../systems/streets.js';
+function pathSurfaceRegression(buildStreets,roadSurface,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const ok=(v,msg)=>{assert(v,msg);checks++};
+ const render=road=>buildStreets(T,{add(){}},[road],(x,z)=>x*.1+z*.04);
+ const run=(road,expected)=>{
+  const bins=render(road);
+  ok(bins[expected].length>0,'Missing '+expected+' on '+road.id);
+  ok(bins[expected].every(x=>x.every(Number.isFinite)&&x[4]>0&&x[5]>0),'Invalid street geometry '+road.id);
+  for(const other of ['asphalt','concrete','pavers','brick','gravel','earth','wood','grass']){
+   if(other!==expected)eq(bins[other].length,0,'Unexpected '+other+' on '+road.id);
+  }
+ };
+ const cases=[
+  [{highway:'path'},'earth'],[{highway:'track'},'earth'],
+  [{highway:'path',surface:'asphalt'},'asphalt'],[{highway:'track',surface:'concrete'},'concrete'],
+  [{highway:'path',surface:'grass'},'grass'],[{highway:'path',surface:'gravel'},'gravel'],
+  [{highway:'path',surface:'unknown'},'concrete'],[{highway:'footway',surface:'rock'},'pavers'],
+  [{highway:'footway',surface:'unhewn_cobblestone'},'pavers'],[{highway:'footway',surface:'stepping_stones'},'pavers'],
+  [{highway:'footway'},'concrete'],[{highway:'cycleway'},'asphalt'],
+  [{highway:'path',surface:'constructor'},'concrete']
+ ];
+ for(const [tags,expected] of cases){
+  eq(roadSurface(tags,false),expected);
+  run({id:'fixture',points:[[0,0],[6,0],[8,2]],tags},expected);
+ }
+ eq(roadSurface({highway:'residential'},true),'asphalt');
+ const counts={fallback:0,stone:0,explicit:0};
+ const known={compacted:'gravel',concrete:'concrete',dirt:'earth',ground:'earth',grass:'grass',asphalt:'asphalt',wood:'wood',gravel:'gravel'};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(!exteriorStreet(tags))continue;
+  if(['rock','unhewn_cobblestone','stepping_stones'].includes(tags.surface)){
+   run(road,'pavers');counts.stone++;
+  }else if(['path','track'].includes(tags.highway)){
+   if(!tags.surface){run(road,'earth');counts.fallback++;}
+   else if(Object.hasOwn(known,tags.surface)){run(road,known[tags.surface]);counts.explicit++;}
+  }
+ }
+ ok(counts.fallback>0&&counts.stone>0&&counts.explicit>0);
+ return {checks,counts};
+}
+console.log('KAIST path and mapped stone surface parity:',pathSurfaceRegression(buildStreets,roadSurface,world,assert));
