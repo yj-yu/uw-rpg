@@ -143,7 +143,7 @@ export function mountCodex({progress,landmarks=[]}){
  }
  // Staged review adapted from UW PR #82 (6d357e3), inspired by SNU researchgames.js.
  function grant(card,feedback,continuation){
-  refreshStamps();
+  refreshStamps();refreshActive();
   if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return false;}
   const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();
   feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';
@@ -175,7 +175,7 @@ export function mountCodex({progress,landmarks=[]}){
    if(moveFocus)prompt.focus?.({preventScroll:true});
   }draw();
  }
- function detail(card,fromQuest=false){questBack.hidden=!fromQuest;refreshStamps();filters.hidden=true;resetViews();refreshGuidance();body.replaceChildren();back.hidden=false;renderStampCount();
+ function detail(card,fromQuest=false){questBack.hidden=!fromQuest;refreshStamps();refreshActive();filters.hidden=true;resetViews();refreshGuidance();body.replaceChildren();back.hidden=false;renderStampCount();
   const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p',card.fiction?'Fictional game activity: '+card.fact:'Real campus fact: '+card.fact));
   if(card.source){const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
   const feedback=create('p');feedback.setAttribute('role','status');
