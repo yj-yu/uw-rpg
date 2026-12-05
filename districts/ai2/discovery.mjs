@@ -533,7 +533,7 @@ function validatedLakeGeometry(terrain) {
   return {lakes,segments,boundaryEdges,level};
 }
 function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
-  if(target.osmId!==66775791 || !geometry || geometry.level===null)return;
+  if(target.osmId!==66775791 || !geometry)return;
   const {lakes,segments,boundaryEdges,level}=geometry;
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
   // Retain candidates within the current minimum tolerance; determine ties
@@ -573,8 +573,8 @@ function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
   // Dry-ground offsets require the same independent NHD check as boundary
   // distances. A dry runtime callback can disagree with a mapped wet sample
   // or a clipped boundary; do not label that entry a dry-ground observation.
-  const primary=primaryBoundary?approachDatumRange(target.approachProfile,sampledHeight,level):null;
-  const alternative=alternativeBoundary?approachDatumRange(target.alternativeApproachProfile,sampledHeight,level):null;
+  const primary=primaryBoundary&&Number.isFinite(level)?approachDatumRange(target.approachProfile,sampledHeight,level):null;
+  const alternative=alternativeBoundary&&Number.isFinite(level)?approachDatumRange(target.alternativeApproachProfile,sampledHeight,level):null;
   // A marker exactly on the NHD edge is not verified dry ground, even
   // when the renderer's wet predicate says otherwise. Keep the boundary
   // observation but do not attach a land offset or share it as a dry reference.
@@ -599,7 +599,7 @@ function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
     ...(distance>=tieTolerance && bearingAmbiguous?{boundaryBearingAmbiguous:true}:{}),
     boundaryBearingDegrees:distance<tieTolerance || bearingAmbiguous?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
-    ...(dryMarker?{modelGroundMinusWaterMetres:signedDecimetres(ground-level)}:{}),
+    ...(dryMarker&&Number.isFinite(level)?{modelGroundMinusWaterMetres:signedDecimetres(ground-level)}:{}),
     source:'Washington Ecology NHD / USACE Seattle District'
   };
   return;
@@ -771,7 +771,7 @@ function withFieldNotes(target) {
   }
   if(target.waterEvidence){
     const w=target.waterEvidence;
-    notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
+    notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; '+(Number.isFinite(w.modelWaterLevelMetres)?'model water level '+w.modelWaterLevelMetres+' m NAVD88.':'model water level unavailable; record horizontal evidence only.')+' Not a walking route or live gauge reading.');
     if(w.boundaryKind==='hole')notes.push('The nearest edge bounds an interior dry area in the mapped water polygon, not necessarily the mainland shoreline.');
     if(w.boundaryBearingDegrees!==null)
       notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
@@ -796,7 +796,8 @@ function withFieldNotes(target) {
     if(closest)notes.push('Field task: locate the closest sampled point(s) to the mapped boundary along each entry: '+closest+'. Chainage follows the mapped path; unsampled points may be closer.');
     const difference=w.modelGroundMinusWaterMetres;
     if(Number.isFinite(difference))notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
-    else notes.push('The checkpoint touches the mapped boundary; a dry-ground datum comparison is unavailable.');
+    else if(Number.isFinite(w.modelWaterLevelMetres))notes.push('The checkpoint touches the mapped boundary; a dry-ground datum comparison is unavailable.');
+    else notes.push('The vertical datum comparison is unavailable; do not infer a water level or depth.');
     const primary=w.primaryApproachGroundMinusWater, alternative=w.alternativeApproachGroundMinusWater;
     if(primary||alternative){
       const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
