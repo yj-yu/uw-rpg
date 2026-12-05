@@ -2024,3 +2024,27 @@ test('dry alternative reports model grade without inventing a missing way inclin
   assert(!p.story.includes('Alternative mapped way incline in walking order:'));
   assert(!p.story.includes('Alternative model mean minus mapped incline:'));
 });
+
+
+test('dry alternative retains complete elevation log when primary crosses mapped water',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  for(const points of [w.roads[0].points,w.roads[0].points.slice().reverse()]){
+    const [p]=append([],{...w,roads:[{...w.roads[0],points}]},open,{...terrainStub(x=>8+x*.02),polygons:[lake]});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+    assert(p.story.includes('Alternative-only elevation log (NAVD88): entry 8.3 m; sampled range 8.2–8.3 m; signed net rise -0.1 m.'));
+    assert(p.story.includes('Alternative-only sampled cumulative ascent 0.0 m; descent 0.1 m.'));
+    assert(!p.story.includes('Local model approach:'));
+  }
+});
+test('alternative-only elevation log distinguishes rounded flat values and withholds wet entries',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  const other={...lake,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]]};
+  const [dry]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert(dry.story.includes('signed net rise 0.0 m (rounded)'));
+  const [wet]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,other]});
+  assert.deepEqual(wet.localNhdEvidence,{primaryDry:false,alternativeDry:false});
+  assert(!wet.story.includes('Alternative-only elevation log'));
+  assert(!wet.story.includes('Alternative-only sampled cumulative ascent'));
+});
