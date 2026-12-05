@@ -386,9 +386,11 @@ function addSlateRelief(T,p,scenes,baked){
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const row=Math.floor(y/32),shift=row*32;
     const along=(x+shift)%size,course=y%32;
-    // Narrow tapered joints and a shallow overlap at each course edge.
-    const edge=Math.min(along,size-along),lap=Math.min(course,32-course);
-    const height=Math.round(120+110*Math.min(1,edge/2,lap/2));
+    // From eave to ridge: recessed seam, raised tile lip, then taper
+    // toward the next overlapping course. The profile is an estimate.
+    const edge=Math.min(along,size-along);
+    const lap=Math.min(1,course/2)*(1-.35*Math.max(0,course-2)/29);
+    const height=Math.round(120+110*Math.min(1,edge/2)*lap);
     const i=(y*size+x)*4;pixels.set([height,height,height,255],i);
   }
   const map=new T.DataTexture(pixels,size,size,T.RGBAFormat,T.UnsignedByteType);
@@ -400,11 +402,16 @@ function addSlateRelief(T,p,scenes,baked){
   const {start,end,near,far}=p.roof;
   const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
   for(const mesh of meshes){
-    const g=mesh.geometry.clone(),a=g.attributes.position,uv=new Float32Array(a.count*2);
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(a.count*2);
     for(let i=0;i<a.count;i++){
       const x=a.getX(i)+(baked?CENTER[0]:0),z=a.getZ(i)+(baked?CENTER[1]:0);
-      uv[2*i]=((x-ax)*(bx-ax)+(z-az)*(bz-az)-start)/tile;
-      uv[2*i+1]=((x-ax)*(cx-ax)+(z-az)*(cz-az)-near)/(2*course);
+      const d=(x-ax)*(cx-ax)+(z-az)*(cz-az);
+      // The two hard ridge normals identify the slope even at the ridge
+      // itself. Reverse V on the far slope so both laps face downhill.
+      // Mirroring 16 courses reverses stagger parity: shift U by half a tile.
+      const farSide=n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az)>0;
+      uv[2*i]=((x-ax)*(bx-ax)+(z-az)*(bz-az)-start)/tile+(farSide?.5:0);
+      uv[2*i+1]=(farSide?far-d:d-near)/(2*course);
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=g;mesh.material=mesh.material.clone();
