@@ -402,9 +402,14 @@ function isGroundExclusion(area){
 // Shared KAIST-derived street envelope: match the current UW road widths
 // and one-sided sidewalks for both decorative shrubs and SNU furniture.
 const CROSSING_RESERVE=2.5,STAIR_RESERVE=.60;
-function surfaceClearanceSegments(roads,crossingReserve=0,stairsReserve=0){
+function surfaceClearanceSegments(roads,crossingReserve=0,stairsReserve=0,promenades=[]){
  const segments=[];
+ // KAIST-derived plaza triangulation renders the mapped polygon itself,
+ // not a road-width ribbon around its closed outline. The exact parcel
+ // ring guard already reserves the surface and caller's footprint margin.
+ const plazas=new Set(promenades.filter(isVillagePlaza));
  for(const road of roads||[]){
+  if(plazas.has(road))continue;
   const t=road.tags||{};
   // Match the non-rendered highway categories in the current shared
   // KAIST-derived streets.js. Retain passages and relative layer-only ways:
@@ -528,14 +533,15 @@ export function villageFurnitureClearance(world,blocked=()=>false){
  const exclusions=[...(world.areas||[]),...(world.roads||[])].filter(a=>
   isGroundExclusion(a)&&(a.tags?.leisure!=='outdoor_seating'||!villagePublicFootAccess(a.tags||{})));
  const rings=[...beds,...exclusions].map(a=>a.points).filter(validClosedRing).map(ringBounds);
- rings.push(...villageRibbonBounds(partitionVillageRoads(world).promenades));
+ const {promenades}=partitionVillageRoads(world);
+ rings.push(...villageRibbonBounds(promenades));
  // Same mapped nodes and row samples as the shared KAIST-derived landcover
  // renderer. Preserve its global deduplication and original collision filter;
  // do not add fictional tree positions or feed furniture clearance back into it.
  const trees=selectTreeLocations(world.trees,world.treeRows,blocked,walkLine);
  // The generic SNU loader checks road centerlines but not the extra sidewalks
  // drawn by the shared renderer. Use its existing footprint radius here.
- const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads,CROSSING_RESERVE,STAIR_RESERVE));
+ const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(world.roads,CROSSING_RESERVE,STAIR_RESERVE,promenades));
  // SNU streetscape.js marks mapped tree spots with a 1.2 m vegetation reserve.
  // Keep the existing .8 m garden crown collar; only CC0 furniture needs this donor margin.
  const nearRoot=makeVillageRootClearance(trees,1.2),nearParcel=makeVillageRingLookup(rings);
@@ -835,7 +841,9 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
  const nearParcel=makeVillageRingLookup(exclusions,false);
  // Reuse the SNU crossing/step approach reserves already applied to CC0
  // furniture. Ornamental crowns must not obscure the same walking approaches.
- const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads,CROSSING_RESERVE,STAIR_RESERVE));
+ const nearStreet=makeVillageSegmentLookup(surfaceClearanceSegments(roads,CROSSING_RESERVE,STAIR_RESERVE,promenades));
+ // Preserve the existing 15 cm planting border around the actual plaza.
+ const nearPlaza=makeVillageRingLookup(promenades.filter(isVillagePlaza).map(road=>ringBounds(road.points)),false);
  const nearRoot=makeVillageRootClearance(treeLocations);
  for(const area of areas){
   // Reuse the Village access guard already used by the SNU furniture adapter.
@@ -850,7 +858,7 @@ export function gardenCoverSites(areas,roads,drape,blocked=()=>false,treeLocatio
     const {inside,edge}=ringClearance(x,z,ring);
     if(!inside||edge<radius+.08||blocked(x,z,radius))continue;
     if(nearParcel(x,z,radius+.08))continue;
-    if(nearStreet(x,z,radius+.15))continue;
+    if(nearStreet(x,z,radius+.15)||nearPlaza(x,z,radius+.15))continue;
     // Leave a clear root collar around shared mapped tree/row locations.
     if(nearRoot(x,z,radius))continue;
     // KAIST campus-planting.js riverPlants footprint probe (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
