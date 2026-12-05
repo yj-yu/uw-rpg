@@ -1927,3 +1927,23 @@ if(T){
  }
  console.log('Rejected primary limbs suppress their dependent geometry without changing mapped trees or petal scatter');
 }
+
+
+// Check the actual embedded start of each woody pendant segment, not just
+// the nominal tip-to-joint and joint-to-end spans. Preserve all clear twigs.
+{
+ for(const scale of [1,.69/.95,.5]){
+  const tip=[2,6,3],flat=()=>0;
+  const base=quadHangingTwigs(tip,0,flat,()=>false,scale);
+  assert.equal(base.length,2);
+  for(const twig of base)for(const [a,b,r] of [[tip,twig.joint,.023*scale],[twig.joint,twig.end,.012*scale]]){
+   const [x,,z]=quadBranchStart(a,b,r);
+   const hit=(u,v)=>Math.hypot(u-x,v-z)<1e-7;
+   const expected=[base[1-twig.index]];
+   assert.deepEqual(quadHangingTwigs(tip,0,flat,hit,scale),expected);
+   assert.deepEqual(quadHangingTwigs(tip,0,(u,v)=>hit(u,v)?NaN:0,()=>false,scale),expected);
+   assert.deepEqual(quadHangingTwigs(tip,0,(u,v)=>hit(u,v)?5:0,()=>false,scale),expected);
+  }
+ }
+ console.log('Pendant woody overlap: actual embedded spans reject blocked, missing or high DEM samples');
+}

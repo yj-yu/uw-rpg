@@ -292,7 +292,12 @@ export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false,scale=1){
    }
    return true;
   };
-  if(clearSegment(tip,joint)&&clearSegment(joint,end))result.push({joint,end,index:i});
+  // Rendered branches embed their starts in the parent limb. Check those
+  // short overlapping spans too, without changing the original samples.
+  if(clearSegment(quadBranchStart(tip,joint,.023*scale),tip)&&
+     clearSegment(tip,joint)&&
+     clearSegment(quadBranchStart(joint,end,.012*scale),joint)&&
+     clearSegment(joint,end))result.push({joint,end,index:i});
  }
  return result;
 }
