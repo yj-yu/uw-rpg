@@ -28,7 +28,7 @@ const SKY_VS="varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mo
 // GLSL smoothstep is undefined when edge0 >= edge1. Keep SNU's intended
 // falling star/limb masks with ascending edges and an explicit complement.
 const SKY_FS=`uniform vec3 top,hor,sunDir,sunCol,uSunHaze,uMoonDir,uCloudLit,uCloudDark,uMoonCol;
-uniform vec4 uCloud;uniform float uScat,uNight,uTime,uOct,uSunSize,uMoonPhase;
+uniform vec4 uCloud;uniform float uScat,uNight,uTime,uOct,uSunSize,uMoonPhase,uMoonHalo;
 varying vec3 vD;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float h31(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -51,8 +51,8 @@ void main(){
     vec3 o=d-uMoonDir;vec2 l=vec2(dot(o,rt),dot(o,u2))/mR;float rr=dot(l,l);
     if(rr<1.0){vec3 n=normalize(l.x*rt+l.y*u2-sqrt(1.0-rr)*uMoonDir);float lit=smoothstep(-0.05,0.12,dot(n,sunDir));
       float mare=0.82+0.18*vn(l*3.0+4.0);c=mix(c,c*0.6+uMoonCol*(0.04+lit*mare*1.6),(1.0-smoothstep(0.86,1.0,rr)));}
-    c+=uMoonCol*0.12*pow(max(md,0.0),1800.0)*uNight*uMoonPhase;}
-  c+=uMoonCol*0.06*pow(max(md,0.0),55.0)*uNight*uMoonPhase;
+    c+=uMoonCol*0.12*pow(max(md,0.0),1800.0)*uMoonHalo*uMoonPhase;}
+  c+=uMoonCol*0.06*pow(max(md,0.0),55.0)*uMoonHalo*uMoonPhase;
   if(uCloud.x>0.01&&d.y>0.0){vec2 uv=d.xz/(d.y+0.15)*2.1+uCloud.yz;
     vec2 warp=vec2(vn(uv*0.8+vec2(2.3,5.1)),vn(uv*0.8+vec2(8.7,1.4)))-0.5;
     float n=fbm(uv+warp*0.65);float cov=uCloud.x;
@@ -120,7 +120,7 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
  const U={top:color(),hor:color(),sunDir:{value:new T.Vector3()},sunCol:color(),uSunHaze:color(),
    uMoonDir:{value:new T.Vector3(0,-1,0)},uCloudLit:color(),uCloudDark:color(),uMoonCol:{value:new T.Color('#dfe6ff')},
    uCloud:{value:new T.Vector4(overcast?.85:.34,0,0,.6)},uScat:{value:.5},uNight:{value:0},
-   uTime:{value:0},uMoonPhase:{value:0},uOct:{value:oct},uSunSize:{value:.00008}};
+   uTime:{value:0},uMoonPhase:{value:0},uMoonHalo:{value:0},uOct:{value:oct},uSunSize:{value:.00008}};
  const sky=new T.Mesh(new T.SphereGeometry(2200,32,16),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,fog:false,uniforms:U,vertexShader:SKY_VS,fragmentShader:SKY_FS}));
  sky.frustumCulled=false;sky.renderOrder=-1000;sky.name='SNU Seattle procedural sky';scene.add(sky);
@@ -176,6 +176,8 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   // Reuse SNU's moonlight with the existing Seattle lunar approximation.
   // Clamp the interpolation, including the descending twilight interval.
   const mdeg=M.el*180/Math.PI,moonUp=mdeg>-1,moonK=moonUp?sstep(-1,8,mdeg):0;
+  // Keep halo visibility separate from star washout, and fade it at moonrise/set.
+  U.uMoonHalo.value=cloudNight*(1-k)*moonK;
   if(deg<-3.5&&moonUp){sun.position.set(M.x,Math.max(M.y,.08),M.z).normalize().multiplyScalar(400);sun.color.set('#a9bdf5');sun.intensity=.35*moonK*sstep(-3.5,-9,deg)*(1-k*.8)*phase;}
   // Keep the donor's minimum ambient lighting for UW's incomplete street lights.
   hemi.intensity=hemiI*(1+.15*cloudNight*moonK*phase);
