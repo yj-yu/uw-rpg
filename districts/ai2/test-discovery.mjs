@@ -1920,3 +1920,32 @@ test('NHD cross-check survives a reserved waterfront checkpoint without inventin
   assert.equal(b.comparisonEvidence,undefined);
   assert.equal(b.waterReferenceEvidence,undefined);
 });
+
+
+test('missing water level does not bypass independently mapped dry-route checks',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const outer=[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]];
+  for(const level of [undefined,null,NaN,Infinity]){
+    const markers=[];
+    const [a,b]=append(markers,w,open,{...terrainStub(()=>8),polygons:[{name:'Lake Union',level,outer,holes:[]}]});
+    assert.equal(markers.length,2);
+    assert.equal(a.comparisonEvidence,undefined);
+    assert.equal(b.comparisonEvidence,undefined);
+    assert(a.story.includes('peer elevation and grade comparison withheld'));
+    assert.equal(a.waterReferenceEvidence,undefined);
+  }
+});
+test('disjoint lake parts with conflicting levels still exclude crossed entries without sharing a datum',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,108],[20,108],[20,120],[0,120],[0,108]],holes:[]};
+  const inlet={name:'Lake Union',level:6,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  for(const polygons of [[lake,inlet],[inlet,lake]]){
+    const [a,b,c]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.equal(a.comparisonEvidence,undefined);
+    assert.equal(b.comparisonEvidence.peerName,c.name);
+    assert.equal(c.comparisonEvidence.peerName,b.name);
+    assert.equal(b.waterEvidence,undefined);
+    assert([a,b,c].every(p=>!p.waterReferenceEvidence));
+    assert(b.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
