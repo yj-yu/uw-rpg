@@ -1274,3 +1274,52 @@ function pathSurfaceRegression(buildStreets,roadSurface,world,assert){
  return {checks,counts};
 }
 console.log('KAIST path and mapped stone surface parity:',pathSurfaceRegression(buildStreets,roadSurface,world,assert));
+
+
+// KAIST mapped connector lane-width parity: keep explicit widths, bridges,
+// reversible/unknown directions and unspecified lane counts unchanged.
+function linkWidthRegression(buildStreets,streetVisualWidth,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;
+ const near=(a,b,msg)=>{assert(Math.abs(a-b)<1e-8,msg);checks++};
+ const ok=(a,msg)=>{assert(a,msg);checks++};
+ const render=(road,expected)=>{
+  const bins=buildStreets(T,{add(){}},[road],(x,z)=>x*.02+z*.03);
+  const deck=[...bins.asphalt,...bins.concrete,...bins.pavers,...bins.brick,...bins.gravel,...bins.earth,...bins.wood,...bins.grass];
+  ok(deck.length>0,'Missing connector surface '+road.id);
+  for(const row of deck){near(row[4],expected,'Connector width '+road.id);ok(row.every(Number.isFinite),'Nonfinite connector geometry '+road.id);}
+ };
+ const base={highway:'primary_link',oneway:'yes',lanes:'1'};
+ const cases=[
+  [base,3.45],[{...base,lanes:'2'},6.5],[{...base,oneway:'-1'},3.45],
+  [{...base,width:'4.2 m'},4.2],[{...base,width:'12 ft'},3.6576],
+  [{...base,bridge:'yes'},11],[{...base,tunnel:'yes'},11],
+  [{...base,oneway:'reversible'},11],[{...base,oneway:'no'},11],
+  [{...base,lanes:'3'},11],[{...base,lanes:undefined},11],
+  [{...base,width:'unknown'},11],[{...base,highway:'motorway_link'},3.45],
+  [{...base,highway:'residential'},6]
+ ];
+ for(const [tags,expected] of cases)near(streetVisualWidth(tags),expected,JSON.stringify(tags));
+ render({id:0,tags:base,points:[[0,0],[5,0],[8,2]]},3.45);
+ const counts={oneLane:0,twoLanes:0,retained:0};
+ const widths={motorway_link:14,trunk_link:12,primary_link:11,secondary_link:9,tertiary_link:7};
+ for(const road of world.roads){
+  const tags=road.tags||{},fallback=widths[tags.highway];
+  if(!fallback)continue;
+  const eligible=['yes','1','true','-1'].includes(tags.oneway)&&(!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&tags.width==null&&['1','2'].includes(String(tags.lanes));
+  if(eligible){
+   const expected=tags.lanes==='1'?3.45:6.5;
+   near(streetVisualWidth(tags),expected,'Mapped connector '+road.id);
+   render(road,expected);
+   counts[tags.lanes==='1'?'oneLane':'twoLanes']++;
+  }else{
+   near(streetVisualWidth(tags),parseServiceWidth(tags.width)||fallback,'Preserve connector '+road.id);
+   counts.retained++;
+  }
+ }
+ ok(counts.oneLane>0&&counts.twoLanes>0&&counts.retained>0,'Missing Seattle regression coverage');
+ return {counts,checks};
+}
+console.log('KAIST mapped connector lane width parity:',linkWidthRegression(buildStreets,streetVisualWidth,world,assert));
