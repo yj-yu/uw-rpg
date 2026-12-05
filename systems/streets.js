@@ -167,12 +167,20 @@ export function exteriorStreet(tags={}){
  return !['yes','building_passage'].includes(tags.tunnel);
 }
 
+// KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// recognises both footway and cycleway crossing tags. For Seattle, reuse
+// UW's existing white crossing renderer only for the supported mapped styles;
+// leave unmarked and other bicycle crossing surfaces intact.
+export function markedCycleCrossing(tags){
+ return tags.highway==='cycleway'&&tags.cycleway==='crossing'&&/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??'');
+}
+
 function crossingClearances(roads){
  const points=new Map();
  for(const {points:ring,tags={}} of roads){
-  if(tags.footway!=='crossing'||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
+  if((tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
-  const setback=(mappedRoadWidth(tags.width)||WIDTH.footway)*.65+.24;
+  const setback=(markedCycleCrossing(tags)?streetVisualWidth(tags):(mappedRoadWidth(tags.width)||WIDTH.footway))*.65+.24;
   for(const p of ring)points.set(String(p),Math.max(points.get(String(p))??0,setback));
  }
  return points;
@@ -235,15 +243,34 @@ export function streetVisualWidth(tags){
  const mapped=mappedRoadWidth(tags.width);
  if(mapped)return mapped;
  const kind=tags.highway||'';
+ // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // lanes * 3.05 + .4 for one or two lanes. Limit the estimate to mapped
+ // at-grade one-way connector ramps; leave ambiguous lanes and decks intact.
+ if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&
+    (!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&
+    tags.width==null&&['1','2'].includes(String(tags.lanes))){
+  return Number(tags.lanes)*3.05+.4;
+ }
  if(kind==='service'){
   if(tags.service==='driveway')return 3.35;
   if(tags.service==='parking_aisle')return 4.5;
  }
+ // KAIST makeWay, same pinned blob above: separately mapped sidewalks.
+ if(kind==='footway'&&tags.footway==='sidewalk')return tags.segregated==='yes'?3.5:2.35;
  return WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;
 }
 
 export function roadSurface(tags,motor) {
- return SURFACE[tags.surface]??(motor||tags.highway==='cycleway'?'asphalt':'concrete');
+ // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // path/track default to dirt; rock and unhewn cobbles select stone.
+ // Reuse UW's existing paver material as a stone proxy. Preserve explicit
+ // known surface tags; a missing surface is a visual estimate, not a survey.
+ const mapped=Object.hasOwn(SURFACE,tags.surface)?SURFACE[tags.surface]:null;
+ if(mapped)return mapped;
+ if(['rock','unhewn_cobblestone','stepping_stones'].includes(tags.surface))return 'pavers';
+ if(!tags.surface&&!motor&&['path','track'].includes(tags.highway))return 'earth';
+ return motor||tags.highway==='cycleway'?'asphalt':'concrete';
 }
 
 function drawSharrow(dest,center,along,height,drape){
@@ -347,7 +374,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
  const oneWay=['yes','1','true','-1'].includes(t.oneway);
  const center=opposingLaneDivider(t,lanes,w),sharedTurn=sharedTurnBounds(t,lanes,w);
- const crossing=t.footway==='crossing',marking=crossingStyle(t);
+ const crossing=t.footway==='crossing'||markedCycleCrossing(t),marking=crossingStyle(t);
  const zebra=/^(zebra|ladder)(:|$)/.test(marking??'');
  const edgeLines=/^(lines|ladder)(:|$)/.test(marking??'');
  let sharrowDistance=0,trailDistance=0,wayDistance=0;
@@ -415,8 +442,10 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    sharrowDistance=(sharrowDistance+len)%37;
   }
   if(t.bridge&&t.bridge!=='no'){strip('rail',a,b,.16,w/2-.08,.72,t,deck);strip('rail',a,b,.16,-w/2+.08,.72,t,deck)}
-  const sidewalk=motor&&(/primary|secondary|tertiary|residential/.test(kind));
-  if(sidewalk)for(const sign of sidewalkSigns(t)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
+  // SNU roads.js attrOf/hasSide: explicit OSM sidewalks override the fallback.
+  // Retain UW's previous default classes; do not invent sidewalks on service roads.
+  const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
+  if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
   const paintStart=deck?0:crossingGaps.get(String(a))??0;
   const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){

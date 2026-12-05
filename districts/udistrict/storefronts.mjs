@@ -1,5 +1,5 @@
 import {triangleHeight} from '../../systems/terrain.js';
-import {mappedRoadWidth} from '../../systems/streets.js';
+import {streetVisualWidth,sidewalkSigns} from '../../systems/streets.js';
 // District-only enhancement of the existing UW building batches. OSM mapped retail footprints, not photo-reconstructed facades.
 // Keep the planner and mesh generator on identical bay boundaries.
 function bayLayout(len){
@@ -36,17 +36,21 @@ export function planStorefronts(world,batchedIds){
   // Frontage matching is unoriented. OSM may reverse a way without moving
   // its centerline; canonical endpoints avoid floating-point differences
   // in projection, setback scores and the surveyed overlay's cache key.
-  if(a[0]>b[0]||(a[0]===b[0]&&a[1]>b[1]))[a,b]=[b,a];
+  const flipped=a[0]>b[0]||(a[0]===b[0]&&a[1]>b[1]);
+  if(flipped)[a,b]=[b,a];
   // Road direction and length are invariant across candidate walls. Compute
   // them once instead of allocating a new descriptor for every wall/segment.
   const sx=b[0]-a[0],sz=b[1]-a[1],sl=Math.hypot(sx,sz);
-  // Respect the same explicit OSM carriageway width (including feet/inches)
-  // used by the shared road mesh. Keep the 80 mm clearance outside its edge;
-  // unmapped widths retain the conservative existing 6 m minimum setback.
-  const minSetback=Math.max(6,mappedRoadWidth(r.tags?.width)/2+.08);
+  // Reuse the actual UW carriageway and sidewalk selection. The shared
+  // street mesh adds 1.7 m on each selected side; reserve that strip plus
+  // the existing 80 mm projection allowance. Separately mapped sidewalks
+  // are not duplicated. Canonical endpoint reversal also reverses side tags.
+  const width=streetVisualWidth(r.tags),sides=sidewalkSigns(r.tags,/secondary|tertiary|residential/.test(r.tags.highway))
+   .map(sign=>flipped?-sign:sign);
+  const setbacks=[-1,1].map(sign=>Math.max(6,width/2+(sides.includes(sign)?1.7:0)+.08));
   // Match systems/streets.js: retain actual short mapped surface segments.
   // Discard only segments below the shared 5 cm road mesh threshold.
-  if(Number.isFinite(sl)&&sl>=.05)segments.push({s:{a,b,id:r.id},sx,sz,sl,minSetback,
+  if(Number.isFinite(sl)&&sl>=.05)segments.push({s:{a,b,id:r.id},sx,sz,sl,setbacks,
    minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[1],b[1]),maxZ:Math.max(a[1],b[1])});
  }
  // Preserve valid triangular neighboring footprints, even when the input
@@ -193,7 +197,10 @@ export function planStorefronts(world,batchedIds){
    const n=[Math.sign(area)*dz/len,-Math.sign(area)*dx/len],mid=[(a[0]+q[0])/2,(a[1]+q[1])/2];
    // The Ave is split into many OSM ways. Match each bay to the actual
    // aligned centerline, not to a single way chosen by the wall midpoint.
-   const aligned=candidates.filter(({sx,sz,sl})=>Math.abs((dx*sx+dz*sz)/(len*sl))>=.85);
+   const aligned=candidates.filter(({sx,sz,sl})=>Math.abs((dx*sx+dz*sz)/(len*sl))>=.85)
+    // The outward wall normal points toward the street; the wall lies on
+    // the opposite side of the canonical road normal.
+    .map(s=>({...s,minSetback:s.setbacks[(-s.sz*n[0]+s.sx*n[1])>0?0:1]}));
    // Clip projected road coverage to the same setback and outward-facing
    // constraints as target(). Three sample rays can miss a narrow gap.
    const intervals=[];

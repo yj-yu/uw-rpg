@@ -1487,3 +1487,34 @@ for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
  const bridge={id:99,tags:{building:'bridge',shop:'convenience'},points:[[0,-5],[12,-5],[12,-2],[0,-2],[0,-5]]};
  assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,bridge]}),[]);
 }
+
+
+// The existing street renderer adds a 1.7 m sidewalk on selected sides.
+// Never add an overlay inside that strip; a separately mapped sidewalk
+// must not create another inferred strip. Reversal preserves physical sides
+// only when directional OSM tags are swapped along with way direction.
+{
+ const input=(tags,reverse=false,z=-6.1)=>{
+  const road={...partialWorld.roads[0],tags:{...partialWorld.roads[0].tags,...tags},points:[[-20,z],[32,z]]};
+  if(reverse)road.points.reverse();
+  return {...partialWorld,roads:[road]};
+ };
+ const bare=input({sidewalk:'separate'});
+ const p=planStorefronts(bare);
+ assert.equal(p.length,1);
+ assert.ok(storefrontVertices(p,()=>0).positions.length>0);
+ for(const tags of [{sidewalk:'both'},{'sidewalk:right':'yes','sidewalk:left':'no'},{}]){
+  const rejected=planStorefronts(input(tags));
+  assert.deepEqual(rejected,[]);
+  assert.deepEqual(storefrontVertices(rejected,()=>0).ids,[]);
+ }
+ for(const tags of [{sidewalk:'left'},{sidewalk:'no'},{'sidewalk:both':'separate'}]){
+  assert.deepEqual(planStorefronts(input(tags)),p);
+ }
+ assert.deepEqual(planStorefronts(input({sidewalk:'right'},true)),p);
+ assert.deepEqual(planStorefronts(input({sidewalk:'left'},true)),[]);
+ assert.deepEqual(planStorefronts(input({sidewalk:'right'},false,-6.4)).map(p=>p.id),[1]);
+ // An explicitly wide carriageway may leave room only without its sidewalk.
+ assert.deepEqual(planStorefronts(input({width:'30 ft',sidewalk:'both'})),[]);
+ assert.deepEqual(planStorefronts(input({width:'30 ft',sidewalk:'no'})),p);
+}
