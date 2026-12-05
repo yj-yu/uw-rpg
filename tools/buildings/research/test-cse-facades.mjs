@@ -1076,12 +1076,26 @@ for(const b of hits){
   assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
   // Timber-lined canopy covers the two adjacent entrance door leaves.
   const canopy=p.panels.filter(a=>a.lsbEntryCanopy);
-  const cap=canopy.find(a=>a.lsbEntryCanopy==='cap'), soffit=canopy.find(a=>a.lsbEntryCanopy==='soffit');
+  const cap=canopy.find(a=>a.lsbEntryCanopy==='cap'), backingSoffit=canopy.find(a=>a.lsbEntryCanopy==='soffitBacking');
+  const strips=canopy.filter(a=>a.lsbEntryCanopy==='soffit');
   const lights=canopy.filter(a=>a.lsbEntryCanopy==='light');
-  assert.equal(canopy.length,4);assert(cap&&soffit);assert.equal(lights.length,2);
-  assert.equal(cap.mat,'black');assert.equal(soffit.mat,'lsbCopper');
-  assert.equal(cap.w,soffit.w);assert.equal(cap.d,soffit.d);
-  assert(Math.abs(cap.y-cap.ht/2-soffit.y-soffit.ht/2)<1e-8);
+  assert.equal(canopy.length,7);assert(cap&&backingSoffit);assert.equal(lights.length,2);
+  assert.equal(strips.length,3);
+  assert.equal(cap.mat,'black');assert.equal(backingSoffit.mat,'black');
+  assert.equal(cap.w,backingSoffit.w);assert.equal(cap.d,backingSoffit.d);
+  assert(Math.abs(cap.y-cap.ht/2-backingSoffit.y-backingSoffit.ht/2)<1e-8);
+  const soffit=strips[1];
+  const soffitDepth=q=>(q.x-cap.x)*Math.sin(cap.angle)+(q.z-cap.z)*Math.cos(cap.angle);
+  for(const q of strips){
+   assert.equal(q.mat,'lsbCopper');assert.equal(q.angle,cap.angle);
+   assert.equal(q.w,cap.w);assert.equal(q.ht,.015);
+   assert(Math.abs(q.d-(cap.d-.024)/3)<1e-8);
+   assert(Math.abs(q.y+q.ht/2-(backingSoffit.y-backingSoffit.ht/2))<1e-8);
+   assert(Math.abs(q.y-q.ht/2-(cap.y-cap.ht/2-.04))<1e-8);
+  }
+  assert(Math.abs(soffitDepth(strips[0])-strips[0].d/2+cap.d/2)<1e-8);
+  assert(Math.abs(soffitDepth(strips[2])+strips[2].d/2-cap.d/2)<1e-8);
+  for(let i=1;i<strips.length;i++)assert(Math.abs(soffitDepth(strips[i])-soffitDepth(strips[i-1])-strips[i].d-.012)<1e-8);
   const along=q=>(q.x-cap.x)*Math.cos(cap.angle)-(q.z-cap.z)*Math.sin(cap.angle);
   const outward=q=>(q.x-cap.x)*Math.sin(cap.angle)+(q.z-cap.z)*Math.cos(cap.angle);
   assert(Math.abs(along(leaves[0])+along(leaves[1]))<1e-8);

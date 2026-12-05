@@ -754,8 +754,15 @@ export function researchPlan(b) {
     const center=t-bay/2, width=Math.min(len-.2,2*bay-.10);
     add("black",center,cy+.02,width,.18,.72,.34);
     panels.at(-1).lsbEntryCanopy="cap";
-    add("lsbCopper",center,cy-.09,width,.04,.72,.34);
-    panels.at(-1).lsbEntryCanopy="soffit";
+    // Photo-guided narrow timber joints; dimensions and count estimated.
+    // Recess the backing and preserve the original canopy envelope.
+    add("black",center,cy-.0825,width,.025,.72,.34);
+    panels.at(-1).lsbEntryCanopy="soffitBacking";
+    const gap=.012,stripDepth=(.72-2*gap)/3;
+    for(let k=-1;k<=1;k++){
+     add("lsbCopper",center,cy-.1025,width,.015,stripDepth,.34+k*(stripDepth+gap));
+     panels.at(-1).lsbEntryCanopy="soffit";
+    }
     // Narrow warm linear soffit fixtures; no actual dynamic light source.
     for(const side of [-1,1]){
      add("soffitLight",center+side*width/4,cy-.12,width*.28,.02,.045,.49);
