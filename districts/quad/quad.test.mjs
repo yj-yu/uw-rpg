@@ -2224,3 +2224,27 @@ if(T){
  }
  console.log('Quad bark normals match the existing tapered radial surface at both LODs');
 }
+
+// The Seattle terrain sampler clamps outside the DEM. Exact mesh grade
+// failure must reject a petal rather than accept a fabricated edge normal.
+{
+ const points=[[0,50,0],[4,51,0],[0,52,4],[4,53,4]];
+ const ground={parameters:{widthSegments:1,heightSegments:1},attributes:{position:{
+  count:4,getX:i=>points[i][0],getY:i=>points[i][1],getZ:i=>points[i][2]
+ }}};
+ const grade=quadTerrainGrade(ground);
+ const height=(x,z)=>50+Math.max(0,Math.min(4,x))/4+Math.max(0,Math.min(4,z))/2;
+ for(const [x,z] of [[-.01,2],[4.01,2],[2,-.01],[2,4.01],[-.01,-.01],[4.01,4.01]]){
+  assert.equal(grade(x,z),null);
+  assert.equal(quadPetalFrame(x,z,height,()=>false,.065,grade),null);
+ }
+ for(const [x,z] of [[0,0],[0,4],[4,0],[4,4],[2,2]]){
+  const frame=quadPetalFrame(x,z,height,()=>false,.065,grade);
+  assert(frame);
+  assert(Math.abs(frame.normal[0]/frame.normal[1]+.25)<1e-9);
+  assert(Math.abs(frame.normal[2]/frame.normal[1]+.5)<1e-9);
+ }
+ assert.equal(quadPetalFrame(2,2,height,()=>false,.065,()=>null),null);
+ assert(quadPetalFrame(2,2,height,()=>false,.065));
+ console.log('Exact DEM grade: clamped out-of-bounds samples rejected; valid edges and legacy fallback preserved');
+}
