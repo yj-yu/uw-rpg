@@ -76,7 +76,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,48);
+assert.ok(denny);assert.equal(LORE.length,51);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -103,7 +103,7 @@ console.log('Codex live search and collection filters passed');
 const category=all(root).find(e=>e['aria-label']==='Filter campus fact categories');
 input.value='';filter.value='all';category.value='Campus events';category.onchange();
 assert.equal(visibleRows().length,LORE.filter(c=>c.category==='Campus events').length);
-input.value='club';input.oninput();assert.equal(visibleRows().length,1);
+input.value='club';input.oninput();assert.deepEqual(visibleRows().map(row=>row.children[0].textContent).sort(),['Meet the Campus Clubs','Plan a Club Game Night'].sort());
 button('Meet the Campus Clubs');button('Meeting student organizations');
 assert.ok(has('History stamp collected'));
 const otherTab=JSON.parse(store.get('uw-campus-codex-v1'));otherTab['future-feature']=true;otherTab['research-opportunities']=true;store.set('uw-campus-codex-v1',JSON.stringify(otherTab));
