@@ -132,11 +132,12 @@ export function mountCodex({progress,landmarks=[]}){
  const renderStampCount=()=>{status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
  search.oninput=filter.onchange=category.onchange=applyFilter;
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();const questBack=create('button','Back to campus quests');questBack.type='button';questBack.hidden=true;questBack.onclick=()=>{routeList();routes.focus?.({preventScroll:true})};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{refreshStamps();refreshActive();refreshGuidance();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';const card=next();if(card)detail(card,true);else{guidance.tabIndex=-1;guidance.focus?.({preventScroll:true});}};title.tabIndex=-1;title.setAttribute('autofocus','');dialog.append(title,status,routes,guidance,resume,filters,body,questBack,back,close);document.body.append(dialog);
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();const questBack=create('button','Back to campus quests');questBack.type='button';questBack.hidden=true;questBack.onclick=()=>{routeList();routes.focus?.({preventScroll:true})};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{refreshStamps();refreshActive();refreshGuidance();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';const card=next();if(card)detail(card,true);else focusGuidance();};title.tabIndex=-1;title.setAttribute('autofocus','');dialog.append(title,status,routes,guidance,resume,filters,body,questBack,back,close);document.body.append(dialog);
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
  const canEarn=card=>available(card)&&visited(card);
  const instruction=card=>stamps[card.id]?'Collected':!available(card)?'Map stop unavailable in this build':!visited(card)?'Visit '+card.place+' to earn its stamp':'Ready to answer';
+ function focusGuidance(){if(guidance.textContent){guidance.tabIndex=-1;guidance.focus?.({preventScroll:true});}else routes.focus?.({preventScroll:true});}
  function refreshGuidance(){
   const card=next();resume.hidden=!card;
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
@@ -190,7 +191,7 @@ export function mountCodex({progress,landmarks=[]}){
   const continuation=create('button','Continue followed quest');continuation.type='button';continuation.hidden=!(stamps[card.id]&&active?.stops.includes(card.id)&&next());
   if(stamps[card.id])feedback.textContent='Stamp already collected. You may revisit this activity.';
   detailView={card,feedback,continuation};
-  continuation.onclick=()=>{refreshStamps();refreshActive();refreshGuidance();renderStampCount();const target=active?.stops.includes(card.id)&&stamps[card.id]?next():null;if(target)detail(target,true);else{const focused=document.activeElement===continuation;continuation.hidden=true;if(focused){guidance.tabIndex=-1;guidance.focus?.({preventScroll:true});}}};
+  continuation.onclick=()=>{refreshStamps();refreshActive();refreshGuidance();renderStampCount();const target=active?.stops.includes(card.id)&&stamps[card.id]?next():null;if(target)detail(target,true);else{const focused=document.activeElement===continuation;continuation.hidden=true;if(focused)focusGuidance();}};
   if(card.exercise){exercise(card,feedback,continuation);heading.focus?.({preventScroll:true});return;}
   body.append(create('h4',card.question));
   for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(grant(card,feedback,continuation)){if(!continuation.hidden)continuation.focus?.({preventScroll:true});else{feedback.tabIndex=-1;feedback.focus?.({preventScroll:true});}}};body.append(b);}body.append(feedback,continuation);heading.focus?.({preventScroll:true});}
@@ -210,12 +211,15 @@ export function mountCodex({progress,landmarks=[]}){
   }
   refreshStamps();refreshActive();
   if(Object.keys(stamps).length===oldCount&&active===oldActive)return;
-  renderStampCount();refreshGuidance();for(const update of stampViews)update();if(!filters.hidden)applyFilter();
+  const focused=dialog.open?document.activeElement:null;
+   renderStampCount();refreshGuidance();for(const update of stampViews)update();if(!filters.hidden)applyFilter();
   if(detailView){const {card,feedback,continuation}=detailView;
    if(stamps[card.id]&&!wasCollected&&!feedback.textContent)feedback.textContent='Stamp already collected in another tab. You may revisit this activity.';
    continuation.hidden=!(stamps[card.id]&&active?.stops.includes(card.id)&&next());
   }
- };
+  // Capture focus before hiding a navigation button; browsers may blur it immediately.
+   if(focused&&(focused===resume&&resume.hidden||focused===detailView?.continuation&&detailView.continuation.hidden))focusGuidance();
+  };
  document.defaultView?.addEventListener('storage',onStorage);
  const focusHome=()=>{const touch=globalThis.matchMedia?.('(pointer: coarse), (any-pointer: coarse)')?.matches;(touch?title:search).focus?.({preventScroll:true})};
  back.onclick=()=>{home();focusHome()};
