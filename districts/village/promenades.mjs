@@ -161,6 +161,24 @@ function pavingBufferWinding(a,b,c){
  const ax=Math.fround(a[0]),az=Math.fround(a[1]);
  return (Math.fround(b[0])-ax)*(Math.fround(c[1])-az)-(Math.fround(b[1])-az)*(Math.fround(c[0])-ax);
 }
+// The shared KAIST parcel clipper also writes Float32 positions. Keep its
+// indexed geometry and vertex colors, removing only collapsed faces and
+// correcting reversed uploaded winding before expanding the Village mesh.
+export function orientVillageParcelFaces(geometry){
+ const p=geometry.attributes.position,index=geometry.index;
+ if(!p||!index)return false;
+ const faces=[];let changed=false;
+ const point=i=>[p.getX(i),p.getZ(i)];
+ for(let i=0;i+2<index.count;i+=3){
+  const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+  const winding=pavingBufferWinding(point(a),point(b),point(c));
+  if(!winding){changed=true;continue;}
+  if(winding>0){faces.push(a,c,b);changed=true;}
+  else faces.push(a,b,c);
+ }
+ if(changed)geometry.setIndex(faces);
+ return changed;
+}
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
  const bins=Array.from({length:4},()=>({pos:[],colors:[],uv:[]})),color=new T.Color(),plazaIds=[],asphaltIds=[];
@@ -719,7 +737,8 @@ export function drapeVillageAreaGeometry(T,source,drape){
   const [a,b,d]=ids.map(k=>[p.getX(k),p.getZ(k)]);
   const det=cross(a,b,d);if(Math.abs(det)<1e-8)continue;
   const emit=(u,v,w)=>{
-   const winding=cross(u,v,w);if(Math.abs(winding)<1e-8)return;
+   if(Math.abs(cross(u,v,w))<1e-8)return;
+   const winding=pavingBufferWinding(u,v,w);if(!winding)return;
    for(const q of winding<0?[u,v,w]:[u,w,v]){
     const wb=cross(a,q,d)/det,wc=cross(a,b,q)/det,wa=1-wb-wc;
     positions.push(q[0],drape.height(...q)+.045,q[1]);
@@ -811,6 +830,7 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
    // Reuse the shared KAIST-derived DEM adapter; expand indices once for
    // the Village triangle-list review contract. No sparse color interpolation.
    const indexed=drapeTriangles(T,source,drape.ground,drape.height);
+   orientVillageParcelFaces(indexed);
    if(indexed.index?.count)geometry=indexed.toNonIndexed();
    indexed.dispose();
    if(geometry)geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*3),3));
@@ -1173,7 +1193,9 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
     // Keep the existing Village triangle-list review/UV interface. Reuse
     // the donor's indexed positions, colors and normals without recomputing.
     if(mesh.geometry.index){
-     const indexed=mesh.geometry;mesh.geometry=indexed.toNonIndexed();indexed.dispose();
+     const indexed=mesh.geometry;
+     if(orientVillageParcelFaces(indexed))indexed.computeVertexNormals();
+     mesh.geometry=indexed.toNonIndexed();indexed.dispose();
     }
     mesh.geometry.computeBoundingSphere();
    }else{
