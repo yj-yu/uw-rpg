@@ -685,11 +685,22 @@ function shareRoofLODTrimGeometry(high,low){
   }
 }
 
+// Reduce oblique-view shimmer on the shared diffuse textures. Three.js clamps
+// this modest request to the device limit; keep bump/roughness sampling unchanged.
+function improveRoofTextureSampling(scenes){
+  const maps=new Set();
+  for(const scene of scenes)scene.traverse(o=>{
+    if(o.isMesh&&o.material?.map?.isDataTexture)maps.add(o.material.map);
+  });
+  for(const map of maps){map.anisotropy=4;map.needsUpdate=true;}
+}
+
 function addRoofSurfaceDetails(T,p,scenes,baked){
   addGableMasonry(T,p,scenes,baked);
   addSlateRelief(T,p,scenes,baked);
   addRakeStone(T,p,scenes,baked);
   addRidgeFlashing(T,p,scenes,baked);
+  improveRoofTextureSampling(scenes);
   if(scenes.length===2)shareRoofLODTrimGeometry(scenes[0],scenes[1]);
 }
 
