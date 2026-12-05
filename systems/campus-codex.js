@@ -99,7 +99,9 @@ export function mountCodex({progress,landmarks=[]}){
  const syncKnown=()=>{for(const card of LORE)if(saved[card.id]===true)stamps[card.id]=true;};
  const refreshStamps=()=>{try{saved=Object.assign(Object.create(null),saved,readStamps());syncKnown()}catch{}};
  refreshStamps();
- let active=null;try{active=RALLIES.find(r=>r.id===localStorage.getItem(ACTIVE))||null;}catch{}
+ let active=null;
+ const refreshActive=()=>{try{active=RALLIES.find(r=>r.id===localStorage.getItem(ACTIVE))||null;}catch{}};
+ refreshActive();
  const setActive=route=>{active=route;try{localStorage.setItem(ACTIVE,route?.id||'')}catch{}};
  const next=()=>nextRallyCard(active,stamps,landmarks);
  const save=()=>{try{let latest;try{latest=readStamps()}catch(e){if(!(e instanceof SyntaxError))throw e;latest=Object.create(null)}
@@ -128,7 +130,7 @@ export function mountCodex({progress,landmarks=[]}){
  }
  function routeList(focusRouteId){questBack.hidden=true;refreshStamps();filters.hidden=true;resetViews();refreshGuidance();body.replaceChildren();back.hidden=false;renderStampCount();
   for(const route of RALLIES){const row=create('div');row.className='gm-sec';const summary=create('p');const updateSummary=()=>{const n=routeProg(route,stamps);summary.textContent=n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'');};updateSummary();stampViews.push(updateSummary);row.append(create('h3',route.name),create('p',route.story),summary);
-   const follow=create('button',active===route?'Stop following':'Follow '+route.name);follow.type='button';follow.setAttribute('aria-pressed',String(active===route));follow.onclick=()=>{setActive(active===route?null:route);routeList(route.id)};row.append(follow);
+   const follow=create('button');follow.type='button';const updateFollow=()=>{follow.textContent=active===route?'Stop following':'Follow '+route.name;follow.setAttribute('aria-pressed',String(active===route));};updateFollow();stampViews.push(updateFollow);follow.onclick=()=>{setActive(active===route?null:route);routeList(route.id)};row.append(follow);
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card,true);const note=create('p');const updateRow=()=>{b.textContent=(stamps[id]?'✓ ':'')+card.title;note.textContent=card.place?card.place+' · '+instruction(card):stamps[id]?'Knowledge quiz · Collected':'Knowledge quiz';};updateRow();stampViews.push(updateRow);row.append(b,note);}body.append(row);if(focusRouteId===route.id)follow.focus?.({preventScroll:true});}
  }
  function home(){questBack.hidden=true;refreshStamps();filters.hidden=false;resetViews();refreshGuidance();body.replaceChildren();renderStampCount();back.hidden=true;
@@ -181,9 +183,10 @@ export function mountCodex({progress,landmarks=[]}){
   for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(grant(card,feedback,continuation)){if(!continuation.hidden)continuation.focus?.({preventScroll:true});else{feedback.tabIndex=-1;feedback.focus?.({preventScroll:true});}}};body.append(b);}body.append(feedback,continuation);heading.focus?.({preventScroll:true});}
 
  // Refresh existing controls and map getters outside the render loop; never rebuild an in-progress exercise.
- const onStorage=e=>{if(e.key!==KEY||e.storageArea&&e.storageArea!==localStorage)return;
-  const oldCount=Object.keys(stamps).length,wasCollected=detailView&&stamps[detailView.card.id];refreshStamps();
-  if(Object.keys(stamps).length===oldCount)return;
+ const onStorage=e=>{if((e.key!==KEY&&e.key!==ACTIVE)||e.storageArea&&e.storageArea!==localStorage)return;
+  const oldCount=Object.keys(stamps).length,oldActive=active,wasCollected=detailView&&stamps[detailView.card.id];
+  refreshStamps();if(e.key===ACTIVE)refreshActive();
+  if(Object.keys(stamps).length===oldCount&&active===oldActive)return;
   renderStampCount();refreshGuidance();for(const update of stampViews)update();if(!filters.hidden)applyFilter();
   if(detailView){const {card,feedback,continuation}=detailView;
    if(stamps[card.id]&&!wasCollected&&!feedback.textContent)feedback.textContent='Stamp already collected in another tab. You may revisit this activity.';
