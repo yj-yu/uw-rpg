@@ -578,11 +578,12 @@ function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
     Math.hypot(q.x-nearest[0],q.z-nearest[1])>tieTolerance);
   const primaryBoundary=approachBoundaryRange(target.approachProfile,lakes,segments,world);
   const alternativeBoundary=approachBoundaryRange(target.alternativeApproachProfile,lakes,segments,world);
-  // Dry-ground offsets require the same independent NHD check as boundary
-  // distances. A dry runtime callback can disagree with a mapped wet sample
-  // or a clipped boundary; do not label that entry a dry-ground observation.
-  const primary=primaryBoundary&&Number.isFinite(level)?approachDatumRange(target.approachProfile,sampledHeight,level):null;
-  const alternative=alternativeBoundary&&Number.isFinite(level)?approachDatumRange(target.alternativeApproachProfile,sampledHeight,level):null;
+  // A local profile must be independently dry, but knowing its nearest
+  // shoreline is not necessary to compare its DEM elevations to the same
+  // validated water datum. A cropped map can withhold a distance range
+  // while the profile remains entirely inside the sampled dry terrain.
+  const primary=target.localNhdEvidence?.primaryDry===true&&Number.isFinite(level)?approachDatumRange(target.approachProfile,sampledHeight,level):null;
+  const alternative=target.localNhdEvidence?.alternativeDry===true&&Number.isFinite(level)?approachDatumRange(target.alternativeApproachProfile,sampledHeight,level):null;
   // A marker exactly on the NHD edge is not verified dry ground, even
   // when the renderer's wet predicate says otherwise. Keep the boundary
   // observation but do not attach a land offset or share it as a dry reference.
@@ -840,6 +841,9 @@ function withFieldNotes(target) {
       notes.push('Field task: compare sampled straight-line distances to the mapped NHD boundary along the 6 m local entries: '+entries+'.'+(changes?' Net change while walking from entry to checkpoint: '+changes+'.':'')+' These are sampled distances, not a walking route or waterfront clearance survey.');
     }
     // Chainage follows each mapped entry, not the straight-line chord.
+    const noDistance=[w.primaryApproachGroundMinusWater&&!primaryBoundary?'primary entry':null,
+      w.alternativeApproachGroundMinusWater&&!alternativeBoundary?'alternative entry':null].filter(Boolean);
+    if(noDistance.length)notes.push('Nearest mapped boundary distance range unavailable for '+noDistance.join(' and ')+'. Retain the independently dry model datum offsets only; the loaded extent may omit a closer boundary.');
     const closestNote=(label,s)=>s.count===1
       ?label+' '+s.firstChainageMetres.toFixed(2)+' m from entry'
       :label+' '+s.count+' equally close samples (first at '+s.firstChainageMetres.toFixed(2)+' m, last at '+s.lastChainageMetres.toFixed(2)+' m from entry)';
