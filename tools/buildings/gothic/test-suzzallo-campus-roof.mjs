@@ -799,7 +799,10 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  }
  for(let y=0;y<32;y++)for(let x=0;x<32;x++){
   const course=y%16,along=(x+Math.floor(y/16)*16)%32;
-  const joint=1-Math.min(1,Math.min(along,32-along)/2,course/2);
+  // Independently derive each roughness texel from the four corresponding
+  // diffuse seam samples; the physical seam width must not double.
+  const coverage=(px,py)=>1-Math.min(1,Math.min((px+Math.floor(py/32)*32)%64,64-(px+Math.floor(py/32)*32)%64)/2,(py%32)/2);
+  const joint=(coverage(2*x,2*y)+coverage(2*x+1,2*y)+coverage(2*x,2*y+1)+coverage(2*x+1,2*y+1))/4;
   const face=230+Math.round(6*Math.cos(2*Math.PI*along/32)*Math.cos(2*Math.PI*course/16));
   const v=Math.round(face+(255-face)*joint);
   assert.deepEqual(Array.from(rough.image.data.subarray(4*(y*32+x),4*(y*32+x)+4)),[v,v,v,255]);
