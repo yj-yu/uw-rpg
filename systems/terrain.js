@@ -75,7 +75,15 @@ export function osmWaterwayLines(ways){
  return (Array.isArray(ways)?ways:[]).filter(w=>{
   if(!w||!validFlowlinePoints(w.points))return false;
   const t=w.tags||{};
-  return !t.tunnel||t.tunnel==='no';
+  // Both upstream road engines skip their r.tu segments. Extend the same
+  // surface-only rule to explicit buried/pressurised Seattle OSM courses.
+  // Negative layer alone does not mean buried; partial covers do not give
+  // enough geometry to determine which portion is hidden.
+  // https://wiki.openstreetmap.org/wiki/Key:waterway
+  // https://wiki.openstreetmap.org/wiki/Key:covered
+  return (!t.tunnel||t.tunnel==='no')&&
+   !['underground','underwater'].includes(t.location)&&
+   t.waterway!=='pressurised'&&t.man_made!=='pipeline'&&t.covered!=='yes';
  }).map(w=>{
   const t=w.tags||{},width=mappedRoadWidth(t.width);
   return {name:t.name||t.waterway||'OSM waterway',ftype:['canal','ditch'].includes(t.waterway)?336:460,order:1,width:width?Math.max(.5,Math.min(12,width)):undefined,intermittent:t.intermittent==='yes'||(!!t.seasonal&&t.seasonal!=='no'),points:w.points};
@@ -188,7 +196,14 @@ export function bindWaterSky(material,sky){
 export function waterwayOverlays(lines,height,waterAt,drape){
  const stream={position:[],uv:[],index:[]},channel={position:[],uv:[],index:[]};
  const surface=offset=>(px,pz)=>{const lake=waterAt(px,pz);return lake?lake.level-.02:height(px,pz)+offset;};
- const streamHeight=surface(.14),channelHeight=surface(.025);
+ const streamHeight=surface(.14);
+ // Keep the schematic channel on the existing DEM-derived terrain surface,
+ // including submerged sections. Raising it to lake level creates an
+ // artificial strip above the bed at shore crossings. Never imply bathymetry.
+ const channelHeight=(px,pz)=>{
+  const ground=height(px,pz)+.025,lake=waterAt(px,pz);
+  return lake?Math.min(ground,lake.level-.02):ground;
+ };
  for(const line of lines){
   const numericOrder=Number(line.order);
   const order=Number.isFinite(numericOrder)?Math.max(1,Math.min(8,numericOrder)):1;
