@@ -235,8 +235,12 @@ export function researchPlan(b) {
         add("iebTrim",t+side*(w/2-.0225),cy,.045,ht,.08,.185);
         panels.at(-1).iebNarrowFrame="jamb";
        }
-       add("iebTrim",t,cy+ht/2-.025,w,.05,.08,.185);
-       panels.at(-1).iebNarrowFrame="head";
+       // Fit head and sill between full-height jambs. The dark lower
+       // edge is visible in UW's exterior photo; rail dimensions are estimated.
+       for(const side of [-1,1]){
+        add("iebTrim",t,cy+side*(ht/2-.025),w-.09,.05,.08,.185);
+        panels.at(-1).iebNarrowFrame=side===1?"head":"sill";
+       }
       }
      }
      // KieranTimberlake describes darker honed brick interspersed in a
