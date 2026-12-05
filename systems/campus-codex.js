@@ -96,9 +96,10 @@ const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
 export function mountCodex({progress,landmarks=[]}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  // Preserve valid unknown IDs from other feature builds, as in UW PR #82.
- const readStamps=()=>{const raw=JSON.parse(localStorage.getItem(KEY)||'{}');const out=Object.create(null);
+ const parseStamps=value=>{const raw=JSON.parse(value||'{}');const out=Object.create(null);
   if(raw&&typeof raw==='object'&&!Array.isArray(raw))for(const [id,value] of Object.entries(raw))if(value===true&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))out[id]=true;
   return out;};
+ const readStamps=()=>parseStamps(localStorage.getItem(KEY));
  let saved=Object.create(null);const stamps=Object.create(null);
  const syncKnown=()=>{for(const card of LORE)if(saved[card.id]===true)stamps[card.id]=true;};
  const refreshStamps=()=>{try{saved=Object.assign(Object.create(null),saved,readStamps());syncKnown()}catch{}};
@@ -189,7 +190,17 @@ export function mountCodex({progress,landmarks=[]}){
  // Refresh existing controls and map getters outside the render loop; never rebuild an in-progress exercise.
  const onStorage=e=>{if((e.key!==KEY&&e.key!==ACTIVE)||e.storageArea&&e.storageArea!==localStorage)return;
   const oldCount=Object.keys(stamps).length,oldActive=active,wasCollected=detailView&&stamps[detailView.card.id];
-  refreshStamps();if(e.key===ACTIVE)refreshActive();
+  // A queued storage event may describe a stamp already overwritten by another tab.
+  // Merge both event snapshots before reading the latest value; earned stamps are monotonic.
+  if(e.key===KEY&&typeof e.newValue==='string'){
+   for(const value of [e.oldValue,e.newValue])try{saved=Object.assign(Object.create(null),saved,parseStamps(value));}catch{}
+   try{const raw=localStorage.getItem(KEY);if(raw!==null){const latest=parseStamps(raw);saved=Object.assign(Object.create(null),saved,latest);
+    // Repair only missing IDs; identical snapshots must not trigger another storage event.
+    if(Object.keys(saved).some(id=>latest[id]!==true))localStorage.setItem(KEY,JSON.stringify(saved));
+   }}catch{}
+   syncKnown();
+  }
+  refreshStamps();refreshActive();
   if(Object.keys(stamps).length===oldCount&&active===oldActive)return;
   renderStampCount();refreshGuidance();for(const update of stampViews)update();if(!filters.hidden)applyFilter();
   if(detailView){const {card,feedback,continuation}=detailView;
