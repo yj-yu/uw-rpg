@@ -762,3 +762,23 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
  assert.equal(model.children.length,before);
 }
+
+// Diffuse slate seams use the existing lap UVs, remain visible under flat
+// lighting, and share one independent neutral tint atlas across both LODs.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const find=(scene,name)=>{let mesh;scene.traverse(o=>{if(o.isMesh&&o.material.name===name)mesh=o;});return mesh;};
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ const tint=find(hi,'South wing slate slopes').material.map;
+ assert(tint?.isDataTexture);assert.equal(tint.image.data.byteLength,16384);
+ assert.equal(tint.wrapS,T.RepeatWrapping);assert.equal(tint.wrapT,T.RepeatWrapping);assert(tint.generateMipmaps);
+ for(const scene of [hi,lo])for(const name of ['South wing slate slopes','South wing slate eave edging']){
+  const m=find(scene,name);assert.equal(m.material.map,tint);assert.notEqual(m.material.bumpMap,tint);
+ }
+ for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+  const along=(x+Math.floor(y/32)*32)%64,edge=Math.min(along,64-along),course=y%32;
+  const v=Math.round(255-24*(1-Math.min(1,edge/2,course/2)));
+  assert.deepEqual(Array.from(tint.image.data.subarray(4*(y*64+x),4*(y*64+x)+4)),[v,v,v,255]);
+ }
+ model.remove(root);assert.equal(model.children.length,before);
+}
