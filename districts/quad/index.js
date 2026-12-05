@@ -1017,6 +1017,18 @@ export function quadAirborneFloorLift(T,geometry,matrix,particleHeight,centerHei
 // per mapped tree. Keep its motion, seed and petal size; fit the flight
 // envelope to the stock smaller southwest crowns. Re-sample the DEM at
 // the moved position, preserving height above the shared .13 m floor.
+// Retain the shared factory's seeded fall height above the local DEM as
+// wind moves a petal away from its original terrain sample. The factory
+// regenerates its matrix each active frame, so this is never cumulative.
+// Near-ground street/overlay clearance is still handled by the existing lift.
+export function quadAirborneTerrainFollow(e,spawnHeight,currentHeight){
+ if(!Number.isFinite(spawnHeight)||!Number.isFinite(currentHeight)||!Number.isFinite(e[13]))return false;
+ const y=Math.fround(e[13]+currentHeight-spawnHeight);
+ if(y===e[13]||!Number.isFinite(y))return false;
+ e[13]=y;
+ return true;
+}
+
 export function quadAirborneCrownPosition(e,site,heightAt,oldHeight,scale){
  if(scale===1)return oldHeight;
  if(!Number.isFinite(oldHeight)||!Number.isFinite(e[13]))return NaN;
@@ -1169,7 +1181,15 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   const flightRoads=[...new Set(quadGroveRoadSurfaces(world,sites,8).flat())];
   const particleHeight=(x,z,y=heightAt(x,z))=>
    quadAirborneSurfaceHeight(x,z,y,flightRoads,surfaceHeight);
-  airborne=addFallingPetals(T,replacement.group,nodes,particleHeight);
+  // The current shared factory samples height once per seeded row in slot
+  // order. Capture the underlying DEM (not its road/overlay bias); only
+  // use this mapping when the known eleven-slot contract is confirmed.
+  const spawnHeights=[];
+  airborne=addFallingPetals(T,replacement.group,nodes,(x,z)=>{
+   const y=heightAt(x,z);
+   spawnHeights.push(y);
+   return particleHeight(x,z,y);
+  });
    airborneCamera=camera=>quadPetalCamera(camera,nodes);
   const airborneBlocked=quadAirborneBuildingBlocker(world,replacement.group.userData.sites,blocked);
   const mesh=replacement.group.getObjectByName('Falling Yoshino petals');
@@ -1191,6 +1211,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    // Do not guess an assignment when another factory changes the count.
    const flightSites=mesh.count===nodes.length*11&&airborne.count===mesh.count
     ?nodes.map(node=>({point:node.point,scale:quadUpperCrownScale(...node.point)})):null;
+   const flightHeights=flightSites&&spawnHeights.length===mesh.count?spawnHeights:null;
    const matrix=new T.Matrix4(),particleSphere=new T.Sphere(),vertex=new T.Vector3();
    if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
    if(!mesh.boundingSphere)mesh.boundingSphere=new T.Sphere();
@@ -1210,6 +1231,9 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
       mesh.setMatrixAt(i,matrix);changed=true;continue;
      }
      let y=Number.isFinite(e[12])&&Number.isFinite(e[14])?heightAt(e[12],e[14]):NaN;
+     // Follow the DEM on both rising and falling ground before fitting
+     // the flight envelope to the smaller southwest trees.
+     const terrainShift=flightHeights?quadAirborneTerrainFollow(e,flightHeights[i],y):false;
      const flight=flightSites?.[Math.floor(i/11)];
      const scaled=!!flight&&flight.scale!==1;
      if(scaled)y=quadAirborneCrownPosition(e,flight.point,heightAt,y,flight.scale);
@@ -1219,7 +1243,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
      if(quadHideUnsupportedPetal(e,y)){
       mesh.setMatrixAt(i,matrix);changed=true;continue;
      }
-     let corrected=quadScaleAirbornePetal(e)||scaled;
+     let corrected=quadScaleAirbornePetal(e)||scaled||terrainShift;
      const lift=quadAirborneFloorLift(T,mesh.geometry,matrix,particleHeight,y,vertex);
      if(lift){e[13]+=lift;corrected=true;}
      // Hide only the rendered instance while its flight enters a mapped
