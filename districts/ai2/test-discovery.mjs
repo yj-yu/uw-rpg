@@ -2001,3 +2001,26 @@ test('journal keeps primary cues but withholds contradictory alternative compari
   assert(!p.story.includes('alternative entry 2%'));
   assert(!p.story.includes('compare cumulative model climb / descent on the two'));
 });
+
+
+test('dry alternative retains its signed model and mapped incline when primary conflicts',()=>{
+  const w={...world,roads:[{...trail,tags:{...trail.tags,incline:'2%'},points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  for(const points of [w.roads[0].points,w.roads[0].points.slice().reverse()]){
+    const tags={...w.roads[0].tags,incline:points[0][0]===0?'2%':'-2%'};
+    const [p]=append([],{...w,roads:[{...w.roads[0],points,tags}]},open,{...terrainStub(x=>8+x*.02),polygons:[lake]});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+    assert(p.story.includes('Alternative-only field task: signed mean model grade over 6 m: 2.0% downhill'));
+    assert(p.story.includes('Alternative mapped way incline in walking order: 2% downhill'));
+    assert(p.story.includes('Alternative model mean minus mapped incline: 0.0 percentage points'));
+    assert(!p.story.includes('primary entry 2%'));
+  }
+});
+test('dry alternative reports model grade without inventing a missing way incline',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert(p.story.includes('Alternative-only field task: signed mean model grade over 6 m: 0.0% net grade (rounded)'));
+  assert(!p.story.includes('Alternative mapped way incline in walking order:'));
+  assert(!p.story.includes('Alternative model mean minus mapped incline:'));
+});
