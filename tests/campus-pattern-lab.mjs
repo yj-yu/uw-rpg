@@ -195,6 +195,38 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
  check(restored.count===start+3&&restored.nextTarget===null,'mapping restored');
  }
 
+ // HUB Community Night: old club stamp, same-location progression and save compatibility.
+ {
+ body.replaceChildren();const trail=RALLIES.find(r=>r.id==='hub-community');
+ check(trail.stops.join()==='hub-rso,hub-games-bowling,hub-asuw-voice,hub-welcome-planner','HUB stable IDs');
+ const hp={state:{visited:[]}}, hu=mount({progress:hp,landmarks},doc,storage);hu.open();
+ click('Campus quests');click('Follow '+trail.name);const before=hu.count;
+ check(hu.nextTarget.name==='Husky Union Building','HUB target');
+ for(const [i,id] of trail.stops.slice(0,3).entries()){
+  const card=LORE.find(x=>x.id===id);click(i===0?'Next quest step':'Continue followed quest');
+  check(all(body).some(e=>e.tag==='a'&&e.href===card.source),'HUB factual source');
+  const n=hu.count;click(card.options[(card.answer+1)%card.options.length]);check(hu.count===n,'HUB wrong answer');
+  if(i===0){click(card.options[card.answer]);check(hu.count===n,'HUB visit gate');hp.state.visited.push(card.place);}
+  click(card.options[card.answer]);check(hu.count===n+1,'HUB stamp');
+  click(card.options[card.answer]);check(hu.count===n+1,'HUB duplicate prevented');
+  check(hu.nextTarget===null,'HUB same-stop navigation');
+ }
+ const task=LORE.find(x=>x.id===trail.stops[3]);click('Continue followed quest');
+ check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'HUB fiction label');
+ for(const [i,q] of task.exercise.entries()){
+  click(q.options[(q.answer+1)%q.options.length]);check(hu.count===before+3,'HUB wrong answer no award');
+  click(q.options[q.answer]);if(i<task.exercise.length-1){check(hu.count===before+3,'HUB no partial award');click('Next review');}
+ }
+ check(hu.count===before+4&&hu.nextTarget===null,'HUB finished');
+ const hs=JSON.parse(store.get('uw-campus-codex-v1'));
+ check(trail.stops.every(id=>hs[id])&&hs['campus-map-review']&&hs['future-stamp'],'HUB preserves existing records');
+ body.replaceChildren();const hr=mount({progress:hp,landmarks},doc,storage);hr.open();check(hr.count===before+4&&hr.nextTarget===null,'HUB restored');
+ store.set('uw-campus-codex-v1',JSON.stringify({'hub-rso':true,'future-stamp':true}));
+ body.replaceChildren();const legacy=mount({progress:hp,landmarks},doc,storage);legacy.open();
+ check(legacy.count===1,'legacy HUB stamp restored');click('Next quest step');
+ check(all(body).some(e=>e.tag==='h3'&&e.textContent==='A Break Between Classes'),'legacy HUB stamp skips first stage');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
