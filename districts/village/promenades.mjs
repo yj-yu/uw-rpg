@@ -926,6 +926,14 @@ export function gardenCoverTone(x,z){
 // SNU streetscape.js surfaceH placement (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
 // Shared KAIST-derived colorParcelVertices lifts the rendered garden by 45 mm.
 export const VILLAGE_GARDEN_SURFACE_LIFT=.045;
+// KAIST campus-planting.js roadside batch (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
+// Reuse its linear RGB foliage variation on the existing Seattle palette;
+// retain the existing SNU-seeded brightness and identical near/far colors.
+// This is illustrative foliage, not measured species or seasonal color.
+export function gardenCoverHueFactors(x,z){
+ const rand = Math.abs(Math.sin(x * 37.1 + z * 8.2) * 2131.9) % 1;
+ return [0.9 + rand * 0.12, 0.93 + rand * 0.07, 1 - rand * 0.14];
+}
 export function gardenCoverVerticalScale(x,z,radius){
  const rand = Math.abs(Math.sin(x * 37.1 + z * 8.2) * 2131.9) % 1;
  return radius*.48 * (0.91 + 0.16 * rand) * (0.96 + 0.1 * rand);
@@ -1024,7 +1032,9 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
    // KAIST riverPlants: vary the minor crown axis using the existing
    // coordinate-seeded turn. The major radius and vertical support stay fixed.
    o.scale.set(radius,vertical,radius*(.69+.26*(yaw/(Math.PI*2))));o.updateMatrix();mesh.setMatrixAt(slot,o.matrix);
-   color.set(gardenCoverTint(x,z)).multiplyScalar(gardenCoverTone(x,z));mesh.setColorAt(slot,color);
+   color.set(gardenCoverTint(x,z)).multiplyScalar(gardenCoverTone(x,z));
+   const [red,green,blue]=gardenCoverHueFactors(x,z);
+   color.setRGB(color.r*red,color.g*green,color.b*blue);mesh.setColorAt(slot,color);
   });
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
   // KAIST riverPlants receives terrain/structure shadows on woody cover.
