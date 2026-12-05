@@ -2316,3 +2316,48 @@ if(T){
  assert.equal(quadGroveRoadSurfaces(edge,[[0,0]],8)[0].length,1);
  console.log('Quad airborne street support: curb, bend, overlay precedence, DEM fallback, flight envelope');
 }
+
+
+ // Preserve the factory's local fall height on both rising and falling
+ // DEM, without moving X/Z, changing size, or inventing missing heights.
+ {
+  const {quadAirborneTerrainFollow}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('./index.js',import.meta.url))).toString('base64'));
+  for(const [spawn,local] of [[30,31],[31,30],[30,30],[30,30.021],[30,29.986],[NaN,30],[30,Infinity]]){
+   const e=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,12,35,-8,1]),old=e.slice();
+   const expected=Number.isFinite(spawn)&&Number.isFinite(local)?Math.fround(old[13]+local-spawn):old[13];
+   assert.equal(quadAirborneTerrainFollow(e,spawn,local),expected!==old[13]);
+   assert.equal(e[13],expected);
+   for(let j=0;j<16;j++)if(j!==13)assert.equal(e[j],old[j]);
+  }
+  console.log('Quad airborne terrain-relative drift preserves all nonvertical matrix components');
+ }
+
+ // Verify the existing factory's sampled spawn order against a sloping
+ // mapped fixture, including downhill motion above the floor-lift zone.
+ if(T){
+  const {cherryPetals}=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../../systems/flowering-cherry.js',import.meta.url))).toString('base64'));
+  const world={...w,roads:[],buildings:[],trees:[{id:1,point:[-20,10],tags:{species:'Yoshino Cherry'}},{id:2,point:[20,-10],tags:{species:'Yoshino Cherry'}}]};
+  const h=(x,z)=>30+.25*x-.15*z,scene=new T.Scene();
+  const effect=replaceQuadLandscapeTrees(T,scene,world,{heightAt:h,ground:{},
+   addQuadLandscape:(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,petals:0}}),addFallingPetals:cherryPetals});
+  const mesh=scene.getObjectByName('Falling Yoshino petals'),rawGroup=new T.Group(),spawn=[];
+  const raw=cherryPetals(T,rawGroup,world.trees,(x,z)=>{const y=h(x,z);spawn.push(y);return y;});
+  const rawMesh=rawGroup.children[0],camera={x:0,z:0};
+  assert.equal(spawn.length,mesh.count);
+  let down=0,up=0;
+  for(let frame=0;frame<100;frame++){
+   effect.update(.1,camera);raw.update(.1,camera);
+   for(let i=0;i<mesh.count;i++){
+    const e=mesh.instanceMatrix.array.subarray(i*16,i*16+16),q=rawMesh.instanceMatrix.array.subarray(i*16,i*16+16);
+    const local=h(q[12],q[14]),expected=Math.fround(q[13]+local-spawn[i]);
+    if(expected<local+.5||Math.hypot(q[0],q[1],q[2])===0)continue;
+    assert(Math.abs(e[13]-expected)<1e-5);
+    assert.equal(e[12],q[12]);assert.equal(e[14],q[14]);
+    if(expected<q[13])down++;if(expected>q[13])up++;
+   }
+  }
+  assert(down>0);assert(up>0);
+  const paused=mesh.instanceMatrix.array.slice();
+  effect.update(0,camera);assert.deepEqual(mesh.instanceMatrix.array,paused);
+  console.log('Shared factory follows sloping DEM in both directions and preserves paused matrices');
+ }
