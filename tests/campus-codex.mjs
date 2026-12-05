@@ -14,7 +14,13 @@ for(const v of got){assert.ok(!blocked(v.x,v.z,1));assert.ok(world.roads.some(r=
 assert.equal(appendCodexTargets(landmarks,{...world,origin:null},blocked).length,0);
 assert.equal(appendCodexTargets([],world,()=>true).length,0);
 assert.equal(new Set(LORE.map(x=>x.id)).size,LORE.length);
-for(const card of LORE)assert.ok(card.options[card.answer]&&card.source.startsWith('https://'));
+for(const card of LORE){
+ if(card.exercise){
+  assert.equal(card.fiction,true,'Staged exercises must be explicitly fictional: '+card.id);
+  assert.ok(Array.isArray(card.exercise)&&card.exercise.length>0);
+  for(const q of card.exercise){assert.ok(Number.isInteger(q.answer)&&q.options[q.answer]&&q.question&&q.explain);}
+ }else{assert.ok(card.options[card.answer]&&card.source.startsWith('https://'),'Sourced factual card '+card.id);}
+}
 for(const route of RALLIES){assert.ok(route.stops.every(s=>LORE.some(c=>c.id===s)));assert.equal(routeProg(route,{}),0);assert.equal(routeProg(route,Object.fromEntries(route.stops.map(s=>[s,true]))),route.stops.length)}
 class El{
  constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';}
@@ -70,7 +76,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,30);
+assert.ok(denny);assert.equal(LORE.length,54);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -97,7 +103,7 @@ console.log('Codex live search and collection filters passed');
 const category=all(root).find(e=>e['aria-label']==='Filter campus fact categories');
 input.value='';filter.value='all';category.value='Campus events';category.onchange();
 assert.equal(visibleRows().length,LORE.filter(c=>c.category==='Campus events').length);
-input.value='club';input.oninput();assert.equal(visibleRows().length,1);
+input.value='club';input.oninput();assert.deepEqual(visibleRows().map(row=>row.children[0].textContent).sort(),['Meet the Campus Clubs','Plan a Club Game Night'].sort());
 button('Meet the Campus Clubs');button('Meeting student organizations');
 assert.ok(has('History stamp collected'));
 const otherTab=JSON.parse(store.get('uw-campus-codex-v1'));otherTab['future-feature']=true;otherTab['research-opportunities']=true;store.set('uw-campus-codex-v1',JSON.stringify(otherTab));
@@ -137,3 +143,6 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(districtUI.count,4);assert.ok(has('Quest complete!'));
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
  console.log('Neighborhood rally: real mapped stops, visit gating, sequential guidance and legacy saves passed');
+
+// Run the new staged-review regression in the existing CI codex step.
+await import('./campus-pattern-lab.mjs');
