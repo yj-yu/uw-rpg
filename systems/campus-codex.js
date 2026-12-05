@@ -31,7 +31,10 @@ export const LORE=[
  {"id":"uvillage-open-air","title":"Shopping Under the Sky","category":"Neighborhoods","place":"University Village Promenade","fact":"University Village is an outdoor shopping and dining center near UW, with both locally owned businesses and national retailers.","question":"What kind of shopping center is University Village?","options":["An underground market","A campus dining hall","An outdoor shopping center"],"answer":2,"source":"https://uvillage.com/about/"},
  {"id":"allen-library-legacy","title":"Two Generations of Library Support","category":"Libraries","place":"Allen Library","fact":"Allen Library honors Kenneth S. Allen, a former associate director of UW Libraries. His son Paul G. Allen supported the project with a gift.","question":"Whom does the library's name honor?","options":["Kenneth S. Allen","Edmond Meany","Henry Suzzallo"],"answer":0,"source":"https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/"},
  {"id":"mary-gates-advising","title":"The Research and Advising Stop","category":"Research","place":"Mary Gates Hall","fact":"UW's Student Guide lists undergraduate advising and the Undergraduate Research Program in Mary Gates Hall.","question":"Which service is listed in Mary Gates Hall?","options":["Rowing equipment rental","Undergraduate research support","Museum collections storage"],"answer":1,"source":"https://www.washington.edu/students/servicesforstudents/"},
- {"id":"meany-stages","title":"Two Stages, Many Voices","category":"Campus life","place":"Meany Hall","fact":"Meany Hall houses the Katharyn Alvord Gerlich Theater and a smaller Studio Theatre, with performances by visiting artists and UW arts programs.","question":"What is Meany Hall best known for?","options":["Meteorological measurements","Athletic equipment repair","Performing arts"],"answer":2,"source":"https://meanycenter.org/visit/venues/meany-hall-performing-arts"}
+ {"id":"meany-stages","title":"Two Stages, Many Voices","category":"Campus life","place":"Meany Hall","fact":"Meany Hall houses the Katharyn Alvord Gerlich Theater and a smaller Studio Theatre, with performances by visiting artists and UW arts programs.","question":"What is Meany Hall best known for?","options":["Meteorological measurements","Athletic equipment repair","Performing arts"],"answer":2,"source":"https://meanycenter.org/visit/venues/meany-hall-performing-arts"},
+ {"id":"uw-math-circle-patterns","title":"Patterns Beyond the Classroom","category":"Academics","place":"Paul G. Allen Center","fact":"UW Math Circle is an enrichment class for grades seven through nine, exploring topics such as games, codes and geometric patterns. This stamp is an outdoor game information stop, not permission to join a class.","question":"What is a focus of UW Math Circle?","options":["Vehicle maintenance","Exploring mathematical patterns and puzzles","Competitive rowing"],"answer":1,"source":"https://sites.math.washington.edu/~mathcircle/circle/"},
+ {"id":"uw-math-study-peer","title":"Learn Mathematics Together","category":"Academics","place":"Odegaard Undergraduate Library","fact":"UW's Math Study Center supports learners in Math 120, 124, 125 and 126 through peer study and undergraduate tutors. The center is in Communications; Odegaard is only a game information stop.","question":"Which activity is supported by the Math Study Center?","options":["Working with other students and getting help from tutors","Applying for a driver's license","Borrowing camping tents"],"answer":0,"source":"https://sites.math.washington.edu/~msc/"},
+ {"id":"uw-math-puzzle-review","title":"Run a Fictional Pattern Lab","category":"Academics","place":"The Quad","fiction":true,"fact":"A fictional campus puzzle club wants to prepare a short number-pattern demonstration. Solve three original puzzles and check the reasoning before sharing it. No real class enrollment, tutoring service, or event registration occurs.","exercise":[{"question":"The pattern starts 2, 3, 5, 8, 13. Each new term is the sum of the two previous terms. What comes next?","options":["18","21","26"],"answer":1,"explain":"8 + 13 = 21."},{"question":"A rectangular grid has four rows of six tiles. Three tiles are removed. How many remain?","options":["24","18","21"],"answer":2,"explain":"4 × 6 − 3 = 21."},{"question":"Someone claims every even number is divisible by four. Which example disproves the claim?","options":["6","8","12"],"answer":0,"explain":"6 is even but is not divisible by four. One counterexample disproves a universal claim."}]}
 ];
 // Directly adapted from Gwanak tour.js routeProg (blob 1a934fa0902e5bef400b2d58c1711ec6aa6a7a91).
 export function routeProg(R,stamps){return R.stops.filter(s=>stamps[s]).length;}
@@ -40,7 +43,8 @@ export const RALLIES=[
  {id:'research',name:'Postdoc Poster Trail',story:'Fictional activity: collect two computing-site stamps and complete the research symposium quiz to prepare a mock poster. No real lab access or event registration is implied.',stops:['allen-center','gates-center','symposium']},
  {id:'campus-connections',name:'Campus Connections',story:'Fictional activity: build a campus resource notebook by learning about student groups and research mentors. This is not an official event or application.',stops:['rso-fair','hub-rso','research-opportunities']},
  {"id":"neighborhood-notebook","name":"The Neighborhood Notebook","story":"Fictional activity: a student zine editor wants a three-stop field report. Find the art-fair history on The Ave, follow the old railway corridor, and finish at University Village. The editor has promised to pay in exposure. Again. No real event or business affiliation is implied.","stops":["ave-streetfair","burke-rail-trail","uvillage-open-air"]},
- {"id":"campus-resource-rally","name":"The Three-Stop Field Guide","story":"Fictional activity: a new Husky is assembling a pocket guide to research, libraries and the arts. Collect the three stamps before the guide goes to imaginary print. No official advising, theater booking or library access is implied.","stops":["allen-library-legacy","mary-gates-advising","meany-stages"]}
+ {"id":"campus-resource-rally","name":"The Three-Stop Field Guide","story":"Fictional activity: a new Husky is assembling a pocket guide to research, libraries and the arts. Collect the three stamps before the guide goes to imaginary print. No official advising, theater booking or library access is implied.","stops":["allen-library-legacy","mary-gates-advising","meany-stages"]},
+ {"id":"uw-math-pattern-trail","name":"Husky Pattern Lab","story":"Fictional activity: explore UW mathematics enrichment and peer-learning resources at existing map stops, then solve a short pattern and proof challenge on the Quad. No enrollment or academic credit.","stops":["uw-math-circle-patterns","uw-math-study-peer","uw-math-puzzle-review"]}
 ];
 // Gwanak tour.js nextStop: first unfinished mapped stop; UW also supports knowledge-only cards.
 export function nextRallyCard(route,stamps,landmarks){
@@ -91,7 +95,7 @@ export function mountCodex({progress,landmarks=[]}){
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
  const canEarn=card=>available(card)&&visited(card);
- const instruction=card=>!available(card)?'Map stop unavailable in this build':!visited(card)?'Visit '+card.place+' to earn its stamp':'Ready to answer';
+ const instruction=card=>stamps[card.id]?'Collected':!available(card)?'Map stop unavailable in this build':!visited(card)?'Visit '+card.place+' to earn its stamp':'Ready to answer';
  function refreshGuidance(){
   const card=next();resume.hidden=!card;
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
@@ -102,10 +106,50 @@ export function mountCodex({progress,landmarks=[]}){
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',card.place?card.place+' · '+(stamps[id]?'Collected':instruction(card)):'Knowledge quiz'));}body.append(row);}
  }
  function home(){refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.place?' · '+instruction(card):'') ));body.append(row);cardRows.push([card,row]);}applyFilter();
+  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.fiction?' · Fictional game activity':'')+(card.place?' · '+instruction(card):'') ));body.append(row);cardRows.push([card,row]);}applyFilter();
  }
- function detail(card){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
+ // Staged review adapted from UW PR #82 (6d357e3), inspired by SNU researchgames.js.
+ function grant(card,feedback,continuation){
+  refreshStamps();
+  if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return false;}
+  const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();
+  feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';
+  status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+  continuation.hidden=!(active?.stops.includes(card.id)&&next());return true;
+ }
+ function exercise(card,feedback,continuation){
+  const panel=create('section');body.append(panel,feedback,continuation);let step=0;
+  function draw(){
+   panel.replaceChildren();const q=card.exercise[step];let answered=false;
+   panel.append(create('p','Review '+(step+1)+' / '+card.exercise.length),create('h4',q.question));
+   const choices=[];
+   for(const [i,opt] of q.options.entries()){
+    const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';choices.push(b);panel.append(b);
+    b.onclick=()=>{
+     if(answered)return;
+     if(i!==q.answer){feedback.textContent='Try a more specific, honest revision.';return;}
+     refreshStamps();
+     if(!stamps[card.id]&&!canEarn(card)){feedback.textContent=instruction(card)+'.';return;}
+     const final=step===card.exercise.length-1;
+     if(final&&!grant(card,feedback,continuation))return;
+     answered=true;choices.forEach(x=>x.disabled=true);
+     feedback.textContent=final?q.explain+' '+feedback.textContent:q.explain;
+     if(final)return;
+     const more=create('button','Next review');more.type='button';more.onclick=()=>{if(more.disabled)return;more.disabled=true;step++;feedback.textContent='';draw()};panel.append(more);
+    };
+   }
+  }draw();
+ }
+ function detail(card){refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
+  const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p',card.fiction?'Fictional game activity: '+card.fact:'Real campus fact: '+card.fact));
+  if(card.source){const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
+  const feedback=create('p');feedback.setAttribute('role','status');
+  const continuation=create('button','Continue followed quest');continuation.type='button';continuation.hidden=true;
+  continuation.onclick=()=>{refreshStamps();const target=next();if(target)detail(target);else continuation.hidden=true;};
+  if(card.exercise){exercise(card,feedback,continuation);heading.focus?.({preventScroll:true});return;}
+  body.append(create('h4',card.question));
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}grant(card,feedback,continuation);};body.append(b);}body.append(feedback,continuation);heading.focus?.({preventScroll:true});}
+
  back.onclick=home;
  return {open(){home();if(!dialog.open)dialog.showModal();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
 }
