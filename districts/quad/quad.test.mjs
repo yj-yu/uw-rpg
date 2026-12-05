@@ -261,15 +261,15 @@ if(T){
 
  // Match rendered street width, one-sided sidewalks, tagged widths and bridge/tunnel exclusions.
  const quadRoadFixture={"roads":[{"tags":{"highway":"residential","sidewalk":"left"},"points":[[0,0],[0,20]]},{"tags":{"highway":"footway","bridge":"viaduct"},"points":[[0,0],[20,0]]},{"tags":{"highway":"steps"},"points":[[5,0],[5,20]]},{"tags":{"highway":"construction"},"points":[[0,0],[20,0]]},{"tags":{"highway":"service","width":"8"},"points":[[9,0],[9,20]]},{"tags":{"highway":"path","width":"-2"},"points":[[12,0],[12,20]]},{"tags":{"highway":"footway","tunnel":"yes"},"points":[[15,0],[15,20]]}]};
- assert.deepEqual(quadRoadSegments(quadRoadFixture,[0,0],100),[[[0,0],[0,20],3],[[-3.85,0],[-3.85,20],0.85],[[5,0],[5,20],0.9],[[9,0],[9,20],4],[[12,0],[12,20],0.7]]);
+ assert.deepEqual(quadRoadSegments(quadRoadFixture,[0,0],100),[[[0,0],[0,20],3],[[3.85,0],[3.85,20],0.85],[[5,0],[5,20],0.9],[[9,0],[9,20],4],[[12,0],[12,20],0.7]]);
  const quadSidewalkFixture={"origin":[-122.308,47.655],"areas":[{"id":253552729,"tags":{"leisure":"park"},"points":[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]]}],"roads":[{"tags":{"highway":"residential","sidewalk":"left"},"points":[[0,0],[0,20]]}],"trees":[{"id":1,"point":[-4,10],"tags":{"species":"Yoshino Cherry"}},{"id":2,"point":[4,10],"tags":{"species":"Yoshino Cherry"}}]};
- assert.deepEqual(quadTreeSites(quadSidewalkFixture),[[4,10]]);
+ assert.deepEqual(quadTreeSites(quadSidewalkFixture),[[-4,10]]);
  console.log('Quad road and sidewalk footprint clearance passed');
 
 // Match the existing DEM-draped turf, path, sidewalk and curb surface heights.
 const surfaceFixture={roads:[{tags:{highway:'residential',sidewalk:'left'},points:[[0,0],[0,20]]},{tags:{highway:'footway'},points:[[10,0],[10,20]]},{tags:{highway:'footway',bridge:'yes'},points:[[20,0],[20,20]]}]};
 const surfaceStrips=quadRoadSegments(surfaceFixture,[0,0],100,true);
-for(const [x,z,lift] of [[0,10,.055],[-3.075,10,.11],[-4,10,.085],[4,10,.045],[10,10,.065],[10,21,.045],[20,10,.045]]){
+for(const [x,z,lift] of [[0,10,.055],[3.075,10,.11],[4,10,.085],[-4,10,.045],[10,10,.065],[10,21,.045],[20,10,.045]]){
  assert.equal(quadPetalLift(x,z,surfaceStrips),lift);
  const p=quadPetalFrame(x,z,slope,()=>false,lift);
  assert(Math.abs(p.p[1]-slope(x,z)-lift-.02)<1e-9);
@@ -1086,8 +1086,8 @@ if(T){
  for(const [tags,count] of [[{'sidewalk:both':'no'},1],[{sidewalk:'both','sidewalk:left':'separate'},3],[{sidewalk:'both','sidewalk:right':'no'},3],[{sidewalk:'left'},3],[{sidewalk:'right'},3],[{},5]]){
   const rows=quadRoadSegments(road(tags),[0,0],50,true);
   assert.equal(rows.length,count);
-  if(tags['sidewalk:left']==='separate')assert(rows[1][0][1]<0);
-  if(tags['sidewalk:right']==='no')assert(rows[1][0][1]>0);
+  if(tags['sidewalk:left']==='separate')assert(rows[1][0][1]>0);
+  if(tags['sidewalk:right']==='no')assert(rows[1][0][1]<0);
  }
  for(const highway of ['service','living_street','service_link']){
   assert.equal(quadRoadSegments(road({highway}),[0,0],50,true)[0][3],.047);
@@ -2113,4 +2113,28 @@ if(T){
  assert.equal(map.trees.length,5);
  assert.equal(result.landcoverData.trees.length,0);
  console.log('Airborne petals preserve accepted OSM record identity and order');
+}
+
+// Compare the Quad adapter against the actual shared street renderer's
+// side-tag precedence and directed right normal, including reversed ways.
+{
+ const streetSource=readFileSync(new URL('../../systems/streets.js',import.meta.url),'utf8');
+ const start=streetSource.indexOf('export function sidewalkSigns(');
+ const end=streetSource.indexOf('\n}',start)+2;
+ const {sidewalkSigns}=await import('data:text/javascript;base64,'+Buffer.from(streetSource.slice(start,end)).toString('base64'));
+ const values=[undefined,'yes','no','left','right','both','separate'];
+ for(const side of values)for(const both of values)for(const left of values)for(const right of values){
+  const tags={highway:'residential',sidewalk:side,'sidewalk:both':both,'sidewalk:left':left,'sidewalk:right':right};
+  for(const [a,b] of [[[0,0],[0,20]],[[0,20],[0,0]],[[-10,0],[10,0]],[[10,0],[-10,0]]]){
+   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   const offset=(p,sign,d)=>[p[0]-dz/len*sign*d,p[1]+dx/len*sign*d];
+   const expected=[[a,b,3,.055]];
+   for(const sign of sidewalkSigns(tags)){
+    expected.push([offset(a,sign,3.85),offset(b,sign,3.85),.85,.085]);
+    expected.push([offset(a,sign,3.075),offset(b,sign,3.075),.075,.11]);
+   }
+   assert.deepEqual(quadRoadSegments({roads:[{tags,points:[a,b]}]},[0,0],50,true),expected);
+  }
+ }
+ console.log('Quad sidewalk strips match shared SNU-derived direction and tag precedence');
 }
