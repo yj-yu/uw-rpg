@@ -572,6 +572,9 @@ console.log('Actual Village landscape DEM alignment:',JSON.stringify(landscapeRe
  let seatTriangles=0,seatResidual=0;
  for(const mesh of seatMeshes){
   assertSeatVertexColors(mesh);
+  assert.equal(mesh.material.polygonOffset,true);
+  assert.equal(mesh.material.polygonOffsetFactor,-1);
+  assert.equal(mesh.material.polygonOffsetUnits,-2);
   assert(mesh.receiveShadow&&!mesh.castShadow,'Mapped seating receives but does not cast shadows');
   const p=mesh.geometry.attributes.position;seatTriangles+=p.count/3;
   for(let i=0;i<p.count;i+=3){
