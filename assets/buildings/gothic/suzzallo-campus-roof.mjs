@@ -379,6 +379,20 @@ function addGableMasonry(T,p,scenes,baked){
   bump.wrapS=bump.wrapT=T.RepeatWrapping;bump.repeat.set(2,2);
   bump.magFilter=T.LinearFilter;bump.minFilter=T.LinearMipmapLinearFilter;
   bump.generateMipmaps=true;bump.needsUpdate=true;
+  // Mortar is more matte than the brick faces. Keep the original .85
+  // material multiplier (and untextured export), with a separate linear
+  // roughness field aligned to the same estimated running bond.
+  const roughPixels=new Uint8Array(bw*bh*4);
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
+    const joint=y%16===0||(x+Math.floor(y/16)*16)%32===0;
+    const value=joint?255:232;
+    roughPixels.set([value,value,value,255],4*(y*bw+x));
+  }
+  const rough=new T.DataTexture(roughPixels,bw,bh,T.RGBAFormat,T.UnsignedByteType);
+  rough.name='Suzzallo estimated brick and mortar roughness';
+  rough.wrapS=rough.wrapT=T.RepeatWrapping;rough.repeat.copy(bump.repeat);
+  rough.magFilter=T.LinearFilter;rough.minFilter=T.LinearMipmapLinearFilter;
+  rough.generateMipmaps=true;rough.needsUpdate=true;
   const [ax,az]=p.at(0,0),[dx,dz]=p.at(0,-1);
   for(const mesh of meshes){
     // A detached clone avoids changing cached geometry/material instances.
@@ -404,7 +418,7 @@ function addGableMasonry(T,p,scenes,baked){
     mesh.material.userData.gothicUntexturedColor=mesh.material.color.toArray();
     mesh.material.color.setHex(0xffffff);mesh.material.map=map;
     // Scale is visual estimation, not surveyed masonry depth.
-    mesh.material.bumpMap=bump;mesh.material.bumpScale=.025;
+    mesh.material.bumpMap=bump;mesh.material.bumpScale=.025;mesh.material.roughnessMap=rough;
     mesh.material.needsUpdate=true;
   }
 }
