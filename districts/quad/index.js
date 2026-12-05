@@ -26,6 +26,25 @@ function quadSidewalkSigns(tags,fallback=true){
  };
  return [-1,1].filter(sign=>hasSide(sign===-1?"left":"right"));
 }
+// Reuse the existing UW street renderer's outer bend fan (systems/streets.js
+// blob 64cbd8fe46c59fc575a252917d5b963be915f861). Keep the same angular subdivision, including its
+// near-straight and U-turn guards; no new road geometry or map coordinates.
+function quadRibbonBend(a,b,c,radius){
+ const ux=b[0]-a[0],uz=b[1]-a[1],vx=c[0]-b[0],vz=c[1]-b[1];
+ const first=Math.hypot(ux,uz),second=Math.hypot(vx,vz);
+ if(first<.05||second<.05)return;
+ const turn=Math.atan2(ux*vz-uz*vx,ux*vx+uz*vz);
+ if(Math.abs(turn)<.025||Math.abs(turn)>Math.PI-.05)return;
+ // The inside edges already overlap. Close only the outside wedge.
+ const angle=Math.atan2(uz,ux)-Math.sign(turn)*Math.PI/2;
+ const pieces=Math.ceil(Math.abs(turn)/.38);
+ const ring=[b];
+ for(let i=0;i<=pieces;i++){
+  const arc=angle+turn*i/pieces;
+  ring.push([b[0]+radius*Math.cos(arc),b[1]+radius*Math.sin(arc)]);
+ }
+ return ring;
+}
 export function quadRoadSegments(world,origin,radius,withSurfaces=false){
  const paths=[];
  for(const r of world.roads||[]){
@@ -42,6 +61,14 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
    // Allow the +.065 m brick replacement from Quad PR #42 too.
    const bias=!motor?.065:/^(service|living_street)/.test(kind)?.047:.055;
    paths.push(withSurfaces?[a,b,w/2,bias]:[a,b,w/2]);
+   // The renderer closes the outside bend with a DEM-draped triangle fan.
+   // Its support is not part of either rectangular strip. Store the exact
+   // ring for petal height; the degenerate centre span preserves the same
+   // conservative endpoint clearance and the grove's broad phase.
+   if(withSurfaces&&validPoint(r.points[i+1])){
+    const ring=quadRibbonBend(a,b,r.points[i+1],w/2);
+    if(ring)paths.push([b,b,w/2,bias,ring]);
+   }
    // Same directed sidewalk offsets as the actual renderer; include curb within the strip.
    if(sidewalk)for(const sign of quadSidewalkSigns(t)){
     const d=sign*(w/2+.85),ox=-dz/len*d,oz=dx/len*d;
@@ -220,7 +247,11 @@ export function quadSiteSeed(x,z){
 // actual finite rectangular strips rather than extending them past endpoints.
 export function quadPetalLift(x,z,surfaces=[]){
  let lift=.045; // shared landcover turf
- for(const [a,b,w,h] of surfaces){
+ for(const [a,b,w,h,ring] of surfaces){
+  if(ring){
+   if(Number.isFinite(h)&&(insideRing([x,z],ring)||ring.some((p,i)=>quadSegmentDistance([x,z],p,ring[(i+1)%ring.length])<=.025)))lift=Math.max(lift,h);
+   continue;
+  }
   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
   if(!Number.isFinite(h)||len<.05)continue;
   const along=((x-a[0])*dx+(z-a[1])*dz)/len;
