@@ -782,3 +782,27 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  }
  model.remove(root);assert.equal(model.children.length,before);
 }
+
+
+// Independent roughness keeps dry slate highlights separate from seam color
+// and height. Both decoded LODs and both raised eaves use one metric map.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const find=(scene,name)=>{let mesh;scene.traverse(o=>{if(o.isMesh&&o.material.name===name)mesh=o;});return mesh;};
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ const rough=find(hi,'South wing slate slopes').material.roughnessMap;
+ assert(rough?.isDataTexture);assert.equal(rough.image.data.byteLength,4096);
+ assert.equal(rough.wrapS,T.RepeatWrapping);assert.equal(rough.wrapT,T.RepeatWrapping);assert(rough.generateMipmaps);
+ for(const scene of [hi,lo])for(const name of ['South wing slate slopes','South wing slate eave edging']){
+  const m=find(scene,name).material;assert.equal(m.roughnessMap,rough);assert.notEqual(m.map,rough);assert.notEqual(m.bumpMap,rough);
+  assert(Math.abs(m.roughness-.85)<1e-6);
+ }
+ for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+  const course=y%16,along=(x+Math.floor(y/16)*16)%32;
+  const joint=1-Math.min(1,Math.min(along,32-along)/2,course/2);
+  const face=230+Math.round(6*Math.cos(2*Math.PI*along/32)*Math.cos(2*Math.PI*course/16));
+  const v=Math.round(face+(255-face)*joint);
+  assert.deepEqual(Array.from(rough.image.data.subarray(4*(y*32+x),4*(y*32+x)+4)),[v,v,v,255]);
+ }
+ model.remove(root);assert.equal(model.children.length,before);
+}

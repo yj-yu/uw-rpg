@@ -443,6 +443,24 @@ function addSlateRelief(T,p,scenes,baked){
   tint.wrapS=tint.wrapT=T.RepeatWrapping;
   tint.magFilter=T.LinearFilter;tint.minFilter=T.LinearMipmapLinearFilter;
   tint.generateMipmaps=true;tint.needsUpdate=true;
+  // Slate joints are rougher than the tile faces. Keep specular response
+  // independent of diffuse color and height, using a compact linear texture
+  // with the same staggered repeat. Values are illustrative dry slate,
+  // not measured reflectance or a dynamic wet-weather simulation.
+  const roughSize=32,roughPixels=new Uint8Array(roughSize*roughSize*4);
+  for(let y=0;y<roughSize;y++)for(let x=0;x<roughSize;x++){
+    const course=y%16,along=(x+Math.floor(y/16)*16)%roughSize;
+    const edge=Math.min(along,roughSize-along);
+    const joint=1-Math.min(1,edge/2,course/2);
+    const face=230+Math.round(6*Math.cos(2*Math.PI*along/roughSize)*Math.cos(2*Math.PI*course/16));
+    const value=Math.round(face+(255-face)*joint);
+    roughPixels.set([value,value,value,255],4*(y*roughSize+x));
+  }
+  const rough=new T.DataTexture(roughPixels,roughSize,roughSize,T.RGBAFormat,T.UnsignedByteType);
+  rough.name='Suzzallo estimated slate micro-roughness';
+  rough.wrapS=rough.wrapT=T.RepeatWrapping;
+  rough.magFilter=T.LinearFilter;rough.minFilter=T.LinearMipmapLinearFilter;
+  rough.generateMipmaps=true;rough.needsUpdate=true;
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
   const {start,end,near,far}=p.roof;
   const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
@@ -460,7 +478,7 @@ function addSlateRelief(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=g;mesh.material=mesh.material.clone();
-    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.bumpScale=.018;
+    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.roughnessMap=rough;mesh.material.bumpScale=.018;
     mesh.material.needsUpdate=true;
   }
   // Continue the same slate lap field across the raised eave strips.
@@ -489,7 +507,7 @@ function addSlateRelief(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=g;mesh.material=mesh.material.clone();
-    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.bumpScale=.006;
+    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.roughnessMap=rough;mesh.material.bumpScale=.006;
     mesh.material.needsUpdate=true;
   });
 

@@ -1089,3 +1089,99 @@ function exteriorStreetRegression(buildStreets,exteriorStreet,world,assert){
  return {count,passages:passages.length};
 }
 console.log('SNU/KAIST exterior road parity:',exteriorStreetRegression(buildStreets,exteriorStreet,world,assert));
+
+// KAIST service-road visual width defaults, with explicit OSM widths taking priority.
+import {streetVisualWidth,mappedRoadWidth as parseServiceWidth} from '../systems/streets.js';
+function serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const cases=[
+  [{highway:'service',service:'driveway'},3.35],
+  [{highway:'service',service:'parking_aisle'},4.5],
+  [{highway:'service',service:'alley'},4.2],
+  [{highway:'service'},4.2],
+  [{highway:'service',service:'driveway',width:'5 m'},5],
+  [{highway:'service',service:'parking_aisle',width:'10 ft'},3.048],
+  [{highway:'service',service:'driveway',width:'unknown'},3.35],
+  [{highway:'residential',service:'driveway'},6],
+  [{highway:'footway',service:'parking_aisle'},2.1],
+  [{highway:'primary_link'},11]
+ ];
+ let checks=0;
+ for(const [tags,expected] of cases){
+  assert(Math.abs(streetVisualWidth(tags)-expected)<1e-9);checks++;
+  const bins=buildStreets(T,{add(){}},[{id:1,points:[[0,0],[6,0]],tags}],(x,z)=>x*.1);
+  const surface=bins.asphalt.length?bins.asphalt:bins.concrete;
+  assert(surface.length>0&&surface.every(s=>Math.abs(s[4]-expected)<1e-9&&s.every(Number.isFinite)));checks++;
+ }
+ const counts={driveway:0,parking_aisle:0,explicit:0};
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(tags.highway!=='service'||!['driveway','parking_aisle'].includes(tags.service))continue;
+  const width=parseServiceWidth(tags.width);
+  assert.equal(streetVisualWidth(tags),width||(tags.service==='driveway'?3.35:4.5));checks++;
+  if(width)counts.explicit++;else counts[tags.service]++;
+ }
+ assert(counts.driveway>0&&counts.parking_aisle>0);checks++;
+ return {checks,counts};
+}
+console.log('KAIST service width parity:',serviceWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,world,assert));
+
+ // KAIST separately mapped sidewalk widths and SNU explicit sidewalk precedence.
+ function sidewalkWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,exteriorStreet,world,assert){
+  let checks=0;
+  const eq=(a,b)=>{assert.equal(a,b);checks++;};
+  const check=(v,m)=>{assert(v,m);checks++;};
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  const render=tags=>buildStreets(T,{add(){}},[{id:1,points:[[0,0],[6,0]],tags}],(x,z)=>x*.1);
+  const cases=[
+   [{highway:'footway',footway:'sidewalk'},2.35],
+   [{highway:'footway',footway:'sidewalk',segregated:'yes'},3.5],
+   [{highway:'footway',footway:'sidewalk',segregated:'no'},2.35],
+   [{highway:'footway',footway:'sidewalk',width:'1.6 m'},1.6],
+   [{highway:'footway',footway:'sidewalk',width:'8 ft'},2.4384],
+   [{highway:'footway',footway:'sidewalk',width:'unknown'},2.35],
+   [{highway:'footway'},2.1],
+   [{highway:'cycleway',footway:'sidewalk'},2.8]
+  ];
+  for(const [tags,width] of cases){
+   check(Math.abs(streetVisualWidth(tags)-width)<1e-9);
+   const bins=render(tags),surface=bins.concrete.length?bins.concrete:bins.asphalt;
+   check(surface.length>0&&surface.every(x=>Math.abs(x[4]-width)<1e-9&&x.every(Number.isFinite)));
+  }
+  for(const [tags,sides] of [
+   [{highway:'service'},[]],
+   [{highway:'service',sidewalk:'left'},[-1]],
+   [{highway:'service',sidewalk:'both','sidewalk:left':'separate'},[1]],
+   [{highway:'unclassified','sidewalk:both':'yes'},[-1,1]],
+   [{highway:'trunk',sidewalk:'no'},[]],
+   [{highway:'residential'},[-1,1]],
+   [{highway:'residential',sidewalk:'separate'},[]],
+   [{highway:'footway',sidewalk:'yes'},[]],
+   [{highway:'service',sidewalk:'both',tunnel:'yes'},[]]
+  ]){
+   const bins=render(tags);
+   eq(bins.walk.length,sides.length);eq(bins.curb.length,sides.length);
+   for(let i=0;i<sides.length;i++){
+    check(Math.abs(bins.walk[i][2]-sides[i]*(streetVisualWidth(tags)/2+.85))<1e-9);
+    check(bins.walk[i].every(Number.isFinite));
+   }
+  }
+  const counts={ordinary:0,segregated:0,explicit:0};
+  for(const {tags={}} of world.roads){
+   if(tags.highway!=='footway'||tags.footway!=='sidewalk'||!exteriorStreet(tags))continue;
+   const mapped=parseServiceWidth(tags.width);
+   const kind=mapped?'explicit':tags.segregated==='yes'?'segregated':'ordinary';
+   eq(streetVisualWidth(tags),mapped||(kind==='segregated'?3.5:2.35));counts[kind]++;
+  }
+  const thurston=world.roads.find(r=>Number(r.id)===49736332);
+  check(thurston?.tags.sidewalk==='left'&&thurston.tags.highway==='service');
+  const mapped=buildStreets(T,{add(){}},[thurston],(x,z)=>0);
+  check(mapped.walk.length>0&&mapped.curb.length===mapped.walk.length);
+  check(counts.ordinary>0);
+  return {checks,counts};
+ }
+ console.log('KAIST mapped sidewalk widths and SNU explicit side parity:',sidewalkWidthRegression(buildStreets,streetVisualWidth,parseServiceWidth,exteriorStreet,world,assert));
