@@ -2099,3 +2099,20 @@ test('incomplete or contradictory entries get a clear standalone objective befor
   assert(!conflict.story.includes('Peer checkpoint:'));
   assert(!conflict.story.includes('Alternative validated local entry:'));
 });
+
+test('journal elevation extrema round raw NAVD88 samples once, not the millimetre profile',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,terrainStub(()=>8.0496));
+  assert.equal(p.approachProfile[0].modelElevationMetres,8.05);
+  assert.equal(p.observation.groundElevationMetres,8);
+  assert(p.story.includes('Sampled model elevation range: 8.0–8.0 m NAVD88'));
+  assert.deepEqual(p.approachElevationRange,{minimumMetres:8,maximumMetres:8});
+});
+test('dry alternative journal rounds raw extrema consistently with its entry elevation',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>-0.0496),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+  assert(p.story.includes('Alternative-only elevation log (NAVD88): entry 0.0 m; sampled range 0.0–0.0 m'));
+  assert.deepEqual(p.alternativeApproachElevationRange,{minimumMetres:0,maximumMetres:0});
+});
