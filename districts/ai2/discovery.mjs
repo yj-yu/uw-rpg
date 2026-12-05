@@ -645,13 +645,29 @@ function withFieldNotes(target) {
   const o=target.observation;
   const primaryConflict=target.localNhdEvidence?.primaryDry===false;
   const alternativeConflict=target.localNhdEvidence?.alternativeDry===false;
-  const notes=[target.story];
+  // The shared journal displays one story string. Lead with the actionable
+  // field objective and conflicts before the detailed measurements, so the
+  // optional dispatch and usable entry are not buried in the long field log.
+  const c=target.comparisonEvidence, notes=[];
+  if(primaryConflict){
+    const dryAlternative=target.alternativeApproach && target.localNhdEvidence?.alternativeDry===true;
+    notes.push(dryAlternative
+      ?'Field objective: record the independently dry alternative entry only; exclude the primary entry.'
+      :'Field objective: record the NHD/model disagreement; no independently dry local entry is available. Do not use this marker as a walking direction.');
+  }else if(c){
+    notes.push('Field objective: record local model observations and compare them at '+c.peerName+' using its separate map marker.');
+  }else{
+    notes.push('Field objective: record local model observations only; no independent peer checkpoint is available.');
+  }
   if(primaryConflict)notes.push('Primary entry conflicts with mapped NHD water; do not follow it as a verified dry path. Local model grade and route cues withheld.');
-  else notes.push('Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.');
   if(alternativeConflict)notes.push('Alternative entry conflicts with mapped NHD water; its model grade and route cues are withheld.');
   // Runtime collision and DEM validation are not proof of an independent NHD
   // cross-check. Preserve gameplay, but explicitly disclose missing geometry.
   if(!target.localNhdEvidence)notes.push('Independent Lake Union NHD geometry check unavailable; local entries are model-only observations, not independently verified dry paths.');
+  notes.push(target.story);
+  if(c?.dispatchId)notes.push('Optional dispatch: '+c.dispatchTitle+' uses this same checkpoint order. Start it from the existing dispatch menu.');
+  if(c)notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
+  if(!primaryConflict)notes.push('Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.');
   // Interpolation density is not DEM resolution. Report the actual grid
   // spacing independently of the local sampling step; the renderer also
   // adjusts the surface near the mapped shoreline.
@@ -780,8 +796,6 @@ function withFieldNotes(target) {
       const widthLabel=v=>v===null?'not recorded':v+' m';
       notes.push('Field task: compare OpenStreetMap way widths: '+widthLabel(c.localMappedWidthMetres)+' here versus '+widthLabel(c.peerMappedWidthMetres)+' at '+c.peerName+'. Missing or ambiguous widths are unknown; mapped widths do not establish usable clearance or accessibility.');
     }
-    if(c.dispatchId)notes.push('Optional dispatch: '+c.dispatchTitle+' uses this same checkpoint order. Start it from the existing dispatch menu.');
-    notes.push('Peer checkpoint: '+c.separationMetres.toFixed(1)+' m straight-line separation, bearing '+c.bearingDegrees+'° from this checkpoint (north = 0°). Use its existing map marker and public paths; this is not a navigation route.');
     notes.push('Compare the two validated 6 m entries: maximum sampled grade '+c.localMaxGradePercent.toFixed(1)+'% here versus '+c.peerMaxGradePercent.toFixed(1)+'% at the peer. Record both, even when equal; these are local model samples, not route-wide or surveyed accessibility grades.');
     notes.push('Walking-direction comparison (entry to checkpoint): uphill/downhill maximum sampled grades '+c.localUphillGradePercent.toFixed(1)+'% / '+c.localDownhillGradePercent.toFixed(1)+'% here versus '+c.peerUphillGradePercent.toFixed(1)+'% / '+c.peerDownhillGradePercent.toFixed(1)+'% at '+c.peerName+'. Record the direction as well as the magnitude; reversing an entry can change uphill to downhill.');
     if(Number.isFinite(c.localMeanGradePercent)&&Number.isFinite(c.peerMeanGradePercent)){

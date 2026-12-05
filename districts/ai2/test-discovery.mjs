@@ -2070,3 +2070,32 @@ test('primary net rise rounded to zero is not a claim of exactly flat terrain',(
   assert(p.story.includes('no net elevation change at 0.1 m precision toward the checkpoint.'));
   assert(!p.story.includes('no net elevation change toward the checkpoint.'));
 });
+
+test('research journal leads with the existing dispatch and next marker before measurements',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]},{...sidewalk,points:[[100,0],[120,0]]}]};
+  const job=DISTRICT_JOBS.find(j=>j.id==='ai2-field-notes');
+  const points=append([],w,open,terrainStub(()=>8));
+  assert.equal(points.length,3);
+  for(const p of points){
+    assert(p.story.startsWith('Field objective: record local model observations and compare them at '+p.comparisonEvidence.peerName));
+    assert(p.story.indexOf('Optional dispatch: '+job.title)<p.story.indexOf('Model field notes (NAVD88)'));
+    assert(p.story.indexOf('Peer checkpoint:')<p.story.indexOf('Model field notes (NAVD88)'));
+    assert.equal(p.story.split('Optional dispatch:').length,2);
+    assert.equal(p.story.split('Peer checkpoint:').length,2);
+    assert(p.story.indexOf('Independent Lake Union NHD geometry check unavailable')<p.story.indexOf('Peer checkpoint:'));
+  }
+});
+test('incomplete or contradictory entries get a clear standalone objective before detailed observations',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.2,-2],[7.3,-2],[7.3,2],[7.2,2],[7.2,-2]],holes:[]};
+  const other={...lake,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]]};
+  const [local]=append([],w,open,terrainStub(()=>8));
+  assert(local.story.startsWith('Field objective: record local model observations only; no independent peer checkpoint is available.'));
+  const [alternative]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert(alternative.story.startsWith('Field objective: record the independently dry alternative entry only'));
+  assert(!alternative.story.includes('Optional dispatch:'));
+  const [conflict]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,other]});
+  assert(conflict.story.startsWith('Field objective: record the NHD/model disagreement; no independently dry local entry is available.'));
+  assert(!conflict.story.includes('Peer checkpoint:'));
+  assert(!conflict.story.includes('Alternative validated local entry:'));
+});
