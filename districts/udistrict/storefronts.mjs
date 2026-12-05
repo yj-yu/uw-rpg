@@ -386,12 +386,12 @@ export function storefrontVertices(plans,height,grid){
   // A generic shallow metal drip edge gives the level sill a real silhouette.
   // This is a small visual approximation, not a photo-surveyed projection.
   // Keep its ends inset so neighboring bays cannot produce coplanar end caps.
-  function metalProjection(l,r,low,high,front,color,undersideScale=1,frontDrop=0){
-   if(r<=l||high<=low||frontDrop<0||high-frontDrop<=low)return;
+  function metalProjection(l,r,low,high,front,color,undersideScale=1,frontDrop=0,frontBevel=0){
+   if(r<=l||high<=low||frontDrop<0||frontBevel<0||high-frontDrop-frontBevel<=low||frontBevel>=front-.035)return;
    const vertex=(u,v,offset)=>{const [x,z]=point(u,offset);return [x,v,z];};
    const back=.035;
    const a=vertex(l,low,back),b=vertex(r,low,back),c=vertex(r,high,back),d=vertex(l,high,back);
-   const A=vertex(l,low,front),B=vertex(r,low,front),C=vertex(r,high-frontDrop,front),D=vertex(l,high-frontDrop,front);
+   const A=vertex(l,low,front),B=vertex(r,low,front),C=vertex(r,high-frontDrop-frontBevel,front),D=vertex(l,high-frontDrop-frontBevel,front);
    function face(corners,normal){
     // A recessed underside receives less ambient light than the exposed face.
     const faceColor=normal[1]<0&&undersideScale!==1?color.map(v=>v*undersideScale):color;
@@ -399,14 +399,22 @@ export function storefrontVertices(plans,height,grid){
     const x=v.map((q,i)=>q-u[i]),z=w.map((q,i)=>q-u[i]);
     const cross=[x[1]*z[2]-x[2]*z[1],x[2]*z[0]-x[0]*z[2],x[0]*z[1]-x[1]*z[0]];
     const flip=cross.reduce((s,q,i)=>s+q*normal[i],0)<0;
-    for(const i of flip?[0,2,1,0,3,2]:[0,1,2,0,2,3]){
+    for(let k=1;k<corners.length-1;k++)for(const i of flip?[0,k+1,k]:[0,k,k+1]){
      materialIndices[1].push(positions.length/3);positions.push(...corners[i]);colors.push(...faceColor);
     }
    }
    // The existing flat frame/sill closes the back; no duplicate rear quad.
    face([A,B,C,D],[p.n[0],0,p.n[1]]);
-   face([d,D,C,c],[0,1,0]);face([a,b,B,A],[0,-1,0]);
-   face([a,A,D,d],[-dx,0,-dz]);face([b,c,C,B],[dx,0,dz]);
+   if(frontBevel>0){
+    // Chamfer the exposed upper corner without increasing the projection.
+    const E=vertex(l,high-frontDrop,front-frontBevel),F=vertex(r,high-frontDrop,front-frontBevel);
+    face([d,E,F,c],[0,1,0]);face([E,D,C,F],[p.n[0],1,p.n[1]]);
+    face([a,b,B,A],[0,-1,0]);
+    face([a,A,D,E,d],[-dx,0,-dz]);face([b,c,F,C,B],[dx,0,dz]);
+   }else{
+    face([d,D,C,c],[0,1,0]);face([a,b,B,A],[0,-1,0]);
+    face([a,A,D,d],[-dx,0,-dz]);face([b,c,C,B],[dx,0,dz]);
+   }
   }
   const rendered=new Map();
   for(let i=0;i<n;i++){
@@ -471,7 +479,9 @@ export function storefrontVertices(plans,height,grid){
    // A shallow level plinth trim uses the existing five-face metal profile.
    // Set it above the highest sampled ground and below the sill; no new
    // collision, surveyed detail, or projection beyond the existing envelope.
-   metalProjection(l+.025,r-.025,high+.07,high+.16,.055,palette.baseTrim);
+   // An 8 mm chamfer softens the exposed plinth corner and catches daylight.
+   // The backing, underside and maximum 55 mm projection remain unchanged.
+   metalProjection(l+.025,r-.025,high+.07,high+.16,.055,palette.baseTrim,1,0,.008);
    // A continuous level metal sill partitions the base without protruding
    // into the sidewalk or overlapping the existing glazing.
    quad(l,r,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,palette.sill);
