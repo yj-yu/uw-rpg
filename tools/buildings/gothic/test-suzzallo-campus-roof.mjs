@@ -555,6 +555,14 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
    const a=idx.getX(j),b=idx.getX(j+1),c=idx.getX(j+2);
    const area=Math.abs((uv.getX(b)-uv.getX(a))*(uv.getY(c)-uv.getY(a))-(uv.getY(b)-uv.getY(a))*(uv.getX(c)-uv.getX(a)));
    assert(area>1e-7);
+   // Unfold the pitched stone returns at true surface scale. Every
+   // triangle edge in the UV plane must represent its actual metric length.
+   for(const [u,v] of [[a,b],[b,c],[c,a]]){
+    const pa=m.geometry.attributes.position;
+    const length=Math.hypot(pa.getX(u)-pa.getX(v),pa.getY(u)-pa.getY(v),pa.getZ(u)-pa.getZ(v));
+    const metric=.48*Math.hypot(uv.getX(u)-uv.getX(v),uv.getY(u)-uv.getY(v));
+    assert(Math.abs(length-metric)<.00005);
+   }
   }
  }
  assert.deepEqual(meshes[0].geometry.attributes.uv.array,meshes[1].geometry.attributes.uv.array);
