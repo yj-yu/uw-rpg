@@ -76,7 +76,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,57);
+assert.ok(denny);assert.ok(LORE.length>=60,'preserve the integrated 60-card catalog');assert.ok(LORE.some(c=>c.id==='uw-radio-segment-review'),'preserve the radio review card');
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
