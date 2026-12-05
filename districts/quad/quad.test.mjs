@@ -1995,3 +1995,41 @@ if(T){
  }
  console.log('Central leader and terminal limb nominal connection clearance');
 }
+
+
+// A mapped Quad record rejected by the mature renderer must not leak into
+// the legacy tree renderer or the generic landcover pass.
+if(T){
+
+ const cherry=(id,point)=>({id,point,tags:{species:'Yoshino Cherry'}});
+ const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-28,-65],[28,-65],[28,65],[-28,65],[-28,-65]]}],
+  trees:[cherry(1,[-20,10]),cherry(2,[0,12]),cherry(3,[20,-10]),cherry(4,[85,10]),{id:5,point:[-19,10],tags:{species:'fir'}},cherry(6,[-10,-30])],
+  roads:[{tags:{highway:'footway'},points:[[0,-90],[0,90]]}],buildings:[{points:[[-12,-32],[-8,-32],[-8,-28],[-12,-28],[-12,-32]]}],treeRows:[]};
+ const heightAt=(x,z)=>x===20&&z===-10?NaN:30;
+ const blocked=()=>false,ground={};
+ const legacy=(t,s,data)=>({landcoverData:data,stats:{trees:0,replacedTreeNodes:0,lawns:0,petals:0}});
+ const result=replaceQuadLandscapeTrees(T,new T.Scene(),map,{heightAt,blocked,ground,addQuadLandscape:legacy});
+ assert.deepEqual(result.landcoverData.trees.map(t=>t.id),[4,5]);
+ assert.equal(result.stats.quadYoshino,1);
+ assert.equal(result.stats.quadRejectedTreeNodes,3);
+ assert.equal(result.stats.replacedTreeNodes,4);
+ assert.equal(result.landcoverBlocked(-19,10,.8),false);
+ assert.equal(result.landcoverBlocked(-20,10,.8),true);
+ assert.equal(result.landcoverData.roads,map.roads);
+ assert.equal(result.landcoverData.buildings,map.buildings);
+ assert.equal(result.landcoverData.treeRows,map.treeRows);
+ assert.equal(map.trees.length,6);
+ const emptyScene=new T.Scene();
+ const empty=replaceQuadTrees(T,emptyScene,map,{heightAt:()=>NaN});
+ assert.equal(empty.group.userData.treeCount,0);
+ assert.equal(empty.group.userData.rejectedTreeNodes,4);
+ assert.deepEqual(empty.world.trees.map(t=>t.id),[4,5]);
+ assert.equal(emptyScene.children.length,0);
+ const invalid={...map,areas:[]};
+ assert.equal(replaceQuadTrees(T,new T.Scene(),invalid,{heightAt}).world,invalid);
+ const fallback=replaceQuadLandscapeTrees(T,new T.Scene(),map,{heightAt,blocked,addQuadLandscape:legacy});
+ assert.equal(fallback.landcoverData,map);
+ assert.equal(fallback.landcoverBlocked,blocked);
+
+ console.log('Quad rejected candidates: road/building/DEM guard survives legacy composition, inventory preserved');
+}
