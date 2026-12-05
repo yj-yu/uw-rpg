@@ -1442,3 +1442,21 @@ for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
  assert.equal(mapped.visibleBays.length,3);
  assert.ok(storefrontVertices([mapped],h,dem.grid).ids.includes(mapped.id));
 }
+
+// Retail mapped exclusively above/below grade cannot be projected onto
+// the ground-floor shell. Mixed level lists that contain 0 remain eligible.
+{
+ const input=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags:{building:'retail',...tags}}]});
+ for(const tags of [{location:'roof'},{location:'rooftop'},{level:'1'},{level:'-1'},
+  {level:'1;2'},{level:'-2;-1'},{'building:min_level':'1'},{min_height:'2.5 m'}]){
+  assert.deepEqual(planStorefronts(input(tags)),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input(tags)),()=>0).ids,[]);
+ }
+ for(const tags of [{level:'0'},{level:'-1;0;1'},{level:'0;2'},{level:'unknown'},
+  {'building:min_level':'0'},{min_height:'0'}]){
+  assert.deepEqual(planStorefronts(input(tags)),clear);
+ }
+ // An elevated mapped shell is still an obstruction in the existing conservative planner.
+ const overhead={id:98,tags:{building:'retail',level:'1'},points:[[0,-5],[12,-5],[12,-2],[0,-2],[0,-5]]};
+ assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,overhead]}),[]);
+}

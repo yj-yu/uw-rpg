@@ -140,7 +140,14 @@ export function planStorefronts(world,batchedIds){
   // An indoor shop or subterranean building is not a street-facing shell.
   // Apply the same explicit OSM surface policy as the Ave centerline above;
   // keep its footprint in the occlusion index, never invent an exterior.
-  if(!surfaceTag(t.indoor)||['underground','underwater'].includes(t.location))continue;
+  // A roof-level or explicitly raised retail shell is not a ground-floor storefront.
+  // An OSM level list may include ground level (0); leave unknown formats
+  // unchanged rather than guessing a floor. Keep these rings as occluders.
+  const levels=String(t.level??'').trim().split(';').map(v=>v.trim());
+  const numericLevels=levels.every(v=>/^[+-]?\d+(?:\.\d+)?$/.test(v));
+  const raised=Number.parseFloat(t['building:min_level'])>0||Number.parseFloat(t.min_height)>0;
+  if(!surfaceTag(t.indoor)||['underground','underwater','roof','rooftop'].includes(t.location)||
+     raised||(numericLevels&&!levels.some(v=>Number(v)===0)))continue;
   // A mapped single-storey commercial shell with an explicit Ave address
   // can reuse generic ground-floor glazing without inventing a shop or sign.
   // Unspecified commercial uses elsewhere still use only the common shell.
