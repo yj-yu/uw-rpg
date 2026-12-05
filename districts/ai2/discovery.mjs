@@ -450,7 +450,7 @@ function mappedDryProfile(profile,lakes,segments) {
 }
 function approachBoundaryRange(profile,lakes,segments,world) {
   if(!mappedDryProfile(profile,lakes,segments))return null;
-  let minimum=Infinity,maximum=0;
+  let minimum=Infinity,maximum=0,entryDistance=null,checkpointDistance=null;
   for(const sample of profile){
     const [x,z]=sample.xz;
     let d=Infinity;
@@ -461,8 +461,13 @@ function approachBoundaryRange(profile,lakes,segments,world) {
     const coverage=distanceToCoverageEdge({x,z},world);
     if(!Number.isFinite(d)||!Number.isFinite(coverage)||d<=1e-6||d+.002>=coverage)return null;
     minimum=Math.min(minimum,d);maximum=Math.max(maximum,d);
+    if(entryDistance===null)entryDistance=d;
+    checkpointDistance=d;
   }
-  return {minimumMetres:signedDecimetres(minimum),maximumMetres:signedDecimetres(maximum)};
+  // Profiles are in walking order. Subtract unrounded distances so two
+  // rounded endpoints cannot exaggerate or erase a local change.
+  return {range:{minimumMetres:signedDecimetres(minimum),maximumMetres:signedDecimetres(maximum)},
+    netChangeMetres:signedDecimetres(checkpointDistance-entryDistance)};
 }
 function attachWaterEvidence(target, terrain, world, sampledHeight) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
@@ -551,8 +556,10 @@ function attachWaterEvidence(target, terrain, world, sampledHeight) {
   // observation but do not attach a land offset or share it as a dry reference.
   const dryMarker=distance>tieTolerance && mappedDryPoint([target.x,target.z],lakes,segments);
   target.waterEvidence={
-    ...(primaryBoundary?{primaryApproachBoundaryDistance:primaryBoundary}:{}),
-    ...(alternativeBoundary?{alternativeApproachBoundaryDistance:alternativeBoundary}:{}),
+    ...(primaryBoundary?{primaryApproachBoundaryDistance:primaryBoundary.range,
+      primaryApproachBoundaryNetChangeMetres:primaryBoundary.netChangeMetres}:{}),
+    ...(alternativeBoundary?{alternativeApproachBoundaryDistance:alternativeBoundary.range,
+      alternativeApproachBoundaryNetChangeMetres:alternativeBoundary.netChangeMetres}:{}),
     ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
     ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
     waterBody:'Lake Union',verticalDatum:'NAVD88',
@@ -749,7 +756,10 @@ function withFieldNotes(target) {
       const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
       const entries=[primaryBoundary?'primary entry '+range(primaryBoundary):null,
         alternativeBoundary?'alternative entry '+range(alternativeBoundary):null].filter(Boolean).join('; ');
-      notes.push('Field task: compare sampled straight-line distances to the mapped NHD boundary along the 6 m local entries: '+entries+'. These are sampled distances, not a walking route or waterfront clearance survey.');
+      const direction=v=>v===0?'no net change at 0.1 m precision':Math.abs(v).toFixed(1)+' m '+(v<0?'closer to':'farther from')+' the mapped boundary';
+      const changes=[Number.isFinite(w.primaryApproachBoundaryNetChangeMetres)?'primary '+direction(w.primaryApproachBoundaryNetChangeMetres):null,
+        Number.isFinite(w.alternativeApproachBoundaryNetChangeMetres)?'alternative '+direction(w.alternativeApproachBoundaryNetChangeMetres):null].filter(Boolean).join('; ');
+      notes.push('Field task: compare sampled straight-line distances to the mapped NHD boundary along the 6 m local entries: '+entries+'.'+(changes?' Net change while walking from entry to checkpoint: '+changes+'.':'')+' These are sampled distances, not a walking route or waterfront clearance survey.');
     }
     const difference=w.modelGroundMinusWaterMetres;
     if(Number.isFinite(difference))notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
