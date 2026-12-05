@@ -1,4 +1,5 @@
 import {triangleHeight} from '../../systems/terrain.js';
+import {mappedRoadWidth} from '../../systems/streets.js';
 // District-only enhancement of the existing UW building batches. OSM mapped retail footprints, not photo-reconstructed facades.
 // Keep the planner and mesh generator on identical bay boundaries.
 function bayLayout(len){
@@ -36,9 +37,13 @@ export function planStorefronts(world,batchedIds){
   // Road direction and length are invariant across candidate walls. Compute
   // them once instead of allocating a new descriptor for every wall/segment.
   const sx=b[0]-a[0],sz=b[1]-a[1],sl=Math.hypot(sx,sz);
+  // Respect the same explicit OSM carriageway width (including feet/inches)
+  // used by the shared road mesh. Keep the 80 mm clearance outside its edge;
+  // unmapped widths retain the conservative existing 6 m minimum setback.
+  const minSetback=Math.max(6,mappedRoadWidth(r.tags?.width)/2+.08);
   // Match systems/streets.js: retain actual short mapped surface segments.
   // Discard only segments below the shared 5 cm road mesh threshold.
-  if(Number.isFinite(sl)&&sl>=.05)segments.push({s:{a,b,id:r.id},sx,sz,sl,
+  if(Number.isFinite(sl)&&sl>=.05)segments.push({s:{a,b,id:r.id},sx,sz,sl,minSetback,
    minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[1],b[1]),maxZ:Math.max(a[1],b[1])});
  }
  // Preserve valid triangular neighboring footprints, even when the input
@@ -161,7 +166,7 @@ export function planStorefronts(world,batchedIds){
    // Clip projected road coverage to the same setback and outward-facing
    // constraints as target(). Three sample rays can miss a narrow gap.
    const intervals=[];
-   for(const {s,sx,sz,sl} of aligned){
+   for(const {s,sx,sz,sl,minSetback} of aligned){
     let nx=-sz/sl,nz=sx/sl;
     if(nx*n[0]+nz*n[1]<0){nx=-nx;nz=-nz;}
     if(nx*n[0]+nz*n[1]<.9)continue;
@@ -174,7 +179,7 @@ export function planStorefronts(world,batchedIds){
      return lo<=hi;
     };
     if(clip(((x-s.a[0])*sx+(z-s.a[1])*sz)/(sl*sl),(wx*sx+wz*sz)/(sl*sl),0,1)&&
-       clip((s.a[0]-x)*nx+(s.a[1]-z)*nz,-wx*nx-wz*nz,6-.08,32-.08))
+       clip((s.a[0]-x)*nx+(s.a[1]-z)*nz,-wx*nx-wz*nz,minSetback-.08,32-.08))
      intervals.push({lo,hi,s,sx,sz,sl});
    }
    intervals.sort((a,b)=>a.lo-b.lo);
@@ -208,13 +213,13 @@ export function planStorefronts(world,batchedIds){
    const target=along=>{
     const start=[a[0]+dx/len*along+n[0]*.08,a[1]+dz/len*along+n[1]*.08];
     let nearest=null;
-    for(const {s,sx,sz,sl} of aligned){
+    for(const {s,sx,sz,sl,minSetback} of aligned){
      const u=((start[0]-s.a[0])*sx+(start[1]-s.a[1])*sz)/(sl*sl);
      // Do not extend a mapped street across gaps or around a corner.
      if(u< -1e-9||u>1+1e-9)continue;
      const ru=Math.max(0,Math.min(1,u)),end=[s.a[0]+ru*sx,s.a[1]+ru*sz];
      const vx=end[0]-start[0],vz=end[1]-start[1],d=Math.hypot(vx,vz);
-     if(d+.08<6||d+.08>32||(vx*n[0]+vz*n[1])/d<.9)continue;
+     if(d+.08<minSetback||d+.08>32||(vx*n[0]+vz*n[1])/d<.9)continue;
      // Choose the nearest clear mapped segment, not a blocked nearer way.
      // The full swept-strip proof in covered() is still mandatory.
      // Coincident or equally distant OSM ways can arrive in a different
