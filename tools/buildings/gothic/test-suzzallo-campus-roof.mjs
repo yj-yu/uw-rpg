@@ -478,15 +478,23 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(m.material.vertexColors,original[i].mat.vertexColors);
   assert.deepEqual(m.geometry.attributes.position.array,original[i].positions);
   assert.deepEqual(m.geometry.index.array,original[i].index);
-  const a=m.geometry.attributes.position,uv=m.geometry.attributes.uv;assert.equal(uv.count,a.count);
+  const a=m.geometry.attributes.position,n=m.geometry.attributes.normal,uv=m.geometry.attributes.uv;assert.equal(uv.count,a.count);
+  const slopeRanges=[[Infinity,-Infinity],[Infinity,-Infinity]];
   for(let j=0;j<a.count;j++){
    const x=a.getX(j)+model.position.x,z=a.getZ(j)+model.position.z;
-   assert(Math.abs(uv.getX(j)-((x-ax)*(bx-ax)+(z-az)*(bz-az)-start)/tile)<1e-4);
-   assert(Math.abs(uv.getY(j)-((x-ax)*(cx-ax)+(z-az)*(cz-az)-near)/(2*course))<1e-4);
+   const d=(x-ax)*(cx-ax)+(z-az)*(cz-az);
+   const farSide=n.getX(j)*(cx-ax)+n.getZ(j)*(cz-az)>0;
+   assert(Math.abs(uv.getX(j)-(((x-ax)*(bx-ax)+(z-az)*(bz-az)-start)/tile+(farSide?.5:0)))<1e-4);
+   assert(Math.abs(uv.getY(j)-(farSide?far-d:d-near)/(2*course))<1e-4);
+   const range=slopeRanges[Number(farSide)];range[0]=Math.min(range[0],uv.getY(j));range[1]=Math.max(range[1],uv.getY(j));
   }
+  for(const [min,max] of slopeRanges){assert(Math.abs(min)<1e-4);assert(Math.abs(max-8)<1e-4);}
  }
  const data=map.image.data,at=(x,y)=>data[4*(64*y+x)];
  assert(at(0,16)<at(32,16));assert(at(32,48)<at(0,48));
  assert(at(16,32)<at(16,34));
+ // The same eave-to-ridge profile repeats in each course. Its lip is
+ // higher than its upper edge, not a symmetric groove on both slopes.
+ for(const y of [0,32]){assert(at(16,y+2)>at(16,y+16));assert(at(16,y+16)>at(16,y+31));assert(at(16,y+31)>at(16,y));}
  model.remove(root);assert.equal(model.children.length,before);
 }
