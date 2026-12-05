@@ -397,10 +397,11 @@ export function storefrontVertices(plans,height,grid){
   // A generic shallow metal drip edge gives the level sill a real silhouette.
   // This is a small visual approximation, not a photo-surveyed projection.
   // Keep its ends inset so neighboring bays cannot produce coplanar end caps.
-  function metalProjection(l,r,low,high,front,color,undersideScale=1,frontDrop=0,frontBevel=0){
+  function metalProjection(l,r,low,high,front,color,undersideScale=1,frontDrop=0,frontBevel=0,sideBevel=0){
    if(r<=l||high<=low||frontDrop<0||frontBevel<0||high-frontDrop-frontBevel<=low||frontBevel>=front-.035)return;
    const vertex=(u,v,offset)=>{const [x,z]=point(u,offset);return [x,v,z];};
    const back=.035;
+   if(sideBevel<0||2*sideBevel>=r-l||sideBevel>=front-back||sideBevel&&(frontDrop||frontBevel))return;
    const a=vertex(l,low,back),b=vertex(r,low,back),c=vertex(r,high,back),d=vertex(l,high,back);
    const A=vertex(l,low,front),B=vertex(r,low,front),C=vertex(r,high-frontDrop-frontBevel,front),D=vertex(l,high-frontDrop-frontBevel,front);
    function face(corners,normal){
@@ -413,6 +414,20 @@ export function storefrontVertices(plans,height,grid){
     for(let k=1;k<corners.length-1;k++)for(const i of flip?[0,k+1,k]:[0,k,k+1]){
      materialIndices[1].push(positions.length/3);positions.push(...corners[i]);colors.push(...faceColor);
     }
+   }
+   // A constant-height extrusion can use a chamfer on both exposed
+   // vertical edges. Keep the original rectangular attachment at the wall.
+   if(sideBevel>0){
+    const e=vertex(l,low,front-sideBevel),f=vertex(r,low,front-sideBevel);
+    const g=vertex(l,high,front-sideBevel),h=vertex(r,high,front-sideBevel);
+    const L=vertex(l+sideBevel,low,front),R=vertex(r-sideBevel,low,front);
+    const U=vertex(l+sideBevel,high,front),V=vertex(r-sideBevel,high,front);
+    face([L,R,V,U],[p.n[0],0,p.n[1]]);
+    face([e,L,U,g],[p.n[0]-dx,0,p.n[1]-dz]);
+    face([R,f,h,V],[p.n[0]+dx,0,p.n[1]+dz]);
+    face([a,e,g,d],[-dx,0,-dz]);face([b,c,h,f],[dx,0,dz]);
+    face([d,g,U,V,h,c],[0,1,0]);face([a,b,f,R,L,e],[0,-1,0]);
+    return;
    }
    // The existing flat frame/sill closes the back; no duplicate rear quad.
    face([A,B,C,D],[p.n[0],0,p.n[1]]);
@@ -543,7 +558,9 @@ export function storefrontVertices(plans,height,grid){
    quad(mid-half,mid+half,glassBottom,glassBottom,band,band,palette.frame);
    // Reuse the sill extrusion for a shallow raised center stile. Keep it
    // inside the mapped bay and clear of the sill/header; no new collision.
-   metalProjection(mid-half+.003,mid+half-.003,glassBottom+.015,band-.015,.060,palette.stileDepth);
+   // Soften the full-height exposed corners with a 4 mm chamfer. This is
+   // generic hardware, not a measured Seattle frame profile.
+   metalProjection(mid-half+.003,mid+half-.003,glassBottom+.015,band-.015,.060,palette.stileDepth,1,0,0,.004);
    // Reuse the existing vertex-color gradient for a restrained shadow
    // under the upper trim, keeping the top flush with the common shell tint.
    quad(l,r,band,band,top,top,header,header.map(v=>v*.88),header);
