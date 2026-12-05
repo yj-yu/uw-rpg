@@ -1299,10 +1299,15 @@ function linkWidthRegression(buildStreets,streetVisualWidth,world,assert){
   [{...base,oneway:'reversible'},11],[{...base,oneway:'no'},11],
   [{...base,lanes:'3'},11],[{...base,lanes:undefined},11],
   [{...base,width:'unknown'},11],[{...base,highway:'motorway_link'},3.45],
-  [{...base,highway:'residential'},6]
+  [{...base,highway:'residential'},3.45],
+  [{...base,highway:'residential',oneway:'no'},6],
+  [{...base,highway:'residential',parking:'lane'},6],
+  [{...base,highway:'residential',lanes:'2'},6.5]
  ];
  for(const [tags,expected] of cases)near(streetVisualWidth(tags),expected,JSON.stringify(tags));
  render({id:0,tags:base,points:[[0,0],[5,0],[8,2]]},3.45);
+ render({id:1,tags:{...base,highway:'residential'},points:[[0,0],[5,0],[8,2]]},3.45);
+ render({id:2,tags:{...base,highway:'residential',lanes:'2'},points:[[0,0],[5,0],[8,2]]},6.5);
  const counts={oneLane:0,twoLanes:0,retained:0};
  const widths={motorway_link:14,trunk_link:12,primary_link:11,secondary_link:9,tertiary_link:7};
  for(const road of world.roads){
