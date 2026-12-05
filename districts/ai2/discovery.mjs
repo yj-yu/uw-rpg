@@ -571,9 +571,26 @@ function attachWaterEvidence(target, terrain, world, sampledHeight, geometry) {
   if(distance>1e-6 && lakes.some(lake=>ring(target.x,target.z,lake.outer) &&
     !lake.holes.some(h=>ring(target.x,target.z,h))))return;
   const coverage=distanceToCoverageEdge(target,world);
-  if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
-  const ground=terrain.height(target.x,target.z);
+  if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage))return;
+  const ground=sampledHeight(target.x,target.z);
   if(!Number.isFinite(ground))return;
+  if(distance+.002>=coverage){
+    // A cropped extent cannot establish the nearest shoreline, but does not
+    // invalidate the independently sourced Lake Union vertical datum.
+    // Keep this local-only record separate from waterEvidence: no nearest
+    // point, bearing, route, or peer reference may be inferred from it.
+    if(Number.isFinite(level)&&mappedDryPoint([target.x,target.z],lakes,segments)){
+      const dryRange=(profile,dry)=>dry===true?approachDatumRange(profile,sampledHeight,level):null;
+      const primary=dryRange(target.approachProfile,target.localNhdEvidence?.primaryDry);
+      const alternative=dryRange(target.alternativeApproachProfile,target.localNhdEvidence?.alternativeDry);
+      target.waterDatumEvidence={waterBody:'Lake Union',verticalDatum:'NAVD88',modelWaterLevelMetres:level,
+        modelGroundMinusWaterMetres:signedDecimetres(ground-level),
+        ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
+        ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
+        source:'Washington Ecology NHD / USACE Seattle District'};
+    }
+    return;
+  }
   const bearingAmbiguous=nearCandidates.some(q=>q.d-distance<=tieTolerance &&
     Math.hypot(q.x-nearest[0],q.z-nearest[1])>tieTolerance);
   const primaryBoundary=approachBoundaryRange(target.approachProfile,lakes,segments,world);
@@ -867,6 +884,14 @@ function withFieldNotes(target) {
     }
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
+    const d=target.waterDatumEvidence;
+    if(d){
+      notes.push('Independent vertical datum only: Lake Union model water level '+d.modelWaterLevelMetres+' m NAVD88; rounded model ground minus that reference '+d.modelGroundMinusWaterMetres.toFixed(1)+' m. The loaded extent may omit a nearer shoreline. This is not a local water depth, flood prediction, or direction.');
+      const range=r=>r.minimumMetres.toFixed(1)+' to '+r.maximumMetres.toFixed(1)+' m';
+      const entries=[d.primaryApproachGroundMinusWater?'primary entry '+range(d.primaryApproachGroundMinusWater):null,
+        d.alternativeApproachGroundMinusWater?'alternative entry '+range(d.alternativeApproachGroundMinusWater):null].filter(Boolean).join('; ');
+      if(entries)notes.push('Sampled independently dry entry elevations minus the same model water datum: '+entries+'. No shoreline distance is inferred.');
+    }
   }
   return notes.join(' ');
 }

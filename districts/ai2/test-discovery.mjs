@@ -2166,3 +2166,36 @@ test('both clipped horizontal ranges are explained when the vertical datum is mi
   assert(!p.story.includes('sampled straight-line distances to the mapped NHD boundary along the 6 m local entries'));
   assert(!p.story.includes('Retain the independently dry model datum offsets'));
 });
+
+test('cropped checkpoint keeps local NAVD88 datum without inventing nearest shoreline',()=>{
+  const w={...world,bounds:cropBounds(-20,-3,30,20),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,cropTerrain);
+  assert.equal(p.waterEvidence,undefined);
+  assert.equal(p.waterDatumEvidence.modelWaterLevelMetres,5.669);
+  assert.equal(p.waterDatumEvidence.modelGroundMinusWaterMetres,1.3);
+  assert.deepEqual(p.waterDatumEvidence.primaryApproachGroundMinusWater,{minimumMetres:1.3,maximumMetres:1.3});
+  assert.deepEqual(p.waterDatumEvidence.alternativeApproachGroundMinusWater,{minimumMetres:1.3,maximumMetres:1.3});
+  assert(p.story.includes('Independent vertical datum only: Lake Union model water level 5.669 m NAVD88'));
+  assert(!p.story.includes('Model bearing to mapped boundary'));
+  assert(!Object.hasOwn(p.waterDatumEvidence,'mappedBoundaryDistanceMetres'));
+});
+test('cropped checkpoint without a valid water datum or dry marker has no vertical fallback',()=>{
+  const w={...world,bounds:cropBounds(-20,-3,30,20),roads:[{...water,points:[[0,0],[20,0]]}]};
+  for(const lake of [{...cropLake,level:null},{...cropLake,outer:[[-20,-1],[30,-1],[30,20],[-20,20],[-20,-1]]}]){
+    const [p]=append([],w,open,{...cropTerrain,polygons:[lake]});
+    assert(p);
+    assert.equal(p.waterEvidence,undefined);
+    assert.equal(p.waterDatumEvidence,undefined);
+    assert(!p.story.includes('Independent vertical datum only:'));
+  }
+});
+test('cropped checkpoint datum only retains the independently dry alternative profile',()=>{
+  const w={...world,bounds:cropBounds(-20,-2.5,30,20),roads:[{...water,points:[[0,0],[20,0]]}]};
+  const obstruction={name:'Lake Union',level:5.669,outer:[[7.2,-.5],[7.3,-.5],[7.3,.5],[7.2,.5],[7.2,-.5]],holes:[]};
+  const [p]=append([],w,open,{...cropTerrain,polygons:[cropLake,obstruction]});
+  assert.equal(p.localNhdEvidence.primaryDry,false);
+  assert.equal(p.localNhdEvidence.alternativeDry,true);
+  assert.equal(p.waterEvidence,undefined);
+  assert.equal(p.waterDatumEvidence.primaryApproachGroundMinusWater,undefined);
+  assert.deepEqual(p.waterDatumEvidence.alternativeApproachGroundMinusWater,{minimumMetres:1.3,maximumMetres:1.3});
+});
