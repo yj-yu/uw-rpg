@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {appendPedestrianArea,buildStreets} from '../systems/streets.js';
+import {appendPedestrianArea,buildStreets,streetVisualWidth} from '../systems/streets.js';
 import {terrainClip} from '../systems/landcover.js';
 
 const world=JSON.parse(fs.readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
@@ -65,3 +65,25 @@ assert(mesh);
 assert.equal(scene.children.length,1);
 checkMesh({position:Array.from(mesh.geometry.attributes.position.array),index:Array.from(mesh.geometry.index.array)},48,h,.062+0);
 console.log('Verified mapped filled pedestrian areas:',matched.length);
+
+ // KAIST lane count parity: ordinary one-way roads only. All values are
+ // visual estimates; explicit OSM widths and complex road tags win.
+ const oneWay={highway:'residential',oneway:'yes',lanes:'1'};
+ const close=(a,b)=>assert(Math.abs(a-b)<1e-9);
+ close(streetVisualWidth(oneWay),3.45);
+ close(streetVisualWidth({...oneWay,oneway:'-1',lanes:'2'}),6.5);
+ close(streetVisualWidth({...oneWay,width:'12 ft'}),3.6576);
+ for(const extra of [{bridge:'yes'},{tunnel:'culvert'},{indoor:'yes'},{area:'yes'},
+  {covered:'yes'},{layer:'1'},{parking:'lane'},{shoulder:'yes'},
+  {'lanes:forward':'1'},{width:'unknown'},{oneway:'no'},{lanes:'3'},{lanes:undefined}]){
+  close(streetVisualWidth({...oneWay,...extra}),6);
+ }
+ close(streetVisualWidth({highway:'service',service:'driveway',oneway:'yes',lanes:'1'}),3.35);
+ close(streetVisualWidth({highway:'service',service:'parking_aisle',oneway:'yes',lanes:'1'}),4.5);
+ for(const road of world.roads)assert(Number.isFinite(streetVisualWidth(road.tags))&&streetVisualWidth(road.tags)>0);
+ for(const id of [4921004,4921005,6342970]){
+  const road=world.roads.find(r=>r.id===id);
+  assert(road,'mapped Seattle road '+id);
+  close(streetVisualWidth(road.tags),Number(road.tags.lanes)*3.05+.4);
+ }
+ console.log('Verified ordinary Seattle one-way lane-width defaults');
