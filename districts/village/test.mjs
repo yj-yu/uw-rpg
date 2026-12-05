@@ -96,6 +96,15 @@ assert.match(plainShader.vertexShader,/villageGroundXZ=position\.xz/);
 assert.match(plainShader.fragmentShader,/villageGroundXZ\/2\.15/);
 assert.match(plainShader.fragmentShader,/diffuseColor\.rgb\*=1\.\+villageGrit\*\.37/);
 // Verify actual material textures at the renderer boundary, without a GPU.
+// Reuse the same raster depth bias as the shared KAIST-derived street
+// surfaces. All active Village material groups must match; geometry and
+// the plaza's physical rendering lift are unchanged.
+for(const group of wetMesh.geometry.groups){
+ const m=wetMesh.material[group.materialIndex];
+ assert.equal(m.polygonOffset,true);
+ assert.equal(m.polygonOffsetFactor,-1);
+ assert.equal(m.polygonOffsetUnits,-2);
+}
 const filteringTextures=[wetMesh.material[1].map,wetMesh.material[1].bumpMap,wetMesh.material[2].map,wetMesh.material[3].map];
 const versions=filteringTextures.map(t=>t.version);
 for(const [limit,value,increment] of [[4,4,1],[4,4,1],[16,8,2],[0,1,3]]){
