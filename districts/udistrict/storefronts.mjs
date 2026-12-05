@@ -157,7 +157,11 @@ export function planStorefronts(world,batchedIds){
   for(let i=1;i<p.length;i++)if(p[i][0]<p[first][0]||(p[i][0]===p[first][0]&&p[i][1]<p[first][1]))first=i;
   if(first)p=p.slice(first).concat(p.slice(0,first));
   const center=[p.reduce((s,a)=>s+a[0],0)/p.length,p.reduce((s,a)=>s+a[1],0)/p.length];
-  const h=Math.max(2,Math.min(150,parseFloat(t.height)||(parseFloat(t['building:levels'])||3)*3.2));
+  const shellHeight=parseFloat(t.height)||(parseFloat(t['building:levels'])||3)*3.2;
+  // Match the actual batch roof: never raise a short mapped shell to an
+  // invented 2 m minimum, or decorate a nonpositive/nonfinite roof.
+  if(!Number.isFinite(shellHeight)||shellHeight<=0)continue;
+  const h=Math.min(150,shellHeight);
   let best=null;
   for(let i=0;i<p.length;i++){
    const a=p[i],q=p[(i+1)%p.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
