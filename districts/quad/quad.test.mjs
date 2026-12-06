@@ -122,6 +122,15 @@ if(T){
  assert.equal(normals.count,1140);
  for(let i=0;i<normals.count;i++)assert(Math.abs(Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i))-1)<1e-6);
  assert.equal(crown.geometry.attributes.color.count,1140);
+  const indexed=crown.geometry.index;
+  assert.equal(indexed.count,1140);
+  assert(new Set(indexed.array).size<indexed.count);
+  for(let i=0;i<indexed.count;i++){
+    const j=indexed.getX(i);
+    for(const a of [crown.geometry.attributes.position,crown.geometry.attributes.normal,crown.geometry.attributes.color]){
+      assert.equal(a.getX(i),a.getX(j));assert.equal(a.getY(i),a.getY(j));assert.equal(a.getZ(i),a.getZ(j));
+    }
+  }
  assert.equal(crown.count,62);
  assert.equal(autumn.children.find(m=>m.name==='Yoshino seasonal crowns').count,42);
  const summer=createQuadDistrict(T,w,{heightAt,season:'summer'});
@@ -2747,4 +2756,19 @@ if(T){
   assert(a.color.array.every(c=>Number.isFinite(c)&&c>0&&c<=1.1));
  }
  console.log('Quad crown contact shade: smooth bounded occlusion and consistent near/far vertices');
+}
+
+// Indexed crown draw preserves every original triangle corner, including
+// normal/color discontinuities. Exercise the exact helper without WebGL.
+{
+ const {quadCrownIndex}=await import('./index.js');
+ const p=new Float32Array([0,0,0,1,0,0,0,1,0,0,0,0,1,0,0,0,1,0]);
+ const n=new Float32Array([0,0,1,0,0,1,0,0,1,0,0,1,0,1,0,0,0,1]);
+ const c=new Float32Array([1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,.5,.5,.5]);
+ const index=quadCrownIndex(p,n,c);
+ assert.deepEqual([...index],[0,1,2,0,4,5]);
+ for(let i=0;i<index.length;i++)for(const a of [p,n,c])
+  assert.deepEqual(a.slice(i*3,i*3+3),a.slice(index[i]*3,index[i]*3+3));
+ const large=new Float32Array(65536*3);
+ assert(quadCrownIndex(large,large,large) instanceof Uint32Array);
 }
