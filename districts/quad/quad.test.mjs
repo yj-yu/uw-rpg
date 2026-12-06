@@ -117,11 +117,11 @@ if(T){
  const autumn=createQuadDistrict(T,w,{heightAt,season:'autumn'});
  assert.deepEqual(autumn.children[0].instanceMatrix.array,bark.instanceMatrix.array);
  const crown=group.children.find(m=>m.name==='Yoshino seasonal crowns');
- assert.equal(crown.geometry.attributes.position.count,960);
+ assert.equal(crown.geometry.attributes.position.count,1140);
  const normals=crown.geometry.attributes.normal;
- assert.equal(normals.count,960);
+ assert.equal(normals.count,1140);
  for(let i=0;i<normals.count;i++)assert(Math.abs(Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i))-1)<1e-6);
- assert.equal(crown.geometry.attributes.color.count,960);
+ assert.equal(crown.geometry.attributes.color.count,1140);
  assert.equal(crown.count,62);
  assert.equal(autumn.children.find(m=>m.name==='Yoshino seasonal crowns').count,42);
  const summer=createQuadDistrict(T,w,{heightAt,season:'summer'});
@@ -166,7 +166,7 @@ if(T){
  const group=createQuadDistrict(T,w,{heightAt,crownLod:true});scene.add(group);
  const lod=group.getObjectByName('Yoshino crown LOD'),near=lod.levels[0].object,far=lod.levels[1].object;
  assert.equal(near.count,far.count);assert.equal(near.instanceMatrix,far.instanceMatrix);assert.equal(near.instanceColor,far.instanceColor);assert.equal(near.material,far.material);
- assert.equal(near.geometry.attributes.position.count,960);assert.equal(far.geometry.attributes.position.count,420);
+ assert.equal(near.geometry.attributes.position.count,1140);assert.equal(far.geometry.attributes.position.count,420);
  assert(near.visible&&!far.visible);scene.updateMatrixWorld(true);
  assert(near.getWorldPosition(new T.Vector3()).length()<1e-8);assert(far.getWorldPosition(new T.Vector3()).length()<1e-8);
  const camera=new T.PerspectiveCamera();camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);assert(near.visible&&!far.visible);
@@ -463,7 +463,7 @@ if(T){
    const p=geo.attributes.position,n=geo.attributes.normal;
    let at=0;
    for(const [i,[cx,cy,cz,rx,ry,rz]] of lobes.entries()){
-    const count=!distant&&i<3?240:60;
+    const count=!distant&&i<4?240:60;
     const surface=v=>{
      const r=1+.085*Math.sin(v.x*12+v.y*7+cx*21)*Math.cos(v.z*8-v.y*6+cz*13);
      return new T.Vector3(v.x*r*rx+cx,v.y*r*ry+cy,v.z*r*rz+cz);
