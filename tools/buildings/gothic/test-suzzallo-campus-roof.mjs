@@ -466,9 +466,11 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert.equal(bump.image.data.byteLength,8192);assert.deepEqual(bump.repeat.toArray(),[2,2]);
  assert.equal(bump.wrapS,T.RepeatWrapping);assert.equal(bump.wrapT,T.RepeatWrapping);assert(bump.generateMipmaps);
  for(let y=0;y<64;y++)for(let x=0;x<128;x++){
-  const joint=y%16===0||(x+Math.floor(y/16)*16)%32===0;
+  const u=(x+Math.floor(y/16)*16)%32,v=y%16;
+  const distance=Math.min(u,32-u,v,16-v);
+  const expected=distance===0?96:distance===1?192:224;
   const k=4*((y%32)*64+x%64);
-  assert.deepEqual(Array.from(bump.image.data.slice(k,k+4)),[joint?96:224,joint?96:224,joint?96:224,255]);
+  assert.deepEqual(Array.from(bump.image.data.slice(k,k+4)),[expected,expected,expected,255]);
  }
  for(const original of originals)assert.equal(original.mat.bumpMap,null);
  assert.equal(tex.image.width,128);assert.equal(tex.image.height,64);
@@ -500,8 +502,10 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const shadeAt=(row,col)=>data[4*((row*16+8)*128+(col*32+16-row*16+128)%128)];
  assert(new Set(Array.from({length:16},(_,i)=>shadeAt(Math.floor(i/4),i%4))).size>=5);
  assert(data[4*128]>shadeAt(1,0));
- // Negative height scale makes the brighter mortar lower than brick faces.
- assert(high.material.bumpScale*data[4*128]<high.material.bumpScale*shadeAt(1,0));
+ // Height comes from the independent linear bump field, not diffuse tint.
+ const sample=(x,y)=>bump.image.data[4*(y*64+x)];
+ assert(high.material.bumpScale>0);
+ assert(sample(0,0)<sample(1,1)&&sample(1,1)<sample(2,2));
  model.remove(root);assert.equal(model.children.length,before);
 }
 
