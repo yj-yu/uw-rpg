@@ -118,6 +118,42 @@ export function planStorefronts(world,batchedIds){
    strip.some((p,i)=>r.p.some((q,j)=>intersects(p,strip[(i+1)%strip.length],q,r.p[(j+1)%r.p.length])))
   ));
  };
+ // Preserve explicitly mapped side-street carriageways and sidewalk ribbons.
+ // The Ave-facing setback alone cannot detect a perpendicular service road
+ // or a separately mapped sidewalk crossing a shop's projected facade.
+ // Use the shared KAIST/SNU-derived width and directional sidewalk rules;
+ // no surveyed widths or new street coordinates are inferred here.
+ const aveWays=new Set(ave),surfaceStrips=[];
+ const motorKind=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(?:_link)?$/;
+ for(const road of Array.isArray(world.roads)?world.roads:[]){
+  const t=road?.tags||{},kind=t.highway||'';
+  const motor=motorKind.test(kind),walk=kind==='footway'&&t.footway==='sidewalk';
+  if(aveWays.has(road)||!motor&&!walk||!Array.isArray(road.points)||t.area==='yes'||
+     !surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||!surfaceTag(t.indoor)||!groundLayer(t.layer)||
+     ['underground','underwater','roof','rooftop'].includes(t.location))continue;
+  const width=streetVisualWidth(t);
+  if(!Number.isFinite(width)||width<=0)continue;
+  const sides=motor?sidewalkSigns(t,/primary|secondary|tertiary|residential/.test(kind)):[];
+  const left=width/2+(sides.includes(-1)?1.7:0),right=width/2+(sides.includes(1)?1.7:0);
+  for(let i=1;i<road.points.length;i++){
+   const a=road.points[i-1],b=road.points[i];
+   if(!station(a)||!station(b))continue;
+   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   if(!Number.isFinite(len)||len<.05)continue;
+   const nx=-dz/len,nz=dx/len;
+   const p=[[a[0]-nx*left,a[1]-nz*left],[b[0]-nx*left,b[1]-nz*left],
+    [b[0]+nx*right,b[1]+nz*right],[a[0]+nx*right,a[1]+nz*right]];
+   surfaceStrips.push({p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
+    minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
+  }
+ }
+ const overlapsSurface=(p,near)=>{
+  const minX=Math.min(...p.map(v=>v[0])),maxX=Math.max(...p.map(v=>v[0]));
+  const minZ=Math.min(...p.map(v=>v[1])),maxZ=Math.max(...p.map(v=>v[1]));
+  return near.some(s=>s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
+   (p.some(v=>inside(v,s.p))||s.p.some(v=>inside(v,p))||
+    p.some((v,i)=>s.p.some((q,j)=>intersects(v,p[(i+1)%p.length],q,s.p[(j+1)%s.p.length])))));
+ };
  // A repeated OSM building ID is ambiguous: two overlays can share one
  // batch owner and overlap. Keep every valid ring as an occluder, but do
  // not decorate any shell with a duplicated or missing identifier. Count
@@ -187,6 +223,7 @@ export function planStorefronts(world,batchedIds){
   const candidates=segments.filter(s=>s.minX<=maxX+32.1&&s.maxX>=minX-32.1&&
    s.minZ<=maxZ+32.1&&s.maxZ>=minZ-32.1);
   if(!candidates.length)continue;
+  const nearbySurfaces=surfaceStrips.filter(s=>s.minX<=maxX+.08&&s.maxX>=minX-.08&&s.minZ<=maxZ+.08&&s.maxZ>=minZ-.08);
   let area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
   if(!Number.isFinite(area)||Math.abs(area)<1)continue;
   // Match the common batch's CCW winding, then rotate to a stable start.
@@ -289,6 +326,7 @@ export function planStorefronts(world,batchedIds){
     // A 1 mm gap excludes the candidate's own supporting wall boundary.
     const at=(u,offset)=>[a[0]+dx/len*u+n[0]*offset,a[1]+dz/len*u+n[1]*offset];
     if(blockedStrip([at(left,.001),at(right,.001),at(right,.08),at(left,.08)]))continue;
+    if(overlapsSurface([at(left,.001),at(right,.001),at(right,.075),at(left,.075)],nearbySurfaces))continue;
     if(!covered(left,right))continue;
     const rays=[0,.5,1].map(f=>target(margin+(bay+f)*width));
     if(rays.every(Boolean)){
