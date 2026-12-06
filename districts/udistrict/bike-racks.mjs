@@ -283,12 +283,49 @@ export function rackSurfaceHeight(T,scene,terrainHeight){
   cache.set(key,y);return y;
  };
 }
+// Ground the pinned rigid model using its actual lower GLB vertices. Reuse
+// the same orthonormal frame as paintRacks; never move the inventory point.
+export function rackModelLift(s,height,basePoints){
+ const c=Math.cos(s.yaw),q=Math.sin(s.yaw),a=s.along,b=s.across;
+ const tLen=Math.hypot(1,a),nLen=Math.hypot(1,a,b);
+ const t=[c/tLen,a/tLen,-q/tLen];
+ const n=[(-c*a-q*b)/nLen,1/nLen,(q*a-c*b)/nLen];
+ const z=[t[1]*n[2]-t[2]*n[1],t[2]*n[0]-t[0]*n[2],t[0]*n[1]-t[1]*n[0]];
+ let lift=0;
+ for(const [u,v,w] of basePoints){
+  const x=s.x+t[0]*u+n[0]*v+z[0]*w;
+  const y=s.y+.02+t[1]*u+n[1]*v+z[1]*w;
+  const zz=s.z+t[2]*u+n[2]*v+z[2]*w;
+  const surface=height(x,zz);
+  if(![surface,y].every(Number.isFinite))return null;
+  lift=Math.max(lift,surface-y);
+ }
+ return lift;
+}
 export function paintRacks(T,scene,plan,height,asset=null){
  height=rackSurfaceHeight(T,scene,height);
  const group=new T.Group();group.name='The Ave SDOT bicycle racks';
+ // Extract the lowest 25 mm of the original asset once, in its own root
+ // coordinates, including every primitive's source transform.
+ const basePoints=[];
+ if(asset){
+  asset.updateMatrixWorld(true);
+  const v=new T.Vector3();let low=Infinity;
+  asset.traverse(src=>{
+   const p=src.isMesh&&src.geometry?.attributes?.position;
+   if(!p)return;
+   for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i).applyMatrix4(src.matrixWorld);
+    if([v.x,v.y,v.z].every(Number.isFinite)){
+     basePoints.push([v.x,v.y,v.z]);low=Math.min(low,v.y);
+    }
+   }
+  });
+  for(let i=basePoints.length-1;i>=0;i--)if(basePoints[i][1]>low+.025)basePoints.splice(i,1);
+ }
  const valid=plan.sites.map(s=>{
   const g=rackGrounding(s,height);if(!g)return null;
-  const row={...s,...g},lift=s.model==='single-hoop'?singleRackLift(row,height):0;
+  const row={...s,...g},lift=s.model==='single-hoop'?singleRackLift(row,height):rackModelLift(row,height,basePoints);
   return lift===null?null:{...row,lift};
  }).filter(Boolean);
  const single=valid.filter(s=>s.model==='single-hoop'),multi=valid.filter(s=>s.model==='snu-five-hoop');
