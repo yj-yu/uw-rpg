@@ -2628,3 +2628,37 @@ if(T){
   console.log('Quad live street width/sidewalk policy: '+checked+' OSM road tag records');
  }
 }
+
+ 
+// Match the actual existing brick overlay rather than re-copying its widths.
+if(T){
+ const {quadBrickWalkBlocker,quadRootTouchesWalk,quadHideWalkRoots}=await import('./index.js');
+ const heightAt=(x,z)=>45+.04*x-.02*z;
+ const group=createQuadDistrict(T,w,{heightAt,season:'winter',crownLod:true});
+ const wood=group.getObjectByName('Yoshino trunks and branches');
+ const far=group.getObjectByName('Yoshino trunks and branches distant');
+ const before=wood.instanceMatrix.array.slice();
+ const first=group.userData.rootPairs[0],tip=first.segments[1][1];
+ // A narrow translated, indexed brick patch clips a root beyond the generic road.
+ const patch=new T.Mesh(new T.PlaneGeometry(.22,.22).rotateX(-Math.PI/2));
+ patch.position.set(tip[0],heightAt(tip[0],tip[2])+.123,tip[2]);
+ const blocked=quadBrickWalkBlocker(T,[patch]);
+ assert(blocked(tip[0],tip[2],0));
+ assert(!blocked(tip[0]+10,tip[2],.2));
+ assert(quadRootTouchesWalk(first.segments,blocked));
+ const pairs=group.userData.rootPairs.filter(pair=>quadRootTouchesWalk(pair.segments,blocked));
+ const selected=new Set(pairs.flatMap(pair=>[pair.first,pair.first+1]));
+ assert.equal(quadHideWalkRoots(T,group,blocked),pairs.length);
+ assert.equal(wood.instanceMatrix,far.instanceMatrix);
+ for(let i=0;i<wood.count;i++){
+  const a=before.slice(i*16,i*16+16),b=wood.instanceMatrix.array.slice(i*16,i*16+16);
+  if(!selected.has(i))assert.deepEqual(b,a);
+  else{
+   for(const j of [0,1,2,4,5,6,8,9,10])assert.equal(b[j],0);
+   for(const j of [12,13,14,15])assert.equal(b[j],a[j]);
+  }
+ }
+ assert.equal(group.userData.treeCount,2);
+ patch.geometry.dispose();
+ console.log('Quad root pairs clear projected brick triangles without moving trees or changing shared LOD buffers');
+}
