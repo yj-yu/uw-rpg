@@ -1320,7 +1320,17 @@ function linkWidthRegression(buildStreets,streetVisualWidth,world,assert){
    render(road,expected);
    counts[tags.lanes==='1'?'oneLane':'twoLanes']++;
   }else{
-   near(streetVisualWidth(tags),parseServiceWidth(tags.width)||fallback,'Preserve connector '+road.id);
+   const unmapped=tags.lanes==null&&tags.width==null&&['yes','1','true','-1'].includes(tags.oneway)&&
+     (tags['parking:both']==='no'||tags['parking:lane:both']==='no_parking')&&
+     !['bridge','tunnel','indoor','covered','area'].some(key=>tags[key]&&tags[key]!=='no')&&
+     (!tags.layer||tags.layer==='0')&&!tags.junction&&
+     Object.entries(tags).every(([key,value])=>{
+      if(/^(shoulder|width:|lanes:|turn:lanes)/.test(key))return false;
+      if(key.startsWith('parking'))return key==='parking:both'&&value==='no'||key==='parking:lane:both'&&value==='no_parking';
+      if(key.startsWith('cycleway'))return value==='no'||value==='separate';
+      return true;
+     });
+   near(streetVisualWidth(tags),parseServiceWidth(tags.width)||(unmapped?3.7:fallback),'Preserve connector '+road.id);
    counts.retained++;
   }
  }
@@ -1328,3 +1338,81 @@ function linkWidthRegression(buildStreets,streetVisualWidth,world,assert){
  return {counts,checks};
 }
 console.log('KAIST mapped connector lane width parity:',linkWidthRegression(buildStreets,streetVisualWidth,world,assert));
+
+
+import {streetLaneCount} from '../systems/streets.js';
+function oneWayMarkingRegression(buildStreets,streetLaneCount,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const render=road=>buildStreets(T,{add(){}},[road],(x,z)=>x*.01+z*.02);
+ const base={highway:'primary_link',oneway:'yes',sidewalk:'no'};
+ for(const direction of ['yes','1','true','-1']){
+  for(const lanes of [undefined,'','2;3','2.5','0','-2']){
+   const tags={...base,oneway:direction,lanes};
+   eq(streetLaneCount(tags),1);
+   const bins=render({id:'fixture',tags,points:[[0,0],[20,0]]});
+   eq(bins.white.length,0);eq(bins.yellow.length,0);
+  }
+  for(const lanes of ['1','2','3']){
+   const tags={...base,oneway:direction,lanes};
+   eq(streetLaneCount(tags),Number(lanes));
+   const bins=render({id:'fixture',tags,points:[[0,0],[20,0]]});
+   eq(bins.white.length>0,lanes!=='1');eq(bins.yellow.length,0);
+  }
+ }
+ for(const highway of ['primary','secondary','tertiary','residential','primary_link']){
+  eq(streetLaneCount({highway}),2);
+  eq(streetLaneCount({highway,oneway:'no'}),2);
+ }
+ eq(streetLaneCount({highway:'service'}),1);
+ eq(streetLaneCount({...base,lanes:'12'}),8);
+ let mapped=0,formerlyPainted=0;
+ for(const road of world.roads){
+  const tags=road.tags||{};
+  if(!exteriorStreet(tags)||!['yes','1','true','-1'].includes(tags.oneway)||tags.lanes||
+      !/^(primary|secondary|tertiary|residential)(?:_link)?$/.test(tags.highway||''))continue;
+  const bins=render(road);
+  eq(streetLaneCount(tags),1);eq(bins.white.length,0);eq(bins.yellow.length,0);
+  if(tags.lane_markings!=='no')formerlyPainted++;
+  mapped++;
+ }
+ return {checks,mapped,formerlyPainted};
+}
+console.log('KAIST one-way lane marking parity:',oneWayMarkingRegression(buildStreets,streetLaneCount,world,assert));
+
+function unmappedConnectorRegression(buildStreets,streetVisualWidth,world,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const render=road=>buildStreets(T,{add(){}},[road],(x,z)=>x*.01+z*.02);
+ const base={highway:'primary_link',oneway:'yes','parking:both':'no',sidewalk:'no'};
+ for(const oneway of ['yes','1','true','-1']){
+  eq(streetVisualWidth({...base,oneway}),3.7);
+  const legacy={...base,oneway};delete legacy['parking:both'];legacy['parking:lane:both']='no_parking';
+  eq(streetVisualWidth(legacy),3.7);
+ }
+ for(const patch of [{oneway:'no'},{oneway:'reversible'},{bridge:'yes'},{tunnel:'yes'},{covered:'yes'},{indoor:'yes'},{area:'yes'},{layer:'1'},{junction:'roundabout'},{'parking:both':'lane'},{'parking:right':'lane'},{'shoulder:right':'yes'},{'width:lanes':'3|3'},{'lanes:forward':'1'},{'turn:lanes':'right'},{'cycleway:right':'lane'},{width:'unknown'},{lanes:'2;3'}]){
+  eq(streetVisualWidth({...base,...patch}),11,JSON.stringify(patch));
+ }
+ const unknown={...base};delete unknown['parking:both'];
+ eq(streetVisualWidth(unknown),11);
+ eq(streetVisualWidth({...base,width:'5 m'}),5);
+ eq(Math.round(streetVisualWidth({...base,lanes:'1'})*100),345);
+ eq(streetVisualWidth({...base,lanes:'2'}),6.5);
+ let mapped=0,segments=0;
+ for(const road of world.roads){
+  if(![428090408,500504119].includes(Number(road.id)))continue;
+  eq(streetVisualWidth(road.tags),3.7);
+  const bins=render(road);
+  eq(bins.white.length,0);eq(bins.yellow.length,0);
+  eq(bins.asphalt.length>0,true);
+  for(const row of bins.asphalt){eq(row[4],3.7);eq(row.every(Number.isFinite),true);segments++;}
+  mapped++;
+ }
+ eq(mapped,2);
+ return {checks,mapped,segments};
+}
+console.log('KAIST unmapped connector width parity:',unmappedConnectorRegression(buildStreets,streetVisualWidth,world,assert));

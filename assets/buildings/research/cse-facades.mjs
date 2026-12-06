@@ -601,7 +601,7 @@ export function researchPlan(b) {
       // Shallow black horizontal eyebrows over upper glazing on the photographed curved end.
       if(cap&&f>0){
        // Thin continuous-looking horizontal glazing division, estimated from the curved end.
-       add("black",t,cy+gh*.26,w,.052,.10,.135);
+       add("black",t,cy+gh*.26,w>.42?w-.125:w,.052,.10,.135);
        // Mapillary 1021371153329516: dark frame surrounds the broad end glazing.
        // Approximate the narrow jambs using the existing black metal batch.
        if(w>.42){
@@ -609,8 +609,11 @@ export function researchPlan(b) {
          add("black",t+side*(w/2-.035),cy,.055,gh,.11,.14);
         // Complete the dark perimeter visible around the projecting curved-end
         // glazing (Mapillary 1021371153329516). Estimated 55 mm head/sill rails.
+        // Jamb centres are 35 mm inboard and jambs are 55 mm wide:
+        // cut all horizontal profiles to the inner jamb faces (62.5 mm each).
+        // Avoid overlapping front faces at each corner, including setback bays.
         for(const side of [-1,1])
-         add("black",t,cy+side*(gh/2-.0275),w-.07,.055,.11,.14);
+         add("black",t,cy+side*(gh/2-.0275),w-.125,.055,.11,.14);
        }
       }
       if(cap&&f>=2){

@@ -269,6 +269,21 @@ export function streetVisualWidth(tags){
     tags.width==null&&['1','2'].includes(String(tags.lanes))){
   return Number(tags.lanes)*3.05+.4;
  }
+ // KAIST makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // missing-lane connector default is 3.7 m. Apply it only to explicitly
+ // one-way, at-grade connectors with explicit no-parking on both sides.
+ // This is a visual estimate, not a measured Seattle carriageway width.
+ if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&tags.lanes==null&&
+    (tags['parking:both']==='no'||tags['parking:lane:both']==='no_parking')&&
+    ['bridge','tunnel','indoor','covered','area'].every(k=>!tags[k]||tags[k]==='no')&&
+    (!tags.layer||tags.layer==='0')&&!tags.junction&&
+    !Object.keys(tags).some(k=>/^(shoulder|width:|lanes:|turn:lanes)/.test(k)||
+      k.startsWith('parking')&&!((k==='parking:both'&&tags[k]==='no')||
+        (k==='parking:lane:both'&&tags[k]==='no_parking'))||
+      k.startsWith('cycleway')&&!['no','separate'].includes(tags[k]))){
+  return 3.7;
+ }
  // KAIST makeWay uses lane count before the road-class default. Extend the
  // pinned formula to ordinary Seattle one-way roads only where two or fewer
  // lanes are explicitly mapped and no mapped parking/shoulder/deck complicates
@@ -289,6 +304,16 @@ export function streetVisualWidth(tags){
  // KAIST makeWay, same pinned blob above: separately mapped sidewalks.
  if(kind==='footway'&&tags.footway==='sidewalk')return tags.segregated==='yes'?3.5:2.35;
  return WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;
+}
+
+// Adapt KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+// its missing-lanes one-way branch does not invent a divider. UW needs a
+// positive lane count for sharrow offsets, so use one lane in that case.
+// Keep the existing two-way class fallback and eight-lane rendering cap.
+export function streetLaneCount(tags){
+ const oneWay=['yes','1','true','-1'].includes(tags.oneway);
+ const explicit=oneWay?(/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0):parseInt(tags.lanes);
+ return Math.max(1,Math.min(8,explicit||(oneWay?1:/primary|secondary|tertiary|residential/.test(tags.highway||'')?2:1)));
 }
 
 export function roadSurface(tags,motor) {
@@ -396,7 +421,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
- for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||!exteriorStreet(t)||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=Math.max(1,Math.min(8,parseInt(t.lanes)||(/primary|secondary|tertiary|residential/.test(kind)?2:1)));const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
+ for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||!exteriorStreet(t)||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;

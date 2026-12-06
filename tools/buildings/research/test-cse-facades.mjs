@@ -620,30 +620,32 @@ for(const b of hits){
    const q=p.ring[a.edge],r=p.ring[(a.edge+1)%p.ring.length];
    assert((q[0]+r[0])/2>maxX-16&&Math.sin(a.angle)>.35&&a.y>p.h/5);
    const glazing=p.panels.filter(g=>g.mat==='glass'&&g.edge===a.edge&&Math.abs(g.t-a.t)<1e-8&&Math.abs(g.y-a.y)<g.ht/2);
-   assert.equal(glazing.length,1);assert.equal(glazing[0].w,a.w);
+   assert.equal(glazing.length,1);
    const g=glazing[0],jambs=p.panels.filter(j=>j.mat==='black'&&j.d===.11&&j.edge===g.edge&&Math.abs(j.y-g.y)<1e-8&&Math.abs(j.t-g.t)<g.w/2+.10);
-   if(g.w>.42){
-    assert.equal(jambs.length,2);
+   const edgeLength=ring=>{const a=ring[g.edge],b=ring[(g.edge+1)%ring.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);};
+   const scale=g.y+g.ht/2<=p.splitY+1e-8?edgeLength(p.lowerRing)/edgeLength(p.ring):1;
+   if(jambs.length===2){
+    assert(Math.abs(a.w-(g.w-.125*scale))<1e-8);
     const along=j=>(j.x-g.x)*Math.cos(g.angle)-(j.z-g.z)*Math.sin(g.angle);
     const normal=j=>(j.x-g.x)*Math.sin(g.angle)+(j.z-g.z)*Math.cos(g.angle);
     assert(along(jambs[0])*along(jambs[1])<0);
     const rails=p.panels.filter(j=>j.mat==='black'&&j.ht===.055&&j.d===.11&&j.edge===g.edge&&Math.abs(j.t-g.t)<1e-8&&Math.abs(j.y-g.y)<g.ht/2);
     assert.equal(rails.length,2);
     assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
-    const edgeLength=ring=>{const a=ring[g.edge],b=ring[(g.edge+1)%ring.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);};
-    const scale=g.y+g.ht/2<=p.splitY+1e-8?edgeLength(p.lowerRing)/edgeLength(p.ring):1;
     for(const j of rails){
-     assert(Math.abs(j.w-(g.w-.07*scale))<1e-8);
+     assert(Math.abs(j.w-(g.w-.125*scale))<1e-8);
+     for(const jamb of jambs)assert(Math.abs(Math.abs(along(jamb))-jamb.w/2-j.w/2)<1e-7);
      assert(Math.abs(Math.abs(j.y-g.y)+j.ht/2-g.ht/2)<1e-8);
      assert(Math.abs(normal(j)-.075)<1e-7);
     }
     for(const j of jambs){
+     assert(Math.abs(Math.abs(along(j))-j.w/2-a.w/2)<1e-7);
      assert(Math.abs(j.ht-g.ht)<1e-8);
      assert(Math.abs(normal(j)-.075)<1e-7);
      assert(Math.abs(along(j))+j.w/2<=g.w/2+1e-7);
      assert(Math.abs(along(j))>g.w*.35);
     }
-   }
+   }else{assert.equal(jambs.length,0);assert.equal(g.w,a.w);}
 
   }
   const eyebrows=p.panels.filter(a=>a.mat==='black'&&a.d===.42);
