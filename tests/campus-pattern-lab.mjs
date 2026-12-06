@@ -638,6 +638,39 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   body.replaceChildren();const restored=mount({progress:p,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'astronomy restored');
  }
 
+ // Growing Room: source links, map destinations, fictional staged review, old save IDs.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));store.set('uw-campus-codex-active-v1','');
+  const trail=RALLIES.find(r=>r.id==='uw-growing-room-trail');
+  check(!!trail,'growing room trail exists');
+  check(trail.stops.join()==='uw-urban-farm-learning,uw-indoor-farm-sensors,uw-growing-room-review','growing room stable IDs');
+  const points=[{name:'Husky Union Building',x:1,z:1},{name:'Paul G. Allen Center',x:2,z:2},{name:'The Quad',x:3,z:3}];
+  const p={state:{visited:[]}},ui=mount({progress:p,landmarks:points},doc,storage);ui.open();
+  click('Campus quests');click('Follow '+trail.name);
+  for(const [i,id] of trail.stops.slice(0,2).entries()){
+   const card=LORE.find(x=>x.id===id);check(ui.nextTarget?.name===card.place,'growing room map target');
+   click(i?'Continue followed quest':'Next quest step');
+   check(all(body).some(e=>e.tag==='a'&&e.href===card.source),'growing room source');
+   click(card.options[(card.answer+1)%card.options.length]);check(ui.count===i+1,'growing room wrong answer');
+   click(card.options[card.answer]);check(ui.count===i+1,'growing room visit required');
+   p.state.visited.push(card.place);click(card.options[card.answer]);check(ui.count===i+2,'growing room fact award');
+   click(card.options[card.answer]);check(ui.count===i+2,'growing room repeat safe');
+  }
+  check(ui.nextTarget?.name==='The Quad','growing room review target');
+  click('Continue followed quest');const card=LORE.find(x=>x.id===trail.stops[2]);
+  check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'growing room fictional label');
+  check(!all(body).some(e=>e.tag==='a'),'growing room no invented source');
+  click(card.exercise[0].options[card.exercise[0].answer]);check(ui.count===3&&!button('Next review'),'growing room visit gate');
+  p.state.visited.push(card.place);
+  for(const [i,q] of card.exercise.entries()){
+   click(q.options[(q.answer+1)%q.options.length]);check(ui.count===3,'growing room incorrect retry');
+   click(q.options[q.answer]);if(i<card.exercise.length-1){check(ui.count===3,'growing room no partial award');click('Next review');}
+  }
+  check(ui.count===4&&ui.nextTarget===null,'growing room complete');
+  const saved=JSON.parse(store.get('uw-campus-codex-v1'));check(trail.stops.every(id=>saved[id])&&saved.founding&&saved['future-stamp'],'growing room old and unknown stamps preserved');
+  body.replaceChildren();const restored=mount({progress:p,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'growing room restored');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
