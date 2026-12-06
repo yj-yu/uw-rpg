@@ -479,7 +479,13 @@ export function quadBlossomMaterial(T,leafMaterial,canvas){
     pen.fillStyle='rgb('+light+','+light+','+light+')';
     for(let j=0;j<5;j++){
      const a=angle+j*Math.PI*2/5;
-     pen.beginPath();pen.ellipse(x+u+Math.cos(a)*r*.58,y+v+Math.sin(a)*r*.58,r*.76,r*.47,a,0,Math.PI*2);pen.fill();
+     const c=Math.cos(a),s=Math.sin(a);
+     pen.beginPath();
+     quadTracePetal(pen,(px,py)=>[
+      x+u+c*r*(.58+py*1.4)-s*r*px*.85,
+      y+v+s*r*(.58+py*1.4)+c*r*px*.85
+     ]);
+     pen.fill();
     }
     pen.fillStyle='#a6a6a6';pen.beginPath();pen.ellipse(x+u,y+v,r*.26,r*.26,0,0,Math.PI*2);pen.fill();
    }
@@ -566,13 +572,20 @@ export function quadBarkMaterial(T){
 // grayscale vertex shade with the existing per-instance seasonal palette.
 // The petal instance scales X/Z only; Y is in metres. Curl upward by at
 // most a few millimetres, never below the existing DEM-aligned contact plane.
+// Share the existing notched Yoshino silhouette between the 3D petal and
+// the KAIST-derived canopy detail tile. The optional affine map translates
+// the same control points into canvas coordinates without new texture assets.
+export function quadTracePetal(path,map=(x,y)=>[x,y]){
+ path.moveTo(...map(0,-.5));
+ path.bezierCurveTo(...map(-.52,-.35),...map(-.62,.22),...map(-.32,.46));
+ path.quadraticCurveTo(...map(-.12,.60),...map(0,.36));
+ path.quadraticCurveTo(...map(.12,.60),...map(.32,.46));
+ path.bezierCurveTo(...map(.62,.22),...map(.52,-.35),...map(0,-.5));
+}
+
 export function quadPetalGeometry(T,airborne=false){
  const petal=new T.Shape();
- petal.moveTo(0,-.5);
- petal.bezierCurveTo(-.52,-.35,-.62,.22,-.32,.46);
- petal.quadraticCurveTo(-.12,.60,0,.36);
- petal.quadraticCurveTo(.12,.60,.32,.46);
- petal.bezierCurveTo(.62,.22,.52,-.35,0,-.5);
+ quadTracePetal(petal);
  const geo=new T.ShapeGeometry(petal,4);geo.rotateX(-Math.PI/2);
  const p=geo.attributes.position,colors=new Float32Array(p.count*3);
  for(let i=0;i<p.count;i++){
