@@ -1291,6 +1291,8 @@ for(const b of hits){
      assert.equal(group.length,8);framed++;
      assert.equal(group.filter(q=>q.lsbNorthWindowFrame==='transom').length,2);
      const half=(w-.10-.055)/2,gh=fh*.88;
+     const centers=p.panels.filter(q=>q.mat==='metal'&&q.angle===angle&&q.w===.055&&Math.abs(q.ht-gh)<1e-8&&Math.abs(q.y-cy)<1e-8&&Math.abs(along(q))<1e-7&&Math.abs(outward(q))<1e-7);
+     assert.equal(centers.length,1);assert.equal(centers[0].d,.08);
      for(const q of group){
       assert.equal(q.mat,'metal');assert.equal(q.d,.08);
       if(q.lsbNorthWindowFrame==='jamb'){
