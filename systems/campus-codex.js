@@ -169,7 +169,7 @@ export function dailyCampusSpotlight(landmarks,now=new Date()){
  return {date,card:cards[index]};
 }
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
-export function mountCodex({progress,landmarks=[]}){
+export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  // Preserve valid unknown IDs from other feature builds, as in UW PR #82.
  const parseStamps=value=>{const raw=JSON.parse(value||'{}');const out=Object.create(null);
@@ -195,12 +195,12 @@ export function mountCodex({progress,landmarks=[]}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let cardRows=[],stampViews=[],detailView=null;
- const resetViews=()=>{cardRows=[];stampViews=[];detailView=null;};
+ let cardRows=[],stampViews=[],detailView=null,refreshSpotlight=null,spotlightTimer=null;
+ const resetViews=()=>{cardRows=[];stampViews=[];detailView=null;refreshSpotlight=null;};
  const renderStampCount=()=>{status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};
  function applyFilter(){let n=0,focusHidden=false;const focused=dialog.open?document.activeElement:null;for(const [card,row,button] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);if(!ok&&focused===button)focusHidden=true;row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';if(focusHidden)filter.focus?.({preventScroll:true});}
  search.oninput=filter.onchange=category.onchange=applyFilter;
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();const questBack=create('button','Back to campus quests');questBack.type='button';questBack.hidden=true;questBack.onclick=()=>{routeList();routes.focus?.({preventScroll:true})};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{refreshStamps();refreshActive();refreshGuidance();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';const card=next();if(card)detail(card,true);else focusGuidance();};title.tabIndex=-1;title.setAttribute('autofocus','');dialog.append(title,status,routes,guidance,resume,filters,body,questBack,back,close);document.body.append(dialog);
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopSpotlightClock();};const questBack=create('button','Back to campus quests');questBack.type='button';questBack.hidden=true;questBack.onclick=()=>{routeList();routes.focus?.({preventScroll:true})};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{refreshStamps();refreshActive();refreshGuidance();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';const card=next();if(card)detail(card,true);else focusGuidance();};title.tabIndex=-1;title.setAttribute('autofocus','');dialog.append(title,status,routes,guidance,resume,filters,body,questBack,back,close);document.body.append(dialog);
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
  const canEarn=card=>available(card)&&visited(card);
@@ -237,13 +237,19 @@ export function mountCodex({progress,landmarks=[]}){
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card,true);const note=create('p');const updateRow=()=>{b.textContent=(stamps[id]?'✓ ':'')+card.title;note.textContent=(card.place?card.place+' · ':'Knowledge quiz · ')+instruction(card);};updateRow();stampViews.push(updateRow);row.append(b,note);}body.append(row);if(focusRouteId===route.id)(follow.disabled?routes:follow).focus?.({preventScroll:true});}
  }
  function home(){questBack.hidden=true;refreshStamps();refreshActive();filters.hidden=false;resetViews();refreshGuidance();body.replaceChildren();renderStampCount();back.hidden=true;
-  const spotlight=dailyCampusSpotlight(landmarks);
+  const spotlight=dailyCampusSpotlight(landmarks,dailyNow());
   if(spotlight.card){
-   const featured=spotlight.card,section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
+   let featured=spotlight.card,date=spotlight.date;const section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
    const view=create('button','Open daily spotlight');view.type='button';view.onclick=()=>detail(featured);
    const note=create('p');const updateSpotlight=()=>{note.textContent=stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured);};
+   const label=create('p',date+' · '+featured.place+' · '+featured.title);
+   // Refresh the visible daily recommendation in place; do not interrupt quizzes.
+   refreshSpotlight=()=>{const current=dailyCampusSpotlight(landmarks,dailyNow());
+    if(!current.card||current.date===date)return;
+    date=current.date;featured=current.card;label.textContent=date+' · '+featured.place+' · '+featured.title;updateSpotlight();
+   };
    updateSpotlight();stampViews.push(updateSpotlight);
-   section.append(create('h3','Daily campus spotlight'),create('p',spotlight.date+' · '+featured.place+' · '+featured.title),note,view);
+   section.append(create('h3','Daily campus spotlight'),label,note,view);
    body.append(section);
   }
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p');const updateRow=()=>{button.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=card.category+(card.fiction?' · Fictional game activity':'')+' · '+instruction(card);};updateRow();stampViews.push(updateRow);row.append(button,note);body.append(row);cardRows.push([card,row,button]);}applyFilter();
@@ -321,7 +327,11 @@ export function mountCodex({progress,landmarks=[]}){
    else if(focused?.disabled&&focused.type==='button')routes.focus?.({preventScroll:true});
   };
  document.defaultView?.addEventListener('storage',onStorage);
+ const clockWindow=document.defaultView;
+ function stopSpotlightClock(){if(spotlightTimer!==null){clockWindow?.clearInterval?.(spotlightTimer);spotlightTimer=null;}}
+ function startSpotlightClock(){if(spotlightTimer===null&&clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(()=>{if(dialog.open)refreshSpotlight?.();},30000);}
+ dialog.addEventListener?.('close',()=>{if(!dialog.open)stopSpotlightClock();});
  const focusHome=()=>{const touch=globalThis.matchMedia?.('(pointer: coarse), (any-pointer: coarse)')?.matches;(touch?title:search).focus?.({preventScroll:true})};
  back.onclick=()=>{home();focusHome()};
- return {open(){home();if(!dialog.open)dialog.showModal();focusHome()},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
+ return {open(){home();if(!dialog.open)dialog.showModal();startSpotlightClock();focusHome()},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
 }
