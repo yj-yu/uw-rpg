@@ -848,9 +848,11 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert.equal(rough.image.width,64);assert.equal(rough.image.height,32);
  for(let y=0;y<32;y++)for(let x=0;x<64;x++){
   const joint=y%16===0||(x+Math.floor(y/16)*16)%32===0;
-  const k=4*(y*64+x),v=joint?255:232;
+  const k=4*(y*64+x),u=(x+Math.floor(y/16)*16)%32,w=y%16;
+  const edge=Math.min(u,32-u,w,16-w),v=edge===0?255:edge===1?244:232;
   assert.deepEqual(Array.from(rough.image.data.slice(k,k+4)),[v,v,v,255]);
   assert.equal(a.bumpMap.image.data[k]===96,joint);
+  assert.equal(a.bumpMap.image.data[k]===192,edge===1);
  }
  model.remove(root);
 }
