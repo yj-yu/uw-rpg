@@ -116,20 +116,29 @@ export function promenadeDrape(geometry){
  const x0=pos.getX(0),z0=pos.getZ(0),x1=pos.getX(nx),z1=pos.getZ(nz*(nx+1));
  if(![x0,z0,x1,z1].every(Number.isFinite)||!(x1>x0&&z1>z0))return null;
  const gx=(x1-x0)/nx,gz=(z1-z0)/nz;
- const subdivide=clipToTerrain([x0,z0,x1,z1],geometry);
+ // The shared KAIST diagonal sampler assumes a rectangular, ordered grid.
+ // Three.js constructs/translates Float32 vertices in two steps; allow
+ // their rounding error, not shifted or non-finite interior coordinates.
+ const tolX=Math.max(1e-6,Math.max(Math.abs(x0),Math.abs(x1),x1-x0)*2**-22);
+ const tolZ=Math.max(1e-6,Math.max(Math.abs(z0),Math.abs(z1),z1-z0)*2**-22);
  // Use UW's existing KAIST-diagonal terrain sampler rather than a second
  // interpolation implementation. Snapshot only the rendered Y component:
  // the source DEM may differ from the rendered grid at water edges.
  const grid={nx:nx+1,nz:nz+1,x:x0,z:z0,dx:gx,dz:gz};
  const values=new Float64Array(pos.count);
  for(let k=0;k<pos.count;k++){
-  const y=pos.getY(k);if(!Number.isFinite(y))return null;
+  const x=pos.getX(k),y=pos.getY(k),z=pos.getZ(k);
+  if(![x,y,z].every(Number.isFinite)||
+   Math.abs(x-(x0+(k%(nx+1))*gx))>tolX||
+   Math.abs(z-(z0+Math.floor(k/(nx+1))*gz))>tolZ)return null;
   values[k]=y;
  }
+ const subdivide=clipToTerrain([x0,z0,x1,z1],geometry);
  const height=(x,z)=>triangleHeight(grid,values,x,z);
- return {height,ground:geometry,contains(x,z){return x>=x0&&x<=x1&&z>=z0&&z<=z1},split(points,emit){
-  // Fail back to the existing strip outside the validated DEM extent.
-  if(points.some(([x,z])=>x<x0||x>x1||z<z0||z>z1))return false;
+ const contains=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&x>=x0&&x<=x1&&z>=z0&&z<=z1;
+ return {height,ground:geometry,contains,split(points,emit){
+  // Reject nonfinite coordinates too; retain UV payloads after x/z.
+  if(points.some(([x,z])=>!contains(x,z)))return false;
   subdivide(points,emit);return true;
  }};
 }
