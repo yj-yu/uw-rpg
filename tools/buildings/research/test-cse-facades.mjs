@@ -258,7 +258,27 @@ for(const b of hits){
   // Ground-based paired Allen leaves, transom and handles remain on the
   // atrium bay; the model is decorative, not a change to the collision shell.
   const entryGlass=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065);
-  const leaves=entryGlass.filter(a=>Math.abs(a.y-a.ht/2-.06)<1e-8);
+  const leaves=entryGlass.filter(a=>a.allenEntry==='leaf');
+  {
+   const parts=p.panels.filter(a=>a.allenEntry);
+   const get=k=>parts.find(a=>a.allenEntry===k);
+   const head=get('head'),top=get('top'),threshold=get('threshold'),center=get('center'),pane=get('transomGlass');
+   const sides=parts.filter(a=>a.allenEntry==='side');
+   assert.equal(parts.length,9);assert(head&&top&&threshold&&center&&pane);assert.equal(sides.length,2);
+   const u=a=>(a.x-head.x)*Math.cos(head.angle)-(a.z-head.z)*Math.sin(head.angle);
+   const eq=(a,b)=>assert(Math.abs(a-b)<1e-7);
+   const bottom=a=>a.y-a.ht/2,high=a=>a.y+a.ht/2;
+   eq(bottom(threshold),0);
+   for(const a of [...leaves,center,...sides])eq(bottom(a),high(threshold));
+   for(const a of [...leaves,center])eq(high(a),bottom(head));
+   for(const a of sides)eq(high(a),bottom(top));
+   eq(bottom(pane),high(head));eq(high(pane),bottom(top));
+   const posts=[...sides,center].sort((a,b)=>u(a)-u(b));
+   leaves.sort((a,b)=>u(a)-u(b));
+   for(let i=0;i<2;i++){eq(u(leaves[i])-leaves[i].w/2,u(posts[i])+posts[i].w/2);eq(u(leaves[i])+leaves[i].w/2,u(posts[i+1])-posts[i+1].w/2);}
+   for(const a of [pane,head]){eq(u(a)-a.w/2,u(posts[0])+posts[0].w/2);eq(u(a)+a.w/2,u(posts[2])-posts[2].w/2);}
+   assert(threshold.w>=u(posts[2])+posts[2].w/2-(u(posts[0])-posts[0].w/2));
+  }
   assert.equal(entryGlass.length,3);assert.equal(leaves.length,2);
   const upperEntry=entryGlass.find(a=>!leaves.includes(a));
   assert(upperEntry.y-upperEntry.ht/2>leaves[0].y+leaves[0].ht/2);
