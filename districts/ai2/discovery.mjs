@@ -513,7 +513,7 @@ function withFieldNotes(target) {
     const direction=Math.hypot(dx,dz)>=1?
       ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
     const rise=a.netRiseMetres;
-    const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
+    const change=rise===0?'no net elevation change at 0.1 m precision':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
     if(Number.isInteger(a.arrivalBearingDegrees))
       notes.push('Mapped final-leg walking heading: '+a.arrivalBearingDegrees+'° (north = 0°).');
@@ -532,6 +532,17 @@ function withFieldNotes(target) {
     notes.push('Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
     if(Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
+    // Reuse the comparative journal's independent alternative elevation log
+    // (PR #113). The profile is already sampled by the live terrain adapter.
+    const altProfile=target.alternativeApproachProfile;
+    if(altProfile?.length){
+      const elevations=altProfile.map(s=>s.modelElevationMetres);
+      if([alt.entryElevationMetres,alt.netRiseMetres,...elevations].every(Number.isFinite)){
+        const rise=alt.netRiseMetres;
+        const change=rise===0?'0.0 m (rounded)':(rise>0?'+':'')+rise.toFixed(1)+' m';
+        notes.push('Alternative model elevation log (NAVD88): entry '+alt.entryElevationMetres.toFixed(1)+' m; sampled range '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m; signed net rise '+change+'. Interpolated, not surveyed.');
+      }
+    }
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
   }
   // Expose the steep interval as a fieldwork cue in the existing story

@@ -315,6 +315,19 @@ export function streetVisualWidth(tags){
     !Object.keys(tags).some(k=>/^(parking|shoulder|width:|lanes:)/.test(k))){
   return Number(tags.lanes)*3.05+.4;
  }
+ // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // three or more mapped lanes use 3.12 m per lane + .4 m. Limit this
+ // visual estimate to ordinary at-grade one-way arterials with no mapped
+ // additional cycle lanes, parking, shoulders, or width breakdown.
+ if(/^(primary|secondary|tertiary)$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&
+    ['3','4'].includes(String(tags.lanes))&&!tags.service&&!tags.junction&&
+    ['bridge','tunnel','indoor','area','covered'].every(k=>!tags[k]||tags[k]==='no')&&
+    (!tags.layer||tags.layer==='0')&&
+    !Object.keys(tags).some(k=>/^(parking|shoulder|width:|lanes:|busway)/.test(k)||
+      k.startsWith('cycleway')&&!['no','separate'].includes(tags[k]))){
+  return Number(tags.lanes)*3.12+.4;
+ }
  if(kind==='service'){
   if(tags.service==='driveway')return 3.35;
   if(tags.service==='parking_aisle')return 4.5;
@@ -542,7 +555,13 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
     }
    }else for(const offset of [center-.10,center+.10])strip('yellow',point(paintStart),point(paintEnd),.10,offset,.07,t,deck);
   }
-  if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'){
+  // KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+  // skips service-road paint unless supported by appearance evidence.
+  // In Seattle, only apply the conservative default to driveways and
+  // parking aisles without explicit marking or mapped turning-lane evidence.
+  const unconfirmedAccessPaint=kind==='service'&&['driveway','parking_aisle'].includes(t.service)&&
+   t.lane_markings==null&&!Object.keys(t).some(k=>k.startsWith('turn:lanes'));
+  if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'&&!unconfirmedAccessPaint){
    for(let lane=1;lane<lanes;lane++){
     const off=w*(lane/lanes-.5);
     if(!oneWay&&(sharedTurn?sharedTurn.some(boundary=>Math.abs(off-boundary)<.25):Math.abs(off-center)<.25))continue;

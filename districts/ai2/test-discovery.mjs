@@ -523,7 +523,7 @@ test('local field notes distinguish net descent from a flat approach',()=>{
   const [p]=append([],gradeWorld,open,terrainStub(x=>6-x*.1));
   const [flat]=append([],gradeWorld,open,terrainStub(()=>6));
   assert(p.story.includes('net descent 0.6 m toward the checkpoint.'));
-  assert(flat.story.includes('no net elevation change toward the checkpoint.'));
+  assert(flat.story.includes('no net elevation change at 0.1 m precision toward the checkpoint.'));
 });
 test('overflowing mapped width stays raw and is not displayed as a measured number',()=>{
   const width='9'.repeat(400);
@@ -1158,4 +1158,20 @@ test('outer and interior NHD boundaries retain distance but withhold dry-ground 
     assert(p.story.includes('a dry-ground elevation offset is not established'));
     assert(!p.story.includes('Model ground minus water elevation:'));
   }
+});
+
+test('independent alternative elevation log uses its own sampled entry, range and signed change',()=>{
+  const h=x=>6+.08*Math.max(0,Math.min(1,x-7))+.15*Math.max(0,Math.min(1,x-12));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert(p.story.includes('Alternative model elevation log (NAVD88): entry 6.2 m; sampled range 6.1–6.2 m; signed net rise -0.2 m. Interpolated, not surveyed.'));
+  const reversed={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.equal(append([],reversed,open,terrainStub(h))[0].story,p.story);
+  const [blockedAlt]=append([],gradeWorld,x=>x>11.5,terrainStub(h));
+  assert(!blockedAlt.story.includes('Alternative model elevation log'));
+});
+test('rounded zero net elevation is not described as exact level terrain',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6+.005*x));
+  assert.equal(p.approach.netRiseMetres,0);
+  assert(p.story.includes('no net elevation change at 0.1 m precision'));
+  assert(p.story.includes('signed net rise 0.0 m (rounded)'));
 });

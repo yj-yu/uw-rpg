@@ -1511,3 +1511,90 @@ import {grassPaverPixels} from '../systems/streets.js';
  }
 
 console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGrain,grassPaverPixels,roadSurface,buildStreets,world,assert));
+
+ // KAIST makeWay multilane width parity. Use mapped Seattle arterials and
+ // fallback street meshes; preserve explicit widths and ambiguous cross sections.
+ function multilaneArterialRegression(streetVisualWidth,buildStreets,world,assert){
+  const base={highway:'secondary',oneway:'yes',lanes:'3',sidewalk:'no'};
+  let checks=0,mapped=0;
+  const near=(actual,expected)=>{assert(Math.abs(actual-expected)<1e-9);checks++};
+  const ok=v=>{assert(v);checks++};
+  near(streetVisualWidth(base),9.76);
+  near(streetVisualWidth({...base,lanes:'4'}),12.88);
+  near(streetVisualWidth({...base,oneway:'-1'}),9.76);
+  near(streetVisualWidth({...base,width:'11 m'}),11);
+  for(const patch of [{width:'unknown'},{bridge:'yes'},{tunnel:'yes'},
+   {oneway:'no'},{lanes:'3;4'},{'cycleway:right':'lane'},{'parking:right':'lane'},
+   {'shoulder:right':'yes'},{'lanes:bus':'1'},{busway:'lane'},
+   {junction:'roundabout'},{layer:'1'}])near(streetVisualWidth({...base,...patch}),9);
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  for(const road of world.roads){
+   const t=road.tags||{};
+   if(!/^(primary|secondary|tertiary)$/.test(t.highway)||
+      !['yes','1','true','-1'].includes(t.oneway)||t.width!=null||
+      !['3','4'].includes(String(t.lanes))||t.service||t.junction||
+      ['bridge','tunnel','indoor','area','covered'].some(k=>t[k]&&t[k]!=='no')||
+      t.layer&&t.layer!=='0'||
+      Object.keys(t).some(k=>/^(parking|shoulder|width:|lanes:|busway)/.test(k)||
+       k.startsWith('cycleway')&&!['no','separate'].includes(t[k])))continue;
+   const expected=Number(t.lanes)*3.12+.4,original=JSON.stringify(road);
+   near(streetVisualWidth(t),expected);
+   const bins=buildStreets(T,{add(){}},[road],(x,z)=>x*.01+z*.02);
+   const surface=[...bins.asphalt,...bins.concrete];
+   ok(surface.length>0);
+   ok(surface.every(row=>Math.abs(row[4]-expected)<1e-9&&row.every(Number.isFinite)));
+   ok(JSON.stringify(road)===original);
+   mapped++;
+  }
+  ok(mapped>0);
+  return {checks,mapped};
+ }
+ console.log('KAIST multilane Seattle arterial parity:',multilaneArterialRegression(streetVisualWidth,buildStreets,world,assert));
+
+ // KAIST laneLines access-way marking parity: the mapped lane count alone
+ // does not establish visible paint on driveways or parking aisles.
+ function accessWayMarkingRegression(buildStreets,world,assert){
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  let checks=0,mapped=0;
+  const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+  const ok=(a,msg)=>{assert.ok(a,msg);checks++};
+  const render=road=>buildStreets(T,{add(){}},[road],(x,z)=>x*.01+z*.02);
+  const base={highway:'service',service:'driveway',oneway:'yes',lanes:'2',sidewalk:'no'};
+  const fixture=tags=>({id:'fixture',tags,points:[[0,0],[20,0]]});
+  for(const service of ['driveway','parking_aisle']){
+   for(const direction of ['yes','-1','no']){
+    const tags={...base,service,oneway:direction,lanes:direction==='no'?'4':'2'};
+    const bins=render(fixture(tags));
+    eq(bins.white.length,0,'Unconfirmed access paint');
+    eq(bins.yellow.length,0);
+    ok(bins.asphalt.length>0);
+    ok(render(fixture({...tags,lane_markings:'yes'})).white.length>0);
+    ok(render(fixture({...tags,'turn:lanes:forward':'left|through'})).white.length>0);
+    eq(render(fixture({...tags,lane_markings:'no','turn:lanes':'left|right'})).white.length,0);
+   }
+  }
+  ok(render(fixture({...base,service:'alley'})).white.length>0);
+  ok(render(fixture({...base,highway:'residential',service:undefined})).white.length>0);
+  for(const road of world.roads){
+   const tags=road.tags||{};
+   if(tags.highway!=='service'||!['driveway','parking_aisle'].includes(tags.service)||
+    tags.lane_markings!=null||Object.keys(tags).some(k=>k.startsWith('turn:lanes'))||
+    ['yes','building_passage'].includes(tags.tunnel)||
+    !(Number(tags.lanes)>=3||Number(tags.lanes)>=2&&['yes','1','true','-1'].includes(tags.oneway)))continue;
+   const before=JSON.stringify(road),bins=render(road),explicit=render({...road,tags:{...tags,lane_markings:'yes'}});
+   eq(bins.white.length,0,'Unconfirmed access paint '+road.id);
+   eq(bins.yellow.length,0);
+   ok(bins.asphalt.length+bins.concrete.length>0,'Missing access pavement '+road.id);
+   eq(JSON.stringify(bins.asphalt),JSON.stringify(explicit.asphalt));
+   eq(JSON.stringify(bins.concrete),JSON.stringify(explicit.concrete));
+   eq(JSON.stringify(road),before);
+   mapped++;
+  }
+  ok(mapped>0,'Missing mapped access ways');
+  return {checks,mapped};
+ }
+ console.log('KAIST unconfirmed driveway paint parity:',accessWayMarkingRegression(buildStreets,world,assert));
