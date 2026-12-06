@@ -2705,3 +2705,46 @@ if(T){
  assert.deepEqual(trace((x,y)=>[10+2*x,20-3*y]),expected.map(([name,...v])=>[name,...v.map((n,i)=>i%2?20-3*n:10+2*n)]));
  console.log('Shared notched petal silhouette and affine canvas path passed');
 }
+
+
+// Contact shade is computed from the same lobe envelopes at both LODs.
+// Preserve exposed highlights, soften seams, and keep the vertex-only cost.
+{
+ const {quadCrownContactShade}=await import('./index.js');
+ const lobes=[[0,0,0,1,1,1],[1,0,0,1,1,1]];
+ assert.equal(quadCrownContactShade(1,0,0,lobes,0),.84);
+ assert.equal(quadCrownContactShade(-1,0,0,lobes,0),1);
+ assert.equal(quadCrownContactShade(1,0,0,lobes.slice(0,1),0),1);
+ let previous=.84;
+ for(let i=0;i<=100;i++){
+  const q=.85+.33*i/100;
+  const factor=quadCrownContactShade(1+q,0,0,lobes,0);
+  assert(factor>=.84&&factor<=1&&factor+1e-12>=previous);
+  previous=factor;
+ }
+ assert.equal(previous,1);
+ if(T){
+  const group=createQuadDistrict(T,w,{heightAt:()=>30,crownLod:true});
+  const near=group.getObjectByName('Yoshino seasonal crowns'),far=group.getObjectByName('Yoshino seasonal crowns distant');
+  assert.equal(near.instanceMatrix,far.instanceMatrix);
+  assert.equal(near.instanceColor,far.instanceColor);
+  const a=near.geometry.attributes,b=far.geometry.attributes;
+  assert.equal(a.position.count,1140);assert.equal(b.position.count,420);
+  // Shared lobe vertices must have the same shade despite tessellation.
+  let compared=0;
+  for(let lobe=0,offset=0;lobe<7;lobe++){
+   const end=offset+(lobe<4?240:60);
+   for(let i=lobe*60;i<(lobe+1)*60;i++){
+    const j=Array.from({length:end-offset},(_,k)=>offset+k).find(j=>
+     Math.hypot(a.position.getX(j)-b.position.getX(i),a.position.getY(j)-b.position.getY(i),a.position.getZ(j)-b.position.getZ(i))<1e-5);
+    assert(j!==undefined);
+    assert(Math.abs(a.color.getX(j)-b.color.getX(i))<1e-6);
+    compared++;
+   }
+   offset=end;
+  }
+  assert.equal(compared,420);
+  assert(a.color.array.every(c=>Number.isFinite(c)&&c>0&&c<=1.1));
+ }
+ console.log('Quad crown contact shade: smooth bounded occlusion and consistent near/far vertices');
+}
