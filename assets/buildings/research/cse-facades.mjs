@@ -629,6 +629,10 @@ export function researchPlan(b) {
        // The head underside is 15 mm below the previous modeled leaf top.
        // Estimated profiles only; retain the OSM shell and collision.
        const jamb=.055,sill=.06,clearHeight=dh-.015;
+       // Close the modeled gap below both leaves and posts with a continuous
+       // dark threshold at grade. Dimensions are illustrative, not surveyed.
+       add("black",t,sill/2,dw+jamb,sill,.15,.19);
+       panels.at(-1).gatesEntry="threshold";
        for(const k of [-1,1]){
         add("lobby",t+k*dw/4,sill+clearHeight/2,dw/2-jamb,clearHeight,.09,.135);
         panels.at(-1).gatesEntry="leaf";
