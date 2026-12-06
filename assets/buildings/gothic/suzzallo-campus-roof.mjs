@@ -924,6 +924,42 @@ function validBakedRoofFaces(g,name,detail,roof){
 // Gable coverage is independent of the slope probes. Reject an end wall
 // moved inward, shortened, tilted or missing part of its triangular face.
 // Coordinates are in the actual OSM-aligned local roof frame.
+// The two slate planes must cover the complete mapped rectangle with a
+// hard ridge. Sparse rays and a combined area test cannot establish this:
+// a shifted internal triangle can leave a crack between probe locations.
+// Weld only for validation by exact exported position, not by vertex color.
+function validBakedSlateEnvelope(g,p,local){
+  const {start,end,near,far,eave,ridge}=p.roof,mid=(near+far)/2,eps=.0002;
+  const a=g.attributes.position,idx=g.index,points=[],keys=[],edges=new Map();
+  for(let i=0;i<a.count;i++){
+    const x=a.getX(i),y=a.getY(i),z=a.getZ(i),[t,d]=local(x,z);
+    const top=eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2));
+    if(![t,d,y].every(Number.isFinite)||t<start-eps||t>end+eps||
+       d<near-eps||d>far+eps||Math.abs(y-top)>eps)return false;
+    points.push([t,d]);keys.push([x,y,z].join(','));
+  }
+  for(let i=0;i<idx.count;i+=3){
+    const ids=[idx.getX(i),idx.getX(i+1),idx.getX(i+2)];
+    if(ids.some(k=>!points[k]))return false;
+    const depths=ids.map(k=>points[k][1]);
+    if(Math.min(...depths)<mid-eps&&Math.max(...depths)>mid+eps)return false;
+    for(let j=0;j<3;j++){
+      const u=ids[j],v=ids[(j+1)%3],ku=keys[u],kv=keys[v];
+      if(ku===kv)return false;
+      const forward=ku<kv,key=forward?ku+'|'+kv:kv+'|'+ku;
+      const edge=edges.get(key)||{u,v,count:0,balance:0};
+      edge.count++;edge.balance+=forward?1:-1;edges.set(key,edge);
+    }
+  }
+  for(const {u,v,count,balance} of edges.values()){
+    const a=points[u],b=points[v];
+    const boundary=[[0,start],[0,end],[1,near],[1,far]].some(([axis,value])=>
+      Math.abs(a[axis]-value)<eps&&Math.abs(b[axis]-value)<eps);
+    if(boundary?count!==1:count!==2||balance!==0)return false;
+  }
+  return true;
+}
+
 function validBakedGableEnvelope(g,p,local){
   const {start,end,near,far,eave,ridge}=p.roof;
   const a=g.attributes.position,idx=g.index,eps=.0002;
@@ -1056,6 +1092,7 @@ function validateBakedRoof(T,p,scene,detail){
       !isOpaqueFilledSurface(m)||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
       ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
     if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)||
+       (name==='South wing slate slopes'&&!validBakedSlateEnvelope(g,p,local))||
        (name==='South wing brick gables'&&!validBakedGableEnvelope(g,p,local))||
        (name==='South wing slate eave edging'&&!validBakedEaveEnvelope(g,p,local))||
        (name==='South wing folded ridge cap'&&!validBakedRidgeEnvelope(g,p,local))||
