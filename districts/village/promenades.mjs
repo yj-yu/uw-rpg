@@ -1187,9 +1187,10 @@ export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLoca
    color.setRGB(color.r*red,color.g*green,color.b*blue);mesh.setColorAt(slot,color);
   });
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
-  // KAIST riverPlants receives terrain/structure shadows on woody cover.
-  // The renderer controls actual shadow work; treeSectorLOD copies the flag.
-  mesh.receiveShadow=true;
+  // Match KAIST campus-planting.js roadside shrub batch (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5): woody cover casts and receives shadows.
+  // The existing renderer shadowMap setting controls actual shadow work;
+  // the shared treeSectorLOD copies both flags, including the coarse crown.
+  mesh.castShadow=mesh.receiveShadow=true;
   mesh.computeBoundingSphere();mesh.name='Village garden groundcover proxies '+key;
   mesh.userData.osmGardenIds=[...new Set(sector.map(({site})=>site.areaId))];
   // Shared KAIST LOD helper: preserve buffers, world offsets and hysteresis.

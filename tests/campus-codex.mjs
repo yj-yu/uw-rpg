@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,30);
+assert.ok(denny);assert.equal(LORE.length,36);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -137,3 +137,91 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(districtUI.count,4);assert.ok(has('Quest complete!'));
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
  console.log('Neighborhood rally: real mapped stops, visit gating, sequential guidance and legacy saves passed');
+
+ // After-class route reuses exact mapped campus targets, existing UI and saved stamps.
+ const detour=RALLIES.find(r=>r.id==='after-class-detour');
+ const expectedDetour=[
+  ['odegaard-recording','Odegaard Undergraduate Library','A recording booth'],
+  ['hub-bowling','Husky Union Building','Twelve'],
+  ['allen-library-1990','Allen Library','1990']
+ ];
+ assert.deepEqual(detour.stops,expectedDetour.map(v=>v[0]));
+ assert.equal(nextRallyCard(detour,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'foreign-valid-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const detourProgress={state:{visited:[]}};
+ let detourUI=mountCodex({progress:detourProgress,landmarks});detourUI.open();
+ button('Campus quests');button('Follow The After-Class Detour');
+ for(const [id,name,answer] of expectedDetour){
+  const card=LORE.find(c=>c.id===id),target=landmarks.find(p=>p.name===name);
+  assert.equal(card.place,name);assert.ok(target?.osmId);
+  assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(detourUI.nextTarget.name,name);
+  const count=detourUI.count;
+  button('Next quest step');assert.ok(has('Real campus fact:'));
+  button(card.options[(card.answer+1)%card.options.length]);assert.equal(detourUI.count,count);
+  button(answer);assert.equal(detourUI.count,count);assert.ok(has('Visit '+name));
+  detourProgress.state.visited.push(name);button(answer);assert.equal(detourUI.count,count+1);
+  button(answer);assert.equal(detourUI.count,count+1);
+ }
+ assert.equal(detourUI.nextTarget,null);assert.ok(has('Quest complete!'));
+ detourUI=mountCodex({progress:detourProgress,landmarks});detourUI.open();
+ assert.equal(detourUI.count,4);assert.ok(has('Quest complete!'));
+ const detourSaved=JSON.parse(store.get('uw-campus-codex-v1'));
+ assert.ok(detourSaved.founding&&detourSaved['foreign-valid-stamp']);
+ for(const [id] of expectedDetour)assert.equal(detourSaved[id],true);
+ console.log('After-class rally: mapped targets, quiz gating, sequential guidance and legacy saves passed');
+
+ // Research Toolkit uses the same OSM-derived exterior targets and existing stamp flow.
+ const toolkit=RALLIES.find(r=>r.id==='research-toolkit');
+ const expectedToolkit=[["odegaard-research-question","Odegaard Undergraduate Library","Refine a research question"],["allen-research-commons","Allen Library","Collaborative research work"],["gates-robotics","Bill & Melinda Gates Center","A shared robotics laboratory"]];
+ assert.deepEqual(toolkit.stops,expectedToolkit.map(v=>v[0]));
+ assert.equal(nextRallyCard(toolkit,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'foreign-valid-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const toolkitProgress={state:{visited:[]}};
+ let toolkitUI=mountCodex({progress:toolkitProgress,landmarks});toolkitUI.open();
+ button('Campus quests');button('Follow The Research Toolkit Trail');
+ for(const [id,name,answer] of expectedToolkit){
+  const card=LORE.find(c=>c.id===id),target=landmarks.find(p=>p.name===name);
+  assert.equal(card.place,name);assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(toolkitUI.nextTarget.name,name);
+  const count=toolkitUI.count;
+  button('Next quest step');button(card.options[(card.answer+1)%card.options.length]);assert.equal(toolkitUI.count,count);
+  button(answer);assert.equal(toolkitUI.count,count);assert.ok(has('Visit '+name));
+  toolkitProgress.state.visited.push(name);button(answer);assert.equal(toolkitUI.count,count+1);
+  button(answer);assert.equal(toolkitUI.count,count+1);
+ }
+ assert.equal(toolkitUI.nextTarget,null);assert.ok(has('Quest complete!'));
+ toolkitUI=mountCodex({progress:toolkitProgress,landmarks});toolkitUI.open();
+ assert.equal(toolkitUI.count,4);assert.ok(has('Quest complete!'));
+ const toolkitSaved=JSON.parse(store.get('uw-campus-codex-v1'));
+ assert.ok(toolkitSaved.founding&&toolkitSaved['foreign-valid-stamp']);
+ for(const [id] of expectedToolkit)assert.equal(toolkitSaved[id],true);
+ console.log('Research Toolkit: mapped targets, quiz gating, sequential guidance and legacy saves passed');
+
+ // Gwanak tour.js-style rally meters and stop status, including incomplete map builds.
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,quad:true}));
+ store.delete('uw-campus-codex-active-v1');
+ const meterProgress={state:{visited:[]}};
+ const meterUI=mountCodex({progress:meterProgress,landmarks:[{name:'The Quad',x:0,z:0},{name:'Odegaard Undergraduate Library',x:1,z:1}]});
+ meterUI.open();button('Campus quests');
+ const welcomeRow=()=>all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.tag==='h3'&&c.textContent==='Welcome Week Walk'));
+ const welcomeMeter=()=>welcomeRow().children.find(e=>e.tag==='progress');
+ assert.equal(welcomeMeter().max,3);assert.equal(welcomeMeter().value,1);
+ assert.equal(welcomeMeter()['aria-label'],'Welcome Week Walk stamp progress');
+ assert.ok(all(welcomeRow()).some(e=>e.textContent==='Next suggested stop: Odegaard Undergraduate Library'));
+ assert.ok(all(welcomeRow()).some(e=>e.textContent==='1 remaining map stop is unavailable in this build.'));
+ button('Follow Welcome Week Walk');assert.equal(meterUI.nextTarget.name,'Odegaard Undergraduate Library');
+ meterProgress.state.visited.push('Odegaard Undergraduate Library');button('Campus quests');
+ assert.ok(all(welcomeRow()).some(e=>e.textContent==='Next suggested stop: Tools for the Quarter'));
+ button('Tools for the Quarter');button('Writing and research help');button('Campus quests');
+ assert.equal(welcomeMeter().value,2);assert.equal(meterUI.nextTarget,null);
+ assert.ok(has('Remaining map stop unavailable in this build'));
+ assert.ok(!all(welcomeRow()).some(e=>e.textContent.startsWith('Next suggested stop:')));
+ button('All cards');
+ const quadRow=all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.textContent==='✓ A Grove in Bloom'));
+ assert.ok(all(quadRow).some(e=>e.textContent==='Nature · Collected'));
+ const foundingRow=all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.textContent==='✓ A University Before Seattle Grew'));
+ assert.ok(all(foundingRow).some(e=>e.textContent==='History · Collected'));
+ console.log('Rally meters, next-stop suggestions, unavailable map stops and collected status passed');
