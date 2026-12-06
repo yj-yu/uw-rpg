@@ -503,11 +503,14 @@ function villageLandcoverKind(area){
 function isVillageTurf(area){
  return area.tags?.surface==='artificial_turf'&&villageLandcoverKind(area)==='grass';
 }
+const villageReservedCover=new Set(['scrub','wood','forest','heath','wetland','orchard']);
 function isGroundExclusion(area){
  const t=area.tags||{};
  if(!isGroundTagged(t))return false;
- // Mapped scrub is existing woody landcover, not free ornamental planting space.
- return villageLandcoverKind(area)==='scrub'||isVillageTurf(area)||t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
+ // Preserve existing KAIST-derived woodland and SNU vegetation occupancy.
+ // These mapped landcover types are not free space for decorative CC0 props
+ // or overlapping garden proxies. Park and meadow remain mixed-use surfaces.
+ return villageReservedCover.has(villageLandcoverKind(area))||isVillageTurf(area)||t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
   (t.area==='yes'&&pedestrian.has(t.highway))||
   t.natural==='water'||t.waterway==='riverbank'||t.landuse==='reservoir';
 }
