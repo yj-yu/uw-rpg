@@ -885,14 +885,14 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert(restored);assert.equal(restored.userData.probes,55);model.remove(restored);
 }
 
-// Oblique diffuse sampling is bounded and shared; relief sampling and
-// the geometry budget are unchanged. Check both procedural and baked paths.
+// Correlated diffuse, relief and roughness sampling is bounded and shared;
+// the geometry budget is unchanged. Check procedural and baked paths.
 {
  for(const baked of [false,true]){
   const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
   assert(root);
   try{
-   const maps=new Set(),levels=root.children[0].levels;
+   const maps=new Set(),bumps=new Set(),roughness=new Set(),levels=root.children[0].levels;
    for(const [i,level] of levels.entries()){
     let triangles=0,meshes=0;
     level.object.traverse(o=>{
@@ -904,12 +904,17 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
      assert.equal(m.map.anisotropy,4);
      assert.equal(m.map.minFilter,T.LinearMipmapLinearFilter);
      assert.equal(m.map.generateMipmaps,true);
-     assert.equal(m.bumpMap.anisotropy,1);
-     if(m.roughnessMap)assert.equal(m.roughnessMap.anisotropy,1);
+     assert(m.bumpMap?.isDataTexture);bumps.add(m.bumpMap);
+     if(m.roughnessMap)roughness.add(m.roughnessMap);
+     for(const map of [m.bumpMap,m.roughnessMap].filter(Boolean)){
+      assert.equal(map.anisotropy,4);
+      assert.equal(map.minFilter,T.LinearMipmapLinearFilter);
+      assert.equal(map.generateMipmaps,true);
+     }
     });
     assert.equal(meshes,5);assert.equal(triangles,[4663,66][i]);
    }
-   assert.equal(maps.size,4);
+   assert.equal(maps.size,4);assert.equal(bumps.size,4);assert.equal(roughness.size,2);
   }finally{model.remove(root);}
   assert.equal(model.children.length,before);
  }
