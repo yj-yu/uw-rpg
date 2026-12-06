@@ -394,6 +394,16 @@ model.remove(roofLOD);assert.equal(model.children.length,before);
  const a=loadCampusSuzzalloBakedRoofLOD(T,entry,loader,urls);
  const b=loadCampusSuzzalloBakedRoofLOD(T,entry,loader,urls);
  assert.equal(a,b);
+ // A different URL pair, loader, deadline or fallback policy must not
+ // silently borrow the pending request's eventual result.
+ for(const [otherEntry,otherLoader,otherOptions] of [
+  [entry,loader,{...urls,highURL:'other-near.glb'}],
+  [entry,loader,{...urls,lowURL:'other-far.glb'}],
+  [entry,loader,{...urls,timeoutMs:1000}],
+  [entry,loader,{...urls,fallbackOnLoadError:true}],
+  [entry,{loadAsync:loader.loadAsync},urls],
+  [{...entry},loader,urls]
+ ])assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,otherEntry,otherLoader,otherOptions),null);
  const attached=await a;assert(attached);assert.equal(calls,2);
  assert.equal(model.children.length,before+1);
  assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,entry,loader,urls),null);
