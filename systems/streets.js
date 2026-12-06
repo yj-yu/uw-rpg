@@ -210,13 +210,27 @@ export function markedCycleCrossing(tags){
  return tags.highway==='cycleway'&&tags.cycleway==='crossing'&&/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??'');
 }
 
+// SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+// separates different OSM layers and bridges when matching nearby roads.
+// Apply that guard to shared-node crossing paint gaps. Missing layer is
+// the OSM default (0); malformed layers must not match another surface.
+function crossingLayerKey(point,tags){
+ if(tags.bridge&&tags.bridge!=='no')return null;
+ const raw=String(tags.layer??'0');
+ if(!/^[+-]?\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))return null;
+ return Number(raw)+'|'+String(point);
+}
+
 function crossingClearances(roads){
  const points=new Map();
  for(const {points:ring,tags={}} of roads){
   if((tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
   const setback=(markedCycleCrossing(tags)?streetVisualWidth(tags):(mappedRoadWidth(tags.width)||WIDTH.footway))*.65+.24;
-  for(const p of ring)points.set(String(p),Math.max(points.get(String(p))??0,setback));
+  for(const p of ring){
+   const key=crossingLayerKey(p,tags);
+   if(key!==null)points.set(key,Math.max(points.get(key)??0,setback));
+  }
  }
  return points;
 }
@@ -563,8 +577,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   // Retain UW's previous default classes; do not invent sidewalks on service roads.
   const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
   if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
-  const paintStart=deck?0:crossingGaps.get(String(a))??0;
-  const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
+  const paintStart=deck?0:crossingGaps.get(crossingLayerKey(a,t))??0;
+  const paintEnd=deck?len:len-(crossingGaps.get(crossingLayerKey(b,t))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
    if(sharedTurn){
     for(const [index,boundary] of sharedTurn.entries()){
