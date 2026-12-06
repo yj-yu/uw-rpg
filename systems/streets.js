@@ -97,8 +97,26 @@ export function roadGrain(){
     }
     return {size,bytes};
 }
+// KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+// bake its open-cell grass-paver branch into UW's existing road grain texture.
+// World UVs repeat every 2 m; 7 x 5 cells approximate the donor .28 x .40 m.
+// Pattern and colours are illustrative, not surveyed Seattle pavement.
+export function grassPaverPixels(size,grain){
+ const pixels=new Uint8Array(grain.length);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4;
+  const cellX=Math.abs(((x+.5)*7/size)%1-.5);
+  const cellY=Math.abs(((y+.5)*5/size)%1-.5);
+  const grass=cellX<.26&&cellY<.31;
+  const color=grass?[36,51,17]:[159,158,150];
+  const grit=(grain[i]-128)/255;
+  for(let c=0;c<3;c++)pixels[i+c]=Math.round(color[c]*(1+grit*(grass?.50:.32)));
+  pixels[i+3]=255;
+ }
+ return pixels;
+}
 const WIDTH={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
-const SURFACE={asphalt:'asphalt',concrete:'concrete','concrete:plates':'concrete',paving_stones:'pavers',brick:'brick',sett:'pavers',cobblestone:'pavers',pebblestone:'gravel',gravel:'gravel',fine_gravel:'gravel',compacted:'gravel',ground:'earth',dirt:'earth',unpaved:'earth',woodchips:'earth',wood:'wood',grass:'grass',grass_paver:'grass'};
+const SURFACE={asphalt:'asphalt',concrete:'concrete','concrete:plates':'concrete',paving_stones:'pavers',brick:'brick',sett:'pavers',cobblestone:'pavers',pebblestone:'gravel',gravel:'gravel',fine_gravel:'gravel',compacted:'gravel',ground:'earth',dirt:'earth',unpaved:'earth',woodchips:'earth',wood:'wood',grass:'grass',grass_paver:'grassPaver'};
 const BGT_PICTURED_BIKE_WAYS=new Set([384194395,537610610,339617607,370478189]);
 const RAINIER_CROSSINGS=new Set([313298244,369723301]);
 const N22_CROSSING=475752925;
@@ -269,6 +287,21 @@ export function streetVisualWidth(tags){
     tags.width==null&&['1','2'].includes(String(tags.lanes))){
   return Number(tags.lanes)*3.05+.4;
  }
+ // KAIST makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // missing-lane connector default is 3.7 m. Apply it only to explicitly
+ // one-way, at-grade connectors with explicit no-parking on both sides.
+ // This is a visual estimate, not a measured Seattle carriageway width.
+ if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&tags.lanes==null&&
+    (tags['parking:both']==='no'||tags['parking:lane:both']==='no_parking')&&
+    ['bridge','tunnel','indoor','covered','area'].every(k=>!tags[k]||tags[k]==='no')&&
+    (!tags.layer||tags.layer==='0')&&!tags.junction&&
+    !Object.keys(tags).some(k=>/^(shoulder|width:|lanes:|turn:lanes)/.test(k)||
+      k.startsWith('parking')&&!((k==='parking:both'&&tags[k]==='no')||
+        (k==='parking:lane:both'&&tags[k]==='no_parking'))||
+      k.startsWith('cycleway')&&!['no','separate'].includes(tags[k]))){
+  return 3.7;
+ }
  // KAIST makeWay uses lane count before the road-class default. Extend the
  // pinned formula to ordinary Seattle one-way roads only where two or fewer
  // lanes are explicitly mapped and no mapped parking/shoulder/deck complicates
@@ -282,6 +315,19 @@ export function streetVisualWidth(tags){
     !Object.keys(tags).some(k=>/^(parking|shoulder|width:|lanes:)/.test(k))){
   return Number(tags.lanes)*3.05+.4;
  }
+ // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // three or more mapped lanes use 3.12 m per lane + .4 m. Limit this
+ // visual estimate to ordinary at-grade one-way arterials with no mapped
+ // additional cycle lanes, parking, shoulders, or width breakdown.
+ if(/^(primary|secondary|tertiary)$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&
+    ['3','4'].includes(String(tags.lanes))&&!tags.service&&!tags.junction&&
+    ['bridge','tunnel','indoor','area','covered'].every(k=>!tags[k]||tags[k]==='no')&&
+    (!tags.layer||tags.layer==='0')&&
+    !Object.keys(tags).some(k=>/^(parking|shoulder|width:|lanes:|busway)/.test(k)||
+      k.startsWith('cycleway')&&!['no','separate'].includes(tags[k]))){
+  return Number(tags.lanes)*3.12+.4;
+ }
  if(kind==='service'){
   if(tags.service==='driveway')return 3.35;
   if(tags.service==='parking_aisle')return 4.5;
@@ -289,6 +335,16 @@ export function streetVisualWidth(tags){
  // KAIST makeWay, same pinned blob above: separately mapped sidewalks.
  if(kind==='footway'&&tags.footway==='sidewalk')return tags.segregated==='yes'?3.5:2.35;
  return WIDTH[kind]||WIDTH[kind.replace(/_link$/,'')]||3;
+}
+
+// Adapt KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+// its missing-lanes one-way branch does not invent a divider. UW needs a
+// positive lane count for sharrow offsets, so use one lane in that case.
+// Keep the existing two-way class fallback and eight-lane rendering cap.
+export function streetLaneCount(tags){
+ const oneWay=['yes','1','true','-1'].includes(tags.oneway);
+ const explicit=oneWay?(/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0):parseInt(tags.lanes);
+ return Math.max(1,Math.min(8,explicit||(oneWay?1:/primary|secondary|tertiary|residential/.test(tags.highway||'')?2:1)));
 }
 
 export function roadSurface(tags,motor) {
@@ -371,7 +427,7 @@ export function sharrowPose(a,ux,uz,at,sign,width,lanes){
 }
 
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
- const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[]};
+ const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],grassPaver:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[]};
  const gp=ground?.attributes.position;
  const drape=gp?terrainClip([gp.getX(0),gp.getZ(0),gp.getX(gp.count-1),gp.getZ(gp.count-1)],ground):null;
  const surfaces=Object.fromEntries(Object.keys(bins).map(k=>[k,{position:[],uv:[],index:[]}]));
@@ -391,12 +447,13 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const concreteGrain=bytes.map((value,index)=>index%4===3?255:Math.round(195+value*.32));
  const concreteTexture=surfaceTexture(concreteGrain);
  const textures={asphalt:surfaceTexture(bytes),concrete:concreteTexture,walk:concreteTexture,curb:concreteTexture};
+ if(drape&&roads.some(r=>r.tags?.surface==='grass_paver'&&exteriorStreet(r.tags)))textures.grassPaver=surfaceTexture(grassPaverPixels(size,bytes));
  function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.05)return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
   const wx=-dz/l*width/2,wz=dx/l*width/2;
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
- for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||!exteriorStreet(t)||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=Math.max(1,Math.min(8,parseInt(t.lanes)||(/primary|secondary|tertiary|residential/.test(kind)?2:1)));const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
+ for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||!exteriorStreet(t)||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;
@@ -422,8 +479,14 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    // At driveway mouths, keep the through street above overlapping access-way ribbons.
    const elevation=!motor?.042:/^(service|living_street)/.test(kind)?.027:.035;
    strip(surface,a,b,w,0,elevation,t,deck);
-   if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&points[i+1]){
-    addRibbonBend(surfaces[surface],a,b,points[i+1],w/2,height,elevation+.02,drape);
+   // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+   // closes terminal road wedges with a fan. Reuse UW's narrower bend fan
+   // at the shared endpoint of mapped circular junctions, not a full cap
+   // that could encroach on a traffic island. No coordinate snapping.
+   const next=points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
+    t.area!=='yes'&&points.length>=4&&b[0]===points[0][0]&&b[1]===points[0][1]?points[1]:null);
+   if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&next){
+    addRibbonBend(surfaces[surface],a,b,next,w/2,height,elevation+.02,drape);
    }
   }
   const point=at=>[a[0]+dx*at/len,a[1]+dz*at/len];
@@ -492,7 +555,13 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
     }
    }else for(const offset of [center-.10,center+.10])strip('yellow',point(paintStart),point(paintEnd),.10,offset,.07,t,deck);
   }
-  if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'){
+  // KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+  // skips service-road paint unless supported by appearance evidence.
+  // In Seattle, only apply the conservative default to driveways and
+  // parking aisles without explicit marking or mapped turning-lane evidence.
+  const unconfirmedAccessPaint=kind==='service'&&['driveway','parking_aisle'].includes(t.service)&&
+   t.lane_markings==null&&!Object.keys(t).some(k=>k.startsWith('turn:lanes'));
+  if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'&&!unconfirmedAccessPaint){
    for(let lane=1;lane<lanes;lane++){
     const off=w*(lane/lanes-.5);
     if(!oneWay&&(sharedTurn?sharedTurn.some(boundary=>Math.abs(off-boundary)<.25):Math.abs(off-center)<.25))continue;
@@ -505,8 +574,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   wayDistance+=len;
  }
  }
- const colors={asphalt:0x81848a,concrete:0xb6b3aa,pavers:0xb1a192,brick:0x9e6250,gravel:0xa3977f,earth:0x877257,wood:0x947b5d,grass:0x768954,curb:0xc6c2b8,walk:0xaaa79e,joint:0x89877e,yellow:0xf3c44e,white:0xf1f0e9,rail:0x6c7379};
- for(const [kind,list] of Object.entries(bins)){if(!list.length)continue;const mat=new T.MeshStandardMaterial({color:colors[kind],roughness:.95,map:textures[kind]??null});wetness?.register(kind,mat);const mesh=new T.InstancedMesh(new T.BoxGeometry(1,kind==='rail'?1.05:.04,1),mat,list.length),o=new T.Object3D();list.forEach(([x,y,z,yaw,w,l,pitch],i)=>{o.position.set(x,y,z);o.rotation.set(pitch,yaw,0,'YXZ');o.scale.set(w,1,l);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();mesh.name='Street '+kind;scene.add(mesh)}
+ const colors={asphalt:0x81848a,concrete:0xb6b3aa,pavers:0xb1a192,brick:0x9e6250,gravel:0xa3977f,earth:0x877257,wood:0x947b5d,grass:0x768954,grassPaver:0xffffff,curb:0xc6c2b8,walk:0xaaa79e,joint:0x89877e,yellow:0xf3c44e,white:0xf1f0e9,rail:0x6c7379};
+ for(const [kind,list] of Object.entries(bins)){if(!list.length)continue;const mat=new T.MeshStandardMaterial({color:kind==='grassPaver'?0x878c78:colors[kind],roughness:.95,map:kind==='grassPaver'?null:textures[kind]??null});wetness?.register(kind,mat);const mesh=new T.InstancedMesh(new T.BoxGeometry(1,kind==='rail'?1.05:.04,1),mat,list.length),o=new T.Object3D();list.forEach(([x,y,z,yaw,w,l,pitch],i)=>{o.position.set(x,y,z);o.rotation.set(pitch,yaw,0,'YXZ');o.scale.set(w,1,l);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();mesh.name='Street '+kind;scene.add(mesh)}
  for(const [kind,s] of Object.entries(surfaces)){
   if(!s.index.length)continue;
   const geo=new T.BufferGeometry();
