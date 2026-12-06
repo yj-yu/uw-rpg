@@ -635,9 +635,17 @@ function addRakeStone(T,p,scenes,baked){
       const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
       const t=x*ux+z*uz-p.roof.start,d=x*dx+z*dz-p.roof.near,y=a.getY(i)-p.roof.eave;
       const nt=Math.abs(n.getX(i)*ux+n.getZ(i)*uz),nd=Math.abs(n.getX(i)*dx+n.getZ(i)*dz),ny=Math.abs(n.getY(i));
-      // Front/back: depth and height. Top/bottom: depth and length.
-      // Terminal returns: length and height. Avoid collapsed UV triangles.
-      const pair=ny>=nt&&ny>=nd?[d*rakeLengthScale,t]:nt>=nd?[d,y]:[t,y];
+      // Unfold the top, exposed vertical band and underside together.
+      // The earlier independent front projection jumped in both U and V
+      // at the upper edge, producing a discontinuity in the mineral grain.
+      // The same phase follows the lower edge and both sides of the ridge.
+      const span=p.roof.end-p.roof.start,sign=t<span/2?-1:1;
+      const outerT=sign<0?-.018:span+.018;
+      const topY=(p.roof.ridge-p.roof.eave)*(1-Math.abs(d-(p.roof.far-p.roof.near)/2)/((p.roof.far-p.roof.near)/2));
+      const across=d*rakeLengthScale;
+      const pair=ny>=nt&&ny>=nd
+        ?[across,n.getY(i)>0?t:2*outerT-t+sign*.16]
+        :nt>=nd?[across,outerT+sign*(topY-y)]:[t,y];
       uv[2*i]=pair[0]/repeat;uv[2*i+1]=pair[1]/repeat;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
