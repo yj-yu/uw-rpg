@@ -1132,8 +1132,8 @@ for(const b of hits){
    assert.equal(mounts.length,2);
    for(const q of mounts){
     assert(Math.abs(Math.abs(q.y-bar.y)-.38)<1e-8);
-    assert(v(q)-q.d/2<=leaf.d/2);
-    assert(v(q)+q.d/2>=v(bar)-bar.d/2);
+    assert(Math.abs(v(q)-q.d/2-leaf.d/2)<1e-7);
+    assert(Math.abs(v(q)+q.d/2-v(bar)+bar.d/2)<1e-7);
    }
    const upper=p.panels.find(q=>q.mat==='lobby'&&q.d===.065&&q.y>leaf.y&&q.angle===leaf.angle&&Math.abs(u(q))<1e-7);
    assert(upper);
@@ -1610,6 +1610,26 @@ for(const b of hits){
   }
   assert(sides>0);
  }else for(const c of m.children.filter(c=>!c.isInstancedMesh)){assert(!c.material[1].map);assert(!c.material[1].bumpMap);assert(!c.material[1].roughnessMap);}
+ if(p.profile.kind==='lsb'){
+  const timber=m.children.filter(c=>c.isInstancedMesh&&c.material.map);
+  assert.equal(timber.length,1);
+  const material=timber[0].material,map=material.map;
+  assert.equal(timber[0].count,p.panels.filter(a=>a.mat==='lsbCopper').length);
+  assert.equal(material.color.getHex(),0xffffff);assert.equal(material.roughness,.86);
+  assert(map.isDataTexture);assert.equal(map.image.width,64);assert.equal(map.image.height,128);
+  assert.equal(map.colorSpace,T.SRGBColorSpace);assert.equal(map.generateMipmaps,true);
+  assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
+  assert.equal(map.minFilter,T.LinearMipmapLinearFilter);
+  const data=map.image.data;let horizontal=0,vertical=0;
+  for(let y=0;y<128;y++)for(let x=0;x<64;x++){
+   const i=(y*64+x)*4;
+   assert(data[i]>=142&&data[i]<=162);assert.equal(data[i]-data[i+1],52);
+   assert.equal(data[i+1]-data[i+2],29);assert.equal(data[i+3],255);
+   horizontal+=Math.abs(data[i]-data[(y*64+(x+1)%64)*4]);
+   vertical+=Math.abs(data[i]-data[(((y+1)%128)*64+x)*4]);
+  }
+  assert(horizontal>vertical*5);
+ }
  const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
  if(p.profile.kind==='allen')assert(Math.abs(roofTop-p.h-1.60)<1e-8);
  if(p.profile.kind==='gates')assert(Math.abs(roofTop-p.h-3.25)<1e-8);
