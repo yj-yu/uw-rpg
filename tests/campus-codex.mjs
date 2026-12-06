@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,33);
+assert.ok(denny);assert.equal(LORE.length,36);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -171,3 +171,31 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.ok(detourSaved.founding&&detourSaved['foreign-valid-stamp']);
  for(const [id] of expectedDetour)assert.equal(detourSaved[id],true);
  console.log('After-class rally: mapped targets, quiz gating, sequential guidance and legacy saves passed');
+
+ // Research Toolkit uses the same OSM-derived exterior targets and existing stamp flow.
+ const toolkit=RALLIES.find(r=>r.id==='research-toolkit');
+ const expectedToolkit=[["odegaard-research-question","Odegaard Undergraduate Library","Refine a research question"],["allen-research-commons","Allen Library","Collaborative research work"],["gates-robotics","Bill & Melinda Gates Center","A shared robotics laboratory"]];
+ assert.deepEqual(toolkit.stops,expectedToolkit.map(v=>v[0]));
+ assert.equal(nextRallyCard(toolkit,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'foreign-valid-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const toolkitProgress={state:{visited:[]}};
+ let toolkitUI=mountCodex({progress:toolkitProgress,landmarks});toolkitUI.open();
+ button('Campus quests');button('Follow The Research Toolkit Trail');
+ for(const [id,name,answer] of expectedToolkit){
+  const card=LORE.find(c=>c.id===id),target=landmarks.find(p=>p.name===name);
+  assert.equal(card.place,name);assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(toolkitUI.nextTarget.name,name);
+  const count=toolkitUI.count;
+  button('Next quest step');button(card.options[(card.answer+1)%card.options.length]);assert.equal(toolkitUI.count,count);
+  button(answer);assert.equal(toolkitUI.count,count);assert.ok(has('Visit '+name));
+  toolkitProgress.state.visited.push(name);button(answer);assert.equal(toolkitUI.count,count+1);
+  button(answer);assert.equal(toolkitUI.count,count+1);
+ }
+ assert.equal(toolkitUI.nextTarget,null);assert.ok(has('Quest complete!'));
+ toolkitUI=mountCodex({progress:toolkitProgress,landmarks});toolkitUI.open();
+ assert.equal(toolkitUI.count,4);assert.ok(has('Quest complete!'));
+ const toolkitSaved=JSON.parse(store.get('uw-campus-codex-v1'));
+ assert.ok(toolkitSaved.founding&&toolkitSaved['foreign-valid-stamp']);
+ for(const [id] of expectedToolkit)assert.equal(toolkitSaved[id],true);
+ console.log('Research Toolkit: mapped targets, quiz gating, sequential guidance and legacy saves passed');
