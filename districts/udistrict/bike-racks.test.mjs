@@ -143,6 +143,15 @@ const rimSeam=(x,z)=>Math.abs(z-20.035)<.007&&Math.abs(x-10)>.35?17.12:17;
 assert.equal(singleRackLift(liftSite,rimSeam),0);
 assert.ok(Math.abs(rackModelLift(liftSite,rimSeam,[[-.4,0,.035],[.4,0,.035]])-.10)<1e-9);
 
+
+const fakeScene={children:[{isMesh:true,name:'DEM-draped street walk',y:17.085},{isMesh:true,name:'DEM-draped street curb',y:17.11},{isMesh:true,name:'Street curb',y:17.12},{isMesh:true,name:'Building roof',y:17.2},{isMesh:false,name:'Street curb',y:17.24}],updateMatrixWorld(){}};
+const fakeT={Vector3:class{constructor(x,y,z){this.set(x,y,z)}set(x,y,z){this.x=x;this.y=y;this.z=z;return this}},Raycaster:class{set(o){this.o=o}intersectObjects(objects){return objects.filter(o=>this.o.x===10).map(o=>({point:{y:o.y}}))}}};
+const fakeSurface=rackSurfaceHeight(fakeT,fakeScene,()=>17);
+assert.equal(fakeSurface(10,20),17.12);
+assert.equal(fakeSurface(15,20),17);
+assert.equal(rackSurfaceHeight(fakeT,{children:[fakeScene.children[2]],updateMatrixWorld(){}},()=>17)(10,20),17.12);
+assert.equal(rackSurfaceHeight(fakeT,fakeScene,()=>NaN)(10,20),NaN);
+
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
 const scene=new T.Scene(),height=(x,z)=>17+x*.01+z*.02;
@@ -260,6 +269,24 @@ for(let i=0;i<2;i++){
  pavedPlates.getMatrixAt(i,m);v.setFromMatrixPosition(m);
  assert(Math.abs(v.y-17.097)<1e-5);
 }
+
+// The shared renderer's curb is higher than the adjacent walk. Sample the
+// actual top, not the DEM or the nearby unrelated roof. This narrow strip
+// touches one mount and leaves the other mount on its original pavement.
+const curb=new T.Mesh(new T.PlaneGeometry(.16,.16),new T.MeshBasicMaterial());
+curb.rotation.x=-Math.PI/2;curb.position.set(9.6,17.11,20);
+curb.name='DEM-draped street curb';pavedScene.add(curb);
+const curbSurface=rackSurfaceHeight(T,pavedScene,()=>17);
+assert.ok(Math.abs(curbSurface(9.6,20)-17.11)<1e-6);
+assert.ok(Math.abs(curbSurface(10.4,20)-17.085)<1e-6);
+const curbRacks=paintRacks(T,pavedScene,{sites:[ridgeSite],rejected:{}},()=>17);
+const curbPlates=curbRacks.children.find(c=>c.name==='Single hoop ground plates');
+assert.equal(curbPlates.count,2);
+curbPlates.getMatrixAt(0,m);v.setFromMatrixPosition(m);
+assert.ok(v.y>=17.11+.012-1e-5);
+curbPlates.getMatrixAt(1,m);v.setFromMatrixPosition(m);
+assert.ok(Math.abs(v.y-17.097)<1e-5);
+
 // Actual Three.js cylinder vertices: both mounts clear an oblique DEM seam.
 const footSeam=(x,z)=>17+Math.max(0,Math.min(x-9.6,z-20))*2;
 const seamGroup=paintRacks(T,new T.Scene(),{sites:[ridgeSite],rejected:{}},footSeam);
