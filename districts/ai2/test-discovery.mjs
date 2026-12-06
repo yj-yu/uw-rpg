@@ -1549,3 +1549,34 @@ test('remote overlap or a mapped dry hole does not erase a locally exposed Lake 
     assert.deepEqual(p.waterEvidence.nearestMappedBoundaryXZ,[10,8]);
   }
 });
+
+
+test('field task compares lower sampled grade against shorter mapped water separation',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,.2],[7.35,.2],[7.35,1],[7.25,1],[7.25,.2]],holes:[]};
+  const terrain={...terrainStub(x=>8+Math.max(0,x-10)*.1),polygons:[lake]};
+  const [p]=append([],w,open,terrain);
+  assert.equal(p.observation.maxSampledGradePercent,0);
+  assert.equal(p.alternativeApproach.maxSampledGradePercent,10);
+  assert.deepEqual(p.mappedWaterClearance,{primaryMetres:.2,alternativeMetres:2.7});
+  assert(p.story.includes('Field task: the primary entry has a lower maximum sampled grade but is closer to mapped water edges.'));
+  assert(p.story.includes('neither establishes accessibility or safety'));
+  const [q]=append([],{...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))},open,{...terrain,polygons:[{...lake,outer:lake.outer.slice().reverse()}]});
+  assert.equal(q.story,p.story);
+});
+test('field task omits grade-distance tradeoff for ties, missing evidence or same-direction advantages',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,.2],[7.35,.2],[7.35,1],[7.25,1],[7.25,.2]],holes:[]};
+  const height=x=>8+Math.max(0,x-10)*.1;
+  const mirrored={...lake,outer:lake.outer.map(([x,z])=>[20-x,z])};
+  for(const [map,terrain] of [
+    [w,{...terrainStub(()=>8),polygons:[lake]}],
+    [w,{...terrainStub(height),polygons:[mirrored]}],
+    [w,{...terrainStub(height),polygons:[lake,null]}],
+    [{...w,bounds:cropBounds(-20,-2.5,30,20)},{...terrainStub(height),polygons:[lake]}]
+  ]){
+    const [p]=append([],map,open,terrain);
+    assert(p);
+    assert(!p.story.includes('has a lower maximum sampled grade but is closer to mapped water edges'));
+  }
+});
