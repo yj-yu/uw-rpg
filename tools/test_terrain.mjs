@@ -1634,7 +1634,8 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
    assert.equal(base[0][4],d.width);
    // Compare the nominal box top to the walking plane at its midpoint.
    assert(Math.abs(base[0][1]+.02-(d.deck(3,0)+.062))<1e-9);
-   assert.equal(bins.rail.length,2);
+   assert.equal(bins.railLower.length,2);
+   assert.equal(bins.railUpper.length,2);
    assert.equal(advanceBridgeWalk(decks,null,[0,0],[.3,0],height).id,d.id);
    if(marking!=='surface')assert(bins.white.length>0);
   }
@@ -1644,4 +1645,44 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
  assert.equal(bins.concrete.length,0);
  assert(bins.white.length>0);
  console.log('Reviewed bridge surface and crossing paint parity passed');
+}
+
+// Open reviewed-span rails reuse KAIST's generic border profile, not a
+// surveyed Seattle railing. Confirm slope, spacing, and unchanged collision.
+{
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [id,highway] of [[4921383,'footway'],[160546651,'footway'],[4704942,'cycleway']]){
+  for(const [a,b] of [[[0,0],[6,0]],[[6,0],[0,0]],[[0,0],[0,6]],[[0,0],[12,9]]]){
+   const h=(x,z)=>12+.12*x-.08*z;
+   const road={id,points:[a,b],tags:{highway,bridge:'yes',layer:'1'}};
+   const decks=createBridgeDecks([road],h),d=decks.get(String(id));
+   const bins=buildStreets(T,{add(){}},[road],h,null,null,decks);
+   assert.equal(bins.rail.length,0);
+   assert.equal(bins.railLower.length,2*Math.ceil(d.length/8));
+   assert.equal(bins.railUpper.length,bins.railLower.length);
+   assert(bins.railPost.length>=4);
+   for(const [x,y,z,,w,l,pitch] of bins.railPost){
+    assert(Math.abs(y-(d.deck(x,z)+.062+1.11/2))<1e-9);
+    assert(Math.abs(Math.abs(d.lateral(x,z))-(d.width/2-.08))<1e-9);
+    assert.equal(w,.11);assert.equal(l,.11);assert.equal(pitch,0);
+   }
+   for(const [name,lift] of [['railLower',.062+.48+.055/2],['railUpper',.062+1.08+.085/2]]){
+    for(const [x,y,z] of bins[name])assert(Math.abs(y-d.deck(x,z)-lift)<1e-9);
+   }
+   for(const side of [-1,1]){
+    const stations=bins.railPost.filter(p=>Math.sign(d.lateral(p[0],p[2]))===side).map(p=>d.station(p[0],p[2])).sort((a,b)=>a-b);
+    assert(Math.abs(stations[0])<1e-9);
+    assert(Math.abs(stations.at(-1)-d.length)<1e-9);
+    assert(stations.every((v,i)=>!i||v-stations[i-1]<=2.47));
+   }
+   const m=[(a[0]+b[0])/2,(a[1]+b[1])/2],u=(b[0]-a[0])/d.length,v=(b[1]-a[1])/d.length;
+   assert(advanceBridgeWalk(decks,d.id,m,[m[0]-v*d.width/2,m[1]+u*d.width/2],h).blocked);
+  }
+ }
+ const unreviewed={id:999,points:[[0,0],[6,0]],tags:{highway:'footway',bridge:'yes',layer:'1'}};
+ const legacy=buildStreets(T,{add(){}},[unreviewed]);
+ assert.equal(legacy.rail.length,2);assert.equal(legacy.railPost.length,0);
+ console.log('KAIST open bridge railing geometry and walking corridor parity passed');
 }
