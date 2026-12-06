@@ -2218,3 +2218,36 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.equal(material.bumpMap.anisotropy,6);
  console.log('Village concrete shared microrelief passed');
 }
+
+
+// Unit-paver color and relief are scene-local assets. Other surfaces must
+// never allocate them, and separately published paths/plazas reuse the pair.
+{
+ const ways=partitionVillageRoads(world).promenades;
+ const units=ways.filter(r=>['paving_stones','sett','bricks'].includes(r.tags.surface));
+ const other=ways.filter(r=>!units.includes(r));
+ assert(units.length>0&&other.length>0);
+ const scene=new T.Scene(),separate=new T.Scene();
+ const dry=addVillagePaving(T,scene,other,realTerrain.height,realTerrain.ground.geometry);
+ assert.equal(dry.material[1].map,null);
+ assert.equal(dry.material[1].bumpMap,null);
+ const first=addVillagePaving(T,scene,units,realTerrain.height,realTerrain.ground.geometry);
+ const second=addVillagePaving(T,scene,units.slice(0,1),realTerrain.height,realTerrain.ground.geometry);
+ const isolated=addVillagePaving(T,separate,units,realTerrain.height,realTerrain.ground.geometry);
+ for(const key of ['map','bumpMap']){
+  assert.equal(first.material[1][key],second.material[1][key]);
+  assert.notEqual(first.material[1][key],isolated.material[1][key]);
+ }
+ assert.deepEqual(first.material[1].map.image.data,paverPixels());
+ assert.deepEqual(first.material[1].bumpMap.image.data,paverReliefPixels());
+ assert.equal(first.material[1].map.colorSpace,T.SRGBColorSpace);
+ assert.equal(first.material[1].bumpMap.colorSpace,T.NoColorSpace);
+ assert.equal(first.material[1].bumpScale,.004);
+ const renderer={capabilities:{getMaxAnisotropy:()=>6}};
+ first.onBeforeRender(renderer);
+ const version=first.material[1].map.version;
+ second.onBeforeRender(renderer);
+ assert.equal(second.material[1].map.version,version);
+ assert.equal(isolated.material[1].map.anisotropy,1);
+ console.log('Village lazy scene-local unit-paver textures passed');
+}
