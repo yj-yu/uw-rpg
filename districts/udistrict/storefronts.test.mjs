@@ -373,7 +373,7 @@ for(const points of [closeBlocker,[...closeBlocker].reverse(),[...closeBlocker,c
 const adjoining=withBlocker([[.8,0],[2.2,0],[2.2,-.06],[.8,-.06]]);
 assert.deepEqual(adjoining[0].visibleBays,[1,2,3]);
 
-// The upper fascia flashing reuses the five-face metal projection, within
+// The upper fascia flashing reuses the chamfered metal projection, within
 // the existing sill envelope, clear of glass, jambs, and adjacent bay caps.
 for(const p of [fixture,reverse]){
  const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
@@ -388,26 +388,26 @@ for(const p of [fixture,reverse]){
   for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
   assert.ok(mesh.materialIndices[1].includes(i/3));
  }
- assert.equal(verts.length,30);
- assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.equal(verts.length,42);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,-1','0,1,0','1,0,0']);
  assert.ok(verts.every(([x,y,z])=>x>=.275-1e-9&&x<=2.625+1e-9&&y>=2.93-1e-9&&y<=3.01+1e-9&&z>=-.065-1e-9&&z<=-.035+1e-9));
  assert.ok(verts.some(v=>Math.abs(v[2]+.065)<1e-9));
  // The generic head flashing sheds rain outwards: its rear upper edge
- // stays at the fascia height while the street-facing edge drops 6 mm.
- for(const [offset,expected] of [[.035,3.01],[.065,3.004]]){
+ // stays at the fascia height while the shoulder drops 6 mm and the exposed bevel another 4 mm.
+ for(const [offset,expected] of [[.035,3.01],[.061,3.004],[.065,3.000]]){
   const edge=verts.filter(v=>Math.abs(v[2]+offset)<1e-9);
   assert.ok(edge.length>0);
   assert.ok(Math.abs(Math.max(...edge.map(v=>v[1]))-expected)<1e-9);
  }
 
 }
-// Count the actual mapped flashing panels; each contains exactly ten triangles.
+// Count the actual mapped flashing panels; each contains exactly fourteen triangles.
 const flashingTriangles=exact.colors.filter((v,i)=>i%9===0&&(v===.22||v===.22*.78)).length;
 const shelteredTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.22*.78).length;
-assert.equal(shelteredTriangles,flashingTriangles/5);
+assert.equal(shelteredTriangles,flashingTriangles/7);
 const sillTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.21).length;
-assert.equal(flashingTriangles,sillTriangles);
-assert.ok(flashingTriangles>0&&flashingTriangles%10===0);
+assert.equal(flashingTriangles*5,sillTriangles*7);
+assert.ok(flashingTriangles>0&&flashingTriangles%14===0);
 
 // Close the fascia-to-wall gap with an upward-facing surface, not a
 // cantilever or a second roof. Both footprint windings must agree.
@@ -432,7 +432,7 @@ const returnTriangles=plans.reduce((count,p)=>{
  }
  return count;
 },0);
-assert.equal(returnTriangles,flashingTriangles/5);
+assert.equal(returnTriangles,flashingTriangles/7);
 
 // Side returns close the existing 35 mm offset only at exposed run ends.
 const sideFaces=mesh=>{
