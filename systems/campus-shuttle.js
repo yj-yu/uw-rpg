@@ -33,7 +33,7 @@ function makeRoute(roads) {
       distance += length;
     }
   }
-  if (!first || first[0] !== last[0] || first[1] !== last[1]) return null;
+  if (!first || first[0] !== last[0] || first[1] !== last[1] || distance <= 0) return null;
   return {segments,distance};
 }
 
@@ -42,6 +42,37 @@ function sample(route, at) {
   const segment = route.segments.find(s => wrapped < s.distance+s.length) ?? route.segments.at(-1);
   const {x,z,ux,uz,distance,offset} = segment;
   return [x + ux*(wrapped-distance) - uz*offset,z + uz*(wrapped-distance) + ux*offset];
+}
+
+// Fictional game schedule, not the real NightRide route or timetable:
+ // https://transportation.uw.edu/getting-around/shuttles/nightride
+// Keep an absolute next-stop cursor (including across loop wrap) rather than
+// discarding a stop when a slow approach is within a fixed epsilon.
+export function advanceShuttleMotion(state,dt,distance,rest,cruise,yielding){
+  if(!Number.isFinite(dt)||dt<=0)return;
+  if(state.waiting>0){
+    state.waiting=Math.max(0,state.waiting-dt);
+    state.speed=0;
+    return;
+  }
+  // Immediate yield for the fictional pedestrian/player safety envelope.
+  if(yielding){state.speed=0;return;}
+  const remaining=state.nextAt-state.at;
+  const wanted=Math.min(cruise,Math.sqrt(5*Math.max(0,remaining)));
+  state.speed+=Math.max(-3.7*dt,Math.min(1.9*dt,wanted-state.speed));
+  const travel=state.speed*dt;
+  if(rest.length&&remaining<=Math.max(1e-8,travel)){
+    state.at=state.nextAt;
+    const old=rest[state.nextIndex];
+    state.nextIndex=(state.nextIndex+1)%rest.length;
+    let gap=rest[state.nextIndex]-old;
+    if(gap<=0)gap+=distance;
+    state.nextAt+=gap;
+    state.waiting=7;
+    state.speed=0;
+  }else{
+    state.at+=travel;
+  }
 }
 
 export function addCampusShuttle(T,scene,roads,height) {
@@ -56,41 +87,42 @@ export function addCampusShuttle(T,scene,roads,height) {
       if (distance < nearest) { best = at; nearest = distance; }
     }
     return best;
-  }).filter(Number.isFinite).sort((a,b)=>a-b);
+  }).filter(Number.isFinite).map(s=>s%route.distance).sort((a,b)=>a-b)
+    .filter((s,i,all)=>i===0||s-all[i-1]>1e-6);
 
   const shuttle = createVehicle(T,'shuttle',0x4b2e83);
   shuttle.name = 'UW NightRide campus shuttle';
   scene.add(shuttle);
-  let at = ((rest[0] ?? 530) - 14 + route.distance) % route.distance;
-  let waiting = 0, speed = 4.3;
+  const at = (((rest[0] ?? 530) - 14) % route.distance + route.distance) % route.distance;
+  const nextIndex=rest.findIndex(s=>s>=at);
+  const index=nextIndex<0?0:nextIndex;
+  const motion={at,speed:4.3,waiting:0,nextIndex:index,
+    nextAt:rest.length?rest[index]+(nextIndex<0?route.distance:0):Infinity};
   function pose(distance) {
     const [ax,az] = sample(route,distance-2.4), [bx,bz] = sample(route,distance+2.4);
     return {x:(ax+bx)*.5,z:(az+bz)*.5,yaw:Math.atan2(ax-bx,az-bz)};
   }
   function update(dt,viewer,player) {
-    const current = pose(at);
-    shuttle.visible = Math.hypot(current.x-viewer.x,current.z-viewer.z)<300;
-    if (dt>0) {
-      const next = pose(at+6);
-      const yielding = player && Math.hypot(next.x-player.x,next.z-player.z)<4.6;
-      const nextStop = Math.min(Infinity,...rest.map(s=>(s-at+route.distance)%route.distance).filter(d=>d>.06));
-      const cruise = 7.2 - 2.8*Math.min(1,Math.abs(Math.sin(next.yaw-current.yaw))*2);
-      const wanted = yielding||waiting>0 ? 0 : Math.min(cruise, Math.sqrt(5*nextStop));
-      speed += Math.max(-3.7*dt,Math.min(1.9*dt,wanted-speed));
-      waiting = Math.max(0,waiting-dt);
-      if (nextStop < Math.max(.08,speed*dt)) {
-        at = (at+nextStop+.061)%route.distance;
-        waiting = 7;
-        speed = 0;
-      } else {
-        at = (at+speed*dt)%route.distance;
-      }
+    const current=pose(motion.at);
+    if(dt>0){
+      const next=pose(motion.at+6);
+      // Check the present position and the entire short forward path rather
+      // than only the point six metres ahead. KAIST vehicles.js clearGround
+      // / moveVehicle (blob 71783fcdcce7f224d6617f15e5a02047eff186c0)
+      // motivates checking successive positions; UW keeps its mapped loop.
+      const yielding=Boolean(player)&&[0,1.5,3,4.5,6].some(d=>{
+        const p=pose(motion.at+d);
+        return Math.hypot(p.x-player.x,p.z-player.z)<4.6;
+      });
+      const cruise=7.2-2.8*Math.min(1,Math.abs(Math.sin(next.yaw-current.yaw))*2);
+      advanceShuttleMotion(motion,dt,route.distance,rest,cruise,yielding);
     }
-    if (shuttle.visible) {
-      const {x,z,yaw} = pose(at);
-      placeVehicleOnGround(shuttle,x,z,yaw,height);
-      shuttle.userData.animate(dt,speed,0);
-    }
+    const {x,z,yaw}=pose(motion.at);
+    shuttle.visible=Math.hypot(x-viewer.x,z-viewer.z)<300;
+    // Keep the world transform current even while culled so stats and
+    // re-entry do not expose a stale position.
+    placeVehicleOnGround(shuttle,x,z,yaw,height);
+    if(shuttle.visible)shuttle.userData.animate(dt,motion.speed,0);
   }
   update(0,{x:215,z:55});
   return {
