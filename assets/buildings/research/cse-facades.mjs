@@ -859,9 +859,11 @@ export function researchPlan(b) {
      add("lsbCopper",center,cy-.1025,width,.015,stripDepth,.34+k*(stripDepth+gap));
      panels.at(-1).lsbEntryCanopy="soffit";
     }
-    // Narrow warm linear soffit fixtures; no actual dynamic light source.
+    // Center each linear fixture on the outer timber strip, clear of its
+    // recessed joint; the top touches the strip underside. Visual only.
+    const lightDepth=.34+stripDepth+gap;
     for(const side of [-1,1]){
-     add("soffitLight",center+side*width/4,cy-.12,width*.28,.02,.045,.49);
+     add("soffitLight",center+side*width/4,cy-.12,width*.28,.02,.045,lightDepth);
      panels.at(-1).lsbEntryCanopy="light";
     }
    }else add(gates||ieb?"black":"shade",t,cy,span,.22,.72,.34);
