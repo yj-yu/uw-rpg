@@ -416,7 +416,9 @@ function validWaterPolygon(lake) {
   return true;
 }
 function attachWaterEvidence(target, terrain, world) {
-  if(target.osmId!==66775791)return;
+  // Every mapped Ai2 walk needs independent NHD clearance; only Waterway 15
+  // has a site-specific Lake Union shoreline observation.
+  const shorelineSite=target.osmId===66775791;
   // A malformed name can hide a Lake Union part, but a valid water
   // polygon still constrains the walking route. Keep these checks separate.
   if(!Array.isArray(terrain.polygons) || !terrain.polygons.length){
@@ -463,7 +465,7 @@ function attachWaterEvidence(target, terrain, world) {
         const segment=[start,end];
         segments.push(segment);
         // All NHD polygons constrain dry approaches; only Lake Union defines this datum's boundary.
-        if(lake.name!=='Lake Union')continue;
+        if(!shorelineSite || lake.name!=='Lake Union')continue;
         if(d<distance-tieTolerance)nearCandidates=[];
         if(d<=distance+tieTolerance)nearCandidates.push({d,x,z});
         if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
@@ -481,7 +483,7 @@ function attachWaterEvidence(target, terrain, world) {
   target.localNhdEvidence={primaryDry:dry(target.approachProfile),
     ...(target.alternativeApproachProfile?{alternativeDry:dry(target.alternativeApproachProfile)}:{}),
     ...(!complete?{complete:false}:{})};
-  if(!complete)return;
+  if(!complete || !shorelineSite)return;
   // Geometry has been checked independently, so preserve conflict warnings
   // even when the Lake Union model datum cannot be established.
   // Overlapping parts invalidate nearest-boundary evidence, not positive

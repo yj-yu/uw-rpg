@@ -1722,3 +1722,45 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
   }
   console.log('SNU layer-aware crossing paint clearance passed');
  }
+
+
+// KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// also excludes default paint on living streets. Seattle's explicit marking
+// evidence still wins. Synthetic cases are not observations of local paint.
+{
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const render=(tags,points,id=1)=>buildStreets(T,{add(){}},[{id,tags,points}],(x,z)=>.03*x+.01*z);
+ let cases=0,mapped=0;
+ for(const points of [[[0,0],[20,0]],[[20,0],[0,0]],[[0,0],[7,0],[20,3]]]){
+  for(const direction of ['yes','-1','no']){
+   const tags={highway:'living_street',oneway:direction,lanes:direction==='no'?'4':'2',sidewalk:'no'};
+   const bins=render(tags,points),explicit=render({...tags,lane_markings:'yes'},points);
+   assert.equal(bins.white.length,0);
+   assert.equal(bins.yellow.length,0);
+   assert(bins.asphalt.length>0);
+   assert.deepEqual(bins.asphalt,explicit.asphalt);
+   assert(explicit.white.length>0);
+   assert(render({...tags,'turn:lanes:forward':'left|through'},points).white.length>0);
+   assert.equal(render({...tags,lane_markings:'no','turn:lanes':'left|right'},points).white.length,0);
+   assert(render({...tags,highway:'service',service:'alley'},points).white.length>0);
+   assert(render({...tags,highway:'residential'},points).white.length>0);
+   cases++;
+  }
+ }
+ for(const {id,tags={},points} of world.roads){
+  if(tags.highway!=='living_street'||tags.lane_markings!=null||
+     Object.keys(tags).some(k=>k.startsWith('turn:lanes'))||
+     ['yes','building_passage'].includes(tags.tunnel)||points.length<2)continue;
+  const before=JSON.stringify({tags,points});
+  const bins=render(tags,points,id),explicit=render({...tags,lane_markings:'yes'},points,id);
+  assert.equal(bins.white.length,0,'Unconfirmed living-street paint '+id);
+  assert.equal(bins.yellow.length,0);
+  for(const kind of ['asphalt','concrete','pavers','brick','gravel','earth','wood','grass','grassPaver','walk','curb'])
+   assert.deepEqual(bins[kind],explicit[kind]);
+  assert.equal(JSON.stringify({tags,points}),before);
+  mapped++;
+ }
+ console.log('KAIST shared-space marking guard:',{cases,mapped});
+}
