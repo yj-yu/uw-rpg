@@ -1144,3 +1144,18 @@ test('numerical shoreline ties are evaluated against the final minimum, independ
   }
 });
 
+
+test('outer and interior NHD boundaries retain distance but withhold dry-ground offset',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer={name:'Lake Union',level:5.669,outer:[[0,0],[20,0],[20,10],[0,10],[0,0]],holes:[]};
+  const hole={...outer,outer:[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]],holes:[[[0,0],[20,0],[20,10],[0,10],[0,0]]]};
+  for(const lake of [outer,hole]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,0);
+    assert.equal(p.waterEvidence.boundaryBearingDegrees,null);
+    assert.equal(p.waterEvidence.modelWaterLevelMetres,5.669);
+    assert.equal('modelGroundMinusWaterMetres' in p.waterEvidence,false);
+    assert(p.story.includes('a dry-ground elevation offset is not established'));
+    assert(!p.story.includes('Model ground minus water elevation:'));
+  }
+});
