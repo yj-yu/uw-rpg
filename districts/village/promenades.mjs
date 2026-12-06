@@ -331,7 +331,23 @@ export function applyVillagePaverShade(material,grain){
 }
 // Share the existing KAIST grain allocation across Village surfaces in a
 // single scene; old scenes are not held alive by the cache.
-const villageGrainByScene=new WeakMap(),villageConcreteByScene=new WeakMap();
+const villageGrainByScene=new WeakMap(),villageConcreteByScene=new WeakMap(),villagePaversByScene=new WeakMap();
+// Follow the existing KAIST-derived scene grain cache: reuse the original
+// color/relief pair for separate plaza and path meshes in the same scene.
+function villagePaverTextures(T,scene){
+ let textures=villagePaversByScene.get(scene);
+ if(!textures){
+  const map=new T.DataTexture(paverPixels(),64,64);
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
+  map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true;
+  const bumpMap=new T.DataTexture(paverReliefPixels(),64,64);
+  bumpMap.wrapS=bumpMap.wrapT=T.RepeatWrapping;bumpMap.magFilter=T.LinearFilter;
+  bumpMap.minFilter=T.LinearMipmapLinearFilter;bumpMap.generateMipmaps=true;bumpMap.needsUpdate=true;
+  textures={map,bumpMap};villagePaversByScene.set(scene,textures);
+ }
+ return textures;
+}
 function villageGrain(T,scene){
  let grain=villageGrainByScene.get(scene);
  if(!grain){
@@ -373,20 +389,16 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
  const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
- const map=new T.DataTexture(paverPixels(),64,64);
- map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
- map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
- // Authored pixel values describe display-referred greys, not linear light.
- map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true;
- const bumpMap=new T.DataTexture(paverReliefPixels(),64,64);
- bumpMap.wrapS=bumpMap.wrapT=T.RepeatWrapping;bumpMap.magFilter=T.LinearFilter;
- bumpMap.minFilter=T.LinearMipmapLinearFilter;bumpMap.generateMipmaps=true;bumpMap.needsUpdate=true;
- const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide,map,bumpMap,bumpScale:.004});
- // Reuse the authorized KAIST aggregate and repair-seal texture already
- // exposed by UW streets.js. Same two-metre world UV scale and road tint;
- // do not infer asphalt from generic 'paved' or untagged footways.
- const materials=[plain,units],textures=[map,bumpMap];
  const hasPlain=g.groups.some(group=>group.materialIndex===0),hasUnits=g.groups.some(group=>group.materialIndex===1),hasConcrete=g.groups.some(group=>group.materialIndex===3);
+ // Keep the material slot even if unused, but do not allocate its textures.
+ const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
+ const materials=[plain,units],textures=[];
+ if(hasUnits){
+  const {map,bumpMap}=villagePaverTextures(T,scene);
+  units.map=map;units.bumpMap=bumpMap;units.bumpScale=.004;
+  textures.push(map,bumpMap);
+ }
+ // Reuse the existing KAIST aggregate texture for explicit asphalt/concrete.
  if(hasPlain||hasUnits||hasConcrete||g.userData.osmAsphaltIds.length){
   const grain=villageGrain(T,scene);textures.push(grain);
   if(hasPlain)applyVillagePavementGrain(plain,grain);
