@@ -35,7 +35,15 @@ export const LORE=[
  // Existing mapped discovery targets and Gwanak tour.js stamp-rally interface; no new coordinates.
  {"id":"odegaard-recording","title":"The Quiet Recording Booth","category":"Libraries","place":"Odegaard Undergraduate Library","fact":"Odegaard's study facilities include a booth for recording sound, alongside spaces for group work.","question":"Which facility helps students record audio?","options":["A recording booth","A rowing dock","A bowling lane"],"answer":0,"source":"https://www.washington.edu/visit/campus-highlights-guide/"},
  {"id":"hub-bowling","title":"A Strike Between Lectures","category":"Campus life","place":"Husky Union Building","fact":"HUB Games operates a twelve-lane bowling alley inside the student union.","question":"How many bowling lanes does HUB Games have?","options":["Four","Twelve","Twenty-four"],"answer":1,"source":"https://hub.washington.edu/play/bowling/"},
- {"id":"allen-library-1990","title":"Room for Another Million Books","category":"Libraries","place":"Allen Library","fact":"Allen Library was completed in 1990 with space to shelve more than a million volumes.","question":"In which year was Allen Library completed?","options":["1926","1962","1990"],"answer":2,"source":"https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/"}
+ {"id":"allen-library-1990","title":"Room for Another Million Books","category":"Libraries","place":"Allen Library","fact":"Allen Library was completed in 1990 with space to shelve more than a million volumes.","question":"In which year was Allen Library completed?","options":["1926","1962","1990"],"answer":2,"source":"https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/"},
+ // Reuse existing Gwanak tour.js-derived stamp and route interfaces; Seattle targets are unchanged.
+ {"id":"odegaard-research-question","title":"A Question Worth Asking","category":"Research","place":"Odegaard Undergraduate Library","fact":"The Odegaard Writing and Research Center helps students refine research questions and locate relevant sources.","question":"What can the center help a student do?","options":["Reserve a stadium","Refine a research question","Register a robot"],"answer":1,"source":"https://lib.uw.edu/student-programs/student-guide/"},
+ {"id":"allen-research-commons","title":"Find a Collaborator","category":"Research","place":"Allen Library","fact":"The Research Commons in the Suzzallo and Allen library complex offers technology-supported space for collaborative academic work.","question":"What is the Research Commons designed to support?","options":["Car maintenance","Swimming practice","Collaborative research work"],"answer":2,"source":"https://nstp.uw.edu/orientation/content-areas/husky-guide-web-version/campus-engagement/"},
+ {"id":"gates-robotics","title":"Robots Need Teammates","category":"Research","place":"Bill & Melinda Gates Center","fact":"The Gates Center contains a shared robotics laboratory designed to support collaboration between robotics researchers.","question":"What research facility does the Gates Center house?","options":["A shared robotics laboratory","A rowing boathouse","An astronomical observatory"],"answer":0,"source":"https://www.cs.washington.edu/who-we-are/lab/facilities/"},
+ // Gwanak tour.js stamp rally, using existing UW OSM-derived targets.
+ {"id":"odegaard-wellness","title":"The Study Break","category":"Campus life","place":"Odegaard Undergraduate Library","fact":"Odegaard Library has a Wellness Room on its third floor where students can take a break from studying.","question":"What is the Wellness Room intended for?","options":["Taking a restorative break","Testing engines","Practicing rowing"],"answer":0,"source":"https://lib.uw.edu/locations-hours/spaces-technology/study-spaces/"},
+ {"id":"hub-esports","title":"The Team Practice Room","category":"Student organizations","place":"Husky Union Building","fact":"The HUB Esports Lounge serves both casual players and the official UW competitive gaming teams as a practice space.","question":"Which teams practice at the lounge?","options":["Rowing teams","UW esports teams","Track relay teams"],"answer":1,"source":"https://hub.washington.edu/play/esports/"},
+ {"id":"meany-studio","title":"The Small Stage","category":"Campus life","place":"Meany Hall","fact":"Meany's lower-level Studio Theatre is a black box performance space used by UW music, drama, dance and digital arts programs.","question":"What kind of theater is the Studio Theatre?","options":["Outdoor amphitheater","Cinema multiplex","Black box theater"],"answer":2,"source":"https://meanycenter.org/visit/venues/meany-hall-studio-theatre"}
 ];
 // Directly adapted from Gwanak tour.js routeProg (blob 1a934fa0902e5bef400b2d58c1711ec6aa6a7a91).
 export function routeProg(R,stamps){return R.stops.filter(s=>stamps[s]).length;}
@@ -45,7 +53,9 @@ export const RALLIES=[
  {id:'campus-connections',name:'Campus Connections',story:'Fictional activity: build a campus resource notebook by learning about student groups and research mentors. This is not an official event or application.',stops:['rso-fair','hub-rso','research-opportunities']},
  {"id":"neighborhood-notebook","name":"The Neighborhood Notebook","story":"Fictional activity: a student zine editor wants a three-stop field report. Find the art-fair history on The Ave, follow the old railway corridor, and finish at University Village. The editor has promised to pay in exposure. Again. No real event or business affiliation is implied.","stops":["ave-streetfair","burke-rail-trail","uvillage-open-air"]},
  {"id":"campus-resource-rally","name":"The Three-Stop Field Guide","story":"Fictional activity: a new Husky is assembling a pocket guide to research, libraries and the arts. Collect the three stamps before the guide goes to imaginary print. No official advising, theater booking or library access is implied.","stops":["allen-library-legacy","mary-gates-advising","meany-stages"]},
- {"id":"after-class-detour","name":"The After-Class Detour","story":"Fictional activity: a student has one free afternoon and a wildly overambitious itinerary. Collect three exterior discovery stamps for a study break, a bowling fact and a library history quiz. No real bookings, building access or event participation are implied.","stops":["odegaard-recording","hub-bowling","allen-library-1990"]}
+ {"id":"after-class-detour","name":"The After-Class Detour","story":"Fictional activity: a student has one free afternoon and a wildly overambitious itinerary. Collect three exterior discovery stamps for a study break, a bowling fact and a library history quiz. No real bookings, building access or event participation are implied.","stops":["odegaard-recording","hub-bowling","allen-library-1990"]},
+ {"id":"research-toolkit","name":"The Research Toolkit Trail","story":"Fictional activity: prepare a mock research proposal by collecting a question, a collaboration tip and a robotics fact. All stops are exterior discoveries; no real lab access, advising or research participation is implied.","stops":["odegaard-research-question","allen-research-commons","gates-robotics"]},
+ {"id":"creative-campus","name":"The Creative Campus Circuit","story":"Fictional activity: a student radio producer needs a field guide to taking breaks, playing together and making art. Collect three exterior stamps for an imaginary campus broadcast. No actual booking, event entry or team membership is implied.","stops":["odegaard-wellness","hub-esports","meany-studio"]}
 ];
 // Gwanak tour.js nextStop: first unfinished mapped stop; UW also supports knowledge-only cards.
 export function nextRallyCard(route,stamps,landmarks){
@@ -64,6 +74,37 @@ export function matchesCodexCard(card,stamps,ready,searchQ='',statusFilter='all'
  if(ok&&categoryFilter!=='all')ok=card.category===categoryFilter;
  if(ok&&q){const hay=card.title+' '+card.category+' '+(card.place||'')+' '+card.fact;ok=hay.toLowerCase().includes(q);}
  return ok;
+}
+// Adapted from Gwanak tour.js achList/tabAch (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+// UW stamps already require a correct quiz; derive milestones from existing saves,
+// not a second achievement store or upstream points/award state.
+export function codexMilestones(stamps){
+ const st=LORE.filter(c=>stamps[c.id]===true).length;
+ const rt=RALLIES.filter(r=>routeProg(r,stamps)===r.stops.length).length;
+ return [
+  ['First stamp',st,1],
+  ['Ten campus stamps',st,10],
+  ['Complete campus codex',st,LORE.length],
+  ['First completed quest',rt,1],
+  ['Stamp rally master',rt,RALLIES.length]
+ ].map(([name,value,goal])=>({name,value,goal,complete:value>=goal}));
+}
+// Gwanak tour.js dailyDef/tabToday and hashS/rng (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+// Reuse its deterministic daily landmark selection, with UW mapped cards only.
+// Seattle civil date, independent of the browser's timezone; no new save state.
+const seattleDayFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
+const hashS=s=>{let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+const rng=seed=>{let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};};
+export function dailyCampusSpotlight(landmarks,now=new Date()){
+ const parts=Object.fromEntries(seattleDayFormat.formatToParts(now).map(p=>[p.type,p.value]));
+ const date=parts.year+'-'+parts.month+'-'+parts.day;
+ const names=new Set(landmarks.map(p=>p.name));
+ // One featured card per mapped place, so libraries with many facts do not dominate.
+ const byPlace=new Map();
+ for(const card of LORE)if(card.place&&names.has(card.place)&&!byPlace.has(card.place))byPlace.set(card.place,card);
+ const pool=[...byPlace.values()];
+ const random=rng(hashS('daily'+date));
+ return {date,card:pool[Math.floor(random()*pool.length)]||null};
 }
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
 export function mountCodex({progress,landmarks=[]}){
@@ -102,12 +143,38 @@ export function mountCodex({progress,landmarks=[]}){
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
  }
  function routeList(){refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+  // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
+  // completion meter, collected-stop marks and optional route guidance.
+  // Use native progress semantics and existing UW availability checks.
+  body.append(create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.'));
+  const milestones=codexMilestones(stamps),summary=create('section');summary.setAttribute('aria-label','Quest milestones');
+  summary.append(create('h3','Quest milestones'),create('p',milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned'));
+  for(const m of milestones){const item=create('p',(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal);summary.append(item);}
+  body.append(summary);
   for(const route of RALLIES){const row=create('div');row.className='gm-sec';const n=routeProg(route,stamps);row.append(create('h3',route.name),create('p',route.story),create('p',n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'')));
-   const follow=create('button',active===route?'Stop following':'Follow '+route.name);follow.type='button';follow.onclick=()=>{setActive(active===route?null:route);routeList()};row.append(follow);
-   for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',card.place?card.place+' · '+(stamps[id]?'Collected':instruction(card)):'Knowledge quiz'));}body.append(row);}
+   const meter=create('progress');meter.max=route.stops.length;meter.value=n;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');row.append(meter);
+   const suggested=nextRallyCard(route,stamps,landmarks);
+   const missing=route.stops.filter(id=>!stamps[id]&&!available(LORE.find(c=>c.id===id))).length;
+   if(suggested)row.append(create('p','Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title)));
+   if(missing)row.append(create('p',missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.'));
+   // Gwanak tour.js tabRoutes disables following an already completed route.
+   // UW also disables routes with no available unfinished stop, while keeping the
+   // active route stoppable (including a completed or temporarily unavailable one).
+   const isActive=active===route;
+   const follow=create('button',isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name);
+   follow.type='button';follow.disabled=!isActive&&!suggested;
+   follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);routeList()};row.append(follow);
+   for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[id]?'Collected':instruction(card))));}body.append(row);}
  }
  function home(){refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+(card.place?' · '+instruction(card):'') ));body.append(row);cardRows.push([card,row]);}applyFilter();
+  const spotlight=dailyCampusSpotlight(landmarks);
+  if(spotlight.card){
+   const featured=spotlight.card,section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
+   const view=create('button','Open daily spotlight');view.type='button';view.onclick=()=>detail(featured);
+   section.append(create('h3','Daily campus spotlight'),create('p',spotlight.date+' · '+featured.place+' · '+featured.title),create('p',stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured)),view);
+   body.append(section);
+  }
+  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)) ));body.append(row);cardRows.push([card,row]);}applyFilter();
  }
  function detail(card){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
   for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}

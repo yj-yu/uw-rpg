@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=async p=>import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL(p,import.meta.url),'utf8')).toString('base64'));
 const {appendCodexTargets,appendSeattleCultureTargets,CODEX_SITES}=await load('../systems/codex-targets.js');
-const {LORE,RALLIES,routeProg,nextRallyCard,matchesCodexCard,mountCodex}=await load('../systems/campus-codex.js');
+const {LORE,RALLIES,routeProg,nextRallyCard,matchesCodexCard,codexMilestones,dailyCampusSpotlight,mountCodex}=await load('../systems/campus-codex.js');
 const world=JSON.parse(readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
 const rings=world.buildings.map(b=>({p:b.points,x0:Math.min(...b.points.map(p=>p[0])),x1:Math.max(...b.points.map(p=>p[0])),z0:Math.min(...b.points.map(p=>p[1])),z1:Math.max(...b.points.map(p=>p[1]))}));
 function inside(x,z,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ins=!ins}return ins}
@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,33);
+assert.ok(denny);assert.equal(LORE.length,39);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -102,7 +102,12 @@ button('Meet the Campus Clubs');button('Meeting student organizations');
 assert.ok(has('History stamp collected'));
 const otherTab=JSON.parse(store.get('uw-campus-codex-v1'));otherTab['future-feature']=true;otherTab['research-opportunities']=true;store.set('uw-campus-codex-v1',JSON.stringify(otherTab));
 button('All cards');assert.equal(ui.count,Object.keys(otherTab).filter(id=>LORE.some(c=>c.id===id)).length);
-button('Campus quests');button('Follow Campus Connections');assert.ok(has('Quest complete!'));
+button('Campus quests');
+const completedConnections=all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent==='Completed: Campus Connections');
+assert.equal(completedConnections.disabled,true);
+completedConnections.onclick();
+assert.equal(store.get('uw-campus-codex-active-v1'),'');
+assert.ok(has('Quest complete!'));
 button('All cards');category.value='all';input.value='burke';input.oninput();button('A Museum of Living Research');button('Burke Museum');
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['research-opportunities'],true);
@@ -171,3 +176,153 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.ok(detourSaved.founding&&detourSaved['foreign-valid-stamp']);
  for(const [id] of expectedDetour)assert.equal(detourSaved[id],true);
  console.log('After-class rally: mapped targets, quiz gating, sequential guidance and legacy saves passed');
+
+ // Research Toolkit uses the same OSM-derived exterior targets and existing stamp flow.
+ const toolkit=RALLIES.find(r=>r.id==='research-toolkit');
+ const expectedToolkit=[["odegaard-research-question","Odegaard Undergraduate Library","Refine a research question"],["allen-research-commons","Allen Library","Collaborative research work"],["gates-robotics","Bill & Melinda Gates Center","A shared robotics laboratory"]];
+ assert.deepEqual(toolkit.stops,expectedToolkit.map(v=>v[0]));
+ assert.equal(nextRallyCard(toolkit,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'foreign-valid-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const toolkitProgress={state:{visited:[]}};
+ let toolkitUI=mountCodex({progress:toolkitProgress,landmarks});toolkitUI.open();
+ button('Campus quests');button('Follow The Research Toolkit Trail');
+ for(const [id,name,answer] of expectedToolkit){
+  const card=LORE.find(c=>c.id===id),target=landmarks.find(p=>p.name===name);
+  assert.equal(card.place,name);assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(toolkitUI.nextTarget.name,name);
+  const count=toolkitUI.count;
+  button('Next quest step');button(card.options[(card.answer+1)%card.options.length]);assert.equal(toolkitUI.count,count);
+  button(answer);assert.equal(toolkitUI.count,count);assert.ok(has('Visit '+name));
+  toolkitProgress.state.visited.push(name);button(answer);assert.equal(toolkitUI.count,count+1);
+  button(answer);assert.equal(toolkitUI.count,count+1);
+ }
+ assert.equal(toolkitUI.nextTarget,null);assert.ok(has('Quest complete!'));
+ toolkitUI=mountCodex({progress:toolkitProgress,landmarks});toolkitUI.open();
+ assert.equal(toolkitUI.count,4);assert.ok(has('Quest complete!'));
+ const toolkitSaved=JSON.parse(store.get('uw-campus-codex-v1'));
+ assert.ok(toolkitSaved.founding&&toolkitSaved['foreign-valid-stamp']);
+ for(const [id] of expectedToolkit)assert.equal(toolkitSaved[id],true);
+ console.log('Research Toolkit: mapped targets, quiz gating, sequential guidance and legacy saves passed');
+
+ // Gwanak tour.js-style rally meters and stop status, including incomplete map builds.
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,quad:true}));
+ store.delete('uw-campus-codex-active-v1');
+ const meterProgress={state:{visited:[]}};
+ const meterUI=mountCodex({progress:meterProgress,landmarks:[{name:'The Quad',x:0,z:0},{name:'Odegaard Undergraduate Library',x:1,z:1}]});
+ meterUI.open();button('Campus quests');
+ const welcomeRow=()=>all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.tag==='h3'&&c.textContent==='Welcome Week Walk'));
+ const welcomeMeter=()=>welcomeRow().children.find(e=>e.tag==='progress');
+ assert.equal(welcomeMeter().max,3);assert.equal(welcomeMeter().value,1);
+ assert.equal(welcomeMeter()['aria-label'],'Welcome Week Walk stamp progress');
+ assert.ok(all(welcomeRow()).some(e=>e.textContent==='Next suggested stop: Odegaard Undergraduate Library'));
+ assert.ok(all(welcomeRow()).some(e=>e.textContent==='1 remaining map stop is unavailable in this build.'));
+ button('Follow Welcome Week Walk');assert.equal(meterUI.nextTarget.name,'Odegaard Undergraduate Library');
+ meterProgress.state.visited.push('Odegaard Undergraduate Library');button('Campus quests');
+ assert.ok(all(welcomeRow()).some(e=>e.textContent==='Next suggested stop: Tools for the Quarter'));
+ button('Tools for the Quarter');button('Writing and research help');button('Campus quests');
+ assert.equal(welcomeMeter().value,2);assert.equal(meterUI.nextTarget,null);
+ assert.ok(has('Remaining map stop unavailable in this build'));
+ assert.ok(!all(welcomeRow()).some(e=>e.textContent.startsWith('Next suggested stop:')));
+ button('All cards');
+ const quadRow=all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.textContent==='✓ A Grove in Bloom'));
+ assert.ok(all(quadRow).some(e=>e.textContent==='Nature · Collected'));
+ const foundingRow=all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.textContent==='✓ A University Before Seattle Grew'));
+ assert.ok(all(foundingRow).some(e=>e.textContent==='History · Collected'));
+ console.log('Rally meters, next-stop suggestions, unavailable map stops and collected status passed');
+
+ // Gwanak tour achievements are derived from UW's known stamp IDs and routes.
+ const completeWelcome=Object.fromEntries(RALLIES[0].stops.map(id=>[id,true]));
+ assert.equal(codexMilestones({foreign:true})[0].value,0);
+ assert.equal(codexMilestones(completeWelcome)[3].complete,true);
+ assert.equal(codexMilestones(completeWelcome)[4].complete,false);
+ const allKnown=Object.fromEntries(LORE.map(c=>[c.id,true]));
+ assert.ok(codexMilestones(allKnown).every(m=>m.complete));
+ assert.equal(codexMilestones(allKnown)[2].goal,LORE.length);
+ assert.equal(codexMilestones(allKnown)[4].goal,RALLIES.length);
+ store.set('uw-campus-codex-v1',JSON.stringify({...completeWelcome,foreign:true}));
+ const milestoneUI=mountCodex({progress:meterProgress,landmarks});milestoneUI.open();
+ button('Campus quests');assert.ok(has('2 / 5 milestones earned'));
+ assert.ok(has('✓ First completed quest · 1 / 1'));
+ assert.ok(has('Ten campus stamps · 3 / 10'));
+ assert.equal(JSON.parse(store.get('uw-campus-codex-v1')).foreign,true);
+ console.log('Derived quest milestones and save compatibility passed');
+
+ // Creative Campus uses existing mapped exterior targets and monotonic legacy stamps.
+ const creative=RALLIES.find(r=>r.id==='creative-campus');
+ const expectedCreative=[["odegaard-wellness","Odegaard Undergraduate Library","Taking a restorative break"],["hub-esports","Husky Union Building","UW esports teams"],["meany-studio","Meany Hall","Black box theater"]];
+ assert.deepEqual(creative.stops,expectedCreative.map(v=>v[0]));
+ assert.equal(nextRallyCard(creative,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'foreign-valid-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const creativeProgress={state:{visited:[]}};
+ let creativeUI=mountCodex({progress:creativeProgress,landmarks});creativeUI.open();
+ button('Campus quests');button('Follow The Creative Campus Circuit');
+ for(const [id,name,answer] of expectedCreative){
+  const card=LORE.find(c=>c.id===id),target=landmarks.find(p=>p.name===name);
+  assert.equal(card.place,name);assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(creativeUI.nextTarget.name,name);
+  const count=creativeUI.count;
+  button('Next quest step');button(card.options[(card.answer+1)%card.options.length]);assert.equal(creativeUI.count,count);
+  button(answer);assert.equal(creativeUI.count,count);assert.ok(has('Visit '+name));
+  creativeProgress.state.visited.push(name);button(answer);assert.equal(creativeUI.count,count+1);
+  button(answer);assert.equal(creativeUI.count,count+1);
+ }
+ assert.equal(creativeUI.nextTarget,null);assert.ok(has('Quest complete!'));
+ creativeUI=mountCodex({progress:creativeProgress,landmarks});creativeUI.open();
+ assert.equal(creativeUI.count,4);assert.ok(has('Quest complete!'));
+ const creativeSaved=JSON.parse(store.get('uw-campus-codex-v1'));
+ assert.ok(creativeSaved.founding&&creativeSaved['foreign-valid-stamp']);
+ for(const [id] of expectedCreative)assert.equal(creativeSaved[id],true);
+ console.log('Creative Campus: existing mapped stops, quiz gating, guidance and legacy saves passed');
+
+ // Gwanak tabRoutes guard: completed and unavailable routes cannot replace guidance.
+ store.set('uw-campus-codex-v1',JSON.stringify(completeWelcome));
+ store.delete('uw-campus-codex-active-v1');
+ const guardLandmarks=[{name:'Paul G. Allen Center',x:0,z:0}];
+ const guardUI=mountCodex({progress:{state:{visited:[]}},landmarks:guardLandmarks});
+ const guardButton=t=>all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent===t);
+ guardUI.open();button('Campus quests');button('Follow Postdoc Poster Trail');
+ assert.equal(guardUI.nextTarget.name,'Paul G. Allen Center');
+ assert.equal(guardButton('Completed: Welcome Week Walk').disabled,true);
+ assert.equal(guardButton('Unavailable: The Neighborhood Notebook').disabled,true);
+ guardButton('Completed: Welcome Week Walk').onclick();
+ assert.equal(store.get('uw-campus-codex-active-v1'),'research');
+ guardButton('Unavailable: The Neighborhood Notebook').onclick();
+ assert.equal(store.get('uw-campus-codex-active-v1'),'research');
+ assert.equal(guardUI.nextTarget.name,'Paul G. Allen Center');
+ button('Stop following');assert.equal(store.get('uw-campus-codex-active-v1'),'');
+ // A route completed in another tab after rendering cannot become active.
+ const staleFollow=guardButton('Follow Postdoc Poster Trail');
+ store.set('uw-campus-codex-v1',JSON.stringify({...completeWelcome,...Object.fromEntries(RALLIES[1].stops.map(id=>[id,true]))}));
+ staleFollow.onclick();assert.equal(store.get('uw-campus-codex-active-v1'),'');
+ assert.equal(guardButton('Completed: Postdoc Poster Trail').disabled,true);
+ // Legacy saved active routes remain stoppable even when complete.
+ store.set('uw-campus-codex-active-v1','welcome');
+ const restoredGuard=mountCodex({progress:{state:{visited:[]}},landmarks:guardLandmarks});
+ restoredGuard.open();button('Campus quests');
+ assert.equal(guardButton('Stop following').disabled,false);assert.equal(restoredGuard.nextTarget,null);
+ button('Stop following');assert.equal(store.get('uw-campus-codex-active-v1'),'');
+ console.log('Completed, unavailable, stale and restored active route controls passed');
+
+ // Gwanak dailyDef/tabToday: Seattle date and mapped-place selection, no new saves.
+ const beforeMidnight=new Date('2026-12-06T07:59:59Z');
+ const afterMidnight=new Date('2026-12-06T08:00:00Z');
+ const dailyPlaces=[{name:'The Quad'},{name:'Husky Union Building'},{name:'Odegaard Undergraduate Library'}];
+ assert.equal(dailyCampusSpotlight(dailyPlaces,beforeMidnight).date,'2026-12-05');
+ assert.equal(dailyCampusSpotlight(dailyPlaces,afterMidnight).date,'2026-12-06');
+ const pick=dailyCampusSpotlight(dailyPlaces,afterMidnight);
+ assert.ok(dailyPlaces.some(p=>p.name===pick.card.place));
+ assert.equal(dailyCampusSpotlight([...dailyPlaces].reverse(),afterMidnight).card.id,pick.card.id);
+ assert.equal(dailyCampusSpotlight([],afterMidnight).card,null);
+ assert.equal(dailyCampusSpotlight([{name:'The Quad'}],afterMidnight).card.place,'The Quad');
+ assert.equal(dailyCampusSpotlight(dailyPlaces,new Date('2026-07-01T07:00:00Z')).date,'2026-07-01');
+ assert.equal(dailyCampusSpotlight(dailyPlaces,new Date('2026-07-01T06:59:59Z')).date,'2026-06-30');
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-feature':true}));
+ const dailySave=store.get('uw-campus-codex-v1');
+ const dailyUI=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}]});dailyUI.open();
+ assert.ok(has('Daily campus spotlight'));
+ button('Open daily spotlight');assert.ok(has('Real campus fact:'));assert.ok(has('A Grove in Bloom'));
+ button('Washington Park Arboretum');assert.ok(has('Visit The Quad'));
+ assert.equal(store.get('uw-campus-codex-v1'),dailySave);
+ console.log('Seattle daily spotlight, mapped-only selection and existing quiz gating passed');

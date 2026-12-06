@@ -408,7 +408,7 @@ export function researchPlan(b) {
       // face and backing plane as its adjoining jambs and horizontal rails.
       const northUpper=!podium&&nx>.30&&nz<-.30&&len>=8&&w>.32;
       // Keep ordinary upper mullions flush with the existing perimeter rails.
-      add(northPodium?"black":"metal",t,cy,finBay?.105:.055,gh,(northPodium||northUpper)?.08:finBay?.22:.16,(northPodium||northUpper)?.16:.14);
+      add((northPodium||northUpper)?"black":"metal",t,cy,finBay?.105:.055,gh,(northPodium||northUpper)?.08:finBay?.22:.16,(northPodium||northUpper)?.16:.14);
       if(northPodium){
        panels.at(-1).lsbPodiumFrame="mullion";
        const jamb=.055,rail=.055,center=.055,half=(w-2*jamb-center)/2;
@@ -435,16 +435,16 @@ export function researchPlan(b) {
        const jamb=.05,rail=.045,center=.055,cy=y+fh*.52;
        const half=(w-2*jamb-center)/2;
        for(const side of [-1,1]){
-        add("metal",t+side*(w-jamb)/2,cy,jamb,glassHeight,.08,.16);
+        add("black",t+side*(w-jamb)/2,cy,jamb,glassHeight,.08,.16);
         panels.at(-1).lsbNorthWindowFrame="jamb";
         for(const level of [-1,1]){
-         add("metal",t+side*(center/2+half/2),cy+level*(glassHeight-rail)/2,half,rail,.08,.16);
+         add("black",t+side*(center/2+half/2),cy+level*(glassHeight-rail)/2,half,rail,.08,.16);
          panels.at(-1).lsbNorthWindowFrame=level<0?"sill":"head";
         }
         // Mission Glass close-up shows a slim horizontal joint across the
         // vertical blue glazing. Split at the existing center mullion and
         // jambs; estimated upper transom position and 35 mm face.
-        add("metal",t+side*(center/2+half/2),cy+glassHeight*.28,half,.035,.08,.16);
+        add("black",t+side*(center/2+half/2),cy+glassHeight*.28,half,.035,.08,.16);
         panels.at(-1).lsbNorthWindowFrame="transom";
        }
       }
