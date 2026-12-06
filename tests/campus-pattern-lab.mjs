@@ -572,6 +572,40 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   delete doc.defaultView;
  }
 
+
+ // Husky Surplus Squad: source links, visit gates, staged review and save compatibility.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));store.set('uw-campus-codex-active-v1','');
+  const trail=RALLIES.find(r=>r.id==='uw-food-recovery-trail');
+  check(!!trail,'surplus trail exists');
+  check(trail.stops.join()==='uw-food-pantry-guide,uw-food-gleaning-team,uw-food-recovery-review','surplus stable IDs');
+  const points=[{name:'Husky Union Building',x:1,z:1},{name:'The Quad',x:2,z:2}];
+  const p={state:{visited:[]}},ui=mount({progress:p,landmarks:points},doc,storage);ui.open();
+  click('Campus quests');click('Follow '+trail.name);
+  check(ui.nextTarget?.name==='Husky Union Building','surplus HUB map target');
+  for(const [i,id] of trail.stops.slice(0,2).entries()){
+   const c=LORE.find(x=>x.id===id);click(i?'Continue followed quest':'Next quest step');
+   check(all(body).some(e=>e.tag==='a'&&e.href===c.source),'surplus official source');
+   click(c.options[(c.answer+1)%c.options.length]);check(ui.count===i+1,'surplus wrong answer');
+   if(!i){click(c.options[c.answer]);check(ui.count===1,'surplus visit required');p.state.visited.push(c.place);}
+   click(c.options[c.answer]);check(ui.count===i+2,'surplus fact award');
+   click(c.options[c.answer]);check(ui.count===i+2,'surplus repeat safe');
+  }
+  check(ui.nextTarget?.name==='The Quad','surplus Quad map target');
+  click('Continue followed quest');const c=LORE.find(x=>x.id===trail.stops[2]);
+  check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'surplus fiction label');
+  check(!all(body).some(e=>e.tag==='a'),'surplus no invented source');
+  click(c.exercise[0].options[c.exercise[0].answer]);check(ui.count===3&&!button('Next review'),'surplus review visit gate');
+  p.state.visited.push('The Quad');
+  for(const [i,q] of c.exercise.entries()){
+   click(q.options[(q.answer+1)%q.options.length]);check(ui.count===3,'surplus wrong retry');
+   click(q.options[q.answer]);if(i<c.exercise.length-1){check(ui.count===3,'surplus no partial award');click('Next review');}
+  }
+  check(ui.count===4&&ui.nextTarget===null,'surplus complete');
+  const saved=JSON.parse(store.get('uw-campus-codex-v1'));check(trail.stops.every(id=>saved[id])&&saved.founding&&saved['future-stamp'],'surplus preserves old and unknown stamps');
+  body.replaceChildren();const restored=mount({progress:p,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'surplus restore');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
