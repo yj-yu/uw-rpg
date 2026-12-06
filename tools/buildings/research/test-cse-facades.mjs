@@ -264,7 +264,7 @@ for(const b of hits){
    const get=k=>parts.find(a=>a.allenEntry===k);
    const head=get('head'),top=get('top'),threshold=get('threshold'),center=get('center'),pane=get('transomGlass');
    const sides=parts.filter(a=>a.allenEntry==='side');
-   assert.equal(parts.length,9);assert(head&&top&&threshold&&center&&pane);assert.equal(sides.length,2);
+   assert.equal(parts.length,15);assert(head&&top&&threshold&&center&&pane);assert.equal(sides.length,2);
    const u=a=>(a.x-head.x)*Math.cos(head.angle)-(a.z-head.z)*Math.sin(head.angle);
    const eq=(a,b)=>assert(Math.abs(a-b)<1e-7);
    const bottom=a=>a.y-a.ht/2,high=a=>a.y+a.ht/2;
@@ -290,7 +290,23 @@ for(const b of hits){
   assert(leaves.every(a=>Math.abs(normal(a)-.105)<1e-7));
   const handles=p.panels.filter(a=>a.mat==='metal'&&a.ht===.46&&a.d===.075);
   assert.equal(handles.length,2);
-  assert(handles.every(a=>Math.abs(normal(a)-.18)<1e-7&&a.y-a.ht/2>.06&&a.y+a.ht/2<leaves[0].y+leaves[0].ht/2));
+  assert(handles.every(a=>a.allenEntry==='pull'&&Math.abs(normal(a)-.22)<1e-7&&a.y-a.ht/2>.06&&a.y+a.ht/2<leaves[0].y+leaves[0].ht/2));
+  const mounts=p.panels.filter(a=>a.allenEntry==='mount');
+  assert.equal(mounts.length,4);
+  for(const handle of handles){
+   const leaf=leaves.find(a=>Math.abs(along(a)-along(handle))<a.w/2);
+   assert(leaf);
+   const pair=mounts.filter(a=>Math.abs(along(a)-along(handle))<1e-7);
+   assert.equal(pair.length,2);
+   for(const a of pair){
+    assert.equal(a.angle,handle.angle);
+    assert(Math.abs(normal(a)-a.d/2-normal(leaf)-leaf.d/2)<1e-7);
+    assert(Math.abs(normal(a)+a.d/2-normal(handle)+handle.d/2)<1e-7);
+    assert(Math.abs(Math.abs(a.y-handle.y)-.18)<1e-7);
+    assert(Math.abs(along(a)-along(leaf))+a.w/2<=leaf.w/2);
+    assert(Math.abs(a.y-handle.y)+a.ht/2<=handle.ht/2);
+   }
+  }
   assert(p.panels.some(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07&&Math.abs(along(a))<1e-7));
   assert(p.panels.some(a=>a.mat==='metal'&&a.d===.56));
   const fh=p.h/6,ground=p.panels.filter(a=>a.mat==='glass'&&Math.abs(a.y-a.ht/2-.52)<1e-8);

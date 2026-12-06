@@ -210,13 +210,27 @@ export function markedCycleCrossing(tags){
  return tags.highway==='cycleway'&&tags.cycleway==='crossing'&&/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??'');
 }
 
+// SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+// separates different OSM layers and bridges when matching nearby roads.
+// Apply that guard to shared-node crossing paint gaps. Missing layer is
+// the OSM default (0); malformed layers must not match another surface.
+function crossingLayerKey(point,tags){
+ if(tags.bridge&&tags.bridge!=='no')return null;
+ const raw=String(tags.layer??'0');
+ if(!/^[+-]?\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))return null;
+ return Number(raw)+'|'+String(point);
+}
+
 function crossingClearances(roads){
  const points=new Map();
  for(const {points:ring,tags={}} of roads){
   if((tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
   const setback=(markedCycleCrossing(tags)?streetVisualWidth(tags):(mappedRoadWidth(tags.width)||WIDTH.footway))*.65+.24;
-  for(const p of ring)points.set(String(p),Math.max(points.get(String(p))??0,setback));
+  for(const p of ring){
+   const key=crossingLayerKey(p,tags);
+   if(key!==null)points.set(key,Math.max(points.get(key)??0,setback));
+  }
  }
  return points;
 }
@@ -343,7 +357,10 @@ export function streetVisualWidth(tags){
 // Keep the existing two-way class fallback and eight-lane rendering cap.
 export function streetLaneCount(tags){
  const oneWay=['yes','1','true','-1'].includes(tags.oneway);
- const explicit=oneWay?(/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0):parseInt(tags.lanes);
+ // Apply the existing KAIST-derived one-way integer guard to both directions.
+ // Raw OSM values such as '3;4' or '3.5' are not a resolved lane count.
+ // Keep the class fallback rather than inventing paint from a numeric prefix.
+ const explicit=/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0;
  return Math.max(1,Math.min(8,explicit||(oneWay?1:/primary|secondary|tertiary|residential/.test(tags.highway||'')?2:1)));
 }
 
@@ -563,8 +580,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   // Retain UW's previous default classes; do not invent sidewalks on service roads.
   const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
   if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
-  const paintStart=deck?0:crossingGaps.get(String(a))??0;
-  const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
+  const paintStart=deck?0:crossingGaps.get(crossingLayerKey(a,t))??0;
+  const paintEnd=deck?len:len-(crossingGaps.get(crossingLayerKey(b,t))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
    if(sharedTurn){
     for(const [index,boundary] of sharedTurn.entries()){
@@ -579,9 +596,10 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   }
   // KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
   // skips service-road paint unless supported by appearance evidence.
-  // In Seattle, only apply the conservative default to driveways and
-  // parking aisles without explicit marking or mapped turning-lane evidence.
-  const unconfirmedAccessPaint=kind==='service'&&['driveway','parking_aisle'].includes(t.service)&&
+  // Extend KAIST's living_street guard to shared-space streets as well as
+  // UW's existing driveway/parking-aisle exceptions. Lane counts describe
+  // capacity, not paint. Preserve Seattle alleys and explicit marking evidence.
+  const unconfirmedAccessPaint=(kind==='living_street'||kind==='service'&&['driveway','parking_aisle'].includes(t.service))&&
    t.lane_markings==null&&!Object.keys(t).some(k=>k.startsWith('turn:lanes'));
   if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'&&!unconfirmedAccessPaint){
    for(let lane=1;lane<lanes;lane++){

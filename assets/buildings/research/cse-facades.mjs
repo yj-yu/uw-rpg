@@ -698,7 +698,15 @@ export function researchPlan(b) {
       for(const side of [-1,1]){
        add("lobby",t+side*dw/4,(sill+leafTop)/2,dw/2-jamb,leafTop-sill,.065,.205);
        panels.at(-1).allenEntry="leaf";
-       add("metal",t+side*.12,sill+dh*.48,.035,.46,.075,.28);
+       // Stand the existing pull 45 mm off the glass, with two metal mounts.
+       // These are illustrative hardware sections, not measured specifications.
+       const pullT=t+side*.12,pullY=sill+dh*.48;
+       add("metal",pullT,pullY,.035,.46,.075,.32);
+       panels.at(-1).allenEntry="pull";
+       for(const end of [-1,1]){
+        add("metal",pullT,pullY+end*.18,.035,.035,.045,.26);
+        panels.at(-1).allenEntry="mount";
+       }
        add("metal",t+side*dw/2,(upperTop+sill)/2,jamb,upperTop-sill,.18,.23);
        panels.at(-1).allenEntry="side";
       }
