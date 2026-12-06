@@ -37,12 +37,36 @@ function makeRoute(roads) {
   return {segments,distance};
 }
 
-function sample(route, at) {
+// Blend the two adjacent lane-offset vectors at each shared OSM vertex.
+ // The offset never exceeds either local lane offset, and straight portions
+ // retain their exact lane center. KAIST vehicles.js routePose (blob
+ // 71783fcdcce7f224d6617f15e5a02047eff186c0) informs axle sampling; this
+ // join is UW-specific because its road widths can change at every way.
+export function sampleShuttleRoute(route, at) {
   const wrapped = (at % route.distance + route.distance) % route.distance;
-  const segment = route.segments.find(s => wrapped < s.distance+s.length) ?? route.segments.at(-1);
-  const {x,z,ux,uz,distance,offset} = segment;
-  return [x + ux*(wrapped-distance) - uz*offset,z + uz*(wrapped-distance) + ux*offset];
+  const segments=route.segments;
+  let lo=0,hi=segments.length-1;
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(wrapped<segments[mid].distance+segments[mid].length)hi=mid;
+    else lo=mid+1;
+  }
+  const s=segments[lo], {x,z,ux,uz,distance,offset,length}=s;
+  const local=wrapped-distance;
+  let ox=-uz*offset,oz=ux*offset;
+  const side=local<=length/2?-1:1;
+  const edge=side<0?local:length-local;
+  const adjacent=segments[(lo+side+segments.length)%segments.length];
+  const span=Math.min(3,length/2,adjacent.length/2);
+  if(edge<span&&span>0){
+    const t=Math.max(0,Math.min(1,edge/span));
+    const blend=.5*(1-t*t*(3-2*t));
+    ox+=blend*(-adjacent.uz*adjacent.offset-ox);
+    oz+=blend*(adjacent.ux*adjacent.offset-oz);
+  }
+  return [x+ux*local+ox,z+uz*local+oz];
 }
+const sample=sampleShuttleRoute;
 
 // Fictional game schedule, not the real NightRide route or timetable:
  // https://transportation.uw.edu/getting-around/shuttles/nightride
