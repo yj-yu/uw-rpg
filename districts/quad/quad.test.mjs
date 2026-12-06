@@ -3100,3 +3100,32 @@ if(T){
  }
  console.log('Quad airborne diagonal facade clearance: four quadrants, live openings and broad-phase rejection');
 }
+
+
+// Match the shared KAIST-derived street renderer: a painted crossing
+// has no raised path ribbon or bend fan. Keep the same tree/root clearance.
+{
+ const {quadRoadSurfaceIndex}=await import('./index.js');
+ const points=[[0,-10],[0,0],[10,0]];
+ const cases=[
+  [{highway:'footway',footway:'crossing'},false],
+  [{highway:'footway',footway:'crossing','crossing:markings':'zebra'},false],
+  [{highway:'footway',footway:'crossing','crossing:markings':'lines'},false],
+  [{highway:'footway',footway:'crossing','crossing:markings':'surface'},true],
+  [{highway:'footway'},true],
+  [{highway:'cycleway',cycleway:'crossing','crossing:markings':'zebra:double'},false],
+  [{highway:'cycleway',cycleway:'crossing','crossing:markings':'lines'},false],
+  [{highway:'cycleway',cycleway:'crossing','crossing:markings':'surface'},true],
+  [{highway:'cycleway',cycleway:'crossing'},true]
+ ];
+ for(const [tags,ribbon] of cases){
+  const world={roads:[{tags:{...tags,width:'2'},points}]};
+  const strips=quadRoadSegments(world,[0,0],50,true);
+  assert.equal(strips.filter(s=>s[4]).length,ribbon?1:0);
+  assert.equal(strips.filter(s=>Number.isFinite(s[3])).length,ribbon?3:0);
+  assert.equal(quadPetalLift(0,-5,strips,0),ribbon?.065:0);
+  assert.equal(quadPetalLift(0,-5,quadRoadSurfaceIndex(strips)(0,-5),0),ribbon?.065:0);
+  assert.deepEqual(quadRoadSegments(world,[0,0],50),[[points[0],points[1],1],[points[1],points[2],1]]);
+ }
+ console.log('Quad painted crossings: shared ribbon parity and unchanged placement clearance');
+}
