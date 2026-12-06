@@ -1,5 +1,7 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
+import {selectTreeLocations} from '../../systems/tree-placement.js';
+import {walkLine} from '../../systems/landcover.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
@@ -77,10 +79,66 @@ export function villageFurnitureFlatOK(gnd,x,z,r){
   .every(([dx,dz])=>Math.abs(gnd(x+dx,z+dz)-h)<.45);
 }
 
+// Reuse the exact spatial clearance helpers from Village PR #35
+// (9a6fb943e860329f31437dc0686110dd70c2e3c5). The shared SNU CC0 loader
+// supplies its existing 1.4 m furniture footprint; SNU streetscape.js
+// (blob 80517567255ec4601968c7afa8a3262a38ec5b4f) reserves 1.2 m around
+// treeSpots. This is a procedural scenery buffer, not a surveyed root zone.
+ const segmentDistance=(x,z,a,b)=>{
+  const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+  const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+  return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
+ };
+
+function makeVillageBoundsLookup(items,bounds,hit){
+ const cell=20,grid=new Map(),overflow=[];
+ const key=(x,z)=>x+','+z;
+ for(const s of items){
+  const [minX,minZ,maxX,maxZ]=bounds(s);
+  const x0=Math.floor(minX/cell),x1=Math.floor(maxX/cell);
+  const z0=Math.floor(minZ/cell),z1=Math.floor(maxZ/cell);
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>4096){overflow.push(s);continue;}
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const k=key(x,z);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(s);
+  }
+ }
+ return (x,z,margin=0)=>{
+  const match=s=>hit(s,x,z,margin);
+  const x0=Math.floor((x-margin)/cell),x1=Math.floor((x+margin)/cell);
+  const z0=Math.floor((z-margin)/cell),z1=Math.floor((z+margin)/cell);
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||margin<0||(x1-x0+1)*(z1-z0+1)>4096)return items.some(match);
+  if(overflow.some(match))return true;
+  for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++)if((grid.get(key(gx,gz))||[]).some(match))return true;
+  return false;
+ };
+}
+
+export function makeVillageSegmentLookup(segments){
+ return makeVillageBoundsLookup(segments,([a,b,h])=>[
+  Math.min(a[0],b[0])-h,Math.min(a[1],b[1])-h,
+  Math.max(a[0],b[0])+h,Math.max(a[1],b[1])+h
+ ],([a,b,h],x,z,margin)=>segmentDistance(x,z,a,b)<h+margin);
+}
+
+const validVillagePoint=q=>Array.isArray(q)&&q.length===2&&Number.isFinite(q[0])&&Number.isFinite(q[1]);
+
+export function makeVillageRootClearance(locations,rootRadius=.8){
+ return makeVillageSegmentLookup(locations
+  .map(t=>t?.point)
+  .filter(validVillagePoint)
+  .map(p=>[p,p,rootRadius]));
+}
+
+export function villageTreeClearance(world,blocked){
+ const locations=selectTreeLocations(world.trees,world.treeRows,blocked,walkLine);
+ return makeVillageRootClearance(locations,1.2);
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ const nearTree=villageTreeClearance(world,blocked);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||nearTree(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
