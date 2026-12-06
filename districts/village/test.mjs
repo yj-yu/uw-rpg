@@ -2524,3 +2524,33 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village crossing refuge clearance passed:',mapped.length,'mapped ways');
 }
+
+
+// The shared KAIST parcel renderer requires the actual closed OSM outline.
+// A submillimetre final station must not replace the exact terminal node
+// of a centreline or remove a real corner from an area.
+{
+ const simple=road(99701,{...base,surface:'paved',width:'2'},[[0,0],[8,0],[8,8],[0,8],[0,0]]);
+ const close=road(99702,simple.tags,[[0,0],[8,0],[8,8],[0,8],[0,.0005],[0,0]]);
+ const open=road(99703,simple.tags,[[0,0],[8,0],[7.9995,0]]);
+ const openExact=road(99704,simple.tags,[[0,0],[7.9995,0]]);
+ const area=road(99705,{...base,highway:'pedestrian',area:'yes'},[[1,1],[7,1],[7,7],[1,7],[1.0008,1.0005],[1,1]]);
+ const before=JSON.stringify([simple,close,open,openExact,area]);
+ for(const [a,b] of [[simple,close],[open,openExact]]){
+  const g=pavingGeometry(T,[a],()=>0),h=pavingGeometry(T,[b],()=>0);
+  for(const attr of ['position','uv','normal'])assert.deepEqual(h.attributes[attr].array,g.attributes[attr].array);
+  g.dispose();h.dispose();
+ }
+ assert(isVillagePlaza(area));
+ const expected=area.points.slice(1).reduce((sum,b,i)=>sum+area.points[i][0]*b[1]-area.points[i][1]*b[0],0)/2;
+ for(const terrain of [undefined,ground]){
+  const g=pavingGeometry(T,[area],()=>0,terrain),p=g.attributes.position;
+  let total=0;
+  for(let i=0;i<p.count;i+=3)total+=Math.abs((p.getX(i+1)-p.getX(i))*(p.getZ(i+2)-p.getZ(i))-(p.getZ(i+1)-p.getZ(i))*(p.getX(i+2)-p.getX(i)))/2;
+  assert.deepEqual(g.userData.osmPlazaIds,[area.id]);
+  assert(Math.abs(total-Math.abs(expected))<.0001,'Exact mapped area, including its near-terminal corner');
+  g.dispose();
+ }
+ assert.equal(JSON.stringify([simple,close,open,openExact,area]),before);
+ console.log('Village mapped endpoint and closed parcel geometry passed');
+}
