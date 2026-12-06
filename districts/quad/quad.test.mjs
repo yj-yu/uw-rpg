@@ -2662,3 +2662,25 @@ if(T){
  patch.geometry.dispose();
  console.log('Quad root pairs clear projected brick triangles without moving trees or changing shared LOD buffers');
 }
+
+
+// The shared UW renderer closes only the outside seam at a repeated
+// motor-junction endpoint (#166); petals must follow that actual fan.
+{
+ const points=[[0,0],[10,0],[10,10],[0,10],[0,0]];
+ const tags={highway:'service',width:'4',junction:'roundabout'};
+ const rows=(t=tags,p=points,withSurfaces=true)=>quadRoadSegments({roads:[{tags:t,points:p}]},[0,0],50,withSurfaces);
+ for(const junction of ['roundabout','circular']){
+  const surfaces=rows({...tags,junction});
+  assert.equal(surfaces.filter(s=>s[4]).length,4);
+  assert.equal(quadPetalLift(-1,-1,surfaces,0),.047);
+  assert.equal(quadPetalLift(5,5,surfaces,0),0);
+ }
+ for(const [t,p] of [[{...tags,junction:'yes'},points],[{...tags,area:'yes'},points],
+  [{...tags,highway:'footway'},points],[tags,points.slice(0,-1)],
+  [{...tags,bridge:'yes'},points]]){
+  assert.equal(quadPetalLift(-1,-1,rows(t,p),0),0);
+ }
+ assert(!rows(tags,points,false).some(s=>s[4]));
+ console.log('Quad circular junction seam: outside fan only, exact loop, no island or bridge support');
+}
