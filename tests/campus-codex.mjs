@@ -404,3 +404,40 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
    assert.equal(document.activeElement.textContent,'History stamps saved.');
   }finally{localStorage.setItem=originalSet}
  }
+
+ // Save recovery must also reconcile already-rendered card/route views with
+ // stamps gained in another tab, without destroying an open quiz.
+ {
+  const key='uw-campus-codex-v1',active='uw-campus-codex-active-v1';
+  const originalSet=localStorage.setItem;
+  let deny=true;
+  localStorage.setItem=(k,v)=>{if(k===key&&deny)throw Error('quota');originalSet(k,v)};
+  const mapped=['The Quad','Odegaard Undergraduate Library','Husky Union Building'].map(name=>({name}));
+  const findButton=t=>all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent===t);
+  const start=()=>{
+   deny=true;store.set(key,JSON.stringify({founding:true}));store.set(active,'welcome');
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:mapped});view.open();
+   button('Four Columns, Four Values');button('Efficiency');assert.equal(view.count,2);return view;
+  };
+  const merge=()=>{
+   deny=false;store.set(key,JSON.stringify({founding:true,quad:true,'unknown-stamp':true}));
+   button('Retry stamp save');
+  };
+  try{
+   let view=start();button('All cards');merge();
+   assert.equal(view.count,3);assert.ok(findButton('✓ A Grove in Bloom'));
+   assert.ok(has('3 / '+LORE.length+' history stamps'));
+   assert.equal(view.nextTarget.name,'Odegaard Undergraduate Library');
+   assert.ok(has('Welcome Week Walk · Visit Odegaard Undergraduate Library'));
+   assert.equal(JSON.parse(store.get(key))['unknown-stamp'],true);
+   assert.equal(document.activeElement.textContent,'History stamps saved.');
+   view=start();button('Campus quests');merge();
+   assert.ok(has('1 / 3 stamps'));assert.ok(has('Next suggested stop: Odegaard Undergraduate Library'));
+   assert.ok(has('3 / '+LORE.length+' history stamps'));
+   view=start();const answer=findButton('Efficiency');merge();
+   assert.equal(findButton('Efficiency'),answer);assert.ok(!has('Save unavailable'));
+   assert.ok(has('History stamp progress saved.'));assert.equal(view.count,3);
+   assert.ok(has('3 / '+LORE.length+' history stamps'));
+  }finally{localStorage.setItem=originalSet}
+ }
+ console.log('Save recovery reconciles all three codex views without replacing an open quiz');
