@@ -3129,3 +3129,23 @@ if(T){
  }
  console.log('Quad painted crossings: shared ribbon parity and unchanged placement clearance');
 }
+
+
+// Exact mapped outer rings supplement the live cardinal collision probes.
+{
+ const {quadWoodBlocker}=await import('./index.js');
+
+for(let k=0;k<72;k++){
+ const a=k*Math.PI/36,x=.11*Math.cos(a),z=.11*Math.sin(a),h=.003;
+ const ring=[[x-h,z-h],[x+h,z-h],[x+h,z+h],[x-h,z+h],[x-h,z-h]];
+ const inWall=(a,b)=>Math.abs(a-x)<=h&&Math.abs(b-z)<=h;
+ const cardinal=(a,b,r)=>[[a,b],[a+r,b],[a-r,b],[a,b+r],[a,b-r]].some(p=>inWall(...p));
+ const block=quadWoodBlocker([ring],cardinal);
+ assert(block(0,0,.12));
+ assert(!block(0,0,.10));
+ assert(!block(5,5,.12));
+ assert(block(x,z,0));
+ assert(quadWoodBlocker([],()=>true)(0,0,.12));
+}
+ console.log('Quad woody footprint clearance: 72 corner cases');
+}
