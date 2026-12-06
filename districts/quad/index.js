@@ -311,14 +311,20 @@ export function quadTerrainGrade(ground){
  if(!p||!Number.isInteger(nx)||!Number.isInteger(nz)||nx<2||nz<2||p.count!==nx*nz)return null;
  const x0=p.getX(0),z0=p.getZ(0),dx=(p.getX(nx-1)-x0)/(nx-1),dz=(p.getZ(p.count-1)-z0)/(nz-1);
  if(![x0,z0,dx,dz].every(Number.isFinite)||dx<=0||dz<=0)return null;
- return (x,z)=>{
+ const sample=(x,z,grade)=>{
   const u=(x-x0)/dx,v=(z-z0)/dz;
   if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||v<0||u>nx-1||v>nz-1)return null;
   const i=Math.min(nx-2,Math.floor(u)),j=Math.min(nz-2,Math.floor(v)),k=j*nx+i;
   const nw=p.getY(k),ne=p.getY(k+1),sw=p.getY(k+nx),se=p.getY(k+nx+1);
-  if(![nw,ne,sw,se].every(Number.isFinite))return null;
+  if(!Number.isFinite(nw)||!Number.isFinite(ne)||!Number.isFinite(sw)||!Number.isFinite(se))return null;
+  if(!grade)return true;
   return u-i+v-j<=1?[(ne-nw)/dx,(sw-nw)/dz]:[(se-sw)/dx,(se-ne)/dz];
  };
+ // The animation needs only finite support, not a newly allocated slope.
+ // Share the exact same cell and four-height checks with the grade reader.
+ const grade=(x,z)=>sample(x,z,true);
+ grade.supports=(x,z)=>sample(x,z,false)===true;
+ return grade;
 }
 // The shared triangleHeight intentionally clamps outside the grid for player
 // navigation. Quad visual geometry must not treat those clamped values as
@@ -326,7 +332,9 @@ export function quadTerrainGrade(ground){
 // and particle samples, without changing the shared height or collision API.
 export function quadSupportedHeight(heightAt,terrainGrade){
  if(typeof heightAt!=='function'||typeof terrainGrade!=='function')return heightAt;
- return (x,z)=>terrainGrade(x,z)==null?NaN:heightAt(x,z);
+ const supports=typeof terrainGrade.supports==='function'
+  ?(x,z)=>terrainGrade.supports(x,z):(x,z)=>terrainGrade(x,z)!=null;
+ return (x,z)=>supports(x,z)?heightAt(x,z):NaN;
 }
 export function quadPetalFrame(x,z,heightAt,blocked=()=>false,surfaceLift=.045,terrainGrade=null){
  if(blocked(x,z,.04))return null;
