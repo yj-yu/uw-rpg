@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving} from './promenades.mjs';
+// Explicit concrete covers the entire mapped way; unknown paving retains its old styling.
+for(const surface of ['concrete','concrete:plates','paved','paving_stones']){
+ const geometry=pavingGeometry(T,[{tags:{highway:'footway',surface},points:[[0,0],[0,8]]}],(x,z)=>.03*x-.02*z);
+ const colors=geometry.attributes.color;
+ const distinct=new Set();
+ for(let i=0;i<colors.count;i++)distinct.add([colors.getX(i),colors.getY(i),colors.getZ(i)].join(','));
+ if(surface.startsWith('concrete')){
+  const expected=new T.Color(0xb6b3aa);
+  assert.equal(distinct.size,1);
+  assert(Math.abs(colors.getX(0)-expected.r)<1e-6);
+  assert(Math.abs(colors.getY(0)-expected.g)<1e-6);
+  assert(Math.abs(colors.getZ(0)-expected.b)<1e-6);
+ }else assert.equal(distinct.size,2);
+ geometry.dispose();
+}
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
