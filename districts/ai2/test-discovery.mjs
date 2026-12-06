@@ -1324,3 +1324,25 @@ test('valid water geometry without any Lake Union record still blocks a walking 
   assert(!p.story.includes('Follow the mapped path'));
   assert(p.story.includes('Alternative validated local entry:'));
 });
+
+test('overlapping Lake Union parts preserve positive mapped walking conflicts',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const inlet={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const overlap={...inlet,outer:[[12.25,1],[13,1],[13,4],[12.25,4],[12.25,1]]};
+  for(const polygons of [[inlet,overlap],[overlap,inlet]]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(!p.story.includes('Alternative final-leg walking heading:'));
+  }
+});
+test('duplicate Lake Union polygons cannot restore a conflicting primary entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const inlet={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[inlet,{...inlet,outer:[...inlet.outer].reverse()}]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+  assert.equal(p.waterEvidence,undefined);
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(p.story.includes('Alternative validated local entry:'));
+});
