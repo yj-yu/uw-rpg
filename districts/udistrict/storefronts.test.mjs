@@ -1623,3 +1623,25 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
   assert.deepEqual(storefrontVertices(planStorefronts(input),()=>0).ids,[]);
  }
 }
+
+
+// A mapped crossing is not ordinary parallel sidewalk adjacency. Even
+// a crossing running along the wall must keep its full mapped ribbon clear.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const tags of [{highway:'footway',footway:'crossing'},{highway:'cycleway',cycleway:'crossing'}]){
+  const road={id:2,tags:{...tags,width:'1.2'},points:[[.3,-.5],[5.7,-.5]]};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const partial=planStorefronts(input(road));
+  assert.deepEqual(partial[0].visibleBays,[2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+  assert.deepEqual(planStorefronts(input({...road,points:[[.3,-2],[5.7,-2]]})),full);
+  for(const tag of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'rooftop'}])
+   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tag}})),full);
+ }
+ const sidewalk={id:2,tags:{highway:'footway',footway:'sidewalk',width:'1.2'},points:[[.3,-.5],[5.7,-.5]]};
+ assert.deepEqual(planStorefronts({...source,roads:[...source.roads,sidewalk]}),full);
+}
