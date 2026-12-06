@@ -1239,13 +1239,15 @@ for(const p of [fixture,reverse]){
   for(let j=i;j<i+9;j+=3){verts.push(mesh.positions.slice(j,j+3));assert.ok(mesh.materialIndices[1].includes(j/3));}
   assert.ok([x,X,U].every(v=>v<p.len/2)||[x,X,U].every(v=>v>p.len/2));
  }
- assert.equal(verts.length,60);
- assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.equal(verts.length,84);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,-1','0,1,0','1,0,0']);
+ assert.ok(verts.some(([,y,z])=>Math.abs(z+.051)<1e-9&&Math.abs(y-2.820)<1e-9));
+ assert.ok(verts.some(([,y,z])=>Math.abs(z+.055)<1e-9&&Math.abs(y-2.816)<1e-9));
  assert.ok(verts.every(([x,y,z])=>x>=.326-1e-9&&x<=2.574+1e-9&&Math.abs(x-p.len/2)>=.0335-1e-9&&y>=2.782-1e-9&&y<=2.824+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
 }
 const upperStopTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.225).length;
-assert.equal(upperStopTriangles/10,shoeTriangles/14);
-console.log(JSON.stringify({upperGlazingStops:upperStopTriangles/10,upperStopTriangles}));
+assert.equal(upperStopTriangles/14,shoeTriangles/14);
+console.log(JSON.stringify({upperGlazingStops:upperStopTriangles/14,upperStopTriangles}));
 
 // The exposed 35 mm side returns blend from the darker base to the existing
 // fascia cap tint without adding faces or a new material group.
