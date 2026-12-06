@@ -1416,3 +1416,62 @@ function unmappedConnectorRegression(buildStreets,streetVisualWidth,world,assert
  return {checks,mapped,segments};
 }
 console.log('KAIST unmapped connector width parity:',unmappedConnectorRegression(buildStreets,streetVisualWidth,world,assert));
+
+
+ // Closed OSM roundabouts must not have a missing wedge at their arbitrary
+ // first/last vertex. Test actual street triangle output, including DEM clipping.
+ function circularJunctionRegression(buildStreets,world,assert){
+  class Geometry{attributes={};setAttribute(k,v){this.attributes[k]=v;}setIndex(v){this.index=v;}computeVertexNormals(){}computeBoundingSphere(){}}
+  class Attribute{constructor(array){this.array=array;}}
+  class Mesh{constructor(geometry){this.geometry=geometry;}}
+  const T={BufferGeometry:Geometry,Float32BufferAttribute:Attribute,Mesh,DataTexture:class{},MeshStandardMaterial:class{}};
+  let checks=0;
+  const ok=(v,msg)=>{assert.ok(v,msg);checks++;};
+  const h=(x,z)=>3+x*.013+z*.021;
+  function render(road){
+   const xs=road.points.map(p=>p[0]),zs=road.points.map(p=>p[1]);
+   const lo=[Math.min(...xs)-10,Math.min(...zs)-10],hi=[Math.max(...xs)+10,Math.max(...zs)+10];
+   const ground={parameters:{widthSegments:12,heightSegments:12},attributes:{position:{count:2,getX:i=>i?hi[0]:lo[0],getZ:i=>i?hi[1]:lo[1]}}};
+   const meshes=[];
+   buildStreets(T,{add:m=>meshes.push(m)},[road],h,ground);
+   const mesh=meshes.find(m=>m.name==='DEM-draped street '+roadSurface(road.tags,true));
+   ok(mesh,'Missing mapped road surface '+road.id);
+   const p=mesh.geometry.attributes.position.array,idx=mesh.geometry.index;
+   let area=0;
+   for(let i=0;i<idx.length;i+=3){
+    const [a,b,c]=idx.slice(i,i+3).map(j=>p.slice(j*3,j*3+3));
+    area+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2;
+   }
+   ok(p.every(Number.isFinite),'Nonfinite junction vertices');
+   ok(p.every((v,i)=>i%3!==1||Math.abs(v-h(p[i-1],p[i+1])-.055)<1e-8||
+     Math.abs(v-h(p[i-1],p[i+1])-.047)<1e-8),'Terrain offset');
+   return {area,p,idx};
+  }
+  const tags={highway:'residential',junction:'roundabout',oneway:'yes',lanes:'1',sidewalk:'no'};
+  const square={id:0,tags,points:[[0,0],[10,0],[10,10],[0,10],[0,0]]};
+  const {p,idx}=render(square);
+  const cross=(a,b,q)=>(b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]);
+  function contains(q){
+   for(let i=0;i<idx.length;i+=3){
+    const [a,b,c]=idx.slice(i,i+3).map(j=>[p[j*3],p[j*3+2]]);
+    const d=[cross(a,b,q),cross(b,c,q),cross(c,a,q)];
+    if(d.every(v=>v>=-1e-8)||d.every(v=>v<=1e-8))return true;
+   }
+   return false;
+  }
+  ok(contains([-1,-1]),'Closed junction seam outside wedge is missing');
+  ok(!contains([5,5]),'Traffic island must remain open');
+  const roads=world.roads.filter(r=>['roundabout','circular'].includes(r.tags?.junction)&&
+   r.points.length>=4&&String(r.points[0])===String(r.points.at(-1)));
+  ok(roads.length>0,'Missing Seattle closed junctions');
+  for(const road of roads){
+   const original=JSON.stringify(road);
+   const first=render(road),ring=road.points.slice(0,-1);
+   const shifted=[...ring.slice(1),ring[0],ring[1]];
+   const rotated=render({...road,points:shifted});
+   ok(Math.abs(first.area-rotated.area)<.001,'Start vertex changed pavement area '+road.id);
+   ok(JSON.stringify(road)===original,'OSM coordinates mutated');
+  }
+  return {checks,junctions:roads.length};
+ }
+ console.log('KAIST circular junction terminal fan parity:',circularJunctionRegression(buildStreets,world,assert));
