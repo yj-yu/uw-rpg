@@ -104,6 +104,21 @@ assert.ok(Math.abs(mount.plateLift)<1e-9);
  assert.equal(widePlan.rejected.clearance,1);
  assert.equal(planRacks({...w,roads:[...w.roads,{...wideRoad,points:[[31,-50],[31,50]]}]},anchorInventory).sites.length,1);
 
+// OSM line direction and import order must not rotate the physical rack.
+const axisInventory={features:[f('axis',5,0,2)]};
+const axisPlan=planRacks(w,axisInventory);
+assert.deepEqual(planRacks({...w,roads:w.roads.map(r=>({...r,points:[...r.points].reverse()}))},axisInventory),axisPlan);
+const jointWorld={...w,roads:[
+ {id:8,tags:w.roads[0].tags,points:[[0,-20],[0,0]]},
+ {id:9,tags:w.roads[0].tags,points:[[0,0],[0,20]]}
+]};
+const jointPlan=planRacks(jointWorld,axisInventory);
+assert.equal(jointPlan.sites.length,1);
+assert.deepEqual(planRacks({...jointWorld,roads:[...jointWorld.roads].reverse()},axisInventory),jointPlan);
+assert.deepEqual(planRacks({...jointWorld,roads:jointWorld.roads.map(r=>({...r,points:[...r.points].reverse()})).reverse()},axisInventory),jointPlan);
+assert.equal(planRacks(w,{features:[null,...axisInventory.features]}).rejected.invalid,1);
+assert.deepEqual(planRacks(w,{features:[null,...axisInventory.features]}).sites,axisPlan.sites);
+
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
 const scene=new T.Scene(),height=(x,z)=>17+x*.01+z*.02;
