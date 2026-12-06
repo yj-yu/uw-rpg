@@ -2592,3 +2592,39 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  console.log('Village short straight furniture stations passed');
 }
+
+
+// SNU sports.js cullForeign reserves mapped playing surfaces from unrelated
+// scenery. Apply the existing exact Seattle parcel clearance before placement.
+{
+ const square=[[0,0],[10,0],[10,10],[0,10],[0,0]];
+ const reserve=['pitch','playground','golf_course'];
+ for(const kind of [...reserve,'park','recreation_ground','meadow']){
+  const area={tags:{leisure:kind},points:square};
+  const local={origin,areas:[area],roads:[]},before=JSON.stringify(local);
+  const guard=villageFurnitureClearance(local),expected=reserve.includes(kind);
+  assert.equal(guard(5,5,0),expected);
+  assert.equal(guard(10.5,5,1),expected);
+  assert(!guard(11.1,5,1));
+  const elevated={...area,tags:{...area.tags,layer:'1'}};
+  assert(!villageFurnitureClearance({...local,areas:[elevated]})(5,5,0));
+  assert.equal(JSON.stringify(local),before);
+ }
+ const garden={id:99810,tags:{leisure:'garden'},points:[[0,0],[20,0],[20,20],[0,20],[0,0]]};
+ const pitch={id:99811,tags:{leisure:'pitch'},points:square};
+ const drape={contains:()=>true,height:()=>0};
+ const clear=gardenCoverSites([garden],[],drape);
+ const reserved=gardenCoverSites([garden],[],drape,()=>false,[],[pitch]);
+ assert(clear.some(p=>p.x<10&&p.z<10));
+ assert(reserved.length>0&&reserved.every(p=>p.x>10||p.z>10));
+ const mapped=world.areas.filter(a=>[222719203,914781352,914781353,914781356,1187066312].includes(Number(a.id)));
+ assert.equal(mapped.length,5);
+ for(const area of mapped){
+  const local={origin:world.origin,areas:[area],roads:[]},before=JSON.stringify(local);
+  assert(reserve.includes(area.tags.leisure));
+  const guard=villageFurnitureClearance(local);
+  for(const p of area.points)assert(guard(...p,0));
+  assert.equal(JSON.stringify(local),before);
+ }
+ console.log('Village mapped playing-surface clearance passed:',mapped.length,'nearby parcels');
+}
