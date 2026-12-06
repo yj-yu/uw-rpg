@@ -572,7 +572,9 @@ export function storefrontVertices(plans,height,grid){
     // The upper glazing stop reuses the existing metal profile, inset
     // from the jambs and center stile and below the opaque fascia.
     // Generic hardware, not a measured storefront detail.
-    metalProjection(left+.006,right-.006,band-.048,band-.006,.055,palette.transomStop);
+    // Match the lower shoe's rain-shedding top and exposed chamfer.
+    // Keep the existing upper stop's attachment and 55 mm projection.
+    metalProjection(left+.006,right-.006,band-.048,band-.006,.055,palette.transomStop,1,.004,.004);
    }
    quad(mid-half,mid+half,glassBottom,glassBottom,band,band,palette.frame);
    // Reuse the sill extrusion for a shallow raised center stile. Keep it
