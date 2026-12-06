@@ -1,5 +1,6 @@
 import {triangleHeight} from '../../systems/terrain.js';
 import {streetVisualWidth,sidewalkSigns} from '../../systems/streets.js';
+import {validParcelRing} from '../../systems/landcover.js';
 // District-only enhancement of the existing UW building batches. OSM mapped retail footprints, not photo-reconstructed facades.
 // Keep the planner and mesh generator on identical bay boundaries.
 function bayLayout(len){
@@ -139,6 +140,18 @@ export function planStorefronts(world,batchedIds){
   const t=road?.tags||{},kind=t.highway||'';
   const motor=motorKind.test(kind),crossing=kind==='footway'&&t.footway==='crossing'||kind==='cycleway'&&t.cycleway==='crossing';
   const walk=crossing||kind==='footway'&&t.footway==='sidewalk';
+  // Preserve filled, mapped pedestrian access aisles as well as ribbons.
+  // Match the shared KAIST-derived appendPedestrianArea input contract.
+  // An ordinary plaza can abut a storefront; reserve only explicit access aisles.
+  if(kind==='footway'&&t.footway==='access_aisle'&&t.area==='yes'&&
+     surfaceTag(t.bridge)&&surfaceTag(t.tunnel)&&surfaceTag(t.indoor)&&groundLayer(t.layer)&&
+     !['underground','underwater','roof','rooftop'].includes(t.location)&&validParcelRing(road.points)){
+   const p=road.points.slice(0,-1);
+   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+   for(const [x,z] of p){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}
+   surfaceStrips.push({p,allAngles:true,ux:0,uz:0,minX,maxX,minZ,maxZ});
+   continue;
+  }
   if(!motor&&!walk||!Array.isArray(road.points)||t.area==='yes'||
      !surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||!surfaceTag(t.indoor)||!groundLayer(t.layer)||
      ['underground','underwater','roof','rooftop'].includes(t.location))continue;
