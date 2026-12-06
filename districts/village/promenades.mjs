@@ -1094,8 +1094,13 @@ export function villageShrubGeometry(T, distant = false) {
   const positions = [],
     normals = [],
     colors = [];
+  // KAIST foliage(false) gives the two lobes different leaf colors. Use
+  // the donor's linear RGB ratio so the primary lobe keeps the Seattle
+  // instance palette; the secondary lobe retains the donor's contrast.
+  const primary = new T.Color('#637743');
+  const secondary = new T.Color('#566e40');
   // Identical vertices get identical displacement to avoid cracks.
-  function add(geo, tr) {
+  function add(geo, tr, tint) {
     const matrix = new T.Matrix3().getNormalMatrix(tr);
     const pos = geo.attributes.position,
       normal = geo.attributes.normal,
@@ -1110,18 +1115,18 @@ export function villageShrubGeometry(T, distant = false) {
       positions.push(v.x, v.y, v.z);
       const tintFactor = 0.82 + 0.18 * Math.max(-0.6, Math.min(1, (v.y - 0.38) * 0.65)) + 0.13 * rough;
       // The existing Seattle instance tint supplies the foliage palette.
-      colors.push(tintFactor, tintFactor, tintFactor);
+      colors.push(tintFactor * tint.r / primary.r, tintFactor * tint.g / primary.g, tintFactor * tint.b / primary.b);
       v.fromBufferAttribute(normal, i).applyMatrix3(matrix).normalize();
       normals.push(v.x, v.y, v.z);
     }
     geo.dispose();
   }
-  function lobe(x, y, z, rx, ry, rz) {
+  function lobe(x, y, z, rx, ry, rz, tint) {
     m.compose(new T.Vector3(x, y, z), new T.Quaternion(), new T.Vector3(rx, ry, rz));
-    add(new T.IcosahedronGeometry(1, distant ? 0 : 1), m);
+    add(new T.IcosahedronGeometry(1, distant ? 0 : 1), m, tint);
   }
-  lobe(0, 0.44, 0, 1.05, 0.57, 0.88);
-  lobe(-0.47, 0.35, 0.02, 0.67, 0.4, 0.71);
+  lobe(0, 0.44, 0, 1.05, 0.57, 0.88, primary);
+  lobe(-0.47, 0.35, 0.02, 0.67, 0.4, 0.71, secondary);
   const geo = new T.BufferGeometry();
   for (const [name, list] of [
     ["position", positions],
