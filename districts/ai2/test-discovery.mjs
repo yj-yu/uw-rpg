@@ -1175,3 +1175,25 @@ test('rounded zero net elevation is not described as exact level terrain',()=>{
   assert(p.story.includes('no net elevation change at 0.1 m precision'));
   assert(p.story.includes('signed net rise 0.0 m (rounded)'));
 });
+
+
+test('alternative cumulative effort is compared using its own walking profile',()=>{
+  // Synthetic rolling terrain only: primary flat, alternative climbs and descends.
+  const h=x=>6+Math.max(0,.15*(2-Math.abs(x-13)));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert.equal(p.approach.sampledAscentMetres,0);
+  assert.equal(p.alternativeApproach.sampledAscentMetres,.3);
+  assert.equal(p.alternativeApproach.sampledDescentMetres,.3);
+  assert(p.story.includes('Alternative sampled cumulative ascent 0.3 m; descent 0.3 m.'));
+  assert(p.story.includes('the primary entry has 0.3 m less sampled ascent'));
+  const reversed={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.equal(append([],reversed,open,terrainStub(h))[0].story,p.story);
+});
+test('equal rounded effort and unavailable alternative never imply a better route',()=>{
+  const [flat]=append([],gradeWorld,open,terrainStub(()=>6));
+  assert(flat.story.includes('both entries have the same rounded sampled ascent'));
+  assert(!flat.story.includes('less sampled ascent'));
+  const [blockedAlt]=append([],gradeWorld,x=>x>11.5,terrainStub(()=>6));
+  assert(!blockedAlt.story.includes('Alternative sampled cumulative ascent'));
+  assert(!blockedAlt.story.includes('less sampled ascent'));
+});

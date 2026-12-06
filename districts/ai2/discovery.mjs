@@ -543,6 +543,16 @@ function withFieldNotes(target) {
         notes.push('Alternative model elevation log (NAVD88): entry '+alt.entryElevationMetres.toFixed(1)+' m; sampled range '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m; signed net rise '+change+'. Interpolated, not surveyed.');
       }
     }
+    // Compare cumulative walking effort, not just the signed endpoint rise.
+    // Both entries are already validated and sampled in walking order.
+    if([alt.sampledAscentMetres,alt.sampledDescentMetres].every(Number.isFinite)){
+      notes.push('Alternative sampled cumulative ascent '+alt.sampledAscentMetres.toFixed(1)+' m; descent '+alt.sampledDescentMetres.toFixed(1)+' m.');
+      if(Number.isFinite(a?.sampledAscentMetres)){
+        const difference=alt.sampledAscentMetres-a.sampledAscentMetres;
+        notes.push('Field task: '+(Math.abs(difference)<.05?'both entries have the same rounded sampled ascent':
+          (difference>0?'the primary entry':'the alternative entry')+' has '+Math.abs(difference).toFixed(1)+' m less sampled ascent')+'. Compare the full profiles; this is not an accessibility rating.');
+      }
+    }
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
   }
   // Expose the steep interval as a fieldwork cue in the existing story
