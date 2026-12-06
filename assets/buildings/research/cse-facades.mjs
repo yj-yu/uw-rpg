@@ -624,10 +624,22 @@ export function researchPlan(b) {
       add("black",t,eastBase?cy:y+fh*.53,.055,eastBase?gh:fh*.87,.13,.12);
       if(door){
        const dh=Math.min(2.55,fh*.84),dw=Math.min(1.9,w*.9);
-       add("lobby",t,dh/2+.06,dw,dh,.09,.135);
-       for(const k of [-1,0,1])add("black",t+k*dw/2,dh/2+.06,.055,dh,.15,.19);
+       // Mission Glass documents all-glass entrances. Fit two decorative
+       // leaves to the clear widths between the three existing metal posts.
+       // The head underside is 15 mm below the previous modeled leaf top.
+       // Estimated profiles only; retain the OSM shell and collision.
+       const jamb=.055,sill=.06,clearHeight=dh-.015;
+       for(const k of [-1,1]){
+        add("lobby",t+k*dw/4,sill+clearHeight/2,dw/2-jamb,clearHeight,.09,.135);
+        panels.at(-1).gatesEntry="leaf";
+       }
+       for(const k of [-1,0,1]){
+        add("black",t+k*dw/2,sill+clearHeight/2,jamb,clearHeight,.15,.19);
+        panels.at(-1).gatesEntry="post";
+       }
        for(const k of [-1,1])add("metal",t+k*.12,dh*.48,.045,Math.min(.55,dh*.32),.075,.29);
        add("black",t,dh+.09,dw+.08,.09,.19,.18);
+       panels.at(-1).gatesEntry="head";
       }
      }
      add("black",t,y+fh-.045,bay-margin,.09,.18,.10);
