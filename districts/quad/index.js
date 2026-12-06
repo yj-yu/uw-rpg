@@ -1230,8 +1230,23 @@ export function quadAirborneBuildingBlocker(world,sites,blocked=()=>false){
  const boxes=quadBuildingRings(world,bounds,0).map(ring=>[
   Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),
   Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))]);
- return (x,z,r=.07)=>boxes.some(([x0,z0,x1,z1])=>
-  x+r>=x0&&x-r<=x1&&z+r>=z0&&z-r<=z1)&&blocked(x,z,r);
+ return (x,z,r=.07)=>{
+  if(![x,z,r].every(Number.isFinite)||r<0)return false;
+  if(!boxes.some(([x0,z0,x1,z1])=>
+   x+r>=x0&&x-r<=x1&&z+r>=z0&&z-r<=z1))return false;
+  if(blocked(x,z,r))return true;
+  // game.js blocked() probes the centre and four cardinal points. A
+  // curled petal can overlap a diagonal facade corner between them.
+  // Probe the four remaining directions on the same clearance circle,
+  // through the live predicate (including courtyard holes), not an AABB
+  // hit. Keep the original fast path and player collision unchanged.
+  if(!r)return false;
+  const d=r*Math.SQRT1_2;
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   if(blocked(x+sx*d,z+sz*d,0))return true;
+  }
+  return false;
+ };
 }
 
 // Missing DEM support must not poison the shared instance buffer or its

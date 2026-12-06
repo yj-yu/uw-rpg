@@ -3078,3 +3078,25 @@ if(T){
  }
  console.log('Quad pendant branchlets: continuous clearance across 216 narrow-corner cases');
 }
+
+// Airborne facade corners: the shared game.js predicate only samples
+// cardinal axes. Check diagonal clearance without hiding open courtyards.
+{
+ const {quadAirborneBuildingBlocker}=await import('./index.js');
+ const r=.07,d=r*Math.SQRT1_2;
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  const x=sx*d,z=sz*d,h=.008;
+  const ring=[[x-h,z-h],[x+h,z-h],[x+h,z+h],[x-h,z+h],[x-h,z-h]];
+  const inWall=(px,pz)=>Math.abs(px-x)<h&&Math.abs(pz-z)<h;
+  const cardinal=(px,pz,r)=>[[px,pz],[px+r,pz],[px-r,pz],[px,pz+r],[px,pz-r]].some(([a,b])=>inWall(a,b));
+  assert(!cardinal(0,0,r));
+  const world={buildings:[{points:ring}]};
+  assert(quadAirborneBuildingBlocker(world,[[0,0]],cardinal)(0,0,r));
+  let calls=0;
+  const open=quadAirborneBuildingBlocker(world,[[0,0]],()=>{calls++;return false;});
+  assert(!open(0,0,r));assert.equal(calls,5);
+  assert(!open(20,20,r));assert.equal(calls,5);
+  assert(!open(NaN,0,r));assert.equal(calls,5);
+ }
+ console.log('Quad airborne diagonal facade clearance: four quadrants, live openings and broad-phase rejection');
+}

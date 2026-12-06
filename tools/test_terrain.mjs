@@ -1313,7 +1313,7 @@ function linkWidthRegression(buildStreets,streetVisualWidth,world,assert){
  for(const road of world.roads){
   const tags=road.tags||{},fallback=widths[tags.highway];
   if(!fallback)continue;
-  const eligible=['yes','1','true','-1'].includes(tags.oneway)&&(!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&tags.width==null&&['1','2'].includes(String(tags.lanes));
+  const eligible=streetDirection(tags)!==0&&(!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&tags.width==null&&['1','2'].includes(String(tags.lanes));
   if(eligible){
    const expected=tags.lanes==='1'?3.45:6.5;
    near(streetVisualWidth(tags),expected,'Mapped connector '+road.id);
@@ -1686,3 +1686,188 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
  assert.equal(legacy.rail.length,2);assert.equal(legacy.railPost.length,0);
  console.log('KAIST open bridge railing geometry and walking corridor parity passed');
 }
+
+
+ // SNU layer-aware road matching: shared x/z alone does not make two
+ // grade-separated OSM ways a crossing. Synthetic tags exercise the
+ // renderer without asserting surveyed Seattle geometry.
+ {
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  const run=roads=>buildStreets(T,{add(){}},roads,(x,z)=>.03*x+.01*z);
+  for(const reverse of [false,true]){
+   const points=[[0,0],[12,0]];
+   if(reverse)points.reverse();
+   const road={id:1,points,tags:{highway:'primary',lanes:'2'}};
+   const crossing={id:2,points:[[0,0],[0,5]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+   for(const [roadTags,crossingTags,match] of [
+    [{},{},true],[{layer:'0'},{layer:0},true],[{layer:'1'},{layer:1},true],
+    [{layer:'-1'},{layer:'-1'},true],[{layer:'1'},{},false],
+    [{},{layer:'1'},false],[{layer:'-1'},{layer:'1'},false],
+    [{bridge:'yes'},{},false],[{},{bridge:'yes'},false],
+    [{bridge:'no'},{layer:'0'},true],[{layer:'1;2'},{layer:'1;2'},false],
+    [{},{layer:''},false],[{},{tunnel:'yes'},false]
+   ]){
+    const r={...road,tags:{...road.tags,...roadTags}};
+    const c={...crossing,tags:{...crossing.tags,...crossingTags}};
+    const baseline=run([r]).yellow,combined=run([r,c]).yellow;
+    assert(baseline.length>0);
+    if(match){
+     assert.notDeepEqual(combined,baseline);
+     assert(Math.min(...combined.map(b=>b[0]))>Math.min(...baseline.map(b=>b[0])));
+    }else assert.deepEqual(combined,baseline);
+    if(crossingTags.tunnel!=='yes')assert(run([r,c]).white.length>0);
+   }
+  }
+  console.log('SNU layer-aware crossing paint clearance passed');
+ }
+
+
+// KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// also excludes default paint on living streets. Seattle's explicit marking
+// evidence still wins. Synthetic cases are not observations of local paint.
+{
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const render=(tags,points,id=1)=>buildStreets(T,{add(){}},[{id,tags,points}],(x,z)=>.03*x+.01*z);
+ let cases=0,mapped=0;
+ for(const points of [[[0,0],[20,0]],[[20,0],[0,0]],[[0,0],[7,0],[20,3]]]){
+  for(const direction of ['yes','-1','no']){
+   const tags={highway:'living_street',oneway:direction,lanes:direction==='no'?'4':'2',sidewalk:'no'};
+   const bins=render(tags,points),explicit=render({...tags,lane_markings:'yes'},points);
+   assert.equal(bins.white.length,0);
+   assert.equal(bins.yellow.length,0);
+   assert(bins.asphalt.length>0);
+   assert.deepEqual(bins.asphalt,explicit.asphalt);
+   assert(explicit.white.length>0);
+   assert(render({...tags,'turn:lanes:forward':'left|through'},points).white.length>0);
+   assert.equal(render({...tags,lane_markings:'no','turn:lanes':'left|right'},points).white.length,0);
+   assert(render({...tags,highway:'service',service:'alley'},points).white.length>0);
+   assert(render({...tags,highway:'residential'},points).white.length>0);
+   cases++;
+  }
+ }
+ for(const {id,tags={},points} of world.roads){
+  if(tags.highway!=='living_street'||tags.lane_markings!=null||
+     Object.keys(tags).some(k=>k.startsWith('turn:lanes'))||
+     ['yes','building_passage'].includes(tags.tunnel)||points.length<2)continue;
+  const before=JSON.stringify({tags,points});
+  const bins=render(tags,points,id),explicit=render({...tags,lane_markings:'yes'},points,id);
+  assert.equal(bins.white.length,0,'Unconfirmed living-street paint '+id);
+  assert.equal(bins.yellow.length,0);
+  for(const kind of ['asphalt','concrete','pavers','brick','gravel','earth','wood','grass','grassPaver','walk','curb'])
+   assert.deepEqual(bins[kind],explicit[kind]);
+  assert.equal(JSON.stringify({tags,points}),before);
+  mapped++;
+ }
+ console.log('KAIST shared-space marking guard:',{cases,mapped});
+}
+
+
+// Extend the existing KAIST-derived streetLaneCount guard to two-way roads.
+// These synthetic values test malformed/ambiguous tags, not local paint surveys.
+function ambiguousTwoWayLaneRegression(buildStreets,streetLaneCount,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;
+ const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const render=tags=>buildStreets(T,{add(){}},[{id:1,tags,points:[[0,0],[7,0],[20,3]]}],(x,z)=>.03*x+.01*z);
+ for(const highway of ['primary','residential','service','living_street']){
+  for(const direction of [undefined,'no']){
+   const tags={highway,oneway:direction,sidewalk:'no'};
+   const expected=['primary','residential'].includes(highway)?2:1;
+   const fallback=render(tags);
+   eq(streetLaneCount(tags),expected);
+   for(const lanes of ['3;4','3.5','4 lanes','-2','0','1e2','unknown','']){
+    const input={...tags,lanes};
+    eq(streetLaneCount(input),expected,JSON.stringify(input));
+    assert.deepEqual(render(input),fallback);checks++;
+   }
+   for(const lanes of ['1','2','3','4','12']){
+    eq(streetLaneCount({...tags,lanes}),Math.min(8,Number(lanes)));
+   }
+  }
+ }
+ return checks;
+}
+console.log('KAIST integer lane guard for two-way roads:',ambiguousTwoWayLaneRegression(buildStreets,streetLaneCount,assert));
+
+
+// OSM junction=roundabout implies oneway=yes; circular junctions do not.
+// Synthetic geometry checks only: not assertions about surveyed lane paint.
+import {streetDirection} from '../systems/streets.js';
+function roundaboutPaintRegression(buildStreets,streetDirection,streetLaneCount,sharedTurnBounds,sharrowDirections,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const points=[[0,0],[6,0],[6,6],[0,6],[0,0]];
+ let checks=0;
+ const eq=(a,b,msg)=>{assert.deepEqual(a,b,msg);checks++};
+ const render=tags=>buildStreets(T,{add(){}},[{id:1,tags,points}],(x,z)=>.03*x+.01*z);
+ for(const highway of ['primary','secondary','tertiary','residential','service']){
+  const base={highway,junction:'roundabout',width:'6',sidewalk:'no',cycleway:'shared_lane'};
+  for(const lanes of [undefined,'1','2','3','3;4']){
+   const implicit={...base,lanes};
+   const explicit={...implicit,oneway:'yes'};
+   eq(streetDirection(implicit),1);
+   eq(streetLaneCount(implicit),streetLaneCount(explicit));
+   eq(sharrowDirections(implicit),[1]);
+   const bins=render(implicit);
+   eq(bins,render(explicit));
+   eq(bins.yellow.length,0);
+   eq(bins.asphalt.length>0,true);
+   const no={...implicit,oneway:'no'};
+   eq(streetDirection(no),0);
+   eq(sharrowDirections(no),[1,-1]);
+   eq(render(no),render({...no,junction:'circular'}));
+   eq(streetDirection({...implicit,oneway:'-1'}),-1);
+   eq(sharrowDirections({...implicit,oneway:'-1'}),[-1]);
+   eq(streetDirection({...implicit,junction:'circular'}),0);
+   eq(streetDirection({...implicit,oneway:'reversible'}),0);
+  }
+ }
+ const shared={'lanes:forward':'1','lanes:backward':'1','lanes:both_ways':'1','turn:lanes:both_ways':'left'};
+ eq(sharedTurnBounds({...shared,junction:'roundabout'},3,9),null);
+ eq(sharedTurnBounds({...shared,junction:'circular'},3,9).map(v=>Math.round(v*100)/100),[-1.5,1.5]);
+ return checks;
+}
+console.log('OSM roundabout one-way paint assertions:',roundaboutPaintRegression(buildStreets,streetDirection,streetLaneCount,sharedTurnBounds,sharrowDirections,assert));
+
+ 
+// Width and paint must consume the same SNU-derived OSM direction adapter.
+// The KAIST lane-width formula is an estimate, not a surveyed road width.
+function roundaboutWidthRegression(streetVisualWidth,buildStreets,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const points=[[0,0],[10,0],[10,10],[0,10],[0,0]];
+ let checks=0;
+ const eq=(a,b)=>{assert.deepEqual(a,b);checks++};
+ for(const highway of ['primary','secondary','tertiary','residential','service','primary_link','motorway_link','footway']){
+  for(const lanes of [undefined,'1','2','3','4','2;3']){
+   for(const extra of [{},{width:'5 m'},{bridge:'yes'},{tunnel:'yes'},{service:'driveway'},{'parking:right':'lane'},{layer:'1'},{width:'unknown'}]){
+    const tags={highway,lanes,junction:'roundabout',...extra};
+    eq(streetVisualWidth(tags),streetVisualWidth({...tags,oneway:'yes'}));
+   }
+  }
+ }
+ const base={highway:'residential',junction:'roundabout',lanes:'1',sidewalk:'no'};
+ eq(Math.round(streetVisualWidth(base)*100),345);
+ eq(streetVisualWidth({...base,lanes:'2'}),6.5);
+ eq(streetVisualWidth({...base,oneway:'no'}),6);
+ eq(streetVisualWidth({...base,oneway:'reversible'}),6);
+ eq(streetVisualWidth({...base,junction:'circular'}),6);
+ eq(streetVisualWidth({...base,width:'5 m'}),5);
+ eq(streetVisualWidth({...base,bridge:'yes'}),6);
+ eq(streetVisualWidth({...base,'parking:right':'lane'}),6);
+ const render=tags=>buildStreets(T,{add(){}},[{id:1,tags,points}],(x,z)=>.03*x+.01*z);
+ eq(render(base),render({...base,oneway:'yes'}));
+ const bins=render(base);
+ eq(bins.asphalt.length>0,true);
+ eq(bins.asphalt.every(row=>Math.abs(row[4]-3.45)<1e-8),true);
+ return checks;
+}
+console.log('OSM roundabout width and paint parity:',roundaboutWidthRegression(streetVisualWidth,buildStreets,assert));

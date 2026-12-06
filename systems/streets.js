@@ -210,13 +210,27 @@ export function markedCycleCrossing(tags){
  return tags.highway==='cycleway'&&tags.cycleway==='crossing'&&/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??'');
 }
 
+// SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+// separates different OSM layers and bridges when matching nearby roads.
+// Apply that guard to shared-node crossing paint gaps. Missing layer is
+// the OSM default (0); malformed layers must not match another surface.
+function crossingLayerKey(point,tags){
+ if(tags.bridge&&tags.bridge!=='no')return null;
+ const raw=String(tags.layer??'0');
+ if(!/^[+-]?\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))return null;
+ return Number(raw)+'|'+String(point);
+}
+
 function crossingClearances(roads){
  const points=new Map();
  for(const {points:ring,tags={}} of roads){
   if((tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
   const setback=(markedCycleCrossing(tags)?streetVisualWidth(tags):(mappedRoadWidth(tags.width)||WIDTH.footway))*.65+.24;
-  for(const p of ring)points.set(String(p),Math.max(points.get(String(p))??0,setback));
+  for(const p of ring){
+   const key=crossingLayerKey(p,tags);
+   if(key!==null)points.set(key,Math.max(points.get(key)??0,setback));
+  }
  }
  return points;
 }
@@ -281,8 +295,10 @@ export function streetVisualWidth(tags){
  // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
  // lanes * 3.05 + .4 for one or two lanes. Limit the estimate to mapped
  // at-grade one-way connector ramps; leave ambiguous lanes and decks intact.
+ // Share the SNU-derived direction adapter with lane paint, including
+ // implicit OSM roundabouts when a supported lane count is mapped.
  if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&
+    streetDirection(tags)!==0&&
     (!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&
     tags.width==null&&['1','2'].includes(String(tags.lanes))){
   return Number(tags.lanes)*3.05+.4;
@@ -292,7 +308,7 @@ export function streetVisualWidth(tags){
  // one-way, at-grade connectors with explicit no-parking on both sides.
  // This is a visual estimate, not a measured Seattle carriageway width.
  if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&tags.lanes==null&&
+    streetDirection(tags)!==0&&tags.width==null&&tags.lanes==null&&
     (tags['parking:both']==='no'||tags['parking:lane:both']==='no_parking')&&
     ['bridge','tunnel','indoor','covered','area'].every(k=>!tags[k]||tags[k]==='no')&&
     (!tags.layer||tags.layer==='0')&&!tags.junction&&
@@ -307,7 +323,7 @@ export function streetVisualWidth(tags){
  // lanes are explicitly mapped and no mapped parking/shoulder/deck complicates
  // the estimate. Preserve service subtypes and all ambiguous geometry.
  if(/^(primary|secondary|tertiary|residential|unclassified|living_street|service)$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&
+    streetDirection(tags)!==0&&tags.width==null&&
     ['1','2'].includes(String(tags.lanes))&&!tags.service&&
     (!tags.bridge||tags.bridge==='no')&&(!tags.tunnel||tags.tunnel==='no')&&
     (!tags.indoor||tags.indoor==='no')&&(!tags.area||tags.area==='no')&&
@@ -320,7 +336,7 @@ export function streetVisualWidth(tags){
  // visual estimate to ordinary at-grade one-way arterials with no mapped
  // additional cycle lanes, parking, shoulders, or width breakdown.
  if(/^(primary|secondary|tertiary)$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&
+    streetDirection(tags)!==0&&tags.width==null&&
     ['3','4'].includes(String(tags.lanes))&&!tags.service&&!tags.junction&&
     ['bridge','tunnel','indoor','area','covered'].every(k=>!tags[k]||tags[k]==='no')&&
     (!tags.layer||tags.layer==='0')&&
@@ -341,9 +357,22 @@ export function streetVisualWidth(tags){
 // its missing-lanes one-way branch does not invent a divider. UW needs a
 // positive lane count for sharrow offsets, so use one lane in that case.
 // Keep the existing two-way class fallback and eight-lane rendering cap.
+// Reuse SNU roads.js's signed direction and KAIST campus-roads.js's
+// one-way lane paint branch. The Seattle raw-OSM adapter also recognizes
+// the documented implicit direction of junction=roundabout.
+// https://wiki.openstreetmap.org/wiki/Tag:junction%3Droundabout
+// Do not infer a direction for junction=circular or override explicit tags.
+export function streetDirection(tags){
+ if(tags.oneway==='-1')return -1;
+ if(['yes','1','true'].includes(tags.oneway))return 1;
+ return tags.oneway==null&&tags.junction==='roundabout'?1:0;
+}
 export function streetLaneCount(tags){
- const oneWay=['yes','1','true','-1'].includes(tags.oneway);
- const explicit=oneWay?(/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0):parseInt(tags.lanes);
+ const oneWay=streetDirection(tags)!==0;
+ // Apply the existing KAIST-derived one-way integer guard to both directions.
+ // Raw OSM values such as '3;4' or '3.5' are not a resolved lane count.
+ // Keep the class fallback rather than inventing paint from a numeric prefix.
+ const explicit=/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0;
  return Math.max(1,Math.min(8,explicit||(oneWay?1:/primary|secondary|tertiary|residential/.test(tags.highway||'')?2:1)));
 }
 
@@ -406,14 +435,15 @@ export function opposingLaneDivider(tags,lanes,width){
 // https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/part3.pdf
 export function sharedTurnBounds(tags,lanes,width){
  const f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']);
- if(['yes','1','true','-1'].includes(tags.oneway)||tags['lanes:both_ways']!=='1'||tags['turn:lanes:both_ways']!=='left'||!Number.isInteger(f)||!Number.isInteger(b)||f<1||b<1||f+b+1!==lanes||!Number.isFinite(width)||width/lanes<.5)return null;
+ if(streetDirection(tags)!==0||tags['lanes:both_ways']!=='1'||tags['turn:lanes:both_ways']!=='left'||!Number.isInteger(f)||!Number.isInteger(b)||f<1||b<1||f+b+1!==lanes||!Number.isFinite(width)||width/lanes<.5)return null;
  return [width*(b/lanes-.5),width*((b+1)/lanes-.5)];
 }
 
 // Adapt SNU hasSide precedence to mapped shared bicycle lanes; never paint the
 // opposite side merely because one side is shared. OSM sides are way-relative.
 export function sharrowDirections(tags){
- const dirs=tags.oneway==='-1'?[-1]:['yes','1','true'].includes(tags.oneway)?[1]:[1,-1];
+ const direction=streetDirection(tags);
+ const dirs=direction?[direction]:[1,-1];
  return dirs.filter(sign=>{
   const side=sign===1?'right':'left';
   return (tags['cycleway:'+side]||tags['cycleway:both']||tags.cycleway)==='shared_lane';
@@ -461,7 +491,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
  if(appendPedestrianArea(T,surfaces[surface],points,t,height,.062,drape))continue;
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
- const oneWay=['yes','1','true','-1'].includes(t.oneway);
+ const oneWay=streetDirection(t)!==0;
  const center=opposingLaneDivider(t,lanes,w),sharedTurn=sharedTurnBounds(t,lanes,w);
  const crossing=t.footway==='crossing'||markedCycleCrossing(t),marking=crossingStyle(t);
  const zebra=/^(zebra|ladder)(:|$)/.test(marking??'');
@@ -563,8 +593,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   // Retain UW's previous default classes; do not invent sidewalks on service roads.
   const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
   if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
-  const paintStart=deck?0:crossingGaps.get(String(a))??0;
-  const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
+  const paintStart=deck?0:crossingGaps.get(crossingLayerKey(a,t))??0;
+  const paintEnd=deck?len:len-(crossingGaps.get(crossingLayerKey(b,t))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
    if(sharedTurn){
     for(const [index,boundary] of sharedTurn.entries()){
@@ -579,9 +609,10 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   }
   // KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
   // skips service-road paint unless supported by appearance evidence.
-  // In Seattle, only apply the conservative default to driveways and
-  // parking aisles without explicit marking or mapped turning-lane evidence.
-  const unconfirmedAccessPaint=kind==='service'&&['driveway','parking_aisle'].includes(t.service)&&
+  // Extend KAIST's living_street guard to shared-space streets as well as
+  // UW's existing driveway/parking-aisle exceptions. Lane counts describe
+  // capacity, not paint. Preserve Seattle alleys and explicit marking evidence.
+  const unconfirmedAccessPaint=(kind==='living_street'||kind==='service'&&['driveway','parking_aisle'].includes(t.service))&&
    t.lane_markings==null&&!Object.keys(t).some(k=>k.startsWith('turn:lanes'));
   if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'&&!unconfirmedAccessPaint){
    for(let lane=1;lane<lanes;lane++){
