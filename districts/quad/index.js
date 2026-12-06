@@ -689,12 +689,16 @@ export function quadBranchStart(a,b,r){
 // height sampler. A petal can straddle a DEM diagonal even when its centre
 // normal is exact. Keep a small clearance above the mapped surface bias
 // without changing the site's X/Z, orientation, scale or collision.
-export function quadPetalSupportLift(T,geometry,matrix,heightAt,surfaceBias,vertex=new T.Vector3()){
+export function quadPetalSupportLift(T,geometry,matrix,heightAt,surfaceBias,vertex=new T.Vector3(),requireTerrain=false){
  const p=geometry.attributes.position;
  let lift=0;
  for(let i=0;i<p.count;i++){
   vertex.fromBufferAttribute(p,i).applyMatrix4(matrix);
   const h=heightAt(vertex.x,vertex.z);
+  // An absent overlay is normal; an absent required DEM vertex is not.
+  // Keep the raycast-only overlay callers permissive, but let the actual
+  // terrain placement reject a petal whose edge extends outside the grid.
+  if(requireTerrain&&!Number.isFinite(h))return NaN;
   const bias=typeof surfaceBias==='function'?surfaceBias(vertex.x,vertex.z):surfaceBias;
   if(Number.isFinite(h)&&Number.isFinite(bias))lift=Math.max(lift,h+bias+.002-vertex.y);
  }
@@ -1004,7 +1008,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   // lifted instances. The legacy lawn/brick surface raycast still follows.
   if(nearPetals&&terrainGrade){
     const matrix=new T.Matrix4(),vertex=new T.Vector3();
-    let lifted=0;
+    let lifted=0,unsupported=0;
     for(let i=0;i<nearPetals.count;i++){
       nearPetals.getMatrixAt(i,matrix);
       const {surfaceBias,roadSurfaces}=petals[i];
@@ -1013,14 +1017,22 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       // and fan support at each actual vertex; keep the centre bias as a
       // minimum so existing clearances are never reduced.
       const lift=quadPetalSupportLift(T,petalGeo,matrix,heightAt,
-        (x,z)=>Math.max(surfaceBias,quadPetalLift(x,z,roadSurfaces)),vertex);
+        (x,z)=>Math.max(surfaceBias,quadPetalLift(x,z,roadSurfaces)),vertex,true);
+      if(!Number.isFinite(lift)){
+        // Preserve the seeded slot and translation, but render no geometry.
+        // The existing exact height guard must cover the whole silhouette,
+        // not only its centre. Do not extrapolate the clamped DEM.
+        quadHideUnsupportedPetal(matrix.elements,NaN);
+        nearPetals.setMatrixAt(i,matrix);unsupported++;continue;
+      }
       if(lift){
         matrix.elements[13]+=lift+1e-5;
         nearPetals.setMatrixAt(i,matrix);lifted++;
       }
     }
-    if(lifted){nearPetals.instanceMatrix.needsUpdate=true;nearPetals.computeBoundingSphere();}
+    if(lifted||unsupported){nearPetals.instanceMatrix.needsUpdate=true;nearPetals.computeBoundingSphere();}
     group.userData.petalTerrainSeamLifts=lifted;
+    group.userData.petalUnsupportedTerrain=unsupported;
   }
   // SNU streetscape.js hides tiny props at distance; use the already ported
   // KAIST LOD pattern here. An empty far level avoids submitting tiny petals.
@@ -1384,6 +1396,9 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   const matrix=new T.Matrix4(),vertex=new T.Vector3();
   for(let i=0;i<petals.count;i++){
    petals.getMatrixAt(i,matrix);
+   // The exact DEM pass may have hidden an unsupported edge. Do not
+   // raycast or raise that collapsed slot over a legacy overlay.
+   if([0,1,2,4,5,6,8,9,10].every(j=>matrix.elements[j]===0))continue;
    const lift=quadOverlayPetalLift(T,petals.geometry,matrix,surfaceHeight,vertex);
    if(lift){
     matrix.elements[13]+=lift;petals.setMatrixAt(i,matrix);lifted++;
