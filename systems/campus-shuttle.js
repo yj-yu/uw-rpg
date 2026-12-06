@@ -68,6 +68,14 @@ export function sampleShuttleRoute(route, at) {
 }
 const sample=sampleShuttleRoute;
 
+// Use the shortest wrapped heading difference. sin(delta) alone incorrectly
+// treats a near reversal as straight. Preserve the existing cruise range.
+export function shuttleCruiseSpeed(fromYaw,toYaw){
+  const delta=toYaw-fromYaw;
+  const turn=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)));
+  return 7.2-2.8*Math.min(1,turn*2);
+}
+
 // Fictional game schedule, not the real NightRide route or timetable:
  // https://transportation.uw.edu/getting-around/shuttles/nightride
 // Keep an absolute next-stop cursor (including across loop wrap) rather than
@@ -127,8 +135,11 @@ export function addCampusShuttle(T,scene,roads,height) {
     return {x:(ax+bx)*.5,z:(az+bz)*.5,yaw:Math.atan2(ax-bx,az-bz)};
   }
   function update(dt,viewer,player) {
+    // Ignore invalid clocks and discard long suspended-frame gaps: the
+    // forward yield envelope is only six metres, not an arbitrary time step.
+    const step=Number.isFinite(dt)?Math.max(0,Math.min(.1,dt)):0;
     const current=pose(motion.at);
-    if(dt>0){
+    if(step>0){
       const next=pose(motion.at+6);
       // Check the present position and the entire short forward path rather
       // than only the point six metres ahead. KAIST vehicles.js clearGround
@@ -138,15 +149,15 @@ export function addCampusShuttle(T,scene,roads,height) {
         const p=pose(motion.at+d);
         return Math.hypot(p.x-player.x,p.z-player.z)<4.6;
       });
-      const cruise=7.2-2.8*Math.min(1,Math.abs(Math.sin(next.yaw-current.yaw))*2);
-      advanceShuttleMotion(motion,dt,route.distance,rest,cruise,yielding);
+      const cruise=shuttleCruiseSpeed(current.yaw,next.yaw);
+      advanceShuttleMotion(motion,step,route.distance,rest,cruise,yielding);
     }
     const {x,z,yaw}=pose(motion.at);
     shuttle.visible=Math.hypot(x-viewer.x,z-viewer.z)<300;
     // Keep the world transform current even while culled so stats and
     // re-entry do not expose a stale position.
     placeVehicleOnGround(shuttle,x,z,yaw,height);
-    if(shuttle.visible)shuttle.userData.animate(dt,motion.speed,0);
+    if(shuttle.visible)shuttle.userData.animate(step,motion.speed,0);
   }
   update(0,{x:215,z:55});
   return {
