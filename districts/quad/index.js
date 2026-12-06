@@ -1180,7 +1180,9 @@ export function quadAirborneFloorLift(T,geometry,matrix,particleHeight,centerHei
  if(!Number.isFinite(centerHeight)||e[13]>=centerHeight+.33)return 0;
  const floor=particleHeight(e[12],e[14],centerHeight)+.13;
  const centerLift=Number.isFinite(floor)&&e[13]<floor-1e-5?floor-e[13]:0;
- const edgeLift=quadPetalSupportLift(T,geometry,matrix,particleHeight,0,vertex);
+ // The airborne floor uses required DEM support, unlike optional overlay rays.
+ const edgeLift=quadPetalSupportLift(T,geometry,matrix,particleHeight,0,vertex,true);
+ if(!Number.isFinite(edgeLift))return NaN;
  return Math.max(centerLift,edgeLift?edgeLift+1e-5:0);
 }
 
@@ -1499,6 +1501,12 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
      }
      let corrected=quadScaleAirbornePetal(e)||scaled||terrainShift;
      const lift=quadAirborneFloorLift(T,mesh.geometry,matrix,particleHeight,y,vertex);
+     if(!Number.isFinite(lift)){
+      // A valid centre does not guarantee the curled petal fits the DEM.
+      // Collapse this slot and omit it from the bounds until the next frame.
+      quadHideUnsupportedPetal(e,NaN);
+      mesh.setMatrixAt(i,matrix);changed=true;continue;
+     }
      if(lift){e[13]+=lift;corrected=true;}
      // Hide only the rendered instance while its flight enters a mapped
      // building. The next factory update restores the original trajectory

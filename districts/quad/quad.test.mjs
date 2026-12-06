@@ -2835,3 +2835,27 @@ if(T){
  for(const j of [3,7,11,12,13,14,15])assert.equal(e[j],before[j]);
  console.log('Quad fallen petal DEM edge: strict support, optional overlay, lift and hidden slot invariants');
 }
+
+ // Airborne petals at the floor also require valid terrain at every vertex.
+ // Keep the original high-flight fast path and optional overlay semantics.
+{
+ const {quadAirborneFloorLift,quadHideUnsupportedPetal}=await import('./index.js');
+ const vertex={fromBufferAttribute(p,i){[this.x,this.y,this.z]=p.rows[i];return this;},applyMatrix4(){return this;}};
+ const geometry={attributes:{position:{count:3,rows:[[.02,30.13,0],[-.01,30.12,0],[.03,30.14,0]]}}};
+ const matrix={elements:[.03,0,0,0,0,.03,0,0,0,0,.03,0,.02,30.13,0,1]};
+ const sample=x=>x<0?NaN:30;
+ const lift=quadAirborneFloorLift(null,geometry,matrix,sample,30,vertex);
+ assert(Number.isNaN(lift));
+ const e=matrix.elements,before=e.slice();
+ assert(quadHideUnsupportedPetal(e,NaN));
+ for(const j of [0,1,2,4,5,6,8,9,10])assert.equal(e[j],0);
+ for(const j of [3,7,11,12,13,14,15])assert.equal(e[j],before[j]);
+ matrix.elements=before.slice();
+ assert.equal(quadAirborneFloorLift(null,geometry,matrix,()=>30,30,vertex),0);
+ assert(Math.abs(quadAirborneFloorLift(null,geometry,matrix,x=>x<0?30.15:30,30,vertex)-.03201)<1e-9);
+ matrix.elements[13]=31;
+ let calls=0;
+ assert.equal(quadAirborneFloorLift(null,geometry,matrix,()=>{calls++;return NaN;},30,vertex),0);
+ assert.equal(calls,0);
+ console.log('Quad airborne petal DEM edge: strict floor support and unchanged high-flight fast path');
+}
