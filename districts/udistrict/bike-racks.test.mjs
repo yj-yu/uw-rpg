@@ -75,6 +75,15 @@ assert.deepEqual([seamMount.x,seamMount.z],[10,20]);
 assert.ok(seamMount.top>=seamMount.plateY+.012);
 assert.ok(Math.abs(mount.plateLift)<1e-9);
 
+ // A raised interior spot is missed by the center, slope probes and rim.
+ const interiorSeam=(x,z)=>Math.abs(x-10)<.001&&Math.abs(z-20.025)<.001?17.08:17;
+ const interiorMount=rackFootSupport(10,17.02,20,interiorSeam);
+ assert.ok(Math.abs(interiorMount.plateLift-.08)<1e-9);
+ assert.deepEqual([interiorMount.x,interiorMount.z],[10,20]);
+ assert.ok(interiorMount.top>=interiorMount.plateY+.012);
+ assert.ok(Math.abs(interiorMount.sleeveHeight-(interiorMount.top-17))<1e-9);
+
+
  // Keep the existing review branch compatible with its older street
  // renderer. On current main exercise the exact shared width helper.
  if(typeof streets.streetVisualWidth==='function'){
