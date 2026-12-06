@@ -86,6 +86,24 @@ assert.ok(Math.abs(mount.plateLift)<1e-9);
   assert.equal(widthFixture({oneway:'yes',lanes:'1'},2.5).sites.length,1);
  }
 
+
+ // Outdoor racks must not be anchored to an indoor way or area boundary.
+ const taggedRoad=tags=>({...w.roads[0],tags:{...w.roads[0].tags,...tags}});
+ const anchorInventory={features:[f('anchor',5,0,10)]};
+ for(const tags of [{indoor:'yes'},{area:'yes'},{location:'underground'},{location:'underwater'}]){
+  assert.equal(planRacks({...w,roads:[taggedRoad(tags)]},anchorInventory).rejected.offAve,1);
+ }
+ assert.equal(planRacks({...w,roads:[taggedRoad({indoor:'no',area:'no'})]},anchorInventory).sites.length,1);
+ // An invalid station must not crash the planner or connect across a gap.
+ assert.equal(planRacks({...w,roads:[{...w.roads[0],points:[[0,-50],null,[0,50]]}]},anchorInventory).rejected.offAve,1);
+ // A 49.9 m mapped carriageway is more than 25 m from the inventory
+ // center, but its outer edge intersects the five-hoop footprint.
+ const wideRoad={id:9,tags:{highway:'primary',width:'49.9'},points:[[30.1,-50],[30.1,50]]};
+ const widePlan=planRacks({...w,roads:[...w.roads,wideRoad]},anchorInventory);
+ assert.equal(widePlan.sites.length,0);
+ assert.equal(widePlan.rejected.clearance,1);
+ assert.equal(planRacks({...w,roads:[...w.roads,{...wideRoad,points:[[31,-50],[31,50]]}]},anchorInventory).sites.length,1);
+
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
 const scene=new T.Scene(),height=(x,z)=>17+x*.01+z*.02;
