@@ -34,3 +34,34 @@ fs.mkdirSync('village-review',{recursive:true});
 fs.writeFileSync('village-review/matches.json',JSON.stringify({matched,vertices:realGeom.attributes.position.count},null,2));
 console.log('Fixture checks passed; real mapped matches:',JSON.stringify(matched));
 assert(matched.length>0,'No explicit paved promenades in committed OSM snapshot; inspect matches before integrating');
+
+// Current-main extraction from PR #35: actual Three.js geometry, no map changes.
+const ribbonPaths=[[[0,0],[0,8]],[[0,0],[0,8],[0,8]],[[0,0],[0,8],[5,8],[5,0],[0,0]],[[0,0],[0,8],[1,8.1]],[[0,0],[0,8],[0,7.9995]]];
+const ribbon=points=>road(100,base,points);
+let ribbonFaces=0;
+for(const points of ribbonPaths){
+ const snapshot=JSON.stringify(points),g=pavingGeometry(T,[ribbon(points)],height),v=g.attributes.position;
+ assert(v.count>0);assert.equal(JSON.stringify(points),snapshot);
+ for(let i=0;i<v.count;i+=3){
+  const y=(v.getZ(i+1)-v.getZ(i))*(v.getX(i+2)-v.getX(i))-(v.getX(i+1)-v.getX(i))*(v.getZ(i+2)-v.getZ(i));
+  assert(y>0,'Nondegenerate upward-facing ribbon triangle');
+  for(let j=i;j<i+3;j++)assert(g.attributes.normal.getY(j)>0);
+  ribbonFaces++;
+ }
+ for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.getX(i),v.getZ(i))-.065)<1e-5);
+ g.dispose();
+}
+const straight=pavingGeometry(T,[ribbon(ribbonPaths[0])],()=>0),duplicate=pavingGeometry(T,[ribbon(ribbonPaths[1])],()=>0);
+assert.deepEqual(straight.attributes.position.array,duplicate.attributes.position.array);
+straight.dispose();duplicate.dispose();
+const loop=pavingGeometry(T,[ribbon(ribbonPaths[2])],()=>0),lv=loop.attributes.position,first=new Set(),last=new Set();
+for(let i=0;i<18;i++)first.add(`${lv.getX(i)},${lv.getZ(i)}`);
+for(let i=lv.count-18;i<lv.count;i++)last.add(`${lv.getX(i)},${lv.getZ(i)}`);
+assert.equal([...first].filter(x=>last.has(x)).length,4,'Closed ribbon shares all four strip vertices');
+loop.dispose();
+for(let i=0;i<realGeom.attributes.position.count;i+=3){
+ const v=realGeom.attributes.position;
+ const y=(v.getZ(i+1)-v.getZ(i))*(v.getX(i+2)-v.getX(i))-(v.getX(i+1)-v.getX(i))*(v.getZ(i+2)-v.getZ(i));
+ assert(y>0,'Mapped OSM face must point up');
+}
+console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbonFaces);
