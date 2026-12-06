@@ -4,8 +4,9 @@ const asModule=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64
 const src=readFileSync(new URL('../systems/campus-shuttle.js',import.meta.url),'utf8');
 const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:0,toArray(){return [this.x,this.y,this.z]}},children:[],userData:{animate(dt){this.lastDt=dt;}}}}
 export function placeVehicleOnGround(mesh,x,z,yaw,height){Object.assign(mesh.position,{x,y:height(x,z),z});mesh.yaw=yaw;}`);
-const streets=asModule('export const mappedRoadWidth=()=>7;');
-const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
+// Load the real shared road adapters; no duplicate width/lane rules in the fixture.
+const streets=new URL('../systems/streets.js',import.meta.url).href;
+const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
 let s={at:99.98,nextAt:100,nextIndex:0,speed:.05,waiting:0};
 advanceShuttleMotion(s,.5,100,[0,40],7.2,false);
 assert.equal(s.at,100);
@@ -102,3 +103,41 @@ shuttle.update(120,{x:beforeInvalid[0],z:beforeInvalid[2]});
 assert.equal(scene.children[0].userData.lastDt,.1);
 assert.ok(Math.hypot(pos()[0]-beforeInvalid[0],pos()[2]-beforeInvalid[2])<1);
 console.log('Heading reversals, clock guards and resumed-frame movement passed');
+
+ 
+// Match road paint for malformed counts and implicit one-way geometry.
+const {streetVisualWidth,streetLaneCount}=await import(streets);
+for(const tags of [
+ {highway:'residential',lanes:'-1'},
+ {highway:'residential',lanes:'3.5'},
+ {highway:'residential',lanes:'Infinity'},
+ {highway:'residential',lanes:'999'},
+ {highway:'residential',lanes:'3;4'},
+ {highway:'tertiary',oneway:'1',lanes:'1'},
+ {highway:'tertiary',junction:'roundabout'},
+ {highway:'primary',width:'30 ft',lanes:'4'},
+ {highway:'service',service:'driveway'},
+]){
+ const offset=shuttleLaneOffset(tags),width=streetVisualWidth(tags);
+ assert.ok(Number.isFinite(offset)&&offset>=0&&offset<width/2);
+ assert.equal(offset,width*(.5-.5/streetLaneCount(tags)));
+}
+assert.equal(shuttleLaneOffset({highway:'tertiary',junction:'roundabout'}),0);
+const reverse=roads.map((r,i)=>i? r:{...r,tags:{...r.tags,oneway:'-1'}});
+assert.equal(addCampusShuttle({},scene,reverse,()=>0),null);
+
+// Actual checked-in OSM world, not a synthetic ring. Flat elevation and a
+// vehicle stub isolate route validity and motion; no WebGL claim.
+const actual=JSON.parse(readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
+const mappedScene={children:[],add(x){this.children.push(x)}};
+const mapped=addCampusShuttle({},mappedScene,actual.roads,()=>0);
+assert.ok(mapped,'all directed OSM ways must still form a continuous route');
+assert.equal(mapped.stats().stops,3);
+assert.ok(mapped.stats().distance>0);
+const initial=mapped.stats().position.slice();
+for(let i=0;i<1200;i++){
+ mapped.update(.05,{x:215,z:55});
+ assert.ok(mapped.stats().position.every(Number.isFinite));
+}
+assert.notDeepEqual(mapped.stats().position,initial);
+console.log('Shared lane adapters and actual OSM route regression passed');
