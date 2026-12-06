@@ -1723,3 +1723,21 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  for(const tag of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'rooftop'}])
   assert.deepEqual(planStorefronts(input({...lane,tags:{...lane.tags,...tag}})),full);
 }
+
+
+// A second aligned Ave carriageway cannot be exempted just because a
+// farther same-name centerline provides the eligible frontage setback.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ const lane={id:2,tags:{name:'University Way NE',highway:'residential',width:'1.2',sidewalk:'no'},points:[[.3,-.5],[5.7,-.5]]};
+ const input=r=>({...source,roads:[...source.roads,r]});
+ const partial=planStorefronts(input(lane));
+ assert.deepEqual(partial[0].visibleBays,[2,3]);
+ assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+ assert.deepEqual(planStorefronts(input({...lane,points:[...lane.points].reverse()})),partial);
+ assert.deepEqual(planStorefronts(input({...lane,tags:{...lane.tags,sidewalk:'both'}})),partial);
+ assert.deepEqual(planStorefronts(input({...lane,points:[[.3,-2],[5.7,-2]]})),full);
+ for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'roof'}])
+  assert.deepEqual(planStorefronts(input({...lane,tags:{...lane.tags,...tags}})),full);
+}
