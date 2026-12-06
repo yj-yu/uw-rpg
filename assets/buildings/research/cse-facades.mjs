@@ -690,18 +690,28 @@ export function researchPlan(b) {
       // Ed LaCasse's dusk exterior (LMN_UW_039) shows glazed entry leaves
       // under a tall metal-framed atrium. Illustrative paired leaves, not an
       // operable doorway: retain the exact OSM shell and collision.
-      const dw=w, sill=.06, dh=Math.min(2.42,fh*.65), top=Math.min(3.2,fh*.86);
+      const dw=w, sill=.07, dh=Math.min(2.42,fh*.65)-.01, top=Math.min(3.2,fh*.86);
+      // Keep the original head datum; fit glass and posts between the
+      // threshold and rails. These metric sections are modeled estimates.
+      const jamb=.065, head=sill+dh, leafTop=head-.04, upperBottom=head+.04, upperTop=top-.07;
       add("metal",t,(top+sill)/2,dw+.18,top-sill,.13,.075);
       for(const side of [-1,1]){
-       add("lobby",t+side*dw/4,sill+dh/2,dw/2-.09,dh,.065,.205);
+       add("lobby",t+side*dw/4,(sill+leafTop)/2,dw/2-jamb,leafTop-sill,.065,.205);
+       panels.at(-1).allenEntry="leaf";
        add("metal",t+side*.12,sill+dh*.48,.035,.46,.075,.28);
-       add("metal",t+side*dw/2,(top+sill)/2,.065,top-sill,.18,.23);
+       add("metal",t+side*dw/2,(upperTop+sill)/2,jamb,upperTop-sill,.18,.23);
+       panels.at(-1).allenEntry="side";
       }
-      add("metal",t,sill+dh/2,.065,dh,.18,.23);
-      add("lobby",t,(top+sill+dh)/2,dw-.10,top-sill-dh-.10,.065,.205);
-      add("metal",t,sill+dh,dw+.10,.08,.18,.23);
+      add("metal",t,(sill+leafTop)/2,jamb,leafTop-sill,.18,.23);
+      panels.at(-1).allenEntry="center";
+      add("lobby",t,(upperTop+upperBottom)/2,dw-jamb,upperTop-upperBottom,.065,.205);
+      panels.at(-1).allenEntry="transomGlass";
+      add("metal",t,head,dw-jamb,.08,.18,.23);
+      panels.at(-1).allenEntry="head";
       add("metal",t,top-.035,dw+.18,.07,.18,.23);
+      panels.at(-1).allenEntry="top";
       add("metal",t,.035,dw+.10,.07,.20,.19);
+      panels.at(-1).allenEntry="threshold";
      }else if(e===entry&&j===Math.floor(n/2)){
       // The Allen facade has a tall metal-framed glazed entrance bay. Position
       // is a street-facing approximation, not a surveyed atrium reconstruction.
