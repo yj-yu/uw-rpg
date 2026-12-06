@@ -230,7 +230,10 @@ if(T){
 if(T){
  // Exercise the same canvas passed to the shared KAIST material factory.
  // A stub 2D context verifies deterministic drawing without requiring WebGL.
- const ops=[],pen={fillRect(...v){ops.push(['rect',...v])},beginPath(){},ellipse(...v){assert(v.every(Number.isFinite));ops.push(['ellipse',...v])},fill(){}};
+ const ops=[],pen={fillRect(...v){ops.push(['rect',...v])},beginPath(){},fill(){}};
+ for(const name of ['moveTo','bezierCurveTo','quadraticCurveTo','ellipse'])pen[name]=(...v)=>{
+  assert(v.every(Number.isFinite));ops.push([name,...v]);
+ };
  const canvas={getContext:()=>pen};
  let calls=0;
  const factory=(t,c,source)=>{
@@ -240,7 +243,10 @@ if(T){
  };
  const material=quadBlossomMaterial(T,factory,canvas);
  assert(material.userData.uwBlossomDetail);assert.equal(calls,1);
- const first=JSON.stringify(ops);assert(ops.filter(v=>v[0]==='ellipse').length>=7500);
+ const first=JSON.stringify(ops);assert.equal(ops.filter(v=>v[0]==='ellipse').length,1288);
+ assert.equal(ops.filter(v=>v[0]==='moveTo').length,6440);
+ assert.equal(ops.filter(v=>v[0]==='bezierCurveTo').length,12880);
+ assert.equal(ops.filter(v=>v[0]==='quadraticCurveTo').length,12880);
  ops.length=0;quadBlossomMaterial(T,factory,canvas);assert.equal(JSON.stringify(ops),first);
  assert(!quadBlossomMaterial(T,factory,null).userData.uwBlossomDetail);assert.equal(calls,2);
  const saved=globalThis.document;
@@ -2683,4 +2689,19 @@ if(T){
  }
  assert(!rows(tags,points,false).some(s=>s[4]));
  console.log('Quad circular junction seam: outside fan only, exact loop, no island or bridge support');
+}
+
+// Keep the exact original 3D silhouette and test the same affine outline
+// used for the canopy texture, independently of a Canvas or WebGL context.
+{
+ const {quadTracePetal}=await import('./index.js');
+ const trace=map=>{const ops=[],path={};
+  for(const name of ['moveTo','bezierCurveTo','quadraticCurveTo'])path[name]=(...v)=>ops.push([name,...v]);
+  quadTracePetal(path,map);return ops;};
+ const expected=[['moveTo',0,-.5],['bezierCurveTo',-.52,-.35,-.62,.22,-.32,.46],
+  ['quadraticCurveTo',-.12,.60,0,.36],['quadraticCurveTo',.12,.60,.32,.46],
+  ['bezierCurveTo',.62,.22,.52,-.35,0,-.5]];
+ assert.deepEqual(trace(),expected);
+ assert.deepEqual(trace((x,y)=>[10+2*x,20-3*y]),expected.map(([name,...v])=>[name,...v.map((n,i)=>i%2?20-3*n:10+2*n)]));
+ console.log('Shared notched petal silhouette and affine canvas path passed');
 }
