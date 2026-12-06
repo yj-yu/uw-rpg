@@ -736,7 +736,7 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   body.replaceChildren();const key='uw-campus-codex-v1';
   store.set(key,JSON.stringify({foreign:true}));store.delete('uw-campus-codex-active-v1');
   let listener;doc.defaultView={addEventListener:(_,fn)=>{listener=fn;}};
-  const p={state:{visited:[]}},ui=mount({progress:p,landmarks:[]},doc,storage);ui.open();click('Campus quests');
+  const p={state:{visited:[]}},ui=mount({progress:p,landmarks:[{name:'The Quad',x:0,z:0}]},doc,storage);ui.open();click('Campus quests');
   const section=all(body).find(e=>e['aria-label']==='Quest milestones');
   check(!!section,'milestone section exists');
   const has=t=>all(section).some(e=>e.textContent===t);
@@ -750,14 +750,14 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   check(has('2 / 5 milestones earned'),'first stamp and first quest earned in another tab');
   check(has('✓ First completed quest · 1 / 1'),'quest milestone live');
   check(has('Ten campus stamps · 3 / 10'),'stamp count live');
-  check(doc.activeElement===focus,'milestone refresh preserves focus');
+  check(doc.activeElement===button('Campus quests'),'completed route transfers focus to quest navigation');
   check(all(body).includes(section),'milestone section not replaced');
   const allValue=JSON.stringify(Object.fromEntries(['foreign',...LORE.map(c=>c.id)].map(id=>[id,true])));
   store.set(key,allValue);listener({key,newValue:allValue,storageArea:storage});
   check(has('5 / 5 milestones earned'),'all milestones earned');
   check(has('✓ Stamp rally master · '+RALLIES.length+' / '+RALLIES.length),'all quest denominator');
   check(JSON.parse(store.get(key)).foreign===true,'unknown stamp preserved');
-  check(doc.activeElement===focus,'full completion preserves focus');
+  check(doc.activeElement===button('Campus quests'),'full completion preserves navigation focus');
   delete doc.defaultView;
  }
 
@@ -793,6 +793,28 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
    check(ui.count===(i===card.exercise.length-1?1:0),'progress does not change stamp gate');
    if(i<card.exercise.length-1)click('Next review');
   }
+ }
+
+ // Preserve main #178's guarded navigation with live storage and legacy active routes.
+ {
+  body.replaceChildren();const key='uw-campus-codex-v1',activeKey='uw-campus-codex-active-v1';
+  const welcome=RALLIES.find(r=>r.id==='welcome'),research=RALLIES.find(r=>r.id==='research');
+  const complete=Object.fromEntries(welcome.stops.map(id=>[id,true]));
+  store.set(key,JSON.stringify(complete));store.delete(activeKey);
+  const points=[{name:'Paul G. Allen Center',x:0,z:0}];
+  const ui=mount({progress:{state:{visited:[]}},landmarks:points},doc,storage);ui.open();click('Campus quests');click('Follow '+research.name);
+  check(ui.nextTarget?.name===points[0].name,'research guidance');
+  const done=button('Completed: '+welcome.name),missing=button('Unavailable: The Neighborhood Notebook');
+  check(done?.disabled===true,'completed route disabled');check(missing?.disabled===true,'unavailable route disabled');
+  done.onclick();missing.onclick();check(store.get(activeKey)===research.id,'disabled routes cannot replace guidance');
+  click('Stop following');const stale=button('Follow '+research.name);stale.focus();
+  store.set(key,JSON.stringify({...complete,...Object.fromEntries(research.stops.map(id=>[id,true]))}));
+  stale.onclick();check(store.get(activeKey)==='','stale completed route rejected');
+  check(button('Completed: '+research.name)?.disabled===true,'stale route updates disabled state');
+  check(doc.activeElement===button('Campus quests'),'stale route transfers focus');
+  store.set(activeKey,welcome.id);
+  ui.open();click('Campus quests');check(button('Stop following')?.disabled===false,'completed saved active route stoppable');
+  click('Stop following');check(store.get(activeKey)==='','completed active route clears');
  }
 
 return count;
