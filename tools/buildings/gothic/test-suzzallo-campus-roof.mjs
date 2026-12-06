@@ -650,11 +650,23 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
   for(let j=0;j<a.count;j++){
    assert(Number.isFinite(u.getX(j))&&Number.isFinite(u.getY(j)));
+   const x=a.getX(j)+model.position.x-ax,z=a.getZ(j)+model.position.z-az;
+   const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az),farSide=d>(near+far)/2;
+   const depth=farSide?far-d:d-near,phase=farSide?.5:0;
+   const pitch=2*(ridge-eave)/(far-near),slope=Math.hypot(1,pitch);
+   const nt=Math.abs(n.getX(j)*(bx-ax)+n.getZ(j)*(bz-az));
+   const nd=Math.abs(n.getX(j)*(cx-ax)+n.getZ(j)*(cz-az));
    if(Math.abs(n.getY(j))>.5){
-    const x=a.getX(j)+model.position.x-ax,z=a.getZ(j)+model.position.z-az;
-    const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az),farSide=d>(near+far)/2;
-    assert(Math.abs(u.getX(j)-(t/tile+(farSide?.5:0)))<1e-5);
-    assert(Math.abs(u.getY(j)-(farSide?far-d:d-near)/(2*course))<1e-5);
+    assert(Math.abs(u.getX(j)-(t/tile+phase))<1e-5);
+    assert(Math.abs(u.getY(j)-depth/(2*course))<1e-5);
+   }else if(nt>nd){
+    assert(Math.abs(u.getX(j)-(depth*slope/tile+phase))<1e-5);
+    assert(Math.abs(u.getY(j)-(a.getY(j)-eave)/(2*course*slope))<1e-5);
+   }else{
+    const top=eave+pitch*depth+.025-.017*Math.max(0,Math.min(1,depth/.16));
+    assert(Math.abs(u.getX(j)-(t/tile+phase))<1e-5);
+    assert(Math.abs(u.getY(j)-(depth/(2*course)+(a.getY(j)-top)/(2*course*slope)))<1e-5);
+    if(Math.abs(a.getY(j)-top)<.0002)assert(Math.abs(u.getY(j)-depth/(2*course))<.0004);
    }
   }
   for(let j=0;j<idx.count;j+=3){
