@@ -3061,3 +3061,20 @@ if(T){
  }
  console.log('Quad trunk cap: DEM boundaries, missing cells and duplicate ID fallback checked');
 }
+
+
+// Match the continuous main-limb clearance on both pendant branchlet spans.
+// A diagonal narrow facade intrusion can fall between the old .10 m samples.
+{
+ for(const scale of [1,.69/.95,.5])for(let j=0;j<72;j++){
+  const theta=j*Math.PI/36,tip=[0,5,0],a=theta-.63,dx=Math.cos(a),dz=Math.sin(a);
+  const d=.24*scale,n=Math.ceil(d/.10),mid=d/(2*n);
+  const ox=dx*mid-dz*.119,oz=dz*mid+dx*.119;
+  const blocked=(x,z,r)=>Math.hypot(x-ox,z-oz)<r;
+  const clear=quadHangingTwigs(tip,theta,()=>0,()=>false,scale);
+  assert.equal(clear.length,2);
+  assert(!quadHangingTwigs(tip,theta,()=>0,blocked,scale).some(t=>t.index===0));
+  assert.deepEqual(quadHangingTwigs(tip,theta,()=>0,()=>false,scale),clear);
+ }
+ console.log('Quad pendant branchlets: continuous clearance across 216 narrow-corner cases');
+}
