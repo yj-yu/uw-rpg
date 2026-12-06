@@ -1518,3 +1518,34 @@ test('all Ai2 checkpoints reuse one NHD snapshot without caching across appends'
   append([],{...w,roads:[]},open,terrain);
   assert.equal(reads,2);
 });
+
+test('a Lake Union edge covered by differently named NHD water is not shoreline evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  // Synthetic overlapping geometry, not real Seattle measurements.
+  for(const outer of [
+    [[8,7],[12,7],[12,10],[8,10],[8,7]],
+    [[8,8],[12,8],[12,10],[8,10],[8,8]]
+  ]){
+    const other={name:'Other mapped water',level:5.669,outer,holes:[]};
+    for(const polygons of [[lake,other],[other,lake]]){
+      const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+      assert.equal(p.waterEvidence,undefined);
+      assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+      assert(p.story.includes('Mapped shoreline observation unavailable'));
+      assert(p.story.includes('Follow the mapped path'));
+      assert(Number.isFinite(p.mappedWaterClearance.primaryMetres));
+    }
+  }
+});
+test('remote overlap or a mapped dry hole does not erase a locally exposed Lake Union edge',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const remote={name:'Other mapped water',level:5.669,outer:[[15,12],[25,12],[25,25],[15,25],[15,12]],holes:[]};
+  const hole={name:'Other mapped water',level:5.669,outer:[[6,5],[14,5],[14,12],[6,12],[6,5]],holes:[[[8,7],[12,7],[12,9],[8,9],[8,7]]]};
+  for(const other of [remote,hole]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,other]});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+    assert.deepEqual(p.waterEvidence.nearestMappedBoundaryXZ,[10,8]);
+  }
+});
