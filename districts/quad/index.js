@@ -419,6 +419,29 @@ export function quadCrownIndex(position,normal,color){
   return index;
 }
 
+// Compact the existing KAIST-derived indexed crown, retaining its exact
+// triangle stream and all normal/color discontinuities. Only referenced
+// vertices are uploaded; no coordinate quantization or normal averaging.
+export function quadCompactCrown(position,normal,color){
+ const original=quadCrownIndex(position,normal,color);
+ const remap=new Map(),indices=new Uint32Array(original.length);
+ const sources=[position,normal,color],packed=sources.map(()=>[]);
+ for(let i=0;i<original.length;i++){
+  const src=original[i];
+  let dst=remap.get(src);
+  if(dst===undefined){
+   dst=remap.size;remap.set(src,dst);
+   for(let k=0;k<sources.length;k++){
+    const a=sources[k],j=src*3;
+    packed[k].push(a[j],a[j+1],a[j+2]);
+   }
+  }
+  indices[i]=dst;
+ }
+ return {attributes:packed.map(a=>new Float32Array(a)),
+  index:remap.size<=65536?new Uint16Array(indices):indices};
+}
+
 function quadCrownGeometry(T, distant = false) {
     const positions = [],
       normals = [],
@@ -464,14 +487,10 @@ function quadCrownGeometry(T, distant = false) {
       geo.dispose();
     }
     const geometry = new T.BufferGeometry();
-    for (const [name, list] of [
-      ["position", positions],
-      ["normal", normals],
-      ["color", colors]
-    ])
-      geometry.setAttribute(name, new T.Float32BufferAttribute(list, 3));
-    const {position,normal,color}=geometry.attributes;
-    geometry.setIndex(new T.BufferAttribute(quadCrownIndex(position.array,normal.array,color.array),1));
+    const packed=quadCompactCrown(new Float32Array(positions),new Float32Array(normals),new Float32Array(colors));
+    for(const [i,name] of ["position","normal","color"].entries())
+      geometry.setAttribute(name,new T.BufferAttribute(packed.attributes[i],3));
+    geometry.setIndex(new T.BufferAttribute(packed.index,1));
     return geometry;
   }
 
