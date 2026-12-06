@@ -117,20 +117,16 @@ if(T){
  const autumn=createQuadDistrict(T,w,{heightAt,season:'autumn'});
  assert.deepEqual(autumn.children[0].instanceMatrix.array,bark.instanceMatrix.array);
  const crown=group.children.find(m=>m.name==='Yoshino seasonal crowns');
- assert.equal(crown.geometry.attributes.position.count,1140);
+ assert(crown.geometry.attributes.position.count<1140);
  const normals=crown.geometry.attributes.normal;
- assert.equal(normals.count,1140);
+ assert.equal(normals.count,crown.geometry.attributes.position.count);
  for(let i=0;i<normals.count;i++)assert(Math.abs(Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i))-1)<1e-6);
- assert.equal(crown.geometry.attributes.color.count,1140);
+ assert.equal(crown.geometry.attributes.color.count,normals.count);
   const indexed=crown.geometry.index;
   assert.equal(indexed.count,1140);
   assert(new Set(indexed.array).size<indexed.count);
-  for(let i=0;i<indexed.count;i++){
-    const j=indexed.getX(i);
-    for(const a of [crown.geometry.attributes.position,crown.geometry.attributes.normal,crown.geometry.attributes.color]){
-      assert.equal(a.getX(i),a.getX(j));assert.equal(a.getY(i),a.getY(j));assert.equal(a.getZ(i),a.getZ(j));
-    }
-  }
+  assert.equal(new Set(indexed.array).size,normals.count);
+  assert(indexed.array.every(i=>i<normals.count));
  assert.equal(crown.count,62);
  assert.equal(autumn.children.find(m=>m.name==='Yoshino seasonal crowns').count,42);
  const summer=createQuadDistrict(T,w,{heightAt,season:'summer'});
@@ -175,7 +171,8 @@ if(T){
  const group=createQuadDistrict(T,w,{heightAt,crownLod:true});scene.add(group);
  const lod=group.getObjectByName('Yoshino crown LOD'),near=lod.levels[0].object,far=lod.levels[1].object;
  assert.equal(near.count,far.count);assert.equal(near.instanceMatrix,far.instanceMatrix);assert.equal(near.instanceColor,far.instanceColor);assert.equal(near.material,far.material);
- assert.equal(near.geometry.attributes.position.count,1140);assert.equal(far.geometry.attributes.position.count,420);
+ assert.equal(near.geometry.index.count,1140);assert.equal(far.geometry.index.count,420);
+ assert(near.geometry.attributes.position.count<1140&&far.geometry.attributes.position.count<420);
  assert(near.visible&&!far.visible);scene.updateMatrixWorld(true);
  assert(near.getWorldPosition(new T.Vector3()).length()<1e-8);assert(far.getWorldPosition(new T.Vector3()).length()<1e-8);
  const camera=new T.PerspectiveCamera();camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);assert(near.visible&&!far.visible);
@@ -468,7 +465,7 @@ if(T){
   const grove=createQuadDistrict(T,w,{heightAt:slope,crownLod:true});
   const lobes=[[0,0.02,0,0.62,0.68,0.62],[-0.52,0.06,0.04,0.52,0.55,0.49],[0.47,-0.14,0.17,0.51,0.51,0.49],[0.08,0.31,-0.43,0.5,0.52,0.49],[-0.16,-0.24,0.51,0.47,0.47,0.47],[0.43,0.23,-0.31,0.46,0.48,0.43],[-0.36,0.26,-0.31,0.44,0.46,0.45]];
   for(const distant of [false,true]){
-   const geo=grove.getObjectByName('Yoshino seasonal crowns'+(distant?' distant':'')).geometry;
+   const geo=grove.getObjectByName('Yoshino seasonal crowns'+(distant?' distant':'')).geometry.toNonIndexed();
    const p=geo.attributes.position,n=geo.attributes.normal;
    let at=0;
    for(const [i,[cx,cy,cz,rx,ry,rz]] of lobes.entries()){
@@ -2737,7 +2734,7 @@ if(T){
   const near=group.getObjectByName('Yoshino seasonal crowns'),far=group.getObjectByName('Yoshino seasonal crowns distant');
   assert.equal(near.instanceMatrix,far.instanceMatrix);
   assert.equal(near.instanceColor,far.instanceColor);
-  const a=near.geometry.attributes,b=far.geometry.attributes;
+  const a=near.geometry.toNonIndexed().attributes,b=far.geometry.toNonIndexed().attributes;
   assert.equal(a.position.count,1140);assert.equal(b.position.count,420);
   // Shared lobe vertices must have the same shade despite tessellation.
   let compared=0;
@@ -2771,4 +2768,22 @@ if(T){
   assert.deepEqual(a.slice(i*3,i*3+3),a.slice(index[i]*3,index[i]*3+3));
  const large=new Float32Array(65536*3);
  assert(quadCrownIndex(large,large,large) instanceof Uint32Array);
+}
+
+
+// The compact GPU upload must reproduce every previously indexed corner.
+{
+ const {quadCompactCrown,quadCrownIndex}=await import('./index.js');
+ const p=new Float32Array([0,0,0,1,0,0,0,1,0,0,0,0,1,0,0,0,1,0]);
+ const n=new Float32Array([0,0,1,0,0,1,0,0,1,0,0,1,0,1,0,0,0,1]);
+ const c=new Float32Array([1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,.5,.5,.5]);
+ const packed=quadCompactCrown(p,n,c),original=quadCrownIndex(p,n,c);
+ assert.deepEqual([...packed.index],[0,1,2,0,3,4]);
+ assert.equal(packed.attributes[0].length,15);
+ for(let i=0;i<original.length;i++)for(const [k,a] of [p,n,c].entries())
+  assert.deepEqual(packed.attributes[k].slice(packed.index[i]*3,packed.index[i]*3+3),a.slice(original[i]*3,original[i]*3+3));
+ const large=new Float32Array(65537*3);
+ for(let i=0;i<65537;i++)large[i*3]=i;
+ assert(quadCompactCrown(large,large,large).index instanceof Uint32Array);
+ assert(quadCompactCrown(large.subarray(0,65536*3),large.subarray(0,65536*3),large.subarray(0,65536*3)).index instanceof Uint16Array);
 }
