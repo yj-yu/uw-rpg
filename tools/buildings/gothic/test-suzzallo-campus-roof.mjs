@@ -1093,3 +1093,43 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(model.children.length,before);
  }
 }
+
+
+// Unfold the slate eave end returns from the same top-edge tile phase.
+// The projected UV triangles remain nondegenerate in both LODs and paths.
+{
+ const name='South wing slate eave edging';
+ for(const baked of [false,true]){
+  const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+  assert(root);
+  try{
+   for(const level of root.children[0].levels){
+    let mesh;level.object.traverse(o=>{if(o.isMesh&&(o.name===name||o.material.name===name))mesh=o;});
+    assert(mesh);
+    const g=mesh.geometry,a=g.attributes.position,n=g.attributes.normal,uv=g.attributes.uv,groups=new Map();
+    for(let i=0;i<a.count;i++){
+     const nt=Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az));
+     const nd=Math.abs(n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az));
+     const kind=Math.abs(n.getY(i))>.5?'top':nt>nd?'end':'side';
+     assert(Number.isFinite(uv.getX(i))&&Number.isFinite(uv.getY(i)));
+     const key=[a.getX(i),a.getY(i),a.getZ(i)].map(v=>v.toFixed(5)).join(',');
+     const list=groups.get(key)||[];list.push([kind,uv.getX(i),uv.getY(i)]);groups.set(key,list);
+    }
+    let sharedCorners=0;
+    for(const list of groups.values()){
+     const tops=list.filter(v=>v[0]==='top'),ends=list.filter(v=>v[0]==='end');
+     if(!tops.length||!ends.length)continue;
+     sharedCorners++;
+     for(const u of tops)for(const v of ends)assert(Math.hypot(u[1]-v[1],u[2]-v[2])<2e-5);
+    }
+    assert.equal(sharedCorners,8);
+    for(let i=0;i<(g.index?.count??a.count);i+=3){
+     const [j,k,l]=[0,1,2].map(q=>g.index?g.index.getX(i+q):i+q);
+     const det=(uv.getX(k)-uv.getX(j))*(uv.getY(l)-uv.getY(j))-(uv.getX(l)-uv.getX(j))*(uv.getY(k)-uv.getY(j));
+     assert(Math.abs(det)>1e-7);
+    }
+   }
+  }finally{model.remove(root);}
+  assert.equal(model.children.length,before);
+ }
+}
