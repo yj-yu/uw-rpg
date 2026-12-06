@@ -1,5 +1,5 @@
 // Regression for selective integration of the Pattern Lab from UW PR #85.
-import {LORE,RALLIES,mountCodex} from '../systems/campus-codex.js';
+import {LORE,RALLIES,mountCodex,dailyCampusSpotlight} from '../systems/campus-codex.js';
 function mount(args,doc,storage){globalThis.document=doc;globalThis.localStorage=storage;return mountCodex(args);}
 function run(){
 let count=0;const check=(v,m)=>{if(!v)throw Error(m);count++};
@@ -815,6 +815,40 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   store.set(activeKey,welcome.id);
   ui.open();click('Campus quests');check(button('Stop following')?.disabled===false,'completed saved active route stoppable');
   click('Stop following');check(store.get(activeKey)==='','completed active route clears');
+ }
+
+ // Daily spotlight: Seattle civil date, visit gating and in-place cross-tab updates.
+ {
+  body.replaceChildren();const key='uw-campus-codex-v1',activeKey='uw-campus-codex-active-v1';
+  store.set(key,JSON.stringify({founding:true,'future-stamp':true}));store.delete(activeKey);
+  const before=new Date('2026-12-06T07:59:59Z'),after=new Date('2026-12-06T08:00:00Z');
+  const points=[{name:'The Quad'},{name:'Husky Union Building'},{name:'Odegaard Undergraduate Library'}];
+  check(dailyCampusSpotlight(points,before).date==='2026-12-05','Seattle winter before midnight');
+  check(dailyCampusSpotlight(points,after).date==='2026-12-06','Seattle winter after midnight');
+  const pick=dailyCampusSpotlight(points,after);
+  check(points.some(p=>p.name===pick.card.place)&&!pick.card.fiction,'mapped factual card');
+  check(dailyCampusSpotlight([...points].reverse(),after).card.id===pick.card.id,'landmark order independent');
+  check(dailyCampusSpotlight([],after).card===null,'empty map no spotlight');
+  check(dailyCampusSpotlight(points,new Date('2026-07-01T06:59:59Z')).date==='2026-06-30','Seattle summer before midnight');
+  check(dailyCampusSpotlight(points,new Date('2026-07-01T07:00:00Z')).date==='2026-07-01','Seattle summer after midnight');
+  let handler;const previousView=doc.defaultView;doc.defaultView={addEventListener:(type,fn)=>{if(type==='storage')handler=fn;}};
+  try{
+   const p={state:{visited:[]}},ui=mount({progress:p,landmarks:[{name:'The Quad'}]},doc,storage);ui.open();
+   const section=()=>all(body).find(e=>e['aria-label']==='Daily campus spotlight');
+   check(!!section(),'daily section mounted');const view=button('Open daily spotlight');
+   check(all(section()).some(e=>e.textContent==='Visit The Quad to earn its stamp'),'spotlight visit gate');
+   view.focus();const snapshot=store.get(key);const newValue=JSON.stringify({...JSON.parse(snapshot),quad:true});store.set(key,newValue);
+   handler({key,oldValue:snapshot,newValue,storageArea:storage});
+   check(button('Open daily spotlight')===view&&doc.activeElement===view,'live update retains focus');
+   check(all(section()).some(e=>e.textContent==='Stamp collected — revisit the fact.'),'live spotlight completion');
+   check(ui.count===2,'live stamp count');click('Open daily spotlight');
+   check(all(body).some(e=>e.textContent.startsWith('Real campus fact:')),'daily factual label');
+   check(all(body).some(e=>e.tag==='a'),'daily source link');click('Washington Park Arboretum');
+   check(ui.count===2&&JSON.parse(store.get(key))['future-stamp'],'daily replay and legacy save');
+   body.replaceChildren();store.set(key,'{}');const noVisit=mount({progress:p,landmarks:[{name:'The Quad'}]},doc,storage);noVisit.open();click('Open daily spotlight');click('Washington Park Arboretum');
+   check(noVisit.count===0&&store.get(key)==='{}','daily cannot bypass visiting');
+   body.replaceChildren();const empty=mount({progress:p,landmarks:[]},doc,storage);empty.open();check(!section(),'no spotlight on missing map');
+  }finally{doc.defaultView=previousView;}
  }
 
 return count;
