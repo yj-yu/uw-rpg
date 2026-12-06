@@ -1434,6 +1434,29 @@ for(const b of hits){
    }
   }
  }
+ if(p.profile.kind==='gates'){
+  const entries=p.panels.filter(a=>a.gatesEntry==='head');
+  assert(entries.length>0);
+  assert.equal(p.panels.filter(a=>a.gatesEntry==='leaf').length,entries.length*2);
+  assert.equal(p.panels.filter(a=>a.gatesEntry==='post').length,entries.length*3);
+  for(const head of entries){
+   const along=a=>(a.x-head.x)*Math.cos(head.angle)-(a.z-head.z)*Math.sin(head.angle);
+   const near=a=>a.edge===head.edge&&Math.abs(a.t-head.t)<head.w/2+.2;
+   const posts=p.panels.filter(a=>a.gatesEntry==='post'&&near(a)).sort((a,b)=>along(a)-along(b));
+   const leaves=p.panels.filter(a=>a.gatesEntry==='leaf'&&near(a)).sort((a,b)=>along(a)-along(b));
+   assert.equal(posts.length,3);assert.equal(leaves.length,2);
+   for(const a of [...posts,...leaves]){
+    assert(Math.abs(a.y-a.ht/2-.06)<1e-8);
+    assert(Math.abs(a.y+a.ht/2-(head.y-head.ht/2))<1e-8);
+   }
+   for(let i=0;i<2;i++){
+    const a=leaves[i],left=posts[i],right=posts[i+1];
+    assert(Math.abs(along(a)-a.w/2-along(left)-left.w/2)<1e-7);
+    assert(Math.abs(along(a)+a.w/2-along(right)+right.w/2)<1e-7);
+    assert(a.w>0);
+   }
+  }
+ }
  for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?(a.roofPavilion?3.251:.79):p.profile.kind==='allen'?(a.allenPenthouse?1.601:.70):.29):.001));}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
