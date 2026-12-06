@@ -386,6 +386,13 @@ export function gableMortarCoverage(x,y){
   return distance===0?1:distance===1?.25:0;
 }
 
+// Offset one whole brick on the opposite end. The four-brick diffuse
+// palette changes while the running bond, compact relief and roughness
+// atlases retain identical joint phase at both LODs. Estimated variation.
+export function gableBrickU(depth,near,sign){
+  return (depth-near)/.88+(sign>0?.25:0);
+}
+
 function addGableMasonry(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -455,7 +462,7 @@ function addGableMasonry(T,p,scenes,baked){
       // not produce a slightly different lighting normal at the LOD switch.
       const sign=(x-ax)*ux+(z-az)*uz<mid?-1:1;
       normals.set([sign*ux,0,sign*uz],i*3);
-      uv[2*i]=(depth-p.roof.near)/.88;
+      uv[2*i]=gableBrickU(depth,p.roof.near,sign);
       uv[2*i+1]=(a.getY(i)-p.roof.eave)/.30;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
