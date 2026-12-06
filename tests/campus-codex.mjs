@@ -382,3 +382,25 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
   }finally{localStorage.setItem=originalSet;localStorage.getItem=originalGet;}
  }
  console.log('Codex failed-save feedback and idempotent retry passed');
+
+
+ // Failed-save retry is accessible from the main card view and preserves another tab's IDs.
+ {
+  const key='uw-campus-codex-v1';
+  store.set(key,JSON.stringify({founding:true}));store.delete('uw-campus-codex-active-v1');
+  const originalSet=localStorage.setItem;let denied=true;
+  localStorage.setItem=(k,v)=>{if(k===key&&denied)throw Error('quota');originalSet(k,v)};
+  try{
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:[]});view.open();
+   const retryButton=()=>all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent==='Retry stamp save');
+   assert.equal(retryButton()?.hidden,true);
+   button('Four Columns, Four Values');button('Efficiency');
+   assert.equal(view.count,2);assert.equal(retryButton().hidden,false);assert.ok(has('1 stamp(s) not saved yet'));
+   button('All cards');assert.equal(retryButton().hidden,false);
+   button('Retry stamp save');assert.equal(retryButton().hidden,false);assert.equal(JSON.parse(store.get(key)).life,undefined);
+   denied=false;store.set(key,JSON.stringify({founding:true,'another-tab':true}));
+   button('Retry stamp save');assert.equal(retryButton().hidden,true);assert.ok(has('History stamps saved.'));
+   assert.equal(JSON.parse(store.get(key)).life,true);assert.equal(JSON.parse(store.get(key))['another-tab'],true);
+   assert.equal(document.activeElement.textContent,'History stamps saved.');
+  }finally{localStorage.setItem=originalSet}
+ }
