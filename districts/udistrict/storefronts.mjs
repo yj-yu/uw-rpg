@@ -124,13 +124,14 @@ export function planStorefronts(world,batchedIds){
  // Use the shared KAIST/SNU-derived width and directional sidewalk rules;
  // no surveyed widths or new street coordinates are inferred here.
  // A parallel sidewalk is expected to abut the building; its 75 mm
- // shallow wall trim is not a cross-street obstruction. Check sidewalk
- // ribbons only when transverse; carriageways are checked at all angles.
+ // shallow wall trim is not a cross-street obstruction. Explicit crossings
+ // and carriageways reserve clearance at any angle.
  const aveWays=new Set(ave),surfaceStrips=[];
  const motorKind=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(?:_link)?$/;
  for(const road of Array.isArray(world.roads)?world.roads:[]){
   const t=road?.tags||{},kind=t.highway||'';
-  const motor=motorKind.test(kind),walk=kind==='footway'&&['sidewalk','crossing'].includes(t.footway)||kind==='cycleway'&&t.cycleway==='crossing';
+  const motor=motorKind.test(kind),crossing=kind==='footway'&&t.footway==='crossing'||kind==='cycleway'&&t.cycleway==='crossing';
+  const walk=crossing||kind==='footway'&&t.footway==='sidewalk';
   if(aveWays.has(road)||!motor&&!walk||!Array.isArray(road.points)||t.area==='yes'||
      !surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||!surfaceTag(t.indoor)||!groundLayer(t.layer)||
      ['underground','underwater','roof','rooftop'].includes(t.location))continue;
@@ -144,13 +145,13 @@ export function planStorefronts(world,batchedIds){
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(!Number.isFinite(len)||len<.05)continue;
    const nx=-dz/len,nz=dx/len;
-   const addStrip=(l,r,carriageway)=>{
+   const addStrip=(l,r,allAngles)=>{
     const p=[[a[0]-nx*l,a[1]-nz*l],[b[0]-nx*l,b[1]-nz*l],
      [b[0]+nx*r,b[1]+nz*r],[a[0]+nx*r,a[1]+nz*r]];
-    surfaceStrips.push({p,carriageway,ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
+    surfaceStrips.push({p,allAngles,ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
      minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
    };
-   addStrip(left,right,motor&&!sides.length);
+   addStrip(left,right,crossing||motor&&!sides.length);
    // Parallel sidewalk adjacency is normal, but the carriageway itself
    // must never intersect the glazing, even on a parallel service lane.
    if(motor&&sides.length)addStrip(width/2,width/2,true);
@@ -159,7 +160,7 @@ export function planStorefronts(world,batchedIds){
  const overlapsSurface=(p,near,ux,uz)=>{
   const minX=Math.min(...p.map(v=>v[0])),maxX=Math.max(...p.map(v=>v[0]));
   const minZ=Math.min(...p.map(v=>v[1])),maxZ=Math.max(...p.map(v=>v[1]));
-  return near.some(s=>(s.carriageway||Math.abs(s.ux*ux+s.uz*uz)<.85)&&s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
+  return near.some(s=>(s.allAngles||Math.abs(s.ux*ux+s.uz*uz)<.85)&&s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
    (p.some(v=>inside(v,s.p))||s.p.some(v=>inside(v,p))||
     p.some((v,i)=>s.p.some((q,j)=>intersects(v,p[(i+1)%p.length],q,s.p[(j+1)%s.p.length])))));
  };
