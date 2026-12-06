@@ -1871,3 +1871,75 @@ function roundaboutWidthRegression(streetVisualWidth,buildStreets,assert){
  return checks;
 }
 console.log('OSM roundabout width and paint parity:',roundaboutWidthRegression(streetVisualWidth,buildStreets,assert));
+
+
+ // Motorways imply one-way; motorway_link requires its own direction tag.
+ // Reuse the existing SNU direction adapter and KAIST lane paint.
+ function motorwayDirectionRegression(streetDirection,streetLaneCount,buildStreets,assert){
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  let checks=0;
+  const eq=(a,b)=>{assert.deepEqual(a,b);checks++};
+  const render=tags=>buildStreets(T,{add(){}},[{id:123,tags,points:[[0,0],[12,0],[24,3]]}],(x,z)=>.02*x-.01*z);
+  for(const highway of ['motorway','motorway_link','trunk','trunk_link','primary','residential','cycleway']){
+   for(const junction of [undefined,'roundabout','circular']){
+    for(const oneway of [undefined,'yes','1','true','-1','no','0','false','reversible','alternating']){
+     const tags={highway,junction,oneway};
+     const expected=oneway==='-1'?-1:['yes','1','true'].includes(oneway)?1:oneway==null&&(highway==='motorway'||junction==='roundabout')?1:0;
+     eq(streetDirection(tags),expected);
+    }
+   }
+  }
+  for(const lanes of ['1','2','3','4','8',undefined,'2;3']){
+   const tags={highway:'motorway',lanes,sidewalk:'no'};
+   eq(streetLaneCount(tags),streetLaneCount({...tags,oneway:'yes'}));
+   const bins=render(tags);
+   eq(bins,render({...tags,oneway:'yes'}));
+   eq(bins.yellow.length,0);
+   eq(bins.white.length>0,['2','3','4','8'].includes(lanes));
+   eq(render({...tags,oneway:'-1'}),bins);
+   eq(render({...tags,oneway:'no'}).yellow.length>0,['2','3','4','8'].includes(lanes));
+  }
+  const ramp={highway:'motorway_link',lanes:'2',sidewalk:'no'};
+  eq(render(ramp),render({...ramp,oneway:'no'}));
+  eq(render(ramp).yellow.length>0,true);
+  eq(render({...ramp,oneway:'yes'}).yellow.length,0);
+  return checks;
+ }
+
+console.log('OSM motorway direction and paint:',motorwayDirectionRegression(streetDirection,streetLaneCount,buildStreets,assert));
+
+
+ // KAIST laneLines uses one of the lane boundaries as the opposing divider.
+ // Synthetic odd-lane fixtures, not a survey of Seattle's direction split.
+ function oddLaneDividerRegression(buildStreets,opposingLaneDivider,assert){
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  let checks=0;
+  const eq=(a,b)=>{assert.deepEqual(a,b);checks++};
+  const close=(a,b)=>eq(Math.abs(a-b)<1e-8,true);
+  for(const lanes of [3,5,7]){
+   const width=lanes*3,tags={highway:'secondary',lanes:String(lanes),width:String(width),sidewalk:'no'};
+   const center=-1.5;
+   close(opposingLaneDivider(tags,lanes,width),center);
+   for(const [ux,uz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+    const render=t=>buildStreets(T,{add(){}},[{id:1,tags:t,points:[[0,0],[ux*6,uz*6]]}]);
+    const bins=render(tags),offsets=k=>bins[k].map(([x,,z])=>-uz*x+ux*z);
+    const yellow=offsets('yellow'),white=offsets('white');
+    eq(yellow.length,2);close(yellow[0],center-.1);close(yellow[1],center+.1);
+    eq(white.length,lanes-2);eq(white.every(x=>Math.abs(x-center)>.25),true);
+    eq(render({...tags,oneway:'yes'}).yellow.length,0);
+    eq(render({...tags,lane_markings:'no'}).white.length,0);
+    eq(render({...tags,lane_markings:'no'}).yellow.length,0);
+    eq(render({...tags,oneway:'no'}),bins);
+   }
+   for(const extra of [{'lanes:forward':'invalid'},{'lanes:both_ways':'1'},{'turn:lanes:both_ways':'left'},{oneway:'reversible'},{oneway:'alternating'},{oneway:'yes'},{'oneway:conditional':'yes @ (Mo-Fr)'}])
+    close(opposingLaneDivider({...tags,...extra},lanes,width),0);
+   close(opposingLaneDivider({...tags,'lanes:forward':String(Math.floor(lanes/2))},lanes,width),1.5);
+  }
+  for(const lanes of [2,4,6,8])close(opposingLaneDivider({lanes:String(lanes)},lanes,lanes*3),0);
+  return checks;
+ }
+ console.log('KAIST odd lane divider geometry:',oddLaneDividerRegression(buildStreets,opposingLaneDivider,assert));

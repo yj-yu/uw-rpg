@@ -361,11 +361,15 @@ export function streetVisualWidth(tags){
 // one-way lane paint branch. The Seattle raw-OSM adapter also recognizes
 // the documented implicit direction of junction=roundabout.
 // https://wiki.openstreetmap.org/wiki/Tag:junction%3Droundabout
-// Do not infer a direction for junction=circular or override explicit tags.
+// OSM highway=motorway also implies one-way unless explicitly overridden.
+// https://wiki.openstreetmap.org/wiki/Tag:highway%3Dmotorway
+// https://wiki.openstreetmap.org/wiki/Link_(highway)
+// Do not infer direction for motorway_link or junction=circular alone;
+// explicit directions and unresolved reversible/alternating tags win.
 export function streetDirection(tags){
  if(tags.oneway==='-1')return -1;
  if(['yes','1','true'].includes(tags.oneway))return 1;
- return tags.oneway==null&&tags.junction==='roundabout'?1:0;
+ return tags.oneway==null&&(tags.junction==='roundabout'||tags.highway==='motorway')?1:0;
 }
 export function streetLaneCount(tags){
  const oneWay=streetDirection(tags)!==0;
@@ -426,6 +430,14 @@ export function opposingLaneDivider(tags,lanes,width){
  if(Number(tags['lanes:both_ways'])>0)return 0;
  if(Number.isInteger(f)&&f>0&&f<lanes&&(!tags['lanes:backward']||b===lanes-f))return width*(.5-f/lanes);
  if(!tags['lanes:forward']&&Number.isInteger(b)&&b>0&&b<lanes)return width*(b/lanes-.5);
+ // KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // the opposing divider occupies floor(count/2), not an extra lane boundary.
+ // Only use this visual fallback for an explicit, uncapped odd count with no
+ // directional/shared-lane evidence; never treat it as a surveyed lane split.
+ if(streetDirection(tags)===0&&lanes>=3&&lanes%2===1&&String(tags.lanes)===String(lanes)&&
+    tags.oneway!=='reversible'&&tags.oneway!=='alternating'&&
+    !Object.keys(tags).some(k=>/^(lanes:|turn:lanes:|oneway:)/.test(k)))
+  return width*(Math.floor(lanes/2)/lanes-.5);
  return 0;
 }
 
