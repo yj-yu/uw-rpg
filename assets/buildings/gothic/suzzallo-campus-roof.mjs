@@ -1229,10 +1229,12 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   let timer;
   const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),timeoutMs);});
   const load=url=>Promise.resolve().then(()=>loader.loadAsync(url));
-  const requests=Promise.allSettled([load(highURL),load(lowURL)]);
+  // A single transport failure is enough to rule out an atomic baked pair.
+  // Do not wait for the sibling request to hang until the deadline.
+  const requests=Promise.all([load(highURL),load(lowURL)]).catch(()=>null);
   const promise=Promise.race([requests,deadline]).then(result=>{
     if(entry.mesh!==model||model.parent!==parent)return null;
-    if(!result||result.some(r=>r.status!=='fulfilled')){
+    if(!result){
       // Explicit integration opt-in: regenerate the very same guarded
       // near/far visual geometry on transport failure, not on invalid GLBs.
       if(!fallbackOnLoadError)return null;
@@ -1241,7 +1243,7 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
       return root;
     }
     const [high,low]=result;
-    return attachCampusSuzzalloBakedRoofLOD(T,entry,high.value?.scene,low.value?.scene);
+    return attachCampusSuzzalloBakedRoofLOD(T,entry,high?.scene,low?.scene);
   }).catch(()=>null).finally(()=>{
     clearTimeout(timer);pendingBakedRoofs.delete(model);
   });

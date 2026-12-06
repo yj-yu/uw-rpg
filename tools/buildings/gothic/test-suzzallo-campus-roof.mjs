@@ -620,6 +620,21 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(triangles,count);
  }
  model.remove(fallback);
+ // A rejected half of the atomic pair must not wait for its hung sibling.
+ // Test both directions and both opt-in settings, without relying on elapsed
+ // time: the request must settle before the sibling is released.
+ for(const fail of ['near.glb','far.glb'])for(const optIn of [false,true]){
+  let release,settled=false,early;
+  const mixed={loadAsync:url=>url===fail?Promise.reject(Error('mixed transport fixture')):new Promise(resolve=>{release=resolve;})};
+  const request=loadCampusSuzzalloBakedRoofLOD(T,entry,mixed,{highURL:'near.glb',lowURL:'far.glb',timeoutMs:1500,fallbackOnLoadError:optIn});
+  request.then(value=>{early=value;settled=true;});
+  await new Promise(setImmediate);
+  assert(settled,'failed pair must settle without waiting for sibling or timeout');
+  if(optIn){assert(early?.userData.transportFallback);assert.equal(model.children.length,before+1);model.remove(early);}
+  else assert.equal(early,null);
+  release({scene:new T.Group()});await request;await new Promise(setImmediate);
+  assert.equal(model.children.length,before);
+ }
  // Fully delivered but invalid scenes must still fail closed, not fall back.
  const invalid={loadAsync:async()=>({scene:new T.Group()})};
  assert.equal(await loadCampusSuzzalloBakedRoofLOD(T,entry,invalid,{fallbackOnLoadError:true}),null);
