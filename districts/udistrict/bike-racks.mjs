@@ -68,8 +68,11 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
    ?streets.streetVisualWidth(t)
    :Number.isFinite(w)&&w>0&&w<50?w:widths[k];
   for(let i=1;i<(r.points||[]).length;i++){
-   const a=r.points[i-1],b=r.points[i];
+   let a=r.points[i-1],b=r.points[i];
    if(![a,b].every(p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])))continue;
+   // Racks are symmetric along the road, not directional traffic signs.
+   // Canonicalize endpoints so reversing an OSM way cannot flip the mesh.
+   if(a[0]>b[0]||(a[0]===b[0]&&a[1]>b[1]))[a,b]=[b,a];
    const [x,z]=a,dx=b[0]-x,dz=b[1]-z,l=Math.hypot(dx,dz);
    if(l>.2)segments.push({x,z,ux:dx/l,uz:dz/l,l,width,motor:motor.test(k),ave:/^University Way (NE|Northeast)$/i.test(t.name||''),id:r.id});
   }
@@ -87,15 +90,22 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
  });}
  const seen=new Set();
  for(const f of inventory.features){
-  const a=f.properties||{},id=String(a.UNITID||a.OBJECTID||''),p=f.geometry?.coordinates;
-  if(!id||a.CURRENT_STATUS!=='INSVC'||f.geometry?.type!=='Point'||!Array.isArray(p)||p.length<2||!p.slice(0,2).every(Number.isFinite)){rejected.invalid++;continue;}
+  const a=f?.properties||{},id=String(a.UNITID||a.OBJECTID||''),p=f?.geometry?.coordinates;
+  if(!id||a.CURRENT_STATUS!=='INSVC'||f?.geometry?.type!=='Point'||!Array.isArray(p)||p.length<2||!p.slice(0,2).every(Number.isFinite)){rejected.invalid++;continue;}
   if(seen.has(id)){rejected.duplicate++;continue;}seen.add(id);
   const x=(p[0]-lon)*scale,z=(lat-p[1])*110574;
   // The shared width contract accepts carriageways up to 50 m. A wide
   // segment beyond the old 25 m centerline search can still intersect
   // the rack rectangle. Expand only its broad phase; keep exact clearance.
   const local=segments.filter(s=>distance(x,z,s)<=Math.max(25,s.width/2+Math.hypot(1.85,.344)+.18));
-  const near=local.filter(s=>s.ave&&s.motor).sort((a,b)=>distance(x,z,a)-distance(x,z,b))[0];
+  const near=local.filter(s=>s.ave&&s.motor).sort((a,b)=>{
+   const d=distance(x,z,a)-distance(x,z,b);
+   // Stable geometric tie break at joints and overlapping named ways.
+   // Do not change the nearest-road distance or the mapped inventory point.
+   if(Math.abs(d)>1e-8)return d;
+   return a.x-b.x||a.z-b.z||a.ux-b.ux||a.uz-b.uz||a.l-b.l||
+    (String(a.id)<String(b.id)?-1:String(a.id)>String(b.id)?1:0);
+  })[0];
   if(!near||distance(x,z,near)>18){rejected.offAve++;continue;}
   const cap=Number(a.RACK_CAPACITY),known=Number.isFinite(cap)&&cap>0?cap:null;
   // Pinned SNU rack is five hoops (3.7m wide). Do not substitute it for a two-space rack.
