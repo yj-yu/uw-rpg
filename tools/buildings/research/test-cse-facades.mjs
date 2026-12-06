@@ -198,6 +198,16 @@ for(const b of hits){
    const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
    const lips=p.panels.filter(q=>q.mat==='metal'&&q.d===.08&&q.pitch===a.pitch&&q.angle===a.angle&&Math.abs(along(q))<1e-7&&Math.abs(outward(q)-.30*Math.cos(a.pitch))<1e-7&&Math.abs(q.y-a.y+.30*Math.sin(a.pitch))<1e-7);
    assert.equal(lips.length,1);
+   const ribs=p.panels.filter(q=>q.allenShadeRib&&q.angle===a.angle&&Math.abs(along(q))<1e-7&&Math.abs(q.y-a.y)<.12&&Math.abs(outward(q))<.24);
+   assert.equal(ribs.length,a.w>.40?5:0);
+   for(const [i,q] of ribs.entries()){
+    const s=(i-2)*.09,v=-.073;
+    assert.equal(q.mat,'metal');assert.equal(q.pitch,a.pitch);
+    assert(Math.abs(q.w-(a.w-.36))<1e-8);assert.equal(q.ht,.016);assert.equal(q.d,.018);
+    assert(Math.abs(outward(q)-(v*Math.sin(a.pitch)+s*Math.cos(a.pitch)))<1e-7);
+    assert(Math.abs(q.y-a.y-(v*Math.cos(a.pitch)-s*Math.sin(a.pitch)))<1e-7);
+    assert(Math.abs(v+q.ht/2+.065)<1e-8);
+   }
    const struts=p.panels.filter(q=>q.allenShadeStrut&&q.angle===a.angle&&Math.abs(Math.abs(along(q))-(a.w-.16)*.43)<1e-7&&Math.abs(outward(q)+.015)<1e-7&&Math.abs(q.y-a.y+.23)<1e-7);
    assert.equal(struts.length,2);
    assert(along(struts[0])*along(struts[1])<0);
@@ -248,7 +258,27 @@ for(const b of hits){
   // Ground-based paired Allen leaves, transom and handles remain on the
   // atrium bay; the model is decorative, not a change to the collision shell.
   const entryGlass=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065);
-  const leaves=entryGlass.filter(a=>Math.abs(a.y-a.ht/2-.06)<1e-8);
+  const leaves=entryGlass.filter(a=>a.allenEntry==='leaf');
+  {
+   const parts=p.panels.filter(a=>a.allenEntry);
+   const get=k=>parts.find(a=>a.allenEntry===k);
+   const head=get('head'),top=get('top'),threshold=get('threshold'),center=get('center'),pane=get('transomGlass');
+   const sides=parts.filter(a=>a.allenEntry==='side');
+   assert.equal(parts.length,9);assert(head&&top&&threshold&&center&&pane);assert.equal(sides.length,2);
+   const u=a=>(a.x-head.x)*Math.cos(head.angle)-(a.z-head.z)*Math.sin(head.angle);
+   const eq=(a,b)=>assert(Math.abs(a-b)<1e-7);
+   const bottom=a=>a.y-a.ht/2,high=a=>a.y+a.ht/2;
+   eq(bottom(threshold),0);
+   for(const a of [...leaves,center,...sides])eq(bottom(a),high(threshold));
+   for(const a of [...leaves,center])eq(high(a),bottom(head));
+   for(const a of sides)eq(high(a),bottom(top));
+   eq(bottom(pane),high(head));eq(high(pane),bottom(top));
+   const posts=[...sides,center].sort((a,b)=>u(a)-u(b));
+   leaves.sort((a,b)=>u(a)-u(b));
+   for(let i=0;i<2;i++){eq(u(leaves[i])-leaves[i].w/2,u(posts[i])+posts[i].w/2);eq(u(leaves[i])+leaves[i].w/2,u(posts[i+1])-posts[i+1].w/2);}
+   for(const a of [pane,head]){eq(u(a)-a.w/2,u(posts[0])+posts[0].w/2);eq(u(a)+a.w/2,u(posts[2])-posts[2].w/2);}
+   assert(threshold.w>=u(posts[2])+posts[2].w/2-(u(posts[0])-posts[0].w/2));
+  }
   assert.equal(entryGlass.length,3);assert.equal(leaves.length,2);
   const upperEntry=entryGlass.find(a=>!leaves.includes(a));
   assert(upperEntry.y-upperEntry.ht/2>leaves[0].y+leaves[0].ht/2);
@@ -610,30 +640,32 @@ for(const b of hits){
    const q=p.ring[a.edge],r=p.ring[(a.edge+1)%p.ring.length];
    assert((q[0]+r[0])/2>maxX-16&&Math.sin(a.angle)>.35&&a.y>p.h/5);
    const glazing=p.panels.filter(g=>g.mat==='glass'&&g.edge===a.edge&&Math.abs(g.t-a.t)<1e-8&&Math.abs(g.y-a.y)<g.ht/2);
-   assert.equal(glazing.length,1);assert.equal(glazing[0].w,a.w);
+   assert.equal(glazing.length,1);
    const g=glazing[0],jambs=p.panels.filter(j=>j.mat==='black'&&j.d===.11&&j.edge===g.edge&&Math.abs(j.y-g.y)<1e-8&&Math.abs(j.t-g.t)<g.w/2+.10);
-   if(g.w>.42){
-    assert.equal(jambs.length,2);
+   const edgeLength=ring=>{const a=ring[g.edge],b=ring[(g.edge+1)%ring.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);};
+   const scale=g.y+g.ht/2<=p.splitY+1e-8?edgeLength(p.lowerRing)/edgeLength(p.ring):1;
+   if(jambs.length===2){
+    assert(Math.abs(a.w-(g.w-.125*scale))<1e-8);
     const along=j=>(j.x-g.x)*Math.cos(g.angle)-(j.z-g.z)*Math.sin(g.angle);
     const normal=j=>(j.x-g.x)*Math.sin(g.angle)+(j.z-g.z)*Math.cos(g.angle);
     assert(along(jambs[0])*along(jambs[1])<0);
     const rails=p.panels.filter(j=>j.mat==='black'&&j.ht===.055&&j.d===.11&&j.edge===g.edge&&Math.abs(j.t-g.t)<1e-8&&Math.abs(j.y-g.y)<g.ht/2);
     assert.equal(rails.length,2);
     assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
-    const edgeLength=ring=>{const a=ring[g.edge],b=ring[(g.edge+1)%ring.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);};
-    const scale=g.y+g.ht/2<=p.splitY+1e-8?edgeLength(p.lowerRing)/edgeLength(p.ring):1;
     for(const j of rails){
-     assert(Math.abs(j.w-(g.w-.07*scale))<1e-8);
+     assert(Math.abs(j.w-(g.w-.125*scale))<1e-8);
+     for(const jamb of jambs)assert(Math.abs(Math.abs(along(jamb))-jamb.w/2-j.w/2)<1e-7);
      assert(Math.abs(Math.abs(j.y-g.y)+j.ht/2-g.ht/2)<1e-8);
      assert(Math.abs(normal(j)-.075)<1e-7);
     }
     for(const j of jambs){
+     assert(Math.abs(Math.abs(along(j))-j.w/2-a.w/2)<1e-7);
      assert(Math.abs(j.ht-g.ht)<1e-8);
      assert(Math.abs(normal(j)-.075)<1e-7);
      assert(Math.abs(along(j))+j.w/2<=g.w/2+1e-7);
      assert(Math.abs(along(j))>g.w*.35);
     }
-   }
+   }else{assert.equal(jambs.length,0);assert.equal(g.w,a.w);}
 
   }
   const eyebrows=p.panels.filter(a=>a.mat==='black'&&a.d===.42);
@@ -796,7 +828,7 @@ for(const b of hits){
    assert.equal(m.angle,f.angle);assert.equal(m.d,.18);assert.equal(f.d,.20);
   }
   // The entry cue uses two ground-based glass leaves, a transom, and hardware.
-  const leaves=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065&&Math.abs(a.y-a.ht/2-.04)<1e-8);
+  const leaves=p.panels.filter(a=>a.iebEntryLeaf);
   assert.equal(leaves.length,2);
   assert.equal(leaves[0].angle,leaves[1].angle);
   assert.equal(leaves[0].ht,leaves[1].ht);
@@ -804,8 +836,49 @@ for(const b of hits){
   const entryGlass=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065);
   assert.equal(entryGlass.length,3);
   const transom=entryGlass.find(a=>!leaves.includes(a));
+   assert(transom.iebEntryTransom);
+   const near=a=>a.angle===transom.angle&&Math.hypot(a.x-transom.x,a.z-transom.z)<2;
+   const rails=p.panels.filter(a=>a.mat==='iebTrim'&&a.d===.18&&near(a));
+   const lower=rails.find(a=>a.ht===.08&&Math.abs(a.y+.04-(transom.y-transom.ht/2))<1e-7);
+   const upper=rails.find(a=>a.ht===.07&&Math.abs(a.y-.035-(transom.y+transom.ht/2))<1e-7);
+   assert(lower&&upper);
+   const posts=rails.filter(a=>a.w===.06&&a.y+a.ht/2>transom.y);
+   assert.equal(posts.length,2);
+   const along=a=>(a.x-transom.x)*Math.cos(transom.angle)-(a.z-transom.z)*Math.sin(transom.angle);
+   for(const a of posts)assert(Math.abs(Math.abs(along(a))-a.w/2-transom.w/2)<1e-7);
+   const center=rails.find(a=>a.w===.06&&Math.abs(along(a))<1e-7);
+   const threshold=p.panels.find(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07&&near(a));
+   assert(center&&threshold);
+   const sortedPosts=[...posts,center].sort((a,b)=>along(a)-along(b));
+   const sortedLeaves=[...leaves].sort((a,b)=>along(a)-along(b));
+   for(const [i,a] of sortedLeaves.entries()){
+    assert.equal(a.mat,'lobby');assert.equal(a.d,.065);
+    assert(Math.abs(a.y-a.ht/2-threshold.y-threshold.ht/2)<1e-7);
+    assert(Math.abs(a.y+a.ht/2-lower.y+lower.ht/2)<1e-7);
+    assert(Math.abs(along(a)-a.w/2-along(sortedPosts[i])-sortedPosts[i].w/2)<1e-7);
+    assert(Math.abs(along(a)+a.w/2-along(sortedPosts[i+1])+sortedPosts[i+1].w/2)<1e-7);
+   }
   assert(transom.y-transom.ht/2>leaves[0].y+leaves[0].ht/2);
-  assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.46&&a.d===.075).length,2);
+  const hardware=p.panels.filter(a=>a.iebEntryHardware);
+  const pulls=hardware.filter(a=>a.iebEntryHardware==='pull');
+  const mounts=hardware.filter(a=>a.iebEntryHardware==='mount');
+  assert.equal(pulls.length,2);assert.equal(mounts.length,4);
+  const hardwareOutward=(a,b)=>(a.x-b.x)*Math.sin(b.angle)+(a.z-b.z)*Math.cos(b.angle);
+  for(const pull of pulls){
+   const leaf=leaves.find(a=>Math.abs(along(pull)-along(a))+pull.w/2<a.w/2);
+   assert(leaf);assert.equal(pull.mat,'metal');assert.equal(pull.ht,.46);
+   assert.equal(pull.d,.075);
+   const matching=mounts.filter(a=>Math.abs(along(a)-along(pull))<1e-7);
+   assert.equal(matching.length,2);
+   for(const a of matching){
+    assert.equal(a.angle,leaf.angle);assert.equal(a.mat,'metal');
+    assert(Math.abs(hardwareOutward(a,leaf)-a.d/2-leaf.d/2)<1e-7);
+    assert(Math.abs(hardwareOutward(pull,a)-pull.d/2-a.d/2)<1e-7);
+    assert(Math.abs(Math.abs(a.y-pull.y)-.16)<1e-7);
+    assert(Math.abs(a.y-pull.y)+a.ht/2<pull.ht/2);
+    assert(Math.abs(a.y-leaf.y)+a.ht/2<leaf.ht/2);
+   }
+  }
   assert(p.panels.some(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07));
   const accents=p.panels.filter(a=>a.mat==='iebAccent');
   assert(accents.length>0&&accents.every(a=>a.masonryAccent&&a.w>=.12&&a.w<=.22&&a.ht===.075&&a.d===.022));
@@ -1079,8 +1152,8 @@ for(const b of hits){
    assert.equal(mounts.length,2);
    for(const q of mounts){
     assert(Math.abs(Math.abs(q.y-bar.y)-.38)<1e-8);
-    assert(v(q)-q.d/2<=leaf.d/2);
-    assert(v(q)+q.d/2>=v(bar)-bar.d/2);
+    assert(Math.abs(v(q)-q.d/2-leaf.d/2)<1e-7);
+    assert(Math.abs(v(q)+q.d/2-v(bar)+bar.d/2)<1e-7);
    }
    const upper=p.panels.find(q=>q.mat==='lobby'&&q.d===.065&&q.y>leaf.y&&q.angle===leaf.angle&&Math.abs(u(q))<1e-7);
    assert(upper);
@@ -1099,7 +1172,20 @@ for(const b of hits){
    {
    }
   }
-  assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
+  const thresholds=entryTrim.filter(a=>a.lsbEntryTrim==='threshold');
+  assert.equal(thresholds.length,2);
+  for(const rail of kicks){
+   const u=q=>(q.x-rail.x)*Math.cos(rail.angle)-(q.z-rail.z)*Math.sin(rail.angle);
+   const v=q=>(q.x-rail.x)*Math.sin(rail.angle)+(q.z-rail.z)*Math.cos(rail.angle);
+   const matched=thresholds.filter(q=>q.angle===rail.angle&&Math.abs(u(q))<1e-7);
+   assert.equal(matched.length,1);
+   const q=matched[0];
+   assert.equal(q.mat,'metal');assert.equal(q.d,.20);
+   assert(Math.abs(q.y-q.ht/2)<1e-8);
+   assert(Math.abs(q.y+q.ht/2-(rail.y-rail.ht/2))<1e-8);
+   assert(q.w>rail.w+.11);
+   assert(v(q)+q.d/2>=rail.d/2);
+  }
   assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
   // Ensure sign strokes touch upper glass, stay within the pane,
   // do not overlap and read correctly from the outside.
@@ -1159,6 +1245,10 @@ for(const b of hits){
    assert(Math.abs(q.y+q.ht/2-(soffit.y-soffit.ht/2))<1e-8);
    assert(Math.abs(along(q))+q.w/2<cap.w/2);
    assert(Math.abs(outward(q))+q.d/2<cap.d/2);
+   const outerStrip=strips[2];
+   assert(Math.abs(outward(q)-outward(outerStrip))<1e-8);
+   assert(Math.abs(outward(q)-outward(outerStrip))+q.d/2<outerStrip.d/2);
+   assert(Math.abs(q.y+q.ht/2-(outerStrip.y-outerStrip.ht/2))<1e-8);
   }
   // Timber panel joints expose a recessed backing without changing the former face plane.
   const backing=p.panels.filter(a=>a.mat==='black'&&a.d===.08&&Math.abs(a.ht-(p.h/6-.06))<1e-8);
@@ -1234,8 +1324,10 @@ for(const b of hits){
      assert.equal(group.length,8);framed++;
      assert.equal(group.filter(q=>q.lsbNorthWindowFrame==='transom').length,2);
      const half=(w-.10-.055)/2,gh=fh*.88;
+     const centers=p.panels.filter(q=>q.mat==='black'&&q.angle===angle&&q.w===.055&&Math.abs(q.ht-gh)<1e-8&&Math.abs(q.y-cy)<1e-8&&Math.abs(along(q))<1e-7&&Math.abs(outward(q))<1e-7);
+     assert.equal(centers.length,1);assert.equal(centers[0].d,.08);
      for(const q of group){
-      assert.equal(q.mat,'metal');assert.equal(q.d,.08);
+      assert.equal(q.mat,'black');assert.equal(q.d,.08);
       if(q.lsbNorthWindowFrame==='jamb'){
        assert.equal(q.w,.05);assert.equal(q.ht,gh);
        assert(Math.abs(Math.abs(along(q))-(w-.05)/2)<1e-7);
@@ -1268,6 +1360,8 @@ for(const b of hits){
    assert.equal(group.filter(q=>q.lsbPodiumFrame==='transom').length,2);
    const mullion=group.find(q=>q.lsbPodiumFrame==='mullion');
    assert(mullion);assert.equal(mullion.w,.055);assert.equal(mullion.ht,a.ht);
+   assert.equal(mullion.mat,'black');assert.equal(mullion.d,.08);
+   assert(Math.abs(outward(mullion)-.09)<1e-7);
    assert(Math.abs(along(mullion))<1e-7);
    for(const q of group.filter(q=>q!==mullion)){
     assert.equal(q.mat,'black');assert.equal(q.d,.08);
@@ -1422,6 +1516,54 @@ for(const b of hits){
    }
   }
  }
+ if(p.profile.kind==='gates'){
+  const entries=p.panels.filter(a=>a.gatesEntry==='head');
+  assert(entries.length>0);
+  assert.equal(p.panels.filter(a=>a.gatesEntry==='leaf').length,entries.length*2);
+  assert.equal(p.panels.filter(a=>a.gatesEntry==='post').length,entries.length*3);
+  for(const head of entries){
+   const along=a=>(a.x-head.x)*Math.cos(head.angle)-(a.z-head.z)*Math.sin(head.angle);
+   const near=a=>a.edge===head.edge&&Math.abs(a.t-head.t)<head.w/2+.2;
+   const posts=p.panels.filter(a=>a.gatesEntry==='post'&&near(a)).sort((a,b)=>along(a)-along(b));
+   const leaves=p.panels.filter(a=>a.gatesEntry==='leaf'&&near(a)).sort((a,b)=>along(a)-along(b));
+   assert.equal(posts.length,3);assert.equal(leaves.length,2);
+   const thresholds=p.panels.filter(a=>a.gatesEntry==='threshold'&&near(a));
+   assert.equal(thresholds.length,1);
+   const threshold=thresholds[0];
+   assert.equal(threshold.mat,'black');
+   assert(Math.abs(threshold.y-threshold.ht/2)<1e-8);
+   assert(Math.abs(threshold.y+threshold.ht/2-.06)<1e-8);
+   assert(Math.abs(along(threshold)-threshold.w/2-along(posts[0])+posts[0].w/2)<1e-7);
+   assert(Math.abs(along(threshold)+threshold.w/2-along(posts[2])-posts[2].w/2)<1e-7);
+   assert.equal(threshold.d,posts[0].d);
+   for(const a of [...posts,...leaves]){
+    assert(Math.abs(a.y-a.ht/2-.06)<1e-8);
+    assert(Math.abs(a.y+a.ht/2-(head.y-head.ht/2))<1e-8);
+   }
+   const pulls=p.panels.filter(a=>a.gatesEntry==='pull'&&near(a)).sort((a,b)=>along(a)-along(b));
+   const mounts=p.panels.filter(a=>a.gatesEntry==='mount'&&near(a));
+   assert.equal(pulls.length,2);assert.equal(mounts.length,4);
+   const outward=a=>(a.x-head.x)*Math.sin(head.angle)+(a.z-head.z)*Math.cos(head.angle);
+   for(let i=0;i<2;i++){
+    const pull=pulls[i],leaf=leaves[i],supports=mounts.filter(a=>Math.abs(along(a)-along(pull))<1e-7);
+    assert.equal(supports.length,2);
+    assert(Math.abs(along(pull)-along(leaf))+pull.w/2<=leaf.w/2+1e-8);
+    for(const a of supports){
+     assert(Math.abs(outward(a)-a.d/2-outward(leaf)-leaf.d/2)<1e-7);
+     assert(Math.abs(outward(a)+a.d/2-outward(pull)+pull.d/2)<1e-7);
+     assert(Math.abs(a.y-pull.y)+a.ht/2<=pull.ht/2+1e-8);
+     assert(Math.abs(a.y-leaf.y)+a.ht/2<=leaf.ht/2+1e-8);
+    }
+    assert(supports[0].y!==supports[1].y);
+   }
+   for(let i=0;i<2;i++){
+    const a=leaves[i],left=posts[i],right=posts[i+1];
+    assert(Math.abs(along(a)-a.w/2-along(left)-left.w/2)<1e-7);
+    assert(Math.abs(along(a)+a.w/2-along(right)+right.w/2)<1e-7);
+    assert(a.w>0);
+   }
+  }
+ }
  for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?(a.roofPavilion?3.251:.79):p.profile.kind==='allen'?(a.allenPenthouse?1.601:.70):.29):.001));}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
@@ -1459,6 +1601,8 @@ for(const b of hits){
  if(p.profile.kind==='allen'){
   const shell=m.children.find(c=>!c.isInstancedMesh),map=shell.material[1].map;
   assert(map&&map.isDataTexture);assert.equal(map.image.width,128);assert.equal(map.image.height,64);
+  assert.equal(shell.material[1].color.getHex(),0xffffff);
+  assert.equal(shell.material[0].color.getHex(),0x52595d);
   assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
   assert.equal(map.colorSpace,T.SRGBColorSpace);assert.equal(map.generateMipmaps,true);
   assert(Math.abs(map.repeat.x-1/.46)<1e-8);assert(Math.abs(map.repeat.y-1/.152)<1e-8);
@@ -1507,6 +1651,52 @@ for(const b of hits){
   }
   assert(sides>0);
  }else for(const c of m.children.filter(c=>!c.isInstancedMesh)){assert(!c.material[1].map);assert(!c.material[1].bumpMap);assert(!c.material[1].roughnessMap);}
+ if(p.profile.kind==='lsb'){
+  const timber=m.children.filter(c=>c.isInstancedMesh&&c.material.map);
+  assert.equal(timber.length,1);
+  const material=timber[0].material,map=material.map;
+  assert.equal(timber[0].count,p.panels.filter(a=>a.mat==='lsbCopper').length);
+  assert.equal(material.color.getHex(),0xffffff);assert.equal(material.roughness,.86);
+  assert(map.isDataTexture);assert.equal(map.image.width,64);assert.equal(map.image.height,128);
+  assert.equal(map.colorSpace,T.SRGBColorSpace);assert.equal(map.generateMipmaps,true);
+  assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
+  assert.equal(map.minFilter,T.LinearMipmapLinearFilter);
+  const data=map.image.data;let horizontal=0,vertical=0;
+  for(let y=0;y<128;y++)for(let x=0;x<64;x++){
+   const i=(y*64+x)*4;
+   assert(data[i]>=142&&data[i]<=162);assert.equal(data[i]-data[i+1],52);
+   assert.equal(data[i+1]-data[i+2],29);assert.equal(data[i+3],255);
+   horizontal+=Math.abs(data[i]-data[(y*64+(x+1)%64)*4]);
+   vertical+=Math.abs(data[i]-data[(((y+1)%128)*64+x)*4]);
+  }
+  assert(horizontal>vertical*5);
+  // The original box UV grain follows local Z on its bottom face. Preserve
+  // every panel's envelope, but align the horizontal strips' grain with the
+  // long edge; the vertical cladding must retain its previous transform.
+  const timberPanels=p.panels.filter(a=>a.mat==='lsbCopper');
+  const matrix=new T.Matrix4(),position=new T.Vector3(),rotation=new T.Quaternion(),scale=new T.Vector3();
+  let soffits=0;
+  timberPanels.forEach((a,i)=>{
+   timber[0].getMatrixAt(i,matrix);matrix.decompose(position,rotation,scale);
+   const isSoffit=a.lsbEntryCanopy==='soffit';
+   if(isSoffit)soffits++;
+   assert(position.distanceTo(new T.Vector3(a.x,a.y,a.z))<1e-3);
+   assert(scale.distanceTo(new T.Vector3(isSoffit?a.d:a.w,a.ht,isSoffit?a.w:a.d))<1e-5);
+   const expected=new T.Quaternion().setFromEuler(new T.Euler(a.pitch||0,a.angle+(isSoffit?Math.PI/2:0),a.roll||0,'YXZ'));
+   assert(Math.abs(rotation.dot(expected))>1-1e-6);
+   if(isSoffit){
+    const grain=new T.Vector3(0,0,1).applyQuaternion(rotation);
+    const along=new T.Vector3(1,0,0).applyAxisAngle(new T.Vector3(0,1,0),a.angle);
+    assert(Math.abs(grain.dot(along))>1-1e-6);
+    const actual=new T.Box3().setFromCenterAndSize(new T.Vector3(),new T.Vector3(1,1,1)).applyMatrix4(matrix);
+    const oldTransform=new T.Object3D();oldTransform.position.set(a.x,a.y,a.z);
+    oldTransform.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');oldTransform.scale.set(a.w,a.ht,a.d);oldTransform.updateMatrix();
+    const prior=new T.Box3().setFromCenterAndSize(new T.Vector3(),new T.Vector3(1,1,1)).applyMatrix4(oldTransform.matrix);
+    assert(actual.min.distanceTo(prior.min)<1e-3&&actual.max.distanceTo(prior.max)<1e-3);
+   }
+  });
+  assert.equal(soffits,3);
+ }
  const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
  if(p.profile.kind==='allen')assert(Math.abs(roofTop-p.h-1.60)<1e-8);
  if(p.profile.kind==='gates')assert(Math.abs(roofTop-p.h-3.25)<1e-8);
@@ -1527,6 +1717,18 @@ for(const b of hits){
  assert(Math.abs(gb.min.y+4.25)<.001);assert(Math.abs(gb.max.y-roofTop)<.001);
  assert(Math.abs(gb.min.x-bounds.min.x)<.001&&Math.abs(gb.max.x-bounds.max.x)<.001);
  assert(Math.abs(gb.min.z-bounds.min.z)<.001&&Math.abs(gb.max.z-bounds.max.z)<.001);
+ if(p.profile.kind==='allen'||p.profile.kind==='ieb'){
+  const shell=grounded.children.find(c=>!c.isInstancedMesh);
+  const {position:pos,normal,uv}=shell.geometry.attributes;
+  let bottom=0,top=0;
+  for(let i=0;i<pos.count;i++)if(Math.abs(normal.getY(i))<=.001){
+   const y=pos.getY(i)+shell.position.y;
+   assert(Math.abs(uv.getY(i)-y)<1e-5);
+   if(Math.abs(y+4.25)<1e-5)bottom++;
+   if(Math.abs(y-p.h)<1e-5)top++;
+  }
+  assert(bottom>0&&top>0);
+ }
  assert.equal(grounded.children.length,m.children.length);
  assert.equal(grounded.userData.height,m.userData.height);
  console.log(b.id,p.profile.kind,p.panels.length,'instances',m.children.length,'draw objects');

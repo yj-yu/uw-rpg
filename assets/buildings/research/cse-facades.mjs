@@ -130,12 +130,28 @@ export function researchPlan(b) {
       const dw=Math.min(1.90,bay-.36),dh=Math.min(2.65,fh*.68),sill=.04,top=fh*.90;
       add("iebTrim",t,(top+sill)/2,dw+.16,top-sill,.16,.10);
       for(const side of [-1,1]){
-       add("lobby",t+side*dw/4,sill+dh/2,dw/2-.075,dh,.065,.205);
-       add("metal",t+side*.12,sill+dh*.48,.035,.46,.075,.28);
+       // Fit each decorative leaf to the clear opening: threshold top,
+       // rail underside and 60 mm center/outer posts. Estimated profiles.
+       const leafBottom=.07,leafTop=sill+dh-.04;
+       add("lobby",t+side*dw/4,(leafBottom+leafTop)/2,dw/2-.06,leafTop-leafBottom,.065,.205);
+       panels.at(-1).iebEntryLeaf=true;
+       // Estimated pull-bar standoffs join the pane and decorative bar.
+       const pullY=sill+dh*.48, pullOffset=.325;
+       add("metal",t+side*.12,pullY,.035,.46,.075,pullOffset);
+       panels.at(-1).iebEntryHardware="pull";
+       const glassFront=.205+.065/2, pullBack=pullOffset-.075/2;
+       for(const end of [-1,1]){
+        add("metal",t+side*.12,pullY+end*.16,.035,.035,pullBack-glassFront,(glassFront+pullBack)/2);
+        panels.at(-1).iebEntryHardware="mount";
+       }
        add("iebTrim",t+side*dw/2,(top+sill)/2,.06,top-sill,.18,.23);
       }
       add("iebTrim",t,sill+dh/2,.06,dh,.18,.23);
-      add("lobby",t,(top+sill+dh)/2,dw-.10,top-sill-dh-.10,.065,.205);
+      // Fit the upper pane between the modeled rail, head and outer posts.
+      // Profile dimensions are estimates, not surveyed.
+      const transomBottom=sill+dh+.04,headBottom=top-.07;
+      add("lobby",t,(headBottom+transomBottom)/2,dw-.06,headBottom-transomBottom,.065,.205);
+      panels.at(-1).iebEntryTransom=true;
       add("iebTrim",t,sill+dh,dw+.10,.08,.18,.23);
       add("iebTrim",t,top-.035,dw+.16,.07,.18,.23);
       add("metal",t,.035,dw+.10,.07,.20,.19);
@@ -334,7 +350,8 @@ export function researchPlan(b) {
       add("metal",handleT,handleY,.04,.95,.075,.27);
       panels.at(-1).lsbEntryTrim="pull";
       for(const side of [-1,1]){
-       add("metal",handleT,handleY+side*.38,.035,.04,.065,.235);
+       // Fit standoffs to the exact modeled glass and pull faces (20 mm gap).
+       add("metal",handleT,handleY+side*.38,.035,.04,.020,.2225);
        panels.at(-1).lsbEntryTrim="mount";
       }
      }else if(pointAtrium){
@@ -387,7 +404,11 @@ export function researchPlan(b) {
       const cy=northPodium?(low+high)/2:y+fh*.52;
       add(podium?"lobby":"lsbGlass",t,cy,w,gh,.11,.07);
       if(northPodium)panels.at(-1).lsbPodiumFrame="glass";
-      add("metal",t,cy,finBay?.105:.055,gh,finBay?.22:.16,.14);
+      // Match the dark storefront grid: the central bar shares the same
+      // face and backing plane as its adjoining jambs and horizontal rails.
+      const northUpper=!podium&&nx>.30&&nz<-.30&&len>=8&&w>.32;
+      // Keep ordinary upper mullions flush with the existing perimeter rails.
+      add((northPodium||northUpper)?"black":"metal",t,cy,finBay?.105:.055,gh,(northPodium||northUpper)?.08:finBay?.22:.16,(northPodium||northUpper)?.16:.14);
       if(northPodium){
        panels.at(-1).lsbPodiumFrame="mullion";
        const jamb=.055,rail=.055,center=.055,half=(w-2*jamb-center)/2;
@@ -410,20 +431,20 @@ export function researchPlan(b) {
       // ordinary upper north bays; leave the point-supported atrium and
       // photovoltaic facade untouched. Fit rails between the jambs and
       // existing uninterrupted central mullion (no coplanar intersections).
-      if(!podium&&nx>.30&&nz<-.30&&len>=8&&w>.32){
+      if(northUpper){
        const jamb=.05,rail=.045,center=.055,cy=y+fh*.52;
        const half=(w-2*jamb-center)/2;
        for(const side of [-1,1]){
-        add("metal",t+side*(w-jamb)/2,cy,jamb,glassHeight,.08,.16);
+        add("black",t+side*(w-jamb)/2,cy,jamb,glassHeight,.08,.16);
         panels.at(-1).lsbNorthWindowFrame="jamb";
         for(const level of [-1,1]){
-         add("metal",t+side*(center/2+half/2),cy+level*(glassHeight-rail)/2,half,rail,.08,.16);
+         add("black",t+side*(center/2+half/2),cy+level*(glassHeight-rail)/2,half,rail,.08,.16);
          panels.at(-1).lsbNorthWindowFrame=level<0?"sill":"head";
         }
         // Mission Glass close-up shows a slim horizontal joint across the
         // vertical blue glazing. Split at the existing center mullion and
         // jambs; estimated upper transom position and 35 mm face.
-        add("metal",t+side*(center/2+half/2),cy+glassHeight*.28,half,.035,.08,.16);
+        add("black",t+side*(center/2+half/2),cy+glassHeight*.28,half,.035,.08,.16);
         panels.at(-1).lsbNorthWindowFrame="transom";
        }
       }
@@ -509,7 +530,11 @@ export function researchPlan(b) {
         add("pv",t,y+fh*.51+side*(segmentHeight+gap)/2,.028,segmentHeight,depth,root+depth/2);
       }
      }
-     if(entryLeaf)add("metal",t,.025,w,.05,.20,.17);
+     if(entryLeaf){
+      // Meet the modeled 45 mm door sill exactly; avoid a 5 mm overlap.
+      add("metal",t,.045/2,w,.045,.20,.17);
+      panels.at(-1).lsbEntryTrim="threshold";
+     }
     }else if(gates){
      // Pair consecutive stories into vertical rainscreen strips. Four finish variants
      // approximate the documented flat/grooved matte/gloss terracotta, not timber.
@@ -601,7 +626,7 @@ export function researchPlan(b) {
       // Shallow black horizontal eyebrows over upper glazing on the photographed curved end.
       if(cap&&f>0){
        // Thin continuous-looking horizontal glazing division, estimated from the curved end.
-       add("black",t,cy+gh*.26,w,.052,.10,.135);
+       add("black",t,cy+gh*.26,w>.42?w-.125:w,.052,.10,.135);
        // Mapillary 1021371153329516: dark frame surrounds the broad end glazing.
        // Approximate the narrow jambs using the existing black metal batch.
        if(w>.42){
@@ -609,8 +634,11 @@ export function researchPlan(b) {
          add("black",t+side*(w/2-.035),cy,.055,gh,.11,.14);
         // Complete the dark perimeter visible around the projecting curved-end
         // glazing (Mapillary 1021371153329516). Estimated 55 mm head/sill rails.
+        // Jamb centres are 35 mm inboard and jambs are 55 mm wide:
+        // cut all horizontal profiles to the inner jamb faces (62.5 mm each).
+        // Avoid overlapping front faces at each corner, including setback bays.
         for(const side of [-1,1])
-         add("black",t,cy+side*(gh/2-.0275),w-.07,.055,.11,.14);
+         add("black",t,cy+side*(gh/2-.0275),w-.125,.055,.11,.14);
        }
       }
       if(cap&&f>=2){
@@ -621,10 +649,36 @@ export function researchPlan(b) {
       add("black",t,eastBase?cy:y+fh*.53,.055,eastBase?gh:fh*.87,.13,.12);
       if(door){
        const dh=Math.min(2.55,fh*.84),dw=Math.min(1.9,w*.9);
-       add("lobby",t,dh/2+.06,dw,dh,.09,.135);
-       for(const k of [-1,0,1])add("black",t+k*dw/2,dh/2+.06,.055,dh,.15,.19);
-       for(const k of [-1,1])add("metal",t+k*.12,dh*.48,.045,Math.min(.55,dh*.32),.075,.29);
+       // Mission Glass documents all-glass entrances. Fit two decorative
+       // leaves to the clear widths between the three existing metal posts.
+       // The head underside is 15 mm below the previous modeled leaf top.
+       // Estimated profiles only; retain the OSM shell and collision.
+       const jamb=.055,sill=.06,clearHeight=dh-.015;
+       // Close the modeled gap below both leaves and posts with a continuous
+       // dark threshold at grade. Dimensions are illustrative, not surveyed.
+       add("black",t,sill/2,dw+jamb,sill,.15,.19);
+       panels.at(-1).gatesEntry="threshold";
+       for(const k of [-1,1]){
+        add("lobby",t+k*dw/4,sill+clearHeight/2,dw/2-jamb,clearHeight,.09,.135);
+        panels.at(-1).gatesEntry="leaf";
+       }
+       for(const k of [-1,0,1]){
+        add("black",t+k*dw/2,sill+clearHeight/2,jamb,clearHeight,.15,.19);
+        panels.at(-1).gatesEntry="post";
+       }
+       // Connect the existing decorative pulls to the glass instead of
+       // leaving them floating 72.5 mm off the leaf. Mount dimensions estimated.
+       const pullHeight=Math.min(.55,dh*.32),pullY=dh*.48;
+       for(const k of [-1,1]){
+        add("metal",t+k*.12,pullY,.045,pullHeight,.075,.29);
+        panels.at(-1).gatesEntry="pull";
+        for(const end of [-1,1]){
+         add("metal",t+k*.12,pullY+end*(pullHeight/2-.045),.035,.035,.0725,.21625);
+         panels.at(-1).gatesEntry="mount";
+        }
+       }
        add("black",t,dh+.09,dw+.08,.09,.19,.18);
+       panels.at(-1).gatesEntry="head";
       }
      }
      add("black",t,y+fh-.045,bay-margin,.09,.18,.10);
@@ -636,18 +690,28 @@ export function researchPlan(b) {
       // Ed LaCasse's dusk exterior (LMN_UW_039) shows glazed entry leaves
       // under a tall metal-framed atrium. Illustrative paired leaves, not an
       // operable doorway: retain the exact OSM shell and collision.
-      const dw=w, sill=.06, dh=Math.min(2.42,fh*.65), top=Math.min(3.2,fh*.86);
+      const dw=w, sill=.07, dh=Math.min(2.42,fh*.65)-.01, top=Math.min(3.2,fh*.86);
+      // Keep the original head datum; fit glass and posts between the
+      // threshold and rails. These metric sections are modeled estimates.
+      const jamb=.065, head=sill+dh, leafTop=head-.04, upperBottom=head+.04, upperTop=top-.07;
       add("metal",t,(top+sill)/2,dw+.18,top-sill,.13,.075);
       for(const side of [-1,1]){
-       add("lobby",t+side*dw/4,sill+dh/2,dw/2-.09,dh,.065,.205);
+       add("lobby",t+side*dw/4,(sill+leafTop)/2,dw/2-jamb,leafTop-sill,.065,.205);
+       panels.at(-1).allenEntry="leaf";
        add("metal",t+side*.12,sill+dh*.48,.035,.46,.075,.28);
-       add("metal",t+side*dw/2,(top+sill)/2,.065,top-sill,.18,.23);
+       add("metal",t+side*dw/2,(upperTop+sill)/2,jamb,upperTop-sill,.18,.23);
+       panels.at(-1).allenEntry="side";
       }
-      add("metal",t,sill+dh/2,.065,dh,.18,.23);
-      add("lobby",t,(top+sill+dh)/2,dw-.10,top-sill-dh-.10,.065,.205);
-      add("metal",t,sill+dh,dw+.10,.08,.18,.23);
+      add("metal",t,(sill+leafTop)/2,jamb,leafTop-sill,.18,.23);
+      panels.at(-1).allenEntry="center";
+      add("lobby",t,(upperTop+upperBottom)/2,dw-jamb,upperTop-upperBottom,.065,.205);
+      panels.at(-1).allenEntry="transomGlass";
+      add("metal",t,head,dw-jamb,.08,.18,.23);
+      panels.at(-1).allenEntry="head";
       add("metal",t,top-.035,dw+.18,.07,.18,.23);
+      panels.at(-1).allenEntry="top";
       add("metal",t,.035,dw+.10,.07,.20,.19);
+      panels.at(-1).allenEntry="threshold";
      }else if(e===entry&&j===Math.floor(n/2)){
       // The Allen facade has a tall metal-framed glazed entrance bay. Position
       // is a street-facing approximation, not a surveyed atrium reconstruction.
@@ -743,6 +807,15 @@ export function researchPlan(b) {
        // Eight degrees is an estimated slope; preserve existing depth and facade footprint.
        const pitch=Math.PI/22,drop=.30*Math.sin(pitch);
        add("shade",t,y+fh*.91,w+.16,.13,.60,.29,angle,false,pitch);
+       // Ed LaCasse's LMN_UW_DSC_13 close-up shows a fine gridded shade underside.
+       // Five simplified transverse ribs suggest that rhythm without a full grille.
+       // Local coordinates follow the tilted shade; all sizes/counts are estimates.
+       if(w>.24)for(const s of [-.18,-.09,0,.09,.18]){
+        const v=-.073;
+        add("metal",t,y+fh*.91+v*Math.cos(pitch)-s*Math.sin(pitch),w-.20,.016,.018,
+          .29+v*Math.sin(pitch)+s*Math.cos(pitch),angle,false,pitch);
+        panels.at(-1).allenShadeRib=true;
+       }
        for(const k of [-1,1])add("metal",t+k*w*.43,y+fh*.88,.09,.12,.56,.29,angle,false,pitch);
        add("metal",t,y+fh*.91-drop,w+.18,.10,.08,.29+.30*Math.cos(pitch),angle,false,pitch);
        // Lara Swimmer's street-corner photograph shows triangular side supports
@@ -804,9 +877,11 @@ export function researchPlan(b) {
      add("lsbCopper",center,cy-.1025,width,.015,stripDepth,.34+k*(stripDepth+gap));
      panels.at(-1).lsbEntryCanopy="soffit";
     }
-    // Narrow warm linear soffit fixtures; no actual dynamic light source.
+    // Center each linear fixture on the outer timber strip, clear of its
+    // recessed joint; the top touches the strip underside. Visual only.
+    const lightDepth=.34+stripDepth+gap;
     for(const side of [-1,1]){
-     add("soffitLight",center+side*width/4,cy-.12,width*.28,.02,.045,.49);
+     add("soffitLight",center+side*width/4,cy-.12,width*.28,.02,.045,lightDepth);
      panels.at(-1).lsbEntryCanopy="light";
     }
    }else add(gates||ieb?"black":"shade",t,cy,span,.22,.72,.34);
@@ -1161,7 +1236,9 @@ function allenMasonry(T,wall){
  bump.repeat.copy(map.repeat);
  bump.magFilter=map.magFilter;bump.minFilter=map.minFilter;
  bump.generateMipmaps=true;bump.needsUpdate=true;
- const material=wall.clone();material.color.setHex(0xc7a78e);material.map=map;
+ // The sRGB tile already contains the masonry color; avoid multiplying it
+ // by a second warm tint in the standard-material lighting pipeline.
+ const material=wall.clone();material.color.setHex(0xffffff);material.map=map;
  material.bumpMap=bump;material.bumpScale=.006;
  return material;
 }
@@ -1195,13 +1272,34 @@ function iebMasonry(T,wall){
 }
 // Project onto each vertical face's actual tangent rather than the dominant
 // world axis, so oblique OSM edges keep metric bond.
-function metricMasonryUV(shell){
+// Anchor vertical courses at the building ground datum, not the bottom of
+// the extruded foundation. A deeper DEM footing must not shift the visible bond.
+function metricMasonryUV(shell,base){
  const p=shell.attributes.position,n=shell.attributes.normal,uv=shell.attributes.uv;
  for(let i=0;i<p.count;i++){
   if(Math.abs(n.getY(i))>.001)continue;
-  uv.setXY(i,-n.getZ(i)*p.getX(i)+n.getX(i)*p.getZ(i),p.getY(i));
+  uv.setXY(i,-n.getZ(i)*p.getX(i)+n.getX(i)*p.getZ(i),p.getY(i)+base);
  }
  uv.needsUpdate=true;
+}
+
+// Original low-contrast timber grain for LSB's Rustik cladding. No photo pixels.
+// The grain runs along local V on vertical panels. Reuse the existing material
+// batch, mipmapped RGBA data-texture technique and neutral sRGB multiplier.
+function lsbTimber(T,material){
+ const width=64,height=128,data=new Uint8Array(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const u=2*Math.PI*x/width,v=2*Math.PI*y/height;
+  const warp=.24*Math.sin(v)+.09*Math.sin(2*v+u);
+  const grain=Math.round(5*Math.sin(9*u+warp)+3*Math.sin(17*u+2*warp)+2*Math.sin(3*u+.4*Math.cos(v)));
+  data.set([152+grain,100+grain,71+grain,255],(y*width+x)*4);
+ }
+ const map=new T.DataTexture(data,width,height,T.RGBAFormat);
+ map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;
+ material.color.setHex(0xffffff);material.map=map;
+ return material;
 }
 
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
@@ -1212,12 +1310,13 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0],gatesRoof:[0xa49f93,.96,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
+ if(profile.kind==="lsb")lsbTimber(T,mat("lsbCopper"));
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");
  const shellWall=profile.kind==="allen"?allenMasonry(T,wall):profile.kind==="ieb"?iebMasonry(T,wall):wall;
  const addShell=(outline,base,depth,cap)=>{
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
-  if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell);
+  if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell,base);
   const mesh=new T.Mesh(shell,[cap,shellWall]);mesh.position.y=base;group.add(mesh);
  };
  if(plan.lowerRing){
@@ -1236,7 +1335,16 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
    gableGeometry.translate(0,0,-.5);gableGeometry.rotateY(Math.PI/2);
   }
   const m=new T.InstancedMesh(triangular?gableGeometry:cube,mat(batch[0].mat),batch.length);
-  batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(p.pitch||0,p.angle,p.roll||0,'YXZ');o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
+  batch.forEach((p,i)=>{
+    // Box bottom-face V runs along local Z. Turn only the horizontal timber
+    // strips by 90 degrees and swap X/Z scale so grain follows their length,
+    // without changing the panel footprint or creating another material batch.
+    const soffit=p.lsbEntryCanopy==="soffit";
+    o.position.set(p.x,p.y,p.z);
+    o.rotation.set(p.pitch||0,p.angle+(soffit?Math.PI/2:0),p.roll||0,'YXZ');
+    o.scale.set(soffit?p.d:p.w,p.ht,soffit?p.w:p.d);
+    o.updateMatrix();m.setMatrixAt(i,o.matrix);
+   });
   m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);
  }
  return group;
