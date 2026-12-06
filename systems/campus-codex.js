@@ -142,6 +142,23 @@ export function codexMilestones(stamps){
   ['Stamp rally master',rt,RALLIES.length]
  ].map(([name,value,goal])=>({name,value,goal,complete:value>=goal}));
 }
+// Gwanak tour.js dailyDef/tabToday and hashS/rng (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+// Reuse its deterministic daily landmark selection, with UW mapped cards only.
+// Seattle civil date, independent of the browser's timezone; no new save state.
+const seattleDayFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
+const hashS=s=>{let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+const rng=seed=>{let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};};
+export function dailyCampusSpotlight(landmarks,now=new Date()){
+ const parts=Object.fromEntries(seattleDayFormat.formatToParts(now).map(p=>[p.type,p.value]));
+ const date=parts.year+'-'+parts.month+'-'+parts.day;
+ const names=new Set(landmarks.map(p=>p.name));
+ // One featured card per mapped place, so libraries with many facts do not dominate.
+ const byPlace=new Map();
+ for(const card of LORE)if(!card.fiction&&card.place&&names.has(card.place)&&!byPlace.has(card.place))byPlace.set(card.place,card);
+ const pool=[...byPlace.values()];
+ const random=rng(hashS('daily'+date));
+ return {date,card:pool[Math.floor(random()*pool.length)]||null};
+}
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
 export function mountCodex({progress,landmarks=[]}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
@@ -211,6 +228,15 @@ export function mountCodex({progress,landmarks=[]}){
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card,true);const note=create('p');const updateRow=()=>{b.textContent=(stamps[id]?'✓ ':'')+card.title;note.textContent=(card.place?card.place+' · ':'Knowledge quiz · ')+instruction(card);};updateRow();stampViews.push(updateRow);row.append(b,note);}body.append(row);if(focusRouteId===route.id)(follow.disabled?routes:follow).focus?.({preventScroll:true});}
  }
  function home(){questBack.hidden=true;refreshStamps();refreshActive();filters.hidden=false;resetViews();refreshGuidance();body.replaceChildren();renderStampCount();back.hidden=true;
+  const spotlight=dailyCampusSpotlight(landmarks);
+  if(spotlight.card){
+   const featured=spotlight.card,section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
+   const view=create('button','Open daily spotlight');view.type='button';view.onclick=()=>detail(featured);
+   const note=create('p');const updateSpotlight=()=>{note.textContent=stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured);};
+   updateSpotlight();stampViews.push(updateSpotlight);
+   section.append(create('h3','Daily campus spotlight'),create('p',spotlight.date+' · '+featured.place+' · '+featured.title),note,view);
+   body.append(section);
+  }
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p');const updateRow=()=>{button.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=card.category+(card.fiction?' · Fictional game activity':'')+' · '+instruction(card);};updateRow();stampViews.push(updateRow);row.append(button,note);body.append(row);cardRows.push([card,row,button]);}applyFilter();
  }
  // Staged review adapted from UW PR #82 (6d357e3), inspired by SNU researchgames.js.
