@@ -173,9 +173,16 @@ export function promenadeSides(rows,width){
 // Share the existing KAIST-derived ribbon stations with scenery clearance.
 // Keep the original 2 m subdivision and OSM endpoint coordinates.
 function promenadePoints(road){
+  // Shared KAIST appendPedestrianArea requires the exact closed OSM ring.
+  // Do not run a centreline simplifier over a mapped area outline.
+  if(road.tags?.area==='yes')return road.points;
   const p=[];
   for(const q of road.points)if(!p.length||Math.hypot(q[0]-p.at(-1)[0],q[1]-p.at(-1)[1])>.001)p.push(q);
- return p;
+  // The KAIST bounded-mitre adapter must receive both mapped endpoints.
+  // A submillimetre trailing station can otherwise replace the true end,
+  // leaving a closed walkway with mismatched start/end cross sections.
+  if(p.length>1)p[p.length-1]=road.points.at(-1);
+  return p;
 }
 function promenadeRows(p){
   const rows=[[...p[0],0]];let distance=0;
