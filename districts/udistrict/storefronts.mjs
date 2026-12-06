@@ -123,6 +123,9 @@ export function planStorefronts(world,batchedIds){
  // or a separately mapped sidewalk crossing a shop's projected facade.
  // Use the shared KAIST/SNU-derived width and directional sidewalk rules;
  // no surveyed widths or new street coordinates are inferred here.
+ // A parallel sidewalk is expected to abut the building; its 75 mm
+ // shallow wall trim is not a cross-street obstruction. Check only
+ // transverse ribbons rather than deleting shops along a whole block.
  const aveWays=new Set(ave),surfaceStrips=[];
  const motorKind=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(?:_link)?$/;
  for(const road of Array.isArray(world.roads)?world.roads:[]){
@@ -143,14 +146,14 @@ export function planStorefronts(world,batchedIds){
    const nx=-dz/len,nz=dx/len;
    const p=[[a[0]-nx*left,a[1]-nz*left],[b[0]-nx*left,b[1]-nz*left],
     [b[0]+nx*right,b[1]+nz*right],[a[0]+nx*right,a[1]+nz*right]];
-   surfaceStrips.push({p,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
+   surfaceStrips.push({p,ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
     minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
   }
  }
- const overlapsSurface=(p,near)=>{
+ const overlapsSurface=(p,near,ux,uz)=>{
   const minX=Math.min(...p.map(v=>v[0])),maxX=Math.max(...p.map(v=>v[0]));
   const minZ=Math.min(...p.map(v=>v[1])),maxZ=Math.max(...p.map(v=>v[1]));
-  return near.some(s=>s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
+  return near.some(s=>Math.abs(s.ux*ux+s.uz*uz)<.85&&s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
    (p.some(v=>inside(v,s.p))||s.p.some(v=>inside(v,p))||
     p.some((v,i)=>s.p.some((q,j)=>intersects(v,p[(i+1)%p.length],q,s.p[(j+1)%s.p.length])))));
  };
@@ -326,7 +329,7 @@ export function planStorefronts(world,batchedIds){
     // A 1 mm gap excludes the candidate's own supporting wall boundary.
     const at=(u,offset)=>[a[0]+dx/len*u+n[0]*offset,a[1]+dz/len*u+n[1]*offset];
     if(blockedStrip([at(left,.001),at(right,.001),at(right,.08),at(left,.08)]))continue;
-    if(overlapsSurface([at(left,.001),at(right,.001),at(right,.075),at(left,.075)],nearbySurfaces))continue;
+    if(overlapsSurface([at(left,.001),at(right,.001),at(right,.075),at(left,.075)],nearbySurfaces,dx/len,dz/len))continue;
     if(!covered(left,right))continue;
     const rays=[0,.5,1].map(f=>target(margin+(bay+f)*width));
     if(rays.every(Boolean)){
