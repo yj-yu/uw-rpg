@@ -1478,3 +1478,25 @@ test('tiny positive mapped separation is not described as zero or a safety margi
   assert.equal(p.mappedWaterClearance.primaryMetres,0);
   assert(p.story.includes('primary less than 0.1 m'));
 });
+
+test('nearest mapped water separation is withheld when the crop edge is closer',()=>{
+  const w={...world,bounds:cropBounds(-20,-3,30,20),roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,cropTerrain);
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+  assert.equal(p.mappedWaterClearance,undefined);
+  assert(!p.story.includes('Closest horizontal separation'));
+  assert(p.story.includes('Follow the mapped path'));
+});
+test('crop coverage is checked separately for each complete approach',()=>{
+  const w={...world,bounds:cropBounds(-20,-2.5,30,20),roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,.2],[7.35,.2],[7.35,1],[7.25,1],[7.25,.2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.mappedWaterClearance,{primaryMetres:.2});
+  assert.equal(p.localNhdEvidence.alternativeDry,true);
+  assert(p.story.includes('Closest horizontal separation from mapped NHD water edges: primary 0.2 m.'));
+});
+test('nearest separation survives a crop with sufficient coverage',()=>{
+  const w={...world,bounds:cropBounds(-20,-25,30,20),roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,cropTerrain);
+  assert.deepEqual(p.mappedWaterClearance,{primaryMetres:8,alternativeMetres:8});
+});
