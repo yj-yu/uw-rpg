@@ -70,6 +70,20 @@ export function matchesCodexCard(card,stamps,ready,searchQ='',statusFilter='all'
  if(ok&&q){const hay=card.title+' '+card.category+' '+(card.place||'')+' '+card.fact;ok=hay.toLowerCase().includes(q);}
  return ok;
 }
+// Adapted from Gwanak tour.js achList/tabAch (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+// UW stamps already require a correct quiz; derive milestones from existing saves,
+// not a second achievement store or upstream points/award state.
+export function codexMilestones(stamps){
+ const st=LORE.filter(c=>stamps[c.id]===true).length;
+ const rt=RALLIES.filter(r=>routeProg(r,stamps)===r.stops.length).length;
+ return [
+  ['First stamp',st,1],
+  ['Ten campus stamps',st,10],
+  ['Complete campus codex',st,LORE.length],
+  ['First completed quest',rt,1],
+  ['Stamp rally master',rt,RALLIES.length]
+ ].map(([name,value,goal])=>({name,value,goal,complete:value>=goal}));
+}
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
 export function mountCodex({progress,landmarks=[]}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
@@ -111,6 +125,10 @@ export function mountCodex({progress,landmarks=[]}){
   // completion meter, collected-stop marks and optional route guidance.
   // Use native progress semantics and existing UW availability checks.
   body.append(create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.'));
+  const milestones=codexMilestones(stamps),summary=create('section');summary.setAttribute('aria-label','Quest milestones');
+  summary.append(create('h3','Quest milestones'),create('p',milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned'));
+  for(const m of milestones){const item=create('p',(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal);summary.append(item);}
+  body.append(summary);
   for(const route of RALLIES){const row=create('div');row.className='gm-sec';const n=routeProg(route,stamps);row.append(create('h3',route.name),create('p',route.story),create('p',n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'')));
    const meter=create('progress');meter.max=route.stops.length;meter.value=n;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');row.append(meter);
    const suggested=nextRallyCard(route,stamps,landmarks);
