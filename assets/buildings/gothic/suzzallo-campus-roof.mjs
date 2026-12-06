@@ -479,14 +479,16 @@ const eaveReturnUV=(t,d,y,nt,nd,roof)=>{
   const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
   const depth=Math.min(d-near,far-d),phase=d>(near+far)/2?.5:0;
   const pitch=2*(ridge-eave)/(far-near),slopeLength=Math.hypot(1,pitch);
+  const lip=.025+(.008-.025)*Math.max(0,Math.min(1,depth/.16));
+  const top=eave+pitch*depth+lip;
   if(nt>nd){
-    // Gable-end returns unfold the depth from their own eave, not the opposite eave.
-    return [depth*slopeLength/tile+phase,(y-eave)/(2*course*slopeLength)];
+    // Unfold each gable-end return outward from its own top edge.
+    // Keep the same staggered tile phase at every shared top corner.
+    const sign=t<(end-start)/2?-1:1;
+    return [t/tile+phase+sign*(top-y)/tile,depth/(2*course)];
   }
   // Both long vertical returns share the UV along their top edge with the
   // adjacent raised slate lip, then unfold down the solid vertical face.
-  const lip=.025+(.008-.025)*Math.max(0,Math.min(1,depth/.16));
-  const top=eave+pitch*depth+lip;
   return [t/tile+phase,depth/(2*course)+(y-top)/(2*course*slopeLength)];
 };
 // The thin eave strip is particularly sensitive to Float32 cancellation.
