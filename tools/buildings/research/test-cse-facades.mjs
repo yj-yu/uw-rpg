@@ -649,7 +649,7 @@ for(const b of hits){
    assert(normal+q.d/2<a.d/2);
    assert(Math.abs((q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle))<1e-7);
   }
-  const capTransoms=p.panels.filter(a=>a.mat==='black'&&a.ht===.052&&a.d===.10);
+  const capTransoms=p.panels.filter(a=>a.mat==='black'&&a.ht===.052&&a.d===.11);
   assert(capTransoms.length>0);
   const maxX=Math.max(...p.ring.map(q=>q[0]));
   for(const a of capTransoms){
@@ -657,7 +657,12 @@ for(const b of hits){
    assert((q[0]+r[0])/2>maxX-16&&Math.sin(a.angle)>.35&&a.y>p.h/5);
    const glazing=p.panels.filter(g=>g.mat==='glass'&&g.edge===a.edge&&Math.abs(g.t-a.t)<1e-8&&Math.abs(g.y-a.y)<g.ht/2);
    assert.equal(glazing.length,1);
-   const g=glazing[0],jambs=p.panels.filter(j=>j.mat==='black'&&j.d===.11&&j.edge===g.edge&&Math.abs(j.y-g.y)<1e-8&&Math.abs(j.t-g.t)<g.w/2+.10);
+   const g=glazing[0];
+   const normalOffset=(a.x-g.x)*Math.sin(g.angle)+(a.z-g.z)*Math.cos(g.angle);
+   assert(Math.abs(normalOffset-.075)<1e-7);
+   assert(Math.abs(normalOffset-a.d/2-.020)<1e-7);
+   assert(Math.abs(normalOffset+a.d/2-.130)<1e-7);
+   const jambs=p.panels.filter(j=>j.mat==='black'&&j.d===.11&&j.edge===g.edge&&Math.abs(j.y-g.y)<1e-8&&Math.abs(j.t-g.t)<g.w/2+.10);
    const edgeLength=ring=>{const a=ring[g.edge],b=ring[(g.edge+1)%ring.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);};
    const scale=g.y+g.ht/2<=p.splitY+1e-8?edgeLength(p.lowerRing)/edgeLength(p.ring):1;
    if(jambs.length===2){

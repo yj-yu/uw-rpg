@@ -626,7 +626,10 @@ export function researchPlan(b) {
       // Shallow black horizontal eyebrows over upper glazing on the photographed curved end.
       if(cap&&f>0){
        // Thin continuous-looking horizontal glazing division, estimated from the curved end.
-       add("black",t,cy+gh*.26,w>.42?w-.125:w,.052,.10,.135);
+       // Match the perimeter's outer face without moving the inner face.
+       // The intermediate bar then projects 10 mm beyond the generic mullion,
+       // removing their formerly coplanar front faces at the intersection.
+       add("black",t,cy+gh*.26,w>.42?w-.125:w,.052,.11,.14);
        // Mapillary 1021371153329516: dark frame surrounds the broad end glazing.
        // Approximate the narrow jambs using the existing black metal batch.
        if(w>.42){
