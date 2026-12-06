@@ -723,6 +723,13 @@ export function ridgeCapUV(t,d,y,endFace,roof){
   return [(t+sign*offset)/period,d*slope/period];
 }
 
+// One periodic seam profile drives all three linear ridge material fields.
+// The dry slate finish is estimated; the seam location is not surveyed.
+export function ridgeJointSample(x){
+  const phase=((x%32)+32)%32;
+  const coverage=1-Math.min(1,Math.min(phase,32-phase)/3);
+  return [Math.round(240-90*coverage),Math.round(255-18*coverage),Math.round(235+20*coverage)];
+}
 function addRidgeFlashing(T,p,scenes,baked){
   const name='South wing folded ridge cap';
   const meshes=[];
@@ -730,14 +737,12 @@ function addRidgeFlashing(T,p,scenes,baked){
     if(o.isMesh&&(o.name===name||o.material?.name===name))meshes.push(o);
   });
   if(meshes.length!==scenes.length)return;
-  const size=32,pixels=new Uint8Array(size*4),tints=new Uint8Array(size*4);
+  const size=32,pixels=new Uint8Array(size*4),tints=new Uint8Array(size*4),roughPixels=new Uint8Array(size*4);
   for(let x=0;x<size;x++){
-    const d=Math.min(x,size-x);
-    const value=Math.round(150+90*Math.min(1,d/3));
+    const [value,shade,roughness]=ridgeJointSample(x);
     pixels.set([value,value,value,255],4*x);
-    // Independent neutral diffuse shading of the estimated folded joints.
-    const shade=Math.round(255-18*(1-Math.min(1,d/2)));
     tints.set([shade,shade,shade,255],4*x);
+    roughPixels.set([roughness,roughness,roughness,255],4*x);
   }
   const map=new T.DataTexture(pixels,size,1,T.RGBAFormat,T.UnsignedByteType);
   map.name='Suzzallo estimated ridge flashing joints';
@@ -749,6 +754,11 @@ function addRidgeFlashing(T,p,scenes,baked){
   tint.wrapS=T.RepeatWrapping;tint.wrapT=T.ClampToEdgeWrapping;
   tint.magFilter=T.LinearFilter;tint.minFilter=T.LinearMipmapLinearFilter;
   tint.generateMipmaps=true;tint.needsUpdate=true;
+  const rough=new T.DataTexture(roughPixels,size,1,T.RGBAFormat,T.UnsignedByteType);
+  rough.name='Suzzallo estimated ridge joint roughness';
+  rough.wrapS=T.RepeatWrapping;rough.wrapT=T.ClampToEdgeWrapping;
+  rough.magFilter=T.LinearFilter;rough.minFilter=T.LinearMipmapLinearFilter;
+  rough.generateMipmaps=true;rough.needsUpdate=true;
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
   const {start,end,near,far,eave,ridge}=p.roof;
   const mid=(near+far)/2;
@@ -768,7 +778,7 @@ function addRidgeFlashing(T,p,scenes,baked){
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
     mesh.geometry=g;mesh.material=mesh.material.clone();
-    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.bumpScale=.004;
+    mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.roughnessMap=rough;mesh.material.bumpScale=.004;
     mesh.material.needsUpdate=true;
   }
 }
