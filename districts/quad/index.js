@@ -808,11 +808,16 @@ export function quadTerminalClear(a,b,heightAt,blocked=()=>false,scale=1){
  // Test the nominal joint as well as the existing embedded-start grid.
  const h=heightAt(a[0],a[2]);
  if(!Number.isFinite(h)||a[1]-h<1.9||blocked(a[0],a[2],radius*1.145))return false;
- const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-start[0],b[2]-start[2])/.10));
+ const distance=Math.hypot(b[0]-start[0],b[2]-start[2]);
+ const steps=Math.max(1,Math.ceil(distance/.10));
+ // Match the root flare's continuous clearance: the closest point of a
+ // narrow facade obstruction can lie between two centreline samples.
+ // Keep the nominal joint check, limb endpoints and DEM samples unchanged.
+ const clearance=radius*1.145+distance/(2*steps);
  for(let i=0;i<=steps;i++){
   const t=i/steps,x=start[0]+(b[0]-start[0])*t,y=start[1]+(b[1]-start[1])*t,z=start[2]+(b[2]-start[2])*t;
   const h=heightAt(x,z);
-  if(!Number.isFinite(h)||y-h<1.9||blocked(x,z,radius*1.145))return false;
+  if(!Number.isFinite(h)||y-h<1.9||blocked(x,z,clearance))return false;
  }
  return true;
 }
