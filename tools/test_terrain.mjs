@@ -1475,3 +1475,39 @@ console.log('KAIST unmapped connector width parity:',unmappedConnectorRegression
   return {checks,junctions:roads.length};
  }
  console.log('KAIST circular junction terminal fan parity:',circularJunctionRegression(buildStreets,world,assert));
+
+import {grassPaverPixels} from '../systems/streets.js';
+
+ // KAIST open-cell paver pattern: keep the mapped footway distinct from turf.
+ function grassPaverRegression(roadGrain,grassPaverPixels,roadSurface,buildStreets,world,assert){
+  let checks=0;const eq=(a,b)=>{assert.equal(a,b);checks++};
+  const ok=v=>{assert(v);checks++};
+  const {size,bytes}=roadGrain(),pixels=grassPaverPixels(size,bytes);
+  eq(pixels.length,bytes.length);
+  const repeat=grassPaverPixels(size,bytes);
+  let green=0;
+  for(let i=0;i<pixels.length;i+=4){
+   eq(pixels[i+3],255);
+   if(pixels[i+1]>pixels[i]*1.2&&pixels[i+1]>pixels[i+2]*2)green++;
+  }
+  ok(green/(size*size)>.30&&green/(size*size)<.35);
+  ok(pixels.every((v,i)=>v===repeat[i]));
+  eq(roadSurface({highway:'footway',surface:'grass_paver'},false),'grassPaver');
+  eq(roadSurface({highway:'footway',surface:'grass'},false),'grass');
+  eq(roadSurface({highway:'footway',surface:'paving_stones'},false),'pavers');
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  const roads=world.roads.filter(r=>r.tags?.surface==='grass_paver'&&exteriorStreet(r.tags));
+  ok(roads.length>0);
+  for(const road of roads){
+   const original=JSON.stringify(road);
+   const bins=buildStreets(T,{add(){}},[road],(x,z)=>x*.01+z*.02);
+   ok(bins.grassPaver.length>0);eq(bins.grass.length,0);
+   ok(bins.grassPaver.every(row=>row.every(Number.isFinite)&&row[4]>0&&row[5]>0));
+   eq(JSON.stringify(road),original);
+  }
+  return {checks,mapped:roads.length,greenFraction:green/(size*size)};
+ }
+
+console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGrain,grassPaverPixels,roadSurface,buildStreets,world,assert));
