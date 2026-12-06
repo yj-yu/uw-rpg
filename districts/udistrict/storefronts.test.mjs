@@ -1580,3 +1580,22 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  const sidewalk={id:2,tags:{highway:'footway',footway:'sidewalk',width:'1.5'},points:[[-1,-.5],[13,-.5]]};
  assert.deepEqual(planStorefronts({...source,roads:[...source.roads,sidewalk]}),planStorefronts(source));
 }
+
+
+// Parallel motor lanes are not sidewalks. Keep the street width envelope
+// even when the mapped service lane runs along the facade.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const road={id:2,tags:{highway:'service',width:'1.2',sidewalk:'no'},points:[[.3,-.5],[5.7,-.5]]};
+ const input=r=>({...source,roads:[...source.roads,r]});
+ const full=planStorefronts(source),partial=planStorefronts(input(road));
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(partial[0].visibleBays,[2,3]);
+ assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+ assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+ assert.deepEqual(planStorefronts(input({...road,points:[[.3,-2],[5.7,-2]]})),full);
+ assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,sidewalk:'both'},points:[[.3,-2],[5.7,-2]]})),full);
+ assert.deepEqual(planStorefronts(input({...road,tags:{highway:'footway',footway:'sidewalk',width:'1.2'}})),full);
+ for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'}])
+  assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tags}})),full);
+}
