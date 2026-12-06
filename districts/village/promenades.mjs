@@ -1168,12 +1168,30 @@ export function villageCanopyMaterial(root){
  });
  return shared;
 }
+// SNU streetscape.js configures anisotropic detail sampling on its canvas
+// textures; the Village pavement adapter already caps it to renderer support.
+// Apply that same adapter to the actual KAIST leafDetail uniform at compile
+// time. Do not allocate another texture or change the donor shader/cache key.
+const villageFilteredCanopies=new WeakSet();
+export function filterVillageCanopyMaterial(material){
+ if(!material?.userData?.uwLeafDetail||villageFilteredCanopies.has(material))return material;
+ const compile=material.onBeforeCompile;
+ const key=material.customProgramCacheKey();
+ material.onBeforeCompile=function(shader,renderer){
+  compile.call(this,shader,renderer);
+  const texture=shader.uniforms.leafDetail?.value;
+  if(texture?.isTexture)setVillageAnisotropy(renderer,[texture]);
+ };
+ material.customProgramCacheKey=()=>key;
+ villageFilteredCanopies.add(material);
+ return material;
+}
 export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[],promenades=[],canopyMaterial=null){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas,promenades);
  if(!sites.length)return 0;
  const [geometry,farGeometry]=villageShrubLODGeometries(T);
  // Use the existing KAIST-derived procedural leaf shader, not a second foliage texture.
- const material=canopyMaterial??leafMaterial(T,0xffffff);
+ const material=filterVillageCanopyMaterial(canopyMaterial??leafMaterial(T,0xffffff));
  // Reuse the sector grouping from the shared KAIST-derived addTreeSectorMeshes
  // (UW landcover.js blob 9c80d165c5eccfc9a064bdc61aaf4e110dc69c30;
  // KAIST campus-planting.js blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
