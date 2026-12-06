@@ -1580,3 +1580,29 @@ test('field task omits grade-distance tradeoff for ties, missing evidence or sam
     assert(!p.story.includes('has a lower maximum sampled grade but is closer to mapped water edges'));
   }
 });
+
+
+test('field journal flags negative model offsets independently of mapped dry classification',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  // Synthetic DEM values: only the west entry has samples below the datum.
+  const terrain={...terrainStub(x=>5.9+Math.min(0,x-10)*.1),polygons:[lake]};
+  const [p]=append([],w,open,terrain);
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+  assert(p.waterEvidence.primaryApproachGroundMinusWater.minimumMetres>=0);
+  assert(p.waterEvidence.alternativeApproachGroundMinusWater.minimumMetres<0);
+  assert(p.story.includes('Field task: alternative entry has model samples below the water datum despite being outside mapped NHD water.'));
+  assert(p.story.includes('elevation alone does not establish flooding or connectivity'));
+  const [q]=append([],{...w,roads:[{...w.roads[0],points:w.roads[0].points.slice().reverse()}]},open,terrain);
+  assert.equal(q.story,p.story);
+});
+test('datum discrepancy task omits rounded zero and unverified wet approaches',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>5.65),polygons:[lake]});
+  assert.equal(p.waterEvidence.primaryApproachGroundMinusWater.minimumMetres,0);
+  assert(!p.story.includes('model samples below the water datum'));
+  const [q]=append([],w,open,{...terrainStub(()=>5),polygons:[lake,null]});
+  assert.equal(q.waterEvidence,undefined);
+  assert(!q.story.includes('model samples below the water datum'));
+});
