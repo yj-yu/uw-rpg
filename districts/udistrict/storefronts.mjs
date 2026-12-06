@@ -152,6 +152,29 @@ export function planStorefronts(world,batchedIds){
      minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
    };
    addStrip(left,right,crossing||motor&&!sides.length);
+   // Mirror the shared UW streets.js addRibbonBend outside wedge for
+   // motor carriageways. Straight strips alone leave an untested gap at
+   // a bend. Use the same angle threshold and tessellation as the actual
+   // road mesh, not a new road alignment or an inferred sidewalk corner.
+   if(motor){
+    const c=road.points[i+1]??(['roundabout','circular'].includes(t.junction)&&
+     road.points.length>=4&&b[0]===road.points[0][0]&&b[1]===road.points[0][1]?road.points[1]:null);
+    if(station(c)){
+     const vx=c[0]-b[0],vz=c[1]-b[1],second=Math.hypot(vx,vz);
+     const turn=Math.atan2(dx*vz-dz*vx,dx*vx+dz*vz);
+     if(Number.isFinite(second)&&second>=.05&&Math.abs(turn)>=.025&&Math.abs(turn)<=Math.PI-.05){
+      const angle=Math.atan2(dz,dx)-Math.sign(turn)*Math.PI/2;
+      const pieces=Math.ceil(Math.abs(turn)/.38),p=[b];
+      for(let j=0;j<=pieces;j++){
+       const arc=angle+turn*j/pieces;
+       p.push([b[0]+width/2*Math.cos(arc),b[1]+width/2*Math.sin(arc)]);
+      }
+      surfaceStrips.push({p,allAngles:true,ux:dx/len,uz:dz/len,
+       minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
+       minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
+     }
+    }
+   }
    // Parallel sidewalk adjacency is normal, but the carriageway itself
    // must never intersect the glazing, even on a parallel service lane.
    if(motor&&sides.length)addStrip(width/2,width/2,true);
