@@ -454,6 +454,22 @@ export function slateRoughnessJoint(x,y){
     slateJointCoverage(2*x,2*y+1)+slateJointCoverage(2*x+1,2*y+1))/4;
 }
 
+// Metric UVs for the closed slate eave returns.
+const eaveReturnUV=(t,d,y,nt,nd,roof)=>{
+  const {start,end,near,far,eave,ridge}=roof;
+  const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
+  const depth=Math.min(d-near,far-d),phase=d>(near+far)/2?.5:0;
+  const pitch=2*(ridge-eave)/(far-near),slopeLength=Math.hypot(1,pitch);
+  if(nt>nd){
+    // Gable-end returns unfold the depth from their own eave, not the opposite eave.
+    return [depth*slopeLength/tile+phase,(y-eave)/(2*course*slopeLength)];
+  }
+  // Both long vertical returns share the UV along their top edge with the
+  // adjacent raised slate lip, then unfold down the solid vertical face.
+  const lip=.025+(.008-.025)*Math.max(0,Math.min(1,depth/.16));
+  const top=eave+pitch*depth+lip;
+  return [t/tile+phase,depth/(2*course)+(y-top)/(2*course*slopeLength)];
+};
 function addSlateRelief(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -526,7 +542,6 @@ function addSlateRelief(T,p,scenes,baked){
   // The top faces align with the adjacent roof courses; the narrow solid
   // returns use their own non-degenerate metric projections. Share the
   // existing bump texture rather than allocating another one per LOD.
-  const slopeLength=Math.hypot(1,2*(p.roof.ridge-p.roof.eave)/(far-near));
   for(const scene of scenes)scene.traverse(mesh=>{
     const name='South wing slate eave edging';
     if(!mesh.isMesh||(mesh.name!==name&&mesh.material?.name!==name))return;
@@ -541,9 +556,8 @@ function addSlateRelief(T,p,scenes,baked){
         uv[2*i]=t/tile+phase;
         uv[2*i+1]=(farSide?far-d:d-near)/(2*course);
       }else{
-        // End returns span roof depth; long returns span ridge length.
-        uv[2*i]=(nt>nd?(d-near):t)/tile+phase;
-        uv[2*i+1]=(a.getY(i)-p.roof.eave)/(2*course*slopeLength);
+        const pair=eaveReturnUV(t,d,a.getY(i),nt,nd,p.roof);
+        uv[2*i]=pair[0];uv[2*i+1]=pair[1];
       }
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
