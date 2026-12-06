@@ -100,6 +100,18 @@ const asphaltMesh=addVillagePaving(T,new T.Scene(),[asphaltRoad],()=>0);
 const {roadGrain}=await import('../../systems/streets.js');
 assert.deepEqual(asphaltMesh.material[2].map.image.data,roadGrain().bytes);
 assert.equal(asphaltMesh.material[2].map.wrapS,T.RepeatWrapping);
+ // Actual asphalt material receives the donor's broad-scale mottling without
+ // allocating a new map or changing the wetness/base color contract.
+ const asphaltShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+ const am=asphaltMesh.material[2];
+ assert.equal(am.userData.uwVillageAsphaltMottling,true);
+ am.onBeforeCompile(asphaltShader);
+ assert.equal(asphaltShader.uniforms.villageAsphaltGrain.value,am.map);
+ assert.match(asphaltShader.vertexShader,/villageAsphaltXZ=position\.xz/);
+ assert.match(asphaltShader.fragmentShader,/villageAsphaltXZ\/59\./);
+ assert.match(asphaltShader.fragmentShader,/1\.\+villageMottling\*\.14/);
+ assert.equal(am.customProgramCacheKey(),'village-asphalt-mottling-v1');
+
 // The same shared weather controller used by game.js must darken all three
 // rendered materials while retaining the surveyed geometry and dry settings.
 const {createStreetWetness}=await import('../../systems/street-wetness.js');
@@ -151,6 +163,10 @@ assert.deepEqual(soloShader.uniforms.villageRoadGrain.value.image.data,roadGrain
 assert.equal(plainOnly.material.length,2);
 assert.equal(wetMesh.material[3].color.getHex(),0xb6b3aa);
 assert.equal(wetMesh.material[3].roughness,.95);
+ assert.notEqual(wetMesh.material[3].customProgramCacheKey(),wetMesh.material[2].customProgramCacheKey());
+ assert.equal(wetMesh.material[3].customProgramCacheKey(),'village-concrete-mottling-v1');
+ for(const m of [wetMesh.material[0],wetMesh.material[1],wetMesh.material[3]])assert.equal(m.userData.uwVillageAsphaltMottling,undefined);
+
  // The KAIST broad mottling shares the existing asphalt/aggregate allocation;
  // it changes only explicitly mapped concrete, not the plain or paver shaders.
  const concreteShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};

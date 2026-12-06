@@ -366,17 +366,29 @@ export function applyVillageSeatingGrain(material,grain){
  // The seating variant must not reuse the fine-grain-only pavement program.
  material.customProgramCacheKey=()=>baseKey+':village-seating-mottling-v1';
 }
-export function applyVillageConcreteMottling(material,grain){
- material.userData.uwVillageConcreteMottling=true;
+// KAIST campus-roads.js regular asphalt uses 59 m mottling with coefficient .14;
+// concrete retains .12. Adapt its green channel to the shared grayscale UW
+// aggregate. Keep the existing asphalt map, tint, roughness and wetness.
+function applyVillageSurfaceMottling(material,grain,kind,coefficient){
+ const name='village'+kind;
+ material.userData['uwVillage'+kind+'Mottling']=true;
  material.onBeforeCompile=s=>{
-  s.uniforms.villageConcreteGrain={value:grain};
-  s.vertexShader='varying vec2 villageConcreteXZ;\n'+s.vertexShader;
+  s.uniforms[name+'Grain']={value:grain};
+  s.vertexShader='varying vec2 '+name+'XZ;\n'+s.vertexShader;
   s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',
-   '#include <begin_vertex>\nvillageConcreteXZ=position.xz;');
-  s.fragmentShader='uniform sampler2D villageConcreteGrain; varying vec2 villageConcreteXZ;\n'+s.fragmentShader;
+   '#include <begin_vertex>\n'+name+'XZ=position.xz;');
+  s.fragmentShader='uniform sampler2D '+name+'Grain; varying vec2 '+name+'XZ;\n'+s.fragmentShader;
   s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',
-   '#include <color_fragment>\nfloat villageMottling=texture2D(villageConcreteGrain,villageConcreteXZ/59.).r-.5;\ndiffuseColor.rgb*=1.+villageMottling*.12;');
+   '#include <color_fragment>\nfloat villageMottling=texture2D('+name+'Grain,'+name+'XZ/59.).r-.5;\ndiffuseColor.rgb*=1.+villageMottling*'+coefficient+';');
  };
+ // The two closures have the same source but different GLSL. Key explicitly.
+ material.customProgramCacheKey=()=>`village-${kind.toLowerCase()}-mottling-v1`;
+}
+export function applyVillageConcreteMottling(material,grain){
+ applyVillageSurfaceMottling(material,grain,'Concrete','.12');
+}
+export function applyVillageAsphaltMottling(material,grain){
+ applyVillageSurfaceMottling(material,grain,'Asphalt','.14');
 }
 // KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
 // directly reuse its staggered tile-cell shade and derivative-based distance fade.
@@ -468,10 +480,12 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
   const grain=villageGrain(T,scene);textures.push(grain);
   if(hasPlain)applyVillagePavementGrain(plain,grain);
   if(hasUnits)applyVillagePaverShade(units,grain);
-  if(g.userData.osmAsphaltIds.length||hasConcrete)
-   // Match the KAIST-derived UW buildStreets asphalt palette and dry roughness
-   // (systems/streets.js blob eeaf3b116a2690c8b91159eedd1b6bee18377d0d).
-   materials.push(new T.MeshStandardMaterial({color:0x81848a,vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
+  if(g.userData.osmAsphaltIds.length||hasConcrete){
+   // Match the KAIST-derived UW buildStreets asphalt palette and dry roughness.
+   const asphalt=new T.MeshStandardMaterial({color:0x81848a,vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain});
+   if(g.userData.osmAsphaltIds.length)applyVillageAsphaltMottling(asphalt,grain);
+   materials.push(asphalt);
+  }
   if(hasConcrete){
    const concrete=villageConcreteGrain(T,scene,grain);textures.push(concrete);
    // Reuse the same scene aggregate and subtle seating relief on mapped
