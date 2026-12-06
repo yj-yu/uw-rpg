@@ -865,6 +865,22 @@ export function quadCrownBuildingScale(p,s,rings,unitRadius){
  return Math.max(0,Math.min(1,(distance-.02)/radius));
 }
 
+// Use the same exact mapped footprint distance as the crown fit for woody
+// spans. The live collision predicate is still authoritative; its cardinal
+// probes alone can miss a small facade corner inside a swept bark radius.
+// Only the visual grove uses this conservative outer-ring clearance.
+export function quadWoodBlocker(rings,blocked=()=>false){
+ const entries=rings.map(ring=>({ring,
+  x0:Math.min(...ring.map(p=>p[0])),x1:Math.max(...ring.map(p=>p[0])),
+  z0:Math.min(...ring.map(p=>p[1])),z1:Math.max(...ring.map(p=>p[1]))}));
+ return (x,z,r=0)=>{
+  if(blocked(x,z,r))return true;
+  if(![x,z,r].every(Number.isFinite)||r<0)return false;
+  return entries.some(({ring,x0,x1,z0,z1})=>
+   x+r>=x0&&x-r<=x1&&z+r>=z0&&z-r<=z1&&quadRingDistance([x,z],ring)<=r);
+ };
+}
+
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const terrainGrade=quadTerrainGrade(ground);
   heightAt=quadSupportedHeight(heightAt,terrainGrade);
@@ -889,6 +905,10 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     rotation.multiply(new T.Quaternion().setFromAxisAngle(up,seed/4294967296*Math.PI*2));
     wood.push({position:start.clone().lerp(end,.5),rotation,scale:[r,axis.length(),r],shade});
   }
+  const groveBounds=[Math.min(...sites.map(p=>p[0])),Math.min(...sites.map(p=>p[1])),
+    Math.max(...sites.map(p=>p[0])),Math.max(...sites.map(p=>p[1]))];
+  const crownBuildings=quadBuildingRings(world,groveBounds,12);
+  const woodBlocked=quadWoodBlocker(crownBuildings,blocked);
   const groveRoads=quadGroveRoadSurfaces(world,sites);
   for(const [siteIndex,[x,z]] of sites.entries()){
     const y=heightAt(x,z);if(!Number.isFinite(y))continue;
@@ -901,7 +921,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y,fork),z],fork,trunkRadius,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
     const roads=groveRoads[siteIndex];
-    const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(strip=>quadRoadClearance([px,pz],strip)<r);
+    const rootBlocked=(px,pz,r)=>woodBlocked(px,pz,r)||roads.some(strip=>quadRoadClearance([px,pz],strip)<r);
     // Embed the tapered outer root into the inner flare using the existing
     // KAIST-derived limb overlap. Leave its buried tip and the trunk fixed.
     const roots=quadRootSegments(x,z,heightAt,rootBlocked,spin);
@@ -914,19 +934,19 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       const joint=[x+Math.cos(a)*reach*.5,upperY(h*.49),z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,upperY(h*(.68+rnd()*.15)),z+Math.sin(a)*reach];
       // Keep the existing stock southwest crown proportion in the supporting limbs.
       const innerRadius=(.16+rnd()*.05)*shapeScale,outerRadius=(.08+rnd()*.035)*shapeScale;
-      const arch=quadArchJoint(fork,joint,tip,a,i%2===0?1:-1,heightAt,blocked,innerRadius,outerRadius);
+      const arch=quadArchJoint(fork,joint,tip,a,i%2===0?1:-1,heightAt,woodBlocked,innerRadius,outerRadius);
       if(arch){branch(fork,arch,innerRadius,0x52443c,true);branch(arch,tip,outerRadius,0x63534a,true);}
       for(let k=0;k<2;k++){
         const angle=a+(k===0?-.7:.7),end=[tip[0]+Math.cos(angle)*.85*shapeScale,tip[1]+.55*shapeScale+rnd()*.55*shapeScale,tip[2]+Math.sin(angle)*.85*shapeScale];
         const s=[1.1+rnd()*.85,.65+rnd()*.45,1.1+rnd()*.85].map(v=>v*shapeScale),rotation=rnd()*6.28,paletteIndex=rnd();
         // Consume the same seeded draws even when an unsupported terminal
         // is omitted, so the other limbs and fallen petals never move.
-        if(!arch||!quadTerminalClear(tip,end,heightAt,blocked,shapeScale))continue;
+        if(!arch||!quadTerminalClear(tip,end,heightAt,woodBlocked,shapeScale))continue;
         branch(tip,end,.04*shapeScale,0x806a5e,true);
         if(hues.length)crown.push({p:end,s,a:rotation,color:crownHues[Math.floor(paletteIndex*crownHues.length)]});
         // Keep the woody silhouette identical across seasons. Use the existing
         // crown batch for smaller pendant blossom clusters, not more draw calls.
-        for(const twig of quadHangingTwigs(end,angle,heightAt,blocked,shapeScale)){
+        for(const twig of quadHangingTwigs(end,angle,heightAt,woodBlocked,shapeScale)){
           branch(end,twig.joint,.023*shapeScale,0x786357,true);
           branch(twig.joint,twig.end,.012*shapeScale,0x877164,true);
           // Keep the existing KAIST-derived crown geometry/material for all leafy seasons.
@@ -940,7 +960,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       }
     }
     const centerTip=[x+leanX,upperY(h),z+leanZ];
-    const leader=quadCrownLeader(fork,centerTip,spin,heightAt,blocked,shapeScale);
+    const leader=quadCrownLeader(fork,centerTip,spin,heightAt,woodBlocked,shapeScale);
     for(const [a,b,r,shade] of leader)branch(a,b,r,shade,true);
     // A rejected central leader must not leave an unsupported floating crown.
     if(hues.length&&leader.length)crown.push({p:centerTip,s:[2.05,.95,1.9].map(v=>v*shapeScale),a:spin,color:crownHues[0]});
@@ -1049,9 +1069,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   const cp=blossomGeo.attributes.position;
   let crownRadius=0;
   for(let i=0;i<cp.count;i++)crownRadius=Math.max(crownRadius,Math.hypot(cp.getX(i),cp.getZ(i)));
-  const groveBounds=[Math.min(...sites.map(p=>p[0])),Math.min(...sites.map(p=>p[1])),
-    Math.max(...sites.map(p=>p[0])),Math.max(...sites.map(p=>p[1]))];
-  const crownBuildings=quadBuildingRings(world,groveBounds,12);
+
   const fittedCrown=[];
   let fitted=0,omitted=0;
   for(const row of crown){
