@@ -152,13 +152,13 @@ export function planStorefronts(world,batchedIds){
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(!Number.isFinite(len)||len<.05)continue;
    const nx=-dz/len,nz=dx/len;
-   const addStrip=(l,r,allAngles)=>{
+   const addStrip=(l,r,allAngles,carriageway=false)=>{
     const p=[[a[0]-nx*l,a[1]-nz*l],[b[0]-nx*l,b[1]-nz*l],
      [b[0]+nx*r,b[1]+nz*r],[a[0]+nx*r,a[1]+nz*r]];
-    surfaceStrips.push({p,allAngles,ave:aveWays.has(road),ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
+    surfaceStrips.push({p,allAngles,ave:aveWays.has(road),carriageway,ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
      minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
    };
-   addStrip(left,right,crossing||motor&&!sides.length);
+   addStrip(left,right,crossing||motor&&!sides.length,motor&&!sides.length);
    // Mirror the shared UW streets.js addRibbonBend outside wedge for
    // carriageways and mapped walking/cycle ribbons. Straight strips alone
    // leave an untested gap at a bend. Use the same angle threshold and tessellation as the actual
@@ -184,19 +184,29 @@ export function planStorefronts(world,batchedIds){
    }
    // Parallel sidewalk adjacency is normal, but the carriageway itself
    // must never intersect the glazing, even on a parallel service lane.
-   if(motor&&sides.length)addStrip(width/2,width/2,true);
+   if(motor&&sides.length)addStrip(width/2,width/2,true,true);
   }
  }
  const nearbyRoadSurfaces=spatialLookup(surfaceStrips);
  const overlapsSurface=(p,near,ux,uz)=>{
   const minX=Math.min(...p.map(v=>v[0])),maxX=Math.max(...p.map(v=>v[0]));
   const minZ=Math.min(...p.map(v=>v[1])),maxZ=Math.max(...p.map(v=>v[1]));
-  // Parallel Ave rectangles are already checked by the matching setback
+  // Parallel Ave sidewalk-inclusive rectangles are checked by the matching setback
   // and coverage intervals. Other Ave orientations and bend fans must
   // still reserve their road envelope, even when another way matches.
-  return near.some(s=>(!s.ave||Math.abs(s.ux*ux+s.uz*uz)<.85)&&(s.allAngles||Math.abs(s.ux*ux+s.uz*uz)<.85||s.vx!==undefined&&Math.abs(s.vx*ux+s.vz*uz)<.85)&&s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
-   (p.some(v=>inside(v,s.p))||s.p.some(v=>inside(v,p))||
-    p.some((v,i)=>s.p.some((q,j)=>intersects(v,p[(i+1)%p.length],q,s.p[(j+1)%s.p.length])))));
+  return near.some(s=>{
+   const aligned=Math.abs(s.ux*ux+s.uz*uz)>=.85;
+   if(s.ave&&aligned&&!s.carriageway)return false;
+   if(!(s.allAngles||!aligned||s.vx!==undefined&&Math.abs(s.vx*ux+s.vz*uz)<.85)||
+      s.minX>maxX||s.maxX<minX||s.minZ>maxZ||s.maxZ<minZ)return false;
+   // The carriageway of another aligned Ave way may cover this wall even
+   // when a farther centerline supplies a valid setback. Allow only an
+   // endpoint seam shared by adjacent bays at a mapped width transition.
+   const inset=s.ave&&aligned&&s.carriageway?1e-5:0;
+   const ring=inset?p.map(([x,z],i)=>[x+ux*inset*(i===0||i===3?1:-1),z+uz*inset*(i===0||i===3?1:-1)]):p;
+   return ring.some(v=>inside(v,s.p))||s.p.some(v=>inside(v,ring))||
+    ring.some((v,i)=>s.p.some((q,j)=>intersects(v,ring[(i+1)%ring.length],q,s.p[(j+1)%s.p.length])));
+  });
  };
  // A repeated OSM building ID is ambiguous: two overlays can share one
  // batch owner and overlap. Keep every valid ring as an occluder, but do
