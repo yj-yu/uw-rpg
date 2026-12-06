@@ -2467,8 +2467,20 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   const old=mapped[i],next=expanded[i];assert.equal(old.id,next.id);assert.equal(old.tags,next.tags);
   if(old===next)continue;
   changed++;let k=0;
-  for(let j=1;j<old.points.length;j++){
-   const a=old.points[j-1],b=old.points[j];assert.equal(next.points[k],a);
+  const retained=old.points.filter(p=>next.points.includes(p));
+  assert.equal(retained[0],old.points[0]);assert.equal(retained.at(-1),old.points.at(-1));
+  for(let j=1;j<old.points.length-1;j++){
+   const b=old.points[j];if(next.points.includes(b))continue;
+   const a=old.points[j-1],c=old.points[j+1];
+   assert(next.points.includes(a)&&next.points.includes(c));
+   const dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);
+   const station=((b[0]-a[0])*dx+(b[1]-a[1])*dz)/(len*len);
+   assert(len>=12&&len<24&&station>0&&station<1);
+   assert(Math.hypot(b[0]-a[0],b[1]-a[1])<12&&Math.hypot(c[0]-b[0],c[1]-b[1])<12);
+   assert(Math.abs((b[0]-a[0])*dz-(b[1]-a[1])*dx)/len<=.01+1e-9);
+  }
+  for(let j=1;j<retained.length;j++){
+   const a=retained[j-1],b=retained[j];assert.equal(next.points[k],a);
    const end=next.points.indexOf(b,k+1);assert(end>k);
    if(end>k+1)for(let n=k+1;n<=end;n++){
     const p=next.points[n],q=next.points[n-1],length=Math.hypot(p[0]-q[0],p[1]-q[1]);
@@ -2556,4 +2568,27 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  }
  assert.equal(JSON.stringify(fixtures),before);
  console.log('Village mapped endpoint and closed parcel geometry passed');
+}
+
+// SNU station-based sampling: only near-straight short pairs are joined for
+// CC0 seeds. Keep genuine corners, reversals, endpoints and source records.
+{
+ const {villageFurnitureSeedRuns}=await import('./promenades.mjs');
+ const cases=[
+  [[[0,0],[7,0],[14,0]],2],
+  [[[0,0],[7,.005],[14,0]],2],
+  [[[0,0],[7,.02],[14,0]],3],
+  [[[0,0],[-1,0],[14,0]],3],
+  [[[0,0],[8,0],[8,8]],3],
+  [[[0,0],[5,0],[10,0]],3]
+ ];
+ for(const [i,[points,length]] of cases.entries()){
+  const input=road(99800+i,{highway:'footway'},points.map(([x,z])=>pt(x,z)));
+  const before=JSON.stringify(input),[output]=villageFurnitureSeedRuns({origin},[input]);
+  assert.equal(output.points.length,length);
+  assert.equal(output.points[0],input.points[0]);assert.equal(output.points.at(-1),input.points.at(-1));
+  assert.equal(output.tags,input.tags);assert.equal(JSON.stringify(input),before);
+  if(length===3)assert.equal(output,input);
+ }
+ console.log('Village short straight furniture stations passed');
 }
