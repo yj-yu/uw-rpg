@@ -1556,3 +1556,20 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  assert.equal(planStorefronts(input([[0,0],[12,0],[12,8],[8,8],[8,4],[4,4],[4,8],[0,8],[0,0]])).length,1);
  assert.deepEqual(planStorefronts(input([...source.buildings[0].points].reverse())),planStorefronts(source));
 }
+
+ 
+// Do not project glazing onto a mapped perpendicular service road or a
+// separately mapped sidewalk; reuse the real shared street width policy.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const road={id:2,tags:{highway:'service',width:'1.2',sidewalk:'no'},points:[[4.5,-6],[4.5,1]]};
+ const input=extra=>({...source,roads:[...source.roads,extra]});
+ const full=planStorefronts(source),partial=planStorefronts(input(road));
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+ assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+ assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+ assert.deepEqual(planStorefronts(input({...road,tags:{highway:'footway',footway:'sidewalk',width:'1.2'}})),partial);
+ for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'}])
+  assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tags}})),full);
+}
