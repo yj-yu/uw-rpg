@@ -265,7 +265,9 @@ export function replaceOverlappingGenericRacks(T,scene,rendered,asset){
 // The shared street renderer emits these names; no duplicate road geometry,
 // width inference, or change to Seattle coordinates is required.
 export function rackSurfaceHeight(T,scene,terrainHeight){
- const walks=scene.children.filter(o=>o.isMesh&&['DEM-draped street walk','Street walk'].includes(o.name));
+ // Curb tops are part of the same shared renderer and can rise above the
+ // adjacent walk at a corner or seam. Never sample unrelated road/roof meshes.
+ const walks=scene.children.filter(o=>o.isMesh&&['DEM-draped street walk','Street walk','DEM-draped street curb','Street curb'].includes(o.name));
  if(!walks.length)return terrainHeight;
  scene.updateMatrixWorld(true);
  const ray=new T.Raycaster(),origin=new T.Vector3(),down=new T.Vector3(0,-1,0);
