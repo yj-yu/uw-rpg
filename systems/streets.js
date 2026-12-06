@@ -447,8 +447,14 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    // At driveway mouths, keep the through street above overlapping access-way ribbons.
    const elevation=!motor?.042:/^(service|living_street)/.test(kind)?.027:.035;
    strip(surface,a,b,w,0,elevation,t,deck);
-   if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&points[i+1]){
-    addRibbonBend(surfaces[surface],a,b,points[i+1],w/2,height,elevation+.02,drape);
+   // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+   // closes terminal road wedges with a fan. Reuse UW's narrower bend fan
+   // at the shared endpoint of mapped circular junctions, not a full cap
+   // that could encroach on a traffic island. No coordinate snapping.
+   const next=points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
+    t.area!=='yes'&&points.length>=4&&b[0]===points[0][0]&&b[1]===points[0][1]?points[1]:null);
+   if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&next){
+    addRibbonBend(surfaces[surface],a,b,next,w/2,height,elevation+.02,drape);
    }
   }
   const point=at=>[a[0]+dx*at/len,a[1]+dz*at/len];
