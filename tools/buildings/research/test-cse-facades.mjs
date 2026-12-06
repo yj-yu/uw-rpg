@@ -1445,6 +1445,15 @@ for(const b of hits){
    const posts=p.panels.filter(a=>a.gatesEntry==='post'&&near(a)).sort((a,b)=>along(a)-along(b));
    const leaves=p.panels.filter(a=>a.gatesEntry==='leaf'&&near(a)).sort((a,b)=>along(a)-along(b));
    assert.equal(posts.length,3);assert.equal(leaves.length,2);
+   const thresholds=p.panels.filter(a=>a.gatesEntry==='threshold'&&near(a));
+   assert.equal(thresholds.length,1);
+   const threshold=thresholds[0];
+   assert.equal(threshold.mat,'black');
+   assert(Math.abs(threshold.y-threshold.ht/2)<1e-8);
+   assert(Math.abs(threshold.y+threshold.ht/2-.06)<1e-8);
+   assert(Math.abs(along(threshold)-threshold.w/2-along(posts[0])+posts[0].w/2)<1e-7);
+   assert(Math.abs(along(threshold)+threshold.w/2-along(posts[2])-posts[2].w/2)<1e-7);
+   assert.equal(threshold.d,posts[0].d);
    for(const a of [...posts,...leaves]){
     assert(Math.abs(a.y-a.ht/2-.06)<1e-8);
     assert(Math.abs(a.y+a.ht/2-(head.y-head.ht/2))<1e-8);
