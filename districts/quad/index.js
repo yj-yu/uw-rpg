@@ -375,10 +375,13 @@ export function quadArchJoint(fork,joint,tip,angle,side,heightAt,blocked=()=>fal
  const offset=Math.min(.32,Math.hypot(tip[0]-fork[0],tip[2]-fork[2])*.075);
  const bent=[joint[0]-Math.sin(angle)*offset*side,joint[1]+.10,joint[2]+Math.cos(angle)*offset*side];
  const clear=(a,b,r)=>{
-  const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.10));
+  const distance=Math.hypot(b[0]-a[0],b[2]-a[2]);
+  const n=Math.max(1,Math.ceil(distance/.10));
+  // Reuse the terminal/root half-step margin to cover the continuous bark span.
+  const clearance=r+distance/(2*n);
   for(let i=0;i<=n;i++){
    const t=i/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t,h=heightAt(x,z);
-   if(!Number.isFinite(h)||y-h<1.9||blocked(x,z,r))return false;
+   if(!Number.isFinite(h)||y-h<1.9||blocked(x,z,clearance))return false;
   }
   return true;
  };
@@ -789,10 +792,12 @@ export function quadCrownLeader(fork,tip,angle,heightAt,blocked=()=>false,scale=
   // as in quadArchJoint; preserve all existing samples.
   const h=heightAt(a[0],a[2]);
   if(!Number.isFinite(h)||a[1]-h<1.9||blocked(a[0],a[2],r*1.145))return [];
-  const start=quadBranchStart(a,b,r),n=Math.max(1,Math.ceil(Math.hypot(b[0]-start[0],b[2]-start[2])/.10));
+  const start=quadBranchStart(a,b,r),distance=Math.hypot(b[0]-start[0],b[2]-start[2]);
+  const n=Math.max(1,Math.ceil(distance/.10));
+  const clearance=r*1.145+distance/(2*n);
   for(let i=0;i<=n;i++){
    const t=i/n,x=start[0]+(b[0]-start[0])*t,y=start[1]+(b[1]-start[1])*t,z=start[2]+(b[2]-start[2])*t,h=heightAt(x,z);
-   if(!Number.isFinite(h)||y-h<1.9||blocked(x,z,r*1.145))return [];
+   if(!Number.isFinite(h)||y-h<1.9||blocked(x,z,clearance))return [];
   }
  }
  return rows;
