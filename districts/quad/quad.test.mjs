@@ -3149,3 +3149,24 @@ for(let k=0;k<72;k++){
 }
  console.log('Quad woody footprint clearance: 72 corner cases');
 }
+
+
+// Fallen petals share the woody grove's exact OSM facade clearance.
+// A tiny facade corner inside the petal's 4 cm guard can fall between
+// the live game's cardinal samples. Preserve unchanged clear placements.
+{
+ const {quadWoodBlocker}=await import('./index.js');
+ const flat=()=>10,grade=()=>[0,0];
+ for(let i=0;i<72;i++){
+  const a=i*Math.PI/36,x=.038*Math.cos(a),z=.038*Math.sin(a),h=.0004;
+  const ring=[[x-h,z-h],[x+h,z-h],[x+h,z+h],[x-h,z+h],[x-h,z-h]];
+  const inWall=(a,b)=>Math.abs(a-x)<=h&&Math.abs(b-z)<=h;
+  const cardinal=(a,b,r)=>[[a,b],[a+r,b],[a-r,b],[a,b+r],[a,b-r]].some(p=>inWall(...p));
+  const exact=quadWoodBlocker([ring],cardinal);
+  assert(quadPetalFrame(0,0,flat,cardinal,.075,grade));
+  assert.equal(quadPetalFrame(0,0,flat,exact,.075,grade),null);
+  assert.deepEqual(quadPetalFrame(1,1,flat,exact,.075,grade),quadPetalFrame(1,1,flat,cardinal,.075,grade));
+  assert.equal(quadPetalFrame(1,1,flat,quadWoodBlocker([ring],()=>true),.075,grade),null);
+ }
+ console.log('Quad fallen petal facade guard: 72 mapped corner cases');
+}
