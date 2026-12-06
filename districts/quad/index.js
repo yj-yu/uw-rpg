@@ -911,12 +911,31 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const len=Math.hypot(nx,ny,nz);
     normals.setXYZ(i,nx/len,ny/len,nz/len);
   }
-  // Three's duplicated UV seam must match bit-for-bit. Its original
-  // cylinder cap normals remain valid because deformation is radial only.
+  // Three's duplicated UV seam must match bit-for-bit for positions,
+  // colors and normals, not just normals. Keep the distinct UV coordinates.
+  // Copy each cap rim from the corresponding side row as well: radial
+  // deformation must not open a seam at a branch tip. The original cylinder
+  // cap normals stay sharp and the index and UV buffers are untouched.
+  const stride=radialSegments+1;
+  const copyRim=(to,from)=>{
+    bp.setXYZ(to,bp.getX(from),bp.getY(from),bp.getZ(from));
+    barkColors.set(barkColors.subarray(from*3,from*3+3),to*3);
+  };
   for(let row=0;row<=heightSegments;row++){
-    const first=row*(radialSegments+1),last=first+radialSegments;
+    const first=row*stride,last=first+radialSegments;
+    copyRim(last,first);
     normals.setXYZ(last,normals.getX(first),normals.getY(first),normals.getZ(first));
   }
+  // Three r160 CylinderGeometry emits the torso, then each cap's repeated
+  // centers and radialSegments+1 rim vertices (top before bottom).
+  const topRim=sideCount+radialSegments;
+  const bottomRim=topRim+stride+radialSegments;
+  for(let i=0;i<stride;i++){
+    copyRim(topRim+i,i);
+    copyRim(bottomRim+i,heightSegments*stride+i);
+  }
+  bp.needsUpdate=true;
+  barkGeo.attributes.color.needsUpdate=true;
   normals.needsUpdate=true;
   return barkGeo;
   }
