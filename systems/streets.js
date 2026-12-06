@@ -142,13 +142,13 @@ export function n22CrossingProfile(roads){
  return {point,lift,left,right,top,edge,yaw:Math.atan2(-uz,ux)};
 }
 
-function addN22Surface(T,scene,profile,height,drape){
+function addN22Surface(T,scene,profile,height,drape,wetness){
  if(!profile||!drape)return;
  const {point,lift,left,right,top,edge,yaw}=profile;
  const group=new T.Group();
  group.name='N22 raised crossing and tactile paving';
  const base=(x,z)=>height(x,z)+lift(x,z);
- const make=(name,color,regions,offset)=>{
+ const make=(name,color,regions,offset,wetKind)=>{
   const datas={position:[],uv:[],index:[]};
   for(const [a,b,c,d] of regions){
    appendStreetTriangles(datas,[point(a,c),point(b,c),point(b,d),point(a,d)],base,offset,drape);
@@ -157,20 +157,25 @@ function addN22Surface(T,scene,profile,height,drape){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(datas.position,3));
   geometry.setIndex(datas.index);geometry.computeVertexNormals();
-  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.94}));
+  const material=new T.MeshStandardMaterial({color,roughness:.94});
+  // Reuse the SNU roads.js applyWet response already registered for UW's
+  // other concrete and white paint meshes (donor blob 28f85758013625e041b5ce5da5a14b522f88b880).
+  // Tactile panels/domes have no confirmed material; keep their contrast unchanged.
+  if(wetKind)wetness?.register(wetKind,material);
+  const mesh=new T.Mesh(geometry,material);
   mesh.name=name;group.add(mesh);
  };
  make('Concrete crossing deck',0xadaa9e,[
   [-left,right,-top,top],[-left-.8,-left,-top,top],[right,right+.8,-top,top],
- ],.062);
+ ],.062,'concrete');
  make('Sloped approaches to crossing',0x99978d,[
   [-left,right,-edge,-top],[-left,right,top,edge],
- ],.062);
+ ],.062,'concrete');
  const bars=[];
  for(let u=-left+.25,i=0;u<right-.15;u+=.78,i++){
   if(i%3!==2)bars.push([u,Math.min(u+.32,right),-1.04,1.04]);
  }
- make('Paired white crosswalk bars',0xf0efe7,bars,.069);
+ make('Paired white crosswalk bars',0xf0efe7,bars,.069,'white');
  const pads=[-left+.12,right-.59];
  make('Tactile warning panels',0xc99125,pads.map(u=>[u,u+.47,-1.08,1.08]),.073);
  const domes=new T.InstancedMesh(new T.SphereGeometry(.022,8,5),
@@ -651,6 +656,6 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   wetness?.register(kind,mat);const mesh=new T.Mesh(geo,mat);mesh.name='DEM-draped street '+kind;scene.add(mesh);
  }
  addCrossingSigns(T,scene,crossingSigns,height);
- addN22Surface(T,scene,raisedCrossing,height,drape);
+ addN22Surface(T,scene,raisedCrossing,height,drape,wetness);
  return bins;
 }
