@@ -89,6 +89,23 @@ export function codexMilestones(stamps){
   ['Stamp rally master',rt,RALLIES.length]
  ].map(([name,value,goal])=>({name,value,goal,complete:value>=goal}));
 }
+// Gwanak tour.js dailyDef/tabToday and hashS/rng (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+// Reuse its deterministic daily landmark selection, with UW mapped cards only.
+// Seattle civil date, independent of the browser's timezone; no new save state.
+const seattleDayFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
+const hashS=s=>{let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+const rng=seed=>{let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};};
+export function dailyCampusSpotlight(landmarks,now=new Date()){
+ const parts=Object.fromEntries(seattleDayFormat.formatToParts(now).map(p=>[p.type,p.value]));
+ const date=parts.year+'-'+parts.month+'-'+parts.day;
+ const names=new Set(landmarks.map(p=>p.name));
+ // One featured card per mapped place, so libraries with many facts do not dominate.
+ const byPlace=new Map();
+ for(const card of LORE)if(card.place&&names.has(card.place)&&!byPlace.has(card.place))byPlace.set(card.place,card);
+ const pool=[...byPlace.values()];
+ const random=rng(hashS('daily'+date));
+ return {date,card:pool[Math.floor(random()*pool.length)]||null};
+}
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
 export function mountCodex({progress,landmarks=[]}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
@@ -150,6 +167,13 @@ export function mountCodex({progress,landmarks=[]}){
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[id]?'Collected':instruction(card))));}body.append(row);}
  }
  function home(){refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+  const spotlight=dailyCampusSpotlight(landmarks);
+  if(spotlight.card){
+   const featured=spotlight.card,section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
+   const view=create('button','Open daily spotlight');view.type='button';view.onclick=()=>detail(featured);
+   section.append(create('h3','Daily campus spotlight'),create('p',spotlight.date+' · '+featured.place+' · '+featured.title),create('p',stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured)),view);
+   body.append(section);
+  }
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)) ));body.append(row);cardRows.push([card,row]);}applyFilter();
  }
  function detail(card){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');

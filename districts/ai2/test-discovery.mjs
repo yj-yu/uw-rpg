@@ -1269,3 +1269,33 @@ test('NHD-conflicting alternate entry omits its bearing and heading without hidi
   assert(p.story.includes('Alternative model entry (NHD conflict): maximum sampled grade'));
   assert(!p.story.includes('Alternative final-leg walking heading:'));
 });
+
+
+test('missing or nonfinite Lake Union datum does not restore NHD-conflicting walking cues',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  for(const level of [undefined,null,NaN,Infinity]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[{...lake,level}]});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(!p.story.includes('Alternative validated local entry:'));
+    assert(!p.story.includes('Alternative final-leg walking heading:'));
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('inconsistent Lake Union datum across disjoint parts preserves dry geometry checks',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  // Synthetic polygons and levels are test fixtures only.
+  const inlet={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const distant={name:'Lake Union',level:6,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const polygons of [[inlet,distant],[distant,inlet]]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+    assert.equal(p.waterEvidence,undefined);
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(!p.story.includes('Mapped final-leg walking heading:'));
+    assert(p.story.includes('Alternative validated local entry:'));
+    assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
+  }
+});

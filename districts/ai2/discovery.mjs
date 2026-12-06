@@ -413,7 +413,10 @@ function attachWaterEvidence(target, terrain, world) {
   // Case or internal whitespace variants are not verified canonical names.
   if(terrain.polygons.some(p=>p.name!=='Lake Union' && p.name.replace(/\s+/g,' ').toLowerCase()==='lake union'))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
-  if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
+  if(!lakes.length)return;
+  // Reuse PR #113's separation of polygon geometry from its vertical datum.
+  // A missing or inconsistent level does not make mapped water walkable.
+  const level=lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level)?lakes[0].level:null;
   // Multiple NHD parts may contain duplicate or intersecting exterior
   // rings. Without a verified polygon union their shared edges are not
   // trustworthy shoreline evidence. Fail closed for touching/overlapping
@@ -479,6 +482,9 @@ function attachWaterEvidence(target, terrain, world) {
   // mapped Lake Union polygon. Keep discovery identity and rewards intact.
   target.localNhdEvidence={primaryDry:mappedDryProfile(target.approachProfile,terrain.polygons,segments),
     ...(target.alternativeApproachProfile?{alternativeDry:mappedDryProfile(target.alternativeApproachProfile,terrain.polygons,segments)}:{})};
+  // Geometry has been checked independently, so preserve conflict warnings
+  // even when the Lake Union model datum cannot be established.
+  if(!Number.isFinite(level))return;
   // A model-dry marker inside mapped water cannot supply a shoreline observation.
   // Preserve exact-edge behavior; verified dry holes remain eligible.
   if(distance>1e-6 && !mappedDryPoint([target.x,target.z],terrain.polygons,segments))return;
@@ -489,7 +495,7 @@ function attachWaterEvidence(target, terrain, world) {
   // Compare unrounded live terrain samples to the verified model datum.
   // The profile coordinates were already coverage checked.
   const datumRange=profile=>{
-    const values=profile.map(s=>terrain.height(...s.xz)-lakes[0].level);
+    const values=profile.map(s=>terrain.height(...s.xz)-level);
     return values.every(Number.isFinite)?{minimumMetres:Math.round(Math.min(...values)*10)/10||0,
       maximumMetres:Math.round(Math.max(...values)*10)/10||0}:null;
   };
@@ -500,7 +506,7 @@ function attachWaterEvidence(target, terrain, world) {
     ...(primary?{primaryApproachGroundMinusWater:primary}:{}),
     ...(alternative?{alternativeApproachGroundMinusWater:alternative}:{}),
     waterBody:'Lake Union',verticalDatum:'NAVD88',
-    modelWaterLevelMetres:lakes[0].level,
+    modelWaterLevelMetres:level,
     mappedBoundaryDistanceMetres:Math.round(distance*10)/10 || 0,
     // Seattle local metres: east is +x, north is -z. A compass observation
     // points toward the mapped polygon edge, NOT a walkable route or depth.
@@ -511,7 +517,7 @@ function attachWaterEvidence(target, terrain, world) {
     boundaryBearingDegrees:distance<tieTolerance||bearingAmbiguous?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
     // An exact NHD edge is not independently verified dry land.
-    ...(distance>tieTolerance?{modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0}:{}),
+    ...(distance>tieTolerance?{modelGroundMinusWaterMetres:Math.round((ground-level)*10)/10 || 0}:{}),
     source:'Washington Ecology NHD / USACE Seattle District'
   };
 }
