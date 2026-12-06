@@ -2227,6 +2227,23 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(concreteWay);
  const pavement=addVillagePaving(T,scene,[concreteWay],realTerrain.height,realTerrain.ground.geometry);
  assert.equal(pavement.material[3].map,material.bumpMap,'Reuse the same scene concrete aggregate texture');
+ // The four real mapped seating surfaces share the donor aggregate shader.
+ // Keep their neutral color/UV/DEM checks above and verify the same existing
+ // texture serves both spatial scales, without replacing the plain path program.
+ const {applyVillagePavementGrain}=await import('./promenades.mjs');
+ const makeShader=()=>({uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'});
+ const s=makeShader();material.onBeforeCompile(s);
+ assert.equal(material.userData.uwVillageSeatingMottling,true);
+ assert.equal(Object.keys(s.uniforms).length,1);
+ assert(s.fragmentShader.includes('villageGroundXZ/59.'));
+ assert(s.fragmentShader.includes('villageGrit*.37+villageMottling*.12'));
+ const plain=new T.MeshStandardMaterial();applyVillagePavementGrain(plain,s.uniforms.villageRoadGrain.value);
+ const p=makeShader();plain.onBeforeCompile(p);
+ assert.equal(p.uniforms.villageRoadGrain.value,s.uniforms.villageRoadGrain.value);
+ assert.equal(p.vertexShader,s.vertexShader);
+ assert(!p.fragmentShader.includes('villageMottling'));
+ assert.notEqual(plain.customProgramCacheKey(),material.customProgramCacheKey());
+ plain.dispose();
  console.log('Village seating world UV and shared microrelief passed');
 }
 
