@@ -406,7 +406,9 @@ export function researchPlan(b) {
       if(northPodium)panels.at(-1).lsbPodiumFrame="glass";
       // Match the dark storefront grid: the central bar shares the same
       // face and backing plane as its adjoining jambs and horizontal rails.
-      add(northPodium?"black":"metal",t,cy,finBay?.105:.055,gh,northPodium?.08:finBay?.22:.16,northPodium?.16:.14);
+      const northUpper=!podium&&nx>.30&&nz<-.30&&len>=8&&w>.32;
+      // Keep ordinary upper mullions flush with the existing perimeter rails.
+      add(northPodium?"black":"metal",t,cy,finBay?.105:.055,gh,(northPodium||northUpper)?.08:finBay?.22:.16,(northPodium||northUpper)?.16:.14);
       if(northPodium){
        panels.at(-1).lsbPodiumFrame="mullion";
        const jamb=.055,rail=.055,center=.055,half=(w-2*jamb-center)/2;
@@ -429,7 +431,7 @@ export function researchPlan(b) {
       // ordinary upper north bays; leave the point-supported atrium and
       // photovoltaic facade untouched. Fit rails between the jambs and
       // existing uninterrupted central mullion (no coplanar intersections).
-      if(!podium&&nx>.30&&nz<-.30&&len>=8&&w>.32){
+      if(northUpper){
        const jamb=.05,rail=.045,center=.055,cy=y+fh*.52;
        const half=(w-2*jamb-center)/2;
        for(const side of [-1,1]){
