@@ -135,7 +135,7 @@ export function mountCodex({progress,landmarks=[]}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let cardRows=[];
+ let cardRows=[],renderedView='home',detailFeedback=null;
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
  search.oninput=filter.onchange=category.onchange=applyFilter;
  const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Show a retry in every codex view; no new save namespace or repeat quiz required.
@@ -143,7 +143,12 @@ export function mountCodex({progress,landmarks=[]}){
  saveStatus.setAttribute('role','status');saveStatus.tabIndex=-1;retry.type='button';retry.hidden=true;
  const updateSaveControl=()=>{const n=Object.keys(stamps).filter(id=>!saved[id]).length;
   retry.hidden=!n;saveStatus.textContent=n?n+' stamp(s) not saved yet. Retry before leaving the game.':'';};
- retry.onclick=()=>{refreshStamps();const ok=save();updateSaveControl();if(ok){saveStatus.textContent='History stamps saved.';saveStatus.focus?.({preventScroll:true});}};
+ // Reconcile the visible route/card view after merging other-tab stamps.
+ retry.onclick=()=>{refreshStamps();const ok=save();
+  if(renderedView==='home')home();else if(renderedView==='routes')routeList();else refreshGuidance();
+  if(ok){if(detailFeedback?.textContent.includes('Save unavailable'))detailFeedback.textContent='History stamp progress saved.';
+   saveStatus.textContent='History stamps saved.';saveStatus.focus?.({preventScroll:true});}
+ };
  dialog.append(title,status,saveStatus,retry,routes,guidance,resume,filters,body,back,close);document.body.append(dialog);
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
@@ -151,10 +156,11 @@ export function mountCodex({progress,landmarks=[]}){
  const instruction=card=>!available(card)?'Map stop unavailable in this build':!visited(card)?'Visit '+card.place+' to earn its stamp':'Ready to answer';
  function refreshGuidance(){
   updateSaveControl();
+  status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
   const card=next();resume.hidden=!card;
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
  }
- function routeList(){refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+ function routeList(){renderedView='routes';detailFeedback=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
   // completion meter, collected-stop marks and optional route guidance.
   // Use native progress semantics and existing UW availability checks.
@@ -178,7 +184,7 @@ export function mountCodex({progress,landmarks=[]}){
    follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);routeList()};row.append(follow);
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[id]?'Collected':instruction(card))));}body.append(row);}
  }
- function home(){refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+ function home(){renderedView='home';detailFeedback=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
   const spotlight=dailyCampusSpotlight(landmarks);
   if(spotlight.card){
    const featured=spotlight.card,section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
@@ -188,7 +194,7 @@ export function mountCodex({progress,landmarks=[]}){
   }
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)) ));body.append(row);cardRows.push([card,row]);}applyFilter();
  }
- function detail(card){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
+ function detail(card){renderedView='detail';filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;feedback.setAttribute('role','status');
   for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
  back.onclick=home;
  return {open(){home();if(!dialog.open)dialog.showModal();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
