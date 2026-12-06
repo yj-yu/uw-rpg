@@ -1036,3 +1036,22 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(model.children.length,before);
  }
 }
+
+// Analytic folded-cap normals are exported and applied identically at both distances.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const find=scene=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing folded ridge cap')m=o;});return m;};
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ const [a,b]=[hi,lo].map(s=>find(s).geometry);
+ assert.deepEqual(a.attributes.normal.array,b.attributes.normal.array);
+ for(const g of [a,b]){
+  const n=g.attributes.normal,pos=g.attributes.position,idx=g.index;
+  const v=(attr,i)=>new T.Vector3().fromBufferAttribute(attr,i);
+  for(let i=0;i<idx.count;i+=3){
+   const [j,k,l]=[0,1,2].map(q=>idx.getX(i+q));
+   const normal=v(pos,k).sub(v(pos,j)).cross(v(pos,l).sub(v(pos,j))).normalize();
+   for(const q of [j,k,l]){assert(Math.abs(v(n,q).length()-1)<1e-6);assert(normal.dot(v(n,q))>.99999);}
+  }
+ }
+ model.remove(root);assert.equal(model.children.length,before);
+}

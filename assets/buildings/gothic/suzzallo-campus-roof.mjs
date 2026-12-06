@@ -655,6 +655,19 @@ function addRakeStone(T,p,scenes,baked){
   }
 }
 
+// Exact hard-face normals for the folded cap. The millimetre-scale end
+// triangles are vulnerable to Float32 coordinate cancellation, particularly
+// after baking the model-local datum. Classify their original winding and
+// use the measured plan bearing and estimated fold pitch for both LODs.
+export function ridgeCapFaceNormal(n,along,inward,roof){
+  const nt=n[0]*along[0]+n[2]*along[1];
+  if(Math.abs(nt)>.5)return [Math.sign(nt)*along[0],0,Math.sign(nt)*along[1]];
+  const nd=n[0]*inward[0]+n[2]*inward[1];
+  const pitch=2*(roof.ridge-roof.eave)/(roof.far-roof.near)+.065/.14;
+  const sign=Math.sign(nd),len=Math.hypot(1,pitch);
+  return [sign*inward[0]*pitch/len,1/len,sign*inward[1]*pitch/len];
+}
+
 // Estimated overlapping ridge flashing sections. A small shared linear height
 // field gives the existing eight-triangle cap a legible longitudinal joint
 // rhythm without adding geometry or changing the silhouette. No photo pixels.
@@ -689,18 +702,21 @@ function addRidgeFlashing(T,p,scenes,baked){
   const mid=(near+far)/2,period=(end-start)/Math.ceil((end-start)/.75);
   // Unfold the raised cap, not the underlying roof, at metric scale.
   const slope=Math.hypot(1,2*(ridge-eave)/(far-near)+.065/.14);
+  const along=[bx-ax,bz-az],inward=[cx-ax,cz-az];
   for(const mesh of meshes){
     const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
-    const uv=new Float32Array(a.count*2);
+    const uv=new Float32Array(a.count*2),normals=new Float32Array(a.count*3);
     for(let i=0;i<a.count;i++){
       const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
       const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az)-mid;
-      const nt=Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az));
+      const nt=Math.abs(n.getX(i)*along[0]+n.getZ(i)*along[1]);
       const endFace=nt>.5;
+      normals.set(ridgeCapFaceNormal([n.getX(i),n.getY(i),n.getZ(i)],along,inward,p.roof),i*3);
       uv[2*i]=(endFace?d:t)/period;
       uv[2*i+1]=(endFace?a.getY(i)-ridge:d*slope)/period;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
     mesh.geometry=g;mesh.material=mesh.material.clone();
     mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.bumpScale=.004;
     mesh.material.needsUpdate=true;
