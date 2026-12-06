@@ -1552,3 +1552,49 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
   return {checks,mapped};
  }
  console.log('KAIST multilane Seattle arterial parity:',multilaneArterialRegression(streetVisualWidth,buildStreets,world,assert));
+
+ // KAIST laneLines access-way marking parity: the mapped lane count alone
+ // does not establish visible paint on driveways or parking aisles.
+ function accessWayMarkingRegression(buildStreets,world,assert){
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  let checks=0,mapped=0;
+  const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+  const ok=(a,msg)=>{assert.ok(a,msg);checks++};
+  const render=road=>buildStreets(T,{add(){}},[road],(x,z)=>x*.01+z*.02);
+  const base={highway:'service',service:'driveway',oneway:'yes',lanes:'2',sidewalk:'no'};
+  const fixture=tags=>({id:'fixture',tags,points:[[0,0],[20,0]]});
+  for(const service of ['driveway','parking_aisle']){
+   for(const direction of ['yes','-1','no']){
+    const tags={...base,service,oneway:direction,lanes:direction==='no'?'4':'2'};
+    const bins=render(fixture(tags));
+    eq(bins.white.length,0,'Unconfirmed access paint');
+    eq(bins.yellow.length,0);
+    ok(bins.asphalt.length>0);
+    ok(render(fixture({...tags,lane_markings:'yes'})).white.length>0);
+    ok(render(fixture({...tags,'turn:lanes:forward':'left|through'})).white.length>0);
+    eq(render(fixture({...tags,lane_markings:'no','turn:lanes':'left|right'})).white.length,0);
+   }
+  }
+  ok(render(fixture({...base,service:'alley'})).white.length>0);
+  ok(render(fixture({...base,highway:'residential',service:undefined})).white.length>0);
+  for(const road of world.roads){
+   const tags=road.tags||{};
+   if(tags.highway!=='service'||!['driveway','parking_aisle'].includes(tags.service)||
+    tags.lane_markings!=null||Object.keys(tags).some(k=>k.startsWith('turn:lanes'))||
+    ['yes','building_passage'].includes(tags.tunnel)||
+    !(Number(tags.lanes)>=3||Number(tags.lanes)>=2&&['yes','1','true','-1'].includes(tags.oneway)))continue;
+   const before=JSON.stringify(road),bins=render(road),explicit=render({...road,tags:{...tags,lane_markings:'yes'}});
+   eq(bins.white.length,0,'Unconfirmed access paint '+road.id);
+   eq(bins.yellow.length,0);
+   ok(bins.asphalt.length+bins.concrete.length>0,'Missing access pavement '+road.id);
+   eq(JSON.stringify(bins.asphalt),JSON.stringify(explicit.asphalt));
+   eq(JSON.stringify(bins.concrete),JSON.stringify(explicit.concrete));
+   eq(JSON.stringify(road),before);
+   mapped++;
+  }
+  ok(mapped>0,'Missing mapped access ways');
+  return {checks,mapped};
+ }
+ console.log('KAIST unconfirmed driveway paint parity:',accessWayMarkingRegression(buildStreets,world,assert));
