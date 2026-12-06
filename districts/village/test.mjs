@@ -11,6 +11,25 @@ if(typeof globalThis.document==='undefined'){
  }};
 }
 import {VILLAGE_GARDEN_SURFACE_LIFT,villageShrubGeometry,villageShrubLODGeometries,makeVillageRingLookup,villageFurnitureHeight,publishVillageFurniture,villageFurnitureSiteBlocked,villageFootprintEdgesFree,villageFurnitureFlatOK,promenadeSides,makeVillageRootClearance,makeVillageSegmentLookup,promenadeWidth,villageCenter,inVillage,partitionVillageRoads,isVillagePlaza,pavingGeometry,addVillagePaving,paverPixels,paverReliefPixels,promenadeDrape,partitionVillageAreas,drapeVillageAreaGeometry,addVillageLandcover,turfPixels,partitionVillageSeating,addVillageSeating,gardenCoverSites,addVillageGardenCover,gardenCoverYaw,gardenCoverTint,gardenCoverTone,gardenCoverHueFactors,gardenCoverVerticalScale,villageFurnitureClearance,villageFurnitureRoads} from './promenades.mjs';
+// The KAIST diagonal sampler requires the rendered grid to retain its
+// regular x/z layout. Reject corrupted interior samples before clipping.
+{
+ const grid=new T.PlaneGeometry(8,8,2,2);grid.rotateX(-Math.PI/2);grid.translate(1000,0,-750);
+ const valid=promenadeDrape(grid);assert(valid);
+ assert.equal(valid.contains('1000',-750),false);
+ let emitted=0;
+ assert.equal(valid.split([[NaN,-750],[1001,-750],[1000,-749]],()=>emitted++),false);
+ assert.equal(emitted,0);
+ assert(valid.split([[1000,-750,0,0],[1001,-750,1,0],[1000,-749,0,1]],()=>emitted++));
+ assert(emitted>0);
+ for(const [axis,value] of [['X',NaN],['X',Infinity],['X',1000.1],['Z',-749.5]]){
+  const bad=grid.clone();bad.attributes.position['set'+axis](4,value);
+  assert.equal(promenadeDrape(bad),null,'Reject malformed interior '+axis+' sample');
+  bad.dispose();
+ }
+ grid.dispose();
+ console.log('Village rectangular DEM coordinate and finite clip guards passed');
+}
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
