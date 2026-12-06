@@ -301,7 +301,7 @@ function distanceToCoverageEdge(target, world) {
 // can still have three collinear vertices, and must not be presented as a
 // shoreline. Anchor the area calculation locally to avoid cancellation.
 function hasBoundaryArea(ring) {
-  if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
+  if(!Array.isArray(ring)||ring.length<4||!Array.from(ring).every(point)||
      ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]||
      new Set(ring.map(p=>p.join(','))).size<3)return false;
   const [x0,z0]=ring[0];
@@ -387,7 +387,14 @@ function simpleBoundary(r) {
   return true;
 }
 function attachWaterEvidence(target, terrain, world) {
-  if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
+  if(target.osmId!==66775791)return;
+  // Reuse the incomplete-collection guard from district/ai2-comparative-fieldwork (PR #113).
+  // A missing record or malformed name may conceal another Lake Union part.
+  if(!Array.isArray(terrain.polygons) ||
+     !Array.from(terrain.polygons).every(p=>p && typeof p==='object' && !Array.isArray(p) &&
+       typeof p.name==='string' && p.name.length>0 && p.name===p.name.trim()))return;
+  // Case or internal whitespace variants are not verified canonical names.
+  if(terrain.polygons.some(p=>p.name!=='Lake Union' && p.name.replace(/\s+/g,' ').toLowerCase()==='lake union'))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
   // Multiple NHD parts may contain duplicate or intersecting exterior
@@ -442,6 +449,9 @@ function attachWaterEvidence(target, terrain, world) {
       }
     }
   }
+  // A model-dry marker inside mapped water cannot supply a shoreline observation.
+  // Preserve exact-edge behavior; verified dry holes remain eligible.
+  if(distance>1e-6 && lakes.some(lake=>ring(target.x,target.z,lake.outer) && !lake.holes.some(h=>ring(target.x,target.z,h))))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   const ground=terrain.height(target.x,target.z);
