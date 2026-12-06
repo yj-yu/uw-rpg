@@ -2339,3 +2339,23 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(emitted>0);grid.dispose();
  console.log('Village rendered DEM triangle topology regression passed');
 }
+
+
+ // Preserve KAIST's relative two-lobe color in both shared LODs, while
+ // leaving the existing Seattle instance tint authoritative.
+ {
+  const primary=new T.Color('#637743'),secondary=new T.Color('#566e40');
+  const ratio=[secondary.r/primary.r,secondary.g/primary.g,secondary.b/primary.b];
+  for(const g of villageShrubLODGeometries(T)){
+   const c=g.attributes.color,half=c.count/2;
+   for(let i=0;i<c.count;i++){
+    const r=c.getX(i),green=c.getY(i),b=c.getZ(i);
+    assert(Number.isFinite(r)&&r>0);
+    const expected=i<half?[1,1,1]:ratio;
+    assert(Math.abs(green/r-expected[1]/expected[0])<1e-6);
+    assert(Math.abs(b/r-expected[2]/expected[0])<1e-6);
+   }
+   g.dispose();
+  }
+  console.log('Village donor two-lobe foliage contrast passed');
+ }
