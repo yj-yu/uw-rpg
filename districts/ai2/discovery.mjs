@@ -474,7 +474,8 @@ function attachWaterEvidence(target, terrain, world) {
     ...(bearingAmbiguous?{boundaryBearingAmbiguous:true}:{}),
     boundaryBearingDegrees:distance<tieTolerance||bearingAmbiguous?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
-    modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
+    // An exact NHD edge is not independently verified dry land.
+    ...(distance>tieTolerance?{modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0}:{}),
     source:'Washington Ecology NHD / USACE Seattle District'
   };
 }
@@ -565,7 +566,9 @@ function withFieldNotes(target) {
     else if(w.boundaryBearingAmbiguous)
       notes.push('Equally near mapped boundary points give no unique compass bearing; record the distance without selecting a direction.');
     const difference=w.modelGroundMinusWaterMetres;
-    notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    if(Number.isFinite(difference))
+      notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    else notes.push('The checkpoint lies on the mapped boundary; a dry-ground elevation offset is not established.');
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
   }
