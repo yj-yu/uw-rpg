@@ -761,6 +761,40 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   delete doc.defaultView;
  }
 
+ // Creative Campus integration.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));store.delete('uw-campus-codex-active-v1');
+  const trail=RALLIES.find(r=>r.id==='creative-campus');
+  check(trail?.stops.join()==='odegaard-wellness,hub-esports,meany-studio','creative route IDs');
+  const points=['Odegaard Undergraduate Library','Husky Union Building','Meany Hall'].map((name,i)=>({name,x:i,z:i}));
+  const p={state:{visited:[]}},ui=mount({progress:p,landmarks:points},doc,storage);ui.open();click('Campus quests');click('Follow '+trail.name);
+  for(const [i,id] of trail.stops.entries()){
+   const card=LORE.find(x=>x.id===id);check(ui.nextTarget?.name===points[i].name,'creative target');
+   click(i?'Continue followed quest':'Next quest step');check(all(body).some(e=>e.tag==='a'&&e.href===card.source),'creative source');
+   click(card.options[(card.answer+1)%card.options.length]);check(ui.count===i+1,'creative wrong answer');
+   click(card.options[card.answer]);check(ui.count===i+1,'creative visit gate');
+   p.state.visited.push(card.place);click(card.options[card.answer]);check(ui.count===i+2,'creative award');
+   click(card.options[card.answer]);check(ui.count===i+2,'creative idempotent award');
+  }
+  check(ui.nextTarget===null,'creative complete');
+  const saved=JSON.parse(store.get('uw-campus-codex-v1'));check(trail.stops.every(id=>saved[id])&&saved.founding&&saved['future-stamp'],'creative preserved saves');
+ }
+ // Native exercise progress counts completed steps only, including retries.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1','{}');store.delete('uw-campus-codex-active-v1');
+  const card=LORE.find(c=>c.id==='uw-math-puzzle-review');
+  const p={state:{visited:[card.place]}},ui=mount({progress:p,landmarks:[{name:card.place,x:0,z:0}]},doc,storage);ui.open();
+  click(card.title);
+  const meter=()=>all(body).find(e=>e.tag==='progress'&&e['aria-label']==='Review steps completed');
+  for(const [i,q] of card.exercise.entries()){
+   check(meter()?.max===card.exercise.length&&meter().value===i,'exercise completed progress at start');
+   click(q.options[(q.answer+1)%q.options.length]);check(meter().value===i,'wrong answer leaves meter');
+   click(q.options[q.answer]);check(meter().value===i+1,'correct answer advances meter');
+   check(ui.count===(i===card.exercise.length-1?1:0),'progress does not change stamp gate');
+   if(i<card.exercise.length-1)click('Next review');
+  }
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
