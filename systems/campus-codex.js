@@ -99,15 +99,24 @@ export function dailyCampusSpotlight(landmarks,now=new Date()){
  const parts=Object.fromEntries(seattleDayFormat.formatToParts(now).map(p=>[p.type,p.value]));
  const date=parts.year+'-'+parts.month+'-'+parts.day;
  const names=new Set(landmarks.map(p=>p.name));
- // One featured card per mapped place, so libraries with many facts do not dominate.
+ // Choose a place first (Gwanak dailyDef), then rotate its sourced facts.
+ // This keeps busy libraries from dominating without permanently hiding later cards.
  const byPlace=new Map();
- for(const card of LORE)if(card.place&&names.has(card.place)&&!byPlace.has(card.place))byPlace.set(card.place,card);
+ for(const card of LORE)if(!card.fiction&&card.source&&card.place&&names.has(card.place)){
+  if(!byPlace.has(card.place))byPlace.set(card.place,[]);
+  byPlace.get(card.place).push(card);
+ }
  const pool=[...byPlace.values()];
  const random=rng(hashS('daily'+date));
- return {date,card:pool[Math.floor(random()*pool.length)]||null};
+ const cards=pool[Math.floor(random()*pool.length)];
+ if(!cards)return {date,card:null};
+ // Civil-day ordinal, not elapsed local hours: rotation survives DST changes.
+ const day=Math.floor(Date.parse(date+'T00:00:00Z')/86400000);
+ const index=((day%cards.length)+cards.length)%cards.length;
+ return {date,card:cards[index]};
 }
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
-export function mountCodex({progress,landmarks=[]}){
+export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  // Preserve valid unknown IDs from other feature builds, as in UW PR #82.
  const readStamps=()=>{const raw=JSON.parse(localStorage.getItem(KEY)||'{}');const out=Object.create(null);
@@ -130,10 +139,16 @@ export function mountCodex({progress,landmarks=[]}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let cardRows=[];
+ let cardRows=[],refreshSpotlight=null,spotlightTimer=null,clockRunning=false;
+ const clockWindow=document.defaultView;
+ function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden')refreshSpotlight?.();}
+ function stopClock(){if(!clockRunning)return;clockRunning=false;if(spotlightTimer!==null){clockWindow?.clearInterval?.(spotlightTimer);spotlightTimer=null;}
+  clockWindow?.removeEventListener?.('focus',refreshDaily);document.removeEventListener?.('visibilitychange',refreshDaily);}
+ function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);document.addEventListener?.('visibilitychange',refreshDaily);
+  if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
  search.oninput=filter.onchange=category.onchange=applyFilter;
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};dialog.append(title,status,routes,guidance,resume,filters,body,back,close);document.body.append(dialog);
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};dialog.append(title,status,routes,guidance,resume,filters,body,back,close);document.body.append(dialog);dialog.addEventListener?.('close',()=>{if(!dialog.open)stopClock()});
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
  const canEarn=card=>available(card)&&visited(card);
@@ -142,7 +157,7 @@ export function mountCodex({progress,landmarks=[]}){
   const card=next();resume.hidden=!card;
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
  }
- function routeList(){refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+ function routeList(){refreshSpotlight=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
   // completion meter, collected-stop marks and optional route guidance.
   // Use native progress semantics and existing UW availability checks.
@@ -166,18 +181,23 @@ export function mountCodex({progress,landmarks=[]}){
    follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);routeList()};row.append(follow);
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[id]?'Collected':instruction(card))));}body.append(row);}
  }
- function home(){refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  const spotlight=dailyCampusSpotlight(landmarks);
+ function home(){refreshSpotlight=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+  const spotlight=dailyCampusSpotlight(landmarks,dailyNow());
   if(spotlight.card){
-   const featured=spotlight.card,section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
+   let featured=spotlight.card,date=spotlight.date;const section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
    const view=create('button','Open daily spotlight');view.type='button';view.onclick=()=>detail(featured);
-   section.append(create('h3','Daily campus spotlight'),create('p',spotlight.date+' · '+featured.place+' · '+featured.title),create('p',stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured)),view);
+   const label=create('p'),note=create('p');
+   function renderSpotlight(){label.textContent=date+' · '+featured.place+' · '+featured.title;note.textContent=stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured);}
+   // Extract rotation and rollover from UW #143 onto current main. Focus and
+   // visibility events also catch up promptly after a suspended/background tab.
+   refreshSpotlight=()=>{refreshStamps();const current=dailyCampusSpotlight(landmarks,dailyNow());if(current.card){date=current.date;featured=current.card;renderSpotlight();}};
+   renderSpotlight();section.append(create('h3','Daily campus spotlight'),label,note,view);
    body.append(section);
   }
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)) ));body.append(row);cardRows.push([card,row]);}applyFilter();
  }
- function detail(card){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
+ function detail(card){refreshSpotlight=null;filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
   for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
  back.onclick=home;
- return {open(){home();if(!dialog.open)dialog.showModal();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
+ return {open(){home();if(!dialog.open)dialog.showModal();startClock();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
 }
