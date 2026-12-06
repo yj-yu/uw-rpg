@@ -139,11 +139,12 @@ export function planStorefronts(world,batchedIds){
  for(const road of Array.isArray(world.roads)?world.roads:[]){
   const t=road?.tags||{},kind=t.highway||'';
   const motor=motorKind.test(kind),crossing=kind==='footway'&&t.footway==='crossing'||kind==='cycleway'&&t.cycleway==='crossing';
-  const walk=crossing||kind==='footway'&&t.footway==='sidewalk';
+  const aisle=kind==='footway'&&t.footway==='access_aisle';
+  const walk=crossing||aisle||kind==='footway'&&t.footway==='sidewalk';
   // Preserve filled, mapped pedestrian access aisles as well as ribbons.
   // Match the shared KAIST-derived appendPedestrianArea input contract.
-  // An ordinary plaza can abut a storefront; reserve only explicit access aisles.
-  if(kind==='footway'&&t.footway==='access_aisle'&&t.area==='yes'&&
+  // An ordinary plaza can abut a storefront; reserve explicit access aisles and crossings.
+  if(kind==='footway'&&(aisle||crossing)&&t.area==='yes'&&
      surfaceTag(t.bridge)&&surfaceTag(t.tunnel)&&surfaceTag(t.indoor)&&groundLayer(t.layer)&&
      !['underground','underwater','roof','rooftop'].includes(t.location)&&validParcelRing(road.points)){
    const p=road.points.slice(0,-1);
@@ -171,7 +172,7 @@ export function planStorefronts(world,batchedIds){
     surfaceStrips.push({p,allAngles,ave:aveWays.has(road),carriageway,ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
      minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
    };
-   addStrip(left,right,crossing||motor&&!sides.length,motor&&!sides.length);
+   addStrip(left,right,crossing||aisle||motor&&!sides.length,motor&&!sides.length);
    // Mirror the shared UW streets.js addRibbonBend outside wedge for
    // carriageways and mapped walking/cycle ribbons. Straight strips alone
    // leave an untested gap at a bend. Use the same angle threshold and tessellation as the actual
@@ -189,7 +190,7 @@ export function planStorefronts(world,batchedIds){
        const arc=angle+turn*j/pieces;
        p.push([b[0]+width/2*Math.cos(arc),b[1]+width/2*Math.sin(arc)]);
       }
-      surfaceStrips.push({p,allAngles:motor||crossing,ux:dx/len,uz:dz/len,vx:vx/second,vz:vz/second,
+      surfaceStrips.push({p,allAngles:motor||crossing||aisle,ux:dx/len,uz:dz/len,vx:vx/second,vz:vz/second,
        minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
        minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
      }
