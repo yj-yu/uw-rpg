@@ -1185,13 +1185,18 @@ for(const p of [fixture,reverse]){
   for(let j=i;j<i+9;j+=3){verts.push(mesh.positions.slice(j,j+3));assert.ok(mesh.materialIndices[1].includes(j/3));}
   assert.ok([x,X,U].every(v=>v<p.len/2)||[x,X,U].every(v=>v>p.len/2));
  }
- assert.equal(verts.length,60);
- assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.equal(verts.length,84);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,-1','0,1,0','1,0,0']);
+ // The outer top is 8 mm below the backing top; the intermediate
+ // bevel shoulder is 4 mm lower and 4 mm behind the front.
+ assert.ok(verts.some(([,y,z])=>Math.abs(y-.555)<1e-9&&Math.abs(z+.035)<1e-9));
+ assert.ok(verts.some(([,y,z])=>Math.abs(y-.551)<1e-9&&Math.abs(z+.051)<1e-9));
+ assert.ok(verts.some(([,y,z])=>Math.abs(y-.547)<1e-9&&Math.abs(z+.055)<1e-9));
  assert.ok(verts.every(([x,y,z])=>x>=.326-1e-9&&x<=2.574+1e-9&&Math.abs(x-p.len/2)>=.0335-1e-9&&y>=.506-1e-9&&y<=.555+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
 }
 const shoeTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.215).length;
-assert.ok(shoeTriangles>0&&shoeTriangles%20===0);
-console.log(JSON.stringify({lowerGlazingShoes:shoeTriangles/10,shoeTriangles}));
+assert.ok(shoeTriangles>0&&shoeTriangles%28===0);
+console.log(JSON.stringify({lowerGlazingShoes:shoeTriangles/14,shoeTriangles}));
 
 // Closed OSM ways may change the starting node or direction on a map refresh.
 // Preserve the same plan and mesh, including obstruction-selected bays.
@@ -1239,7 +1244,7 @@ for(const p of [fixture,reverse]){
  assert.ok(verts.every(([x,y,z])=>x>=.326-1e-9&&x<=2.574+1e-9&&Math.abs(x-p.len/2)>=.0335-1e-9&&y>=2.782-1e-9&&y<=2.824+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
 }
 const upperStopTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.225).length;
-assert.equal(upperStopTriangles,shoeTriangles);
+assert.equal(upperStopTriangles/10,shoeTriangles/14);
 console.log(JSON.stringify({upperGlazingStops:upperStopTriangles/10,upperStopTriangles}));
 
 // The exposed 35 mm side returns blend from the darker base to the existing
