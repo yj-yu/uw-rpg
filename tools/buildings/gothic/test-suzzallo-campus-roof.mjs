@@ -689,7 +689,7 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
 
 
 // Ridge-cap joint relief is shared between LODs and retains exact metric
-// coordinates and nondegenerate UVs on every folded and end face.
+// top-face coordinates, continuous seam phase and nondegenerate UVs.
 {
  const hi=await decodeRoof('high'),lo=await decodeRoof('low');
  const name='South wing folded ridge cap';
@@ -708,11 +708,23 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   for(let j=0;j<idx.count;j+=3){
    const [u,v,w]=[idx.getX(j),idx.getX(j+1),idx.getX(j+2)];
    assert(Math.abs((uv.getX(v)-uv.getX(u))*(uv.getY(w)-uv.getY(u))-(uv.getY(v)-uv.getY(u))*(uv.getX(w)-uv.getX(u)))>1e-7);
-   for(const [k,l] of [[u,v],[v,w],[w,u]]){
+   const n=g.attributes.normal;
+   const endFace=Math.abs(n.getX(u)*(bx-ax)+n.getZ(u)*(bz-az))>.5;
+   // Top faces retain exact metric projection. End faces unfold the
+   // one-dimensional seam phase, not a full isometric atlas.
+   if(!endFace)for(const [k,l] of [[u,v],[v,w],[w,u]]){
     const length=Math.hypot(a.getX(k)-a.getX(l),a.getY(k)-a.getY(l),a.getZ(k)-a.getZ(l));
     assert(Math.abs(length-.75*Math.hypot(uv.getX(k)-uv.getX(l),uv.getY(k)-uv.getY(l)))<.00007);
    }
   }
+  const n=g.attributes.normal,isEnd=i=>Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az))>.5;
+  let joined=0;
+  for(let j=0;j<a.count;j++)for(let k=j+1;k<a.count;k++){
+   if(isEnd(j)===isEnd(k)||Math.hypot(a.getX(j)-a.getX(k),a.getY(j)-a.getY(k),a.getZ(j)-a.getZ(k))>1e-6)continue;
+   assert(Math.hypot(uv.getX(j)-uv.getX(k),uv.getY(j)-uv.getY(k))<.00002);
+   joined++;
+  }
+  assert.equal(joined,8);
  }
  assert.deepEqual(meshes[0].geometry.attributes.uv.array,meshes[1].geometry.attributes.uv.array);
  model.remove(root);assert.equal(model.children.length,before);
