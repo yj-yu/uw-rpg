@@ -1441,3 +1441,40 @@ test('complete dry NHD preserves trail and sidewalk cues without borrowing Water
     assert(!p.story.includes('Mapped Lake Union boundary'));
   }
 });
+
+ 
+// Synthetic geometries exercise continuous horizontal distance, not Seattle
+// measurements. Real observations continue to use the existing NHD dataset.
+test('closest NHD edge separation uses the complete mapped approach between sample points',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,.2],[7.35,.2],[7.35,1],[7.25,1],[7.25,.2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.mappedWaterClearance,{primaryMetres:.2,alternativeMetres:2.7});
+  assert(p.story.includes('Closest horizontal separation from mapped NHD water edges: primary 0.2 m; alternative 2.7 m.'));
+  assert(p.story.includes('not surveyed clearance, flood risk, or water depth'));
+  const reversed={...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  const [q]=append([],reversed,open,{...terrainStub(()=>8),polygons:[{...lake,outer:lake.outer.slice().reverse()}]});
+  assert.deepEqual(q.mappedWaterClearance,p.mappedWaterClearance);
+  assert.equal(q.story,p.story);
+});
+test('mapped edge separation is omitted for unverified or intersecting local entries',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+  assert(Number.isFinite(p.mappedWaterClearance.alternativeMetres));
+  assert.equal(p.mappedWaterClearance.primaryMetres,undefined);
+  for(const polygons of [[],[lake,null]]){
+    const [q]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.equal(q.mappedWaterClearance,undefined);
+    assert(!q.story.includes('Closest horizontal separation'));
+  }
+});
+test('tiny positive mapped separation is not described as zero or a safety margin',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7,.02],[8,.02],[8,1],[7,1],[7,.02]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(p.localNhdEvidence.primaryDry,true);
+  assert.equal(p.mappedWaterClearance.primaryMetres,0);
+  assert(p.story.includes('primary less than 0.1 m'));
+});

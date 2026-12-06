@@ -403,6 +403,26 @@ function mappedDryProfile(profile,lakes,segments) {
   }
   return true;
 }
+// For disjoint segments the minimum distance occurs at an endpoint of
+// at least one segment. The existing NHD intersection guard runs first.
+// Use full mapped edges and approach intervals rather than sample-to-vertex
+// distances: the nearest point can fall between DEM samples.
+function pointSegmentDistance(p,a,b) {
+  const dx=b[0]-a[0],dz=b[1]-a[1],len2=dx*dx+dz*dz;
+  const t=len2>0?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/len2)):0;
+  return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dz);
+}
+function minimumMappedClearance(profile,segments) {
+  let distance=Infinity;
+  for(let i=1;i<profile.length;i++){
+    const a=profile[i-1].xz,b=profile[i].xz;
+    for(const [c,d] of segments){
+      distance=Math.min(distance,pointSegmentDistance(a,c,d),pointSegmentDistance(b,c,d),
+        pointSegmentDistance(c,a,b),pointSegmentDistance(d,a,b));
+    }
+  }
+  return Number.isFinite(distance)?Math.round(distance*10)/10:null;
+}
 // Validate each independent water feature before using its geometry. A damaged
 // sibling cannot erase a positive collision with an intact feature.
 function validWaterPolygon(lake) {
@@ -483,6 +503,20 @@ function attachWaterEvidence(target, terrain, world) {
   target.localNhdEvidence={primaryDry:dry(target.approachProfile),
     ...(target.alternativeApproachProfile?{alternativeDry:dry(target.alternativeApproachProfile)}:{}),
     ...(!complete?{complete:false}:{})};
+  // Keep a separate, optional horizontal observation for all three mapped
+  // walks. A positive distance is neither a surveyed safety margin nor a
+  // water depth. Never present clearance for an incomplete collection or
+  // a route that intersects a mapped boundary.
+  if(complete){
+    const primary=target.localNhdEvidence.primaryDry===true?
+      minimumMappedClearance(target.approachProfile,segments):null;
+    const alternative=target.localNhdEvidence.alternativeDry===true?
+      minimumMappedClearance(target.alternativeApproachProfile,segments):null;
+    if(primary!==null||alternative!==null)target.mappedWaterClearance={
+      ...(primary!==null?{primaryMetres:primary}:{}),
+      ...(alternative!==null?{alternativeMetres:alternative}:{})
+    };
+  }
   if(!complete || !shorelineSite)return;
   // Geometry has been checked independently, so preserve conflict warnings
   // even when the Lake Union model datum cannot be established.
@@ -620,6 +654,14 @@ function withFieldNotes(target) {
   if(steep)notes.push(steep);
   if(alt&&alternateSteep)notes.push(alternateSteep);
   if(alt&&!primaryConflict&&!alternativeConflict&&!primaryUnknown&&!alternativeUnknown&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
+  const clearance=target.mappedWaterClearance;
+  if(clearance){
+    const fmt=n=>n===0?'less than 0.1 m':n.toFixed(1)+' m';
+    const entries=[Number.isFinite(clearance.primaryMetres)?'primary '+fmt(clearance.primaryMetres):null,
+      Number.isFinite(clearance.alternativeMetres)?'alternative '+fmt(clearance.alternativeMetres):null].filter(Boolean);
+    if(entries.length)notes.push('Closest horizontal separation from mapped NHD water edges: '+entries.join('; ')+
+      '. Model geometry only, not surveyed clearance, flood risk, or water depth.');
+  }
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];

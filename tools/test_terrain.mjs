@@ -1764,3 +1764,33 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
  }
  console.log('KAIST shared-space marking guard:',{cases,mapped});
 }
+
+
+// Extend the existing KAIST-derived streetLaneCount guard to two-way roads.
+// These synthetic values test malformed/ambiguous tags, not local paint surveys.
+function ambiguousTwoWayLaneRegression(buildStreets,streetLaneCount,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;
+ const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const render=tags=>buildStreets(T,{add(){}},[{id:1,tags,points:[[0,0],[7,0],[20,3]]}],(x,z)=>.03*x+.01*z);
+ for(const highway of ['primary','residential','service','living_street']){
+  for(const direction of [undefined,'no']){
+   const tags={highway,oneway:direction,sidewalk:'no'};
+   const expected=['primary','residential'].includes(highway)?2:1;
+   const fallback=render(tags);
+   eq(streetLaneCount(tags),expected);
+   for(const lanes of ['3;4','3.5','4 lanes','-2','0','1e2','unknown','']){
+    const input={...tags,lanes};
+    eq(streetLaneCount(input),expected,JSON.stringify(input));
+    assert.deepEqual(render(input),fallback);checks++;
+   }
+   for(const lanes of ['1','2','3','4','12']){
+    eq(streetLaneCount({...tags,lanes}),Math.min(8,Number(lanes)));
+   }
+  }
+ }
+ return checks;
+}
+console.log('KAIST integer lane guard for two-way roads:',ambiguousTwoWayLaneRegression(buildStreets,streetLaneCount,assert));
