@@ -808,7 +808,7 @@ for(const b of hits){
    assert.equal(m.angle,f.angle);assert.equal(m.d,.18);assert.equal(f.d,.20);
   }
   // The entry cue uses two ground-based glass leaves, a transom, and hardware.
-  const leaves=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065&&Math.abs(a.y-a.ht/2-.04)<1e-8);
+  const leaves=p.panels.filter(a=>a.iebEntryLeaf);
   assert.equal(leaves.length,2);
   assert.equal(leaves[0].angle,leaves[1].angle);
   assert.equal(leaves[0].ht,leaves[1].ht);
@@ -826,6 +826,18 @@ for(const b of hits){
    assert.equal(posts.length,2);
    const along=a=>(a.x-transom.x)*Math.cos(transom.angle)-(a.z-transom.z)*Math.sin(transom.angle);
    for(const a of posts)assert(Math.abs(Math.abs(along(a))-a.w/2-transom.w/2)<1e-7);
+   const center=rails.find(a=>a.w===.06&&Math.abs(along(a))<1e-7);
+   const threshold=p.panels.find(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07&&near(a));
+   assert(center&&threshold);
+   const sortedPosts=[...posts,center].sort((a,b)=>along(a)-along(b));
+   const sortedLeaves=[...leaves].sort((a,b)=>along(a)-along(b));
+   for(const [i,a] of sortedLeaves.entries()){
+    assert.equal(a.mat,'lobby');assert.equal(a.d,.065);
+    assert(Math.abs(a.y-a.ht/2-threshold.y-threshold.ht/2)<1e-7);
+    assert(Math.abs(a.y+a.ht/2-lower.y+lower.ht/2)<1e-7);
+    assert(Math.abs(along(a)-a.w/2-along(sortedPosts[i])-sortedPosts[i].w/2)<1e-7);
+    assert(Math.abs(along(a)+a.w/2-along(sortedPosts[i+1])+sortedPosts[i+1].w/2)<1e-7);
+   }
   assert(transom.y-transom.ht/2>leaves[0].y+leaves[0].ht/2);
   assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.46&&a.d===.075).length,2);
   assert(p.panels.some(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07));
