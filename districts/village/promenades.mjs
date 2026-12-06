@@ -4,6 +4,19 @@ const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
 const width={footway:2.1,pedestrian:4,path:1.4};
+// Extracted from PR #35 (blob ef6e7ec53c14d7c15034941c15ba6106c5b79c6a).
+// KAIST crossing classification; Seattle traffic islands stay in shared streets.
+function villagePublicFootAccess(t){
+ return t.access!=='private'&&t.access!=='no'&&t.foot!=='no'&&t.foot!=='private';
+}
+// Reuse KAIST campus-roads.js makeWay's footway/cycleway crossing predicate
+// (blob 5cb227c85e1e7312c2d4a200917fa165273721f0) and SNU notRoad clearance.
+// Seattle's mapped traffic-island footways are crossing approaches, not plazas.
+// Reserve their existing way geometry for shared streets; do not infer paint.
+function villageCrossing(t){
+ return t.highway==='crossing'||t.footway==='crossing'||t.cycleway==='crossing'||
+  t.footway==='traffic_island'||!!(t.crossing&&t.crossing!=='no');
+}
 export function villageCenter(world){
  if(!Array.isArray(world?.origin)||world.origin.length!==2)return null;
  const [lon,lat]=world.origin;
@@ -19,7 +32,7 @@ export function partitionVillageRoads(world){
   const t=road.tags||{},p=road.points||[];
   // Explicit paved materials only: unknown surfaces keep the existing street.
   // No bridges, stairs, crossings, tunnels, elevated ways or private access.
-  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&!t.bridge&&!t.tunnel&&!t.layer&&!t.crossing&&t.footway!=='crossing'&&t.footway!=='sidewalk'&&t.access!=='private'&&t.foot!=='no'&&t.area!=='yes'&&p.length>=2&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
+  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&!t.bridge&&!t.tunnel&&!t.layer&&!villageCrossing(t)&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&t.area!=='yes'&&p.length>=2&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
   (eligible?promenades:remaining).push(road);
  }
  return {remaining,promenades};
