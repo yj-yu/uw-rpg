@@ -69,8 +69,13 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
    // Its support is not part of either rectangular strip. Store the exact
    // ring for petal height; the degenerate centre span preserves the same
    // conservative endpoint clearance and the grove's broad phase.
-   if(withSurfaces&&validPoint(r.points[i+1])){
-    const ring=quadRibbonBend(a,b,r.points[i+1],w/2);
+   // Match the existing UW circular-junction seam fan (main #166).
+   // Like buildStreets, only close a mapped motor loop with an exact
+   // repeated endpoint; do not invent a cap or fill the traffic island.
+   const next=r.points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
+    t.area!=='yes'&&r.points.length>=4&&b[0]===r.points[0][0]&&b[1]===r.points[0][1]?r.points[1]:null);
+   if(withSurfaces&&validPoint(next)){
+    const ring=quadRibbonBend(a,b,next,w/2);
     if(ring)paths.push([b,b,w/2,bias,ring]);
    }
    // Same directed sidewalk offsets as the actual renderer; include curb within the strip.
