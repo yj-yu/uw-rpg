@@ -382,8 +382,12 @@ function addGableMasonry(T,p,scenes,baked){
   // Repeat two staggered courses twice per axis to match the color atlas.
   const bw=64,bh=32,heights=new Uint8Array(bw*bh*4);
   for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
-    const joint=y%16===0||(x+Math.floor(y/16)*16)%32===0;
-    const value=joint?96:224;
+    // Keep the recessed mortar centerline at its existing metric phase.
+    // One adjacent texel forms an estimated eased brick arris rather than
+    // a binary vertical step. Brick faces remain flat; no photo pixels.
+    const u=(x+Math.floor(y/16)*16)%32,v=y%16;
+    const distance=Math.min(u,32-u,v,16-v);
+    const value=distance===0?96:distance===1?192:224;
     heights.set([value,value,value,255],4*(y*bw+x));
   }
   const bump=new T.DataTexture(heights,bw,bh,T.RGBAFormat,T.UnsignedByteType);
