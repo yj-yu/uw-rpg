@@ -696,12 +696,20 @@ function shareRoofLODTrimGeometry(high,low){
   }
 }
 
-// Reduce oblique-view shimmer on the shared diffuse textures. Three.js clamps
-// this modest request to the device limit; keep bump/roughness sampling unchanged.
+// Keep the correlated diffuse, relief and roughness fields on the same
+// anisotropic sampling policy. At grazing angles, filtering only the color
+// field can leave the matching mortar/slate highlights visibly shimmering.
+// Three.js clamps this modest request to the device limit. Only the
+// roof-owned, mipmapped procedural textures are touched; each shared texture
+// is updated once, regardless of the number of meshes or LOD levels.
 function improveRoofTextureSampling(scenes){
   const maps=new Set();
   for(const scene of scenes)scene.traverse(o=>{
-    if(o.isMesh&&o.material?.map?.isDataTexture)maps.add(o.material.map);
+    if(!o.isMesh)return;
+    for(const key of ['map','bumpMap','roughnessMap']){
+      const map=o.material?.[key];
+      if(map?.isDataTexture&&map.generateMipmaps)maps.add(map);
+    }
   });
   for(const map of maps){map.anisotropy=4;map.needsUpdate=true;}
 }
