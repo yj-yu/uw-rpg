@@ -620,6 +620,17 @@ export function rakeBandFaceNormal(n,along,inward,roof){
   return [Math.sign(d)*inward[0]*pitch/len,Math.sign(n[1])/len,Math.sign(d)*inward[1]*pitch/len];
 }
 
+// Keep all grain frequencies below half the 16px sampling rate. The
+// height and roughness are independent of mineral color; no photo pixels.
+export function stoneMicroreliefSample(x,y){
+  const u=2*Math.PI*(((x%16)+16)%16)/16,v=2*Math.PI*(((y%16)+16)%16)/16;
+  const a=3*u+2*v,b=2*u-3*v,c=4*u-v;
+  const h=Math.round(128+24*(.5*Math.sin(a)+.3*Math.cos(b)+.2*Math.sin(c)));
+  // An estimated dry-stone finish: steeper microfacets are slightly more matte.
+  const du=1.5*Math.cos(a)-.6*Math.sin(b)+.8*Math.cos(c);
+  const dv=Math.cos(a)+.9*Math.sin(b)-.2*Math.cos(c);
+  return [h,Math.round(230+25*Math.min(1,Math.hypot(du,dv)/3.5))];
+}
 function addRakeStone(T,p,scenes,baked){
   const name='South wing stone rake bands';
   const meshes=[];
@@ -643,17 +654,22 @@ function addRakeStone(T,p,scenes,baked){
   // Mineral color is not surface height. A separate shallow, seamless
   // micro-relief field avoids embossed dark mineral streaks under raking light.
   // The 16 x 16 field repeats at the existing metric UV scale.
-  const grainSize=16,grainPixels=new Uint8Array(grainSize*grainSize*4);
+  const grainSize=16,grainPixels=new Uint8Array(grainSize*grainSize*4),roughPixels=new Uint8Array(grainSize*grainSize*4);
   for(let y=0;y<grainSize;y++)for(let x=0;x<grainSize;x++){
-    const u=2*Math.PI*x/grainSize,v=2*Math.PI*y/grainSize;
-    const h=Math.round(128+24*(.5*Math.sin(5*u+3*v)+.3*Math.cos(3*u-5*v)+.2*Math.sin(7*u-v)));
+    const [h,r]=stoneMicroreliefSample(x,y);
     grainPixels.set([h,h,h,255],4*(y*grainSize+x));
+    roughPixels.set([r,r,r,255],4*(y*grainSize+x));
   }
   const grain=new T.DataTexture(grainPixels,grainSize,grainSize,T.RGBAFormat,T.UnsignedByteType);
   grain.name='Suzzallo estimated stone microrelief';
   grain.wrapS=grain.wrapT=T.RepeatWrapping;
   grain.magFilter=T.LinearFilter;grain.minFilter=T.LinearMipmapLinearFilter;
   grain.generateMipmaps=true;grain.needsUpdate=true;
+  const rough=new T.DataTexture(roughPixels,grainSize,grainSize,T.RGBAFormat,T.UnsignedByteType);
+  rough.name='Suzzallo estimated stone micro-roughness';
+  rough.wrapS=rough.wrapT=T.RepeatWrapping;
+  rough.magFilter=T.LinearFilter;rough.minFilter=T.LinearMipmapLinearFilter;
+  rough.generateMipmaps=true;rough.needsUpdate=true;
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
   const ux=bx-ax,uz=bz-az,dx=cx-ax,dz=cz-az;
   const repeat=.48; // illustrative world-space texture period, not a stone-block size
@@ -689,7 +705,7 @@ function addRakeStone(T,p,scenes,baked){
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
     mesh.geometry=g;mesh.material=mesh.material.clone();
-    mesh.material.map=map;mesh.material.bumpMap=grain;mesh.material.bumpScale=.004;
+    mesh.material.map=map;mesh.material.bumpMap=grain;mesh.material.bumpScale=.004;mesh.material.roughnessMap=rough;
     mesh.material.needsUpdate=true;
   }
 }
