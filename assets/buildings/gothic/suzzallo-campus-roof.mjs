@@ -707,6 +707,19 @@ export function ridgeCapFaceNormal(n,along,inward,roof){
 // Estimated overlapping ridge flashing sections. A small shared linear height
 // field gives the existing eight-triangle cap a legible longitudinal joint
 // rhythm without adding geometry or changing the silhouette. No photo pixels.
+// Continue the longitudinal seam phase down each folded end closure.
+// The 1D flashing textures sample U only. Measure the outward U offset
+// perpendicular to the sloping top edge; V retains its across-cap phase.
+export function ridgeCapUV(t,d,y,endFace,roof){
+  const {start,end,near,far,eave,ridge}=roof;
+  const period=(end-start)/Math.ceil((end-start)/.75);
+  const pitch=2*(ridge-eave)/(far-near)+.065/.14;
+  const slope=Math.hypot(1,pitch);
+  const sign=t<(end-start)/2?-1:1;
+  const offset=endFace?Math.max(0,(ridge+.065-y-pitch*Math.abs(d))/slope):0;
+  return [(t+sign*offset)/period,d*slope/period];
+}
+
 function addRidgeFlashing(T,p,scenes,baked){
   const name='South wing folded ridge cap';
   const meshes=[];
@@ -735,9 +748,7 @@ function addRidgeFlashing(T,p,scenes,baked){
   tint.generateMipmaps=true;tint.needsUpdate=true;
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
   const {start,end,near,far,eave,ridge}=p.roof;
-  const mid=(near+far)/2,period=(end-start)/Math.ceil((end-start)/.75);
-  // Unfold the raised cap, not the underlying roof, at metric scale.
-  const slope=Math.hypot(1,2*(ridge-eave)/(far-near)+.065/.14);
+  const mid=(near+far)/2;
   const along=[bx-ax,bz-az],inward=[cx-ax,cz-az];
   for(const mesh of meshes){
     const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
@@ -748,8 +759,8 @@ function addRidgeFlashing(T,p,scenes,baked){
       const nt=Math.abs(n.getX(i)*along[0]+n.getZ(i)*along[1]);
       const endFace=nt>.5;
       normals.set(ridgeCapFaceNormal([n.getX(i),n.getY(i),n.getZ(i)],along,inward,p.roof),i*3);
-      uv[2*i]=(endFace?d:t)/period;
-      uv[2*i+1]=(endFace?a.getY(i)-ridge:d*slope)/period;
+      const pair=ridgeCapUV(t,d,a.getY(i),endFace,p.roof);
+      uv[2*i]=pair[0];uv[2*i+1]=pair[1];
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
