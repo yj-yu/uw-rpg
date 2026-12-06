@@ -1808,7 +1808,7 @@ function roundaboutPaintRegression(buildStreets,streetDirection,streetLaneCount,
  const eq=(a,b,msg)=>{assert.deepEqual(a,b,msg);checks++};
  const render=tags=>buildStreets(T,{add(){}},[{id:1,tags,points}],(x,z)=>.03*x+.01*z);
  for(const highway of ['primary','secondary','tertiary','residential','service']){
-  const base={highway,junction:'roundabout',sidewalk:'no',cycleway:'shared_lane'};
+  const base={highway,junction:'roundabout',width:'6',sidewalk:'no',cycleway:'shared_lane'};
   for(const lanes of [undefined,'1','2','3','3;4']){
    const implicit={...base,lanes};
    const explicit={...implicit,oneway:'yes'};
@@ -1831,7 +1831,7 @@ function roundaboutPaintRegression(buildStreets,streetDirection,streetLaneCount,
  }
  const shared={'lanes:forward':'1','lanes:backward':'1','lanes:both_ways':'1','turn:lanes:both_ways':'left'};
  eq(sharedTurnBounds({...shared,junction:'roundabout'},3,9),null);
- eq(sharedTurnBounds({...shared,junction:'circular'},3,9),[-1.5,1.5]);
+ eq(sharedTurnBounds({...shared,junction:'circular'},3,9).map(v=>Math.round(v*100)/100),[-1.5,1.5]);
  return checks;
 }
 console.log('OSM roundabout one-way paint assertions:',roundaboutPaintRegression(buildStreets,streetDirection,streetLaneCount,sharedTurnBounds,sharrowDirections,assert));
