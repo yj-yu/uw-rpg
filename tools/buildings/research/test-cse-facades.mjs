@@ -735,6 +735,19 @@ for(const b of hits){
    const joints=p.panels.filter(j=>j.mat==='clayJoint'&&j.edge===a.edge&&Math.abs(j.t-a.t)<1e-8&&Math.abs(j.y-a.y)<1e-8);
    assert(joints.some(j=>Math.abs(j.ht-(a.ht-.08))<1e-8));
   }
+  // The recessed east ground-floor metal base meets its paired pane.
+  const bases=p.panels.filter(a=>a.gatesEastBase);
+  assert(bases.length>0);
+  for(const a of bases){
+   const matches=p.panels.filter(q=>q.mat==='lobby'&&q.edge===a.edge&&q.t===a.t&&Math.abs(q.y-fh*.65)<1e-8&&Math.abs(q.ht-fh*.54)<1e-8);
+   assert.equal(matches.length,1);
+   const q=matches[0];
+   assert.equal(a.mat,'black');assert.equal(a.w,q.w);assert.equal(a.angle,q.angle);
+   assert(Math.abs(a.y+a.ht/2-(q.y-q.ht/2))<1e-8);
+   assert(Math.abs(a.y-a.ht/2-fh*.01)<1e-8);
+   assert.equal(a.d,.14);
+   assert(Math.abs((a.x-q.x)*Math.sin(a.angle)+(a.z-q.z)*Math.cos(a.angle)-.02)<1e-7);
+  }
   const transoms=p.panels.filter(a=>a.mat==='black'&&a.ht===.045&&a.d===.085);
   const sideMullions=p.panels.filter(a=>a.mat==='black'&&a.w<.05&&a.d===.075);
   assert(transoms.length>0);assert(sideMullions.length>0);

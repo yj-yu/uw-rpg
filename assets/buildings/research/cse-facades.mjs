@@ -617,7 +617,11 @@ export function researchPlan(b) {
       const cy=y+fh*(eastBase?.65:f===0?.51:.57), gh=fh*(eastBase?.54:f===0?.88:.68);
       add(f===0?"lobby":"glass",t,cy,w,gh,.085,.065);
       if(eastBase){
-       add("black",t,fh*.19,w,fh*.36,.14,.085);
+       // Close the modeled gap between the dark metal base and the glazing.
+       // Keep the lower edge and depth; dimensions are estimated.
+       const baseBottom=fh*.01,baseTop=cy-gh/2;
+       add("black",t,(baseBottom+baseTop)/2,w,baseTop-baseBottom,.14,.085);
+       panels.at(-1).gatesEastBase=true;
        // Recessed dark glazing has narrow vertical divisions and a horizontal
        // transom; these are decorative metal profiles, not a transparent interior.
        add("black",t,cy+gh*.20,w,.045,.085,.135);
