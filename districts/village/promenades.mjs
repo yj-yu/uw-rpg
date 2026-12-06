@@ -16,10 +16,13 @@ const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates'
 function villagePublicFootAccess(t){
  return t.access!=='private'&&t.access!=='no'&&t.foot!=='no'&&t.foot!=='private';
 }
-// Keep the existing SNU notRoad crosswalk exclusion consistent across paving
-// and furniture; crossing=no explicitly describes the absence of a crossing.
+// Reuse KAIST campus-roads.js makeWay's footway/cycleway crossing predicate
+// (blob 5cb227c85e1e7312c2d4a200917fa165273721f0) and SNU notRoad clearance.
+// Seattle's mapped traffic-island footways are crossing approaches, not plazas.
+// Reserve their existing way geometry for shared streets; do not infer paint.
 function villageCrossing(t){
- return t.highway==='crossing'||t.footway==='crossing'||!!(t.crossing&&t.crossing!=='no');
+ return t.highway==='crossing'||t.footway==='crossing'||t.cycleway==='crossing'||
+  t.footway==='traffic_island'||!!(t.crossing&&t.crossing!=='no');
 }
 // Match the shared KAIST-derived validParcelRing coordinate checks: Array.every
 // skips missing slots. A broken centerline must not bridge a missing point.
