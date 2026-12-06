@@ -1598,3 +1598,19 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
   return {checks,mapped};
  }
  console.log('KAIST unconfirmed driveway paint parity:',accessWayMarkingRegression(buildStreets,world,assert));
+
+// The walking corridor must match the rendered width even when a refreshed
+// reviewed OSM bridge acquires a separately mapped sidewalk or width tag.
+{
+ const h=(x,z)=>12+.1*x,road={id:4921383,tags:{highway:'footway',bridge:'yes',layer:'1'},points:[[0,0],[10,0]]};
+ for(const tags of [{},{footway:'sidewalk'},{footway:'sidewalk',segregated:'yes'},{footway:'sidewalk',segregated:'no'},{footway:'sidewalk',segregated:'yes',width:'6 ft'},{footway:'sidewalk',width:'invalid'},{width:'0.5 m'}]){
+  const r={...road,tags:{...road.tags,...tags}},expected=streetVisualWidth(r.tags),decks=createBridgeDecks([r],h),d=decks.get(String(r.id));
+  if(expected<=.8){assert(!d);continue;}
+  assert.equal(d.width,expected);
+  assert.equal(advanceBridgeWalk(decks,null,[0,0],[.3,0],h).id,d.id);
+  assert.equal(advanceBridgeWalk(decks,d.id,[5,0],[5,expected/2-.41],h).id,d.id);
+  assert(advanceBridgeWalk(decks,d.id,[5,0],[5,expected/2],h).blocked);
+  assert(Math.abs(d.deck(5,0)-12.5)<1e-9);
+ }
+ console.log('Bridge renderer and walking corridor width parity passed');
+}
