@@ -2190,3 +2190,20 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.equal(pavement.material[3].map,material.bumpMap,'Reuse the same scene concrete aggregate texture');
  console.log('Village seating world UV and shared microrelief passed');
 }
+
+
+// Explicit concrete promenades share the existing linear aggregate relief.
+{
+ const scene=new T.Scene(),ways=partitionVillageRoads(world).promenades.filter(r=>['concrete','concrete:plates'].includes(r.tags.surface));
+ assert(ways.length>0);
+ const mesh=addVillagePaving(T,scene,ways,realTerrain.height,realTerrain.ground.geometry);
+ const material=mesh.material[3];
+ assert.equal(material.bumpMap,material.map);
+ assert.equal(material.bumpScale,.002);
+ assert.equal(material.bumpMap.colorSpace,T.NoColorSpace);
+ const other=addVillagePaving(T,scene,ways.slice(0,1),realTerrain.height,realTerrain.ground.geometry);
+ assert.equal(other.material[3].bumpMap,material.bumpMap);
+ mesh.onBeforeRender({capabilities:{getMaxAnisotropy:()=>6}});
+ assert.equal(material.bumpMap.anisotropy,6);
+ console.log('Village concrete shared microrelief passed');
+}
