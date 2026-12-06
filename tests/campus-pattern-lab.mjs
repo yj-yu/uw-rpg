@@ -606,6 +606,38 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   body.replaceChildren();const restored=mount({progress:p,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'surplus restore');
  }
 
+ // Astronomy: existing information stops, invented observation exercise.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));store.set('uw-campus-codex-active-v1','');
+  const trail=RALLIES.find(r=>r.id==='uw-astronomy-notebook-trail');
+  check(trail.stops.join()==='uw-astro-digital-dome,uw-astro-student-league,uw-astro-observation-review','astronomy stable IDs');
+  const points=[{name:'Odegaard Undergraduate Library',x:1,z:1},{name:'Husky Union Building',x:2,z:2},{name:'The Quad',x:3,z:3}];
+  const p={state:{visited:[]}},ui=mount({progress:p,landmarks:points},doc,storage);ui.open();
+  click('Campus quests');click('Follow '+trail.name);
+  for(const [i,id] of trail.stops.slice(0,2).entries()){
+   const c=LORE.find(x=>x.id===id);check(ui.nextTarget?.name===c.place,'astronomy map target');
+   click(i?'Continue followed quest':'Next quest step');
+   check(all(body).some(e=>e.tag==='a'&&e.href===c.source),'astronomy official source');
+   click(c.options[(c.answer+1)%c.options.length]);check(ui.count===i+1,'astronomy wrong answer');
+   click(c.options[c.answer]);check(ui.count===i+1,'astronomy visit gate');
+   p.state.visited.push(c.place);click(c.options[c.answer]);check(ui.count===i+2,'astronomy award');
+   click(c.options[c.answer]);check(ui.count===i+2,'astronomy repeat safe');
+  }
+  check(ui.nextTarget?.name==='The Quad','astronomy review target');
+  click('Continue followed quest');const c=LORE.find(x=>x.id===trail.stops[2]);
+  check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'astronomy fictional label');
+  check(!all(body).some(e=>e.tag==='a'),'astronomy no invented source');
+  click(c.exercise[0].options[c.exercise[0].answer]);check(ui.count===3&&!button('Next review'),'astronomy review visit gate');
+  p.state.visited.push(c.place);
+  for(const [i,q] of c.exercise.entries()){
+   click(q.options[(q.answer+1)%q.options.length]);check(ui.count===3,'astronomy retry');
+   click(q.options[q.answer]);if(i<c.exercise.length-1){check(ui.count===3,'astronomy no partial award');click('Next review');}
+  }
+  check(ui.count===4&&ui.nextTarget===null,'astronomy complete');
+  const saved=JSON.parse(store.get('uw-campus-codex-v1'));check(trail.stops.every(id=>saved[id])&&saved.founding&&saved['future-stamp'],'astronomy legacy and unknown stamps preserved');
+  body.replaceChildren();const restored=mount({progress:p,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'astronomy restored');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
