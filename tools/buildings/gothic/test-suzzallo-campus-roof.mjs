@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {stoneMicroreliefSample,gableBrickShade,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {stoneMicroreliefSample,gableBrickShade,gableMortarCoverage,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const decodeRoof=async detail=>{
@@ -495,7 +495,13 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  for(let y=0;y<64;y++)for(let x=0;x<128;x++){
   const row=Math.floor(y/16),column=Math.floor(((x+row*16)%128)/32);
   const joint=y%16===0||(x+row*16)%32===0;
-  const color=joint?mortar:brick,shade=gableBrickShade(x,y);
+  const shade=gableBrickShade(x,y);
+  const u=(x+row*16)%32,v=y%16,distance=Math.min(u,32-u,v,16-v);
+  const coverage=distance===0?1:distance===1?.25:0;
+  assert.equal(gableMortarCoverage(x,y),coverage);
+  assert.equal(gableMortarCoverage(x-128,y-64),coverage);
+  // Repeat(2,2) keeps diffuse texels and the compact relief atlas aligned.
+  assert.equal(gableMortarCoverage(x%64,y%32),coverage);
   if(joint)assert.equal(shade,1);
   else {
    assert(shade>=214/255&&shade<=246/255);
@@ -503,7 +509,8 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
    brickSamples.get(k).add(Math.round(shade*255));
   }
   const i=4*(y*128+x);
-  assert.deepEqual([...data.slice(i,i+4)],[...['r','g','b'].map(k=>Math.round(255*color[k]*shade)),255]);
+  const clay=shade===1?.91:shade;
+  assert.deepEqual([...data.slice(i,i+4)],[...['r','g','b'].map(k=>Math.round(255*(brick[k]*clay*(1-coverage)+mortar[k]*coverage))),255]);
  }
  assert.equal(brickSamples.size,16);
  for(const samples of brickSamples.values())assert(samples.size>=8);
