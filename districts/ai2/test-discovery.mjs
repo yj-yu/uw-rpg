@@ -1346,3 +1346,31 @@ test('duplicate Lake Union polygons cannot restore a conflicting primary entry',
   assert(!p.story.includes('Follow the mapped path'));
   assert(p.story.includes('Alternative validated local entry:'));
 });
+
+test('an intact mapped inlet still blocks an entry when a sibling NHD feature is malformed',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const inlet={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const malformed={...inlet,outer:[[0,0],[0,1],[0,2],[0,0]]};
+  for(const polygons of [[null,inlet],[inlet,malformed],[malformed,inlet]]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:null,alternativeDry:false,complete:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(p.story.includes('Incomplete mapped NHD geometry'));
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(!p.story.includes('Alternative final-leg walking heading'));
+    assert(!p.story.includes('both entries have the same rounded sampled ascent'));
+  }
+});
+test('partial NHD geometry never certifies an otherwise clear alternative',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const inlet={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const polygons=[inlet,inlet];delete polygons[1];
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:null,complete:false});
+  assert.equal(p.waterEvidence,undefined);
+  assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
+  assert(p.story.includes('Alternative model entry (NHD unverified)'));
+  assert(!p.story.includes('Alternative validated local entry'));
+  assert(!p.story.includes('Alternative final-leg walking heading'));
+});
