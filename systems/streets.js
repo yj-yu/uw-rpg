@@ -295,8 +295,10 @@ export function streetVisualWidth(tags){
  // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
  // lanes * 3.05 + .4 for one or two lanes. Limit the estimate to mapped
  // at-grade one-way connector ramps; leave ambiguous lanes and decks intact.
+ // Share the SNU-derived direction adapter with lane paint, including
+ // implicit OSM roundabouts when a supported lane count is mapped.
  if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&
+    streetDirection(tags)!==0&&
     (!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&
     tags.width==null&&['1','2'].includes(String(tags.lanes))){
   return Number(tags.lanes)*3.05+.4;
@@ -306,7 +308,7 @@ export function streetVisualWidth(tags){
  // one-way, at-grade connectors with explicit no-parking on both sides.
  // This is a visual estimate, not a measured Seattle carriageway width.
  if(/^(motorway|trunk|primary|secondary|tertiary)_link$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&tags.lanes==null&&
+    streetDirection(tags)!==0&&tags.width==null&&tags.lanes==null&&
     (tags['parking:both']==='no'||tags['parking:lane:both']==='no_parking')&&
     ['bridge','tunnel','indoor','covered','area'].every(k=>!tags[k]||tags[k]==='no')&&
     (!tags.layer||tags.layer==='0')&&!tags.junction&&
@@ -321,7 +323,7 @@ export function streetVisualWidth(tags){
  // lanes are explicitly mapped and no mapped parking/shoulder/deck complicates
  // the estimate. Preserve service subtypes and all ambiguous geometry.
  if(/^(primary|secondary|tertiary|residential|unclassified|living_street|service)$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&
+    streetDirection(tags)!==0&&tags.width==null&&
     ['1','2'].includes(String(tags.lanes))&&!tags.service&&
     (!tags.bridge||tags.bridge==='no')&&(!tags.tunnel||tags.tunnel==='no')&&
     (!tags.indoor||tags.indoor==='no')&&(!tags.area||tags.area==='no')&&
@@ -334,7 +336,7 @@ export function streetVisualWidth(tags){
  // visual estimate to ordinary at-grade one-way arterials with no mapped
  // additional cycle lanes, parking, shoulders, or width breakdown.
  if(/^(primary|secondary|tertiary)$/.test(kind)&&
-    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&
+    streetDirection(tags)!==0&&tags.width==null&&
     ['3','4'].includes(String(tags.lanes))&&!tags.service&&!tags.junction&&
     ['bridge','tunnel','indoor','area','covered'].every(k=>!tags[k]||tags[k]==='no')&&
     (!tags.layer||tags.layer==='0')&&
@@ -355,8 +357,22 @@ export function streetVisualWidth(tags){
 // its missing-lanes one-way branch does not invent a divider. UW needs a
 // positive lane count for sharrow offsets, so use one lane in that case.
 // Keep the existing two-way class fallback and eight-lane rendering cap.
+// Reuse SNU roads.js's signed direction and KAIST campus-roads.js's
+// one-way lane paint branch. The Seattle raw-OSM adapter also recognizes
+// the documented implicit direction of junction=roundabout.
+// https://wiki.openstreetmap.org/wiki/Tag:junction%3Droundabout
+// OSM highway=motorway also implies one-way unless explicitly overridden.
+// https://wiki.openstreetmap.org/wiki/Tag:highway%3Dmotorway
+// https://wiki.openstreetmap.org/wiki/Link_(highway)
+// Do not infer direction for motorway_link or junction=circular alone;
+// explicit directions and unresolved reversible/alternating tags win.
+export function streetDirection(tags){
+ if(tags.oneway==='-1')return -1;
+ if(['yes','1','true'].includes(tags.oneway))return 1;
+ return tags.oneway==null&&(tags.junction==='roundabout'||tags.highway==='motorway')?1:0;
+}
 export function streetLaneCount(tags){
- const oneWay=['yes','1','true','-1'].includes(tags.oneway);
+ const oneWay=streetDirection(tags)!==0;
  // Apply the existing KAIST-derived one-way integer guard to both directions.
  // Raw OSM values such as '3;4' or '3.5' are not a resolved lane count.
  // Keep the class fallback rather than inventing paint from a numeric prefix.
@@ -423,14 +439,15 @@ export function opposingLaneDivider(tags,lanes,width){
 // https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/part3.pdf
 export function sharedTurnBounds(tags,lanes,width){
  const f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']);
- if(['yes','1','true','-1'].includes(tags.oneway)||tags['lanes:both_ways']!=='1'||tags['turn:lanes:both_ways']!=='left'||!Number.isInteger(f)||!Number.isInteger(b)||f<1||b<1||f+b+1!==lanes||!Number.isFinite(width)||width/lanes<.5)return null;
+ if(streetDirection(tags)!==0||tags['lanes:both_ways']!=='1'||tags['turn:lanes:both_ways']!=='left'||!Number.isInteger(f)||!Number.isInteger(b)||f<1||b<1||f+b+1!==lanes||!Number.isFinite(width)||width/lanes<.5)return null;
  return [width*(b/lanes-.5),width*((b+1)/lanes-.5)];
 }
 
 // Adapt SNU hasSide precedence to mapped shared bicycle lanes; never paint the
 // opposite side merely because one side is shared. OSM sides are way-relative.
 export function sharrowDirections(tags){
- const dirs=tags.oneway==='-1'?[-1]:['yes','1','true'].includes(tags.oneway)?[1]:[1,-1];
+ const direction=streetDirection(tags);
+ const dirs=direction?[direction]:[1,-1];
  return dirs.filter(sign=>{
   const side=sign===1?'right':'left';
   return (tags['cycleway:'+side]||tags['cycleway:both']||tags.cycleway)==='shared_lane';
@@ -478,7 +495,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
  if(appendPedestrianArea(T,surfaces[surface],points,t,height,.062,drape))continue;
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
- const oneWay=['yes','1','true','-1'].includes(t.oneway);
+ const oneWay=streetDirection(t)!==0;
  const center=opposingLaneDivider(t,lanes,w),sharedTurn=sharedTurnBounds(t,lanes,w);
  const crossing=t.footway==='crossing'||markedCycleCrossing(t),marking=crossingStyle(t);
  const zebra=/^(zebra|ladder)(:|$)/.test(marking??'');
