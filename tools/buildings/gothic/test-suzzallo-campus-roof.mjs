@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {stoneMicroreliefSample,gableBrickShade,gableMortarCoverage,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {stoneMicroreliefSample,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const decodeRoof=async detail=>{
@@ -494,7 +494,10 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(uv.count,a.count);
   for(let j=0;j<a.count;j++){
    const d=(a.getX(j)+model.position.x-cx)*(cx-ax)+(a.getZ(j)+model.position.z-cz)*(cz-az)+1;
-   assert(Math.abs(uv.getX(j)-(d-near)/.88)<1e-4);
+   const t=(a.getX(j)+model.position.x-ax)*(bx-ax)+(a.getZ(j)+model.position.z-az)*(bz-az);
+   const sign=t<(start+end)/2?-1:1;
+   assert(Math.abs(uv.getX(j)-gableBrickU(d,near,sign))<1e-4);
+   assert(Math.abs(uv.getX(j)-(d-near)/.88-(sign>0?.25:0))<1e-4);
    assert(Math.abs(uv.getY(j)-(a.getY(j)-eave)/.30)<1e-4);
   }
  }
@@ -512,6 +515,8 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(gableMortarCoverage(x-128,y-64),coverage);
   // Repeat(2,2) keeps diffuse texels and the compact relief atlas aligned.
   assert.equal(gableMortarCoverage(x%64,y%32),coverage);
+  assert.equal(gableMortarCoverage(x+32,y),coverage);
+  assert.equal(gableBrickU(near,near,1)-gableBrickU(near,near,-1),.25);
   if(joint)assert.equal(shade,1);
   else {
    assert(shade>=214/255&&shade<=246/255);
