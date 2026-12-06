@@ -511,6 +511,40 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   check(doc.activeElement===outside,'closed dialog never steals outside focus');
   delete doc.defaultView;
  }
+ // Husky Access Lab: actual mounted controls, visit gates, source links and fictional review.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));store.set('uw-campus-codex-active-v1','');
+  const trail=RALLIES.find(r=>r.id==='uw-access-design-trail');
+  check(!!trail,'access trail present');
+  check(trail.stops.join()==='uw-access-taskar,uw-access-barriers,uw-access-review','access stable IDs');
+  const points=[{name:'Paul G. Allen Center',x:1,z:1},{name:'Husky Union Building',x:2,z:2},{name:'The Quad',x:3,z:3}];
+  const ap={state:{visited:[]}},au=mount({progress:ap,landmarks:points},doc,storage);au.open();
+  click('Campus quests');click('Follow '+trail.name);
+  for(const [i,id] of trail.stops.slice(0,2).entries()){
+   const c=LORE.find(x=>x.id===id);
+   check(au.nextTarget?.name===c.place,'access map destination');
+   click(i?'Continue followed quest':'Next quest step');
+   check(all(body).some(e=>e.tag==='a'&&e.href===c.source),'access fact source');
+   click(c.options[(c.answer+1)%c.options.length]);check(au.count===i+1,'access wrong answer');
+   click(c.options[c.answer]);check(au.count===i+1,'access visit gate');
+   ap.state.visited.push(c.place);click(c.options[c.answer]);check(au.count===i+2,'access award');
+   click(c.options[c.answer]);check(au.count===i+2,'access repeat safe');
+  }
+  check(au.nextTarget?.name==='The Quad','access review destination');
+  click('Continue followed quest');const c=LORE.find(x=>x.id===trail.stops[2]);
+  check(all(body).some(e=>e.textContent.startsWith('Fictional game activity:')),'access fictional label');
+  check(!all(body).some(e=>e.tag==='a'),'access fiction no invented source');
+  click(c.exercise[0].options[c.exercise[0].answer]);check(au.count===3&&!button('Next review'),'access review visit gate');
+  ap.state.visited.push(c.place);
+  for(const [i,q] of c.exercise.entries()){
+   click(q.options[(q.answer+1)%q.options.length]);check(au.count===3,'access incorrect retry');
+   click(q.options[q.answer]);if(i<c.exercise.length-1){check(au.count===3,'access no partial award');click('Next review');}
+  }
+  check(au.count===4&&au.nextTarget===null,'access complete');
+  const saved=JSON.parse(store.get('uw-campus-codex-v1'));check(trail.stops.every(id=>saved[id])&&saved.founding&&saved['future-stamp'],'access existing and unknown stamps preserved');
+  body.replaceChildren();const restored=mount({progress:ap,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'access restore');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
