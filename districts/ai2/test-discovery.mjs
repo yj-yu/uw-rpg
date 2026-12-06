@@ -2323,3 +2323,21 @@ test('a complete collection with another named lake preserves Lake Union field e
   assert.equal(b.waterEvidence.modelWaterLevelMetres,5.669);
   assert.equal(a.waterReferenceEvidence.modelWaterLevelMetres,5.669);
 });
+
+test('missing or noncanonical NHD waterbody names cannot silently hide a Lake Union part',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[40,-2],[41,-2],[41,2],[40,2],[40,-2]],holes:[]};
+  const ambiguous={...lake,outer:[[12.7,-2],[12.8,-2],[12.8,2],[12.7,2],[12.7,-2]]};
+  for(const name of [undefined,null,'','   ',' Lake Union ','Lake Union ',42]){
+    const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,{...ambiguous,name}]});
+    assert(a&&b);
+    for(const p of [a,b]){
+      assert.equal(p.localNhdEvidence,undefined);
+      assert.equal(p.waterEvidence,undefined);
+      assert.equal(p.waterDatumEvidence,undefined);
+      assert.equal(p.waterReferenceEvidence,undefined);
+      assert.equal(p.comparisonEvidence.localPrimaryNhdDryVerified,false);
+      assert(p.story.includes('Independent Lake Union NHD geometry check unavailable'));
+    }
+  }
+});
