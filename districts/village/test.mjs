@@ -2535,8 +2535,11 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  const open=road(99703,simple.tags,[[0,0],[8,0],[7.9995,0]]);
  const openExact=road(99704,simple.tags,[[0,0],[7.9995,0]]);
  const area=road(99705,{...base,highway:'pedestrian',area:'yes'},[[1,1],[7,1],[7,7],[1,7],[1.0008,1.0005],[1,1]]);
- const before=JSON.stringify([simple,close,open,openExact,area]);
- for(const [a,b] of [[simple,close],[open,openExact]]){
+ const shortReturn=road(99706,simple.tags,[[0,0],[10,0],[10.001001,0],[10.000002,0]]);
+ const exactReturn=road(99707,simple.tags,[[0,0],[10.000002,0]]);
+ const fixtures=[simple,close,open,openExact,area,shortReturn,exactReturn];
+ const before=JSON.stringify(fixtures);
+ for(const [a,b] of [[simple,close],[open,openExact],[shortReturn,exactReturn]]){
   const g=pavingGeometry(T,[a],()=>0),h=pavingGeometry(T,[b],()=>0);
   for(const attr of ['position','uv','normal'])assert.deepEqual(h.attributes[attr].array,g.attributes[attr].array);
   g.dispose();h.dispose();
@@ -2551,6 +2554,6 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   assert(Math.abs(total-Math.abs(expected))<.0001,'Exact mapped area, including its near-terminal corner');
   g.dispose();
  }
- assert.equal(JSON.stringify([simple,close,open,openExact,area]),before);
+ assert.equal(JSON.stringify(fixtures),before);
  console.log('Village mapped endpoint and closed parcel geometry passed');
 }
