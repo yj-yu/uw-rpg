@@ -530,7 +530,11 @@ export function researchPlan(b) {
         add("pv",t,y+fh*.51+side*(segmentHeight+gap)/2,.028,segmentHeight,depth,root+depth/2);
       }
      }
-     if(entryLeaf)add("metal",t,.025,w,.05,.20,.17);
+     if(entryLeaf){
+      // Meet the modeled 45 mm door sill exactly; avoid a 5 mm overlap.
+      add("metal",t,.045/2,w,.045,.20,.17);
+      panels.at(-1).lsbEntryTrim="threshold";
+     }
     }else if(gates){
      // Pair consecutive stories into vertical rainscreen strips. Four finish variants
      // approximate the documented flat/grooved matte/gloss terracotta, not timber.
