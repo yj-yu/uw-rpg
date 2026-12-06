@@ -1606,3 +1606,30 @@ test('datum discrepancy task omits rounded zero and unverified wet approaches',(
   assert.equal(q.waterEvidence,undefined);
   assert(!q.story.includes('model samples below the water datum'));
 });
+
+
+test('continuous mapped edge proximity withholds headings before display rounding',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  for(const [offset,near] of [[.96,true],[1,true],[1.04,false]]){
+    const lake={name:'Lake Union',level:5.669,outer:[[7.25,offset],[7.35,offset],[7.35,offset+1],[7.25,offset+1],[7.25,offset]],holes:[]};
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+    assert.equal(p.mappedWaterClearance.primaryMetres,1);
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+    assert.deepEqual(p.mappedWaterProbeOverlap,{primary:near,alternative:false});
+    assert.equal(p.story.includes('within the 1 m collision-probe radius'),near);
+    assert.equal(p.story.includes('Mapped final-leg walking heading:'),!near);
+    assert(p.story.includes('Alternative final-leg walking heading:'));
+  }
+});
+test('continuous proximity is independent for the alternative and unavailable with incomplete evidence',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[12.65,.2],[12.75,.2],[12.75,1],[12.65,1],[12.65,.2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.mappedWaterProbeOverlap,{primary:false,alternative:true});
+  assert(p.story.includes('Mapped final-leg walking heading:'));
+  assert(p.story.includes('Alternative model entry (near mapped water)'));
+  assert(!p.story.includes('Alternative final-leg walking heading:'));
+  const [q]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,null]});
+  assert.equal(q.mappedWaterProbeOverlap,undefined);
+  assert(!q.story.includes('within the 1 m collision-probe radius'));
+});
