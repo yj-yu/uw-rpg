@@ -181,8 +181,15 @@ export function rackFootSupport(x,y,z,height){
  // Translate vertically only; the sleeve still reaches the center ground.
  const [nx,ny,nz]=plateNormal,den=1+ny,baseY=ground+.012*n;
  let plateLift=0;
- for(let i=-1;i<10;i++){
-  const theta=i*2*Math.PI/10,u=i<0?0:.05*Math.sin(theta),v=i<0?0:.05*Math.cos(theta);
+ // The center and rim alone can miss a raised sidewalk seam inside the
+ // disk. Also sample the midpoints of its triangle-fan spokes. Keep the
+ // same decagonal geometry, local orientation and inventory coordinates.
+ const samples=[[0,0]];
+ for(let i=0;i<10;i++){
+  const theta=i*2*Math.PI/10,u=.05*Math.sin(theta),v=.05*Math.cos(theta);
+  samples.push([u,v],[u*.5,v*.5]);
+ }
+ for(const [u,v] of samples){
   const px=x-.012*nx+(1-nx*nx/den)*u-nx*nz/den*v;
   const pz=z-.012*nz-nx*nz/den*u+(1-nz*nz/den)*v;
   const py=baseY-.012*ny-nx*u-nz*v;
