@@ -587,6 +587,18 @@ function addSlateRelief(T,p,scenes,baked){
 // Original subtle mineral variation on the existing estimated stone rake bands.
 // Use metric, face-aligned UVs on the exposed bands and their solid returns.
 // The texture is procedural, not a surveyed stone finish or copied photograph.
+// The narrow stone returns need exact hard-face normals at both LODs.
+// Classify the existing oriented face, then reconstruct its analytic normal
+// in the mapped along/inward basis; no dimension or silhouette changes.
+export function rakeBandFaceNormal(n,along,inward,roof){
+  const t=n[0]*along[0]+n[2]*along[1];
+  const d=n[0]*inward[0]+n[2]*inward[1];
+  if(Math.abs(t)>.5)return [Math.sign(t)*along[0],0,Math.sign(t)*along[1]];
+  if(Math.abs(n[1])<.5)return [Math.sign(d)*inward[0],0,Math.sign(d)*inward[1]];
+  const pitch=2*(roof.ridge-roof.eave)/(roof.far-roof.near),len=Math.hypot(1,pitch);
+  return [Math.sign(d)*inward[0]*pitch/len,Math.sign(n[1])/len,Math.sign(d)*inward[1]*pitch/len];
+}
+
 function addRakeStone(T,p,scenes,baked){
   const name='South wing stone rake bands';
   const meshes=[];
@@ -630,11 +642,13 @@ function addRakeStone(T,p,scenes,baked){
   const rakeLengthScale=Math.hypot(1,2*(p.roof.ridge-p.roof.eave)/(p.roof.far-p.roof.near));
   for(const mesh of meshes){
     const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
-    const uv=new Float32Array(a.count*2);
+    const uv=new Float32Array(a.count*2),normals=new Float32Array(a.count*3);
     for(let i=0;i<a.count;i++){
       const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
       const t=x*ux+z*uz-p.roof.start,d=x*dx+z*dz-p.roof.near,y=a.getY(i)-p.roof.eave;
-      const nt=Math.abs(n.getX(i)*ux+n.getZ(i)*uz),nd=Math.abs(n.getX(i)*dx+n.getZ(i)*dz),ny=Math.abs(n.getY(i));
+      const normal=rakeBandFaceNormal([n.getX(i),n.getY(i),n.getZ(i)],[ux,uz],[dx,dz],p.roof);
+      normals.set(normal,i*3);
+      const nt=Math.abs(normal[0]*ux+normal[2]*uz),nd=Math.abs(normal[0]*dx+normal[2]*dz),ny=Math.abs(normal[1]);
       // Unfold the top, exposed vertical band and underside together.
       // The earlier independent front projection jumped in both U and V
       // at the upper edge, producing a discontinuity in the mineral grain.
@@ -649,6 +663,7 @@ function addRakeStone(T,p,scenes,baked){
       uv[2*i]=pair[0]/repeat;uv[2*i+1]=pair[1]/repeat;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
     mesh.geometry=g;mesh.material=mesh.material.clone();
     mesh.material.map=map;mesh.material.bumpMap=grain;mesh.material.bumpScale=.004;
     mesh.material.needsUpdate=true;
