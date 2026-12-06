@@ -403,16 +403,29 @@ function mappedDryProfile(profile,lakes,segments) {
   }
   return true;
 }
+// Validate each independent water feature before using its geometry. A damaged
+// sibling cannot erase a positive collision with an intact feature.
+function validWaterPolygon(lake) {
+  if(!lake || typeof lake!=='object' || !simpleBoundary(lake.outer) || !Array.isArray(lake.holes))return false;
+  for(const hole of lake.holes){
+    if(!simpleBoundary(hole)||!strictlyContainedHole(hole,lake.outer))return false;
+  }
+  for(let i=0;i<lake.holes.length;i++){
+    for(let j=0;j<i;j++)if(!disjointHoles(lake.holes[i],lake.holes[j]))return false;
+  }
+  return true;
+}
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791)return;
   // A malformed name can hide a Lake Union part, but a valid water
   // polygon still constrains the walking route. Keep these checks separate.
-  if(!Array.isArray(terrain.polygons) || !terrain.polygons.length ||
-     !Array.from(terrain.polygons).every(p=>p && typeof p==='object' && !Array.isArray(p)))return;
-  const namesVerified=terrain.polygons.every(p=>typeof p.name==='string' &&
+  if(!Array.isArray(terrain.polygons) || !terrain.polygons.length)return;
+  const polygons=Array.from(terrain.polygons).filter(validWaterPolygon);
+  const complete=polygons.length===terrain.polygons.length;
+  const namesVerified=complete&&polygons.every(p=>typeof p.name==='string' &&
     p.name.length>0 && p.name===p.name.trim() &&
     (p.name==='Lake Union'||p.name.replace(/\s+/g,' ').toLowerCase()!=='lake union'));
-  const lakes=terrain.polygons.filter(p=>p.name==='Lake Union');
+  const lakes=polygons.filter(p=>p.name==='Lake Union');
   // Reuse PR #113's independent geometry and vertical datum checks.
   const level=namesVerified&&lakes.length&&lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level)?lakes[0].level:null;
   // Multiple NHD parts may contain duplicate or intersecting exterior
@@ -420,7 +433,6 @@ function attachWaterEvidence(target, terrain, world) {
   // trustworthy shoreline evidence. Fail closed for touching/overlapping
   // outer rings (including nested parts); retain valid disjoint parts.
   // The rendered water geometry and the discovery checkpoint stay unchanged.
-  if(!terrain.polygons.every(lake=>simpleBoundary(lake.outer)))return;
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
   // Reuse the numerical tie guard from PR #113. A canonical edge is not a unique direction.
   let nearCandidates=[];
@@ -428,24 +440,7 @@ function attachWaterEvidence(target, terrain, world) {
   const tieTolerance=1e-6; // Numerical tolerance, not a survey accuracy claim.
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
   const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
-  for(const lake of terrain.polygons){
-    if(!Array.isArray(lake.holes))return;
-    // A hole cannot extend beyond the outer ring's bounding box. Reject
-    // detached or partially outside hole data before finding any shoreline.
-    // This is a necessary containment check, not a full topology validator.
-    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
-    for(const [x,z] of lake.outer){
-      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
-      minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
-    }
-    for(const hole of lake.holes){
-      if(!simpleBoundary(hole)||hole.some(([x,z])=>x<minX||x>maxX||z<minZ||z>maxZ)||!strictlyContainedHole(hole,lake.outer))return;
-    }
-    for(let i=0;i<lake.holes.length;i++){
-      for(let j=0;j<i;j++){
-        if(!disjointHoles(lake.holes[i],lake.holes[j]))return;
-      }
-    }
+  for(const lake of polygons){
     for(const ring of [lake.outer,...lake.holes]){
       const kind=ring===lake.outer?'outer':'hole';
       for(let i=1;i<ring.length;i++){
@@ -473,8 +468,14 @@ function attachWaterEvidence(target, terrain, world) {
   }
   // Independently cross-check the sampled walking intervals against the
   // mapped Lake Union polygon. Keep discovery identity and rewards intact.
-  target.localNhdEvidence={primaryDry:mappedDryProfile(target.approachProfile,terrain.polygons,segments),
-    ...(target.alternativeApproachProfile?{alternativeDry:mappedDryProfile(target.alternativeApproachProfile,terrain.polygons,segments)}:{})};
+  const dry=profile=>{
+    const clear=mappedDryProfile(profile,polygons,segments);
+    return clear&&!complete?null:clear;
+  };
+  target.localNhdEvidence={primaryDry:dry(target.approachProfile),
+    ...(target.alternativeApproachProfile?{alternativeDry:dry(target.alternativeApproachProfile)}:{}),
+    ...(!complete?{complete:false}:{})};
+  if(!complete)return;
   // Geometry has been checked independently, so preserve conflict warnings
   // even when the Lake Union model datum cannot be established.
   // Overlapping parts invalidate nearest-boundary evidence, not positive
@@ -487,7 +488,7 @@ function attachWaterEvidence(target, terrain, world) {
   if(!Number.isFinite(level))return;
   // A model-dry marker inside mapped water cannot supply a shoreline observation.
   // Preserve exact-edge behavior; verified dry holes remain eligible.
-  if(distance>1e-6 && !mappedDryPoint([target.x,target.z],terrain.polygons,segments))return;
+  if(distance>1e-6 && !mappedDryPoint([target.x,target.z],polygons,segments))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   const ground=terrain.height(target.x,target.z);
@@ -551,15 +552,17 @@ function withFieldNotes(target) {
   // straight-line shortcut or a complete route from the player's position.
   const primaryConflict=target.localNhdEvidence?.primaryDry===false;
   const alternativeConflict=target.localNhdEvidence?.alternativeDry===false;
+  const primaryUnknown=target.localNhdEvidence?.primaryDry===null;
+  const alternativeUnknown=target.localNhdEvidence?.alternativeDry===null;
   const a=target.approach, entry=a?.points?.[0];
   if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
     const dx=entry[0]-target.x,dz=entry[1]-target.z;
-    const direction=!primaryConflict&&Math.hypot(dx,dz)>=1?
+    const direction=!primaryConflict&&!primaryUnknown&&Math.hypot(dx,dz)>=1?
       ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
     const rise=a.netRiseMetres;
     const change=rise===0?'no net elevation change at 0.1 m precision':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
-    if(!primaryConflict&&Number.isInteger(a.arrivalBearingDegrees))
+    if(!primaryConflict&&!primaryUnknown&&Number.isInteger(a.arrivalBearingDegrees))
       notes.push('Mapped final-leg walking heading: '+a.arrivalBearingDegrees+'° (north = 0°).');
     if(Number.isFinite(a.entryChordMetres)&&a.entryChordMetres<o.approachMetres-.1)
       notes.push('The mapped approach bends or doubles back: '+a.entryChordMetres.toFixed(1)+' m straight-line separation versus '+o.approachMetres+' m along the path.');
@@ -574,9 +577,10 @@ function withFieldNotes(target) {
   const alt=target.alternativeApproach;
   if(primaryConflict)notes.push('Primary entry conflicts with mapped NHD water; its sampled grades are model observations, not a confirmed dry walking route.');
   if(alternativeConflict)notes.push('Alternative entry conflicts with mapped NHD water; do not use it as a dry walking route.');
+  if(primaryUnknown||alternativeUnknown)notes.push('Incomplete mapped NHD geometry; an unverified entry is not a confirmed dry walking route.');
   if(alt){
-    notes.push((alternativeConflict?'Alternative model entry (NHD conflict): maximum sampled grade ':'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade ')+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
-    if(!alternativeConflict&&Number.isInteger(alt.arrivalBearingDegrees))
+    notes.push((alternativeUnknown?'Alternative model entry (NHD unverified): maximum sampled grade ':alternativeConflict?'Alternative model entry (NHD conflict): maximum sampled grade ':'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade ')+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
+    if(!alternativeConflict&&!alternativeUnknown&&Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     // Reuse the comparative journal's independent alternative elevation log
     // (PR #113). The profile is already sampled by the live terrain adapter.
@@ -593,7 +597,7 @@ function withFieldNotes(target) {
     // Both entries are already validated and sampled in walking order.
     if([alt.sampledAscentMetres,alt.sampledDescentMetres].every(Number.isFinite)){
       notes.push('Alternative sampled cumulative ascent '+alt.sampledAscentMetres.toFixed(1)+' m; descent '+alt.sampledDescentMetres.toFixed(1)+' m.');
-      if(!primaryConflict&&!alternativeConflict&&Number.isFinite(a?.sampledAscentMetres)){
+      if(!primaryConflict&&!alternativeConflict&&!primaryUnknown&&!alternativeUnknown&&Number.isFinite(a?.sampledAscentMetres)){
         const difference=alt.sampledAscentMetres-a.sampledAscentMetres;
         notes.push('Field task: '+(Math.abs(difference)<.05?'both entries have the same rounded sampled ascent':
           (difference>0?'the primary entry':'the alternative entry')+' has '+Math.abs(difference).toFixed(1)+' m less sampled ascent')+'. Compare the full profiles; this is not an accessibility rating.');
@@ -607,7 +611,7 @@ function withFieldNotes(target) {
   const alternateSteep=steepIntervalNote(target.alternativeApproachSteepestSection,'Alternative steepest sampled interval');
   if(steep)notes.push(steep);
   if(alt&&alternateSteep)notes.push(alternateSteep);
-  if(alt&&!primaryConflict&&!alternativeConflict&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
+  if(alt&&!primaryConflict&&!alternativeConflict&&!primaryUnknown&&!alternativeUnknown&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
