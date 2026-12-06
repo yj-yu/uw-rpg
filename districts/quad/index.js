@@ -5,7 +5,7 @@ const quadSegmentDistance=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*d
 // a second width parser and sidewalk policy. Shared changes (including
 // explicit OSM widths) now reach the Quad without copying rules again.
 // Keep the Quad's at-grade-only bridge exclusion and its own visual support.
-import {streetVisualWidth as quadStreetVisualWidth, sidewalkSigns as quadSidewalkSigns, exteriorStreet} from '../../systems/streets.js';
+import {streetVisualWidth as quadStreetVisualWidth, sidewalkSigns as quadSidewalkSigns, exteriorStreet, markedCycleCrossing} from '../../systems/streets.js';
 const quadMotor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
 // Reuse the existing UW street renderer's outer bend fan (systems/streets.js
 // blob 64cbd8fe46c59fc575a252917d5b963be915f861). Keep the same angular subdivision, including its
@@ -56,6 +56,11 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
   }
   const w=quadStreetVisualWidth(t);
   const motor=quadMotor.test(kind);
+  // The shared street renderer draws ordinary crossings as paint only.
+  // Keep their placement clearance, but never create an invisible raised
+  // support ribbon or bend for petals. The underlying mapped street still
+  // supplies the floor. Only crossing:markings=surface has its own ribbon.
+  const ribbon=!(t.footway==='crossing'||markedCycleCrossing(t))||t['crossing:markings']==='surface';
   const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
   for(let i=1;i<(r.points?.length||0);i++){
    const a=r.points[i-1],b=r.points[i];if(!validPoint(a)||!validPoint(b))continue;
@@ -64,7 +69,7 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
    // Main streets.js drapes asphalt at +.055 m and paths at +.062 m.
    // Allow the +.065 m brick replacement from Quad PR #42 too.
    const bias=!motor?.065:/^(service|living_street)/.test(kind)?.047:.055;
-   paths.push(withSurfaces?[a,b,w/2,bias]:[a,b,w/2]);
+   paths.push(withSurfaces?[a,b,w/2,ribbon?bias:undefined]:[a,b,w/2]);
    // The renderer closes the outside bend with a DEM-draped triangle fan.
    // Its support is not part of either rectangular strip. Store the exact
    // ring for petal height; the degenerate centre span preserves the same
@@ -74,7 +79,7 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
    // repeated endpoint; do not invent a cap or fill the traffic island.
    const next=r.points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
     t.area!=='yes'&&r.points.length>=4&&b[0]===r.points[0][0]&&b[1]===r.points[0][1]?r.points[1]:null);
-   if(withSurfaces&&validPoint(next)){
+   if(withSurfaces&&ribbon&&validPoint(next)){
     const ring=quadRibbonBend(a,b,next,w/2);
     if(ring)paths.push([b,b,w/2,bias,ring]);
    }
