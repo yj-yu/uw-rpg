@@ -350,7 +350,8 @@ export function researchPlan(b) {
       add("metal",handleT,handleY,.04,.95,.075,.27);
       panels.at(-1).lsbEntryTrim="pull";
       for(const side of [-1,1]){
-       add("metal",handleT,handleY+side*.38,.035,.04,.065,.235);
+       // Fit standoffs to the exact modeled glass and pull faces (20 mm gap).
+       add("metal",handleT,handleY+side*.38,.035,.04,.020,.2225);
        panels.at(-1).lsbEntryTrim="mount";
       }
      }else if(pointAtrium){
@@ -1262,6 +1263,25 @@ function metricMasonryUV(shell,base){
  uv.needsUpdate=true;
 }
 
+// Original low-contrast timber grain for LSB's Rustik cladding. No photo pixels.
+// The grain runs along local V on vertical panels. Reuse the existing material
+// batch, mipmapped RGBA data-texture technique and neutral sRGB multiplier.
+function lsbTimber(T,material){
+ const width=64,height=128,data=new Uint8Array(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const u=2*Math.PI*x/width,v=2*Math.PI*y/height;
+  const warp=.24*Math.sin(v)+.09*Math.sin(2*v+u);
+  const grain=Math.round(5*Math.sin(9*u+warp)+3*Math.sin(17*u+2*warp)+2*Math.sin(3*u+.4*Math.cos(v)));
+  data.set([152+grain,100+grain,71+grain,255],(y*width+x)*4);
+ }
+ const map=new T.DataTexture(data,width,height,T.RGBAFormat);
+ map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;
+ material.color.setHex(0xffffff);material.map=map;
+ return material;
+}
+
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
@@ -1270,6 +1290,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0],gatesRoof:[0xa49f93,.96,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
+ if(profile.kind==="lsb")lsbTimber(T,mat("lsbCopper"));
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");
  const shellWall=profile.kind==="allen"?allenMasonry(T,wall):profile.kind==="ieb"?iebMasonry(T,wall):wall;
  const addShell=(outline,base,depth,cap)=>{
