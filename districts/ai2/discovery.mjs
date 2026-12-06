@@ -412,7 +412,7 @@ function pointSegmentDistance(p,a,b) {
   const t=len2>0?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/len2)):0;
   return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dz);
 }
-function minimumMappedClearance(profile,segments) {
+function minimumMappedClearance(profile,segments,world) {
   let distance=Infinity;
   for(let i=1;i<profile.length;i++){
     const a=profile[i-1].xz,b=profile[i].xz;
@@ -421,7 +421,12 @@ function minimumMappedClearance(profile,segments) {
         pointSegmentDistance(c,a,b),pointSegmentDistance(d,a,b));
     }
   }
-  return Number.isFinite(distance)?Math.round(distance*10)/10:null;
+  // NHD is clipped to the loaded extent. Along each straight approach
+  // interval the nearest extent edge occurs at an endpoint; the entire
+  // route must be farther from the crop than its nearest mapped water.
+  const coverage=Math.min(...profile.map(({xz:[x,z]})=>distanceToCoverageEdge({x,z},world)));
+  return Number.isFinite(distance)&&Number.isFinite(coverage)&&distance+.002<coverage?
+    Math.round(distance*10)/10:null;
 }
 // Validate each independent water feature before using its geometry. A damaged
 // sibling cannot erase a positive collision with an intact feature.
@@ -509,9 +514,9 @@ function attachWaterEvidence(target, terrain, world) {
   // a route that intersects a mapped boundary.
   if(complete){
     const primary=target.localNhdEvidence.primaryDry===true?
-      minimumMappedClearance(target.approachProfile,segments):null;
+      minimumMappedClearance(target.approachProfile,segments,world):null;
     const alternative=target.localNhdEvidence.alternativeDry===true?
-      minimumMappedClearance(target.alternativeApproachProfile,segments):null;
+      minimumMappedClearance(target.alternativeApproachProfile,segments,world):null;
     if(primary!==null||alternative!==null)target.mappedWaterClearance={
       ...(primary!==null?{primaryMetres:primary}:{}),
       ...(alternative!==null?{alternativeMetres:alternative}:{})
