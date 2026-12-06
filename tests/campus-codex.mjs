@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,36);
+assert.ok(denny);assert.equal(LORE.length,39);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -242,3 +242,31 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.ok(has('Ten campus stamps · 3 / 10'));
  assert.equal(JSON.parse(store.get('uw-campus-codex-v1')).foreign,true);
  console.log('Derived quest milestones and save compatibility passed');
+
+ // Creative Campus uses existing mapped exterior targets and monotonic legacy stamps.
+ const creative=RALLIES.find(r=>r.id==='creative-campus');
+ const expectedCreative=[["odegaard-wellness","Odegaard Undergraduate Library","Taking a restorative break"],["hub-esports","Husky Union Building","UW esports teams"],["meany-studio","Meany Hall","Black box theater"]];
+ assert.deepEqual(creative.stops,expectedCreative.map(v=>v[0]));
+ assert.equal(nextRallyCard(creative,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'foreign-valid-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const creativeProgress={state:{visited:[]}};
+ let creativeUI=mountCodex({progress:creativeProgress,landmarks});creativeUI.open();
+ button('Campus quests');button('Follow The Creative Campus Circuit');
+ for(const [id,name,answer] of expectedCreative){
+  const card=LORE.find(c=>c.id===id),target=landmarks.find(p=>p.name===name);
+  assert.equal(card.place,name);assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(creativeUI.nextTarget.name,name);
+  const count=creativeUI.count;
+  button('Next quest step');button(card.options[(card.answer+1)%card.options.length]);assert.equal(creativeUI.count,count);
+  button(answer);assert.equal(creativeUI.count,count);assert.ok(has('Visit '+name));
+  creativeProgress.state.visited.push(name);button(answer);assert.equal(creativeUI.count,count+1);
+  button(answer);assert.equal(creativeUI.count,count+1);
+ }
+ assert.equal(creativeUI.nextTarget,null);assert.ok(has('Quest complete!'));
+ creativeUI=mountCodex({progress:creativeProgress,landmarks});creativeUI.open();
+ assert.equal(creativeUI.count,4);assert.ok(has('Quest complete!'));
+ const creativeSaved=JSON.parse(store.get('uw-campus-codex-v1'));
+ assert.ok(creativeSaved.founding&&creativeSaved['foreign-valid-stamp']);
+ for(const [id] of expectedCreative)assert.equal(creativeSaved[id],true);
+ console.log('Creative Campus: existing mapped stops, quiz gating, guidance and legacy saves passed');
