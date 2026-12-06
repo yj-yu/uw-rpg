@@ -2316,3 +2316,26 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  const mesh=pavingGeometry(T,[way],()=>0);assert(mesh.attributes.position.count>0);mesh.dispose();
  console.log('Village malformed centerline guard passed');
 }
+
+
+// The shared KAIST diagonal must match the rendered index, not just its
+// vertex coordinates. Malformed rings must not report a successful clip.
+{
+ const grid=new T.PlaneGeometry(8,8,2,2).rotateX(-Math.PI/2).translate(1000,0,-750);
+ const drape=promenadeDrape(grid);assert(drape);
+ const opposite=grid.clone();opposite.index.array.set([0,3,4,0,4,1],0);
+ const absent=grid.clone();absent.setIndex(null);
+ const shortened=grid.clone();shortened.setIndex(Array.from(grid.index.array).slice(0,-3));
+ const duplicate=grid.clone();duplicate.index.array[1]=0;
+ const corrupt=grid.clone();corrupt.index.array[5]=999;
+ for(const bad of [opposite,absent,shortened,duplicate,corrupt]){
+  assert.equal(promenadeDrape(bad),null);bad.dispose();
+ }
+ let emitted=0;
+ for(const ring of [null,[],[[1000,-750]],[[1000,-750],,[1000,-749]],[[1000,-750],null,[1000,-749]],[[1000,-750],[NaN,-750],[1000,-749]]])
+  assert.equal(drape.split(ring,()=>emitted++),false);
+ assert.equal(emitted,0);
+ assert(drape.split([[1000,-750,0,0],[1001,-750,1,0],[1000,-749,0,1]],()=>emitted++));
+ assert(emitted>0);grid.dispose();
+ console.log('Village rendered DEM triangle topology regression passed');
+}
