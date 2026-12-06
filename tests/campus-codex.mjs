@@ -102,7 +102,12 @@ button('Meet the Campus Clubs');button('Meeting student organizations');
 assert.ok(has('History stamp collected'));
 const otherTab=JSON.parse(store.get('uw-campus-codex-v1'));otherTab['future-feature']=true;otherTab['research-opportunities']=true;store.set('uw-campus-codex-v1',JSON.stringify(otherTab));
 button('All cards');assert.equal(ui.count,Object.keys(otherTab).filter(id=>LORE.some(c=>c.id===id)).length);
-button('Campus quests');button('Follow Campus Connections');assert.ok(has('Quest complete!'));
+button('Campus quests');
+const completedConnections=all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent==='Completed: Campus Connections');
+assert.equal(completedConnections.disabled,true);
+completedConnections.onclick();
+assert.equal(store.get('uw-campus-codex-active-v1'),'');
+assert.ok(has('Quest complete!'));
 button('All cards');category.value='all';input.value='burke';input.oninput();button('A Museum of Living Research');button('Burke Museum');
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['future-feature'],true);
 assert.equal(JSON.parse(store.get('uw-campus-codex-v1'))['research-opportunities'],true);
@@ -270,3 +275,32 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.ok(creativeSaved.founding&&creativeSaved['foreign-valid-stamp']);
  for(const [id] of expectedCreative)assert.equal(creativeSaved[id],true);
  console.log('Creative Campus: existing mapped stops, quiz gating, guidance and legacy saves passed');
+
+ // Gwanak tabRoutes guard: completed and unavailable routes cannot replace guidance.
+ store.set('uw-campus-codex-v1',JSON.stringify(completeWelcome));
+ store.delete('uw-campus-codex-active-v1');
+ const guardLandmarks=[{name:'Paul G. Allen Center',x:0,z:0}];
+ const guardUI=mountCodex({progress:{state:{visited:[]}},landmarks:guardLandmarks});
+ const guardButton=t=>all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent===t);
+ guardUI.open();button('Campus quests');button('Follow Postdoc Poster Trail');
+ assert.equal(guardUI.nextTarget.name,'Paul G. Allen Center');
+ assert.equal(guardButton('Completed: Welcome Week Walk').disabled,true);
+ assert.equal(guardButton('Unavailable: The Neighborhood Notebook').disabled,true);
+ guardButton('Completed: Welcome Week Walk').onclick();
+ assert.equal(store.get('uw-campus-codex-active-v1'),'research');
+ guardButton('Unavailable: The Neighborhood Notebook').onclick();
+ assert.equal(store.get('uw-campus-codex-active-v1'),'research');
+ assert.equal(guardUI.nextTarget.name,'Paul G. Allen Center');
+ button('Stop following');assert.equal(store.get('uw-campus-codex-active-v1'),'');
+ // A route completed in another tab after rendering cannot become active.
+ const staleFollow=guardButton('Follow Postdoc Poster Trail');
+ store.set('uw-campus-codex-v1',JSON.stringify({...completeWelcome,...Object.fromEntries(RALLIES[1].stops.map(id=>[id,true]))}));
+ staleFollow.onclick();assert.equal(store.get('uw-campus-codex-active-v1'),'');
+ assert.equal(guardButton('Completed: Postdoc Poster Trail').disabled,true);
+ // Legacy saved active routes remain stoppable even when complete.
+ store.set('uw-campus-codex-active-v1','welcome');
+ const restoredGuard=mountCodex({progress:{state:{visited:[]}},landmarks:guardLandmarks});
+ restoredGuard.open();button('Campus quests');
+ assert.equal(guardButton('Stop following').disabled,false);assert.equal(restoredGuard.nextTarget,null);
+ button('Stop following');assert.equal(store.get('uw-campus-codex-active-v1'),'');
+ console.log('Completed, unavailable, stale and restored active route controls passed');
