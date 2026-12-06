@@ -1541,3 +1541,16 @@ for(const layer of ['1','-1',1,-1]){
  assert.deepEqual(storefrontVertices(planStorefronts(input),()=>0).ids,[]);
 }
 for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture({building:'retail',layer})),clear);
+
+// A valid exterior must not repeat a nonclosing station or cross itself.
+// Keep the normal concave OSM shell eligible and never change its coordinates.
+{
+ const source={"origin":[-122.308,47.655],"roads":[{"id":1,"tags":{"name":"University Way NE","highway":"residential","sidewalk":"no"},"points":[[-20,-10],[40,-10]]}],"buildings":[{"id":1,"tags":{"building":"retail"},"points":[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const input=points=>({...source,buildings:[{...source.buildings[0],points}]});
+ for(const points of [[[0,0],[12,0],[12,8],[6,8],[6,12],[6,8],[0,8],[0,0]],[[0,0],[12,0],[12,8],[3,8],[9,3],[3,3],[9,8],[0,8],[0,0]]]){
+  assert.deepEqual(planStorefronts(input(points)),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input(points)),()=>0).ids,[]);
+ }
+ assert.equal(planStorefronts(input([[0,0],[12,0],[12,8],[8,8],[8,4],[4,4],[4,8],[0,8],[0,0]])).length,1);
+ assert.deepEqual(planStorefronts(input([...source.buildings[0].points].reverse())),planStorefronts(source));
+}

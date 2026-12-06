@@ -167,6 +167,18 @@ export function planStorefronts(world,batchedIds){
   // Never cover a mapped blank wall or service roof with invented glazing.
   if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
   if(b.points[0][0]!==b.points.at(-1)[0]||b.points[0][1]!==b.points.at(-1)[1])continue;
+  // Repeated non-closing stations and self-crossing rings do not establish
+  // a reliable exterior normal. Leave the existing shell and occlusion
+  // index unchanged, but do not attach a storefront to an ambiguous wall.
+  if(new Set(p.map(v=>v.join(','))).size!==p.length)continue;
+  let selfCrossing=false;
+  for(let i=0;i<p.length&&!selfCrossing;i++)for(let j=i+2;j<p.length;j++){
+   if(i===0&&j===p.length-1)continue; // neighboring closing edge
+   if(intersects(p[i],p[(i+1)%p.length],p[j],p[(j+1)%p.length])){
+    selfCrossing=true;break;
+   }
+  }
+  if(selfCrossing)continue;
   // A frontage target cannot be more than 32 m from its supporting wall.
   // Cull whole road segments by their bounds before testing each wall,
   // retaining segments that cross the search envelope even when both ends
