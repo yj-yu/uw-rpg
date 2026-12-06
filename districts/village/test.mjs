@@ -2359,3 +2359,29 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
   }
   console.log('Village donor two-lobe foliage contrast passed');
  }
+
+
+// KAIST uses the same foliage material for trees and roadside shrubs. Verify
+// the real shared landcover adapter provides the same shader/texture object.
+{
+ const garden={id:99001,tags:{leisure:'garden'},points:[[10,10],[10,22],[22,22],[22,10],[10,10]]};
+ const fixture={origin:areaOrigin,roads:[],areas:[garden],trees:[{point:[55,55],tags:{genus:'Acer'}}],treeRows:[]};
+ const scene=new T.Scene();
+ const stats=addVillageLandcover(T,scene,fixture,()=>0,()=>false,flatGround,addLandcover);
+ assert(stats.villageGardenProxies>0);
+ const shrubs=scene.children.find(o=>o.isLOD&&o.name.startsWith('Village garden groundcover proxies'));
+ const trees=scene.children.find(o=>o.isLOD&&o.levels[0].object.material.userData.uwLeafDetail&&o!==shrubs);
+ assert(shrubs&&trees,'Exercise both shared canopy and ornamental shrubs');
+ const material=trees.levels[0].object.material;
+ for(const level of shrubs.levels)assert.equal(level.object.material,material);
+ const a={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+ const b={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+ material.onBeforeCompile(a);shrubs.levels[1].object.material.onBeforeCompile(b);
+ assert.equal(a.uniforms.leafDetail.value,b.uniforms.leafDetail.value);
+ // No global cache: an independent scene with no canopy still creates
+ // its own donor material and does not share the first scene's resources.
+ const isolated=new T.Scene();
+ assert(addVillageGardenCover(T,isolated,[garden],[],promenadeDrape(flatGround),()=>false)>0);
+ assert.notEqual(isolated.children[0].levels[0].object.material,material);
+ console.log('Village and shared canopy material identity passed');
+}
