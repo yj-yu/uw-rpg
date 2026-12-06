@@ -1070,3 +1070,31 @@ test('malformed unrelated road entries and sparse mapped nodes never crash other
     assert.deepEqual(select(w,open,()=>7),select({...world,roads:[water]},open,()=>7));
   }
 });
+
+
+test('partial or ambiguously named NHD records cannot certify a shoreline on current main',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const sparse=[lake,lake];delete sparse[1];
+  for(const polygons of [sparse,[lake,null],[lake,undefined],[lake,{...lake,name:''}],[lake,{...lake,name:'lake union'}],[lake,{...lake,name:'Lake  Union'}],[lake,{...lake,name:' Lake Union '}]]) {
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+  }
+  const [valid]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(valid.waterEvidence.modelWaterLevelMetres,5.669);
+});
+test('sparse shoreline rings fail closed instead of crashing the discovery journal',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[0,8],[20,8],[20,20],[0,20],[0,8]];delete outer[1];
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes:[]}]});
+  assert(p);assert.equal(p.waterEvidence,undefined);
+});
+test('a model-dry marker strictly inside mapped Lake Union cannot report a shoreline datum',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert(p);assert.equal(p.waterEvidence,undefined);
+  assert(p.story.includes('Mapped shoreline observation unavailable'));
+  const [dry]=append([],w,open,{...terrainStub(()=>7),polygons:[{...lake,holes:[[[0,-5],[20,-5],[20,5],[0,5],[0,-5]]]}]});
+  assert.equal(dry.waterEvidence.boundaryKind,'hole');
+});
