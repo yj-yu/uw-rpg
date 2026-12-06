@@ -298,6 +298,22 @@ export function applyVillagePavementGrain(material,grain){
  };
 }
 // KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+// Reuse the 59 m aggregate mottling and .12 concrete coefficient.
+// UW roadGrain is grayscale: use red, retaining the existing fine-grain map.
+// Illustrative shading, not surveyed color or physical displacement.
+export function applyVillageConcreteMottling(material,grain){
+ material.userData.uwVillageConcreteMottling=true;
+ material.onBeforeCompile=s=>{
+  s.uniforms.villageConcreteGrain={value:grain};
+  s.vertexShader='varying vec2 villageConcreteXZ;\n'+s.vertexShader;
+  s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\nvillageConcreteXZ=position.xz;');
+  s.fragmentShader='uniform sampler2D villageConcreteGrain; varying vec2 villageConcreteXZ;\n'+s.fragmentShader;
+  s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',
+   '#include <color_fragment>\nfloat villageMottling=texture2D(villageConcreteGrain,villageConcreteXZ/59.).r-.5;\ndiffuseColor.rgb*=1.+villageMottling*.12;');
+ };
+}
+// KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
 // directly reuse its staggered tile-cell shade and derivative-based distance fade.
 // The existing Village map encodes mortar and bevel; do not darken them twice.
 // World coordinates follow the original 0.24 m tile / 0.12 m course, not a survey.
@@ -383,7 +399,8 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
    const concrete=villageConcreteGrain(T,scene,grain);textures.push(concrete);
    // Reuse the same scene aggregate and subtle seating relief on mapped
    // concrete promenades. This is illustrative microrelief, not displacement.
-   materials.push(new T.MeshStandardMaterial({color:0xb6b3aa,vertexColors:true,roughness:.95,side:T.DoubleSide,map:concrete,bumpMap:concrete,bumpScale:.002}));
+   const material=new T.MeshStandardMaterial({color:0xb6b3aa,vertexColors:true,roughness:.95,side:T.DoubleSide,map:concrete,bumpMap:concrete,bumpScale:.002});
+   applyVillageConcreteMottling(material,grain);materials.push(material);
   }
  }
  // Match the existing KAIST-derived shared street depth bias (UW streets.js
