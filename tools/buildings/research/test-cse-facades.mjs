@@ -1152,7 +1152,20 @@ for(const b of hits){
    {
    }
   }
-  assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.y===.025&&a.ht===.05).length,2);
+  const thresholds=entryTrim.filter(a=>a.lsbEntryTrim==='threshold');
+  assert.equal(thresholds.length,2);
+  for(const rail of kicks){
+   const u=q=>(q.x-rail.x)*Math.cos(rail.angle)-(q.z-rail.z)*Math.sin(rail.angle);
+   const v=q=>(q.x-rail.x)*Math.sin(rail.angle)+(q.z-rail.z)*Math.cos(rail.angle);
+   const matched=thresholds.filter(q=>q.angle===rail.angle&&Math.abs(u(q))<1e-7);
+   assert.equal(matched.length,1);
+   const q=matched[0];
+   assert.equal(q.mat,'metal');assert.equal(q.d,.20);
+   assert(Math.abs(q.y-q.ht/2)<1e-8);
+   assert(Math.abs(q.y+q.ht/2-(rail.y-rail.ht/2))<1e-8);
+   assert(q.w>rail.w+.11);
+   assert(v(q)+q.d/2>=rail.d/2);
+  }
   assert.equal(p.panels.filter(a=>a.mat==='lobby'&&a.d===.065).length,4);
   // Ensure sign strokes touch upper glass, stay within the pane,
   // do not overlap and read correctly from the outside.
