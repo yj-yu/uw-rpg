@@ -140,7 +140,13 @@ export function mountCodex({progress,landmarks=[]}){
    const missing=route.stops.filter(id=>!stamps[id]&&!available(LORE.find(c=>c.id===id))).length;
    if(suggested)row.append(create('p','Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title)));
    if(missing)row.append(create('p',missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.'));
-   const follow=create('button',active===route?'Stop following':'Follow '+route.name);follow.type='button';follow.onclick=()=>{setActive(active===route?null:route);routeList()};row.append(follow);
+   // Gwanak tour.js tabRoutes disables following an already completed route.
+   // UW also disables routes with no available unfinished stop, while keeping the
+   // active route stoppable (including a completed or temporarily unavailable one).
+   const isActive=active===route;
+   const follow=create('button',isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name);
+   follow.type='button';follow.disabled=!isActive&&!suggested;
+   follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);routeList()};row.append(follow);
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[id]?'Collected':instruction(card))));}body.append(row);}
  }
  function home(){refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;

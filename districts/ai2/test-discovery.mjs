@@ -1245,3 +1245,27 @@ test('an inconsistent model-dry checkpoint inside another NHD polygon cannot cla
   assert(p);assert.equal(p.waterEvidence,undefined);
   assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:false});
 });
+
+
+test('NHD-conflicting primary entry withholds navigation cues but retains dry alternate heading',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(p.localNhdEvidence.primaryDry,false);
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(!p.story.includes('Entry bearing from the checkpoint:'));
+  assert(!p.story.includes('Mapped final-leg walking heading:'));
+  assert(p.story.includes('Alternative validated local entry:'));
+  assert(p.story.includes('Alternative final-leg walking heading:'));
+  assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
+});
+test('NHD-conflicting alternate entry omits its bearing and heading without hiding dry primary cues',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(p.localNhdEvidence.alternativeDry,false);
+  assert(p.story.includes('Follow the mapped path'));
+  assert(p.story.includes('Mapped final-leg walking heading:'));
+  assert(p.story.includes('Alternative model entry (NHD conflict): maximum sampled grade'));
+  assert(!p.story.includes('Alternative final-leg walking heading:'));
+});

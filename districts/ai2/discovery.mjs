@@ -543,15 +543,17 @@ function withFieldNotes(target) {
   // Give the player a local fieldwork cue using the already validated path.
   // The compass points from the checkpoint toward its entry, not along a
   // straight-line shortcut or a complete route from the player's position.
+  const primaryConflict=target.localNhdEvidence?.primaryDry===false;
+  const alternativeConflict=target.localNhdEvidence?.alternativeDry===false;
   const a=target.approach, entry=a?.points?.[0];
   if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
     const dx=entry[0]-target.x,dz=entry[1]-target.z;
-    const direction=Math.hypot(dx,dz)>=1?
+    const direction=!primaryConflict&&Math.hypot(dx,dz)>=1?
       ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
     const rise=a.netRiseMetres;
     const change=rise===0?'no net elevation change at 0.1 m precision':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
-    if(Number.isInteger(a.arrivalBearingDegrees))
+    if(!primaryConflict&&Number.isInteger(a.arrivalBearingDegrees))
       notes.push('Mapped final-leg walking heading: '+a.arrivalBearingDegrees+'° (north = 0°).');
     if(Number.isFinite(a.entryChordMetres)&&a.entryChordMetres<o.approachMetres-.1)
       notes.push('The mapped approach bends or doubles back: '+a.entryChordMetres.toFixed(1)+' m straight-line separation versus '+o.approachMetres+' m along the path.');
@@ -564,13 +566,11 @@ function withFieldNotes(target) {
     notes.push('Sampled model elevation range: '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m NAVD88 along the local approach; interpolated, not surveyed.');
   }
   const alt=target.alternativeApproach;
-  const primaryConflict=target.localNhdEvidence?.primaryDry===false;
-  const alternativeConflict=target.localNhdEvidence?.alternativeDry===false;
   if(primaryConflict)notes.push('Primary entry conflicts with mapped NHD water; its sampled grades are model observations, not a confirmed dry walking route.');
   if(alternativeConflict)notes.push('Alternative entry conflicts with mapped NHD water; do not use it as a dry walking route.');
   if(alt){
-    notes.push((alternativeConflict?'Alternative model entry (NHD conflict): ':'Alternative validated local entry: ')+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
-    if(Number.isInteger(alt.arrivalBearingDegrees))
+    notes.push((alternativeConflict?'Alternative model entry (NHD conflict): maximum sampled grade ':'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade ')+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
+    if(!alternativeConflict&&Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     // Reuse the comparative journal's independent alternative elevation log
     // (PR #113). The profile is already sampled by the live terrain adapter.
