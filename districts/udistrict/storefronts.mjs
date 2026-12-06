@@ -28,7 +28,7 @@ export function planStorefronts(world,batchedIds){
   return true;
  };
  if(!station(world?.origin)||Math.abs(world.origin[0]+122.308)>.02||Math.abs(world.origin[1]-47.655)>.02)return [];
- const ave=(Array.isArray(world.roads)?world.roads:[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r?.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&groundLayer(r.tags?.layer)&&surfaceTag(r.tags?.indoor)&&!['underground','underwater'].includes(r.tags?.location)&&r.tags?.area!=='yes'&&Array.isArray(r.points));
+ const ave=(Array.isArray(world.roads)?world.roads:[]).filter(r=>/^(University Way (Northeast|NE))$/i.test(r?.tags?.name||"")&&/^(secondary|tertiary|residential|unclassified)$/.test(r.tags?.highway||"")&&surfaceTag(r.tags?.bridge)&&surfaceTag(r.tags?.tunnel)&&groundLayer(r.tags?.layer)&&surfaceTag(r.tags?.indoor)&&!['underground','underwater','roof','rooftop'].includes(r.tags?.location)&&r.tags?.area!=='yes'&&Array.isArray(r.points));
  const segments=[];
  for(const r of ave)for(let i=1;i<r.points.length;i++){
   let a=r.points[i-1],b=r.points[i];
@@ -118,7 +118,7 @@ export function planStorefronts(world,batchedIds){
    strip.some((p,i)=>r.p.some((q,j)=>intersects(p,strip[(i+1)%strip.length],q,r.p[(j+1)%r.p.length])))
   ));
  };
- // Preserve explicitly mapped side-street carriageways and sidewalk ribbons.
+ // Preserve explicitly mapped side-street carriageways, sidewalk and crossing ribbons.
  // The Ave-facing setback alone cannot detect a perpendicular service road
  // or a separately mapped sidewalk crossing a shop's projected facade.
  // Use the shared KAIST/SNU-derived width and directional sidewalk rules;
@@ -130,7 +130,7 @@ export function planStorefronts(world,batchedIds){
  const motorKind=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(?:_link)?$/;
  for(const road of Array.isArray(world.roads)?world.roads:[]){
   const t=road?.tags||{},kind=t.highway||'';
-  const motor=motorKind.test(kind),walk=kind==='footway'&&t.footway==='sidewalk';
+  const motor=motorKind.test(kind),walk=kind==='footway'&&['sidewalk','crossing'].includes(t.footway)||kind==='cycleway'&&t.cycleway==='crossing';
   if(aveWays.has(road)||!motor&&!walk||!Array.isArray(road.points)||t.area==='yes'||
      !surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||!surfaceTag(t.indoor)||!groundLayer(t.layer)||
      ['underground','underwater','roof','rooftop'].includes(t.location))continue;
