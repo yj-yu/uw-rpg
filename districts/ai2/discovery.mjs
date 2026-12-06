@@ -421,11 +421,6 @@ function attachWaterEvidence(target, terrain, world) {
   // outer rings (including nested parts); retain valid disjoint parts.
   // The rendered water geometry and the discovery checkpoint stay unchanged.
   if(!terrain.polygons.every(lake=>simpleBoundary(lake.outer)))return;
-  for(let i=0;i<lakes.length;i++){
-    for(let j=0;j<i;j++){
-      if(!disjointHoles(lakes[i].outer,lakes[j].outer))return;
-    }
-  }
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
   // Reuse the numerical tie guard from PR #113. A canonical edge is not a unique direction.
   let nearCandidates=[];
@@ -482,6 +477,13 @@ function attachWaterEvidence(target, terrain, world) {
     ...(target.alternativeApproachProfile?{alternativeDry:mappedDryProfile(target.alternativeApproachProfile,terrain.polygons,segments)}:{})};
   // Geometry has been checked independently, so preserve conflict warnings
   // even when the Lake Union model datum cannot be established.
+  // Overlapping parts invalidate nearest-boundary evidence, not positive
+  // water intersections. Each valid polygon independently constrains walking.
+  for(let i=0;i<lakes.length;i++){
+    for(let j=0;j<i;j++){
+      if(!disjointHoles(lakes[i].outer,lakes[j].outer))return;
+    }
+  }
   if(!Number.isFinite(level))return;
   // A model-dry marker inside mapped water cannot supply a shoreline observation.
   // Preserve exact-edge behavior; verified dry holes remain eligible.
