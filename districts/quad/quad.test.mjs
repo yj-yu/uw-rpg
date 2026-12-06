@@ -2813,3 +2813,25 @@ if(T){
  }
  console.log('Quad bark: exact side seam and cap rims at both LODs, distinct UVs and hard cap normals');
 }
+
+
+// The centre can be on the real DEM while a curled petal's edge is not.
+// Required terrain rejects that complete rendered slot; optional overlays
+// retain their established null-as-no-surface semantics.
+{
+ const {quadPetalSupportLift,quadHideUnsupportedPetal}=await import('./index.js');
+ const vertex={fromBufferAttribute(p,i){[this.x,this.y,this.z]=p.rows[i];return this;},applyMatrix4(){return this;}};
+ const geometry={attributes:{position:{count:3,rows:[[.02,30.065,0],[-.01,30.065,0],[.03,30.065,0]]}}};
+ const height=x=>x<0?NaN:30;
+ assert(Number.isNaN(quadPetalSupportLift(null,geometry,null,height,.045,vertex,true)));
+ assert.equal(quadPetalSupportLift(null,geometry,null,height,.045,vertex),0);
+ assert.equal(quadPetalSupportLift(null,geometry,null,()=>null,0,vertex),0);
+ assert.equal(quadPetalSupportLift(null,geometry,null,()=>30,.045,vertex,true),0);
+ assert(Math.abs(quadPetalSupportLift(null,geometry,null,()=>30.05,.045,vertex,true)-.032)<1e-9);
+ const e=[.03,0,0,0,0,1,0,0,0,0,.02,0,.02,30.065,0,1];
+ const before=e.slice();
+ assert(quadHideUnsupportedPetal(e,NaN));
+ for(const j of [0,1,2,4,5,6,8,9,10])assert.equal(e[j],0);
+ for(const j of [3,7,11,12,13,14,15])assert.equal(e[j],before[j]);
+ console.log('Quad fallen petal DEM edge: strict support, optional overlay, lift and hidden slot invariants');
+}
