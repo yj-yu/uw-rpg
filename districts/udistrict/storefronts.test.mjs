@@ -1707,3 +1707,19 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  for(const [x,z] of [[-20,0],[20,-20],[-40,-40]])
   assert.deepEqual(planStorefronts(shifted(input(road),x,z))[0].visibleBays,partial[0].visibleBays);
 }
+
+// A perpendicular mapped Ave segment must reserve its road envelope even
+// when the shop frontage matches a different, clear University Way segment.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const lane={id:2,tags:{name:'University Way NE',highway:'residential',width:'1.2',sidewalk:'no'},points:[[4.5,-6],[4.5,1]]};
+ const input=r=>({...source,roads:[...source.roads,r]});
+ const full=planStorefronts(source),partial=planStorefronts(input(lane));
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+ assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+ assert.deepEqual(planStorefronts(input({...lane,points:[...lane.points].reverse()})),partial);
+ assert.deepEqual(planStorefronts(input({...lane,points:[[4.5,-6],[4.5,-2]]})),full);
+ for(const tag of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'rooftop'}])
+  assert.deepEqual(planStorefronts(input({...lane,tags:{...lane.tags,...tag}})),full);
+}

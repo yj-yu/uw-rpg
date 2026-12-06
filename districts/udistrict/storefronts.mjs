@@ -139,7 +139,7 @@ export function planStorefronts(world,batchedIds){
   const t=road?.tags||{},kind=t.highway||'';
   const motor=motorKind.test(kind),crossing=kind==='footway'&&t.footway==='crossing'||kind==='cycleway'&&t.cycleway==='crossing';
   const walk=crossing||kind==='footway'&&t.footway==='sidewalk';
-  if(aveWays.has(road)||!motor&&!walk||!Array.isArray(road.points)||t.area==='yes'||
+  if(!motor&&!walk||!Array.isArray(road.points)||t.area==='yes'||
      !surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||!surfaceTag(t.indoor)||!groundLayer(t.layer)||
      ['underground','underwater','roof','rooftop'].includes(t.location))continue;
   const width=streetVisualWidth(t);
@@ -155,7 +155,7 @@ export function planStorefronts(world,batchedIds){
    const addStrip=(l,r,allAngles)=>{
     const p=[[a[0]-nx*l,a[1]-nz*l],[b[0]-nx*l,b[1]-nz*l],
      [b[0]+nx*r,b[1]+nz*r],[a[0]+nx*r,a[1]+nz*r]];
-    surfaceStrips.push({p,allAngles,ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
+    surfaceStrips.push({p,allAngles,ave:aveWays.has(road),ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
      minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
    };
    addStrip(left,right,crossing||motor&&!sides.length);
@@ -191,7 +191,10 @@ export function planStorefronts(world,batchedIds){
  const overlapsSurface=(p,near,ux,uz)=>{
   const minX=Math.min(...p.map(v=>v[0])),maxX=Math.max(...p.map(v=>v[0]));
   const minZ=Math.min(...p.map(v=>v[1])),maxZ=Math.max(...p.map(v=>v[1]));
-  return near.some(s=>(s.allAngles||Math.abs(s.ux*ux+s.uz*uz)<.85||s.vx!==undefined&&Math.abs(s.vx*ux+s.vz*uz)<.85)&&s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
+  // Parallel Ave rectangles are already checked by the matching setback
+  // and coverage intervals. Other Ave orientations and bend fans must
+  // still reserve their road envelope, even when another way matches.
+  return near.some(s=>(!s.ave||Math.abs(s.ux*ux+s.uz*uz)<.85)&&(s.allAngles||Math.abs(s.ux*ux+s.uz*uz)<.85||s.vx!==undefined&&Math.abs(s.vx*ux+s.vz*uz)<.85)&&s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
    (p.some(v=>inside(v,s.p))||s.p.some(v=>inside(v,p))||
     p.some((v,i)=>s.p.some((q,j)=>intersects(v,p[(i+1)%p.length],q,s.p[(j+1)%s.p.length])))));
  };

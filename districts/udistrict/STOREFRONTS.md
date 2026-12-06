@@ -387,3 +387,8 @@ Mapped sidewalk and pedestrian/cycle crossing bends now reserve the outer fan of
 
 
 2026-12-06 UTC — Reuse the existing 20 m footprint lookup for mapped road/sidewalk clearance polygons. The same exact overlap checks, OSM coordinates, material groups and shared DEM remain unchanged. Compared old and new plans and complete terrain-draped vertex/color/index streams on UW main 5d646c0c004d8c23711478ef1fb5d763371afdd4: 30 planned, 30 rendered, 34460 triangles, identical streams. 19726 isolated JavaScript assertion evaluations passed (native Node/Three/WebGL not run); includes oversized strip fallback, negative cell and cell boundary regressions. No new imagery or donor assets.
+
+
+## Same-name Ave cross-street clearance (2026-12-07)
+
+Mapped at-grade University Way cross-street segments and bend fans now participate in the existing road-surface broad phase, even when a different Ave segment supplies the frontage setback. Aligned Ave rectangles retain the existing exact setback and coverage checks to avoid suppressing a valid bay at a width transition. No source geometry, collision, or shared startup changes. Regression fixture checks the intersecting bay, reversed way, separated endpoint and grade-separated cases. Against main 5e5b56009b70c72e2bb5a33729426d317bbbf9a0, world blob 6a85f1d41e39b659189af704ff68e03350ef584b, DEM blob 91e1c8735219aead0c4a1e3a8854f3ad811dc58a: 30 to 30 planned buildings, 34460 to 34460 surveyed triangles; 19733 assertions passed in an isolated JavaScript runtime using the actual shared street and terrain functions (native Node, Three.js and browser not run). No new Mapillary JPEG or donor asset inspected/imported.
