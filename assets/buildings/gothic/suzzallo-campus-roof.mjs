@@ -1133,6 +1133,20 @@ function validBakedRakeEnvelope(g,p,local){
   return faces.size===0;
 }
 
+// The two roof GLBs intentionally contain only untextured dielectric PBR
+// materials. Reject an incompatible cached export before generating the
+// metric procedural maps: a hidden normal/displacement/alpha map or a
+// changed metallic/emissive finish could invalidate the visual replacement
+// even though every position and support ray still passes.
+function validBakedRoofFinish(m,name){
+  const expectedRoughness=name==='South wing stone rake bands'?.9:.85;
+  if(!Number.isFinite(m.roughness)||Math.abs(m.roughness-expectedRoughness)>1e-6||
+     m.metalness!==0||!m.emissive||![m.emissive.r,m.emissive.g,m.emissive.b].every(v=>v===0)||
+     !Number.isFinite(m.emissiveIntensity))return false;
+  return ['map','alphaMap','aoMap','lightMap','emissiveMap','bumpMap','normalMap',
+    'displacementMap','roughnessMap','metalnessMap','envMap'].every(k=>m[k]==null);
+}
+
 function validateBakedRoof(T,p,scene,detail){
   const {start,end,near,far,eave,ridge}=p.roof;
   const expected=new Set(['South wing slate slopes','South wing brick gables','South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging']);
@@ -1151,6 +1165,7 @@ function validateBakedRoof(T,p,scene,detail){
     if(!expected.has(name)||names.has(name)||!a||!n||a.itemSize!==3||n.itemSize!==3||a.count!==n.count||
       !g.index||g.index.count%3||g.drawRange.start!==0||g.drawRange.count<g.index.count||
       !isOpaqueFilledSurface(m)||m.side!==T.FrontSide||!m.isMeshStandardMaterial||
+      !validBakedRoofFinish(m,name)||
       ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
     if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)||
        (name==='South wing slate slopes'&&!validBakedSlateEnvelope(g,p,local))||
