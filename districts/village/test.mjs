@@ -2430,3 +2430,38 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.equal(tex.anisotropy,2);
  console.log('Village shared leaf texture capability filtering passed');
 }
+
+
+// KAIST equal-span subdivision feeds the SNU CC0 loader without editing OSM.
+{
+ const {villageFurnitureSeedRuns}=await import('./promenades.mjs');
+ const long=road(99501,{highway:'footway'},[pt(-40,0),pt(40,0)]);
+ const short=road(99502,{highway:'footway'},[pt(0,0),pt(20,0)]);
+ const motor=road(99503,{highway:'service'},long.points);
+ const runs=[long,short,motor],before=JSON.stringify(runs);
+ const [split,s,m]=villageFurnitureSeedRuns({origin},runs);
+ assert.equal(s,short);assert.equal(m,motor);
+ assert.equal(split.points.length,5);assert.equal(split.points[0],long.points[0]);assert.equal(split.points.at(-1),long.points.at(-1));
+ for(let i=1;i<split.points.length;i++)assert(Math.abs(Math.hypot(split.points[i][0]-split.points[i-1][0],split.points[i][1]-split.points[i-1][1])-20)<1e-8);
+ assert.equal(JSON.stringify(runs),before);
+ const mapped=villageFurnitureRoads(world),expanded=villageFurnitureSeedRuns(world,mapped);
+ let changed=0;
+ for(let i=0;i<mapped.length;i++){
+  const old=mapped[i],next=expanded[i];assert.equal(old.id,next.id);assert.equal(old.tags,next.tags);
+  if(old===next)continue;
+  changed++;let k=0;
+  for(let j=1;j<old.points.length;j++){
+   const a=old.points[j-1],b=old.points[j];assert.equal(next.points[k],a);
+   const end=next.points.indexOf(b,k+1);assert(end>k);
+   if(end>k+1)for(let n=k+1;n<=end;n++){
+    const p=next.points[n],q=next.points[n-1],length=Math.hypot(p[0]-q[0],p[1]-q[1]);
+    assert(length>=12&&length<=26+1e-8);
+    assert(Math.abs((p[0]-a[0])*(b[1]-a[1])-(p[1]-a[1])*(b[0]-a[0]))<1e-7);
+   }
+   k=end;
+  }
+  assert.equal(k,next.points.length-1);
+ }
+ assert(changed>0);
+ console.log('Village mapped furniture seed subdivision:',changed,'runs');
+}
