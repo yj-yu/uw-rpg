@@ -723,6 +723,13 @@ function withFieldNotes(target) {
       const fmt=v=>v.minimumMetres.toFixed(1)+' to '+v.maximumMetres.toFixed(1)+' m';
       const entries=[primary?'primary '+fmt(primary):null,alternative?'alternative '+fmt(alternative):null].filter(Boolean).join('; ');
       notes.push('Local entry elevation offsets from the model water datum (outside mapped NHD water): '+entries+'. These are model offsets, not water depth or flood extent.');
+      // A dry mapped polygon classification and a vertical model offset
+      // are independent observations. Explicitly flag a negative displayed
+      // offset rather than treating the water datum as an inundation model.
+      const below=[primary?.minimumMetres<0?'primary':null,
+        alternative?.minimumMetres<0?'alternative':null].filter(Boolean);
+      if(below.length)notes.push('Field task: '+below.join(' and ')+(below.length===1?' entry has':' entries have')+
+        ' model samples below the water datum despite being outside mapped NHD water. Record the discrepancy; elevation alone does not establish flooding or connectivity.');
     }
     const difference=w.modelGroundMinusWaterMetres;
     if(Number.isFinite(difference))
