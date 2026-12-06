@@ -2295,3 +2295,31 @@ test('cropped reference with unavailable water level never propagates a shared v
   assert.equal(b.waterDatumEvidence,undefined);
   assert.equal(a.waterReferenceEvidence,undefined);
 });
+
+test('incomplete NHD polygon collections cannot certify local dry entries or shared water datum',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[40,-2],[41,-2],[41,2],[40,2],[40,-2]],holes:[]};
+  const sparse=[lake,lake];delete sparse[1];
+  for(const polygons of [sparse,[lake,null],[lake,undefined],[lake,42]]){
+    const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert(a&&b);
+    for(const p of [a,b]){
+      assert.equal(p.localNhdEvidence,undefined);
+      assert.equal(p.waterEvidence,undefined);
+      assert.equal(p.waterDatumEvidence,undefined);
+      assert.equal(p.waterReferenceEvidence,undefined);
+      assert.equal(p.comparisonEvidence.localPrimaryNhdDryVerified,false);
+      assert(p.story.includes('Independent Lake Union NHD geometry check unavailable'));
+    }
+  }
+});
+test('a complete collection with another named lake preserves Lake Union field evidence',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,100],[20,100]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[40,-2],[41,-2],[41,2],[40,2],[40,-2]],holes:[]};
+  const other={name:'Lake Washington',level:5.105,outer:[[45,-2],[46,-2],[46,2],[45,2],[45,-2]],holes:[]};
+  const [a,b]=append([],w,open,{...terrainStub(()=>8),polygons:[other,lake]});
+  assert.equal(a.localNhdEvidence.primaryDry,true);
+  assert.equal(b.localNhdEvidence.primaryDry,true);
+  assert.equal(b.waterEvidence.modelWaterLevelMetres,5.669);
+  assert.equal(a.waterReferenceEvidence.modelWaterLevelMetres,5.669);
+});
