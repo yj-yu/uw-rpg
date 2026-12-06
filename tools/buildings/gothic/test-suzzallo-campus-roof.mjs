@@ -997,3 +997,42 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.deepEqual(arrays[0],arrays[1]);
  }finally{model.remove(root);}
 }
+
+
+// Unfold the exposed rake-band top/front/bottom continuously across edges.
+// Check both native decoded GLBs and procedural LODs, including indexed
+// triangles and the terminal returns (which use a separate projection).
+{
+ const name='South wing stone rake bands';
+ for(const baked of [false,true]){
+  const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+  assert(root);
+  try{
+   for(const level of root.children[0].levels){
+    let mesh;level.object.traverse(o=>{if(o.isMesh&&(o.name===name||o.material.name===name))mesh=o;});
+    assert(mesh);
+    const g=mesh.geometry,a=g.attributes.position,n=g.attributes.normal,uv=g.attributes.uv,groups=new Map();
+    for(let i=0;i<a.count;i++){
+     const nt=Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az));
+     const nd=Math.abs(n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az)),ny=Math.abs(n.getY(i));
+     const kind=ny>=nt&&ny>=nd?(n.getY(i)>0?'top':'bottom'):nt>=nd?'front':'terminal';
+     if(kind==='terminal')continue;
+     const key=[a.getX(i),a.getY(i),a.getZ(i)].map(v=>v.toFixed(4)).join(',');
+     const list=groups.get(key)||[];list.push([kind,uv.getX(i),uv.getY(i)]);groups.set(key,list);
+    }
+    let pairs=0;
+    for(const list of groups.values())for(const u of list)for(const v of list){
+     if(u[0]!=='front'||v[0]==='front')continue;
+     assert(Math.hypot(u[1]-v[1],u[2]-v[2])<1e-4);pairs++;
+    }
+    assert(pairs>0);
+    for(let i=0;i<(g.index?.count??a.count);i+=3){
+     const [j,k,l]=[0,1,2].map(q=>g.index?g.index.getX(i+q):i+q);
+     const det=(uv.getX(k)-uv.getX(j))*(uv.getY(l)-uv.getY(j))-(uv.getX(l)-uv.getX(j))*(uv.getY(k)-uv.getY(j));
+     assert(Math.abs(det)>1e-6);
+    }
+   }
+  }finally{model.remove(root);}
+  assert.equal(model.children.length,before);
+ }
+}
