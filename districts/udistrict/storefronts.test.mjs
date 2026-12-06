@@ -1758,3 +1758,21 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'roof'},{footway:'sidewalk'},{highway:'pedestrian'}])
   assert.deepEqual(planStorefronts(input({...aisle,tags:{...aisle.tags,...tags}})),full);
 }
+
+// Linear access aisles and filled mapped pedestrian crossings reserve
+// their entire shared visual surface, including parallel frontage.
+{
+ const source={"origin":[-122.308,47.655],"roads":[{"id":1,"tags":{"name":"University Way NE","highway":"residential","sidewalk":"no"},"points":[[-20,-10],[40,-10]]}],"buildings":[{"id":1,"tags":{"building":"retail"},"points":[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const fixtures=[{"id":2,"tags":{"highway":"footway","footway":"access_aisle","width":"1.2"},"points":[[3.4,-0.5],[5.3,-0.5]]},{"id":3,"tags":{"highway":"footway","footway":"crossing","area":"yes"},"points":[[3.4,-1],[5.3,-1],[5.3,0.1],[3.4,0.1],[3.4,-1]]}];
+ const input=r=>({...source,roads:[...source.roads,r]});
+ const full=planStorefronts(source);
+ for(const r of fixtures){
+  const partial=planStorefronts(input(r));
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...r,points:[...r.points].reverse()})),partial);
+  assert.deepEqual(planStorefronts(input({...r,points:r.points.map(([x,z])=>[x,z-2])})),full);
+  for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'roof'}])
+   assert.deepEqual(planStorefronts(input({...r,tags:{...r.tags,...tags}})),full);
+ }
+}
