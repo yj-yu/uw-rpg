@@ -152,12 +152,21 @@ export function dailyCampusSpotlight(landmarks,now=new Date()){
  const parts=Object.fromEntries(seattleDayFormat.formatToParts(now).map(p=>[p.type,p.value]));
  const date=parts.year+'-'+parts.month+'-'+parts.day;
  const names=new Set(landmarks.map(p=>p.name));
- // One featured card per mapped place, so libraries with many facts do not dominate.
+ // Choose a place first (Gwanak dailyDef), then rotate its sourced facts.
+ // This keeps busy libraries from dominating without permanently hiding later cards.
  const byPlace=new Map();
- for(const card of LORE)if(!card.fiction&&card.place&&names.has(card.place)&&!byPlace.has(card.place))byPlace.set(card.place,card);
+ for(const card of LORE)if(!card.fiction&&card.source&&card.place&&names.has(card.place)){
+  if(!byPlace.has(card.place))byPlace.set(card.place,[]);
+  byPlace.get(card.place).push(card);
+ }
  const pool=[...byPlace.values()];
  const random=rng(hashS('daily'+date));
- return {date,card:pool[Math.floor(random()*pool.length)]||null};
+ const cards=pool[Math.floor(random()*pool.length)];
+ if(!cards)return {date,card:null};
+ // Civil-day ordinal, not elapsed local hours: rotation survives DST changes.
+ const day=Math.floor(Date.parse(date+'T00:00:00Z')/86400000);
+ const index=((day%cards.length)+cards.length)%cards.length;
+ return {date,card:cards[index]};
 }
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
 export function mountCodex({progress,landmarks=[]}){
