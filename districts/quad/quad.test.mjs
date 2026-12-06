@@ -2787,3 +2787,29 @@ if(T){
  assert(quadCompactCrown(large,large,large).index instanceof Uint32Array);
  assert(quadCompactCrown(large.subarray(0,65536*3),large.subarray(0,65536*3),large.subarray(0,65536*3)).index instanceof Uint16Array);
 }
+
+
+// Ensure the ridged bark's duplicated side seam and cap rim share exact
+// positions and colors, while the original sharp cap normals and UV split
+// survive. Run the same geometry checks for both shared-buffer LODs.
+if(T){
+ const group=createQuadDistrict(T,w,{heightAt:()=>30,crownLod:true});
+ for(const name of ['Yoshino trunks and branches','Yoshino trunks and branches distant']){
+  const geo=group.getObjectByName(name).geometry;
+  const {radialSegments:r,heightSegments:h}=geo.parameters;
+  const {position:p,color:c,normal:n,uv}=geo.attributes;
+  const stride=r+1,top=stride*(h+1)+r,bottom=top+stride+r;
+  const same=(a,b,attrs)=>{for(const attr of attrs)assert.deepEqual(
+   attr.array.slice(a*3,a*3+3),attr.array.slice(b*3,b*3+3));};
+  for(let row=0;row<=h;row++){
+   const first=row*stride,last=first+r;
+   same(first,last,[p,c,n]);
+   assert.equal(uv.getX(first),0);assert.equal(uv.getX(last),1);
+  }
+  for(let i=0;i<stride;i++){
+   same(i,top+i,[p,c]);same(h*stride+i,bottom+i,[p,c]);
+   assert.equal(n.getY(top+i),1);assert.equal(n.getY(bottom+i),-1);
+  }
+ }
+ console.log('Quad bark: exact side seam and cap rims at both LODs, distinct UVs and hard cap normals');
+}
