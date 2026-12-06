@@ -423,15 +423,18 @@ export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false,scale=1){
   const a=angle+(i===0?-.63:.63),dx=Math.cos(a),dz=Math.sin(a);
   const joint=[tip[0]+dx*.24*scale,tip[1]-.14*scale,tip[2]+dz*.24*scale];
   const end=[tip[0]+dx*.52*scale,tip[1]-.49*scale-i*.11*scale,tip[2]+dz*.52*scale];
-  const safe=p=>{const y=heightAt(p[0],p[2]);return Number.isFinite(y)&&p[1]-y>=2.5&&!blocked(p[0],p[2],.12)};
+  const safe=(p,clearance)=>{const y=heightAt(p[0],p[2]);return Number.isFinite(y)&&p[1]-y>=2.5&&!blocked(p[0],p[2],clearance)};
   // Keep the same DEM and building-clearance checks along both connected
   // woody segments, not just at their tips. A short branchlet can cross a
   // steep terrain edge or a footprint between otherwise clear endpoints.
   const clearSegment=(a,b)=>{
-   const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.10));
+   const distance=Math.hypot(b[0]-a[0],b[2]-a[2]);
+   const steps=Math.max(1,Math.ceil(distance/.10));
+   // Reuse the main limb's half-step clearance for the continuous twig span.
+   const clearance=.12+distance/(2*steps);
    for(let j=0;j<=steps;j++){
     const t=j/steps;
-    if(!safe(a.map((v,k)=>v+(b[k]-v)*t)))return false;
+    if(!safe(a.map((v,k)=>v+(b[k]-v)*t),clearance))return false;
    }
    return true;
   };
