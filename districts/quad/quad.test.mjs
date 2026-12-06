@@ -2871,3 +2871,31 @@ if(T){
  assert(Number.isNaN(quadAirborneFloorLift(null,geometry,matrix,()=>NaN,30,vertex,dem)));
  console.log('Quad airborne petals: strict vertex DEM support at every altitude, local crease clearance, and high-flight overlay bypass');
 }
+
+
+ // The airborne broad phase must preserve every existing surface height,
+ // including negative cells, rotated strip tolerances, filled areas, bend
+ // fans and large fallback footprints. Only the number of candidates changes.
+{
+ const {quadRoadSurfaceIndex,quadPetalLift}=await import('./index.js');
+ const surfaces=[
+  [[-8,-4],[12,8],.85,.085],
+  [[-4,-4],[-4,4],.075,.11],
+  [[4,4],[4,4],0,.062,[[4,4],[8,4],[8,8],[4,8]]],
+  [[0,0],[0,0],2,.055,[[0,0],[2,0],[1.4,1.4]]],
+  [[-1000,-1000],[-1000,-1000],0,.047,[[-1000,-1000],[1000,-1000],[1000,1000],[-1000,1000]]],
+  ...Array.from({length:50},(_,i)=>[[40+i*4,0],[42+i*4,2],.8,.065])
+ ];
+ const candidates=quadRoadSurfaceIndex(surfaces);
+ let samples=0;
+ for(let x=-12;x<=16;x+=.125)for(let z=-12;z<=12;z+=.125){
+  assert.equal(quadPetalLift(x,z,candidates(x,z),0),quadPetalLift(x,z,surfaces,0));
+  samples++;
+ }
+ for(const [x,z] of [[3.975,4],[8.025,8],[-4.1,-4.025],[-4.1,4.025],[100,1],[-999,-999],[1001,1001]]){
+  assert.equal(quadPetalLift(x,z,candidates(x,z),0),quadPetalLift(x,z,surfaces,0));
+ }
+ assert(candidates(0,0).length<surfaces.length/4);
+ assert.equal(candidates(-999,-999).length,1);
+ console.log('Quad road broad phase: '+samples+' grid samples and edge/fallback parity');
+}
