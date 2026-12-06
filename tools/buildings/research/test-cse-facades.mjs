@@ -1325,6 +1325,8 @@ for(const b of hits){
    assert.equal(group.filter(q=>q.lsbPodiumFrame==='transom').length,2);
    const mullion=group.find(q=>q.lsbPodiumFrame==='mullion');
    assert(mullion);assert.equal(mullion.w,.055);assert.equal(mullion.ht,a.ht);
+   assert.equal(mullion.mat,'black');assert.equal(mullion.d,.08);
+   assert(Math.abs(outward(mullion)-.09)<1e-7);
    assert(Math.abs(along(mullion))<1e-7);
    for(const q of group.filter(q=>q!==mullion)){
     assert.equal(q.mat,'black');assert.equal(q.d,.08);
