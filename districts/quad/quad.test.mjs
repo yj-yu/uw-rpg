@@ -3170,3 +3170,17 @@ for(let k=0;k<72;k++){
  }
  console.log('Quad fallen petal facade guard: 72 mapped corner cases');
 }
+
+// A detailed mapped pedestrian outline must not overflow the JavaScript
+// argument stack during grove clearance or construction of its surface index.
+{
+ const {quadRoadSurfaceIndex}=await import('./index.js');
+ const ring=Array.from({length:200000},(_,i)=>[8*Math.cos(i*2*Math.PI/200000),5*Math.sin(i*2*Math.PI/200000)]);
+ ring.push(ring[0]);
+ const roads=quadRoadSegments({roads:[{points:ring,tags:{area:'yes',highway:'pedestrian'}}]},[10,0],3,true);
+ assert.equal(roads.length,1);
+ const indexed=quadRoadSurfaceIndex(roads);
+ assert.equal(quadPetalLift(0,0,indexed(0,0)),.062);
+ assert.equal(quadPetalLift(12,0,indexed(12,0)),.045);
+ console.log('Quad detailed pedestrian area: clearance and index without argument-stack overflow');
+}

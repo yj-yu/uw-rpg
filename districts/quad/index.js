@@ -6,6 +6,7 @@ const quadSegmentDistance=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*d
 // explicit OSM widths) now reach the Quad without copying rules again.
 // Keep the Quad's at-grade-only bridge exclusion and its own visual support.
 import {streetVisualWidth as quadStreetVisualWidth, sidewalkSigns as quadSidewalkSigns, exteriorStreet, markedCycleCrossing} from '../../systems/streets.js';
+import {validParcelRing} from '../../systems/landcover.js';
 const quadMotor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
 // Reuse the existing UW street renderer's outer bend fan (systems/streets.js
 // blob 64cbd8fe46c59fc575a252917d5b963be915f861). Keep the same angular subdivision, including its
@@ -33,11 +34,15 @@ function quadPedestrianArea(r,t){
  const ring=r.points;
  return t.area==='yes'&&['pedestrian','footway'].includes(t.highway)&&
   t.footway!=='crossing'&&(!t.indoor||t.indoor==='no')&&
-  validQuadRing(ring)&&ring.length>=4&&
-  ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1];
+  validParcelRing(ring);
 }
 function quadRingDistance(p,ring){
- return insideRing(p,ring)?0:Math.min(...ring.map((q,i)=>quadSegmentDistance(p,q,ring[(i+1)%ring.length])));
+ if(insideRing(p,ring))return 0;
+ // Large mapped outlines must not allocate a distance array or exceed the
+ // JS argument limit. Preserve the exact closed-edge distance calculation.
+ let distance=Infinity;
+ for(let i=0;i<ring.length;i++)distance=Math.min(distance,quadSegmentDistance(p,ring[i],ring[(i+1)%ring.length]));
+ return distance;
 }
 // Filled areas use zero half-width; the existing bend fans retain their
 // conservative strip clearance. Distance is to the filled area, not its centroid.
@@ -309,10 +314,10 @@ export function quadRoadSurfaceIndex(surfaces){
   const [a,b,w,h,ring]=surface;
   if(!Number.isFinite(h))continue;
   const points=ring||[a,b],pad=ring? .025 : w+.05;
-  const x0=Math.floor((Math.min(...points.map(p=>p[0]))-pad)/cell);
-  const x1=Math.floor((Math.max(...points.map(p=>p[0]))+pad)/cell);
-  const z0=Math.floor((Math.min(...points.map(p=>p[1]))-pad)/cell);
-  const z1=Math.floor((Math.max(...points.map(p=>p[1]))+pad)/cell);
+  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+  for(const [x,z] of points){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}
+  const x0=Math.floor((minX-pad)/cell),x1=Math.floor((maxX+pad)/cell);
+  const z0=Math.floor((minZ-pad)/cell),z1=Math.floor((maxZ+pad)/cell);
   if(![x0,x1,z0,z1].every(Number.isFinite)||(x1-x0+1)*(z1-z0+1)>4096){
    wide.push(surface);continue;
   }
