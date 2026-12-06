@@ -1287,3 +1287,37 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   }finally{texture.dispose();}
   console.log('Suzzallo baked dielectric finish regression passed');
 }
+
+
+// The eave strips need all five exposed faces at each side, with outward
+// winding. Reverse both winding AND normals: the generic per-triangle
+// normal check alone accepts that internally consistent but inward shell.
+{
+  const find=scene=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing slate eave edging')m=o;});return m;};
+  for(const detail of ['high','low']){
+    const hi=await decodeRoof('high'),lo=await decodeRoof('low'),scene=detail==='high'?hi:lo;
+    const g=find(scene).geometry,idx=g.index,n=g.attributes.normal;
+    const reject=()=>{
+      assert.equal(attachCampusSuzzalloBakedRoof(T,entry,scene,{detail}),null);
+      assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+      assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+      assert.equal(model.children.length,before);
+    };
+    const reverse=()=>{
+      for(let i=0;i<idx.count;i+=3){
+        const a=idx.getX(i);idx.setX(i,idx.getX(i+1));idx.setX(i+1,a);
+      }
+      for(let i=0;i<n.count;i++)n.setXYZ(i,-n.getX(i),-n.getY(i),-n.getZ(i));
+    };
+    reverse();try{reject();}finally{reverse();}
+    const original=idx.array.slice();
+    for(let i=0;i<idx.count;i+=3){
+      const next=(i+3)%idx.count;
+      idx.array.set(original.slice(next,next+3),i);
+      try{reject();}finally{idx.array.set(original);}
+    }
+    const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);
+    assert(root);model.remove(root);assert.equal(model.children.length,before);
+  }
+  console.log('Suzzallo baked eave complete outward shell regression passed');
+}
