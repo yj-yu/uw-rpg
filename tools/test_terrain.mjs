@@ -1511,3 +1511,44 @@ import {grassPaverPixels} from '../systems/streets.js';
  }
 
 console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGrain,grassPaverPixels,roadSurface,buildStreets,world,assert));
+
+ // KAIST makeWay multilane width parity. Use mapped Seattle arterials and
+ // fallback street meshes; preserve explicit widths and ambiguous cross sections.
+ function multilaneArterialRegression(streetVisualWidth,buildStreets,world,assert){
+  const base={highway:'secondary',oneway:'yes',lanes:'3',sidewalk:'no'};
+  let checks=0,mapped=0;
+  const near=(actual,expected)=>{assert(Math.abs(actual-expected)<1e-9);checks++};
+  const ok=v=>{assert(v);checks++};
+  near(streetVisualWidth(base),9.76);
+  near(streetVisualWidth({...base,lanes:'4'}),12.88);
+  near(streetVisualWidth({...base,oneway:'-1'}),9.76);
+  near(streetVisualWidth({...base,width:'11 m'}),11);
+  for(const patch of [{width:'unknown'},{bridge:'yes'},{tunnel:'yes'},
+   {oneway:'no'},{lanes:'3;4'},{'cycleway:right':'lane'},{'parking:right':'lane'},
+   {'shoulder:right':'yes'},{'lanes:bus':'1'},{busway:'lane'},
+   {junction:'roundabout'},{layer:'1'}])near(streetVisualWidth({...base,...patch}),9);
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  for(const road of world.roads){
+   const t=road.tags||{};
+   if(!/^(primary|secondary|tertiary)$/.test(t.highway)||
+      !['yes','1','true','-1'].includes(t.oneway)||t.width!=null||
+      !['3','4'].includes(String(t.lanes))||t.service||t.junction||
+      ['bridge','tunnel','indoor','area','covered'].some(k=>t[k]&&t[k]!=='no')||
+      t.layer&&t.layer!=='0'||
+      Object.keys(t).some(k=>/^(parking|shoulder|width:|lanes:|busway)/.test(k)||
+       k.startsWith('cycleway')&&!['no','separate'].includes(t[k])))continue;
+   const expected=Number(t.lanes)*3.12+.4,original=JSON.stringify(road);
+   near(streetVisualWidth(t),expected);
+   const bins=buildStreets(T,{add(){}},[road],(x,z)=>x*.01+z*.02);
+   const surface=[...bins.asphalt,...bins.concrete];
+   ok(surface.length>0);
+   ok(surface.every(row=>Math.abs(row[4]-expected)<1e-9&&row.every(Number.isFinite)));
+   ok(JSON.stringify(road)===original);
+   mapped++;
+  }
+  ok(mapped>0);
+  return {checks,mapped};
+ }
+ console.log('KAIST multilane Seattle arterial parity:',multilaneArterialRegression(streetVisualWidth,buildStreets,world,assert));
