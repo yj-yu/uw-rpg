@@ -707,7 +707,8 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
   const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),siteTreeIds:records.map(t=>t.id??null),season};
   if(!sites.length)return group;
   const seedRand=(seed)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
-  const wood=[],crown=[],petals=[];
+  const wood=[],crown=[],petals=[],rootPairs=[];
+  group.userData.rootPairs=rootPairs;
   const up=new T.Vector3(0,1,0),o=new T.Object3D();
   const colors={spring:[0xffe2e9,0xf5c2d0,0xfff0f0,0xe9b2c7],summer:[0x587e3e,0x76954b,0x426b37],autumn:[0xcf8848,0xb75236,0xf2ad59],winter:[]};
   const hues=colors[season]||colors.spring;
@@ -737,7 +738,11 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const rootBlocked=(px,pz,r)=>blocked(px,pz,r)||roads.some(strip=>quadRoadClearance([px,pz],strip)<r);
     // Embed the tapered outer root into the inner flare using the existing
     // KAIST-derived limb overlap. Leave its buried tip and the trunk fixed.
-    for(const [i,[a,b,r,shade]] of quadRootSegments(x,z,heightAt,rootBlocked,spin).entries())branch(a,b,r,shade,i%2===1);
+    const roots=quadRootSegments(x,z,heightAt,rootBlocked,spin);
+    for(let i=0;i<roots.length;i+=2){
+      rootPairs.push({first:wood.length,segments:roots.slice(i,i+2)});
+      for(const [j,[a,b,r,shade]] of roots.slice(i,i+2).entries())branch(a,b,r,shade,j===1);
+    }
     for(let i=0;i<5;i++){
       const a=spin+i*2*Math.PI/5+(rnd()-.5)*.4,reach=(3.0+rnd()*1.7)*shapeScale;
       const joint=[x+Math.cos(a)*reach*.5,upperY(h*.49),z+Math.sin(a)*reach*.5],tip=[x+Math.cos(a)*reach,upperY(h*(.68+rnd()*.15)),z+Math.sin(a)*reach];
@@ -1169,6 +1174,80 @@ export function quadOverlayPetalLift(T,geometry,matrix,surfaceHeight,vertex=new 
  return Math.max(centerLift,edgeLift?edgeLift+1e-5:0);
 }
 
+// The legacy brick overlay is wider than several generic OSM ribbons.
+// Reuse its actual projected triangles (including clipped and extended ends)
+// instead of copying PATH_WIDTHS or changing mapped planting positions.
+// The existing four-metre tree clearance grid and ring-distance helper keep
+// this one-time root check local. No extra mesh or draw pass is allocated.
+export function quadBrickWalkBlocker(T,meshes){
+ const size=4,grid=new Map(),key=(x,z)=>x+','+z,v=new T.Vector3();
+ for(const mesh of meshes){
+  const geo=mesh.geometry,p=geo?.attributes?.position,index=geo?.index;
+  if(!p)continue;
+  mesh.updateWorldMatrix(true,false);
+  for(let i=0,n=index?.count??p.count;i+2<n;i+=3){
+   const ring=[];
+   for(let j=0;j<3;j++){
+    v.fromBufferAttribute(p,index?index.getX(i+j):i+j).applyMatrix4(mesh.matrixWorld);
+    ring.push([v.x,v.z]);
+   }
+   if(!validQuadRing(ring))continue;
+   const x0=Math.min(...ring.map(p=>p[0])),x1=Math.max(...ring.map(p=>p[0]));
+   const z0=Math.min(...ring.map(p=>p[1])),z1=Math.max(...ring.map(p=>p[1]));
+   for(let x=Math.floor(x0/size);x<=Math.floor(x1/size);x++)
+    for(let z=Math.floor(z0/size);z<=Math.floor(z1/size);z++){
+     const k=key(x,z);
+     if(!grid.has(k))grid.set(k,[]);
+     grid.get(k).push(ring);
+    }
+  }
+ }
+ return (x,z,r)=>{
+  if(![x,z,r].every(Number.isFinite)||r<0)return false;
+  for(let gx=Math.floor((x-r)/size);gx<=Math.floor((x+r)/size);gx++)
+   for(let gz=Math.floor((z-r)/size);gz<=Math.floor((z+r)/size);gz++)
+    if(grid.get(key(gx,gz))?.some(ring=>quadRingDistance([x,z],ring)<=r))return true;
+  return false;
+ };
+}
+export function quadRootTouchesWalk(segments,blocked){
+ for(const [i,[a,b,r]] of segments.entries()){
+  const from=i?quadBranchStart(a,b,r):a;
+  const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-from[0],b[2]-from[2])/.05));
+  // Include half the sample interval so a narrow crossing between samples
+  // cannot escape the same conservative bark clearance used at creation.
+  const radius=(i?.12:.19)+.025;
+  for(let j=0;j<=steps;j++){
+   const t=j/steps,x=from[0]+(b[0]-from[0])*t,z=from[2]+(b[2]-from[2])*t;
+   if(blocked(x,z,radius))return true;
+  }
+ }
+ return false;
+}
+export function quadHideWalkRoots(T,group,blocked){
+ const wood=group.getObjectByName('Yoshino trunks and branches');
+ if(!wood?.isInstancedMesh)return 0;
+ const matrix=new T.Matrix4();
+ let clipped=0;
+ for(const {first,segments} of group.userData.rootPairs||[]){
+  if(!quadRootTouchesWalk(segments,blocked))continue;
+  // Collapse the complete connected pair, not the trunk or its branches.
+  // Preserve translations and the shared near/far matrix buffer.
+  for(let i=first;i<first+2;i++){
+   wood.getMatrixAt(i,matrix);
+   for(const j of [0,1,2,4,5,6,8,9,10])matrix.elements[j]=0;
+   wood.setMatrixAt(i,matrix);
+  }
+  clipped++;
+ }
+ if(clipped){
+  wood.instanceMatrix.needsUpdate=true;
+  wood.computeBoundingSphere();
+  group.getObjectByName('Yoshino trunks and branches distant')?.computeBoundingSphere();
+ }
+ return clipped;
+}
+
 export function replaceQuadLandscapeTrees(T,scene,world,{
  heightAt,blocked=()=>false,ground,season='spring',leafMaterial,crownLod=true,
  shadows=true,addQuadLandscape,addFallingPetals
@@ -1201,6 +1280,9 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
    }
   });
  }
+ const bricks=surfaces.filter(mesh=>mesh.name==='Liberal Arts Quad brick walks');
+ replacement.group.userData.rootPairsClipped=bricks.length
+  ?quadHideWalkRoots(T,replacement.group,quadBrickWalkBlocker(T,bricks)):0;
  const surfaceHeight=surfaces.length?quadSurfaceSampler(T,surfaces):null;
  const petals=replacement.group.getObjectByName('Fallen cherry petals');
  let lifted=0;
