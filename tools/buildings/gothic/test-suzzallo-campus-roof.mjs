@@ -893,11 +893,20 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
   assert(root);assert.equal(root.userData.probes,55);
   const [a,b]=root.children[0].levels.map(l=>find(l.object,'South wing folded ridge cap').material);
-  const tint=a.map;assert(tint?.isDataTexture);assert.equal(tint,b.map);assert.notEqual(tint,a.bumpMap);
-  assert.equal(tint.image.width,32);assert.equal(tint.image.height,1);assert.equal(tint.colorSpace,T.NoColorSpace);
+  const fields=[a.bumpMap,a.map,a.roughnessMap];
+  assert.equal(new Set(fields).size,3);
+  for(const [i,map] of fields.entries()){
+   assert(map?.isDataTexture);assert.equal(map,[b.bumpMap,b.map,b.roughnessMap][i]);
+   assert.equal(map.image.width,32);assert.equal(map.image.height,1);assert.equal(map.colorSpace,T.NoColorSpace);
+   assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.ClampToEdgeWrapping);
+  }
   for(let x=0;x<32;x++){
-   const d=Math.min(x,32-x),v=Math.round(255-18*(1-Math.min(1,d/2)));
-   assert.deepEqual(Array.from(tint.image.data.slice(4*x,4*x+4)),[v,v,v,255]);
+   const d=Math.min(3,x,32-x);
+   const expected=[150+30*d,237+6*d,Math.round(255-20*d/3)];
+   for(const [i,map] of fields.entries()){
+    const v=expected[i];
+    assert.deepEqual(Array.from(map.image.data.slice(4*x,4*x+4)),[v,v,v,255]);
+   }
   }
   model.remove(root);assert.equal(model.children.length,before);
  }
@@ -967,7 +976,7 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
     });
     assert.equal(meshes,5);assert.equal(triangles,[4663,66][i]);
    }
-   assert.equal(maps.size,4);assert.equal(bumps.size,4);assert.equal(roughness.size,2);
+   assert.equal(maps.size,4);assert.equal(bumps.size,4);assert.equal(roughness.size,3);
   }finally{model.remove(root);}
   assert.equal(model.children.length,before);
  }
