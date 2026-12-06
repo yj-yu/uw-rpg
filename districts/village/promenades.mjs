@@ -21,6 +21,14 @@ function villagePublicFootAccess(t){
 function villageCrossing(t){
  return t.highway==='crossing'||t.footway==='crossing'||!!(t.crossing&&t.crossing!=='no');
 }
+// Match the shared KAIST-derived validParcelRing coordinate checks: Array.every
+// skips missing slots. A broken centerline must not bridge a missing point.
+const validVillagePoint=q=>Array.isArray(q)&&q.length===2&&Number.isFinite(q[0])&&Number.isFinite(q[1]);
+function validVillageCenterline(points){
+ if(!Array.isArray(points)||points.length<2)return false;
+ for(const point of points)if(!validVillagePoint(point))return false;
+ return true;
+}
 function isGroundTagged(t){
  return t.location!=='underground'&&t.parking!=='underground'&&
   (!t.indoor||t.indoor==='no')&&(!t.bridge||t.bridge==='no')&&
@@ -53,7 +61,7 @@ export function partitionVillageRoads(world){
   const t=road.tags||{},p=road.points||[];
   // Explicit paved materials only: unknown surfaces keep the existing street.
   // No bridges, stairs, crossings, tunnels, elevated ways or private access.
-  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!villageCrossing(t)&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&(t.area!=='yes'||isVillagePlaza(road))&&p.length>=2&&p.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
+  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!villageCrossing(t)&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&(t.area!=='yes'||isVillagePlaza(road))&&validVillageCenterline(p)&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
   (eligible?promenades:remaining).push(road);
  }
  return {remaining,promenades};
@@ -202,7 +210,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   emit(a,b,c,height);
  }
  for(const road of roads){
-  if(road.tags.area==='yes'&&!isVillagePlaza(road))continue;
+  if(!validVillageCenterline(road.points)||(road.tags.area==='yes'&&!isVillagePlaza(road)))continue;
   const w=promenadeWidth(road);
   const units=unitPavers.has(road.tags.surface),asphalt=road.tags.surface==='asphalt';
   // Match the shared KAIST-derived path renderer: explicit concrete is a
@@ -512,7 +520,7 @@ function surfaceClearanceSegments(roads,crossingReserve=0,stairsReserve=0,promen
   for(let i=1;i<(road.points||[]).length;i++){
    const a=road.points[i-1],b=road.points[i];
    // Shared woodland input validation: never bridge gaps in malformed ways.
-   if(![a,b].every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))continue;
+   if(!validVillagePoint(a)||!validVillagePoint(b))continue;
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(len<.05)continue;
    // SNU streetscape nearCW reserves 2.5 m around crossing approaches.
@@ -582,7 +590,7 @@ export function makeVillageRingLookup(rings,inclusive=true){
 export function makeVillageRootClearance(locations,rootRadius=.8){
  return makeVillageSegmentLookup(locations
   .map(t=>t?.point)
-  .filter(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))
+  .filter(validVillagePoint)
   .map(p=>[p,p,rootRadius]));
 }
 
@@ -665,7 +673,7 @@ export function villageFurnitureRoads(world){
    run=[];
   };
   for(const point of Array.isArray(road.points)?road.points:[]){
-   if(!Array.isArray(point)||point.length!==2||!point.every(Number.isFinite)){flush();continue;}
+   if(!validVillagePoint(point)){flush();continue;}
    run.push(point);
   }
   flush();

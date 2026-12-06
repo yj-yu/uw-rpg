@@ -2278,3 +2278,22 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.equal(other[0].material.map.anisotropy,1);
  console.log('Village scene-local tagged turf texture reuse passed');
 }
+
+// Reject sparse or malformed centerlines before geometry or furniture allocation.
+{
+ const tags={highway:'footway',surface:'concrete'};
+ const broken=[ [pt(0,0),,pt(2,0)], [pt(0,0),[pt(1,0)[0],,],pt(2,0)],
+  [pt(0,0),null,pt(2,0)], [pt(0,0),[NaN,0],pt(2,0)], {length:3}, 'bad', [pt(0,0)] ];
+ for(const points of broken){
+  const way=road(3900,tags,points), fixture={origin,roads:[way]};
+  assert.deepEqual(partitionVillageRoads(fixture).remaining,[way]);
+  assert.equal(partitionVillageRoads(fixture).promenades.length,0);
+  const mesh=pavingGeometry(T,[way],()=>0);
+  assert.equal(mesh.attributes.position.count,0);mesh.dispose();
+  assert.equal(villageFurnitureRoads(fixture).length,0);
+ }
+ const way=road(3901,tags,[pt(0,0),pt(2,0)]);
+ assert.deepEqual(partitionVillageRoads({origin,roads:[way]}).promenades,[way]);
+ const mesh=pavingGeometry(T,[way],()=>0);assert(mesh.attributes.position.count>0);mesh.dispose();
+ console.log('Village malformed centerline guard passed');
+}
