@@ -804,7 +804,27 @@ export function villageFurnitureSeedRuns(world,roads){
  const center=villageCenter(world);if(!center)return roads;
  return roads.map(road=>{
   if(!pedestrian.has(road.tags?.highway))return road;
-  const p=road.points,points=[p[0]];let changed=false;
+  // SNU streetscape.js atC samples cumulative route stations rather than
+  // treating every surveyed node as a new street. The CC0 loader needs a
+  // straight segment of at least 12 m, so join two short, forward-moving
+  // segments only when their intermediate node lies within 1 cm of the
+  // chord (the Seattle coordinate rounding scale). The full original
+  // network still supplies the exact mapped clearance and collision.
+  const source=road.points,p=[source[0]];let changed=false;
+  for(let i=1;i<source.length-1;i++){
+   const a=p.at(-1),b=source[i],c=source[i+1];
+   const dx=c[0]-a[0],dz=c[1]-a[1],length=Math.hypot(dx,dz);
+   const along=(b[0]-a[0])*dx+(b[1]-a[1])*dz;
+   if(length>=12&&length<24&&along>0&&along<length*length&&
+    Math.hypot(b[0]-a[0],b[1]-a[1])<12&&Math.hypot(c[0]-b[0],c[1]-b[1])<12&&
+    segmentDistance(b[0],b[1],a,c)<=.01&&
+    segmentDistance(center[0],center[1],a,c)<RADIUS+60){
+    changed=true;continue;
+   }
+   p.push(b);
+  }
+  p.push(source.at(-1));
+  const points=[p[0]];
   for(let i=1;i<p.length;i++){
    const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
    if(length>36&&segmentDistance(center[0],center[1],a,b)<RADIUS+60){
