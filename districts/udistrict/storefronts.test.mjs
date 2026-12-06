@@ -1688,3 +1688,22 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  assert.deepEqual(planStorefronts(input(gentle)),full);
  assert.deepEqual(planStorefronts(input({...gentle,points:[...gentle.points].reverse()})),full);
 }
+
+// Broad-phase cells must not change clearance at negative coordinates,
+// on grid seams, or for a strip too large to index (full-scan fallback).
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const road={id:2,tags:{highway:'service',width:'1.2',sidewalk:'no'},points:[[.3,-.5],[5.7,-.5]]};
+ const input=(r,others=[])=>({...source,roads:[...source.roads,r,...others]});
+ const full=planStorefronts(source),partial=planStorefronts(input(road));
+ assert.deepEqual(partial[0].visibleBays,[2,3]);
+ const far=Array.from({length:64},(_,i)=>({id:100+i,tags:road.tags,points:[[1000+i*20,1000],[1005+i*20,1005]]}));
+ assert.deepEqual(planStorefronts(input(road,far)),partial);
+ const huge={...road,points:[[-100000,-.5],[5.7,-.5]]};
+ assert.deepEqual(planStorefronts(input(huge)),partial);
+ assert.deepEqual(planStorefronts(input({...huge,points:[...huge.points].reverse()})),partial);
+ assert.deepEqual(planStorefronts(input({...huge,points:[[-100000,-2],[5.7,-2]]})),full);
+ const shifted=(w,x,z)=>({...w,roads:w.roads.map(r=>({...r,points:r.points.map(p=>[p[0]+x,p[1]+z])})),buildings:w.buildings.map(b=>({...b,points:b.points.map(p=>[p[0]+x,p[1]+z])}))});
+ for(const [x,z] of [[-20,0],[20,-20],[-40,-40]])
+  assert.deepEqual(planStorefronts(shifted(input(road),x,z))[0].visibleBays,partial[0].visibleBays);
+}

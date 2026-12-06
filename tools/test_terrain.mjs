@@ -1598,3 +1598,199 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
   return {checks,mapped};
  }
  console.log('KAIST unconfirmed driveway paint parity:',accessWayMarkingRegression(buildStreets,world,assert));
+
+// The walking corridor must match the rendered width even when a refreshed
+// reviewed OSM bridge acquires a separately mapped sidewalk or width tag.
+{
+ const h=(x,z)=>12+.1*x,road={id:4921383,tags:{highway:'footway',bridge:'yes',layer:'1'},points:[[0,0],[10,0]]};
+ for(const tags of [{},{footway:'sidewalk'},{footway:'sidewalk',segregated:'yes'},{footway:'sidewalk',segregated:'no'},{footway:'sidewalk',segregated:'yes',width:'6 ft'},{footway:'sidewalk',width:'invalid'},{width:'0.5 m'}]){
+  const r={...road,tags:{...road.tags,...tags}},expected=streetVisualWidth(r.tags),decks=createBridgeDecks([r],h),d=decks.get(String(r.id));
+  if(expected<=.8){assert(!d);continue;}
+  assert.equal(d.width,expected);
+  assert.equal(advanceBridgeWalk(decks,null,[0,0],[.3,0],h).id,d.id);
+  assert.equal(advanceBridgeWalk(decks,d.id,[5,0],[5,expected/2-.41],h).id,d.id);
+  assert(advanceBridgeWalk(decks,d.id,[5,0],[5,expected/2],h).blocked);
+  assert(Math.abs(d.deck(5,0)-12.5)<1e-9);
+ }
+ console.log('Bridge renderer and walking corridor width parity passed');
+}
+
+
+// A reviewed bridge remains a solid surface when OSM crossing tags change.
+// KAIST makeWay separates its physical ribbon from lane marking overlays.
+{
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const height=(x,z)=>12+.1*x;
+ for(const [id,kind,extra] of [[4921383,'footway',{footway:'crossing'}],[160546651,'footway',{footway:'crossing'}],[4704942,'cycleway',{cycleway:'crossing'}]]){
+  for(const marking of ['zebra','ladder','lines','surface']){
+   const road={id,points:[[0,0],[6,0]],tags:{highway:kind,bridge:'yes',layer:'1',...extra,'crossing:markings':marking}};
+   const decks=createBridgeDecks([road],height),d=decks.get(String(id));
+   assert(d);
+   const bins=buildStreets(T,{add(){}},[road],height,null,null,decks);
+   const base=bins[kind==='cycleway'?'asphalt':'concrete'];
+   assert.equal(base.length,1,'missing physical deck '+id+' '+marking);
+   assert.equal(base[0][4],d.width);
+   // Compare the nominal box top to the walking plane at its midpoint.
+   assert(Math.abs(base[0][1]+.02-(d.deck(3,0)+.062))<1e-9);
+   assert.equal(bins.railLower.length,2);
+   assert.equal(bins.railUpper.length,2);
+   assert.equal(advanceBridgeWalk(decks,null,[0,0],[.3,0],height).id,d.id);
+   if(marking!=='surface')assert(bins.white.length>0);
+  }
+ }
+ const ground={id:1,points:[[0,0],[6,0]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+ const bins=buildStreets(T,{add(){}},[ground],height);
+ assert.equal(bins.concrete.length,0);
+ assert(bins.white.length>0);
+ console.log('Reviewed bridge surface and crossing paint parity passed');
+}
+
+// Open reviewed-span rails reuse KAIST's generic border profile, not a
+// surveyed Seattle railing. Confirm slope, spacing, and unchanged collision.
+{
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ for(const [id,highway] of [[4921383,'footway'],[160546651,'footway'],[4704942,'cycleway']]){
+  for(const [a,b] of [[[0,0],[6,0]],[[6,0],[0,0]],[[0,0],[0,6]],[[0,0],[12,9]]]){
+   const h=(x,z)=>12+.12*x-.08*z;
+   const road={id,points:[a,b],tags:{highway,bridge:'yes',layer:'1'}};
+   const decks=createBridgeDecks([road],h),d=decks.get(String(id));
+   const bins=buildStreets(T,{add(){}},[road],h,null,null,decks);
+   assert.equal(bins.rail.length,0);
+   assert.equal(bins.railLower.length,2*Math.ceil(d.length/8));
+   assert.equal(bins.railUpper.length,bins.railLower.length);
+   assert(bins.railPost.length>=4);
+   for(const [x,y,z,,w,l,pitch] of bins.railPost){
+    assert(Math.abs(y-(d.deck(x,z)+.062+1.11/2))<1e-9);
+    assert(Math.abs(Math.abs(d.lateral(x,z))-(d.width/2-.08))<1e-9);
+    assert.equal(w,.11);assert.equal(l,.11);assert.equal(pitch,0);
+   }
+   for(const [name,lift] of [['railLower',.062+.48+.055/2],['railUpper',.062+1.08+.085/2]]){
+    for(const [x,y,z] of bins[name])assert(Math.abs(y-d.deck(x,z)-lift)<1e-9);
+   }
+   for(const side of [-1,1]){
+    const stations=bins.railPost.filter(p=>Math.sign(d.lateral(p[0],p[2]))===side).map(p=>d.station(p[0],p[2])).sort((a,b)=>a-b);
+    assert(Math.abs(stations[0])<1e-9);
+    assert(Math.abs(stations.at(-1)-d.length)<1e-9);
+    assert(stations.every((v,i)=>!i||v-stations[i-1]<=2.47));
+   }
+   const m=[(a[0]+b[0])/2,(a[1]+b[1])/2],u=(b[0]-a[0])/d.length,v=(b[1]-a[1])/d.length;
+   assert(advanceBridgeWalk(decks,d.id,m,[m[0]-v*d.width/2,m[1]+u*d.width/2],h).blocked);
+  }
+ }
+ const unreviewed={id:999,points:[[0,0],[6,0]],tags:{highway:'footway',bridge:'yes',layer:'1'}};
+ const legacy=buildStreets(T,{add(){}},[unreviewed]);
+ assert.equal(legacy.rail.length,2);assert.equal(legacy.railPost.length,0);
+ console.log('KAIST open bridge railing geometry and walking corridor parity passed');
+}
+
+
+ // SNU layer-aware road matching: shared x/z alone does not make two
+ // grade-separated OSM ways a crossing. Synthetic tags exercise the
+ // renderer without asserting surveyed Seattle geometry.
+ {
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  const run=roads=>buildStreets(T,{add(){}},roads,(x,z)=>.03*x+.01*z);
+  for(const reverse of [false,true]){
+   const points=[[0,0],[12,0]];
+   if(reverse)points.reverse();
+   const road={id:1,points,tags:{highway:'primary',lanes:'2'}};
+   const crossing={id:2,points:[[0,0],[0,5]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+   for(const [roadTags,crossingTags,match] of [
+    [{},{},true],[{layer:'0'},{layer:0},true],[{layer:'1'},{layer:1},true],
+    [{layer:'-1'},{layer:'-1'},true],[{layer:'1'},{},false],
+    [{},{layer:'1'},false],[{layer:'-1'},{layer:'1'},false],
+    [{bridge:'yes'},{},false],[{},{bridge:'yes'},false],
+    [{bridge:'no'},{layer:'0'},true],[{layer:'1;2'},{layer:'1;2'},false],
+    [{},{layer:''},false],[{},{tunnel:'yes'},false]
+   ]){
+    const r={...road,tags:{...road.tags,...roadTags}};
+    const c={...crossing,tags:{...crossing.tags,...crossingTags}};
+    const baseline=run([r]).yellow,combined=run([r,c]).yellow;
+    assert(baseline.length>0);
+    if(match){
+     assert.notDeepEqual(combined,baseline);
+     assert(Math.min(...combined.map(b=>b[0]))>Math.min(...baseline.map(b=>b[0])));
+    }else assert.deepEqual(combined,baseline);
+    if(crossingTags.tunnel!=='yes')assert(run([r,c]).white.length>0);
+   }
+  }
+  console.log('SNU layer-aware crossing paint clearance passed');
+ }
+
+
+// KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// also excludes default paint on living streets. Seattle's explicit marking
+// evidence still wins. Synthetic cases are not observations of local paint.
+{
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const render=(tags,points,id=1)=>buildStreets(T,{add(){}},[{id,tags,points}],(x,z)=>.03*x+.01*z);
+ let cases=0,mapped=0;
+ for(const points of [[[0,0],[20,0]],[[20,0],[0,0]],[[0,0],[7,0],[20,3]]]){
+  for(const direction of ['yes','-1','no']){
+   const tags={highway:'living_street',oneway:direction,lanes:direction==='no'?'4':'2',sidewalk:'no'};
+   const bins=render(tags,points),explicit=render({...tags,lane_markings:'yes'},points);
+   assert.equal(bins.white.length,0);
+   assert.equal(bins.yellow.length,0);
+   assert(bins.asphalt.length>0);
+   assert.deepEqual(bins.asphalt,explicit.asphalt);
+   assert(explicit.white.length>0);
+   assert(render({...tags,'turn:lanes:forward':'left|through'},points).white.length>0);
+   assert.equal(render({...tags,lane_markings:'no','turn:lanes':'left|right'},points).white.length,0);
+   assert(render({...tags,highway:'service',service:'alley'},points).white.length>0);
+   assert(render({...tags,highway:'residential'},points).white.length>0);
+   cases++;
+  }
+ }
+ for(const {id,tags={},points} of world.roads){
+  if(tags.highway!=='living_street'||tags.lane_markings!=null||
+     Object.keys(tags).some(k=>k.startsWith('turn:lanes'))||
+     ['yes','building_passage'].includes(tags.tunnel)||points.length<2)continue;
+  const before=JSON.stringify({tags,points});
+  const bins=render(tags,points,id),explicit=render({...tags,lane_markings:'yes'},points,id);
+  assert.equal(bins.white.length,0,'Unconfirmed living-street paint '+id);
+  assert.equal(bins.yellow.length,0);
+  for(const kind of ['asphalt','concrete','pavers','brick','gravel','earth','wood','grass','grassPaver','walk','curb'])
+   assert.deepEqual(bins[kind],explicit[kind]);
+  assert.equal(JSON.stringify({tags,points}),before);
+  mapped++;
+ }
+ console.log('KAIST shared-space marking guard:',{cases,mapped});
+}
+
+
+// Extend the existing KAIST-derived streetLaneCount guard to two-way roads.
+// These synthetic values test malformed/ambiguous tags, not local paint surveys.
+function ambiguousTwoWayLaneRegression(buildStreets,streetLaneCount,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ let checks=0;
+ const eq=(a,b,msg)=>{assert.equal(a,b,msg);checks++};
+ const render=tags=>buildStreets(T,{add(){}},[{id:1,tags,points:[[0,0],[7,0],[20,3]]}],(x,z)=>.03*x+.01*z);
+ for(const highway of ['primary','residential','service','living_street']){
+  for(const direction of [undefined,'no']){
+   const tags={highway,oneway:direction,sidewalk:'no'};
+   const expected=['primary','residential'].includes(highway)?2:1;
+   const fallback=render(tags);
+   eq(streetLaneCount(tags),expected);
+   for(const lanes of ['3;4','3.5','4 lanes','-2','0','1e2','unknown','']){
+    const input={...tags,lanes};
+    eq(streetLaneCount(input),expected,JSON.stringify(input));
+    assert.deepEqual(render(input),fallback);checks++;
+   }
+   for(const lanes of ['1','2','3','4','12']){
+    eq(streetLaneCount({...tags,lanes}),Math.min(8,Number(lanes)));
+   }
+  }
+ }
+ return checks;
+}
+console.log('KAIST integer lane guard for two-way roads:',ambiguousTwoWayLaneRegression(buildStreets,streetLaneCount,assert));

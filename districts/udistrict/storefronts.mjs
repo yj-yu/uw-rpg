@@ -74,28 +74,35 @@ export function planStorefronts(world,batchedIds){
  // building lookup pattern. Keep the exact footprint/corridor tests below.
  // Oversized bounds fall back to the full scan instead of allocating an
  // unbounded number of buckets for a malformed or unusually large polygon.
- const cell=20, buckets=new Map(),large=[];
+ const cell=20;
  const limits=(minX,maxX,minZ,maxZ)=>[Math.floor(minX/cell),Math.floor(maxX/cell),Math.floor(minZ/cell),Math.floor(maxZ/cell)];
  const bounded=([a,b,c,d])=>[a,b,c,d].every(Number.isSafeInteger)&&(b-a+1)*(d-c+1)<=4096;
  const key=(x,z)=>x+','+z;
- for(const ring of rings){
-  const range=limits(ring.minX,ring.maxX,ring.minZ,ring.maxZ);
-  if(!bounded(range)){large.push(ring);continue;}
-  const [a,b,c,d]=range;
-  for(let x=a;x<=b;x++)for(let z=c;z<=d;z++){
-   const k=key(x,z);
-   if(!buckets.has(k))buckets.set(k,[]);
-   buckets.get(k).push(ring);
+ // Reuse the footprint broad phase for road and sidewalk polygons too.
+ // Keep oversized features in the fallback set and deduplicate multi-cell
+ // hits. The original exact intersection tests remain authoritative.
+ function spatialLookup(items){
+  const buckets=new Map(),large=[];
+  for(const item of items){
+   const range=limits(item.minX,item.maxX,item.minZ,item.maxZ);
+   if(!bounded(range)){large.push(item);continue;}
+   const [a,b,c,d]=range;
+   for(let x=a;x<=b;x++)for(let z=c;z<=d;z++){
+    const k=key(x,z);
+    if(!buckets.has(k))buckets.set(k,[]);
+    buckets.get(k).push(item);
+   }
   }
+  return (minX,maxX,minZ,maxZ)=>{
+   const range=limits(minX,maxX,minZ,maxZ);
+   if(!bounded(range))return items;
+   const [a,b,c,d]=range,found=new Set(large);
+   for(let x=a;x<=b;x++)for(let z=c;z<=d;z++)
+    for(const item of buckets.get(key(x,z))||[])found.add(item);
+   return [...found];
+  };
  }
- function nearby(minX,maxX,minZ,maxZ){
-  const range=limits(minX,maxX,minZ,maxZ);
-  if(!bounded(range))return rings;
-  const [a,b,c,d]=range,found=new Set(large);
-  for(let x=a;x<=b;x++)for(let z=c;z<=d;z++)
-   for(const ring of buckets.get(key(x,z))||[])found.add(ring);
-  return [...found];
- }
+ const nearby=spatialLookup(rings);
  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
  const intersects=(a,b,c,d)=>{
   const e=1e-8,abC=cross(a,b,c),abD=cross(a,b,d),cdA=cross(c,d,a),cdB=cross(c,d,b);
@@ -180,6 +187,7 @@ export function planStorefronts(world,batchedIds){
    if(motor&&sides.length)addStrip(width/2,width/2,true);
   }
  }
+ const nearbyRoadSurfaces=spatialLookup(surfaceStrips);
  const overlapsSurface=(p,near,ux,uz)=>{
   const minX=Math.min(...p.map(v=>v[0])),maxX=Math.max(...p.map(v=>v[0]));
   const minZ=Math.min(...p.map(v=>v[1])),maxZ=Math.max(...p.map(v=>v[1]));
@@ -256,7 +264,7 @@ export function planStorefronts(world,batchedIds){
   const candidates=segments.filter(s=>s.minX<=maxX+32.1&&s.maxX>=minX-32.1&&
    s.minZ<=maxZ+32.1&&s.maxZ>=minZ-32.1);
   if(!candidates.length)continue;
-  const nearbySurfaces=surfaceStrips.filter(s=>s.minX<=maxX+.08&&s.maxX>=minX-.08&&s.minZ<=maxZ+.08&&s.maxZ>=minZ-.08);
+  const nearbySurfaces=nearbyRoadSurfaces(minX-.08,maxX+.08,minZ-.08,maxZ+.08).filter(s=>s.minX<=maxX+.08&&s.maxX>=minX-.08&&s.minZ<=maxZ+.08&&s.maxZ>=minZ-.08);
   let area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
   if(!Number.isFinite(area)||Math.abs(area)<1)continue;
   // Match the common batch's CCW winding, then rotate to a stable start.
