@@ -2385,3 +2385,39 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.notEqual(isolated.children[0].levels[0].object.material,material);
  console.log('Village and shared canopy material identity passed');
 }
+
+
+// Exercise the actual KAIST donor shader and texture without a GPU. The
+// Village adapter retains the existing program key and shared canopy texture.
+{
+ const {leafMaterial}=await import('../../systems/tree-geometry.js');
+ const {filterVillageCanopyMaterial}=await import('./promenades.mjs');
+ const shader=()=>({uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'});
+ const mat=leafMaterial(T,0xffffff),before=shader();
+ mat.onBeforeCompile(before);
+ const key=mat.customProgramCacheKey(),tex=before.uniforms.leafDetail.value;
+ assert.equal(tex.anisotropy,1);
+ assert.equal(filterVillageCanopyMaterial(mat),mat);
+ const hook=mat.onBeforeCompile;
+ assert.equal(filterVillageCanopyMaterial(mat).onBeforeCompile,hook);
+ assert.equal(mat.customProgramCacheKey(),key);
+ for(const max of [1,4,16,0,8,2]){
+  const renderer={capabilities:{getMaxAnisotropy:()=>max}},s=shader();
+  mat.onBeforeCompile(s,renderer);
+  assert.equal(s.uniforms.leafDetail.value,tex);
+  assert.equal(tex.anisotropy,Math.max(1,Math.min(8,max||1)));
+  assert.equal(s.vertexShader,before.vertexShader);
+  assert.equal(s.fragmentShader,before.fragmentShader);
+  const version=tex.version;
+  mat.onBeforeCompile(shader(),renderer);
+  assert.equal(tex.version,version);
+ }
+ const unrelated=new T.MeshStandardMaterial(),unrelatedHook=unrelated.onBeforeCompile;
+ assert.equal(filterVillageCanopyMaterial(unrelated).onBeforeCompile,unrelatedHook);
+ const other=leafMaterial(T,0xffffff),s=shader();
+ filterVillageCanopyMaterial(other).onBeforeCompile(s,{capabilities:{getMaxAnisotropy:()=>6}});
+ assert.notEqual(s.uniforms.leafDetail.value,tex);
+ assert.equal(s.uniforms.leafDetail.value.anisotropy,6);
+ assert.equal(tex.anisotropy,2);
+ console.log('Village shared leaf texture capability filtering passed');
+}
