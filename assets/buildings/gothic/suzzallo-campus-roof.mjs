@@ -1000,25 +1000,46 @@ function validBakedSlateEnvelope(g,p,local){
   return true;
 }
 
-function validBakedGableEnvelope(g,p,local){
-  const {start,end,near,far,eave,ridge}=p.roof;
-  const a=g.attributes.position,idx=g.index,eps=.0002;
-  const points=[];
+// Validate the exact exported gable fans. Equal summed area cannot rule
+// out overlapping triangles paired with uncovered holes. Require each planned
+// triangle once, and the outward face winding, independently at each LOD.
+function validBakedGableEnvelope(g,p,local,detail){
+  const {start,end,near,far,eave,ridge}=p.roof,mid=(near+far)/2,eps=.0002;
+  const corners=[],expected=new Map();
+  const key=ids=>ids.slice().sort((a,b)=>a-b).join(',');
+  for(const [side,t] of [start,end].entries()){
+    const base=corners.length;
+    const face=(a,b,c)=>expected.set(key([a,b,c]),side);
+    if(detail==='high'){
+      const {ds}=suzzalloRoofLattice(p,detail);
+      const profile=ds.map(d=>[t,d,eave+(ridge-eave)*(1-Math.abs(d-mid)/((far-near)/2))]);
+      corners.push([t,mid,(2*eave+ridge)/3],...profile);
+      for(let i=0;i<profile.length;i++)
+        face(base,base+1+i,base+1+(i+1)%profile.length);
+    }else{
+      corners.push([t,near,eave],[t,mid,ridge],[t,far,eave]);
+      face(base,base+1,base+2);
+    }
+  }
+  const a=g.attributes.position,idx=g.index,ids=[],points=[];
   for(let i=0;i<a.count;i++){
     const [t,d]=local(a.getX(i),a.getZ(i)),y=a.getY(i);
-    const side=Math.abs(t-start)<eps?0:Math.abs(t-end)<eps?1:-1;
-    const top=eave+(ridge-eave)*(1-Math.abs(d-(near+far)/2)/((far-near)/2));
-    if(side<0||d<near-eps||d>far+eps||y<eave-eps||y>top+eps)return false;
-    points.push([side,d,y]);
+    const k=corners.findIndex(([ct,cd,cy])=>Math.abs(t-ct)<eps&&Math.abs(d-cd)<eps&&Math.abs(y-cy)<eps);
+    if(k<0)return false;
+    ids.push(k);points.push([d,y]);
   }
-  const area=[0,0];
+  if(idx.count!==3*expected.size)return false;
   for(let i=0;i<idx.count;i+=3){
-    const [a,b,c]=[0,1,2].map(k=>points[idx.getX(i+k)]);
-    if(!a||!b||!c||a[0]!==b[0]||a[0]!==c[0])return false;
-    area[a[0]]+=Math.abs((b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]))/2;
+    const j=idx.getX(i),k=idx.getX(i+1),l=idx.getX(i+2);
+    if(!points[j]||!points[k]||!points[l])return false;
+    const id=key([ids[j],ids[k],ids[l]]),side=expected.get(id);
+    if(side===undefined)return false;
+    const [u,v,w]=[points[j],points[k],points[l]];
+    const signed=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);
+    if(!Number.isFinite(signed)||(side===0?signed<=1e-6:signed>=-1e-6))return false;
+    expected.delete(id);
   }
-  const expected=(far-near)*(ridge-eave)/2;
-  return area.every(v=>Number.isFinite(v)&&Math.abs(v-expected)<expected*1e-5);
+  return expected.size===0;
 }
 
 // Reject stale constant-height eaves and shifted corners in baked assets.
@@ -1133,7 +1154,7 @@ function validateBakedRoof(T,p,scene,detail){
       ![m.color.r,m.color.g,m.color.b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)){valid=false;return;}
     if(!validBakedRoofColors(g,m,name,detail)||!validBakedRoofFaces(g,name,detail,p.roof)||
        (name==='South wing slate slopes'&&!validBakedSlateEnvelope(g,p,local))||
-       (name==='South wing brick gables'&&!validBakedGableEnvelope(g,p,local))||
+       (name==='South wing brick gables'&&!validBakedGableEnvelope(g,p,local,detail))||
        (name==='South wing slate eave edging'&&!validBakedEaveEnvelope(g,p,local))||
        (name==='South wing folded ridge cap'&&!validBakedRidgeEnvelope(g,p,local))||
        (name==='South wing stone rake bands'&&!validBakedRakeEnvelope(g,p,local))){valid=false;return;}
