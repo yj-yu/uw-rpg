@@ -143,3 +143,25 @@ import {createStreetWetness} from '../systems/street-wetness.js';
  }
  console.log('N22 mapped and rotated crossings: shared concrete texture, UVs, DEM and wet/dry checks passed');
 }
+
+
+// The KAIST-derived raw lane count guard also applies to directional lane
+// counts. A malformed tag must not move the opposing divider or create a
+// two-way left-turn lane; keep the established centered fallback.
+import {opposingLaneDivider,sharedTurnBounds,streetLaneCount} from '../systems/streets.js';
+{
+ const badValues=['0x1','1e0','1.0',' 1','1 ','+1','01','','1;2',true,0,NaN,Infinity];
+ for(const bad of badValues){
+  assert.equal(opposingLaneDivider({lanes:'4','lanes:forward':bad,'lanes:backward':'3'},4,12),0);
+  assert.equal(opposingLaneDivider({lanes:'4','lanes:backward':bad},4,12),0);
+  assert.equal(sharedTurnBounds({'lanes:forward':bad,'lanes:backward':'1','lanes:both_ways':'1','turn:lanes:both_ways':'left'},3,9),null);
+ }
+ for(let n=2;n<=8;n++)for(let f=1;f<n;f++){
+  assert.equal(opposingLaneDivider({lanes:String(n),'lanes:forward':String(f),'lanes:backward':String(n-f)},n,12),12*(.5-f/n));
+ }
+ assert.equal(opposingLaneDivider({lanes:'4','lanes:both_ways':'unknown','lanes:forward':'1','lanes:backward':'3'},4,12),0);
+ assert.equal(streetLaneCount({highway:'residential',lanes:'999999999999999999999999'}),2);
+ const shared=sharedTurnBounds({'lanes:forward':'1','lanes:backward':'1','lanes:both_ways':'1','turn:lanes:both_ways':'left'},3,9);
+ assert(Math.abs(shared[0]+1.5)<1e-9&&Math.abs(shared[1]-1.5)<1e-9);
+ console.log('Directional lane counts: strict OSM integers and valid split parity');
+}
