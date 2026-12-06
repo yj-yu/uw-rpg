@@ -1175,10 +1175,20 @@ export function quadAirborneSurfaceHeight(x,z,y,roadSurfaces,surfaceHeight){
  const overlay=surfaceHeight?.(x,z,y);
  return Number.isFinite(overlay)?Math.max(street,overlay):street;
 }
-export function quadAirborneFloorLift(T,geometry,matrix,particleHeight,centerHeight,vertex=new T.Vector3()){
+export function quadAirborneFloorLift(T,geometry,matrix,particleHeight,centerHeight,vertex=new T.Vector3(),terrainHeight=particleHeight){
  const e=matrix.elements;
- if(!Number.isFinite(centerHeight)||e[13]>=centerHeight+.33)return 0;
+ if(!Number.isFinite(centerHeight))return NaN;
+ if(e[13]>=centerHeight+.33){
+  // High above the centre is not necessarily high above every vertex at
+  // a DEM crease or grid edge. Use only the shared DEM sampler here; do
+  // not query road ribbons or the expensive legacy overlay raycaster
+  // unless a vertex actually approaches its own local terrain.
+  const proximity=quadPetalSupportLift(T,geometry,matrix,terrainHeight,.33,vertex,true);
+  if(!Number.isFinite(proximity))return NaN;
+  if(!proximity)return 0;
+ }
  const floor=particleHeight(e[12],e[14],centerHeight)+.13;
+ if(!Number.isFinite(floor))return NaN;
  const centerLift=Number.isFinite(floor)&&e[13]<floor-1e-5?floor-e[13]:0;
  // The airborne floor uses required DEM support, unlike optional overlay rays.
  const edgeLift=quadPetalSupportLift(T,geometry,matrix,particleHeight,0,vertex,true);
@@ -1500,7 +1510,7 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
       mesh.setMatrixAt(i,matrix);changed=true;continue;
      }
      let corrected=quadScaleAirbornePetal(e)||scaled||terrainShift;
-     const lift=quadAirborneFloorLift(T,mesh.geometry,matrix,particleHeight,y,vertex);
+     const lift=quadAirborneFloorLift(T,mesh.geometry,matrix,particleHeight,y,vertex,heightAt);
      if(!Number.isFinite(lift)){
       // A valid centre does not guarantee the curled petal fits the DEM.
       // Collapse this slot and omit it from the bounds until the next frame.
