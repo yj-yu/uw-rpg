@@ -441,3 +441,28 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
   }finally{localStorage.setItem=originalSet}
  }
  console.log('Save recovery reconciles all three codex views without replacing an open quiz');
+
+
+ // A malformed or non-object save must never be overwritten by a new stamp.
+ {
+  const key='uw-campus-codex-v1';
+  for(const broken of ['{truncated', '', '[]', 'null', '42']){
+   store.set(key,broken);store.delete('uw-campus-codex-active-v1');
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:[]});view.open();
+   button('Four Columns, Four Values');button('Efficiency');
+   assert.equal(store.get(key),broken);
+   assert.ok(has('Save unavailable'));
+   assert.ok(has('not saved yet'));
+   assert.equal(view.count,1);
+   // Simulate external recovery to a valid save; retry merges instead of replacing.
+   store.set(key,JSON.stringify({founding:true,'another-tab':true}));
+   button('Retry stamp save');
+   const recovered=JSON.parse(store.get(key));
+   assert.equal(recovered.life,true);
+   assert.equal(recovered.founding,true);
+   assert.equal(recovered['another-tab'],true);
+   assert.equal(view.count,2);
+   assert.ok(has('History stamps saved.'));
+  }
+  console.log('Malformed stamp records remain intact until valid recovery');
+ }
