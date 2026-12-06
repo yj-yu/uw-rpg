@@ -1055,3 +1055,31 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  }
  model.remove(root);assert.equal(model.children.length,before);
 }
+
+// Runtime stone rake normals must agree with every indexed/non-indexed face.
+{
+ for(const baked of [false,true]){
+  const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+  assert(root);
+  try{
+   const levels=root.children[0].levels;
+   for(const level of levels){
+    let mesh;level.object.traverse(o=>{if(o.isMesh&&(o.name==='South wing stone rake bands'||o.material.name==='South wing stone rake bands'))mesh=o;});
+    assert(mesh);
+    const g=mesh.geometry,a=g.attributes.position,n=g.attributes.normal;
+    const v=(attr,i)=>new T.Vector3().fromBufferAttribute(attr,i);
+    for(let i=0;i<(g.index?.count??a.count);i+=3){
+     const [j,k,l]=[0,1,2].map(q=>g.index?g.index.getX(i+q):i+q);
+     const face=v(a,k).sub(v(a,j)).cross(v(a,l).sub(v(a,j))).normalize();
+     for(const q of [j,k,l]){
+      const normal=v(n,q);
+      assert(Math.abs(normal.length()-1)<1e-6);
+      assert(face.dot(normal)>.99999);
+      assert(normal.distanceTo(v(n,j))<1e-6);
+     }
+    }
+   }
+  }finally{model.remove(root);}
+  assert.equal(model.children.length,before);
+ }
+}
