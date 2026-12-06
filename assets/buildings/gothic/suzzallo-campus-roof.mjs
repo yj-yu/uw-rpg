@@ -1334,7 +1334,13 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
      !Number.isFinite(timeoutMs)||timeoutMs<=0||timeoutMs>60000||typeof fallbackOnLoadError!=='boolean')
     return Promise.resolve(null);
   const pending=pendingBakedRoofs.get(model);
-  if(pending)return pending.entry===entry?pending.promise:Promise.resolve(null);
+  // A request with a different source or failure policy must not inherit
+  // another caller's success, timeout, or procedural fallback. Keep the
+  // existing in-flight pair atomic; the conflicting caller can retry.
+  if(pending)return pending.entry===entry&&pending.loader===loader&&
+    pending.highURL===highURL&&pending.lowURL===lowURL&&
+    pending.timeoutMs===timeoutMs&&pending.fallbackOnLoadError===fallbackOnLoadError
+    ?pending.promise:Promise.resolve(null);
   const parent=model.parent;
   // Optional assets must not hold the public startup hostage. The existing
   // loader may not expose cancellation; late completions never attach.
@@ -1359,6 +1365,6 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   }).catch(()=>null).finally(()=>{
     clearTimeout(timer);pendingBakedRoofs.delete(model);
   });
-  pendingBakedRoofs.set(model,{entry,promise});
+  pendingBakedRoofs.set(model,{entry,loader,highURL,lowURL,timeoutMs,fallbackOnLoadError,promise});
   return promise;
 }
