@@ -1047,7 +1047,7 @@ function validBakedGableEnvelope(g,p,local,detail){
 // Reject stale constant-height eaves and shifted corners in baked assets.
 function validBakedEaveEnvelope(g,p,local){
   const {start,end,near,far,eave,ridge}=p.roof;
-  const a=g.attributes.position,eps=.0002,corners=new Set();
+  const a=g.attributes.position,idx=g.index,eps=.0002,ids=[],corners=new Set();
   for(let i=0;i<a.count;i++){
     const [t,d]=local(a.getX(i),a.getZ(i)),y=a.getY(i);
     const endIndex=Math.abs(t-start)<eps?0:Math.abs(t-end)<eps?1:-1;
@@ -1057,9 +1057,45 @@ function validBakedEaveEnvelope(g,p,local){
     const lip=(k===0||k===3)?.025:.008;
     const layer=Math.abs(y-base)<eps?0:Math.abs(y-base-lip)<eps?1:-1;
     if(layer<0)return false;
-    corners.add(endIndex+':'+k+':'+layer);
+    const id=endIndex*8+k*2+layer;
+    corners.add(id);ids.push(id);
   }
-  return corners.size===16;
+  if(corners.size!==16||idx.count!==60)return false;
+  // Each supported strip exposes its top, two long returns and two end
+  // returns. Corner presence alone accepts a missing face with replacement
+  // triangles on another face. Match both legal diagonals and outward winding.
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const along=[bx-ax,0,bz-az],inward=[cx-ax,0,cz-az],up=[0,1,0];
+  const opposite=v=>v.map(n=>-n),key=face=>face.slice().sort((a,b)=>a-b).join(',');
+  const faces=new Map();
+  for(let i=0;i<idx.count;i+=3){
+    const vertices=[idx.getX(i),idx.getX(i+1),idx.getX(i+2)];
+    const f=vertices.map(k=>ids[k]);
+    if(f.some(k=>k===undefined)||new Set(f).size!==3||faces.has(key(f)))return false;
+    const [u,v,w]=vertices.map(k=>[a.getX(k),a.getY(k),a.getZ(k)]);
+    const q=v.map((n,j)=>n-u[j]),s=w.map((n,j)=>n-u[j]);
+    faces.set(key(f),[q[1]*s[2]-q[2]*s[1],q[2]*s[0]-q[0]*s[2],q[0]*s[1]-q[1]*s[0]]);
+  }
+  const quad=(a,b,c,d,normal)=>{
+    const pairs=[[[a,b,c],[a,c,d]],[[a,b,d],[b,c,d]]];
+    const pair=pairs.find(pair=>pair.every(f=>faces.has(key(f))));
+    if(!pair)return false;
+    for(const f of pair){
+      const k=key(f),n=faces.get(k);
+      if(!(n.reduce((sum,v,j)=>sum+v*normal[j],0)>1e-6))return false;
+      faces.delete(k);
+    }
+    return true;
+  };
+  for(const [outer,inner] of [[0,1],[3,2]]){
+    const a=2*outer+1,b=a+8,c=2*inner+9,d=c-8;
+    const e=a-1,f=b-1,g=d-1,h=c-1;
+    const outside=outer===0?opposite(inward):inward;
+    if(!quad(a,b,c,d,up)||!quad(a,e,f,b,outside)||
+       !quad(d,c,h,g,opposite(outside))||
+       !quad(a,d,g,e,opposite(along))||!quad(b,f,h,c,along))return false;
+  }
+  return faces.size===0;
 }
 
 // Match the folded ridge cap to the eight planned corner positions and
