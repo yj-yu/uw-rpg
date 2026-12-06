@@ -1,34 +1,52 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {villageCenter} from './promenades.mjs';
-// Patch only the disposable CI checkout. Shared game.js is owned by integration.
+import {villageCenter,partitionVillageRoads} from './promenades.mjs';
+// Preserve shared production entrypoint. Patch only the disposable CI checkout.
+// Match the current integration signature without dropping DEM/wetness/bridge/crossing arguments.
 const file='game.js', original=fs.readFileSync(file,'utf8');
-let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,villageCenter} from './districts/village/promenades.mjs';\n"+original;
-const replace=(a,b)=>{assert(game.includes(a),'Integration hook changed: '+a);game=game.replace(a,b)};
-replace('buildStreets(THREE,scene,data.roads,height);','const village=partitionVillageRoads(data);buildStreets(THREE,scene,village.remaining,height);addVillagePaving(THREE,scene,village.promenades,height);');
+let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage} from './districts/village/promenades.mjs';\n"+original;
+const replace=(a,b)=>{assert.equal(game.split(a).length,2,'Integration hook changed: '+a);game=game.replace(a,b)};
+const streetHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing);';
+replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height);');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
-replace('// Use mapped road segments for parked starter vehicles','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height);\n      // Use mapped road segments for parked starter vehicles');
-replace("window.dispatchEvent(new Event('uw-ready'));","window.__villageView=(x,z,yaw)=>{player.position.set(x,height(x,z)+.85,z);orbit.yaw=yaw;orbit.pitch=.45;orbit.distance=18;};window.dispatchEvent(new Event('uw-ready'));");
-fs.writeFileSync(file,game);
-const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+replace('if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height);\n      if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen,window.__villageFurniture]);');
+let browser;
 try{
+ fs.writeFileSync(file,game);
+ browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ // Existing Village #35 review serves the pinned Three.js dependency from CI.
+ const prefix='https://cdn.jsdelivr.net/npm/three@0.160.1/';
+ await page.route(prefix+'**',async route=>{
+  const rel=route.request().url().slice(prefix.length);
+  if(!/^(build|examples\/jsm)\/[a-zA-Z0-9_./-]+\.js$/.test(rel)||rel.includes('..'))return route.abort();
+  const path='node_modules/three/'+rel;
+  if(!fs.existsSync(path))return route.abort();
+  await route.fulfill({path,contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}});
+ });
  await page.goto('http://127.0.0.1:8000/?review=1');
- await page.waitForFunction(()=>typeof window.__villageView==='function',{},{timeout:120000});
- assert.match(await page.locator('#status').innerText(),/DEM terrain/);
+ await page.waitForFunction(()=>typeof window.__uwReview?.focusGround==='function',{},{timeout:120000});
+ assert.match(await page.locator('#status').innerText(),/USGS 3DEP terrain|DEM terrain/);
  const world=JSON.parse(fs.readFileSync('data/world.json','utf8')),center=villageCenter(world);
- const furniture=await page.evaluate(()=>window.__villageFurniture);console.log('SNU CC0 furniture placements:',furniture);
- const {partitionVillageRoads}=await import('./promenades.mjs');
+ const furniture=await page.evaluate(()=>window.__villageFurniture);
+ const vertices=await page.evaluate(()=>window.__villagePaving?.geometry.attributes.position.count||0);
+ assert(vertices>0,'No mapped promenade mesh rendered');
+ assert(furniture>0,'No CC0 furniture rendered');
  const {promenades}=partitionVillageRoads(world);
  const positions=promenades.slice(0,3).map(r=>r.points[Math.floor(r.points.length/2)]);
  if(!positions.length)positions.push(center);
  fs.mkdirSync('village-review',{recursive:true});
  for(let i=0;i<positions.length;i++){
-  const [x,z]=positions[i];await page.evaluate(([x,z])=>window.__villageView(x,z,.5),[x,z]);
-  await page.waitForTimeout(800);await page.screenshot({path:'village-review/promenade-'+i+'.png'});
+  const [x,z]=positions[i];
+  // Reuse the existing force-rendered camera hook; the review loop is frozen.
+  assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[x,z]));
+  await page.screenshot({path:'village-review/promenade-'+i+'.png'});
  }
- assert.deepEqual(errors,[]);assert(furniture>0,'No CC0 furniture rendered');
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,positions,errors},null,2));
-}finally{await browser.close();fs.writeFileSync(file,original)}
+ assert.deepEqual(errors,[]);
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,positions,errors},null,2));
+ console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices);
+}finally{
+ try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
+}
