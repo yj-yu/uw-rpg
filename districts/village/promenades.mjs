@@ -759,10 +759,34 @@ export function villageFurnitureHeight(height,drape){
  return drape?(x,z)=>drape.contains(x,z)?drape.height(x,z):NaN:height;
 }
 
+// Reuse KAIST campus-planting.js hedgeSections' equal-span subdivision
+// (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5) and SNU streetscape.js
+// pedestrian furniture cadence (26 m, blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
+// The existing CC0 loader offers one candidate per segment of at least 12 m.
+// Long OSM segments should not limit a whole promenade to one midpoint.
+// Subdivide only the ephemeral seed runs, never the map or collision network.
+export function villageFurnitureSeedRuns(world,roads){
+ const center=villageCenter(world);if(!center)return roads;
+ return roads.map(road=>{
+  if(!pedestrian.has(road.tags?.highway))return road;
+  const p=road.points,points=[p[0]];let changed=false;
+  for(let i=1;i<p.length;i++){
+   const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+   if(length>36&&segmentDistance(center[0],center[1],a,b)<RADIUS+60){
+    const count=Math.ceil(length/26);
+    for(let j=1;j<count;j++)points.push([a[0]+dx*j/count,a[1]+dz*j/count]);
+    changed=true;
+   }
+   points.push(b);
+  }
+  return changed?{...road,points}:road;
+ });
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,groundGeometry){
  const center=villageCenter(world);if(!center)return 0;
- const nearby={...world,roads:villageFurnitureRoads(world)};
+ const nearby={...world,roads:villageFurnitureSeedRuns(world,villageFurnitureRoads(world))};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const drape=promenadeDrape(groundGeometry);
  const exactHeight=villageFurnitureHeight(height,drape);
