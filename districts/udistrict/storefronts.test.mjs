@@ -1573,3 +1573,10 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'}])
   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tags}})),full);
 }
+
+// Parallel mapped sidewalk against the facade does not remove the shallow trim.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const sidewalk={id:2,tags:{highway:'footway',footway:'sidewalk',width:'1.5'},points:[[-1,-.5],[13,-.5]]};
+ assert.deepEqual(planStorefronts({...source,roads:[...source.roads,sidewalk]}),planStorefronts(source));
+}
