@@ -731,6 +731,36 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   delete doc.defaultView;
  }
 
+ // Main #176 milestones: live updates, stable focus, no new save state.
+ {
+  body.replaceChildren();const key='uw-campus-codex-v1';
+  store.set(key,JSON.stringify({foreign:true}));store.delete('uw-campus-codex-active-v1');
+  let listener;doc.defaultView={addEventListener:(_,fn)=>{listener=fn;}};
+  const p={state:{visited:[]}},ui=mount({progress:p,landmarks:[]},doc,storage);ui.open();click('Campus quests');
+  const section=all(body).find(e=>e['aria-label']==='Quest milestones');
+  check(!!section,'milestone section exists');
+  const has=t=>all(section).some(e=>e.textContent===t);
+  check(has('0 / 5 milestones earned'),'unknown stamp ignored');
+  check(has('First stamp · 0 / 1'),'first milestone empty');
+  check(has('Complete campus codex · 0 / '+LORE.length),'catalog denominator');
+  const focus=button('Follow Welcome Week Walk');focus.focus();
+  const route=RALLIES.find(r=>r.name==='Welcome Week Walk');
+  const nextValue=JSON.stringify(Object.fromEntries(['foreign',...route.stops].map(id=>[id,true])));
+  store.set(key,nextValue);listener({key,newValue:nextValue,storageArea:storage});
+  check(has('2 / 5 milestones earned'),'first stamp and first quest earned in another tab');
+  check(has('✓ First completed quest · 1 / 1'),'quest milestone live');
+  check(has('Ten campus stamps · 3 / 10'),'stamp count live');
+  check(doc.activeElement===focus,'milestone refresh preserves focus');
+  check(all(body).includes(section),'milestone section not replaced');
+  const allValue=JSON.stringify(Object.fromEntries(['foreign',...LORE.map(c=>c.id)].map(id=>[id,true])));
+  store.set(key,allValue);listener({key,newValue:allValue,storageArea:storage});
+  check(has('5 / 5 milestones earned'),'all milestones earned');
+  check(has('✓ Stamp rally master · '+RALLIES.length+' / '+RALLIES.length),'all quest denominator');
+  check(JSON.parse(store.get(key)).foreign===true,'unknown stamp preserved');
+  check(doc.activeElement===focus,'full completion preserves focus');
+  delete doc.defaultView;
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
