@@ -392,7 +392,9 @@ function quadCrownGeometry(T, distant = false) {
       v = new T.Vector3(),
       n = new T.Vector3(),
       grad = new T.Vector3();
-    // The seven existing Quad cluster envelopes; refine only the three main lobes.
+    // The seven existing Quad cluster envelopes; refine the three main lobes
+    // and the elevated rear lobe. This removes its flat icosahedral silhouette
+    // at pedestrian range while preserving the existing distant geometry.
     const lobes = [
       [0,.02,0,.62,.68,.62],
       [-.52,.06,.04,.52,.55,.49],
@@ -403,7 +405,7 @@ function quadCrownGeometry(T, distant = false) {
       [-.36,.26,-.31,.44,.46,.45]
     ];
     for (const [i, [cx, cy, cz, rx, ry, rz]] of lobes.entries()) {
-      const geo = new T.IcosahedronGeometry(1, !distant && i < 3 ? 1 : 0).rotateY(i * 1.71);
+      const geo = new T.IcosahedronGeometry(1, !distant && i < 4 ? 1 : 0).rotateY(i * 1.71);
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i);
