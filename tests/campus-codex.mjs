@@ -328,8 +328,9 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  const dailySave=store.get('uw-campus-codex-v1');
  const dailyUI=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}]});dailyUI.open();
  assert.ok(has('Daily campus spotlight'));
- button('Open daily spotlight');assert.ok(has('Real campus fact:'));assert.ok(has('A Grove in Bloom'));
- button('Washington Park Arboretum');assert.ok(has('Visit The Quad'));
+ const featured=dailyCampusSpotlight([{name:'The Quad'}]).card;
+ button('Open daily spotlight');assert.ok(has('Real campus fact:'));assert.ok(has(featured.title));
+ button(featured.options[featured.answer]);assert.ok(has('Visit The Quad'));
  assert.equal(store.get('uw-campus-codex-v1'),dailySave);
  console.log('Seattle daily spotlight, mapped-only selection and existing quiz gating passed');
 
