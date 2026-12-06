@@ -1218,3 +1218,29 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   }
   console.log('Suzzallo baked slate manifold and plane regression passed');
 }
+
+
+// Verify every baked gable triangle against the planned fan. A shifted fan
+// centre may preserve summed triangle area while the expected topology changes.
+{
+  const find=scene=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing brick gables')m=o;});return m;};
+  for(const detail of ['high','low']){
+    const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+    const scene=detail==='high'?hi:lo,g=find(scene).geometry;
+    const idx=g.index,a=g.attributes.position;
+    const reject=()=>{
+      assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+      assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+      assert.equal(model.children.length,before);
+    };
+    for(let i=0;i<idx.count;i+=3){
+      const first=idx.getX(i),second=idx.getX(i+1);
+      idx.setX(i,second);idx.setX(i+1,first);reject();
+      idx.setX(i,first);idx.setX(i+1,second);
+    }
+    const y=a.getY(0);a.setY(0,y+.01);reject();a.setY(0,y);
+    const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);
+    assert(root);model.remove(root);assert.equal(model.children.length,before);
+  }
+  console.log('Suzzallo exact baked gable fan regression passed');
+}
