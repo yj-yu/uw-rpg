@@ -1599,3 +1599,27 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'}])
   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tags}})),full);
 }
+
+
+// Mapped at-grade crossings also reserve pedestrian/cycle clearance.
+// Do not let roof-level Ave ways anchor ground-floor shop geometry.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const tags of [{highway:'footway',footway:'crossing'},{highway:'cycleway',cycleway:'crossing'}]){
+  const road={id:2,tags:{...tags,width:'1.2'},points:[[4.5,-6],[4.5,1]]};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const partial=planStorefronts(input(road));
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+  for(const tag of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'rooftop'}])
+   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tag}})),full);
+ }
+ for(const location of ['roof','rooftop']){
+  const input={...source,roads:[{...source.roads[0],tags:{...source.roads[0].tags,location}}]};
+  assert.deepEqual(planStorefronts(input),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input),()=>0).ids,[]);
+ }
+}
