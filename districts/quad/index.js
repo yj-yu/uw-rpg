@@ -401,6 +401,24 @@ export function quadCrownContactShade(x,y,z,lobes,own){
 
 // Direct adaptation of the authorized KAIST crown geometry in systems/tree-geometry.js
 // (campus-planting.js blob 6236eff7aced5291577c7d4d029bfebc2f53d5b4).
+// Share only identical final Float32 vertex tuples. Retain the original
+// attribute order for the existing footprint and LOD validation; the indexed
+// draw can reuse transformed vertices without smoothing across lobe boundaries.
+export function quadCrownIndex(position,normal,color){
+  const count=position.length/3;
+  const index=count>65535?new Uint32Array(count):new Uint16Array(count);
+  const seen=new Map();
+  for(let i=0;i<count;i++){
+    const j=i*3;
+    const key=[position[j],position[j+1],position[j+2],
+      normal[j],normal[j+1],normal[j+2],color[j],color[j+1],color[j+2]].join(',');
+    const first=seen.get(key);
+    if(first===undefined){seen.set(key,i);index[i]=i;}
+    else index[i]=first;
+  }
+  return index;
+}
+
 function quadCrownGeometry(T, distant = false) {
     const positions = [],
       normals = [],
@@ -452,6 +470,8 @@ function quadCrownGeometry(T, distant = false) {
       ["color", colors]
     ])
       geometry.setAttribute(name, new T.Float32BufferAttribute(list, 3));
+    const {position,normal,color}=geometry.attributes;
+    geometry.setIndex(new T.BufferAttribute(quadCrownIndex(position.array,normal.array,color.array),1));
     return geometry;
   }
 
