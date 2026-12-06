@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=async p=>import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL(p,import.meta.url),'utf8')).toString('base64'));
 const {appendCodexTargets,appendSeattleCultureTargets,CODEX_SITES}=await load('../systems/codex-targets.js');
-const {LORE,RALLIES,routeProg,nextRallyCard,matchesCodexCard,codexMilestones,mountCodex}=await load('../systems/campus-codex.js');
+const {LORE,RALLIES,routeProg,nextRallyCard,matchesCodexCard,codexMilestones,dailyCampusSpotlight,mountCodex}=await load('../systems/campus-codex.js');
 const world=JSON.parse(readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
 const rings=world.buildings.map(b=>({p:b.points,x0:Math.min(...b.points.map(p=>p[0])),x1:Math.max(...b.points.map(p=>p[0])),z0:Math.min(...b.points.map(p=>p[1])),z1:Math.max(...b.points.map(p=>p[1]))}));
 function inside(x,z,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ins=!ins}return ins}
@@ -304,3 +304,25 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(guardButton('Stop following').disabled,false);assert.equal(restoredGuard.nextTarget,null);
  button('Stop following');assert.equal(store.get('uw-campus-codex-active-v1'),'');
  console.log('Completed, unavailable, stale and restored active route controls passed');
+
+ // Gwanak dailyDef/tabToday: Seattle date and mapped-place selection, no new saves.
+ const beforeMidnight=new Date('2026-12-06T07:59:59Z');
+ const afterMidnight=new Date('2026-12-06T08:00:00Z');
+ const dailyPlaces=[{name:'The Quad'},{name:'Husky Union Building'},{name:'Odegaard Undergraduate Library'}];
+ assert.equal(dailyCampusSpotlight(dailyPlaces,beforeMidnight).date,'2026-12-05');
+ assert.equal(dailyCampusSpotlight(dailyPlaces,afterMidnight).date,'2026-12-06');
+ const pick=dailyCampusSpotlight(dailyPlaces,afterMidnight);
+ assert.ok(dailyPlaces.some(p=>p.name===pick.card.place));
+ assert.equal(dailyCampusSpotlight([...dailyPlaces].reverse(),afterMidnight).card.id,pick.card.id);
+ assert.equal(dailyCampusSpotlight([],afterMidnight).card,null);
+ assert.equal(dailyCampusSpotlight([{name:'The Quad'}],afterMidnight).card.place,'The Quad');
+ assert.equal(dailyCampusSpotlight(dailyPlaces,new Date('2026-07-01T07:00:00Z')).date,'2026-07-01');
+ assert.equal(dailyCampusSpotlight(dailyPlaces,new Date('2026-07-01T06:59:59Z')).date,'2026-06-30');
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-feature':true}));
+ const dailySave=store.get('uw-campus-codex-v1');
+ const dailyUI=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}]});dailyUI.open();
+ assert.ok(has('Daily campus spotlight'));
+ button('Open daily spotlight');assert.ok(has('Real campus fact:'));assert.ok(has('A Grove in Bloom'));
+ button('Washington Park Arboretum');assert.ok(has('Visit The Quad'));
+ assert.equal(store.get('uw-campus-codex-v1'),dailySave);
+ console.log('Seattle daily spotlight, mapped-only selection and existing quiz gating passed');
