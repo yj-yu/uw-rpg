@@ -545,6 +545,33 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   body.replaceChildren();const restored=mount({progress:ap,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'access restore');
  }
 
+ // Cross-tab collection can remove the focused card under the missing-stamps filter.
+ {
+  body.replaceChildren();const key='uw-campus-codex-v1';
+  store.set(key,'{}');store.set('uw-campus-codex-active-v1','');
+  let listener;doc.defaultView={addEventListener:(_,fn)=>{listener=fn;}};
+  const live=mount({progress:{state:{visited:[]}},landmarks},doc,storage);live.open();
+  const filter=all(body).find(e=>e.tag==='select'&&e['aria-label']==='Filter history stamps');
+  filter.value='missing';filter.onchange();
+  const first=LORE.find(c=>c.id==='founding'),target=button(first.title);
+  target.focus();
+  const newValue=JSON.stringify({founding:true});
+  store.set(key,newValue);listener({key,newValue,storageArea:storage});
+  check(live.count===1,'external collection updates count');
+  check(target.textContent==='✓ '+first.title,'external collection updates row');
+  check(all(body).some(e=>e.children.includes(target)&&e.style.display==='none'),'collected card excluded by missing filter');
+  check(doc.activeElement===filter,'filtered focused card restores visible filter focus');
+  const other=button(LORE.find(c=>c.id==='quad').title);other.focus();
+  const secondValue=JSON.stringify({founding:true,life:true});
+  store.set(key,secondValue);listener({key,newValue:secondValue,storageArea:storage});
+  check(doc.activeElement===other,'unaffected visible card keeps focus');
+  click('Close');const outside=new El('button');outside.focus();
+  const thirdValue=JSON.stringify({founding:true,life:true,quad:true});
+  store.set(key,thirdValue);listener({key,newValue:thirdValue,storageArea:storage});
+  check(doc.activeElement===outside,'closed filtered dialog preserves outside focus');
+  delete doc.defaultView;
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
