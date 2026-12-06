@@ -1685,9 +1685,9 @@ if(T){
  matrix.elements[13]=.01;assert(Math.abs(quadAirborneFloorLift(T,geo,matrix,()=>0,0)-.12)<1e-8);
  matrix.elements[13]=1;
  let calls=0;
- assert.equal(quadAirborneFloorLift(T,geo,matrix,()=>{calls++;return 0;},0),0);
+ assert.equal(quadAirborneFloorLift(T,geo,matrix,()=>{calls++;return 0;},0,v,()=>0),0);
  assert.equal(calls,0);
- assert.equal(quadAirborneFloorLift(T,geo,matrix,()=>0,NaN),0);
+ assert(Number.isNaN(quadAirborneFloorLift(T,geo,matrix,()=>0,NaN)));
  geo.dispose();
  console.log('Airborne petal vertex clearance: raised overlay, centre floor, no high-altitude surface queries');
 }
