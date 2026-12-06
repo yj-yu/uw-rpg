@@ -130,7 +130,11 @@ export function researchPlan(b) {
       const dw=Math.min(1.90,bay-.36),dh=Math.min(2.65,fh*.68),sill=.04,top=fh*.90;
       add("iebTrim",t,(top+sill)/2,dw+.16,top-sill,.16,.10);
       for(const side of [-1,1]){
-       add("lobby",t+side*dw/4,sill+dh/2,dw/2-.075,dh,.065,.205);
+       // Fit each decorative leaf to the clear opening: threshold top,
+       // rail underside and 60 mm center/outer posts. Estimated profiles.
+       const leafBottom=.07,leafTop=sill+dh-.04;
+       add("lobby",t+side*dw/4,(leafBottom+leafTop)/2,dw/2-.06,leafTop-leafBottom,.065,.205);
+       panels.at(-1).iebEntryLeaf=true;
        add("metal",t+side*.12,sill+dh*.48,.035,.46,.075,.28);
        add("iebTrim",t+side*dw/2,(top+sill)/2,.06,top-sill,.18,.23);
       }
