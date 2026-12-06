@@ -678,9 +678,12 @@ function addRakeStone(T,p,scenes,baked){
       const outerT=sign<0?-.018:span+.018;
       const topY=(p.roof.ridge-p.roof.eave)*(1-Math.abs(d-(p.roof.far-p.roof.near)/2)/((p.roof.far-p.roof.near)/2));
       const across=d*rakeLengthScale;
+      // Unfold the terminal face from the exposed front edge as well; U
+      // advances by the actual 18 mm return depth, with the same vertical V.
       const pair=ny>=nt&&ny>=nd
         ?[across,n.getY(i)>0?t:2*outerT-t+sign*.16]
-        :nt>=nd?[across,outerT+sign*(topY-y)]:[t,y];
+        :nt>=nd?[across,outerT+sign*(topY-y)]
+        :[across+(d<(p.roof.far-p.roof.near)/2?-1:1)*Math.abs(t-outerT),outerT+sign*(topY-y)];
       uv[2*i]=pair[0]/repeat;uv[2*i+1]=pair[1]/repeat;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
