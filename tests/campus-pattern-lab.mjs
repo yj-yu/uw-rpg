@@ -831,21 +831,31 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   check(dailyCampusSpotlight([],after).card===null,'empty map no spotlight');
   check(dailyCampusSpotlight(points,new Date('2026-07-01T06:59:59Z')).date==='2026-06-30','Seattle summer before midnight');
   check(dailyCampusSpotlight(points,new Date('2026-07-01T07:00:00Z')).date==='2026-07-01','Seattle summer after midnight');
+  // A single mapped place must expose every sourced factual card over one cycle.
+  const hub=[{name:'Husky Union Building'}];
+  const expected=LORE.filter(c=>!c.fiction&&c.source&&c.place===hub[0].name);
+  check(expected.length>1,'multi-card spotlight fixture');
+  const cycle=expected.map((_,i)=>dailyCampusSpotlight(hub,new Date(Date.UTC(2026,11,1+i,20))).card);
+  check(new Set(cycle.map(c=>c.id)).size===expected.length,'every local fact rotates into spotlight');
+  check(cycle.every(c=>expected.includes(c)),'no fictional or unmapped spotlight');
+  check(dailyCampusSpotlight(hub,new Date(Date.UTC(2026,11,1+expected.length,20))).card.id===cycle[0].id,'local rotation repeats after full cycle');
   let handler;const previousView=doc.defaultView;doc.defaultView={addEventListener:(type,fn)=>{if(type==='storage')handler=fn;}};
   try{
    const p={state:{visited:[]}},ui=mount({progress:p,landmarks:[{name:'The Quad'}]},doc,storage);ui.open();
    const section=()=>all(body).find(e=>e['aria-label']==='Daily campus spotlight');
    check(!!section(),'daily section mounted');const view=button('Open daily spotlight');
    check(all(section()).some(e=>e.textContent==='Visit The Quad to earn its stamp'),'spotlight visit gate');
-   view.focus();const snapshot=store.get(key);const newValue=JSON.stringify({...JSON.parse(snapshot),quad:true});store.set(key,newValue);
+   const featured=dailyCampusSpotlight([{name:'The Quad'}]).card;
+   check(all(section()).some(e=>e.textContent.includes(featured.title)),'current daily title');
+   view.focus();const snapshot=store.get(key);const newValue=JSON.stringify({...JSON.parse(snapshot),[featured.id]:true});store.set(key,newValue);
    handler({key,oldValue:snapshot,newValue,storageArea:storage});
    check(button('Open daily spotlight')===view&&doc.activeElement===view,'live update retains focus');
    check(all(section()).some(e=>e.textContent==='Stamp collected — revisit the fact.'),'live spotlight completion');
    check(ui.count===2,'live stamp count');click('Open daily spotlight');
    check(all(body).some(e=>e.textContent.startsWith('Real campus fact:')),'daily factual label');
-   check(all(body).some(e=>e.tag==='a'),'daily source link');click('Washington Park Arboretum');
+   check(all(body).some(e=>e.tag==='a'&&e.href===featured.source),'daily source link');click(featured.options[featured.answer]);
    check(ui.count===2&&JSON.parse(store.get(key))['future-stamp'],'daily replay and legacy save');
-   body.replaceChildren();store.set(key,'{}');const noVisit=mount({progress:p,landmarks:[{name:'The Quad'}]},doc,storage);noVisit.open();click('Open daily spotlight');click('Washington Park Arboretum');
+   body.replaceChildren();store.set(key,'{}');const noVisit=mount({progress:p,landmarks:[{name:'The Quad'}]},doc,storage);noVisit.open();click('Open daily spotlight');click(featured.options[featured.answer]);
    check(noVisit.count===0&&store.get(key)==='{}','daily cannot bypass visiting');
    body.replaceChildren();const empty=mount({progress:p,landmarks:[]},doc,storage);empty.open();check(!section(),'no spotlight on missing map');
   }finally{doc.defaultView=previousView;}
