@@ -2836,8 +2836,8 @@ if(T){
  console.log('Quad fallen petal DEM edge: strict support, optional overlay, lift and hidden slot invariants');
 }
 
- // Airborne petals at the floor also require valid terrain at every vertex.
- // Keep the original high-flight fast path and optional overlay semantics.
+ // Airborne petals require valid DEM support at every vertex, even when
+ // the centre is well above the terrain. The high-flight path avoids overlays.
 {
  const {quadAirborneFloorLift,quadHideUnsupportedPetal}=await import('./index.js');
  const vertex={fromBufferAttribute(p,i){[this.x,this.y,this.z]=p.rows[i];return this;},applyMatrix4(){return this;}};
@@ -2854,8 +2854,20 @@ if(T){
  assert.equal(quadAirborneFloorLift(null,geometry,matrix,()=>30,30,vertex),0);
  assert(Math.abs(quadAirborneFloorLift(null,geometry,matrix,x=>x<0?30.15:30,30,vertex)-.03201)<1e-9);
  matrix.elements[13]=31;
- let calls=0;
- assert.equal(quadAirborneFloorLift(null,geometry,matrix,()=>{calls++;return NaN;},30,vertex),0);
- assert.equal(calls,0);
- console.log('Quad airborne petal DEM edge: strict floor support and unchanged high-flight fast path');
+ geometry.attributes.position.rows=[[.02,31,0],[-.01,30.99,0],[.03,31.01,0]];
+ let overlayCalls=0,demCalls=0;
+ const overlay=()=>{overlayCalls++;return 30;};
+ const dem=()=>{demCalls++;return 30;};
+ assert.equal(quadAirborneFloorLift(null,geometry,matrix,overlay,30,vertex,dem),0);
+ assert.equal(overlayCalls,0);
+ assert.equal(demCalls,3);
+ assert(Number.isNaN(quadAirborneFloorLift(null,geometry,matrix,overlay,30,vertex,sample)));
+ assert.equal(overlayCalls,0);
+ const raised=x=>x<0?31.05:30;
+ const raisedOverlay=x=>x<0?31.17:30;
+ assert(Math.abs(quadAirborneFloorLift(null,geometry,matrix,raisedOverlay,30,vertex,raised)-.18201)<1e-9);
+ assert(Number.isNaN(quadAirborneFloorLift(null,geometry,matrix,()=>NaN,NaN,vertex,dem)));
+ matrix.elements[13]=30.13;
+ assert(Number.isNaN(quadAirborneFloorLift(null,geometry,matrix,()=>NaN,30,vertex,dem)));
+ console.log('Quad airborne petals: strict vertex DEM support at every altitude, local crease clearance, and high-flight overlay bypass');
 }
