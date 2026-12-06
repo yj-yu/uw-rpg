@@ -2482,3 +2482,45 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert(changed>0);
  console.log('Village mapped furniture seed subdivision:',changed,'runs');
 }
+
+
+// KAIST makeWay recognizes cycle crossings as well as foot crossings.
+// Seattle OSM refuge-island footways belong to the same clearance policy;
+// their original way stays with shared streets instead of becoming a plaza.
+{
+ const tagsList=[
+  {footway:'traffic_island'},
+  {cycleway:'crossing'},
+  {highway:'cycleway',cycleway:'crossing'},
+  {highway:'cycleway',cycleway:'crossing',crossing:'no'}
+ ];
+ for(const [i,tags] of tagsList.entries()){
+  const source=road(90000+i,{...base,...tags,width:'2'},[pt(-10,0),pt(10,0)]);
+  const local={origin,roads:[source]},before=JSON.stringify(local);
+  assert.deepEqual(partitionVillageRoads(local).remaining,[source]);
+  assert.equal(partitionVillageRoads(local).promenades.length,0);
+  assert.equal(villageFurnitureRoads(local).length,0);
+  const guard=villageFurnitureClearance(local);
+  for(const radius of [0,.32,1.4]){
+   assert(guard(...pt(0,2.49+radius),radius));
+   assert(!guard(...pt(0,2.51+radius),radius));
+  }
+  assert.equal(JSON.stringify(local),before);
+ }
+ const mapped=world.roads.filter(r=>[477348380,1331995528].includes(Number(r.id)));
+ assert.equal(mapped.length,2,'Expected Seattle mapped refuge ways');
+ for(const source of mapped){
+  assert.equal(source.tags.footway,'traffic_island');
+  const local={origin:world.origin,roads:[source]},before=JSON.stringify(local);
+  assert.deepEqual(partitionVillageRoads(local).remaining,[source]);
+  assert.equal(villageFurnitureRoads(local).length,0);
+  const guard=villageFurnitureClearance(local);
+  for(let i=1;i<source.points.length;i++){
+   const [a,b]=source.points.slice(i-1,i+1),dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   if(len<.05)continue;
+   assert(guard((a[0]+b[0])/2-dz/len*2.49,(a[1]+b[1])/2+dx/len*2.49,0));
+  }
+  assert.equal(JSON.stringify(local),before);
+ }
+ console.log('Village crossing refuge clearance passed:',mapped.length,'mapped ways');
+}
