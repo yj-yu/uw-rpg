@@ -487,8 +487,12 @@ function approachBoundaryRange(profile,lakes,segments,world) {
 // Validate mapped water geometry independently of waterfront marker placement.
 // Inland research still needs this check when Waterway 15 is unavailable.
 function validatedLakeGeometry(terrain) {
-  if(!Array.isArray(terrain.polygons))return null;
-  const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
+  // A sparse or missing polygon record may conceal another Lake Union part.
+  // Do not silently filter it out and certify incomplete NHD evidence.
+  // Other well-formed named water bodies remain outside this local check.
+  if(!Array.isArray(terrain.polygons) ||
+     !Array.from(terrain.polygons).every(p=>p && typeof p==='object' && !Array.isArray(p)))return null;
+  const lakes=terrain.polygons.filter(p=>p.name==='Lake Union');
   if(!lakes.length)return null;
   // A missing or inconsistent water level invalidates the vertical datum,
   // not the independently mapped polygon geometry used for dry-route checks.
