@@ -440,27 +440,45 @@ function validWaterPolygon(lake) {
   }
   return true;
 }
-function attachWaterEvidence(target, terrain, world) {
+function prepareWaterEvidence(collection) {
+  // All checkpoints in one append use the same loaded NHD collection.
+  // Validate topology and canonicalize edges once, not once per checkpoint.
+  // Do not cache across calls: a later terrain load may supply new geometry.
+  if(!Array.isArray(collection) || !collection.length)return null;
+  const polygons=Array.from(collection).filter(validWaterPolygon);
+  const complete=polygons.length===collection.length;
+  const namesVerified=complete&&polygons.every(p=>typeof p.name==='string' &&
+    p.name.length>0 && p.name===p.name.trim() &&
+    (p.name==='Lake Union'||p.name.replace(/\s+/g,' ').toLowerCase()!=='lake union'));
+  const lakes=polygons.filter(p=>p.name==='Lake Union');
+  const level=namesVerified&&lakes.length&&lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level)?lakes[0].level:null;
+  const edges=[];
+  for(const lake of polygons){
+    for(const ring of [lake.outer,...lake.holes]){
+      const kind=ring===lake.outer?'outer':'hole';
+      for(let i=1;i<ring.length;i++){
+        const a=ring[i-1],b=ring[i];
+        const segment=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
+        const [start,end]=segment;
+        const dx=end[0]-start[0],dz=end[1]-start[1],len2=dx*dx+dz*dz;
+        if(Number.isFinite(len2)&&len2>0)edges.push({segment,kind,lakeName:lake.name,dx,dz,len2});
+      }
+    }
+  }
+  return {polygons,complete,lakes,level,edges,segments:edges.map(e=>e.segment)};
+}
+function attachWaterEvidence(target, terrain, world, prepared) {
   // Every mapped Ai2 walk needs independent NHD clearance; only Waterway 15
   // has a site-specific Lake Union shoreline observation.
   const shorelineSite=target.osmId===66775791;
-  // A malformed name can hide a Lake Union part, but a valid water
-  // polygon still constrains the walking route. Keep these checks separate.
-  if(!Array.isArray(terrain.polygons) || !terrain.polygons.length){
+  if(!prepared){
     // An unavailable collection is not evidence of dry ground. Keep the
     // checkpoint and model samples, but withhold walking cues and comparisons.
     target.localNhdEvidence={primaryDry:null,
       ...(target.alternativeApproachProfile?{alternativeDry:null}:{}),complete:false};
     return;
   }
-  const polygons=Array.from(terrain.polygons).filter(validWaterPolygon);
-  const complete=polygons.length===terrain.polygons.length;
-  const namesVerified=complete&&polygons.every(p=>typeof p.name==='string' &&
-    p.name.length>0 && p.name===p.name.trim() &&
-    (p.name==='Lake Union'||p.name.replace(/\s+/g,' ').toLowerCase()!=='lake union'));
-  const lakes=polygons.filter(p=>p.name==='Lake Union');
-  // Reuse PR #113's independent geometry and vertical datum checks.
-  const level=namesVerified&&lakes.length&&lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level)?lakes[0].level:null;
+  const {polygons,complete,lakes,level,edges,segments}=prepared;
   // Multiple NHD parts may contain duplicate or intersecting exterior
   // rings. Without a verified polygon union their shared edges are not
   // trustworthy shoreline evidence. Fail closed for touching/overlapping
@@ -469,34 +487,19 @@ function attachWaterEvidence(target, terrain, world) {
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
   // Reuse the numerical tie guard from PR #113. A canonical edge is not a unique direction.
   let nearCandidates=[];
-  const segments=[];
   const tieTolerance=1e-6; // Numerical tolerance, not a survey accuracy claim.
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
   const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
-  for(const lake of polygons){
-    for(const ring of [lake.outer,...lake.holes]){
-      const kind=ring===lake.outer?'outer':'hole';
-      for(let i=1;i<ring.length;i++){
-        // Canonical orientation and tie-breaking keep the observation stable
-        // under NHD ring reversal, rotation or polygon ordering.
-        const a=ring[i-1], b=ring[i];
-        const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
-        const [ax,az]=start, [bx,bz]=end;
-        const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
-        if(!Number.isFinite(len2)||len2===0)continue;
-        const t=Math.max(0,Math.min(1,((target.x-ax)*dx+(target.z-az)*dz)/len2));
-        const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
-        if(!Number.isFinite(d))continue;
-        const segment=[start,end];
-        segments.push(segment);
-        // All NHD polygons constrain dry approaches; only Lake Union defines this datum's boundary.
-        if(!shorelineSite || lake.name!=='Lake Union')continue;
-        if(d<distance-tieTolerance)nearCandidates=[];
-        if(d<=distance+tieTolerance)nearCandidates.push({d,x,z});
-        if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
-          distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
-        }
-      }
+  if(shorelineSite)for(const {segment,kind,lakeName,dx,dz,len2} of edges){
+    if(lakeName!=='Lake Union')continue;
+    const [[ax,az]]=segment;
+    const t=Math.max(0,Math.min(1,((target.x-ax)*dx+(target.z-az)*dz)/len2));
+    const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
+    if(!Number.isFinite(d))continue;
+    if(d<distance-tieTolerance)nearCandidates=[];
+    if(d<=distance+tieTolerance)nearCandidates.push({d,x,z});
+    if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
+      distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
     }
   }
   // Independently cross-check the sampled walking intervals against the
@@ -727,6 +730,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     ?terrain.height(x,z):NaN;
   const added=ai2DiscoveryTargets(world,(x,z,r)=>terrain.wet(x,z)||blocked(x,z,r),
     sampledHeight,landmarks);
+  const prepared=added.length?prepareWaterEvidence(terrain.polygons):null;
   for(const target of added){
     target.elevationEvidence={
       verticalDatum:'NAVD88',
@@ -739,7 +743,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
-    attachWaterEvidence(target,terrain,world);
+    attachWaterEvidence(target,terrain,world,prepared);
     target.story=withFieldNotes(target);
   }
   landmarks.push(...added);
