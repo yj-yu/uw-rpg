@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import * as T from 'three';
 import * as streets from '../../systems/streets.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {rackSurfaceHeight,planRacks,paintRacks,rackGrounding,singleRackLift,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks,createRackTreeGuard,rackSegmentDistance} from './bike-racks.mjs';
+import {rackSurfaceHeight,planRacks,paintRacks,rackGrounding,singleRackLift,rackFootSupport,rackFootprintsOverlap,replaceOverlappingGenericRacks,createRackTreeGuard,rackSegmentDistance,rackModelLift} from './bike-racks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const f=(id,x,z,cap,status='INSVC')=>({properties:{UNITID:id,CURRENT_STATUS:status,RACK_CAPACITY:cap},geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]}});
 const w={origin,roads:[{id:1,tags:{highway:'residential',name:'University Way NE'},points:[[0,-50],[0,50]]}],buildings:[]};
@@ -127,6 +127,17 @@ const sparsePoint={...inventory.features[0],geometry:{type:'Point',coordinates:[
 assert.equal(planRacks(w,{features:[sparsePoint]}).rejected.invalid,1);
 assert.deepEqual(planRacks({...w,trees:[{point:[,0]}],treeRows:[{points:[[0,0],[,0]]}]},inventory),plan);
 assert.deepEqual(planRacks({...w,trees:{},treeRows:{}},inventory),plan);
+
+// Rigid imported base vertices stay above nonlinear ground without X/Z changes.
+const liftSite={x:10,z:20,y:17,yaw:0,along:0,across:0};
+const base=[[-1.8,0,-.3],[1.8,0,.3],[0,0,0]];
+assert.equal(rackModelLift(liftSite,()=>17,base),0);
+assert.ok(Math.abs(rackModelLift(liftSite,(x,z)=>17+.1*(x-10)**2,base)-.304)<1e-9);
+assert.equal(rackModelLift(liftSite,()=>NaN,base),null);
+const rotated={...liftSite,yaw:Math.PI/2};
+assert.ok(Math.abs(rackModelLift(rotated,(x,z)=>17+.1*(z-20)**2,base)-.304)<1e-9);
+const plane={...liftSite,along:.2,across:-.1};
+assert.equal(rackModelLift(plane,(x,z)=>17+.2*(x-10)-.1*(z-20),base),0);
 
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
@@ -279,6 +290,26 @@ assert.equal(rackFootprintsOverlap({x:0,z:0,yaw:0,halfLength:1.85,halfDepth:.344
 const invalid=paintRacks(T,new T.Scene(),plan,()=>NaN,gl.scene);
 assert.equal(invalid.userData.invalidGround,plan.sites.length);
 assert.equal(invalid.userData.count,0);
+// Verify actual pinned GLB lower vertices on a curved DEM after instancing.
+const multiSite={...plan.sites[1],x:10,z:20,yaw:0};
+const multiGrade=(x,z)=>17+.1*(x-10)**2;
+const multiLayer=paintRacks(T,new T.Scene(),{sites:[multiSite],rejected:{}},multiGrade,gl.scene);
+assert.equal(multiLayer.userData.snu,1);
+const multiMat=new T.Matrix4(),multiVertex=new T.Vector3();
+let minGap=Infinity;
+for(const mesh of multiLayer.children){
+ if(mesh.name!=='SNU CC0 five-hoop rack')continue;
+ mesh.getMatrixAt(0,multiMat);
+ const attr=mesh.geometry.attributes.position;
+ for(let i=0;i<attr.count;i++){
+  multiVertex.fromBufferAttribute(attr,i).applyMatrix4(multiMat);
+  minGap=Math.min(minGap,multiVertex.y-multiGrade(multiVertex.x,multiVertex.z));
+ }
+}
+// Lower vertices are checked explicitly; higher vertices should also clear
+// this smooth fixture. Allow the ordinary Float32 matrix roundoff.
+assert.ok(minGap>=-1e-5, 'Imported rack penetrates curved terrain: '+minGap);
+
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 if(process.argv.includes('--real')){
  const real=planRacks(read('data/world.json'),read('districts/udistrict/bike-racks.geojson'));
