@@ -696,6 +696,41 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   body.replaceChildren();const restored=mount({progress:p,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'toolkit restored');
  }
 
+ // Main #175: keep progress and map hints live across tabs without replacing controls.
+ {
+  body.replaceChildren();const key='uw-campus-codex-v1';
+  store.set(key,JSON.stringify({founding:true,quad:true}));store.delete('uw-campus-codex-active-v1');
+  let listener;doc.defaultView={addEventListener:(_,fn)=>{listener=fn;}};
+  const points=[{name:'The Quad',x:0,z:0},{name:'Odegaard Undergraduate Library',x:1,z:1}];
+  const p={state:{visited:[]}},ui=mount({progress:p,landmarks:points},doc,storage);ui.open();click('Campus quests');
+  const row=all(body).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.tag==='h3'&&c.textContent==='Welcome Week Walk'));
+  const meter=row.children.find(e=>e.tag==='progress');
+  check(meter?.max===3&&meter.value===1,'welcome meter initial');
+  check(meter['aria-label']==='Welcome Week Walk stamp progress','meter accessible label');
+  const has=t=>all(row).some(e=>e.textContent===t);
+  check(has('Next suggested stop: Odegaard Undergraduate Library'),'initial next stop');
+  check(has('1 remaining map stop is unavailable in this build.'),'unavailable stop shown');
+  click('Follow Welcome Week Walk');
+  const activeRow=all(body).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.tag==='h3'&&c.textContent==='Welcome Week Walk'));
+  const liveMeter=activeRow.children.find(e=>e.tag==='progress');
+  const liveFollow=button('Stop following');liveFollow.focus();
+  const route=RALLIES.find(r=>r.name==='Welcome Week Walk');
+  const second=route.stops.find(id=>LORE.find(c=>c.id===id).place==='Odegaard Undergraduate Library');
+  const newValue=JSON.stringify({founding:true,quad:true,[second]:true});
+  store.set(key,newValue);listener({key,newValue,storageArea:storage});
+  check(liveMeter.value===2,'cross-tab meter updates in place');
+  check(doc.activeElement===liveFollow,'cross-tab meter preserves focus');
+  check(!all(activeRow).some(e=>e.textContent.startsWith('Next suggested stop:')),'no suggestion for unavailable stop');
+  check(ui.nextTarget===null,'unavailable map stop no target');
+  const allDone=JSON.stringify(Object.fromEntries(['founding',...route.stops].map(id=>[id,true])));
+  store.set(key,allDone);listener({key,newValue:allDone,storageArea:storage});
+  check(liveMeter.value===3,'cross-tab completion meter');
+  check(!all(activeRow).some(e=>e.textContent.includes('remaining map stop')),'no missing stop after completion');
+  check(all(activeRow).some(e=>e.textContent==='3 / 3 stamps · Quest complete!'),'completion summary live');
+  check(doc.activeElement===liveFollow,'completion preserves focus');
+  delete doc.defaultView;
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());

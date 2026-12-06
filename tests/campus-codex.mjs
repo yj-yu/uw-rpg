@@ -206,5 +206,31 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  for(const [id] of expectedToolkit)assert.equal(toolkitSaved[id],true);
  console.log('Research Toolkit: mapped targets, quiz gating, sequential guidance and legacy saves passed');
 
+ // Gwanak tour.js-style rally meters and stop status, including incomplete map builds.
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,quad:true}));
+ store.delete('uw-campus-codex-active-v1');
+ const meterProgress={state:{visited:[]}};
+ const meterUI=mountCodex({progress:meterProgress,landmarks:[{name:'The Quad',x:0,z:0},{name:'Odegaard Undergraduate Library',x:1,z:1}]});
+ meterUI.open();button('Campus quests');
+ const welcomeRow=()=>all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.tag==='h3'&&c.textContent==='Welcome Week Walk'));
+ const welcomeMeter=()=>welcomeRow().children.find(e=>e.tag==='progress');
+ assert.equal(welcomeMeter().max,3);assert.equal(welcomeMeter().value,1);
+ assert.equal(welcomeMeter()['aria-label'],'Welcome Week Walk stamp progress');
+ assert.ok(all(welcomeRow()).some(e=>e.textContent==='Next suggested stop: Odegaard Undergraduate Library'));
+ assert.ok(all(welcomeRow()).some(e=>e.textContent==='1 remaining map stop is unavailable in this build.'));
+ button('Follow Welcome Week Walk');assert.equal(meterUI.nextTarget.name,'Odegaard Undergraduate Library');
+ meterProgress.state.visited.push('Odegaard Undergraduate Library');button('Campus quests');
+ assert.ok(all(welcomeRow()).some(e=>e.textContent==='Next suggested stop: Tools for the Quarter'));
+ button('Tools for the Quarter');button('Writing and research help');button('Campus quests');
+ assert.equal(welcomeMeter().value,2);assert.equal(meterUI.nextTarget,null);
+ assert.ok(has('Remaining map stop unavailable in this build'));
+ assert.ok(!all(welcomeRow()).some(e=>e.textContent.startsWith('Next suggested stop:')));
+ button('All cards');
+ const quadRow=all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.textContent==='✓ A Grove in Bloom'));
+ assert.ok(all(quadRow).some(e=>e.textContent==='Nature · Collected'));
+ const foundingRow=all(document.body.children.at(-1)).find(e=>e.className==='gm-sec'&&e.children.some(c=>c.textContent==='✓ A University Before Seattle Grew'));
+ assert.ok(all(foundingRow).some(e=>e.textContent==='History · Collected'));
+ console.log('Rally meters, next-stop suggestions, unavailable map stops and collected status passed');
+
 // Run the new staged-review regression in the existing CI codex step.
 await import('./campus-pattern-lab.mjs');

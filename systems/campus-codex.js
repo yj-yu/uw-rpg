@@ -167,12 +167,22 @@ export function mountCodex({progress,landmarks=[]}){
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
  }
  function routeList(focusRouteId){questBack.hidden=true;refreshStamps();refreshActive();filters.hidden=true;resetViews();refreshGuidance();body.replaceChildren();back.hidden=false;renderStampCount();
+  // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+  body.append(create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.'));
   for(const route of RALLIES){const row=create('div');row.className='gm-sec';const summary=create('p');const updateSummary=()=>{const n=routeProg(route,stamps);summary.textContent=n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'');};updateSummary();stampViews.push(updateSummary);row.append(create('h3',route.name),create('p',route.story),summary);
+   const meter=create('progress'),suggestion=create('p'),unavailable=create('p');
+   meter.max=route.stops.length;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');
+   const updateMeter=()=>{meter.value=routeProg(route,stamps);
+    const suggested=nextRallyCard(route,stamps,landmarks);
+    const missing=route.stops.filter(id=>!stamps[id]&&!available(LORE.find(c=>c.id===id))).length;
+    suggestion.hidden=!suggested;suggestion.textContent=suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'';
+    unavailable.hidden=!missing;unavailable.textContent=missing?missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.':'';
+   };updateMeter();stampViews.push(updateMeter);row.append(meter,suggestion,unavailable);
    const follow=create('button');follow.type='button';let shownFollowing=false;const updateFollow=()=>{shownFollowing=active===route;follow.textContent=shownFollowing?'Stop following':'Follow '+route.name;follow.setAttribute('aria-pressed',String(shownFollowing));};updateFollow();stampViews.push(updateFollow);follow.onclick=()=>{refreshActive();if(!shownFollowing)setActive(route);else if(active===route)setActive(null);routeList(route.id)};row.append(follow);
-   for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card,true);const note=create('p');const updateRow=()=>{b.textContent=(stamps[id]?'✓ ':'')+card.title;note.textContent=card.place?card.place+' · '+instruction(card):stamps[id]?'Knowledge quiz · Collected':'Knowledge quiz';};updateRow();stampViews.push(updateRow);row.append(b,note);}body.append(row);if(focusRouteId===route.id)follow.focus?.({preventScroll:true});}
+   for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card,true);const note=create('p');const updateRow=()=>{b.textContent=(stamps[id]?'✓ ':'')+card.title;note.textContent=(card.place?card.place+' · ':'Knowledge quiz · ')+instruction(card);};updateRow();stampViews.push(updateRow);row.append(b,note);}body.append(row);if(focusRouteId===route.id)follow.focus?.({preventScroll:true});}
  }
  function home(){questBack.hidden=true;refreshStamps();refreshActive();filters.hidden=false;resetViews();refreshGuidance();body.replaceChildren();renderStampCount();back.hidden=true;
-  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p');const updateRow=()=>{button.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=card.category+(card.fiction?' · Fictional game activity':'')+(card.place||stamps[card.id]?' · '+instruction(card):'');};updateRow();stampViews.push(updateRow);row.append(button,note);body.append(row);cardRows.push([card,row,button]);}applyFilter();
+  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p');const updateRow=()=>{button.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=card.category+(card.fiction?' · Fictional game activity':'')+' · '+instruction(card);};updateRow();stampViews.push(updateRow);row.append(button,note);body.append(row);cardRows.push([card,row,button]);}applyFilter();
  }
  // Staged review adapted from UW PR #82 (6d357e3), inspired by SNU researchgames.js.
  function grant(card,feedback,continuation){
