@@ -383,6 +383,22 @@ export function quadHangingTwigs(tip,angle,heightAt,blocked=()=>false,scale=1){
  return result;
 }
 
+// Soft contact shading for the existing overlapping KAIST-derived lobes.
+// Use the same nominal ellipsoid envelopes at both LODs. This is a bounded
+// illustrative ambient-occlusion approximation, not measured irradiance.
+// No new geometry, textures, shaders, per-instance work or draw calls.
+export function quadCrownContactShade(x,y,z,lobes,own){
+ let overlap=0;
+ for(let i=0;i<lobes.length;i++){
+  if(i===own)continue;
+  const [cx,cy,cz,rx,ry,rz]=lobes[i];
+  const q=Math.hypot((x-cx)/rx,(y-cy)/ry,(z-cz)/rz);
+  const t=Math.max(0,Math.min(1,(1.18-q)/.33));
+  overlap=Math.max(overlap,t*t*(3-2*t));
+ }
+ return 1-.16*overlap;
+}
+
 // Direct adaptation of the authorized KAIST crown geometry in systems/tree-geometry.js
 // (campus-planting.js blob 6236eff7aced5291577c7d4d029bfebc2f53d5b4).
 function quadCrownGeometry(T, distant = false) {
@@ -404,8 +420,8 @@ function quadCrownGeometry(T, distant = false) {
       [.43,.23,-.31,.46,.48,.43],
       [-.36,.26,-.31,.44,.46,.45]
     ];
-    for (const [i, [cx, cy, cz, rx, ry, rz]] of lobes.entries()) {
-      const geo = new T.IcosahedronGeometry(1, !distant && i < 4 ? 1 : 0).rotateY(i * 1.71);
+    for (const [lobeIndex, [cx, cy, cz, rx, ry, rz]] of lobes.entries()) {
+      const geo = new T.IcosahedronGeometry(1, !distant && lobeIndex < 4 ? 1 : 0).rotateY(lobeIndex * 1.71);
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i);
@@ -421,9 +437,9 @@ function quadCrownGeometry(T, distant = false) {
         n.copy(v).multiplyScalar(radial + grad.dot(v)).sub(grad);
         n.set(n.x / rx, n.y / ry, n.z / rz).normalize();
         v.multiplyScalar(radial);
-        const y = v.y * ry + cy,
-          shade = 0.91 + 0.07 * y + 0.06 * ripple;
-        positions.push(v.x * rx + cx, y, v.z * rz + cz);
+        const x = v.x * rx + cx, y = v.y * ry + cy, z = v.z * rz + cz,
+          shade = (0.91 + 0.07 * y + 0.06 * ripple) * quadCrownContactShade(x,y,z,lobes,lobeIndex);
+        positions.push(x,y,z);
         colors.push(shade, shade, shade);
         normals.push(n.x, n.y, n.z);
       }
