@@ -405,18 +405,16 @@ function mappedDryProfile(profile,lakes,segments) {
 }
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791)return;
-  // Reuse the incomplete-collection guard from district/ai2-comparative-fieldwork (PR #113).
-  // A missing record or malformed name may conceal another Lake Union part.
-  if(!Array.isArray(terrain.polygons) ||
-     !Array.from(terrain.polygons).every(p=>p && typeof p==='object' && !Array.isArray(p) &&
-       typeof p.name==='string' && p.name.length>0 && p.name===p.name.trim()))return;
-  // Case or internal whitespace variants are not verified canonical names.
-  if(terrain.polygons.some(p=>p.name!=='Lake Union' && p.name.replace(/\s+/g,' ').toLowerCase()==='lake union'))return;
-  const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
-  if(!lakes.length)return;
-  // Reuse PR #113's separation of polygon geometry from its vertical datum.
-  // A missing or inconsistent level does not make mapped water walkable.
-  const level=lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level)?lakes[0].level:null;
+  // A malformed name can hide a Lake Union part, but a valid water
+  // polygon still constrains the walking route. Keep these checks separate.
+  if(!Array.isArray(terrain.polygons) || !terrain.polygons.length ||
+     !Array.from(terrain.polygons).every(p=>p && typeof p==='object' && !Array.isArray(p)))return;
+  const namesVerified=terrain.polygons.every(p=>typeof p.name==='string' &&
+    p.name.length>0 && p.name===p.name.trim() &&
+    (p.name==='Lake Union'||p.name.replace(/\s+/g,' ').toLowerCase()!=='lake union'));
+  const lakes=terrain.polygons.filter(p=>p.name==='Lake Union');
+  // Reuse PR #113's independent geometry and vertical datum checks.
+  const level=namesVerified&&lakes.length&&lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level)?lakes[0].level:null;
   // Multiple NHD parts may contain duplicate or intersecting exterior
   // rings. Without a verified polygon union their shared edges are not
   // trustworthy shoreline evidence. Fail closed for touching/overlapping
