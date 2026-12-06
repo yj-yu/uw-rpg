@@ -1168,6 +1168,17 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
      const nd=Math.abs(n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az));
      const kind=Math.abs(n.getY(i))>.5?'top':nt>nd?'end':'side';
      assert(Number.isFinite(uv.getX(i))&&Number.isFinite(uv.getY(i)));
+     if(kind==='end'){
+      const {start,end,near,far,eave,ridge}=p.roof;
+      const x=a.getX(i)+(baked?model.position.x:0)-ax,z=a.getZ(i)+(baked?model.position.z:0)-az;
+      const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az);
+      const depth=Math.min(d-near,far-d),phase=d>(near+far)/2?.5:0;
+      const pitch=2*(ridge-eave)/(far-near),tile=(end-start)/Math.ceil((end-start)/.75);
+      const top=eave+pitch*depth+.025+(.008-.025)*Math.max(0,Math.min(1,depth/.16));
+      const distance=(top-a.getY(i))/Math.hypot(1,pitch+(.008-.025)/.16);
+      const expected=t/tile+phase+(t<(end-start)/2?-1:1)*distance/tile;
+      assert(Math.abs(uv.getX(i)-expected)<2e-5);
+     }
      const key=[a.getX(i),a.getY(i),a.getZ(i)].map(v=>v.toFixed(5)).join(',');
      const list=groups.get(key)||[];list.push([kind,uv.getX(i),uv.getY(i)]);groups.set(key,list);
     }

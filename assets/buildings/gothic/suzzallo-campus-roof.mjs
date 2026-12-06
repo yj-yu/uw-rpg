@@ -485,7 +485,9 @@ const eaveReturnUV=(t,d,y,nt,nd,roof)=>{
     // Unfold each gable-end return outward from its own top edge.
     // Keep the same staggered tile phase at every shared top corner.
     const sign=t<(end-start)/2?-1:1;
-    return [t/tile+phase+sign*(top-y)/tile,depth/(2*course)];
+    // Use perpendicular distance from the tapered top edge on the end face.
+    const topPitch=pitch+(.008-.025)/.16;
+    return [t/tile+phase+sign*(top-y)/(tile*Math.hypot(1,topPitch)),depth/(2*course)];
   }
   // Both long vertical returns share the UV along their top edge with the
   // adjacent raised slate lip, then unfold down the solid vertical face.
