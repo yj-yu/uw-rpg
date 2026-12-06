@@ -1212,6 +1212,10 @@ for(const b of hits){
    assert(Math.abs(q.y+q.ht/2-(soffit.y-soffit.ht/2))<1e-8);
    assert(Math.abs(along(q))+q.w/2<cap.w/2);
    assert(Math.abs(outward(q))+q.d/2<cap.d/2);
+   const outerStrip=strips[2];
+   assert(Math.abs(outward(q)-outward(outerStrip))<1e-8);
+   assert(Math.abs(outward(q)-outward(outerStrip))+q.d/2<outerStrip.d/2);
+   assert(Math.abs(q.y+q.ht/2-(outerStrip.y-outerStrip.ht/2))<1e-8);
   }
   // Timber panel joints expose a recessed backing without changing the former face plane.
   const backing=p.panels.filter(a=>a.mat==='black'&&a.d===.08&&Math.abs(a.ht-(p.h/6-.06))<1e-8);
