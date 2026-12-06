@@ -601,7 +601,7 @@ export function researchPlan(b) {
       // Shallow black horizontal eyebrows over upper glazing on the photographed curved end.
       if(cap&&f>0){
        // Thin continuous-looking horizontal glazing division, estimated from the curved end.
-       add("black",t,cy+gh*.26,w,.052,.10,.135);
+       add("black",t,cy+gh*.26,w>.42?w-.125:w,.052,.10,.135);
        // Mapillary 1021371153329516: dark frame surrounds the broad end glazing.
        // Approximate the narrow jambs using the existing black metal batch.
        if(w>.42){
@@ -609,8 +609,11 @@ export function researchPlan(b) {
          add("black",t+side*(w/2-.035),cy,.055,gh,.11,.14);
         // Complete the dark perimeter visible around the projecting curved-end
         // glazing (Mapillary 1021371153329516). Estimated 55 mm head/sill rails.
+        // Jamb centres are 35 mm inboard and jambs are 55 mm wide:
+        // cut all horizontal profiles to the inner jamb faces (62.5 mm each).
+        // Avoid overlapping front faces at each corner, including setback bays.
         for(const side of [-1,1])
-         add("black",t,cy+side*(gh/2-.0275),w-.07,.055,.11,.14);
+         add("black",t,cy+side*(gh/2-.0275),w-.125,.055,.11,.14);
        }
       }
       if(cap&&f>=2){
@@ -621,10 +624,36 @@ export function researchPlan(b) {
       add("black",t,eastBase?cy:y+fh*.53,.055,eastBase?gh:fh*.87,.13,.12);
       if(door){
        const dh=Math.min(2.55,fh*.84),dw=Math.min(1.9,w*.9);
-       add("lobby",t,dh/2+.06,dw,dh,.09,.135);
-       for(const k of [-1,0,1])add("black",t+k*dw/2,dh/2+.06,.055,dh,.15,.19);
-       for(const k of [-1,1])add("metal",t+k*.12,dh*.48,.045,Math.min(.55,dh*.32),.075,.29);
+       // Mission Glass documents all-glass entrances. Fit two decorative
+       // leaves to the clear widths between the three existing metal posts.
+       // The head underside is 15 mm below the previous modeled leaf top.
+       // Estimated profiles only; retain the OSM shell and collision.
+       const jamb=.055,sill=.06,clearHeight=dh-.015;
+       // Close the modeled gap below both leaves and posts with a continuous
+       // dark threshold at grade. Dimensions are illustrative, not surveyed.
+       add("black",t,sill/2,dw+jamb,sill,.15,.19);
+       panels.at(-1).gatesEntry="threshold";
+       for(const k of [-1,1]){
+        add("lobby",t+k*dw/4,sill+clearHeight/2,dw/2-jamb,clearHeight,.09,.135);
+        panels.at(-1).gatesEntry="leaf";
+       }
+       for(const k of [-1,0,1]){
+        add("black",t+k*dw/2,sill+clearHeight/2,jamb,clearHeight,.15,.19);
+        panels.at(-1).gatesEntry="post";
+       }
+       // Connect the existing decorative pulls to the glass instead of
+       // leaving them floating 72.5 mm off the leaf. Mount dimensions estimated.
+       const pullHeight=Math.min(.55,dh*.32),pullY=dh*.48;
+       for(const k of [-1,1]){
+        add("metal",t+k*.12,pullY,.045,pullHeight,.075,.29);
+        panels.at(-1).gatesEntry="pull";
+        for(const end of [-1,1]){
+         add("metal",t+k*.12,pullY+end*(pullHeight/2-.045),.035,.035,.0725,.21625);
+         panels.at(-1).gatesEntry="mount";
+        }
+       }
        add("black",t,dh+.09,dw+.08,.09,.19,.18);
+       panels.at(-1).gatesEntry="head";
       }
      }
      add("black",t,y+fh-.045,bay-margin,.09,.18,.10);
@@ -743,6 +772,15 @@ export function researchPlan(b) {
        // Eight degrees is an estimated slope; preserve existing depth and facade footprint.
        const pitch=Math.PI/22,drop=.30*Math.sin(pitch);
        add("shade",t,y+fh*.91,w+.16,.13,.60,.29,angle,false,pitch);
+       // Ed LaCasse's LMN_UW_DSC_13 close-up shows a fine gridded shade underside.
+       // Five simplified transverse ribs suggest that rhythm without a full grille.
+       // Local coordinates follow the tilted shade; all sizes/counts are estimates.
+       if(w>.24)for(const s of [-.18,-.09,0,.09,.18]){
+        const v=-.073;
+        add("metal",t,y+fh*.91+v*Math.cos(pitch)-s*Math.sin(pitch),w-.20,.016,.018,
+          .29+v*Math.sin(pitch)+s*Math.cos(pitch),angle,false,pitch);
+        panels.at(-1).allenShadeRib=true;
+       }
        for(const k of [-1,1])add("metal",t+k*w*.43,y+fh*.88,.09,.12,.56,.29,angle,false,pitch);
        add("metal",t,y+fh*.91-drop,w+.18,.10,.08,.29+.30*Math.cos(pitch),angle,false,pitch);
        // Lara Swimmer's street-corner photograph shows triangular side supports
@@ -1161,7 +1199,9 @@ function allenMasonry(T,wall){
  bump.repeat.copy(map.repeat);
  bump.magFilter=map.magFilter;bump.minFilter=map.minFilter;
  bump.generateMipmaps=true;bump.needsUpdate=true;
- const material=wall.clone();material.color.setHex(0xc7a78e);material.map=map;
+ // The sRGB tile already contains the masonry color; avoid multiplying it
+ // by a second warm tint in the standard-material lighting pipeline.
+ const material=wall.clone();material.color.setHex(0xffffff);material.map=map;
  material.bumpMap=bump;material.bumpScale=.006;
  return material;
 }
@@ -1195,11 +1235,13 @@ function iebMasonry(T,wall){
 }
 // Project onto each vertical face's actual tangent rather than the dominant
 // world axis, so oblique OSM edges keep metric bond.
-function metricMasonryUV(shell){
+// Anchor vertical courses at the building ground datum, not the bottom of
+// the extruded foundation. A deeper DEM footing must not shift the visible bond.
+function metricMasonryUV(shell,base){
  const p=shell.attributes.position,n=shell.attributes.normal,uv=shell.attributes.uv;
  for(let i=0;i<p.count;i++){
   if(Math.abs(n.getY(i))>.001)continue;
-  uv.setXY(i,-n.getZ(i)*p.getX(i)+n.getX(i)*p.getZ(i),p.getY(i));
+  uv.setXY(i,-n.getZ(i)*p.getX(i)+n.getX(i)*p.getZ(i),p.getY(i)+base);
  }
  uv.needsUpdate=true;
 }
@@ -1217,7 +1259,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const addShell=(outline,base,depth,cap)=>{
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
-  if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell);
+  if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell,base);
   const mesh=new T.Mesh(shell,[cap,shellWall]);mesh.position.y=base;group.add(mesh);
  };
  if(plan.lowerRing){

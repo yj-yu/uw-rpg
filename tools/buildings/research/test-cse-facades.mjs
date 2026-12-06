@@ -198,6 +198,16 @@ for(const b of hits){
    const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
    const lips=p.panels.filter(q=>q.mat==='metal'&&q.d===.08&&q.pitch===a.pitch&&q.angle===a.angle&&Math.abs(along(q))<1e-7&&Math.abs(outward(q)-.30*Math.cos(a.pitch))<1e-7&&Math.abs(q.y-a.y+.30*Math.sin(a.pitch))<1e-7);
    assert.equal(lips.length,1);
+   const ribs=p.panels.filter(q=>q.allenShadeRib&&q.angle===a.angle&&Math.abs(along(q))<1e-7&&Math.abs(q.y-a.y)<.12&&Math.abs(outward(q))<.24);
+   assert.equal(ribs.length,a.w>.40?5:0);
+   for(const [i,q] of ribs.entries()){
+    const s=(i-2)*.09,v=-.073;
+    assert.equal(q.mat,'metal');assert.equal(q.pitch,a.pitch);
+    assert(Math.abs(q.w-(a.w-.36))<1e-8);assert.equal(q.ht,.016);assert.equal(q.d,.018);
+    assert(Math.abs(outward(q)-(v*Math.sin(a.pitch)+s*Math.cos(a.pitch)))<1e-7);
+    assert(Math.abs(q.y-a.y-(v*Math.cos(a.pitch)-s*Math.sin(a.pitch)))<1e-7);
+    assert(Math.abs(v+q.ht/2+.065)<1e-8);
+   }
    const struts=p.panels.filter(q=>q.allenShadeStrut&&q.angle===a.angle&&Math.abs(Math.abs(along(q))-(a.w-.16)*.43)<1e-7&&Math.abs(outward(q)+.015)<1e-7&&Math.abs(q.y-a.y+.23)<1e-7);
    assert.equal(struts.length,2);
    assert(along(struts[0])*along(struts[1])<0);
@@ -610,30 +620,32 @@ for(const b of hits){
    const q=p.ring[a.edge],r=p.ring[(a.edge+1)%p.ring.length];
    assert((q[0]+r[0])/2>maxX-16&&Math.sin(a.angle)>.35&&a.y>p.h/5);
    const glazing=p.panels.filter(g=>g.mat==='glass'&&g.edge===a.edge&&Math.abs(g.t-a.t)<1e-8&&Math.abs(g.y-a.y)<g.ht/2);
-   assert.equal(glazing.length,1);assert.equal(glazing[0].w,a.w);
+   assert.equal(glazing.length,1);
    const g=glazing[0],jambs=p.panels.filter(j=>j.mat==='black'&&j.d===.11&&j.edge===g.edge&&Math.abs(j.y-g.y)<1e-8&&Math.abs(j.t-g.t)<g.w/2+.10);
-   if(g.w>.42){
-    assert.equal(jambs.length,2);
+   const edgeLength=ring=>{const a=ring[g.edge],b=ring[(g.edge+1)%ring.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);};
+   const scale=g.y+g.ht/2<=p.splitY+1e-8?edgeLength(p.lowerRing)/edgeLength(p.ring):1;
+   if(jambs.length===2){
+    assert(Math.abs(a.w-(g.w-.125*scale))<1e-8);
     const along=j=>(j.x-g.x)*Math.cos(g.angle)-(j.z-g.z)*Math.sin(g.angle);
     const normal=j=>(j.x-g.x)*Math.sin(g.angle)+(j.z-g.z)*Math.cos(g.angle);
     assert(along(jambs[0])*along(jambs[1])<0);
     const rails=p.panels.filter(j=>j.mat==='black'&&j.ht===.055&&j.d===.11&&j.edge===g.edge&&Math.abs(j.t-g.t)<1e-8&&Math.abs(j.y-g.y)<g.ht/2);
     assert.equal(rails.length,2);
     assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
-    const edgeLength=ring=>{const a=ring[g.edge],b=ring[(g.edge+1)%ring.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);};
-    const scale=g.y+g.ht/2<=p.splitY+1e-8?edgeLength(p.lowerRing)/edgeLength(p.ring):1;
     for(const j of rails){
-     assert(Math.abs(j.w-(g.w-.07*scale))<1e-8);
+     assert(Math.abs(j.w-(g.w-.125*scale))<1e-8);
+     for(const jamb of jambs)assert(Math.abs(Math.abs(along(jamb))-jamb.w/2-j.w/2)<1e-7);
      assert(Math.abs(Math.abs(j.y-g.y)+j.ht/2-g.ht/2)<1e-8);
      assert(Math.abs(normal(j)-.075)<1e-7);
     }
     for(const j of jambs){
+     assert(Math.abs(Math.abs(along(j))-j.w/2-a.w/2)<1e-7);
      assert(Math.abs(j.ht-g.ht)<1e-8);
      assert(Math.abs(normal(j)-.075)<1e-7);
      assert(Math.abs(along(j))+j.w/2<=g.w/2+1e-7);
      assert(Math.abs(along(j))>g.w*.35);
     }
-   }
+   }else{assert.equal(jambs.length,0);assert.equal(g.w,a.w);}
 
   }
   const eyebrows=p.panels.filter(a=>a.mat==='black'&&a.d===.42);
@@ -1422,6 +1434,54 @@ for(const b of hits){
    }
   }
  }
+ if(p.profile.kind==='gates'){
+  const entries=p.panels.filter(a=>a.gatesEntry==='head');
+  assert(entries.length>0);
+  assert.equal(p.panels.filter(a=>a.gatesEntry==='leaf').length,entries.length*2);
+  assert.equal(p.panels.filter(a=>a.gatesEntry==='post').length,entries.length*3);
+  for(const head of entries){
+   const along=a=>(a.x-head.x)*Math.cos(head.angle)-(a.z-head.z)*Math.sin(head.angle);
+   const near=a=>a.edge===head.edge&&Math.abs(a.t-head.t)<head.w/2+.2;
+   const posts=p.panels.filter(a=>a.gatesEntry==='post'&&near(a)).sort((a,b)=>along(a)-along(b));
+   const leaves=p.panels.filter(a=>a.gatesEntry==='leaf'&&near(a)).sort((a,b)=>along(a)-along(b));
+   assert.equal(posts.length,3);assert.equal(leaves.length,2);
+   const thresholds=p.panels.filter(a=>a.gatesEntry==='threshold'&&near(a));
+   assert.equal(thresholds.length,1);
+   const threshold=thresholds[0];
+   assert.equal(threshold.mat,'black');
+   assert(Math.abs(threshold.y-threshold.ht/2)<1e-8);
+   assert(Math.abs(threshold.y+threshold.ht/2-.06)<1e-8);
+   assert(Math.abs(along(threshold)-threshold.w/2-along(posts[0])+posts[0].w/2)<1e-7);
+   assert(Math.abs(along(threshold)+threshold.w/2-along(posts[2])-posts[2].w/2)<1e-7);
+   assert.equal(threshold.d,posts[0].d);
+   for(const a of [...posts,...leaves]){
+    assert(Math.abs(a.y-a.ht/2-.06)<1e-8);
+    assert(Math.abs(a.y+a.ht/2-(head.y-head.ht/2))<1e-8);
+   }
+   const pulls=p.panels.filter(a=>a.gatesEntry==='pull'&&near(a)).sort((a,b)=>along(a)-along(b));
+   const mounts=p.panels.filter(a=>a.gatesEntry==='mount'&&near(a));
+   assert.equal(pulls.length,2);assert.equal(mounts.length,4);
+   const outward=a=>(a.x-head.x)*Math.sin(head.angle)+(a.z-head.z)*Math.cos(head.angle);
+   for(let i=0;i<2;i++){
+    const pull=pulls[i],leaf=leaves[i],supports=mounts.filter(a=>Math.abs(along(a)-along(pull))<1e-7);
+    assert.equal(supports.length,2);
+    assert(Math.abs(along(pull)-along(leaf))+pull.w/2<=leaf.w/2+1e-8);
+    for(const a of supports){
+     assert(Math.abs(outward(a)-a.d/2-outward(leaf)-leaf.d/2)<1e-7);
+     assert(Math.abs(outward(a)+a.d/2-outward(pull)+pull.d/2)<1e-7);
+     assert(Math.abs(a.y-pull.y)+a.ht/2<=pull.ht/2+1e-8);
+     assert(Math.abs(a.y-leaf.y)+a.ht/2<=leaf.ht/2+1e-8);
+    }
+    assert(supports[0].y!==supports[1].y);
+   }
+   for(let i=0;i<2;i++){
+    const a=leaves[i],left=posts[i],right=posts[i+1];
+    assert(Math.abs(along(a)-a.w/2-along(left)-left.w/2)<1e-7);
+    assert(Math.abs(along(a)+a.w/2-along(right)+right.w/2)<1e-7);
+    assert(a.w>0);
+   }
+  }
+ }
  for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?(a.roofPavilion?3.251:.79):p.profile.kind==='allen'?(a.allenPenthouse?1.601:.70):.29):.001));}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
@@ -1459,6 +1519,8 @@ for(const b of hits){
  if(p.profile.kind==='allen'){
   const shell=m.children.find(c=>!c.isInstancedMesh),map=shell.material[1].map;
   assert(map&&map.isDataTexture);assert.equal(map.image.width,128);assert.equal(map.image.height,64);
+  assert.equal(shell.material[1].color.getHex(),0xffffff);
+  assert.equal(shell.material[0].color.getHex(),0x52595d);
   assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
   assert.equal(map.colorSpace,T.SRGBColorSpace);assert.equal(map.generateMipmaps,true);
   assert(Math.abs(map.repeat.x-1/.46)<1e-8);assert(Math.abs(map.repeat.y-1/.152)<1e-8);
@@ -1527,6 +1589,18 @@ for(const b of hits){
  assert(Math.abs(gb.min.y+4.25)<.001);assert(Math.abs(gb.max.y-roofTop)<.001);
  assert(Math.abs(gb.min.x-bounds.min.x)<.001&&Math.abs(gb.max.x-bounds.max.x)<.001);
  assert(Math.abs(gb.min.z-bounds.min.z)<.001&&Math.abs(gb.max.z-bounds.max.z)<.001);
+ if(p.profile.kind==='allen'||p.profile.kind==='ieb'){
+  const shell=grounded.children.find(c=>!c.isInstancedMesh);
+  const {position:pos,normal,uv}=shell.geometry.attributes;
+  let bottom=0,top=0;
+  for(let i=0;i<pos.count;i++)if(Math.abs(normal.getY(i))<=.001){
+   const y=pos.getY(i)+shell.position.y;
+   assert(Math.abs(uv.getY(i)-y)<1e-5);
+   if(Math.abs(y+4.25)<1e-5)bottom++;
+   if(Math.abs(y-p.h)<1e-5)top++;
+  }
+  assert(bottom>0&&top>0);
+ }
  assert.equal(grounded.children.length,m.children.length);
  assert.equal(grounded.userData.height,m.userData.height);
  console.log(b.id,p.profile.kind,p.panels.length,'instances',m.children.length,'draw objects');
