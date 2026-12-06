@@ -637,7 +637,17 @@ export function researchPlan(b) {
         add("black",t+k*dw/2,sill+clearHeight/2,jamb,clearHeight,.15,.19);
         panels.at(-1).gatesEntry="post";
        }
-       for(const k of [-1,1])add("metal",t+k*.12,dh*.48,.045,Math.min(.55,dh*.32),.075,.29);
+       // Connect the existing decorative pulls to the glass instead of
+       // leaving them floating 72.5 mm off the leaf. Mount dimensions estimated.
+       const pullHeight=Math.min(.55,dh*.32),pullY=dh*.48;
+       for(const k of [-1,1]){
+        add("metal",t+k*.12,pullY,.045,pullHeight,.075,.29);
+        panels.at(-1).gatesEntry="pull";
+        for(const end of [-1,1]){
+         add("metal",t+k*.12,pullY+end*(pullHeight/2-.045),.035,.035,.0725,.21625);
+         panels.at(-1).gatesEntry="mount";
+        }
+       }
        add("black",t,dh+.09,dw+.08,.09,.19,.18);
        panels.at(-1).gatesEntry="head";
       }
