@@ -375,19 +375,15 @@ export function gableBrickRoughness(x,y){
   return distance===0?255:distance===1?244:232;
 }
 
-// Reconstruct the mortar mask from the compact height/roughness atlas at
-// diffuse texel centers. A 128x64 color atlas has twice the linear resolution
-// of the repeated 64x32 relief field; a one-pixel color joint otherwise sits
-// off-center and appears narrower than its corresponding recess.
+// The compact 64x32 relief atlas repeats twice in each axis, so its
+// effective texel density matches the 128x64 diffuse atlas. Use the same
+// joint and eased arris distances: a subtle mortar tint on the beveled
+// neighboring texel softens the formerly binary color transition.
 export function gableMortarCoverage(x,y){
-  const u=x/2-.25,v=y/2-.25,i=Math.floor(u),j=Math.floor(v);
-  const fx=u-i,fy=v-j;
-  const joint=(a,b)=>{
-    const px=((a%64)+64)%64,py=((b%32)+32)%32;
-    return py%16===0||(px+Math.floor(py/16)*16)%32===0?1:0;
-  };
-  return (1-fy)*((1-fx)*joint(i,j)+fx*joint(i+1,j))+
-    fy*((1-fx)*joint(i,j+1)+fx*joint(i+1,j+1));
+  const px=((x%64)+64)%64,py=((y%32)+32)%32;
+  const u=(px+Math.floor(py/16)*16)%32,v=py%16;
+  const distance=Math.min(u,32-u,v,16-v);
+  return distance===0?1:distance===1?.25:0;
 }
 
 function addGableMasonry(T,p,scenes,baked){
