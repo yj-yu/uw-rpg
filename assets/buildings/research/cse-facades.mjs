@@ -581,7 +581,8 @@ export function researchPlan(b) {
       // Model a dark glazing cue with narrow metal frame, not a verified doorway.
       // Keep the entire cue on the lower ring and below the clay edge.
       if(short&&!low){
-       const bottom=.10,top=center-panelHeight/2-.08,gh=top-bottom,gw=w-.12;
+       // Seat the recess on the existing 560 mm plinth rather than burying its sill.
+       const bottom=.56,top=center-panelHeight/2-.08,gh=top-bottom,gw=w-.12;
        if(gh>.20&&gw>.25){
         const cy=(bottom+top)/2;
         add("glass",t,cy,gw,gh,.085,.065);
