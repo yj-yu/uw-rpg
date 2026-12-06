@@ -5,7 +5,7 @@ const src=readFileSync(new URL('../systems/campus-shuttle.js',import.meta.url),'
 const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:0,toArray(){return [this.x,this.y,this.z]}},children:[],userData:{animate(){}}}}
 export function placeVehicleOnGround(mesh,x,z,yaw,height){Object.assign(mesh.position,{x,y:height(x,z),z});mesh.yaw=yaw;}`);
 const streets=asModule('export const mappedRoadWidth=()=>7;');
-const {advanceShuttleMotion,addCampusShuttle}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
+const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
 let s={at:99.98,nextAt:100,nextIndex:0,speed:.05,waiting:0};
 advanceShuttleMotion(s,.5,100,[0,40],7.2,false);
 assert.equal(s.at,100);
@@ -53,3 +53,35 @@ assert.deepEqual(pos(),now,'player at current vehicle position must trigger yiel
 const flat=roads.map(r=>({...r,points:[[0,0],[0,0]]}));
 assert.equal(addCampusShuttle({},scene,flat,()=>0),null);
 console.log('Shuttle cursor, dwell, wrap, yield and culling regression passed');
+
+// Direct samples on a synthetic closed 20m square, with a change in road width.
+// The actual OSM route is unchanged; the lane offset joins must be continuous.
+const square={distance:80,segments:[
+  {x:0,z:0,ux:1,uz:0,length:20,distance:0,offset:2},
+  {x:20,z:0,ux:0,uz:1,length:20,distance:20,offset:4},
+  {x:20,z:20,ux:-1,uz:0,length:20,distance:40,offset:2},
+  {x:0,z:20,ux:0,uz:-1,length:20,distance:60,offset:2}
+]};
+const point=d=>sampleShuttleRoute(square,d);
+assert.deepEqual(point(10),[10,2]);
+assert.deepEqual(point(30),[16,10]);
+assert.deepEqual(point(20),[18,1]);
+for(const vertex of [0,20,40,60,80]){
+  const a=point(vertex-.0001),b=point(vertex+.0001);
+  assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<.001,'continuous lane join at '+vertex);
+}
+assert.deepEqual(point(-5),point(75));
+assert.deepEqual(point(165),point(5));
+// Short adjacent segments must not cause the two blending regions to overlap.
+const short={distance:4,segments:[
+  {x:0,z:0,ux:1,uz:0,length:1,distance:0,offset:1},
+  {x:1,z:0,ux:0,uz:1,length:1,distance:1,offset:1},
+  {x:1,z:1,ux:-1,uz:0,length:1,distance:2,offset:1},
+  {x:0,z:1,ux:0,uz:-1,length:1,distance:3,offset:1}
+]};
+assert.deepEqual(sampleShuttleRoute(short,.5),[.5,1]);
+for(const vertex of [0,1,2,3,4]){
+  const a=sampleShuttleRoute(short,vertex-.0001),b=sampleShuttleRoute(short,vertex+.0001);
+  assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<.001);
+}
+console.log('Continuous lane joins, width changes, short segments and wrap passed');
