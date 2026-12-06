@@ -55,7 +55,11 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
  const segments=[];
  for(const r of world.roads||[]){
   const t=r.tags||{},k=String(t.highway||'').replace(/_link$/,'');
-  if(!Object.hasOwn(widths,k)||(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||Number(t.layer||0)!==0)continue;
+  // Ground-level line features only, following the existing Ave storefront
+  // adapter and KAIST campus-roads indoor exclusion. An area outline is
+  // not a centerline, and indoor ways cannot anchor outdoor furniture.
+  if(!Object.hasOwn(widths,k)||(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||Number(t.layer||0)!==0||
+     (t.indoor&&t.indoor!=='no')||t.area==='yes'||['underground','underwater'].includes(t.location))continue;
   // Reuse the current renderer's KAIST-derived width policy, including
   // imperial tags, one-way lane widths and mapped sidewalk subtypes. The
   // old independent review branch predates this export: keep its exact
@@ -64,7 +68,9 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
    ?streets.streetVisualWidth(t)
    :Number.isFinite(w)&&w>0&&w<50?w:widths[k];
   for(let i=1;i<(r.points||[]).length;i++){
-   const [x,z]=r.points[i-1],dx=r.points[i][0]-x,dz=r.points[i][1]-z,l=Math.hypot(dx,dz);
+   const a=r.points[i-1],b=r.points[i];
+   if(![a,b].every(p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])))continue;
+   const [x,z]=a,dx=b[0]-x,dz=b[1]-z,l=Math.hypot(dx,dz);
    if(l>.2)segments.push({x,z,ux:dx/l,uz:dz/l,l,width,motor:motor.test(k),ave:/^University Way (NE|Northeast)$/i.test(t.name||''),id:r.id});
   }
  }
@@ -85,7 +91,10 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
   if(!id||a.CURRENT_STATUS!=='INSVC'||f.geometry?.type!=='Point'||!Array.isArray(p)||p.length<2||!p.slice(0,2).every(Number.isFinite)){rejected.invalid++;continue;}
   if(seen.has(id)){rejected.duplicate++;continue;}seen.add(id);
   const x=(p[0]-lon)*scale,z=(lat-p[1])*110574;
-  const local=segments.filter(s=>distance(x,z,s)<=25);
+  // The shared width contract accepts carriageways up to 50 m. A wide
+  // segment beyond the old 25 m centerline search can still intersect
+  // the rack rectangle. Expand only its broad phase; keep exact clearance.
+  const local=segments.filter(s=>distance(x,z,s)<=Math.max(25,s.width/2+Math.hypot(1.85,.344)+.18));
   const near=local.filter(s=>s.ave&&s.motor).sort((a,b)=>distance(x,z,a)-distance(x,z,b))[0];
   if(!near||distance(x,z,near)>18){rejected.offAve++;continue;}
   const cap=Number(a.RACK_CAPACITY),known=Number.isFinite(cap)&&cap>0?cap:null;
