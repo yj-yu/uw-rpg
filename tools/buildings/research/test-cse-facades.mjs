@@ -839,7 +839,26 @@ for(const b of hits){
     assert(Math.abs(along(a)+a.w/2-along(sortedPosts[i+1])+sortedPosts[i+1].w/2)<1e-7);
    }
   assert(transom.y-transom.ht/2>leaves[0].y+leaves[0].ht/2);
-  assert.equal(p.panels.filter(a=>a.mat==='metal'&&a.ht===.46&&a.d===.075).length,2);
+  const hardware=p.panels.filter(a=>a.iebEntryHardware);
+  const pulls=hardware.filter(a=>a.iebEntryHardware==='pull');
+  const mounts=hardware.filter(a=>a.iebEntryHardware==='mount');
+  assert.equal(pulls.length,2);assert.equal(mounts.length,4);
+  const hardwareOutward=(a,b)=>(a.x-b.x)*Math.sin(b.angle)+(a.z-b.z)*Math.cos(b.angle);
+  for(const pull of pulls){
+   const leaf=leaves.find(a=>Math.abs(along(pull)-along(a))+pull.w/2<a.w/2);
+   assert(leaf);assert.equal(pull.mat,'metal');assert.equal(pull.ht,.46);
+   assert.equal(pull.d,.075);
+   const matching=mounts.filter(a=>Math.abs(along(a)-along(pull))<1e-7);
+   assert.equal(matching.length,2);
+   for(const a of matching){
+    assert.equal(a.angle,leaf.angle);assert.equal(a.mat,'metal');
+    assert(Math.abs(hardwareOutward(a,leaf)-a.d/2-leaf.d/2)<1e-7);
+    assert(Math.abs(hardwareOutward(pull,a)-pull.d/2-a.d/2)<1e-7);
+    assert(Math.abs(Math.abs(a.y-pull.y)-.16)<1e-7);
+    assert(Math.abs(a.y-pull.y)+a.ht/2<pull.ht/2);
+    assert(Math.abs(a.y-leaf.y)+a.ht/2<leaf.ht/2);
+   }
+  }
   assert(p.panels.some(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07));
   const accents=p.panels.filter(a=>a.mat==='iebAccent');
   assert(accents.length>0&&accents.every(a=>a.masonryAccent&&a.w>=.12&&a.w<=.22&&a.ht===.075&&a.d===.022));
