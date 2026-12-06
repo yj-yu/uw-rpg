@@ -115,6 +115,18 @@ export function promenadeDrape(geometry){
  if(!pos||!Number.isInteger(nx)||!Number.isInteger(nz)||nx<1||nz<1||pos.count!==(nx+1)*(nz+1))return null;
  const x0=pos.getX(0),z0=pos.getZ(0),x1=pos.getX(nx),z1=pos.getZ(nz*(nx+1));
  if(![x0,z0,x1,z1].every(Number.isFinite)||!(x1>x0&&z1>z0))return null;
+ // The shared KAIST clipper and triangleHeight assume the exact NE–SW
+ // diagonal in every indexed Three.js PlaneGeometry cell. Coordinates alone
+ // cannot detect a flipped diagonal, missing face or alternate draw topology.
+ const index=geometry.index;
+ if(!index||index.itemSize!==1||index.count!==nx*nz*6)return null;
+ const indices=index.array,stride=nx+1;
+ if(!indices||indices.length!==index.count)return null;
+ for(let row=0,k=0;row<nz;row++)for(let col=0;col<nx;col++,k+=6){
+  const a=row*stride+col,b=a+stride,c=b+1,d=a+1;
+  if(indices[k]!==a||indices[k+1]!==b||indices[k+2]!==d||
+     indices[k+3]!==b||indices[k+4]!==c||indices[k+5]!==d)return null;
+ }
  const gx=(x1-x0)/nx,gz=(z1-z0)/nz;
  // The shared KAIST diagonal sampler assumes a rectangular, ordered grid.
  // Three.js constructs/translates Float32 vertices in two steps; allow
@@ -138,7 +150,8 @@ export function promenadeDrape(geometry){
  const contains=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&x>=x0&&x<=x1&&z>=z0&&z<=z1;
  return {height,ground:geometry,contains,split(points,emit){
   // Reject nonfinite coordinates too; retain UV payloads after x/z.
-  if(points.some(([x,z])=>!contains(x,z)))return false;
+  if(!Array.isArray(points)||points.length<3||typeof emit!=='function')return false;
+  for(const q of points)if(!Array.isArray(q)||q.length<2||!contains(q[0],q[1]))return false;
   subdivide(points,emit);return true;
  }};
 }
