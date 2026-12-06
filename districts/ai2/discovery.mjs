@@ -49,11 +49,12 @@ const nonGroundWalk = t => ['bridge','tunnel','ford','indoor','area','crossing_l
 // The shared blocked() only checks water and map bounds at its center, not
 // at the requested collision radius. Probe the surrounding player clearance
 // too, without inventing shoreline geometry or another collision engine.
+const checkpointClearanceRadius=1;
 function clearCheckpoint(p, blocked) {
-  if (blocked(p.x,p.z,1)) return false;
+  if (blocked(p.x,p.z,checkpointClearanceRadius)) return false;
   for(let i=0;i<8;i++){
     const a=i*Math.PI/4;
-    if(blocked(p.x+Math.cos(a),p.z+Math.sin(a),1)) return false;
+    if(blocked(p.x+Math.cos(a)*checkpointClearanceRadius,p.z+Math.sin(a)*checkpointClearanceRadius,checkpointClearanceRadius)) return false;
   }
   return true;
 }
@@ -426,7 +427,7 @@ function minimumMappedClearance(profile,segments,world) {
   // route must be farther from the crop than its nearest mapped water.
   const coverage=Math.min(...profile.map(({xz:[x,z]})=>distanceToCoverageEdge({x,z},world)));
   return Number.isFinite(distance)&&Number.isFinite(coverage)&&distance+.002<coverage?
-    Math.round(distance*10)/10:null;
+    distance:null;
 }
 // Validate each independent water feature before using its geometry. A damaged
 // sibling cannot erase a positive collision with an intact feature.
@@ -520,10 +521,21 @@ function attachWaterEvidence(target, terrain, world, prepared) {
       minimumMappedClearance(target.approachProfile,segments,world):null;
     const alternative=target.localNhdEvidence.alternativeDry===true?
       minimumMappedClearance(target.alternativeApproachProfile,segments,world):null;
-    if(primary!==null||alternative!==null)target.mappedWaterClearance={
-      ...(primary!==null?{primaryMetres:primary}:{}),
-      ...(alternative!==null?{alternativeMetres:alternative}:{})
-    };
+    if(primary!==null||alternative!==null){
+      const rounded=n=>Math.round(n*10)/10||0;
+      target.mappedWaterClearance={
+        ...(primary!==null?{primaryMetres:rounded(primary)}:{}),
+        ...(alternative!==null?{alternativeMetres:rounded(alternative)}:{})
+      };
+      // The shared collision probes are discrete; the full centreline
+      // distance can reveal a mapped edge inside their one-metre envelope.
+      // Compare before display rounding (0.96 and 1.04 both display as 1.0).
+      // This is a model proximity observation, not an actual path width.
+      target.mappedWaterProbeOverlap={
+        ...(primary!==null?{primary:primary<=checkpointClearanceRadius}:{}),
+        ...(alternative!==null?{alternative:alternative<=checkpointClearanceRadius}:{})
+      };
+    }
   }
   if(!complete || !shorelineSite)return;
   // Geometry has been checked independently, so preserve conflict warnings
@@ -614,15 +626,17 @@ function withFieldNotes(target) {
   const alternativeConflict=target.localNhdEvidence?.alternativeDry===false;
   const primaryUnknown=target.localNhdEvidence?.primaryDry===null;
   const alternativeUnknown=target.localNhdEvidence?.alternativeDry===null;
+  const primaryNear=target.mappedWaterProbeOverlap?.primary===true;
+  const alternativeNear=target.mappedWaterProbeOverlap?.alternative===true;
   const a=target.approach, entry=a?.points?.[0];
   if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
     const dx=entry[0]-target.x,dz=entry[1]-target.z;
-    const direction=!primaryConflict&&!primaryUnknown&&Math.hypot(dx,dz)>=1?
+    const direction=!primaryConflict&&!primaryUnknown&&!primaryNear&&Math.hypot(dx,dz)>=1?
       ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
     const rise=a.netRiseMetres;
     const change=rise===0?'no net elevation change at 0.1 m precision':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
-    if(!primaryConflict&&!primaryUnknown&&Number.isInteger(a.arrivalBearingDegrees))
+    if(!primaryConflict&&!primaryUnknown&&!primaryNear&&Number.isInteger(a.arrivalBearingDegrees))
       notes.push('Mapped final-leg walking heading: '+a.arrivalBearingDegrees+'° (north = 0°).');
     if(Number.isFinite(a.entryChordMetres)&&a.entryChordMetres<o.approachMetres-.1)
       notes.push('The mapped approach bends or doubles back: '+a.entryChordMetres.toFixed(1)+' m straight-line separation versus '+o.approachMetres+' m along the path.');
@@ -638,9 +652,14 @@ function withFieldNotes(target) {
   if(primaryConflict)notes.push('Primary entry conflicts with mapped NHD water; its sampled grades are model observations, not a confirmed dry walking route.');
   if(alternativeConflict)notes.push('Alternative entry conflicts with mapped NHD water; do not use it as a dry walking route.');
   if(primaryUnknown||alternativeUnknown)notes.push('Incomplete mapped NHD geometry; an unverified entry is not a confirmed dry walking route.');
+  if(primaryNear||alternativeNear){
+    const entries=[primaryNear?'primary':null,alternativeNear?'alternative':null].filter(Boolean);
+    notes.push('Field task: '+entries.join(' and ')+' mapped path centreline'+(entries.length===1?' is':'s are')+
+      ' within the '+checkpointClearanceRadius+' m collision-probe radius of a mapped NHD water edge. Walking headings for these entries are withheld; discrete probes do not establish continuous clearance or surveyed path width.');
+  }
   if(alt){
-    notes.push((alternativeUnknown?'Alternative model entry (NHD unverified): maximum sampled grade ':alternativeConflict?'Alternative model entry (NHD conflict): maximum sampled grade ':'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade ')+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
-    if(!alternativeConflict&&!alternativeUnknown&&Number.isInteger(alt.arrivalBearingDegrees))
+    notes.push((alternativeUnknown?'Alternative model entry (NHD unverified): maximum sampled grade ':alternativeConflict?'Alternative model entry (NHD conflict): maximum sampled grade ':alternativeNear?'Alternative model entry (near mapped water): maximum sampled grade ':'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade ')+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
+    if(!alternativeConflict&&!alternativeUnknown&&!alternativeNear&&Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     // Reuse the comparative journal's independent alternative elevation log
     // (PR #113). The profile is already sampled by the live terrain adapter.
