@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {gableBrickShade,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const decodeRoof=async detail=>{
@@ -491,14 +491,22 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const data=tex.image.data;
  const mortar=new T.Color(0xb7a58e),brick=new T.Color(0x986c51);
  for(const m of [high,low])assert(m.material.color.equals(new T.Color(0xffffff)));
- const shades=[226,238,230,232,235,229,237,225,231,236,227,234,233,224,239,228];
+ const brickSamples=new Map();
  for(let y=0;y<64;y++)for(let x=0;x<128;x++){
   const row=Math.floor(y/16),column=Math.floor(((x+row*16)%128)/32);
   const joint=y%16===0||(x+row*16)%32===0;
-  const color=joint?mortar:brick,shade=joint?1:shades[row*4+column]/255;
+  const color=joint?mortar:brick,shade=gableBrickShade(x,y);
+  if(joint)assert.equal(shade,1);
+  else {
+   assert(shade>=214/255&&shade<=246/255);
+   const k=row*4+column;if(!brickSamples.has(k))brickSamples.set(k,new Set());
+   brickSamples.get(k).add(Math.round(shade*255));
+  }
   const i=4*(y*128+x);
   assert.deepEqual([...data.slice(i,i+4)],[...['r','g','b'].map(k=>Math.round(255*color[k]*shade)),255]);
  }
+ assert.equal(brickSamples.size,16);
+ for(const samples of brickSamples.values())assert(samples.size>=8);
  const shadeAt=(row,col)=>data[4*((row*16+8)*128+(col*32+16-row*16+128)%128)];
  assert(new Set(Array.from({length:16},(_,i)=>shadeAt(Math.floor(i/4),i%4))).size>=5);
  assert(data[4*128]>shadeAt(1,0));

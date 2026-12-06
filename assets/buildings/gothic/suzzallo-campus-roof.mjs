@@ -353,6 +353,20 @@ function supportedCampusSuzzalloRoof(T,entry){
 // historic bond. One small repeat texture for both gable ends and both LODs.
 // Bake the existing brick palette and an estimated warm mortar into linear RGB.
 // A separate compact linear height field keeps shade independent of relief.
+export function gableBrickShade(x,y){
+  const row=Math.floor(y/16),shift=row*16;
+  const along=(x+shift)%128,column=Math.floor(along/32);
+  const u=along%32,v=y%16;
+  if(u===0||v===0)return 1;
+  const shades=[226,238,230,232,235,229,237,225,231,236,227,234,233,224,239,228];
+  const phase=(row*4+column)*2.399963229728653;
+  // Low-amplitude clay variation inside each brick, not a sampled historic
+  // texture. The mortar centerline and metric bond remain unchanged.
+  const grain=4*Math.sin(u*.49+v*.37+phase)+3*Math.cos(u*.17-v*.61+phase*.7);
+  const arris=Math.min(u,32-u,v,16-v)===1?3:0;
+  return (shades[row*4+column]+grain-arris)/255;
+}
+
 function addGableMasonry(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -362,13 +376,11 @@ function addGableMasonry(T,p,scenes,baked){
   // Four courses and four bricks per repeat suppress the conspicuous two-brick
   // color tiling without changing the existing estimated brick dimensions.
   const width=128,height=64,pixels=new Uint8Array(width*height*4);
-  const brickShades=[226,238,230,232,235,229,237,225,231,236,227,234,233,224,239,228];
   const brick=new T.Color(0x986c51),mortar=new T.Color(0xb7a58e);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const row=Math.floor(y/16),shift=row*16;
-    const column=Math.floor(((x+shift)%width)/32);
     const joint=y%16===0||((x+shift)%32===0);
-    const shade=joint?1:brickShades[row*4+column]/255;
+    const shade=gableBrickShade(x,y);
     const color=joint?mortar:brick;
     const i=(y*width+x)*4;
     pixels.set([Math.round(255*color.r*shade),Math.round(255*color.g*shade),Math.round(255*color.b*shade),255],i);
