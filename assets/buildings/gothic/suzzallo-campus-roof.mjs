@@ -367,6 +367,14 @@ export function gableBrickShade(x,y){
   return (shades[row*4+column]+grain-arris)/255;
 }
 
+// Ease the roughness across the same estimated brick arris as the height field.
+// Keep the matte mortar and brick interiors unchanged; no additional atlas.
+export function gableBrickRoughness(x,y){
+  const u=(x+Math.floor(y/16)*16)%32,v=y%16;
+  const distance=Math.min(u,32-u,v,16-v);
+  return distance===0?255:distance===1?244:232;
+}
+
 function addGableMasonry(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -412,8 +420,7 @@ function addGableMasonry(T,p,scenes,baked){
   // roughness field aligned to the same estimated running bond.
   const roughPixels=new Uint8Array(bw*bh*4);
   for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
-    const joint=y%16===0||(x+Math.floor(y/16)*16)%32===0;
-    const value=joint?255:232;
+    const value=gableBrickRoughness(x,y);
     roughPixels.set([value,value,value,255],4*(y*bw+x));
   }
   const rough=new T.DataTexture(roughPixels,bw,bh,T.RGBAFormat,T.UnsignedByteType);
