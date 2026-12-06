@@ -974,3 +974,26 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(model.children.length,before);
  }
 }
+
+
+// Both LODs use the exact tapered eave-plane normals rather than normals
+// calculated from rounded model-local coordinates.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
+ try{
+  const pitch=2*(ridge-eave)/(far-near)+(.008-.025)/.16;
+  const upward=1/Math.hypot(1,pitch),arrays=[];
+  for(const scene of [hi,lo]){
+   let mesh;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing slate eave edging')mesh=o;});
+   assert(mesh);
+   const g=mesh.geometry,n=g.attributes.normal;
+   for(let i=0;i<n.count;i++){
+    assert(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<1e-6);
+    assert(Math.abs(n.getY(i))<1e-7||Math.abs(n.getY(i)-upward)<1e-6);
+   }
+   arrays.push(Array.from(n.array));
+  }
+  assert.deepEqual(arrays[0],arrays[1]);
+ }finally{model.remove(root);}
+}
