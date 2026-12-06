@@ -1313,7 +1313,7 @@ function linkWidthRegression(buildStreets,streetVisualWidth,world,assert){
  for(const road of world.roads){
   const tags=road.tags||{},fallback=widths[tags.highway];
   if(!fallback)continue;
-  const eligible=['yes','1','true','-1'].includes(tags.oneway)&&(!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&tags.width==null&&['1','2'].includes(String(tags.lanes));
+  const eligible=streetDirection(tags)!==0&&(!tags.bridge||tags.bridge==='no')&&exteriorStreet(tags)&&tags.width==null&&['1','2'].includes(String(tags.lanes));
   if(eligible){
    const expected=tags.lanes==='1'?3.45:6.5;
    near(streetVisualWidth(tags),expected,'Mapped connector '+road.id);
@@ -1835,3 +1835,77 @@ function roundaboutPaintRegression(buildStreets,streetDirection,streetLaneCount,
  return checks;
 }
 console.log('OSM roundabout one-way paint assertions:',roundaboutPaintRegression(buildStreets,streetDirection,streetLaneCount,sharedTurnBounds,sharrowDirections,assert));
+
+ 
+// Width and paint must consume the same SNU-derived OSM direction adapter.
+// The KAIST lane-width formula is an estimate, not a surveyed road width.
+function roundaboutWidthRegression(streetVisualWidth,buildStreets,assert){
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const points=[[0,0],[10,0],[10,10],[0,10],[0,0]];
+ let checks=0;
+ const eq=(a,b)=>{assert.deepEqual(a,b);checks++};
+ for(const highway of ['primary','secondary','tertiary','residential','service','primary_link','motorway_link','footway']){
+  for(const lanes of [undefined,'1','2','3','4','2;3']){
+   for(const extra of [{},{width:'5 m'},{bridge:'yes'},{tunnel:'yes'},{service:'driveway'},{'parking:right':'lane'},{layer:'1'},{width:'unknown'}]){
+    const tags={highway,lanes,junction:'roundabout',...extra};
+    eq(streetVisualWidth(tags),streetVisualWidth({...tags,oneway:'yes'}));
+   }
+  }
+ }
+ const base={highway:'residential',junction:'roundabout',lanes:'1',sidewalk:'no'};
+ eq(Math.round(streetVisualWidth(base)*100),345);
+ eq(streetVisualWidth({...base,lanes:'2'}),6.5);
+ eq(streetVisualWidth({...base,oneway:'no'}),6);
+ eq(streetVisualWidth({...base,oneway:'reversible'}),6);
+ eq(streetVisualWidth({...base,junction:'circular'}),6);
+ eq(streetVisualWidth({...base,width:'5 m'}),5);
+ eq(streetVisualWidth({...base,bridge:'yes'}),6);
+ eq(streetVisualWidth({...base,'parking:right':'lane'}),6);
+ const render=tags=>buildStreets(T,{add(){}},[{id:1,tags,points}],(x,z)=>.03*x+.01*z);
+ eq(render(base),render({...base,oneway:'yes'}));
+ const bins=render(base);
+ eq(bins.asphalt.length>0,true);
+ eq(bins.asphalt.every(row=>Math.abs(row[4]-3.45)<1e-8),true);
+ return checks;
+}
+console.log('OSM roundabout width and paint parity:',roundaboutWidthRegression(streetVisualWidth,buildStreets,assert));
+
+
+ // Motorways imply one-way; motorway_link requires its own direction tag.
+ // Reuse the existing SNU direction adapter and KAIST lane paint.
+ function motorwayDirectionRegression(streetDirection,streetLaneCount,buildStreets,assert){
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  let checks=0;
+  const eq=(a,b)=>{assert.deepEqual(a,b);checks++};
+  const render=tags=>buildStreets(T,{add(){}},[{id:123,tags,points:[[0,0],[12,0],[24,3]]}],(x,z)=>.02*x-.01*z);
+  for(const highway of ['motorway','motorway_link','trunk','trunk_link','primary','residential','cycleway']){
+   for(const junction of [undefined,'roundabout','circular']){
+    for(const oneway of [undefined,'yes','1','true','-1','no','0','false','reversible','alternating']){
+     const tags={highway,junction,oneway};
+     const expected=oneway==='-1'?-1:['yes','1','true'].includes(oneway)?1:oneway==null&&(highway==='motorway'||junction==='roundabout')?1:0;
+     eq(streetDirection(tags),expected);
+    }
+   }
+  }
+  for(const lanes of ['1','2','3','4','8',undefined,'2;3']){
+   const tags={highway:'motorway',lanes,sidewalk:'no'};
+   eq(streetLaneCount(tags),streetLaneCount({...tags,oneway:'yes'}));
+   const bins=render(tags);
+   eq(bins,render({...tags,oneway:'yes'}));
+   eq(bins.yellow.length,0);
+   eq(bins.white.length>0,['2','3','4','8'].includes(lanes));
+   eq(render({...tags,oneway:'-1'}),bins);
+   eq(render({...tags,oneway:'no'}).yellow.length>0,['2','3','4','8'].includes(lanes));
+  }
+  const ramp={highway:'motorway_link',lanes:'2',sidewalk:'no'};
+  eq(render(ramp),render({...ramp,oneway:'no'}));
+  eq(render(ramp).yellow.length>0,true);
+  eq(render({...ramp,oneway:'yes'}).yellow.length,0);
+  return checks;
+ }
+
+console.log('OSM motorway direction and paint:',motorwayDirectionRegression(streetDirection,streetLaneCount,buildStreets,assert));

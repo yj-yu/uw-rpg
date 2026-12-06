@@ -562,8 +562,20 @@ export function researchPlan(b) {
       if(low){
        const cy=y+fh*.68, gh=fh*.52;
        add("lobby",t,cy,w,gh,.085,.065);
-       add("black",t,cy,w,.045,.085,.135);
-       for(const side of [-1,1])add("black",t+side*w*.26,cy,.042,gh,.075,.135);
+       panels.at(-1).gatesLowWindow="pane";
+       // Estimated perimeter trim on the existing recessed pane. Fit rails
+       // between the jambs and keep the dark glazing within the original bay.
+       const frame=Math.min(.05,w*.08);
+       add("black",t,cy,w-2*frame,.045,.085,.135);
+       panels.at(-1).gatesLowWindow="transom";
+       for(const side of [-1,1]){
+        add("black",t+side*w*.26,cy,.042,gh-2*frame,.075,.135);
+        panels.at(-1).gatesLowWindow="mullion";
+        add("black",t+side*(w-frame)/2,cy,frame,gh,.10,.13);
+        panels.at(-1).gatesLowWindow="jamb";
+        add("black",t,cy+side*(gh-frame)/2,w-2*frame,frame,.10,.13);
+        panels.at(-1).gatesLowWindow="rail";
+       }
       }
       // Street panorama: the hanging clay blocks have a dark recessed base.
       // Model a dark glazing cue with narrow metal frame, not a verified doorway.
