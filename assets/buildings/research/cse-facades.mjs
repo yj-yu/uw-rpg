@@ -1315,7 +1315,16 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
    gableGeometry.translate(0,0,-.5);gableGeometry.rotateY(Math.PI/2);
   }
   const m=new T.InstancedMesh(triangular?gableGeometry:cube,mat(batch[0].mat),batch.length);
-  batch.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(p.pitch||0,p.angle,p.roll||0,'YXZ');o.scale.set(p.w,p.ht,p.d);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
+  batch.forEach((p,i)=>{
+    // Box bottom-face V runs along local Z. Turn only the horizontal timber
+    // strips by 90 degrees and swap X/Z scale so grain follows their length,
+    // without changing the panel footprint or creating another material batch.
+    const soffit=p.lsbEntryCanopy==="soffit";
+    o.position.set(p.x,p.y,p.z);
+    o.rotation.set(p.pitch||0,p.angle+(soffit?Math.PI/2:0),p.roll||0,'YXZ');
+    o.scale.set(soffit?p.d:p.w,p.ht,soffit?p.w:p.d);
+    o.updateMatrix();m.setMatrixAt(i,o.matrix);
+   });
   m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);
  }
  return group;
