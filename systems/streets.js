@@ -357,7 +357,10 @@ export function streetVisualWidth(tags){
 // Keep the existing two-way class fallback and eight-lane rendering cap.
 export function streetLaneCount(tags){
  const oneWay=['yes','1','true','-1'].includes(tags.oneway);
- const explicit=oneWay?(/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0):parseInt(tags.lanes);
+ // Apply the existing KAIST-derived one-way integer guard to both directions.
+ // Raw OSM values such as '3;4' or '3.5' are not a resolved lane count.
+ // Keep the class fallback rather than inventing paint from a numeric prefix.
+ const explicit=/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0;
  return Math.max(1,Math.min(8,explicit||(oneWay?1:/primary|secondary|tertiary|residential/.test(tags.highway||'')?2:1)));
 }
 
