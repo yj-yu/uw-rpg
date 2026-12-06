@@ -315,6 +315,19 @@ export function streetVisualWidth(tags){
     !Object.keys(tags).some(k=>/^(parking|shoulder|width:|lanes:)/.test(k))){
   return Number(tags.lanes)*3.05+.4;
  }
+ // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+ // three or more mapped lanes use 3.12 m per lane + .4 m. Limit this
+ // visual estimate to ordinary at-grade one-way arterials with no mapped
+ // additional cycle lanes, parking, shoulders, or width breakdown.
+ if(/^(primary|secondary|tertiary)$/.test(kind)&&
+    ['yes','1','true','-1'].includes(tags.oneway)&&tags.width==null&&
+    ['3','4'].includes(String(tags.lanes))&&!tags.service&&!tags.junction&&
+    ['bridge','tunnel','indoor','area','covered'].every(k=>!tags[k]||tags[k]==='no')&&
+    (!tags.layer||tags.layer==='0')&&
+    !Object.keys(tags).some(k=>/^(parking|shoulder|width:|lanes:|busway)/.test(k)||
+      k.startsWith('cycleway')&&!['no','separate'].includes(tags[k]))){
+  return Number(tags.lanes)*3.12+.4;
+ }
  if(kind==='service'){
   if(tags.service==='driveway')return 3.35;
   if(tags.service==='parking_aisle')return 4.5;
