@@ -2251,3 +2251,30 @@ console.log('Village furniture shared sidewalk and carriageway clearance passed'
  assert.equal(isolated.material[1].map.anisotropy,1);
  console.log('Village lazy scene-local unit-paver textures passed');
 }
+
+// Tagged turf tile sharing across repeated landcover passes, without
+// sharing a material clone or leaking sampler state into another scene.
+{
+ const tagged=partitionVillageAreas(world).landscaped.filter(a=>a.tags?.surface==='artificial_turf');
+ const fixture={...world,areas:tagged,roads:[],trees:[],treeRows:[]};
+ const scene=new T.Scene(),separate=new T.Scene();
+ const render=target=>addVillageLandcover(T,target,fixture,realTerrain.height,()=>false,realTerrain.ground.geometry,addLandcover);
+ render(scene);
+ const first=scene.children.filter(m=>m.name==='OSM grass area (artificial turf)');
+ const start=scene.children.length;
+ render(scene);render(separate);
+ const second=scene.children.slice(start).filter(m=>m.name==='OSM grass area (artificial turf)');
+ const other=separate.children.filter(m=>m.name==='OSM grass area (artificial turf)');
+ assert(first.length>0);assert.equal(first.length,second.length);assert.equal(first.length,other.length);
+ const map=first[0].material.map;
+ assert(second.every(m=>m.material.map===map&&m.material.bumpMap===map));
+ assert(second.every(m=>m.material!==first[0].material));
+ assert(other.every(m=>m.material.map!==map));
+ assert.deepEqual(map.image.data,turfPixels());
+ const renderer={capabilities:{getMaxAnisotropy:()=>6}};
+ first[0].onBeforeRender(renderer);
+ const version=map.version;second[0].onBeforeRender(renderer);
+ assert.equal(map.version,version);
+ assert.equal(other[0].material.map.anisotropy,1);
+ console.log('Village scene-local tagged turf texture reuse passed');
+}
