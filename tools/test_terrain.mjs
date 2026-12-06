@@ -1686,3 +1686,39 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
  assert.equal(legacy.rail.length,2);assert.equal(legacy.railPost.length,0);
  console.log('KAIST open bridge railing geometry and walking corridor parity passed');
 }
+
+
+ // SNU layer-aware road matching: shared x/z alone does not make two
+ // grade-separated OSM ways a crossing. Synthetic tags exercise the
+ // renderer without asserting surveyed Seattle geometry.
+ {
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  const run=roads=>buildStreets(T,{add(){}},roads,(x,z)=>.03*x+.01*z);
+  for(const reverse of [false,true]){
+   const points=[[0,0],[12,0]];
+   if(reverse)points.reverse();
+   const road={id:1,points,tags:{highway:'primary',lanes:'2'}};
+   const crossing={id:2,points:[[0,0],[0,5]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+   for(const [roadTags,crossingTags,match] of [
+    [{},{},true],[{layer:'0'},{layer:0},true],[{layer:'1'},{layer:1},true],
+    [{layer:'-1'},{layer:'-1'},true],[{layer:'1'},{},false],
+    [{},{layer:'1'},false],[{layer:'-1'},{layer:'1'},false],
+    [{bridge:'yes'},{},false],[{},{bridge:'yes'},false],
+    [{bridge:'no'},{layer:'0'},true],[{layer:'1;2'},{layer:'1;2'},false],
+    [{},{layer:''},false],[{},{tunnel:'yes'},false]
+   ]){
+    const r={...road,tags:{...road.tags,...roadTags}};
+    const c={...crossing,tags:{...crossing.tags,...crossingTags}};
+    const baseline=run([r]).yellow,combined=run([r,c]).yellow;
+    assert(baseline.length>0);
+    if(match){
+     assert.notDeepEqual(combined,baseline);
+     assert(Math.min(...combined.map(b=>b[0]))>Math.min(...baseline.map(b=>b[0])));
+    }else assert.deepEqual(combined,baseline);
+    if(crossingTags.tunnel!=='yes')assert(run([r,c]).white.length>0);
+   }
+  }
+  console.log('SNU layer-aware crossing paint clearance passed');
+ }
