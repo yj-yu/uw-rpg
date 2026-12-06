@@ -35,7 +35,11 @@ export function pavingGeometry(T,roads,height){
  }
  for(const road of roads){
   const w=promenadeWidth(road),edge=Math.min(.16,w*.12),p=road.points;
-  const tint=road.tags.surface==='sett'||road.tags.surface==='bricks'?0xada095:0xbab5aa;
+  // Extract full-width concrete from Village PR #35 (9a6fb943).
+  // Match the shared KAIST-derived UW street renderer's concrete base tint.
+  // OSM describes the whole surface; no mapped contrasting border is implied.
+  const concrete=['concrete','concrete:plates'].includes(road.tags.surface);
+  const tint=concrete?0xb6b3aa:road.tags.surface==='sett'||road.tags.surface==='bricks'?0xada095:0xbab5aa;
   // Sample at <= 2m to follow the same DEM as the player and street meshes.
   const rows=[];
   for(let i=1;i<p.length;i++){
@@ -55,7 +59,7 @@ export function pavingGeometry(T,roads,height){
   });
   for(let i=1;i<sections.length;i++)for(let j=0;j<3;j++){
    const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=j===1?tint:0x858179;
-   tri(a,c,b,t);tri(b,c,d,t);
+   tri(a,c,b,concrete?tint:t);tri(b,c,d,concrete?tint:t);
   }
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();if(pos.length)g.computeBoundingSphere();return g;
