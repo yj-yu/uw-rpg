@@ -489,9 +489,13 @@ function approachBoundaryRange(profile,lakes,segments,world) {
 function validatedLakeGeometry(terrain) {
   // A sparse or missing polygon record may conceal another Lake Union part.
   // Do not silently filter it out and certify incomplete NHD evidence.
+  // The Seattle terrain contract names both water bodies. An absent or
+  // noncanonical name could hide a Lake Union part; withhold independent
+  // NHD certification rather than silently dropping that record.
   // Other well-formed named water bodies remain outside this local check.
   if(!Array.isArray(terrain.polygons) ||
-     !Array.from(terrain.polygons).every(p=>p && typeof p==='object' && !Array.isArray(p)))return null;
+     !Array.from(terrain.polygons).every(p=>p && typeof p==='object' && !Array.isArray(p) &&
+       typeof p.name==='string' && p.name.length>0 && p.name===p.name.trim()))return null;
   const lakes=terrain.polygons.filter(p=>p.name==='Lake Union');
   if(!lakes.length)return null;
   // A missing or inconsistent water level invalidates the vertical datum,
