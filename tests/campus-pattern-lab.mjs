@@ -671,6 +671,31 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   body.replaceChildren();const restored=mount({progress:p,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'growing room restored');
  }
 
+
+ // Research Toolkit: integration of the main worker's three stable, sourced map stops.
+ {
+  body.replaceChildren();store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));store.set('uw-campus-codex-active-v1','');
+  const trail=RALLIES.find(r=>r.id==='research-toolkit');
+  check(!!trail,'toolkit trail exists');
+  check(trail.stops.join()==='odegaard-research-question,allen-research-commons,gates-robotics','toolkit stable IDs');
+  const points=['Odegaard Undergraduate Library','Allen Library','Bill & Melinda Gates Center'].map((name,i)=>({name,x:i,z:i}));
+  const p={state:{visited:[]}},ui=mount({progress:p,landmarks:points},doc,storage);ui.open();
+  click('Campus quests');click('Follow '+trail.name);
+  for(const [i,id] of trail.stops.entries()){
+   const card=LORE.find(c=>c.id===id);
+   check(ui.nextTarget?.name===points[i].name,'toolkit sequential map target');
+   click(i?'Continue followed quest':'Next quest step');
+   check(all(body).some(e=>e.tag==='a'&&e.href===card.source),'toolkit retained source');
+   click(card.options[(card.answer+1)%card.options.length]);check(ui.count===i+1,'toolkit wrong answer');
+   click(card.options[card.answer]);check(ui.count===i+1,'toolkit visit gate');
+   p.state.visited.push(card.place);click(card.options[card.answer]);check(ui.count===i+2,'toolkit award');
+   click(card.options[card.answer]);check(ui.count===i+2,'toolkit idempotent stamp');
+  }
+  check(ui.count===4&&ui.nextTarget===null,'toolkit completed');
+  const saved=JSON.parse(store.get('uw-campus-codex-v1'));check(trail.stops.every(id=>saved[id])&&saved.founding&&saved['future-stamp'],'toolkit preserves old and unknown stamps');
+  body.replaceChildren();const restored=mount({progress:p,landmarks:points},doc,storage);restored.open();check(restored.count===4&&restored.nextTarget===null,'toolkit restored');
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
