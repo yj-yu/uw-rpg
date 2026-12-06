@@ -361,11 +361,15 @@ export function streetVisualWidth(tags){
 // one-way lane paint branch. The Seattle raw-OSM adapter also recognizes
 // the documented implicit direction of junction=roundabout.
 // https://wiki.openstreetmap.org/wiki/Tag:junction%3Droundabout
-// Do not infer a direction for junction=circular or override explicit tags.
+// OSM highway=motorway also implies one-way unless explicitly overridden.
+// https://wiki.openstreetmap.org/wiki/Tag:highway%3Dmotorway
+// https://wiki.openstreetmap.org/wiki/Link_(highway)
+// Do not infer direction for motorway_link or junction=circular alone;
+// explicit directions and unresolved reversible/alternating tags win.
 export function streetDirection(tags){
  if(tags.oneway==='-1')return -1;
  if(['yes','1','true'].includes(tags.oneway))return 1;
- return tags.oneway==null&&tags.junction==='roundabout'?1:0;
+ return tags.oneway==null&&(tags.junction==='roundabout'||tags.highway==='motorway')?1:0;
 }
 export function streetLaneCount(tags){
  const oneWay=streetDirection(tags)!==0;
