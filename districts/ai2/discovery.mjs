@@ -680,6 +680,20 @@ function withFieldNotes(target) {
     if(entries.length)notes.push('Closest horizontal separation from mapped NHD water edges: '+entries.join('; ')+
       '. Model geometry only, not surveyed clearance, flood risk, or water depth.');
   }
+  // A comparative field exercise, not a route recommendation: only compare
+  // independently verified entries with both observations available. Use the
+  // displayed precision, so an apparent tie cannot become a claimed tradeoff.
+  if(clearance && alt && Number.isFinite(clearance.primaryMetres) &&
+      Number.isFinite(clearance.alternativeMetres) &&
+      Number.isFinite(o.maxSampledGradePercent) &&
+      Number.isFinite(alt.maxSampledGradePercent)){
+    const gradeDifference=o.maxSampledGradePercent-alt.maxSampledGradePercent;
+    const distanceDifference=clearance.primaryMetres-clearance.alternativeMetres;
+    if(gradeDifference*distanceDifference>0){
+      const gentler=gradeDifference<0?'primary':'alternative';
+      notes.push('Field task: the '+gentler+' entry has a lower maximum sampled grade but is closer to mapped water edges. Compare the observations independently; neither establishes accessibility or safety.');
+    }
+  }
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
