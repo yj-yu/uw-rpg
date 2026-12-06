@@ -1133,3 +1133,32 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(model.children.length,before);
  }
 }
+
+
+// Verify the exact exported slate surface, not only the sparse support rays.
+// Mutating a decoded LOD must leave both detached scenes and the original
+// campus model unchanged, including when only one near tile is corrupted.
+{
+  const find=scene=>{let mesh;scene.traverse(o=>{if(o.isMesh&&o.material.name==='South wing slate slopes')mesh=o;});return mesh;};
+  for(const detail of ['high','low']){
+    const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+    const scene=detail==='high'?hi:lo,g=find(scene).geometry;
+    const position=g.attributes.position,index=g.index;
+    const assertRejected=()=>{
+      assert.equal(attachCampusSuzzalloBakedRoof(T,entry,scene,{detail}),null);
+      assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+      assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+      assert.equal(model.children.length,before);
+    };
+    const y=position.getY(0);position.setY(0,y+.01);assertRejected();position.setY(0,y);
+    const first=index.getX(0),second=index.getX(1);
+    index.setX(0,second);index.setX(1,first);assertRejected();
+    index.setX(0,first);index.setX(1,second);
+    const last=index.array.slice(-3);
+    index.array.set(index.array.slice(0,3),index.count-3);assertRejected();
+    index.array.set(last,index.count-3);
+    const accepted=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);
+    assert(accepted);model.remove(accepted);assert.equal(model.children.length,before);
+  }
+  console.log('Suzzallo baked slate manifold and plane regression passed');
+}
