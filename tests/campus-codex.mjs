@@ -355,3 +355,30 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  button('Washington Park Arboretum');assert.ok(has('Visit The Quad'));
  assert.equal(store.get('uw-campus-codex-v1'),dailySave);
  console.log('Seattle daily spotlight, mapped-only selection and existing quiz gating passed');
+
+ // Storage failures: session progress remains playable, but the UI must not claim
+ // persistence. A correct retry writes the same stamp and preserves unknown IDs.
+ // Adaptation of the guarded storage pattern in Gwanak tour.js and KAIST rpg.js.
+ {
+  const initial=JSON.stringify({founding:true,'future-feature':true});
+  store.set('uw-campus-codex-v1',initial);store.delete('uw-campus-codex-active-v1');
+  const originalSet=localStorage.setItem,originalGet=localStorage.getItem;
+  let denyWrite=true,denyRead=false;
+  localStorage.setItem=(key,value)=>{if(key==='uw-campus-codex-v1'&&denyWrite)throw new Error('quota');originalSet(key,value)};
+  localStorage.getItem=key=>{if(key==='uw-campus-codex-v1'&&denyRead)throw new Error('storage denied');return originalGet(key)};
+  try{
+   const retryUI=mountCodex({progress:{state:{visited:[]}},landmarks:[]});retryUI.open();
+   button('Four Columns, Four Values');button('Efficiency');
+   assert.equal(retryUI.count,2);assert.ok(has('Save unavailable'));assert.equal(store.get('uw-campus-codex-v1'),initial);
+   denyWrite=false;denyRead=true;button('Efficiency');
+   assert.ok(has('Save unavailable'));assert.equal(store.get('uw-campus-codex-v1'),initial);
+   denyRead=false;
+   store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-feature':true,'another-tab':true}));
+   button('Efficiency');assert.ok(has('progress saved'));assert.equal(retryUI.count,2);
+   const saved=JSON.parse(store.get('uw-campus-codex-v1'));
+   assert.equal(saved.life,true);assert.equal(saved['future-feature'],true);assert.equal(saved['another-tab'],true);
+   const restored=mountCodex({progress:{state:{visited:[]}},landmarks:[]});restored.open();
+   assert.equal(restored.count,2);assert.ok(has('✓ Four Columns, Four Values'));
+  }finally{localStorage.setItem=originalSet;localStorage.getItem=originalGet;}
+ }
+ console.log('Codex failed-save feedback and idempotent retry passed');
