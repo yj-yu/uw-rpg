@@ -545,7 +545,10 @@ export function storefrontVertices(plans,height,grid){
     // A shallow glazing shoe closes the lower pane's visual edge above the
     // sill. Use the existing five-face metal profile, not a new texture or
     // mesh; keep clear of jambs and center stile. The backing stays opaque.
-    metalProjection(left+.006,right-.006,glassBottom+.006,glassBottom+.055,.055,palette.bottomRail);
+    // Reuse the sill's rain-shedding profile and plinth bevel: the lower
+    // glazing shoe now has a sloped top and chamfered exposed corner.
+    // Its original back, base, depth and clearance remain unchanged.
+    metalProjection(left+.006,right-.006,glassBottom+.006,glassBottom+.055,.055,palette.bottomRail,1,.004,.004);
     quad(left,right,paneMid,paneMid,paneTop,paneTop,palette.glass,middle,highTint);
     quad(left,right,glassTop-mullion,glassTop-mullion,glassTop,glassTop,palette.frame);
     // Raised horizontal transom rail, inset from the side frames and
