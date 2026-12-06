@@ -1244,3 +1244,35 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   }
   console.log('Suzzallo exact baked gable fan regression passed');
 }
+
+// The exported roof materials are intentionally untextured dielectrics.
+// An incompatible baked finish must not be attached even with valid geometry.
+{
+  const names=['South wing slate slopes','South wing brick gables','South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging'];
+  const find=(scene,name)=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name===name)m=o.material;});return m;};
+  const texture=new T.Texture();
+  try{
+    for(const detail of ['high','low']){
+      const hi=await decodeRoof('high'),lo=await decodeRoof('low'),scene=detail==='high'?hi:lo;
+      for(const name of names){
+        const m=find(scene,name);assert(m);
+        const reject=()=>{
+          assert.equal(attachCampusSuzzalloBakedRoof(T,entry,scene,{detail}),null);
+          assert.equal(attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo),null);
+          assert.equal(hi.parent,null);assert.equal(lo.parent,null);
+          assert.equal(model.children.length,before);
+        };
+        for(const [key,value] of [
+          ['roughness',NaN],['roughness',0],['metalness',1],['emissive',new T.Color(0xff0000)],['emissiveIntensity',Infinity],
+          ...['map','alphaMap','aoMap','lightMap','emissiveMap','bumpMap','normalMap','displacementMap','roughnessMap','metalnessMap','envMap'].map(k=>[k,texture])
+        ]){
+          const saved=m[key];m[key]=value;
+          try{reject();}finally{m[key]=saved;}
+        }
+      }
+      const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);
+      assert(root);model.remove(root);assert.equal(model.children.length,before);
+    }
+  }finally{texture.dispose();}
+  console.log('Suzzallo baked dielectric finish regression passed');
+}
