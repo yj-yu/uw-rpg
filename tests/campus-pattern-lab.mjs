@@ -861,6 +861,37 @@ const restored=mount({progress,landmarks},doc,storage);restored.open();check(res
   }finally{doc.defaultView=previousView;}
  }
 
+ // Daily spotlight rollover while open; preserve the visible button and quiz.
+ {
+  body.replaceChildren();const key='uw-campus-codex-v1';
+  store.set(key,'{}');store.delete('uw-campus-codex-active-v1');
+  const points=[{name:'Husky Union Building'}];
+  let now=new Date('2026-12-06T07:59:59Z'),tick,starts=0,stops=0;
+  const previousView=doc.defaultView;
+  doc.defaultView={addEventListener:()=>{},setInterval:(fn,ms)=>{check(ms===30000,'bounded spotlight polling');tick=fn;starts++;return starts;},clearInterval:()=>{stops++;}};
+  try{
+   const ui=mount({progress:{state:{visited:[]}},landmarks:points,dailyNow:()=>now},doc,storage);
+   ui.open();const first=dailyCampusSpotlight(points,now).card;
+   const section=()=>all(body).find(e=>e['aria-label']==='Daily campus spotlight');
+   check(all(section()).some(e=>e.textContent.includes('2026-12-05')&&e.textContent.includes(first.title)),'initial Seattle spotlight date');
+   const view=button('Open daily spotlight');view.focus();
+   now=new Date('2026-12-06T08:00:00Z');const second=dailyCampusSpotlight(points,now).card;
+   check(first.id!==second.id,'rollover fixture distinct');
+   tick();
+   check(all(section()).some(e=>e.textContent.includes('2026-12-06')&&e.textContent.includes(second.title)),'open home updates at midnight');
+   check(button('Open daily spotlight')===view&&doc.activeElement===view,'midnight retains button and focus');
+   click('Open daily spotlight');check(all(body).some(e=>e.tag==='a'&&e.href===second.source),'rollover click matches displayed fact');
+   now=new Date('2026-12-07T08:00:00Z');tick();
+   check(!section()&&all(body).some(e=>e.tag==='h3'&&e.textContent===second.title),'midnight leaves open detail intact');
+   click('All cards');check(all(section()).some(e=>e.textContent.includes('2026-12-07')),'return uses current day');
+   ui.open();check(starts===1,'reopening does not duplicate timer');
+   click('Close');check(stops===1,'close clears timer');
+   ui.open();check(starts===2,'reopening restarts timer');
+   click('Close');check(stops===2,'second close clears timer');
+   check(store.get(key)==='{}','rollover does not grant or write stamps');
+  }finally{doc.defaultView=previousView;}
+ }
+
 return count;
 }
 console.log('Pattern Lab assertions passed:',run());
