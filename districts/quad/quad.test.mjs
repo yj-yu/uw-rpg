@@ -3029,3 +3029,35 @@ if(T){
   assert.deepEqual(quadCrownLeader(fork,top,0,flat,()=>false,scale),leader);
  }
 }
+
+
+// Reject mapped centres whose widest trunk cap crosses the real DEM edge,
+// before reserving their IDs. Keep valid coordinates and legacy fallback.
+{
+ const {quadTrunkSiteHeight,quadSupportedHeight,quadTreeSites}=await import('./index.js');
+ const points=[[0,30,0],[4,31,0],[0,32,4],[4,33,4]];
+ const ground={parameters:{widthSegments:1,heightSegments:1},attributes:{position:{
+  count:4,getX:i=>points[i][0],getY:i=>points[i][1],getZ:i=>points[i][2]
+ }}};
+ const grade=quadTerrainGrade(ground);
+ const height=(x,z)=>30+Math.max(0,Math.min(4,x))/4+Math.max(0,Math.min(4,z))/2;
+ const supported=quadSupportedHeight(height,grade),siteHeight=quadTrunkSiteHeight(supported,grade);
+ const cherry=(id,point)=>({id,point,tags:{species:'Yoshino cherry'}});
+ const map={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-2,-2],[6,-2],[6,6],[-2,6],[-2,-2]]}],
+  trees:[cherry(1,[.2,2]),cherry(1,[2,2]),cherry(2,[3.8,2]),cherry(3,[2,.2]),cherry(4,[2,3.8])]};
+ assert.deepEqual(quadTreeSites(map,{heightAt:supported}),[[.2,2],[3.8,2],[2,.2],[2,3.8]]);
+ assert.deepEqual(quadTreeSites(map,{heightAt:siteHeight}),[[2,2]]);
+ for(const [x,z] of [[.2,2],[3.8,2],[2,.2],[2,3.8],[0,0],[4,4]])assert(Number.isNaN(siteHeight(x,z)));
+ assert.equal(siteHeight(2,2),height(2,2));
+ assert.equal(quadTrunkSiteHeight(height,null),height);
+ points[3][1]=NaN;assert(Number.isNaN(siteHeight(2,2)));points[3][1]=33;
+ const stub={Group:class{constructor(){this.userData={};}}};
+ const rejected=createQuadDistrict(stub,{...map,trees:[map.trees[0]]},{heightAt:height,ground,season:'winter'});
+ assert.equal(rejected.userData.treeCount,0);
+ if(T){
+  const group=createQuadDistrict(T,map,{heightAt:height,ground,season:'winter'});
+  assert.deepEqual(group.userData.sites,[[2,2]]);
+  assert.deepEqual(group.userData.siteTreeIds,[1]);
+ }
+ console.log('Quad trunk cap: DEM boundaries, missing cells and duplicate ID fallback checked');
+}

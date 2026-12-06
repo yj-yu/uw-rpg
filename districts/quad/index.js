@@ -191,6 +191,23 @@ export function quadTreeSites(world,options){return quadTreeRecords(world,option
 // KAIST-derived stem geometry. Extend only the buried trunk base on slopes;
 // the mapped centre, fork, roots and terrain are unchanged. Sample the widest
 // deformed bark footprint, including the downhill side of a DEM triangle.
+// A centre on the DEM edge is not enough to support its buried cap.
+// Share the existing seeded radius range and 16 cap sample directions.
+const quadTrunkMinRadius=.35,quadTrunkRadiusRange=.12;
+export function quadTrunkSiteHeight(heightAt,terrainGrade){
+ if(typeof terrainGrade!=='function'||typeof heightAt!=='function')return heightAt;
+ const radius=(quadTrunkMinRadius+quadTrunkRadiusRange)*1.145;
+ return (x,z)=>{
+  const center=heightAt(x,z);
+  if(!Number.isFinite(center))return NaN;
+  for(let i=0;i<16;i++){
+   const angle=i*Math.PI/8;
+   if(!Number.isFinite(heightAt(x+Math.cos(angle)*radius,z+Math.sin(angle)*radius)))return NaN;
+  }
+  return center;
+ };
+}
+
 export function quadTrunkBase(x,z,heightAt,radius,center=heightAt(x,z),fork){
  if(!Number.isFinite(center))return NaN;
  if(!Number.isFinite(radius)||radius<=0)return center-.07;
@@ -843,7 +860,7 @@ export function quadCrownBuildingScale(p,s,rings,unitRadius){
 export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='spring',leafMaterial,crownLod=false,ground,shadows=true}={}){
   const terrainGrade=quadTerrainGrade(ground);
   heightAt=quadSupportedHeight(heightAt,terrainGrade);
-  const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked,heightAt}):[];
+  const records=typeof heightAt==='function'?quadTreeRecords(world,{blocked,heightAt:quadTrunkSiteHeight(heightAt,terrainGrade)}):[];
   const sites=records.map(t=>t.point.slice());
   const group=new T.Group();group.name='UW Quad Yoshino grove';group.userData={treeCount:sites.length,placement:'OSM tagged cherry tree nodes',sites,osmTreeIds:records.map(t=>t.id).filter(id=>id!=null),siteTreeIds:records.map(t=>t.id??null),season};
   if(!sites.length)return group;
@@ -872,7 +889,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     const shapeScale=quadUpperCrownScale(x,z);
     const upperY=offset=>shapeScale===1?y+offset:y+2.1+(offset-2.1)*shapeScale;
     const h=5.0+rnd()*2.2,spin=rnd()*Math.PI*2,leanX=(rnd()-.5)*.7,leanZ=(rnd()-.5)*.7;
-    const fork=[x+leanX,y+2.1,z+leanZ],trunkRadius=.35+rnd()*.12;
+    const fork=[x+leanX,y+2.1,z+leanZ],trunkRadius=quadTrunkMinRadius+rnd()*quadTrunkRadiusRange;
     branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y,fork),z],fork,trunkRadius,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
     const roads=groveRoads[siteIndex];
