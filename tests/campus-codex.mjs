@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,39);
+assert.ok(denny);assert.equal(LORE.length,42);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -276,6 +276,35 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  for(const [id] of expectedCreative)assert.equal(creativeSaved[id],true);
  console.log('Creative Campus: existing mapped stops, quiz gating, guidance and legacy saves passed');
 
+
+ // Poster Panic: reuse existing mapped stops, stamp gating, and monotonic saves.
+ const poster=RALLIES.find(r=>r.id==='poster-panic');
+ const expectedPoster=[["odegaard-course-reserves","Odegaard Undergraduate Library","Course reserves"],["hub-resource-maker","Husky Union Building","A button maker"],["allen-commons-power","Allen Library","A laptop charger"]];
+ assert.deepEqual(poster.stops,expectedPoster.map(v=>v[0]));
+ assert.equal(nextRallyCard(poster,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'foreign-valid-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const posterProgress={state:{visited:[]}};
+ let posterUI=mountCodex({progress:posterProgress,landmarks});posterUI.open();
+ button('Campus quests');button('Follow The Great Poster Panic');
+ for(const [id,name,answer] of expectedPoster){
+  const card=LORE.find(c=>c.id===id),target=landmarks.find(p=>p.name===name);
+  assert.equal(card.place,name);assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(posterUI.nextTarget.name,name);
+  const count=posterUI.count;
+  button('Next quest step');button(card.options[(card.answer+1)%card.options.length]);assert.equal(posterUI.count,count);
+  button(answer);assert.equal(posterUI.count,count);assert.ok(has('Visit '+name));
+  posterProgress.state.visited.push(name);button(answer);assert.equal(posterUI.count,count+1);
+  button(answer);assert.equal(posterUI.count,count+1);
+ }
+ assert.equal(posterUI.nextTarget,null);assert.ok(has('Quest complete!'));
+ posterUI=mountCodex({progress:posterProgress,landmarks});posterUI.open();
+ assert.equal(posterUI.count,4);assert.ok(has('Quest complete!'));
+ const posterSaved=JSON.parse(store.get('uw-campus-codex-v1'));
+ assert.ok(posterSaved.founding&&posterSaved['foreign-valid-stamp']);
+ for(const [id] of expectedPoster)assert.equal(posterSaved[id],true);
+ console.log('Poster Panic: existing mapped stops, quiz gating, guidance and legacy saves passed');
+
  // Gwanak tabRoutes guard: completed and unavailable routes cannot replace guidance.
  store.set('uw-campus-codex-v1',JSON.stringify(completeWelcome));
  store.delete('uw-campus-codex-active-v1');
@@ -326,3 +355,30 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  button('Washington Park Arboretum');assert.ok(has('Visit The Quad'));
  assert.equal(store.get('uw-campus-codex-v1'),dailySave);
  console.log('Seattle daily spotlight, mapped-only selection and existing quiz gating passed');
+
+ // Storage failures: session progress remains playable, but the UI must not claim
+ // persistence. A correct retry writes the same stamp and preserves unknown IDs.
+ // Adaptation of the guarded storage pattern in Gwanak tour.js and KAIST rpg.js.
+ {
+  const initial=JSON.stringify({founding:true,'future-feature':true});
+  store.set('uw-campus-codex-v1',initial);store.delete('uw-campus-codex-active-v1');
+  const originalSet=localStorage.setItem,originalGet=localStorage.getItem;
+  let denyWrite=true,denyRead=false;
+  localStorage.setItem=(key,value)=>{if(key==='uw-campus-codex-v1'&&denyWrite)throw new Error('quota');originalSet(key,value)};
+  localStorage.getItem=key=>{if(key==='uw-campus-codex-v1'&&denyRead)throw new Error('storage denied');return originalGet(key)};
+  try{
+   const retryUI=mountCodex({progress:{state:{visited:[]}},landmarks:[]});retryUI.open();
+   button('Four Columns, Four Values');button('Efficiency');
+   assert.equal(retryUI.count,2);assert.ok(has('Save unavailable'));assert.equal(store.get('uw-campus-codex-v1'),initial);
+   denyWrite=false;denyRead=true;button('Efficiency');
+   assert.ok(has('Save unavailable'));assert.equal(store.get('uw-campus-codex-v1'),initial);
+   denyRead=false;
+   store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-feature':true,'another-tab':true}));
+   button('Efficiency');assert.ok(has('progress saved'));assert.equal(retryUI.count,2);
+   const saved=JSON.parse(store.get('uw-campus-codex-v1'));
+   assert.equal(saved.life,true);assert.equal(saved['future-feature'],true);assert.equal(saved['another-tab'],true);
+   const restored=mountCodex({progress:{state:{visited:[]}},landmarks:[]});restored.open();
+   assert.equal(restored.count,2);assert.ok(has('✓ Four Columns, Four Values'));
+  }finally{localStorage.setItem=originalSet;localStorage.getItem=originalGet;}
+ }
+ console.log('Codex failed-save feedback and idempotent retry passed');
