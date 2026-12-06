@@ -1629,6 +1629,32 @@ for(const b of hits){
    vertical+=Math.abs(data[i]-data[(((y+1)%128)*64+x)*4]);
   }
   assert(horizontal>vertical*5);
+  // The original box UV grain follows local Z on its bottom face. Preserve
+  // every panel's envelope, but align the horizontal strips' grain with the
+  // long edge; the vertical cladding must retain its previous transform.
+  const timberPanels=p.panels.filter(a=>a.mat==='lsbCopper');
+  const matrix=new T.Matrix4(),position=new T.Vector3(),rotation=new T.Quaternion(),scale=new T.Vector3();
+  let soffits=0;
+  timberPanels.forEach((a,i)=>{
+   timber[0].getMatrixAt(i,matrix);matrix.decompose(position,rotation,scale);
+   const isSoffit=a.lsbEntryCanopy==='soffit';
+   if(isSoffit)soffits++;
+   assert(position.distanceTo(new T.Vector3(a.x,a.y,a.z))<1e-3);
+   assert(scale.distanceTo(new T.Vector3(isSoffit?a.d:a.w,a.ht,isSoffit?a.w:a.d))<1e-5);
+   const expected=new T.Quaternion().setFromEuler(new T.Euler(a.pitch||0,a.angle+(isSoffit?Math.PI/2:0),a.roll||0,'YXZ'));
+   assert(Math.abs(rotation.dot(expected))>1-1e-6);
+   if(isSoffit){
+    const grain=new T.Vector3(0,0,1).applyQuaternion(rotation);
+    const along=new T.Vector3(1,0,0).applyAxisAngle(new T.Vector3(0,1,0),a.angle);
+    assert(Math.abs(grain.dot(along))>1-1e-6);
+    const actual=new T.Box3().setFromCenterAndSize(new T.Vector3(),new T.Vector3(1,1,1)).applyMatrix4(matrix);
+    const oldTransform=new T.Object3D();oldTransform.position.set(a.x,a.y,a.z);
+    oldTransform.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');oldTransform.scale.set(a.w,a.ht,a.d);oldTransform.updateMatrix();
+    const prior=new T.Box3().setFromCenterAndSize(new T.Vector3(),new T.Vector3(1,1,1)).applyMatrix4(oldTransform.matrix);
+    assert(actual.min.distanceTo(prior.min)<1e-3&&actual.max.distanceTo(prior.max)<1e-3);
+   }
+  });
+  assert.equal(soffits,3);
  }
  const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
  if(p.profile.kind==='allen')assert(Math.abs(roofTop-p.h-1.60)<1e-8);
