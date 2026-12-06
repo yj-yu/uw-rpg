@@ -1,5 +1,5 @@
 import {createVehicle, placeVehicleOnGround} from './vehicles.js';
-import {mappedRoadWidth} from './streets.js';
+import {streetVisualWidth,streetLaneCount,streetDirection} from './streets.js';
 
 // One representative campus loop using continuous, directed OSM motor ways.
 const loop = [
@@ -11,20 +11,26 @@ const loop = [
 ];
 const stops = [[215.21,54.97], [127.09,288.68], [-46.79,312.68]];
 
+// Use the existing SNU/KAIST-derived road paint adapters so the shuttle
+// follows the same rendered carriageway and validated lane count.
+// Center a single lane, including implicit one-way roundabouts.
+export function shuttleLaneOffset(tags){
+  const lanes=streetLaneCount(tags);
+  return streetVisualWidth(tags)*(.5-.5/lanes);
+}
+
 function makeRoute(roads) {
   const mapped = new Map(roads.map(way => [Number(way.id),way]));
   const segments = [];
   let distance = 0, first = null, last = null;
   for (const id of loop) {
     const way = mapped.get(id);
-    if (!way?.points?.length || way.tags?.oneway === '-1') return null;
-    const {points,tags} = way;
+    if (!way?.points?.length || streetDirection(way.tags??{}) === -1) return null;
+    const {points,tags={}} = way;
     if (last && (last[0] !== points[0][0] || last[1] !== points[0][1])) return null;
     first ??= points[0];
     last = points.at(-1);
-    const width = mappedRoadWidth(tags.width) || (tags.highway === 'primary' ? 11 : 7);
-    const lanes = Number(tags.lanes) || 2;
-    const offset = tags.oneway === 'yes' && lanes === 1 ? 0 : width*(.5-.5/lanes);
+    const offset = shuttleLaneOffset(tags);
     for (let i = 1; i < points.length; i++) {
       const [x,z] = points[i-1], [bx,bz] = points[i];
       const length = Math.hypot(bx-x,bz-z);
