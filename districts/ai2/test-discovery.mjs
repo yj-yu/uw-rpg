@@ -581,7 +581,7 @@ test('rolling cumulative observations are stable under OSM way reversal',()=>{
 
 test('bent approach reports the final mapped walking heading instead of the entry chord',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[0,4],[0,4],[4,4],[4,8]]}]};
-  const [p]=append([],w,open,terrainStub(()=>7));
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer:[[30,30],[40,30],[40,40],[30,40],[30,30]],holes:[]}]});
   assert.deepEqual([p.x,p.z],[0,2]);
   assert.equal(p.approach.arrivalBearingDegrees,0);
   assert.equal(p.approach.entryChordMetres,4.5);
@@ -870,7 +870,7 @@ test('disjoint Lake Union parts still report the nearest mapped exterior edge',(
 
 test('alternative bent entry reports the final walking leg instead of the diagonal chord',()=>{
   const road={...water,points:[[-8,4],[-4,4],[-4,0],[4,0],[4,4],[8,4]]};
-  const [p]=append([], {...world,roads:[road]},open,terrainStub(()=>7));
+  const [p]=append([], {...world,roads:[road]},open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer:[[30,30],[40,30],[40,40],[30,40],[30,30]],holes:[]}]});
   const a=p.alternativeApproach;
   assert.equal(a.entryBearingDegrees,117);
   assert.equal(a.arrivalBearingDegrees,270);
@@ -1373,4 +1373,31 @@ test('partial NHD geometry never certifies an otherwise clear alternative',()=>{
   assert(p.story.includes('Alternative model entry (NHD unverified)'));
   assert(!p.story.includes('Alternative validated local entry'));
   assert(!p.story.includes('Alternative final-leg walking heading'));
+});
+
+test('absent or empty NHD collection cannot certify waterfront walking directions',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  for(const polygons of [undefined,null,[],{}]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:null,alternativeDry:null,complete:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Incomplete mapped NHD geometry'));
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(!p.story.includes('Mapped final-leg walking heading:'));
+    assert(!p.story.includes('Alternative validated local entry:'));
+    assert(!p.story.includes('Alternative final-leg walking heading:'));
+    assert(!p.story.includes('both entries have the same rounded sampled ascent'));
+    assert.equal(p.name,select(w,open,()=>0)[0].name);
+  }
+});
+test('missing NHD collection with only one local entry retains model samples but not guidance',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,(x,z)=>x>13,terrainStub(()=>8));
+  assert(p.approachProfile.length>0);
+  assert.equal(p.alternativeApproach,undefined);
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:null,complete:false});
+  assert(p.story.includes('Model field notes (NAVD88)'));
+  assert(p.story.includes('Incomplete mapped NHD geometry'));
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(!p.story.includes('Mapped final-leg walking heading:'));
 });

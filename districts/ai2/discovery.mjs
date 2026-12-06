@@ -419,7 +419,13 @@ function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791)return;
   // A malformed name can hide a Lake Union part, but a valid water
   // polygon still constrains the walking route. Keep these checks separate.
-  if(!Array.isArray(terrain.polygons) || !terrain.polygons.length)return;
+  if(!Array.isArray(terrain.polygons) || !terrain.polygons.length){
+    // An unavailable collection is not evidence of dry ground. Keep the
+    // checkpoint and model samples, but withhold walking cues and comparisons.
+    target.localNhdEvidence={primaryDry:null,
+      ...(target.alternativeApproachProfile?{alternativeDry:null}:{}),complete:false};
+    return;
+  }
   const polygons=Array.from(terrain.polygons).filter(validWaterPolygon);
   const complete=polygons.length===terrain.polygons.length;
   const namesVerified=complete&&polygons.every(p=>typeof p.name==='string' &&

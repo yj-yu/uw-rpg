@@ -210,13 +210,27 @@ export function markedCycleCrossing(tags){
  return tags.highway==='cycleway'&&tags.cycleway==='crossing'&&/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??'');
 }
 
+// SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+// separates different OSM layers and bridges when matching nearby roads.
+// Apply that guard to shared-node crossing paint gaps. Missing layer is
+// the OSM default (0); malformed layers must not match another surface.
+function crossingLayerKey(point,tags){
+ if(tags.bridge&&tags.bridge!=='no')return null;
+ const raw=String(tags.layer??'0');
+ if(!/^[+-]?\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))return null;
+ return Number(raw)+'|'+String(point);
+}
+
 function crossingClearances(roads){
  const points=new Map();
  for(const {points:ring,tags={}} of roads){
   if((tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
   const setback=(markedCycleCrossing(tags)?streetVisualWidth(tags):(mappedRoadWidth(tags.width)||WIDTH.footway))*.65+.24;
-  for(const p of ring)points.set(String(p),Math.max(points.get(String(p))??0,setback));
+  for(const p of ring){
+   const key=crossingLayerKey(p,tags);
+   if(key!==null)points.set(key,Math.max(points.get(key)??0,setback));
+  }
  }
  return points;
 }
@@ -427,7 +441,7 @@ export function sharrowPose(a,ux,uz,at,sign,width,lanes){
 }
 
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
- const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],grassPaver:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[]};
+ const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],grassPaver:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[],railLower:[],railUpper:[],railPost:[]};
  const gp=ground?.attributes.position;
  const drape=gp?terrainClip([gp.getX(0),gp.getZ(0),gp.getX(gp.count-1),gp.getZ(gp.count-1)],ground):null;
  const surfaces=Object.fromEntries(Object.keys(bins).map(k=>[k,{position:[],uv:[],index:[]}]));
@@ -475,7 +489,10 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   }
  }
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue;
-  if(!crossing||marking==='surface'){
+  // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+  // builds the bridge ribbon independently of lane paint. A reviewed deck
+  // must remain solid even if a refreshed OSM record acquires crossing tags.
+  if(deck||!crossing||marking==='surface'){
    // At driveway mouths, keep the through street above overlapping access-way ribbons.
    const elevation=!motor?.042:/^(service|living_street)/.test(kind)?.027:.035;
    strip(surface,a,b,w,0,elevation,t,deck);
@@ -536,13 +553,32 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    }
    sharrowDistance=(sharrowDistance+len)%37;
   }
-  if(t.bridge&&t.bridge!=='no'){strip('rail',a,b,.16,w/2-.08,.72,t,deck);strip('rail',a,b,.16,-w/2+.08,.72,t,deck)}
+  if(deck){
+   // Maintainer-authorized KAIST campus-roads.js border (blob
+   // 5cb227c85e1e7312c2d4a200917fa165273721f0): two open steel rails,
+   // at +.48/+1.08 m, with posts spaced 2.35 m apart. UW retains its
+   // reviewed straight-span deck plane and existing collision corridor.
+   // Generic visual proxy, not a measured or photo-verified railing.
+   for(const side of [-1,1]){
+    const offset=side*(w/2-.08);
+    strip('railLower',a,b,.11,offset,.062+.48+.055/2,t,deck);
+    strip('railUpper',a,b,.11,offset,.062+1.08+.085/2,t,deck);
+    // Reviewed spans have exactly two points. Include both end posts.
+    const stations=[0];
+    for(let at=2.35;at<len-.12;at+=2.35)stations.push(at);
+    stations.push(len);
+    for(const at of stations){
+     const [px,pz]=point(at),x=px-dz/len*offset,z=pz+dx/len*offset;
+     bins.railPost.push([x,deck(x,z)+.062+1.11/2,z,Math.atan2(dx,dz),.11,.11,0]);
+    }
+   }
+  }else if(t.bridge&&t.bridge!=='no'){strip('rail',a,b,.16,w/2-.08,.72,t);strip('rail',a,b,.16,-w/2+.08,.72,t)}
   // SNU roads.js attrOf/hasSide: explicit OSM sidewalks override the fallback.
   // Retain UW's previous default classes; do not invent sidewalks on service roads.
   const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
   if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
-  const paintStart=deck?0:crossingGaps.get(String(a))??0;
-  const paintEnd=deck?len:len-(crossingGaps.get(String(b))??0);
+  const paintStart=deck?0:crossingGaps.get(crossingLayerKey(a,t))??0;
+  const paintEnd=deck?len:len-(crossingGaps.get(crossingLayerKey(b,t))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
    if(sharedTurn){
     for(const [index,boundary] of sharedTurn.entries()){
@@ -574,8 +610,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   wayDistance+=len;
  }
  }
- const colors={asphalt:0x81848a,concrete:0xb6b3aa,pavers:0xb1a192,brick:0x9e6250,gravel:0xa3977f,earth:0x877257,wood:0x947b5d,grass:0x768954,grassPaver:0xffffff,curb:0xc6c2b8,walk:0xaaa79e,joint:0x89877e,yellow:0xf3c44e,white:0xf1f0e9,rail:0x6c7379};
- for(const [kind,list] of Object.entries(bins)){if(!list.length)continue;const mat=new T.MeshStandardMaterial({color:kind==='grassPaver'?0x878c78:colors[kind],roughness:.95,map:kind==='grassPaver'?null:textures[kind]??null});wetness?.register(kind,mat);const mesh=new T.InstancedMesh(new T.BoxGeometry(1,kind==='rail'?1.05:.04,1),mat,list.length),o=new T.Object3D();list.forEach(([x,y,z,yaw,w,l,pitch],i)=>{o.position.set(x,y,z);o.rotation.set(pitch,yaw,0,'YXZ');o.scale.set(w,1,l);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();mesh.name='Street '+kind;scene.add(mesh)}
+ const colors={asphalt:0x81848a,concrete:0xb6b3aa,pavers:0xb1a192,brick:0x9e6250,gravel:0xa3977f,earth:0x877257,wood:0x947b5d,grass:0x768954,grassPaver:0xffffff,curb:0xc6c2b8,walk:0xaaa79e,joint:0x89877e,yellow:0xf3c44e,white:0xf1f0e9,rail:0x6c7379,railLower:0x6c7379,railUpper:0x6c7379,railPost:0x6c7379};
+ for(const [kind,list] of Object.entries(bins)){if(!list.length)continue;const mat=new T.MeshStandardMaterial({color:kind==='grassPaver'?0x878c78:colors[kind],roughness:.95,map:kind==='grassPaver'?null:textures[kind]??null});wetness?.register(kind,mat);const mesh=new T.InstancedMesh(new T.BoxGeometry(1,({rail:1.05,railLower:.055,railUpper:.085,railPost:1.11}[kind]??.04),1),mat,list.length),o=new T.Object3D();list.forEach(([x,y,z,yaw,w,l,pitch],i)=>{o.position.set(x,y,z);o.rotation.set(pitch,yaw,0,'YXZ');o.scale.set(w,1,l);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();mesh.name='Street '+kind;scene.add(mesh)}
  for(const [kind,s] of Object.entries(surfaces)){
   if(!s.index.length)continue;
   const geo=new T.BufferGeometry();
