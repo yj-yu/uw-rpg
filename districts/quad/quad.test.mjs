@@ -2961,3 +2961,28 @@ if(T){
  assert(Number.isNaN(run([[0,-Number.MAX_VALUE,0]],()=>Number.MAX_VALUE,0,true)));
  console.log('Quad petal support: malformed geometry/bias rejected, optional missing overlay preserved');
 }
+
+
+// Continuous root clearance: the nearest point of this small obstruction
+// lies between the 5 cm centreline samples, inside the original bark radius.
+// Reuse the conservative sampling margin of the actual brick overlay check.
+{
+ const flat=()=>30;
+ const first=rows=>rows.some(([p])=>Math.abs(p[0]-.13)<1e-9&&Math.abs(p[2])<1e-9);
+ const obstacle=[.154,Math.sqrt(.19**2-.0192**2)];
+ const blocked=(x,z,r)=>Math.hypot(x-obstacle[0],z-obstacle[1])<r;
+ assert(first(quadRootSegments(0,0,flat,()=>false,0)));
+ assert(!first(quadRootSegments(0,0,flat,blocked,0)));
+ assert.equal(quadRootSegments(0,0,flat,blocked,0).length,6);
+ for(let i=0;i<360;i++){
+  const phase=i*Math.PI/180, terrain=(x,z)=>30+.2*x-.1*z;
+  const roots=quadRootSegments(0,0,terrain,()=>false,phase);
+  assert.equal(roots.length,10);
+  for(let j=0;j<12;j++){
+   const a=j*Math.PI/6,px=.5*Math.cos(a),pz=.5*Math.sin(a);
+   const clipped=quadRootSegments(0,0,terrain,(x,z,r)=>Math.hypot(x-px,z-pz)<r,phase);
+   assert(clipped.length%2===0);
+   assert(clipped.every(row=>roots.some(original=>JSON.stringify(original)===JSON.stringify(row))));
+  }
+ }
+}

@@ -236,10 +236,14 @@ export function quadRootSegments(x,z,heightAt,blocked,phase){
   // between its sampled endpoints. The same conservative radii cover the
   // irregular bark and the outer segment's embedded start.
   const clear=(from,to,radius)=>{
-   const steps=Math.max(1,Math.ceil(Math.hypot(to[0]-from[0],to[2]-from[2])/.05));
+   const distance=Math.hypot(to[0]-from[0],to[2]-from[2]);
+   const steps=Math.max(1,Math.ceil(distance/.05));
+   // Match the existing brick-overlay root check: cover the continuous
+   // bark footprint between samples, without moving the root or terrain.
+   const clearance=radius+distance/(2*steps);
    for(let j=0;j<=steps;j++){
     const t=j/steps,px=from[0]+(to[0]-from[0])*t,pz=from[2]+(to[2]-from[2])*t;
-    if(!Number.isFinite(heightAt(px,pz))||blocked(px,pz,radius))return false;
+    if(!Number.isFinite(heightAt(px,pz))||blocked(px,pz,clearance))return false;
    }
    return true;
   };
