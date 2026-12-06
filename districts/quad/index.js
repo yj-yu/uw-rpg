@@ -732,13 +732,23 @@ export function quadPetalSupportLift(T,geometry,matrix,heightAt,surfaceBias,vert
  let lift=0;
  for(let i=0;i<p.count;i++){
   vertex.fromBufferAttribute(p,i).applyMatrix4(matrix);
+  // Invalid transformed geometry must not turn Math.max into NaN and
+  // accidentally report zero lift. Missing optional overlay hits are fine;
+  // malformed geometry or a missing required surface bias is not.
+  if(!Number.isFinite(vertex.x)||!Number.isFinite(vertex.y)||!Number.isFinite(vertex.z))return NaN;
   const h=heightAt(vertex.x,vertex.z);
-  // An absent overlay is normal; an absent required DEM vertex is not.
-  // Keep the raycast-only overlay callers permissive, but let the actual
-  // terrain placement reject a petal whose edge extends outside the grid.
-  if(requireTerrain&&!Number.isFinite(h))return NaN;
+  if(!Number.isFinite(h)){
+   if(requireTerrain)return NaN;
+   continue;
+  }
   const bias=typeof surfaceBias==='function'?surfaceBias(vertex.x,vertex.z):surfaceBias;
-  if(Number.isFinite(h)&&Number.isFinite(bias))lift=Math.max(lift,h+bias+.002-vertex.y);
+  if(!Number.isFinite(bias)){
+   if(requireTerrain)return NaN;
+   continue;
+  }
+  const clearance=h+bias+.002-vertex.y;
+  if(!Number.isFinite(clearance))return NaN;
+  lift=Math.max(lift,clearance);
  }
  return lift>1e-5?lift:0;
 }

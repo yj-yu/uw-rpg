@@ -2939,3 +2939,25 @@ if(T){
  assert.equal(slopeCalls,2);
  console.log('Quad DEM support: '+samples+' samples, missing cells, exact boundaries and custom grade fallback');
 }
+
+
+// Malformed transformed vertices or required surface biases must not
+// silently report zero lift. Missing optional raycast hits remain normal.
+{
+ const {quadPetalSupportLift}=await import('./index.js');
+ const vertex={fromBufferAttribute(p,i){[this.x,this.y,this.z]=p.rows[i];return this;},applyMatrix4(){return this;}};
+ const run=(rows,h,bias,required)=>quadPetalSupportLift(null,{attributes:{position:{rows,count:rows.length}}},null,h,bias,vertex,required);
+ for(const rows of [[[0,NaN,0]],[[Infinity,30,0]],[[0,30,-Infinity]]]){
+  assert(Number.isNaN(run(rows,()=>30,.045,true)));
+  assert(Number.isNaN(run(rows,()=>30,.045,false)));
+ }
+ for(const bias of [NaN,Infinity,()=>NaN,()=>Infinity]){
+  assert(Number.isNaN(run([[0,30,0]],()=>30,bias,true)));
+  assert.equal(run([[0,30,0]],()=>30,bias,false),0);
+ }
+ let calls=0;
+ assert.equal(run([[0,30,0]],()=>null,()=>{calls++;return .045},false),0);
+ assert.equal(calls,0);
+ assert(Number.isNaN(run([[0,-Number.MAX_VALUE,0]],()=>Number.MAX_VALUE,0,true)));
+ console.log('Quad petal support: malformed geometry/bias rejected, optional missing overlay preserved');
+}
