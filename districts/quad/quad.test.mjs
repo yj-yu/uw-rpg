@@ -2986,3 +2986,23 @@ if(T){
   }
  }
 }
+
+
+// Cover a narrow facade obstruction between terminal limb centreline samples.
+// Use the same continuous half-step margin as the existing root flare.
+{
+ const {quadTerminalClear}=await import('./index.js');
+ for(const scale of [1,.69/.95,.5])for(let j=0;j<72;j++){
+  const theta=j*Math.PI/36,dx=Math.cos(theta),dz=Math.sin(theta);
+  const a=[0,5,0],b=[dx,5.7,dz],radius=.04*scale;
+  const start=quadBranchStart(a,b,radius),d=Math.hypot(b[0]-start[0],b[2]-start[2]);
+  const n=Math.ceil(d/.1),t=5.5/n;
+  const x=start[0]+(b[0]-start[0])*t,z=start[2]+(b[2]-start[2])*t;
+  const ox=x-dz*radius*1.145*.92,oz=z+dx*radius*1.145*.92;
+  const blocked=(x,z,r)=>Math.hypot(x-ox,z-oz)<r;
+  assert(!quadTerminalClear(a,b,()=>0,blocked,scale));
+  assert(quadTerminalClear(a,b,()=>0,()=>false,scale));
+  assert(!quadTerminalClear(a,b,()=>NaN,()=>false,scale));
+  assert(!quadTerminalClear(a,b,()=>5,()=>false,scale));
+ }
+}
