@@ -3006,3 +3006,26 @@ if(T){
   assert(!quadTerminalClear(a,b,()=>5,()=>false,scale));
  }
 }
+
+
+// Continuous clearance for the two main canopy arches and central leader.
+// The same half-step policy already protects terminal limbs and root flares.
+{
+ const {quadArchJoint,quadCrownLeader,quadBranchStart}=await import('./index.js');
+ const flat=()=>0;
+ const fork=[0,5,0],joint=[1,5.5,0],tip=[2,6,0];
+ const narrow=(x,z,r)=>Math.hypot(x-.55,z-.249)<r;
+ assert.equal(quadArchJoint(fork,joint,tip,0,0,flat,narrow),null);
+ assert(quadArchJoint(fork,joint,tip,0,0,flat));
+ const top=[2,8,0];
+ for(const scale of [1,.69/.95,.5]){
+  const leader=quadCrownLeader(fork,top,0,flat,()=>false,scale);
+  assert.equal(leader.length,2);
+  const [a,b,r]=leader[0],start=quadBranchStart(a,b,r);
+  const d=Math.hypot(b[0]-start[0],b[2]-start[2]),n=Math.ceil(d/.10);
+  const ox=start[0]+(b[0]-start[0])*5.5/n,oz=r*1.145*.99;
+  const blocked=(x,z,rad)=>Math.hypot(x-ox,z-oz)<rad;
+  assert.equal(quadCrownLeader(fork,top,0,flat,blocked,scale).length,0);
+  assert.deepEqual(quadCrownLeader(fork,top,0,flat,()=>false,scale),leader);
+ }
+}
