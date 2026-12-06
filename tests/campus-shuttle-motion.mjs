@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const asModule=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const src=readFileSync(new URL('../systems/campus-shuttle.js',import.meta.url),'utf8');
-const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:0,toArray(){return [this.x,this.y,this.z]}},children:[],userData:{animate(){}}}}
+const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:0,toArray(){return [this.x,this.y,this.z]}},children:[],userData:{animate(dt){this.lastDt=dt;}}}}
 export function placeVehicleOnGround(mesh,x,z,yaw,height){Object.assign(mesh.position,{x,y:height(x,z),z});mesh.yaw=yaw;}`);
 const streets=asModule('export const mappedRoadWidth=()=>7;');
-const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
+const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
 let s={at:99.98,nextAt:100,nextIndex:0,speed:.05,waiting:0};
 advanceShuttleMotion(s,.5,100,[0,40],7.2,false);
 assert.equal(s.at,100);
@@ -85,3 +85,20 @@ for(const vertex of [0,1,2,3,4]){
   assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<.001);
 }
 console.log('Continuous lane joins, width changes, short segments and wrap passed');
+
+// Wrapped angles and resumed background tabs must not cause a fast turn or
+// a jump beyond the short forward player-yield envelope.
+assert.equal(shuttleCruiseSpeed(0,0),7.2);
+assert.ok(Math.abs(shuttleCruiseSpeed(0,Math.PI)-4.4)<1e-9);
+assert.ok(shuttleCruiseSpeed(Math.PI-.01,-Math.PI+.01)>7);
+assert.ok(shuttleCruiseSpeed(0,.4)<shuttleCruiseSpeed(0,.2));
+const beforeInvalid=pos();
+for(const dt of [NaN,Infinity,-1]){
+  shuttle.update(dt,{x:beforeInvalid[0],z:beforeInvalid[2]});
+  assert.deepEqual(pos(),beforeInvalid);
+  assert.equal(scene.children[0].userData.lastDt,0);
+}
+shuttle.update(120,{x:beforeInvalid[0],z:beforeInvalid[2]});
+assert.equal(scene.children[0].userData.lastDt,.1);
+assert.ok(Math.hypot(pos()[0]-beforeInvalid[0],pos()[2]-beforeInvalid[2])<1);
+console.log('Heading reversals, clock guards and resumed-frame movement passed');
