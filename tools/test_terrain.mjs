@@ -1871,3 +1871,41 @@ function roundaboutWidthRegression(streetVisualWidth,buildStreets,assert){
  return checks;
 }
 console.log('OSM roundabout width and paint parity:',roundaboutWidthRegression(streetVisualWidth,buildStreets,assert));
+
+
+ // Motorways imply one-way; motorway_link requires its own direction tag.
+ // Reuse the existing SNU direction adapter and KAIST lane paint.
+ function motorwayDirectionRegression(streetDirection,streetLaneCount,buildStreets,assert){
+  class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+  class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+  const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+  let checks=0;
+  const eq=(a,b)=>{assert.deepEqual(a,b);checks++};
+  const render=tags=>buildStreets(T,{add(){}},[{id:123,tags,points:[[0,0],[12,0],[24,3]]}],(x,z)=>.02*x-.01*z);
+  for(const highway of ['motorway','motorway_link','trunk','trunk_link','primary','residential','cycleway']){
+   for(const junction of [undefined,'roundabout','circular']){
+    for(const oneway of [undefined,'yes','1','true','-1','no','0','false','reversible','alternating']){
+     const tags={highway,junction,oneway};
+     const expected=oneway==='-1'?-1:['yes','1','true'].includes(oneway)?1:oneway==null&&(highway==='motorway'||junction==='roundabout')?1:0;
+     eq(streetDirection(tags),expected);
+    }
+   }
+  }
+  for(const lanes of ['1','2','3','4','8',undefined,'2;3']){
+   const tags={highway:'motorway',lanes,sidewalk:'no'};
+   eq(streetLaneCount(tags),streetLaneCount({...tags,oneway:'yes'}));
+   const bins=render(tags);
+   eq(bins,render({...tags,oneway:'yes'}));
+   eq(bins.yellow.length,0);
+   eq(bins.white.length>0,['2','3','4','8'].includes(lanes));
+   eq(render({...tags,oneway:'-1'}),bins);
+   eq(render({...tags,oneway:'no'}).yellow.length>0,['2','3','4','8'].includes(lanes));
+  }
+  const ramp={highway:'motorway_link',lanes:'2',sidewalk:'no'};
+  eq(render(ramp),render({...ramp,oneway:'no'}));
+  eq(render(ramp).yellow.length>0,true);
+  eq(render({...ramp,oneway:'yes'}).yellow.length,0);
+  return checks;
+ }
+
+console.log('OSM motorway direction and paint:',motorwayDirectionRegression(streetDirection,streetLaneCount,buildStreets,assert));
