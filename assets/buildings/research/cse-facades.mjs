@@ -629,6 +629,7 @@ export function researchPlan(b) {
       const eastBase=cap&&f===0&&!door;
       const cy=y+fh*(eastBase?.65:f===0?.51:.57), gh=fh*(eastBase?.54:f===0?.88:.68);
       add(f===0?"lobby":"glass",t,cy,w,gh,.085,.065);
+      const eastFrame=eastBase&&w>.42?.06:0;
       if(eastBase){
        // Close the modeled gap between the dark metal base and the glazing.
        // Keep the lower edge and depth; dimensions are estimated.
@@ -637,8 +638,23 @@ export function researchPlan(b) {
        panels.at(-1).gatesEastBase=true;
        // Recessed dark glazing has narrow vertical divisions and a horizontal
        // transom; these are decorative metal profiles, not a transparent interior.
-       add("black",t,cy+gh*.20,w,.045,.085,.135);
-       if(w>=1.65)for(const k of [-1,1])add("black",t+k*w*.26,cy,.042,gh,.075,.135);
+       // Estimated perimeter on the existing lower-ring glazing. The add()
+       // mapping scales all horizontal dimensions consistently with the setback.
+       // Keep the pane, base and material batch unchanged.
+       add("black",t,cy+gh*.20,w-2*eastFrame,.045,.085,.135);
+       panels.at(-1).gatesEastFrame="transom";
+       if(w>=1.65)for(const k of [-1,1]){
+        add("black",t+k*w*.26,cy,.042,gh-2*eastFrame,.075,.135);
+        panels.at(-1).gatesEastFrame="mullion";
+       }
+       if(eastFrame){
+        for(const side of [-1,1]){
+         add("black",t+side*(w-eastFrame)/2,cy,eastFrame,gh,.11,.14);
+         panels.at(-1).gatesEastFrame="jamb";
+         add("black",t,cy+side*(gh-eastFrame)/2,w-2*eastFrame,eastFrame,.11,.14);
+         panels.at(-1).gatesEastFrame="rail";
+        }
+       }
       }
       // Shallow black horizontal eyebrows over upper glazing on the photographed curved end.
       if(cap&&f>0){
@@ -666,7 +682,8 @@ export function researchPlan(b) {
        add("black",t,y+fh*.94,w,.14,.08,.46);
       }
       if(f>0)add("black",t,y+fh*.13,w,fh*.24,.12,.08);
-      add("black",t,eastBase?cy:y+fh*.53,.055,eastBase?gh:fh*.87,.13,.12);
+      add("black",t,eastBase?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:fh*.87,.13,.12);
+      if(eastBase)panels.at(-1).gatesEastFrame="center";
       if(door){
        const dh=Math.min(2.55,fh*.84),dw=Math.min(1.9,w*.9);
        // Mission Glass documents all-glass entrances. Fit two decorative

@@ -770,6 +770,35 @@ for(const b of hits){
    assert(Math.abs(a.y-a.ht/2-fh*.01)<1e-8);
    assert.equal(a.d,.14);
    assert(Math.abs((a.x-q.x)*Math.sin(a.angle)+(a.z-q.z)*Math.cos(a.angle)-.02)<1e-7);
+   const along=j=>(j.x-q.x)*Math.cos(q.angle)-(j.z-q.z)*Math.sin(q.angle);
+   const normal=j=>(j.x-q.x)*Math.sin(q.angle)+(j.z-q.z)*Math.cos(q.angle);
+   const length=ring=>{const u=ring[q.edge],v=ring[(q.edge+1)%ring.length];return Math.hypot(v[0]-u[0],v[1]-u[1]);};
+   const scale=length(p.lowerRing)/length(p.ring);
+   const trim=p.panels.filter(j=>j.gatesEastFrame&&j.edge===q.edge&&Math.abs(along(j))+j.w/2<=q.w/2+1e-7&&Math.abs(j.y-q.y)+j.ht/2<=q.ht/2+1e-7);
+   const jambs=trim.filter(j=>j.gatesEastFrame==='jamb'),rails=trim.filter(j=>j.gatesEastFrame==='rail');
+   const bars=trim.filter(j=>j.gatesEastFrame==='transom'),center=trim.filter(j=>j.gatesEastFrame==='center');
+   assert.equal(bars.length,1);assert.equal(center.length,1);
+   const nominal=q.w/scale>.42?.06:0;
+   assert.equal(jambs.length,nominal?2:0);assert.equal(rails.length,nominal?2:0);
+   assert(Math.abs(bars[0].w-(q.w-2*nominal*scale))<1e-7);
+   for(const j of jambs){
+    assert(Math.abs(j.w-nominal*scale)<1e-7);
+    assert(Math.abs(Math.abs(along(j))+j.w/2-q.w/2)<1e-7);
+    assert(Math.abs(normal(j)-.075)<1e-7);
+    assert(Math.abs(j.ht-q.ht)<1e-7);
+    for(const h of [...rails,...bars])assert(Math.abs(Math.abs(along(j))-j.w/2-h.w/2)<1e-7);
+   }
+   for(const j of rails){
+    assert(Math.abs(Math.abs(j.y-q.y)+j.ht/2-q.ht/2)<1e-7);
+    assert(Math.abs(j.ht-nominal)<1e-7);
+    assert(Math.abs(normal(j)-.075)<1e-7);
+   }
+   const mullions=trim.filter(j=>j.gatesEastFrame==='mullion');
+   assert.equal(mullions.length,q.w/scale>=1.65?2:0);
+   for(const j of [...mullions,...center]){
+    assert(Math.abs(j.ht-(q.ht-2*nominal))<1e-7);
+    for(const h of rails)assert(Math.abs(Math.abs(h.y-j.y)-h.ht/2-j.ht/2)<1e-7);
+   }
   }
   const transoms=p.panels.filter(a=>a.mat==='black'&&a.ht===.045&&a.d===.085);
   const sideMullions=p.panels.filter(a=>a.mat==='black'&&a.w<.05&&a.d===.075);
