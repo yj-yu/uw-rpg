@@ -97,8 +97,26 @@ export function roadGrain(){
     }
     return {size,bytes};
 }
+// KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+// bake its open-cell grass-paver branch into UW's existing road grain texture.
+// World UVs repeat every 2 m; 7 x 5 cells approximate the donor .28 x .40 m.
+// Pattern and colours are illustrative, not surveyed Seattle pavement.
+export function grassPaverPixels(size,grain){
+ const pixels=new Uint8Array(grain.length);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4;
+  const cellX=Math.abs(((x+.5)*7/size)%1-.5);
+  const cellY=Math.abs(((y+.5)*5/size)%1-.5);
+  const grass=cellX<.26&&cellY<.31;
+  const color=grass?[36,51,17]:[159,158,150];
+  const grit=(grain[i]-128)/255;
+  for(let c=0;c<3;c++)pixels[i+c]=Math.round(color[c]*(1+grit*(grass?.50:.32)));
+  pixels[i+3]=255;
+ }
+ return pixels;
+}
 const WIDTH={motorway:14,trunk:12,primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8,track:3,steps:1.8};
-const SURFACE={asphalt:'asphalt',concrete:'concrete','concrete:plates':'concrete',paving_stones:'pavers',brick:'brick',sett:'pavers',cobblestone:'pavers',pebblestone:'gravel',gravel:'gravel',fine_gravel:'gravel',compacted:'gravel',ground:'earth',dirt:'earth',unpaved:'earth',woodchips:'earth',wood:'wood',grass:'grass',grass_paver:'grass'};
+const SURFACE={asphalt:'asphalt',concrete:'concrete','concrete:plates':'concrete',paving_stones:'pavers',brick:'brick',sett:'pavers',cobblestone:'pavers',pebblestone:'gravel',gravel:'gravel',fine_gravel:'gravel',compacted:'gravel',ground:'earth',dirt:'earth',unpaved:'earth',woodchips:'earth',wood:'wood',grass:'grass',grass_paver:'grassPaver'};
 const BGT_PICTURED_BIKE_WAYS=new Set([384194395,537610610,339617607,370478189]);
 const RAINIER_CROSSINGS=new Set([313298244,369723301]);
 const N22_CROSSING=475752925;
@@ -396,7 +414,7 @@ export function sharrowPose(a,ux,uz,at,sign,width,lanes){
 }
 
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
- const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[]};
+ const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],grassPaver:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[]};
  const gp=ground?.attributes.position;
  const drape=gp?terrainClip([gp.getX(0),gp.getZ(0),gp.getX(gp.count-1),gp.getZ(gp.count-1)],ground):null;
  const surfaces=Object.fromEntries(Object.keys(bins).map(k=>[k,{position:[],uv:[],index:[]}]));
@@ -416,6 +434,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const concreteGrain=bytes.map((value,index)=>index%4===3?255:Math.round(195+value*.32));
  const concreteTexture=surfaceTexture(concreteGrain);
  const textures={asphalt:surfaceTexture(bytes),concrete:concreteTexture,walk:concreteTexture,curb:concreteTexture};
+ if(drape&&roads.some(r=>r.tags?.surface==='grass_paver'&&exteriorStreet(r.tags)))textures.grassPaver=surfaceTexture(grassPaverPixels(size,bytes));
  function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.05)return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
   const wx=-dz/l*width/2,wz=dx/l*width/2;
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
@@ -536,8 +555,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   wayDistance+=len;
  }
  }
- const colors={asphalt:0x81848a,concrete:0xb6b3aa,pavers:0xb1a192,brick:0x9e6250,gravel:0xa3977f,earth:0x877257,wood:0x947b5d,grass:0x768954,curb:0xc6c2b8,walk:0xaaa79e,joint:0x89877e,yellow:0xf3c44e,white:0xf1f0e9,rail:0x6c7379};
- for(const [kind,list] of Object.entries(bins)){if(!list.length)continue;const mat=new T.MeshStandardMaterial({color:colors[kind],roughness:.95,map:textures[kind]??null});wetness?.register(kind,mat);const mesh=new T.InstancedMesh(new T.BoxGeometry(1,kind==='rail'?1.05:.04,1),mat,list.length),o=new T.Object3D();list.forEach(([x,y,z,yaw,w,l,pitch],i)=>{o.position.set(x,y,z);o.rotation.set(pitch,yaw,0,'YXZ');o.scale.set(w,1,l);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();mesh.name='Street '+kind;scene.add(mesh)}
+ const colors={asphalt:0x81848a,concrete:0xb6b3aa,pavers:0xb1a192,brick:0x9e6250,gravel:0xa3977f,earth:0x877257,wood:0x947b5d,grass:0x768954,grassPaver:0xffffff,curb:0xc6c2b8,walk:0xaaa79e,joint:0x89877e,yellow:0xf3c44e,white:0xf1f0e9,rail:0x6c7379};
+ for(const [kind,list] of Object.entries(bins)){if(!list.length)continue;const mat=new T.MeshStandardMaterial({color:kind==='grassPaver'?0x878c78:colors[kind],roughness:.95,map:kind==='grassPaver'?null:textures[kind]??null});wetness?.register(kind,mat);const mesh=new T.InstancedMesh(new T.BoxGeometry(1,kind==='rail'?1.05:.04,1),mat,list.length),o=new T.Object3D();list.forEach(([x,y,z,yaw,w,l,pitch],i)=>{o.position.set(x,y,z);o.rotation.set(pitch,yaw,0,'YXZ');o.scale.set(w,1,l);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();mesh.name='Street '+kind;scene.add(mesh)}
  for(const [kind,s] of Object.entries(surfaces)){
   if(!s.index.length)continue;
   const geo=new T.BufferGeometry();
