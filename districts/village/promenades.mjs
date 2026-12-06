@@ -331,6 +331,24 @@ export function applyVillagePavementGrain(material,grain){
 // Reuse the 59 m aggregate mottling and .12 concrete coefficient.
 // UW roadGrain is grayscale: use red, retaining the existing fine-grain map.
 // Illustrative shading, not surveyed color or physical displacement.
+// KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// combines fine grit and 59 m mottling for concrete. Outdoor seating has no
+// surveyed finish: keep its neutral tint and reuse this broad variation only.
+// Share the existing grain uniform and world coordinate varying; no new map.
+export function applyVillageSeatingGrain(material,grain){
+ applyVillagePavementGrain(material,grain);
+ const base=material.onBeforeCompile;
+ const baseKey=material.customProgramCacheKey();
+ material.userData.uwVillageSeatingMottling=true;
+ material.onBeforeCompile=function(shader,renderer){
+  base.call(this,shader,renderer);
+  shader.fragmentShader=shader.fragmentShader.replace(
+   'diffuseColor.rgb*=1.+villageGrit*.37;',
+   'float villageMottling=texture2D(villageRoadGrain,villageGroundXZ/59.).r-.5;\ndiffuseColor.rgb*=1.+villageGrit*.37+villageMottling*.12;');
+ };
+ // The seating variant must not reuse the fine-grain-only pavement program.
+ material.customProgramCacheKey=()=>baseKey+':village-seating-mottling-v1';
+}
 export function applyVillageConcreteMottling(material,grain){
  material.userData.uwVillageConcreteMottling=true;
  material.onBeforeCompile=s=>{
@@ -972,7 +990,7 @@ export function addVillageSeating(T,scene,areas,drape,wetness=null){
    // Like Village pavers, use shader-only bump relief; no physical displacement.
    relief=villageConcreteGrain(T,scene,grain);
    material.bumpMap=relief;material.bumpScale=.002;
-   applyVillagePavementGrain(material,grain);
+   applyVillageSeatingGrain(material,grain);
    wetness?.register('walk',material);
   }
   const mesh=new T.Mesh(geometry,material);
