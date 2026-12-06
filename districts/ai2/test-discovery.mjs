@@ -384,7 +384,7 @@ test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level'
     {name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]}
   ]};
   const [p]=append([],w,open,terrain);
-  assert.deepEqual(p.waterEvidence,{waterBody:'Lake Union',verticalDatum:'NAVD88',
+  assert.deepEqual(p.waterEvidence,{primaryApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},alternativeApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:5.669,mappedBoundaryDistanceMetres:8,
     nearestMappedBoundaryXZ:[10,8],boundaryKind:'outer',mappedBoundarySegmentXZ:[[0,8],[20,8]],boundaryBearingDegrees:180,modelGroundMinusWaterMetres:1.3,
     source:'Washington Ecology NHD / USACE Seattle District'});
@@ -1196,4 +1196,29 @@ test('equal rounded effort and unavailable alternative never imply a better rout
   const [blockedAlt]=append([],gradeWorld,x=>x>11.5,terrainStub(()=>6));
   assert(!blockedAlt.story.includes('Alternative sampled cumulative ascent'));
   assert(!blockedAlt.story.includes('less sampled ascent'));
+});
+
+test('narrow mapped inlet between dry samples withholds crossed entry datum and comparison',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  // Synthetic topology regression only; not Seattle survey geometry.
+  const lake={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[{...lake,outer}]});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.deepEqual(p.waterEvidence.primaryApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+    assert.equal(p.waterEvidence.alternativeApproachGroundMinusWater,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(!p.story.includes('Alternative validated local entry:'));
+    assert(!p.story.includes('both entries have the same rounded sampled ascent'));
+  }
+});
+test('mapped edge touching an interval withholds primary datum but retains dry alternative',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+  assert.equal(p.waterEvidence.primaryApproachGroundMinusWater,undefined);
+  assert.deepEqual(p.waterEvidence.alternativeApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
+  assert(!p.story.includes('both entries have the same rounded sampled ascent'));
 });
