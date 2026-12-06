@@ -404,7 +404,9 @@ export function researchPlan(b) {
       const cy=northPodium?(low+high)/2:y+fh*.52;
       add(podium?"lobby":"lsbGlass",t,cy,w,gh,.11,.07);
       if(northPodium)panels.at(-1).lsbPodiumFrame="glass";
-      add("metal",t,cy,finBay?.105:.055,gh,finBay?.22:.16,.14);
+      // Match the dark storefront grid: the central bar shares the same
+      // face and backing plane as its adjoining jambs and horizontal rails.
+      add(northPodium?"black":"metal",t,cy,finBay?.105:.055,gh,northPodium?.08:finBay?.22:.16,northPodium?.16:.14);
       if(northPodium){
        panels.at(-1).lsbPodiumFrame="mullion";
        const jamb=.055,rail=.055,center=.055,half=(w-2*jamb-center)/2;
