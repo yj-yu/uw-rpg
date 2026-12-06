@@ -470,6 +470,20 @@ const eaveReturnUV=(t,d,y,nt,nd,roof)=>{
   const top=eave+pitch*depth+lip;
   return [t/tile+phase,depth/(2*course)+(y-top)/(2*course*slopeLength)];
 };
+// The thin eave strip is particularly sensitive to Float32 cancellation.
+// Its top is tapered, so use the actual lip pitch rather than the main roof
+// pitch. Restore exact planar normals on the five exposed faces of each strip.
+export function eaveFaceNormal(n,along,inward,roof){
+  const t=n[0]*along[0]+n[2]*along[1],d=n[0]*inward[0]+n[2]*inward[1];
+  if(Math.abs(n[1])>.5){
+    const pitch=2*(roof.ridge-roof.eave)/(roof.far-roof.near)+(.008-.025)/.16;
+    const sign=d<0?-1:1,len=Math.hypot(1,pitch);
+    return [sign*inward[0]*pitch/len,1/len,sign*inward[1]*pitch/len];
+  }
+  const axis=Math.abs(t)>Math.abs(d)?along:inward;
+  const sign=(Math.abs(t)>Math.abs(d)?t:d)<0?-1:1;
+  return [sign*axis[0],0,sign*axis[1]];
+}
 function addSlateRelief(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -545,13 +559,14 @@ function addSlateRelief(T,p,scenes,baked){
   for(const scene of scenes)scene.traverse(mesh=>{
     const name='South wing slate eave edging';
     if(!mesh.isMesh||(mesh.name!==name&&mesh.material?.name!==name))return;
-    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(a.count*2);
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(a.count*2),normals=new Float32Array(a.count*3);
     for(let i=0;i<a.count;i++){
       const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
       const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az);
       const farSide=d>(near+far)/2,phase=farSide?.5:0;
       const nt=Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az));
       const nd=Math.abs(n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az));
+      normals.set(eaveFaceNormal([n.getX(i),n.getY(i),n.getZ(i)],[bx-ax,bz-az],[cx-ax,cz-az],p.roof),i*3);
       if(Math.abs(n.getY(i))>.5){
         uv[2*i]=t/tile+phase;
         uv[2*i+1]=(farSide?far-d:d-near)/(2*course);
@@ -561,6 +576,7 @@ function addSlateRelief(T,p,scenes,baked){
       }
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
     mesh.geometry=g;mesh.material=mesh.material.clone();
     mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.roughnessMap=rough;mesh.material.bumpScale=.006;
     mesh.material.needsUpdate=true;
