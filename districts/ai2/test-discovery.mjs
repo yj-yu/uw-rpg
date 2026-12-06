@@ -1299,3 +1299,28 @@ test('inconsistent Lake Union datum across disjoint parts preserves dry geometry
     assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
   }
 });
+
+
+test('unnamed or ambiguously named mapped water still blocks a walking entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  // Synthetic topology only. No new geographic data or water datum.
+  const inlet={outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  for(const name of [undefined,null,'','lake union','Lake  Union',' Lake Union ']){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,{...inlet,name}]});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(!p.story.includes('Alternative validated local entry:'));
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('valid water geometry without any Lake Union record still blocks a walking entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const other={name:'Lake Washington',outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[other]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+  assert.equal(p.waterEvidence,undefined);
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(p.story.includes('Alternative validated local entry:'));
+});
