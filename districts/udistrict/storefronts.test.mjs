@@ -1,0 +1,1690 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {planStorefronts,storefrontVertices,addStorefronts,mountSurveyedStorefronts,releaseSurveyedStorefronts,groupedStorefrontIndices} from './storefronts.mjs';
+// Use Node 22's ESM syntax detection and the real relative module path;
+// terrain.js now imports landcover.js and streets.js, so data URLs cannot resolve it.
+import {triangleHeight,validateGrid} from '../../systems/terrain.js';
+const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url),'utf8'));
+const world=read('../../data/world.json'),dem=read('../../data/terrain.json');
+validateGrid(dem.grid);
+assert.deepEqual(dem.origin,world.origin);
+const h=(x,z)=>triangleHeight(dem.grid,dem.grid.heights,x,z);
+const plans=planStorefronts(world),v=storefrontVertices(plans,h);
+assert.ok(plans.length>0);assert.ok(v.ids.length>0);
+assert.equal(v.positions.length,v.colors.length);assert.equal(v.positions.length%9,0);
+assert.ok(v.positions.every(Number.isFinite));
+assert.equal(new Set(plans.map(p=>p.id)).size,plans.length);
+assert.ok(plans.every(p=>p.dist>=6&&p.dist<=32));
+assert.deepEqual(planStorefronts({...world,origin:[127,36]}),[]);
+assert.deepEqual(planStorefronts({...world,roads:[]}),[]);
+assert.deepEqual(storefrontVertices(plans,()=>NaN).ids,[]);
+assert.ok(v.ids.every(id=>plans.some(p=>p.id===id)));
+assert.ok(plans.every(p=>Math.abs(Math.hypot(...p.n)-1)<1e-9));
+// Real Three.js geometry smoke test when installed for review.
+if(process.argv.includes('--three')){
+ const T=await import('three'),scene=new T.Scene();
+ const r=addStorefronts(T,scene,world,h);
+ assert.equal(r.count,v.ids.length);assert.ok(r.mesh.geometry.boundingSphere.radius>0);
+ assert.equal(scene.children.length,1);
+ const g=r.mesh.geometry;
+ assert.equal(r.mesh.material.length,3);
+ assert.equal(g.groups.length,3);
+ assert.equal(g.index.count,v.positions.length/3);
+ // Verify the indexed render stream exactly reconstructs the original
+ // triangle positions, colors and hard-edge normals after Float32 conversion.
+ const raw=new T.BufferGeometry();
+ raw.setAttribute('position',new T.Float32BufferAttribute(v.positions,3));
+ raw.setAttribute('color',new T.Float32BufferAttribute(v.colors,3));
+ raw.computeVertexNormals();
+ const original=v.materialIndices.flat();
+ for(const name of ['position','normal','color']){
+  const expected=raw.getAttribute(name).array,actual=g.getAttribute(name).array;
+  for(let j=0;j<original.length;j++){
+   const a=original[j]*3,b=g.index.array[j]*3;
+   assert.ok(expected[a]===actual[b]&&expected[a+1]===actual[b+1]&&expected[a+2]===actual[b+2]);
+  }
+ }
+ assert.ok(g.getAttribute('position').count<raw.getAttribute('position').count);
+ // The welded tuple must occur only once in the final attribute buffers.
+ // Include color and normal so hard edges and material colors stay split.
+ const welded=['position','normal','color'].map(n=>g.getAttribute(n).array);
+ const tuples=new Set();
+ for(let i=0;i<welded[0].length;i+=3){
+  const key=welded.flatMap(a=>Array.from(a.subarray(i,i+3))).join(',');
+  assert.ok(!tuples.has(key));tuples.add(key);
+ }
+ assert.equal(tuples.size,g.getAttribute('position').count);
+ assert.ok(g.index.array instanceof Uint16Array || g.index.array instanceof Uint32Array);
+ raw.dispose();
+ assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),g.index.count);
+ assert.ok(r.mesh.material[2].roughness<r.mesh.material[0].roughness);
+}
+console.log(JSON.stringify({planned:plans.length,rendered:v.ids.length,triangles:v.positions.length/9}));
+
+// A DEM ridge inside a storefront bay must raise its level sill.
+const fixture={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[0,5],h:8};
+const ridge=(x,z)=>z===5?0:Math.max(0,1.1-Math.abs(x-1.21)*2);
+const rv=storefrontVertices([fixture],ridge);
+assert.equal(rv.ids.length,1);
+let glassMin=Infinity;
+for(let i=0;i<rv.positions.length;i+=3)if(rv.colors[i]===.16)glassMin=Math.min(glassMin,rv.positions[i+1]);
+assert.ok(glassMin>=1.59);
+assert.deepEqual(storefrontVertices([fixture],(x,z)=>z===5?0:5).ids,[]);
+const reverse={...fixture,a:fixture.q,q:fixture.a};
+assert.equal(storefrontVertices([reverse],ridge).positions.length,rv.positions.length);
+for(const p of [...plans,fixture,reverse]){
+ const a=storefrontVertices([p],p===fixture||p===reverse?ridge:h);
+ for(let i=0;i<a.positions.length;i+=9){
+  // The solid sill has upward, downward and lateral faces tested below.
+  const [x0,y0,z0,x1,y1,z1,x2,y2,z2]=a.positions.slice(i,i+9);
+  if(y0===y1&&y1===y2&&(z1-z0)*(x2-x0)-(x1-x0)*(z2-z0)>0)continue;
+  if(a.colors[i]===.225||a.colors[i]===.215||a.colors[i]===.205||a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.22*.78||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
+  const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
+  assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
+ }
+}
+
+
+// A clear midpoint does not prove the entire frontage is visible.
+// Non-closed neighboring footprint rings must retain their last vertex.
+const partialWorld={origin:[-122.308,47.655],roads:[{id:10,tags:{name:'University Way NE',highway:'secondary'},points:[[-20,-12],[32,-12]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+const blocker={id:2,tags:{building:'yes'},points:[[0,-6],[3,-6],[3,-3],[0,-3]]};
+const clear=planStorefronts(partialWorld);
+const withBlocker=points=>planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points}]});
+const partial=withBlocker(blocker.points);
+assert.deepEqual(clear[0].visibleBays,[0,1,2,3]);
+assert.deepEqual(partial[0].visibleBays,[1,2,3]);
+assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
+assert.deepEqual(withBlocker([[-1,-6],[13,-6],[13,-3],[-1,-3],[-1,-6]]),[]);
+assert.deepEqual(withBlocker([[-1,-1],[13,-1],[13,1],[-1,1],[-1,-1]]),[]);
+
+
+// A hollow in the terrain must not leave a storefront hanging beneath the
+// straight lower edge of its existing batched wall.
+const hollow={id:3,a:[0,0],q:[4.9,0],n:[0,-1],len:4.9,center:[2.45,5],h:8};
+const hollowHeight=(x,z)=>z===0?1.1:0;
+const hv=storefrontVertices([hollow],hollowHeight);
+assert.deepEqual(hv.ids,[3]);
+assert.ok(hv.positions.filter((_,i)=>i%3===1).every(y=>y>=.81-1e-9));
+assert.deepEqual(storefrontVertices([hollow],(x,z)=>z===0?NaN:0).ids,[]);
+const tiltHeight=(x,z)=>z===0?.2+x*.2:0;
+const tv=storefrontVertices([hollow],tiltHeight);
+assert.deepEqual(tv.ids,[3]);
+for(let i=0;i<tv.positions.length;i+=3){
+ const [x,y]=tv.positions.slice(i,i+2);
+ assert.ok(y>=.2+x*.2-.29-1e-9);
+}
+
+// A single flat bay has two separate panes and a continuous center stile.
+// Neither pane spans the centerline. The coplanar frame replaces glass area.
+const twin=storefrontVertices([fixture],()=>0);
+const paneTriangles=[];
+for(let i=0;i<twin.positions.length;i+=9){
+ if(twin.colors[i]===.16)paneTriangles.push([twin.positions[i],twin.positions[i+3],twin.positions[i+6]]);
+}
+assert.equal(paneTriangles.length,8);
+assert.equal(paneTriangles.filter(xs=>Math.max(...xs)<fixture.len/2).length,4);
+assert.equal(paneTriangles.filter(xs=>Math.min(...xs)>fixture.len/2).length,4);
+// Three distinct, continuous lower-pane tint levels, two transom levels.
+// Each colored vertex belongs to the original glazing material batch.
+for(const p of [fixture,reverse]){
+ const data=storefrontVertices([p],()=>0),levels=new Map(),transoms=new Map();
+ for(let i=0;i<data.colors.length;i+=3){
+  const red=data.colors[i];if(red!==.16&&red!==.24)continue;
+  const y=data.positions[i+1],key=data.colors.slice(i,i+3).join(',');
+  const map=red===.16?levels:transoms;
+  if(!map.has(y))map.set(y,new Set());map.get(y).add(key);
+  assert.ok(data.materialIndices[2].includes(i/3));
+  assert.ok(Math.abs(data.positions[i+2]+.035)<1e-9);
+ }
+ const colorsAt=map=>[...map].sort((a,b)=>a[0]-b[0]).map(([,set])=>[...set]);
+ assert.deepEqual(colorsAt(levels),[['0.16,0.19,0.22'],['0.16,0.25,0.29'],['0.16,0.31,0.35']]);
+ assert.deepEqual(colorsAt(transoms),[['0.24,0.3,0.33'],['0.24,0.42,0.45']]);
+}
+const stile=twin.positions.filter((_,i)=>i%3===0&&Math.abs(Math.abs(twin.positions[i]-fixture.len/2)-.0275)<1e-8&&twin.colors[i]===.13);
+assert.ok(stile.length>=6);
+
+// Material batches partition every vertex exactly once and preserve triangle order.
+const all=twin.materialIndices.flat();
+assert.equal(all.length,twin.positions.length/3);
+assert.equal(new Set(all).size,all.length);
+assert.ok(twin.materialIndices.every(group=>group.length%3===0&&group.length>0));
+for(let i=0;i<all.length;i++)assert.ok(all[i]>=0&&all[i]<all.length);
+for(const group of twin.materialIndices)for(let i=0;i<group.length;i+=3){
+ assert.equal(group[i+1],group[i]+1);assert.equal(group[i+2],group[i]+2);
+}
+const sillYs=twin.positions.filter((_,i)=>i%3===1&&twin.colors[i-1]===.23);
+assert.equal(sillYs.length,6);
+assert.ok(Math.abs(Math.max(...sillYs)-Math.min(...sillYs)-.10)<1e-9);
+
+// Institutional workshops and residential shells can carry a shop tag;
+// preserve their mapped building class even when a frontage faces The Ave.
+const tagFixture=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags}]});
+for(const tags of [
+ {building:'university',shop:'clothes'},
+ {building:'yes',shop:'clothes','operator:abbr':'UW'},
+ {building:'retail',operator:'University of Washington'},
+ {building:'apartments',shop:'convenience'},
+ {building:'yes','building:use':'residential',shop:'convenience'},
+ {building:'hospital',amenity:'cafe'},
+])assert.deepEqual(planStorefronts(tagFixture(tags)),[]);
+assert.equal(planStorefronts(tagFixture({building:'commercial',shop:'convenience'})).length,1);
+assert.equal(planStorefronts(tagFixture({building:'retail',shop:'vacant'})).length,1);
+// Real mapped UW Drama Scene Shop is an institutional workshop, not retail.
+assert.ok(!plans.some(p=>p.id===1099920520));
+
+
+// OSM road splits must not hide a continuous frontage. A real unmapped
+// gap, however, must not be bridged by extrapolating a centerline.
+const splitRoad=(id,x0,x1)=>({...partialWorld.roads[0],id,points:[[x0,-12],[x1,-12]]});
+const split=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,5),splitRoad(11,5,32)]});
+assert.deepEqual(split[0].visibleBays,clear[0].visibleBays);
+assert.deepEqual(storefrontVertices(split,()=>0).positions,storefrontVertices(clear,()=>0).positions);
+const gap=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,5),splitRoad(11,7,32)]});
+assert.deepEqual(gap[0].visibleBays,[0,3]);
+assert.ok(storefrontVertices(gap,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
+const ending=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,5)]});
+assert.deepEqual(ending[0].visibleBays,[0]);
+
+ // A narrow gap between original sample rays still excludes its bay.
+ const narrowGap=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,3.6),splitRoad(11,3.8,32)]});
+ assert.deepEqual(narrowGap[0].visibleBays,[0,2,3]);
+ const reversedRoad=planStorefronts({...partialWorld,roads:[splitRoad(10,5,-20),splitRoad(11,32,5)]});
+ assert.deepEqual(reversedRoad[0].visibleBays,clear[0].visibleBays);
+ // A parallel road outside the permitted setback cannot fill the gap.
+ const far={...splitRoad(12,2,5),points:[[2,-45],[5,-45]]};
+ const farGap=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,3.6),splitRoad(11,3.8,32),far]});
+ assert.deepEqual(farGap[0].visibleBays,narrowGap[0].visibleBays);
+
+
+// A thin obstruction entirely between the old sample rays must remove only
+// its bay. Check both a closed footprint and an unclosed mapped neighbor.
+const thin=[[.8,-6],[1.1,-6],[1.1,-4],[.8,-4]];
+for(const points of [thin,[...thin,thin[0]]]){
+ const result=withBlocker(points);
+ assert.deepEqual(result[0].visibleBays,[1,2,3]);
+ assert.ok(storefrontVertices(result,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
+}
+// A building outside the wall-to-road corridor must not suppress glazing.
+const behind=withBlocker([[.8,-16],[1.1,-16],[1.1,-14],[.8,-14]]);
+assert.deepEqual(behind[0].visibleBays,clear[0].visibleBays);
+// Splitting the OSM centerline inside the bay must not hide an obstruction.
+const splitThin=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,1),splitRoad(11,1,32)],buildings:[...partialWorld.buildings,{...blocker,points:thin}]});
+assert.deepEqual(splitThin[0].visibleBays,[1,2,3]);
+
+// The generic drip edge is a closed five-face projection seated on the flat sill.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[];
+ const normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.21)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
+  assert.ok(mesh.materialIndices[1].includes(i/3));
+ }
+ assert.equal(verts.length,30);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.ok(verts.every(([x,y,z])=>x>=.275-1e-9&&x<=2.625+1e-9&&y>=.418-1e-9&&y<=.482+1e-9&&z>=-.075-1e-9&&z<=-.035+1e-9));
+ assert.ok(verts.some(v=>Math.abs(v[2]+.075)<1e-9));
+ const upperAt=z=>Math.max(...verts.filter(v=>Math.abs(v[2]-z)<1e-9).map(v=>v[1]));
+ // The rear edge remains seated on the sill; the outer edge drains away.
+ assert.ok(Math.abs(upperAt(-.035)-.482)<1e-9);
+ assert.ok(Math.abs(upperAt(-.075)-.476)<1e-9);
+ assert.ok(Math.abs(Math.min(...verts.map(v=>v[1]))-.418)<1e-9);
+}
+
+// The center stile reuses the metal extrusion with two full-height chamfers.
+// No rear face, and the original flat frame envelope is unchanged.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.18)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
+  assert.ok(mesh.materialIndices[1].includes(i/3));
+ }
+ assert.equal(verts.length,54);
+ assert.deepEqual([...normals].sort(),['-1,0,-1','-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,-1','1,0,0']);
+ assert.ok(verts.every(([x,y,z])=>Math.abs(x-p.len/2)<=.0245+1e-9&&y>=.515-1e-9&&y<=2.815+1e-9&&z>=-.060-1e-9&&z<=-.035+1e-9));
+ const front=verts.filter(v=>Math.abs(v[2]+.060)<1e-9);
+ const shoulder=verts.filter(v=>Math.abs(v[2]+.056)<1e-9);
+ assert.ok(front.length>0&&shoulder.length>0);
+ assert.ok(front.every(v=>Math.abs(Math.abs(v[0]-p.len/2)-.0205)<1e-9));
+ assert.ok(shoulder.every(v=>Math.abs(Math.abs(v[0]-p.len/2)-.0245)<1e-9));
+}
+
+
+// With a surveyed grid, split at every actual grid/diagonal edge rather
+// than missing a peak between regular half-metre samples.
+const peakGrid={nx:4,nz:2,x:.13,z:-1,dx:1,dz:2,heights:[0,1.3,0,0,0,1.3,0,0]};
+const peakHeight=(x,z)=>triangleHeight(peakGrid,peakGrid.heights,x,z);
+const exactPeak=storefrontVertices([fixture],peakHeight,peakGrid);
+const approximatePeak=storefrontVertices([fixture],peakHeight);
+const glassFloor=mesh=>Math.min(...mesh.positions.filter((_,i)=>i%3===1&&mesh.colors[i-1]===.16));
+assert.ok(Math.abs(glassFloor(exactPeak)-1.8)<1e-9);
+assert.ok(glassFloor(approximatePeak)<glassFloor(exactPeak));
+assert.ok(exactPeak.positions.some((x,i)=>i%3===0&&Math.abs(x-1.13)<1e-9&&Math.abs(exactPeak.positions[i+1]-1.42)<1e-9));
+// The diagonal, not just the axis-aligned cell edge, can contain a ridge.
+const diagonalGrid={nx:2,nz:2,x:0,z:-1,dx:4,dz:2,heights:[0,1,1,0]};
+const diagonalHeight=(x,z)=>triangleHeight(diagonalGrid,diagonalGrid.heights,x,z);
+const diag=storefrontVertices([fixture],diagonalHeight,diagonalGrid);
+assert.ok(Math.abs(glassFloor(diag)-1.5)<1e-9);
+assert.ok(diag.positions.some((x,i)=>i%3===0&&Math.abs(x-2.07)<1e-9&&Math.abs(diag.positions[i+1]-1.12)<1e-9));
+const reversedExact=storefrontVertices([reverse],diagonalHeight,diagonalGrid);
+assert.ok(Math.abs(glassFloor(reversedExact)-glassFloor(diag))<1e-9);
+assert.equal(reversedExact.positions.length,diag.positions.length);
+assert.deepEqual(storefrontVertices([fixture],diagonalHeight,{...diagonalGrid,dx:0}),storefrontVertices([fixture],diagonalHeight));
+assert.deepEqual(storefrontVertices([fixture],()=>NaN,diagonalGrid).ids,[]);
+// The actual OSM world and shared NAVD88 grid drive the exact mesh path.
+const exact=storefrontVertices(plans,h,dem.grid);
+assert.deepEqual(exact.ids,v.ids);
+assert.ok(exact.positions.every(Number.isFinite));
+assert.ok(exact.positions.length<v.positions.length);
+assert.equal(exact.materialIndices.flat().length,exact.positions.length/3);
+if(process.argv.includes('--three')){
+ const T=await import('three'),scene=new T.Scene();
+ const r=addStorefronts(T,scene,world,h,dem.grid);
+ assert.equal(r.count,exact.ids.length);
+ assert.equal(r.mesh.geometry.index.count,exact.positions.length/3);
+ assert.equal(r.mesh.geometry.groups.length,3);
+ assert.ok(r.mesh.geometry.boundingSphere.radius>0);
+}
+console.log(JSON.stringify({exactBuildings:exact.ids.length,exactTriangles:exact.positions.length/9}));
+
+// Both horizontal transom rails are solid chamfered projections, sharing the
+// metal material and leaving the vertical stile and side frames untouched.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.19)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
+  assert.ok(mesh.materialIndices[1].includes(i/3));
+  const xs=[x,X,U];assert.ok(xs.every(v=>v<p.len/2)||xs.every(v=>v>p.len/2));
+ }
+ assert.equal(verts.length,84);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,-1','0,1,0','1,0,0']);
+ assert.ok(verts.every(([x,y,z])=>x>=.326-1e-9&&x<=2.574+1e-9&&Math.abs(x-p.len/2)>=.0335-1e-9&&y>=2.361-1e-9&&y<=2.404+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
+ assert.ok(verts.some(v=>Math.abs(v[2]+.055)<1e-9));
+ assert.ok(verts.some(([x,y,z])=>Math.abs(z+.051)<1e-9&&Math.abs(y-2.404)<1e-9));
+ assert.ok(verts.filter(v=>Math.abs(v[2]+.055)<1e-9).every(v=>v[1]<=2.400+1e-9));
+}
+
+
+// Paired side jambs share the metal batch and remain within their edge frames.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.17)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
+  assert.ok(mesh.materialIndices[1].includes(i/3));
+ }
+ assert.equal(verts.length,108);
+ assert.deepEqual([...normals].sort(),['-1,0,-1','-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,-1','1,0,0']);
+ assert.ok(verts.every(([x,y,z])=>(x>=.256-1e-9&&x<=.314+1e-9||x>=2.586-1e-9&&x<=2.644+1e-9)&&y>=.515-1e-9&&y<=2.815+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
+ const front=verts.filter(v=>Math.abs(v[2]+.055)<1e-9);
+ const shoulder=verts.filter(v=>Math.abs(v[2]+.051)<1e-9);
+ assert.ok(front.length>0&&shoulder.length>0);
+ assert.ok(front.every(([x])=>[.260,.310,2.590,2.640].some(v=>Math.abs(x-v)<1e-9)));
+ assert.ok(shoulder.every(([x])=>[.256,.314,2.586,2.644].some(v=>Math.abs(x-v)<1e-9)));
+}
+
+// Broad-phase buckets must preserve exact occlusion across negative cell
+// boundaries and for buildings covering many cells, without moving any wall.
+const shifted=(w,x,z)=>({...w,roads:w.roads.map(r=>({...r,points:r.points.map(p=>[p[0]+x,p[1]+z])})),buildings:w.buildings.map(b=>({...b,points:b.points.map(p=>[p[0]+x,p[1]+z])}))});
+const obstructed={...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points:thin}]};
+for(const [x,z] of [[-21,-19],[19,20],[-1,39],[40,-40]]){
+ const mapped=planStorefronts(shifted(obstructed,x,z));
+ assert.equal(mapped.length,1);
+ assert.deepEqual(mapped[0].visibleBays,[1,2,3]);
+}
+const wideBlocker={...blocker,points:[[-5000,-6],[5000,-6],[5000,-4],[-5000,-4]]};
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,wideBlocker]}),[]);
+const hugeBlocker={...blocker,points:[[-5000,-6000],[5000,-6000],[5000,-4],[-5000,-4]]};
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,hugeBlocker]}),[]);
+
+
+// The road rays start beyond the raised metal geometry. A very narrow
+// mapped neighboring footprint inside that blind strip must suppress the
+// obstructed bay, including its sill, without removing the other bays.
+const closeBlocker=[[.8,-.067],[2.2,-.067],[2.2,-.039],[.8,-.039]];
+for(const points of [closeBlocker,[...closeBlocker].reverse(),[...closeBlocker,closeBlocker[0]]]){
+ const close=withBlocker(points);
+ assert.equal(close.length,1);
+ assert.deepEqual(close[0].visibleBays,[1,2,3]);
+ const mesh=storefrontVertices(close,()=>0);
+ assert.ok(mesh.positions.filter((_,i)=>i%3===0).every(x=>x>=3.125-1e-9));
+ assert.ok(mesh.positions.length<storefrontVertices(clear,()=>0).positions.length);
+}
+const adjoining=withBlocker([[.8,0],[2.2,0],[2.2,-.06],[.8,-.06]]);
+assert.deepEqual(adjoining[0].visibleBays,[1,2,3]);
+
+// The upper fascia flashing reuses the five-face metal projection, within
+// the existing sill envelope, clear of glass, jambs, and adjacent bay caps.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.22&&mesh.colors[i]!==.22*.78)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  const expected=n[1]<0?[.22,.24,.25].map(v=>v*.78):[.22,.24,.25];
+  for(let j=i;j<i+9;j+=3)assert.deepEqual(mesh.colors.slice(j,j+3),expected);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
+  assert.ok(mesh.materialIndices[1].includes(i/3));
+ }
+ assert.equal(verts.length,30);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.ok(verts.every(([x,y,z])=>x>=.275-1e-9&&x<=2.625+1e-9&&y>=2.93-1e-9&&y<=3.01+1e-9&&z>=-.065-1e-9&&z<=-.035+1e-9));
+ assert.ok(verts.some(v=>Math.abs(v[2]+.065)<1e-9));
+ // The generic head flashing sheds rain outwards: its rear upper edge
+ // stays at the fascia height while the street-facing edge drops 6 mm.
+ for(const [offset,expected] of [[.035,3.01],[.065,3.004]]){
+  const edge=verts.filter(v=>Math.abs(v[2]+offset)<1e-9);
+  assert.ok(edge.length>0);
+  assert.ok(Math.abs(Math.max(...edge.map(v=>v[1]))-expected)<1e-9);
+ }
+
+}
+// Count the actual mapped flashing panels; each contains exactly ten triangles.
+const flashingTriangles=exact.colors.filter((v,i)=>i%9===0&&(v===.22||v===.22*.78)).length;
+const shelteredTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.22*.78).length;
+assert.equal(shelteredTriangles,flashingTriangles/5);
+const sillTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.21).length;
+assert.equal(flashingTriangles,sillTriangles);
+assert.ok(flashingTriangles>0&&flashingTriangles%10===0);
+
+// Close the fascia-to-wall gap with an upward-facing surface, not a
+// cantilever or a second roof. Both footprint windings must agree.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[];
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.26)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  assert.ok((Z-z)*(U-x)-(X-x)*(W-z)>0);
+  for(let j=i;j<i+9;j+=3){verts.push(mesh.positions.slice(j,j+3));assert.ok(mesh.materialIndices[0].includes(j/3));}
+ }
+ assert.equal(verts.length,6);
+ assert.ok(verts.every(([x,y,z])=>x>=.25-1e-9&&x<=2.65+1e-9&&Math.abs(y-3.15)<1e-9&&z>=-.035-1e-9&&z<=1e-9));
+ assert.ok(verts.some(v=>Math.abs(v[2])<1e-9));
+ assert.ok(verts.some(v=>Math.abs(v[2]+.035)<1e-9));
+}
+const returnTriangles=plans.reduce((count,p)=>{
+ const m=storefrontVertices([p],h,dem.grid),top=h(...p.center)+Math.min(3.15,p.h-.15);
+ for(let i=0;i<m.positions.length;i+=9){
+  const [x,y,z,X,Y,Z,U,V,W]=m.positions.slice(i,i+9);
+  if(y===top&&Y===top&&V===top&&(Z-z)*(U-x)-(X-x)*(W-z)>0)count++;
+ }
+ return count;
+},0);
+assert.equal(returnTriangles,flashingTriangles/5);
+
+// Side returns close the existing 35 mm offset only at exposed run ends.
+const sideFaces=mesh=>{
+ const out=[];
+ for(let i=0;i<mesh.positions.length;i+=9)if(mesh.colors[i]===.25){
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
+  assert.ok(Math.hypot(nx,nz)>0);
+  assert.ok(mesh.materialIndices[0].includes(i/3));
+  out.push({x,nx,nz,points:[[x,y,z],[X,Y,Z],[U,V,W]]});
+ }
+ return out;
+};
+for(const p of [fixture,reverse]){
+ const faces=sideFaces(storefrontVertices([p],()=>0));
+ assert.equal(faces.length,4);
+ for(const f of faces){
+  assert.ok(Math.abs(f.x-.25)<1e-8?f.nx<0:f.nx>0);
+  assert.ok(Math.abs(f.nz)<1e-8);
+  assert.ok(f.points.every(([x,y,z])=>Math.abs(x-f.x)<1e-8&&y>=.12-1e-8&&y<=3.15+1e-8&&z>=-.035-1e-8&&z<=1e-8));
+ }
+}
+assert.equal(sideFaces(storefrontVertices(clear,()=>0)).length,4);
+assert.equal(sideFaces(storefrontVertices(gap,()=>0)).length,8);
+const stepped={...fixture,a:[0,0],q:[8,0],len:8,center:[4,5],visibleBays:[0,1,2]};
+const steppedHeight=(x,z)=>z!==5&&x>3&&x<5?5:0;
+assert.equal(sideFaces(storefrontVertices([stepped],steppedHeight)).length,8);
+const mappedSideFaces=sideFaces(exact).length;
+console.log(JSON.stringify({sideReturnTriangles:mappedSideFaces,sideReturns:mappedSideFaces/2}));
+
+ 
+// The underside of every base segment meets its supporting wall and follows
+// the same sampled grade. Both footprint windings must face downwards.
+const baseReturns=mesh=>{
+ const out=[];
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.28)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  assert.ok((Z-z)*(U-x)-(X-x)*(W-z)<0);
+  assert.ok(mesh.materialIndices[0].includes(i/3));
+  out.push([[x,y,z],[X,Y,Z],[U,V,W]]);
+ }
+ return out;
+};
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],diagonalHeight,diagonalGrid),faces=baseReturns(mesh);
+ assert.ok(faces.length>=4);
+ // Every lower return vertex is at the height of the matching forward
+ // base edge, even at a DEM diagonal or wall/ground intersection.
+ const front=new Map();
+ for(let i=0;i<mesh.positions.length;i+=9)if(mesh.colors[i]===.29){
+  for(let j=i;j<i+9;j+=3){
+   const [x,y,z]=mesh.positions.slice(j,j+3);
+   front.set(x,Math.min(front.get(x)??Infinity,y));
+  }
+ }
+ for(const face of faces){
+  assert.ok(face.some(v=>Math.abs(v[2])<1e-9));
+  assert.ok(face.some(v=>Math.abs(v[2]+.035)<1e-9));
+  for(const [x,y,z] of face){
+   assert.ok(z>=-.035-1e-9&&z<=1e-9);
+   assert.ok(Math.abs(y-front.get(x))<1e-9);
+  }
+ }
+}
+assert.equal(baseReturns(storefrontVertices([fixture],()=>NaN)).length,0);
+const mappedBottomFaces=baseReturns(exact).length;
+assert.equal(mappedBottomFaces,exact.colors.filter((v,i)=>i%9===0&&v===.29).length);
+console.log(JSON.stringify({baseReturnTriangles:mappedBottomFaces,baseReturnSegments:mappedBottomFaces/2}));
+
+ 
+// Verify the integration contract against the actual shared terrain geometry
+// layout, using the original full DEM grid and runtime height callback.
+if(process.argv.includes('--three')){
+ const T=await import('three'),g=dem.grid,scene=new T.Scene();
+ const ground=new T.Mesh(new T.PlaneGeometry(g.dx*(g.nx-1),g.dz*(g.nz-1),g.nx-1,g.nz-1));
+ ground.geometry.rotateX(-Math.PI/2);
+ ground.geometry.translate(g.x+g.dx*(g.nx-1)/2,0,g.z+g.dz*(g.nz-1)/2);
+ scene.add(ground);
+ const groundPos=ground.geometry.getAttribute('position');
+ for(let k=0;k<groundPos.count;k++)groundPos.setY(k,g.heights[k]);
+ const terrain={height:h,wet:()=>false,ground,grid:{nx:g.nx,nz:g.nz,dx:g.dx,dz:g.dz}};
+ const allBatches=new Set(plans.map(p=>p.id));
+ const fail=[
+  [null,dem,world],
+  [terrain,{...dem,grid:{...g,verticalDatum:'EGM96'}},world],
+  [terrain,{...dem,grid:{...g,x:g.x+.2}},world],
+  [terrain,{...dem,grid:{...g,nx:g.nx+1}},world],
+  [terrain,{...dem,bounds:dem.bounds.map(v=>v+.01)},world],
+  [terrain,dem,{...world,origin:[127,36]}],
+  [{...terrain,ground:null},dem,world],
+  [{...terrain,grid:{...terrain.grid,dx:g.dx+1}},dem,world],
+  [{...terrain,height:()=>0},dem,world],
+  [{...terrain,height:(x,z)=>h(x,z)+.5},dem,world],
+  [{...terrain,wet:()=>true},dem,world]
+ ];
+ for(const [runtime,source,map] of fail){
+  assert.equal(mountSurveyedStorefronts(T,scene,map,runtime,source,allBatches).count,0);
+  assert.equal(scene.children.length,1);
+ }
+ // A same-size mesh with an incorrect local vertical coordinate must fail.
+ const [px,pz]=plans[0].a;
+ const node=Math.floor((pz-g.z)/g.dz)*g.nx+Math.floor((px-g.x)/g.dx);
+ const originalY=groundPos.getY(node);
+ groundPos.setY(node,originalY+1);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(scene.children.length,1);
+ groundPos.setY(node,originalY);
+ // Find a real intermediate wall node outside the old endpoint/center
+ // checks. Corrupt only that node; the mount must reject the entire overlay.
+ const nodesAt=([x,z])=>{
+  const i=Math.min(g.nx-2,Math.floor((x-g.x)/g.dx)),j=Math.min(g.nz-2,Math.floor((z-g.z)/g.dz));
+  return [j*g.nx+i,j*g.nx+i+1,(j+1)*g.nx+i,(j+1)*g.nx+i+1];
+ };
+ const oldNodes=new Set(plans.flatMap(p=>[p.a,p.q,p.center].flatMap(nodesAt)));
+ const interior=plans.flatMap(p=>Array.from({length:19},(_,i)=>{
+  const f=(i+1)/20;
+  return nodesAt([p.a[0]+(p.q[0]-p.a[0])*f,p.a[1]+(p.q[1]-p.a[1])*f]);
+ }).flat()).find(k=>!oldNodes.has(k));
+ assert.ok(Number.isInteger(interior));
+ const interiorY=groundPos.getY(interior);
+ groundPos.setY(interior,interiorY+1);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(scene.children.length,1);
+ groundPos.setY(interior,interiorY);
+ const ix=interior%g.nx,iz=Math.floor(interior/g.nx);
+ const badRuntime={...terrain,wet:(x,z)=>Math.abs(x-(g.x+ix*g.dx))<1e-8&&Math.abs(z-(g.z+iz*g.dz))<1e-8};
+ assert.equal(mountSurveyedStorefronts(T,scene,world,badRuntime,dem,allBatches).count,0);
+ assert.equal(scene.children.length,1);
+ // A sampler can agree at every DEM node while using bilinear interpolation
+ // between them. Reject that mismatch on a real touched cell.
+ const bilinear=(x,z)=>{
+  const u=Math.max(0,Math.min(g.nx-1,(x-g.x)/g.dx)),v=Math.max(0,Math.min(g.nz-1,(z-g.z)/g.dz));
+  const i=Math.min(g.nx-2,Math.floor(u)),j=Math.min(g.nz-2,Math.floor(v)),a=u-i,b=v-j,k=j*g.nx+i;
+  return (1-a)*(1-b)*g.heights[k]+a*(1-b)*g.heights[k+1]+(1-a)*b*g.heights[k+g.nx]+a*b*g.heights[k+g.nx+1];
+ };
+ const [cx,cz]=plans[0].center;
+ const col=Math.floor((cx-g.x)/g.dx),row=Math.floor((cz-g.z)/g.dz);
+ const sampleX=g.x+(col+1/3)*g.dx,sampleZ=g.z+(row+1/3)*g.dz;
+ const wrongInterior={...terrain,height:(x,z)=>Math.abs(x-sampleX)<1e-8&&Math.abs(z-sampleZ)<1e-8?h(x,z)+.05:h(x,z)};
+ assert.equal(mountSurveyedStorefronts(T,scene,world,wrongInterior,dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,height:bilinear},dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain,wet:(x,z)=>Math.abs(x-sampleX)<1e-8&&Math.abs(z-sampleZ)<1e-8},dem,allBatches).count,0);
+ assert.equal(scene.children.length,1);
+ // Same vertex buffer and CPU sampler, but the visible terrain has the
+ // opposite diagonal in a touched cell. Reject both first and repeat mounts.
+ const groundIndex=ground.geometry.getIndex(),cellOffset=(row*(g.nx-1)+col)*6;
+ const savedIndices=Array.from(groundIndex.array.slice(cellOffset,cellOffset+6));
+ const nw=row*g.nx+col,ne=nw+1,sw=nw+g.nx,se=sw+1;
+ const flipped=[nw,sw,se,nw,se,ne];
+ groundIndex.array.set(flipped,cellOffset);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(scene.children.length,1);
+ groundIndex.array.set(savedIndices,cellOffset);
+ ground.geometry.setIndex(null);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ ground.geometry.setIndex(groundIndex);
+ // Buffers are valid but the actual scene-space terrain is not.
+ ground.position.y=1;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ ground.position.y=0;
+ ground.scale.x=2;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ ground.scale.x=1;
+ ground.rotation.y=.1;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ ground.rotation.y=0;
+ ground.matrixAutoUpdate=false;ground.matrix.makeTranslation(0,1,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ ground.matrix.identity();ground.matrixAutoUpdate=true;
+ const otherGroundScene=new T.Scene();otherGroundScene.add(ground);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ otherGroundScene.remove(ground);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ scene.add(ground);
+ // Valid terrain alone cannot establish common-shell ownership.
+ for(const ids of [undefined,null,[],new Set()]){
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+  assert.equal(scene.children.length,1);
+ }
+ const mounted=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
+ for(const ids of [undefined,null,[],new Set()]){
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+  assert.equal(mounted.mesh.visible,false);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+  assert.equal(mounted.mesh.visible,true);
+  assert.equal(scene.children.length,2);
+ }
+ assert.deepEqual(mounted.ids,exact.ids);
+ assert.equal(mounted.mesh.geometry.index.count,exact.positions.length/3);
+ assert.equal(scene.children.length,2);
+ assert.equal(mounted.mesh.geometry.groups.length,3);
+ // Both ground and overlay have baked Seattle coordinates. Reject an
+ // independently transformed overlay, including manual matrix-world mode.
+ const overlay=mounted.mesh;
+ const transformCases=[
+  [()=>{overlay.position.x=1;},()=>{overlay.position.x=0;}],
+  [()=>{overlay.rotation.y=.1;},()=>{overlay.rotation.y=0;}],
+  [()=>{overlay.scale.z=2;},()=>{overlay.scale.z=1;}],
+  [()=>{overlay.matrixAutoUpdate=false;overlay.matrix.makeTranslation(0,1,0);},
+   ()=>{overlay.matrix.identity();overlay.matrixAutoUpdate=true;}],
+  [()=>{overlay.matrixWorldAutoUpdate=false;},()=>{overlay.matrixWorldAutoUpdate=true;}],
+  [()=>{ground.matrixWorldAutoUpdate=false;},()=>{ground.matrixWorldAutoUpdate=true;}]
+ ];
+ for(const [move,restore] of transformCases){
+  move();
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+  assert.equal(overlay.visible,false);
+  assert.equal(scene.children.length,2);
+  restore();
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+  assert.equal(overlay.visible,true);
+ }
+ overlay.visible=false;
+ overlay.position.y=1;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ overlay.position.y=0;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(overlay.visible,false);
+ overlay.visible=true;
+ ground.position.y=1;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(mounted.mesh.visible,false);
+ ground.position.y=0;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ otherGroundScene.add(ground);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(mounted.mesh.visible,false);
+ scene.add(ground);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ const direct=addStorefronts(T,new T.Scene(),world,h,g);
+ for(const name of ['position','normal','color']){
+  assert.deepEqual(Array.from(mounted.mesh.geometry.getAttribute(name).array),Array.from(direct.mesh.geometry.getAttribute(name).array));
+ }
+ assert.deepEqual(Array.from(mounted.mesh.geometry.index.array),Array.from(direct.mesh.geometry.index.array));
+ // In-place index edits do not change BufferAttribute identity.
+ groundIndex.array.set(flipped,cellOffset);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(mounted.mesh.visible,false);
+ assert.equal(scene.children.length,2);
+ groundIndex.array.set(savedIndices,cellOffset);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ // Retrying the surveyed integration hook must not stack coplanar meshes.
+ for(let i=0;i<3;i++){
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+  assert.equal(scene.children.length,2);
+ }
+ assert.equal(mountSurveyedStorefronts(T,scene,{...world},terrain,dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,{...terrain},dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,{...dem},allBatches).count,0);
+ assert.equal(scene.children.length,2);
+ assert.equal(mounted.mesh.visible,false);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ // A caller-hidden overlay must stay hidden after a rejected retry.
+ mounted.mesh.visible=false;
+ assert.equal(mountSurveyedStorefronts(T,scene,{...world},terrain,dem,allBatches).count,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(mounted.mesh.visible,false);
+ mounted.mesh.visible=true;
+ // Same-object OSM updates must not reuse obsolete frontage, even if
+ // the matching building IDs and surveyed terrain remain unchanged.
+ const edited=world.buildings.find(b=>b.id===plans[0].id),savedTags=edited.tags;
+ try{
+  edited.tags={...savedTags,'building:material':savedTags['building:material']==='brick'?'concrete':'brick'};
+  assert.deepEqual(planStorefronts(world).map(p=>p.id),plans.map(p=>p.id));
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+  assert.equal(mounted.mesh.visible,false);
+  assert.equal(scene.children.length,2);
+  edited.tags={...savedTags,window:'no'};
+  assert.ok(!planStorefronts(world).some(p=>p.id===edited.id));
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+  assert.equal(mounted.mesh.visible,false);
+ }finally{edited.tags=savedTags;}
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ assert.equal(scene.children.length,2);
+ // A coherent same-object DEM edit must also reject the stale geometry:
+ // matching revised node values and triangle heights do not make the
+ // already-built storefront elevations current. Restore the exact source.
+ const savedHeight=g.heights[node];
+ try{
+  g.heights[node]=savedHeight+1;
+  groundPos.setY(node,savedHeight+1);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+  assert.equal(mounted.mesh.visible,false);
+  assert.equal(scene.children.length,2);
+ }finally{
+  g.heights[node]=savedHeight;
+  groundPos.setY(node,originalY);
+ }
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ // An unrelated DEM node must not invalidate the district overlay.
+ const outside=g.heights[0],outsideY=groundPos.getY(0);
+ try{
+  g.heights[0]=outside+1;groundPos.setY(0,outside+1);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ }finally{g.heights[0]=outside;groundPos.setY(0,outsideY);}
+ // Mutating the same terrain object must not bypass the survey gate.
+ const originalWet=terrain.wet;
+ terrain.wet=()=>true;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ terrain.wet=originalWet;
+ groundPos.setY(interior,interiorY+1);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(mounted.mesh.visible,false);
+ groundPos.setY(interior,interiorY);
+ const replacementPosition=groundPos.clone();
+ ground.geometry.setAttribute('position',replacementPosition);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ ground.geometry.setAttribute('position',groundPos);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(mounted.mesh.visible,true);
+ groundPos.needsUpdate=true;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(scene.children.length,2);
+ assert.equal(mounted.mesh.visible,false);
+ // Explicit release permits a fresh mount and disposes only the district
+ // resources, even if the previous overlay is hidden after a stale retry.
+ const sentinel=new T.Object3D();scene.add(sentinel);
+ let disposed=0;
+ mounted.mesh.geometry.addEventListener('dispose',()=>disposed++);
+ for(const m of mounted.mesh.material)m.addEventListener('dispose',()=>disposed++);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ assert.equal(disposed,4);
+ assert.equal(mounted.mesh.parent,null);
+ assert.deepEqual(scene.children,[ground,sentinel]);
+ assert.equal(releaseSurveyedStorefronts(scene),false);
+ assert.equal(disposed,4);
+ const fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
+ assert.ok(fresh.mesh!==mounted.mesh);
+ assert.deepEqual(fresh.ids,mounted.ids);
+ assert.equal(scene.children.length,3);
+ // A caller-reparented mesh is no longer owned by the old scene.
+ const other=new T.Scene();other.add(fresh.mesh);
+ let externalDisposals=0;fresh.mesh.geometry.addEventListener('dispose',()=>externalDisposals++);
+ assert.equal(releaseSurveyedStorefronts(scene),false);
+ assert.equal(externalDisposals,0);
+ assert.equal(fresh.mesh.parent,other);
+ assert.deepEqual(scene.children,[ground,sentinel]);
+ other.remove(fresh.mesh);fresh.mesh.geometry.dispose();fresh.mesh.material.forEach(m=>m.dispose());
+ assert.equal(externalDisposals,1);
+ const rebuilt=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
+ assert.deepEqual(rebuilt.ids,mounted.ids);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ assert.deepEqual(scene.children,[ground,sentinel]);
+ scene.remove(sentinel);scene.remove(ground);
+ ground.geometry.dispose();ground.material.dispose();
+ console.log(JSON.stringify({surveyedMount:mounted.count,triangles:mounted.mesh.geometry.index.count/3,rejectedMismatches:fail.length}));
+}
+
+ 
+// Match the existing common-shell material palette only on explicitly mapped
+// brick/concrete. Preserve every position, triangle and material batch.
+const tagWorld=tags=>({...partialWorld,buildings:partialWorld.buildings.map(b=>({...b,tags:{...b.tags,...tags}}))});
+for(const tags of [{window:'no'},{building:'garage',shop:'hardware'},{building:'industrial',shop:'hardware'},{building:'roof',shop:'hardware'},{building:'shed',shop:'hardware'}]){
+ assert.deepEqual(planStorefronts(tagWorld(tags)),[]);
+}
+assert.equal(planStorefronts(tagWorld({'building:material':'wood'}))[0].shellMaterial,undefined);
+const neutral=storefrontVertices([fixture],()=>0);
+for(const [material,hex] of [['brick',[167,120,100]],['concrete',[197,193,186]]]){
+ const mapped=planStorefronts(tagWorld({'building:material':material}));
+ assert.equal(mapped[0].shellMaterial,material);
+ const colored=storefrontVertices([{...fixture,shellMaterial:material}],()=>0);
+ assert.deepEqual(colored.positions,neutral.positions);
+ assert.deepEqual(colored.materialIndices,neutral.materialIndices);
+ const expected=hex.map(v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;});
+ let changed=0;
+ for(let i=0;i<neutral.colors.length;i+=3){
+  const before=neutral.colors.slice(i,i+3),after=colored.colors.slice(i,i+3);
+  if(before.join(',')===after.join(','))continue;
+  const cap=before.join(',')==='0.26,0.23,0.21';
+  const shaded=before.every((v,j)=>v===[.37,.31,.27][j]*.88);
+  if(!cap&&!shaded)assert.deepEqual(before,[.37,.31,.27]);
+  assert.deepEqual(after,cap?expected.map(v=>v*.70):shaded?expected.map(v=>v*.88):expected);
+  assert.ok(colored.materialIndices[0].includes(i/3));
+  changed++;
+ }
+ assert.equal(changed,18);
+}
+const noShellTags=storefrontVertices(plans.map(({shellMaterial,...p})=>p),h,dem.grid);
+assert.deepEqual(exact.positions,noShellTags.positions);
+assert.deepEqual(exact.materialIndices,noShellTags.materialIndices);
+assert.deepEqual(exact.ids,noShellTags.ids);
+let mappedHeaderVertices=0;
+for(let i=0;i<exact.colors.length;i+=3){
+ if(exact.colors[i]===noShellTags.colors[i]&&exact.colors[i+1]===noShellTags.colors[i+1]&&exact.colors[i+2]===noShellTags.colors[i+2])continue;
+ assert.ok([[.37,.31,.27],[.37,.31,.27].map(v=>v*.88),[.26,.23,.21]].some(c=>c.every((v,j)=>v===noShellTags.colors[i+j])));
+ assert.ok(exact.materialIndices[0].includes(i/3));
+ mappedHeaderVertices++;
+}
+console.log(JSON.stringify({taggedShells:plans.filter(p=>p.shellMaterial).length,headerTriangles:mappedHeaderVertices/3}));
+
+ // Preserve group order, empty groups, and the WebGL primitive-restart boundary.
+for(const count of [65535,65536,70000]){
+ const remap=Uint32Array.of(count-1,0,1);
+ const groups=[[2,0],[],[1,0]];
+ const indices=groupedStorefrontIndices(groups,remap,count);
+ assert.ok(indices instanceof (count<=65535?Uint16Array:Uint32Array));
+ assert.deepEqual(Array.from(indices),[1,count-1,0,count-1]);
+}
+assert.equal(groupedStorefrontIndices([[],[],[]],new Uint32Array(0),0).length,0);
+
+
+ // Explicit negative bridge/tunnel tags still describe at-grade streets.
+const retagAve=(tags,points=partialWorld.roads[0].points)=>({...partialWorld,roads:[{...partialWorld.roads[0],tags:{...partialWorld.roads[0].tags,...tags},points}]});
+for(const tags of [{bridge:'no'},{tunnel:'no'},{bridge:'no',tunnel:'no'}])
+ assert.deepEqual(planStorefronts(retagAve(tags)),clear);
+for(const tags of [{bridge:'yes'},{bridge:'viaduct'},{tunnel:'yes'},{tunnel:'building_passage'},{tunnel:'culvert'}])
+ assert.deepEqual(planStorefronts(retagAve(tags)),[]);
+assert.deepEqual(planStorefronts(retagAve({},[[-20,-12],null,[32,-12]])),[]);
+assert.deepEqual(planStorefronts(retagAve({},null)),[]);
+assert.deepEqual(planStorefronts(retagAve({},[[-20,-12],[32,-12],null,[NaN,0]])),clear);
+for(const origin of [[NaN,47.655],[-122.308,Infinity],['-122.308',47.655],[-122.308,47.655,0]])
+ assert.deepEqual(planStorefronts({...partialWorld,origin}),[]);
+
+ // An unclosed triangle is still a valid neighboring footprint. Do not
+ // fabricate a visible frontage through it, or crash on malformed stations.
+ const triangleBlocker=[[.8,-6],[1.1,-6],[.95,-4]];
+ for(const points of [triangleBlocker,[...triangleBlocker,triangleBlocker[0]]])
+  assert.deepEqual(withBlocker(points)[0].visibleBays,[1,2,3]);
+ for(const b of [null,{}, {...blocker,points:[null,[1,2],[3,4]]},{...blocker,points:[[0,1],[0,1],[1,2]]}])
+  assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,b]}),clear);
+
+// Subdue the existing glass gradient only for explicit OSM vacancy; never
+// invent shutters, signs, tenants or business hours. Keep the shell and batches.
+for(const tags of [{shop:'vacant'},{amenity:'vacant'}]){
+ assert.equal(planStorefronts(tagWorld(tags))[0].vacant,true);
+}
+for(const tags of [{shop:'no'},{shop:'hardware'},{amenity:'restaurant'},{}]){
+ assert.equal(planStorefronts(tagWorld(tags))[0].vacant,undefined);
+}
+const dim=storefrontVertices([{...fixture,vacant:true}],()=>0);
+assert.deepEqual(dim.positions,neutral.positions);
+assert.deepEqual(dim.ids,neutral.ids);
+assert.deepEqual(dim.materialIndices,neutral.materialIndices);
+const fixtureGlass=new Set(neutral.materialIndices[2]);
+for(let i=0;i<neutral.colors.length;i++){
+ assert.equal(dim.colors[i],neutral.colors[i]*(fixtureGlass.has(Math.floor(i/3))?.65:1));
+}
+const vacancyPlans=plans.filter(p=>p.vacant);
+assert.ok(vacancyPlans.length>0);
+assert.ok(vacancyPlans.every(p=>world.buildings.some(b=>b.id===p.id&&(b.tags.shop==='vacant'||b.tags.amenity==='vacant'))));
+const withoutVacancy=storefrontVertices(plans.map(({vacant,...p})=>p),h,dem.grid);
+assert.deepEqual(exact.positions,withoutVacancy.positions);
+assert.deepEqual(exact.materialIndices,withoutVacancy.materialIndices);
+assert.deepEqual(exact.ids,withoutVacancy.ids);
+let vacancyVertices=0;
+const realGlass=new Set(exact.materialIndices[2]);
+for(let i=0;i<exact.colors.length;i+=3){
+ if(exact.colors[i]===withoutVacancy.colors[i]&&exact.colors[i+1]===withoutVacancy.colors[i+1]&&exact.colors[i+2]===withoutVacancy.colors[i+2])continue;
+ assert.ok(realGlass.has(i/3));
+ for(let j=0;j<3;j++)assert.equal(exact.colors[i+j],withoutVacancy.colors[i+j]*.65);
+ vacancyVertices++;
+}
+assert.ok(vacancyVertices>0);
+console.log(JSON.stringify({vacantBuildings:vacancyPlans.length,changedGlazingTriangles:vacancyVertices/3}));
+
+// Road descriptors are precomputed once; invalid records must not prevent the
+// valid mapped Ave from matching or create a segment with infinite length.
+assert.deepEqual(planStorefronts({...partialWorld,roads:[null,{},...partialWorld.roads]}),clear);
+assert.deepEqual(planStorefronts({...partialWorld,roads:{}}),[]);
+assert.deepEqual(planStorefronts({...partialWorld,roads:[{...partialWorld.roads[0],points:[[-1e308,-12],[1e308,-12]]},...partialWorld.roads]}),clear);
+assert.deepEqual(planStorefronts({...partialWorld,roads:[{...partialWorld.roads[0],points:[[-20,-12],[-20,-12],[32,-12]]}]}),clear);
+
+
+// Overlapping OSM ways can establish clear coverage at different setbacks.
+// Do not reject the already-proven prefix merely because the more distant
+// way has an obstruction behind the nearer road. Keep checking its suffix.
+const overlapRoads=[
+ {...partialWorld.roads[0],id:10,points:[[-20,-10],[1.5,-10]]},
+ {...partialWorld.roads[0],id:11,points:[[0,-20],[32,-20]]}
+];
+const overlapBlocker={...blocker,points:[[.7,-17],[.9,-17],[.9,-15],[.7,-15]]};
+const overlapWorld={...partialWorld,roads:overlapRoads,buildings:[...partialWorld.buildings,overlapBlocker]};
+assert.deepEqual(planStorefronts(overlapWorld)[0].visibleBays,clear[0].visibleBays);
+assert.deepEqual(planStorefronts({...overlapWorld,roads:[...overlapRoads].reverse()})[0].visibleBays,clear[0].visibleBays);
+const suffixBlocker={...overlapBlocker,points:[[2,-17],[2.2,-17],[2.2,-15],[2,-15]]};
+assert.deepEqual(planStorefronts({...overlapWorld,buildings:[...partialWorld.buildings,suffixBlocker]})[0].visibleBays,[1,2,3]);
+const overlapGap=[overlapRoads[0],{...overlapRoads[1],points:[[1.6,-20],[32,-20]]}];
+assert.deepEqual(planStorefronts({...overlapWorld,roads:overlapGap})[0].visibleBays,[1,2,3]);
+
+// Match the shared UW shell's rendered tint, not a guessed physical material.
+const shellPalette=[0xb89c85,0xd1c4b1,0x9d8273,0xb7b9b3,0xc7ac8d];
+const linearByte=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+for(let shellTint=0;shellTint<shellPalette.length;shellTint++){
+ const tinted=storefrontVertices([{...fixture,shellTint}],()=>0);
+ assert.deepEqual(tinted.positions,neutral.positions);
+ assert.deepEqual(tinted.materialIndices,neutral.materialIndices);
+ const hex=shellPalette[shellTint];
+ const expected=[hex>>16&255,hex>>8&255,hex&255].map(linearByte);
+ let changed=0;
+ for(let i=0;i<tinted.colors.length;i+=3){
+  if(tinted.colors.slice(i,i+3).every((c,j)=>c===neutral.colors[i+j]))continue;
+  const cap=neutral.colors.slice(i,i+3).join(',')==='0.26,0.23,0.21';
+  const shaded=neutral.colors.slice(i,i+3).every((v,j)=>v===[.37,.31,.27][j]*.88);
+  if(!cap&&!shaded)assert.deepEqual(neutral.colors.slice(i,i+3),[.37,.31,.27]);
+  assert.deepEqual(tinted.colors.slice(i,i+3),cap?expected.map(v=>v*.70):shaded?expected.map(v=>v*.88):expected);
+  assert.ok(tinted.materialIndices[0].includes(i/3));changed++;
+ }
+ assert.equal(changed,18);
+}
+const tintPlans=plans.filter(p=>p.shellTint!==undefined);
+assert.ok(tintPlans.length>0);
+assert.ok(tintPlans.every(p=>!p.shellMaterial&&p.shellTint===Math.abs(Number(p.id)||0)%5));
+const untinted=storefrontVertices(plans.map(({shellTint,...p})=>p),h,dem.grid);
+assert.deepEqual(exact.positions,untinted.positions);
+assert.deepEqual(exact.materialIndices,untinted.materialIndices);
+assert.deepEqual(exact.ids,untinted.ids);
+let tintVertices=0;
+const masonryTint=new Set(exact.materialIndices[0]);
+for(let i=0;i<exact.colors.length;i+=3){
+ if(exact.colors.slice(i,i+3).every((c,j)=>c===untinted.colors[i+j]))continue;
+ assert.ok([[.37,.31,.27],[.37,.31,.27].map(v=>v*.88),[.26,.23,.21]].some(c=>c.every((v,j)=>v===untinted.colors[i+j])));
+ assert.ok(masonryTint.has(i/3));tintVertices++;
+}
+assert.ok(tintVertices>0);
+console.log(JSON.stringify({tintedShells:tintPlans.length,tintedFasciaTriangles:tintVertices/3}));
+
+// OSM area outlines and unconfirmed vertical layers are not at-grade
+// centerlines. Explicit negative tags must not exclude a full retail shell.
+for(const tags of [{area:'yes'},{layer:'1'},{layer:'-1'},{layer:'invalid'}]){
+ const road={...partialWorld.roads[0],tags:{...partialWorld.roads[0].tags,...tags}};
+ assert.deepEqual(planStorefronts({...partialWorld,roads:[road]}),[]);
+}
+for(const tags of [{area:'no'},{layer:'0'},{layer:0},{bridge:'no',tunnel:'no',area:'no',layer:'0'}]){
+ const road={...partialWorld.roads[0],tags:{...partialWorld.roads[0].tags,...tags}};
+ assert.deepEqual(planStorefronts({...partialWorld,roads:[road]}),clear);
+}
+for(const part of ['no','yes','roof','verticalpassage']){
+ const building={...partialWorld.buildings[0],tags:{...partialWorld.buildings[0].tags,'building:part':part}};
+ assert.deepEqual(planStorefronts({...partialWorld,buildings:[building]}),part==='no'?clear:[]);
+}
+
+
+// A real short OSM centerline segment is not a gap. Match the shared
+// street renderer's 5 cm cutoff instead of dropping sub-metre links.
+const shortLink={...partialWorld,roads:[{...partialWorld.roads[0],
+ points:[[-20,-12],[3.6,-12],[3.8,-12],[32,-12]]}]};
+assert.deepEqual(planStorefronts(shortLink),clear);
+assert.deepEqual(storefrontVertices(planStorefronts(shortLink),()=>0),storefrontVertices(clear,()=>0));
+const shortLinkReversed={...shortLink,roads:shortLink.roads.map(r=>({...r,points:[...r.points].reverse()}))};
+assert.deepEqual(planStorefronts(shortLinkReversed),clear);
+const missingShortLink={...partialWorld,roads:[splitRoad(10,-20,3.6),splitRoad(11,3.8,32)]};
+assert.deepEqual(planStorefronts(missingShortLink)[0].visibleBays,[0,2,3]);
+
+
+// Dense OSM input validation follows the common terrain adapter. Sparse JS
+// arrays must not bypass station validation or fabricate edges across holes.
+const sparseStation=[-122.308,,];
+assert.deepEqual(planStorefronts({...partialWorld,origin:sparseStation}),[]);
+assert.deepEqual(planStorefronts(retagAve({},[[-20,-12],[,-12],[32,-12]])),[]);
+const sparseRing=partialWorld.buildings[0].points.slice();delete sparseRing[2];
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[{...partialWorld.buildings[0],points:sparseRing}]}),[]);
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points:sparseRing}]}),clear);
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,{...blocker,points:[[0,-4],[,-5],[2,-4]]}]}),clear);
+
+
+// The plinth follows the existing terrain edge and uses a subtle upper
+// masonry tint. Both winding directions must keep the dark lower edge.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],diagonalHeight,diagonalGrid);
+ let count=0;
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.29)continue;
+  const upper=Math.max(mesh.positions[i+1],mesh.positions[i+4],mesh.positions[i+7]);
+  const lower=Math.min(mesh.positions[i+1],mesh.positions[i+4],mesh.positions[i+7]);
+  assert.ok(upper>lower);
+  for(let j=i;j<i+9;j+=3){
+   const expected=Math.abs(mesh.positions[j+1]-upper)<1e-9?[.34,.30,.26]:[.29,.25,.22];
+   assert.deepEqual(mesh.colors.slice(j,j+3),expected);
+   assert.ok(mesh.materialIndices[0].includes(j/3));
+  }
+  count++;
+ }
+ assert.ok(count>0);
+}
+
+
+// Chamfered plinth trim is generic visual geometry, not a surveyed detail.
+// Both wall windings retain outward, upper, lower, side and bevel normals.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),normals=new Set();let vertices=0;
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.205)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3){
+   const [x,y,z]=mesh.positions.slice(j,j+3);
+   assert.ok(x>=.275-1e-9&&x<=2.625+1e-9&&y>=.19-1e-9&&y<=.28+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9);
+   assert.ok(mesh.materialIndices[1].includes(j/3));vertices++;
+  }
+ }
+ assert.equal(vertices,42);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,-1','0,1,0','1,0,0']);
+ const edgeY=z=>Math.max(...mesh.positions.filter((v,i)=>i%3===1&&mesh.colors[i-1]===.205&&Math.abs(mesh.positions[i+1]-z)<1e-9));
+ assert.ok(Math.abs(edgeY(-.047)-.28)<1e-9);
+ assert.ok(Math.abs(edgeY(-.055)-.272)<1e-9);
+}
+// A steep or uneven bay must still put the trim entirely above its highest
+// sampled grade, and below the sill. The existing projection is unchanged.
+const raisedTrim=storefrontVertices([fixture],ridge);
+const trimY=raisedTrim.positions.filter((_,i)=>i%3===1&&raisedTrim.colors[i-1]===.205);
+const raisedSill=raisedTrim.positions.filter((_,i)=>i%3===1&&raisedTrim.colors[i-1]===.23);
+assert.equal(trimY.length,42);
+assert.ok(Math.min(...trimY)>1.2);
+assert.ok(Math.max(...trimY)<Math.min(...raisedSill));
+const trimTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.205).length;
+assert.equal(trimTriangles*10,sillTriangles*14);
+console.log(JSON.stringify({plinthTrimTriangles:trimTriangles,trimBays:trimTriangles/14}));
+
+
+// The outer sill edge must not use only the backing face's grade.
+// Both directions retain a horizontal sill while the wall-side base stays put.
+const crossGrade=(x,z)=>Math.max(0,-z*10);
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],crossGrade);
+ assert.ok(Math.abs(glassFloor(mesh)-1.25)<1e-9);
+ const trim=mesh.positions.filter((_,i)=>i%3===1&&mesh.colors[i-1]===.205);
+ assert.ok(Math.min(...trim)>.75);
+ assert.ok(mesh.positions.some((v,i)=>i%3===1&&Math.abs(v-.47)<1e-9&&mesh.colors[i-1]===.29));
+}
+const badOuter=(x,z)=>z<-.07?NaN:0;
+assert.deepEqual(storefrontVertices([fixture],badOuter).ids,[]);
+
+// A DEM grid node inside the shallow projection can be higher than both
+// long edges, even with exact edge cuts. Keep the sill above the clipped
+// terrain maximum, with identical behavior for reversed wall winding.
+const interiorGrid={nx:4,nz:3,x:0,z:-1.055,dx:1,dz:1,heights:[0,0,0,0,0,1,0,0,0,0,0,0]};
+const interiorHeight=(x,z)=>triangleHeight(interiorGrid,interiorGrid.heights,x,z);
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],interiorHeight,interiorGrid);
+ assert.ok(Math.abs(glassFloor(mesh)-1.5)<1e-9);
+ assert.ok(mesh.positions.every(Number.isFinite));
+}
+
+// A non-finite node strictly inside the sill strip must reject the bay
+// even if the four boundary profiles are finite.
+for(const p of [fixture,reverse])for(const missing of [NaN,Infinity,-Infinity]){
+ const badInterior=(x,z)=>Math.abs(x-1)<1e-9&&Math.abs(z+.055)<1e-9?missing:interiorHeight(x,z);
+ assert.deepEqual(storefrontVertices([p],badInterior,interiorGrid).ids,[]);
+}
+
+
+// Retain all footprint occluders while decorating only actual batched shells.
+const batchIds=new Set(plans.map(p=>p.id));
+assert.deepEqual(planStorefronts(world,batchIds),plans);
+const batchSubset=new Set(plans.slice(0,Math.max(1,plans.length-1)).map(p=>p.id));
+const subsetPlans=planStorefronts(world,batchSubset);
+assert.deepEqual(subsetPlans,plans.filter(p=>batchSubset.has(p.id)));
+assert.deepEqual(planStorefronts(world,new Set()),[]);
+assert.deepEqual(planStorefronts(world,[]),[]);
+assert.deepEqual(planStorefronts(world,null),[]);
+assert.deepEqual(planStorefronts(obstructed,new Set([1])),planStorefronts(obstructed));
+assert.deepEqual(planStorefronts(obstructed,new Set([2])),[]);
+const subsetVertices=storefrontVertices(subsetPlans,h,dem.grid);
+assert.deepEqual(subsetVertices.ids,exact.ids.filter(id=>batchSubset.has(id)));
+if(process.argv.includes('--three')){
+ const T=await import('three'),g=dem.grid,scene=new T.Scene();
+ const ground=new T.Mesh(new T.PlaneGeometry(g.dx*(g.nx-1),g.dz*(g.nz-1),g.nx-1,g.nz-1));
+ ground.geometry.rotateX(-Math.PI/2);
+ ground.geometry.translate(g.x+g.dx*(g.nx-1)/2,0,g.z+g.dz*(g.nz-1)/2);
+ scene.add(ground);
+ const groundPos=ground.geometry.getAttribute('position');
+ for(let k=0;k<groundPos.count;k++)groundPos.setY(k,g.heights[k]);
+ const runtime={height:h,wet:()=>false,ground,grid:{nx:g.nx,nz:g.nz,dx:g.dx,dz:g.dz}};
+ const mounted=mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset);
+ assert.deepEqual(mounted.ids,subsetVertices.ids);
+ assert.equal(mounted.mesh.geometry.index.count,subsetVertices.positions.length/3);
+ assert.equal(scene.children.length,2);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,new Set(batchSubset)).mesh,mounted.mesh);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,new Set()).count,0);
+ assert.equal(mounted.mesh.visible,false);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset).mesh,mounted.mesh);
+ assert.equal(mounted.mesh.visible,true);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ assert.equal(scene.children.length,1);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,new Set()).count,0);
+ assert.equal(scene.children.length,1);
+ ground.geometry.dispose();ground.material.dispose();
+}
+console.log(JSON.stringify({eligibleBatchBuildings:subsetVertices.ids.length,eligibleBatchTriangles:subsetVertices.positions.length/9}));
+
+
+// A blocked nearer projection must not veto a completely clear alternate
+// mapped corridor. Removing the alternate still excludes the obstructed bay.
+const alternateRoads=[
+ {...partialWorld.roads[0],points:[[-20,-10],[32,-10]]},
+ {...partialWorld.roads[0],id:11,points:[[-20,-19],[32,-11.2]]}
+];
+const alternateBlocker={...blocker,points:[[.25,-9.5],[.4,-9.5],[.4,-9.35],[.25,-9.35],[.25,-9.5]]};
+const alternateWorld={...partialWorld,roads:alternateRoads,buildings:[...partialWorld.buildings,alternateBlocker]};
+const alternatePlans=planStorefronts(alternateWorld);
+assert.deepEqual(alternatePlans[0].visibleBays,[0,1,2,3]);
+assert.deepEqual(planStorefronts({...alternateWorld,roads:[...alternateRoads].reverse()}),alternatePlans);
+assert.deepEqual(planStorefronts({...alternateWorld,roads:[alternateRoads[0]]})[0].visibleBays,[1,2,3]);
+const alternateGeometry=storefrontVertices(alternatePlans,()=>0);
+const blockedGeometry=storefrontVertices(planStorefronts({...alternateWorld,roads:[alternateRoads[0]]}),()=>0);
+assert.ok(alternateGeometry.positions.length>blockedGeometry.positions.length);
+assert.deepEqual(alternateGeometry.ids,blockedGeometry.ids);
+
+
+// Coincident mapped ways must not invalidate an otherwise unchanged mount
+// merely because the OSM input order changed. Keep the same geometry.
+const coincidentWorld={...partialWorld,roads:[partialWorld.roads[0],{...partialWorld.roads[0],id:11}]};
+const coincidentPlans=planStorefronts(coincidentWorld);
+const coincidentReordered=planStorefronts({...coincidentWorld,roads:[...coincidentWorld.roads].reverse()});
+assert.equal(coincidentPlans[0].roadId,10);
+assert.deepEqual(coincidentReordered,coincidentPlans);
+assert.deepEqual(storefrontVertices(coincidentReordered,()=>0),storefrontVertices(clear,()=>0));
+assert.deepEqual(planStorefronts({...world,roads:[...world.roads].reverse()}),plans);
+
+ // Reordering the building collection must not invalidate the surveyed plan
+ // or change the actual mesh stream for an identical Seattle map.
+const reorderedBuildings={...world,buildings:[...world.buildings].reverse()};
+const reorderedPlans=planStorefronts(reorderedBuildings);
+assert.deepEqual(reorderedPlans,plans);
+assert.deepEqual(storefrontVertices(reorderedPlans,h,dem.grid),exact);
+
+
+// Duplicate identifiers cannot safely select a common batch owner. Keep
+// their footprints as occluders but do not stack storefront meshes.
+const duplicateIdWorld={...partialWorld,buildings:[...partialWorld.buildings,
+ {...partialWorld.buildings[0],points:[[20,0],[30,0],[30,8],[20,8],[20,0]]}]};
+assert.deepEqual(planStorefronts(duplicateIdWorld),[]);
+assert.deepEqual(planStorefronts(duplicateIdWorld,new Set([1])),[]);
+assert.deepEqual(planStorefronts({...duplicateIdWorld,buildings:[...duplicateIdWorld.buildings].reverse()}),[]);
+assert.deepEqual(planStorefronts({...partialWorld,buildings:[{...partialWorld.buildings[0],id:null}]}),[]);
+const duplicatedBlockers={...obstructed,buildings:[...obstructed.buildings,
+ {...obstructed.buildings[1],points:[[25,-8],[26,-8],[26,-7],[25,-7],[25,-8]]}]};
+assert.deepEqual(planStorefronts(duplicatedBlockers),planStorefronts(obstructed));
+
+ 
+// Lower glazing shoes are generic metal hardware, not surveyed entrances.
+// They remain inside the existing sill projection envelope in either winding.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.215)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3){verts.push(mesh.positions.slice(j,j+3));assert.ok(mesh.materialIndices[1].includes(j/3));}
+  assert.ok([x,X,U].every(v=>v<p.len/2)||[x,X,U].every(v=>v>p.len/2));
+ }
+ assert.equal(verts.length,84);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,-1','0,1,0','1,0,0']);
+ // The outer top is 8 mm below the backing top; the intermediate
+ // bevel shoulder is 4 mm lower and 4 mm behind the front.
+ assert.ok(verts.some(([,y,z])=>Math.abs(y-.555)<1e-9&&Math.abs(z+.035)<1e-9));
+ assert.ok(verts.some(([,y,z])=>Math.abs(y-.551)<1e-9&&Math.abs(z+.051)<1e-9));
+ assert.ok(verts.some(([,y,z])=>Math.abs(y-.547)<1e-9&&Math.abs(z+.055)<1e-9));
+ assert.ok(verts.every(([x,y,z])=>x>=.326-1e-9&&x<=2.574+1e-9&&Math.abs(x-p.len/2)>=.0335-1e-9&&y>=.506-1e-9&&y<=.555+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
+}
+const shoeTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.215).length;
+assert.ok(shoeTriangles>0&&shoeTriangles%28===0);
+console.log(JSON.stringify({lowerGlazingShoes:shoeTriangles/14,shoeTriangles}));
+
+// Closed OSM ways may change the starting node or direction on a map refresh.
+// Preserve the same plan and mesh, including obstruction-selected bays.
+const permuteRing=(b,i)=>{
+ const p=b.points;
+ if(!Array.isArray(p)||p.length<4||p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])return b;
+ let a=p.slice(0,-1);
+ if(i%2)a.reverse();
+ const k=i%a.length;a=a.slice(k).concat(a.slice(0,k));
+ return {...b,points:[...a,a[0]]};
+};
+for(let i=0;i<8;i++){
+ const changedWorld={...obstructed,buildings:obstructed.buildings.map((b,j)=>permuteRing(b,i+j))};
+ const changedPlan=planStorefronts(changedWorld);
+ assert.deepEqual(changedPlan,planStorefronts(obstructed));
+ assert.deepEqual(storefrontVertices(changedPlan,()=>0),storefrontVertices(planStorefronts(obstructed),()=>0));
+}
+const ringReorderedWorld={...world,buildings:world.buildings.map(permuteRing)};
+assert.deepEqual(planStorefronts(ringReorderedWorld),plans);
+assert.deepEqual(storefrontVertices(planStorefronts(ringReorderedWorld),h,dem.grid),exact);
+
+// Reversing OSM way direction must not alter an unoriented storefront plan.
+// Before endpoint normalization one actual Seattle plan changed its exact score.
+const reversedRoadWorld={...world,roads:world.roads.map(r=>({...r,points:[...r.points].reverse()}))};
+const reversedRoadPlans=planStorefronts(reversedRoadWorld);
+assert.deepEqual(reversedRoadPlans,plans);
+assert.deepEqual(storefrontVertices(reversedRoadPlans,h,dem.grid),exact);
+
+ 
+// Upper transom glazing stops are distinct from the lower glazing shoes.
+// They stay inside the existing projection envelope and pane opening.
+for(const p of [fixture,reverse]){
+ const mesh=storefrontVertices([p],()=>0),verts=[],normals=new Set();
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(mesh.colors[i]!==.225)continue;
+  const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+  const n=[(Y-y)*(W-z)-(Z-z)*(V-y),(Z-z)*(U-x)-(X-x)*(W-z),(X-x)*(V-y)-(Y-y)*(U-x)];
+  const len=Math.hypot(...n);assert.ok(len>0);
+  normals.add(n.map(v=>Math.round(v/len)).join(','));
+  for(let j=i;j<i+9;j+=3){verts.push(mesh.positions.slice(j,j+3));assert.ok(mesh.materialIndices[1].includes(j/3));}
+  assert.ok([x,X,U].every(v=>v<p.len/2)||[x,X,U].every(v=>v>p.len/2));
+ }
+ assert.equal(verts.length,84);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,-1','0,1,0','1,0,0']);
+ assert.ok(verts.some(([,y,z])=>Math.abs(z+.051)<1e-9&&Math.abs(y-2.820)<1e-9));
+ assert.ok(verts.some(([,y,z])=>Math.abs(z+.055)<1e-9&&Math.abs(y-2.816)<1e-9));
+ assert.ok(verts.every(([x,y,z])=>x>=.326-1e-9&&x<=2.574+1e-9&&Math.abs(x-p.len/2)>=.0335-1e-9&&y>=2.782-1e-9&&y<=2.824+1e-9&&z>=-.055-1e-9&&z<=-.035+1e-9));
+}
+const upperStopTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.225).length;
+assert.equal(upperStopTriangles/14,shoeTriangles/14);
+console.log(JSON.stringify({upperGlazingStops:upperStopTriangles/14,upperStopTriangles}));
+
+// The exposed 35 mm side returns blend from the darker base to the existing
+// fascia cap tint without adding faces or a new material group.
+for(const p of [fixture,reverse]){
+ for(const shellTint of [undefined,0,4]){
+  const mesh=storefrontVertices([{...p,shellTint}],()=>0);
+  const expected=shellTint===undefined?[.26,.23,.21]:[shellPalette[shellTint]>>16&255,shellPalette[shellTint]>>8&255,shellPalette[shellTint]&255].map(v=>linearByte(v)*.70);
+  let sideVertices=0,topVertices=0;
+  for(let i=0;i<mesh.positions.length;i+=9){
+   if(mesh.colors[i]!==.25)continue;
+   for(let j=i;j<i+9;j+=3){
+    const top=Math.abs(mesh.positions[j+1]-3.15)<1e-9;
+    assert.deepEqual(mesh.colors.slice(j,j+3),top?expected:[.25,.22,.20]);
+    assert.ok(mesh.materialIndices[0].includes(j/3));
+    sideVertices++;if(top)topVertices++;
+   }
+  }
+  assert.equal(sideVertices,12);assert.equal(topVertices,6);
+ }
+}
+
+// A malformed duplicate cannot establish exclusive ownership of a shell.
+// Numeric and string forms of an OSM ID must not create two overlays.
+{
+ const id=plans[0].id, shell=world.buildings.find(b=>b.id===id);
+ const duplicates=[{id,points:[]},{id,points:[[0,0],[1,0],[NaN,1]]},
+  {id:String(id),points:[]},{...shell,id:String(id)}];
+ for(const b of duplicates)for(const first of [true,false]){
+  const input={...world,buildings:first?[b,...world.buildings]:[...world.buildings,b]};
+  const actual=planStorefronts(input);
+  assert.ok(!actual.some(p=>p.id===id));
+  assert.deepEqual(actual,plans.filter(p=>p.id!==id));
+ }
+}
+
+
+// Broad-phase road culling must retain long crossing segments, both street
+// directions, and the complete 32 m frontage envelope without extending
+// unmapped ways. Distant roads must not affect the existing plan or mesh.
+{
+ const road=partialWorld.roads[0];
+ const longRoad={...road,points:[[-10000,-12],[10000,-12]]};
+ const distant=Array.from({length:100},(_,i)=>({...road,id:1000+i,points:[[1000+i*40,-12],[1020+i*40,-12]]}));
+ const nearLimit={...road,points:[[-10000,-31.9],[10000,-31.9]]};
+ const beyondLimit={...road,points:[[-10000,-32.2],[10000,-32.2]]};
+ for(const points of [longRoad.points,[...longRoad.points].reverse()]){
+  const result=planStorefronts({...partialWorld,roads:[...distant,{...road,points}]});
+  assert.deepEqual(result,clear);
+  assert.deepEqual(storefrontVertices(result,()=>0),storefrontVertices(clear,()=>0));
+ }
+ assert.equal(planStorefronts({...partialWorld,roads:[nearLimit,...distant]}).length,1);
+ assert.deepEqual(planStorefronts({...partialWorld,roads:[beyondLimit,...distant]}),[]);
+ assert.deepEqual(planStorefronts({...partialWorld,roads:distant}),[]);
+}
+
+
+// Reuse the road mesh's explicit width parser. A shop must not receive a
+// facade facing a carriageway that already occupies its frontage envelope.
+// Default and invalid widths preserve the existing conservative setback.
+{
+ const road=partialWorld.roads[0];
+ const widthWorld=width=>({...partialWorld,roads:[{...road,tags:{...road.tags,width}}]});
+ for(const width of ['30','24 m','90 ft','80\' 0"']){
+  assert.deepEqual(planStorefronts(widthWorld(width)),[]);
+ }
+ for(const width of ['10 m','30 ft','30\' 6"','invalid',undefined]){
+  assert.deepEqual(planStorefronts(widthWorld(width)),clear);
+ }
+ // A width transition can suppress only the bays exposed to a wide
+ // segment; no continuation across that segment is manufactured.
+ const narrow={...road,points:[[-20,-12],[6,-12]]};
+ const wide={...road,tags:{...road.tags,width:'30 m'},points:[[6,-12],[32,-12]]};
+ const result=planStorefronts({...partialWorld,roads:[narrow,wide]});
+ assert.deepEqual(result[0].visibleBays,[0,1]);
+ assert.deepEqual(planStorefronts({...partialWorld,roads:[wide,narrow]}),result);
+ assert.ok(storefrontVertices(result,()=>0).positions.length<storefrontVertices(clear,()=>0).positions.length);
+}
+
+
+// Indoor or explicitly concealed roads cannot provide ground-level facade
+// frontage. Covered outdoor ways and explicit indoor=no remain eligible.
+{
+ const road=partialWorld.roads[0];
+ const input=tags=>({...partialWorld,roads:[{...road,tags:{...road.tags,...tags}}]});
+ for(const tags of [{indoor:'yes'},{indoor:'corridor'},{location:'underground'},
+                    {location:'underwater'},{indoor:'no',location:'underground'}]){
+  const plans=planStorefronts(input(tags));
+  assert.deepEqual(plans,[]);
+  assert.deepEqual(storefrontVertices(plans,()=>0).ids,[]);
+ }
+ for(const tags of [{indoor:'no'},{location:'surface'},{covered:'yes'},{indoor:'no',layer:'0'}]){
+  assert.deepEqual(planStorefronts(input(tags)),clear);
+ }
+ const mixed={...partialWorld,roads:[{...road,points:[[-20,-12],[6,-12]]},
+  {...road,id:11,tags:{...road.tags,indoor:'yes'},points:[[6,-12],[32,-12]]}]};
+ const result=planStorefronts(mixed);
+ assert.deepEqual(result[0].visibleBays,[0,1]);
+ assert.deepEqual(planStorefronts({...mixed,roads:[...mixed.roads].reverse()}),result);
+}
+
+
+// The common shell uses its parsed OSM height without a 2 m minimum.
+// An overlay must not float above a short roof or decorate a broken shell.
+{
+ const input=height=>({...partialWorld,buildings:[{...partialWorld.buildings[0],
+  tags:{building:'retail',height}}]});
+ for(const height of ['-2','Infinity','-Infinity']){
+  assert.deepEqual(planStorefronts(input(height)),[]);
+ }
+ const low=planStorefronts(input('1.1'));
+ assert.equal(low[0].h,1.1);
+ assert.deepEqual(storefrontVertices(low,()=>0).ids,[]);
+ const short=planStorefronts(input('1.7'));
+ assert.equal(short[0].h,1.7);
+ const mesh=storefrontVertices(short,()=>0);
+ assert.equal(mesh.ids.length,1);
+ assert.ok(mesh.positions.filter((_,i)=>i%3===1).every(y=>y<=1.55+1e-9));
+ assert.deepEqual(planStorefronts(input(undefined)),clear);
+ const negativeLevels={...partialWorld,buildings:[{...partialWorld.buildings[0],
+  tags:{building:'retail','building:levels':'-1'}}]};
+ assert.deepEqual(planStorefronts(negativeLevels),[]);
+}
+
+
+// The fascia uses the existing vertex-color gradient; keep its upper edge
+// flush with the common shell color and its lower edge subtly shadowed.
+for(const p of [fixture,reverse])for(const shellTint of [undefined,0,4]){
+ const mesh=storefrontVertices([{...p,shellTint}],()=>0);
+ const hex=shellPalette[shellTint];
+ const color=hex===undefined?[.37,.31,.27]:[hex>>16&255,hex>>8&255,hex&255].map(linearByte);
+ let lower=0,upper=0;
+ for(let i=0;i<mesh.positions.length;i+=9){
+  const tri=[0,3,6].map(j=>mesh.positions.slice(i+j,i+j+3));
+  if(!tri.every(v=>Math.abs(v[2]+.035)<1e-8&&(Math.abs(v[1]-2.83)<1e-8||Math.abs(v[1]-3.15)<1e-8)))continue;
+  if(!tri.some(v=>Math.abs(v[1]-2.83)<1e-8)||!tri.some(v=>Math.abs(v[1]-3.15)<1e-8))continue;
+  for(let j=i;j<i+9;j+=3){
+   const bottom=Math.abs(mesh.positions[j+1]-2.83)<1e-8;
+   assert.deepEqual(mesh.colors.slice(j,j+3),bottom?color.map(v=>v*.88):color);
+   assert.ok(mesh.materialIndices[0].includes(j/3));
+   if(bottom)lower++;else upper++;
+  }
+ }
+ assert.equal(lower,3);assert.equal(upper,3);
+}
+
+
+// Explicitly mapped bank frontages reuse the generic commercial bays.
+// Untagged commercial shells and protected campus/residential uses stay intact.
+{
+ const input=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags}]});
+ const bank=input({building:'yes',amenity:'bank'});
+ assert.deepEqual(planStorefronts(bank),clear);
+ assert.deepEqual(storefrontVertices(planStorefronts(bank),()=>0),storefrontVertices(clear,()=>0));
+ assert.deepEqual(planStorefronts(bank,new Set()),[]);
+ assert.deepEqual(planStorefronts(bank,new Set([1])),clear);
+ for(const tags of [{building:'commercial'},{building:'university',amenity:'bank'},
+  {building:'apartments',amenity:'bank'},{building:'yes',amenity:'bank',window:'no'},
+  {building:'yes',amenity:'bank','operator:abbr':'UW'}]){
+  assert.deepEqual(planStorefronts(input(tags)),[]);
+ }
+}
+
+
+// The mapped post office can reuse the same service frontage without
+// inventing a business, signage, or a separate mesh. Protected shells remain.
+{
+ const input=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags}]});
+ const postal=input({building:'yes',amenity:'post_office'});
+ assert.deepEqual(planStorefronts(postal),clear);
+ assert.deepEqual(storefrontVertices(planStorefronts(postal),()=>0),storefrontVertices(clear,()=>0));
+ assert.deepEqual(planStorefronts(postal,new Set()),[]);
+ assert.deepEqual(planStorefronts(postal,new Set([1])),clear);
+ for(const tags of [
+  {building:'public',amenity:'post_office'},
+  {building:'apartments',amenity:'post_office'},
+  {building:'yes','building:use':'university',amenity:'post_office'},
+  {building:'yes',amenity:'post_office',window:'no'},
+  {building:'yes',amenity:'post_office','building:part':'yes'},
+  {building:'yes',amenity:'post_office',operator:'University of Washington'}
+ ])assert.deepEqual(planStorefronts(input(tags)),[]);
+ assert.deepEqual(planStorefronts({...postal,roads:[]}),[]);
+}
+
+// Indoor and subterranean mapped shops cannot support an outdoor facade.
+// Explicit indoor=no and surface location preserve the same mapped shell.
+{
+ for(const tags of [{indoor:'yes'},{indoor:'room'},{location:'underground'},
+  {location:'underwater'},{indoor:'no',location:'underground'}]){
+  const input=tagFixture({building:'retail',...tags});
+  assert.deepEqual(planStorefronts(input),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input),()=>0).ids,[]);
+ }
+ for(const tags of [{indoor:'no'},{location:'overground'}, {indoor:'no',location:'surface'}]){
+  assert.deepEqual(planStorefronts(tagFixture({building:'retail',...tags})),clear);
+ }
+ // A mapped indoor footprint remains a conservative obstruction, even
+ // though it cannot itself receive an outdoor storefront overlay.
+ const blocker={id:97,tags:{building:'retail',indoor:'yes'},points:[[0,-5],[12,-5],[12,-2],[0,-2],[0,-5]]};
+ assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,blocker]}),[]);
+}
+
+// Only an explicitly mapped single-storey commercial address on The Ave
+// may reuse generic bays. This does not assert a particular business.
+{
+ const tags={building:'commercial','building:levels':'1','addr:street':'University Way Northeast'};
+ const input=extra=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags:{...tags,...extra}}]});
+ const expected=clear.map(p=>({...p,h:3.2}));
+ assert.deepEqual(planStorefronts(input({})),expected);
+ assert.deepEqual(planStorefronts(input({'addr:street':'University Way NE'})),expected);
+ assert.deepEqual(planStorefronts(input({}),new Set()),[]);
+ assert.deepEqual(planStorefronts(input({}),new Set([1])),expected);
+ for(const extra of [{'addr:street':'Roosevelt Way Northeast'},{'addr:street':undefined},
+  {'building:levels':'2'},{'building:levels':undefined},{office:'yes'},
+  {amenity:'place_of_worship'},{craft:'yes'},{shop:'no'},
+  {window:'no'},{'operator:abbr':'UW'},{'building:use':'apartments'},{indoor:'yes'}]){
+  assert.deepEqual(planStorefronts(input(extra)),[]);
+ }
+ const mapped=planStorefronts(world).find(p=>p.id===223485679);
+ assert.ok(mapped);
+ assert.equal(mapped.visibleBays.length,3);
+ assert.ok(storefrontVertices([mapped],h,dem.grid).ids.includes(mapped.id));
+}
+
+// Retail mapped exclusively above/below grade cannot be projected onto
+// the ground-floor shell. Mixed level lists that contain 0 remain eligible.
+{
+ const input=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags:{building:'retail',...tags}}]});
+ for(const tags of [{location:'roof'},{location:'rooftop'},{level:'1'},{level:'-1'},
+  {level:'1;2'},{level:'-2;-1'},{'building:min_level':'1'},{min_height:'2.5 m'}]){
+  assert.deepEqual(planStorefronts(input(tags)),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input(tags)),()=>0).ids,[]);
+ }
+ for(const tags of [{level:'0'},{level:'-1;0;1'},{level:'0;2'},{level:'unknown'},
+  {'building:min_level':'0'},{min_height:'0'}]){
+  assert.deepEqual(planStorefronts(input(tags)),clear);
+ }
+ // An elevated mapped shell is still an obstruction in the existing conservative planner.
+ const overhead={id:98,tags:{building:'retail',level:'1'},points:[[0,-5],[12,-5],[12,-2],[0,-2],[0,-5]]};
+ assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,overhead]}),[]);
+}
+
+// Explicit bridge and tunnel shells must not receive ground-level glazing.
+// OSM bridge=no/tunnel=no and ordinary ground-level shops remain eligible.
+{
+ const input=tags=>({...partialWorld,buildings:[{...partialWorld.buildings[0],tags:{building:'retail',...tags}}]});
+ for(const tags of [{bridge:'yes'},{bridge:'covered'},{tunnel:'yes'},{tunnel:'building_passage'},
+  {building:'bridge',shop:'convenience'}]){
+  assert.deepEqual(planStorefronts(input(tags)),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input(tags)),()=>0).ids,[]);
+ }
+ for(const tags of [{bridge:'no'},{tunnel:'no'},{bridge:'no',tunnel:'no'}]){
+  assert.deepEqual(planStorefronts(input(tags)),clear);
+ }
+ const bridge={id:99,tags:{building:'bridge',shop:'convenience'},points:[[0,-5],[12,-5],[12,-2],[0,-2],[0,-5]]};
+ assert.deepEqual(planStorefronts({...partialWorld,buildings:[...partialWorld.buildings,bridge]}),[]);
+}
+
+
+// The existing street renderer adds a 1.7 m sidewalk on selected sides.
+// Never add an overlay inside that strip; a separately mapped sidewalk
+// must not create another inferred strip. Reversal preserves physical sides
+// only when directional OSM tags are swapped along with way direction.
+{
+ const input=(tags,reverse=false,z=-6.1)=>{
+  const road={...partialWorld.roads[0],tags:{...partialWorld.roads[0].tags,...tags},points:[[-20,z],[32,z]]};
+  if(reverse)road.points.reverse();
+  return {...partialWorld,roads:[road]};
+ };
+ const bare=input({sidewalk:'separate'});
+ const p=planStorefronts(bare);
+ assert.equal(p.length,1);
+ assert.ok(storefrontVertices(p,()=>0).positions.length>0);
+ for(const tags of [{sidewalk:'both'},{'sidewalk:right':'yes','sidewalk:left':'no'},{}]){
+  const rejected=planStorefronts(input(tags));
+  assert.deepEqual(rejected,[]);
+  assert.deepEqual(storefrontVertices(rejected,()=>0).ids,[]);
+ }
+ for(const tags of [{sidewalk:'left'},{sidewalk:'no'},{'sidewalk:both':'separate'}]){
+  assert.deepEqual(planStorefronts(input(tags)),p);
+ }
+ assert.deepEqual(planStorefronts(input({sidewalk:'right'},true)),p);
+ assert.deepEqual(planStorefronts(input({sidewalk:'left'},true)),[]);
+ assert.deepEqual(planStorefronts(input({sidewalk:'right'},false,-6.4)).map(p=>p.id),[1]);
+ // An explicitly wide carriageway may leave room only without its sidewalk.
+ assert.deepEqual(planStorefronts(input({width:'30 ft',sidewalk:'both'})),[]);
+ assert.deepEqual(planStorefronts(input({width:'30 ft',sidewalk:'no'})),p);
+}
+
+// Nonzero OSM layers do not prove a street-level retail shell.
+for(const layer of ['1','-1',1,-1]){
+ const input=tagFixture({building:'retail',layer});
+ assert.deepEqual(planStorefronts(input),[]);
+ assert.deepEqual(storefrontVertices(planStorefronts(input),()=>0).ids,[]);
+}
+for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture({building:'retail',layer})),clear);
+
+// A valid exterior must not repeat a nonclosing station or cross itself.
+// Keep the normal concave OSM shell eligible and never change its coordinates.
+{
+ const source={"origin":[-122.308,47.655],"roads":[{"id":1,"tags":{"name":"University Way NE","highway":"residential","sidewalk":"no"},"points":[[-20,-10],[40,-10]]}],"buildings":[{"id":1,"tags":{"building":"retail"},"points":[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const input=points=>({...source,buildings:[{...source.buildings[0],points}]});
+ for(const points of [[[0,0],[12,0],[12,8],[6,8],[6,12],[6,8],[0,8],[0,0]],[[0,0],[12,0],[12,8],[3,8],[9,3],[3,3],[9,8],[0,8],[0,0]]]){
+  assert.deepEqual(planStorefronts(input(points)),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input(points)),()=>0).ids,[]);
+ }
+ assert.equal(planStorefronts(input([[0,0],[12,0],[12,8],[8,8],[8,4],[4,4],[4,8],[0,8],[0,0]])).length,1);
+ assert.deepEqual(planStorefronts(input([...source.buildings[0].points].reverse())),planStorefronts(source));
+}
+
+ 
+// Do not project glazing onto a mapped perpendicular service road or a
+// separately mapped sidewalk; reuse the real shared street width policy.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const road={id:2,tags:{highway:'service',width:'1.2',sidewalk:'no'},points:[[4.5,-6],[4.5,1]]};
+ const input=extra=>({...source,roads:[...source.roads,extra]});
+ const full=planStorefronts(source),partial=planStorefronts(input(road));
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+ assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+ assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+ assert.deepEqual(planStorefronts(input({...road,tags:{highway:'footway',footway:'sidewalk',width:'1.2'}})),partial);
+ for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'}])
+  assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tags}})),full);
+}
+
+// Parallel mapped sidewalk against the facade does not remove the shallow trim.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const sidewalk={id:2,tags:{highway:'footway',footway:'sidewalk',width:'1.5'},points:[[-1,-.5],[13,-.5]]};
+ assert.deepEqual(planStorefronts({...source,roads:[...source.roads,sidewalk]}),planStorefronts(source));
+}
+
+
+// Parallel motor lanes are not sidewalks. Keep the street width envelope
+// even when the mapped service lane runs along the facade.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const road={id:2,tags:{highway:'service',width:'1.2',sidewalk:'no'},points:[[.3,-.5],[5.7,-.5]]};
+ const input=r=>({...source,roads:[...source.roads,r]});
+ const full=planStorefronts(source),partial=planStorefronts(input(road));
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(partial[0].visibleBays,[2,3]);
+ assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+ assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+ assert.deepEqual(planStorefronts(input({...road,points:[[.3,-2],[5.7,-2]]})),full);
+ assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,sidewalk:'both'},points:[[.3,-2],[5.7,-2]]})),full);
+ assert.deepEqual(planStorefronts(input({...road,tags:{highway:'footway',footway:'sidewalk',width:'1.2'}})),full);
+ for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'}])
+  assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tags}})),full);
+}
+
+
+// Mapped at-grade crossings also reserve pedestrian/cycle clearance.
+// Do not let roof-level Ave ways anchor ground-floor shop geometry.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const tags of [{highway:'footway',footway:'crossing'},{highway:'cycleway',cycleway:'crossing'}]){
+  const road={id:2,tags:{...tags,width:'1.2'},points:[[4.5,-6],[4.5,1]]};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const partial=planStorefronts(input(road));
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+  for(const tag of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'rooftop'}])
+   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tag}})),full);
+ }
+ for(const location of ['roof','rooftop']){
+  const input={...source,roads:[{...source.roads[0],tags:{...source.roads[0].tags,location}}]};
+  assert.deepEqual(planStorefronts(input),[]);
+  assert.deepEqual(storefrontVertices(planStorefronts(input),()=>0).ids,[]);
+ }
+}
+
+
+// A mapped crossing is not ordinary parallel sidewalk adjacency. Even
+// a crossing running along the wall must keep its full mapped ribbon clear.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const tags of [{highway:'footway',footway:'crossing'},{highway:'cycleway',cycleway:'crossing'}]){
+  const road={id:2,tags:{...tags,width:'1.2'},points:[[.3,-.5],[5.7,-.5]]};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const partial=planStorefronts(input(road));
+  assert.deepEqual(partial[0].visibleBays,[2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+  assert.deepEqual(planStorefronts(input({...road,points:[[.3,-2],[5.7,-2]]})),full);
+  for(const tag of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'rooftop'}])
+   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tag}})),full);
+ }
+ const sidewalk={id:2,tags:{highway:'footway',footway:'sidewalk',width:'1.2'},points:[[.3,-.5],[5.7,-.5]]};
+ assert.deepEqual(planStorefronts({...source,roads:[...source.roads,sidewalk]}),full);
+}
+
+// The shared road renderer fills the outside of a bend with a polygon fan.
+// Its straight rectangles alone do not cover that wedge. Suppress only the
+// intersecting bay, and preserve direction, grade and ordinary sidewalk rules.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const road={id:2,tags:{highway:'service',width:'2',sidewalk:'no'},points:[[3,-2.35],[4.5,-.85],[6,-2.35]]};
+ const input=r=>({...source,roads:[...source.roads,r]});
+ const full=planStorefronts(source),partial=planStorefronts(input(road));
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+ assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+ assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+ assert.deepEqual(planStorefronts(input({...road,points:road.points.map(([x,z])=>[x,z-1])})),full);
+ for(const tag of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'rooftop'}])
+  assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tag}})),full);
+ assert.deepEqual(planStorefronts(input({...road,points:[road.points[0],road.points[1],null,road.points[2]]})),full);
+}
+
+
+// Curved mapped sidewalks and crossings can intersect a frontage only
+// through their outer fan. Match the shared bend envelope while preserving
+// ordinary parallel sidewalk adjacency, independent of OSM way direction.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ for(const tags of [{highway:'footway',footway:'sidewalk'},{highway:'footway',footway:'crossing'},{highway:'cycleway',cycleway:'crossing'}]){
+  const road={id:2,tags:{...tags,width:'2'},points:[[3,-2.35],[4.5,-.85],[6,-2.35]]};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const partial=planStorefronts(input(road));
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+  assert.deepEqual(planStorefronts(input({...road,points:road.points.map(([x,z])=>[x,z-1])})),full);
+  assert.deepEqual(planStorefronts(input({...road,points:[road.points[0],road.points[1],null,road.points[2]]})),full);
+  for(const tag of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'rooftop'}])
+   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tag}})),full);
+ }
+ const gentle={id:3,tags:{highway:'footway',footway:'sidewalk',width:'2'},points:[[1,-1],[4.5,-.5],[8,-1]]};
+ const input=r=>({...source,roads:[...source.roads,r]});
+ assert.deepEqual(planStorefronts(input(gentle)),full);
+ assert.deepEqual(planStorefronts(input({...gentle,points:[...gentle.points].reverse()})),full);
+}
