@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK} from './promenades.mjs';
+function gradeTests(assert,flatOK){
+ const fixtures=[
+  [()=>10,1.4,true],
+  [(x,z)=>.1*x+.1*z,1.4,true],
+  [(x,z)=>.4*x,1.4,false],
+  [(x,z)=>.25*(x+z),1.4,false],
+  [(x,z)=>x===0&&z===0?0:NaN,1.4,false],
+  [()=>Infinity,1.4,false],
+  [()=>10,NaN,false],
+  [()=>10,-1,false],
+  [(x,z)=>x===0&&z===0?0:.45,1.4,false],
+  [(x,z)=>Math.abs(x)>.3?1:0,.1,false],
+  [(x,z)=>x*z,1.4,false]
+ ];
+ for(const [gnd,r,want] of fixtures)assert.equal(flatOK(gnd,0,0,r),want);
+ return fixtures.length;
+}
+console.log('Village furniture grade fixtures passed:',gradeTests(assert,villageFurnitureFlatOK));
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
