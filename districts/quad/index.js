@@ -272,6 +272,36 @@ export function quadPetalLift(x,z,surfaces=[],minimum=.045){
  }
  return lift;
 }
+// Use the same four-metre spatial grid as quadBrickWalkBlocker and the
+// SNU streetscape broad phase. Only narrow the candidates: the existing
+// quadPetalLift still tests the exact strip, bend fan or pedestrian area.
+// A rotated strip's two .025 m tolerances can project onto one world axis;
+// .05 m is a conservative bound. Oversized surfaces stay in a fallback list.
+export function quadRoadSurfaceIndex(surfaces){
+ const cell=4,grid=new Map(),wide=[],key=(x,z)=>x+','+z;
+ for(const surface of surfaces){
+  const [a,b,w,h,ring]=surface;
+  if(!Number.isFinite(h))continue;
+  const points=ring||[a,b],pad=ring? .025 : w+.05;
+  const x0=Math.floor((Math.min(...points.map(p=>p[0]))-pad)/cell);
+  const x1=Math.floor((Math.max(...points.map(p=>p[0]))+pad)/cell);
+  const z0=Math.floor((Math.min(...points.map(p=>p[1]))-pad)/cell);
+  const z1=Math.floor((Math.max(...points.map(p=>p[1]))+pad)/cell);
+  if(![x0,x1,z0,z1].every(Number.isFinite)||(x1-x0+1)*(z1-z0+1)>4096){
+   wide.push(surface);continue;
+  }
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const k=key(x,z);
+   if(!grid.has(k))grid.set(k,[]);
+   grid.get(k).push(surface);
+  }
+ }
+ return (x,z)=>{
+  if(!Number.isFinite(x)||!Number.isFinite(z))return wide;
+  const local=grid.get(key(Math.floor(x/cell),Math.floor(z/cell)))||[];
+  return wide.length?local.concat(wide):local;
+ };
+}
 // Match the exact PlaneGeometry triangle split in UW systems/terrain.js
 // (KAIST-derived triangleHeight), not an averaged normal across a DEM seam.
 // Read only the existing ground vertex buffer; never alter terrain vertices.
@@ -1441,9 +1471,9 @@ export function replaceQuadLandscapeTrees(T,scene,world,{
   // The shared factory still calls this with two arguments at spawn.
   // Reuse the same strip objects throughout the 8 m flight envelope.
   // Deduplicate by identity before testing spawn and animated floor.
-  const flightRoads=[...new Set(quadGroveRoadSurfaces(world,sites,8).flat())];
+  const flightRoads=quadRoadSurfaceIndex([...new Set(quadGroveRoadSurfaces(world,sites,8).flat())]);
   const particleHeight=(x,z,y=heightAt(x,z))=>
-   quadAirborneSurfaceHeight(x,z,y,flightRoads,surfaceHeight);
+   quadAirborneSurfaceHeight(x,z,y,flightRoads(x,z),surfaceHeight);
   // The current shared factory samples height once per seeded row in slot
   // order. Record the exact height supplied to it, including any draped
   // road or overlay. The animation follows the local DEM above its floor;
