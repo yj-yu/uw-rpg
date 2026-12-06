@@ -2899,3 +2899,43 @@ if(T){
  assert.equal(candidates(-999,-999).length,1);
  console.log('Quad road broad phase: '+samples+' grid samples and edge/fallback parity');
 }
+
+
+// Particle DEM support uses exactly the grade reader's cell validity checks,
+// without allocating slope vectors for each airborne petal vertex.
+{
+ const {quadTerrainGrade,quadSupportedHeight}=await import('./index.js');
+ let samples=0;
+ for(const missing of [-1,0,31,62]){
+  const nx=9,nz=7;
+  const geometry={parameters:{widthSegments:nx-1,heightSegments:nz-1},attributes:{
+   position:{count:nx*nz,getX:i=>-16+i%nx*4,getZ:i=>-12+Math.floor(i/nx)*4,
+    getY:i=>i===missing?NaN:31+Math.sin(i*.7)*2}
+  }};
+  const grade=quadTerrainGrade(geometry);
+  const height=(x,z)=>31+x*.2-z*.1;
+  const supported=quadSupportedHeight(height,grade);
+  for(let x=-17;x<=17;x+=.25)for(let z=-13;z<=13;z+=.25){
+   const valid=grade(x,z)!=null;
+   assert.equal(grade.supports(x,z),valid);
+   assert.equal(supported(x,z),valid?height(x,z):NaN);
+   samples++;
+  }
+  for(const [x,z] of [[NaN,0],[0,Infinity],[-16,-12],[16,12]]){
+   assert.equal(grade.supports(x,z),grade(x,z)!=null);
+  }
+ }
+ let slopeCalls=0,heightCalls=0;
+ const grade=(x,z)=>{slopeCalls++;return x>=0?[0,0]:null;};
+ grade.supports=(x,z)=>x>=0;
+ const supported=quadSupportedHeight(()=>++heightCalls,grade);
+ assert(Number.isNaN(supported(-1,0)));
+ assert.equal(supported(1,0),1);
+ assert.equal(slopeCalls,0);
+ delete grade.supports;
+ const fallback=quadSupportedHeight(()=>++heightCalls,grade);
+ assert(Number.isNaN(fallback(-1,0)));
+ assert.equal(fallback(1,0),2);
+ assert.equal(slopeCalls,2);
+ console.log('Quad DEM support: '+samples+' samples, missing cells, exact boundaries and custom grade fallback');
+}
