@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance} from './promenades.mjs';
 function gradeTests(assert,flatOK){
  const fixtures=[
   [()=>10,1.4,true],
@@ -20,6 +20,13 @@ function gradeTests(assert,flatOK){
  return fixtures.length;
 }
 console.log('Village furniture grade fixtures passed:',gradeTests(assert,villageFurnitureFlatOK));
+// Reuse the exact tree inventory and row sampling used by the shared landcover renderer.
+import {selectTreeLocations} from '../../systems/tree-placement.js';
+import {walkLine} from '../../systems/landcover.js';
+const treeFixture={trees:[{id:1,point:[0,0]},{id:2,point:[20,0]}],treeRows:[{id:3,points:[[40,0],[56,0]]}]};
+const treeHit=villageTreeClearance(treeFixture,(x,z)=>x===20);
+for(const [x,z,r,want] of [[0,0,0,true],[2.59,0,1.4,true],[2.6,0,1.4,false],[3,0,1.4,false],[20,0,1.4,false],[44,0,1.4,true],[52,0,1.4,true],[48,0,1.4,false]])
+ assert.equal(treeHit(x,z,r),want,'Mapped tree clearance at '+[x,z,r]);
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
@@ -43,6 +50,17 @@ assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.
 const scene=new T.Scene();assert(addVillagePaving(T,scene,p.promenades,height));assert.equal(scene.children.length,1);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+const roots=selectTreeLocations(world.trees,world.treeRows,()=>false,walkLine);
+const nearTree=villageTreeClearance(world,()=>false),vc=villageCenter(world);
+let rootQueries=0,rootHits=0;
+for(let x=vc[0]-230;x<=vc[0]+230;x+=5)for(let z=vc[1]-230;z<=vc[1]+230;z+=5){
+ if(!inVillage(world,x,z))continue;
+ const expected=roots.some(t=>Math.hypot(x-t.point[0],z-t.point[1])<2.6);
+ assert.equal(nearTree(x,z,1.4),expected);
+ rootQueries++;if(expected)rootHits++;
+}
+assert(rootHits>0,'Expected mapped tree clearance in the Village');
+console.log('Mapped tree collar queries:',rootQueries,'blocked sample points:',rootHits);
 p=partitionVillageRoads(world);assert.equal(p.remaining.length+p.promenades.length,world.roads.length);
 assert.equal(new Set([...p.remaining,...p.promenades].map(r=>r.id)).size,new Set(world.roads.map(r=>r.id)).size);
 const matched=p.promenades.map(r=>({id:r.id,surface:r.tags.surface,highway:r.tags.highway,points:r.points.length}));
