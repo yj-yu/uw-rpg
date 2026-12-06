@@ -1500,3 +1500,21 @@ test('nearest separation survives a crop with sufficient coverage',()=>{
   const [p]=append([],w,open,cropTerrain);
   assert.deepEqual(p.mappedWaterClearance,{primaryMetres:8,alternativeMetres:8});
 });
+
+test('all Ai2 checkpoints reuse one NHD snapshot without caching across appends',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]},{...water,points:[[0,80],[20,80]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[30,30],[40,30],[40,40],[30,40],[30,30]],holes:[]};
+  let reads=0,collection=[lake];
+  const terrain={...terrainStub(()=>8),get polygons(){reads++;return collection;}};
+  const first=append([],w,open,terrain);
+  assert.equal(first.length,2);
+  assert.equal(reads,1);
+  assert(first.every(p=>p.localNhdEvidence.primaryDry===true));
+  collection=[];
+  const second=append([],w,open,terrain);
+  assert.equal(second.length,2);
+  assert.equal(reads,2);
+  assert(second.every(p=>p.localNhdEvidence.primaryDry===null));
+  append([],{...w,roads:[]},open,terrain);
+  assert.equal(reads,2);
+});
