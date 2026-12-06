@@ -539,13 +539,18 @@ function isVillageTurf(area){
  return area.tags?.surface==='artificial_turf'&&villageLandcoverKind(area)==='grass';
 }
 const villageReservedCover=new Set(['scrub','wood','forest','heath','wetland','orchard']);
+// SNU sports.js cullForeign (blob 7f877a5d7071338268df3e6f72ded83605e116da)
+// keeps unrelated scenery out of mapped playing surfaces. Reserve their
+// Seattle OSM polygons before decoration instead of hiding meshes afterward.
+// Mixed-use parks and recreation grounds remain available.
+const villagePlayingSurfaces=new Set(['pitch','playground','golf_course']);
 function isGroundExclusion(area){
  const t=area.tags||{};
  if(!isGroundTagged(t))return false;
  // Preserve existing KAIST-derived woodland and SNU vegetation occupancy.
  // These mapped landcover types are not free space for decorative CC0 props
  // or overlapping garden proxies. Park and meadow remain mixed-use surfaces.
- return villageReservedCover.has(villageLandcoverKind(area))||isVillageTurf(area)||t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
+ return villageReservedCover.has(villageLandcoverKind(area))||villagePlayingSurfaces.has(villageLandcoverKind(area))||isVillageTurf(area)||t.leisure==='outdoor_seating'||t.amenity==='parking'||t.landuse==='construction'||
   (t.area==='yes'&&pedestrian.has(t.highway))||
   t.natural==='water'||t.waterway==='riverbank'||t.landuse==='reservoir';
 }
