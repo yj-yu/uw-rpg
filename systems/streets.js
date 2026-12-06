@@ -475,7 +475,10 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   }
  }
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue;
-  if(!crossing||marking==='surface'){
+  // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+  // builds the bridge ribbon independently of lane paint. A reviewed deck
+  // must remain solid even if a refreshed OSM record acquires crossing tags.
+  if(deck||!crossing||marking==='surface'){
    // At driveway mouths, keep the through street above overlapping access-way ribbons.
    const elevation=!motor?.042:/^(service|living_street)/.test(kind)?.027:.035;
    strip(surface,a,b,w,0,elevation,t,deck);

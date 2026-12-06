@@ -1614,3 +1614,34 @@ console.log('KAIST open-cell grass paver material:',grassPaverRegression(roadGra
  }
  console.log('Bridge renderer and walking corridor width parity passed');
 }
+
+
+// A reviewed bridge remains a solid surface when OSM crossing tags change.
+// KAIST makeWay separates its physical ribbon from lane marking overlays.
+{
+ class Object3D{constructor(){this.position={set(){}};this.rotation={set(){}};this.scale={set(){}}}updateMatrix(){}}
+ class InstancedMesh{setMatrixAt(){}computeBoundingSphere(){}}
+ const T={DataTexture:class{},MeshStandardMaterial:class{},BoxGeometry:class{},InstancedMesh,Object3D};
+ const height=(x,z)=>12+.1*x;
+ for(const [id,kind,extra] of [[4921383,'footway',{footway:'crossing'}],[160546651,'footway',{footway:'crossing'}],[4704942,'cycleway',{cycleway:'crossing'}]]){
+  for(const marking of ['zebra','ladder','lines','surface']){
+   const road={id,points:[[0,0],[6,0]],tags:{highway:kind,bridge:'yes',layer:'1',...extra,'crossing:markings':marking}};
+   const decks=createBridgeDecks([road],height),d=decks.get(String(id));
+   assert(d);
+   const bins=buildStreets(T,{add(){}},[road],height,null,null,decks);
+   const base=bins[kind==='cycleway'?'asphalt':'concrete'];
+   assert.equal(base.length,1,'missing physical deck '+id+' '+marking);
+   assert.equal(base[0][4],d.width);
+   // Compare the nominal box top to the walking plane at its midpoint.
+   assert(Math.abs(base[0][1]+.02-(d.deck(3,0)+.062))<1e-9);
+   assert.equal(bins.rail.length,2);
+   assert.equal(advanceBridgeWalk(decks,null,[0,0],[.3,0],height).id,d.id);
+   if(marking!=='surface')assert(bins.white.length>0);
+  }
+ }
+ const ground={id:1,points:[[0,0],[6,0]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+ const bins=buildStreets(T,{add(){}},[ground],height);
+ assert.equal(bins.concrete.length,0);
+ assert(bins.white.length>0);
+ console.log('Reviewed bridge surface and crossing paint parity passed');
+}
