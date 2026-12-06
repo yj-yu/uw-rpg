@@ -130,14 +130,14 @@ assert.deepEqual(planRacks({...w,trees:{},treeRows:{}},inventory),plan);
 
 // Rigid imported base vertices stay above nonlinear ground without X/Z changes.
 const liftSite={x:10,z:20,y:17,yaw:0,along:0,across:0};
-const base=[[-1.8,0,-.3],[1.8,0,.3],[0,0,0]];
-assert.equal(rackModelLift(liftSite,()=>17,base),0);
-assert.ok(Math.abs(rackModelLift(liftSite,(x,z)=>17+.1*(x-10)**2,base)-.304)<1e-9);
-assert.equal(rackModelLift(liftSite,()=>NaN,base),null);
+const liftBase=[[-1.8,0,-.3],[1.8,0,.3],[0,0,0]];
+assert.equal(rackModelLift(liftSite,()=>17,liftBase),0);
+assert.ok(Math.abs(rackModelLift(liftSite,(x,z)=>17+.1*(x-10)**2,liftBase)-.304)<1e-9);
+assert.equal(rackModelLift(liftSite,()=>NaN,liftBase),null);
 const rotated={...liftSite,yaw:Math.PI/2};
-assert.ok(Math.abs(rackModelLift(rotated,(x,z)=>17+.1*(z-20)**2,base)-.304)<1e-9);
+assert.ok(Math.abs(rackModelLift(rotated,(x,z)=>17+.1*(z-20)**2,liftBase)-.304)<1e-9);
 const plane={...liftSite,along:.2,across:-.1};
-assert.equal(rackModelLift(plane,(x,z)=>17+.2*(x-10)-.1*(z-20),base),0);
+assert.equal(rackModelLift(plane,(x,z)=>17+.2*(x-10)-.1*(z-20),liftBase),0);
 
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
