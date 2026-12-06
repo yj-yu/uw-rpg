@@ -375,6 +375,21 @@ export function gableBrickRoughness(x,y){
   return distance===0?255:distance===1?244:232;
 }
 
+// Reconstruct the mortar mask from the compact height/roughness atlas at
+// diffuse texel centers. A 128x64 color atlas has twice the linear resolution
+// of the repeated 64x32 relief field; a one-pixel color joint otherwise sits
+// off-center and appears narrower than its corresponding recess.
+export function gableMortarCoverage(x,y){
+  const u=x/2-.25,v=y/2-.25,i=Math.floor(u),j=Math.floor(v);
+  const fx=u-i,fy=v-j;
+  const joint=(a,b)=>{
+    const px=((a%64)+64)%64,py=((b%32)+32)%32;
+    return py%16===0||(px+Math.floor(py/16)*16)%32===0?1:0;
+  };
+  return (1-fy)*((1-fx)*joint(i,j)+fx*joint(i+1,j))+
+    fy*((1-fx)*joint(i,j+1)+fx*joint(i+1,j+1));
+}
+
 function addGableMasonry(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -386,12 +401,13 @@ function addGableMasonry(T,p,scenes,baked){
   const width=128,height=64,pixels=new Uint8Array(width*height*4);
   const brick=new T.Color(0x986c51),mortar=new T.Color(0xb7a58e);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const row=Math.floor(y/16),shift=row*16;
-    const joint=y%16===0||((x+shift)%32===0);
-    const shade=gableBrickShade(x,y);
-    const color=joint?mortar:brick;
+    const coverage=gableMortarCoverage(x,y),s=gableBrickShade(x,y);
+    // The original shade helper returns 1 on a joint. Only the underlying
+    // clay contribution needs a neutral brick shade there.
+    const shade=s===1?.91:s;
+    const mix=k=>Math.round(255*(brick[k]*shade*(1-coverage)+mortar[k]*coverage));
     const i=(y*width+x)*4;
-    pixels.set([Math.round(255*color.r*shade),Math.round(255*color.g*shade),Math.round(255*color.b*shade),255],i);
+    pixels.set([mix('r'),mix('g'),mix('b'),255],i);
   }
   const map=new T.DataTexture(pixels,width,height,T.RGBAFormat,T.UnsignedByteType);
   map.name='Suzzallo estimated running bond';
