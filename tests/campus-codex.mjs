@@ -320,9 +320,67 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(dailyCampusSpotlight(dailyPlaces,new Date('2026-07-01T06:59:59Z')).date,'2026-06-30');
  store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-feature':true}));
  const dailySave=store.get('uw-campus-codex-v1');
- const dailyUI=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}]});dailyUI.open();
+ const quadPick=dailyCampusSpotlight([{name:'The Quad'}],afterMidnight).card;
+ const dailyUI=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}],dailyNow:()=>afterMidnight});dailyUI.open();
  assert.ok(has('Daily campus spotlight'));
- button('Open daily spotlight');assert.ok(has('Real campus fact:'));assert.ok(has('A Grove in Bloom'));
- button('Washington Park Arboretum');assert.ok(has('Visit The Quad'));
+ button('Open daily spotlight');assert.ok(has('Real campus fact:'));assert.ok(has(quadPick.title));
+ button(quadPick.options[quadPick.answer]);assert.ok(has('Visit The Quad'));
  assert.equal(store.get('uw-campus-codex-v1'),dailySave);
  console.log('Seattle daily spotlight, mapped-only selection and existing quiz gating passed');
+
+
+ // Isolated spotlight rotation/rollover, including background-tab catch-up.
+ function runSpotlightRegression(){
+  let checks=0;const check=(v,m)=>{if(!v)throw Error(m);checks++};
+  const points=[{name:'Husky Union Building'}];
+  const facts=LORE.filter(x=>x.place===points[0].name&&x.source&&!x.fiction);
+  const start=new Date('2026-12-01T20:00:00Z');
+  const cycle=facts.map((_,i)=>dailyCampusSpotlight(points,new Date(+start+i*86400000)).card.id);
+  check(facts.length>1&&new Set(cycle).size===facts.length,'all mapped local facts rotate');
+  check(cycle.every(id=>facts.some(f=>f.id===id)),'only sourced facts selected');
+  check(dailyCampusSpotlight(points,new Date(+start+facts.length*86400000)).card.id===cycle[0],'full rotation repeats');
+  check(dailyCampusSpotlight([],start).card===null,'empty mapped set');
+  let now=new Date('2026-12-06T07:59:59Z'),timer,starts=0,stops=0;
+  const winEvents=new Map(),docEvents=new Map(),values=new Map([['uw-campus-codex-v1','{"future-stamp":true}']]);
+  class MockEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false;this.events=new Map();}
+   append(...a){this.children.push(...a)}replaceChildren(...a){this.children=a}setAttribute(k,v){this[k]=v}
+   addEventListener(k,f){this.events.set(k,f)}showModal(){this.open=true}close(){this.open=false;this.events.get('close')?.()}
+   focus(){globalThis.document.activeElement=this}
+  }
+  const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+  try{
+   const doc={body:new MockEl('body'),createElement:t=>new MockEl(t),visibilityState:'visible',
+    addEventListener:(k,f)=>docEvents.set(k,f),removeEventListener:(k,f)=>{if(docEvents.get(k)===f)docEvents.delete(k)},
+    defaultView:{addEventListener:(k,f)=>winEvents.set(k,f),removeEventListener:(k,f)=>{if(winEvents.get(k)===f)winEvents.delete(k)},
+     setInterval:(f,ms)=>{check(ms===30000,'bounded timer');timer=f;return ++starts},clearInterval:()=>{stops++}}};
+   globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+   const ui=mountCodex({progress:{state:{visited:[]}},landmarks:points,dailyNow:()=>now});
+   const all=e=>[e,...e.children.flatMap(all)],find=t=>all(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+   const section=()=>all(doc.body).find(e=>e['aria-label']==='Daily campus spotlight');
+   const has=(root,txt)=>all(root).some(e=>e.textContent.includes(txt));
+   ui.open();const first=dailyCampusSpotlight(points,now).card;const view=find('Open daily spotlight');
+   check(has(section(),'2026-12-05')&&has(section(),first.title),'initial Seattle date');
+   check(starts===1&&winEvents.has('focus')&&docEvents.has('visibilitychange'),'foreground handlers installed');
+   view.focus();doc.visibilityState='hidden';now=new Date('2026-12-06T08:00:00Z');timer();
+   check(has(section(),'2026-12-05'),'hidden timer skips work');
+   doc.visibilityState='visible';docEvents.get('visibilitychange')();
+   const second=dailyCampusSpotlight(points,now).card;
+   check(has(section(),'2026-12-06')&&has(section(),second.title),'visibility catch-up');
+   check(find('Open daily spotlight')===view&&doc.activeElement===view,'focus and button preserved');
+   now=new Date('2026-12-07T08:00:00Z');winEvents.get('focus')();
+   const third=dailyCampusSpotlight(points,now).card;
+   check(has(section(),'2026-12-07')&&has(section(),third.title),'window focus catch-up');
+   view.onclick();check(all(doc.body).some(e=>e.tag==='a'&&e.href===third.source),'click opens displayed fact');
+   now=new Date('2026-12-08T08:00:00Z');timer();
+   check(!section()&&has(doc.body,third.title),'open quiz not interrupted');
+   find('All cards').onclick();check(has(section(),'2026-12-08'),'home catches up');
+   ui.open();check(starts===1,'no duplicate timers');
+   find('Close').onclick();check(stops===1&&!winEvents.has('focus')&&!docEvents.has('visibilitychange'),'close removes handlers');
+   ui.open();check(starts===2,'reopen restarts clock');
+   doc.body.children[0].close();check(stops===2&&!winEvents.size&&!docEvents.size,'native close cleans up');
+   check(values.get('uw-campus-codex-v1')==='{"future-stamp":true}','no save changes from rollover');
+  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+  return checks;
+ }
+ console.log('Spotlight rotation and foreground assertions:',runSpotlightRegression());
