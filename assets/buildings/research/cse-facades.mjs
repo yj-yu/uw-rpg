@@ -135,7 +135,15 @@ export function researchPlan(b) {
        const leafBottom=.07,leafTop=sill+dh-.04;
        add("lobby",t+side*dw/4,(leafBottom+leafTop)/2,dw/2-.06,leafTop-leafBottom,.065,.205);
        panels.at(-1).iebEntryLeaf=true;
-       add("metal",t+side*.12,sill+dh*.48,.035,.46,.075,.28);
+       // Estimated pull-bar standoffs join the pane and decorative bar.
+       const pullY=sill+dh*.48, pullOffset=.325;
+       add("metal",t+side*.12,pullY,.035,.46,.075,pullOffset);
+       panels.at(-1).iebEntryHardware="pull";
+       const glassFront=.205+.065/2, pullBack=pullOffset-.075/2;
+       for(const end of [-1,1]){
+        add("metal",t+side*.12,pullY+end*.16,.035,.035,pullBack-glassFront,(glassFront+pullBack)/2);
+        panels.at(-1).iebEntryHardware="mount";
+       }
        add("iebTrim",t+side*dw/2,(top+sill)/2,.06,top-sill,.18,.23);
       }
       add("iebTrim",t,sill+dh/2,.06,dh,.18,.23);
