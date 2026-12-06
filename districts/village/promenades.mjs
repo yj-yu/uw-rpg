@@ -181,7 +181,14 @@ function promenadePoints(road){
   // The KAIST bounded-mitre adapter must receive both mapped endpoints.
   // A submillimetre trailing station can otherwise replace the true end,
   // leaving a closed walkway with mismatched start/end cross sections.
-  if(p.length>1)p[p.length-1]=road.points.at(-1);
+  const end=road.points.at(-1);
+  if(end&&p.length){
+   // Remove any trailing stations now within the existing 1 mm tolerance.
+   // Keep the start; otherwise flowlineSides may discard a newly tiny leg
+   // while the cumulative UV stations still include it.
+   while(p.length>1&&Math.hypot(end[0]-p.at(-1)[0],end[1]-p.at(-1)[1])<=.001)p.pop();
+   if(end[0]!==p.at(-1)[0]||end[1]!==p.at(-1)[1])p.push(end);
+  }
   return p;
 }
 function promenadeRows(p){
