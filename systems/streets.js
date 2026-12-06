@@ -593,9 +593,10 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   }
   // KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
   // skips service-road paint unless supported by appearance evidence.
-  // In Seattle, only apply the conservative default to driveways and
-  // parking aisles without explicit marking or mapped turning-lane evidence.
-  const unconfirmedAccessPaint=kind==='service'&&['driveway','parking_aisle'].includes(t.service)&&
+  // Extend KAIST's living_street guard to shared-space streets as well as
+  // UW's existing driveway/parking-aisle exceptions. Lane counts describe
+  // capacity, not paint. Preserve Seattle alleys and explicit marking evidence.
+  const unconfirmedAccessPaint=(kind==='living_street'||kind==='service'&&['driveway','parking_aisle'].includes(t.service))&&
    t.lane_markings==null&&!Object.keys(t).some(k=>k.startsWith('turn:lanes'));
   if(motor&&(oneWay||lanes>=3)&&t['lane_markings']!=='no'&&!unconfirmedAccessPaint){
    for(let lane=1;lane<lanes;lane++){
