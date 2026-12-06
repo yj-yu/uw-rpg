@@ -132,6 +132,17 @@ assert.deepEqual(soloShader.uniforms.villageRoadGrain.value.image.data,roadGrain
 assert.equal(plainOnly.material.length,2);
 assert.equal(wetMesh.material[3].color.getHex(),0xb6b3aa);
 assert.equal(wetMesh.material[3].roughness,.95);
+ // The KAIST broad mottling shares the existing asphalt/aggregate allocation;
+ // it changes only explicitly mapped concrete, not the plain or paver shaders.
+ const concreteShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+ assert.equal(wetMesh.material[3].userData.uwVillageConcreteMottling,true);
+ wetMesh.material[3].onBeforeCompile(concreteShader);
+ assert.equal(concreteShader.uniforms.villageConcreteGrain.value,wetMesh.material[2].map);
+ assert.match(concreteShader.vertexShader,/villageConcreteXZ=position\.xz/);
+ assert.match(concreteShader.fragmentShader,/villageConcreteXZ\/59\./);
+ assert.match(concreteShader.fragmentShader,/1\.\+villageMottling\*\.12/);
+ for(const m of wetMesh.material.slice(0,3))assert.equal(m.userData.uwVillageConcreteMottling,undefined);
+ assert.equal(wetMesh.material[3].bumpMap,wetMesh.material[3].map);
 assert.deepEqual(wetMesh.material[3].map.image.data,roadGrain().bytes.map((v,i)=>i%4===3?255:Math.round(195+v*.32)));
 const concreteUV=wetMesh.geometry.attributes.uv,concretePos=wetMesh.geometry.attributes.position;
 for(const group of wetMesh.geometry.groups.filter(g=>g.materialIndex===3)){
