@@ -1155,12 +1155,25 @@ export function villageShrubLODGeometries(T){
  return [near,far];
 }
 
-export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[],promenades=[]){
+// The authorized KAIST roadside batch uses K.trees.leaf.material directly
+// (campus-planting.js blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
+// Reuse the current Seattle canopy material from this build only. Reject
+// other materials (including cherry blossoms and colored trunk materials).
+export function villageCanopyMaterial(root){
+ let shared=null;
+ root.traverse(object=>{
+  const m=object.material;
+  if(!shared&&object.isInstancedMesh&&m?.isMeshStandardMaterial&&m.vertexColors&&
+   m.userData?.uwLeafDetail===true&&m.color.r===1&&m.color.g===1&&m.color.b===1)shared=m;
+ });
+ return shared;
+}
+export function addVillageGardenCover(T,scene,areas,roads,drape,blocked,treeLocations=[],mappedAreas=[],promenades=[],canopyMaterial=null){
  const sites=gardenCoverSites(areas,roads,drape,blocked,treeLocations,mappedAreas,promenades);
  if(!sites.length)return 0;
  const [geometry,farGeometry]=villageShrubLODGeometries(T);
  // Use the existing KAIST-derived procedural leaf shader, not a second foliage texture.
- const material=leafMaterial(T,0xffffff);
+ const material=canopyMaterial??leafMaterial(T,0xffffff);
  // Reuse the sector grouping from the shared KAIST-derived addTreeSectorMeshes
  // (UW landcover.js blob 9c80d165c5eccfc9a064bdc61aaf4e110dc69c30;
  // KAIST campus-planting.js blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
@@ -1240,6 +1253,7 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
  // Forward the existing UW Brockman guide to the single vegetation pass.
  // The shared renderer handles guide/OSM/woodland deduplication and species geometry.
  const treeStats=addLandcover(T,vegetationScene,{...world,areas:woodland},treeHeight,blocked,null,guide);
+ const canopyMaterial=villageCanopyMaterial(vegetationScene);
  // The shared renderer also emits flat forest surfaces in this pass.
  // Keep its real instanced stem/canopy geometry, discard only those extra
  // surfaces (their original DEM-draped equivalents are rendered separately).
@@ -1305,5 +1319,5 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    }
   }
  }
- return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape,wetness),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,[...selectTreeLocations(world.trees,world.treeRows,blocked,walkLine),...guide],world.areas||[],partitionVillageRoads(world).promenades)};
+ return {...general,...treeStats,areas,villageDrapedAreas:replaced,villageTurfAreas:turfCount,villageSeatingAreas:addVillageSeating(T,scene,seating,drape,wetness),villageGardenProxies:addVillageGardenCover(T,scene,landscaped,world.roads,drape,blocked,[...selectTreeLocations(world.trees,world.treeRows,blocked,walkLine),...guide],world.areas||[],partitionVillageRoads(world).promenades,canopyMaterial)};
 }
