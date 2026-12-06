@@ -323,10 +323,20 @@ export function paintRacks(T,scene,plan,height,asset=null){
   });
   for(let i=basePoints.length-1;i>=0;i--)if(basePoints[i][1]>low+.025)basePoints.splice(i,1);
  }
+ // Sample the actual existing tube's lower 50 mm, including the rim around
+ // each foot. Centerline endpoints alone miss narrow raised pavement seams.
+ const curve=new T.CatmullRomCurve3([new T.Vector3(-.4,0,0),new T.Vector3(-.4,.58,0),new T.Vector3(-.3,.77,0),new T.Vector3(0,.82,0),new T.Vector3(.3,.77,0),new T.Vector3(.4,.58,0),new T.Vector3(.4,0,0)],false,'centripetal');
+ const singleGeometry=new T.TubeGeometry(curve,24,.035,8,false);
+ const singleBase=[],tube=singleGeometry.attributes.position;
+ for(let i=0;i<tube.count;i++)if(tube.getY(i)<=.05)
+  singleBase.push([tube.getX(i),tube.getY(i),tube.getZ(i)]);
  const valid=plan.sites.map(s=>{
   const g=rackGrounding(s,height);if(!g)return null;
-  const row={...s,...g},lift=s.model==='single-hoop'?singleRackLift(row,height):rackModelLift(row,height,basePoints);
-  return lift===null?null:{...row,lift};
+  const row={...s,...g};
+  const centerLift=s.model==='single-hoop'?singleRackLift(row,height):0;
+  const rimLift=rackModelLift(row,height,s.model==='single-hoop'?singleBase:basePoints);
+  if(centerLift===null||rimLift===null)return null;
+  return {...row,lift:Math.max(centerLift,rimLift)};
  }).filter(Boolean);
  const single=valid.filter(s=>s.model==='single-hoop'),multi=valid.filter(s=>s.model==='snu-five-hoop');
  const dummy=new T.Object3D(),m=new T.Matrix4(),basis=new T.Matrix4();
@@ -350,8 +360,8 @@ export function paintRacks(T,scene,plan,height,asset=null){
  }
  // A single inverted-U loop is an original generic approximation; exact model unknown.
  const steel=new T.MeshStandardMaterial({color:0x687176,metalness:.7,roughness:.42});
- const curve=new T.CatmullRomCurve3([new T.Vector3(-.4,0,0),new T.Vector3(-.4,.58,0),new T.Vector3(-.3,.77,0),new T.Vector3(0,.82,0),new T.Vector3(.3,.77,0),new T.Vector3(.4,.58,0),new T.Vector3(.4,0,0)],false,'centripetal');
- batch('Original single hoop',new T.TubeGeometry(curve,24,.035,8,false),steel,single,.02);
+ batch('Original single hoop',singleGeometry,steel,single,.02);
+ if(!single.length)singleGeometry.dispose();
  // Illustrative steel surface mounts; their exact finish/fasteners are not surveyed.
  // Keep their radius within the planner's reserved single-hoop footprint.
  if(feet.length){

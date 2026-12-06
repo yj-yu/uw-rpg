@@ -138,6 +138,10 @@ const rotated={...liftSite,yaw:Math.PI/2};
 assert.ok(Math.abs(rackModelLift(rotated,(x,z)=>17+.1*(z-20)**2,liftBase)-.304)<1e-9);
 const plane={...liftSite,along:.2,across:-.1};
 assert.equal(rackModelLift(plane,(x,z)=>17+.2*(x-10)-.1*(z-20),liftBase),0);
+// A narrow transverse seam under the tube rim is invisible to center probes.
+const rimSeam=(x,z)=>Math.abs(z-20.035)<.007&&Math.abs(x-10)>.35?17.12:17;
+assert.equal(singleRackLift(liftSite,rimSeam),0);
+assert.ok(Math.abs(rackModelLift(liftSite,rimSeam,[[-.4,0,.035],[.4,0,.035]])-.10)<1e-9);
 
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
@@ -215,9 +219,26 @@ v.setFromMatrixPosition(m);
 assert(Math.abs(v.x-10)<1e-6&&Math.abs(v.z-20)<1e-6);
 for(const u of [-.4,.4]){
  v.set(u,0,0).applyMatrix4(m);
- assert(Math.abs(v.y-ridge(v.x,v.z)-.02)<1e-5);
+ assert(v.y>=ridge(v.x,v.z)+.02-1e-5);
 }
 assert.equal(ridgeGroup.userData.groundPlates,2);
+// Actual lower vertices of the unchanged tube must clear a narrow rim seam.
+// Check the existing mesh transform rather than only its centerline.
+const rimLayer=paintRacks(T,new T.Scene(),{sites:[ridgeSite],rejected:{}},rimSeam);
+const rimHoop=rimLayer.children.find(c=>c.name==='Original single hoop');
+rimHoop.getMatrixAt(0,m);
+const rimAttr=rimHoop.geometry.attributes.position;
+let raisedRimVertices=0;
+for(let i=0;i<rimAttr.count;i++){
+ if(rimAttr.getY(i)>.05)continue;
+ v.fromBufferAttribute(rimAttr,i).applyMatrix4(m);
+ if(rimSeam(v.x,v.z)>17)raisedRimVertices++;
+ assert.ok(v.y>=rimSeam(v.x,v.z)-1e-5,'Single hoop lower vertex penetrates seam');
+}
+assert.ok(raisedRimVertices>0,'Fixture must hit actual tube rim');
+v.setFromMatrixPosition(m);
+assert.ok(Math.abs(v.x-10)<1e-6&&Math.abs(v.z-20)<1e-6);
+assert.equal(rimLayer.userData.groundPlates,2);
 const missingFoot=(x,z)=>Math.abs(x-9.6)<.001?NaN:17;
 assert.equal(paintRacks(T,new T.Scene(),{sites:[ridgeSite],rejected:{}},missingFoot).userData.invalidGround,1);
 assert.equal(singleRackLift({...ridgeSite,...ridgeGround},missingFoot),null);
