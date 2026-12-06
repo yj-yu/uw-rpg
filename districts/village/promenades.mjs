@@ -381,7 +381,9 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
    materials.push(new T.MeshStandardMaterial({color:0x81848a,vertexColors:true,roughness:.95,side:T.DoubleSide,map:grain}));
   if(hasConcrete){
    const concrete=villageConcreteGrain(T,scene,grain);textures.push(concrete);
-   materials.push(new T.MeshStandardMaterial({color:0xb6b3aa,vertexColors:true,roughness:.95,side:T.DoubleSide,map:concrete}));
+   // Reuse the same scene aggregate and subtle seating relief on mapped
+   // concrete promenades. This is illustrative microrelief, not displacement.
+   materials.push(new T.MeshStandardMaterial({color:0xb6b3aa,vertexColors:true,roughness:.95,side:T.DoubleSide,map:concrete,bumpMap:concrete,bumpScale:.002}));
   }
  }
  // Match the existing KAIST-derived shared street depth bias (UW streets.js
