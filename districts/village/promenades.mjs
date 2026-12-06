@@ -800,6 +800,20 @@ export function turfPixels(size=64){
  }
  return data;
 }
+// Follow the existing KAIST-derived scene-local pavement texture cache.
+// Share the tile only; each landscape pass retains its own material clone.
+const villageTurfByScene=new WeakMap();
+function villageTurfTexture(T,scene){
+ let map=villageTurfByScene.get(scene);
+ if(!map){
+  map=new T.DataTexture(turfPixels(),64,64);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  villageTurfByScene.set(scene,map);
+ }
+ return map;
+}
 function applyVillageTurf(T,mesh,map,material=null){
  const g=mesh.geometry,p=g.attributes.position,c=g.attributes.color;
  // Retain the shared KAIST/SNU parcel vertex-color modulation instead of
@@ -1250,12 +1264,7 @@ export function addVillageLandcover(T,scene,world,height,blocked,groundGeometry,
    mesh.receiveShadow=true;
    replaced++;
    if(area&&isTurf(area)&&mesh.name==='OSM grass area'){
-    if(!turfMap){
-     turfMap=new T.DataTexture(turfPixels(),64,64);
-     turfMap.wrapS=turfMap.wrapT=T.RepeatWrapping;
-     turfMap.magFilter=T.LinearFilter;turfMap.minFilter=T.LinearMipmapLinearFilter;
-     turfMap.generateMipmaps=true;turfMap.needsUpdate=true;
-    }
+    if(!turfMap)turfMap=villageTurfTexture(T,scene);
     turfMaterial=applyVillageTurf(T,mesh,turfMap,turfMaterial);mesh.userData.osmAreaId=area.id;turfCount++;
    }
   }
