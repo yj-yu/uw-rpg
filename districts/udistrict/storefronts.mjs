@@ -153,11 +153,11 @@ export function planStorefronts(world,batchedIds){
    };
    addStrip(left,right,crossing||motor&&!sides.length);
    // Mirror the shared UW streets.js addRibbonBend outside wedge for
-   // motor carriageways. Straight strips alone leave an untested gap at
-   // a bend. Use the same angle threshold and tessellation as the actual
+   // carriageways and mapped walking/cycle ribbons. Straight strips alone
+   // leave an untested gap at a bend. Use the same angle threshold and tessellation as the actual
    // road mesh, not a new road alignment or an inferred sidewalk corner.
-   if(motor){
-    const c=road.points[i+1]??(['roundabout','circular'].includes(t.junction)&&
+   if(motor||walk){
+    const c=road.points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
      road.points.length>=4&&b[0]===road.points[0][0]&&b[1]===road.points[0][1]?road.points[1]:null);
     if(station(c)){
      const vx=c[0]-b[0],vz=c[1]-b[1],second=Math.hypot(vx,vz);
@@ -169,7 +169,7 @@ export function planStorefronts(world,batchedIds){
        const arc=angle+turn*j/pieces;
        p.push([b[0]+width/2*Math.cos(arc),b[1]+width/2*Math.sin(arc)]);
       }
-      surfaceStrips.push({p,allAngles:true,ux:dx/len,uz:dz/len,
+      surfaceStrips.push({p,allAngles:motor||crossing,ux:dx/len,uz:dz/len,vx:vx/second,vz:vz/second,
        minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
        minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
      }
@@ -183,7 +183,7 @@ export function planStorefronts(world,batchedIds){
  const overlapsSurface=(p,near,ux,uz)=>{
   const minX=Math.min(...p.map(v=>v[0])),maxX=Math.max(...p.map(v=>v[0]));
   const minZ=Math.min(...p.map(v=>v[1])),maxZ=Math.max(...p.map(v=>v[1]));
-  return near.some(s=>(s.allAngles||Math.abs(s.ux*ux+s.uz*uz)<.85)&&s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
+  return near.some(s=>(s.allAngles||Math.abs(s.ux*ux+s.uz*uz)<.85||s.vx!==undefined&&Math.abs(s.vx*ux+s.vz*uz)<.85)&&s.minX<=maxX&&s.maxX>=minX&&s.minZ<=maxZ&&s.maxZ>=minZ&&
    (p.some(v=>inside(v,s.p))||s.p.some(v=>inside(v,p))||
     p.some((v,i)=>s.p.some((q,j)=>intersects(v,p[(i+1)%p.length],q,s.p[(j+1)%s.p.length])))));
  };
