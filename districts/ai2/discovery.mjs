@@ -541,6 +541,16 @@ function attachWaterEvidence(target, terrain, world, prepared) {
   if(distance>1e-6 && !mappedDryPoint([target.x,target.z],polygons,segments))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
+  // A named Lake Union edge may be submerged within a differently named
+  // NHD polygon. It is not independent land/water boundary evidence there.
+  // Test only the equally-near candidate points: remote overlap does not
+  // invalidate a local observation, and all polygons still constrain walks.
+  const otherWater=polygons.filter(p=>p.name!=='Lake Union');
+  if(otherWater.length){
+    const otherSegments=edges.filter(e=>e.lakeName!=='Lake Union').map(e=>e.segment);
+    if(nearCandidates.some(q=>q.d-distance<=tieTolerance &&
+      !mappedDryPoint([q.x,q.z],otherWater,otherSegments)))return;
+  }
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
   // Compare unrounded live terrain samples to the verified model datum.
