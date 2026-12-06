@@ -4,6 +4,8 @@ import {ai2DiscoveryTargets as select,appendAi2DiscoveryTargets as append} from 
 // Flat terrain is an explicit unit-test stub, not a runtime default.
 const ai2DiscoveryTargets=(w,b)=>select(w,b,()=>0);
 const terrainStub=(height=()=>0,wet=()=>false)=>({grid:{nx:2,nz:2,dx:4,dz:4},height,wet,waterAt:(x,z)=>wet(x,z)?{level:5}:undefined});
+// Synthetic far-away water polygon for tests of independently clear land routes.
+const dryTerrainStub=(height,wet)=>({...terrainStub(height,wet),polygons:[{name:'Lake Union',level:5.669,outer:[[30,30],[40,30],[40,40],[30,40],[30,30]],holes:[]}]});
 const appendAi2DiscoveryTargets=(l,w,b)=>append(l,w,b,terrainStub());
 // Exact excerpts from UW main data/world.json; not surveyed heights or synthetic roads.
 const trail={id:163631482,tags:{name:'Burke-Gilman Trail',highway:'cycleway',foot:'designated'},points:[[-1311.61,21.75],[-1308.77,21.57],[-1244.81,3.09],[-1241.81,2.23],[-1235.37,.35],[-1204.39,-8.64],[-1146.94,-24.98],[-1106.98,-37.05]]};
@@ -384,7 +386,7 @@ test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level'
     {name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]}
   ]};
   const [p]=append([],w,open,terrain);
-  assert.deepEqual(p.waterEvidence,{waterBody:'Lake Union',verticalDatum:'NAVD88',
+  assert.deepEqual(p.waterEvidence,{primaryApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},alternativeApproachGroundMinusWater:{minimumMetres:1.3,maximumMetres:1.3},waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:5.669,mappedBoundaryDistanceMetres:8,
     nearestMappedBoundaryXZ:[10,8],boundaryKind:'outer',mappedBoundarySegmentXZ:[[0,8],[20,8]],boundaryBearingDegrees:180,modelGroundMinusWaterMetres:1.3,
     source:'Washington Ecology NHD / USACE Seattle District'});
@@ -512,18 +514,18 @@ test('shoreline notes give model bearing and signed elevation difference, never 
 });
 
 test('local field notes guide the player from the validated entry without promising a full route',()=>{
-  const [p]=append([],gradeWorld,open,terrainStub(x=>6+x*.1));
+  const [p]=append([],gradeWorld,open,dryTerrainStub(x=>6+x*.1));
   assert(p.story.includes('entry elevation 6.4 m NAVD88; net rise 0.6 m toward the checkpoint.'));
   assert(p.story.includes('Entry bearing from the checkpoint: 270° (north = 0°).'));
   assert(p.story.includes('Follow the mapped path, not a straight-line shortcut.'));
-  const [reversed]=append([], {...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:[...r.points].reverse()}))},open,terrainStub(x=>6+x*.1));
+  const [reversed]=append([], {...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:[...r.points].reverse()}))},open,dryTerrainStub(x=>6+x*.1));
   assert.equal(reversed.story,p.story);
 });
 test('local field notes distinguish net descent from a flat approach',()=>{
   const [p]=append([],gradeWorld,open,terrainStub(x=>6-x*.1));
   const [flat]=append([],gradeWorld,open,terrainStub(()=>6));
   assert(p.story.includes('net descent 0.6 m toward the checkpoint.'));
-  assert(flat.story.includes('no net elevation change toward the checkpoint.'));
+  assert(flat.story.includes('no net elevation change at 0.1 m precision toward the checkpoint.'));
 });
 test('overflowing mapped width stays raw and is not displayed as a measured number',()=>{
   const width='9'.repeat(400);
@@ -581,7 +583,7 @@ test('rolling cumulative observations are stable under OSM way reversal',()=>{
 
 test('bent approach reports the final mapped walking heading instead of the entry chord',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[0,4],[0,4],[4,4],[4,8]]}]};
-  const [p]=append([],w,open,terrainStub(()=>7));
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer:[[30,30],[40,30],[40,40],[30,40],[30,30]],holes:[]}]});
   assert.deepEqual([p.x,p.z],[0,2]);
   assert.equal(p.approach.arrivalBearingDegrees,0);
   assert.equal(p.approach.entryChordMetres,4.5);
@@ -595,7 +597,7 @@ test('final-leg heading is stable under mapped way reversal',()=>{
   assert.deepEqual(append([],w,open,terrainStub(()=>7)),append([],reversed,open,terrainStub(()=>7)));
 });
 test('straight approach keeps arrival heading opposite the checkpoint-to-entry bearing',()=>{
-  const [p]=append([],gradeWorld,open,terrainStub(x=>6+x*.1));
+  const [p]=append([],gradeWorld,open,dryTerrainStub(x=>6+x*.1));
   assert.equal(p.approach.arrivalBearingDegrees,90);
   assert.equal(p.approach.entryChordMetres,6);
   assert(p.story.includes('Mapped final-leg walking heading: 90°'));
@@ -626,7 +628,7 @@ test('directional grades remain stable when OSM way order reverses',()=>{
 });
 
 test('two independent mapped approaches expose the steeper alternative without changing the preferred route',()=>{
-  const [p]=append([],gradeWorld,open,terrainStub(x=>6+(x<=10?.05:.15)*(x-10)));
+  const [p]=append([],gradeWorld,open,dryTerrainStub(x=>6+(x<=10?.05:.15)*(x-10)));
   assert.deepEqual(p.approach.points,[[4,0],[10,0]]);
   assert.deepEqual(p.alternativeApproach,{points:[[16,0],[10,0]],entryElevationMetres:6.9,netRiseMetres:-.9,sampledAscentMetres:0,sampledDescentMetres:.9,entryChordMetres:6,arrivalBearingDegrees:270,entryXZ:[16,0],entryBearingDegrees:90,maxSampledGradePercent:15,maxSampledUphillGradePercent:0,maxSampledDownhillGradePercent:15});
   assert(p.story.includes('Alternative validated local entry: 90° from the checkpoint; maximum sampled grade 15.0%'));
@@ -870,7 +872,7 @@ test('disjoint Lake Union parts still report the nearest mapped exterior edge',(
 
 test('alternative bent entry reports the final walking leg instead of the diagonal chord',()=>{
   const road={...water,points:[[-8,4],[-4,4],[-4,0],[4,0],[4,4],[8,4]]};
-  const [p]=append([], {...world,roads:[road]},open,terrainStub(()=>7));
+  const [p]=append([], {...world,roads:[road]},open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer:[[30,30],[40,30],[40,40],[30,40],[30,30]],holes:[]}]});
   const a=p.alternativeApproach;
   assert.equal(a.entryBearingDegrees,117);
   assert.equal(a.arrivalBearingDegrees,270);
@@ -953,7 +955,7 @@ test('flat approaches omit steep intervals and reversed ways preserve evidence',
 
 test('journal exposes independently sampled steep intervals with walking chainage and direction',()=>{
   const h=x=>6+.08*Math.max(0,Math.min(1,x-7))+.15*Math.max(0,Math.min(1,x-12));
-  const [p]=append([],gradeWorld,open,terrainStub(h));
+  const [p]=append([],gradeWorld,open,dryTerrainStub(h));
   assert(p.story.includes('Primary steepest sampled interval: 3.0–3.5 m from its entry, 8.0% uphill'));
   assert(p.story.includes('Alternative steepest sampled interval: 3.0–3.5 m from its entry, 15.0% downhill'));
   assert(p.story.includes('Field task: compare the two validated local entries'));
@@ -1068,5 +1070,374 @@ test('malformed unrelated road entries and sparse mapped nodes never crash other
   for(const points of [missingNode,missingCoordinate]){
     const w={...world,roads:[null,{...trail,points},water]};
     assert.deepEqual(select(w,open,()=>7),select({...world,roads:[water]},open,()=>7));
+  }
+});
+
+
+test('partial or ambiguously named NHD records cannot certify a shoreline on current main',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const sparse=[lake,lake];delete sparse[1];
+  for(const polygons of [sparse,[lake,null],[lake,undefined],[lake,{...lake,name:''}],[lake,{...lake,name:'lake union'}],[lake,{...lake,name:'Lake  Union'}],[lake,{...lake,name:' Lake Union '}]]) {
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+  }
+  const [valid]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(valid.waterEvidence.modelWaterLevelMetres,5.669);
+});
+test('sparse shoreline rings fail closed instead of crashing the discovery journal',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[0,8],[20,8],[20,20],[0,20],[0,8]];delete outer[1];
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,outer,holes:[]}]});
+  assert(p);assert.equal(p.waterEvidence,undefined);
+});
+test('a model-dry marker strictly inside mapped Lake Union cannot report a shoreline datum',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert(p);assert.equal(p.waterEvidence,undefined);
+  assert(p.story.includes('Mapped shoreline observation unavailable'));
+  const [dry]=append([],w,open,{...terrainStub(()=>7),polygons:[{...lake,holes:[[[0,-5],[20,-5],[20,5],[0,5],[0,-5]]]}]});
+  assert.equal(dry.waterEvidence.boundaryKind,'hole');
+});
+
+test('equally near distinct mapped edges withhold an arbitrary compass bearing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const north={name:'Lake Union',level:5.669,outer:[[0,-20],[20,-20],[20,-8],[0,-8],[0,-20]],holes:[]};
+  const south={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const polygons of [[north,south],[south,north],[{...north,outer:north.outer.slice().reverse()},south]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+    assert.equal(p.waterEvidence.boundaryBearingDegrees,null);
+    assert.equal(p.waterEvidence.boundaryBearingAmbiguous,true);
+    assert(p.story.includes('no unique compass bearing'));
+    assert(!p.story.includes('Model bearing to mapped boundary'));
+  }
+});
+test('a shared nearest corner or strictly nearer edge retains a unique compass bearing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const corner={name:'Lake Union',level:5.669,outer:[[18,8],[30,8],[30,20],[18,20],[18,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[corner]});
+  assert.equal(p.waterEvidence.boundaryBearingDegrees,135);
+  assert.equal(p.waterEvidence.boundaryBearingAmbiguous,undefined);
+  const near={...corner,outer:[[0,5],[20,5],[20,7],[0,7],[0,5]]};
+  const far={...corner,outer:[[0,-20],[20,-20],[20,-8],[0,-8],[0,-20]]};
+  for(const polygons of [[corner,far,near],[near,far,corner]]){
+    const [q]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(q.waterEvidence.mappedBoundaryDistanceMetres,5);
+    assert.equal(q.waterEvidence.boundaryBearingDegrees,180);
+    assert.equal(q.waterEvidence.boundaryBearingAmbiguous,undefined);
+  }
+});
+
+
+test('numerical shoreline ties are evaluated against the final minimum, independent of traversal order',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  // Synthetic numerical regression, not Seattle survey coordinates.
+  // The south edge is outside the final tolerance. Two north samples are
+  // within tolerance of each other and refer to the same numerical point.
+  const north={name:'Lake Union',level:5.669,outer:[[0,-20],[0,-8.00000075],[10,-8.00000075],[10,-8],[20,-8],[20,-20],[0,-20]],holes:[]};
+  const south={name:'Lake Union',level:5.669,outer:[[0,8.0000015],[20,8.0000015],[20,20],[0,20],[0,8.0000015]],holes:[]};
+  for(const polygons of [[south,north],[north,south],[south,{...north,outer:north.outer.slice().reverse()}]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+    assert.equal(p.waterEvidence.boundaryBearingDegrees,0);
+    assert.equal(p.waterEvidence.boundaryBearingAmbiguous,undefined);
+  }
+});
+
+
+test('outer and interior NHD boundaries retain distance but withhold dry-ground offset',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer={name:'Lake Union',level:5.669,outer:[[0,0],[20,0],[20,10],[0,10],[0,0]],holes:[]};
+  const hole={...outer,outer:[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]],holes:[[[0,0],[20,0],[20,10],[0,10],[0,0]]]};
+  for(const lake of [outer,hole]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,0);
+    assert.equal(p.waterEvidence.boundaryBearingDegrees,null);
+    assert.equal(p.waterEvidence.modelWaterLevelMetres,5.669);
+    assert.equal('modelGroundMinusWaterMetres' in p.waterEvidence,false);
+    assert(p.story.includes('a dry-ground elevation offset is not established'));
+    assert(!p.story.includes('Model ground minus water elevation:'));
+  }
+});
+
+test('independent alternative elevation log uses its own sampled entry, range and signed change',()=>{
+  const h=x=>6+.08*Math.max(0,Math.min(1,x-7))+.15*Math.max(0,Math.min(1,x-12));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert(p.story.includes('Alternative model elevation log (NAVD88): entry 6.2 m; sampled range 6.1–6.2 m; signed net rise -0.2 m. Interpolated, not surveyed.'));
+  const reversed={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.equal(append([],reversed,open,terrainStub(h))[0].story,p.story);
+  const [blockedAlt]=append([],gradeWorld,x=>x>11.5,terrainStub(h));
+  assert(!blockedAlt.story.includes('Alternative model elevation log'));
+});
+test('rounded zero net elevation is not described as exact level terrain',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6+.005*x));
+  assert.equal(p.approach.netRiseMetres,0);
+  assert(p.story.includes('no net elevation change at 0.1 m precision'));
+  assert(p.story.includes('signed net rise 0.0 m (rounded)'));
+});
+
+
+test('alternative cumulative effort is compared using its own walking profile',()=>{
+  // Synthetic rolling terrain only: primary flat, alternative climbs and descends.
+  const h=x=>6+Math.max(0,.15*(2-Math.abs(x-13)));
+  const [p]=append([],gradeWorld,open,dryTerrainStub(h));
+  assert.equal(p.approach.sampledAscentMetres,0);
+  assert.equal(p.alternativeApproach.sampledAscentMetres,.3);
+  assert.equal(p.alternativeApproach.sampledDescentMetres,.3);
+  assert(p.story.includes('Alternative sampled cumulative ascent 0.3 m; descent 0.3 m.'));
+  assert(p.story.includes('the primary entry has 0.3 m less sampled ascent'));
+  const reversed={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.equal(append([],reversed,open,dryTerrainStub(h))[0].story,p.story);
+});
+test('equal rounded effort and unavailable alternative never imply a better route',()=>{
+  const [flat]=append([],gradeWorld,open,dryTerrainStub(()=>6));
+  assert(flat.story.includes('both entries have the same rounded sampled ascent'));
+  assert(!flat.story.includes('less sampled ascent'));
+  const [blockedAlt]=append([],gradeWorld,x=>x>11.5,dryTerrainStub(()=>6));
+  assert(!blockedAlt.story.includes('Alternative sampled cumulative ascent'));
+  assert(!blockedAlt.story.includes('less sampled ascent'));
+});
+
+test('narrow mapped inlet between dry samples withholds crossed entry datum and comparison',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  // Synthetic topology regression only; not Seattle survey geometry.
+  const lake={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[{...lake,outer}]});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.deepEqual(p.waterEvidence.primaryApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+    assert.equal(p.waterEvidence.alternativeApproachGroundMinusWater,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(!p.story.includes('Alternative validated local entry:'));
+    assert(!p.story.includes('both entries have the same rounded sampled ascent'));
+  }
+});
+test('mapped edge touching an interval withholds primary datum but retains dry alternative',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+  assert.equal(p.waterEvidence.primaryApproachGroundMinusWater,undefined);
+  assert.deepEqual(p.waterEvidence.alternativeApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
+  assert(!p.story.includes('both entries have the same rounded sampled ascent'));
+});
+
+test('another mapped NHD waterbody can block a local entry without becoming the Lake Union shoreline',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  // Synthetic topology fixture only, not real Lake Washington geography or a new water level.
+  const other={name:'Lake Washington',level:5.105,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  for(const polygons of [[lake,other],[other,lake]]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+    assert.equal(p.waterEvidence.modelWaterLevelMetres,5.669);
+    assert.equal(p.waterEvidence.alternativeApproachGroundMinusWater,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+  }
+});
+test('an inconsistent model-dry checkpoint inside another NHD polygon cannot claim dry ground',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const other={name:'Lake Washington',level:5.105,outer:[[9,-2],[11,-2],[11,2],[9,2],[9,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,other]});
+  assert(p);assert.equal(p.waterEvidence,undefined);
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:false});
+});
+
+
+test('NHD-conflicting primary entry withholds navigation cues but retains dry alternate heading',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(p.localNhdEvidence.primaryDry,false);
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(!p.story.includes('Entry bearing from the checkpoint:'));
+  assert(!p.story.includes('Mapped final-leg walking heading:'));
+  assert(p.story.includes('Alternative validated local entry:'));
+  assert(p.story.includes('Alternative final-leg walking heading:'));
+  assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
+});
+test('NHD-conflicting alternate entry omits its bearing and heading without hiding dry primary cues',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert.equal(p.localNhdEvidence.alternativeDry,false);
+  assert(p.story.includes('Follow the mapped path'));
+  assert(p.story.includes('Mapped final-leg walking heading:'));
+  assert(p.story.includes('Alternative model entry (NHD conflict): maximum sampled grade'));
+  assert(!p.story.includes('Alternative final-leg walking heading:'));
+});
+
+
+test('missing or nonfinite Lake Union datum does not restore NHD-conflicting walking cues',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  for(const level of [undefined,null,NaN,Infinity]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[{...lake,level}]});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(!p.story.includes('Alternative validated local entry:'));
+    assert(!p.story.includes('Alternative final-leg walking heading:'));
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('inconsistent Lake Union datum across disjoint parts preserves dry geometry checks',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  // Synthetic polygons and levels are test fixtures only.
+  const inlet={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const distant={name:'Lake Union',level:6,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const polygons of [[inlet,distant],[distant,inlet]]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+    assert.equal(p.waterEvidence,undefined);
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(!p.story.includes('Mapped final-leg walking heading:'));
+    assert(p.story.includes('Alternative validated local entry:'));
+    assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
+  }
+});
+
+
+test('unnamed or ambiguously named mapped water still blocks a walking entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  // Synthetic topology only. No new geographic data or water datum.
+  const inlet={outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  for(const name of [undefined,null,'','lake union','Lake  Union',' Lake Union ']){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,{...inlet,name}]});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(!p.story.includes('Alternative validated local entry:'));
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('valid water geometry without any Lake Union record still blocks a walking entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const other={name:'Lake Washington',outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[other]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+  assert.equal(p.waterEvidence,undefined);
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(p.story.includes('Alternative validated local entry:'));
+});
+
+test('overlapping Lake Union parts preserve positive mapped walking conflicts',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const inlet={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const overlap={...inlet,outer:[[12.25,1],[13,1],[13,4],[12.25,4],[12.25,1]]};
+  for(const polygons of [[inlet,overlap],[overlap,inlet]]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(!p.story.includes('Alternative final-leg walking heading:'));
+  }
+});
+test('duplicate Lake Union polygons cannot restore a conflicting primary entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const inlet={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[inlet,{...inlet,outer:[...inlet.outer].reverse()}]});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+  assert.equal(p.waterEvidence,undefined);
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(p.story.includes('Alternative validated local entry:'));
+});
+
+test('an intact mapped inlet still blocks an entry when a sibling NHD feature is malformed',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const inlet={name:'Lake Union',level:5.669,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  const malformed={...inlet,outer:[[0,0],[0,1],[0,2],[0,0]]};
+  for(const polygons of [[null,inlet],[inlet,malformed],[malformed,inlet]]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:null,alternativeDry:false,complete:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+    assert(p.story.includes('Incomplete mapped NHD geometry'));
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(!p.story.includes('Alternative final-leg walking heading'));
+    assert(!p.story.includes('both entries have the same rounded sampled ascent'));
+  }
+});
+test('partial NHD geometry never certifies an otherwise clear alternative',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const inlet={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+  const polygons=[inlet,inlet];delete polygons[1];
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:null,complete:false});
+  assert.equal(p.waterEvidence,undefined);
+  assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
+  assert(p.story.includes('Alternative model entry (NHD unverified)'));
+  assert(!p.story.includes('Alternative validated local entry'));
+  assert(!p.story.includes('Alternative final-leg walking heading'));
+});
+
+test('absent or empty NHD collection cannot certify waterfront walking directions',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  for(const polygons of [undefined,null,[],{}]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:null,alternativeDry:null,complete:false});
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Incomplete mapped NHD geometry'));
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(!p.story.includes('Mapped final-leg walking heading:'));
+    assert(!p.story.includes('Alternative validated local entry:'));
+    assert(!p.story.includes('Alternative final-leg walking heading:'));
+    assert(!p.story.includes('both entries have the same rounded sampled ascent'));
+    assert.equal(p.name,select(w,open,()=>0)[0].name);
+  }
+});
+test('missing NHD collection with only one local entry retains model samples but not guidance',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,(x,z)=>x>13,terrainStub(()=>8));
+  assert(p.approachProfile.length>0);
+  assert.equal(p.alternativeApproach,undefined);
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:null,complete:false});
+  assert(p.story.includes('Model field notes (NAVD88)'));
+  assert(p.story.includes('Incomplete mapped NHD geometry'));
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(!p.story.includes('Mapped final-leg walking heading:'));
+});
+
+const landRoads=[trail,{id:607520191,tags:{highway:'footway',footway:'sidewalk'}}];
+test('NHD conflicts also suppress trail and sidewalk guidance without attaching a shoreline datum',()=>{
+  for(const road of landRoads){
+    const w={...world,roads:[{...road,points:[[0,0],[20,0]]}]};
+    const inlet={name:'Lake Union',level:5.669,outer:[[7.25,0],[8,2],[6,2],[7.25,0]],holes:[]};
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[inlet]});
+    assert.equal(p.name,select(w,open,()=>0)[0].name);
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+    assert.equal(p.waterEvidence,undefined);
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(p.story.includes('Alternative validated local entry:'));
+  }
+});
+test('missing or partial NHD never certifies a trail or sidewalk entry',()=>{
+  for(const road of landRoads){
+    const w={...world,roads:[{...road,points:[[0,0],[20,0]]}]};
+    for(const polygons of [undefined,[],[null]]){
+      const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+      assert.deepEqual(p.localNhdEvidence,{primaryDry:null,alternativeDry:null,complete:false});
+      assert(p.story.includes('Incomplete mapped NHD geometry'));
+      assert(!p.story.includes('Follow the mapped path'));
+      assert(!p.story.includes('Alternative validated local entry:'));
+      assert(p.approachProfile.length>0);
+    }
+  }
+});
+test('complete dry NHD preserves trail and sidewalk cues without borrowing Waterway 15 observations',()=>{
+  for(const road of landRoads){
+    const w={...world,roads:[{...road,points:[[0,0],[20,0]]}]};
+    const [p]=append([],w,open,dryTerrainStub(()=>8));
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Follow the mapped path'));
+    assert(p.story.includes('Alternative validated local entry:'));
+    assert(!p.story.includes('Mapped Lake Union boundary'));
   }
 });
