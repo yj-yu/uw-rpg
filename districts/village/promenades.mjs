@@ -65,10 +65,22 @@ export function addVillagePaving(T,scene,promenades,height=()=>0){
  const g=pavingGeometry(T,promenades,height);if(!g.attributes.position.count){g.dispose();return null}
  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide}));mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
 }
+// Extracted from Village PR #35; SNU streetscape.js flatOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
+// Same 45 cm support tolerance and existing Seattle height callback; no grading.
+export function villageFurnitureFlatOK(gnd,x,z,r){
+ const h=gnd(x,z);
+ if(!Number.isFinite(h)||!Number.isFinite(r)||r<0)return false;
+ r=Math.max(.5,r);
+ // Cardinal checks from SNU flatOK; diagonal checks cover DEM saddle cells.
+ const d=r*Math.SQRT1_2;
+ return [[r,0],[-r,0],[0,r],[0,-r],[d,d],[d,-d],[-d,d],[-d,-d]]
+  .every(([dx,dz])=>Math.abs(gnd(x+dx,z+dz)-h)<.45);
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r),center,height);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
