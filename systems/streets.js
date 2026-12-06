@@ -142,7 +142,7 @@ export function n22CrossingProfile(roads){
  return {point,lift,left,right,top,edge,yaw:Math.atan2(-uz,ux)};
 }
 
-function addN22Surface(T,scene,profile,height,drape,wetness){
+function addN22Surface(T,scene,profile,height,drape,wetness,concreteTexture){
  if(!profile||!drape)return;
  const {point,lift,left,right,top,edge,yaw}=profile;
  const group=new T.Group();
@@ -157,7 +157,12 @@ function addN22Surface(T,scene,profile,height,drape,wetness){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(datas.position,3));
   geometry.setIndex(datas.index);geometry.computeVertexNormals();
-  const material=new T.MeshStandardMaterial({color,roughness:.94});
+  // SNU roads.js raised-deck pavement (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+  // shares adjoining pavement grain and wet response. Reuse the existing
+  // KAIST-derived concrete texture and world-space UVs, not an asphalt map.
+  // Paint and tactile paving retain their own untextured materials.
+  if(wetKind==='concrete')geometry.setAttribute('uv',new T.Float32BufferAttribute(datas.uv,2));
+  const material=new T.MeshStandardMaterial({color,roughness:.94,map:wetKind==='concrete'?concreteTexture:null});
   // Reuse the SNU roads.js applyWet response already registered for UW's
   // other concrete and white paint meshes (donor blob 28f85758013625e041b5ce5da5a14b522f88b880).
   // Tactile panels/domes have no confirmed material; keep their contrast unchanged.
@@ -656,6 +661,6 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   wetness?.register(kind,mat);const mesh=new T.Mesh(geo,mat);mesh.name='DEM-draped street '+kind;scene.add(mesh);
  }
  addCrossingSigns(T,scene,crossingSigns,height);
- addN22Surface(T,scene,raisedCrossing,height,drape,wetness);
+ addN22Surface(T,scene,raisedCrossing,height,drape,wetness,concreteTexture);
  return bins;
 }
