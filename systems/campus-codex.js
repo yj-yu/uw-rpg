@@ -39,7 +39,11 @@ export const LORE=[
  // Reuse existing Gwanak tour.js-derived stamp and route interfaces; Seattle targets are unchanged.
  {"id":"odegaard-research-question","title":"A Question Worth Asking","category":"Research","place":"Odegaard Undergraduate Library","fact":"The Odegaard Writing and Research Center helps students refine research questions and locate relevant sources.","question":"What can the center help a student do?","options":["Reserve a stadium","Refine a research question","Register a robot"],"answer":1,"source":"https://lib.uw.edu/student-programs/student-guide/"},
  {"id":"allen-research-commons","title":"Find a Collaborator","category":"Research","place":"Allen Library","fact":"The Research Commons in the Suzzallo and Allen library complex offers technology-supported space for collaborative academic work.","question":"What is the Research Commons designed to support?","options":["Car maintenance","Swimming practice","Collaborative research work"],"answer":2,"source":"https://nstp.uw.edu/orientation/content-areas/husky-guide-web-version/campus-engagement/"},
- {"id":"gates-robotics","title":"Robots Need Teammates","category":"Research","place":"Bill & Melinda Gates Center","fact":"The Gates Center contains a shared robotics laboratory designed to support collaboration between robotics researchers.","question":"What research facility does the Gates Center house?","options":["A shared robotics laboratory","A rowing boathouse","An astronomical observatory"],"answer":0,"source":"https://www.cs.washington.edu/who-we-are/lab/facilities/"}
+ {"id":"gates-robotics","title":"Robots Need Teammates","category":"Research","place":"Bill & Melinda Gates Center","fact":"The Gates Center contains a shared robotics laboratory designed to support collaboration between robotics researchers.","question":"What research facility does the Gates Center house?","options":["A shared robotics laboratory","A rowing boathouse","An astronomical observatory"],"answer":0,"source":"https://www.cs.washington.edu/who-we-are/lab/facilities/"},
+ // Gwanak tour.js stamp rally, using existing UW OSM-derived targets.
+ {"id":"odegaard-wellness","title":"The Study Break","category":"Campus life","place":"Odegaard Undergraduate Library","fact":"Odegaard Library has a Wellness Room on its third floor where students can take a break from studying.","question":"What is the Wellness Room intended for?","options":["Taking a restorative break","Testing engines","Practicing rowing"],"answer":0,"source":"https://lib.uw.edu/locations-hours/spaces-technology/study-spaces/"},
+ {"id":"hub-esports","title":"The Team Practice Room","category":"Student organizations","place":"Husky Union Building","fact":"The HUB Esports Lounge serves both casual players and the official UW competitive gaming teams as a practice space.","question":"Which teams practice at the lounge?","options":["Rowing teams","UW esports teams","Track relay teams"],"answer":1,"source":"https://hub.washington.edu/play/esports/"},
+ {"id":"meany-studio","title":"The Small Stage","category":"Campus life","place":"Meany Hall","fact":"Meany's lower-level Studio Theatre is a black box performance space used by UW music, drama, dance and digital arts programs.","question":"What kind of theater is the Studio Theatre?","options":["Outdoor amphitheater","Cinema multiplex","Black box theater"],"answer":2,"source":"https://meanycenter.org/visit/venues/meany-hall-studio-theatre"}
 ];
 // Directly adapted from Gwanak tour.js routeProg (blob 1a934fa0902e5bef400b2d58c1711ec6aa6a7a91).
 export function routeProg(R,stamps){return R.stops.filter(s=>stamps[s]).length;}
@@ -50,7 +54,8 @@ export const RALLIES=[
  {"id":"neighborhood-notebook","name":"The Neighborhood Notebook","story":"Fictional activity: a student zine editor wants a three-stop field report. Find the art-fair history on The Ave, follow the old railway corridor, and finish at University Village. The editor has promised to pay in exposure. Again. No real event or business affiliation is implied.","stops":["ave-streetfair","burke-rail-trail","uvillage-open-air"]},
  {"id":"campus-resource-rally","name":"The Three-Stop Field Guide","story":"Fictional activity: a new Husky is assembling a pocket guide to research, libraries and the arts. Collect the three stamps before the guide goes to imaginary print. No official advising, theater booking or library access is implied.","stops":["allen-library-legacy","mary-gates-advising","meany-stages"]},
  {"id":"after-class-detour","name":"The After-Class Detour","story":"Fictional activity: a student has one free afternoon and a wildly overambitious itinerary. Collect three exterior discovery stamps for a study break, a bowling fact and a library history quiz. No real bookings, building access or event participation are implied.","stops":["odegaard-recording","hub-bowling","allen-library-1990"]},
- {"id":"research-toolkit","name":"The Research Toolkit Trail","story":"Fictional activity: prepare a mock research proposal by collecting a question, a collaboration tip and a robotics fact. All stops are exterior discoveries; no real lab access, advising or research participation is implied.","stops":["odegaard-research-question","allen-research-commons","gates-robotics"]}
+ {"id":"research-toolkit","name":"The Research Toolkit Trail","story":"Fictional activity: prepare a mock research proposal by collecting a question, a collaboration tip and a robotics fact. All stops are exterior discoveries; no real lab access, advising or research participation is implied.","stops":["odegaard-research-question","allen-research-commons","gates-robotics"]},
+ {"id":"creative-campus","name":"The Creative Campus Circuit","story":"Fictional activity: a student radio producer needs a field guide to taking breaks, playing together and making art. Collect three exterior stamps for an imaginary campus broadcast. No actual booking, event entry or team membership is implied.","stops":["odegaard-wellness","hub-esports","meany-studio"]}
 ];
 // Gwanak tour.js nextStop: first unfinished mapped stop; UW also supports knowledge-only cards.
 export function nextRallyCard(route,stamps,landmarks){
@@ -69,6 +74,20 @@ export function matchesCodexCard(card,stamps,ready,searchQ='',statusFilter='all'
  if(ok&&categoryFilter!=='all')ok=card.category===categoryFilter;
  if(ok&&q){const hay=card.title+' '+card.category+' '+(card.place||'')+' '+card.fact;ok=hay.toLowerCase().includes(q);}
  return ok;
+}
+// Adapted from Gwanak tour.js achList/tabAch (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+// UW stamps already require a correct quiz; derive milestones from existing saves,
+// not a second achievement store or upstream points/award state.
+export function codexMilestones(stamps){
+ const st=LORE.filter(c=>stamps[c.id]===true).length;
+ const rt=RALLIES.filter(r=>routeProg(r,stamps)===r.stops.length).length;
+ return [
+  ['First stamp',st,1],
+  ['Ten campus stamps',st,10],
+  ['Complete campus codex',st,LORE.length],
+  ['First completed quest',rt,1],
+  ['Stamp rally master',rt,RALLIES.length]
+ ].map(([name,value,goal])=>({name,value,goal,complete:value>=goal}));
 }
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
 export function mountCodex({progress,landmarks=[]}){
@@ -111,6 +130,10 @@ export function mountCodex({progress,landmarks=[]}){
   // completion meter, collected-stop marks and optional route guidance.
   // Use native progress semantics and existing UW availability checks.
   body.append(create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.'));
+  const milestones=codexMilestones(stamps),summary=create('section');summary.setAttribute('aria-label','Quest milestones');
+  summary.append(create('h3','Quest milestones'),create('p',milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned'));
+  for(const m of milestones){const item=create('p',(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal);summary.append(item);}
+  body.append(summary);
   for(const route of RALLIES){const row=create('div');row.className='gm-sec';const n=routeProg(route,stamps);row.append(create('h3',route.name),create('p',route.story),create('p',n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'')));
    const meter=create('progress');meter.max=route.stops.length;meter.value=n;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');row.append(meter);
    const suggested=nextRallyCard(route,stamps,landmarks);

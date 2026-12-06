@@ -419,7 +419,7 @@ function attachWaterEvidence(target, terrain, world) {
   // trustworthy shoreline evidence. Fail closed for touching/overlapping
   // outer rings (including nested parts); retain valid disjoint parts.
   // The rendered water geometry and the discovery checkpoint stay unchanged.
-  if(!lakes.every(lake=>simpleBoundary(lake.outer)))return;
+  if(!terrain.polygons.every(lake=>simpleBoundary(lake.outer)))return;
   for(let i=0;i<lakes.length;i++){
     for(let j=0;j<i;j++){
       if(!disjointHoles(lakes[i].outer,lakes[j].outer))return;
@@ -432,7 +432,7 @@ function attachWaterEvidence(target, terrain, world) {
   const tieTolerance=1e-6; // Numerical tolerance, not a survey accuracy claim.
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
   const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
-  for(const lake of lakes){
+  for(const lake of terrain.polygons){
     if(!Array.isArray(lake.holes))return;
     // A hole cannot extend beyond the outer ring's bounding box. Reject
     // detached or partially outside hole data before finding any shoreline.
@@ -465,6 +465,8 @@ function attachWaterEvidence(target, terrain, world) {
         if(!Number.isFinite(d))continue;
         const segment=[start,end];
         segments.push(segment);
+        // All NHD polygons constrain dry approaches; only Lake Union defines this datum's boundary.
+        if(lake.name!=='Lake Union')continue;
         if(d<distance-tieTolerance)nearCandidates=[];
         if(d<=distance+tieTolerance)nearCandidates.push({d,x,z});
         if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
@@ -475,11 +477,11 @@ function attachWaterEvidence(target, terrain, world) {
   }
   // Independently cross-check the sampled walking intervals against the
   // mapped Lake Union polygon. Keep discovery identity and rewards intact.
-  target.localNhdEvidence={primaryDry:mappedDryProfile(target.approachProfile,lakes,segments),
-    ...(target.alternativeApproachProfile?{alternativeDry:mappedDryProfile(target.alternativeApproachProfile,lakes,segments)}:{})};
+  target.localNhdEvidence={primaryDry:mappedDryProfile(target.approachProfile,terrain.polygons,segments),
+    ...(target.alternativeApproachProfile?{alternativeDry:mappedDryProfile(target.alternativeApproachProfile,terrain.polygons,segments)}:{})};
   // A model-dry marker inside mapped water cannot supply a shoreline observation.
   // Preserve exact-edge behavior; verified dry holes remain eligible.
-  if(distance>1e-6 && lakes.some(lake=>ring(target.x,target.z,lake.outer) && !lake.holes.some(h=>ring(target.x,target.z,h))))return;
+  if(distance>1e-6 && !mappedDryPoint([target.x,target.z],terrain.polygons,segments))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   const ground=terrain.height(target.x,target.z);
@@ -628,7 +630,7 @@ function withFieldNotes(target) {
     if(primary||alternative){
       const fmt=v=>v.minimumMetres.toFixed(1)+' to '+v.maximumMetres.toFixed(1)+' m';
       const entries=[primary?'primary '+fmt(primary):null,alternative?'alternative '+fmt(alternative):null].filter(Boolean).join('; ');
-      notes.push('Local entry elevation offsets from the model water datum (outside mapped Lake Union): '+entries+'. These are model offsets, not water depth or flood extent.');
+      notes.push('Local entry elevation offsets from the model water datum (outside mapped NHD water): '+entries+'. These are model offsets, not water depth or flood extent.');
     }
     const difference=w.modelGroundMinusWaterMetres;
     if(Number.isFinite(difference))

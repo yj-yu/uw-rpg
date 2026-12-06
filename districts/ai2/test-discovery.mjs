@@ -1222,3 +1222,26 @@ test('mapped edge touching an interval withholds primary datum but retains dry a
   assert(p.story.includes('Primary entry conflicts with mapped NHD water'));
   assert(!p.story.includes('both entries have the same rounded sampled ascent'));
 });
+
+test('another mapped NHD waterbody can block a local entry without becoming the Lake Union shoreline',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  // Synthetic topology fixture only, not real Lake Washington geography or a new water level.
+  const other={name:'Lake Washington',level:5.105,outer:[[12.2,-2],[12.3,-2],[12.3,2],[12.2,2],[12.2,-2]],holes:[]};
+  for(const polygons of [[lake,other],[other,lake]]){
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons});
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:false});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+    assert.equal(p.waterEvidence.modelWaterLevelMetres,5.669);
+    assert.equal(p.waterEvidence.alternativeApproachGroundMinusWater,undefined);
+    assert(p.story.includes('Alternative entry conflicts with mapped NHD water'));
+  }
+});
+test('an inconsistent model-dry checkpoint inside another NHD polygon cannot claim dry ground',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const other={name:'Lake Washington',level:5.105,outer:[[9,-2],[11,-2],[11,2],[9,2],[9,-2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,other]});
+  assert(p);assert.equal(p.waterEvidence,undefined);
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:false});
+});
