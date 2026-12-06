@@ -1449,6 +1449,22 @@ for(const b of hits){
     assert(Math.abs(a.y-a.ht/2-.06)<1e-8);
     assert(Math.abs(a.y+a.ht/2-(head.y-head.ht/2))<1e-8);
    }
+   const pulls=p.panels.filter(a=>a.gatesEntry==='pull'&&near(a)).sort((a,b)=>along(a)-along(b));
+   const mounts=p.panels.filter(a=>a.gatesEntry==='mount'&&near(a));
+   assert.equal(pulls.length,2);assert.equal(mounts.length,4);
+   const outward=a=>(a.x-head.x)*Math.sin(head.angle)+(a.z-head.z)*Math.cos(head.angle);
+   for(let i=0;i<2;i++){
+    const pull=pulls[i],leaf=leaves[i],supports=mounts.filter(a=>Math.abs(along(a)-along(pull))<1e-7);
+    assert.equal(supports.length,2);
+    assert(Math.abs(along(pull)-along(leaf))+pull.w/2<=leaf.w/2+1e-8);
+    for(const a of supports){
+     assert(Math.abs(outward(a)-a.d/2-outward(leaf)-leaf.d/2)<1e-7);
+     assert(Math.abs(outward(a)+a.d/2-outward(pull)+pull.d/2)<1e-7);
+     assert(Math.abs(a.y-pull.y)+a.ht/2<=pull.ht/2+1e-8);
+     assert(Math.abs(a.y-leaf.y)+a.ht/2<=leaf.ht/2+1e-8);
+    }
+    assert(supports[0].y!==supports[1].y);
+   }
    for(let i=0;i<2;i++){
     const a=leaves[i],left=posts[i],right=posts[i+1];
     assert(Math.abs(along(a)-a.w/2-along(left)-left.w/2)<1e-7);
