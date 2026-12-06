@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {gableBrickShade,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {stoneMicroreliefSample,gableBrickShade,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const decodeRoof=async detail=>{
@@ -573,6 +573,22 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  assert(grain?.isDataTexture);assert.notEqual(grain,map);assert.equal(grain,meshes[1].material.bumpMap);
  assert.equal(grain.image.width,16);assert.equal(grain.image.height,16);
  assert.equal(grain.image.data.byteLength,1024);assert.equal(grain.wrapS,T.RepeatWrapping);assert.equal(grain.wrapT,T.RepeatWrapping);assert(grain.generateMipmaps);
+ const rough=meshes[0].material.roughnessMap;
+ assert(rough?.isDataTexture);assert.notEqual(rough,map);assert.notEqual(rough,grain);
+ assert.equal(rough,meshes[1].material.roughnessMap);
+ assert.equal(rough.image.width,16);assert.equal(rough.image.height,16);
+ assert.equal(rough.image.data.byteLength,1024);
+ assert.equal(rough.wrapS,T.RepeatWrapping);assert.equal(rough.wrapT,T.RepeatWrapping);assert(rough.generateMipmaps);
+ const roughValues=new Set();
+ for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+  const i=4*(16*y+x),[h,r]=stoneMicroreliefSample(x,y);
+  assert.deepEqual([...grain.image.data.subarray(i,i+4)],[h,h,h,255]);
+  assert.deepEqual([...rough.image.data.subarray(i,i+4)],[r,r,r,255]);
+  assert(r>=230&&r<=255);roughValues.add(r);
+  assert.deepEqual(stoneMicroreliefSample(x+16,y),[h,r]);
+  assert.deepEqual(stoneMicroreliefSample(x,y-16),[h,r]);
+ }
+ assert(roughValues.size>10);
  const heights=new Set();
  for(let i=0;i<grain.image.data.length;i+=4){
   const [r,g,b,a]=grain.image.data.subarray(i,i+4);
@@ -976,7 +992,7 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
     });
     assert.equal(meshes,5);assert.equal(triangles,[4663,66][i]);
    }
-   assert.equal(maps.size,4);assert.equal(bumps.size,4);assert.equal(roughness.size,3);
+   assert.equal(maps.size,4);assert.equal(bumps.size,4);assert.equal(roughness.size,4);
   }finally{model.remove(root);}
   assert.equal(model.children.length,before);
  }
