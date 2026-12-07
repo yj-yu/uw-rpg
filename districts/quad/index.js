@@ -1281,7 +1281,17 @@ export function quadAirborneBuildingBlocker(world,sites,blocked=()=>false){
  if(!sites.length)return ()=>false;
  const [x0,z0,x1,z1]=quadPointBounds(sites);
  const bounds=[x0-8,z0-8,x1+8,z1+8];
- const entries=quadBuildingRings(world,bounds,0).map(ring=>({ring,box:quadPointBounds(ring)}));
+ // Keep the existing outer-footprint broad phase, but include the actual
+ // OSM courtyard boundaries. The shared insideBuilding predicate in
+ // systems/landmark-sites.js already respects holes; the live blocked()
+ // callback remains authoritative for passages and all collision decisions.
+ const outer=quadBuildingRings(world,bounds,0),selected=new Set(outer);
+ const holesByOuter=new Map();
+ for(const building of world.buildings||[]){
+  if(selected.has(building?.points)&&Array.isArray(building.holes))
+   holesByOuter.set(building.points,building.holes.filter(validQuadRing));
+ }
+ const entries=outer.map(ring=>({rings:[ring,...(holesByOuter.get(ring)||[])],box:quadPointBounds(ring)}));
  return (x,z,r=.07)=>{
   if(![x,z,r].every(Number.isFinite)||r<0)return false;
   const nearby=entries.filter(({box:[x0,z0,x1,z1]})=>
@@ -1302,7 +1312,7 @@ export function quadAirborneBuildingBlocker(world,sites,blocked=()=>false){
   // Project onto the actual OSM edges, then ask the live predicate about
   // that point and both sides of the edge. It remains authoritative for
   // courtyards/passages; never hide a petal solely on an outer-ring hit.
-  for(const {ring} of nearby)for(let i=0;i<ring.length;i++){
+  for(const {rings} of nearby)for(const ring of rings)for(let i=0;i<ring.length;i++){
    const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(!len)continue;
    const u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(len*len)));
