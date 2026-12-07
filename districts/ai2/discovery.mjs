@@ -426,8 +426,13 @@ function minimumMappedClearance(profile,segments,world) {
   // interval the nearest extent edge occurs at an endpoint; the entire
   // route must be farther from the crop than its nearest mapped water.
   const coverage=Math.min(...profile.map(({xz:[x,z]})=>distanceToCoverageEdge({x,z},world)));
-  return Number.isFinite(distance)&&Number.isFinite(coverage)&&distance+.002<coverage?
-    distance:null;
+  return {
+    nearestMetres:Number.isFinite(distance)&&Number.isFinite(coverage)&&distance+.002<coverage?distance:null,
+    // A known nearby edge is positive evidence even if the crop is closer.
+    // Conversely, a crop inside the probe radius cannot certify clearance.
+    probeOverlap:distance<=checkpointClearanceRadius?true:
+      Number.isFinite(coverage)&&coverage>checkpointClearanceRadius+.002?false:null
+  };
 }
 // Validate each independent water feature before using its geometry. A damaged
 // sibling cannot erase a positive collision with an intact feature.
@@ -521,21 +526,17 @@ function attachWaterEvidence(target, terrain, world, prepared) {
       minimumMappedClearance(target.approachProfile,segments,world):null;
     const alternative=target.localNhdEvidence.alternativeDry===true?
       minimumMappedClearance(target.alternativeApproachProfile,segments,world):null;
-    if(primary!==null||alternative!==null){
-      const rounded=n=>Math.round(n*10)/10||0;
-      target.mappedWaterClearance={
-        ...(primary!==null?{primaryMetres:rounded(primary)}:{}),
-        ...(alternative!==null?{alternativeMetres:rounded(alternative)}:{})
-      };
-      // The shared collision probes are discrete; the full centreline
-      // distance can reveal a mapped edge inside their one-metre envelope.
-      // Compare before display rounding (0.96 and 1.04 both display as 1.0).
-      // This is a model proximity observation, not an actual path width.
-      target.mappedWaterProbeOverlap={
-        ...(primary!==null?{primary:primary<=checkpointClearanceRadius}:{}),
-        ...(alternative!==null?{alternative:alternative<=checkpointClearanceRadius}:{})
-      };
-    }
+    const rounded=n=>Math.round(n*10)/10||0;
+    const clearance={
+      ...(primary?.nearestMetres!=null?{primaryMetres:rounded(primary.nearestMetres)}:{}),
+      ...(alternative?.nearestMetres!=null?{alternativeMetres:rounded(alternative.nearestMetres)}:{})
+    };
+    if(Object.keys(clearance).length)target.mappedWaterClearance=clearance;
+    // Exact proximity and coverage are distinct from the globally nearest edge.
+    if(primary||alternative)target.mappedWaterProbeOverlap={
+      ...(primary?{primary:primary.probeOverlap}:{}),
+      ...(alternative?{alternative:alternative.probeOverlap}:{})
+    };
   }
   if(!complete || !shorelineSite)return;
   // Geometry has been checked independently, so preserve conflict warnings
@@ -624,8 +625,10 @@ function withFieldNotes(target) {
   // straight-line shortcut or a complete route from the player's position.
   const primaryConflict=target.localNhdEvidence?.primaryDry===false;
   const alternativeConflict=target.localNhdEvidence?.alternativeDry===false;
-  const primaryUnknown=target.localNhdEvidence?.primaryDry===null;
-  const alternativeUnknown=target.localNhdEvidence?.alternativeDry===null;
+  const primaryCropUnknown=target.mappedWaterProbeOverlap?.primary===null;
+  const alternativeCropUnknown=target.mappedWaterProbeOverlap?.alternative===null;
+  const primaryUnknown=target.localNhdEvidence?.primaryDry===null||primaryCropUnknown;
+  const alternativeUnknown=target.localNhdEvidence?.alternativeDry===null||alternativeCropUnknown;
   const primaryNear=target.mappedWaterProbeOverlap?.primary===true;
   const alternativeNear=target.mappedWaterProbeOverlap?.alternative===true;
   const a=target.approach, entry=a?.points?.[0];
@@ -651,7 +654,10 @@ function withFieldNotes(target) {
   const alt=target.alternativeApproach;
   if(primaryConflict)notes.push('Primary entry conflicts with mapped NHD water; its sampled grades are model observations, not a confirmed dry walking route.');
   if(alternativeConflict)notes.push('Alternative entry conflicts with mapped NHD water; do not use it as a dry walking route.');
-  if(primaryUnknown||alternativeUnknown)notes.push('Incomplete mapped NHD geometry; an unverified entry is not a confirmed dry walking route.');
+  if(target.localNhdEvidence?.primaryDry===null||target.localNhdEvidence?.alternativeDry===null)
+    notes.push('Incomplete mapped NHD geometry; an unverified entry is not a confirmed dry walking route.');
+  if(primaryCropUnknown||alternativeCropUnknown)
+    notes.push('The mapped NHD extent does not cover the full collision-probe radius of '+[primaryCropUnknown?'primary':null,alternativeCropUnknown?'alternative':null].filter(Boolean).join(' and ')+' entry. Walking headings are withheld; water outside the map is unknown.');
   if(primaryNear||alternativeNear){
     const entries=[primaryNear?'primary':null,alternativeNear?'alternative':null].filter(Boolean);
     notes.push('Field task: '+entries.join(' and ')+' mapped path centreline'+(entries.length===1?' is':'s are')+
