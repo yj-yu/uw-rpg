@@ -6,7 +6,7 @@ const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:
 export function placeVehicleOnGround(mesh,x,z,yaw,height){Object.assign(mesh.position,{x,y:height(x,z),z});mesh.yaw=yaw;}`);
 // Load the real shared road adapters; no duplicate width/lane rules in the fixture.
 const streets=new URL('../systems/streets.js',import.meta.url).href;
-const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
+const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset,shuttleExitManeuver}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
 let s={at:99.98,nextAt:100,nextIndex:0,speed:.05,waiting:0};
 advanceShuttleMotion(s,.5,100,[0,40],7.2,false);
 assert.equal(s.at,100);
@@ -169,3 +169,22 @@ const ordinary=attempt(roads), split=attempt(change({points:[a,a,tiny,b]}));
 assert.ok(ordinary&&split);
 assert.ok(Math.abs(ordinary.stats().distance-split.stats().distance)<1e-8);
 console.log('Corrupt route refresh rejection and exact short-edge length passed');
+
+ // OSM turn markings: the actual 15th Ave way 428097441 continues straight
+ // from a right-only curb lane. Preserve the rightmost compatible through lane.
+const mappedTurn=actual.roads.find(r=>Number(r.id)===428097441);
+assert.ok(mappedTurn);
+const turnWidth=streetVisualWidth(mappedTurn.tags),turnLanes=streetLaneCount(mappedTurn.tags);
+assert.ok(Math.abs(shuttleLaneOffset(mappedTurn.tags,'through')-turnWidth*(.5-1.5/turnLanes))<1e-9);
+assert.equal(shuttleLaneOffset(mappedTurn.tags,'right'),turnWidth*(.5-.5/turnLanes));
+const turnTags={highway:'tertiary',oneway:'yes',lanes:'2','turn:lanes':'left;through|right'};
+assert.equal(shuttleLaneOffset(turnTags,'through'),-streetVisualWidth(turnTags)/4);
+assert.equal(shuttleLaneOffset(turnTags,'right'),streetVisualWidth(turnTags)/4);
+assert.equal(shuttleLaneOffset({...turnTags,'turn:lanes':'left'},'through'),streetVisualWidth(turnTags)/4);
+const twoWay={highway:'primary',lanes:'4','lanes:forward':'2','turn:lanes:backward':'left|right'};
+assert.equal(shuttleLaneOffset(twoWay),streetVisualWidth(twoWay)*.375);
+assert.equal(shuttleExitManeuver([[0,0],[1,0],[1,0]],[[1,0],[1,0],[2,0]]),'through');
+assert.equal(shuttleExitManeuver([[0,0],[1,0]],[[1,0],[1,1]]),'right');
+assert.equal(shuttleExitManeuver([[0,0],[1,0]],[[1,0],[1,-1]]),'left');
+assert.equal(shuttleExitManeuver([[0,0],[1,0]],[[9,9],[10,10]]),'through');
+console.log('Mapped through/right lane selection and route-exit heading passed');
