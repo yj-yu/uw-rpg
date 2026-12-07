@@ -1264,11 +1264,12 @@ export function quadAirborneBuildingBlocker(world,sites,blocked=()=>false){
  if(!sites.length)return ()=>false;
  const [x0,z0,x1,z1]=quadPointBounds(sites);
  const bounds=[x0-8,z0-8,x1+8,z1+8];
- const boxes=quadBuildingRings(world,bounds,0).map(quadPointBounds);
+ const entries=quadBuildingRings(world,bounds,0).map(ring=>({ring,box:quadPointBounds(ring)}));
  return (x,z,r=.07)=>{
   if(![x,z,r].every(Number.isFinite)||r<0)return false;
-  if(!boxes.some(([x0,z0,x1,z1])=>
-   x+r>=x0&&x-r<=x1&&z+r>=z0&&z-r<=z1))return false;
+  const nearby=entries.filter(({box:[x0,z0,x1,z1]})=>
+   x+r>=x0&&x-r<=x1&&z+r>=z0&&z-r<=z1);
+  if(!nearby.length)return false;
   if(blocked(x,z,r))return true;
   // game.js blocked() probes the centre and four cardinal points. A
   // curled petal can overlap a diagonal facade corner between them.
@@ -1279,6 +1280,23 @@ export function quadAirborneBuildingBlocker(world,sites,blocked=()=>false){
   const d=r*Math.SQRT1_2;
   for(const sx of [-1,1])for(const sz of [-1,1]){
    if(blocked(x+sx*d,z+sz*d,0))return true;
+  }
+  // The eight samples still miss small facade corners between directions.
+  // Project onto the actual OSM edges, then ask the live predicate about
+  // that point and both sides of the edge. It remains authoritative for
+  // courtyards/passages; never hide a petal solely on an outer-ring hit.
+  for(const {ring} of nearby)for(let i=0;i<ring.length;i++){
+   const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   if(!len)continue;
+   const u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(len*len)));
+   const px=a[0]+u*dx,pz=a[1]+u*dz,dist=Math.hypot(px-x,pz-z);
+   if(dist>r)continue;
+   if(blocked(px,pz,0))return true;
+   const e=Math.min(.0001,(r-dist)/3);
+   // Tangent offsets also enter the interior at a projected corner.
+   if(e>0)for(const sign of [-1,1])for(const tangent of [0,-1,1]){
+    if(blocked(px+(tangent*dx-sign*dz)/len*e,pz+(tangent*dz+sign*dx)/len*e,0))return true;
+   }
   }
   return false;
  };

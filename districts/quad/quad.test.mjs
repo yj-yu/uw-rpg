@@ -3207,3 +3207,23 @@ for(let k=0;k<72;k++){
  assert.equal(roads[0].length,0);
 }
 console.log('Quad extent regression: detailed park, facade and grove inventory');
+
+// Airborne facade corners: preserve live courtyard/pass-through decisions.
+{
+ const {quadAirborneBuildingBlocker}=await import('./index.js');
+
+ // Narrow facade corners between the eight directional flight probes.
+ // The exact mapped edge still needs a positive live collision sample.
+ for(let i=0;i<72;i++){
+  const a=(i+.5)*Math.PI/36,x=.055*Math.cos(a),z=.055*Math.sin(a),h=.001;
+  const ring=[[x-h,z-h],[x+h,z-h],[x+h,z+h],[x-h,z+h],[x-h,z-h]];
+  const world={buildings:[{points:ring}]};
+  const inWall=(px,pz)=>px>=x-h&&px<x+h&&pz>=z-h&&pz<z+h;
+  const live=(px,pz,r)=>[[px,pz],[px+r,pz],[px-r,pz],[px,pz+r],[px,pz-r]].some(p=>inWall(...p));
+  assert(quadAirborneBuildingBlocker(world,[[0,0]],live)(0,0));
+  assert(!quadAirborneBuildingBlocker(world,[[0,0]],live)(0,0,.04));
+  assert(!quadAirborneBuildingBlocker(world,[[0,0]],()=>false)(0,0));
+  assert(!quadAirborneBuildingBlocker(world,[[0,0]],live)(20,20));
+ }
+
+}
