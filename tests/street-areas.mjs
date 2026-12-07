@@ -87,3 +87,120 @@ console.log('Verified mapped filled pedestrian areas:',matched.length);
   close(streetVisualWidth(road.tags),Number(road.tags.lanes)*3.05+.4);
  }
  console.log('Verified ordinary Seattle one-way lane-width defaults');
+
+
+// SNU raised-deck pavement shares the adjoining material grain. N22 uses
+// UW's existing KAIST-derived concrete map, not the donor asphalt material.
+// Exercise both real OSM identity and rotated synthetic profiles.
+import {n22CrossingProfile} from '../systems/streets.js';
+import {createStreetWetness} from '../systems/street-wetness.js';
+{
+ const mapped=world.roads.find(r=>Number(r.id)===475752925);
+ assert(mapped,'N22 mapped crossing exists');
+ const fixture=(points)=>({id:475752925,points,tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}});
+ for(const crossing of [mapped,fixture([[5,10],[10,10],[15,10]]),fixture([[10,5],[10,10],[10,15]])]){
+  const xs=crossing.points.map(p=>p[0]),zs=crossing.points.map(p=>p[1]);
+  const x0=Math.min(...xs)-8,x1=Math.max(...xs)+8,z0=Math.min(...zs)-8,z1=Math.max(...zs)+8;
+  const terrain=new T.BufferGeometry();
+  terrain.parameters={widthSegments:8,heightSegments:8};
+  terrain.setAttribute('position',new T.Float32BufferAttribute([x0,0,z0,x1,0,z1],3));
+  const roads=[crossing,{id:1,points:[[x0+2,z0+2],[x1-2,z0+2]],tags:{highway:'footway',footway:'sidewalk',surface:'concrete'}}];
+  const profile=n22CrossingProfile(roads);
+  assert(profile,'three-point N22 profile');
+  const height=(x,z)=>.05*(x-x0)+.08*(z-z0);
+  const scene=new T.Scene(),wet=createStreetWetness();
+  buildStreets(T,scene,roads,height,terrain,wet,new Map(),profile);
+  const pavement=scene.getObjectByName('DEM-draped street concrete');
+  assert(pavement?.material.map?.isDataTexture,'shared procedural pavement map');
+  const map=pavement.material.map;
+  const group=scene.getObjectByName('N22 raised crossing and tactile paving');
+  assert(group);
+  const deck=group.getObjectByName('Concrete crossing deck'),ramp=group.getObjectByName('Sloped approaches to crossing');
+  for(const mesh of [deck,ramp]){
+   assert(mesh?.isMesh);
+   assert.equal(mesh.material.map,map,'reuse the exact texture object; no additional texture allocation');
+   const p=mesh.geometry.attributes.position,u=mesh.geometry.attributes.uv;
+   assert.equal(u.count,p.count);
+   for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i);
+    assert(Math.abs(u.getX(i)-x*.5)<1e-4&&Math.abs(u.getY(i)-z*.5)<1e-4,'same world-space UV scale as road');
+    assert(Math.abs(p.getY(i)-height(x,z)-profile.lift(x,z)-.062)<1e-4,'existing DEM/raised height');
+   }
+   assert(mesh.geometry.index.count>0);
+  }
+  for(const name of ['Paired white crosswalk bars','Tactile warning panels','Tactile warning domes']){
+   assert.equal(group.getObjectByName(name)?.material.map,null,'paint and tactile material unchanged');
+  }
+  const dry=deck.material.color.clone(),rough=deck.material.roughness;
+  wet.update(20,.65);
+  assert(deck.material.color.equals(dry.clone().multiplyScalar(.7)),'existing SNU wet tint');
+  assert(Math.abs(deck.material.roughness-(rough-.45))<1e-9);
+  assert.equal(deck.material.map,map,'wetness does not replace map');
+  wet.update(120,0);
+  assert(deck.material.color.equals(dry),'dry tint restored');
+  assert.equal(deck.material.roughness,rough);
+  assert.equal(deck.material.map,map);
+ }
+ console.log('N22 mapped and rotated crossings: shared concrete texture, UVs, DEM and wet/dry checks passed');
+}
+
+
+// The KAIST-derived raw lane count guard also applies to directional lane
+// counts. A malformed tag must not move the opposing divider or create a
+// two-way left-turn lane; keep the established centered fallback.
+import {opposingLaneDivider,sharedTurnBounds,streetLaneCount} from '../systems/streets.js';
+{
+ const badValues=['0x1','1e0','1.0',' 1','1 ','+1','01','','1;2',true,0,NaN,Infinity];
+ for(const bad of badValues){
+  assert.equal(opposingLaneDivider({lanes:'4','lanes:forward':bad,'lanes:backward':'3'},4,12),0);
+  assert.equal(opposingLaneDivider({lanes:'4','lanes:backward':bad},4,12),0);
+  assert.equal(sharedTurnBounds({'lanes:forward':bad,'lanes:backward':'1','lanes:both_ways':'1','turn:lanes:both_ways':'left'},3,9),null);
+ }
+ for(let n=2;n<=8;n++)for(let f=1;f<n;f++){
+  assert.equal(opposingLaneDivider({lanes:String(n),'lanes:forward':String(f),'lanes:backward':String(n-f)},n,12),12*(.5-f/n));
+ }
+ assert.equal(opposingLaneDivider({lanes:'4','lanes:both_ways':'unknown','lanes:forward':'1','lanes:backward':'3'},4,12),0);
+ assert.equal(streetLaneCount({highway:'residential',lanes:'999999999999999999999999'}),2);
+ const shared=sharedTurnBounds({'lanes:forward':'1','lanes:backward':'1','lanes:both_ways':'1','turn:lanes:both_ways':'left'},3,9);
+ assert(Math.abs(shared[0]+1.5)<1e-9&&Math.abs(shared[1]-1.5)<1e-9);
+ console.log('Directional lane counts: strict OSM integers and valid split parity');
+}
+
+
+// The same concrete seam should remain visible when OSM inserts a vertex
+// inside the band. Verify both sidewalk and campus-road spacing using the
+// actual Three.js scene builder and the existing sloping DEM clipper.
+import {concreteJointIntervals} from '../systems/streets.js';
+{
+ const close=(actual,expected)=>assert(Math.abs(actual-expected)<1e-9);
+ for(const spacing of [1.8,4.5]){
+  const total=spacing*3+.5;
+  const cuts=[0,spacing,spacing*2+.02,spacing*3-.01,total];
+  const whole=concreteJointIntervals(0,total,spacing);
+  const pieces=cuts.slice(1).flatMap((end,i)=>concreteJointIntervals(cuts[i],end-cuts[i],spacing));
+  close(whole.reduce((sum,[a,b])=>sum+b-a,0),3*.052);
+  close(pieces.reduce((sum,[a,b])=>sum+b-a,0),3*.052);
+  assert.equal(pieces.length,6,'both sides of each split seam survive');
+  assert.deepEqual(concreteJointIntervals(0,spacing-.1,spacing),[]);
+  assert.deepEqual(concreteJointIntervals(0,0,spacing),[]);
+ }
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,24,0,16],3));
+ const fixtures=[
+  {spacing:1.8,tags:{highway:'footway',footway:'sidewalk',surface:'concrete'}},
+  {spacing:4.5,tags:{highway:'residential',name:'Stevens Way',surface:'concrete',sidewalk:'no'}}
+ ];
+ for(const {spacing,tags} of fixtures){
+  const length=spacing*3+.5;
+  for(const stations of [[0,length],[0,spacing,spacing*2+.02,spacing*3-.01,length]]){
+   const scene=new T.Scene();
+   buildStreets(T,scene,[{id:17,tags,points:stations.map(s=>[2+s,8])}],h,terrain);
+   const joints=scene.getObjectByName('DEM-draped street joint');
+   assert(joints,'concrete seam geometry');
+   checkMesh({position:Array.from(joints.geometry.attributes.position.array),index:Array.from(joints.geometry.index.array)},
+    3*.052*streetVisualWidth(tags)*.97,h,(spacing===1.8?.045:.039)+.02);
+  }
+ }
+ console.log('DEM concrete joint area and slope invariant under OSM vertex subdivision');
+}
