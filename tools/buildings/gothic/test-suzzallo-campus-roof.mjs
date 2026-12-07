@@ -2,13 +2,31 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {stoneMicroreliefSample,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {equalRoofBufferAttribute,stoneMicroreliefSample,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const decodeRoof=async detail=>{
  const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
  return (await new GLTFLoader().parseAsync(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength),'')).scene;
 };
+// Equal backing arrays do not imply equal quantized GPU vertex layout.
+{
+ const raw=new Int16Array([32767,0,0,0,0,32767,0,0]);
+ const a=new T.InterleavedBufferAttribute(new T.InterleavedBuffer(raw,4),3,0,true);
+ const b=new T.InterleavedBufferAttribute(new T.InterleavedBuffer(raw.slice(),4),3,0,true);
+ const offset=new T.InterleavedBufferAttribute(new T.InterleavedBuffer(raw.slice(),4),3,1,true);
+ assert(equalRoofBufferAttribute(a,b));
+ assert(!equalRoofBufferAttribute(a,offset));
+ assert(!equalRoofBufferAttribute(a,new T.Int16BufferAttribute(raw.slice(),3,true)));
+ const high=await decodeRoof('high'),low=await decodeRoof('low');
+ for(const name of ['South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging']){
+  const find=root=>{let result;root.traverse(o=>{if(o.isMesh&&o.material.name===name)result=o.geometry;});return result;};
+  const h=find(high),l=find(low);assert(h&&l);
+  assert(equalRoofBufferAttribute(h.attributes.position,l.attributes.position));
+  assert(equalRoofBufferAttribute(h.attributes.normal,l.attributes.normal));
+  assert(equalRoofBufferAttribute(h.index,l.index));
+ }
+}
 const site=JSON.parse(read('data/landmark-sites.json')).buildings.find(b=>b.id==='relation/2955450');
 const [lon,lat]=JSON.parse(read('data/world.json')).origin;
 const rings=site.rings.map(r=>r.map(([x,z])=>[(x-lon)*111320*Math.cos(lat*Math.PI/180),(lat-z)*110574]));
