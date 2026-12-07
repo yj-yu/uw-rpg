@@ -6,7 +6,7 @@ const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:
 export function placeVehicleOnGround(mesh,x,z,yaw,height){Object.assign(mesh.position,{x,y:height(x,z),z});mesh.yaw=yaw;}`);
 // Load the real shared road adapters; no duplicate width/lane rules in the fixture.
 const streets=new URL('../systems/streets.js',import.meta.url).href;
-const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset,shuttleExitManeuver,shuttleWheelMotion}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
+const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset,shuttleExitManeuver,shuttleWheelMotion,shuttleYieldHold}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
 let s={at:99.98,nextAt:100,nextIndex:0,speed:.05,waiting:0};
 advanceShuttleMotion(s,.5,100,[0,40],7.2,false);
 assert.equal(s.at,100);
@@ -265,7 +265,20 @@ assert.ok(!brakeVehicle.children.includes(fallbackLamp));
 assert.ok(wheelGroups.every(w=>brakeVehicle.children.includes(w)));
 assert.equal(brakeShuttle.setBody(bodyA),true);
 assert.equal(brakeVehicle.children.filter(x=>x===bodyA).length,1);
-brakeShuttle.update(.05,{x:brakePos[0],z:brakePos[2]});
+// A player briefly crossing the edge of the envelope must not cause
+// visible stop/start or brake-light flicker. A second obstruction resets it.
+const brakeViewer={x:brakePos[0],z:brakePos[2]};
+for(let i=0;i<3;i++)brakeShuttle.update(.05,brakeViewer);
+assert.deepEqual(brakeShuttle.stats().position,brakePos);
+assert.equal(redA.material.emissiveIntensity,1.8);
+brakeShuttle.update(.05,brakeViewer,brakeViewer);
+for(let i=0;i<3;i++)brakeShuttle.update(.05,brakeViewer);
+assert.deepEqual(brakeShuttle.stats().position,brakePos);
+assert.equal(redA.material.emissiveIntensity,1.8);
+brakeShuttle.update(NaN,brakeViewer);
+assert.deepEqual(brakeShuttle.stats().position,brakePos);
+for(let i=0;i<10;i++)brakeShuttle.update(.05,brakeViewer);
+assert.notDeepEqual(brakeShuttle.stats().position,brakePos);
 assert.equal(redA.material.emissiveIntensity,.25);
 const redC=testNode('Red_brake_and_tail_light_002',[],sharedLens);
 const bodyB=testNode('Replacement chassis',[redC]);
@@ -311,3 +324,13 @@ assert.equal(head.material,headMaterial);
 assert.equal(headMaterial.disposed,undefined);
 assert.ok(wheelGroups.every(w=>brakeVehicle.children.includes(w)));
 console.log('Cached GLB reuse, clone ownership and scene graph guards passed');
+
+// Continuous-clear timer unit checks: blocked frames renew the hold, invalid
+// clocks cannot age it, and a clear frame never creates a negative hold.
+assert.equal(shuttleYieldHold(0,true,.05),.4);
+assert.equal(shuttleYieldHold(.2,true,.05),.4);
+assert.equal(shuttleYieldHold(.2,false,NaN),.2);
+assert.equal(shuttleYieldHold(.2,false,-1),.2);
+assert.equal(shuttleYieldHold(.2,false,.3),0);
+assert.ok(Math.abs(shuttleYieldHold(.4,false,.1)-.3)<1e-12);
+console.log('Continuous-clear pedestrian yielding and brake-lamp stability passed');
