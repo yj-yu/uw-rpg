@@ -28,3 +28,25 @@ assert.equal(calls,2);
 // duplicate prevents even accessing either decoded scene.
 assert.equal(sceneReads,0);
 console.log('Suzzallo registry identity and late duplicate guard passed (mock transport, real OSM rings)');
+
+
+// A legacy alias must block the canonical model, not register a second visual.
+// Keep the OSM relation and way namespaces distinct.
+const aliases=[
+ {...allen,id:2955450,osmType:'relation'},
+ {...allen,id:'2955450',osmType:'relation'},
+ {...allen,id:' RELATION/2955450 '},
+ {...allen,name:' suzzallo library '},
+ {...allen,glbFile:'assets/buildings/campus/SUZZALLO-LIBRARY.GLB'}
+];
+for(const alias of aliases){
+ assert.equal(selectRegisteredCampusSuzzallo([entry,alias]),null);
+ assert.equal(selectRegisteredCampusSuzzallo([alias]),null);
+}
+assert.equal(selectRegisteredCampusSuzzallo([entry,{...allen,id:2955450,osmType:'way'}]),entry);
+const aliasedRegistry=[entry,allen];
+const aliasedPending=loadRegisteredCampusSuzzalloRoofLOD({},aliasedRegistry,loader);
+aliasedRegistry.push(aliases[0]);
+assert.equal(await aliasedPending,null);
+assert.equal(calls,4);
+assert.equal(sceneReads,0);
