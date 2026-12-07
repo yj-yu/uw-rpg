@@ -1862,6 +1862,31 @@ for(const b of hits){
   const shells=m.children.filter(c=>!c.isInstancedMesh);
   assert.equal(shells.length,2);
   assert.equal(shells[1].material[0].color.getHex(),0xa49f93);
+  const keys=[...new Set(p.panels.map(a=>a.shape==='gable'?'gable:'+a.mat:a.mat))];
+  const batch=key=>m.children[2+keys.indexOf(key)];
+  const flat= ['clay0','clay2'].map(batch), grooved=['clay1','clay3'].map(batch);
+  assert(flat.every(c=>c.isInstancedMesh&&!c.material.bumpMap));
+  assert(grooved.every(c=>c.isInstancedMesh&&c.material.bumpScale===.002));
+  const relief=grooved[0].material.bumpMap,g=grooved[0].geometry;
+  assert(relief&&relief.isDataTexture);assert.equal(grooved[1].material.bumpMap,relief);
+  assert.equal(grooved[1].geometry,g);assert.notEqual(g,flat[0].geometry);
+  assert.equal(relief.image.width,128);assert.equal(relief.image.height,32);
+  assert.equal(relief.colorSpace,T.NoColorSpace);assert.equal(relief.wrapS,T.RepeatWrapping);
+  assert.equal(relief.wrapT,T.RepeatWrapping);assert.equal(relief.generateMipmaps,true);
+  assert.equal(relief.minFilter,T.LinearMipmapLinearFilter);
+  for(let y=0;y<32;y++)for(let x=0;x<128;x++){
+   const i=(y*128+x)*4,d=relief.image.data;
+   assert.equal(d[i],d[x*4]);assert.equal(d[i],d[i+1]);assert.equal(d[i],d[i+2]);assert.equal(d[i+3],255);
+   if(x%16===0)assert.equal(d[i],90);if(x%16===4)assert.equal(d[i],220);
+  }
+  const {position,normal,uv}=g.attributes,original=flat[0].geometry.attributes;
+  assert.deepEqual([...position.array],[...original.position.array]);
+  assert.deepEqual([...normal.array],[...original.normal.array]);
+  for(let i=0;i<uv.count;i++){
+   assert.equal(uv.getY(i),original.uv.getY(i));
+   assert.equal(uv.getX(i),normal.getZ(i)>.5?original.uv.getX(i):.25);
+  }
+  for(const key of ['clay0','clay1','clay2','clay3'])assert.equal(batch(key).count,p.panels.filter(a=>a.mat===key).length);
  }
  assert(m.children.length<=14);assert(m.children.some(c=>c.isInstancedMesh));
  const grounded=createResearchBuilding(T,b,12,4.25);grounded.updateMatrixWorld(true);

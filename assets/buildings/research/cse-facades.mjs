@@ -1402,6 +1402,31 @@ function lsbTimber(T,material){
  return material;
 }
 
+// Original shallow vertical ceramic fluting, shared by the two grooved
+// finishes. Supplier confirms flat/grooved and matte/gloss terracotta;
+// groove count, section and relief strength are illustrative, not surveyed.
+function gatesClayRelief(T){
+ const width=128,height=32,data=new Uint8Array(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const phase=x%16,distance=Math.min(phase,16-phase);
+  const value=distance>=4?220:Math.round(90+130*(.5-.5*Math.cos(Math.PI*distance/4)));
+  data.set([value,value,value,255],(y*width+x)*4);
+ }
+ const bump=new T.DataTexture(data,width,height,T.RGBAFormat);
+ bump.colorSpace=T.NoColorSpace;bump.wrapS=bump.wrapT=T.RepeatWrapping;
+ bump.magFilter=T.LinearFilter;bump.minFilter=T.LinearMipmapLinearFilter;
+ bump.generateMipmaps=true;bump.needsUpdate=true;
+ return bump;
+}
+
+// Only the outward rainscreen face is fluted. Keep box envelope and normals;
+// constant U on the five other faces prevents stretched grooves on returns.
+function gatesClayGeometry(cube){
+ const g=cube.clone(),uv=g.attributes.uv,n=g.attributes.normal;
+ for(let i=0;i<uv.count;i++)if(n.getZ(i)<.5)uv.setX(i,.25);
+ uv.needsUpdate=true;return g;
+}
+
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
@@ -1411,6 +1436,10 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  if(profile.kind==="lsb")lsbTimber(T,mat("lsbCopper"));
+ if(profile.kind==="gates"){
+  const bump=gatesClayRelief(T);
+  for(const key of ["clay1","clay3"]){const m=mat(key);m.bumpMap=bump;m.bumpScale=.002;}
+ }
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");
  const shellWall=profile.kind==="allen"?allenMasonry(T,wall):profile.kind==="ieb"?iebMasonry(T,wall):wall;
  const addShell=(outline,base,depth,cap)=>{
@@ -1426,7 +1455,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
  for(const p of panels){const key=p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();
- let gableGeometry;
+ let gableGeometry,clayGeometry;
  for(const [key,batch] of rows){
   const triangular=batch[0].shape==="gable";
   if(triangular&&!gableGeometry){
@@ -1434,7 +1463,9 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
    gableGeometry=new T.ExtrudeGeometry(shape,{depth:1,bevelEnabled:false});
    gableGeometry.translate(0,0,-.5);gableGeometry.rotateY(Math.PI/2);
   }
-  const m=new T.InstancedMesh(triangular?gableGeometry:cube,mat(batch[0].mat),batch.length);
+  const grooved=profile.kind==="gates"&&(key==="clay1"||key==="clay3");
+  if(grooved&&!clayGeometry)clayGeometry=gatesClayGeometry(cube);
+  const m=new T.InstancedMesh(triangular?gableGeometry:grooved?clayGeometry:cube,mat(batch[0].mat),batch.length);
   batch.forEach((p,i)=>{
     // Box bottom-face V runs along local Z. Turn only the horizontal timber
     // strips by 90 degrees and swap X/Z scale so grain follows their length,
