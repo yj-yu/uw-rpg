@@ -138,14 +138,27 @@ const sample=sampleShuttleRoute;
 // (blob 71783fcdcce7f224d6617f15e5a02047eff186c0). UW uses the existing
 // vehicle spec and conservative game clearance; this is a yield check,
 // not a physical collision solver or a survey of sidewalk widths.
-export function shuttleYieldContact(p,player,spec){
+export function shuttleYieldContact(p,player,spec,height){
   if(!player||![p.x,p.z,p.yaw,player.x,player.z].every(Number.isFinite))return false;
   const width=Number.isFinite(spec?.width)&&spec.width>0?spec.width:2.38;
   const length=Number.isFinite(spec?.length)&&spec.length>0?spec.length:6.6;
   const dx=player.x-p.x,dz=player.z-p.z;
   const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw);
-  return Math.abs(dx*cos-dz*sin)<=width/2+1.3 &&
-         Math.abs(dx*sin+dz*cos)<=length/2+1.3;
+  if(Math.abs(dx*cos-dz*sin)>width/2+1.3 ||
+     Math.abs(dx*sin+dz*cos)>length/2+1.3)return false;
+  // The UW caller supplies the actual player/vehicle position, including
+  // bridge-deck elevation. KAIST vehicles.js uses a vertical proximity
+  // check for vehicle entry; adapt the idea to the UW terrain sampler.
+  // Include both ground heights to avoid ignoring a pedestrian on a grade.
+  // Unknown elevation retains the conservative horizontal yield behavior.
+  if(Number.isFinite(player.y)&&typeof height==='function'){
+    const a=height(p.x,p.z),b=height(player.x,player.z);
+    if(Number.isFinite(a)&&Number.isFinite(b)){
+      const roof=Number.isFinite(spec?.height)&&spec.height>0?spec.height:2.62;
+      if(player.y<Math.min(a,b)-1.5||player.y>Math.max(a,b)+roof+1.5)return false;
+    }
+  }
+  return true;
 }
 
 export function shuttleYieldHold(remaining,blocked,dt){
@@ -297,7 +310,7 @@ export function addCampusShuttle(T,scene,roads,height) {
       // motivates checking successive positions; UW keeps its mapped loop.
       const blocked=Boolean(player)&&[0,1.5,3,4.5,6].some(d=>{
         const p=pose(motion.at+d);
-        return shuttleYieldContact(p,player,shuttle.userData.spec);
+        return shuttleYieldContact(p,player,shuttle.userData.spec,height);
       });
       const cruise=shuttleCruiseSpeed(current.yaw,next.yaw);
       const beforeSpeed=motion.speed;
