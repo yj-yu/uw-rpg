@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth} from './promenades.mjs';
 // The shared loader must not seed ground furniture from grade-separated or
 // polygon-boundary routes. A long crossing segment remains in the road grid.
 const furnitureRoadOrigin=[-122.308,47.655], furnitureRoadCenter=villageCenter({origin:furnitureRoadOrigin});
@@ -55,6 +55,23 @@ const stairHit=villageStairClearance({origin:furnitureRoadOrigin,roads:stairFixt
 const stairCases=[[10,2.89,1.4,true],[10,2.91,1.4,false],[-3.99,0,1.4,true],[-4.01,0,1.4,false],[23.99,0,1.4,true],[24.01,0,1.4,false],[50,3.99,1.4,true],[50,4.01,1.4,false],[90,0,1.4,false],[130,0,1.4,false],[160,0,1.4,false],[190,2.89,1.4,true],[190,2.91,1.4,false]];
 for(const [x,z,r,want] of stairCases)assert.equal(stairHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
 console.log('Village stair clearance fixtures:',stairCases.length);
+
+// Full 1.4 m CC0 footprint must stay outside the road edge, not only
+// the legacy 1.1 m center setback. Ground-only and exact width fallbacks.
+const roadEdgeFixture=[
+ furnitureRoad(201,{highway:'footway',width:'4'},[[0,0],[20,0]]),
+ furnitureRoad(202,{highway:'service'},[[0,30],[20,30]]),
+ furnitureRoad(203,{highway:'footway',bridge:'yes'},[[0,60],[20,60]]),
+ furnitureRoad(204,{highway:'path',width:'-4'},[[0,90],[20,90]]),
+ furnitureRoad(205,{highway:'footway',width:'100'},[[0,120],[20,120]])
+];
+const edgeHit=villageRoadFootprintClearance({origin:furnitureRoadOrigin,roads:roadEdgeFixture});
+const edgeChecks=[[10,3.2,1.4,true],[10,3.41,1.4,false],[10,33.49,1.4,true],[10,33.51,1.4,false],[10,60,1.4,false],[10,92.09,1.4,true],[10,92.11,1.4,false],[10,131.39,1.4,true],[10,131.41,1.4,false],[-3.39,0,1.4,true],[-3.41,0,1.4,false]];
+for(const [x,z,r,want] of edgeChecks)assert.equal(edgeHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
+assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[1]),4.2);
+assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[3]),1.4);
+assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[4]),20);
+console.log('Village full road-footprint fixtures:',edgeChecks.length+3);
 
 // Preserve the approach to a mapped crossing, even if its paint is unmarked.
 const crossingFixtures=[
@@ -220,6 +237,27 @@ assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.
 const scene=new T.Scene();assert(addVillagePaving(T,scene,p.promenades,height));assert.equal(scene.children.length,1);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+const roadFootprint=villageRoadFootprintClearance(world);
+let mappedRoadEdgeWays=0,mappedRoadEdgeChecks=0;
+for(const road of villageFurnitureRoads(world)){
+ const half=villageFurnitureRoadWidth(road)/2;
+ let checked=false;
+ for(let i=1;i<road.points.length;i++){
+  const a=road.points[i-1],b=road.points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+  if(len<.1)continue;
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+  if(!inVillage(world,x,z))continue;
+  for(const side of [-1,1]){
+   const off=(half+1.25)*side;
+   assert(roadFootprint(x-dz/len*off,z+dx/len*off,1.4),'Reserve full CC0 footprint at OSM road '+road.id);
+   mappedRoadEdgeChecks++;
+  }
+  checked=true;
+ }
+ if(checked)mappedRoadEdgeWays++;
+}
+assert(mappedRoadEdgeWays>0);
+console.log('Mapped Village road footprint probes:',{ways:mappedRoadEdgeWays,probes:mappedRoadEdgeChecks});
 const mappedStairHit=villageStairClearance(world);
 let mappedStairWays=0,mappedStairProbes=0;
 for(const road of villageFurnitureRoads(world)){
