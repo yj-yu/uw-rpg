@@ -260,6 +260,31 @@ export function villageFurnitureRoads(world){
  });
 }
 
+// SNU streetscape.js prepareStatic/stamp (80517567255ec4601968c7afa8a3262a38ec5b4f)
+// protects the entire surveyed walkway, including the radius of the object.
+// The pinned UW CC0 loader (systems/campus-furniture.js, blob
+// 0a04ac4c2fda64c851515866a45b6cc2c171464c) uses a 1.1 m center setback,
+// but its blocked callback requests a 1.4 m footprint. Enforce that full
+// footprint against the same ground road widths without changing collision.
+// Width fallbacks are procedural, not measured sidewalk boundaries.
+const furnitureRoadWidths={primary:11,secondary:9,tertiary:7,residential:6,service:4.2,unclassified:6,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8};
+export function villageFurnitureRoadWidth(road){
+ const t=road.tags||{},w=Number(t.width);
+ return Math.min(20,Number.isFinite(w)&&w>0?w:(furnitureRoadWidths[t.highway]||3));
+}
+export function villageRoadFootprintClearance(world){
+ const segments=[];
+ for(const road of villageFurnitureRoads(world)){
+  const half=villageFurnitureRoadWidth(road)/2,p=road.points;
+  for(let i=1;i<p.length;i++){
+   const a=p[i-1],b=p[i];
+   if(validVillagePoint(a)&&validVillagePoint(b)&&Math.hypot(b[0]-a[0],b[1]-a[1])>=.1)
+    segments.push([a,b,half]);
+  }
+ }
+ return makeVillageSegmentLookup(segments);
+}
+
 // SNU streetscape.js nearCW/lampOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f)
 // keeps street furniture 2.5 m from crossing endpoints. Reuse that procedural
 // center clearance for the shared 1.4 m CC0 footprint (1.1 m extra), measured
@@ -328,6 +353,6 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:villageFurnitureInputRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world),nearRoad=villageRoadFootprintClearance(world);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
