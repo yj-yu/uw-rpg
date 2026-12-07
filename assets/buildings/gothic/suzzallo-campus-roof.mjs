@@ -1374,12 +1374,14 @@ const pendingBakedRoofs=new WeakMap();
 export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   highURL='assets/buildings/gothic/suzzallo-south-roof-high.glb',
   lowURL='assets/buildings/gothic/suzzallo-south-roof-low.glb',
-  timeoutMs=15000,fallbackOnLoadError=false,registeredEntries=null
+  timeoutMs=15000,fallbackOnLoadError=false,registeredEntries=null,fetcher=null
 }={}){
   const model=entry?.mesh;
   if((registeredEntries!==null&&selectRegisteredCampusSuzzallo(registeredEntries)!==entry)||
      !planCampusSuzzalloRoof(entry)||!model?.isObject3D||
-     model.getObjectByName(ROOF_NAME)||typeof loader?.loadAsync!=='function'||
+     model.getObjectByName(ROOF_NAME)||
+     (fetcher===null?typeof loader?.loadAsync!=='function':
+      typeof fetcher!=='function'||typeof loader?.parseAsync!=='function')||
      typeof highURL!=='string'||typeof lowURL!=='string'||!highURL||!lowURL||highURL===lowURL||
      !Number.isFinite(timeoutMs)||timeoutMs<=0||timeoutMs>60000||typeof fallbackOnLoadError!=='boolean')
     return Promise.resolve(null);
@@ -1390,14 +1392,27 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   if(pending)return pending.entry===entry&&pending.loader===loader&&
     pending.highURL===highURL&&pending.lowURL===lowURL&&
     pending.timeoutMs===timeoutMs&&pending.fallbackOnLoadError===fallbackOnLoadError&&
-    pending.registeredEntries===registeredEntries
+    pending.registeredEntries===registeredEntries&&pending.fetcher===fetcher
     ?pending.promise:Promise.resolve(null);
   const parent=model.parent;
   // Optional assets must not hold the public startup hostage. The existing
   // loader may not expose cancellation; late completions never attach.
   let timer;
-  const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),timeoutMs);});
-  const load=url=>Promise.resolve().then(()=>loader.loadAsync(url));
+  // Match the engine's bounded fetch + parseAsync transport when requested.
+  // Unlike loadAsync, the download of an abandoned pair can be cancelled.
+  // Parsing may already be in progress; the race still prevents late mounts.
+  const controller=fetcher===null?null:new AbortController();
+  const deadline=new Promise(resolve=>{timer=setTimeout(()=>{controller?.abort();resolve(null);},timeoutMs);});
+  const load=url=>Promise.resolve().then(async()=>{
+    if(!controller)return loader.loadAsync(url);
+    const response=await fetcher(url,{signal:controller.signal});
+    if(!response?.ok)throw Error('Roof asset HTTP '+response?.status);
+    const bytes=await response.arrayBuffer();
+    if(controller.signal.aborted)throw Error('Roof asset download cancelled');
+    // Both checked-in GLBs are self-contained. Preserve the original URL
+    // directory as the loader resource base, as the shared queue does.
+    return loader.parseAsync(bytes,url.slice(0,url.lastIndexOf('/')+1));
+  });
   // A single transport failure is enough to rule out an atomic baked pair.
   // Do not wait for the sibling request to hang until the deadline.
   const requests=Promise.all([load(highURL),load(lowURL)]).catch(()=>null);
@@ -1415,8 +1430,8 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
     const [high,low]=result;
     return attachCampusSuzzalloBakedRoofLOD(T,entry,high?.scene,low?.scene);
   }).catch(()=>null).finally(()=>{
-    clearTimeout(timer);pendingBakedRoofs.delete(model);
+    clearTimeout(timer);controller?.abort();pendingBakedRoofs.delete(model);
   });
-  pendingBakedRoofs.set(model,{entry,loader,highURL,lowURL,timeoutMs,fallbackOnLoadError,registeredEntries,promise});
+  pendingBakedRoofs.set(model,{entry,loader,highURL,lowURL,timeoutMs,fallbackOnLoadError,registeredEntries,fetcher,promise});
   return promise;
 }
