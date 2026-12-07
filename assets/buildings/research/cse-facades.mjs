@@ -563,6 +563,17 @@ export function researchPlan(b) {
        const cy=y+fh*.68, gh=fh*.52;
        add("lobby",t,cy,w,gh,.085,.065);
        panels.at(-1).gatesLowWindow="pane";
+       // Close the visible transition between projecting clay and recessed glazing.
+       // The panorama shows dark metal at this change of plane; the two flashing
+       // profiles below are illustrative, not a measured weatherproofing detail.
+       const clayTop=center+panelHeight/2, glassBottom=cy-gh/2;
+       const rise=glassBottom-clayTop, front=depth+.045, inner=.13;
+       if(rise>.035&&front>inner+.025){
+        add("black",t,(clayTop+glassBottom)/2,w,rise,.09,.085);
+        panels.at(-1).gatesLowSill="riser";
+        add("black",t,clayTop+.0125,w,.025,front-inner,(front+inner)/2);
+        panels.at(-1).gatesLowSill="cap";
+       }
        // Estimated perimeter trim on the existing recessed pane. Fit rails
        // between the jambs and keep the dark glazing within the original bay.
        const frame=Math.min(.05,w*.08);

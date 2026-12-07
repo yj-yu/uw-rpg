@@ -723,6 +723,23 @@ for(const b of hits){
    assert(glass[0].y+glass[0].ht/2<fh);
    const g=glass[0];
    assert.equal(g.gatesLowWindow,'pane');
+   // Recessed riser meets both the clay and window; cap closes the horizontal
+   // projection without changing the glazing, collision ring or material set.
+   const sill=p.panels.filter(q=>q.gatesLowSill&&q.edge===a.edge&&Math.abs(q.t-a.t)<1e-8);
+   assert.equal(sill.length,2);
+   const riser=sill.find(q=>q.gatesLowSill==='riser'),cap=sill.find(q=>q.gatesLowSill==='cap');
+   assert(riser&&cap);
+   const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+   const lateral=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+   for(const q of sill){
+    assert.equal(q.mat,'black');assert.equal(q.angle,a.angle);
+    assert(Math.abs(q.w-a.w)<1e-8);assert(Math.abs(lateral(q))<1e-8);
+    assert(Math.abs(q.y-q.ht/2-(a.y+a.ht/2))<1e-8);
+   }
+   assert(Math.abs(riser.y+riser.ht/2-(g.y-g.ht/2))<1e-8);
+   assert(Math.abs(outward(riser)+riser.d/2-outward(cap)+cap.d/2)<1e-8);
+   assert(Math.abs(outward(cap)+cap.d/2-a.d/2)<1e-8);
+   assert(cap.y+cap.ht/2<g.y-g.ht/2);
    const along=q=>(q.x-g.x)*Math.cos(g.angle)-(q.z-g.z)*Math.sin(g.angle);
    const normal=q=>(q.x-g.x)*Math.sin(g.angle)+(q.z-g.z)*Math.cos(g.angle);
    const trim=p.panels.filter(q=>q.gatesLowWindow&&q!==g&&q.edge===g.edge&&Math.abs(q.y-g.y)<g.ht/2+1e-7&&Math.abs(along(q))+q.w/2<=g.w/2+1e-7);
