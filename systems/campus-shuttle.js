@@ -1,5 +1,5 @@
 import {createVehicle, placeVehicleOnGround} from './vehicles.js';
-import {mappedRoadWidth} from './streets.js';
+import {streetVisualWidth,streetLaneCount,streetDirection} from './streets.js';
 
 // One representative campus loop using continuous, directed OSM motor ways.
 const loop = [
@@ -11,37 +11,127 @@ const loop = [
 ];
 const stops = [[215.21,54.97], [127.09,288.68], [-46.79,312.68]];
 
+// Use the existing SNU/KAIST-derived road paint adapters so the shuttle
+// follows the same rendered carriageway and validated lane count.
+// Center a single lane, including implicit one-way roundabouts.
+export function shuttleLaneOffset(tags){
+  const lanes=streetLaneCount(tags);
+  return streetVisualWidth(tags)*(.5-.5/lanes);
+}
+
 function makeRoute(roads) {
-  const mapped = new Map(roads.map(way => [Number(way.id),way]));
+  if (!Array.isArray(roads)) return null;
+  const mapped = new Map();
+  const required = new Set(loop);
+  for (const way of roads) {
+    const id=Number(way?.id);
+    if (!required.has(id)) continue;
+    // Duplicate IDs are ambiguous, even if one has valid points.
+    if (mapped.has(id)) return null;
+    mapped.set(id,way);
+  }
   const segments = [];
   let distance = 0, first = null, last = null;
   for (const id of loop) {
     const way = mapped.get(id);
-    if (!way?.points?.length || way.tags?.oneway === '-1') return null;
-    const {points,tags} = way;
+    if (!way || !Array.isArray(way.points) || way.points.length<2) return null;
+    const points=way.points, tags=way.tags??{};
+    // A partial or corrupt OSM update must not spawn a NaN vehicle.
+    // The existing loop consists exclusively of directed motor-road ways.
+    if (typeof tags!=='object'||Array.isArray(tags)||streetDirection(tags)===-1||
+        !['motorway','trunk','primary','secondary','tertiary','unclassified','residential',
+          'living_street','service','motorway_link','trunk_link','primary_link',
+          'secondary_link','tertiary_link'].includes(tags.highway)||
+        tags.area==='yes'||['reversible','alternating'].includes(tags.oneway)||
+        !points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))) return null;
     if (last && (last[0] !== points[0][0] || last[1] !== points[0][1])) return null;
     first ??= points[0];
     last = points.at(-1);
-    const width = mappedRoadWidth(tags.width) || (tags.highway === 'primary' ? 11 : 7);
-    const lanes = Number(tags.lanes) || 2;
-    const offset = tags.oneway === 'yes' && lanes === 1 ? 0 : width*(.5-.5/lanes);
+    const offset = shuttleLaneOffset(tags);
     for (let i = 1; i < points.length; i++) {
       const [x,z] = points[i-1], [bx,bz] = points[i];
       const length = Math.hypot(bx-x,bz-z);
-      if (length < .05) continue;
+      // Identical vertices are harmless; nonzero short segments must not
+      // leave a gap between distinct coordinates.
+      if (!Number.isFinite(length)) return null;
+      if (length === 0) continue;
       segments.push({x,z,ux:(bx-x)/length,uz:(bz-z)/length,length,distance,offset});
       distance += length;
     }
   }
-  if (!first || first[0] !== last[0] || first[1] !== last[1]) return null;
+  if (!first || first[0] !== last[0] || first[1] !== last[1] ||
+      !Number.isFinite(distance) || distance <= 0) return null;
   return {segments,distance};
 }
 
-function sample(route, at) {
+// Blend the two adjacent lane-offset vectors at each shared OSM vertex.
+ // The offset never exceeds either local lane offset, and straight portions
+ // retain their exact lane center. KAIST vehicles.js routePose (blob
+ // 71783fcdcce7f224d6617f15e5a02047eff186c0) informs axle sampling; this
+ // join is UW-specific because its road widths can change at every way.
+export function sampleShuttleRoute(route, at) {
   const wrapped = (at % route.distance + route.distance) % route.distance;
-  const segment = route.segments.find(s => wrapped < s.distance+s.length) ?? route.segments.at(-1);
-  const {x,z,ux,uz,distance,offset} = segment;
-  return [x + ux*(wrapped-distance) - uz*offset,z + uz*(wrapped-distance) + ux*offset];
+  const segments=route.segments;
+  let lo=0,hi=segments.length-1;
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(wrapped<segments[mid].distance+segments[mid].length)hi=mid;
+    else lo=mid+1;
+  }
+  const s=segments[lo], {x,z,ux,uz,distance,offset,length}=s;
+  const local=wrapped-distance;
+  let ox=-uz*offset,oz=ux*offset;
+  const side=local<=length/2?-1:1;
+  const edge=side<0?local:length-local;
+  const adjacent=segments[(lo+side+segments.length)%segments.length];
+  const span=Math.min(3,length/2,adjacent.length/2);
+  if(edge<span&&span>0){
+    const t=Math.max(0,Math.min(1,edge/span));
+    const blend=.5*(1-t*t*(3-2*t));
+    ox+=blend*(-adjacent.uz*adjacent.offset-ox);
+    oz+=blend*(adjacent.ux*adjacent.offset-oz);
+  }
+  return [x+ux*local+ox,z+uz*local+oz];
+}
+const sample=sampleShuttleRoute;
+
+// Use the shortest wrapped heading difference. sin(delta) alone incorrectly
+// treats a near reversal as straight. Preserve the existing cruise range.
+export function shuttleCruiseSpeed(fromYaw,toYaw){
+  const delta=toYaw-fromYaw;
+  const turn=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)));
+  return 7.2-2.8*Math.min(1,turn*2);
+}
+
+// Fictional game schedule, not the real NightRide route or timetable:
+ // https://transportation.uw.edu/getting-around/shuttles/nightride
+// Keep an absolute next-stop cursor (including across loop wrap) rather than
+// discarding a stop when a slow approach is within a fixed epsilon.
+export function advanceShuttleMotion(state,dt,distance,rest,cruise,yielding){
+  if(!Number.isFinite(dt)||dt<=0)return;
+  if(state.waiting>0){
+    state.waiting=Math.max(0,state.waiting-dt);
+    state.speed=0;
+    return;
+  }
+  // Immediate yield for the fictional pedestrian/player safety envelope.
+  if(yielding){state.speed=0;return;}
+  const remaining=state.nextAt-state.at;
+  const wanted=Math.min(cruise,Math.sqrt(5*Math.max(0,remaining)));
+  state.speed+=Math.max(-3.7*dt,Math.min(1.9*dt,wanted-state.speed));
+  const travel=state.speed*dt;
+  if(rest.length&&remaining<=Math.max(1e-8,travel)){
+    state.at=state.nextAt;
+    const old=rest[state.nextIndex];
+    state.nextIndex=(state.nextIndex+1)%rest.length;
+    let gap=rest[state.nextIndex]-old;
+    if(gap<=0)gap+=distance;
+    state.nextAt+=gap;
+    state.waiting=7;
+    state.speed=0;
+  }else{
+    state.at+=travel;
+  }
 }
 
 export function addCampusShuttle(T,scene,roads,height) {
@@ -56,41 +146,45 @@ export function addCampusShuttle(T,scene,roads,height) {
       if (distance < nearest) { best = at; nearest = distance; }
     }
     return best;
-  }).filter(Number.isFinite).sort((a,b)=>a-b);
+  }).filter(Number.isFinite).map(s=>s%route.distance).sort((a,b)=>a-b)
+    .filter((s,i,all)=>i===0||s-all[i-1]>1e-6);
 
   const shuttle = createVehicle(T,'shuttle',0x4b2e83);
   shuttle.name = 'UW NightRide campus shuttle';
   scene.add(shuttle);
-  let at = ((rest[0] ?? 530) - 14 + route.distance) % route.distance;
-  let waiting = 0, speed = 4.3;
+  const at = (((rest[0] ?? 530) - 14) % route.distance + route.distance) % route.distance;
+  const nextIndex=rest.findIndex(s=>s>=at);
+  const index=nextIndex<0?0:nextIndex;
+  const motion={at,speed:4.3,waiting:0,nextIndex:index,
+    nextAt:rest.length?rest[index]+(nextIndex<0?route.distance:0):Infinity};
   function pose(distance) {
     const [ax,az] = sample(route,distance-2.4), [bx,bz] = sample(route,distance+2.4);
     return {x:(ax+bx)*.5,z:(az+bz)*.5,yaw:Math.atan2(ax-bx,az-bz)};
   }
   function update(dt,viewer,player) {
-    const current = pose(at);
-    shuttle.visible = Math.hypot(current.x-viewer.x,current.z-viewer.z)<300;
-    if (dt>0) {
-      const next = pose(at+6);
-      const yielding = player && Math.hypot(next.x-player.x,next.z-player.z)<4.6;
-      const nextStop = Math.min(Infinity,...rest.map(s=>(s-at+route.distance)%route.distance).filter(d=>d>.06));
-      const cruise = 7.2 - 2.8*Math.min(1,Math.abs(Math.sin(next.yaw-current.yaw))*2);
-      const wanted = yielding||waiting>0 ? 0 : Math.min(cruise, Math.sqrt(5*nextStop));
-      speed += Math.max(-3.7*dt,Math.min(1.9*dt,wanted-speed));
-      waiting = Math.max(0,waiting-dt);
-      if (nextStop < Math.max(.08,speed*dt)) {
-        at = (at+nextStop+.061)%route.distance;
-        waiting = 7;
-        speed = 0;
-      } else {
-        at = (at+speed*dt)%route.distance;
-      }
+    // Ignore invalid clocks and discard long suspended-frame gaps: the
+    // forward yield envelope is only six metres, not an arbitrary time step.
+    const step=Number.isFinite(dt)?Math.max(0,Math.min(.1,dt)):0;
+    const current=pose(motion.at);
+    if(step>0){
+      const next=pose(motion.at+6);
+      // Check the present position and the entire short forward path rather
+      // than only the point six metres ahead. KAIST vehicles.js clearGround
+      // / moveVehicle (blob 71783fcdcce7f224d6617f15e5a02047eff186c0)
+      // motivates checking successive positions; UW keeps its mapped loop.
+      const yielding=Boolean(player)&&[0,1.5,3,4.5,6].some(d=>{
+        const p=pose(motion.at+d);
+        return Math.hypot(p.x-player.x,p.z-player.z)<4.6;
+      });
+      const cruise=shuttleCruiseSpeed(current.yaw,next.yaw);
+      advanceShuttleMotion(motion,step,route.distance,rest,cruise,yielding);
     }
-    if (shuttle.visible) {
-      const {x,z,yaw} = pose(at);
-      placeVehicleOnGround(shuttle,x,z,yaw,height);
-      shuttle.userData.animate(dt,speed,0);
-    }
+    const {x,z,yaw}=pose(motion.at);
+    shuttle.visible=Math.hypot(x-viewer.x,z-viewer.z)<300;
+    // Keep the world transform current even while culled so stats and
+    // re-entry do not expose a stale position.
+    placeVehicleOnGround(shuttle,x,z,yaw,height);
+    if(shuttle.visible)shuttle.userData.animate(step,motion.speed,0);
   }
   update(0,{x:215,z:55});
   return {
