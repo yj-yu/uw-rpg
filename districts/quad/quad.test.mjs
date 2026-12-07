@@ -3247,3 +3247,21 @@ console.log('Quad extent regression: detailed park, facade and grove inventory')
  assert.equal(closed.filter(s=>s[4]).length,3);
  assert.deepEqual(quadRoadSegments(way({length:4}),[2,2],30,true),[]);
 }
+
+// Match the current shared at-grade DEM ribbon's 1 mm cutoff; bend fans
+// retain their separate 5 cm guard. No generated coordinates in production.
+{
+ const {quadRoadSurfaceIndex}=await import('./index.js');
+ for(const kind of ['footway','service','residential','cycleway'])
+  for(const length of [.0005,.002,.01,.049,.05,.1,2])
+   for(const angle of [0,Math.PI/4,Math.PI/2]){
+    const a=[0,0],b=[Math.cos(angle)*length,Math.sin(angle)*length],p=b.map(v=>v/2);
+    const world={roads:[{tags:{highway:kind,sidewalk:'no'},points:[a,b]}]};
+    const valid=length>=.001,bias=kind==='service'?.047:kind==='residential'?.055:.065;
+    const strips=quadRoadSegments(world,p,5,true),expected=valid?bias:0;
+    assert.equal(strips.length,valid?1:0);
+    assert.equal(quadPetalLift(...p,strips,0),expected);
+    assert.equal(quadPetalLift(...p,quadRoadSurfaceIndex(strips)(...p),0),expected);
+   }
+ console.log('At-grade millimetre ribbon and indexed petal support parity passed');
+}

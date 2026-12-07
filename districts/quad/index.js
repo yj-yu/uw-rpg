@@ -72,7 +72,9 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
   for(let i=1;i<(r.points?.length||0);i++){
    const a=r.points[i-1],b=r.points[i];if(!validPoint(a)||!validPoint(b))continue;
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-   if(len<.05||quadSegmentDistance(origin,a,b)>radius+w/2+1.7)continue;
+   // At-grade DEM ribbons now keep segments down to 1 mm (shared streets.js).
+   // Keep the separate 5 cm bend-fan guard; only the straight strip changed.
+   if(len<.001||quadSegmentDistance(origin,a,b)>radius+w/2+1.7)continue;
    // Main streets.js drapes asphalt at +.055 m and paths at +.062 m.
    // Allow the +.065 m brick replacement from Quad PR #42 too.
    const bias=!motor?.065:/^(service|living_street)/.test(kind)?.047:.055;
@@ -308,7 +310,7 @@ export function quadPetalLift(x,z,surfaces=[],minimum=.045){
    continue;
   }
   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-  if(!Number.isFinite(h)||len<.05)continue;
+  if(!Number.isFinite(h)||len<.001)continue;
   const along=((x-a[0])*dx+(z-a[1])*dz)/len;
   const across=Math.abs((x-a[0])*dz-(z-a[1])*dx)/len;
   // Include the small petal footprint at the edge of the strip.

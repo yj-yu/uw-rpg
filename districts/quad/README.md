@@ -650,3 +650,8 @@ Reuse the existing KAIST-derived UW `validParcelRing` export from `systems/landc
 ## 2026-12-07: bounded Quad footprint extents
 
 Reuse the existing mapped building min/max scan for park, grove, wood and airborne facade bounds. Dense OSM rings no longer overflow the JS argument stack during tree or petal mesh setup. No geometry dimensions, mapped coordinates, DEM, live collision or shared entrypoint changed. Using the fetched current UW streets/landcover helpers in a JS CPU harness, reproduced 4 old RangeErrors and passed 489 focused assertions (including 96 ordinary input parity cases). Synthetic stress fixtures contain 200,001 points; these are not Seattle survey counts. Reviewed the SNU streetscape and KAIST planting instancing modules and the current migration specification; no new upstream code or imagery imported. Full Three.js, actual DEM/OSM, Mapillary JPEG, browser and WebGL remain unverified due to local DNS/dependency limits. Current-main Pages success does not validate this pending adapter.
+
+
+## 2026-12-07: at-grade short ribbon parity
+
+Current main `aaa6405db646f49148583a454149da18aaed62d7` (shared streets.js blob `0f6dea1b8744f286c6d3dcff0e9bcd62a63a4dbb`) retains at-grade DEM-clipped road segments down to 1 mm rather than 5 cm. The Quad clearance and petal floor now retain the same finite straight strips; the shared bend fan still has its separate 5 cm guard. Existing shared width, sidewalk, and terrain interfaces are unchanged. Tested 252 direct JS assertions using the current shared street/landcover source; 36 old lift mismatches on synthetic fixture segments. No actual map refresh, imagery, browser/WebGL or complete Node-suite validation in this run. No new upstream assets or coordinates imported.
