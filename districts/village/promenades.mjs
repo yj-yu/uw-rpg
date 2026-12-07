@@ -186,6 +186,23 @@ export function villageParkingClearance(world){
  return makeVillageRingLookup(rings);
 }
 
+// Extract the ground-use reservation from Village #35 (promenades.mjs blob
+// ef6e7ec53c14d7c15034941c15ba6106c5b79c6a). SNU sports.js cullForeign
+// (blob 7f877a5d7071338268df3e6f72ded83605e116da) protects mapped playing
+// surfaces. Keep dedicated seating and construction free of generic props;
+// mixed-use parks and ordinary garden paths remain eligible. No new geometry.
+const villagePlayingSurfaces=new Set(['pitch','playground','golf_course']);
+export function villageDedicatedAreaClearance(world){
+ const rings=[...(world.areas||[]),...(world.roads||[])]
+  .filter(a=>{
+   const t=a?.tags||{};
+   return isGroundTagged(t)&&(villagePlayingSurfaces.has(t.leisure||t.landuse||t.natural)||
+    t.leisure==='outdoor_seating'||t.landuse==='construction');
+  })
+  .map(a=>a.points).filter(validClosedRing).map(ringBounds);
+ return makeVillageRingLookup(rings);
+}
+
 // Direct KAIST riverPlants four-cardinal footprint probe, also used by the
 // SNU streetscape notRoad guard. The shared Seattle blocked callback can
 // report wetness at the query center only. Sample existing data at each edge.
@@ -217,6 +234,6 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
