@@ -223,7 +223,7 @@ console.log('Displacement-based wheel rolling and bounded mapped steering passed
  // asynchronously loaded authored chassis, without mutating shared materials.
 function testLampMaterial(name){
  return {name,emissiveIntensity:0,emissive:{setHex(hex){this.hex=hex}},
-  clone(){return testLampMaterial(this.name)}};
+  clone(){return testLampMaterial(this.name)},dispose(){this.disposed=(this.disposed??0)+1}};
 }
 function testNode(name,children=[],material=null){
  return {name,children,material,isMesh:!!material,isObject3D:true,
@@ -277,3 +277,37 @@ brakeShuttle.update(.05,{x:brakePos[0]+1000,z:brakePos[2]+1000},{x:brakePos[0],z
 assert.equal(redC.material.emissiveIntensity,1.8);
 assert.equal(brakeVehicle.visible,false);
 console.log('Brake lights, cloned materials, culled yielding and authored body replacement passed');
+
+ 
+// A cached chassis can be reused without cloning an already-owned material
+// or leaking the previous emissive material. Shared source textures and
+// materials remain caller-owned; only the per-shuttle clones are disposed.
+const ownedB=redC.material;
+assert.notEqual(ownedB,sharedLens);
+assert.equal(redA.material,sharedLens,'detached body restores its source lens');
+assert.equal(fallbackLamp.material,fallbackMaterial);
+assert.equal(brakeShuttle.setBody(wheelGroups[0]),false,'do not reparent a wheel');
+const nested=testNode('Wheel child');
+nested.parent=wheelGroups[0];wheelGroups[0].parent=brakeVehicle;
+assert.equal(brakeShuttle.setBody(nested),false,'do not reparent nested wheel parts');
+const ancestor=testNode('Scene parent');
+brakeVehicle.parent=ancestor;
+assert.equal(brakeShuttle.setBody(ancestor),false,'do not introduce a scene graph cycle');
+assert.equal(brakeShuttle.setBody(bodyA),true);
+assert.equal(ownedB.disposed,1);
+assert.equal(redC.material,sharedLens);
+assert.equal(sharedLens.disposed,undefined);
+assert.notEqual(redA.material,sharedLens);
+assert.equal(redA.material,redB.material);
+assert.equal(redA.material.emissiveIntensity,1.8);
+const ownedA=redA.material;
+assert.equal(brakeShuttle.setBody(bodyA),true);
+assert.equal(ownedA.disposed,undefined);
+assert.equal(brakeShuttle.setBody(bodyB),true);
+assert.equal(ownedA.disposed,1,'two lenses sharing a clone dispose it once');
+assert.equal(redA.material,sharedLens);
+assert.equal(redB.material,sharedLens);
+assert.equal(head.material,headMaterial);
+assert.equal(headMaterial.disposed,undefined);
+assert.ok(wheelGroups.every(w=>brakeVehicle.children.includes(w)));
+console.log('Cached GLB reuse, clone ownership and scene graph guards passed');
