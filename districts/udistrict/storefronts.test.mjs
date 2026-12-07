@@ -1922,3 +1922,25 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
    assert.deepEqual(planStorefronts(input({...area,tags:{...area.tags,...tags}})),full);
  }
 }
+
+// The Seattle OSM importer stores area:highway polygons in world.areas.
+// Protect explicit travel surfaces regardless of the source collection.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ const points=[[3.4,-1],[5.3,-1],[5.3,.1],[3.4,.1],[3.4,-1]];
+ for(const tags of [{'area:highway':'cycleway'},{'area:highway':'footway',footway:'crossing'},{'area:highway':'pedestrian',footway:'access_aisle'},{'area:highway':'footway',bicycle:'designated'}]){
+  const area={id:2,tags,points};
+  const input=a=>({...source,areas:[a]});
+  const partial=planStorefronts(input(area));
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...area,points:[...points].reverse()})),partial);
+  assert.deepEqual(planStorefronts(input({...area,points:points.slice(0,-1)})),full);
+  assert.deepEqual(planStorefronts(input({...area,points:points.map(([x,z])=>[x,z-3])})),full);
+  for(const extra of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'},{location:'roof'}])
+   assert.deepEqual(planStorefronts(input({...area,tags:{...tags,...extra}})),full);
+ }
+ assert.deepEqual(planStorefronts({...source,areas:[{id:2,tags:{'area:highway':'footway'},points}]}),full);
+ assert.deepEqual(planStorefronts({...source,roads:[...source.roads,{id:2,tags:{highway:'cycleway',area:'yes'},points} ]})[0].visibleBays,[0,2,3]);
+}
