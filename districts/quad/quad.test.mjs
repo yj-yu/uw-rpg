@@ -3363,3 +3363,22 @@ console.log('Quad extent regression: detailed park, facade and grove inventory')
  }
  console.log('Static indexed petal ridge and missing interior support checks passed');
 }
+
+
+// Static petal interior support shares the airborne surface index.
+// The exact strip, fan and area support must equal the full list.
+{
+ const {quadRoadSurfaceIndex}=await import('./index.js');
+ const roads=Array.from({length:20},(_,i)=>[[i*8-80,-5],[i*8-77,5],.6,.085]);
+ roads.push([[-1,-1],[1,1],.075,.11]);
+ roads.push([[0,0],[0,0],0,.062,[[-2,-2],[3,-2],[0,3],[-2,-2]]]);
+ const query=quadRoadSurfaceIndex(roads);
+ let full=0,indexed=0;
+ for(let i=-32;i<=32;i++)for(let j=-12;j<=12;j++){
+  const x=i*.25,z=j*.5,candidates=query(x,z);
+  assert.equal(quadPetalLift(x,z,candidates),quadPetalLift(x,z,roads));
+  full+=roads.length;indexed+=candidates.length;
+ }
+ assert(indexed<full,'static petal broad phase must reduce exact support checks');
+ console.log('Static petal surface index preserves full-list support');
+}
