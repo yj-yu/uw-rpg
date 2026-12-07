@@ -1798,3 +1798,13 @@ test('dry hole routes remain eligible, but touching a hole edge at a sampled ver
     assert(q.story.includes('Alternative final-leg walking heading:'));
   }
 });
+
+
+test('stale active highway tags cannot override prefixed construction or retired ways',()=>{
+  for(const changes of [{'construction:highway':'cycleway'},{'construction:highway':null},{'razed:highway':'cycleway'},{'destroyed:highway':'cycleway'},{razed:'yes'},{destroyed:'yes'}]){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,...changes}}]};
+    assert.deepEqual(ai2DiscoveryTargets(w,open),[]);
+  }
+  const w={...world,roads:[{...trail,tags:{...trail.tags,construction:'no',razed:'no',destroyed:'no'}}]};
+  assert.equal(ai2DiscoveryTargets(w,open).length,1);
+});
