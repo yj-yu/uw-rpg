@@ -281,6 +281,29 @@ export function villageCrossingClearance(world){
  return makeVillageSegmentLookup(segments);
 }
 
+// Reuse SNU streetscape.js (blob 80517567255ec4601968c7afa8a3262a38ec5b4f)
+// stair avoidance and entrance mark radius (2.6 m) for mapped stair landings.
+// KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// uses a 1.8 m default stair width. Reserve the mapped run plus 0.6 m
+// (SNU animalStair clearance) and both landings, not invented stair geometry.
+// The radii are procedural scenery setbacks, not surveyed landing dimensions.
+export function villageStairClearance(world){
+ const segments=[];
+ for(const road of villageFurnitureRoads(world)){
+  if(road.tags.highway!=='steps')continue;
+  const p=road.points, w=Number(road.tags.width);
+  const half=(Number.isFinite(w)&&w>0&&w<=20?w:1.8)/2+.6;
+  let first=null,last=null;
+  for(let i=1;i<p.length;i++){
+   const a=p[i-1],b=p[i];
+   if(!validVillagePoint(a)||!validVillagePoint(b)||Math.hypot(b[0]-a[0],b[1]-a[1])<=.05)continue;
+   segments.push([a,b,half]);first??=a;last=b;
+  }
+  if(first){segments.push([first,first,2.6],[last,last,2.6]);}
+ }
+ return makeVillageSegmentLookup(segments);
+}
+
 // Keep denied pedestrian ways in the SNU CC0 loader's obstacle grid but
 // do not let them seed decorative slots. OSM foot access overrides general
 // access; retail customers/destination are not blanket pedestrian denials.
@@ -305,6 +328,6 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:villageFurnitureInputRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||nearCrossing(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
