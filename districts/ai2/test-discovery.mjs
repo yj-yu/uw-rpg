@@ -1633,3 +1633,28 @@ test('continuous proximity is independent for the alternative and unavailable wi
   assert.equal(q.mappedWaterProbeOverlap,undefined);
   assert(!q.story.includes('within the 1 m collision-probe radius'));
 });
+
+test('near-water entries retain model observations but omit validated walking comparisons',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  for(const height of [x=>8+Math.max(0,x-10)*.1,x=>8-Math.max(0,x-10)*.1]){
+    for(const x of [7.25,12.65]){
+      const lake={name:'Lake Union',level:5.669,outer:[[x,.2],[x+.1,.2],[x+.1,1],[x,1],[x,.2]],holes:[]};
+      const [p]=append([],w,open,{...terrainStub(height),polygons:[lake]});
+      assert(Object.values(p.mappedWaterProbeOverlap).includes(true));
+      assert(p.story.includes('Sampled cumulative ascent'));
+      assert(p.story.includes('Alternative sampled cumulative ascent'));
+      assert(!p.story.includes('less sampled ascent'));
+      assert(!p.story.includes('both entries have the same rounded sampled ascent'));
+      assert(!p.story.includes('compare the two validated local entries'));
+    }
+  }
+});
+test('clear entries still support the existing walking comparisons',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  for(const [sign,expected] of [[1,'both entries have the same rounded sampled ascent'],[-1,'less sampled ascent']]){
+    const [p]=append([],w,open,dryTerrainStub(x=>8+sign*Math.max(0,x-10)*.1));
+    assert.deepEqual(p.mappedWaterProbeOverlap,{primary:false,alternative:false});
+    assert(p.story.includes(expected));
+    assert(p.story.includes('compare the two validated local entries'));
+  }
+});
