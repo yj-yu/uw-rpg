@@ -3227,3 +3227,23 @@ console.log('Quad extent regression: detailed park, facade and grove inventory')
  }
 
 }
+
+
+// A missing endpoint must not crash the district or close a circular fan
+// across a gap in a partially refreshed OSM way. Valid fragments survive.
+{
+ const tags={highway:'residential',junction:'roundabout',sidewalk:'no'};
+ const way=points=>({roads:[{tags,points}]});
+ for(const invalid of [null,undefined,0,{},[NaN,0],[0,Infinity],[]]){
+  const strips=quadRoadSegments(way([invalid,[0,0],[4,0],[4,4]]),[2,2],20,true);
+  assert.equal(strips.length,3);
+  assert(strips.every(s=>s.slice(0,2).flat().every(Number.isFinite)));
+ }
+ for(const gap of [null,undefined]){
+  const strips=quadRoadSegments(way([[0,0],[4,0],[4,4],[0,0],gap,[9,9]]),[2,2],30,true);
+  assert.equal(strips.filter(s=>s[4]).length,2);
+ }
+ const closed=quadRoadSegments(way([[0,0],[4,0],[4,4],[0,0]]),[2,2],30,true);
+ assert.equal(closed.filter(s=>s[4]).length,3);
+ assert.deepEqual(quadRoadSegments(way({length:4}),[2,2],30,true),[]);
+}

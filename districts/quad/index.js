@@ -54,6 +54,8 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
  for(const r of world.roads||[]){
   const t=r?.tags||{},kind=t.highway;
   if(!kind||!exteriorStreet(t)||(t.bridge&&t.bridge!=='no')||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;
+  // Malformed or partially refreshed OSM ways must not manufacture road geometry.
+  if(!Array.isArray(r.points))continue;
   if(quadPedestrianArea(r,t)){
    if(quadRingDistance(origin,r.points)<=radius+1.7)
     paths.push([r.points[0],r.points[0],0,withSurfaces?.062:undefined,r.points]);
@@ -82,8 +84,12 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
    // Match the existing UW circular-junction seam fan (main #166).
    // Like buildStreets, only close a mapped motor loop with an exact
    // repeated endpoint; do not invent a cap or fill the traffic island.
-   const next=r.points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
-    t.area!=='yes'&&r.points.length>=4&&b[0]===r.points[0][0]&&b[1]===r.points[0][1]?r.points[1]:null);
+   // Only a genuine final repeated endpoint closes the circular seam.
+   // A missing interior vertex is a break, not a shortcut to the first leg.
+   const first=r.points[0];
+   const closed=i===r.points.length-1&&motor&&['roundabout','circular'].includes(t.junction)&&
+    t.area!=='yes'&&r.points.length>=4&&validPoint(first)&&b[0]===first[0]&&b[1]===first[1];
+   const next=closed?r.points[1]:r.points[i+1];
    if(withSurfaces&&ribbon&&validPoint(next)){
     const ring=quadRibbonBend(a,b,next,w/2);
     if(ring)paths.push([b,b,w/2,bias,ring]);
