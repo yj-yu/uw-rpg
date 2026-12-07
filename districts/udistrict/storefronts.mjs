@@ -635,7 +635,8 @@ export function storefrontVertices(plans,height,grid){
    // Slope the exposed drip edge 6 mm down towards the street so the
    // generic rain-shedding profile reads as a projecting sill, not a flat shelf.
    // Keep its rear attachment, underside, and existing collision envelope.
-   metalProjection(l+.025,r-.025,glassBottom-.082,glassBottom-.018,.075,palette.ledge,1,.006);
+   // Reuse the fascia's 4 mm exposed bevel to soften the sill lip.
+   metalProjection(l+.025,r-.025,glassBottom-.082,glassBottom-.018,.075,palette.ledge,1,.006,.004);
    // Adjacent panels partition the face; no stacked coplanar polygons.
    quad(l,l+f,glassBottom,glassBottom,band,band,palette.frame);
    quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
