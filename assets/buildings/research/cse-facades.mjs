@@ -730,8 +730,33 @@ export function researchPlan(b) {
       }
      }
      add("black",t,y+fh-.045,bay-margin,.09,.18,.10);
-     // Warm linear fixtures in the dark underside, not a copied image texture.
-     if(cap&&f===2&&bay>.8)add("soffitLight",t,splitY-.035,Math.min(1.35,bay*.65),.04,.085,-.28,angle,true);
+     // Mapillary 1021371153329516 shows linear fixtures on the dark
+     // projecting soffit. Seat the existing fixture on the underside, and
+     // keep its footprint clear of the lower shell (including oblique edges).
+     // Fixture dimensions and the offset candidates are estimated.
+     if(cap&&f===2&&bay>.8){
+      const width=Math.min(1.35,bay*.65),depth=.085;
+      const inside=(poly,x,z)=>{
+       let hit=false;
+       for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+        const a=poly[j],b=poly[i];
+        if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+       }
+       return hit;
+      };
+      for(const offset of [-.28,-.20,-.12]){
+       // Include 10 mm clearance around the fixture. Check ends, sides
+       // and center against both rings, rather than assuming a uniform setback.
+       let clear=true;
+       for(const u of [-width/2-.01,0,width/2+.01])for(const v of [-depth/2-.01,0,depth/2+.01]){
+        const x=a[0]+ux*(t+u)+nx*(offset+v),z=a[1]+uz*(t+u)+nz*(offset+v);
+        if(!inside(ring,x,z)||inside(lowerRing,x,z))clear=false;
+       }
+       if(!clear)continue;
+       add("soffitLight",t,splitY-.02,width,.04,depth,offset,angle,true);
+       break;
+      }
+     }
     }else{
      const w=Math.min(bay*.72,2.35);
      if(door){

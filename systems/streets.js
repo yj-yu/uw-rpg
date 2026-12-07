@@ -484,6 +484,21 @@ export function sharrowPose(a,ux,uz,at,sign,width,lanes){
  return {center:[a[0]+ux*at-uz*lane,a[1]+uz*at+ux*lane],along:[ux*sign,uz*sign]};
 }
 
+// Preserve the existing Seattle joint spacing and dimensions across OSM
+// vertices. KAIST campus-roads.js paint (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// drapes narrow paint bands; UW must also retain clipped fragments of a band
+// that straddles a source segment. These are estimated visual seams.
+export function concreteJointIntervals(distance,length,spacing){
+ const intervals=[];
+ const first=Math.max(1,Math.ceil((distance-.036)/spacing));
+ for(let station=first*spacing;station-.016<distance+length;station+=spacing){
+  const start=Math.max(0,station-distance-.016);
+  const end=Math.min(length,station-distance+.036);
+  if(end-start>1e-5)intervals.push([start,end]);
+ }
+ return intervals;
+}
+
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
  const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],grassPaver:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[],railLower:[],railUpper:[],railPost:[]};
  const gp=ground?.attributes.position;
@@ -506,7 +521,12 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const concreteTexture=surfaceTexture(concreteGrain);
  const textures={asphalt:surfaceTexture(bytes),concrete:concreteTexture,walk:concreteTexture,curb:concreteTexture};
  if(drape&&roads.some(r=>r.tags?.surface==='grass_paver'&&exteriorStreet(r.tags)))textures.grassPaver=surfaceTexture(grassPaverPixels(size,bytes));
- function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.05)return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
+ // KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+ // retains positive clipped paint intervals. Preserve narrow fragments of
+ // Seattle's existing zebra bars and lane dashes at OSM vertices too; the
+ // DEM polygon clipper rejects degeneracy, while box/bridge strips keep
+ // their established minimum length.
+ function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<((type==='joint'||type==='white'||type==='yellow')&&drape&&(!tags.bridge||tags.bridge==='no')?1e-5:.05))return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
   const wx=-dz/l*width/2,wz=dx/l*width/2;
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
@@ -575,7 +595,11 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   const nearCampus=Math.abs(a[0]+b[0])<950&&Math.abs(a[1]+b[1]+170)<1300;
   if(!deck&&(campusConcrete||concreteSidewalk&&nearCampus)){
    const spacing=campusConcrete?4.5:1.8;
-   for(let at=spacing-wayDistance%spacing;at<len;at+=spacing){
+   if(drape&&(!t.bridge||t.bridge==='no')){
+    for(const [start,end] of concreteJointIntervals(wayDistance,len,spacing)){
+     strip('joint',point(start),point(end),w*.97,0,campusConcrete?.039:.045,t);
+    }
+   }else for(let at=spacing-wayDistance%spacing;at<len;at+=spacing){
     strip('joint',point(Math.max(0,at-.016)),point(Math.min(len,at+.036)),w*.97,0,campusConcrete?.039:.045,t);
    }
   }

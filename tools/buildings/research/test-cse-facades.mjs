@@ -542,7 +542,24 @@ for(const b of hits){
   assert(shifts.some(d=>d===0));assert.equal(p.splitY,p.h*2/5);
   assert(clay.some(a=>a.y<p.h/5));
   const lamps=p.panels.filter(a=>a.mat==='soffitLight');assert(lamps.length>0);
-  assert(lamps.every(a=>a.y+a.ht/2<p.splitY&&a.y>p.splitY-.1));
+  assert.equal(lamps.length,21);
+  assert(lamps.every(a=>Math.abs(a.y+a.ht/2-p.splitY)<1e-8&&a.y>p.splitY-.1));
+  const inRing=(ring,x,z)=>{
+   let hit=false;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i];
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+   }
+   return hit;
+  };
+  for(const lamp of lamps){
+   const c=Math.cos(lamp.angle),s=Math.sin(lamp.angle);
+   for(let i=0;i<=10;i++)for(let j=0;j<=4;j++){
+    const u=(lamp.w+.02)*(i/10-.5),v=(lamp.d+.02)*(j/4-.5);
+    const x=lamp.x+c*u+s*v,z=lamp.z-s*u+c*v;
+    assert(inRing(p.ring,x,z));assert(!inRing(p.lowerRing,x,z));
+   }
+  }
   // Verify each shifted edge stays within the authoritative polygon (including its boundary).
   const inside=([x,z])=>{
    let hit=false;

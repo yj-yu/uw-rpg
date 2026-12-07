@@ -165,3 +165,67 @@ import {opposingLaneDivider,sharedTurnBounds,streetLaneCount} from '../systems/s
  assert(Math.abs(shared[0]+1.5)<1e-9&&Math.abs(shared[1]-1.5)<1e-9);
  console.log('Directional lane counts: strict OSM integers and valid split parity');
 }
+
+
+// The same concrete seam should remain visible when OSM inserts a vertex
+// inside the band. Verify both sidewalk and campus-road spacing using the
+// actual Three.js scene builder and the existing sloping DEM clipper.
+import {concreteJointIntervals} from '../systems/streets.js';
+{
+ const close=(actual,expected)=>assert(Math.abs(actual-expected)<1e-9);
+ for(const spacing of [1.8,4.5]){
+  const total=spacing*3+.5;
+  const cuts=[0,spacing,spacing*2+.02,spacing*3-.01,total];
+  const whole=concreteJointIntervals(0,total,spacing);
+  const pieces=cuts.slice(1).flatMap((end,i)=>concreteJointIntervals(cuts[i],end-cuts[i],spacing));
+  close(whole.reduce((sum,[a,b])=>sum+b-a,0),3*.052);
+  close(pieces.reduce((sum,[a,b])=>sum+b-a,0),3*.052);
+  assert.equal(pieces.length,6,'both sides of each split seam survive');
+  assert.deepEqual(concreteJointIntervals(0,spacing-.1,spacing),[]);
+  assert.deepEqual(concreteJointIntervals(0,0,spacing),[]);
+ }
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,24,0,16],3));
+ const fixtures=[
+  {spacing:1.8,tags:{highway:'footway',footway:'sidewalk',surface:'concrete'}},
+  {spacing:4.5,tags:{highway:'residential',name:'Stevens Way',surface:'concrete',sidewalk:'no'}}
+ ];
+ for(const {spacing,tags} of fixtures){
+  const length=spacing*3+.5;
+  for(const stations of [[0,length],[0,spacing,spacing*2+.02,spacing*3-.01,length]]){
+   const scene=new T.Scene();
+   buildStreets(T,scene,[{id:17,tags,points:stations.map(s=>[2+s,8])}],h,terrain);
+   const joints=scene.getObjectByName('DEM-draped street joint');
+   assert(joints,'concrete seam geometry');
+   checkMesh({position:Array.from(joints.geometry.attributes.position.array),index:Array.from(joints.geometry.index.array)},
+    3*.052*streetVisualWidth(tags)*.97,h,(spacing===1.8?.045:.039)+.02);
+  }
+ }
+ console.log('DEM concrete joint area and slope invariant under OSM vertex subdivision');
+}
+
+
+// DEM-draped paint is clipped by the same polygon fan as pavement. Splitting
+// a straight OSM way inside a stripe must not erase its short end fragment.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,16],3));
+ function checkPaint(tags,stations,expected,offset){
+  const scene=new T.Scene();
+  buildStreets(T,scene,[{id:17,tags,points:stations.map(s=>[2+s,8])}],h,terrain);
+  const paint=scene.getObjectByName('DEM-draped street white');
+  assert(paint,'mapped white paint');
+  checkMesh({position:Array.from(paint.geometry.attributes.position.array),index:Array.from(paint.geometry.index.array)},expected,h,offset);
+ }
+ for(const [marking,count,fraction] of [['zebra',4,.9],['zebra:double',4,.74],['zebra:paired',3,.9]]){
+  const tags={highway:'footway',footway:'crossing','crossing:markings':marking};
+  for(const stations of [[0,3.2],[0,.37,1.45,1.93,2.71,3.2]])
+   checkPaint(tags,stations,count*.34*streetVisualWidth(tags)*fraction,.091);
+ }
+ const tags={highway:'residential',oneway:'yes',lanes:'2',sidewalk:'no'};
+ for(const stations of [[0,20],[0,2.98,9.02,11.98,18.02,20]])
+  checkPaint(tags,stations,.1*8,.095);
+ console.log('DEM zebra and lane paint area is invariant under OSM vertex subdivision');
+}
