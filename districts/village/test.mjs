@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance} from './promenades.mjs';
 function gradeTests(assert,flatOK){
  const fixtures=[
   [()=>10,1.4,true],
@@ -27,6 +27,18 @@ const treeFixture={trees:[{id:1,point:[0,0]},{id:2,point:[20,0]}],treeRows:[{id:
 const treeHit=villageTreeClearance(treeFixture,(x,z)=>x===20);
 for(const [x,z,r,want] of [[0,0,0,true],[2.59,0,1.4,true],[2.6,0,1.4,false],[3,0,1.4,false],[20,0,1.4,false],[44,0,1.4,true],[52,0,1.4,true],[48,0,1.4,false]])
  assert.equal(treeHit(x,z,r),want,'Mapped tree clearance at '+[x,z,r]);
+// Exact OSM parking rings only: keep the CC0 footprint out of car bays.
+const parkingRing=[[0,0],[8,0],[8,8],[0,8],[0,0]];
+const parkingArea=(tags,points=parkingRing)=>({tags:{amenity:'parking',...tags},points});
+const parkingHit=villageParkingClearance({areas:[parkingArea({parking:'surface'})]});
+const parkingCases=[[4,4,0,true],[8,4,0,true],[9.25,4,1.25,true],[9.41,4,1.4,false],[9,9,1.4,false],[9,9,1.42,true],[-2,4,1.4,false]];
+for(const [x,z,r,want] of parkingCases)assert.equal(parkingHit(x,z,r),want);
+for(const tags of [{parking:'underground'},{parking:'multi-storey'},{parking:'rooftop'},{layer:'1'},{location:'underground'},{indoor:'yes'}])
+ assert.equal(villageParkingClearance({areas:[parkingArea(tags)]})(4,4,1.4),false);
+assert.equal(villageParkingClearance({areas:[parkingArea({},parkingRing.slice(0,-1))]})(4,4,1.4),false);
+assert.equal(villageParkingClearance({roads:[parkingArea({})]})(4,4,1.4),true);
+console.log('Village mapped parking clearance fixtures passed:',parkingCases.length+8);
+
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 const road=(id,tags,points)=>({id,tags,points});
