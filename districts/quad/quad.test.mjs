@@ -3337,3 +3337,29 @@ console.log('Quad extent regression: detailed park, facade and grove inventory')
  }
  console.log('Airborne petal clearance covers mapped courtyard walls and respects live passage decisions');
 }
+
+
+ 
+// A narrow brick/DEM ridge can lie inside an indexed petal triangle, not
+// at any of its vertices. The static pass samples its actual triangle
+// edges and centroid; the hot airborne path retains its vertex-only budget.
+{
+ const {quadPetalSupportLift}=await import('./index.js');
+ const rows=[[0,0,0],[.04,0,0],[0,0,.04]];
+ const position={count:rows.length,getX:i=>rows[i][0],getY:i=>rows[i][1],getZ:i=>rows[i][2]};
+ const geometry={attributes:{position},index:{count:3,getX:i=>i}};
+ const vertex={set(x,y,z){Object.assign(this,{x,y,z});return this;},
+  fromBufferAttribute(p,i){return this.set(p.getX(i),p.getY(i),p.getZ(i));},applyMatrix4(){return this;}};
+ for(const height of [.01,.025,.075]){
+  for(const [cx,cz] of [[.02,0],[.02,.02],[0,.02],[.04/3,.04/3]]){
+   const ridge=(x,z)=>Math.hypot(x-cx,z-cz)<.001?height:0;
+   const old=quadPetalSupportLift(null,geometry,null,ridge,0,vertex,true);
+   const lifted=quadPetalSupportLift(null,geometry,null,ridge,0,vertex,true,true);
+   assert(Math.abs(old-.002)<1e-9);
+   assert(Math.abs(lifted-height-.002)<1e-9);
+   assert(Number.isNaN(quadPetalSupportLift(null,geometry,null,(x,z)=>Math.hypot(x-cx,z-cz)<.001?NaN:0,0,vertex,true,true)));
+   assert(Math.abs(quadPetalSupportLift(null,geometry,null,(x,z)=>Math.hypot(x-cx,z-cz)<.001?null:0,0,vertex,false,true)-.002)<1e-9);
+  }
+ }
+ console.log('Static indexed petal ridge and missing interior support checks passed');
+}

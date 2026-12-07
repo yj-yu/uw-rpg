@@ -782,28 +782,46 @@ export function quadBranchStart(a,b,r){
 // height sampler. A petal can straddle a DEM diagonal even when its centre
 // normal is exact. Keep a small clearance above the mapped surface bias
 // without changing the site's X/Z, orientation, scale or collision.
-export function quadPetalSupportLift(T,geometry,matrix,heightAt,surfaceBias,vertex=new T.Vector3(),requireTerrain=false){
+export function quadPetalSupportLift(T,geometry,matrix,heightAt,surfaceBias,vertex=new T.Vector3(),requireTerrain=false,sampleInterior=false){
  const p=geometry.attributes.position;
  let lift=0;
- for(let i=0;i<p.count;i++){
-  vertex.fromBufferAttribute(p,i).applyMatrix4(matrix);
+ const check=()=>{
   // Invalid transformed geometry must not turn Math.max into NaN and
   // accidentally report zero lift. Missing optional overlay hits are fine;
   // malformed geometry or a missing required surface bias is not.
-  if(!Number.isFinite(vertex.x)||!Number.isFinite(vertex.y)||!Number.isFinite(vertex.z))return NaN;
+  if(!Number.isFinite(vertex.x)||!Number.isFinite(vertex.y)||!Number.isFinite(vertex.z))return false;
   const h=heightAt(vertex.x,vertex.z);
   if(!Number.isFinite(h)){
-   if(requireTerrain)return NaN;
-   continue;
+   return !requireTerrain;
   }
   const bias=typeof surfaceBias==='function'?surfaceBias(vertex.x,vertex.z):surfaceBias;
   if(!Number.isFinite(bias)){
-   if(requireTerrain)return NaN;
-   continue;
+   return !requireTerrain;
   }
   const clearance=h+bias+.002-vertex.y;
   if(!Number.isFinite(clearance))return NaN;
   lift=Math.max(lift,clearance);
+  return true;
+ };
+ for(let i=0;i<p.count;i++){
+  vertex.fromBufferAttribute(p,i).applyMatrix4(matrix);
+  if(!check())return NaN;
+ }
+ // A narrow raised surface or a concave DEM crease can meet the interior
+ // of a petal even when every vertex clears it. Sample the actual indexed
+ // triangles at edge midpoints and centroids for the one-time ground pass.
+ // This is conservative additional sampling, not exact triangle clipping.
+ if(sampleInterior&&geometry.index){
+  const index=geometry.index;
+  for(let i=0;i+2<index.count;i+=3){
+   const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+   for(const [u,v,w] of [[.5,.5,0],[0,.5,.5],[.5,0,.5],[1/3,1/3,1/3]]){
+    vertex.set(p.getX(a)*u+p.getX(b)*v+p.getX(c)*w,
+     p.getY(a)*u+p.getY(b)*v+p.getY(c)*w,
+     p.getZ(a)*u+p.getZ(b)*v+p.getZ(c)*w).applyMatrix4(matrix);
+    if(!check())return NaN;
+   }
+  }
  }
  return lift>1e-5?lift:0;
 }
@@ -1147,7 +1165,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       // and fan support at each actual vertex; keep the centre bias as a
       // minimum so existing clearances are never reduced.
       const lift=quadPetalSupportLift(T,petalGeo,matrix,heightAt,
-        (x,z)=>Math.max(surfaceBias,quadPetalLift(x,z,roadSurfaces)),vertex,true);
+        (x,z)=>Math.max(surfaceBias,quadPetalLift(x,z,roadSurfaces)),vertex,true,true);
       if(!Number.isFinite(lift)){
         // Preserve the seeded slot and translation, but render no geometry.
         // The existing exact height guard must cover the whole silhouette,
@@ -1465,7 +1483,7 @@ export function quadOverlayPetalLift(T,geometry,matrix,surfaceHeight,vertex=new 
  const centerLift=Number.isFinite(center)&&center+.02>y+1e-5?center+.02-y:0;
  // A petal can cross the lawn/brick edge even if its centre is on the lawn
  // or outside both overlay meshes. Reuse the existing vertex support check.
- const edgeLift=quadPetalSupportLift(T,geometry,matrix,(x,z)=>surfaceHeight(x,z,y),0,vertex);
+ const edgeLift=quadPetalSupportLift(T,geometry,matrix,(x,z)=>surfaceHeight(x,z,y),0,vertex,false,true);
  return Math.max(centerLift,edgeLift?edgeLift+1e-5:0);
 }
 
