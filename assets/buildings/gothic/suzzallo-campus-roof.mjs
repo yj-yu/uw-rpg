@@ -1367,8 +1367,15 @@ export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
 // ring happens to be valid. Allen's separate mapped building is unaffected.
 export function selectRegisteredCampusSuzzallo(entries){
   if(!Array.isArray(entries))return null;
-  const candidates=entries.filter(e=>e&&(e.id==='relation/2955450'||
-    e.name==='Suzzallo Library'||e.glbFile==='suzzallo-library.glb'));
+  // Treat legacy/case/path variants as duplicate evidence, never as valid
+  // replacements. Only the exact authoritative registry shape may attach.
+  // An unrelated OSM way with the same numeric ID is a different namespace.
+  const normalized=value=>typeof value==='string'?value.trim().toLowerCase():'';
+  const candidates=entries.filter(e=>e&&(
+    normalized(e.id)==='relation/2955450'||
+    (e.osmType==='relation'&&(e.id===2955450||normalized(e.id)==='2955450'))||
+    normalized(e.name)==='suzzallo library'||
+    normalized(e.glbFile).split('/').pop()==='suzzallo-library.glb'));
   if(candidates.length!==1)return null;
   const entry=candidates[0];
   if(!planCampusSuzzalloRoof(entry)||!entry.mesh?.isObject3D||
