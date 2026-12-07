@@ -229,3 +229,154 @@ import {concreteJointIntervals} from '../systems/streets.js';
   checkPaint(tags,stations,.1*8,.095);
  console.log('DEM zebra and lane paint area is invariant under OSM vertex subdivision');
 }
+
+
+// KAIST-derived DEM clipping can retain short mapped pavement segments.
+// Do not drop an entire short OSM edge and advance later markings from
+// the wrong station. Coordinates remain unchanged; no bridge box changes.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,16],3));
+ const meshData=mesh=>({position:Array.from(mesh.geometry.attributes.position.array),index:Array.from(mesh.geometry.index.array)});
+ const verify=(road,material,expected,offset)=>{
+  const scene=new T.Scene();
+  buildStreets(T,scene,[road],h,terrain);
+  const mesh=scene.getObjectByName('DEM-draped street '+material);
+  assert(mesh,'short mapped edge retains pavement');
+  checkMesh(meshData(mesh),expected,h,offset);
+  return scene;
+ };
+ // These two actual Seattle OSM ways have a leading edge under 5 cm.
+ // Translate just that edge into the synthetic DEM to isolate it from bends.
+ for(const [id,material] of [[607284815,'pavers'],[1117930001,'concrete']]){
+  const mapped=world.roads.find(r=>r.id===id);
+  assert(mapped,'mapped short-edge road '+id);
+  const [a,b]=mapped.points;
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  assert(len>=.001&&len<.050001,'mapped short edge');
+  const points=[[8,8],[8+b[0]-a[0],8+b[1]-a[1]]];
+  for(const p of [points,[...points].reverse()]){
+   verify({...mapped,points:p},material,len*streetVisualWidth(mapped.tags),.062);
+  }
+ }
+ const tags={highway:'residential',oneway:'yes',lanes:'2',sidewalk:'no'};
+ for(const stations of [[0,20],[0,.02,.02,2.98,3.02,9.02,11.98,18.02,20]]){
+  const scene=verify({id:17,tags,points:stations.map(s=>[2+s,8])},'asphalt',20*streetVisualWidth(tags),.055);
+  const paint=scene.getObjectByName('DEM-draped street white');
+  assert(paint,'lane paint');
+  checkMesh(meshData(paint),.8,h,.095);
+ }
+ // A short bridge or non-DEM strip still follows the existing box cutoff.
+ for(const [ground,extra] of [[terrain,{bridge:'yes'}],[null,{}]]){
+  const scene=new T.Scene();
+  buildStreets(T,scene,[{id:17,tags:{highway:'footway',...extra},points:[[8,8],[8.02,8]]}],h,ground);
+  assert.equal(scene.children.length,0);
+ }
+ console.log('Short mapped OSM edges: pavement, lane station, duplicate vertex and bridge fallback checks');
+}
+
+ 
+// The existing KAIST-derived independent bridge ribbon must take precedence
+// over terrain draping when an OSM refresh loses or changes bridge metadata.
+// The supplied deck is a synthetic regression fixture, not a Seattle survey.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,32],3));
+ const deck=(x,z)=>20+.1*x;
+ const decks=new Map([['17',{deck}]]);
+ const verify=(tags,points)=>{
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,[{id:17,tags,points}],h,terrain,null,decks);
+  const motor=tags.highway==='residential',kind=motor?'asphalt':'concrete';
+  for(const k of [kind,'railLower','railUpper','railPost',...(motor?['walk','curb','white']:[])]){
+   assert(bins[k].length,'reviewed deck keeps '+k);
+   assert(scene.getObjectByName('Street '+k),'deck uses raised instance mesh '+k);
+  }
+  assert(!scene.children.some(o=>o.name.startsWith('DEM-draped street ')),'reviewed deck cannot drape onto the ground');
+  for(const [x,y,z] of bins[kind])assert(Math.abs(y-deck(x,z)-(motor?.035:.042))<1e-7,'deck elevation');
+ };
+ for(const bridge of [undefined,'no','yes','viaduct']){
+  const extra=bridge===undefined?{}:{bridge};
+  for(const points of [[[4,8],[16,8]],[[16,8],[4,8]]]){
+   verify({highway:'footway',surface:'concrete',...extra},points);
+   verify({highway:'residential',surface:'asphalt',oneway:'yes',lanes:'2',sidewalk:'both',...extra},points);
+  }
+  verify({highway:'footway',surface:'concrete',area:'yes',...extra},[[4,4],[12,4],[12,12],[4,12],[4,4]]);
+ }
+ console.log('Reviewed deck takes precedence over DEM and pedestrian area rendering');
+}
+
+
+// A reviewed elevated crossing must not cut paint from an unrelated ground
+// street when an OSM refresh loses the bridge tag. Synthetic shared-node
+// fixtures exercise the actual Three.js builder, not a Seattle survey.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,32],3));
+ const host={id:10,points:[[2,16],[16,16],[30,16]],
+  tags:{highway:'residential',lanes:'2',sidewalk:'no'}};
+ const deck=(x,z)=>20+.1*x;
+ const decks=new Map([['17',{deck}]]);
+ const render=(roads,decks,ground)=>{
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,roads,h,ground,null,decks);
+  const mesh=scene.getObjectByName('DEM-draped street yellow');
+  return ground?{p:Array.from(mesh.geometry.attributes.position.array),i:Array.from(mesh.geometry.index.array)}:bins.yellow;
+ };
+ for(const ground of [null,terrain]){
+  const baseline=render([host],new Map(),ground);
+  for(const highway of ['footway','cycleway'])for(const marking of ['zebra','ladder','lines']){
+   const crossing={id:17,points:[[16,10],[16,16],[16,22]],
+    tags:{highway,[highway]:'crossing','crossing:markings':marking}};
+   const groundPaint=render([host,crossing],new Map(),ground);
+   assert.notDeepEqual(groundPaint,baseline,'ordinary crossing still clears ground paint');
+   for(const bridge of [undefined,'no','yes','viaduct']){
+    const elevated={...crossing,tags:{...crossing.tags,bridge}};
+    assert.deepEqual(render([host,elevated],decks,ground),baseline,'reviewed deck leaves ground paint intact');
+   }
+   const actual={...crossing,id:18};
+   assert.deepEqual(render([host,crossing,actual],decks,ground),groundPaint,'real at-grade crossing keeps its gap');
+  }
+ }
+ console.log('Reviewed bridge crossing does not clear at-grade lane paint');
+}
+
+
+// A hidden or degenerate crossing must not erase visible lane markings.
+// The fixtures are synthetic and use the same DEM/box segment thresholds
+// as the renderer; no surveyed Seattle geometry is inferred.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,32],3));
+ const host={id:10,points:[[2,16],[16,16],[30,16]],
+  tags:{highway:'residential',lanes:'2',sidewalk:'no'}};
+ const render=(roads,ground)=>{
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,roads,h,ground);
+  const mesh=scene.getObjectByName('DEM-draped street yellow');
+  return ground?{p:Array.from(mesh.geometry.attributes.position.array),i:Array.from(mesh.geometry.index.array)}:bins.yellow;
+ };
+ for(const ground of [null,terrain]){
+  const baseline=render([host],ground);
+  for(const marking of ['zebra','ladder','lines']){
+   const tags={highway:'footway',footway:'crossing','crossing:markings':marking};
+   const crossing={id:17,points:[[16,10],[16,16],[16,22]],tags};
+   const visible=render([host,crossing],ground);
+   assert.notDeepEqual(visible,baseline,'visible crossing still clears lane paint');
+   for(const highway of ['proposed','construction','raceway','corridor','elevator',undefined]){
+    assert.deepEqual(render([host,{...crossing,tags:{...tags,highway}}],ground),baseline,'hidden crossing must not clear lane paint');
+   }
+   for(const points of [[[16,16]],[[16,16],[16,16]],[[16,16],[16,16.0001]]]){
+    assert.deepEqual(render([host,{...crossing,points}],ground),baseline,'non-rendered segment must not clear lane paint');
+   }
+   const short={...crossing,points:[[16,16],[16,16.01]]};
+   if(ground)assert.notDeepEqual(render([host,short],ground),baseline,'DEM-eligible short segment');
+   else assert.deepEqual(render([host,short],ground),baseline,'box-ineligible short segment');
+  }
+ }
+ console.log('Only renderable crossing segments contribute lane paint clearance');
+}

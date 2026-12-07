@@ -231,15 +231,34 @@ function crossingLayerKey(point,tags){
  return Number(raw)+'|'+String(point);
 }
 
-function crossingClearances(roads){
+// SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+// filters underground, construction and incomplete ways before creating road
+// features. Share UW's existing render eligibility with crossing paint gaps.
+function renderableStreet(tags){
+ return !!tags.highway&&exteriorStreet(tags)&&
+  !['proposed','construction','raceway','corridor','elevator'].includes(tags.highway);
+}
+function streetSegmentMinimum(drape,deck,tags){
+ return drape&&!deck&&(!tags.bridge||tags.bridge==='no')?.001:.05;
+}
+function crossingClearances(roads,bridgeDecks,drape){
  const points=new Map();
- for(const {points:ring,tags={}} of roads){
-  if((tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
+ for(const {id,points:ring,tags={}} of roads){
+  // SNU roads.js separates crossings on bridges from surface roads. A
+  // reviewed UW deck remains elevated even if refreshed OSM tags omit bridge.
+  if(bridgeDecks.get(String(id))?.deck)continue;
+  if(!renderableStreet(tags)||(tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no')continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
   const setback=(markedCycleCrossing(tags)?streetVisualWidth(tags):(mappedRoadWidth(tags.width)||WIDTH.footway))*.65+.24;
-  for(const p of ring){
-   const key=crossingLayerKey(p,tags);
-   if(key!==null)points.set(key,Math.max(points.get(key)??0,setback));
+  // Only endpoints of segments that can actually emit crossing paint.
+  const minimum=streetSegmentMinimum(drape,null,tags);
+  for(let i=1;i<ring.length;i++){
+   const a=ring[i-1],b=ring[i];
+   if(Math.hypot(b[0]-a[0],b[1]-a[1])<minimum)continue;
+   for(const p of [a,b]){
+    const key=crossingLayerKey(p,tags);
+    if(key!==null)points.set(key,Math.max(points.get(key)??0,setback));
+   }
   }
  }
  return points;
@@ -506,7 +525,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const surfaces=Object.fromEntries(Object.keys(bins).map(k=>[k,{position:[],uv:[],index:[]}]));
  const car=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
  const crossingSigns=[];
- const crossingGaps=crossingClearances(roads);
+ const crossingGaps=crossingClearances(roads,bridgeDecks,drape);
  const {size,bytes}=roadGrain();
  function surfaceTexture(pixels){
   const texture=new T.DataTexture(pixels,size,size);
@@ -526,18 +545,22 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  // Seattle's existing zebra bars and lane dashes at OSM vertices too; the
  // DEM polygon clipper rejects degeneracy, while box/bridge strips keep
  // their established minimum length.
- function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<((type==='joint'||type==='white'||type==='yellow')&&drape&&(!tags.bridge||tags.bridge==='no')?1e-5:.05))return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
+ // KAIST makeWay drops near-duplicate input vertices; UW must keep short
+ // mapped at-grade segments rather than dropping the entire strip and its
+ // arc length. Use a 1 mm numerical guard for terrain-clipped pavement.
+ function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')?(['joint','white','yellow'].includes(type)?1e-5:.001):.05))return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
   const wx=-dz/l*width/2,wz=dx/l*width/2;
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
- for(const r of roads){const t=r.tags||{},kind=t.highway;if(!kind||!exteriorStreet(t)||['proposed','construction','raceway','corridor','elevator'].includes(kind))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
+ for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;
  const surface=roadSurface(t,motor);
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
- if(appendPedestrianArea(T,surfaces[surface],points,t,height,.062,drape))continue;
+ // A reviewed deck is authoritative even if a refreshed OSM way loses its bridge tag.
+ if(!deck&&appendPedestrianArea(T,surfaces[surface],points,t,height,.062,drape))continue;
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
  const oneWay=streetDirection(t)!==0;
  const center=opposingLaneDivider(t,lanes,w),sharedTurn=sharedTurnBounds(t,lanes,w);
@@ -552,7 +575,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    crossingSigns.push({x:x+dx*sign*2.65,z:z+dz*sign*2.65,yaw:Math.atan2(dx,dz)});
   }
  }
- for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue;
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<streetSegmentMinimum(drape,deck,t))continue;
   // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
   // builds the bridge ribbon independently of lane paint. A reviewed deck
   // must remain solid even if a refreshed OSM record acquires crossing tags.

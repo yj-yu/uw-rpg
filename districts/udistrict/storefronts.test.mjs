@@ -1900,3 +1900,25 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
     assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...extra}})),full);
   }
  }
+
+
+// Explicit bicycle-designated pedestrian areas use the same filled OSM
+// surface contract as the shared street renderer. Ordinary plazas remain
+// eligible for normal frontage adjacency; no inferred route is added.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const highway of ['footway','pedestrian']){
+  const area={id:2,tags:{highway,area:'yes',bicycle:'designated'},points:[[3.4,-1],[5.3,-1],[5.3,.1],[3.4,.1],[3.4,-1]]};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const partial=planStorefronts(input(area));
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...area,points:[...area.points].reverse()})),partial);
+  assert.deepEqual(planStorefronts(input({...area,points:area.points.slice(0,-1)})),full);
+  assert.deepEqual(planStorefronts(input({...area,points:area.points.map(([x,z])=>[x,z-2])})),full);
+  for(const tags of [{bicycle:'yes'},{bicycle:'no'},{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'roof'},{indoor:'yes'}])
+   assert.deepEqual(planStorefronts(input({...area,tags:{...area.tags,...tags}})),full);
+ }
+}

@@ -160,7 +160,11 @@ export function planStorefronts(world,batchedIds){
   // Preserve filled, mapped pedestrian access aisles as well as ribbons.
   // Match the shared KAIST-derived appendPedestrianArea input contract.
   // An ordinary plaza can abut a storefront; reserve explicit access aisles and crossings.
-  if((aisle||crossing)&&t.area==='yes'&&
+  // A mapped bicycle-designated pedestrian area is also a shared-use
+  // travel surface. Reuse the closed-ring guard used by appendPedestrianArea;
+  // do not reserve ordinary pedestrian plazas or invent a centerline.
+  const sharedUseArea=cycleLane&&['pedestrian','footway'].includes(kind);
+  if((aisle||crossing||sharedUseArea)&&t.area==='yes'&&
      surfaceTag(t.bridge)&&surfaceTag(t.tunnel)&&surfaceTag(t.indoor)&&groundLayer(t.layer)&&
      !['underground','underwater','roof','rooftop'].includes(t.location)&&validParcelRing(road.points)){
    const p=road.points.slice(0,-1);
