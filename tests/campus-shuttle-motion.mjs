@@ -351,3 +351,28 @@ assert.equal(shuttleYieldContact(originPose,null,yieldSpec),false);
 assert.equal(shuttleYieldContact(originPose,{x:2.4,z:0},undefined),true);
 assert.equal(shuttleYieldContact(originPose,{x:3,z:0},{width:4,length:8}),true);
 console.log('Oriented shuttle yielding: lateral clearance, chassis corners and rotated poses passed');
+
+
+ // Height-separated paths must not block a shuttle on the road below.
+const roadLevel=()=>10;
+const heightSpec={width:2.38,length:6.6,height:2.62};
+assert.equal(shuttleYieldContact(originPose,{x:0,z:0,y:10.85},heightSpec,roadLevel),true);
+assert.equal(shuttleYieldContact(originPose,{x:0,z:0,y:15},heightSpec,roadLevel),false);
+assert.equal(shuttleYieldContact(originPose,{x:0,z:0,y:7},heightSpec,roadLevel),false);
+assert.equal(shuttleYieldContact(originPose,{x:0,z:0,y:14},heightSpec,roadLevel),true);
+assert.equal(shuttleYieldContact(originPose,{x:0,z:-4,y:15},heightSpec,(x,z)=>10-z),true);
+assert.equal(shuttleYieldContact(originPose,{x:0,z:0,y:100},heightSpec,()=>NaN),true);
+assert.equal(shuttleYieldContact(originPose,{x:0,z:0},heightSpec,roadLevel),true);
+assert.equal(shuttleYieldContact(originPose,{x:0,z:0,y:100},heightSpec),true);
+assert.equal(shuttleYieldContact(originPose,{x:3,z:0,y:10},heightSpec,()=>{throw Error('unneeded height sample')}),false);
+const elevatedScene={children:[],add(x){this.children.push(x)}};
+const elevatedShuttle=addCampusShuttle({},elevatedScene,actual.roads,roadLevel);
+assert.ok(elevatedShuttle);
+const elevatedStart=elevatedShuttle.stats().position.slice();
+const elevatedView={x:elevatedStart[0],z:elevatedStart[2]};
+elevatedShuttle.update(.05,elevatedView,{...elevatedView,y:18});
+assert.notDeepEqual(elevatedShuttle.stats().position,elevatedStart,'bridge deck above road must not halt shuttle');
+const roadStart=elevatedShuttle.stats().position.slice();
+elevatedShuttle.update(.05,elevatedView,{x:roadStart[0],z:roadStart[2],y:10.85});
+assert.deepEqual(elevatedShuttle.stats().position,roadStart,'same-grade pedestrian must still trigger yield');
+console.log('Height-separated route and same-grade pedestrian yielding passed');
