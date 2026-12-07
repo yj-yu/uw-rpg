@@ -186,11 +186,37 @@ export function villageParkingClearance(world){
  return makeVillageRingLookup(rings);
 }
 
+// Direct KAIST riverPlants four-cardinal footprint probe, also used by the
+// SNU streetscape notRoad guard. The shared Seattle blocked callback can
+// report wetness at the query center only. Sample existing data at each edge.
+export function villageFootprintEdgesFree(blocked,x,z,radius){
+ return [[radius,0],[-radius,0],[0,radius],[0,-radius]].every(([dx,dz])=>!blocked(x+dx,z+dz,0));
+}
+
+// KAIST campus-planting.js:hedgeSections (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5)
+// samples a 3-by-3 footprint. Adapt its diagonal samples to the existing
+// circular crown envelope; keep the cardinal probes and center clearance.
+export function villageGardenFootprintFree(blocked,x,z,radius){
+ if(!villageFootprintEdgesFree(blocked,x,z,radius))return false;
+ const span=Math.SQRT2*radius;
+ return [-.5,.5].every(a=>[-.5,.5].every(b=>!blocked(x+a*span,z+b*span,0)));
+}
+
+// Keep the entire procedural CC0 footprint within the existing review window.
+// The game blocked callback checks water at its center only; use the donor's
+// edge probes against the same NHD/USGS and building collision callback.
+export function villageFurnitureFootprintFree(world,blocked,x,z,r){
+ const c=villageCenter(world);
+ return !!c&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(r)&&r>=0&&
+  Math.hypot(x-c[0],z-c[1])+r<=RADIUS&&!blocked(x,z,r)&&
+  villageGardenFootprintFree(blocked,x,z,r);
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
