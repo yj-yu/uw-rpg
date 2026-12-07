@@ -546,6 +546,18 @@ function attachWaterEvidence(target, world, prepared) {
       ...(alternative?{alternative:alternative.probeOverlap}:{})
     };
   }
+  // Even an incomplete collection can establish a positive conflict with an
+  // intact water edge. Never publish nearest distance or certify clearance
+  // from partial data; keep the other entry unknown independently.
+  if(!complete){
+    const positive=profile=>profile?.length &&
+      minimumMappedClearance(profile,segments,world).probeOverlap===true;
+    const overlap={
+      ...(target.localNhdEvidence.primaryDry!==false&&positive(target.approachProfile)?{primary:true}:{}),
+      ...(target.localNhdEvidence.alternativeDry!==false&&positive(target.alternativeApproachProfile)?{alternative:true}:{})
+    };
+    if(Object.keys(overlap).length)target.mappedWaterProbeOverlap=overlap;
+  }
   if(!complete || !shorelineSite)return;
   // Geometry has been checked independently, so preserve conflict warnings
   // even when the Lake Union model datum cannot be established.

@@ -1621,7 +1621,7 @@ test('continuous mapped edge proximity withholds headings before display roundin
     assert(p.story.includes('Alternative final-leg walking heading:'));
   }
 });
-test('continuous proximity is independent for the alternative and unavailable with incomplete evidence',()=>{
+test('continuous proximity preserves a known alternative conflict with incomplete evidence',()=>{
   const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
   const lake={name:'Lake Union',level:5.669,outer:[[12.65,.2],[12.75,.2],[12.75,1],[12.65,1],[12.65,.2]],holes:[]};
   const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
@@ -1630,8 +1630,12 @@ test('continuous proximity is independent for the alternative and unavailable wi
   assert(p.story.includes('Alternative model entry (near mapped water)'));
   assert(!p.story.includes('Alternative final-leg walking heading:'));
   const [q]=append([],w,open,{...terrainStub(()=>8),polygons:[lake,null]});
-  assert.equal(q.mappedWaterProbeOverlap,undefined);
-  assert(!q.story.includes('within the 1 m collision-probe radius'));
+  assert.deepEqual(q.mappedWaterProbeOverlap,{alternative:true});
+  assert.equal(q.mappedWaterClearance,undefined);
+  assert.deepEqual(q.localNhdEvidence,{primaryDry:null,alternativeDry:null,complete:false});
+  assert(q.story.includes('within the 1 m collision-probe radius'));
+  assert(!q.story.includes('Mapped final-leg walking heading:'));
+  assert(!q.story.includes('Alternative final-leg walking heading:'));
 });
 
 test('near-water entries retain model observations but omit validated walking comparisons',()=>{
@@ -1736,4 +1740,18 @@ test('one obstructed entry still reuses the accepted checkpoint sample',()=>{
   assert.equal(reads,1);
   assert.equal(p.alternativeApproach,undefined);
   assert.equal(p.approachProfile.at(-1).modelElevationMetres,8);
+});
+
+test('partial NHD preserves primary positive proximity but never certifies the opposite entry',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  for(const offset of [.96,1.04]){
+    const lake={name:'Lake Union',level:5.669,outer:[[7.25,offset],[7.35,offset],[7.35,offset+1],[7.25,offset+1],[7.25,offset]],holes:[]};
+    const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[null,lake]});
+    assert.deepEqual(p.mappedWaterProbeOverlap,offset<1?{primary:true}:undefined);
+    assert.equal(p.mappedWaterClearance,undefined);
+    assert.equal(p.localNhdEvidence.primaryDry,null);
+    assert.equal(p.localNhdEvidence.alternativeDry,null);
+    assert(!p.story.includes('Mapped final-leg walking heading:'));
+    assert(!p.story.includes('Alternative final-leg walking heading:'));
+  }
 });
