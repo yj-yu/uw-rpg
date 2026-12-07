@@ -135,6 +135,25 @@ export function planStorefronts(world,batchedIds){
  // shallow wall trim is not a cross-street obstruction. Explicit crossings
  // and carriageways reserve clearance at any angle.
  const aveWays=new Set(ave),surfaceStrips=[];
+ // The Seattle import also stores explicit area:highway polygons in
+ // world.areas, rather than roads. Reserve mapped cycle surfaces and
+ // explicit pedestrian access/crossing areas, not ordinary sidewalks.
+ // Reuse the same closed-ring and ground-level guards as the road areas.
+ const reserveTravelArea=(feature)=>{
+  const t=feature?.tags||{};
+  if(!surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||!surfaceTag(t.indoor)||
+     !groundLayer(t.layer)||['underground','underwater','roof','rooftop'].includes(t.location)||
+     !validParcelRing(feature.points))return;
+  const p=feature.points.slice(0,-1);
+  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+  for(const [x,z] of p){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}
+  surfaceStrips.push({p,allAngles:true,ux:0,uz:0,minX,maxX,minZ,maxZ});
+ };
+ for(const area of Array.isArray(world.areas)?world.areas:[]){
+  const t=area?.tags||{},kind=t['area:highway'];
+  if(kind==='cycleway'||['footway','pedestrian','path'].includes(kind)&&
+     (t.bicycle==='designated'||['crossing','access_aisle'].includes(t.footway)))reserveTravelArea(area);
+ }
  const motorKind=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(?:_link)?$/;
  for(const road of Array.isArray(world.roads)?world.roads:[]){
   const t=road?.tags||{},kind=t.highway||'';
@@ -164,13 +183,8 @@ export function planStorefronts(world,batchedIds){
   // travel surface. Reuse the closed-ring guard used by appendPedestrianArea;
   // do not reserve ordinary pedestrian plazas or invent a centerline.
   const sharedUseArea=cycleLane&&['pedestrian','footway'].includes(kind);
-  if((aisle||crossing||sharedUseArea)&&t.area==='yes'&&
-     surfaceTag(t.bridge)&&surfaceTag(t.tunnel)&&surfaceTag(t.indoor)&&groundLayer(t.layer)&&
-     !['underground','underwater','roof','rooftop'].includes(t.location)&&validParcelRing(road.points)){
-   const p=road.points.slice(0,-1);
-   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
-   for(const [x,z] of p){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}
-   surfaceStrips.push({p,allAngles:true,ux:0,uz:0,minX,maxX,minZ,maxZ});
+  if((aisle||crossing||sharedUseArea||kind==='cycleway')&&t.area==='yes'){
+   reserveTravelArea(road);
    continue;
   }
   if(!motor&&!walk||!Array.isArray(road.points)||t.area==='yes'||
