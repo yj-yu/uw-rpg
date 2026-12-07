@@ -1797,3 +1797,31 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  // The wider default cycleway envelope also protects parallel travel.
  assert.deepEqual(planStorefronts(input({...lane,tags:{highway:'cycleway'}}))[0].visibleBays,[0,2,3]);
 }
+
+// Explicit access and crossing tags can also appear on pedestrian/path ways.
+// Protect these alternative classes and mapped bicycle crossing areas, not
+// ordinary plazas. Preserve elevation-separated geometry and way reversal.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source),flat=storefrontVertices(full,()=>0);
+ const line=[[4.5,-6],[4.5,1]],area=[[3.5,-1],[5.5,-1],[5.5,1],[3.5,1],[3.5,-1]];
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const tags of [
+  {highway:'path',footway:'crossing'},
+  {highway:'pedestrian',footway:'crossing'},
+  {highway:'path',footway:'access_aisle'},
+  {highway:'pedestrian',footway:'access_aisle'},
+  {highway:'cycleway',cycleway:'crossing',area:'yes'},
+  {highway:'pedestrian',footway:'access_aisle',area:'yes'}
+ ]){
+  const road={id:2,tags:{...tags,width:'1.2'},points:tags.area?area:line};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const partial=planStorefronts(input(road));
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<flat.positions.length);
+  assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+  for(const tag of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'}])
+   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tag}})),full);
+ }
+ assert.deepEqual(planStorefronts({...source,roads:[...source.roads,{id:2,tags:{highway:'pedestrian',area:'yes'},points:area}]}),full);
+}
