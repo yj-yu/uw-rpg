@@ -15,8 +15,8 @@ for(const list of [null,[],[allen],[entry,entry],[entry,{...entry,mesh:{}}],[ent
  [entry,{...allen,glbFile:entry.glbFile}],[entry,{...allen,mesh}],[{...entry,holes:[]}],
  [{...entry,id:222831554}],[{...entry,glbFile:'other.glb'}]])
  assert.equal(selectRegisteredCampusSuzzallo(list),null);
-let calls=0;
-const loader={loadAsync:()=>{calls++;return Promise.resolve({scene:{}})}};
+let calls=0,sceneReads=0;
+const loader={loadAsync:()=>{calls++;return Promise.resolve({get scene(){sceneReads++;return {};}})}};
 assert.equal(await loadRegisteredCampusSuzzalloRoofLOD({},[entry,entry],loader),null);
 assert.equal(calls,0);
 const registry=[entry,allen];
@@ -24,4 +24,7 @@ const pending=loadRegisteredCampusSuzzalloRoofLOD({},registry,loader);
 registry.push({...entry,mesh:{}});
 assert.equal(await pending,null);
 assert.equal(calls,2);
+// A null alone could also mean a rejected mock GLB. Verify that the late
+// duplicate prevents even accessing either decoded scene.
+assert.equal(sceneReads,0);
 console.log('Suzzallo registry identity and late duplicate guard passed (mock transport, real OSM rings)');
