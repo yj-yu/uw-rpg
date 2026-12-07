@@ -769,6 +769,17 @@ for(const b of hits){
    assert(Math.abs(g.y-g.ht/2-.56)<1e-8);
    assert(Math.abs(g.y+g.ht/2-(a.y-a.ht/2-.08))<1e-8);
    assert(g.w<a.w);
+   const heads=p.panels.filter(q=>q.gatesHangingHead&&q.edge===a.edge&&Math.abs(q.t-a.t)<1e-8);
+   assert.equal(heads.length,1);
+   const head=heads[0];
+   assert.equal(head.mat,'black');assert.equal(head.angle,g.angle);
+   assert(Math.abs(head.w-g.w)<1e-8);
+   assert(Math.abs(head.y-head.ht/2-(g.y+g.ht/2))<1e-8);
+   assert(Math.abs(head.y+head.ht/2-(a.y-a.ht/2))<1e-8);
+   const headNormal=q=>(q.x-g.x)*Math.sin(g.angle)+(q.z-g.z)*Math.cos(g.angle);
+   assert(Math.abs(headNormal(head)+head.d/2-headNormal(a)-a.d/2)<1e-8);
+   assert(headNormal(head)-head.d/2<g.d/2);
+   assert(Math.abs((head.x-g.x)*Math.cos(g.angle)-(head.z-g.z)*Math.sin(g.angle))<1e-8);
    const along=q=>(q.x-g.x)*Math.cos(g.angle)-(q.z-g.z)*Math.sin(g.angle);
    const normal=q=>(q.x-g.x)*Math.sin(g.angle)+(q.z-g.z)*Math.cos(g.angle);
    const frame=p.panels.filter(q=>q.mat==='black'&&q.d===.105&&q.edge===g.edge&&Math.abs(q.y-g.y)<g.ht/2+1e-8&&Math.abs(along(q))<=g.w/2+1e-8&&Math.abs(normal(q)-.07)<1e-8);

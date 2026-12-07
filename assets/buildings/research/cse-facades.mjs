@@ -599,6 +599,14 @@ export function researchPlan(b) {
         add("glass",t,cy,gw,gh,.085,.065);
         for(const side of [-1,1])add("black",t+side*(gw/2-.025),cy,.05,gh,.105,.135);
         for(const yy of [bottom+.025,top-.025])add("black",t,yy,gw-.10,.05,.105,.135);
+        // Close the modeled 80 mm head gap with a dark metal return from
+        // the recessed glazing to the projecting clay face. This section is
+        // illustrative; the street image does not resolve its dimensions.
+        const clayBottom=center-panelHeight/2,front=depth+.045,inner=.08;
+        if(clayBottom>top&&front>inner){
+         add("black",t,(top+clayBottom)/2,gw,clayBottom-top,front-inner,(front+inner)/2);
+         panels.at(-1).gatesHangingHead=true;
+        }
        }
       }
       add(mat,t,center,w,panelHeight,depth,depth/2+.045);
