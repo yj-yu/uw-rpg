@@ -147,7 +147,10 @@ export function planStorefronts(world,batchedIds){
   const aisle=pedestrianKind&&t.footway==='access_aisle';
   // A separately mapped at-grade cycleway is a travel lane, not ordinary
   // sidewalk adjacency. Protect its full shared width even parallel to a shop.
-  const cycleLane=kind==='cycleway'||kind==='path'&&t.bicycle==='designated';
+  // OSM also uses bicycle=designated on footways and pedestrian ways.
+  // Use their actual shared street width, including separately mapped
+  // shared-use sidewalks; bicycle=yes alone does not designate a lane.
+  const cycleLane=kind==='cycleway'||pedestrianKind&&t.bicycle==='designated';
   // Explicit mapped tracks are also travel corridors (shared renderer WIDTH.track).
   // Keep ordinary paths and plazas eligible for their normal frontage adjacency.
   const trackLane=kind==='track';
