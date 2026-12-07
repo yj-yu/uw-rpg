@@ -791,6 +791,13 @@ function withFieldNotes(target) {
         alternative?.minimumMetres<0?'alternative':null].filter(Boolean);
       if(below.length)notes.push('Field task: '+below.join(' and ')+(below.length===1?' entry has':' entries have')+
         ' model samples below the water datum despite being outside mapped NHD water. Record the discrepancy; elevation alone does not establish flooding or connectivity.');
+      // Distinguish a sampled profile spanning the datum from one entirely
+      // below it. Compare only the displayed ranges; do not infer where a
+      // real shoreline or a water crossing lies between model samples.
+      const spanning=[primary&&primary.minimumMetres<0&&primary.maximumMetres>0?'primary':null,
+        alternative&&alternative.minimumMetres<0&&alternative.maximumMetres>0?'alternative':null].filter(Boolean);
+      if(spanning.length)notes.push('Field task: '+spanning.join(' and ')+(spanning.length===1?' entry spans':' entries span')+
+        ' the model water datum at the displayed precision. Compare the signed elevation profiles; this is not a mapped water crossing.');
     }
     const difference=w.modelGroundMinusWaterMetres;
     if(Number.isFinite(difference))
