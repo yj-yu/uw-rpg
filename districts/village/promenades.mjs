@@ -203,6 +203,23 @@ export function villageDedicatedAreaClearance(world){
  return makeVillageRingLookup(rings);
 }
 
+// Reserve mapped planting beds and artificial turf before procedural decoration.
+// Reuse SNU streetscape.js busy/mark (blob 80517567255ec4601968c7afa8a3262a38ec5b4f)
+// and the KAIST campus-planting.js hedgeSections footprint guard (blob
+// 5d69dc1e42a431b5d8ba34b53b29396334097ca5) through the existing Village ring index.
+// Only explicit OSM ground polygons are reserved; general lawns, parks and
+// pedestrian collision remain unchanged. No surveyed furniture is inferred.
+export function villagePlantingClearance(world){
+ const rings=[...(world.areas||[]),...(world.roads||[])]
+  .filter(a=>{
+   const t=a?.tags||{};
+   return isGroundTagged(t)&&(t.leisure==='garden'||t.natural==='scrub'||
+    t.landuse==='flowerbed'||(t.landuse==='grass'&&t.surface==='artificial_turf'));
+  })
+  .map(a=>a.points).filter(validClosedRing).map(ringBounds);
+ return makeVillageRingLookup(rings);
+}
+
 // Direct KAIST riverPlants four-cardinal footprint probe, also used by the
 // SNU streetscape notRoad guard. The shared Seattle blocked callback can
 // report wetness at the query center only. Sample existing data at each edge.
@@ -234,6 +251,6 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
