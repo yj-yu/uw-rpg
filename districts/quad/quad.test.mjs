@@ -3286,3 +3286,31 @@ console.log('Quad extent regression: detailed park, facade and grove inventory')
  }
  console.log('Mixed OSM ID representation preserves exact tree identity and fallback');
 }
+
+
+// A partial OSM refresh can lose species tags on a stale copy of a tree
+// whose canonical numeric/string ID already has a mapped Yoshino model.
+// Keep unrelated tree nodes and all records beyond the Quad park intact.
+{
+ const park=[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]];
+ for(let i=0;i<32;i++){
+  const id=10001+i;
+  for(const [a,b] of [[id,String(id)],[String(id),id]]){
+   const chosen={id:a,point:[0,0],tags:{species:'Yoshino cherry'}};
+   const stale={id:b,point:[2,2],tags:{}};
+   const neighbor={id:id+1000,point:[2.2,2],tags:{}};
+   const outside={id:b,point:[20,20],tags:{}};
+   const unknown={point:[3,3],tags:{}};
+   const trees=[chosen,stale,neighbor,outside,unknown];
+   const remaining=quadRemainingTrees(trees,[[0,0]],[a],park);
+   assert.equal(remaining.length,3);
+   assert(remaining[0]===neighbor&&remaining[1]===outside&&remaining[2]===unknown);
+   const block=quadLandcoverBlocker(remaining,[[0,0]]);
+   assert(block(2,2));
+   assert(!block(2.2,2));
+   assert(quadRemainingTrees(trees,[[0,0]]).includes(stale));
+   assert(trees.length===5&&chosen.point[0]===0);
+  }
+ }
+ console.log('Quad generic visual inventory: stale mixed-ID copies suppressed without moving distinct nodes');
+}
