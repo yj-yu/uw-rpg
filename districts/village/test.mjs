@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance} from './promenades.mjs';
 // The shared loader must not seed ground furniture from grade-separated or
 // polygon-boundary routes. A long crossing segment remains in the road grid.
 const furnitureRoadOrigin=[-122.308,47.655], furnitureRoadCenter=villageCenter({origin:furnitureRoadOrigin});
@@ -17,6 +17,22 @@ const furnitureRoadFixtures=[
 ];
 assert.deepEqual(villageFurnitureRoads({origin:furnitureRoadOrigin,roads:furnitureRoadFixtures}).map(r=>r.id),[1,2,9]);
 console.log('Village furniture road classification fixtures:',furnitureRoadFixtures.length);
+
+// Preserve the approach to a mapped crossing, even if its paint is unmarked.
+const crossingFixtures=[
+ furnitureRoad(21,{...foot,footway:'crossing',crossing:'unmarked'},[[0,0],[0,10]]),
+ furnitureRoad(22,{highway:'cycleway',cycleway:'crossing'},[[30,0],[30,10]]),
+ furnitureRoad(23,{...foot,footway:'crossing',bridge:'yes'},[[60,0],[60,10]]),
+ furnitureRoad(24,{...foot,footway:'crossing',tunnel:'yes'},[[90,0],[90,10]]),
+ furnitureRoad(25,{...foot},[[120,0],[120,10]]),
+ furnitureRoad(26,{...foot,footway:'crossing',area:'yes'},[[150,0],[150,10]]),
+ furnitureRoad(27,{...foot,footway:'crossing',layer:'0',bridge:'no'},[[-10,40],[0,40],[0,50]]),
+ furnitureRoad(28,{...foot,footway:'crossing'},[[180,0],[180,0]])
+];
+const crossingHit=villageCrossingClearance({origin:furnitureRoadOrigin,roads:crossingFixtures});
+const crossingChecks=[[0,5,1.4,true],[2.49,5,1.4,true],[2.51,5,1.4,false],[0,-2.49,1.4,true],[0,-2.51,1.4,false],[30,5,1.4,true],[60,5,1.4,false],[90,5,1.4,false],[120,5,1.4,false],[150,5,1.4,false],[-5,40,1.4,true],[0,45,1.4,true],[180,0,1.4,false]];
+for(const [x,z,r,want] of crossingChecks)assert.equal(crossingHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
+console.log('Village mapped crossing clearance fixtures:',crossingChecks.length);
 
 function gradeTests(assert,flatOK){
  const fixtures=[
@@ -166,6 +182,23 @@ assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.
 const scene=new T.Scene();assert(addVillagePaving(T,scene,p.promenades,height));assert.equal(scene.children.length,1);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+const mappedCrossingHit=villageCrossingClearance(world);
+let mappedCrossingWays=0,mappedCrossingChecks=0;
+for(const road of villageFurnitureRoads(world)){
+ if(road.tags.footway!=='crossing'&&road.tags.cycleway!=='crossing')continue;
+ let checked=false;
+ for(let i=1;i<road.points.length;i++){
+  const a=road.points[i-1],b=road.points[i];
+  if(Math.hypot(b[0]-a[0],b[1]-a[1])<=.05)continue;
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+  if(!inVillage(world,x,z))continue;
+  assert(mappedCrossingHit(x,z,1.4),'Keep mapped crossing approach '+road.id);
+  mappedCrossingChecks++;checked=true;
+ }
+ if(checked)mappedCrossingWays++;
+}
+assert(mappedCrossingWays>0,'Expected actual Village mapped crossings');
+console.log('Mapped Village crossing clearance:',{ways:mappedCrossingWays,segments:mappedCrossingChecks});
 const furnitureRoads=villageFurnitureRoads(world);
 assert(furnitureRoads.length>0);
 assert(furnitureRoads.every(r=>world.roads.includes(r)&&r.tags.area!=='yes'&&(!r.tags.bridge||r.tags.bridge==='no')&&(!r.tags.tunnel||r.tags.tunnel==='no')&&(!r.tags.layer||String(r.tags.layer)==='0')));

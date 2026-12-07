@@ -260,11 +260,32 @@ export function villageFurnitureRoads(world){
  });
 }
 
+// SNU streetscape.js nearCW/lampOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f)
+// keeps street furniture 2.5 m from crossing endpoints. Reuse that procedural
+// center clearance for the shared 1.4 m CC0 footprint (1.1 m extra), measured
+// against actual Seattle crossing segments, including unmarked crossings.
+// KAIST campus-roads.js makeWay also recognizes cycleway=crossing.
+// These are decorative setbacks, not surveyed curb ramps or collision changes.
+export function villageCrossingClearance(world){
+ const segments=[];
+ for(const road of villageFurnitureRoads(world)){
+  const t=road.tags;
+  if(t.footway!=='crossing'&&t.cycleway!=='crossing')continue;
+  const p=road.points;
+  for(let i=1;i<p.length;i++){
+   const a=p[i-1],b=p[i];
+   if(validVillagePoint(a)&&validVillagePoint(b)&&Math.hypot(b[0]-a[0],b[1]-a[1])>.05)
+    segments.push([a,b,1.1]);
+  }
+ }
+ return makeVillageSegmentLookup(segments);
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:villageFurnitureRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||nearCrossing(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
