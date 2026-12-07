@@ -1808,3 +1808,29 @@ test('stale active highway tags cannot override prefixed construction or retired
   const w={...world,roads:[{...trail,tags:{...trail.tags,construction:'no',razed:'no',destroyed:'no'}}]};
   assert.equal(ai2DiscoveryTargets(w,open).length,1);
 });
+
+test('datum-spanning exercise identifies each independent dry entry without claiming a water crossing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const [zero,label] of [[8,'primary'],[12,'alternative']]){
+    const height=x=>lake.level+(x-zero)*.1;
+    const [p]=append([],w,open,{...terrainStub(height),polygons:[lake]});
+    assert(p);
+    assert(p.story.includes(label+' entry spans the model water datum'));
+    assert(p.story.includes('this is not a mapped water crossing'));
+    assert(!p.story.includes((label==='primary'?'alternative':'primary')+' entry spans the model water datum'));
+  }
+});
+test('datum-spanning exercise is omitted for entirely below or rounded-zero profiles and conflicting water',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const height of [()=>5.4,x=>lake.level+(x-8)*.001]){
+    const [p]=append([],w,open,{...terrainStub(height),polygons:[lake]});
+    assert(p);
+    assert(!p.story.includes('spans the model water datum'));
+  }
+  const conflict={name:'Other mapped water',level:5.669,outer:[[7.9,-.2],[8.1,-.2],[8.1,.2],[7.9,.2],[7.9,-.2]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(x=>lake.level+(x-8)*.1),polygons:[lake,conflict]});
+  assert.equal(p.localNhdEvidence.primaryDry,false);
+  assert(!p.story.includes('spans the model water datum'));
+});
