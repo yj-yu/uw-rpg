@@ -213,7 +213,7 @@ assert.deepEqual(behind[0].visibleBays,clear[0].visibleBays);
 const splitThin=planStorefronts({...partialWorld,roads:[splitRoad(10,-20,1),splitRoad(11,1,32)],buildings:[...partialWorld.buildings,{...blocker,points:thin}]});
 assert.deepEqual(splitThin[0].visibleBays,[1,2,3]);
 
-// The generic drip edge is a closed five-face projection seated on the flat sill.
+// The generic drip edge has a chamfered exposed lip and is seated on the flat sill.
 for(const p of [fixture,reverse]){
  const mesh=storefrontVertices([p],()=>0),verts=[];
  const normals=new Set();
@@ -226,14 +226,15 @@ for(const p of [fixture,reverse]){
   for(let j=i;j<i+9;j+=3)verts.push(mesh.positions.slice(j,j+3));
   assert.ok(mesh.materialIndices[1].includes(i/3));
  }
- assert.equal(verts.length,30);
- assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,0','1,0,0']);
+ assert.equal(verts.length,42);
+ assert.deepEqual([...normals].sort(),['-1,0,0','0,-1,0','0,0,-1','0,1,-1','0,1,0','1,0,0']);
  assert.ok(verts.every(([x,y,z])=>x>=.275-1e-9&&x<=2.625+1e-9&&y>=.418-1e-9&&y<=.482+1e-9&&z>=-.075-1e-9&&z<=-.035+1e-9));
  assert.ok(verts.some(v=>Math.abs(v[2]+.075)<1e-9));
  const upperAt=z=>Math.max(...verts.filter(v=>Math.abs(v[2]-z)<1e-9).map(v=>v[1]));
  // The rear edge remains seated on the sill; the outer edge drains away.
  assert.ok(Math.abs(upperAt(-.035)-.482)<1e-9);
- assert.ok(Math.abs(upperAt(-.075)-.476)<1e-9);
+ assert.ok(Math.abs(upperAt(-.071)-.476)<1e-9);
+ assert.ok(Math.abs(upperAt(-.075)-.472)<1e-9);
  assert.ok(Math.abs(Math.min(...verts.map(v=>v[1]))-.418)<1e-9);
 }
 
@@ -406,7 +407,7 @@ const flashingTriangles=exact.colors.filter((v,i)=>i%9===0&&(v===.22||v===.22*.7
 const shelteredTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.22*.78).length;
 assert.equal(shelteredTriangles,flashingTriangles/7);
 const sillTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.21).length;
-assert.equal(flashingTriangles*5,sillTriangles*7);
+assert.equal(flashingTriangles,sillTriangles);
 assert.ok(flashingTriangles>0&&flashingTriangles%14===0);
 
 // Close the fascia-to-wall gap with an upward-facing surface, not a
@@ -1047,7 +1048,7 @@ assert.equal(trimY.length,42);
 assert.ok(Math.min(...trimY)>1.2);
 assert.ok(Math.max(...trimY)<Math.min(...raisedSill));
 const trimTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.205).length;
-assert.equal(trimTriangles*10,sillTriangles*14);
+assert.equal(trimTriangles,sillTriangles);
 console.log(JSON.stringify({plinthTrimTriangles:trimTriangles,trimBays:trimTriangles/14}));
 
 
