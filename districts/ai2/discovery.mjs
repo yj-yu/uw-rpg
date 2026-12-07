@@ -425,7 +425,15 @@ function minimumMappedClearance(profile,segments,world) {
   let distance=Infinity;
   for(let i=1;i<profile.length;i++){
     const a=profile[i-1].xz,b=profile[i].xz;
+    const minX=Math.min(a[0],b[0]),maxX=Math.max(a[0],b[0]);
+    const minZ=Math.min(a[1],b[1]),maxZ=Math.max(a[1],b[1]);
     for(const [c,d] of segments){
+      // Bounding-box separation is a lower bound, not an approximate
+      // shoreline distance. Skip only edges strictly beyond the best exact
+      // distance so near edges and the collision-radius equality survive.
+      const dx=Math.max(0,minX-Math.max(c[0],d[0]),Math.min(c[0],d[0])-maxX);
+      const dz=Math.max(0,minZ-Math.max(c[1],d[1]),Math.min(c[1],d[1])-maxZ);
+      if(Math.hypot(dx,dz)>distance+1e-9)continue;
       distance=Math.min(distance,pointSegmentDistance(a,c,d),pointSegmentDistance(b,c,d),
         pointSegmentDistance(c,a,b),pointSegmentDistance(d,a,b));
     }
