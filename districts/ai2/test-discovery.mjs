@@ -1707,3 +1707,33 @@ test('datum offsets retain unrounded samples even near the journal rounding thre
   assert.equal(p.waterEvidence.modelGroundMinusWaterMetres,0);
   assert(!p.story.includes('model samples below the water datum'));
 });
+
+test('both Ai2 entries share one checkpoint DEM sample without resampling the journal elevation',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  let reads=0,checkpointReads=0;
+  const [p]=append([],w,open,{...terrainStub((x,z)=>{
+    reads++;
+    if(x===10&&z===0)checkpointReads++;
+    return 8+(x-10)*.1;
+  }),polygons:[lake]});
+  assert(p);
+  assert.equal(checkpointReads,1);
+  assert.equal(reads,25);
+  assert.equal(p.observation.groundElevationMetres,8);
+  assert.equal(p.approachProfile.at(-1).modelElevationMetres,8);
+  assert.equal(p.alternativeApproachProfile.at(-1).modelElevationMetres,8);
+  assert.equal(p.waterEvidence.modelGroundMinusWaterMetres,2.3);
+});
+test('one obstructed entry still reuses the accepted checkpoint sample',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  let reads=0;
+  const [p]=select(w,x=>x>12,(x,z)=>{
+    if(x===10&&z===0)reads++;
+    return 8;
+  });
+  assert(p);assert.equal(p.x,10);
+  assert.equal(reads,1);
+  assert.equal(p.alternativeApproach,undefined);
+  assert.equal(p.approachProfile.at(-1).modelElevationMetres,8);
+});
