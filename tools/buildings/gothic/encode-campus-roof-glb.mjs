@@ -13,8 +13,9 @@ export function encodeCampusRoofGlb(root){
     const bytes=new Uint8Array(normal?values.length/3*8:values.length*size),view=new DataView(bytes.buffer);
     for(let i=0;i<values.length;i++){
       if(!Number.isFinite(values[i]))throw Error('Non-finite roof attribute');
-      if(component===5123){if(values[i]<0||values[i]>65535||!Number.isInteger(values[i]))throw Error('Invalid roof index');view.setUint16(i*size,values[i],true);}
-      else if(component===5121){if(values[i]<0||values[i]>255||!Number.isInteger(values[i]))throw Error('Invalid roof byte');view.setUint8(i,values[i]);}
+      if(component===5123){if(values[i]<0||values[i]>=65535||!Number.isInteger(values[i]))throw Error('Invalid roof index');view.setUint16(i*size,values[i],true);}
+      else if(component===5125){if(values[i]<0||values[i]>=4294967295||!Number.isInteger(values[i]))throw Error('Invalid roof index');view.setUint32(i*size,values[i],true);}
+      else if(component===5121){if(values[i]<0||values[i]>(target===34963?254:255)||!Number.isInteger(values[i]))throw Error('Invalid roof byte');view.setUint8(i,values[i]);}
       else if(normal){if(Math.abs(values[i])>1.00001)throw Error('Invalid roof normal');view.setInt16(Math.floor(i/3)*8+(i%3)*2,Math.round(Math.max(-1,Math.min(1,values[i]))*32767),true);}
       else view.setFloat32(i*size,values[i],true);
     }
@@ -59,7 +60,9 @@ export function encodeCampusRoofGlb(root){
     });
     const attrs={POSITION:append(pos,5126,'VEC3',34962),NORMAL:append(nor,5122,'VEC3',34962)};
     if(g.attributes.color)attrs.COLOR_0=append(col,5121,'VEC4',34962);
-    const indices=append(packedIndices,seen.size<=256?5121:5123,'SCALAR',34963);
+    // glTF forbids the maximum value of an index component type (fixed
+    // primitive restart in WebGL 2). Color bytes may still use 255.
+    const indices=append(packedIndices,seen.size<=255?5121:seen.size<=65535?5123:5125,'SCALAR',34963);
     const material=j.materials.length;
     const baseColor=m.userData.gothicUntexturedColor??[m.color.r,m.color.g,m.color.b];
     j.materials.push({name:mesh.name,pbrMetallicRoughness:{baseColorFactor:[...baseColor,1],metallicFactor:m.metalness,roughnessFactor:m.roughness}});
