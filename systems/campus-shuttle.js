@@ -134,6 +134,20 @@ const sample=sampleShuttleRoute;
 // A short continuous-clear interval prevents stop/start chatter at the edge
 // of the swept player envelope. The immediate stop still takes precedence.
 // Use simulation time (not wall clock) so a background tab cannot clear it.
+// KAIST vehicles.js contains() uses the chassis-local oriented rectangle
+// (blob 71783fcdcce7f224d6617f15e5a02047eff186c0). UW uses the existing
+// vehicle spec and conservative game clearance; this is a yield check,
+// not a physical collision solver or a survey of sidewalk widths.
+export function shuttleYieldContact(p,player,spec){
+  if(!player||![p.x,p.z,p.yaw,player.x,player.z].every(Number.isFinite))return false;
+  const width=Number.isFinite(spec?.width)&&spec.width>0?spec.width:2.38;
+  const length=Number.isFinite(spec?.length)&&spec.length>0?spec.length:6.6;
+  const dx=player.x-p.x,dz=player.z-p.z;
+  const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw);
+  return Math.abs(dx*cos-dz*sin)<=width/2+1.3 &&
+         Math.abs(dx*sin+dz*cos)<=length/2+1.3;
+}
+
 export function shuttleYieldHold(remaining,blocked,dt){
   if(blocked)return .4;
   if(!Number.isFinite(dt)||dt<=0)return remaining;
@@ -283,7 +297,7 @@ export function addCampusShuttle(T,scene,roads,height) {
       // motivates checking successive positions; UW keeps its mapped loop.
       const blocked=Boolean(player)&&[0,1.5,3,4.5,6].some(d=>{
         const p=pose(motion.at+d);
-        return Math.hypot(p.x-player.x,p.z-player.z)<4.6;
+        return shuttleYieldContact(p,player,shuttle.userData.spec);
       });
       const cruise=shuttleCruiseSpeed(current.yaw,next.yaw);
       const beforeSpeed=motion.speed;
