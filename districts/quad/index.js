@@ -962,6 +962,10 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     branch([x,quadTrunkBase(x,z,heightAt,trunkRadius,y,fork),z],fork,trunkRadius,0x473c34);
     // Root flares stay within the original 0.8 m trunk clearance; follow the DEM.
     const roads=groveRoads[siteIndex];
+    // Reuse the existing airborne surface broad phase for static petals.
+    // Interior triangle samples multiply the startup queries; retain exact
+    // strip/fan tests and the unindexed root clearance. No geometry changes.
+    const petalRoads=season==='spring'?quadRoadSurfaceIndex(roads):null;
     const rootBlocked=(px,pz,r)=>woodBlocked(px,pz,r)||roads.some(strip=>quadRoadClearance([px,pz],strip)<r);
     // Embed the tapered outer root into the inner flare using the existing
     // KAIST-derived limb overlap. Leave its buried tip and the trunk fixed.
@@ -1009,11 +1013,11 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       // Fit the existing seeded petal scatter to the stock smaller southwest crowns.
       // Keep the 0.5 m inner radius and all candidate draws; recheck the actual DEM and roads.
       const a=rnd()*6.28,r=.5+Math.sqrt(rnd())*(4.2*shapeScale),px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
-      const surfaceBias=quadPetalLift(px,pz,roads);
+      const surfaceBias=quadPetalLift(px,pz,petalRoads(px,pz));
       // Match the woody/crown exact OSM footprint guard; a cardinal-only
       // collision probe can miss the corner of a facade below a fallen petal.
       const frame=quadPetalFrame(px,pz,heightAt,woodBlocked,surfaceBias,terrainGrade),s=[.018+rnd()*.022,1,.013+rnd()*.014],rotation=rnd()*6.28;
-      if(frame)petals.push({...frame,s,a:rotation,surfaceBias,roadSurfaces:roads,color:hues[i%hues.length]});
+      if(frame)petals.push({...frame,s,a:rotation,surfaceBias,roadSurfaces:petalRoads,color:hues[i%hues.length]});
     }
   }
   function batch(name,geometry,rows,apply,makeMaterial){
@@ -1165,7 +1169,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
       // and fan support at each actual vertex; keep the centre bias as a
       // minimum so existing clearances are never reduced.
       const lift=quadPetalSupportLift(T,petalGeo,matrix,heightAt,
-        (x,z)=>Math.max(surfaceBias,quadPetalLift(x,z,roadSurfaces)),vertex,true,true);
+        (x,z)=>Math.max(surfaceBias,quadPetalLift(x,z,roadSurfaces(x,z))),vertex,true,true);
       if(!Number.isFinite(lift)){
         // Preserve the seeded slot and translation, but render no geometry.
         // The existing exact height guard must cover the whole silhouette,
