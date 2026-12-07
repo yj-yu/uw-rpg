@@ -49,9 +49,9 @@ export function planStorefronts(world,batchedIds){
   const width=streetVisualWidth(r.tags),sides=sidewalkSigns(r.tags,/secondary|tertiary|residential/.test(r.tags.highway))
    .map(sign=>flipped?-sign:sign);
   const setbacks=[-1,1].map(sign=>Math.max(6,width/2+(sides.includes(sign)?1.7:0)+.08));
-  // Match systems/streets.js: retain actual short mapped surface segments.
-  // Discard only segments below the shared 5 cm road mesh threshold.
-  if(Number.isFinite(sl)&&sl>=.05)segments.push({s:{a,b,id:r.id},sx,sz,sl,setbacks,
+  // Match the surveyed (DEM-draped) shared street ribbon threshold.
+  // Its bend fans retain the separate 5 cm minimum below.
+  if(Number.isFinite(sl)&&sl>=.001)segments.push({s:{a,b,id:r.id},sx,sz,sl,setbacks,
    minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[1],b[1]),maxZ:Math.max(a[1],b[1])});
  }
  // Preserve valid triangular neighboring footprints, even when the input
@@ -174,7 +174,7 @@ export function planStorefronts(world,batchedIds){
    const a=road.points[i-1],b=road.points[i];
    if(!station(a)||!station(b))continue;
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-   if(!Number.isFinite(len)||len<.05)continue;
+   if(!Number.isFinite(len)||len<.001)continue;
    const nx=-dz/len,nz=dx/len;
    const addStrip=(l,r,allAngles,carriageway=false)=>{
     const p=[[a[0]-nx*l,a[1]-nz*l],[b[0]-nx*l,b[1]-nz*l],
@@ -193,7 +193,7 @@ export function planStorefronts(world,batchedIds){
     if(station(c)){
      const vx=c[0]-b[0],vz=c[1]-b[1],second=Math.hypot(vx,vz);
      const turn=Math.atan2(dx*vz-dz*vx,dx*vx+dz*vz);
-     if(Number.isFinite(second)&&second>=.05&&Math.abs(turn)>=.025&&Math.abs(turn)<=Math.PI-.05){
+     if(len>=.05&&Number.isFinite(second)&&second>=.05&&Math.abs(turn)>=.025&&Math.abs(turn)<=Math.PI-.05){
       const angle=Math.atan2(dz,dx)-Math.sign(turn)*Math.PI/2;
       const pieces=Math.ceil(Math.abs(turn)/.38),p=[b];
       for(let j=0;j<=pieces;j++){
