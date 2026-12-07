@@ -67,10 +67,9 @@ const maxApproachGrade=.25;
 // Half-metre samples reduce the chance of averaging out a short steep rise
 // and fall across a DEM triangle boundary. This is not a survey guarantee.
 const approachSampleSpacing=.5;
-function validatedApproach(p, points, blocked, height, direction) {
-  let x=p.x,z=p.z,remaining=6,previous=height(x,z),maxGrade=0;
-  if(!Number.isFinite(previous))return null;
-  const checkpointElevation=previous, route=[[x,z]];
+function validatedApproach(p, points, blocked, height, direction, checkpointElevation) {
+  let x=p.x,z=p.z,remaining=6,previous=checkpointElevation,maxGrade=0;
+  const route=[[x,z]];
   // Retain the exact validated DEM samples for a future journal profile.
   // Distances are along the mapped polyline, not the entry chord.
   const samples=[{distanceFromCheckpoint:0,xz:[x,z],elevation:previous}];
@@ -213,14 +212,16 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
            !result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) || !clearCheckpoint(p,blocked))return false;
         // Report the gentler of the two independently validated approaches.
         // This is invariant to OSM way reversal; null means no safe approach.
-        const approaches=[validatedApproach(p,r.points,blocked,height,1),validatedApproach(p,r.points,blocked,height,-1)].filter(g=>g!==null);
+        // Sample the shared endpoint once per candidate. Both walking profiles,
+        // their net rises and the journal ground elevation use this same value.
+        const y=height(p.x,p.z);
+        if(!Number.isFinite(y))return false;
+        const approaches=[validatedApproach(p,r.points,blocked,height,1,y),validatedApproach(p,r.points,blocked,height,-1,y)].filter(g=>g!==null);
         if(!approaches.length)return false;
         // Ties use the entry coordinates, then the mapped route itself, so
         // reversing OSM node order cannot flip the suggested entry direction.
         approaches.sort((a,b)=>a.maxGrade-b.maxGrade || a.points[0][0]-b.points[0][0] || a.points[0][1]-b.points[0][1] || (JSON.stringify(a.points)<JSON.stringify(b.points)?-1:JSON.stringify(a.points)>JSON.stringify(b.points)?1:0));
         const [chosen,alternate]=approaches;
-        const y=height(p.x,p.z);
-        if(!Number.isFinite(y))return false;
         // Values describe the rendered dry-ground model, not a survey, water
         // depth or accessibility rating. The shared terrain loader validates NAVD88.
         p.observation={approachMetres:6,maxSampledGradePercent:Math.round(chosen.maxGrade*1000)/10,groundElevationMetres:Math.round(y*10)/10,
