@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const asModule=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const src=readFileSync(new URL('../systems/campus-shuttle.js',import.meta.url),'utf8');
-const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:0,toArray(){return [this.x,this.y,this.z]}},children:[],userData:{animate(dt){this.lastDt=dt;}}}}
+const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:0,toArray(){return [this.x,this.y,this.z]}},children:[],userData:{animate(dt,speed,steer){this.lastDt=dt;this.lastSpeed=speed;this.lastSteer=steer;}}}}
 export function placeVehicleOnGround(mesh,x,z,yaw,height){Object.assign(mesh.position,{x,y:height(x,z),z});mesh.yaw=yaw;}`);
 // Load the real shared road adapters; no duplicate width/lane rules in the fixture.
 const streets=new URL('../systems/streets.js',import.meta.url).href;
-const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset,shuttleExitManeuver}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
+const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset,shuttleExitManeuver,shuttleWheelMotion}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
 let s={at:99.98,nextAt:100,nextIndex:0,speed:.05,waiting:0};
 advanceShuttleMotion(s,.5,100,[0,40],7.2,false);
 assert.equal(s.at,100);
@@ -188,3 +188,33 @@ assert.equal(shuttleExitManeuver([[0,0],[1,0]],[[1,0],[1,1]]),'right');
 assert.equal(shuttleExitManeuver([[0,0],[1,0]],[[1,0],[1,-1]]),'left');
 assert.equal(shuttleExitManeuver([[0,0],[1,0]],[[9,9],[10,10]]),'through');
 console.log('Mapped through/right lane selection and route-exit heading passed');
+
+ // Actual wheel animation must agree with the moved pose, not cruise speed.
+const straight=shuttleWheelMotion({x:0,z:0,yaw:0},{x:0,z:-.5,yaw:0},.1);
+assert.deepEqual(straight,{speed:5,steer:0});
+const right=shuttleWheelMotion({x:0,z:0,yaw:0},{x:1,z:-1,yaw:-.2},.1);
+const left=shuttleWheelMotion({x:0,z:0,yaw:0},{x:-1,z:-1,yaw:.2},.1);
+assert.ok(right.steer>0&&right.steer<=1);
+assert.equal(left.steer,-right.steer);
+assert.ok(Math.abs(shuttleWheelMotion({x:0,z:0,yaw:Math.PI-.01},{x:1,z:0,yaw:-Math.PI+.01},.1).steer)<.3);
+assert.deepEqual(shuttleWheelMotion({x:1,z:1,yaw:0},{x:1,z:1,yaw:1},.1),{speed:0,steer:0});
+assert.deepEqual(shuttleWheelMotion({x:0,z:0,yaw:0},{x:1,z:0,yaw:0},0),{speed:0,steer:0});
+const wheelScene={children:[],add(x){this.children.push(x)}};
+const wheelShuttle=addCampusShuttle({},wheelScene,actual.roads,()=>0);
+assert.ok(wheelShuttle);
+let turningFrames=0;
+for(let i=0;i<1800;i++){
+ const before=wheelShuttle.stats().position.slice();
+ wheelShuttle.update(.05,{x:before[0],z:before[2]});
+ const after=wheelShuttle.stats().position;
+ const {lastSpeed,lastSteer}=wheelScene.children[0].userData;
+ assert.ok(Math.abs(lastSpeed-Math.hypot(after[0]-before[0],after[2]-before[2])/.05)<1e-5);
+ assert.ok(Number.isFinite(lastSteer)&&Math.abs(lastSteer)<=1);
+ if(Math.abs(lastSteer)>.01)turningFrames++;
+}
+assert.ok(turningFrames>0,'front wheels should turn on the mapped campus loop');
+const yieldAt=wheelShuttle.stats().position;
+wheelShuttle.update(.05,{x:yieldAt[0],z:yieldAt[2]},{x:yieldAt[0],z:yieldAt[2]});
+assert.equal(wheelScene.children[0].userData.lastSpeed,0);
+assert.equal(wheelScene.children[0].userData.lastSteer,0);
+console.log('Displacement-based wheel rolling and bounded mapped steering passed',turningFrames,'turning frames');
