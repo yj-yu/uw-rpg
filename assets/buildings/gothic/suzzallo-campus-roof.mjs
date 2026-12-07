@@ -579,6 +579,10 @@ function addSlateRelief(T,p,scenes,baked){
   const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
   for(const mesh of meshes){
     const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(a.count*2);
+    // Decode the validated hard-ridge plane identity before replacing the packed
+    // normals. The runtime uses exact metric plane normals in a plain float
+    // attribute, independent of normalized/interleaved GPU buffer support.
+    const normals=new Float32Array(a.count*3),planeNormals=[slatePlaneNormal(p,0),slatePlaneNormal(p,1)];
     for(let i=0;i<a.count;i++){
       const x=a.getX(i)+(baked?CENTER[0]:0),z=a.getZ(i)+(baked?CENTER[1]:0);
       const d=(x-ax)*(cx-ax)+(z-az)*(cz-az);
@@ -586,10 +590,12 @@ function addSlateRelief(T,p,scenes,baked){
       // itself. Reverse V on the far slope so both laps face downhill.
       // Mirroring 16 courses reverses stagger parity: shift U by half a tile.
       const farSide=n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az)>0;
+      normals.set(planeNormals[farSide?1:0],i*3);
       uv[2*i]=((x-ax)*(bx-ax)+(z-az)*(bz-az)-start)/tile+(farSide?.5:0);
       uv[2*i+1]=(farSide?far-d:d-near)/(2*course);
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
     mesh.geometry=g;mesh.material=mesh.material.clone();
     mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.roughnessMap=rough;mesh.material.bumpScale=.018;
     mesh.material.needsUpdate=true;
