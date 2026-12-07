@@ -1178,11 +1178,17 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
 // Preserve distinct mapped neighbours, even inside the generic node dedup radius.
 // Co-located records represent the same visual planting; nearby Yoshino
 // duplicates follow quadTreeRecords' existing 5 cm tolerance.
-export function quadRemainingTrees(trees,sites){
+export function quadRemainingTrees(trees,sites,acceptedIds=[],parkRing=null){
  const keys=new Set(sites.map(p=>`${p[0]},${p[1]}`));
+ const ids=new Set(acceptedIds.filter(id=>id!=null).map(String));
  return (trees||[]).filter(t=>{
   const p=t?.point;if(!validPoint(p))return true;
   if(keys.has(`${p[0]},${p[1]}`))return false;
+  // A partial OSM refresh can retain an older copy of an accepted node
+  // with a different position and missing species tags. Remove it from
+  // the generic visual pass too, but only inside the verified Quad park.
+  // Distinct IDs and records outside this district remain untouched.
+  if(parkRing&&t.id!=null&&ids.has(String(t.id))&&insideRing(p,parkRing))return false;
   return !isMappedCherry(t)||!sites.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.05);
  });
 }
@@ -1218,7 +1224,7 @@ export function replaceQuadTrees(T,scene,world,{heightAt,blocked=()=>false,seaso
  const sites=group.userData.sites;
  const ring=typeof heightAt==='function'?quadParkRing(world):null;
  if(!ring)return {world,group,landcoverBlocked:blocked};
- const remaining=quadRemainingTrees(world.trees,sites);
+ const remaining=quadRemainingTrees(world.trees,sites,group.userData.osmTreeIds,ring);
  // Do not give a rejected Quad Yoshino back to the older Quad renderer or
  // generic landcover: both may draw a tree on a path or invalid DEM cell.
  // Filter only explicit cherry records within the same verified park ring.
