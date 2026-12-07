@@ -231,9 +231,12 @@ function crossingLayerKey(point,tags){
  return Number(raw)+'|'+String(point);
 }
 
-function crossingClearances(roads){
+function crossingClearances(roads,bridgeDecks){
  const points=new Map();
- for(const {points:ring,tags={}} of roads){
+ for(const {id,points:ring,tags={}} of roads){
+  // SNU roads.js separates crossings on bridges from surface roads. A
+  // reviewed UW deck remains elevated even if refreshed OSM tags omit bridge.
+  if(bridgeDecks.get(String(id))?.deck)continue;
   if((tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
   const setback=(markedCycleCrossing(tags)?streetVisualWidth(tags):(mappedRoadWidth(tags.width)||WIDTH.footway))*.65+.24;
@@ -506,7 +509,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const surfaces=Object.fromEntries(Object.keys(bins).map(k=>[k,{position:[],uv:[],index:[]}]));
  const car=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
  const crossingSigns=[];
- const crossingGaps=crossingClearances(roads);
+ const crossingGaps=crossingClearances(roads,bridgeDecks);
  const {size,bytes}=roadGrain();
  function surfaceTexture(pixels){
   const texture=new T.DataTexture(pixels,size,size);
@@ -521,7 +524,15 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const concreteTexture=surfaceTexture(concreteGrain);
  const textures={asphalt:surfaceTexture(bytes),concrete:concreteTexture,walk:concreteTexture,curb:concreteTexture};
  if(drape&&roads.some(r=>r.tags?.surface==='grass_paver'&&exteriorStreet(r.tags)))textures.grassPaver=surfaceTexture(grassPaverPixels(size,bytes));
- function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<(type==='joint'&&drape&&(!tags.bridge||tags.bridge==='no')?1e-5:.05))return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
+ // KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+ // retains positive clipped paint intervals. Preserve narrow fragments of
+ // Seattle's existing zebra bars and lane dashes at OSM vertices too; the
+ // DEM polygon clipper rejects degeneracy, while box/bridge strips keep
+ // their established minimum length.
+ // KAIST makeWay drops near-duplicate input vertices; UW must keep short
+ // mapped at-grade segments rather than dropping the entire strip and its
+ // arc length. Use a 1 mm numerical guard for terrain-clipped pavement.
+ function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')?(['joint','white','yellow'].includes(type)?1e-5:.001):.05))return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
   const wx=-dz/l*width/2,wz=dx/l*width/2;
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
@@ -532,7 +543,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;
  const surface=roadSurface(t,motor);
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
- if(appendPedestrianArea(T,surfaces[surface],points,t,height,.062,drape))continue;
+ // A reviewed deck is authoritative even if a refreshed OSM way loses its bridge tag.
+ if(!deck&&appendPedestrianArea(T,surfaces[surface],points,t,height,.062,drape))continue;
  const concreteSidewalk=t.footway==='sidewalk'&&surface==='concrete';
  const oneWay=streetDirection(t)!==0;
  const center=opposingLaneDivider(t,lanes,w),sharedTurn=sharedTurnBounds(t,lanes,w);
@@ -547,7 +559,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    crossingSigns.push({x:x+dx*sign*2.65,z:z+dz*sign*2.65,yaw:Math.atan2(dx,dz)});
   }
  }
- for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.05)continue;
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<(drape&&!deck&&(!t.bridge||t.bridge==='no') ? .001 : .05))continue;
   // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
   // builds the bridge ribbon independently of lane paint. A reviewed deck
   // must remain solid even if a refreshed OSM record acquires crossing tags.

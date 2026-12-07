@@ -1348,14 +1348,37 @@ export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
 // Use the existing engine GLTFLoader; this helper owns only the two roof
 // requests. Coalesce repeated requests for the same authoritative model,
 // and never attach to an entry replaced during asynchronous loading.
+// Match the authoritative post-load registry, not a name-only search. An
+// alias or a duplicate registered visual must fail closed even if its OSM
+// ring happens to be valid. Allen's separate mapped building is unaffected.
+export function selectRegisteredCampusSuzzallo(entries){
+  if(!Array.isArray(entries))return null;
+  const candidates=entries.filter(e=>e&&(e.id==='relation/2955450'||
+    e.name==='Suzzallo Library'||e.glbFile==='suzzallo-library.glb'));
+  if(candidates.length!==1)return null;
+  const entry=candidates[0];
+  if(!planCampusSuzzalloRoof(entry)||!entry.mesh?.isObject3D||
+     entries.some(e=>e!==entry&&e?.mesh===entry.mesh))return null;
+  return entry;
+}
+
+// Shared engine owner calls this after the existing landmark asset queue.
+// No new registration, scene root, obstacle, label or terrain change.
+export function loadRegisteredCampusSuzzalloRoofLOD(T,entries,loader,options={}){
+  const entry=selectRegisteredCampusSuzzallo(entries);
+  if(!entry)return Promise.resolve(null);
+  return loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{...options,registeredEntries:entries});
+}
+
 const pendingBakedRoofs=new WeakMap();
 export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   highURL='assets/buildings/gothic/suzzallo-south-roof-high.glb',
   lowURL='assets/buildings/gothic/suzzallo-south-roof-low.glb',
-  timeoutMs=15000,fallbackOnLoadError=false
+  timeoutMs=15000,fallbackOnLoadError=false,registeredEntries=null
 }={}){
   const model=entry?.mesh;
-  if(!planCampusSuzzalloRoof(entry)||!model?.isObject3D||
+  if((registeredEntries!==null&&selectRegisteredCampusSuzzallo(registeredEntries)!==entry)||
+     !planCampusSuzzalloRoof(entry)||!model?.isObject3D||
      model.getObjectByName(ROOF_NAME)||typeof loader?.loadAsync!=='function'||
      typeof highURL!=='string'||typeof lowURL!=='string'||!highURL||!lowURL||highURL===lowURL||
      !Number.isFinite(timeoutMs)||timeoutMs<=0||timeoutMs>60000||typeof fallbackOnLoadError!=='boolean')
@@ -1366,7 +1389,8 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   // existing in-flight pair atomic; the conflicting caller can retry.
   if(pending)return pending.entry===entry&&pending.loader===loader&&
     pending.highURL===highURL&&pending.lowURL===lowURL&&
-    pending.timeoutMs===timeoutMs&&pending.fallbackOnLoadError===fallbackOnLoadError
+    pending.timeoutMs===timeoutMs&&pending.fallbackOnLoadError===fallbackOnLoadError&&
+    pending.registeredEntries===registeredEntries
     ?pending.promise:Promise.resolve(null);
   const parent=model.parent;
   // Optional assets must not hold the public startup hostage. The existing
@@ -1378,7 +1402,8 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   // Do not wait for the sibling request to hang until the deadline.
   const requests=Promise.all([load(highURL),load(lowURL)]).catch(()=>null);
   const promise=Promise.race([requests,deadline]).then(result=>{
-    if(entry.mesh!==model||model.parent!==parent)return null;
+    if(entry.mesh!==model||model.parent!==parent||
+       (registeredEntries!==null&&selectRegisteredCampusSuzzallo(registeredEntries)!==entry))return null;
     if(!result){
       // Explicit integration opt-in: regenerate the very same guarded
       // near/far visual geometry on transport failure, not on invalid GLBs.
@@ -1392,6 +1417,6 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   }).catch(()=>null).finally(()=>{
     clearTimeout(timer);pendingBakedRoofs.delete(model);
   });
-  pendingBakedRoofs.set(model,{entry,loader,highURL,lowURL,timeoutMs,fallbackOnLoadError,promise});
+  pendingBakedRoofs.set(model,{entry,loader,highURL,lowURL,timeoutMs,fallbackOnLoadError,registeredEntries,promise});
   return promise;
 }

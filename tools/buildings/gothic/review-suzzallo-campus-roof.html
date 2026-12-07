@@ -34,7 +34,7 @@ button:disabled{opacity:.45;cursor:default} button[aria-pressed="true"]{backgrou
 <script type="module">
 import * as T from 'three';
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
-import {planCampusSuzzalloRoof,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {planCampusSuzzalloRoof,loadRegisteredCampusSuzzalloRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 const root=new URL('../../../',location.href);
 const status=document.getElementById('status'),view=document.getElementById('view');
 const url=path=>new URL(path,root).href;
@@ -100,7 +100,8 @@ try{
   const entry={id:site.id,name:site.tags.name,source:'landmark',glbFile:item.file,mesh:model,footprint:rings[0],holes:rings.slice(1)};
   plan=planCampusSuzzalloRoof(entry);if(!plan)throw Error('Mapped OSM roof guard failed');
   const childCount=model.children.length;
-  patch=await loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
+  const registry=[entry];
+  patch=await loadRegisteredCampusSuzzalloRoofLOD(T,registry,loader,{
     highURL:url('assets/buildings/gothic/suzzallo-south-roof-high.glb'),
     lowURL:url('assets/buildings/gothic/suzzallo-south-roof-low.glb'),
     timeoutMs:15000,fallbackOnLoadError:false
@@ -113,7 +114,7 @@ try{
     triangles[k]=count;
   }
   if(triangles.high!==4663||triangles.low!==66)throw Error('Unexpected candidate triangle counts');
-  const duplicate=await loadCampusSuzzalloBakedRoofLOD(T,entry,loader);
+  const duplicate=await loadRegisteredCampusSuzzalloRoofLOD(T,registry,loader);
   if(duplicate!==null||model.children.length!==childCount+1)throw Error('Duplicate attachment guard failed');
   scene.add(new T.HemisphereLight(0xe7efff,0x8d8373,2.1));
   const sun=new T.DirectionalLight(0xfff1d8,2.2);sun.position.set(-50,75,45);scene.add(sun);
