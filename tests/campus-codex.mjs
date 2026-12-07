@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,39);
+assert.ok(denny);assert.equal(LORE.length,45);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -276,6 +276,35 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  for(const [id] of expectedCreative)assert.equal(creativeSaved[id],true);
  console.log('Creative Campus: existing mapped stops, quiz gating, guidance and legacy saves passed');
 
+
+ // Poster Panic: reuse existing mapped stops, stamp gating, and monotonic saves.
+ const poster=RALLIES.find(r=>r.id==='poster-panic');
+ const expectedPoster=[["odegaard-course-reserves","Odegaard Undergraduate Library","Course reserves"],["hub-resource-maker","Husky Union Building","A button maker"],["allen-commons-power","Allen Library","A laptop charger"]];
+ assert.deepEqual(poster.stops,expectedPoster.map(v=>v[0]));
+ assert.equal(nextRallyCard(poster,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'foreign-valid-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const posterProgress={state:{visited:[]}};
+ let posterUI=mountCodex({progress:posterProgress,landmarks});posterUI.open();
+ button('Campus quests');button('Follow The Great Poster Panic');
+ for(const [id,name,answer] of expectedPoster){
+  const card=LORE.find(c=>c.id===id),target=landmarks.find(p=>p.name===name);
+  assert.equal(card.place,name);assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(posterUI.nextTarget.name,name);
+  const count=posterUI.count;
+  button('Next quest step');button(card.options[(card.answer+1)%card.options.length]);assert.equal(posterUI.count,count);
+  button(answer);assert.equal(posterUI.count,count);assert.ok(has('Visit '+name));
+  posterProgress.state.visited.push(name);button(answer);assert.equal(posterUI.count,count+1);
+  button(answer);assert.equal(posterUI.count,count+1);
+ }
+ assert.equal(posterUI.nextTarget,null);assert.ok(has('Quest complete!'));
+ posterUI=mountCodex({progress:posterProgress,landmarks});posterUI.open();
+ assert.equal(posterUI.count,4);assert.ok(has('Quest complete!'));
+ const posterSaved=JSON.parse(store.get('uw-campus-codex-v1'));
+ assert.ok(posterSaved.founding&&posterSaved['foreign-valid-stamp']);
+ for(const [id] of expectedPoster)assert.equal(posterSaved[id],true);
+ console.log('Poster Panic: existing mapped stops, quiz gating, guidance and legacy saves passed');
+
  // Gwanak tabRoutes guard: completed and unavailable routes cannot replace guidance.
  store.set('uw-campus-codex-v1',JSON.stringify(completeWelcome));
  store.delete('uw-campus-codex-active-v1');
@@ -320,9 +349,177 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  assert.equal(dailyCampusSpotlight(dailyPlaces,new Date('2026-07-01T06:59:59Z')).date,'2026-06-30');
  store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-feature':true}));
  const dailySave=store.get('uw-campus-codex-v1');
- const dailyUI=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}]});dailyUI.open();
+ const quadPick=dailyCampusSpotlight([{name:'The Quad'}],afterMidnight).card;
+ const dailyUI=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}],dailyNow:()=>afterMidnight});dailyUI.open();
  assert.ok(has('Daily campus spotlight'));
- button('Open daily spotlight');assert.ok(has('Real campus fact:'));assert.ok(has('A Grove in Bloom'));
- button('Washington Park Arboretum');assert.ok(has('Visit The Quad'));
+ button('Open daily spotlight');assert.ok(has('Real campus fact:'));assert.ok(has(quadPick.title));
+ button(quadPick.options[quadPick.answer]);assert.ok(has('Visit The Quad'));
  assert.equal(store.get('uw-campus-codex-v1'),dailySave);
  console.log('Seattle daily spotlight, mapped-only selection and existing quiz gating passed');
+
+ // Storage failures: session progress remains playable, but the UI must not claim
+ // persistence. A correct retry writes the same stamp and preserves unknown IDs.
+ // Adaptation of the guarded storage pattern in Gwanak tour.js and KAIST rpg.js.
+ {
+  const initial=JSON.stringify({founding:true,'future-feature':true});
+  store.set('uw-campus-codex-v1',initial);store.delete('uw-campus-codex-active-v1');
+  const originalSet=localStorage.setItem,originalGet=localStorage.getItem;
+  let denyWrite=true,denyRead=false;
+  localStorage.setItem=(key,value)=>{if(key==='uw-campus-codex-v1'&&denyWrite)throw new Error('quota');originalSet(key,value)};
+  localStorage.getItem=key=>{if(key==='uw-campus-codex-v1'&&denyRead)throw new Error('storage denied');return originalGet(key)};
+  try{
+   const retryUI=mountCodex({progress:{state:{visited:[]}},landmarks:[]});retryUI.open();
+   button('Four Columns, Four Values');button('Efficiency');
+   assert.equal(retryUI.count,2);assert.ok(has('Save unavailable'));assert.equal(store.get('uw-campus-codex-v1'),initial);
+   denyWrite=false;denyRead=true;button('Efficiency');
+   assert.ok(has('Save unavailable'));assert.equal(store.get('uw-campus-codex-v1'),initial);
+   denyRead=false;
+   store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-feature':true,'another-tab':true}));
+   button('Efficiency');assert.ok(has('progress saved'));assert.equal(retryUI.count,2);
+   const saved=JSON.parse(store.get('uw-campus-codex-v1'));
+   assert.equal(saved.life,true);assert.equal(saved['future-feature'],true);assert.equal(saved['another-tab'],true);
+   const restored=mountCodex({progress:{state:{visited:[]}},landmarks:[]});restored.open();
+   assert.equal(restored.count,2);assert.ok(has('✓ Four Columns, Four Values'));
+  }finally{localStorage.setItem=originalSet;localStorage.getItem=originalGet;}
+ }
+ console.log('Codex failed-save feedback and idempotent retry passed');
+
+
+ // Failed-save retry is accessible from the main card view and preserves another tab's IDs.
+ {
+  const key='uw-campus-codex-v1';
+  store.set(key,JSON.stringify({founding:true}));store.delete('uw-campus-codex-active-v1');
+  const originalSet=localStorage.setItem;let denied=true;
+  localStorage.setItem=(k,v)=>{if(k===key&&denied)throw Error('quota');originalSet(k,v)};
+  try{
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:[]});view.open();
+   const retryButton=()=>all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent==='Retry stamp save');
+   assert.equal(retryButton()?.hidden,true);
+   button('Four Columns, Four Values');button('Efficiency');
+   assert.equal(view.count,2);assert.equal(retryButton().hidden,false);assert.ok(has('1 stamp(s) not saved yet'));
+   button('All cards');assert.equal(retryButton().hidden,false);
+   button('Retry stamp save');assert.equal(retryButton().hidden,false);assert.equal(JSON.parse(store.get(key)).life,undefined);
+   denied=false;store.set(key,JSON.stringify({founding:true,'another-tab':true}));
+   button('Retry stamp save');assert.equal(retryButton().hidden,true);assert.ok(has('History stamps saved.'));
+   assert.equal(JSON.parse(store.get(key)).life,true);assert.equal(JSON.parse(store.get(key))['another-tab'],true);
+   assert.equal(document.activeElement.textContent,'History stamps saved.');
+  }finally{localStorage.setItem=originalSet}
+ }
+
+ // Save recovery must also reconcile already-rendered card/route views with
+ // stamps gained in another tab, without destroying an open quiz.
+ {
+  const key='uw-campus-codex-v1',active='uw-campus-codex-active-v1';
+  const originalSet=localStorage.setItem;
+  let deny=true;
+  localStorage.setItem=(k,v)=>{if(k===key&&deny)throw Error('quota');originalSet(k,v)};
+  const mapped=['The Quad','Odegaard Undergraduate Library','Husky Union Building'].map(name=>({name}));
+  const findButton=t=>all(document.body.children.at(-1)).find(e=>e.tag==='button'&&e.textContent===t);
+  const start=()=>{
+   deny=true;store.set(key,JSON.stringify({founding:true}));store.set(active,'welcome');
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:mapped});view.open();
+   button('Four Columns, Four Values');button('Efficiency');assert.equal(view.count,2);return view;
+  };
+  const merge=()=>{
+   deny=false;store.set(key,JSON.stringify({founding:true,quad:true,'unknown-stamp':true}));
+   button('Retry stamp save');
+  };
+  try{
+   let view=start();button('All cards');merge();
+   assert.equal(view.count,3);assert.ok(findButton('✓ A Grove in Bloom'));
+   assert.ok(has('3 / '+LORE.length+' history stamps'));
+   assert.equal(view.nextTarget.name,'Odegaard Undergraduate Library');
+   assert.ok(has('Welcome Week Walk · Visit Odegaard Undergraduate Library'));
+   assert.equal(JSON.parse(store.get(key))['unknown-stamp'],true);
+   assert.equal(document.activeElement.textContent,'History stamps saved.');
+   view=start();button('Campus quests');merge();
+   assert.ok(has('1 / 3 stamps'));assert.ok(has('Next suggested stop: Odegaard Undergraduate Library'));
+   assert.ok(has('3 / '+LORE.length+' history stamps'));
+   view=start();const answer=findButton('Efficiency');merge();
+   assert.equal(findButton('Efficiency'),answer);assert.ok(!has('Save unavailable'));
+   assert.ok(has('History stamp progress saved.'));assert.equal(view.count,3);
+   assert.ok(has('3 / '+LORE.length+' history stamps'));
+  }finally{localStorage.setItem=originalSet}
+ }
+ console.log('Save recovery reconciles all three codex views without replacing an open quiz');
+
+
+ // A malformed or non-object save must never be overwritten by a new stamp.
+ {
+  const key='uw-campus-codex-v1';
+  for(const broken of ['{truncated', '', '[]', 'null', '42']){
+   store.set(key,broken);store.delete('uw-campus-codex-active-v1');
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:[]});view.open();
+   button('Four Columns, Four Values');button('Efficiency');
+   assert.equal(store.get(key),broken);
+   assert.ok(has('Save unavailable'));
+   assert.ok(has('not saved yet'));
+   assert.equal(view.count,1);
+   // Simulate external recovery to a valid save; retry merges instead of replacing.
+   store.set(key,JSON.stringify({founding:true,'another-tab':true}));
+   button('Retry stamp save');
+   const recovered=JSON.parse(store.get(key));
+   assert.equal(recovered.life,true);
+   assert.equal(recovered.founding,true);
+   assert.equal(recovered['another-tab'],true);
+   assert.equal(view.count,2);
+   assert.ok(has('History stamps saved.'));
+  }
+  console.log('Malformed stamp records remain intact until valid recovery');
+ }
+
+ // Isolated spotlight rotation/rollover, including background-tab catch-up.
+ function runSpotlightRegression(){
+  let checks=0;const check=(v,m)=>{if(!v)throw Error(m);checks++};
+  const points=[{name:'Husky Union Building'}];
+  const facts=LORE.filter(x=>x.place===points[0].name&&x.source&&!x.fiction);
+  const start=new Date('2026-12-01T20:00:00Z');
+  const cycle=facts.map((_,i)=>dailyCampusSpotlight(points,new Date(+start+i*86400000)).card.id);
+  check(facts.length>1&&new Set(cycle).size===facts.length,'all mapped local facts rotate');
+  check(cycle.every(id=>facts.some(f=>f.id===id)),'only sourced facts selected');
+  check(dailyCampusSpotlight(points,new Date(+start+facts.length*86400000)).card.id===cycle[0],'full rotation repeats');
+  check(dailyCampusSpotlight([],start).card===null,'empty mapped set');
+  let now=new Date('2026-12-06T07:59:59Z'),timer,starts=0,stops=0;
+  const winEvents=new Map(),docEvents=new Map(),values=new Map([['uw-campus-codex-v1','{"future-stamp":true}']]);
+  class MockEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false;this.events=new Map();}
+   append(...a){this.children.push(...a)}replaceChildren(...a){this.children=a}setAttribute(k,v){this[k]=v}
+   addEventListener(k,f){this.events.set(k,f)}showModal(){this.open=true}close(){this.open=false;this.events.get('close')?.()}
+   focus(){globalThis.document.activeElement=this}
+  }
+  const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+  try{
+   const doc={body:new MockEl('body'),createElement:t=>new MockEl(t),visibilityState:'visible',
+    addEventListener:(k,f)=>docEvents.set(k,f),removeEventListener:(k,f)=>{if(docEvents.get(k)===f)docEvents.delete(k)},
+    defaultView:{addEventListener:(k,f)=>winEvents.set(k,f),removeEventListener:(k,f)=>{if(winEvents.get(k)===f)winEvents.delete(k)},
+     setInterval:(f,ms)=>{check(ms===30000,'bounded timer');timer=f;return ++starts},clearInterval:()=>{stops++}}};
+   globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+   const ui=mountCodex({progress:{state:{visited:[]}},landmarks:points,dailyNow:()=>now});
+   const all=e=>[e,...e.children.flatMap(all)],find=t=>all(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+   const section=()=>all(doc.body).find(e=>e['aria-label']==='Daily campus spotlight');
+   const has=(root,txt)=>all(root).some(e=>e.textContent.includes(txt));
+   ui.open();const first=dailyCampusSpotlight(points,now).card;const view=find('Open daily spotlight');
+   check(has(section(),'2026-12-05')&&has(section(),first.title),'initial Seattle date');
+   check(starts===1&&winEvents.has('focus')&&docEvents.has('visibilitychange'),'foreground handlers installed');
+   view.focus();doc.visibilityState='hidden';now=new Date('2026-12-06T08:00:00Z');timer();
+   check(has(section(),'2026-12-05'),'hidden timer skips work');
+   doc.visibilityState='visible';docEvents.get('visibilitychange')();
+   const second=dailyCampusSpotlight(points,now).card;
+   check(has(section(),'2026-12-06')&&has(section(),second.title),'visibility catch-up');
+   check(find('Open daily spotlight')===view&&doc.activeElement===view,'focus and button preserved');
+   now=new Date('2026-12-07T08:00:00Z');winEvents.get('focus')();
+   const third=dailyCampusSpotlight(points,now).card;
+   check(has(section(),'2026-12-07')&&has(section(),third.title),'window focus catch-up');
+   view.onclick();check(all(doc.body).some(e=>e.tag==='a'&&e.href===third.source),'click opens displayed fact');
+   now=new Date('2026-12-08T08:00:00Z');timer();
+   check(!section()&&has(doc.body,third.title),'open quiz not interrupted');
+   find('All cards').onclick();check(has(section(),'2026-12-08'),'home catches up');
+   ui.open();check(starts===1,'no duplicate timers');
+   find('Close').onclick();check(stops===1&&!winEvents.has('focus')&&!docEvents.has('visibilitychange'),'close removes handlers');
+   ui.open();check(starts===2,'reopen restarts clock');
+   doc.body.children[0].close();check(stops===2&&!winEvents.size&&!docEvents.size,'native close cleans up');
+   check(values.get('uw-campus-codex-v1')==='{"future-stamp":true}','no save changes from rollover');
+  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+  return checks;
+ }
+ console.log('Spotlight rotation and foreground assertions:',runSpotlightRegression());
