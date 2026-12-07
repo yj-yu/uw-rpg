@@ -433,3 +433,29 @@ import {concreteJointIntervals} from '../systems/streets.js';
  assert.equal(render({},new Map([['90',{deck:()=>20}]])),0,'reviewed deck stays separate');
  console.log('Ground-only shared bicycle lane symbols respect bridge and OSM layer metadata');
 }
+
+
+// The two reviewed Rainier Vista signs are ground-only objects; do not
+// generate them under a deck or after a malformed OSM geometry refresh.
+import {rainierCrossingSignPoses} from '../systems/streets.js';
+{
+ for(const id of [313298244,369723301]){
+  const road=world.roads.find(r=>Number(r.id)===id);
+  assert(road,'mapped Rainier Vista crossing '+id);
+  const [a,[x,z],b]=road.points,length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const dx=(b[1]-a[1])/length,dz=(a[0]-b[0])/length;
+  const original=[-1,1].map(sign=>({x:x+dx*sign*2.65,z:z+dz*sign*2.65,yaw:Math.atan2(dx,dz)}));
+  assert.deepEqual(rainierCrossingSignPoses(road),original);
+  assert.deepEqual(rainierCrossingSignPoses({...road,tags:{...road.tags,bridge:'no',layer:'+0',indoor:'no',area:'no',tunnel:'no'}}),original);
+  for(const extra of [{bridge:'yes'},{layer:'1'},{layer:'-1'},{layer:'bad'},
+   {indoor:'yes'},{area:'yes'},{tunnel:'culvert'},{tunnel:'building_passage'},
+   {highway:'construction'},{highway:'path'},{footway:'sidewalk'}]){
+   assert.deepEqual(rainierCrossingSignPoses({...road,tags:{...road.tags,...extra}}),[]);
+  }
+  assert.deepEqual(rainierCrossingSignPoses(road,()=>20),[]);
+  for(const points of [[a,a,b],[a,b,b],[a,[NaN,z],b],[a,[2*b[0]-a[0],2*b[1]-a[1]],b],[a,b]]){
+   assert.deepEqual(rainierCrossingSignPoses({...road,points}),[]);
+  }
+ }
+ console.log('Rainier Vista sign poses preserve mapped geometry and reject invalid grade/anchors');
+}
