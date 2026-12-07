@@ -138,8 +138,13 @@ export function planStorefronts(world,batchedIds){
  const motorKind=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(?:_link)?$/;
  for(const road of Array.isArray(world.roads)?world.roads:[]){
   const t=road?.tags||{},kind=t.highway||'';
-  const motor=motorKind.test(kind),crossing=kind==='footway'&&t.footway==='crossing'||kind==='cycleway'&&t.cycleway==='crossing';
-  const aisle=kind==='footway'&&t.footway==='access_aisle';
+  const motor=motorKind.test(kind);
+  // Shared streets.js recognizes footway=crossing independently of its
+  // highway class. Keep explicitly mapped path/pedestrian crossings and
+  // access aisles clear even when the mapper uses those alternative classes.
+  const pedestrianKind=['footway','path','pedestrian'].includes(kind);
+  const crossing=pedestrianKind&&t.footway==='crossing'||kind==='cycleway'&&t.cycleway==='crossing';
+  const aisle=pedestrianKind&&t.footway==='access_aisle';
   // A separately mapped at-grade cycleway is a travel lane, not ordinary
   // sidewalk adjacency. Protect its full shared width even parallel to a shop.
   const cycleLane=kind==='cycleway';
@@ -147,7 +152,7 @@ export function planStorefronts(world,batchedIds){
   // Preserve filled, mapped pedestrian access aisles as well as ribbons.
   // Match the shared KAIST-derived appendPedestrianArea input contract.
   // An ordinary plaza can abut a storefront; reserve explicit access aisles and crossings.
-  if(kind==='footway'&&(aisle||crossing)&&t.area==='yes'&&
+  if((aisle||crossing)&&t.area==='yes'&&
      surfaceTag(t.bridge)&&surfaceTag(t.tunnel)&&surfaceTag(t.indoor)&&groundLayer(t.layer)&&
      !['underground','underwater','roof','rooftop'].includes(t.location)&&validParcelRing(road.points)){
    const p=road.points.slice(0,-1);
