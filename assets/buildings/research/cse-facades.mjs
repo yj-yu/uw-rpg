@@ -611,7 +611,18 @@ export function researchPlan(b) {
       // Approximate a maximum 0.65 m course height, leaving the upper rainscreen unchanged.
       if(short){
        const courses=Math.max(2,Math.ceil(panelHeight/.65));
-       for(let k=1;k<courses;k++)add("clayJoint",t,center+panelHeight*(k/courses-.5),w-.035,.016,.016,depth+.052);
+       for(let k=1;k<courses;k++){
+        const yy=center+panelHeight*(k/courses-.5);
+        add("clayJoint",t,yy,w-.035,.016,.016,depth+.052);
+        // The street panorama shows the lower clay courses continuing around
+        // the corner. Preserve physical seam dimensions after lower-ring scaling:
+        // t is measured on the upper edge, but depth is in world metres.
+        const scale=e.ll/len;
+        if(scale>0&&depth>.10)for(const side of [-1,1]){
+         add("clayJoint",t+side*(w/2+.007/scale),yy,(depth-.03)/scale,.016,.016,depth/2+.045,angle+Math.PI/2);
+         panels.at(-1).lowerClaySideJoint=true;
+        }
+       }
       }else for(const k of [-.16,.17])add("clayJoint",t,center+k*fh,w-.035,.016,.016,depth+.052);
       // Panorama 1021371153329516 shows the horizontal terracotta courses
       // continuing around the projecting upper ends. Carry the existing

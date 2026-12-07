@@ -142,13 +142,13 @@ export function n22CrossingProfile(roads){
  return {point,lift,left,right,top,edge,yaw:Math.atan2(-uz,ux)};
 }
 
-function addN22Surface(T,scene,profile,height,drape){
+function addN22Surface(T,scene,profile,height,drape,wetness,concreteTexture){
  if(!profile||!drape)return;
  const {point,lift,left,right,top,edge,yaw}=profile;
  const group=new T.Group();
  group.name='N22 raised crossing and tactile paving';
  const base=(x,z)=>height(x,z)+lift(x,z);
- const make=(name,color,regions,offset)=>{
+ const make=(name,color,regions,offset,wetKind)=>{
   const datas={position:[],uv:[],index:[]};
   for(const [a,b,c,d] of regions){
    appendStreetTriangles(datas,[point(a,c),point(b,c),point(b,d),point(a,d)],base,offset,drape);
@@ -157,20 +157,30 @@ function addN22Surface(T,scene,profile,height,drape){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(datas.position,3));
   geometry.setIndex(datas.index);geometry.computeVertexNormals();
-  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.94}));
+  // SNU roads.js raised-deck pavement (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+  // shares adjoining pavement grain and wet response. Reuse the existing
+  // KAIST-derived concrete texture and world-space UVs, not an asphalt map.
+  // Paint and tactile paving retain their own untextured materials.
+  if(wetKind==='concrete')geometry.setAttribute('uv',new T.Float32BufferAttribute(datas.uv,2));
+  const material=new T.MeshStandardMaterial({color,roughness:.94,map:wetKind==='concrete'?concreteTexture:null});
+  // Reuse the SNU roads.js applyWet response already registered for UW's
+  // other concrete and white paint meshes (donor blob 28f85758013625e041b5ce5da5a14b522f88b880).
+  // Tactile panels/domes have no confirmed material; keep their contrast unchanged.
+  if(wetKind)wetness?.register(wetKind,material);
+  const mesh=new T.Mesh(geometry,material);
   mesh.name=name;group.add(mesh);
  };
  make('Concrete crossing deck',0xadaa9e,[
   [-left,right,-top,top],[-left-.8,-left,-top,top],[right,right+.8,-top,top],
- ],.062);
+ ],.062,'concrete');
  make('Sloped approaches to crossing',0x99978d,[
   [-left,right,-edge,-top],[-left,right,top,edge],
- ],.062);
+ ],.062,'concrete');
  const bars=[];
  for(let u=-left+.25,i=0;u<right-.15;u+=.78,i++){
   if(i%3!==2)bars.push([u,Math.min(u+.32,right),-1.04,1.04]);
  }
- make('Paired white crosswalk bars',0xf0efe7,bars,.069);
+ make('Paired white crosswalk bars',0xf0efe7,bars,.069,'white');
  const pads=[-left+.12,right-.59];
  make('Tactile warning panels',0xc99125,pads.map(u=>[u,u+.47,-1.08,1.08]),.073);
  const domes=new T.InstancedMesh(new T.SphereGeometry(.022,8,5),
@@ -371,12 +381,18 @@ export function streetDirection(tags){
  if(['yes','1','true'].includes(tags.oneway))return 1;
  return tags.oneway==null&&(tags.junction==='roundabout'||tags.highway==='motorway')?1:0;
 }
+// Share the existing KAIST-derived raw OSM integer guard with directional
+// lane splits. Number() alone accepts hexadecimal, exponents and blanks.
+function positiveLaneCount(value){
+ const raw=String(value);
+ return /^[1-9]\d*$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):0;
+}
 export function streetLaneCount(tags){
  const oneWay=streetDirection(tags)!==0;
  // Apply the existing KAIST-derived one-way integer guard to both directions.
  // Raw OSM values such as '3;4' or '3.5' are not a resolved lane count.
  // Keep the class fallback rather than inventing paint from a numeric prefix.
- const explicit=/^[1-9]\d*$/.test(String(tags.lanes))?Number(tags.lanes):0;
+ const explicit=positiveLaneCount(tags.lanes);
  return Math.max(1,Math.min(8,explicit||(oneWay?1:/primary|secondary|tertiary|residential/.test(tags.highway||'')?2:1)));
 }
 
@@ -426,10 +442,10 @@ export function sidewalkSigns(tags,fallback=true){
 // SNU roads.js laneCentre and right-hand normal (blob 28f85758013625e041b5ce5da5a14b522f88b880).
 // UW keeps its existing approximate road widths; positive offset is right of the OSM way.
 export function opposingLaneDivider(tags,lanes,width){
- const f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']);
- if(Number(tags['lanes:both_ways'])>0)return 0;
- if(Number.isInteger(f)&&f>0&&f<lanes&&(!tags['lanes:backward']||b===lanes-f))return width*(.5-f/lanes);
- if(!tags['lanes:forward']&&Number.isInteger(b)&&b>0&&b<lanes)return width*(b/lanes-.5);
+ const f=positiveLaneCount(tags['lanes:forward']),b=positiveLaneCount(tags['lanes:backward']);
+ if(tags['lanes:both_ways']!=null&&String(tags['lanes:both_ways'])!=='0')return 0;
+ if(Number.isInteger(f)&&f>0&&f<lanes&&(tags['lanes:backward']==null||b===lanes-f))return width*(.5-f/lanes);
+ if(tags['lanes:forward']==null&&Number.isInteger(b)&&b>0&&b<lanes)return width*(b/lanes-.5);
  // KAIST campus-roads.js laneLines (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
  // the opposing divider occupies floor(count/2), not an extra lane boundary.
  // Only use this visual fallback for an explicit, uncapped odd count with no
@@ -446,7 +462,7 @@ export function opposingLaneDivider(tags,lanes,width){
 // FHWA MUTCD 11th ed. §3B.05: solid outside, broken inside the shared lane.
 // https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/part3.pdf
 export function sharedTurnBounds(tags,lanes,width){
- const f=Number(tags['lanes:forward']),b=Number(tags['lanes:backward']);
+ const f=positiveLaneCount(tags['lanes:forward']),b=positiveLaneCount(tags['lanes:backward']);
  if(streetDirection(tags)!==0||tags['lanes:both_ways']!=='1'||tags['turn:lanes:both_ways']!=='left'||!Number.isInteger(f)||!Number.isInteger(b)||f<1||b<1||f+b+1!==lanes||!Number.isFinite(width)||width/lanes<.5)return null;
  return [width*(b/lanes-.5),width*((b+1)/lanes-.5)];
 }
@@ -651,6 +667,6 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   wetness?.register(kind,mat);const mesh=new T.Mesh(geo,mat);mesh.name='DEM-draped street '+kind;scene.add(mesh);
  }
  addCrossingSigns(T,scene,crossingSigns,height);
- addN22Surface(T,scene,raisedCrossing,height,drape);
+ addN22Surface(T,scene,raisedCrossing,height,drape,wetness,concreteTexture);
  return bins;
 }

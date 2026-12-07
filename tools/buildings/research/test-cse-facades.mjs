@@ -758,6 +758,27 @@ for(const b of hits){
    const joints=p.panels.filter(j=>j.mat==='clayJoint'&&j.edge===a.edge&&Math.abs(j.t-a.t)<1e-8&&Math.abs(j.y-a.y)<1e-8);
    assert(joints.some(j=>Math.abs(j.ht-(a.ht-.08))<1e-8));
   }
+  // The lower-ring scale must not stretch the world-space return seam depth.
+  const lowerWrap=p.panels.filter(a=>a.lowerClaySideJoint);
+  assert.equal(lowerWrap.length,blocks.reduce((n,a)=>n+2*(Math.max(2,Math.ceil(a.ht/.65))-1),0));
+  for(const a of blocks){
+   const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+   const normal=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+   const courses=Math.max(2,Math.ceil(a.ht/.65));
+   const matches=lowerWrap.filter(q=>q.edge===a.edge&&Math.abs(Math.abs(along(q))-a.w/2-.007)<1e-7&&Math.abs(normal(q))<1e-7&&Math.abs(q.y-a.y)<a.ht/2);
+   assert.equal(matches.length,2*(courses-1));
+   for(let k=1;k<courses;k++)for(const side of [-1,1]){
+    const hits=matches.filter(q=>Math.sign(along(q))===side&&Math.abs(q.y-(a.y+a.ht*(k/courses-.5)))<1e-8);
+    assert.equal(hits.length,1);
+    const q=hits[0];
+    assert.equal(q.mat,'clayJoint');
+    assert(Math.abs(q.angle-a.angle-Math.PI/2)<1e-8);
+    assert(Math.abs(q.w-(a.d-.03))<1e-8);
+    assert.equal(q.ht,.016);assert.equal(q.d,.016);
+    assert(Math.abs(along(q))-q.d/2<a.w/2);
+    assert(Math.abs(normal(q))+q.w/2<a.d/2);
+   }
+  }
   // The recessed east ground-floor metal base meets its paired pane.
   const bases=p.panels.filter(a=>a.gatesEastBase);
   assert(bases.length>0);

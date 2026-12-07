@@ -1943,3 +1943,44 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
   return checks;
  }
  console.log('KAIST odd lane divider geometry:',oddLaneDividerRegression(buildStreets,opposingLaneDivider,assert));
+
+
+// SNU wetness should reach the existing separately built N22 geometry.
+// Exercise the scene builder with real Three materials and the actual mapped
+// crossing; only the DEM height function is synthetic for this regression.
+{
+ const {n22CrossingProfile}=await import('../systems/streets.js');
+ const T=await import('three');
+ const mapped=world.roads.find(r=>Number(r.id)===475752925);
+ assert(mapped,'mapped N22 crossing');
+ let checks=0;
+ const check=(value,msg)=>{assert(value,msg);checks++;};
+ const near=(a,b)=>Math.abs(a-b)<1e-9;
+ for(const road of [mapped,{id:475752925,points:[[-5,0],[0,0],[5,0]],tags:{highway:'footway',footway:'crossing'}}]){
+  const profile=n22CrossingProfile([road]);check(profile,'valid N22 profile');
+  const h=(x,z)=>.01*x+.004*z;
+  const xs=road.points.map(p=>p[0]),zs=road.points.map(p=>p[1]);
+  const lo=[Math.min(...xs)-12,Math.min(...zs)-12],hi=[Math.max(...xs)+12,Math.max(...zs)+12];
+  const ground={parameters:{widthSegments:8,heightSegments:8},attributes:{position:{count:2,getX:i=>i?hi[0]:lo[0],getZ:i=>i?hi[1]:lo[1]}}};
+  const scene=new T.Scene(),wet=createStreetWetness();
+  buildStreets(T,scene,[road],h,ground,wet,new Map(),profile);
+  const group=scene.getObjectByName('N22 raised crossing and tactile paving');
+  check(group?.children.length===5,'five existing crossing meshes');
+  const entries=group.children.map(mesh=>({mesh,dry:mesh.material.color.toArray(),rough:mesh.material.roughness,positions:Array.from(mesh.geometry.attributes.position.array)}));
+  for(const [dt,rain,amount] of [[5,.65,.5],[5,.65,1],[50,0,.5],[51,0,0]]){
+   wet.update(dt,rain);check(near(wet.stats().wet,amount),'wet amount');
+   for(const {mesh,dry,rough,positions} of entries){
+    const concrete=['Concrete crossing deck','Sloped approaches to crossing'].includes(mesh.name);
+    const white=mesh.name==='Paired white crosswalk bars';
+    const dark=concrete?.3:white?.15:0;
+    check(mesh.material.color.toArray().every((v,i)=>near(v,dry[i]*(1-dark*amount))),mesh.name+' tint');
+    check(near(mesh.material.roughness,rough-(concrete?.45:0)*amount),mesh.name+' roughness');
+    assert.deepEqual(Array.from(mesh.geometry.attributes.position.array),positions);checks++;
+   }
+  }
+  const dryScene=new T.Scene();
+  buildStreets(T,dryScene,[road],h,ground,null,new Map(),profile);
+  check(dryScene.getObjectByName(group.name)?.children.length===5,'optional wetness controller');
+ }
+ console.log('SNU N22 crossing material rain/dry assertions:',checks);
+}
