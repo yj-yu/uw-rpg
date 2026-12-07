@@ -14,9 +14,41 @@ const stops = [[215.21,54.97], [127.09,288.68], [-46.79,312.68]];
 // Use the existing SNU/KAIST-derived road paint adapters so the shuttle
 // follows the same rendered carriageway and validated lane count.
 // Center a single lane, including implicit one-way roundabouts.
-export function shuttleLaneOffset(tags){
-  const lanes=streetLaneCount(tags);
-  return streetVisualWidth(tags)*(.5-.5/lanes);
+export function shuttleLaneOffset(tags,maneuver='through'){
+  const lanes=streetLaneCount(tags), width=streetVisualWidth(tags);
+  const outside=width*(.5-.5/lanes);
+  // OSM turn lanes are ordered left to right in the direction of travel.
+  // Trust only complete forward arrays; never use backward turn markings.
+  const oneWay=streetDirection(tags)===1;
+  const raw=oneWay?tags['turn:lanes:forward']??tags['turn:lanes']:tags['turn:lanes:forward'];
+  const forward=oneWay?lanes:Number(tags['lanes:forward']);
+  if(typeof raw!=='string'||!Number.isInteger(forward)||forward<1||forward>lanes||
+     (!oneWay&&(!/^[1-9]\d*$/.test(String(tags['lanes:forward']))||forward>=lanes))||
+     String(tags.lanes)!==String(lanes))return outside;
+  const turns=raw.split('|');
+  if(turns.length!==forward)return outside;
+  const permitted=token=>token===''||token==='none'||token.split(';').includes(maneuver);
+  for(let i=turns.length-1;i>=0;i--){
+    if(permitted(turns[i]))return outside-(turns.length-1-i)*width/lanes;
+  }
+  // Incomplete or contradictory map evidence: retain the existing preview
+  // lane rather than inventing a permitted movement or a surveyed lane.
+  return outside;
+}
+
+// Classify the existing route's next way using non-duplicate end vertices.
+// This is a game estimate, not a surveyed intersection or a legal turn check.
+export function shuttleExitManeuver(points,next){
+  if(!Array.isArray(points)||!Array.isArray(next)||points.length<2||next.length<2)return 'through';
+  const b=points.at(-1);
+  const valid=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+  if(!valid(b)||!valid(next[0])||b[0]!==next[0][0]||b[1]!==next[0][1])return 'through';
+  const distinct=p=>valid(p)&&(p[0]!==b[0]||p[1]!==b[1]);
+  const a=points.slice(0,-1).findLast(distinct),c=next.slice(1).find(distinct);
+  if(!a||!c)return 'through';
+  const x=b[0]-a[0],z=b[1]-a[1],u=c[0]-b[0],v=c[1]-b[1];
+  const turn=Math.atan2(x*v-z*u,x*u+z*v);
+  return Math.abs(turn)<=Math.PI/6?'through':turn>0?'right':'left';
 }
 
 function makeRoute(roads) {
@@ -32,7 +64,8 @@ function makeRoute(roads) {
   }
   const segments = [];
   let distance = 0, first = null, last = null;
-  for (const id of loop) {
+  for (let routeIndex=0;routeIndex<loop.length;routeIndex++) {
+    const id=loop[routeIndex];
     const way = mapped.get(id);
     if (!way || !Array.isArray(way.points) || way.points.length<2) return null;
     const points=way.points, tags=way.tags??{};
@@ -47,7 +80,8 @@ function makeRoute(roads) {
     if (last && (last[0] !== points[0][0] || last[1] !== points[0][1])) return null;
     first ??= points[0];
     last = points.at(-1);
-    const offset = shuttleLaneOffset(tags);
+    const nextWay=mapped.get(loop[(routeIndex+1)%loop.length]);
+    const offset = shuttleLaneOffset(tags,shuttleExitManeuver(points,nextWay?.points));
     for (let i = 1; i < points.length; i++) {
       const [x,z] = points[i-1], [bx,bz] = points[i];
       const length = Math.hypot(bx-x,bz-z);
