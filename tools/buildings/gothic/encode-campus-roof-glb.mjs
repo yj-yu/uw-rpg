@@ -3,22 +3,27 @@
 // The roof-only asset is NOT a standalone building and must never be registered separately.
 export function encodeCampusRoofGlb(root){
   const j={asset:{version:'2.0',generator:'UW Gothic roof exporter'},scene:0,scenes:[{nodes:[0]}],
-    nodes:[{name:root.name,children:[]}],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[{byteLength:0}]};
+    nodes:[{name:root.name,children:[]}],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[{byteLength:0}],
+    extensionsUsed:['KHR_mesh_quantization'],extensionsRequired:['KHR_mesh_quantization']};
   const chunks=[];let offset=0;
   const append=(values,component,type,target)=>{
-    const size=component===5121?1:component===5123?2:4, bytes=new Uint8Array(values.length*size),view=new DataView(bytes.buffer);
+    // Normalized SHORT normals use an aligned eight-byte VEC3 record.
+    // Positions stay float32: preserve exact footprint alignment.
+    const normal=component===5122, size=component===5121?1:component===5123||normal?2:4;
+    const bytes=new Uint8Array(normal?values.length/3*8:values.length*size),view=new DataView(bytes.buffer);
     for(let i=0;i<values.length;i++){
       if(!Number.isFinite(values[i]))throw Error('Non-finite roof attribute');
       if(component===5123){if(values[i]<0||values[i]>65535||!Number.isInteger(values[i]))throw Error('Invalid roof index');view.setUint16(i*size,values[i],true);}
-      else if(component===5121){if(values[i]<0||values[i]>255||!Number.isInteger(values[i]))throw Error('Invalid roof color');view.setUint8(i,values[i]);}
+      else if(component===5121){if(values[i]<0||values[i]>255||!Number.isInteger(values[i]))throw Error('Invalid roof byte');view.setUint8(i,values[i]);}
+      else if(normal){if(Math.abs(values[i])>1.00001)throw Error('Invalid roof normal');view.setInt16(Math.floor(i/3)*8+(i%3)*2,Math.round(Math.max(-1,Math.min(1,values[i]))*32767),true);}
       else view.setFloat32(i*size,values[i],true);
     }
     const pad=(4-bytes.length%4)%4,idx=j.bufferViews.length;
-    j.bufferViews.push({buffer:0,byteOffset:offset,byteLength:bytes.length,target});
+    j.bufferViews.push({buffer:0,byteOffset:offset,byteLength:bytes.length,target,...(normal?{byteStride:8}:{})});
     chunks.push(bytes,new Uint8Array(pad));offset+=bytes.length+pad;
     const count=type==='VEC4'?values.length/4:type==='VEC3'?values.length/3:values.length,acc={bufferView:idx,componentType:component,count,type};
-    if(component===5121)acc.normalized=true;
-    if(type==='VEC3'&&target===34962){
+    if(normal||(component===5121&&target===34962))acc.normalized=true;
+    if(type==='VEC3'&&component===5126&&target===34962){
       acc.min=[Infinity,Infinity,Infinity];acc.max=[-Infinity,-Infinity,-Infinity];
       for(let i=0;i<values.length;i++){const k=i%3;acc.min[k]=Math.min(acc.min[k],values[i]);acc.max[k]=Math.max(acc.max[k],values[i]);}
     }
@@ -52,9 +57,9 @@ export function encodeCampusRoofGlb(root){
       if(k===undefined){k=seen.size;seen.set(key,k);pos.push(...p);nor.push(...n);col.push(...c);}
       return k;
     });
-    const attrs={POSITION:append(pos,5126,'VEC3',34962),NORMAL:append(nor,5126,'VEC3',34962)};
+    const attrs={POSITION:append(pos,5126,'VEC3',34962),NORMAL:append(nor,5122,'VEC3',34962)};
     if(g.attributes.color)attrs.COLOR_0=append(col,5121,'VEC4',34962);
-    const indices=append(packedIndices,5123,'SCALAR',34963);
+    const indices=append(packedIndices,seen.size<=256?5121:5123,'SCALAR',34963);
     const material=j.materials.length;
     const baseColor=m.userData.gothicUntexturedColor??[m.color.r,m.color.g,m.color.b];
     j.materials.push({name:mesh.name,pbrMetallicRoughness:{baseColorFactor:[...baseColor,1],metallicFactor:m.metalness,roughnessFactor:m.roughness}});

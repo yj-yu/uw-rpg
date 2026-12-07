@@ -120,7 +120,7 @@ for(let i=0;i<tileGeo.index.count;i++){
   assert(Math.abs(packedColors[key](b)-originalColors[key](a))<=.5/255+1e-7);
   const off=[patch.position.x,patch.position.y,patch.position.z][['getX','getY','getZ'].indexOf(key)];
   assert(Math.abs(packedSlope.attributes.position[key](b)-Math.fround(tileGeo.attributes.position[key](a)+off))<1e-5);
-  assert.equal(packedSlope.attributes.normal[key](b),tileGeo.attributes.normal[key](a));
+  assert(Math.abs(packedSlope.attributes.normal[key](b)-tileGeo.attributes.normal[key](a))<=.5/32767+1e-7);
  }
 }
 
@@ -1342,4 +1342,19 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
     assert(root);model.remove(root);assert.equal(model.children.length,before);
   }
   console.log('Suzzallo baked eave complete outward shell regression passed');
+}
+
+// Check the shipped quantized accessors, rather than trusting the exporter alone.
+for(const detail of ['high','low']){
+ const bin=read('assets/buildings/gothic/suzzallo-south-roof-'+detail+'.glb');
+ const meta=JSON.parse(bin.subarray(20,20+bin.readUInt32LE(12)).toString('utf8'));
+ assert(meta.extensionsRequired.includes('KHR_mesh_quantization'));
+ for(const mesh of meta.meshes){
+  const p=mesh.primitives[0],pos=meta.accessors[p.attributes.POSITION],n=meta.accessors[p.attributes.NORMAL],i=meta.accessors[p.indices];
+  assert.equal(pos.componentType,5126);assert.equal(n.componentType,5122);assert.equal(n.normalized,true);
+  assert.equal(meta.bufferViews[n.bufferView].byteStride,8);
+  assert.equal(i.componentType,pos.count<=256?5121:5123);assert(!i.normalized);
+ }
+ const scene=await decodeRoof(detail);
+ scene.traverse(m=>{if(m.isMesh){const n=m.geometry.attributes.normal;for(let i=0;i<n.count;i++)assert(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<1e-4);}});
 }
