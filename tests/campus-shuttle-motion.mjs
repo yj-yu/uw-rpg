@@ -218,3 +218,62 @@ wheelShuttle.update(.05,{x:yieldAt[0],z:yieldAt[2]},{x:yieldAt[0],z:yieldAt[2]})
 assert.equal(wheelScene.children[0].userData.lastSpeed,0);
 assert.equal(wheelScene.children[0].userData.lastSteer,0);
 console.log('Displacement-based wheel rolling and bounded mapped steering passed',turningFrames,'turning frames');
+
+ // Brake lights must follow motion on the procedural vehicle and on an
+ // asynchronously loaded authored chassis, without mutating shared materials.
+function testLampMaterial(name){
+ return {name,emissiveIntensity:0,emissive:{setHex(hex){this.hex=hex}},
+  clone(){return testLampMaterial(this.name)}};
+}
+function testNode(name,children=[],material=null){
+ return {name,children,material,isMesh:!!material,isObject3D:true,
+  traverse(fn){fn(this);for(const child of this.children)child.traverse(fn)},
+  add(child){if(!this.children.includes(child))this.children.push(child)},
+  remove(child){this.children=this.children.filter(x=>x!==child)}};
+}
+const brakeScene={children:[],add(x){this.children.push(x)}};
+const fallbackMaterial=testLampMaterial('tail');
+const fallbackLamp=testNode('Tail light',[],fallbackMaterial);
+const wheelGroups=Array.from({length:4},()=>testNode('Wheel'));
+const brakeVehicle=testNode('Shuttle',[fallbackLamp,...wheelGroups]);
+brakeVehicle.position={x:0,z:0,toArray(){return [this.x,this.y,this.z]}};
+brakeVehicle.userData={animate(){}};
+const brakeModule=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(asModule(
+ 'export function createVehicle(T){return T.vehicle} export function placeVehicleOnGround(mesh,x,z,yaw,height){Object.assign(mesh.position,{x,y:height(x,z),z});}'
+))).replace("'./streets.js'",JSON.stringify(streets))));
+const brakeShuttle=brakeModule.addCampusShuttle({vehicle:brakeVehicle},brakeScene,actual.roads,()=>0);
+assert.ok(brakeShuttle);
+assert.equal(fallbackLamp.material.emissiveIntensity,.25);
+assert.equal(fallbackMaterial.emissiveIntensity,0);
+const brakePos=brakeShuttle.stats().position;
+brakeShuttle.update(.05,{x:brakePos[0],z:brakePos[2]},{x:brakePos[0],z:brakePos[2]});
+assert.equal(fallbackLamp.material.emissiveIntensity,1.8);
+const sharedLens=testLampMaterial('Red lamp lens');
+const headMaterial=testLampMaterial('Headlamp glass');
+const redA=testNode('Red brake and tail light',[],sharedLens);
+const redB=testNode('Red brake and tail light.001',[],sharedLens);
+const head=testNode('Front headlight',[],headMaterial);
+const bodyA=testNode('Authored chassis',[redA,redB,head]);
+assert.equal(brakeShuttle.setBody(null),false);
+assert.ok(brakeVehicle.children.includes(fallbackLamp));
+assert.equal(brakeShuttle.setBody(bodyA),true);
+assert.equal(redA.material,redB.material);
+assert.equal(redA.material.emissiveIntensity,1.8);
+assert.equal(sharedLens.emissiveIntensity,0);
+assert.equal(head.material,headMaterial);
+assert.ok(!brakeVehicle.children.includes(fallbackLamp));
+assert.ok(wheelGroups.every(w=>brakeVehicle.children.includes(w)));
+assert.equal(brakeShuttle.setBody(bodyA),true);
+assert.equal(brakeVehicle.children.filter(x=>x===bodyA).length,1);
+brakeShuttle.update(.05,{x:brakePos[0],z:brakePos[2]});
+assert.equal(redA.material.emissiveIntensity,.25);
+const redC=testNode('Red_brake_and_tail_light_002',[],sharedLens);
+const bodyB=testNode('Replacement chassis',[redC]);
+assert.equal(brakeShuttle.setBody(bodyB),true);
+assert.ok(!brakeVehicle.children.includes(bodyA));
+assert.equal(brakeVehicle.children.length,5);
+assert.equal(redC.material.emissiveIntensity,.25);
+brakeShuttle.update(.05,{x:brakePos[0]+1000,z:brakePos[2]+1000},{x:brakePos[0],z:brakePos[2]});
+assert.equal(redC.material.emissiveIntensity,1.8);
+assert.equal(brakeVehicle.visible,false);
+console.log('Brake lights, cloned materials, culled yielding and authored body replacement passed');
