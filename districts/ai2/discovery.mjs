@@ -404,11 +404,16 @@ function mappedDryPoint(xz,lakes,segments) {
 }
 function mappedDryProfile(profile,lakes,segments) {
   if(!Array.isArray(profile)||!profile.length)return false;
-  let previous=null;
-  for(const {xz} of profile){
-    if(!mappedDryPoint(xz,lakes,segments) ||
-       (previous&&segments.some(([a,b])=>boundarySegmentsTouch(previous,xz,a,b))))return false;
-    previous=xz;
+  // Every polygon has already passed the topology guard. A continuous
+  // polyline starting on dry ground cannot enter water without touching
+  // an outer or hole edge. Classify its first point once, then test every
+  // closed interval (including both endpoints) against all mapped edges.
+  // This retains tangencies and sub-sample inlets without re-running the
+  // point-in-polygon test for each interpolated DEM sample.
+  if(!mappedDryPoint(profile[0].xz,lakes,segments))return false;
+  for(let i=1;i<profile.length;i++){
+    const previous=profile[i-1].xz,xz=profile[i].xz;
+    if(segments.some(([a,b])=>boundarySegmentsTouch(previous,xz,a,b)))return false;
   }
   return true;
 }

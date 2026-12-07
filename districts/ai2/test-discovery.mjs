@@ -1771,3 +1771,30 @@ test('near-water clearance is independent of distant polygon order and retains t
     assert.equal(p.story,q.story);
   }
 });
+
+
+test('a model-dry profile wholly inside mapped water fails even without crossing an edge',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,-20],[40,-20],[40,20],[-20,20],[-20,-20]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),polygons:[lake]});
+  assert(p);
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:false,alternativeDry:false});
+  assert.equal(p.mappedWaterClearance,undefined);
+  assert(!p.story.includes('Mapped final-leg walking heading:'));
+  assert(!p.story.includes('Alternative final-leg walking heading:'));
+});
+test('dry hole routes remain eligible, but touching a hole edge at a sampled vertex is a conflict',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-20,-20],[40,-20],[40,20],[-20,20],[-20,-20]];
+  const hole=[[0,-5],[20,-5],[20,5],[0,5],[0,-5]];
+  const touching=[[0,-5],[20,-5],[20,5],[8,5],[7.5,0],[7,5],[0,5],[0,-5]];
+  for(const reverse of [false,true]){
+    const orient=r=>reverse?r.slice().reverse():r;
+    const run=h=>append([],w,open,{...terrainStub(()=>8),polygons:[{name:'Lake Union',level:5.669,outer:orient(outer),holes:[orient(h)]}]})[0];
+    const p=run(hole),q=run(touching);
+    assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+    assert.deepEqual(q.localNhdEvidence,{primaryDry:false,alternativeDry:true});
+    assert(!q.story.includes('Mapped final-leg walking heading:'));
+    assert(q.story.includes('Alternative final-leg walking heading:'));
+  }
+});
