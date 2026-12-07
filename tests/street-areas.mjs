@@ -229,3 +229,49 @@ import {concreteJointIntervals} from '../systems/streets.js';
   checkPaint(tags,stations,.1*8,.095);
  console.log('DEM zebra and lane paint area is invariant under OSM vertex subdivision');
 }
+
+
+// KAIST-derived DEM clipping can retain short mapped pavement segments.
+// Do not drop an entire short OSM edge and advance later markings from
+// the wrong station. Coordinates remain unchanged; no bridge box changes.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,16],3));
+ const meshData=mesh=>({position:Array.from(mesh.geometry.attributes.position.array),index:Array.from(mesh.geometry.index.array)});
+ const verify=(road,material,expected,offset)=>{
+  const scene=new T.Scene();
+  buildStreets(T,scene,[road],h,terrain);
+  const mesh=scene.getObjectByName('DEM-draped street '+material);
+  assert(mesh,'short mapped edge retains pavement');
+  checkMesh(meshData(mesh),expected,h,offset);
+  return scene;
+ };
+ // These two actual Seattle OSM ways have a leading edge under 5 cm.
+ // Translate just that edge into the synthetic DEM to isolate it from bends.
+ for(const [id,material] of [[607284815,'pavers'],[1117930001,'concrete']]){
+  const mapped=world.roads.find(r=>r.id===id);
+  assert(mapped,'mapped short-edge road '+id);
+  const [a,b]=mapped.points;
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  assert(len>=.001&&len<.050001,'mapped short edge');
+  const points=[[8,8],[8+b[0]-a[0],8+b[1]-a[1]]];
+  for(const p of [points,[...points].reverse()]){
+   verify({...mapped,points:p},material,len*streetVisualWidth(mapped.tags),.062);
+  }
+ }
+ const tags={highway:'residential',oneway:'yes',lanes:'2',sidewalk:'no'};
+ for(const stations of [[0,20],[0,.02,.02,2.98,3.02,9.02,11.98,18.02,20]]){
+  const scene=verify({id:17,tags,points:stations.map(s=>[2+s,8])},'asphalt',20*streetVisualWidth(tags),.055);
+  const paint=scene.getObjectByName('DEM-draped street white');
+  assert(paint,'lane paint');
+  checkMesh(meshData(paint),.8,h,.095);
+ }
+ // A short bridge or non-DEM strip still follows the existing box cutoff.
+ for(const [ground,extra] of [[terrain,{bridge:'yes'}],[null,{}]]){
+  const scene=new T.Scene();
+  buildStreets(T,scene,[{id:17,tags:{highway:'footway',...extra},points:[[8,8],[8.02,8]]}],h,ground);
+  assert.equal(scene.children.length,0);
+ }
+ console.log('Short mapped OSM edges: pavement, lane station, duplicate vertex and bridge fallback checks');
+}
