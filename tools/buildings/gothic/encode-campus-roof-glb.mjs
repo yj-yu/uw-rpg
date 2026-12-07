@@ -53,7 +53,10 @@ export function encodeCampusRoofGlb(root){
     const packedIndices=rawIndices.map(i=>{
       if(!Number.isInteger(i)||i<0||i>=g.attributes.position.count)throw Error('Invalid roof index');
       const p=positions.slice(i*3,i*3+3),n=normals.slice(i*3,i*3+3),c=rgba.slice(i*4,i*4+4);
-      const key=[...p,...n,...c].map(v=>Object.is(v,-0)?'-0':String(v)).join(',');
+      // The GPU reads the normalized SHORT record, not pre-quantization floats.
+      // Deduplicate only identical serialized attributes; retain hard-face normals.
+      const packedNormal=n.map(v=>{if(!Number.isFinite(v)||Math.abs(v)>1.00001)throw Error('Invalid roof normal');return Math.round(Math.max(-1,Math.min(1,v))*32767);});
+      const key=[...p,...packedNormal,...c].map(v=>Object.is(v,-0)?'-0':String(v)).join(',');
       let k=seen.get(key);
       if(k===undefined){k=seen.size;seen.set(key,k);pos.push(...p);nor.push(...n);col.push(...c);}
       return k;
