@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance} from './promenades.mjs';
 // The shared loader must not seed ground furniture from grade-separated or
 // polygon-boundary routes. A long crossing segment remains in the road grid.
 const furnitureRoadOrigin=[-122.308,47.655], furnitureRoadCenter=villageCenter({origin:furnitureRoadOrigin});
@@ -41,6 +41,20 @@ for(const [i,w] of [[0,2.1],[1,5],[2,1.4],[5,2.1]]){
 for(const i of [3,4,6,7])assert.equal(adaptedAccess[i],accessFixtures[i]);
 assert.equal(JSON.stringify(accessFixtures),accessBefore);
 console.log('Village restricted pedestrian seed fixtures:',accessFixtures.length);
+
+// Stair runs and landings reuse the existing indexed clearance and mapped points.
+const stairFixtures=[
+ furnitureRoad(101,{highway:'steps'},[[0,0],[20,0]]),
+ furnitureRoad(102,{highway:'steps',width:'4'},[[40,0],[60,0]]),
+ furnitureRoad(103,{highway:'steps',bridge:'yes'},[[80,0],[100,0]]),
+ furnitureRoad(104,{highway:'footway'},[[120,0],[140,0]]),
+ furnitureRoad(105,{highway:'steps'},[[160,0],[160,0]]),
+ furnitureRoad(106,{highway:'steps',width:'-2'},[[180,0],[200,0]])
+];
+const stairHit=villageStairClearance({origin:furnitureRoadOrigin,roads:stairFixtures});
+const stairCases=[[10,2.89,1.4,true],[10,2.91,1.4,false],[-3.99,0,1.4,true],[-4.01,0,1.4,false],[23.99,0,1.4,true],[24.01,0,1.4,false],[50,3.99,1.4,true],[50,4.01,1.4,false],[90,0,1.4,false],[130,0,1.4,false],[160,0,1.4,false],[190,2.89,1.4,true],[190,2.91,1.4,false]];
+for(const [x,z,r,want] of stairCases)assert.equal(stairHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
+console.log('Village stair clearance fixtures:',stairCases.length);
 
 // Preserve the approach to a mapped crossing, even if its paint is unmarked.
 const crossingFixtures=[
@@ -206,6 +220,20 @@ assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.
 const scene=new T.Scene();assert(addVillagePaving(T,scene,p.promenades,height));assert.equal(scene.children.length,1);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+const mappedStairHit=villageStairClearance(world);
+let mappedStairWays=0,mappedStairProbes=0;
+for(const road of villageFurnitureRoads(world)){
+ if(road.tags.highway!=='steps')continue;
+ let checked=false;
+ for(const [x,z] of road.points){
+  if(!inVillage(world,x,z))continue;
+  assert(mappedStairHit(x,z,1.4),'Keep mapped stair clearance '+road.id);
+  mappedStairProbes++;checked=true;
+ }
+ if(checked)mappedStairWays++;
+}
+assert(mappedStairWays>0,'Expected mapped Village stairs');
+console.log('Mapped Village stair clearance:',{ways:mappedStairWays,probes:mappedStairProbes});
 const mappedCrossingHit=villageCrossingClearance(world);
 let mappedCrossingWays=0,mappedCrossingChecks=0;
 for(const road of villageFurnitureRoads(world)){
