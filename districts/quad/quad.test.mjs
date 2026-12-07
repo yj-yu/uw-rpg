@@ -3314,3 +3314,26 @@ console.log('Quad extent regression: detailed park, facade and grove inventory')
  }
  console.log('Quad generic visual inventory: stale mixed-ID copies suppressed without moving distinct nodes');
 }
+
+
+// Courtyard walls are part of the mapped footprint even when all eight
+// radial probes fall on the open side. Reuse the actual live hole predicate.
+{
+ const {quadAirborneBuildingBlocker}=await import('./index.js');
+ const {insideBuilding}=await import('../../systems/landmark-sites.js');
+ for(let i=0;i<8;i++)for(const r of [.03,.07,.15,.5]){
+  const angle=(i+.5)*Math.PI/4,c=Math.cos(angle),d=Math.sin(angle);
+  const rotate=(a,b)=>[a*c-b*d,a*d+b*c];
+  const outer=[[-5,-5],[5,-5],[5,5],[-5,5],[-5,-5]];
+  for(const factor of [.95,1.05]){
+   const hole=[[-2,-2],[factor*r,-2],[factor*r,2],[-2,2],[-2,-2]].map(p=>rotate(...p));
+   const world={buildings:[{points:outer,holes:[hole]}]};
+   const live=(x,z,w=0)=>[[x,z],[x+w,z],[x-w,z],[x,z+w],[x,z-w]]
+    .some(p=>insideBuilding(...p,outer,[hole]));
+   assert.equal(quadAirborneBuildingBlocker(world,[[0,0]],live)(0,0,r),factor<1);
+   assert.equal(quadAirborneBuildingBlocker(world,[[0,0]],()=>false)(0,0,r),false);
+   assert.equal(quadAirborneBuildingBlocker(world,[[0,0]],live)(0,0,0),false);
+  }
+ }
+ console.log('Airborne petal clearance covers mapped courtyard walls and respects live passage decisions');
+}
