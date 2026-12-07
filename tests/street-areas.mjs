@@ -380,3 +380,26 @@ import {concreteJointIntervals} from '../systems/streets.js';
  }
  console.log('Only renderable crossing segments contribute lane paint clearance');
 }
+
+
+// Keep the reviewed N22 surface attached to the original at-grade OSM way.
+// A refreshed tag or distorted three-point geometry must not spawn a raised
+// crossing (or its lift) on an indoor, elevated or unrelated road.
+{
+ const mapped=world.roads.find(r=>Number(r.id)===475752925);
+ assert(n22CrossingProfile([mapped]),'existing N22 OSM geometry remains eligible');
+ for(const angle of [0,.4,1.4,2.8,4,5.4]){
+  const p=(u,v)=>[10+u*Math.cos(angle)-v*Math.sin(angle),20+u*Math.sin(angle)+v*Math.cos(angle)];
+  const road={...mapped,points:[p(-4,0),p(0,0),p(5,0)]};
+  assert(n22CrossingProfile([road]),'rotated valid span');
+  for(const tags of [{highway:'construction'},{highway:'proposed'},{highway:'path'},
+   {bridge:'yes'},{layer:'1'},{layer:'-1'},{layer:'bad'},{tunnel:'yes'},{indoor:'yes'},{area:'yes'}]){
+   assert.equal(n22CrossingProfile([{...road,tags:{...road.tags,...tags}}]),null);
+  }
+  for(const points of [[p(-4,0),p(6,0),p(5,0)],[p(-4,0),p(-4,0),p(5,0)],
+   [p(-4,0),p(0,2),p(5,0)],[p(-4,0),[NaN,0],p(5,0)]]){
+   assert.equal(n22CrossingProfile([{...road,points}]),null);
+  }
+ }
+ console.log('N22 profile rejects hidden, grade-separated and invalid spans');
+}

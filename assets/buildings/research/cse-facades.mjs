@@ -407,8 +407,12 @@ export function researchPlan(b) {
       // Match the dark storefront grid: the central bar shares the same
       // face and backing plane as its adjoining jambs and horizontal rails.
       const northUpper=!podium&&nx>.30&&nz<-.30&&len>=8&&w>.32;
-      // Keep ordinary upper mullions flush with the existing perimeter rails.
-      add((northPodium||northUpper)?"black":"metal",t,cy,finBay?.105:.055,gh,(northPodium||northUpper)?.08:finBay?.22:.16,(northPodium||northUpper)?.16:.14);
+      // The custom solar mullion supports the full two-fin module. The
+      // lower fin previously extended 0.02 floor heights below the metal.
+      // Extend only the custom support downward to the modeled fin root;
+      // keep glass, fin area, upper datum and ordinary storefronts intact.
+      const mullionY=finBay?cy-fh*.01:cy,mullionHeight=finBay?fh*.90:gh;
+      add((northPodium||northUpper)?"black":"metal",t,mullionY,finBay?.105:.055,mullionHeight,(northPodium||northUpper)?.08:finBay?.22:.16,(northPodium||northUpper)?.16:.14);
       if(northPodium){
        panels.at(-1).lsbPodiumFrame="mullion";
        const jamb=.055,rail=.055,center=.055,half=(w-2*jamb-center)/2;

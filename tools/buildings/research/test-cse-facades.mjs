@@ -1606,10 +1606,13 @@ for(const b of hits){
     assert(Math.abs(b.y+b.ht/2-(a.y-a.ht/2)-fh*.90)<1e-8);
     const rootDelta=.15+a.d/2-.14;
     const support=p.panels.filter(q=>q.mat==='metal'&&q.w===.105&&q.d===.22&&q.angle===a.angle&&
-     Math.abs(q.y-cy-fh*.01)<1e-8&&
+     Math.abs(q.y-cy)<1e-8&&
      Math.abs(a.x-q.x-rootDelta*Math.sin(a.angle))<1e-7&&Math.abs(a.z-q.z-rootDelta*Math.cos(a.angle))<1e-7);
     assert.equal(support.length,1);
     assert(rootDelta-a.d/2<support[0].d/2);
+    // The full fin root must have a continuous supporting metal section.
+    assert(Math.abs(support[0].y-support[0].ht/2-(a.y-a.ht/2))<1e-8);
+    assert(Math.abs(support[0].y+support[0].ht/2-(b.y+b.ht/2))<1e-8);
    }
   }
   const roof=p.panels.filter(a=>a.roofFixture),modules=roof.filter(a=>a.mat==='pv');
@@ -1675,7 +1678,7 @@ for(const b of hits){
     const glass=p.panels.filter(q=>q.mat==='lsbGlass'&&q.angle===angle&&Math.abs(q.y-cy)<1e-7&&Math.hypot(q.x-gx,q.z-gz)<1e-7);
     assert.equal(glass.length,1);
     assert(Math.abs((j+.5)*bay-e.len/2)+glass[0].w/2<=rails[0].w/2+1e-8);
-    const mullions=p.panels.filter(q=>q.mat==='metal'&&((q.w===.055&&q.d===.16)||(q.w===.105&&q.d===.22))&&q.angle===angle&&Math.abs(q.y-cy)<1e-7&&Math.hypot(q.x-gx-e.nx*.07,q.z-gz-e.nz*.07)<1e-7);
+    const mullions=p.panels.filter(q=>q.mat==='metal'&&((q.w===.055&&q.d===.16)||(q.w===.105&&q.d===.22))&&q.angle===angle&&Math.abs(q.y-(q.w===.105?cy-fh*.01:cy))<1e-7&&Math.hypot(q.x-gx-e.nx*.07,q.z-gz-e.nz*.07)<1e-7);
     assert.equal(mullions.length,1);
    }
   }
