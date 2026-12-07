@@ -403,3 +403,33 @@ import {concreteJointIntervals} from '../systems/streets.js';
  }
  console.log('N22 profile rejects hidden, grade-separated and invalid spans');
 }
+
+
+// Ground-only bicycle symbols must not be painted under a bridge or on an
+// indoor/nonzero-layer road. Ordinary road geometry remains independent.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,80,0,80],3));
+ const road={id:90,points:[[4,40],[76,40]],tags:{
+  highway:'residential',name:'Stevens Way',oneway:'yes',lanes:'1',
+  sidewalk:'no',cycleway:'shared_lane'}};
+ const render=(extra,decks=new Map(),shared=true)=>{
+  const scene=new T.Scene();
+  const tags={...road.tags,...extra};
+  if(!shared)delete tags.cycleway;
+  buildStreets(T,scene,[{...road,tags}],h,terrain,null,decks);
+  const mesh=scene.getObjectByName('DEM-draped street white');
+  return mesh?.geometry.index.count??0;
+ };
+ for(const extra of [{},{bridge:'no',layer:'0',indoor:'no',tunnel:'no',area:'no'},{layer:'+0'}]){
+  assert(render(extra)>0,'ordinary mapped shared lanes retain bicycle symbols');
+  assert.equal(render(extra,new Map(),false),0);
+ }
+ for(const extra of [{bridge:'yes'},{bridge:'viaduct'},{layer:'1'},{layer:'-1'},
+   {layer:'bad'},{indoor:'yes'},{area:'yes'},{tunnel:'culvert'}]){
+  assert.equal(render(extra),0,'no ground symbols for '+JSON.stringify(extra));
+ }
+ assert.equal(render({},new Map([['90',{deck:()=>20}]])),0,'reviewed deck stays separate');
+ console.log('Ground-only shared bicycle lane symbols respect bridge and OSM layer metadata');
+}
