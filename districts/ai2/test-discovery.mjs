@@ -1658,3 +1658,27 @@ test('clear entries still support the existing walking comparisons',()=>{
     assert(p.story.includes('compare the two validated local entries'));
   }
 });
+
+test('a known nearby water edge remains a conflict when the crop edge is even nearer',()=>{
+  const w={...world,bounds:cropBounds(-20,-.7,30,20),roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[7.25,.8],[7.35,.8],[7.35,1.8],[7.25,1.8],[7.25,.8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>8),grid:{nx:2,nz:2,dx:.4,dz:.4},polygons:[lake]});
+  assert(p);
+  assert.equal(p.mappedWaterClearance,undefined);
+  assert.deepEqual(p.mappedWaterProbeOverlap,{primary:true,alternative:null});
+  assert(!p.story.includes('Mapped final-leg walking heading:'));
+  assert(!p.story.includes('Alternative final-leg walking heading:'));
+  assert(p.story.includes('within the 1 m collision-probe radius'));
+  assert(p.story.includes('water outside the map is unknown'));
+});
+test('a crop inside the collision radius cannot certify dry walking headings',()=>{
+  const w={...world,bounds:cropBounds(-20,-.7,30,20),roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const [p]=append([],w,open,{...cropTerrain,grid:{nx:2,nz:2,dx:.4,dz:.4}});
+  assert(p);
+  assert.deepEqual(p.localNhdEvidence,{primaryDry:true,alternativeDry:true});
+  assert.deepEqual(p.mappedWaterProbeOverlap,{primary:null,alternative:null});
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(!p.story.includes('Alternative validated local entry'));
+  assert(!p.story.includes('both entries have the same rounded sampled ascent'));
+  assert(p.story.includes('Sampled cumulative ascent'));
+});
