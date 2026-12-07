@@ -3184,3 +3184,26 @@ for(let k=0;k<72;k++){
  assert.equal(quadPetalLift(12,0,indexed(12,0)),.045);
  console.log('Quad detailed pedestrian area: clearance and index without argument-stack overflow');
 }
+
+// Detailed OSM park/building rings and tree lists use the same bounded extent pass.
+{
+ const {quadTreeSites,quadWoodBlocker,quadAirborneBuildingBlocker,quadGroveRoadSurfaces,quadBuildingRings}=await import('./index.js');
+ const circle=(x,z,rx,rz,n)=>{const ring=Array.from({length:n},(_,i)=>[x+rx*Math.cos(i*2*Math.PI/n),z+rz*Math.sin(i*2*Math.PI/n)]);ring.push(ring[0]);return ring;};
+ const park=circle(0,0,28,65,200000),wall=circle(6,0,2,5,200000);
+ const world={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:park}],buildings:[{points:wall}],roads:[],trees:[{id:1,point:[-12,0],tags:{species:'Yoshino cherry'}},{id:2,point:[6,0],tags:{species:'Yoshino cherry'}}]};
+ assert.deepEqual(quadTreeSites(world),[[-12,0]]);
+ assert.equal(quadBuildingRings(world,[-8,-8,8,8]).length,1);
+ const wood=quadWoodBlocker([wall]);
+ assert.equal(wood(3.9,0,.2),true);
+ assert.equal(wood(3.7,0,.2),false);
+ const live=(x,z,r)=>((x-6)/2)**2+(z/5)**2<=1;
+ const flying=quadAirborneBuildingBlocker(world,[[0,0]],live);
+ assert.equal(flying(6,0),true);
+ assert.equal(flying(0,0),false);
+ assert.equal(flying(20,20),false);
+ const sites=Array.from({length:200001},()=>[0,0]);
+ const roads=quadGroveRoadSurfaces({roads:[]},sites);
+ assert.equal(roads.length,sites.length);
+ assert.equal(roads[0].length,0);
+}
+console.log('Quad extent regression: detailed park, facade and grove inventory');

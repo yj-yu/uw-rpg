@@ -110,15 +110,26 @@ export function quadRoadSegments(world,origin,radius,withSurfaces=false){
 // Six metres plus strip half-width conservatively includes either footprint.
 export function quadGroveRoadSurfaces(world,sites,reach=6){
  if(!sites.length)return [];
- const center=[(Math.min(...sites.map(p=>p[0]))+Math.max(...sites.map(p=>p[0])))/2,
-  (Math.min(...sites.map(p=>p[1]))+Math.max(...sites.map(p=>p[1])))/2];
- const radius=Math.max(...sites.map(p=>Math.hypot(p[0]-center[0],p[1]-center[1])));
+ const [x0,z0,x1,z1]=quadPointBounds(sites);
+ const center=[(x0+x1)/2,(z0+z1)/2];
+ let radius=0;
+ for(const [x,z] of sites)radius=Math.max(radius,Math.hypot(x-center[0],z-center[1]));
  const strips=quadRoadSegments(world,center,radius+16,true);
  return sites.map(site=>strips.filter(strip=>quadRoadClearance(site,strip)<=reach));
 }
 
 // Use the mapped Quad park polygon rather than a rectangle inferred from four halls.
 // OSM species tags describe map records, not an independently surveyed inventory.
+// Same one-pass extent calculation as the existing mapped building broad phase.
+// Avoid spreading unbounded OSM coordinate arrays into Math.min/max.
+function quadPointBounds(points){
+ let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+ for(const [x,z] of points){
+  minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+  minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+ }
+ return [minX,minZ,maxX,maxZ];
+}
 const quadParkId=253552729;
 const validPoint=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
 // Same translated triangle-fan area check as UW landcover's KAIST-derived
@@ -151,11 +162,7 @@ export function quadBuildingRings(world,bounds,clearance=.8){
  for(const building of world.buildings||[]){
   const ring=building?.points;
   if(!validQuadRing(ring))continue;
-  let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
-  for(const [x,z] of ring){
-   minX=Math.min(minX,x);maxX=Math.max(maxX,x);
-   minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
-  }
+  const [minX,minZ,maxX,maxZ]=quadPointBounds(ring);
   if(maxX<x0-clearance||minX>x1+clearance||maxZ<z0-clearance||minZ>z1+clearance)continue;
   rings.push(ring);
  }
@@ -176,7 +183,7 @@ const quadParkCherry=(node,ring)=>!!node&&validPoint(node.point)&&isMappedCherry
 export function quadTreeRecords(world,{blocked=()=>false,heightAt}={}){
  const ring=quadParkRing(world);
  if(!ring)return [];
- const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))];
+ const bounds=quadPointBounds(ring);
  const center=[(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2];
  const paths=quadRoadSegments(world,center,Math.hypot(bounds[2]-bounds[0],bounds[3]-bounds[1])/2+30);
  const buildings=quadBuildingRings(world,bounds);
@@ -875,9 +882,10 @@ export function quadCrownBuildingScale(p,s,rings,unitRadius){
 // probes alone can miss a small facade corner inside a swept bark radius.
 // Only the visual grove uses this conservative outer-ring clearance.
 export function quadWoodBlocker(rings,blocked=()=>false){
- const entries=rings.map(ring=>({ring,
-  x0:Math.min(...ring.map(p=>p[0])),x1:Math.max(...ring.map(p=>p[0])),
-  z0:Math.min(...ring.map(p=>p[1])),z1:Math.max(...ring.map(p=>p[1]))}));
+ const entries=rings.map(ring=>{
+  const [x0,z0,x1,z1]=quadPointBounds(ring);
+  return {ring,x0,z0,x1,z1};
+ });
  return (x,z,r=0)=>{
   if(blocked(x,z,r))return true;
   if(![x,z,r].every(Number.isFinite)||r<0)return false;
@@ -910,8 +918,7 @@ export function createQuadDistrict(T,world,{heightAt,blocked=()=>false,season='s
     rotation.multiply(new T.Quaternion().setFromAxisAngle(up,seed/4294967296*Math.PI*2));
     wood.push({position:start.clone().lerp(end,.5),rotation,scale:[r,axis.length(),r],shade});
   }
-  const groveBounds=[Math.min(...sites.map(p=>p[0])),Math.min(...sites.map(p=>p[1])),
-    Math.max(...sites.map(p=>p[0])),Math.max(...sites.map(p=>p[1]))];
+  const groveBounds=quadPointBounds(sites);
   const crownBuildings=quadBuildingRings(world,groveBounds,12);
   const woodBlocked=quadWoodBlocker(crownBuildings,blocked);
   const groveRoads=quadGroveRoadSurfaces(world,sites);
@@ -1255,11 +1262,9 @@ export function quadPetalCamera(camera,nodes){
 // collision query; never change player physics or the particle trajectory.
 export function quadAirborneBuildingBlocker(world,sites,blocked=()=>false){
  if(!sites.length)return ()=>false;
- const bounds=[Math.min(...sites.map(p=>p[0]))-8,Math.min(...sites.map(p=>p[1]))-8,
-  Math.max(...sites.map(p=>p[0]))+8,Math.max(...sites.map(p=>p[1]))+8];
- const boxes=quadBuildingRings(world,bounds,0).map(ring=>[
-  Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),
-  Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))]);
+ const [x0,z0,x1,z1]=quadPointBounds(sites);
+ const bounds=[x0-8,z0-8,x1+8,z1+8];
+ const boxes=quadBuildingRings(world,bounds,0).map(quadPointBounds);
  return (x,z,r=.07)=>{
   if(![x,z,r].every(Number.isFinite)||r<0)return false;
   if(!boxes.some(([x0,z0,x1,z1])=>
