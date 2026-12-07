@@ -6,7 +6,7 @@ const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:
 export function placeVehicleOnGround(mesh,x,z,yaw,height){Object.assign(mesh.position,{x,y:height(x,z),z});mesh.yaw=yaw;}`);
 // Load the real shared road adapters; no duplicate width/lane rules in the fixture.
 const streets=new URL('../systems/streets.js',import.meta.url).href;
-const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset,shuttleExitManeuver,shuttleWheelMotion,shuttleYieldHold}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
+const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset,shuttleExitManeuver,shuttleWheelMotion,shuttleYieldHold,shuttleYieldContact}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
 let s={at:99.98,nextAt:100,nextIndex:0,speed:.05,waiting:0};
 advanceShuttleMotion(s,.5,100,[0,40],7.2,false);
 assert.equal(s.at,100);
@@ -334,3 +334,20 @@ assert.equal(shuttleYieldHold(.2,false,-1),.2);
 assert.equal(shuttleYieldHold(.2,false,.3),0);
 assert.ok(Math.abs(shuttleYieldHold(.4,false,.1)-.3)<1e-12);
 console.log('Continuous-clear pedestrian yielding and brake-lamp stability passed');
+
+ // The old circular envelope stopped for people safely beside the route and
+ // missed the outer corners of a long chassis. Test both axes and rotation.
+const yieldSpec={width:2.38,length:6.6};
+const originPose={x:0,z:0,yaw:0};
+assert.equal(shuttleYieldContact(originPose,{x:0,z:0},yieldSpec),true);
+assert.equal(shuttleYieldContact(originPose,{x:0,z:-4.5},yieldSpec),true);
+assert.equal(shuttleYieldContact(originPose,{x:3,z:0},yieldSpec),false);
+assert.equal(shuttleYieldContact(originPose,{x:2.4,z:-4.5},yieldSpec),true);
+assert.equal(shuttleYieldContact(originPose,{x:0,z:-4.7},yieldSpec),false);
+assert.equal(shuttleYieldContact({...originPose,yaw:Math.PI/2},{x:4.5,z:2.4},yieldSpec),true);
+assert.equal(shuttleYieldContact({...originPose,yaw:Math.PI/2},{x:0,z:3},yieldSpec),false);
+assert.equal(shuttleYieldContact(originPose,{x:NaN,z:0},yieldSpec),false);
+assert.equal(shuttleYieldContact(originPose,null,yieldSpec),false);
+assert.equal(shuttleYieldContact(originPose,{x:2.4,z:0},undefined),true);
+assert.equal(shuttleYieldContact(originPose,{x:3,z:0},{width:4,length:8}),true);
+console.log('Oriented shuttle yielding: lateral clearance, chassis corners and rotated poses passed');
