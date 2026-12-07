@@ -152,7 +152,7 @@ export function planStorefronts(world,batchedIds){
  for(const area of Array.isArray(world.areas)?world.areas:[]){
   const t=area?.tags||{},kind=t['area:highway'];
   if(kind==='cycleway'||['footway','pedestrian','path'].includes(kind)&&
-     (t.bicycle==='designated'||['crossing','access_aisle'].includes(t.footway)))reserveTravelArea(area);
+     (t.bicycle==='designated'||['crossing','access_aisle'].includes(t.footway)||t.junction==='yes'))reserveTravelArea(area);
  }
  const motorKind=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(?:_link)?$/;
  for(const road of Array.isArray(world.roads)?world.roads:[]){
@@ -183,7 +183,9 @@ export function planStorefronts(world,batchedIds){
   // travel surface. Reuse the closed-ring guard used by appendPedestrianArea;
   // do not reserve ordinary pedestrian plazas or invent a centerline.
   const sharedUseArea=cycleLane&&['pedestrian','footway'].includes(kind);
-  if((aisle||crossing||sharedUseArea||kind==='cycleway')&&t.area==='yes'){
+  // Explicit pedestrian junction polygons are travel intersections, not ordinary plazas.
+  const pedestrianJunction=pedestrianKind&&t.junction==='yes';
+  if((aisle||crossing||sharedUseArea||kind==='cycleway'||pedestrianJunction)&&t.area==='yes'){
    reserveTravelArea(road);
    continue;
   }
