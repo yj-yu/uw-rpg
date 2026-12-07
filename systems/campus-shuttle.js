@@ -168,6 +168,21 @@ export function advanceShuttleMotion(state,dt,distance,rest,cruise,yielding){
   }
 }
 
+// KAIST vehicles.js (blob 71783fcdcce7f224d6617f15e5a02047eff186c0)
+// derives front-wheel angle from wheelbase * heading change / travel.
+// UW faces local -Z and animate() expects a normalized, sign-reversed steer.
+// Use actual displacement so a stop or culled-frame return cannot spin wheels
+// according to a commanded speed that was not travelled.
+export function shuttleWheelMotion(before,after,dt,wheelbase=6.6*.64){
+  if(!Number.isFinite(dt)||dt<=0)return {speed:0,steer:0};
+  const travel=Math.hypot(after.x-before.x,after.z-before.z);
+  if(!Number.isFinite(travel)||travel<1e-7)return {speed:0,steer:0};
+  const delta=after.yaw-before.yaw;
+  const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+  const steer=Number.isFinite(turn)?Math.max(-1,Math.min(1,-Math.atan(wheelbase*turn/travel)/.42)):0;
+  return {speed:travel/dt,steer};
+}
+
 export function addCampusShuttle(T,scene,roads,height) {
   const route = makeRoute(roads);
   if (!route) return null;
@@ -213,12 +228,16 @@ export function addCampusShuttle(T,scene,roads,height) {
       const cruise=shuttleCruiseSpeed(current.yaw,next.yaw);
       advanceShuttleMotion(motion,step,route.distance,rest,cruise,yielding);
     }
-    const {x,z,yaw}=pose(motion.at);
+    const after=pose(motion.at);
+    const {x,z,yaw}=after;
     shuttle.visible=Math.hypot(x-viewer.x,z-viewer.z)<300;
     // Keep the world transform current even while culled so stats and
     // re-entry do not expose a stale position.
     placeVehicleOnGround(shuttle,x,z,yaw,height);
-    if(shuttle.visible)shuttle.userData.animate(step,motion.speed,0);
+    if(shuttle.visible){
+      const wheel=shuttleWheelMotion(current,after,step);
+      shuttle.userData.animate(step,wheel.speed,wheel.steer);
+    }
   }
   update(0,{x:215,z:55});
   return {
