@@ -1682,3 +1682,28 @@ test('a crop inside the collision radius cannot certify dry walking headings',()
   assert(!p.story.includes('both entries have the same rounded sampled ascent'));
   assert(p.story.includes('Sampled cumulative ascent'));
 });
+
+
+test('shoreline datum reuses the accepted approach samples without additional terrain queries',()=>{
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const run=road=>{
+    let reads=0;
+    const [p]=append([],{...world,roads:[{...road,points:[[0,0],[20,0]]}]},open,
+      {...terrainStub(()=>{reads++;return 8;}),polygons:[lake]});
+    assert(p);
+    return {p,reads};
+  };
+  const trailRun=run(trail),waterRun=run(water);
+  assert.equal(waterRun.p.waterEvidence.modelGroundMinusWaterMetres,2.3);
+  assert.deepEqual(waterRun.p.waterEvidence.primaryApproachGroundMinusWater,{minimumMetres:2.3,maximumMetres:2.3});
+  assert.equal(waterRun.reads,trailRun.reads);
+});
+test('datum offsets retain unrounded samples even near the journal rounding threshold',()=>{
+  const lake={name:'Lake Union',level:5.6693,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const [p]=append([],{...world,roads:[{...water,points:[[0,0],[20,0]]}]},open,
+    {...terrainStub(()=>5.6194),polygons:[lake]});
+  assert.equal(p.approachProfile[0].modelElevationMetres,5.619);
+  assert.deepEqual(p.waterEvidence.primaryApproachGroundMinusWater,{minimumMetres:0,maximumMetres:0});
+  assert.equal(p.waterEvidence.modelGroundMinusWaterMetres,0);
+  assert(!p.story.includes('model samples below the water datum'));
+});
