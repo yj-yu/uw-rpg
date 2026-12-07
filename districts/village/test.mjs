@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance} from './promenades.mjs';
 function gradeTests(assert,flatOK){
  const fixtures=[
   [()=>10,1.4,true],
@@ -38,6 +38,31 @@ for(const tags of [{parking:'underground'},{parking:'multi-storey'},{parking:'ro
 assert.equal(villageParkingClearance({areas:[parkingArea({},parkingRing.slice(0,-1))]})(4,4,1.4),false);
 assert.equal(villageParkingClearance({roads:[parkingArea({})]})(4,4,1.4),true);
 console.log('Village mapped parking clearance fixtures passed:',parkingCases.length+8);
+
+// Extracted Village #35 dedicated ground uses: reserve exact OSM polygons.
+function dedicatedTests(assert,clearance){
+ const cases=[
+  [{leisure:'pitch'},true],[{leisure:'playground'},true],
+  [{leisure:'golf_course',landuse:'grass'},true],[{leisure:'outdoor_seating'},true],
+  [{landuse:'construction'},true],[{leisure:'park'},false],
+  [{leisure:'garden'},false],[{landuse:'grass'},false],
+  [{leisure:'recreation_ground'},false],[{leisure:'outdoor_seating',layer:'1'},false],
+  [{leisure:'pitch',indoor:'yes'},false],[{landuse:'construction',location:'underground'},false],
+  [{leisure:'outdoor_seating',level:'0',bridge:'no'},true]
+ ];
+ const ring=[[0,0],[8,0],[8,8],[0,8],[0,0]];
+ let n=0;
+ for(const [tags,want] of cases){
+  const hit=clearance({areas:[{tags,points:ring}]});
+  for(const [x,z,r,expected] of [[4,4,0,want],[9,4,1,want],[9.5,4,1,false],[9,9,1,false]]){
+   assert.equal(hit(x,z,r),expected);n++;
+  }
+ }
+ assert.equal(clearance({areas:[{tags:{leisure:'pitch'},points:ring.slice(0,-1)}]})(4,4,0),false);n++;
+ assert.equal(clearance({roads:[{tags:{leisure:'outdoor_seating'},points:ring}]})(4,4,0),true);n++;
+ return n;
+}
+console.log('Village dedicated ground use fixtures passed:',dedicatedTests(assert,villageDedicatedAreaClearance));
 
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
@@ -81,6 +106,26 @@ assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.
 const scene=new T.Scene();assert(addVillagePaving(T,scene,p.promenades,height));assert.equal(scene.children.length,1);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+// Verify indexed clearance at actual OSM dedicated-area boundary vertices.
+const dedicated=villageDedicatedAreaClearance(world);
+let dedicatedChecks=0;
+for(const area of [...world.areas,...world.roads]){
+ const t=area.tags||{};
+ if(!['pitch','playground','golf_course','outdoor_seating'].includes(t.leisure)&&t.landuse!=='construction')continue;
+ if((t.location==='underground'||t.parking==='underground'||(t.indoor&&t.indoor!=='no')||(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||(t.layer&&String(t.layer)!=='0')||(t.level&&String(t.level)!=='0')))continue;
+ const ring=area.points;
+ if(ring.length<4||ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])continue;
+ const a=ring[0];let area2=0;
+ for(let i=1;i+1<ring.length;i++)area2+=(ring[i][0]-a[0])*(ring[i+1][1]-a[1])-(ring[i][1]-a[1])*(ring[i+1][0]-a[0]);
+ if(!Number.isFinite(area2)||Math.abs(area2)<=1e-6)continue;
+ for(const [x,z] of ring){
+  if(!inVillage(world,x,z))continue;
+  assert.equal(dedicated(x,z,1.4),true,'Reserve mapped dedicated boundary '+area.id);
+  dedicatedChecks++;
+ }
+}
+assert(dedicatedChecks>0);
+console.log('Village dedicated mapped boundary probes:',dedicatedChecks);
 const roots=selectTreeLocations(world.trees,world.treeRows,()=>false,walkLine);
 const nearTree=villageTreeClearance(world,()=>false),vc=villageCenter(world);
 let rootQueries=0,rootHits=0;
