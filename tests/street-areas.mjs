@@ -275,3 +275,35 @@ import {concreteJointIntervals} from '../systems/streets.js';
  }
  console.log('Short mapped OSM edges: pavement, lane station, duplicate vertex and bridge fallback checks');
 }
+
+ 
+// The existing KAIST-derived independent bridge ribbon must take precedence
+// over terrain draping when an OSM refresh loses or changes bridge metadata.
+// The supplied deck is a synthetic regression fixture, not a Seattle survey.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,32],3));
+ const deck=(x,z)=>20+.1*x;
+ const decks=new Map([['17',{deck}]]);
+ const verify=(tags,points)=>{
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,[{id:17,tags,points}],h,terrain,null,decks);
+  const motor=tags.highway==='residential',kind=motor?'asphalt':'concrete';
+  for(const k of [kind,'railLower','railUpper','railPost',...(motor?['walk','curb','white']:[])]){
+   assert(bins[k].length,'reviewed deck keeps '+k);
+   assert(scene.getObjectByName('Street '+k),'deck uses raised instance mesh '+k);
+  }
+  assert(!scene.children.some(o=>o.name.startsWith('DEM-draped street ')),'reviewed deck cannot drape onto the ground');
+  for(const [x,y,z] of bins[kind])assert(Math.abs(y-deck(x,z)-(motor?.035:.042))<1e-7,'deck elevation');
+ };
+ for(const bridge of [undefined,'no','yes','viaduct']){
+  const extra=bridge===undefined?{}:{bridge};
+  for(const points of [[[4,8],[16,8]],[[16,8],[4,8]]]){
+   verify({highway:'footway',surface:'concrete',...extra},points);
+   verify({highway:'residential',surface:'asphalt',oneway:'yes',lanes:'2',sidewalk:'both',...extra},points);
+  }
+  verify({highway:'footway',surface:'concrete',area:'yes',...extra},[[4,4],[12,4],[12,12],[4,12],[4,4]]);
+ }
+ console.log('Reviewed deck takes precedence over DEM and pedestrian area rendering');
+}

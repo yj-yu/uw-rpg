@@ -3265,3 +3265,24 @@ console.log('Quad extent regression: detailed park, facade and grove inventory')
    }
  console.log('At-grade millimetre ribbon and indexed petal support parity passed');
 }
+
+
+// OSM refreshes can serialize the same node ID as a number or string.
+// Only the first supported record survives; an unsupported record does
+// not reserve its ID. Preserve the accepted source object and coordinates.
+{
+ const {quadTreeRecords}=await import('./index.js');
+ for(let i=0;i<32;i++){
+  const id=1234567+i,tags={species:'Prunus × yedoensis'};
+  for(const [first,second] of [[id,String(id)],[String(id),id]]){
+   const one={id:first,point:[0,0],tags},two={id:second,point:[3,3],tags};
+   const world={origin:[-122.308,47.655],areas:[{id:253552729,tags:{leisure:'park'},points:[[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]}],trees:[one,two]};
+   const found=quadTreeRecords(world);
+   assert.equal(found.length,1);assert.equal(found[0],one);
+   const fallback=quadTreeRecords(world,{heightAt:x=>x===0?NaN:10});
+   assert.equal(fallback.length,1);assert.equal(fallback[0],two);
+   assert.equal(quadTreeRecords({...world,trees:[{...one,id:null},{...two,id:null}]}).length,2);
+  }
+ }
+ console.log('Mixed OSM ID representation preserves exact tree identity and fallback');
+}

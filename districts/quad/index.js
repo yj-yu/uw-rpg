@@ -202,10 +202,13 @@ export function quadTreeRecords(world,{blocked=()=>false,heightAt}={}){
   // Invalid DEM candidates must not reserve an ID or the shared 5 cm node
   // exclusion radius before a later valid mapped record is considered.
   if(typeof heightAt==='function'&&!Number.isFinite(heightAt(...p)))continue;
-  if(t.id!=null&&ids.has(t.id))continue;
+  // Use the same string OSM identity convention as UW bridge-decks.js.
+  // A refreshed numeric/string ID pair represents one mapped tree, not two.
+  const id=t.id==null?null:String(t.id);
+  if(id!==null&&ids.has(id))continue;
   if(records.some(q=>Math.hypot(p[0]-q.point[0],p[1]-q.point[1])<.05))continue;
   if(blocked(p[0],p[1],.8)||buildings.some(r=>insideRing(p,r)||r.some((q,i)=>quadSegmentDistance(p,q,r[(i+1)%r.length])<.8))||paths.some(strip=>quadRoadClearance(p,strip)<.5))continue;
-  if(t.id!=null)ids.add(t.id);
+  if(id!==null)ids.add(id);
   records.push(t);
  }
  return records;
