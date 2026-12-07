@@ -676,7 +676,7 @@ function withFieldNotes(target) {
     // Both entries are already validated and sampled in walking order.
     if([alt.sampledAscentMetres,alt.sampledDescentMetres].every(Number.isFinite)){
       notes.push('Alternative sampled cumulative ascent '+alt.sampledAscentMetres.toFixed(1)+' m; descent '+alt.sampledDescentMetres.toFixed(1)+' m.');
-      if(!primaryConflict&&!alternativeConflict&&!primaryUnknown&&!alternativeUnknown&&Number.isFinite(a?.sampledAscentMetres)){
+      if(!primaryConflict&&!alternativeConflict&&!primaryUnknown&&!alternativeUnknown&&!primaryNear&&!alternativeNear&&Number.isFinite(a?.sampledAscentMetres)){
         const difference=alt.sampledAscentMetres-a.sampledAscentMetres;
         notes.push('Field task: '+(Math.abs(difference)<.05?'both entries have the same rounded sampled ascent':
           (difference>0?'the primary entry':'the alternative entry')+' has '+Math.abs(difference).toFixed(1)+' m less sampled ascent')+'. Compare the full profiles; this is not an accessibility rating.');
@@ -690,7 +690,7 @@ function withFieldNotes(target) {
   const alternateSteep=steepIntervalNote(target.alternativeApproachSteepestSection,'Alternative steepest sampled interval');
   if(steep)notes.push(steep);
   if(alt&&alternateSteep)notes.push(alternateSteep);
-  if(alt&&!primaryConflict&&!alternativeConflict&&!primaryUnknown&&!alternativeUnknown&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
+  if(alt&&!primaryConflict&&!alternativeConflict&&!primaryUnknown&&!alternativeUnknown&&!primaryNear&&!alternativeNear&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
   const clearance=target.mappedWaterClearance;
   if(clearance){
     const fmt=n=>n===0?'less than 0.1 m':n.toFixed(1)+' m';
