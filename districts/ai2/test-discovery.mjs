@@ -1755,3 +1755,19 @@ test('partial NHD preserves primary positive proximity but never certifies the o
     assert(!p.story.includes('Alternative final-leg walking heading:'));
   }
 });
+
+
+test('near-water clearance is independent of distant polygon order and retains the exact probe threshold',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const far={name:'Other mapped water',level:5.669,outer:[[40,40],[50,40],[50,50],[40,50],[40,40]],holes:[]};
+  for(const offset of [.99,1,1.01]){
+    const near={name:'Lake Union',level:5.669,outer:[[7.25,offset],[7.35,offset],[7.35,offset+2],[7.25,offset+2],[7.25,offset]],holes:[]};
+    const run=polygons=>append([],w,open,{...terrainStub(()=>8),polygons})[0];
+    const p=run([far,near]),q=run([near,far]);
+    assert(p&&q);
+    assert.deepEqual(p.mappedWaterClearance,q.mappedWaterClearance);
+    assert.deepEqual(p.mappedWaterProbeOverlap,{primary:offset<=1,alternative:false});
+    assert.deepEqual(q.mappedWaterProbeOverlap,p.mappedWaterProbeOverlap);
+    assert.equal(p.story,q.story);
+  }
+});
