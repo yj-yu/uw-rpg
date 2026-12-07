@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads} from './promenades.mjs';
+// The shared loader must not seed ground furniture from grade-separated or
+// polygon-boundary routes. A long crossing segment remains in the road grid.
+const furnitureRoadOrigin=[-122.308,47.655], furnitureRoadCenter=villageCenter({origin:furnitureRoadOrigin});
+const furnitureRoad=(id,tags,coords)=>({id,tags,points:coords.map(([x,z])=>[furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z])});
+const foot={highway:'footway'};
+const furnitureRoadFixtures=[
+ furnitureRoad(1,foot,[[-400,0],[400,0]]), furnitureRoad(2,foot,[[0,0],[10,0]]),
+ furnitureRoad(3,{...foot,layer:'1'},[[0,0],[10,0]]), furnitureRoad(4,{...foot,tunnel:'building_passage'},[[0,0],[10,0]]),
+ furnitureRoad(5,{...foot,bridge:'yes'},[[0,0],[10,0]]), furnitureRoad(6,{...foot,indoor:'yes'},[[0,0],[10,0]]),
+ furnitureRoad(7,{...foot,level:'-1'},[[0,0],[10,0]]), furnitureRoad(8,{...foot,area:'yes'},[[0,0],[10,0]]),
+ furnitureRoad(9,{...foot,bridge:'no',layer:'0'},[[0,0],[10,0]]), furnitureRoad(10,foot,[[-400,300],[400,300]]),
+ furnitureRoad(11,{amenity:'parking'},[[0,0],[10,0]]), furnitureRoad(12,{...foot,location:'underground'},[[0,0],[10,0]])
+];
+assert.deepEqual(villageFurnitureRoads({origin:furnitureRoadOrigin,roads:furnitureRoadFixtures}).map(r=>r.id),[1,2,9]);
+console.log('Village furniture road classification fixtures:',furnitureRoadFixtures.length);
+
 function gradeTests(assert,flatOK){
  const fixtures=[
   [()=>10,1.4,true],
@@ -150,6 +166,10 @@ assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.
 const scene=new T.Scene();assert(addVillagePaving(T,scene,p.promenades,height));assert.equal(scene.children.length,1);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+const furnitureRoads=villageFurnitureRoads(world);
+assert(furnitureRoads.length>0);
+assert(furnitureRoads.every(r=>world.roads.includes(r)&&r.tags.area!=='yes'&&(!r.tags.bridge||r.tags.bridge==='no')&&(!r.tags.tunnel||r.tags.tunnel==='no')&&(!r.tags.layer||String(r.tags.layer)==='0')));
+console.log('Mapped ground furniture road lines:',furnitureRoads.length);
 console.log('Mapped Village planting clearance:',plantingMappedTests(assert,world));
 // Verify indexed clearance at actual OSM dedicated-area boundary vertices.
 const dedicated=villageDedicatedAreaClearance(world);
