@@ -188,7 +188,7 @@ export function shuttleWheelMotion(before,after,dt,wheelbase=6.6*.64){
 // calls them "Tail light". Clone only those materials, not shared paint or
 // headlamps, so changing one shuttle cannot alter another model.
 function collectBrakeLamps(root){
-  const clones=new Map();
+  const clones=new Map(), originals=new Map();
   const key=value=>String(value??'').toLowerCase().replace(/[^a-z0-9]/g,'');
   root.traverse?.(part=>{
     if(!part.isMesh||!part.material)return;
@@ -204,13 +204,31 @@ function collectBrakeLamps(root){
       }
       return clones.get(material);
     };
-    part.material=Array.isArray(part.material)?part.material.map(replace):replace(part.material);
+    const original=part.material;
+    const replacement=Array.isArray(original)?original.map(replace):replace(original);
+    if(Array.isArray(original)?replacement.some((m,i)=>m!==original[i]):replacement!==original){
+      originals.set(part,{original,replacement});
+      part.material=replacement;
+    }
   });
-  return [...clones.values()];
+  return {
+    lamps:[...clones.values()],
+    release(){
+      // Restore caller-owned materials before disposing our clones. This
+      // makes replacing and later reusing a cached GLB safe.
+      for(const [part,{original,replacement}] of originals){
+        if(part.material===replacement)part.material=original;
+      }
+      for(const clone of clones.values())clone.dispose?.();
+      originals.clear();
+      clones.clear();
+      this.lamps.length=0;
+    }
+  };
 }
 
 function showBrakeLamps(lamps,braking){
-  for(const lamp of lamps)lamp.emissiveIntensity=braking?1.8:.25;
+  for(const lamp of lamps.lamps)lamp.emissiveIntensity=braking?1.8:.25;
 }
 
 export function addCampusShuttle(T,scene,roads,height) {
@@ -286,6 +304,11 @@ export function addCampusShuttle(T,scene,roads,height) {
     setBody(model){
       if(!model?.isObject3D||model===shuttle)return false;
       if(model===body)return true;
+      // Do not reparent a wheel or descendant of the existing shuttle, or
+      // attach one of its ancestors (which would create a scene graph cycle).
+      for(let p=model.parent;p;p=p.parent)if(p===shuttle)return false;
+      for(let p=shuttle.parent;p;p=p.parent)if(p===model)return false;
+      if(shuttle.children.includes(model))return false;
       // Preserve the four animated wheel groups when a GLB arrives. Replacing
       // a loaded Group must not leave the preceding authored body in the scene.
       const lamps=collectBrakeLamps(model);
@@ -293,6 +316,7 @@ export function addCampusShuttle(T,scene,roads,height) {
       else for(const part of fallbackBody)shuttle.remove(part);
       shuttle.add(model);
       body=model;
+      brakeLamps.release();
       brakeLamps=lamps;
       showBrakeLamps(brakeLamps,braking);
       return true;
