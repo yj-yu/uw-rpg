@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const asModule=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const src=readFileSync(new URL('../systems/campus-shuttle.js',import.meta.url),'utf8');
+const vehicle=asModule(`export function createVehicle(){return {position:{x:0,z:0,toArray(){return [this.x,this.y,this.z]}},children:[],userData:{animate(dt){this.lastDt=dt;}}}}
+export function placeVehicleOnGround(mesh,x,z,yaw,height){Object.assign(mesh.position,{x,y:height(x,z),z});mesh.yaw=yaw;}`);
+// Load the real shared road adapters; no duplicate width/lane rules in the fixture.
+const streets=new URL('../systems/streets.js',import.meta.url).href;
+const {advanceShuttleMotion,addCampusShuttle,sampleShuttleRoute,shuttleCruiseSpeed,shuttleLaneOffset}=await import(asModule(src.replace("'./vehicles.js'",JSON.stringify(vehicle)).replace("'./streets.js'",JSON.stringify(streets))));
+let s={at:99.98,nextAt:100,nextIndex:0,speed:.05,waiting:0};
+advanceShuttleMotion(s,.5,100,[0,40],7.2,false);
+assert.equal(s.at,100);
+assert.equal(s.waiting,7);
+assert.equal(s.nextAt,140);
+assert.equal(s.nextIndex,1);
+advanceShuttleMotion(s,2,100,[0,40],7.2,false);
+assert.deepEqual([s.at,s.waiting,s.speed],[100,5,0]);
+advanceShuttleMotion(s,5,100,[0,40],7.2,false);
+assert.deepEqual([s.at,s.waiting],[100,0]);
+advanceShuttleMotion(s,.1,100,[0,40],7.2,false);
+assert.ok(s.at>100&&s.speed>0);
+let prev=s.at;
+advanceShuttleMotion(s,.1,100,[0,40],7.2,true);
+assert.deepEqual([s.at,s.speed],[prev,0]);
+advanceShuttleMotion(s,.1,100,[0,40],7.2,false);
+assert.ok(s.at>prev);
+s={at:9.99,nextAt:10,nextIndex:0,speed:1,waiting:0};
+advanceShuttleMotion(s,.1,100,[10],7.2,false);
+assert.deepEqual([s.at,s.nextAt],[10,110]);
+s={at:0,nextAt:Infinity,nextIndex:0,speed:0,waiting:0};
+advanceShuttleMotion(s,.1,100,[],7.2,false);
+assert.ok(s.at>0&&s.waiting===0);
+prev=s.at;
+advanceShuttleMotion(s,NaN,100,[],7.2,false);
+assert.equal(s.at,prev);
+// Integration fixture: preserve the existing ordered OSM way IDs, but use a
+// synthetic closed ring; this checks the runtime module, not real geography.
+const ids=src.match(/const loop = \[([\s\S]*?)\];/)[1].match(/\d+/g).map(Number);
+const ring=ids.map((_,i)=>[215+40*Math.sin(2*Math.PI*i/ids.length),95-40*Math.cos(2*Math.PI*i/ids.length)]);
+const roads=ids.map((id,i)=>({id,points:[ring[i],ring[(i+1)%ring.length]],tags:{highway:'residential',lanes:'2'}}));
+const scene={children:[],add(x){this.children.push(x)}};
+const shuttle=addCampusShuttle({},scene,roads,()=>2);
+assert.ok(shuttle);
+assert.equal(scene.children.length,1);
+const pos=()=>shuttle.stats().position.slice();
+const old=pos();
+shuttle.update(.05,{x:old[0]+1000,z:old[2]+1000});
+assert.equal(scene.children[0].visible,false);
+assert.notDeepEqual(pos(),old,'culled shuttle transform should remain current');
+const now=pos();
+shuttle.update(.05,{x:now[0],z:now[2]},{x:now[0],z:now[2]});
+assert.equal(scene.children[0].visible,true);
+assert.deepEqual(pos(),now,'player at current vehicle position must trigger yield');
+const flat=roads.map(r=>({...r,points:[[0,0],[0,0]]}));
+assert.equal(addCampusShuttle({},scene,flat,()=>0),null);
+console.log('Shuttle cursor, dwell, wrap, yield and culling regression passed');
+
+// Direct samples on a synthetic closed 20m square, with a change in road width.
+// The actual OSM route is unchanged; the lane offset joins must be continuous.
+const square={distance:80,segments:[
+  {x:0,z:0,ux:1,uz:0,length:20,distance:0,offset:2},
+  {x:20,z:0,ux:0,uz:1,length:20,distance:20,offset:4},
+  {x:20,z:20,ux:-1,uz:0,length:20,distance:40,offset:2},
+  {x:0,z:20,ux:0,uz:-1,length:20,distance:60,offset:2}
+]};
+const point=d=>sampleShuttleRoute(square,d);
+assert.deepEqual(point(10),[10,2]);
+assert.deepEqual(point(30),[16,10]);
+assert.deepEqual(point(20),[18,1]);
+for(const vertex of [0,20,40,60,80]){
+  const a=point(vertex-.0001),b=point(vertex+.0001);
+  assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<.001,'continuous lane join at '+vertex);
+}
+assert.deepEqual(point(-5),point(75));
+assert.deepEqual(point(165),point(5));
+// Short adjacent segments must not cause the two blending regions to overlap.
+const short={distance:4,segments:[
+  {x:0,z:0,ux:1,uz:0,length:1,distance:0,offset:1},
+  {x:1,z:0,ux:0,uz:1,length:1,distance:1,offset:1},
+  {x:1,z:1,ux:-1,uz:0,length:1,distance:2,offset:1},
+  {x:0,z:1,ux:0,uz:-1,length:1,distance:3,offset:1}
+]};
+assert.deepEqual(sampleShuttleRoute(short,.5),[.5,1]);
+for(const vertex of [0,1,2,3,4]){
+  const a=sampleShuttleRoute(short,vertex-.0001),b=sampleShuttleRoute(short,vertex+.0001);
+  assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<.001);
+}
+console.log('Continuous lane joins, width changes, short segments and wrap passed');
+
+// Wrapped angles and resumed background tabs must not cause a fast turn or
+// a jump beyond the short forward player-yield envelope.
+assert.equal(shuttleCruiseSpeed(0,0),7.2);
+assert.ok(Math.abs(shuttleCruiseSpeed(0,Math.PI)-4.4)<1e-9);
+assert.ok(shuttleCruiseSpeed(Math.PI-.01,-Math.PI+.01)>7);
+assert.ok(shuttleCruiseSpeed(0,.4)<shuttleCruiseSpeed(0,.2));
+const beforeInvalid=pos();
+for(const dt of [NaN,Infinity,-1]){
+  shuttle.update(dt,{x:beforeInvalid[0],z:beforeInvalid[2]});
+  assert.deepEqual(pos(),beforeInvalid);
+  assert.equal(scene.children[0].userData.lastDt,0);
+}
+shuttle.update(120,{x:beforeInvalid[0],z:beforeInvalid[2]});
+assert.equal(scene.children[0].userData.lastDt,.1);
+assert.ok(Math.hypot(pos()[0]-beforeInvalid[0],pos()[2]-beforeInvalid[2])<1);
+console.log('Heading reversals, clock guards and resumed-frame movement passed');
+
+ 
+// Match road paint for malformed counts and implicit one-way geometry.
+const {streetVisualWidth,streetLaneCount}=await import(streets);
+for(const tags of [
+ {highway:'residential',lanes:'-1'},
+ {highway:'residential',lanes:'3.5'},
+ {highway:'residential',lanes:'Infinity'},
+ {highway:'residential',lanes:'999'},
+ {highway:'residential',lanes:'3;4'},
+ {highway:'tertiary',oneway:'1',lanes:'1'},
+ {highway:'tertiary',junction:'roundabout'},
+ {highway:'primary',width:'30 ft',lanes:'4'},
+ {highway:'service',service:'driveway'},
+]){
+ const offset=shuttleLaneOffset(tags),width=streetVisualWidth(tags);
+ assert.ok(Number.isFinite(offset)&&offset>=0&&offset<width/2);
+ assert.equal(offset,width*(.5-.5/streetLaneCount(tags)));
+}
+assert.equal(shuttleLaneOffset({highway:'tertiary',junction:'roundabout'}),0);
+const reverse=roads.map((r,i)=>i? r:{...r,tags:{...r.tags,oneway:'-1'}});
+assert.equal(addCampusShuttle({},scene,reverse,()=>0),null);
+
+// Actual checked-in OSM world, not a synthetic ring. Flat elevation and a
+// vehicle stub isolate route validity and motion; no WebGL claim.
+const actual=JSON.parse(readFileSync(new URL('../data/world.json',import.meta.url),'utf8'));
+const mappedScene={children:[],add(x){this.children.push(x)}};
+const mapped=addCampusShuttle({},mappedScene,actual.roads,()=>0);
+assert.ok(mapped,'all directed OSM ways must still form a continuous route');
+assert.equal(mapped.stats().stops,3);
+assert.ok(mapped.stats().distance>0);
+const initial=mapped.stats().position.slice();
+for(let i=0;i<1200;i++){
+ mapped.update(.05,{x:215,z:55});
+ assert.ok(mapped.stats().position.every(Number.isFinite));
+}
+assert.notDeepEqual(mapped.stats().position,initial);
+console.log('Shared lane adapters and actual OSM route regression passed');
+
+  
+// Reject a partial or corrupt map refresh before creating a scene object.
+// Keep exact duplicate vertices harmless and retain distinct sub-5cm edges.
+const validateScene={children:[],add(x){this.children.push(x)}};
+const attempt=rs=>addCampusShuttle({},validateScene,rs,()=>0);
+const firstRoad=roads[0];
+const change=patch=>[{...firstRoad,...patch},...roads.slice(1)];
+for(const bad of [
+ null, {}, roads.slice(1), [...roads,firstRoad],
+ change({points:[firstRoad.points[0],[NaN,0],firstRoad.points[1]]}),
+ change({points:[firstRoad.points[0],['1',2],firstRoad.points[1]]}),
+ change({points:[firstRoad.points[0],null,firstRoad.points[1]]}),
+ change({points:[firstRoad.points[0]]}),
+ change({tags:null}),change({tags:{highway:'footway'}}),
+ change({tags:{highway:'residential',area:'yes'}}),
+ change({tags:{highway:'residential',oneway:'reversible'}}),
+]){
+ assert.equal(attempt(bad),null);
+ assert.equal(validateScene.children.length,0);
+}
+const [a,b]=firstRoad.points;
+const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+const tiny=[a[0]+(b[0]-a[0])*.01/length,a[1]+(b[1]-a[1])*.01/length];
+const ordinary=attempt(roads), split=attempt(change({points:[a,a,tiny,b]}));
+assert.ok(ordinary&&split);
+assert.ok(Math.abs(ordinary.stats().distance-split.stats().distance)<1e-8);
+console.log('Corrupt route refresh rejection and exact short-edge length passed');
