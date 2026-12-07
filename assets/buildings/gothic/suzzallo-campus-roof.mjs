@@ -824,6 +824,22 @@ function addRidgeFlashing(T,p,scenes,baked){
 // byte-equivalent buffers within this one roof instance; never share with
 // another building or with a caller's cached GLB. Keep independent materials
 // and object transforms. A future LOD with different trim stays independent.
+// Quantized glTF normals can be interleaved. Equal backing bytes alone
+// do not establish equal GPU attribute layout: stride and offset change
+// which components are actually read by the shader. Refuse to alias
+// differently laid-out trim buffers, even if their raw bytes match.
+export function equalRoofBufferAttribute(x,y){
+  if(!x||!y||x.itemSize!==y.itemSize||x.count!==y.count||
+     x.normalized!==y.normalized||x.gpuType!==y.gpuType||
+     !!x.isInterleavedBufferAttribute!==!!y.isInterleavedBufferAttribute)return false;
+  if(x.isInterleavedBufferAttribute&&
+     (x.offset!==y.offset||x.data.stride!==y.data.stride||x.data.count!==y.data.count||
+      x.data.usage!==y.data.usage))return false;
+  if(!x.isInterleavedBufferAttribute&&x.usage!==y.usage)return false;
+  return !!x.array&&!!y.array&&x.array.constructor===y.array.constructor&&
+    x.array.length===y.array.length&&x.array.every((v,i)=>Object.is(v,y.array[i]));
+}
+
 function shareRoofLODTrimGeometry(high,low){
   const names=['South wing folded ridge cap','South wing stone rake bands','South wing slate eave edging'];
   const collect=root=>{
@@ -832,9 +848,7 @@ function shareRoofLODTrimGeometry(high,low){
     return result;
   };
   const a=collect(high),b=collect(low);
-  const equal=(x,y)=>x&&y&&x.itemSize===y.itemSize&&x.normalized===y.normalized&&
-    x.array.constructor===y.array.constructor&&x.array.length===y.array.length&&
-    x.array.every((v,i)=>Object.is(v,y.array[i]));
+  const equal=equalRoofBufferAttribute;
   for(const name of names){
     const h=a.get(name),l=b.get(name);
     if(!h||!l)continue;
