@@ -40,10 +40,18 @@ export const LORE=[
  {"id":"odegaard-research-question","title":"A Question Worth Asking","category":"Research","place":"Odegaard Undergraduate Library","fact":"The Odegaard Writing and Research Center helps students refine research questions and locate relevant sources.","question":"What can the center help a student do?","options":["Reserve a stadium","Refine a research question","Register a robot"],"answer":1,"source":"https://lib.uw.edu/student-programs/student-guide/"},
  {"id":"allen-research-commons","title":"Find a Collaborator","category":"Research","place":"Allen Library","fact":"The Research Commons in the Suzzallo and Allen library complex offers technology-supported space for collaborative academic work.","question":"What is the Research Commons designed to support?","options":["Car maintenance","Swimming practice","Collaborative research work"],"answer":2,"source":"https://nstp.uw.edu/orientation/content-areas/husky-guide-web-version/campus-engagement/"},
  {"id":"gates-robotics","title":"Robots Need Teammates","category":"Research","place":"Bill & Melinda Gates Center","fact":"The Gates Center contains a shared robotics laboratory designed to support collaboration between robotics researchers.","question":"What research facility does the Gates Center house?","options":["A shared robotics laboratory","A rowing boathouse","An astronomical observatory"],"answer":0,"source":"https://www.cs.washington.edu/who-we-are/lab/facilities/"},
+ // Original UW facts; existing Gwanak tour.js stamp pattern (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+ {"id":"suzzallo-facade-scholars","title":"The Faculty's Stone Guest List","category":"Architecture","place":"Suzzallo Library","fact":"In 1923, UW faculty selected eighteen figures representing learning and culture for Suzzallo's facade. Sculptor Allan Clark made the figures in terra-cotta.","question":"Who chose the subjects for the eighteen facade figures?","options":["UW faculty","The rowing team","A fictional campus mayor"],"answer":0,"source":"https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/"},
+ {"id":"allen-fossil-cast","title":"A Crocodile in the Library","category":"Research","place":"Allen Library","fact":"Allen South displays a cast of a prehistoric crocodile through an arrangement with the Burke Museum. The original animal measured about 28 feet in length.","question":"Which museum helped bring the fossil cast to the library?","options":["Henry Art Gallery","Burke Museum","A fictional dinosaur cafe"],"answer":1,"source":"https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/"},
+ {"id":"mary-gates-physics-past","title":"The Hall That Changed Majors","category":"History","place":"Mary Gates Hall","fact":"Mary Gates Hall once housed physics. Following renovation, it reopened in 2000 as a center for undergraduate education.","question":"Which academic discipline formerly occupied Mary Gates Hall?","options":["Music","Law","Physics"],"answer":2,"source":"https://www.washington.edu/uaa/about/mary-gates-hall/"},
  // Gwanak tour.js stamp rally, using existing UW OSM-derived targets.
  {"id":"odegaard-wellness","title":"The Study Break","category":"Campus life","place":"Odegaard Undergraduate Library","fact":"Odegaard Library has a Wellness Room on its third floor where students can take a break from studying.","question":"What is the Wellness Room intended for?","options":["Taking a restorative break","Testing engines","Practicing rowing"],"answer":0,"source":"https://lib.uw.edu/locations-hours/spaces-technology/study-spaces/"},
  {"id":"hub-esports","title":"The Team Practice Room","category":"Student organizations","place":"Husky Union Building","fact":"The HUB Esports Lounge serves both casual players and the official UW competitive gaming teams as a practice space.","question":"Which teams practice at the lounge?","options":["Rowing teams","UW esports teams","Track relay teams"],"answer":1,"source":"https://hub.washington.edu/play/esports/"},
- {"id":"meany-studio","title":"The Small Stage","category":"Campus life","place":"Meany Hall","fact":"Meany's lower-level Studio Theatre is a black box performance space used by UW music, drama, dance and digital arts programs.","question":"What kind of theater is the Studio Theatre?","options":["Outdoor amphitheater","Cinema multiplex","Black box theater"],"answer":2,"source":"https://meanycenter.org/visit/venues/meany-hall-studio-theatre"}
+ {"id":"meany-studio","title":"The Small Stage","category":"Campus life","place":"Meany Hall","fact":"Meany's lower-level Studio Theatre is a black box performance space used by UW music, drama, dance and digital arts programs.","question":"What kind of theater is the Studio Theatre?","options":["Outdoor amphitheater","Cinema multiplex","Black box theater"],"answer":2,"source":"https://meanycenter.org/visit/venues/meany-hall-studio-theatre"},
+ // Original UW resource facts; existing Gwanak tour.js stamp and rally UI.
+ {"id":"odegaard-course-reserves","title":"The Textbook Budget Rescue","category":"Libraries","place":"Odegaard Undergraduate Library","fact":"Odegaard holds many physical textbooks for short-term borrowing through UW Libraries' course reserves.","question":"Where could a student look for an assigned textbook to borrow briefly?","options":["Course reserves","A football ticket booth","The campus motor pool"],"answer":0,"source":"https://lib.uw.edu/student-programs/student-guide/"},
+ {"id":"hub-resource-maker","title":"A Button for the Big Day","category":"Student organizations","place":"Husky Union Building","fact":"The HUB's Student Organization Resource Center offers craft equipment, including button makers, to eligible registered student organizations.","question":"Which tool could an eligible student organization use to make wearable badges?","options":["A rowing ergometer","A button maker","A telescope"],"answer":1,"source":"https://hub.washington.edu/resources/"},
+ {"id":"allen-commons-power","title":"The Battery at One Percent","category":"Research","place":"Allen Library","fact":"The Research Commons in Allen South has phone and laptop chargers available for use inside the library.","question":"Which item can help a researcher whose laptop battery is running low?","options":["A canoe paddle","A stage microphone","A laptop charger"],"answer":2,"source":"https://lib.uw.edu/locations-hours/spaces-technology/borrowing-technology-other-equipment/"}
 ];
 // Directly adapted from Gwanak tour.js routeProg (blob 1a934fa0902e5bef400b2d58c1711ec6aa6a7a91).
 export function routeProg(R,stamps){return R.stops.filter(s=>stamps[s]).length;}
@@ -55,7 +63,9 @@ export const RALLIES=[
  {"id":"campus-resource-rally","name":"The Three-Stop Field Guide","story":"Fictional activity: a new Husky is assembling a pocket guide to research, libraries and the arts. Collect the three stamps before the guide goes to imaginary print. No official advising, theater booking or library access is implied.","stops":["allen-library-legacy","mary-gates-advising","meany-stages"]},
  {"id":"after-class-detour","name":"The After-Class Detour","story":"Fictional activity: a student has one free afternoon and a wildly overambitious itinerary. Collect three exterior discovery stamps for a study break, a bowling fact and a library history quiz. No real bookings, building access or event participation are implied.","stops":["odegaard-recording","hub-bowling","allen-library-1990"]},
  {"id":"research-toolkit","name":"The Research Toolkit Trail","story":"Fictional activity: prepare a mock research proposal by collecting a question, a collaboration tip and a robotics fact. All stops are exterior discoveries; no real lab access, advising or research participation is implied.","stops":["odegaard-research-question","allen-research-commons","gates-robotics"]},
- {"id":"creative-campus","name":"The Creative Campus Circuit","story":"Fictional activity: a student radio producer needs a field guide to taking breaks, playing together and making art. Collect three exterior stamps for an imaginary campus broadcast. No actual booking, event entry or team membership is implied.","stops":["odegaard-wellness","hub-esports","meany-studio"]}
+ {"id":"hidden-campus-history","name":"The Campus Time Capsule","story":"Fictional activity: an imaginary campus archivist needs three field notes about unusual objects and buildings. Gather exterior discovery stamps; no building entry or actual archive appointment is required.","stops":["suzzallo-facade-scholars","allen-fossil-cast","mary-gates-physics-past"]},
+ {"id":"creative-campus","name":"The Creative Campus Circuit","story":"Fictional activity: a student radio producer needs a field guide to taking breaks, playing together and making art. Collect three exterior stamps for an imaginary campus broadcast. No actual booking, event entry or team membership is implied.","stops":["odegaard-wellness","hub-esports","meany-studio"]},
+ {"id":"poster-panic","name":"The Great Poster Panic","story":"Fictional activity: the imaginary research club has a poster deadline, an empty budget and a dying laptop. Find a textbook resource, a badge-making tool and a charging option before its fictional showcase. All stamps are exterior discoveries, not real reservations, borrowing permissions or event registration.","stops":["odegaard-course-reserves","hub-resource-maker","allen-commons-power"]}
 ];
 // Gwanak tour.js nextStop: first unfinished mapped stop; UW also supports knowledge-only cards.
 export function nextRallyCard(route,stamps,landmarks){
@@ -99,19 +109,30 @@ export function dailyCampusSpotlight(landmarks,now=new Date()){
  const parts=Object.fromEntries(seattleDayFormat.formatToParts(now).map(p=>[p.type,p.value]));
  const date=parts.year+'-'+parts.month+'-'+parts.day;
  const names=new Set(landmarks.map(p=>p.name));
- // One featured card per mapped place, so libraries with many facts do not dominate.
+ // Choose a place first (Gwanak dailyDef), then rotate its sourced facts.
+ // This keeps busy libraries from dominating without permanently hiding later cards.
  const byPlace=new Map();
- for(const card of LORE)if(card.place&&names.has(card.place)&&!byPlace.has(card.place))byPlace.set(card.place,card);
+ for(const card of LORE)if(!card.fiction&&card.source&&card.place&&names.has(card.place)){
+  if(!byPlace.has(card.place))byPlace.set(card.place,[]);
+  byPlace.get(card.place).push(card);
+ }
  const pool=[...byPlace.values()];
  const random=rng(hashS('daily'+date));
- return {date,card:pool[Math.floor(random()*pool.length)]||null};
+ const cards=pool[Math.floor(random()*pool.length)];
+ if(!cards)return {date,card:null};
+ // Civil-day ordinal, not elapsed local hours: rotation survives DST changes.
+ const day=Math.floor(Date.parse(date+'T00:00:00Z')/86400000);
+ const index=((day%cards.length)+cards.length)%cards.length;
+ return {date,card:cards[index]};
 }
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
-export function mountCodex({progress,landmarks=[]}){
+export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  // Preserve valid unknown IDs from other feature builds, as in UW PR #82.
- const readStamps=()=>{const raw=JSON.parse(localStorage.getItem(KEY)||'{}');const out=Object.create(null);
-  if(raw&&typeof raw==='object'&&!Array.isArray(raw))for(const [id,value] of Object.entries(raw))if(value===true&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))out[id]=true;
+ const readStamps=()=>{const raw=JSON.parse(localStorage.getItem(KEY)??'{}');const out=Object.create(null);
+  // Do not silently replace malformed or non-object saves; a later retry can recover.
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Invalid stamp save');
+  for(const [id,value] of Object.entries(raw))if(value===true&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))out[id]=true;
   return out;};
  let saved=Object.create(null);const stamps=Object.create(null);
  const syncKnown=()=>{for(const card of LORE)if(saved[card.id]===true)stamps[card.id]=true;};
@@ -120,9 +141,9 @@ export function mountCodex({progress,landmarks=[]}){
  let active=null;try{active=RALLIES.find(r=>r.id===localStorage.getItem(ACTIVE))||null;}catch{}
  const setActive=route=>{active=route;try{localStorage.setItem(ACTIVE,route?.id||'')}catch{}};
  const next=()=>nextRallyCard(active,stamps,landmarks);
- const save=()=>{try{let latest;try{latest=readStamps()}catch(e){if(!(e instanceof SyntaxError))throw e;latest=Object.create(null)}
-  saved=Object.assign(Object.create(null),saved,latest,stamps);localStorage.setItem(KEY,JSON.stringify(saved));syncKnown();
- }catch{}};
+ const save=()=>{try{const latest=readStamps();
+  const merged=Object.assign(Object.create(null),saved,latest,stamps);localStorage.setItem(KEY,JSON.stringify(merged));saved=merged;syncKnown();return true;
+ }catch{return false}};
  const dialog=create('dialog');dialog.id='campus-codex';dialog.setAttribute('aria-label','Husky History Codex');dialog.style.width='min(620px,94vw)';
  const filters=create('div'),search=create('input'),filter=create('select'),category=create('select'),results=create('p');
  search.type='search';search.placeholder='Search campus facts';search.setAttribute('aria-label','Search campus facts');filter.setAttribute('aria-label','Filter history stamps');
@@ -130,19 +151,38 @@ export function mountCodex({progress,landmarks=[]}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let cardRows=[];
+ let cardRows=[],renderedView='home',detailFeedback=null,refreshSpotlight=null,spotlightTimer=null,clockRunning=false;
+ const clockWindow=document.defaultView;
+ function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden')refreshSpotlight?.();}
+ function stopClock(){if(!clockRunning)return;clockRunning=false;if(spotlightTimer!==null){clockWindow?.clearInterval?.(spotlightTimer);spotlightTimer=null;}
+  clockWindow?.removeEventListener?.('focus',refreshDaily);document.removeEventListener?.('visibilitychange',refreshDaily);}
+ function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);document.addEventListener?.('visibilitychange',refreshDaily);
+  if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
  search.oninput=filter.onchange=category.onchange=applyFilter;
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};dialog.append(title,status,routes,guidance,resume,filters,body,back,close);document.body.append(dialog);
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Show a retry in every codex view; no new save namespace or repeat quiz required.
+ const saveStatus=create('p'),retry=create('button','Retry stamp save');
+ saveStatus.setAttribute('role','status');saveStatus.tabIndex=-1;retry.type='button';retry.hidden=true;
+ const updateSaveControl=()=>{const n=Object.keys(stamps).filter(id=>!saved[id]).length;
+  retry.hidden=!n;saveStatus.textContent=n?n+' stamp(s) not saved yet. Retry before leaving the game.':'';};
+ // Reconcile the visible route/card view after merging other-tab stamps.
+ retry.onclick=()=>{refreshStamps();const ok=save();
+  if(renderedView==='home')home();else if(renderedView==='routes')routeList();else refreshGuidance();
+  if(ok){if(detailFeedback?.textContent.includes('Save unavailable'))detailFeedback.textContent='History stamp progress saved.';
+   saveStatus.textContent='History stamps saved.';saveStatus.focus?.({preventScroll:true});}
+ };
+ dialog.append(title,status,saveStatus,retry,routes,guidance,resume,filters,body,back,close);document.body.append(dialog);dialog.addEventListener?.('close',()=>{if(!dialog.open)stopClock()});
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
  const canEarn=card=>available(card)&&visited(card);
  const instruction=card=>!available(card)?'Map stop unavailable in this build':!visited(card)?'Visit '+card.place+' to earn its stamp':'Ready to answer';
  function refreshGuidance(){
+  updateSaveControl();
+  status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
   const card=next();resume.hidden=!card;
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
  }
- function routeList(){refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+ function routeList(){refreshSpotlight=null;renderedView='routes';detailFeedback=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
   // completion meter, collected-stop marks and optional route guidance.
   // Use native progress semantics and existing UW availability checks.
@@ -166,18 +206,23 @@ export function mountCodex({progress,landmarks=[]}){
    follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);routeList()};row.append(follow);
    for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[id]?'Collected':instruction(card))));}body.append(row);}
  }
- function home(){refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  const spotlight=dailyCampusSpotlight(landmarks);
+ function home(){refreshSpotlight=null;renderedView='home';detailFeedback=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+  const spotlight=dailyCampusSpotlight(landmarks,dailyNow());
   if(spotlight.card){
-   const featured=spotlight.card,section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
+   let featured=spotlight.card,date=spotlight.date;const section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
    const view=create('button','Open daily spotlight');view.type='button';view.onclick=()=>detail(featured);
-   section.append(create('h3','Daily campus spotlight'),create('p',spotlight.date+' · '+featured.place+' · '+featured.title),create('p',stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured)),view);
+   const label=create('p'),note=create('p');
+   function renderSpotlight(){label.textContent=date+' · '+featured.place+' · '+featured.title;note.textContent=stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured);}
+   // Extract rotation and rollover from UW #143 onto current main. Focus and
+   // visibility events also catch up promptly after a suspended/background tab.
+   refreshSpotlight=()=>{refreshStamps();const current=dailyCampusSpotlight(landmarks,dailyNow());if(current.card){date=current.date;featured=current.card;renderSpotlight();}};
+   renderSpotlight();section.append(create('h3','Daily campus spotlight'),label,note,view);
    body.append(section);
   }
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)) ));body.append(row);cardRows.push([card,row]);}applyFilter();
  }
- function detail(card){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
+ function detail(card){refreshSpotlight=null;renderedView='detail';filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;feedback.setAttribute('role','status');
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
  back.onclick=home;
- return {open(){home();if(!dialog.open)dialog.showModal();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
+ return {open(){home();if(!dialog.open)dialog.showModal();startClock();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
 }
