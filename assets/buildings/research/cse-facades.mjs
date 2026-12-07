@@ -182,7 +182,9 @@ export function researchPlan(b) {
       // existing dark casing, rather than carving the authoritative shell.
       // 80 mm face and 300 mm projection are illustrative, not surveyed.
       for(const side of [-1,1]){
-       add("iebBrick",t+side*(w/2+.08),cy,.08,ht+.08,.30,.15);
+       // Seat the jamb above the sill instead of overlapping its coplanar face.
+       // Preserve the original upper reveal edge and the estimated brick section.
+       add("iebBrick",t+side*(w/2+.08),cy+.02,.08,ht+.04,.30,.15);
        panels.at(-1).workshopReveal=true;
       }
       // Close the masonry reveal below the glazing with a matching brick sill.
