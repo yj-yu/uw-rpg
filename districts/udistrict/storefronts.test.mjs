@@ -974,7 +974,7 @@ for(const part of ['no','yes','roof','verticalpassage']){
 
 
 // A real short OSM centerline segment is not a gap. Match the shared
-// street renderer's 5 cm cutoff instead of dropping sub-metre links.
+// street renderer's surveyed cutoff instead of dropping sub-metre links.
 const shortLink={...partialWorld,roads:[{...partialWorld.roads[0],
  points:[[-20,-12],[3.6,-12],[3.8,-12],[32,-12]]}]};
 assert.deepEqual(planStorefronts(shortLink),clear);
@@ -1841,3 +1841,23 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
    assert.deepEqual(planStorefronts(input({...stair,tags:{...stair.tags,...tags}})),full);
   assert.deepEqual(planStorefronts(input({...stair,tags:{highway:'footway',footway:'sidewalk',width:'1.2'}})),full);
  }
+
+// The surveyed street renderer keeps straight segments down to 1 mm.
+// Bend fans retain their separate 5 cm minimum; do not lose a short
+// centerline link or a mapped access ribbon just because it has no bend.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ const split={...source,roads:[{...source.roads[0],points:[[-20,-10],[4.49,-10],[4.51,-10],[40,-10]]}]};
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(planStorefronts(split),full);
+ assert.deepEqual(planStorefronts({...split,roads:split.roads.map(r=>({...r,points:[...r.points].reverse()}))}),full);
+ const stair={id:2,tags:{highway:'steps',width:'1.2'},points:[[4.49,-.5],[4.51,-.5]]};
+ const input=r=>({...source,roads:[...source.roads,r]});
+ const partial=planStorefronts(input(stair));
+ assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+ assert.deepEqual(planStorefronts(input({...stair,points:[...stair.points].reverse()})),partial);
+ assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+ assert.deepEqual(planStorefronts(input({...stair,points:[[4.4999,-.5],[4.5001,-.5]]})),full);
+ assert.deepEqual(planStorefronts(input({...stair,tags:{...stair.tags,bridge:'yes'}})),full);
+}
