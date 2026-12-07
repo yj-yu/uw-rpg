@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance} from './promenades.mjs';
 function gradeTests(assert,flatOK){
  const fixtures=[
   [()=>10,1.4,true],
@@ -64,6 +64,50 @@ function dedicatedTests(assert,clearance){
 }
 console.log('Village dedicated ground use fixtures passed:',dedicatedTests(assert,villageDedicatedAreaClearance));
 
+function plantingTests(assert,clearance){
+ const ring=[[0,0],[8,0],[8,8],[0,8],[0,0]];
+ const cases=[
+  [{leisure:'garden'},true],[{natural:'scrub'},true],
+  [{landuse:'flowerbed'},true],[{landuse:'grass',surface:'artificial_turf'},true],
+  [{landuse:'grass'},false],[{leisure:'park'},false],[{highway:'footway',surface:'artificial_turf'},false],
+  [{leisure:'garden',layer:'1'},false],[{leisure:'garden',location:'underground'},false],
+  [{natural:'scrub',bridge:'yes'},false],[{landuse:'flowerbed',indoor:'yes'},false],
+  [{leisure:'garden',level:'0',bridge:'no'},true]
+ ];
+ let n=0;
+ for(const [tags,want] of cases){
+  const hit=clearance({areas:[{tags,points:ring}]});
+  for(const [x,z,r,expected] of [[4,4,0,want],[8,4,0,want],[9.4,4,1.41,want],[9.5,4,1.4,false],[9,9,1.4,false]]){
+   assert.equal(hit(x,z,r),expected);n++;
+  }
+ }
+ for(const points of [ring.slice(0,-1),[[0,0],[1,1],[2,2],[0,0]],[[0,0],[8,0],[8,NaN],[0,0]]]){
+  assert.equal(clearance({areas:[{tags:{leisure:'garden'},points}]})(4,4,1.4),false);n++;
+ }
+ assert.equal(clearance({roads:[{tags:{landuse:'flowerbed'},points:ring}]})(4,4,0),true);n++;
+ return n;
+}
+
+console.log('Village planting fixtures passed:',plantingTests(assert,villagePlantingClearance));
+function plantingMappedTests(assert,world){
+ const hit=villagePlantingClearance(world);
+ let count=0,probes=0;
+ for(const a of world.areas){
+  const t=a.tags||{},p=a.points;
+  if(!(t.leisure==='garden'||t.natural==='scrub'||t.landuse==='flowerbed'||(t.landuse==='grass'&&t.surface==='artificial_turf')))continue;
+  if(!Array.isArray(p)||p.length<4||p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])continue;
+  if(t.location==='underground'||(t.indoor&&t.indoor!=='no')||(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||(t.layer&&String(t.layer)!=='0')||(t.level&&String(t.level)!=='0'))continue;
+  let matched=false;
+  for(const [x,z] of p){
+   if(!inVillage(world,x,z))continue;
+   assert.equal(hit(x,z,1.4),true,'Keep mapped planting edge '+a.id);probes++;matched=true;
+  }
+  if(matched)count++;
+ }
+ assert(count>0,'Expected mapped Village garden/planting polygons');
+ return {count,probes};
+}
+
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
 
@@ -106,6 +150,7 @@ assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.
 const scene=new T.Scene();assert(addVillagePaving(T,scene,p.promenades,height));assert.equal(scene.children.length,1);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+console.log('Mapped Village planting clearance:',plantingMappedTests(assert,world));
 // Verify indexed clearance at actual OSM dedicated-area boundary vertices.
 const dedicated=villageDedicatedAreaClearance(world);
 let dedicatedChecks=0;
