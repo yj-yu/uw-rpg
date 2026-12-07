@@ -180,7 +180,7 @@ export function shuttleWheelMotion(before,after,dt,wheelbase=6.6*.64){
   const delta=after.yaw-before.yaw;
   const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
   const steer=Number.isFinite(turn)?Math.max(-1,Math.min(1,-Math.atan(wheelbase*turn/travel)/.42)):0;
-  return {speed:travel/dt,steer};
+  return {speed:travel/dt,steer:steer===0?0:steer};
 }
 
 export function addCampusShuttle(T,scene,roads,height) {
