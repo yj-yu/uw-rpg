@@ -307,3 +307,39 @@ import {concreteJointIntervals} from '../systems/streets.js';
  }
  console.log('Reviewed deck takes precedence over DEM and pedestrian area rendering');
 }
+
+
+// A reviewed elevated crossing must not cut paint from an unrelated ground
+// street when an OSM refresh loses the bridge tag. Synthetic shared-node
+// fixtures exercise the actual Three.js builder, not a Seattle survey.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,32],3));
+ const host={id:10,points:[[2,16],[16,16],[30,16]],
+  tags:{highway:'residential',lanes:'2',sidewalk:'no'}};
+ const deck=(x,z)=>20+.1*x;
+ const decks=new Map([['17',{deck}]]);
+ const render=(roads,decks,ground)=>{
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,roads,h,ground,null,decks);
+  const mesh=scene.getObjectByName('DEM-draped street yellow');
+  return ground?{p:Array.from(mesh.geometry.attributes.position.array),i:Array.from(mesh.geometry.index.array)}:bins.yellow;
+ };
+ for(const ground of [null,terrain]){
+  const baseline=render([host],new Map(),ground);
+  for(const highway of ['footway','cycleway'])for(const marking of ['zebra','ladder','lines']){
+   const crossing={id:17,points:[[16,10],[16,16],[16,22]],
+    tags:{highway,[highway]:'crossing','crossing:markings':marking}};
+   const groundPaint=render([host,crossing],new Map(),ground);
+   assert.notDeepEqual(groundPaint,baseline,'ordinary crossing still clears ground paint');
+   for(const bridge of [undefined,'no','yes','viaduct']){
+    const elevated={...crossing,tags:{...crossing.tags,bridge}};
+    assert.deepEqual(render([host,elevated],decks,ground),baseline,'reviewed deck leaves ground paint intact');
+   }
+   const actual={...crossing,id:18};
+   assert.deepEqual(render([host,crossing,actual],decks,ground),groundPaint,'real at-grade crossing keeps its gap');
+  }
+ }
+ console.log('Reviewed bridge crossing does not clear at-grade lane paint');
+}
