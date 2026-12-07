@@ -690,6 +690,17 @@ for(const b of hits){
     const rails=p.panels.filter(j=>j.mat==='black'&&j.ht===.055&&j.d===.11&&j.edge===g.edge&&Math.abs(j.t-g.t)<1e-8&&Math.abs(j.y-g.y)<g.ht/2);
     assert.equal(rails.length,2);
     assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
+    const centers=p.panels.filter(j=>j.gatesUpperMullion&&j.edge===g.edge&&Math.abs(j.t-g.t)<1e-8&&Math.abs(j.y-g.y)<1e-8);
+    assert.equal(centers.length,1);
+    const center=centers[0];
+    assert.equal(center.mat,'black');assert.equal(center.d,.13);
+    assert(Math.abs(center.w-.055*scale)<1e-8);
+    assert(Math.abs(along(center))<1e-7);
+    assert(Math.abs(normal(center)-.055)<1e-7);
+    assert(Math.abs(center.ht-g.ht+.11)<1e-8);
+    const lower=rails.reduce((a,b)=>a.y<b.y?a:b),upper=rails.reduce((a,b)=>a.y>b.y?a:b);
+    assert(Math.abs(center.y-center.ht/2-lower.y-lower.ht/2)<1e-8);
+    assert(Math.abs(center.y+center.ht/2-upper.y+upper.ht/2)<1e-8);
     for(const j of rails){
      assert(Math.abs(j.w-(g.w-.125*scale))<1e-8);
      for(const jamb of jambs)assert(Math.abs(Math.abs(along(jamb))-jamb.w/2-j.w/2)<1e-7);

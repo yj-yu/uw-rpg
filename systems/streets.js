@@ -231,9 +231,12 @@ function crossingLayerKey(point,tags){
  return Number(raw)+'|'+String(point);
 }
 
-function crossingClearances(roads){
+function crossingClearances(roads,bridgeDecks){
  const points=new Map();
- for(const {points:ring,tags={}} of roads){
+ for(const {id,points:ring,tags={}} of roads){
+  // SNU roads.js separates crossings on bridges from surface roads. A
+  // reviewed UW deck remains elevated even if refreshed OSM tags omit bridge.
+  if(bridgeDecks.get(String(id))?.deck)continue;
   if((tags.footway!=='crossing'&&!markedCycleCrossing(tags))||tags.bridge&&tags.bridge!=='no'||!exteriorStreet(tags))continue;
   if(!/^(zebra|ladder|lines)(:|$)/.test(crossingStyle(tags)??''))continue;
   const setback=(markedCycleCrossing(tags)?streetVisualWidth(tags):(mappedRoadWidth(tags.width)||WIDTH.footway))*.65+.24;
@@ -506,7 +509,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const surfaces=Object.fromEntries(Object.keys(bins).map(k=>[k,{position:[],uv:[],index:[]}]));
  const car=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
  const crossingSigns=[];
- const crossingGaps=crossingClearances(roads);
+ const crossingGaps=crossingClearances(roads,bridgeDecks);
  const {size,bytes}=roadGrain();
  function surfaceTexture(pixels){
   const texture=new T.DataTexture(pixels,size,size);
