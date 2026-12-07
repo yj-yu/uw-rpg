@@ -478,6 +478,34 @@ for(const detail of ['high','low']){
 }
 assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
 
+// Packed normals remain in the serialized assets; runtime uses two exact
+// non-interleaved float normals after validated attachment, with no seam
+// smoothing, position change or additional triangles.
+{
+ const hi=await decodeRoof('high'),lo=await decodeRoof('low');
+ const find=root=>{let mesh;root.traverse(o=>{if(o.material?.name==='South wing slate slopes')mesh=o;});return mesh;};
+ const meshes=[find(hi),find(lo)],originals=meshes.map(m=>({
+  position:m.geometry.attributes.position.array.slice(),normal:m.geometry.attributes.normal,index:m.geometry.index.array.slice()
+ }));
+ const attached=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(attached);
+ try{
+  const sets=meshes.map((m,j)=>{
+   const g=m.geometry,n=g.attributes.normal,old=originals[j];
+   assert(n.array instanceof Float32Array);assert(!n.isInterleavedBufferAttribute);assert(!n.normalized);
+   assert.deepEqual(g.attributes.position.array,old.position);assert.deepEqual(g.index.array,old.index);
+   assert.equal(n.count,old.normal.count);
+   for(let i=0;i<n.count;i++){
+    const v=new T.Vector3().fromBufferAttribute(n,i),previous=new T.Vector3().fromBufferAttribute(old.normal,i);
+    assert(Math.abs(v.length()-1)<1e-7);assert(v.dot(previous)>.9999);
+   }
+   const keys=planeKeys(g);assert.equal(keys.size,2);return [...keys].sort();
+  });
+  assert.deepEqual(sets[0],sets[1]);
+ }finally{model.remove(attached);}
+ assert.equal(model.children.length,before);
+}
+
+
 // Actual GLTFLoader scenes receive a shared metric running-bond texture at
 // attachment, not in the serialized GLBs. It must not alter their positions.
 {
