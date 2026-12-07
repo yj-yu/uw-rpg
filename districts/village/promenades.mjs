@@ -1,7 +1,7 @@
 // University Village pedestrian realm. OSM centerlines remain authoritative.
 // The zone is a review window, NOT the legal retail parcel boundary.
 import {selectTreeLocations} from '../../systems/tree-placement.js';
-import {walkLine} from '../../systems/landcover.js';
+import {walkLine,validParcelRing} from '../../systems/landcover.js';
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
@@ -134,11 +134,63 @@ export function villageTreeClearance(world,blocked){
  return makeVillageRootClearance(locations,1.2);
 }
 
+// Extract the mapped parking reservation from Village #35 (9a6fb943e860329f31437dc0686110dd70c2e3c5).
+// The SNU streetscape busy/mark pattern reserves occupied space before decoration.
+// Keep exact Seattle OSM rings; no new collision, geometry, or parking boundaries.
+function isGroundTagged(t){
+ return t.location!=='underground'&&t.parking!=='underground'&&
+  (!t.indoor||t.indoor==='no')&&(!t.bridge||t.bridge==='no')&&
+  (!t.tunnel||t.tunnel==='no')&&(!t.layer||String(t.layer)==='0')&&
+  (!t.level||String(t.level)==='0');
+}
+ const ringClearance=(x,z,ring)=>{
+    let inside=false,edge=Infinity;
+    for(let i=1;i<ring.length;i++){
+     const a=ring[i-1],b=ring[i];
+     if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+     edge=Math.min(edge,segmentDistance(x,z,a,b));
+    }
+    return {inside,edge};
+ };
+
+// Reuse the shared woodland/landcover guard (UW main #95). Require a
+// nonzero signed area as in the existing plaza check: degenerate polygons
+// must not become terrain overlays or decorative clearance obstacles.
+const validClosedRing=ring=>validParcelRing(ring)&&
+ Math.abs(ring.slice(1).reduce((sum,b,i)=>sum+(ring[i][0]-ring[0][0])*(b[1]-ring[0][1])-(b[0]-ring[0][0])*(ring[i][1]-ring[0][1]),0))>1e-6;
+// Direct scalar bounds scan from authorized KAIST world.js (blob 2b63a75dbffd15c2d2af0101f857a861bf1af4d7).
+// Keep the exact OSM ring for the narrow phase; large NHD/OSM rings must
+// not exceed the JS argument limit or be rescanned for every furniture site.
+function ringBounds(p){
+ let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity; for (const q of p) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); minz = Math.min(minz, q[1]); maxz = Math.max(maxz, q[1]); }
+ return {ring:p,minX:minx,maxX:maxx,minZ:minz,maxZ:maxz};
+}
+function outsideRingBounds(x,z,b,margin){
+ return x<b.minX-margin||x>b.maxX+margin||z<b.minZ-margin||z>b.maxZ+margin;
+}
+
+export function makeVillageRingLookup(rings,inclusive=true){
+ return makeVillageBoundsLookup(rings,b=>[b.minX,b.minZ,b.maxX,b.maxZ],(b,x,z,margin)=>{
+  if(outsideRingBounds(x,z,b,margin))return false;
+  const c=ringClearance(x,z,b.ring);
+  return c.inside||(inclusive?c.edge<=margin:c.edge<margin);
+ });
+}
+
+
+export function villageParkingClearance(world){
+ const rings=[...(world.areas||[]),...(world.roads||[])]
+  .filter(a=>a?.tags?.amenity==='parking'&&isGroundTagged(a.tags)&&
+    (!a.tags.parking||['surface','street_side','lane'].includes(a.tags.parking)))
+  .map(a=>a.points).filter(validClosedRing).map(ringBounds);
+ return makeVillageRingLookup(rings);
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- const nearTree=villageTreeClearance(world,blocked);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||nearTree(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!inVillage(world,x,z)||blocked(x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
