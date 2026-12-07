@@ -130,13 +130,20 @@ function summarizeApproach(g) {
 }
 // Walking order, with chainage measured from the validated entry. Keep the
 // profile separate from the compact map polyline and report model values only.
+// Keep full-precision values associated with each public profile without
+// changing its serialized shape. Entries are weakly held and never reused
+// for another profile or terrain load.
+const rawProfileElevations=new WeakMap();
 function summarizeProfile(g) {
   const round=v=>Math.round(v*1000)/1000 || 0;
-  return g.samples.slice().reverse().map((s,i,a)=>({
+  const samples=g.samples.slice().reverse();
+  const profile=samples.map((s,i,a)=>({
     distanceMetres:i===0?0:i===a.length-1?6:round(6-s.distanceFromCheckpoint),
     xz:s.xz.slice(),
     modelElevationMetres:round(s.elevation)
   }));
+  rawProfileElevations.set(profile,samples.map(s=>s.elevation));
+  return profile;
 }
 // Locate the steepest interval using unrounded, validated samples in walking order.
 function steepestSection(g) {
@@ -473,7 +480,7 @@ function prepareWaterEvidence(collection) {
   }
   return {polygons,complete,lakes,level,edges,segments:edges.map(e=>e.segment)};
 }
-function attachWaterEvidence(target, terrain, world, prepared) {
+function attachWaterEvidence(target, world, prepared) {
   // Every mapped Ai2 walk needs independent NHD clearance; only Waterway 15
   // has a site-specific Lake Union shoreline observation.
   const shorelineSite=target.osmId===66775791;
@@ -564,12 +571,15 @@ function attachWaterEvidence(target, terrain, world, prepared) {
     if(nearCandidates.some(q=>q.d-distance<=tieTolerance &&
       !mappedDryPoint([q.x,q.z],otherWater,otherSegments)))return;
   }
-  const ground=terrain.height(target.x,target.z);
+  // Use the exact samples accepted during approach validation rather than
+  // querying the terrain again or subtracting from rounded journal values.
+  // All coordinates have already passed the same DEM coverage check.
+  const ground=rawProfileElevations.get(target.approachProfile)?.at(-1);
   if(!Number.isFinite(ground))return;
-  // Compare unrounded live terrain samples to the verified model datum.
-  // The profile coordinates were already coverage checked.
   const datumRange=profile=>{
-    const values=profile.map(s=>terrain.height(...s.xz)-level);
+    const samples=rawProfileElevations.get(profile);
+    if(!samples?.length)return null;
+    const values=samples.map(y=>y-level);
     return values.every(Number.isFinite)?{minimumMetres:Math.round(Math.min(...values)*10)/10||0,
       maximumMetres:Math.round(Math.max(...values)*10)/10||0}:null;
   };
@@ -799,7 +809,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
-    attachWaterEvidence(target,terrain,world,prepared);
+    attachWaterEvidence(target,world,prepared);
     target.story=withFieldNotes(target);
   }
   landmarks.push(...added);
