@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree} from './promenades.mjs';
 function gradeTests(assert,flatOK){
  const fixtures=[
   [()=>10,1.4,true],
@@ -41,6 +41,25 @@ console.log('Village mapped parking clearance fixtures passed:',parkingCases.len
 
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
+
+const freeWorld={origin},[fx,fz]=center,fr=1.4;
+const clear=()=>false;
+assert(villageFurnitureFootprintFree(freeWorld,clear,fx,fz,fr));
+assert(!villageFurnitureFootprintFree(freeWorld,()=>true,fx,fz,fr));
+for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],
+ [Math.SQRT1_2,Math.SQRT1_2],[-Math.SQRT1_2,Math.SQRT1_2],
+ [Math.SQRT1_2,-Math.SQRT1_2],[-Math.SQRT1_2,-Math.SQRT1_2]]){
+ // Simulate the shared NHD wet callback: the centre is dry, one edge is wet.
+ const wet=(x,z)=>Math.hypot(x-fx-dx*fr,z-fz-dz*fr)<.001;
+ assert(!villageFurnitureFootprintFree(freeWorld,wet,fx,fz,fr));
+}
+assert(!villageFurnitureFootprintFree(freeWorld,clear,fx+229,fz,fr));
+assert(villageFurnitureFootprintFree(freeWorld,clear,fx+228,fz,fr));
+assert(!villageFurnitureFootprintFree(freeWorld,clear,fx,fz,NaN));
+assert(!villageFurnitureFootprintFree(freeWorld,clear,fx,fz,-1));
+assert(!villageFurnitureFootprintFree({},clear,fx,fz,fr));
+console.log('Village CC0 full-footprint fixtures passed: 15');
+
 const road=(id,tags,points)=>({id,tags,points});
 const base={highway:'footway',surface:'paving_stones'};
 const fixture={origin,roads:[
