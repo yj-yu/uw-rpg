@@ -183,6 +183,36 @@ export function shuttleWheelMotion(before,after,dt,wheelbase=6.6*.64){
   return {speed:travel/dt,steer:steer===0?0:steer};
 }
 
+// The authored NightRide GLB builder names its red lenses "Red brake and
+// tail light" and their material "Red lamp lens". The procedural fallback
+// calls them "Tail light". Clone only those materials, not shared paint or
+// headlamps, so changing one shuttle cannot alter another model.
+function collectBrakeLamps(root){
+  const clones=new Map();
+  const key=value=>String(value??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  root.traverse?.(part=>{
+    if(!part.isMesh||!part.material)return;
+    const name=key(part.name);
+    const replace=material=>{
+      if(!material?.emissive||typeof material.clone!=='function'||
+         !(name.startsWith('redbrakeandtaillight')||name.startsWith('taillight')||
+           key(material.name).startsWith('redlamplens')))return material;
+      if(!clones.has(material)){
+        const clone=material.clone();
+        clone.emissive.setHex(0xff172c);
+        clones.set(material,clone);
+      }
+      return clones.get(material);
+    };
+    part.material=Array.isArray(part.material)?part.material.map(replace):replace(part.material);
+  });
+  return [...clones.values()];
+}
+
+function showBrakeLamps(lamps,braking){
+  for(const lamp of lamps)lamp.emissiveIntensity=braking?1.8:.25;
+}
+
 export function addCampusShuttle(T,scene,roads,height) {
   const route = makeRoute(roads);
   if (!route) return null;
@@ -201,6 +231,9 @@ export function addCampusShuttle(T,scene,roads,height) {
   const shuttle = createVehicle(T,'shuttle',0x4b2e83);
   shuttle.name = 'UW NightRide campus shuttle';
   scene.add(shuttle);
+  const fallbackBody=shuttle.children.filter(part=>part.isMesh);
+  let body=null, brakeLamps=collectBrakeLamps(shuttle), braking=false;
+  showBrakeLamps(brakeLamps,braking);
   const at = (((rest[0] ?? 530) - 14) % route.distance + route.distance) % route.distance;
   const nextIndex=rest.findIndex(s=>s>=at);
   const index=nextIndex<0?0:nextIndex;
@@ -226,7 +259,15 @@ export function addCampusShuttle(T,scene,roads,height) {
         return Math.hypot(p.x-player.x,p.z-player.z)<4.6;
       });
       const cruise=shuttleCruiseSpeed(current.yaw,next.yaw);
+      const beforeSpeed=motion.speed;
       advanceShuttleMotion(motion,step,route.distance,rest,cruise,yielding);
+      // KAIST vehicles.js driverBraking distinguishes braking from travel;
+      // this autonomous UW loop derives the signal from its motion state.
+      const nextBraking=motion.speed===0||beforeSpeed-motion.speed>.5*step;
+      if(nextBraking!==braking){
+        braking=nextBraking;
+        showBrakeLamps(brakeLamps,braking);
+      }
     }
     const after=pose(motion.at);
     const {x,z,yaw}=after;
@@ -243,8 +284,18 @@ export function addCampusShuttle(T,scene,roads,height) {
   return {
     update,
     setBody(model){
-      for (const part of [...shuttle.children]) if (part.isMesh) shuttle.remove(part);
+      if(!model?.isObject3D||model===shuttle)return false;
+      if(model===body)return true;
+      // Preserve the four animated wheel groups when a GLB arrives. Replacing
+      // a loaded Group must not leave the preceding authored body in the scene.
+      const lamps=collectBrakeLamps(model);
+      if(body)shuttle.remove(body);
+      else for(const part of fallbackBody)shuttle.remove(part);
       shuttle.add(model);
+      body=model;
+      brakeLamps=lamps;
+      showBrakeLamps(brakeLamps,braking);
+      return true;
     },
     stats(){return {distance:route.distance,stops:rest.length,position:shuttle.position.toArray()};},
   };
