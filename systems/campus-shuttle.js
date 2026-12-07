@@ -131,6 +131,15 @@ const sample=sampleShuttleRoute;
 
 // Use the shortest wrapped heading difference. sin(delta) alone incorrectly
 // treats a near reversal as straight. Preserve the existing cruise range.
+// A short continuous-clear interval prevents stop/start chatter at the edge
+// of the swept player envelope. The immediate stop still takes precedence.
+// Use simulation time (not wall clock) so a background tab cannot clear it.
+export function shuttleYieldHold(remaining,blocked,dt){
+  if(blocked)return .4;
+  if(!Number.isFinite(dt)||dt<=0)return remaining;
+  return Math.max(0,remaining-dt);
+}
+
 export function shuttleCruiseSpeed(fromYaw,toYaw){
   const delta=toYaw-fromYaw;
   const turn=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)));
@@ -250,7 +259,7 @@ export function addCampusShuttle(T,scene,roads,height) {
   shuttle.name = 'UW NightRide campus shuttle';
   scene.add(shuttle);
   const fallbackBody=shuttle.children.filter(part=>part.isMesh);
-  let body=null, brakeLamps=collectBrakeLamps(shuttle), braking=false;
+  let body=null, brakeLamps=collectBrakeLamps(shuttle), braking=false, yieldHold=0;
   showBrakeLamps(brakeLamps,braking);
   const at = (((rest[0] ?? 530) - 14) % route.distance + route.distance) % route.distance;
   const nextIndex=rest.findIndex(s=>s>=at);
@@ -272,13 +281,14 @@ export function addCampusShuttle(T,scene,roads,height) {
       // than only the point six metres ahead. KAIST vehicles.js clearGround
       // / moveVehicle (blob 71783fcdcce7f224d6617f15e5a02047eff186c0)
       // motivates checking successive positions; UW keeps its mapped loop.
-      const yielding=Boolean(player)&&[0,1.5,3,4.5,6].some(d=>{
+      const blocked=Boolean(player)&&[0,1.5,3,4.5,6].some(d=>{
         const p=pose(motion.at+d);
         return Math.hypot(p.x-player.x,p.z-player.z)<4.6;
       });
       const cruise=shuttleCruiseSpeed(current.yaw,next.yaw);
       const beforeSpeed=motion.speed;
-      advanceShuttleMotion(motion,step,route.distance,rest,cruise,yielding);
+      yieldHold=shuttleYieldHold(yieldHold,blocked,step);
+      advanceShuttleMotion(motion,step,route.distance,rest,cruise,blocked||yieldHold>1e-9);
       // KAIST vehicles.js driverBraking distinguishes braking from travel;
       // this autonomous UW loop derives the signal from its motion state.
       const nextBraking=motion.speed===0||beforeSpeed-motion.speed>.5*step;
