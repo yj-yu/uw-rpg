@@ -567,7 +567,12 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
- const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;
+ // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+ // keeps bridge and layer surfaces separate. Sharrows use the ground-only
+ // DEM clipper, unlike ordinary lane paint which can follow a deck.
+ const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet&&
+  crossingLayerKey([0,0],t)==='0|0,0'&&(!t.indoor||t.indoor==='no')&&
+  (!t.area||t.area==='no')&&(!t.tunnel||t.tunnel==='no');
  const surface=roadSurface(t,motor);
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
  // A reviewed deck is authoritative even if a refreshed OSM way loses its bridge tag.
