@@ -246,10 +246,24 @@ export function villageFurnitureFootprintFree(world,blocked,x,z,r){
   villageGardenFootprintFree(blocked,x,z,r);
 }
 
+// SNU streetscape.js (blob 80517567255ec4601968c7afa8a3262a38ec5b4f)
+// only uses ground, non-area road lines for placement. Reuse the Village
+// ground-tag guard and segment distance, including long segments whose
+// endpoints are outside the review window. Do not change the source roads.
+export function villageFurnitureRoads(world){
+ const c=villageCenter(world);if(!c)return [];
+ return (world.roads||[]).filter(road=>{
+  const t=road?.tags||{},p=road?.points;
+  if(!t.highway||!isGroundTagged(t)||t.area==='yes'||!Array.isArray(p))return false;
+  return p.some((q,i)=>i>0&&validVillagePoint(q)&&validVillagePoint(p[i-1])&&
+   segmentDistance(c[0],c[1],p[i-1],q)<RADIUS+60);
+ });
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
- const nearby={...world,roads:world.roads.filter(r=>r.points.some(([x,z])=>Math.hypot(x-center[0],z-center[1])<RADIUS+60))};
+ const nearby={...world,roads:villageFurnitureRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world);
  return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
