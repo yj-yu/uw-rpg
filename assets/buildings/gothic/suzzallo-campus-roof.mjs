@@ -486,6 +486,20 @@ function slateJointCoverage(x,y){
   const edge=Math.min(along,64-along);
   return 1-Math.min(1,edge/2,course/2);
 }
+// Estimated fine mineral variation inside the existing slate courses. The
+// same periodic diffuse field is shared by the roof slopes and eave returns
+// at both LODs. Preserve the exact seam tint and the independent relief map.
+export function slateTileTint(x,y){
+  const u=((x%64)+64)%64,v=((y%64)+64)%64;
+  const coverage=slateJointCoverage(u,v);
+  const along=(u+Math.floor(v/32)*32)%64,course=v%32;
+  const wave=.55*Math.sin(2*Math.PI*(3*along/64+2*course/32))+
+    .30*Math.cos(2*Math.PI*(5*along/64-course/32))+
+    .15*Math.sin(2*Math.PI*(7*along/64+3*course/32));
+  const grain=Math.round(3*(1-coverage)*(1+wave));
+  return Math.round(255-24*coverage)-grain;
+}
+
 export function slateRoughnessJoint(x,y){
   // Area-filter the same 64px footprint into the 32px roughness atlas.
   return (slateJointCoverage(2*x,2*y)+slateJointCoverage(2*x+1,2*y)+
@@ -544,7 +558,7 @@ function addSlateRelief(T,p,scenes,baked){
     const i=(y*size+x)*4;pixels.set([height,height,height,255],i);
     // Subtle independent diffuse seam shading remains visible in overcast light.
     // Neutral linear RGB multiplies the existing high/low slate palette.
-    const tint=Math.round(255-24*slateJointCoverage(x,y));
+    const tint=slateTileTint(x,y);
     tints.set([tint,tint,tint,255],i);
   }
   const map=new T.DataTexture(pixels,size,size,T.RGBAFormat,T.UnsignedByteType);
