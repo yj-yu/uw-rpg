@@ -1861,3 +1861,23 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  assert.deepEqual(planStorefronts(input({...stair,points:[[4.4999,-.5],[4.5001,-.5]]})),full);
  assert.deepEqual(planStorefronts(input({...stair,tags:{...stair.tags,bridge:'yes'}})),full);
 }
+
+
+// Explicit mapped tracks and bicycle-designated paths are travel corridors.
+// Reserve their shared ribbon width, not ordinary path or plaza adjacency.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ for(const tags of [{highway:'track'},{highway:'path',bicycle:'designated'}]){
+  const road={id:2,tags:{...tags,width:'1.2'},points:[[3.4,-.5],[5.3,-.5]]};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const partial=planStorefronts(input(road));
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...road,points:road.points.map(([x,z])=>[x,z-3])})),full);
+  for(const extra of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'},{location:'roof'}])
+   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...extra}})),full);
+  assert.deepEqual(planStorefronts(input({...road,tags:{highway:'path',bicycle:'yes',width:'1.2'}})),full);
+ }
+}
