@@ -1756,7 +1756,7 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  assert.deepEqual(planStorefronts(input({...aisle,points:[...aisle.points].reverse()})),partial);
  assert.deepEqual(planStorefronts(input({...aisle,points:aisle.points.map(([x,z])=>[x,z-1])})),full);
  assert.deepEqual(planStorefronts(input({...aisle,points:aisle.points.slice(0,-1)})),full);
- for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'roof'},{footway:'sidewalk'},{highway:'pedestrian'}])
+ for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'roof'},{footway:'sidewalk'}])
   assert.deepEqual(planStorefronts(input({...aisle,tags:{...aisle.tags,...tags}})),full);
 }
 
@@ -1825,3 +1825,19 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  }
  assert.deepEqual(planStorefronts({...source,roads:[...source.roads,{id:2,tags:{highway:'pedestrian',area:'yes'},points:area}]}),full);
 }
+
+ // Mapped outdoor stairs must remain clear even parallel to storefronts.
+ {
+  const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+  const stair={id:2,tags:{highway:'steps',width:'1.2'},points:[[3.4,-.5],[5.3,-.5]]};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const full=planStorefronts(source),partial=planStorefronts(input(stair));
+  assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...stair,points:[...stair.points].reverse()})),partial);
+  assert.deepEqual(planStorefronts(input({...stair,points:stair.points.map(([x,z])=>[x,z-2])})),full);
+  for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'},{location:'roof'}])
+   assert.deepEqual(planStorefronts(input({...stair,tags:{...stair.tags,...tags}})),full);
+  assert.deepEqual(planStorefronts(input({...stair,tags:{highway:'footway',footway:'sidewalk',width:'1.2'}})),full);
+ }

@@ -148,7 +148,9 @@ export function planStorefronts(world,batchedIds){
   // A separately mapped at-grade cycleway is a travel lane, not ordinary
   // sidewalk adjacency. Protect its full shared width even parallel to a shop.
   const cycleLane=kind==='cycleway';
-  const walk=crossing||aisle||cycleLane||kind==='footway'&&t.footway==='sidewalk';
+  // Mapped stairs are access lanes, not ordinary sidewalk adjacency.
+  const stairLane=kind==='steps';
+  const walk=crossing||aisle||cycleLane||stairLane||kind==='footway'&&t.footway==='sidewalk';
   // Preserve filled, mapped pedestrian access aisles as well as ribbons.
   // Match the shared KAIST-derived appendPedestrianArea input contract.
   // An ordinary plaza can abut a storefront; reserve explicit access aisles and crossings.
@@ -180,7 +182,7 @@ export function planStorefronts(world,batchedIds){
     surfaceStrips.push({p,allAngles,ave:aveWays.has(road),carriageway,ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
      minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
    };
-   addStrip(left,right,crossing||aisle||cycleLane||motor&&!sides.length,motor&&!sides.length);
+   addStrip(left,right,crossing||aisle||cycleLane||stairLane||motor&&!sides.length,motor&&!sides.length);
    // Mirror the shared UW streets.js addRibbonBend outside wedge for
    // carriageways and mapped walking/cycle ribbons. Straight strips alone
    // leave an untested gap at a bend. Use the same angle threshold and tessellation as the actual
@@ -198,7 +200,7 @@ export function planStorefronts(world,batchedIds){
        const arc=angle+turn*j/pieces;
        p.push([b[0]+width/2*Math.cos(arc),b[1]+width/2*Math.sin(arc)]);
       }
-      surfaceStrips.push({p,allAngles:motor||crossing||aisle||cycleLane,ux:dx/len,uz:dz/len,vx:vx/second,vz:vz/second,
+      surfaceStrips.push({p,allAngles:motor||crossing||aisle||cycleLane||stairLane,ux:dx/len,uz:dz/len,vx:vx/second,vz:vz/second,
        minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
        minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
      }
