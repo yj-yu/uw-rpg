@@ -87,3 +87,296 @@ console.log('Verified mapped filled pedestrian areas:',matched.length);
   close(streetVisualWidth(road.tags),Number(road.tags.lanes)*3.05+.4);
  }
  console.log('Verified ordinary Seattle one-way lane-width defaults');
+
+
+// SNU raised-deck pavement shares the adjoining material grain. N22 uses
+// UW's existing KAIST-derived concrete map, not the donor asphalt material.
+// Exercise both real OSM identity and rotated synthetic profiles.
+import {n22CrossingProfile} from '../systems/streets.js';
+import {createStreetWetness} from '../systems/street-wetness.js';
+{
+ const mapped=world.roads.find(r=>Number(r.id)===475752925);
+ assert(mapped,'N22 mapped crossing exists');
+ const fixture=(points)=>({id:475752925,points,tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}});
+ for(const crossing of [mapped,fixture([[5,10],[10,10],[15,10]]),fixture([[10,5],[10,10],[10,15]])]){
+  const xs=crossing.points.map(p=>p[0]),zs=crossing.points.map(p=>p[1]);
+  const x0=Math.min(...xs)-8,x1=Math.max(...xs)+8,z0=Math.min(...zs)-8,z1=Math.max(...zs)+8;
+  const terrain=new T.BufferGeometry();
+  terrain.parameters={widthSegments:8,heightSegments:8};
+  terrain.setAttribute('position',new T.Float32BufferAttribute([x0,0,z0,x1,0,z1],3));
+  const roads=[crossing,{id:1,points:[[x0+2,z0+2],[x1-2,z0+2]],tags:{highway:'footway',footway:'sidewalk',surface:'concrete'}}];
+  const profile=n22CrossingProfile(roads);
+  assert(profile,'three-point N22 profile');
+  const height=(x,z)=>.05*(x-x0)+.08*(z-z0);
+  const scene=new T.Scene(),wet=createStreetWetness();
+  buildStreets(T,scene,roads,height,terrain,wet,new Map(),profile);
+  const pavement=scene.getObjectByName('DEM-draped street concrete');
+  assert(pavement?.material.map?.isDataTexture,'shared procedural pavement map');
+  const map=pavement.material.map;
+  const group=scene.getObjectByName('N22 raised crossing and tactile paving');
+  assert(group);
+  const deck=group.getObjectByName('Concrete crossing deck'),ramp=group.getObjectByName('Sloped approaches to crossing');
+  for(const mesh of [deck,ramp]){
+   assert(mesh?.isMesh);
+   assert.equal(mesh.material.map,map,'reuse the exact texture object; no additional texture allocation');
+   const p=mesh.geometry.attributes.position,u=mesh.geometry.attributes.uv;
+   assert.equal(u.count,p.count);
+   for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i);
+    assert(Math.abs(u.getX(i)-x*.5)<1e-4&&Math.abs(u.getY(i)-z*.5)<1e-4,'same world-space UV scale as road');
+    assert(Math.abs(p.getY(i)-height(x,z)-profile.lift(x,z)-.062)<1e-4,'existing DEM/raised height');
+   }
+   assert(mesh.geometry.index.count>0);
+  }
+  for(const name of ['Paired white crosswalk bars','Tactile warning panels','Tactile warning domes']){
+   assert.equal(group.getObjectByName(name)?.material.map,null,'paint and tactile material unchanged');
+  }
+  const dry=deck.material.color.clone(),rough=deck.material.roughness;
+  wet.update(20,.65);
+  assert(deck.material.color.equals(dry.clone().multiplyScalar(.7)),'existing SNU wet tint');
+  assert(Math.abs(deck.material.roughness-(rough-.45))<1e-9);
+  assert.equal(deck.material.map,map,'wetness does not replace map');
+  wet.update(120,0);
+  assert(deck.material.color.equals(dry),'dry tint restored');
+  assert.equal(deck.material.roughness,rough);
+  assert.equal(deck.material.map,map);
+ }
+ console.log('N22 mapped and rotated crossings: shared concrete texture, UVs, DEM and wet/dry checks passed');
+}
+
+
+// The KAIST-derived raw lane count guard also applies to directional lane
+// counts. A malformed tag must not move the opposing divider or create a
+// two-way left-turn lane; keep the established centered fallback.
+import {opposingLaneDivider,sharedTurnBounds,streetLaneCount} from '../systems/streets.js';
+{
+ const badValues=['0x1','1e0','1.0',' 1','1 ','+1','01','','1;2',true,0,NaN,Infinity];
+ for(const bad of badValues){
+  assert.equal(opposingLaneDivider({lanes:'4','lanes:forward':bad,'lanes:backward':'3'},4,12),0);
+  assert.equal(opposingLaneDivider({lanes:'4','lanes:backward':bad},4,12),0);
+  assert.equal(sharedTurnBounds({'lanes:forward':bad,'lanes:backward':'1','lanes:both_ways':'1','turn:lanes:both_ways':'left'},3,9),null);
+ }
+ for(let n=2;n<=8;n++)for(let f=1;f<n;f++){
+  assert.equal(opposingLaneDivider({lanes:String(n),'lanes:forward':String(f),'lanes:backward':String(n-f)},n,12),12*(.5-f/n));
+ }
+ assert.equal(opposingLaneDivider({lanes:'4','lanes:both_ways':'unknown','lanes:forward':'1','lanes:backward':'3'},4,12),0);
+ assert.equal(streetLaneCount({highway:'residential',lanes:'999999999999999999999999'}),2);
+ const shared=sharedTurnBounds({'lanes:forward':'1','lanes:backward':'1','lanes:both_ways':'1','turn:lanes:both_ways':'left'},3,9);
+ assert(Math.abs(shared[0]+1.5)<1e-9&&Math.abs(shared[1]-1.5)<1e-9);
+ console.log('Directional lane counts: strict OSM integers and valid split parity');
+}
+
+
+// The same concrete seam should remain visible when OSM inserts a vertex
+// inside the band. Verify both sidewalk and campus-road spacing using the
+// actual Three.js scene builder and the existing sloping DEM clipper.
+import {concreteJointIntervals} from '../systems/streets.js';
+{
+ const close=(actual,expected)=>assert(Math.abs(actual-expected)<1e-9);
+ for(const spacing of [1.8,4.5]){
+  const total=spacing*3+.5;
+  const cuts=[0,spacing,spacing*2+.02,spacing*3-.01,total];
+  const whole=concreteJointIntervals(0,total,spacing);
+  const pieces=cuts.slice(1).flatMap((end,i)=>concreteJointIntervals(cuts[i],end-cuts[i],spacing));
+  close(whole.reduce((sum,[a,b])=>sum+b-a,0),3*.052);
+  close(pieces.reduce((sum,[a,b])=>sum+b-a,0),3*.052);
+  assert.equal(pieces.length,6,'both sides of each split seam survive');
+  assert.deepEqual(concreteJointIntervals(0,spacing-.1,spacing),[]);
+  assert.deepEqual(concreteJointIntervals(0,0,spacing),[]);
+ }
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,24,0,16],3));
+ const fixtures=[
+  {spacing:1.8,tags:{highway:'footway',footway:'sidewalk',surface:'concrete'}},
+  {spacing:4.5,tags:{highway:'residential',name:'Stevens Way',surface:'concrete',sidewalk:'no'}}
+ ];
+ for(const {spacing,tags} of fixtures){
+  const length=spacing*3+.5;
+  for(const stations of [[0,length],[0,spacing,spacing*2+.02,spacing*3-.01,length]]){
+   const scene=new T.Scene();
+   buildStreets(T,scene,[{id:17,tags,points:stations.map(s=>[2+s,8])}],h,terrain);
+   const joints=scene.getObjectByName('DEM-draped street joint');
+   assert(joints,'concrete seam geometry');
+   checkMesh({position:Array.from(joints.geometry.attributes.position.array),index:Array.from(joints.geometry.index.array)},
+    3*.052*streetVisualWidth(tags)*.97,h,(spacing===1.8?.045:.039)+.02);
+  }
+ }
+ console.log('DEM concrete joint area and slope invariant under OSM vertex subdivision');
+}
+
+
+// DEM-draped paint is clipped by the same polygon fan as pavement. Splitting
+// a straight OSM way inside a stripe must not erase its short end fragment.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,16],3));
+ function checkPaint(tags,stations,expected,offset){
+  const scene=new T.Scene();
+  buildStreets(T,scene,[{id:17,tags,points:stations.map(s=>[2+s,8])}],h,terrain);
+  const paint=scene.getObjectByName('DEM-draped street white');
+  assert(paint,'mapped white paint');
+  checkMesh({position:Array.from(paint.geometry.attributes.position.array),index:Array.from(paint.geometry.index.array)},expected,h,offset);
+ }
+ for(const [marking,count,fraction] of [['zebra',4,.9],['zebra:double',4,.74],['zebra:paired',3,.9]]){
+  const tags={highway:'footway',footway:'crossing','crossing:markings':marking};
+  for(const stations of [[0,3.2],[0,.37,1.45,1.93,2.71,3.2]])
+   checkPaint(tags,stations,count*.34*streetVisualWidth(tags)*fraction,.091);
+ }
+ const tags={highway:'residential',oneway:'yes',lanes:'2',sidewalk:'no'};
+ for(const stations of [[0,20],[0,2.98,9.02,11.98,18.02,20]])
+  checkPaint(tags,stations,.1*8,.095);
+ console.log('DEM zebra and lane paint area is invariant under OSM vertex subdivision');
+}
+
+
+// KAIST-derived DEM clipping can retain short mapped pavement segments.
+// Do not drop an entire short OSM edge and advance later markings from
+// the wrong station. Coordinates remain unchanged; no bridge box changes.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,16],3));
+ const meshData=mesh=>({position:Array.from(mesh.geometry.attributes.position.array),index:Array.from(mesh.geometry.index.array)});
+ const verify=(road,material,expected,offset)=>{
+  const scene=new T.Scene();
+  buildStreets(T,scene,[road],h,terrain);
+  const mesh=scene.getObjectByName('DEM-draped street '+material);
+  assert(mesh,'short mapped edge retains pavement');
+  checkMesh(meshData(mesh),expected,h,offset);
+  return scene;
+ };
+ // These two actual Seattle OSM ways have a leading edge under 5 cm.
+ // Translate just that edge into the synthetic DEM to isolate it from bends.
+ for(const [id,material] of [[607284815,'pavers'],[1117930001,'concrete']]){
+  const mapped=world.roads.find(r=>r.id===id);
+  assert(mapped,'mapped short-edge road '+id);
+  const [a,b]=mapped.points;
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  assert(len>=.001&&len<.050001,'mapped short edge');
+  const points=[[8,8],[8+b[0]-a[0],8+b[1]-a[1]]];
+  for(const p of [points,[...points].reverse()]){
+   verify({...mapped,points:p},material,len*streetVisualWidth(mapped.tags),.062);
+  }
+ }
+ const tags={highway:'residential',oneway:'yes',lanes:'2',sidewalk:'no'};
+ for(const stations of [[0,20],[0,.02,.02,2.98,3.02,9.02,11.98,18.02,20]]){
+  const scene=verify({id:17,tags,points:stations.map(s=>[2+s,8])},'asphalt',20*streetVisualWidth(tags),.055);
+  const paint=scene.getObjectByName('DEM-draped street white');
+  assert(paint,'lane paint');
+  checkMesh(meshData(paint),.8,h,.095);
+ }
+ // A short bridge or non-DEM strip still follows the existing box cutoff.
+ for(const [ground,extra] of [[terrain,{bridge:'yes'}],[null,{}]]){
+  const scene=new T.Scene();
+  buildStreets(T,scene,[{id:17,tags:{highway:'footway',...extra},points:[[8,8],[8.02,8]]}],h,ground);
+  assert.equal(scene.children.length,0);
+ }
+ console.log('Short mapped OSM edges: pavement, lane station, duplicate vertex and bridge fallback checks');
+}
+
+ 
+// The existing KAIST-derived independent bridge ribbon must take precedence
+// over terrain draping when an OSM refresh loses or changes bridge metadata.
+// The supplied deck is a synthetic regression fixture, not a Seattle survey.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,32],3));
+ const deck=(x,z)=>20+.1*x;
+ const decks=new Map([['17',{deck}]]);
+ const verify=(tags,points)=>{
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,[{id:17,tags,points}],h,terrain,null,decks);
+  const motor=tags.highway==='residential',kind=motor?'asphalt':'concrete';
+  for(const k of [kind,'railLower','railUpper','railPost',...(motor?['walk','curb','white']:[])]){
+   assert(bins[k].length,'reviewed deck keeps '+k);
+   assert(scene.getObjectByName('Street '+k),'deck uses raised instance mesh '+k);
+  }
+  assert(!scene.children.some(o=>o.name.startsWith('DEM-draped street ')),'reviewed deck cannot drape onto the ground');
+  for(const [x,y,z] of bins[kind])assert(Math.abs(y-deck(x,z)-(motor?.035:.042))<1e-7,'deck elevation');
+ };
+ for(const bridge of [undefined,'no','yes','viaduct']){
+  const extra=bridge===undefined?{}:{bridge};
+  for(const points of [[[4,8],[16,8]],[[16,8],[4,8]]]){
+   verify({highway:'footway',surface:'concrete',...extra},points);
+   verify({highway:'residential',surface:'asphalt',oneway:'yes',lanes:'2',sidewalk:'both',...extra},points);
+  }
+  verify({highway:'footway',surface:'concrete',area:'yes',...extra},[[4,4],[12,4],[12,12],[4,12],[4,4]]);
+ }
+ console.log('Reviewed deck takes precedence over DEM and pedestrian area rendering');
+}
+
+
+// A reviewed elevated crossing must not cut paint from an unrelated ground
+// street when an OSM refresh loses the bridge tag. Synthetic shared-node
+// fixtures exercise the actual Three.js builder, not a Seattle survey.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,32],3));
+ const host={id:10,points:[[2,16],[16,16],[30,16]],
+  tags:{highway:'residential',lanes:'2',sidewalk:'no'}};
+ const deck=(x,z)=>20+.1*x;
+ const decks=new Map([['17',{deck}]]);
+ const render=(roads,decks,ground)=>{
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,roads,h,ground,null,decks);
+  const mesh=scene.getObjectByName('DEM-draped street yellow');
+  return ground?{p:Array.from(mesh.geometry.attributes.position.array),i:Array.from(mesh.geometry.index.array)}:bins.yellow;
+ };
+ for(const ground of [null,terrain]){
+  const baseline=render([host],new Map(),ground);
+  for(const highway of ['footway','cycleway'])for(const marking of ['zebra','ladder','lines']){
+   const crossing={id:17,points:[[16,10],[16,16],[16,22]],
+    tags:{highway,[highway]:'crossing','crossing:markings':marking}};
+   const groundPaint=render([host,crossing],new Map(),ground);
+   assert.notDeepEqual(groundPaint,baseline,'ordinary crossing still clears ground paint');
+   for(const bridge of [undefined,'no','yes','viaduct']){
+    const elevated={...crossing,tags:{...crossing.tags,bridge}};
+    assert.deepEqual(render([host,elevated],decks,ground),baseline,'reviewed deck leaves ground paint intact');
+   }
+   const actual={...crossing,id:18};
+   assert.deepEqual(render([host,crossing,actual],decks,ground),groundPaint,'real at-grade crossing keeps its gap');
+  }
+ }
+ console.log('Reviewed bridge crossing does not clear at-grade lane paint');
+}
+
+
+// A hidden or degenerate crossing must not erase visible lane markings.
+// The fixtures are synthetic and use the same DEM/box segment thresholds
+// as the renderer; no surveyed Seattle geometry is inferred.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,32,0,32],3));
+ const host={id:10,points:[[2,16],[16,16],[30,16]],
+  tags:{highway:'residential',lanes:'2',sidewalk:'no'}};
+ const render=(roads,ground)=>{
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,roads,h,ground);
+  const mesh=scene.getObjectByName('DEM-draped street yellow');
+  return ground?{p:Array.from(mesh.geometry.attributes.position.array),i:Array.from(mesh.geometry.index.array)}:bins.yellow;
+ };
+ for(const ground of [null,terrain]){
+  const baseline=render([host],ground);
+  for(const marking of ['zebra','ladder','lines']){
+   const tags={highway:'footway',footway:'crossing','crossing:markings':marking};
+   const crossing={id:17,points:[[16,10],[16,16],[16,22]],tags};
+   const visible=render([host,crossing],ground);
+   assert.notDeepEqual(visible,baseline,'visible crossing still clears lane paint');
+   for(const highway of ['proposed','construction','raceway','corridor','elevator',undefined]){
+    assert.deepEqual(render([host,{...crossing,tags:{...tags,highway}}],ground),baseline,'hidden crossing must not clear lane paint');
+   }
+   for(const points of [[[16,16]],[[16,16],[16,16]],[[16,16],[16,16.0001]]]){
+    assert.deepEqual(render([host,{...crossing,points}],ground),baseline,'non-rendered segment must not clear lane paint');
+   }
+   const short={...crossing,points:[[16,16],[16,16.01]]};
+   if(ground)assert.notDeepEqual(render([host,short],ground),baseline,'DEM-eligible short segment');
+   else assert.deepEqual(render([host,short],ground),baseline,'box-ineligible short segment');
+  }
+ }
+ console.log('Only renderable crossing segments contribute lane paint clearance');
+}

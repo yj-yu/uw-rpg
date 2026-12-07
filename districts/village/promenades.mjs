@@ -281,10 +281,29 @@ export function villageCrossingClearance(world){
  return makeVillageSegmentLookup(segments);
 }
 
+// Keep denied pedestrian ways in the SNU CC0 loader's obstacle grid but
+// do not let them seed decorative slots. OSM foot access overrides general
+// access; retail customers/destination are not blanket pedestrian denials.
+// The adapter preserves the shared loader's width fallback and exact points;
+// no source OSM tags or collision data are changed.
+export function villageFurnitureInputRoads(world){
+ const widths={footway:2.1,pedestrian:4,path:1.4};
+ return villageFurnitureRoads(world).map(road=>{
+  const t=road.tags;
+  if(!pedestrian.has(t.highway))return road;
+  const denied=['no','private'].includes(t.foot)||
+   (!t.foot||!['yes','designated','permissive','official'].includes(t.foot))&&['no','private'].includes(t.access);
+  if(!denied)return road;
+  // The shared loader indexes every line, but only known pedestrian types
+  // seed slots. Remove the type only from this private adapter view.
+  return {...road,tags:{...t,highway:undefined,width:Number(t.width)||widths[t.highway]}};
+ });
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
- const nearby={...world,roads:villageFurnitureRoads(world)};
+ const nearby={...world,roads:villageFurnitureInputRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world);
  return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||nearCrossing(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);

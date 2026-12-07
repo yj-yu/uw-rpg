@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads} from './promenades.mjs';
 // The shared loader must not seed ground furniture from grade-separated or
 // polygon-boundary routes. A long crossing segment remains in the road grid.
 const furnitureRoadOrigin=[-122.308,47.655], furnitureRoadCenter=villageCenter({origin:furnitureRoadOrigin});
@@ -17,6 +17,30 @@ const furnitureRoadFixtures=[
 ];
 assert.deepEqual(villageFurnitureRoads({origin:furnitureRoadOrigin,roads:furnitureRoadFixtures}).map(r=>r.id),[1,2,9]);
 console.log('Village furniture road classification fixtures:',furnitureRoadFixtures.length);
+
+// Denied pedestrian lines remain obstacles with identical widths and points,
+// but cannot be selected as seed paths by the shared CC0 loader.
+const accessFixtures=[
+ furnitureRoad(31,{...foot,access:'no'},[[0,0],[20,0]]),
+ furnitureRoad(32,{highway:'pedestrian',access:'private',width:'5'},[[0,5],[20,5]]),
+ furnitureRoad(33,{highway:'path',foot:'no',access:'yes'},[[0,10],[20,10]]),
+ furnitureRoad(34,{...foot,access:'private',foot:'yes'},[[0,15],[20,15]]),
+ furnitureRoad(35,{...foot,access:'customers'},[[0,20],[20,20]]),
+ furnitureRoad(36,{...foot,foot:'private'},[[0,25],[20,25]]),
+ furnitureRoad(37,{highway:'service',access:'private'},[[0,30],[20,30]]),
+ furnitureRoad(38,{...foot,access:'no',foot:'designated'},[[0,35],[20,35]])
+];
+const accessBefore=JSON.stringify(accessFixtures);
+const adaptedAccess=villageFurnitureInputRoads({origin:furnitureRoadOrigin,roads:accessFixtures});
+assert.equal(adaptedAccess.length,accessFixtures.length);
+for(const [i,w] of [[0,2.1],[1,5],[2,1.4],[5,2.1]]){
+ assert.equal(adaptedAccess[i].tags.highway,undefined);
+ assert.equal(adaptedAccess[i].tags.width,w);
+ assert.equal(adaptedAccess[i].points,accessFixtures[i].points);
+}
+for(const i of [3,4,6,7])assert.equal(adaptedAccess[i],accessFixtures[i]);
+assert.equal(JSON.stringify(accessFixtures),accessBefore);
+console.log('Village restricted pedestrian seed fixtures:',accessFixtures.length);
 
 // Preserve the approach to a mapped crossing, even if its paint is unmarked.
 const crossingFixtures=[
@@ -203,6 +227,20 @@ const furnitureRoads=villageFurnitureRoads(world);
 assert(furnitureRoads.length>0);
 assert(furnitureRoads.every(r=>world.roads.includes(r)&&r.tags.area!=='yes'&&(!r.tags.bridge||r.tags.bridge==='no')&&(!r.tags.tunnel||r.tags.tunnel==='no')&&(!r.tags.layer||String(r.tags.layer)==='0')));
 console.log('Mapped ground furniture road lines:',furnitureRoads.length);
+const adaptedMapped=villageFurnitureInputRoads(world);
+assert.equal(adaptedMapped.length,furnitureRoads.length);
+const deniedMapped=adaptedMapped.filter((r,i)=>r!==furnitureRoads[i]);
+assert(deniedMapped.length>0,'Expected actual denied pedestrian ways');
+for(let i=0;i<adaptedMapped.length;i++){
+ const r=adaptedMapped[i],source=furnitureRoads[i];
+ assert.equal(r.points,source.points);
+ if(r!==source){
+  assert.equal(r.tags.highway,undefined);
+  assert(['no','private'].includes(source.tags.foot)||['no','private'].includes(source.tags.access));
+ }
+}
+console.log('Mapped denied pedestrian ways retained as obstacles:',deniedMapped.map(r=>r.id));
+
 console.log('Mapped Village planting clearance:',plantingMappedTests(assert,world));
 // Verify indexed clearance at actual OSM dedicated-area boundary vertices.
 const dedicated=villageDedicatedAreaClearance(world);
