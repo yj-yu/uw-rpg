@@ -683,7 +683,7 @@ for(const b of hits){
    const edgeLength=ring=>{const a=ring[g.edge],b=ring[(g.edge+1)%ring.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);};
    const scale=g.y+g.ht/2<=p.splitY+1e-8?edgeLength(p.lowerRing)/edgeLength(p.ring):1;
    if(jambs.length===2){
-    assert(Math.abs(a.w-(g.w-.125*scale))<1e-8);
+    assert(Math.abs(a.w-(g.w-.18*scale))<1e-8);
     const along=j=>(j.x-g.x)*Math.cos(g.angle)-(j.z-g.z)*Math.sin(g.angle);
     const normal=j=>(j.x-g.x)*Math.sin(g.angle)+(j.z-g.z)*Math.cos(g.angle);
     assert(along(jambs[0])*along(jambs[1])<0);
@@ -702,7 +702,7 @@ for(const b of hits){
     assert(Math.abs(center.y-center.ht/2-lower.y-lower.ht/2)<1e-8);
     assert(Math.abs(center.y+center.ht/2-upper.y+upper.ht/2)<1e-8);
     for(const j of rails){
-     assert(Math.abs(j.w-(g.w-.125*scale))<1e-8);
+     assert(Math.abs(j.w-(g.w-.18*scale))<1e-8);
      for(const jamb of jambs)assert(Math.abs(Math.abs(along(jamb))-jamb.w/2-j.w/2)<1e-7);
      assert(Math.abs(Math.abs(j.y-g.y)+j.ht/2-g.ht/2)<1e-8);
      assert(Math.abs(normal(j)-.075)<1e-7);
@@ -711,7 +711,8 @@ for(const b of hits){
      assert(Math.abs(Math.abs(along(j))-j.w/2-a.w/2)<1e-7);
      assert(Math.abs(j.ht-g.ht)<1e-8);
      assert(Math.abs(normal(j)-.075)<1e-7);
-     assert(Math.abs(along(j))+j.w/2<=g.w/2+1e-7);
+     assert(Math.abs(j.w-.09*scale)<1e-8);
+     assert(Math.abs(Math.abs(along(j))+j.w/2-g.w/2)<1e-7);
      assert(Math.abs(along(j))>g.w*.35);
     }
    }else{assert.equal(jambs.length,0);assert.equal(g.w,a.w);}

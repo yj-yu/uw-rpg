@@ -692,19 +692,19 @@ export function researchPlan(b) {
        // Match the perimeter's outer face without moving the inner face.
        // The intermediate bar then projects 10 mm beyond the generic mullion,
        // removing their formerly coplanar front faces at the intersection.
-       add("black",t,cy+gh*.26,w>.42?w-.125:w,.052,.11,.14);
+       const upperJamb=.09; // estimated 90 mm dark perimeter, flush with the pane edge
+       add("black",t,cy+gh*.26,w>.42?w-2*upperJamb:w,.052,.11,.14);
        // Mapillary 1021371153329516: dark frame surrounds the broad end glazing.
        // Approximate the narrow jambs using the existing black metal batch.
        if(w>.42){
         for(const side of [-1,1])
-         add("black",t+side*(w/2-.035),cy,.055,gh,.11,.14);
-        // Complete the dark perimeter visible around the projecting curved-end
-        // glazing (Mapillary 1021371153329516). Estimated 55 mm head/sill rails.
-        // Jamb centres are 35 mm inboard and jambs are 55 mm wide:
-        // cut all horizontal profiles to the inner jamb faces (62.5 mm each).
-        // Avoid overlapping front faces at each corner, including setback bays.
+         add("black",t+side*(w-upperJamb)/2,cy,upperJamb,gh,.11,.14);
+        // Broad dark perimeter visible around the curved-end glazing
+        // (Mapillary 1021371153329516). Estimated jamb/rail sizes; cover the
+        // full pane edge and fit horizontal profiles between inner jamb faces.
+        // The add() function scales both widths consistently on setback bays.
         for(const side of [-1,1])
-         add("black",t,cy+side*(gh/2-.0275),w-.125,.055,.11,.14);
+         add("black",t,cy+side*(gh/2-.0275),w-2*upperJamb,.055,.11,.14);
        }
       }
       if(cap&&f>=2){
