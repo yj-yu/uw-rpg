@@ -2012,7 +2012,6 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
   assert.equal(result.height(0,0),0);assert.equal(result.wet(4,4),true);
   const resources=new Set();for(const mesh of scene.children.slice(1)){resources.add(mesh.geometry);resources.add(mesh.material);}
   for(const resource of resources)resource.dispose();
-  return 14;
  }
 
 {
