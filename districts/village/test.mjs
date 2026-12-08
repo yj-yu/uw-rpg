@@ -18,8 +18,8 @@ for(const surface of ['concrete','concrete:plates','paved','paving_stones']){
  const colors=geometry.attributes.color;
  const distinct=new Set();
  for(let i=0;i<colors.count;i++)distinct.add([colors.getX(i),colors.getY(i),colors.getZ(i)].join(','));
- if(surface.startsWith('concrete')){
-  const expected=new T.Color(0xb6b3aa);
+ if(surface.startsWith('concrete')||surface==='paving_stones'){
+  const expected=new T.Color(surface==='paving_stones'?0xbab5aa:0xb6b3aa);
   assert.equal(distinct.size,1);
   assert(Math.abs(colors.getX(0)-expected.r)<1e-6);
   assert(Math.abs(colors.getY(0)-expected.g)<1e-6);
