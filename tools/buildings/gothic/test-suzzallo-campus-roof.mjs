@@ -516,8 +516,10 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const originals=[high,low].map(m=>({g:m.geometry,mat:m.material,positions:m.geometry.attributes.position.array.slice()}));
  const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
  const tex=high.material.map;assert(tex?.isDataTexture);assert.equal(tex,low.material.map);
+ assert.equal(tex.colorSpace,T.SRGBColorSpace);
  const bump=high.material.bumpMap;assert(bump?.isDataTexture);assert.notEqual(bump,tex);assert.equal(bump,low.material.bumpMap);
  for(const m of [high,low])assert.equal(m.material.bumpScale,.025);
+ assert.equal(bump.colorSpace,T.NoColorSpace);
  assert.equal(bump.image.width,64);assert.equal(bump.image.height,32);
  assert.equal(bump.image.data.byteLength,8192);assert.deepEqual(bump.repeat.toArray(),[2,2]);
  assert.equal(bump.wrapS,T.RepeatWrapping);assert.equal(bump.wrapT,T.RepeatWrapping);assert(bump.generateMipmaps);
@@ -572,7 +574,10 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   }
   const i=4*(y*128+x);
   const clay=shade===1?.91:shade;
-  assert.deepEqual([...data.slice(i,i+4)],[...['r','g','b'].map(k=>Math.round(255*(brick[k]*clay*(1-coverage)+mortar[k]*coverage))),255]);
+  const mixed=new T.Color().setRGB(...['r','g','b'].map(k=>brick[k]*clay*(1-coverage)+mortar[k]*coverage)).convertLinearToSRGB();
+  // Independent Three.js transfer function; tolerate one byte of rounding.
+  for(const [j,k] of ['r','g','b'].entries())assert(Math.abs(data[i+j]-Math.round(mixed[k]*255))<=1);
+  assert.equal(data[i+3],255);
  }
  assert.equal(brickSamples.size,16);
  for(const samples of brickSamples.values())assert(samples.size>=8);
