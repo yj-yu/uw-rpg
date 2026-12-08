@@ -1,0 +1,20 @@
+# Suzzallo gable diffuse color encoding — 2026-12-09
+
+Runtime-only material refinement for the existing OSM relation/2955450 candidate. Mix the original brick palette and mortar in linear light, then encode the 128 × 64 RGBA8 diffuse atlas in sRGB and mark the Three.js DataTexture accordingly. The bump and roughness atlases remain linear data, the original shared texture/LOD policy stays intact, and the canonical binary GLBs, coordinates, collision and geometry are unchanged.
+
+## Verification
+
+- Evaluated the exact revised functions on all 24,576 RGB components: linear-byte RMSE 0.0010988157, sRGB-byte RMSE 0.0008976497 (18.3% lower). Maximum individual linear error increased from 0.00196077 to 0.00235725; this is an aggregate precision improvement for the authored palette, not a claim that every sample improves.
+- 24,913 focused assertions passed including the 256-value transfer roundtrip and both checked-in GLB gable POSITION accessor bounds. The native Three.js test was updated for the sRGB diffuse texture and independent linear data maps.
+- Executed the actual committed addGableMasonry with read-only KAIST Three.js r160 (blob 0c2f4ba351000d47f413873d8bb9c1a2f18cb37a), current main's stored OSM relation projected with the import_world.py origin, and decoded actual gable primitives: 32,783 checks passed, 68/6 vertices, 66/2 triangles. Both position and index arrays were unchanged; near/far share the same 32,768-byte diffuse atlas. This used a limited accessor decoder, not native GLTFLoader or a GPU render.
+- Standalone regression: `node tools/buildings/gothic/test-gable-diffuse-encoding.mjs`. The full native GLTFLoader regression and candidate WebGL screenshots still require a checkout/browser environment.
+
+## Evidence and deployment
+
+Current main snapshot 576948dfd2bb248a40102d7134085bf0c3041c05: [Pages run](https://github.com/yj-yu/uw-rpg/actions/runs/48137894209), [landmark review run](https://github.com/yj-yu/uw-rpg/actions/runs/48137894062) succeeded. Opened its actual Suzzallo screenshot: the later wing remains flat, with 28 geometry matches and 31 registered model records; exactly one authoritative Suzzallo entry. This is baseline evidence, not a render of the changed candidate. Stored [OSM relation 2955450](https://www.openstreetmap.org/relation/2955450) has 36 exterior and 12 courtyard coordinates including closure (OSM contributors, ODbL 1.0); live OSM retrieval unavailable.
+
+Reopened known [Mapillary artifact 16192595367](https://github.com/yj-yu/uw-rpg/actions/runs/48112564578/artifacts/16192595367) and visually reviewed all 48 JPEG thumbnails plus the full supplied panorama [1594989507673399](https://www.mapillary.com/app/?pKey=1594989507673399), dankoop, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), GPS 47.656200398161,-122.30906053374, heading 241.26566216405, spherical. It shows the west Red Square facade and contrasting pale stone and warm brick, not a measured south gable color. No newer Mapillary-specific run independently confirmed.
+
+[UW Facilities restoration report](https://facilities.uw.edu/blog/posts/2025/08/21/suzzallo-seismic) and [official west elevation photograph](https://facilities.uw.edu/blog/files/media/2025/suzzallo-seismic-hero-2.jpg) (Pamela Dore/University of Washington), [roof finial detail](https://facilities.uw.edu/blog/files/media/2025/finial-graphic-2.jpg) (Bassetti Architects, Degenkolb Engineers), and [UW Libraries history](https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/) corroborate masonry, slate, and the distinction between the 1925 west and 1935 south wings. Photos used as references only, no pixels copied; exact clay and mortar colors are artistic estimates, not calibrated samples. No upstream writes or new GLB export.
+
+Integration owner: run the full native regression and existing isolated candidate WebGL runner, then connect the existing authoritative model once through the shared landmark queue. Do not merge the draft before validation.
