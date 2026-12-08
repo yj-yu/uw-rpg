@@ -557,16 +557,19 @@ function withFieldNotes(target) {
     attributes.push('surface '+mapped.surface.replace(/_/g,' '));
   if(typeof mapped.width==='string' && /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(mapped.width) && Number.isFinite(parseFloat(mapped.width)) && parseFloat(mapped.width)>0)
     attributes.push('width '+parseFloat(mapped.width)+' m');
-  if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
-    attributes.push('way incline '+mapped.incline);
+  // Parse once for both the journal and comparative field task. Keep the raw
+  // tag in mapEvidence, but never display overflow or unbounded numeric text.
+  const incline=typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline)
+    ?Number(mapped.incline.slice(0,-1)):NaN;
+  if(Number.isFinite(incline))
+    attributes.push('way incline '+incline+'%');
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
   // OSM incline is a way-level annotation in the stored way direction.
   // Compare magnitudes only: the chosen local entry can run either way,
   // and a maximum interpolated slope is not a validation of the OSM tag.
   if([163631482,163631468].includes(target.osmId) &&
-     typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline) &&
-     Number.isFinite(parseFloat(mapped.incline))){
-    notes.push('Incline field task: compare the mapped way incline magnitude '+Math.abs(parseFloat(mapped.incline))+'% with the local model maximum '+o.maxSampledGradePercent.toFixed(1)+'%. The mapped direction, sampling extent and measurement method may differ; neither value verifies the other.');
+     Number.isFinite(incline)){
+    notes.push('Incline field task: compare the mapped way incline magnitude '+Math.abs(incline)+'% with the local model maximum '+o.maxSampledGradePercent.toFixed(1)+'%. The mapped direction, sampling extent and measurement method may differ; neither value verifies the other.');
   }
   // A mapper's width is not the collision envelope. The opposite probe
   // centers are two offsets apart, and the shared blocker may check a
