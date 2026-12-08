@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {streetNamePlan,signPanelVertices} from './street-names.mjs';
+const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
+const world={origin,roads:[{id:1,tags:{highway:'secondary',width:'9'},points:[[0,-30],[0,30]]}]};
+const point=(x,z,id,extra={})=>({geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]},properties:{UNITID:id,CATEGORY:'SNS',CURRENT_STATUS:'INSVC',TEXT:'University Way NE',FACING:'W',SIGNSZ:'36x8',...extra}});
+const plan=streetNamePlan(world,{features:[point(6,0,'a'),point(6,0,'a'),point(0,0,'b'),point(15,0,'c'),point(6,2,'d',{FACING:''}),point(6,3,'e',{TEXT:''}),point(-6,4,'f',{FACING:'E'})]});
+assert.equal(plan.sites.length,2);assert.deepEqual(plan.rejected,{invalid:2,duplicate:1,offStreet:2});
+const s=plan.sites[0];assert(Math.abs(s.x-6)<1e-7);assert.equal(s.yaw,-Math.PI/2);assert.equal(s.width,36*.0254);assert.equal(s.panelHeight,8*.0254);
+const v=signPanelVertices(s,(x,z)=>10+x*.2+z*.1);
+assert.equal(v.length,12);assert(v.every(Number.isFinite));assert(Math.abs(v[0]-s.x)<1e-7);assert(Math.abs(v[2]-v[5])>0.9);
+if(process.argv.includes('--real')){
+ const w=JSON.parse(fs.readFileSync('data/world.json','utf8')),inventory=JSON.parse(fs.readFileSync(new URL('./street-names.geojson',import.meta.url),'utf8')),p=streetNamePlan(w,inventory);
+ assert(p.sites.length>0,'No actual street-name sign matches');
+ assert.equal(p.sites.length+Object.values(p.rejected).reduce((a,b)=>a+b,0),inventory.features.length);
+ fs.writeFileSync('udistrict-street-name-review.json',JSON.stringify(p,null,2));console.log('SDOT street name records:',inventory.features.length,'matched:',p.sites.length,'rejected:',JSON.stringify(p.rejected));
+}
+console.log('Street-name plan and oriented geometry fixtures passed.');
