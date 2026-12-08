@@ -156,7 +156,9 @@ export function researchPlan(b) {
       const transomBottom=sill+dh+.04,headBottom=top-.07;
       add("lobby",t,(headBottom+transomBottom)/2,dw-.06,headBottom-transomBottom,.065,.205);
       panels.at(-1).iebEntryTransom=true;
-      add("iebTrim",t,sill+dh,dw+.10,.08,.18,.23);
+      // Fit the intermediate rail between the full-height outer posts.
+      // Avoid coplanar trim overlap; retain the head, glass and threshold.
+      add("iebTrim",t,sill+dh,dw-.06,.08,.18,.23);
       add("iebTrim",t,top-.035,dw+.16,.07,.18,.23);
       add("metal",t,.035,dw+.10,.07,.20,.19);
       continue;

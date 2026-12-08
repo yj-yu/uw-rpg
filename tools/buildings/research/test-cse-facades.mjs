@@ -1099,6 +1099,11 @@ for(const b of hits){
    const center=rails.find(a=>a.w===.06&&Math.abs(along(a))<1e-7);
    const threshold=p.panels.find(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07&&near(a));
    assert(center&&threshold);
+   // The intermediate rail meets the inside faces of the outer posts.
+   const orderedOuter=[...posts].sort((a,b)=>along(a)-along(b));
+   assert(Math.abs(along(lower)-lower.w/2-along(orderedOuter[0])-orderedOuter[0].w/2)<1e-7);
+   assert(Math.abs(along(lower)+lower.w/2-along(orderedOuter[1])+orderedOuter[1].w/2)<1e-7);
+   assert(Math.abs(lower.w-transom.w)<1e-8);
    // All three entry posts terminate against the existing horizontal rails.
    for(const a of [...posts,center]){
     assert(Math.abs(a.y-a.ht/2-(threshold.y+threshold.ht/2))<1e-8);
