@@ -40,8 +40,18 @@ export function warningPlan(world,crossings,inventory){
 }
 
 export function warningGeometry(s,height){
+ // Reject an entire panel if any of its DEM samples is invalid. A single
+ // NaN otherwise poisons the bounding sphere of every panel in its color batch.
+ if(!s||![s.x,s.z,s.ux,s.uz,s.width,s.depth].every(Number.isFinite)||
+    s.width<.5||s.width>4||s.depth<.1||s.depth>2||
+    Math.abs(Math.hypot(s.ux,s.uz)-1)>1e-6)return null;
  const panel=[],panelIndex=[],domes=[],domeIndex=[];
- const world=(u,v,h)=>{const x=s.x+s.ux*u-s.uz*v,z=s.z+s.uz*u+s.ux*v;return [x,height(x,z)+.14+h,z];};
+ let valid=true;
+ const world=(u,v,h)=>{
+  const x=s.x+s.ux*u-s.uz*v,z=s.z+s.uz*u+s.ux*v,y=height(x,z);
+  if(!Number.isFinite(y)||![x,y+.14+h,z].every(n=>Number.isFinite(Math.fround(n))))valid=false;
+  return [x,y+.14+h,z];
+ };
  // Both axes are tessellated; each vertex follows the active USGS DEM.
  const nx=Math.ceil(s.width/.2),nz=Math.ceil(s.depth/.2);
  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)panel.push(...world(-s.width/2+i*s.width/nx,-s.depth/2+j*s.depth/nz,0));
@@ -54,13 +64,16 @@ export function warningGeometry(s,height){
   for(let k=0;k<sides;k++){const n=(k+1)%sides;domeIndex.push(base+k,base+k+sides,base+n,base+n,base+k+sides,base+n+sides);}
   for(let k=1;k<sides-1;k++)domeIndex.push(base+sides,base+sides+k+1,base+sides+k);
  }
- return {panel,panelIndex,domes,domeIndex};
+ return valid?{panel,panelIndex,domes,domeIndex}:null;
 }
 
 export function paintWarnings(T,scene,plan,height){
- const group=new T.Group();group.name='SDOT mapped detectable warning panels';group.userData={count:plan.sites.length,rejected:plan.rejected,source:'City of Seattle SDOT Curb Ramps'};
+ const group=new T.Group();group.name='SDOT mapped detectable warning panels';group.userData={count:0,planned:plan.sites.length,rejectedTerrainOrGeometry:0,renderedIds:[],rejected:plan.rejected,source:'City of Seattle SDOT Curb Ramps'};
  const bins=new Map();
- for(const s of plan.sites){let b=bins.get(s.color);if(!b){b={p:[],i:[],d:[],di:[]};bins.set(s.color,b);}const g=warningGeometry(s,height);
+ for(const s of plan.sites){const g=warningGeometry(s,height);
+  if(!g){group.userData.rejectedTerrainOrGeometry++;continue;}
+  let b=bins.get(s.color);if(!b){b={p:[],i:[],d:[],di:[]};bins.set(s.color,b);}
+  group.userData.count++;group.userData.renderedIds.push(s.id);
   const bp=b.p.length/3,bd=b.d.length/3;
   for(const v of g.panel)b.p.push(v);for(const v of g.panelIndex)b.i.push(v+bp);
   for(const v of g.domes)b.d.push(v);for(const v of g.domeIndex)b.di.push(v+bd);
