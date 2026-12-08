@@ -2,11 +2,11 @@
 // The zone is a review window, NOT the legal retail parcel boundary.
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
-const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
+const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','brick','bricks']);
 // Direct material extraction from Village #35, 9a6fb943; original procedural
 // pattern referenced Another Believer's CC BY-SA 4.0 photo (2024-04-06).
 // No photo pixels or surveyed course orientation are implied.
-const unitPavers=new Set(['paving_stones','sett','bricks']);
+const unitPavers=new Set(['paving_stones','sett','brick','bricks']);
 export const isVillageUnitPaver=road=>unitPavers.has(road.tags?.surface);
 export function paverPixels(size=64){
  const data=new Uint8Array(size*size*4);
@@ -246,7 +246,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // The existing donor texture supplies joints across the entire surface;
   // OSM does not imply an invented dark edging on these pedestrian ways.
   const fullWidth=concrete||isVillageUnitPaver(road);
-  const tint=concrete?0xb6b3aa:road.tags.surface==='sett'||road.tags.surface==='bricks'?0xada095:0xbab5aa;
+  const tint=concrete?0xb6b3aa:['sett','brick','bricks'].includes(road.tags.surface)?0xada095:0xbab5aa;
   if(p.length<2)continue;
   const rows=promenadeRows(p);
   // Interpolate the existing three color strips inside the shared miter.
@@ -519,8 +519,10 @@ export function villageStairClearance(world){
  const segments=[];
  for(const road of villageFurnitureRoads(world)){
   if(road.tags.highway!=='steps')continue;
-  const p=road.points, w=Number(road.tags.width);
-  const half=(Number.isFinite(w)&&w>0&&w<=20?w:1.8)/2+.6;
+  const p=road.points;
+  // Match the shared KAIST-derived renderer, including OSM imperial units.
+  // SNU's stair setback remains in addition to the rendered full width.
+  const half=villageFurnitureRoadWidth(road)/2+.6;
   let first=null,last=null;
   for(let i=1;i<p.length;i++){
    const a=p[i-1],b=p[i];

@@ -78,10 +78,14 @@ const stairFixtures=[
  furnitureRoad(103,{highway:'steps',bridge:'yes'},[[80,0],[100,0]]),
  furnitureRoad(104,{highway:'footway'},[[120,0],[140,0]]),
  furnitureRoad(105,{highway:'steps'},[[160,0],[160,0]]),
- furnitureRoad(106,{highway:'steps',width:'-2'},[[180,0],[200,0]])
+ furnitureRoad(106,{highway:'steps',width:'-2'},[[180,0],[200,0]]),
+ furnitureRoad(107,{highway:'steps',width:'12 ft'},[[0,30],[20,30]]),
+ furnitureRoad(108,{highway:'steps',width:'8\' 6"'},[[40,30],[60,30]]),
+ furnitureRoad(109,{highway:'steps',width:'24 m'},[[80,30],[100,30]]),
+ furnitureRoad(110,{highway:'steps',width:'0x10'},[[120,30],[140,30]])
 ];
 const stairHit=villageStairClearance({origin:furnitureRoadOrigin,roads:stairFixtures});
-const stairCases=[[10,2.89,1.4,true],[10,2.91,1.4,false],[-3.99,0,1.4,true],[-4.01,0,1.4,false],[23.99,0,1.4,true],[24.01,0,1.4,false],[50,3.99,1.4,true],[50,4.01,1.4,false],[90,0,1.4,false],[130,0,1.4,false],[160,0,1.4,false],[190,2.89,1.4,true],[190,2.91,1.4,false]];
+const stairCases=[[10,2.89,1.4,true],[10,2.91,1.4,false],[-3.99,0,1.4,true],[-4.01,0,1.4,false],[23.99,0,1.4,true],[24.01,0,1.4,false],[50,3.99,1.4,true],[50,4.01,1.4,false],[90,0,1.4,false],[130,0,1.4,false],[160,0,1.4,false],[190,2.89,1.4,true],[190,2.91,1.4,false], [10,33.82,1.4,true],[10,33.84,1.4,false],[50,33.29,1.4,true],[50,33.31,1.4,false],[90,43.99,1.4,true],[90,44.01,1.4,false],[130,32.89,1.4,true],[130,32.91,1.4,false]];
 for(const [x,z,r,want] of stairCases)assert.equal(stairHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
 console.log('Village stair clearance fixtures:',stairCases.length);
 
@@ -616,7 +620,7 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
 // Explicit unit-paver surfaces use the existing full-width concrete color
 // rule. Keep the texture, ribbon geometry, UV phase and OSM points intact.
 {
- const cases=[['paving_stones',0xbab5aa],['sett',0xada095],['bricks',0xada095],['concrete',0xb6b3aa],['concrete:plates',0xb6b3aa]];
+ const cases=[['paving_stones',0xbab5aa],['sett',0xada095],['brick',0xada095],['bricks',0xada095],['concrete',0xb6b3aa],['concrete:plates',0xb6b3aa]];
  for(const [surface,tint] of cases){
   const road={tags:{highway:'footway',surface,width:'2'},points:[[0,0],[6,0],[6,4]]};
   const snapshot=JSON.stringify(road),g=pavingGeometry(T,[road],()=>0);
@@ -637,7 +641,7 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert(mapped.length>0);
  for(const road of mapped){
   const g=pavingGeometry(T,[road],()=>0),colors=g.attributes.color;
-  const tint=new T.Color(road.tags.surface==='sett'||road.tags.surface==='bricks'?0xada095:0xbab5aa);
+  const tint=new T.Color(['sett','brick','bricks'].includes(road.tags.surface)?0xada095:0xbab5aa);
   assert(colors.count>0);
   for(let i=0;i<colors.count;i++){
    assert(Math.abs(colors.getX(i)-tint.r)<1e-6);
