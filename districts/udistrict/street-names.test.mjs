@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {streetNamePlan,signPanelVertices} from './street-names.mjs';
+import {streetNamePlan,signPanelVertices,streetNameRenderPlan} from './street-names.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const world={origin,roads:[{id:1,tags:{highway:'secondary',width:'9'},points:[[0,-30],[0,30]]}]};
 const point=(x,z,id,extra={})=>({geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]},properties:{UNITID:id,CATEGORY:'SNS',CURRENT_STATUS:'INSVC',TEXT:'University Way NE',FACING:'W',SIGNSZ:'36x8',...extra}});
@@ -21,6 +21,30 @@ for(const tags of [{bridge:'viaduct'},{tunnel:'building_passage'},{indoor:'yes'}
 assert.equal(planAt([at({bridge:'no',tunnel:'no',layer:'0'})]).sites.length,1);
 assert.equal(planAt([at({},[[0,-.1],[0,.1]])]).sites.length,1);
 assert.equal(planAt([at({},[[0,-30],null,[0,30]])]).sites.length,0);
+
+ // Render only supported DEM points and retain a single sample for pole/panel.
+ // Interleaved support IDs at two distant points must not spawn a third pole.
+ const supportSites=[{...s,id:'a',support:'shared',x:6,z:0},
+  {...s,id:'b',support:'shared',x:6,z:10},
+  {...s,id:'c',support:'shared',x:6,z:.2},
+  {...s,id:'shared',support:'',x:6,z:0},
+  {...s,id:'d',support:'missing',x:6,z:20}];
+ let samples=0;
+ const drawPlan=streetNameRenderPlan({sites:supportSites},(x,z)=>{samples++;return z===20?NaN:10+z*.2;});
+ assert.equal(samples,5);
+ assert.equal(drawPlan.sites.length,4);
+ assert.equal(drawPlan.rejectedTerrain,1);
+ assert.deepEqual(drawPlan.poles.map(p=>p.id),['a','b','shared']);
+ assert.equal(drawPlan.sites[2].base,10.04);
+ assert.equal(supportSites[0].base,undefined);
+ assert.equal(streetNameRenderPlan({sites:supportSites},()=>Infinity).poles.length,0);
+ assert.equal(streetNameRenderPlan({sites:supportSites},()=>-Infinity).sites.length,0);
+ for(const row of drawPlan.sites){
+  const vertices=signPanelVertices(row,()=>row.base);
+  assert(vertices.every(Number.isFinite));
+  assert(Math.abs((vertices[1]+vertices[7])/2-(row.base+2.6))<1e-9);
+ }
+
 if(process.argv.includes('--real')){
  const w=JSON.parse(fs.readFileSync('data/world.json','utf8')),inventory=JSON.parse(fs.readFileSync(new URL('./street-names.geojson',import.meta.url),'utf8')),p=streetNamePlan(w,inventory);
  assert(p.sites.length>0,'No actual street-name sign matches');
