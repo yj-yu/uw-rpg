@@ -320,7 +320,7 @@ function distanceToCoverageEdge(target, world) {
 // can still have three collinear vertices, and must not be presented as a
 // shoreline. Anchor the area calculation locally to avoid cancellation.
 function hasBoundaryArea(ring) {
-  if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
+  if(!Array.isArray(ring)||ring.length<4||!mappedPoints(ring)||
      ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]||
      new Set(ring.map(p=>p.join(','))).size<3)return false;
   const [x0,z0]=ring[0];
@@ -407,6 +407,9 @@ function simpleBoundary(r) {
 }
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
+  // A sparse polygon list is incomplete evidence, even if the remaining
+  // Lake Union parts look valid. Never infer a shoreline from missing parts.
+  if(Array.from(terrain.polygons).some(p=>p==null))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
   // Multiple NHD parts may contain duplicate or intersecting exterior
