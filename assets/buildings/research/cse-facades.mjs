@@ -726,7 +726,11 @@ export function researchPlan(b) {
       // profile within the glass itself, rather than crossing the opaque spandrel.
       // Section and placement are modeled estimates, not measured window details.
       const plainUpper=f>0&&!framedUpper;
-      add("black",t,eastBase||framedUpper||plainUpper?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainUpper?gh:fh*.87,.13,.12);
+      // Ordinary ground glazing shares the same exact pane fit. Leave the
+      // decorative doorway and its existing backing frame unchanged.
+      const plainGround=f===0&&!eastBase&&!door;
+      add("black",t,eastBase||framedUpper||plainUpper||plainGround?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainUpper||plainGround?gh:fh*.87,.13,.12);
+      if(plainGround)panels.at(-1).gatesPlainGroundMullion=true;
       if(eastBase)panels.at(-1).gatesEastFrame="center";
       if(framedUpper)panels.at(-1).gatesUpperMullion=true;
       if(plainUpper)panels.at(-1).gatesPlainUpperMullion=true;
