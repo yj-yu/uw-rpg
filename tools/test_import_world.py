@@ -15,6 +15,14 @@ def way(ident=1):
                          {"lon": -122.307, "lat": 47.655}]}
 
 
+def building(ident=2):
+    return {"type": "way", "id": ident, "tags": {"building": "yes"},
+            "geometry": [{"lon": -122.308, "lat": 47.655},
+                         {"lon": -122.307, "lat": 47.655},
+                         {"lon": -122.307, "lat": 47.656},
+                         {"lon": -122.308, "lat": 47.655}]}
+
+
 class OverpassTests(unittest.TestCase):
     def test_html_response_is_sanitized(self):
         with patch.object(world, "urlopen", return_value=io.BytesIO(b"<html>private response</html>")):
@@ -54,7 +62,7 @@ class OverpassTests(unittest.TestCase):
             output = pathlib.Path(directory) / "world.json"
             output.write_bytes(b"existing map")
             with patch.object(world, "request", side_effect=[
-                {"elements": [road]}, SystemExit("offline"), None, {"remark": "partial"}
+                {"elements": [road, building()]}, SystemExit("offline"), None, {"remark": "partial"}
             ]):
                 with self.assertRaisesRegex(SystemExit, "landcover layer"):
                     world.osm(output)
@@ -89,6 +97,50 @@ class OverpassTests(unittest.TestCase):
         self.assertEqual(world.checked_elements([node, row], "vegetation"), [node, row])
         self.assertIsNone(world.checked_elements([node], "core"))
         self.assertIsNone(world.checked_elements([dict(node, lon="bad")], "vegetation"))
+
+    def test_complete_core_uses_single_query(self):
+        with patch.object(world, "run_overpass_query", return_value=[way(), building()]) as query:
+            self.assertEqual(world.core_elements(), [way(), building()])
+            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True)
+
+    def test_failed_core_retries_four_tiles_and_deduplicates(self):
+        with patch.object(world, "run_overpass_query", side_effect=[
+            SystemExit("offline"), [way()], [way(), building()], [], [building()]
+        ]) as query:
+            self.assertEqual(world.core_elements(), [way(), building()])
+            s,w,n,e = world.BOUNDS
+            mlat,mlon = (s+n)/2,(w+e)/2
+            expected = [(s,w,mlat,mlon), (s,mlon,mlat,e),
+                        (mlat,w,n,mlon), (mlat,mlon,n,e)]
+            self.assertEqual([call.args for call in query.call_args_list[1:]],
+                             [(world.core_query(b), "core tile") for b in expected])
+
+    def test_missing_building_layer_uses_tiles(self):
+        with patch.object(world, "run_overpass_query", side_effect=[
+            [way()], [way()], [building()], [], []
+        ]):
+            self.assertEqual(world.core_elements(), [way(), building()])
+
+    def test_conflicting_or_incomplete_tiles_are_rejected(self):
+        changed = dict(way(), tags={"highway": "service"})
+        for tiles in [[way(), building(), changed], [way()]]:
+            with self.subTest(tiles=tiles):
+                with patch.object(world, "run_overpass_query", side_effect=[
+                    SystemExit("offline"), tiles, [], [], []
+                ]):
+                    with self.assertRaisesRegex(SystemExit, "Incomplete or conflicting"):
+                        world.core_elements()
+
+    def test_failed_tile_preserves_existing_world(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "world.json"
+            output.write_bytes(b"existing map")
+            with patch.object(world, "run_overpass_query", side_effect=[
+                SystemExit("offline"), [way(), building()], SystemExit("tile offline")
+            ]):
+                with self.assertRaisesRegex(SystemExit, "tile offline"):
+                    world.osm(output)
+            self.assertEqual(output.read_bytes(), b"existing map")
 
     def test_all_required_mirrors_fail(self):
         with patch.object(world, "request", return_value={"elements": []}) as provider:
