@@ -1311,7 +1311,10 @@ export function researchPlan(b) {
       const place=(mat,u,offset,w,ht,depth,kind,y=1.57)=>long?
        part(mat,u,side*(normal/2+offset),y,w,ht,depth,0,kind):
        part(mat,side*(normal/2+offset),u,y,w,ht,depth,Math.PI/2,kind);
-      for(const q of piers)place(q.clay?"clay0":"black",q.u,.09,q.w,2.86,.10,"pier");
+      // Seat the full-height piers on the roof deck and below the canopy.
+      // Extend their backing to the core while keeping the exposed face at
+      // 140 mm relief; the profile is illustrative, not a measured section.
+      for(const q of piers)place(q.clay?"clay0":"black",q.u,.07,q.w,2.90,.14,"pier",1.45);
       for(let k=0;k<count;k++){
        const left=piers[k].u+piers[k].w/2+.035,right=piers[k+1].u-piers[k+1].w/2-.035;
        place("glass",(left+right)/2,.04,right-left,2.66,.08,"glass");
@@ -1438,18 +1441,28 @@ function metricMasonryUV(shell,base){
 // The grain runs along local V on vertical panels. Reuse the existing material
 // batch, mipmapped RGBA data-texture technique and neutral sRGB multiplier.
 function lsbTimber(T,material){
- const width=64,height=128,data=new Uint8Array(width*height*4);
+ const width=64,height=128,data=new Uint8Array(width*height*4),relief=new Uint8Array(data.length);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const u=2*Math.PI*x/width,v=2*Math.PI*y/height;
   const warp=.24*Math.sin(v)+.09*Math.sin(2*v+u);
   const grain=Math.round(5*Math.sin(9*u+warp)+3*Math.sin(17*u+2*warp)+2*Math.sin(3*u+.4*Math.cos(v)));
-  data.set([152+grain,100+grain,71+grain,255],(y*width+x)*4);
+  const i=(y*width+x)*4;
+  data.set([152+grain,100+grain,71+grain,255],i);
+  // Original fine-grained scalar relief, aligned to the existing color UVs.
+  const value=128+grain*4;
+  relief.set([value,value,value,255],i);
  }
  const map=new T.DataTexture(data,width,height,T.RGBAFormat);
  map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
  map.generateMipmaps=true;map.needsUpdate=true;
+ const bump=new T.DataTexture(relief,width,height,T.RGBAFormat);
+ bump.colorSpace=T.NoColorSpace;
+ bump.wrapS=map.wrapS;bump.wrapT=map.wrapT;
+ bump.magFilter=map.magFilter;bump.minFilter=map.minFilter;
+ bump.generateMipmaps=true;bump.needsUpdate=true;
  material.color.setHex(0xffffff);material.map=map;
+ material.bumpMap=bump;material.bumpScale=.0008;
  return material;
 }
 

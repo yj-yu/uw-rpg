@@ -526,11 +526,20 @@ for(const b of hits){
   const clayPiers=pavilionPiers.filter(a=>a.mat==='clay0');
   assert.equal(clayPiers.length,14);
   assert(clayPiers.every(a=>a.w===.44));
+  for(const q of pavilionPiers){
+   assert(Math.abs(q.y-q.ht/2-p.h)<1e-8);
+   assert(Math.abs(q.y+q.ht/2-(roofCap.y-roofCap.ht/2))<1e-8);
+   const nX=Math.sin(q.angle),nZ=Math.cos(q.angle);
+   const outward=Math.abs((q.x-core.x)*nX+(q.z-core.z)*nZ);
+   const half=Math.abs(Math.sin(q.angle-core.angle))>.5?core.w/2:core.d/2;
+   assert(Math.abs(outward-q.d/2-half)<1e-7);
+   assert(Math.abs(outward+q.d/2-half-.14)<1e-7);
+  }
   for(const g of pavilionGlass){
    assert(Math.abs(g.y+g.ht/2-(roofCap.y-roofCap.ht/2))<1e-8);
    const uX=Math.cos(g.angle),uZ=-Math.sin(g.angle),nX=Math.sin(g.angle),nZ=Math.cos(g.angle);
    const adjacent=pavilionPiers.filter(q=>q.angle===g.angle&&
-    Math.abs(Math.abs((q.x-g.x)*nX+(q.z-g.z)*nZ)-.05)<1e-7);
+    Math.abs(Math.abs((q.x-g.x)*nX+(q.z-g.z)*nZ)-.03)<1e-7);
    const gap=q=>Math.abs((q.x-g.x)*uX+(q.z-g.z)*uZ)-q.w/2-g.w/2;
    assert.equal(adjacent.filter(q=>Math.abs(gap(q)-.035)<1e-7).length,2);
    const rails=glazingRails.filter(q=>q.angle===g.angle&&
@@ -1949,6 +1958,17 @@ for(const b of hits){
    vertical+=Math.abs(data[i]-data[(((y+1)%128)*64+x)*4]);
   }
   assert(horizontal>vertical*5);
+  const bump=material.bumpMap;
+  assert(bump&&bump.isDataTexture&&bump!==map);
+  assert.equal(bump.image.width,64);assert.equal(bump.image.height,128);
+  assert.equal(bump.colorSpace,T.NoColorSpace);
+  assert.equal(bump.wrapS,map.wrapS);assert.equal(bump.wrapT,map.wrapT);
+  assert.equal(bump.magFilter,map.magFilter);assert.equal(bump.minFilter,map.minFilter);
+  assert.equal(bump.generateMipmaps,true);assert.equal(material.bumpScale,.0008);
+  for(let i=0;i<data.length;i+=4){
+   const value=128+4*(data[i]-152),d=bump.image.data;
+   assert.equal(d[i],value);assert.equal(d[i+1],value);assert.equal(d[i+2],value);assert.equal(d[i+3],255);
+  }
   // The original box UV grain follows local Z on its bottom face. Preserve
   // every panel's envelope, but align the horizontal strips' grain with the
   // long edge; the vertical cladding must retain its previous transform.
