@@ -417,6 +417,13 @@ export function gableContactTone(y,roof){
   // identical under barycentric interpolation. Illustrative, not a stain survey.
   return [.89+.11*t,.88+.12*t,.87+.13*t];
 }
+// Mix masonry in linear light, then encode only the diffuse atlas as sRGB.
+// Dark clay has substantially finer quantization than in linear RGBA8.
+// Height and roughness must remain linear data textures.
+export function gableDiffuseByte(value){
+  const v=Math.max(0,Math.min(1,value));
+  return Math.round(255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055));
+}
 function addGableMasonry(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -432,12 +439,13 @@ function addGableMasonry(T,p,scenes,baked){
     // The original shade helper returns 1 on a joint. Only the underlying
     // clay contribution needs a neutral brick shade there.
     const shade=s===1?.91:s;
-    const mix=k=>Math.round(255*(brick[k]*shade*(1-coverage)+mortar[k]*coverage));
+    const mix=k=>gableDiffuseByte(brick[k]*shade*(1-coverage)+mortar[k]*coverage);
     const i=(y*width+x)*4;
     pixels.set([mix('r'),mix('g'),mix('b'),255],i);
   }
   const map=new T.DataTexture(pixels,width,height,T.RGBAFormat,T.UnsignedByteType);
   map.name='Suzzallo estimated running bond';
+  map.colorSpace=T.SRGBColorSpace;
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;
