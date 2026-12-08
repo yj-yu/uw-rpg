@@ -1382,3 +1382,33 @@ test('rail heritage audit rejects a collapsed peer centerline without losing the
   const [p]=append([],{...world,roads:[primary,west]},open,terrainStub(()=>7));
   assert.equal(p.railHeritageComparison.length,2);
 });
+
+
+test('three-surface notebook uses actual mapped tags without adding checkpoints or rewards',()=>{
+  const asphalt={...trail,tags:{...trail.tags,surface:'asphalt'}};
+  const gravel={...water,tags:{...water.tags,surface:'gravel',width:'2'}};
+  const w={...world,roads:[asphalt,gravel,sidewalk]};
+  const targets=append([],w,open,terrainStub(()=>7));
+  assert.equal(targets.length,3);
+  const [a]=targets;
+  assert.deepEqual(a.surfaceNotebook,targets.map(t=>({osmId:t.osmId,name:t.name,surface:t.mapEvidence.surface,url:t.mapEvidence.url})));
+  assert(a.story.includes('Surface notebook: record the mapped asphalt here, gravel at Waterway 15, and concrete at the Northlake Sidewalk checkpoint'));
+  assert(a.story.includes('not measured traction, current conditions, or a verified continuous route'));
+  assert.deepEqual(targets.map(t=>[t.name,t.osmId,t.x,t.z]),select(w,open,()=>7).map(t=>[t.name,t.osmId,t.x,t.z]));
+  assert.deepEqual(append([],{...w,roads:w.roads.slice().reverse()},open,terrainStub(()=>7)),targets);
+});
+test('surface notebook follows the mapped fallback and withholds missing or changed peers',()=>{
+  const asphalt={...west,tags:{...west.tags,surface:'asphalt'}};
+  const gravel={...water,tags:{...water.tags,surface:'gravel'}};
+  const w={...world,roads:[asphalt,gravel,sidewalk]};
+  const [a]=append([],w,open,terrainStub(()=>7));
+  assert.equal(a.surfaceNotebook[0].osmId,west.id);
+  for(const roads of [[asphalt,gravel],[asphalt,{...gravel,tags:{...gravel.tags,surface:'unknown'}},sidewalk],[{...asphalt,tags:{...asphalt.tags,surface:'paved'}},gravel,sidewalk]]){
+    const [p]=append([],{...w,roads},open,terrainStub(()=>7));
+    assert.equal(p.surfaceNotebook,undefined);
+    assert(!p.story.includes('Surface notebook:'));
+  }
+  const reserved=select(w,open,()=>7).find(t=>t.osmId===sidewalk.id);
+  const [p]=append([reserved],w,open,terrainStub(()=>7));
+  assert.equal(p.surfaceNotebook,undefined);
+});
