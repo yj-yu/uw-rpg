@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+import {clipQuadWalkRing,walkPolygons,toQuad,fromQuad,WALK_EXTENT} from './walk-boundary.mjs';
+
+const [u0,v0,u1,v1] = WALK_EXTENT;
+const inside = ([u,v]) => u >= u0-1e-8 && u <= u1+1e-8 && v >= v0-1e-8 && v <= v1+1e-8;
+const area = ring => Math.abs(ring.reduce((s,p,i) => {
+  const q = ring[(i+1)%ring.length];
+  return s + p[0]*q[1] - p[1]*q[0];
+},0))/2;
+const road = (a,b) => ({id:343612258,tags:{surface:'paving_stones'},points:[fromQuad(a),fromQuad(b)]});
+
+test('interior brick ribbon remains unchanged', () => {
+  const ring = [[10,10],[15,10],[15,15],[10,15]];
+  assert.deepEqual(clipQuadWalkRing(ring),ring);
+  const result = walkPolygons([road([20,20],[40,20])]);
+  assert.equal(result.length,1);
+  assert.ok(Math.abs(area(result[0].map(toQuad))-21.1*4.8)<1e-7);
+});
+test('full path width and end extensions stay inside all four sides', () => {
+  const roads = [
+    road([u0-10,20],[u0+10,20]),road([u1-10,20],[u1+10,20]),
+    road([30,v0-10],[30,v0+10]),road([30,v1-10],[30,v1+10]),
+    road([30,v0+.1],[50,v0+.1]),road([30,v1-.1],[50,v1-.1]),
+  ];
+  const rings = walkPolygons(roads).map(r=>r.map(toQuad));
+  assert.equal(rings.length,roads.length);
+  assert.ok(rings.every(r=>r.every(inside)&&area(r)>0));
+});
+test('zero-area border contacts do not produce a mesh', () => {
+  assert.deepEqual(clipQuadWalkRing([[u0-2,5],[u0,5],[u0,7],[u0-2,7]]),[]);
+  assert.deepEqual(clipQuadWalkRing([[u1+1,5],[u1+2,5],[u1+2,7],[u1+1,7]]),[]);
+});
+test('live Seattle OSM walk rings retain only positive in-bounds geometry', () => {
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url),'utf8'));
+  const rings=walkPolygons(world.roads).map(r=>r.map(toQuad));
+  assert.ok(rings.length>0);
+  assert.ok(rings.every(r=>r.every(inside)&&area(r)>1e-8));
+});
+
+test('four mapped paved links get six clipped Quad ribbons without modifying source ways', () => {
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url),'utf8'));
+  const ids=[30922562,30925028,478369103,967100813];
+  const roads=world.roads.filter(r=>ids.includes(Number(r.id)));
+  assert.equal(roads.length,4);
+  const before=JSON.stringify(roads);
+  const rings=walkPolygons(roads);
+  assert.equal(rings.length,6);
+  assert.ok(rings.every(r=>r.map(toQuad).every(inside)&&area(r)>1e-8));
+  assert.equal(JSON.stringify(roads),before);
+  const stair=roads.find(r=>Number(r.id)===478369103);
+  const [a,b]=stair.points;
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  assert.ok(Math.abs(area(walkPolygons([stair])[0])-2.1*length)<1e-7);
+});
+test('additional links never paint mapped stairs, bridges or tunnels', () => {
+  const r={id:478369103,tags:{surface:'paving_stones',highway:'footway'},points:[fromQuad([10,10]),fromQuad([20,10])]};
+  for(const tags of [{highway:'steps'},{bridge:'yes'},{tunnel:'yes'},{indoor:'yes'}])
+    assert.equal(walkPolygons([{...r,tags:{...r.tags,...tags}}]).length,0);
+});
