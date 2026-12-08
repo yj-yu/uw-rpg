@@ -510,9 +510,9 @@ const straight=pavingGeometry(T,[ribbon(ribbonPaths[0])],()=>0),duplicate=paving
 assert.deepEqual(straight.attributes.position.array,duplicate.attributes.position.array);
 straight.dispose();duplicate.dispose();
 const loop=pavingGeometry(T,[ribbon(ribbonPaths[2])],()=>0),lv=loop.attributes.position,first=new Set(),last=new Set();
-for(let i=0;i<18;i++)first.add(`${lv.getX(i)},${lv.getZ(i)}`);
-for(let i=lv.count-18;i<lv.count;i++)last.add(`${lv.getX(i)},${lv.getZ(i)}`);
-assert.equal([...first].filter(x=>last.has(x)).length,4,'Closed ribbon shares all four strip vertices');
+for(let i=0;i<6;i++)first.add(`${lv.getX(i)},${lv.getZ(i)}`);
+for(let i=lv.count-6;i<lv.count;i++)last.add(`${lv.getX(i)},${lv.getZ(i)}`);
+assert.equal([...first].filter(x=>last.has(x)).length,2,'Closed full-width ribbon shares both edge vertices');
 loop.dispose();
 for(let i=0;i<realGeom.attributes.position.count;i+=3){
  const v=realGeom.attributes.position;
@@ -624,7 +624,7 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  for(const [surface,tint] of cases){
   const road={tags:{highway:'footway',surface,width:'2'},points:[[0,0],[6,0],[6,4]]};
   const snapshot=JSON.stringify(road),g=pavingGeometry(T,[road],()=>0);
-  const reference=pavingGeometry(T,[{...road,tags:{...road.tags,surface:'paved'}}],()=>0);
+  const reference=pavingGeometry(T,[{...road,tags:{...road.tags,surface:'concrete'}}],()=>0);
   assert.deepEqual(g.attributes.position.array,reference.attributes.position.array);
   assert.deepEqual(g.attributes.uv.array,reference.attributes.uv.array);
   const c=new T.Color(tint),colors=g.attributes.color;
@@ -652,3 +652,20 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  }
  console.log('Village full-width unit-paver color checks:',mapped.length,'mapped ways');
 }
+
+// Village #35 two-edge ribbon: preserve full width and world UVs while
+// eliminating redundant, identically colored interior strips.
+for(const surface of ['concrete','concrete:plates','paving_stones','sett','brick','bricks','paved']){
+ const way={tags:{highway:'footway',width:'2',surface},points:[[0,0],[0,8]]};
+ const g=pavingGeometry(T,[way],()=>0),p=g.attributes.position,uv=g.attributes.uv;
+ assert.equal(p.count,surface==='paved'?72:24,surface+' vertex count');
+ g.computeBoundingBox();
+ assert(Math.abs(g.boundingBox.max.x-g.boundingBox.min.x-promenadeWidth(way))<1e-5,surface+' width');
+ assert(Math.abs(g.boundingBox.max.z-g.boundingBox.min.z-8)<1e-5,surface+' length');
+ for(let j=0;j<p.count;j++){
+  assert(Math.abs(uv.getX(j)-p.getX(j)/.24)<1e-5,surface+' U');
+  assert(Math.abs(uv.getY(j)-p.getZ(j)/.24)<1e-5,surface+' V');
+ }
+ g.dispose();
+}
+console.log('Full-width two-edge ribbon material fixtures: 7');
