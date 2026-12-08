@@ -63,7 +63,11 @@ for(const [i,w] of [[0,2.1],[1,5],[2,1.4],[5,2.1]]){
  assert.equal(adaptedAccess[i].tags.width,w);
  assert.equal(adaptedAccess[i].points,accessFixtures[i].points);
 }
-for(const i of [3,4,6,7])assert.equal(adaptedAccess[i],accessFixtures[i]);
+for(const i of [3,4,6,7]){
+ assert.equal(adaptedAccess[i].tags.highway,accessFixtures[i].tags.highway);
+ assert.equal(adaptedAccess[i].tags.width,villageFurnitureRoadWidth(accessFixtures[i]));
+ assert.equal(adaptedAccess[i].points,accessFixtures[i].points);
+}
 assert.equal(JSON.stringify(accessFixtures),accessBefore);
 console.log('Village restricted pedestrian seed fixtures:',accessFixtures.length);
 
@@ -91,12 +95,41 @@ const roadEdgeFixture=[
  furnitureRoad(205,{highway:'footway',width:'100'},[[0,120],[20,120]])
 ];
 const edgeHit=villageRoadFootprintClearance({origin:furnitureRoadOrigin,roads:roadEdgeFixture});
-const edgeChecks=[[10,3.2,1.4,true],[10,3.41,1.4,false],[10,33.49,1.4,true],[10,33.51,1.4,false],[10,60,1.4,false],[10,92.09,1.4,true],[10,92.11,1.4,false],[10,131.39,1.4,true],[10,131.41,1.4,false],[-3.39,0,1.4,true],[-3.41,0,1.4,false]];
+const edgeChecks=[[10,3.2,1.4,true],[10,3.41,1.4,false],[10,33.49,1.4,true],[10,33.51,1.4,false],[10,60,1.4,false],[10,92.09,1.4,true],[10,92.11,1.4,false],[10,122.44,1.4,true],[10,122.46,1.4,false],[-3.39,0,1.4,true],[-3.41,0,1.4,false]];
 for(const [x,z,r,want] of edgeChecks)assert.equal(edgeHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
 assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[1]),4.2);
 assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[3]),1.4);
-assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[4]),20);
+assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[4]),2.1);
 console.log('Village full road-footprint fixtures:',edgeChecks.length+3);
+
+// Shared renderer widths must also drive the SNU CC0 loader's numeric input.
+{
+ const cases=[
+  [{highway:'footway',width:'12 ft'},3.6576],
+  [{highway:'footway',footway:'sidewalk',segregated:'yes'},3.5],
+  [{highway:'service',service:'parking_aisle'},4.5],
+  [{highway:'service',service:'driveway'},3.35],
+  [{highway:'primary',width:'26 m'},26],
+  [{highway:'footway',width:'0x10',access:'private'},2.1],
+  [{highway:'residential',oneway:'yes',lanes:'2'},6.5]
+ ];
+ for(const [tags,w] of cases){
+  const road=furnitureRoad(600,tags,[[0,0],[20,0]]);
+  const local={origin:furnitureRoadOrigin,roads:[road]},before=JSON.stringify(local);
+  const adapted=villageFurnitureInputRoads(local)[0];
+  assert(Math.abs(adapted.tags.width-w)<1e-8);
+  assert(Math.abs(villageFurnitureRoadWidth(road)-w)<1e-8);
+  assert.equal(adapted.tags.highway,tags.access==='private'?undefined:tags.highway);
+  const hit=villageRoadFootprintClearance(local),[x,z]=furnitureRoadCenter;
+  assert(hit(x+10,z+w/2+1.39,1.4));
+  assert(!hit(x+10,z+w/2+1.41,1.4));
+  assert.equal(JSON.stringify(local),before);
+ }
+ const bad=furnitureRoad(601,foot,[[0,0],[20,0],[30,0]]);
+ bad.points[2]=null;
+ assert.deepEqual(villageFurnitureInputRoads({origin:furnitureRoadOrigin,roads:[bad]}),[]);
+ console.log('Village shared-width and malformed-line fixtures:',cases.length+1);
+}
 
 // Preserve the approach to a mapped crossing, even if its paint is unmarked.
 const crossingFixtures=[
@@ -366,15 +399,15 @@ assert(furnitureRoads.every(r=>world.roads.includes(r)&&r.tags.area!=='yes'&&(!r
 console.log('Mapped ground furniture road lines:',furnitureRoads.length);
 const adaptedMapped=villageFurnitureInputRoads(world);
 assert.equal(adaptedMapped.length,furnitureRoads.length);
-const deniedMapped=adaptedMapped.filter((r,i)=>r!==furnitureRoads[i]);
+const deniedMapped=adaptedMapped.filter(r=>r.tags.highway===undefined);
 assert(deniedMapped.length>0,'Expected actual denied pedestrian ways');
 for(let i=0;i<adaptedMapped.length;i++){
  const r=adaptedMapped[i],source=furnitureRoads[i];
  assert.equal(r.points,source.points);
- if(r!==source){
-  assert.equal(r.tags.highway,undefined);
+ assert.equal(r.tags.width,villageFurnitureRoadWidth(source));
+ if(r.tags.highway===undefined){
   assert(['no','private'].includes(source.tags.foot)||['no','private'].includes(source.tags.access));
- }
+ }else assert.equal(r.tags.highway,source.tags.highway);
 }
 console.log('Mapped denied pedestrian ways retained as obstacles:',deniedMapped.map(r=>r.id));
 
