@@ -1,6 +1,8 @@
 name: UW Mapillary photo evidence
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/mapillary.yml', 'tools/import_world.py', 'tools/review_mapillary.py', 'tools/test_review_mapillary.py']
   push:
     branches: [main]
     paths: ['.github/workflows/mapillary.yml', 'tools/import_world.py', 'tools/review_mapillary.py', 'data/world.json']
@@ -12,7 +14,20 @@ concurrency:
   group: uw-mapillary
   cancel-in-progress: false
 jobs:
+  ranking-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m py_compile tools/import_world.py tools/review_mapillary.py
+      - run: python -m unittest discover -s tools -p test_review_mapillary.py -v
   evidence:
+    if: github.event_name != 'pull_request'
+    needs: ranking-tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
