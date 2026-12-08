@@ -1,0 +1,86 @@
+// SDOT point inventory + mapped OSM road alignment. Only painted markings,
+// no new colliders or road topology. Geometry is illustrative, not a survey.
+// Use the existing KAIST/SNU-derived UW pavement width, including OSM units.
+import {streetVisualWidth,exteriorStreet} from '../../systems/streets.js';
+const motor=/^(primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
+export function crosswalkPlan(world,inventory){
+ if(!Array.isArray(world?.origin)||world.origin.length!==2||!world.origin.every(Number.isFinite)||!Array.isArray(inventory?.features))return {sites:[],rejected:0};
+ const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180);
+ const segments=[];
+ for(const road of world.roads||[]){
+  const t=road?.tags||{},layer=String(t.layer??'0');
+  if(!motor.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||!Array.isArray(road.points))continue;
+  const w=streetVisualWidth(t);
+  if(!Number.isFinite(w)||w<3||w>30)continue;
+  const valid=p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+  for(let i=1;i<road.points.length;i++){
+   const a=road.points[i-1],b=road.points[i];if(!valid(a)||!valid(b))continue;
+   const [x,z]=a,dx=b[0]-x,dz=b[1]-z,l=Math.hypot(dx,dz);
+   if(Number.isFinite(l)&&l>=.5)segments.push({x,z,ux:dx/l,uz:dz/l,l,w,id:road.id,name:t.name||''});
+  }
+ }
+ const sites=[],ids=new Set();let rejected=0;
+ for(const f of inventory.features){
+  const a=f?.properties||{},p=f?.geometry?.coordinates,id=String(a.UNITID||a.OBJECTID||'');
+  if(!id||ids.has(id)||f?.geometry?.type!=='Point'||!Array.isArray(p)||p.length<2||!Number.isFinite(p[0])||!Number.isFinite(p[1])||!['XWK','XWK-STBR'].includes(a.CATEGORY)||a.CURRENT_STATUS!=='INSVC'){rejected++;continue;}
+  ids.add(id);const px=(p[0]-lon)*scale,pz=(lat-p[1])*110574;
+  const approach=String(a.APPROACH||'').toUpperCase(),ns=/^(N|S|NB|SB)$/.test(approach),ew=/^(E|W|EB|WB)$/.test(approach);
+  const candidates=[];
+  for(const s of segments){if(ns&&Math.abs(s.uz)<.75||ew&&Math.abs(s.ux)<.75)continue;
+   const t=Math.max(0,Math.min(s.l,(px-s.x)*s.ux+(pz-s.z)*s.uz)),x=s.x+t*s.ux,z=s.z+t*s.uz,d=Math.hypot(px-x,pz-z);
+   if(d<=Math.min(4,s.w/2+.5))candidates.push({...s,x,z,d});
+  }
+  candidates.sort((a,b)=>a.d-b.d);const s=candidates[0];
+  // Reject ambiguous perpendicular roads at intersections, not parallel duplicates.
+  if(!s||candidates.some(q=>q.d<s.d+1.2&&Math.abs(q.ux*s.ux+q.uz*s.uz)<.8)){rejected++;continue;}
+  if(sites.some(q=>Math.hypot(q.x-s.x,q.z-s.z)<1.2)){rejected++;continue;}
+  const depth=3; // inventory WIDTH units are not documented here; use a conservative render approximation.
+  const mark=String(a.MARKING_TYPE||'').trim().toUpperCase();
+  sites.push({id,x:s.x,z:s.z,ux:s.ux,uz:s.uz,width:s.w,depth,roadId:s.id,roadName:s.name,style:mark==='LADER'||mark==='LADDER'?'ladder':/ZEBRA|CONTINENTAL|HIGH VIS|HV/.test(mark)?'bars':'edges',sourcePoint:[px,pz],mark});
+ }
+ return {sites,rejected};
+}
+// SDOT's inventory uses LADER and PARSL, not the English display labels.
+// Two transverse edge lines plus longitudinal rungs form a Seattle ladder.
+// Dimensions are render approximations, not measured paint polygons.
+export function markingRectangles(s){
+ const w=s.width-.22,l=s.depth,edge=.15,out=[];
+ if(!Number.isFinite(w)||!Number.isFinite(l)||w<=0||l<=edge*2)return out;
+ if(s.style==='ladder'||s.style==='edges'){
+  for(const side of [-1,1])out.push({across:0,along:side*(l-edge)/2,w,l:edge});
+ }
+ if(s.style==='ladder'||s.style==='bars'){
+  const spacing=1.52,bar=Math.min(.61,w*.22),n=Math.floor((w-bar)/2/spacing);
+  for(let j=-n;j<=n;j++)out.push({across:j*spacing,along:0,w:bar,l:s.style==='ladder'?l-edge*2:l});
+ }
+ return out;
+}
+export function paintCrosswalks(T,scene,plan,height=()=>0){
+ const positions=[],indices=[];
+ function rect(s,across,along,w,l){
+  // Subdivide both axes so long edge lines and rungs follow nonlinear DEM
+  // changes. Retain the existing road-paint clearance and matched location.
+  const nx=Math.max(1,Math.ceil(w/.65)),nz=Math.max(1,Math.ceil(l/.65));
+  const base=positions.length/3;
+  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+   const a=across-w/2+w*i/nx,b=along-l/2+l*j/nz;
+   const x=s.x-s.uz*a+s.ux*b,z=s.z+s.ux*a+s.uz*b;
+   positions.push(x,height(x,z)+.14,z);
+  }
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+   const k=base+j*(nx+1)+i;indices.push(k,k+1,k+nx+2,k,k+nx+2,k+nx+1);
+  }
+ }
+ for(const s of plan.sites){
+  for(const r of markingRectangles(s))rect(s,r.across,r.along,r.w,r.l);
+ }
+ const group=new T.Group();group.name='U District SDOT marked crosswalks';group.userData={count:plan.sites.length,rejected:plan.rejected,source:'City of Seattle SDOT Marked Crosswalks'};
+ if(positions.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();group.add(new T.Mesh(g,new T.MeshStandardMaterial({color:0xf2efe7,roughness:.95,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))); }
+ scene.add(group);return group;
+}
+export async function addUDistrictCrosswalks(T,scene,world,height=()=>0){
+ if(!world.origin)return null;
+ const r=await fetch(new URL('./crosswalks.geojson',import.meta.url),{signal:AbortSignal.timeout(8000)});
+ if(!r.ok)throw Error('Optional SDOT crosswalk inventory unavailable');
+ return paintCrosswalks(T,scene,crosswalkPlan(world,await r.json()),height);
+}
