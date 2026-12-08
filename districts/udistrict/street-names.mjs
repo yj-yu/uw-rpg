@@ -54,11 +54,18 @@ export function signPanelVertices(site,height){
 // accepted supports for the same ID, not only the last encountered point.
 export function streetNameRenderPlan(plan,height){
  const sites=[],poles=[],poleKeys=new Map();
- let rejectedTerrain=0;
+ let rejectedTerrain=0,rejectedGeometry=0;
  for(const s of plan.sites){
+  if(!s||![s.x,s.z,s.yaw,s.width,s.panelHeight].every(Number.isFinite)||
+     s.width<=0||s.panelHeight<=0){rejectedGeometry++;continue;}
   const base=height(s.x,s.z);
-  if(!Number.isFinite(base)){rejectedTerrain++;continue;}
+  if(!Number.isFinite(base)||!Number.isFinite(Math.fround(base+2.6))){rejectedTerrain++;continue;}
   const site={...s,base};
+  // Three.js stores both atlas vertices and instance matrices in Float32.
+  // Reject an invalid panel before allocating its pole or atlas slot.
+  if(![s.x,s.z,...signPanelVertices(site,()=>base)].every(n=>Number.isFinite(Math.fround(n)))){
+   rejectedGeometry++;continue;
+  }
   sites.push(site);
   // Namespace inferred per-sign keys separately from actual support IDs.
   const key=s.support?'support:'+s.support:'sign:'+s.id;
@@ -67,11 +74,11 @@ export function streetNameRenderPlan(plan,height){
    poles.push(site);prior.push(site);poleKeys.set(key,prior);
   }
  }
- return {sites,poles,rejectedTerrain};
+ return {sites,poles,rejectedTerrain,rejectedGeometry};
 }
 export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.createElement('canvas')){
- const {sites,poles,rejectedTerrain}=streetNameRenderPlan(plan,height);
- const group=new T.Group();group.name='U District SDOT street-name signs';group.userData={count:sites.length,planned:plan.sites.length,poleCount:poles.length,rejectedTerrain,rejected:plan.rejected};
+ const {sites,poles,rejectedTerrain,rejectedGeometry}=streetNameRenderPlan(plan,height);
+ const group=new T.Group();group.name='U District SDOT street-name signs';group.userData={count:sites.length,planned:plan.sites.length,poleCount:poles.length,rejectedTerrain,rejectedGeometry,renderedIds:sites.map(s=>s.id),rejected:plan.rejected};
  if(!sites.length){scene.add(group);return group;}
  // One atlas per 128 panels; one pole batch, one face batch per atlas.
  const pm=new T.InstancedMesh(new T.CylinderGeometry(.037,.045,2.6,8),new T.MeshStandardMaterial({color:0x79878b,metalness:.65,roughness:.58}),poles.length),o=new T.Object3D();
