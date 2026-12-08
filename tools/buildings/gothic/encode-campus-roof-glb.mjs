@@ -38,7 +38,10 @@ export function encodeCampusRoofGlb(root){
     // Include normals and packed colors in the key to preserve hard edges
     // and slate color boundaries. Keep triangle order and winding intact.
     const normals=Array.from(g.attributes.normal.array), rgba=[];
-    if(g.attributes.color){
+    // Runtime contact shading is recomputed after validation, not baked into the
+    // canonical untextured geometry. Preserve the original GLB color contract.
+    const exportColors=g.attributes.color&&!g.userData.gothicRuntimeOnlyColor;
+    if(exportColors){
       const c=g.attributes.color;
       for(let i=0;i<c.count;i++){
         for(const v of [c.getX(i),c.getY(i),c.getZ(i)]){
@@ -62,7 +65,7 @@ export function encodeCampusRoofGlb(root){
       return k;
     });
     const attrs={POSITION:append(pos,5126,'VEC3',34962),NORMAL:append(nor,5122,'VEC3',34962)};
-    if(g.attributes.color)attrs.COLOR_0=append(col,5121,'VEC4',34962);
+    if(exportColors)attrs.COLOR_0=append(col,5121,'VEC4',34962);
     // glTF forbids the maximum value of an index component type (fixed
     // primitive restart in WebGL 2). Color bytes may still use 255.
     const indices=append(packedIndices,seen.size<=255?5121:seen.size<=65535?5123:5125,'SCALAR',34963);
