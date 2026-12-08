@@ -272,7 +272,11 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         }
         // These mapped designations describe the selected way, not a surveyed
         // lane layout. Do not infer segregation from a missing/unknown tag.
-        if(site.road==='Burke-Gilman Trail' && t.bicycle==='designated' && t.foot==='designated'){
+        // A designated bicycle tag may coexist with directional or scheduled
+        // bicycle restrictions. Keep the pedestrian checkpoint, but do not
+        // claim shared cycling access when the static model cannot resolve it.
+        const uncertainCycling=Object.keys(t).some(k=>/^bicycle:(conditional|forward|backward)(:|$)/.test(k));
+        if(site.road==='Burke-Gilman Trail' && t.bicycle==='designated' && t.foot==='designated' && !uncertainCycling){
           if(t.segregated==='no'){
             mapEvidence.segregated='no';
             story+=' Field task: observe the mapped shared walking and cycling corridor (OSM segregated=no). Keep space for other trail users; the tag does not establish current markings or traffic conditions.';
