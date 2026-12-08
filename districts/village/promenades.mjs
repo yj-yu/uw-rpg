@@ -3,7 +3,7 @@
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
-const width={footway:2.1,pedestrian:4,path:1.4};
+import {streetVisualWidth} from '../../systems/streets.js';
 export function villageCenter(world){
  if(!Array.isArray(world?.origin)||world.origin.length!==2)return null;
  const [lon,lat]=world.origin;
@@ -25,7 +25,9 @@ export function partitionVillageRoads(world){
  return {remaining,promenades};
 }
 export function promenadeWidth(road){
- const v=Number(road.tags?.width);return Number.isFinite(v)&&v>0&&v<50?v:width[road.tags.highway]||2.1;
+ // Reuse the KAIST-derived shared Seattle width adapter, as in Village #35.
+ const tags=road.tags||{};
+ return streetVisualWidth({...tags,highway:pedestrian.has(tags.highway)?tags.highway:'footway'});
 }
 export function pavingGeometry(T,roads,height){
  const pos=[],colors=[],color=new T.Color();
