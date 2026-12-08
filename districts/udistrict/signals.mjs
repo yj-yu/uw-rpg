@@ -61,9 +61,21 @@ export function signalPlan(world,crossings,inventory,warnings={sites:[]},names={
  }
  return {sites,rejected};
 }
+// Keep the render and review on exactly the same accepted sites.
+export function signalRenderPlan(plan,height){
+ const sites=[];let rejectedTerrain=0,rejectedGeometry=0;
+ for(const s of plan.sites){
+  if(!s||![s.x,s.z,s.armYaw,s.vehicleYaw,s.pedYaw].every(Number.isFinite)){rejectedGeometry++;continue;}
+  const base=height(s.x,s.z);
+  if(!Number.isFinite(base)){rejectedTerrain++;continue;}
+  sites.push({...s,base});
+ }
+ return {sites,rejectedTerrain,rejectedGeometry};
+}
 export function paintSignals(T,scene,plan,height){
- const group=new T.Group();group.name='U District SDOT signalized crossing props';group.userData={count:plan.sites.length,rejected:plan.rejected,placement:'inferred; no live phase'};
- if(!plan.sites.length){scene.add(group);return group;}
+ const {sites,rejectedTerrain,rejectedGeometry}=signalRenderPlan(plan,height);
+ const group=new T.Group();group.name='U District SDOT signalized crossing props';group.userData={count:sites.length,planned:plan.sites.length,rejectedTerrain,rejectedGeometry,renderedIds:sites.map(s=>s.id),rejected:plan.rejected,placement:'inferred; no live phase'};
+ if(!sites.length){scene.add(group);return group;}
  const batches=new Map(),dummy=new T.Object3D();
  const part=(key,geo,color,x,y,z,yaw=0,metalness=.1)=>{
   if(!batches.has(key))batches.set(key,{geo:geo(),mat:new T.MeshStandardMaterial({color,metalness,roughness:.65}),rows:[]});
@@ -71,8 +83,8 @@ export function paintSignals(T,scene,plan,height){
  };
  const box=(w,h,d)=>()=>new T.BoxGeometry(w,h,d),cyl=(r1,r2,h)=>()=>new T.CylinderGeometry(r1,r2,h,10);
  const offset=(s,yaw,d)=>[s.x+Math.sin(yaw)*d,s.z+Math.cos(yaw)*d];
- for(const s of plan.sites){
-  const base=height(s.x,s.z);if(!Number.isFinite(base))continue;
+ for(const s of sites){
+  const base=s.base;
   part('pole',cyl(.105,.15,5.6),0x858e8e,s.x,base+2.8,s.z,0,.65);
   const arm=offset(s,s.armYaw,1.25),head=offset(s,s.armYaw,2.35);
   part('arm',box(.12,.13,2.5),0x858e8e,arm[0],base+5.35,arm[1],s.armYaw,.65);
