@@ -1,0 +1,70 @@
+// SDOT street-name signs: actual point, text and facing, never inferred poles
+// at intersections. The SNU streetscape.js sign front convention (+Z) and
+// canvas-lettering approach are retained; geometry and US data are new.
+const headings={N:Math.PI,NE:3*Math.PI/4,E:Math.PI/2,SE:Math.PI/4,S:0,SW:-Math.PI/4,W:-Math.PI/2,NW:-3*Math.PI/4};
+const widths={primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2};
+export function streetNamePlan(world,inventory){
+ const sites=[],rejected={invalid:0,duplicate:0,offStreet:0};
+ if(!Array.isArray(world?.origin)||!Array.isArray(inventory?.features))return {sites,rejected};
+ const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180),ids=new Set(),segments=[];
+ for(const r of world.roads||[]){
+  const t=r.tags||{},k=String(t.highway||'').replace(/_link$/,'');
+  if(!Object.hasOwn(widths,k)||t.bridge==='yes'||t.tunnel==='yes'||Number(t.layer||0)!==0)continue;
+  const w=parseFloat(t.width),width=Number.isFinite(w)&&w>=3&&w<=30?w:widths[k];
+  for(let i=1;i<r.points.length;i++){
+   const [x,z]=r.points[i-1],dx=r.points[i][0]-x,dz=r.points[i][1]-z,l=Math.hypot(dx,dz);
+   if(l>.5)segments.push({x,z,dx:dx/l,dz:dz/l,l,width,roadId:r.id});
+  }
+ }
+ for(const f of inventory.features){
+  const a=f.properties||{},p=f.geometry?.coordinates,id=String(a.UNITID||a.OBJECTID||'');
+  const text=String(a.TEXT||'').trim().replace(/\s+/g,' '),face=String(a.FACING||'').trim().toUpperCase();
+  if(!id||a.CATEGORY!=='SNS'||a.CURRENT_STATUS!=='INSVC'||!text||text.length>80||!Object.hasOwn(headings,face)||f.geometry?.type!=='Point'||!Array.isArray(p)||p.length<2||!p.slice(0,2).every(Number.isFinite)){rejected.invalid++;continue;}
+  if(ids.has(id)){rejected.duplicate++;continue;}ids.add(id);
+  const x=(p[0]-lon)*scale,z=(lat-p[1])*110574;
+  let road=null,clearance=Infinity;
+  for(const s of segments){
+   const u=Math.max(0,Math.min(s.l,(x-s.x)*s.dx+(z-s.z)*s.dz)),d=Math.hypot(x-s.x-u*s.dx,z-s.z-u*s.dz)-s.width/2;
+   if(d<clearance){clearance=d;road=s;}
+  }
+  // Reject points inside any mapped carriageway, or far from the road.
+  // The inventory is a block-face event, not a surveyed pole footprint.
+  if(!road||clearance<.15||clearance>7){rejected.offStreet++;continue;}
+  if(sites.some(s=>s.text===text&&s.face===face&&Math.hypot(s.x-x,s.z-z)<.35)){rejected.duplicate++;continue;}
+  const size=String(a.SIGNSZ||'').match(/^\s*(\d{1,3})\s*[xX]\s*(\d{1,3})\s*$/);
+  const dims=size?size.slice(1).map(Number).sort((a,b)=>b-a):[];
+  const measured=dims.length===2&&dims[0]>=18&&dims[0]<=72&&dims[1]>=4&&dims[1]<=24;
+  sites.push({id,x,z,text,face,yaw:headings[face],roadId:road.roadId,width:measured?dims[0]*.0254:Math.min(1.25,Math.max(.65,text.length*.057)),panelHeight:measured?dims[1]*.0254:.20,measuredSize:measured,support:String(a.SUPPORTID||'')});
+ }
+ return {sites,rejected};
+}
+export function signPanelVertices(site,height){
+ const y=height(site.x,site.z)+2.6,c=Math.cos(site.yaw),s=Math.sin(site.yaw),w=site.width/2,h=site.panelHeight/2;
+ return [-w,-h,w,-h,w,h,-w,h].reduce((out,v,i,a)=>i%2?out:[...out,site.x+c*v,y+a[i+1],site.z-s*v],[]);
+}
+export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.createElement('canvas')){
+ const group=new T.Group();group.name='U District SDOT street-name signs';group.userData={count:plan.sites.length,rejected:plan.rejected};
+ if(!plan.sites.length){scene.add(group);return group;}
+ // One atlas per 128 panels; one pole batch, one face batch per atlas.
+ const poles=[],poleKeys=new Map();
+ for(const s of plan.sites){
+  const key=s.support||s.id,prior=poleKeys.get(key);
+  if(!prior||Math.hypot(prior.x-s.x,prior.z-s.z)>.4){poles.push(s);poleKeys.set(key,s);}
+ }
+ const pm=new T.InstancedMesh(new T.CylinderGeometry(.037,.045,2.6,8),new T.MeshStandardMaterial({color:0x79878b,metalness:.65,roughness:.58}),poles.length),o=new T.Object3D();
+ poles.forEach((s,i)=>{o.position.set(s.x,height(s.x,s.z)+1.3,s.z);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});pm.instanceMatrix.needsUpdate=true;pm.computeBoundingSphere();group.add(pm);
+ for(let start=0;start<plan.sites.length;start+=128){
+  const rows=plan.sites.slice(start,start+128),cv=canvasFactory();cv.width=2048;cv.height=2048;const ctx=cv.getContext('2d'),p=[],uv=[],idx=[];
+  rows.forEach((s,i)=>{
+   const col=i%4,row=Math.floor(i/4),x=col*512,y=row*64;
+   ctx.fillStyle='#205b46';ctx.fillRect(x+2,y+2,508,60);ctx.strokeStyle='#f0f2ed';ctx.lineWidth=2;ctx.strokeRect(x+5,y+5,502,54);
+   ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff';ctx.fillText(s.text,x+256,y+32,490);
+   const base=p.length/3;p.push(...signPanelVertices(s,height));const u0=(x+2)/2048,u1=(x+510)/2048,v0=1-(y+62)/2048,v1=1-(y+2)/2048;
+   uv.push(u0,v0,u1,v0,u1,v1,u0,v1);idx.push(base,base+1,base+2,base,base+2,base+3);
+  });
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();
+  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+  group.add(new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.85,side:T.FrontSide})));
+ }
+ scene.add(group);return group;
+}
