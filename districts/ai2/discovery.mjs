@@ -286,7 +286,11 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
             story+=' Field task: compare the mapped separation of walking and cycling space (OSM segregated=yes) with the virtual scene. The tag does not establish current markings or physical barriers.';
           }
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
+        // The three mapped paths carry different pedestrian tagging. An
+        // absent foot tag is not the same evidence as an explicit designation.
+        const pedestrianEvidence={highway:t.highway,foot:t.foot??null,
+          basis:t.foot==null?'mapped-footway':'explicit-foot-tag'};
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story,pedestrianEvidence,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
   }
@@ -564,6 +568,11 @@ function withFieldNotes(target) {
   if(Number.isFinite(incline))
     attributes.push('way incline '+incline+'%');
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
+  const pedestrian=target.pedestrianEvidence;
+  if(pedestrian?.basis==='explicit-foot-tag')
+    notes.push('Pedestrian map evidence: foot='+pedestrian.foot+' on highway='+pedestrian.highway+'. This is a mapped tag, not current legal access or an accessibility assessment.');
+  else if(pedestrian?.basis==='mapped-footway')
+    notes.push('Pedestrian map evidence: highway=footway without an explicit foot tag. Record the distinction rather than inventing a foot designation.');
   // OSM incline is a way-level annotation in the stored way direction.
   // Compare magnitudes only: the chosen local entry can run either way,
   // and a maximum interpolated slope is not a validation of the OSM tag.
@@ -660,6 +669,14 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     waterfront.story+=' Field comparison: contrast this mapped gravel surface with the concrete at the Northlake Sidewalk checkpoint in the virtual scene. The tags do not establish traction, accessibility, or a connecting route.';
     sidewalk.story+=' Field comparison: contrast this mapped concrete surface with the gravel at the Waterway 15 checkpoint in the virtual scene. The tags do not establish traction, accessibility, or a connecting route.';
   }
+  // The existing dispatch visits all three markers. Teach how the same
+  // pedestrian network can be described using different OSM tags, only
+  // when all three independent local checkpoints actually exist.
+  const trail=added.find(t=>[163631482,163631468].includes(t.osmId)&&t.pedestrianEvidence.foot==='designated');
+  const path=added.find(t=>t.osmId===66775791&&t.pedestrianEvidence.foot==='yes');
+  const walk=added.find(t=>t.osmId===607520191&&t.pedestrianEvidence.basis==='mapped-footway');
+  if(trail&&path&&walk)
+    walk.story+=' Field audit: compare foot=designated at the Burke-Gilman Trail checkpoint, foot=yes at Waterway 15, and this mapped sidewalk with no explicit foot tag. The three records describe mapping conventions, not proof of a continuous accessible route or current legal access.';
   landmarks.push(...added);
   return added;
 }
