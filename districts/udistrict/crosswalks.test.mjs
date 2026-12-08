@@ -99,7 +99,34 @@ for(let i=0;i<wg.domes.length;i+=3){const y=wg.domes[i+1]-height(wg.domes[i],wg.
 assert(wg.panelIndex.every(i=>i>=0&&i<wg.panel.length/3));
 assert(wg.domeIndex.every(i=>i>=0&&i<wg.domes.length/3));
 assert.equal(paintWarnings(T,new T.Scene(),wp,height).children.length,2);
-console.log('Detectable warning fixture passed: real point preservation, side, rejection, dome geometry, DEM and Three.js batching.');
+// A bad sample inside a panel (not just at its center) must not contaminate
+// another panel using the same material, nor publish a false rendered count.
+const goodWarning=wp.sites[0],badWarning={...goodWarning,id:'bad-terrain',x:goodWarning.x+20};
+const hole=(x,z)=>x>badWarning.x+.1?NaN:height(x,z);
+assert.equal(warningGeometry(badWarning,hole),null);
+assert.equal(warningGeometry({...goodWarning,width:Infinity},height),null);
+assert.equal(warningGeometry({...goodWarning,ux:0,uz:0},height),null);
+assert.equal(warningGeometry(goodWarning,()=>Infinity),null);
+assert.equal(warningGeometry(goodWarning,()=>1e40),null);
+const clean=paintWarnings(T,new T.Scene(),{sites:[goodWarning],rejected:{}},hole);
+const mixed=paintWarnings(T,new T.Scene(),{sites:[goodWarning,badWarning],rejected:{}},hole);
+assert.equal(mixed.userData.count,1);
+assert.equal(mixed.userData.planned,2);
+assert.equal(mixed.userData.rejectedTerrainOrGeometry,1);
+assert.deepEqual(mixed.userData.renderedIds,[goodWarning.id]);
+assert.equal(mixed.children.length,clean.children.length);
+for(let i=0;i<mixed.children.length;i++){
+ const a=mixed.children[i].geometry,b=clean.children[i].geometry;
+ assert.deepEqual(a.attributes.position.array,b.attributes.position.array);
+ assert.deepEqual(a.index.array,b.index.array);
+ assert(a.attributes.normal.array.every(Number.isFinite));
+ assert(Number.isFinite(a.boundingSphere.radius));
+}
+const emptyWarnings=paintWarnings(T,new T.Scene(),{sites:[badWarning],rejected:{}},hole);
+assert.equal(emptyWarnings.children.length,0);
+assert.equal(emptyWarnings.userData.count,0);
+assert.equal(emptyWarnings.userData.rejectedTerrainOrGeometry,1);
+console.log('Detectable warning fixture passed: real point preservation, side, rejection, dome geometry, DEM, atomic invalid-sample rejection and Three.js batching.');
 if(process.argv.includes('--real')){
  const w=JSON.parse(fs.readFileSync('data/world.json','utf8'));
  const c=JSON.parse(fs.readFileSync(new URL('./crosswalks.geojson',import.meta.url),'utf8'));
