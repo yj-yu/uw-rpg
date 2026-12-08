@@ -1966,3 +1966,27 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
    assert.deepEqual(planStorefronts(input(points,{...tags,...extra})),full);
  }
 }
+
+
+// Mapped carriageway areas can cover a bay without any centerline.
+// Reserve their actual closed OSM polygon in either source collection;
+// do not infer a road from a parking parcel.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const points=[[3.4,-1],[5.3,-1],[5.3,.1],[3.4,.1],[3.4,-1]];
+ const full=planStorefronts(source);
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const key of ['areas','roads'])for(const kind of ['service','residential','secondary_link','living_street']){
+  const tags=key==='areas'?{'area:highway':kind}:{highway:kind,area:'yes'};
+  const input=(p=points,t=tags)=>({...source,[key]:[...(source[key]||[]),{id:2,tags:t,points:p}]});
+  const partial=planStorefronts(input());
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input([...points].reverse())),partial);
+  assert.deepEqual(planStorefronts(input(points.slice(0,-1))),full);
+  assert.deepEqual(planStorefronts(input(points.map(([x,z])=>[x,z-3]))),full);
+  for(const extra of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'},{location:'roof'}])
+   assert.deepEqual(planStorefronts(input(points,{...tags,...extra})),full);
+ }
+ assert.deepEqual(planStorefronts({...source,areas:[{id:2,tags:{amenity:'parking'},points}]}),full);
+}
