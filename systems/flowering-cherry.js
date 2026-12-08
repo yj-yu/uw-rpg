@@ -1,3 +1,5 @@
+import {taperBranchRings} from '../districts/quad/branch-ring.mjs';
+
 function randomSource(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
@@ -56,17 +58,7 @@ function branchShape(T) {
   ]);
   const rings = 6, sides = 10;
   const geometry = new T.TubeGeometry(path, rings, 1, sides);
-  const positions = geometry.attributes.position;
-  for (let ring = 0; ring <= rings; ring++) {
-    const t = ring / rings, center = path.getPointAt(t);
-    const radius = 1.06 - .51 * t;
-    for (let side = 0; side <= sides; side++) {
-      const i = ring * (sides + 1) + side;
-      positions.setXYZ(i, center.x + (positions.getX(i) - center.x) * radius, center.y,
-        center.z + (positions.getZ(i) - center.z) * radius);
-    }
-  }
-  return geometry;
+  return taperBranchRings(geometry,path,rings,sides);
 }
 
 function blossomSpray(T) {
