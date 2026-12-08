@@ -49,11 +49,12 @@ const nonGroundWalk = t => ['bridge','tunnel','ford','indoor','area','crossing_l
 // The shared blocked() only checks water and map bounds at its center, not
 // at the requested collision radius. Probe the surrounding player clearance
 // too, without inventing shoreline geometry or another collision engine.
+const clearanceProbeOffsetMetres=1;
 function clearCheckpoint(p, blocked) {
   if (blocked(p.x,p.z,1)) return false;
   for(let i=0;i<8;i++){
     const a=i*Math.PI/4;
-    if(blocked(p.x+Math.cos(a),p.z+Math.sin(a),1)) return false;
+    if(blocked(p.x+clearanceProbeOffsetMetres*Math.cos(a),p.z+clearanceProbeOffsetMetres*Math.sin(a),1)) return false;
   }
   return true;
 }
@@ -566,6 +567,14 @@ function withFieldNotes(target) {
      typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline) &&
      Number.isFinite(parseFloat(mapped.incline))){
     notes.push('Incline field task: compare the mapped way incline magnitude '+Math.abs(parseFloat(mapped.incline))+'% with the local model maximum '+o.maxSampledGradePercent.toFixed(1)+'%. The mapped direction, sampling extent and measurement method may differ; neither value verifies the other.');
+  }
+  // A mapper's width is not the collision envelope. The opposite probe
+  // centers are two offsets apart, and the shared blocker may check a
+  // radius around each center. Never infer a safe physical passage.
+  if(target.osmId===66775791 &&
+     typeof mapped.width==='string' && /^(?:[0-9]+(?:\.[0-9]+)?)(?: m)?$/.test(mapped.width) &&
+     Number.isFinite(parseFloat(mapped.width)) && parseFloat(mapped.width)>0){
+    notes.push('Width field task: compare the mapped path width '+parseFloat(mapped.width)+' m with the '+(2*clearanceProbeOffsetMetres)+' m span between opposite model clearance probe centers. The probes check the local virtual approach, not the mapped path edges; neither value establishes usable width or accessibility.');
   }
   if(target.osmId===66775791){
     // Architect's documented design, not a simulated hydrology result.
