@@ -15,7 +15,7 @@ function photoShortcutRegression(load, assert){
  const element=()=>({append(){},setAttribute(){},getContext(){return {drawImage(){}}},toDataURL(){return shot}});
  const win={addEventListener:(k,fn)=>listeners[k]=fn};
  const doc={getElementById:id=>id==="card"?card:id==="etav-photo-btn"?trigger:id==="etav-photo-dialog"?d:null,
- querySelector:s=>{queries.push(s);return modal||d.open?{}:null},createElement:element,head:{append(){}},documentElement:{lang:"en"}};
+ querySelector:s=>{queries.push(s);return d.open&&s.includes("dialog[open]")||modal&&s.includes(".ui-ov:not([hidden])")?{}:null},createElement:element,head:{append(){}},documentElement:{lang:"en"}};
  load(win,doc);
  win.EtaversePhoto.install({school:"uw",ready:()=>ready,world:()=>{worldReads++;return {renderer:{domElement:{width:960,height:600},render(){renders++}},scene:{},camera:{}}}});
  function key(over={}){let consumed=false;listeners.keydown({code:"KeyP",target:{closest:()=>null},preventDefault(){consumed=true},...over});return consumed;}
