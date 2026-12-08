@@ -48,24 +48,41 @@ export function signPanelVertices(site,height){
  const y=height(site.x,site.z)+2.6,c=Math.cos(site.yaw),s=Math.sin(site.yaw),w=site.width/2,h=site.panelHeight/2;
  return [-w,-h,w,-h,w,h,-w,h].reduce((out,v,i,a)=>i%2?out:[...out,site.x+c*v,y+a[i+1],site.z-s*v],[]);
 }
-export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.createElement('canvas')){
- const group=new T.Group();group.name='U District SDOT street-name signs';group.userData={count:plan.sites.length,rejected:plan.rejected};
- if(!plan.sites.length){scene.add(group);return group;}
- // One atlas per 128 panels; one pole batch, one face batch per atlas.
- const poles=[],poleKeys=new Map();
+// Use one sampled DEM datum for both the support and the panel. A missing
+// height must not create NaN instance transforms or poison atlas bounds.
+// SDOT support IDs may be reused at separated block-face points; check all
+// accepted supports for the same ID, not only the last encountered point.
+export function streetNameRenderPlan(plan,height){
+ const sites=[],poles=[],poleKeys=new Map();
+ let rejectedTerrain=0;
  for(const s of plan.sites){
-  const key=s.support||s.id,prior=poleKeys.get(key);
-  if(!prior||Math.hypot(prior.x-s.x,prior.z-s.z)>.4){poles.push(s);poleKeys.set(key,s);}
+  const base=height(s.x,s.z);
+  if(!Number.isFinite(base)){rejectedTerrain++;continue;}
+  const site={...s,base};
+  sites.push(site);
+  // Namespace inferred per-sign keys separately from actual support IDs.
+  const key=s.support?'support:'+s.support:'sign:'+s.id;
+  const prior=poleKeys.get(key)||[];
+  if(!prior.some(p=>Math.hypot(p.x-s.x,p.z-s.z)<=.4)){
+   poles.push(site);prior.push(site);poleKeys.set(key,prior);
+  }
  }
+ return {sites,poles,rejectedTerrain};
+}
+export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.createElement('canvas')){
+ const {sites,poles,rejectedTerrain}=streetNameRenderPlan(plan,height);
+ const group=new T.Group();group.name='U District SDOT street-name signs';group.userData={count:sites.length,planned:plan.sites.length,poleCount:poles.length,rejectedTerrain,rejected:plan.rejected};
+ if(!sites.length){scene.add(group);return group;}
+ // One atlas per 128 panels; one pole batch, one face batch per atlas.
  const pm=new T.InstancedMesh(new T.CylinderGeometry(.037,.045,2.6,8),new T.MeshStandardMaterial({color:0x79878b,metalness:.65,roughness:.58}),poles.length),o=new T.Object3D();
- poles.forEach((s,i)=>{o.position.set(s.x,height(s.x,s.z)+1.3,s.z);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});pm.instanceMatrix.needsUpdate=true;pm.computeBoundingSphere();group.add(pm);
- for(let start=0;start<plan.sites.length;start+=128){
-  const rows=plan.sites.slice(start,start+128),cv=canvasFactory();cv.width=2048;cv.height=2048;const ctx=cv.getContext('2d'),p=[],uv=[],idx=[];
+ poles.forEach((s,i)=>{o.position.set(s.x,s.base+1.3,s.z);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});pm.instanceMatrix.needsUpdate=true;pm.computeBoundingSphere();group.add(pm);
+ for(let start=0;start<sites.length;start+=128){
+  const rows=sites.slice(start,start+128),cv=canvasFactory();cv.width=2048;cv.height=2048;const ctx=cv.getContext('2d'),p=[],uv=[],idx=[];
   rows.forEach((s,i)=>{
    const col=i%4,row=Math.floor(i/4),x=col*512,y=row*64;
    ctx.fillStyle='#205b46';ctx.fillRect(x+2,y+2,508,60);ctx.strokeStyle='#f0f2ed';ctx.lineWidth=2;ctx.strokeRect(x+5,y+5,502,54);
    ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff';ctx.fillText(s.text,x+256,y+32,490);
-   const base=p.length/3;p.push(...signPanelVertices(s,height));const u0=(x+2)/2048,u1=(x+510)/2048,v0=1-(y+62)/2048,v1=1-(y+2)/2048;
+   const base=p.length/3;p.push(...signPanelVertices(s,()=>s.base));const u0=(x+2)/2048,u1=(x+510)/2048,v0=1-(y+62)/2048,v1=1-(y+2)/2048;
    uv.push(u0,v0,u1,v0,u1,v1,u0,v1);idx.push(base,base+1,base+2,base,base+2,base+3);
   });
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();
