@@ -1,9 +1,246 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,promenadeWidth,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth} from './promenades.mjs';
+// Match shared Seattle widths, including explicit OSM imperial units.
+for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
+ const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
+ assert(Math.abs(promenadeWidth(r)-expected)<1e-8);
+ const mesh=pavingGeometry(T,[r],()=>0),v=mesh.attributes.position;
+ let lo=Infinity,hi=-Infinity;
+ for(let i=0;i<v.count;i++){lo=Math.min(lo,v.getX(i));hi=Math.max(hi,v.getX(i));}
+ assert(Math.abs(hi-lo-expected)<1e-5);
+ mesh.dispose();
+}
+// Explicit concrete covers the entire mapped way; unknown paving retains its old styling.
+for(const surface of ['concrete','concrete:plates','paved','paving_stones']){
+ const geometry=pavingGeometry(T,[{tags:{highway:'footway',surface},points:[[0,0],[0,8]]}],(x,z)=>.03*x-.02*z);
+ const colors=geometry.attributes.color;
+ const distinct=new Set();
+ for(let i=0;i<colors.count;i++)distinct.add([colors.getX(i),colors.getY(i),colors.getZ(i)].join(','));
+ if(surface.startsWith('concrete')){
+  const expected=new T.Color(0xb6b3aa);
+  assert.equal(distinct.size,1);
+  assert(Math.abs(colors.getX(0)-expected.r)<1e-6);
+  assert(Math.abs(colors.getY(0)-expected.g)<1e-6);
+  assert(Math.abs(colors.getZ(0)-expected.b)<1e-6);
+ }else assert.equal(distinct.size,2);
+ geometry.dispose();
+}
+// The shared loader must not seed ground furniture from grade-separated or
+// polygon-boundary routes. A long crossing segment remains in the road grid.
+const furnitureRoadOrigin=[-122.308,47.655], furnitureRoadCenter=villageCenter({origin:furnitureRoadOrigin});
+const furnitureRoad=(id,tags,coords)=>({id,tags,points:coords.map(([x,z])=>[furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z])});
+const foot={highway:'footway'};
+const furnitureRoadFixtures=[
+ furnitureRoad(1,foot,[[-400,0],[400,0]]), furnitureRoad(2,foot,[[0,0],[10,0]]),
+ furnitureRoad(3,{...foot,layer:'1'},[[0,0],[10,0]]), furnitureRoad(4,{...foot,tunnel:'building_passage'},[[0,0],[10,0]]),
+ furnitureRoad(5,{...foot,bridge:'yes'},[[0,0],[10,0]]), furnitureRoad(6,{...foot,indoor:'yes'},[[0,0],[10,0]]),
+ furnitureRoad(7,{...foot,level:'-1'},[[0,0],[10,0]]), furnitureRoad(8,{...foot,area:'yes'},[[0,0],[10,0]]),
+ furnitureRoad(9,{...foot,bridge:'no',layer:'0'},[[0,0],[10,0]]), furnitureRoad(10,foot,[[-400,300],[400,300]]),
+ furnitureRoad(11,{amenity:'parking'},[[0,0],[10,0]]), furnitureRoad(12,{...foot,location:'underground'},[[0,0],[10,0]])
+];
+assert.deepEqual(villageFurnitureRoads({origin:furnitureRoadOrigin,roads:furnitureRoadFixtures}).map(r=>r.id),[1,2,9]);
+console.log('Village furniture road classification fixtures:',furnitureRoadFixtures.length);
+
+// Denied pedestrian lines remain obstacles with identical widths and points,
+// but cannot be selected as seed paths by the shared CC0 loader.
+const accessFixtures=[
+ furnitureRoad(31,{...foot,access:'no'},[[0,0],[20,0]]),
+ furnitureRoad(32,{highway:'pedestrian',access:'private',width:'5'},[[0,5],[20,5]]),
+ furnitureRoad(33,{highway:'path',foot:'no',access:'yes'},[[0,10],[20,10]]),
+ furnitureRoad(34,{...foot,access:'private',foot:'yes'},[[0,15],[20,15]]),
+ furnitureRoad(35,{...foot,access:'customers'},[[0,20],[20,20]]),
+ furnitureRoad(36,{...foot,foot:'private'},[[0,25],[20,25]]),
+ furnitureRoad(37,{highway:'service',access:'private'},[[0,30],[20,30]]),
+ furnitureRoad(38,{...foot,access:'no',foot:'designated'},[[0,35],[20,35]])
+];
+const accessBefore=JSON.stringify(accessFixtures);
+const adaptedAccess=villageFurnitureInputRoads({origin:furnitureRoadOrigin,roads:accessFixtures});
+assert.equal(adaptedAccess.length,accessFixtures.length);
+for(const [i,w] of [[0,2.1],[1,5],[2,1.4],[5,2.1]]){
+ assert.equal(adaptedAccess[i].tags.highway,undefined);
+ assert.equal(adaptedAccess[i].tags.width,w);
+ assert.equal(adaptedAccess[i].points,accessFixtures[i].points);
+}
+for(const i of [3,4,6,7])assert.equal(adaptedAccess[i],accessFixtures[i]);
+assert.equal(JSON.stringify(accessFixtures),accessBefore);
+console.log('Village restricted pedestrian seed fixtures:',accessFixtures.length);
+
+// Stair runs and landings reuse the existing indexed clearance and mapped points.
+const stairFixtures=[
+ furnitureRoad(101,{highway:'steps'},[[0,0],[20,0]]),
+ furnitureRoad(102,{highway:'steps',width:'4'},[[40,0],[60,0]]),
+ furnitureRoad(103,{highway:'steps',bridge:'yes'},[[80,0],[100,0]]),
+ furnitureRoad(104,{highway:'footway'},[[120,0],[140,0]]),
+ furnitureRoad(105,{highway:'steps'},[[160,0],[160,0]]),
+ furnitureRoad(106,{highway:'steps',width:'-2'},[[180,0],[200,0]])
+];
+const stairHit=villageStairClearance({origin:furnitureRoadOrigin,roads:stairFixtures});
+const stairCases=[[10,2.89,1.4,true],[10,2.91,1.4,false],[-3.99,0,1.4,true],[-4.01,0,1.4,false],[23.99,0,1.4,true],[24.01,0,1.4,false],[50,3.99,1.4,true],[50,4.01,1.4,false],[90,0,1.4,false],[130,0,1.4,false],[160,0,1.4,false],[190,2.89,1.4,true],[190,2.91,1.4,false]];
+for(const [x,z,r,want] of stairCases)assert.equal(stairHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
+console.log('Village stair clearance fixtures:',stairCases.length);
+
+// Full 1.4 m CC0 footprint must stay outside the road edge, not only
+// the legacy 1.1 m center setback. Ground-only and exact width fallbacks.
+const roadEdgeFixture=[
+ furnitureRoad(201,{highway:'footway',width:'4'},[[0,0],[20,0]]),
+ furnitureRoad(202,{highway:'service'},[[0,30],[20,30]]),
+ furnitureRoad(203,{highway:'footway',bridge:'yes'},[[0,60],[20,60]]),
+ furnitureRoad(204,{highway:'path',width:'-4'},[[0,90],[20,90]]),
+ furnitureRoad(205,{highway:'footway',width:'100'},[[0,120],[20,120]])
+];
+const edgeHit=villageRoadFootprintClearance({origin:furnitureRoadOrigin,roads:roadEdgeFixture});
+const edgeChecks=[[10,3.2,1.4,true],[10,3.41,1.4,false],[10,33.49,1.4,true],[10,33.51,1.4,false],[10,60,1.4,false],[10,92.09,1.4,true],[10,92.11,1.4,false],[10,131.39,1.4,true],[10,131.41,1.4,false],[-3.39,0,1.4,true],[-3.41,0,1.4,false]];
+for(const [x,z,r,want] of edgeChecks)assert.equal(edgeHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
+assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[1]),4.2);
+assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[3]),1.4);
+assert.equal(villageFurnitureRoadWidth(roadEdgeFixture[4]),20);
+console.log('Village full road-footprint fixtures:',edgeChecks.length+3);
+
+// Preserve the approach to a mapped crossing, even if its paint is unmarked.
+const crossingFixtures=[
+ furnitureRoad(21,{...foot,footway:'crossing',crossing:'unmarked'},[[0,0],[0,10]]),
+ furnitureRoad(22,{highway:'cycleway',cycleway:'crossing'},[[30,0],[30,10]]),
+ furnitureRoad(23,{...foot,footway:'crossing',bridge:'yes'},[[60,0],[60,10]]),
+ furnitureRoad(24,{...foot,footway:'crossing',tunnel:'yes'},[[90,0],[90,10]]),
+ furnitureRoad(25,{...foot},[[120,0],[120,10]]),
+ furnitureRoad(26,{...foot,footway:'crossing',area:'yes'},[[150,0],[150,10]]),
+ furnitureRoad(27,{...foot,footway:'crossing',layer:'0',bridge:'no'},[[-10,40],[0,40],[0,50]]),
+ furnitureRoad(28,{...foot,footway:'crossing'},[[180,0],[180,0]])
+];
+const crossingHit=villageCrossingClearance({origin:furnitureRoadOrigin,roads:crossingFixtures});
+const crossingChecks=[[0,5,1.4,true],[2.49,5,1.4,true],[2.51,5,1.4,false],[0,-2.49,1.4,true],[0,-2.51,1.4,false],[30,5,1.4,true],[60,5,1.4,false],[90,5,1.4,false],[120,5,1.4,false],[150,5,1.4,false],[-5,40,1.4,true],[0,45,1.4,true],[180,0,1.4,false]];
+for(const [x,z,r,want] of crossingChecks)assert.equal(crossingHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
+console.log('Village mapped crossing clearance fixtures:',crossingChecks.length);
+
+function gradeTests(assert,flatOK){
+ const fixtures=[
+  [()=>10,1.4,true],
+  [(x,z)=>.1*x+.1*z,1.4,true],
+  [(x,z)=>.4*x,1.4,false],
+  [(x,z)=>.25*(x+z),1.4,false],
+  [(x,z)=>x===0&&z===0?0:NaN,1.4,false],
+  [()=>Infinity,1.4,false],
+  [()=>10,NaN,false],
+  [()=>10,-1,false],
+  [(x,z)=>x===0&&z===0?0:.45,1.4,false],
+  [(x,z)=>Math.abs(x)>.3?1:0,.1,false],
+  [(x,z)=>x*z,1.4,false]
+ ];
+ for(const [gnd,r,want] of fixtures)assert.equal(flatOK(gnd,0,0,r),want);
+ return fixtures.length;
+}
+console.log('Village furniture grade fixtures passed:',gradeTests(assert,villageFurnitureFlatOK));
+// Reuse the exact tree inventory and row sampling used by the shared landcover renderer.
+import {selectTreeLocations} from '../../systems/tree-placement.js';
+import {walkLine} from '../../systems/landcover.js';
+const treeFixture={trees:[{id:1,point:[0,0]},{id:2,point:[20,0]}],treeRows:[{id:3,points:[[40,0],[56,0]]}]};
+const treeHit=villageTreeClearance(treeFixture,(x,z)=>x===20);
+for(const [x,z,r,want] of [[0,0,0,true],[2.59,0,1.4,true],[2.6,0,1.4,false],[3,0,1.4,false],[20,0,1.4,false],[44,0,1.4,true],[52,0,1.4,true],[48,0,1.4,false]])
+ assert.equal(treeHit(x,z,r),want,'Mapped tree clearance at '+[x,z,r]);
+// Exact OSM parking rings only: keep the CC0 footprint out of car bays.
+const parkingRing=[[0,0],[8,0],[8,8],[0,8],[0,0]];
+const parkingArea=(tags,points=parkingRing)=>({tags:{amenity:'parking',...tags},points});
+const parkingHit=villageParkingClearance({areas:[parkingArea({parking:'surface'})]});
+const parkingCases=[[4,4,0,true],[8,4,0,true],[9.25,4,1.25,true],[9.41,4,1.4,false],[9,9,1.4,false],[9,9,1.42,true],[-2,4,1.4,false]];
+for(const [x,z,r,want] of parkingCases)assert.equal(parkingHit(x,z,r),want);
+for(const tags of [{parking:'underground'},{parking:'multi-storey'},{parking:'rooftop'},{layer:'1'},{location:'underground'},{indoor:'yes'}])
+ assert.equal(villageParkingClearance({areas:[parkingArea(tags)]})(4,4,1.4),false);
+assert.equal(villageParkingClearance({areas:[parkingArea({},parkingRing.slice(0,-1))]})(4,4,1.4),false);
+assert.equal(villageParkingClearance({roads:[parkingArea({})]})(4,4,1.4),true);
+console.log('Village mapped parking clearance fixtures passed:',parkingCases.length+8);
+
+// Extracted Village #35 dedicated ground uses: reserve exact OSM polygons.
+function dedicatedTests(assert,clearance){
+ const cases=[
+  [{leisure:'pitch'},true],[{leisure:'playground'},true],
+  [{leisure:'golf_course',landuse:'grass'},true],[{leisure:'outdoor_seating'},true],
+  [{landuse:'construction'},true],[{leisure:'park'},false],
+  [{leisure:'garden'},false],[{landuse:'grass'},false],
+  [{leisure:'recreation_ground'},false],[{leisure:'outdoor_seating',layer:'1'},false],
+  [{leisure:'pitch',indoor:'yes'},false],[{landuse:'construction',location:'underground'},false],
+  [{leisure:'outdoor_seating',level:'0',bridge:'no'},true]
+ ];
+ const ring=[[0,0],[8,0],[8,8],[0,8],[0,0]];
+ let n=0;
+ for(const [tags,want] of cases){
+  const hit=clearance({areas:[{tags,points:ring}]});
+  for(const [x,z,r,expected] of [[4,4,0,want],[9,4,1,want],[9.5,4,1,false],[9,9,1,false]]){
+   assert.equal(hit(x,z,r),expected);n++;
+  }
+ }
+ assert.equal(clearance({areas:[{tags:{leisure:'pitch'},points:ring.slice(0,-1)}]})(4,4,0),false);n++;
+ assert.equal(clearance({roads:[{tags:{leisure:'outdoor_seating'},points:ring}]})(4,4,0),true);n++;
+ return n;
+}
+console.log('Village dedicated ground use fixtures passed:',dedicatedTests(assert,villageDedicatedAreaClearance));
+
+function plantingTests(assert,clearance){
+ const ring=[[0,0],[8,0],[8,8],[0,8],[0,0]];
+ const cases=[
+  [{leisure:'garden'},true],[{natural:'scrub'},true],
+  [{landuse:'flowerbed'},true],[{landuse:'grass',surface:'artificial_turf'},true],
+  [{landuse:'grass'},false],[{leisure:'park'},false],[{highway:'footway',surface:'artificial_turf'},false],
+  [{leisure:'garden',layer:'1'},false],[{leisure:'garden',location:'underground'},false],
+  [{natural:'scrub',bridge:'yes'},false],[{landuse:'flowerbed',indoor:'yes'},false],
+  [{leisure:'garden',level:'0',bridge:'no'},true]
+ ];
+ let n=0;
+ for(const [tags,want] of cases){
+  const hit=clearance({areas:[{tags,points:ring}]});
+  for(const [x,z,r,expected] of [[4,4,0,want],[8,4,0,want],[9.4,4,1.41,want],[9.5,4,1.4,false],[9,9,1.4,false]]){
+   assert.equal(hit(x,z,r),expected);n++;
+  }
+ }
+ for(const points of [ring.slice(0,-1),[[0,0],[1,1],[2,2],[0,0]],[[0,0],[8,0],[8,NaN],[0,0]]]){
+  assert.equal(clearance({areas:[{tags:{leisure:'garden'},points}]})(4,4,1.4),false);n++;
+ }
+ assert.equal(clearance({roads:[{tags:{landuse:'flowerbed'},points:ring}]})(4,4,0),true);n++;
+ return n;
+}
+
+console.log('Village planting fixtures passed:',plantingTests(assert,villagePlantingClearance));
+function plantingMappedTests(assert,world){
+ const hit=villagePlantingClearance(world);
+ let count=0,probes=0;
+ for(const a of world.areas){
+  const t=a.tags||{},p=a.points;
+  if(!(t.leisure==='garden'||t.natural==='scrub'||t.landuse==='flowerbed'||(t.landuse==='grass'&&t.surface==='artificial_turf')))continue;
+  if(!Array.isArray(p)||p.length<4||p[0][0]!==p.at(-1)[0]||p[0][1]!==p.at(-1)[1])continue;
+  if(t.location==='underground'||(t.indoor&&t.indoor!=='no')||(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||(t.layer&&String(t.layer)!=='0')||(t.level&&String(t.level)!=='0'))continue;
+  let matched=false;
+  for(const [x,z] of p){
+   if(!inVillage(world,x,z))continue;
+   assert.equal(hit(x,z,1.4),true,'Keep mapped planting edge '+a.id);probes++;matched=true;
+  }
+  if(matched)count++;
+ }
+ assert(count>0,'Expected mapped Village garden/planting polygons');
+ return {count,probes};
+}
+
 const origin=[-122.308,47.655],center=villageCenter({origin});
 const pt=(x,z)=>[center[0]+x,center[1]+z];
+
+const freeWorld={origin},[fx,fz]=center,fr=1.4;
+const clear=()=>false;
+assert(villageFurnitureFootprintFree(freeWorld,clear,fx,fz,fr));
+assert(!villageFurnitureFootprintFree(freeWorld,()=>true,fx,fz,fr));
+for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],
+ [Math.SQRT1_2,Math.SQRT1_2],[-Math.SQRT1_2,Math.SQRT1_2],
+ [Math.SQRT1_2,-Math.SQRT1_2],[-Math.SQRT1_2,-Math.SQRT1_2]]){
+ // Simulate the shared NHD wet callback: the centre is dry, one edge is wet.
+ const wet=(x,z)=>Math.hypot(x-fx-dx*fr,z-fz-dz*fr)<.001;
+ assert(!villageFurnitureFootprintFree(freeWorld,wet,fx,fz,fr));
+}
+assert(!villageFurnitureFootprintFree(freeWorld,clear,fx+229,fz,fr));
+assert(villageFurnitureFootprintFree(freeWorld,clear,fx+228,fz,fr));
+assert(!villageFurnitureFootprintFree(freeWorld,clear,fx,fz,NaN));
+assert(!villageFurnitureFootprintFree(freeWorld,clear,fx,fz,-1));
+assert(!villageFurnitureFootprintFree({},clear,fx,fz,fr));
+console.log('Village CC0 full-footprint fixtures passed: 15');
+
 const road=(id,tags,points)=>({id,tags,points});
 const base={highway:'footway',surface:'paving_stones'};
 const fixture={origin,roads:[
@@ -19,14 +256,167 @@ let p=partitionVillageRoads(fixture);
 assert.deepEqual(p.promenades.map(r=>r.id),[1]);assert.equal(p.remaining.length,6);
 assert.equal(partitionVillageRoads({...fixture,origin:undefined}).promenades.length,0);
 assert(inVillage(fixture,...center));assert(!inVillage(fixture,...pt(300,0)));
+// PR #35 crossing/access slice, preserving the original OSM way object.
+const crossingCases=[[{},true],[{footway:'traffic_island'},false],[{cycleway:'crossing'},false],[{crossing:'marked'},false],[{footway:'crossing'},false],[{crossing:'no'},true],[{access:'no'},false],[{access:'private'},false],[{foot:'private'},false],[{foot:'no'},false],[{footway:'sidewalk'},false],[{bridge:'yes'},false],[{tunnel:'yes'},false]];
+for(const [extra,ok] of crossingCases){
+ const way=road(99,{...base,...extra},[pt(0,0),pt(2,0)]),sample={origin,roads:[way]},before=JSON.stringify(sample),result=partitionVillageRoads(sample);
+ assert.equal(result.promenades.length,Number(ok));
+ assert.equal(result.remaining.length,Number(!ok));
+ assert.equal((ok?result.promenades:result.remaining)[0],way);
+ assert.equal(JSON.stringify(sample),before);
+}
+console.log('Crossing/access cases passed:',crossingCases.length);
+
+// Keep ground-only Village replacement meshes away from indoor, underground
+// and multilevel lines. Explicit no/zero tags do not imply a deck.
+const gradeCases=[[{},true],[{bridge:'no',tunnel:'no',layer:'0',level:'0',indoor:'no'},true],
+ [{level:'1'},false],[{level:'-1'},false],[{level:'0;1'},false],
+ [{indoor:'yes'},false],[{indoor:'room'},false],[{location:'underground'},false],
+ [{parking:'underground'},false],[{bridge:'yes'},false],[{tunnel:'building_passage'},false],
+ [{layer:'1'},false],[{layer:'-1'},false],[{bridge:'no',level:'1'},false]];
+for(const [tags,ok] of gradeCases){
+ const way=road(100,{...base,...tags},[pt(0,0),pt(8,0)]),sample={origin,roads:[way]};
+ const before=JSON.stringify(sample),result=partitionVillageRoads(sample);
+ assert.equal(result.promenades.length,Number(ok));
+ assert.equal(result.remaining.length,Number(!ok));
+ assert.equal((ok?result.promenades:result.remaining)[0],way);
+ assert.equal(JSON.stringify(sample),before);
+}
+for(const points of [[pt(0,0),null,pt(8,0)],[pt(0,0),,pt(8,0)],
+ [pt(0,0),[NaN,0],pt(8,0)],[pt(0,0),[...pt(4,0),0],pt(8,0)],
+ 'invalid',[pt(0,0),[String(center[0]+8),center[1]]]]){
+ const way=road(101,base,points),result=partitionVillageRoads({origin,roads:[way]});
+ assert.equal(result.promenades.length,0);
+ assert.equal(result.remaining[0],way);
+}
+for(const invalid of [[String(origin[0]),origin[1]],[origin[0],String(origin[1])],
+ [NaN,origin[1]],[origin[0],null],[origin[0],Infinity]])
+ assert.equal(villageCenter({origin:invalid}),null);
+console.log('Village ground-tag and dense-coordinate checks: 73 passed');
+
+// Reconcile mode-specific access with the existing furniture adapter and reserve traffic-island approaches.
+for(const [tags,ok] of [[{access:'private',foot:'yes'},true],[{access:'no',foot:'designated'},true],[{access:'yes',foot:'private'},false],[{access:'customers'},true]]){
+ const r=road(199,{...base,...tags},[pt(0,0),pt(8,0)]),sample={origin,roads:[r]};
+ assert.equal(partitionVillageRoads(sample).promenades.length,Number(ok));
+ assert.equal(villageFurnitureInputRoads(sample)[0].tags.highway==='footway',ok);
+}
+const trafficIsland=road(200,{...base,footway:'traffic_island'},[pt(0,0),pt(8,0)]);
+assert(villageCrossingClearance({origin,roads:[trafficIsland]})(...pt(4,0),1.4));
 const height=(x,z)=>.03*x-.02*z;
 const geom=pavingGeometry(T,p.promenades,height),v=geom.attributes.position;
 assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.getX(i),v.getZ(i))-.065)<.001);
 const scene=new T.Scene();assert(addVillagePaving(T,scene,p.promenades,height));assert.equal(scene.children.length,1);
 assert.equal(addVillagePaving(T,scene,[],height),null);
 const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+const roadFootprint=villageRoadFootprintClearance(world);
+let mappedRoadEdgeWays=0,mappedRoadEdgeChecks=0;
+for(const road of villageFurnitureRoads(world)){
+ const half=villageFurnitureRoadWidth(road)/2;
+ let checked=false;
+ for(let i=1;i<road.points.length;i++){
+  const a=road.points[i-1],b=road.points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+  if(len<.1)continue;
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+  if(!inVillage(world,x,z))continue;
+  for(const side of [-1,1]){
+   const off=(half+1.25)*side;
+   assert(roadFootprint(x-dz/len*off,z+dx/len*off,1.4),'Reserve full CC0 footprint at OSM road '+road.id);
+   mappedRoadEdgeChecks++;
+  }
+  checked=true;
+ }
+ if(checked)mappedRoadEdgeWays++;
+}
+assert(mappedRoadEdgeWays>0);
+console.log('Mapped Village road footprint probes:',{ways:mappedRoadEdgeWays,probes:mappedRoadEdgeChecks});
+const mappedStairHit=villageStairClearance(world);
+let mappedStairWays=0,mappedStairProbes=0;
+for(const road of villageFurnitureRoads(world)){
+ if(road.tags.highway!=='steps')continue;
+ let checked=false;
+ for(const [x,z] of road.points){
+  if(!inVillage(world,x,z))continue;
+  assert(mappedStairHit(x,z,1.4),'Keep mapped stair clearance '+road.id);
+  mappedStairProbes++;checked=true;
+ }
+ if(checked)mappedStairWays++;
+}
+assert(mappedStairWays>0,'Expected mapped Village stairs');
+console.log('Mapped Village stair clearance:',{ways:mappedStairWays,probes:mappedStairProbes});
+const mappedCrossingHit=villageCrossingClearance(world);
+let mappedCrossingWays=0,mappedCrossingChecks=0;
+for(const road of villageFurnitureRoads(world)){
+ if(road.tags.footway!=='crossing'&&road.tags.cycleway!=='crossing')continue;
+ let checked=false;
+ for(let i=1;i<road.points.length;i++){
+  const a=road.points[i-1],b=road.points[i];
+  if(Math.hypot(b[0]-a[0],b[1]-a[1])<=.05)continue;
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+  if(!inVillage(world,x,z))continue;
+  assert(mappedCrossingHit(x,z,1.4),'Keep mapped crossing approach '+road.id);
+  mappedCrossingChecks++;checked=true;
+ }
+ if(checked)mappedCrossingWays++;
+}
+assert(mappedCrossingWays>0,'Expected actual Village mapped crossings');
+console.log('Mapped Village crossing clearance:',{ways:mappedCrossingWays,segments:mappedCrossingChecks});
+const furnitureRoads=villageFurnitureRoads(world);
+assert(furnitureRoads.length>0);
+assert(furnitureRoads.every(r=>world.roads.includes(r)&&r.tags.area!=='yes'&&(!r.tags.bridge||r.tags.bridge==='no')&&(!r.tags.tunnel||r.tags.tunnel==='no')&&(!r.tags.layer||String(r.tags.layer)==='0')));
+console.log('Mapped ground furniture road lines:',furnitureRoads.length);
+const adaptedMapped=villageFurnitureInputRoads(world);
+assert.equal(adaptedMapped.length,furnitureRoads.length);
+const deniedMapped=adaptedMapped.filter((r,i)=>r!==furnitureRoads[i]);
+assert(deniedMapped.length>0,'Expected actual denied pedestrian ways');
+for(let i=0;i<adaptedMapped.length;i++){
+ const r=adaptedMapped[i],source=furnitureRoads[i];
+ assert.equal(r.points,source.points);
+ if(r!==source){
+  assert.equal(r.tags.highway,undefined);
+  assert(['no','private'].includes(source.tags.foot)||['no','private'].includes(source.tags.access));
+ }
+}
+console.log('Mapped denied pedestrian ways retained as obstacles:',deniedMapped.map(r=>r.id));
+
+console.log('Mapped Village planting clearance:',plantingMappedTests(assert,world));
+// Verify indexed clearance at actual OSM dedicated-area boundary vertices.
+const dedicated=villageDedicatedAreaClearance(world);
+let dedicatedChecks=0;
+for(const area of [...world.areas,...world.roads]){
+ const t=area.tags||{};
+ if(!['pitch','playground','golf_course','outdoor_seating'].includes(t.leisure)&&t.landuse!=='construction')continue;
+ if((t.location==='underground'||t.parking==='underground'||(t.indoor&&t.indoor!=='no')||(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||(t.layer&&String(t.layer)!=='0')||(t.level&&String(t.level)!=='0')))continue;
+ const ring=area.points;
+ if(ring.length<4||ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])continue;
+ const a=ring[0];let area2=0;
+ for(let i=1;i+1<ring.length;i++)area2+=(ring[i][0]-a[0])*(ring[i+1][1]-a[1])-(ring[i][1]-a[1])*(ring[i+1][0]-a[0]);
+ if(!Number.isFinite(area2)||Math.abs(area2)<=1e-6)continue;
+ for(const [x,z] of ring){
+  if(!inVillage(world,x,z))continue;
+  assert.equal(dedicated(x,z,1.4),true,'Reserve mapped dedicated boundary '+area.id);
+  dedicatedChecks++;
+ }
+}
+assert(dedicatedChecks>0);
+console.log('Village dedicated mapped boundary probes:',dedicatedChecks);
+const roots=selectTreeLocations(world.trees,world.treeRows,()=>false,walkLine);
+const nearTree=villageTreeClearance(world,()=>false),vc=villageCenter(world);
+let rootQueries=0,rootHits=0;
+for(let x=vc[0]-230;x<=vc[0]+230;x+=5)for(let z=vc[1]-230;z<=vc[1]+230;z+=5){
+ if(!inVillage(world,x,z))continue;
+ const expected=roots.some(t=>Math.hypot(x-t.point[0],z-t.point[1])<2.6);
+ assert.equal(nearTree(x,z,1.4),expected);
+ rootQueries++;if(expected)rootHits++;
+}
+assert(rootHits>0,'Expected mapped tree clearance in the Village');
+console.log('Mapped tree collar queries:',rootQueries,'blocked sample points:',rootHits);
 p=partitionVillageRoads(world);assert.equal(p.remaining.length+p.promenades.length,world.roads.length);
 assert.equal(new Set([...p.remaining,...p.promenades].map(r=>r.id)).size,new Set(world.roads.map(r=>r.id)).size);
+// Mapped traffic island on the NE University Village crossing approach.
+const island=world.roads.find(r=>r.id===477348380);
+assert(island&&island.tags.footway==='traffic_island');
+assert(p.remaining.includes(island),'Traffic island must stay in shared streets');
+assert(!p.promenades.includes(island));
 const matched=p.promenades.map(r=>({id:r.id,surface:r.tags.surface,highway:r.tags.highway,points:r.points.length}));
 const realGeom=pavingGeometry(T,p.promenades,()=>0);
 for(const value of realGeom.attributes.position.array)assert(Number.isFinite(value));
@@ -34,3 +424,34 @@ fs.mkdirSync('village-review',{recursive:true});
 fs.writeFileSync('village-review/matches.json',JSON.stringify({matched,vertices:realGeom.attributes.position.count},null,2));
 console.log('Fixture checks passed; real mapped matches:',JSON.stringify(matched));
 assert(matched.length>0,'No explicit paved promenades in committed OSM snapshot; inspect matches before integrating');
+
+// Current-main extraction from PR #35: actual Three.js geometry, no map changes.
+const ribbonPaths=[[[0,0],[0,8]],[[0,0],[0,8],[0,8]],[[0,0],[0,8],[5,8],[5,0],[0,0]],[[0,0],[0,8],[1,8.1]],[[0,0],[0,8],[0,7.9995]]];
+const ribbon=points=>road(100,base,points);
+let ribbonFaces=0;
+for(const points of ribbonPaths){
+ const snapshot=JSON.stringify(points),g=pavingGeometry(T,[ribbon(points)],height),v=g.attributes.position;
+ assert(v.count>0);assert.equal(JSON.stringify(points),snapshot);
+ for(let i=0;i<v.count;i+=3){
+  const y=(v.getZ(i+1)-v.getZ(i))*(v.getX(i+2)-v.getX(i))-(v.getX(i+1)-v.getX(i))*(v.getZ(i+2)-v.getZ(i));
+  assert(y>0,'Nondegenerate upward-facing ribbon triangle');
+  for(let j=i;j<i+3;j++)assert(g.attributes.normal.getY(j)>0);
+  ribbonFaces++;
+ }
+ for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.getX(i),v.getZ(i))-.065)<1e-5);
+ g.dispose();
+}
+const straight=pavingGeometry(T,[ribbon(ribbonPaths[0])],()=>0),duplicate=pavingGeometry(T,[ribbon(ribbonPaths[1])],()=>0);
+assert.deepEqual(straight.attributes.position.array,duplicate.attributes.position.array);
+straight.dispose();duplicate.dispose();
+const loop=pavingGeometry(T,[ribbon(ribbonPaths[2])],()=>0),lv=loop.attributes.position,first=new Set(),last=new Set();
+for(let i=0;i<18;i++)first.add(`${lv.getX(i)},${lv.getZ(i)}`);
+for(let i=lv.count-18;i<lv.count;i++)last.add(`${lv.getX(i)},${lv.getZ(i)}`);
+assert.equal([...first].filter(x=>last.has(x)).length,4,'Closed ribbon shares all four strip vertices');
+loop.dispose();
+for(let i=0;i<realGeom.attributes.position.count;i+=3){
+ const v=realGeom.attributes.position;
+ const y=(v.getZ(i+1)-v.getZ(i))*(v.getX(i+2)-v.getX(i))-(v.getX(i+1)-v.getX(i))*(v.getZ(i+2)-v.getZ(i));
+ assert(y>0,'Mapped OSM face must point up');
+}
+console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbonFaces);
