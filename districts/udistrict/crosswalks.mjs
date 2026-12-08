@@ -57,24 +57,39 @@ export function markingRectangles(s){
 }
 export function paintCrosswalks(T,scene,plan,height=()=>0){
  const positions=[],indices=[];
- function rect(s,across,along,w,l){
+ const renderedIds=[];let rejectedTerrainOrGeometry=0;
+ function rect(s,across,along,w,l,sitePositions,siteIndices){
   // Subdivide both axes so long edge lines and rungs follow nonlinear DEM
   // changes. Retain the existing road-paint clearance and matched location.
   const nx=Math.max(1,Math.ceil(w/.65)),nz=Math.max(1,Math.ceil(l/.65));
-  const base=positions.length/3;
+  const base=sitePositions.length/3;
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
    const a=across-w/2+w*i/nx,b=along-l/2+l*j/nz;
    const x=s.x-s.uz*a+s.ux*b,z=s.z+s.ux*a+s.uz*b;
-   positions.push(x,height(x,z)+.14,z);
+   const y=height(x,z);
+   if(!Number.isFinite(y)||![x,y+.14,z].every(n=>Number.isFinite(Math.fround(n))))return false;
+   sitePositions.push(x,y+.14,z);
   }
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
-   const k=base+j*(nx+1)+i;indices.push(k,k+1,k+nx+2,k,k+nx+2,k+nx+1);
+   const k=base+j*(nx+1)+i;siteIndices.push(k,k+1,k+nx+2,k,k+nx+2,k+nx+1);
   }
+  return true;
  }
  for(const s of plan.sites){
-  for(const r of markingRectangles(s))rect(s,r.across,r.along,r.w,r.l);
+  // Publish an entire marking or none; invalid DEM must not poison the batch.
+  if(!s||![s.x,s.z,s.ux,s.uz,s.width,s.depth].every(Number.isFinite)||
+     s.width<3||s.width>30||s.depth<.3||s.depth>10||
+     Math.abs(Math.hypot(s.ux,s.uz)-1)>1e-6){rejectedTerrainOrGeometry++;continue;}
+  const rectangles=markingRectangles(s),sitePositions=[],siteIndices=[];
+  if(!rectangles.length||!rectangles.every(r=>rect(s,r.across,r.along,r.w,r.l,sitePositions,siteIndices))){
+   rejectedTerrainOrGeometry++;continue;
+  }
+  const base=positions.length/3;
+  for(const n of sitePositions)positions.push(n);
+  for(const i of siteIndices)indices.push(base+i);
+  renderedIds.push(s.id);
  }
- const group=new T.Group();group.name='U District SDOT marked crosswalks';group.userData={count:plan.sites.length,rejected:plan.rejected,source:'City of Seattle SDOT Marked Crosswalks'};
+ const group=new T.Group();group.name='U District SDOT marked crosswalks';group.userData={count:renderedIds.length,planned:plan.sites.length,rejectedTerrainOrGeometry,renderedIds,rejected:plan.rejected,source:'City of Seattle SDOT Marked Crosswalks'};
  if(positions.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();group.add(new T.Mesh(g,new T.MeshStandardMaterial({color:0xf2efe7,roughness:.95,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))); }
  scene.add(group);return group;
 }
