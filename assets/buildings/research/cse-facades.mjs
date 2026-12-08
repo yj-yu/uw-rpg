@@ -862,7 +862,12 @@ export function researchPlan(b) {
       const bottom=.52,top=fh*.78,gh=top-bottom,cy=(top+bottom)/2;
       add("metal",t,cy,w+.10,gh+.10,.10,.065);
       add("glass",t,cy,w,gh,.11,.12);
-      for(const k of [-1,1])add("metal",t+k*w/6,cy,.055,gh,.16,.18);
+      for(const k of [-1,1]){
+       // Fit the existing mullion between the two 50 mm perimeter rails.
+       // Keep the full depth and the uninterrupted split transom junction.
+       add("metal",t+k*w/6,cy,.055,gh-(w>.30?.10:0),.16,.18);
+       if(w>.30)panels.at(-1).allenFittedMullion="ground";
+      }
       // Ed LaCasse's street photo shows framed lower glazing. Keep the two
       // existing mullions; add estimated 50 mm perimeter sections and split
       // the transom at the mullions to avoid overlapping coplanar faces.
@@ -886,7 +891,10 @@ export function researchPlan(b) {
      }else{
       add("metal",t,y+fh*.56,w+.10,fh*.62,.10,.065);
       add("glass",t,y+fh*.56,w,fh*.57,.11,.12);
-      add("metal",t,y+fh*.56,.055,fh*.57,.16,.18);
+      // Stop the projecting center mullion at the inside of the head/sill.
+      // The 50 mm perimeter section is a modeled, not surveyed, dimension.
+      add("metal",t,y+fh*.56,.055,fh*.57-(w>.15?.10:0),.16,.18);
+      if(w>.15)panels.at(-1).allenFittedMullion="upper";
       // UW's published Allen Center exterior shows repeated framed glazing.
       // Add narrow projecting perimeter jambs to the regular upper windows,
       // leaving the atrium, shades and opaque OSM shell untouched.

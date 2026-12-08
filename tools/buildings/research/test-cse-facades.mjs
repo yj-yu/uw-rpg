@@ -123,6 +123,26 @@ for(const b of hits){
     assert(Math.abs(Math.abs(q.y-g.y)+q.ht/2-g.ht/2)<1e-8);
    }
   }
+  // Center/paired mullions terminate exactly at the inner perimeter rail edges.
+  const fitted=p.panels.filter(q=>q.allenFittedMullion);
+  assert(fitted.length>0);
+  for(const q of fitted){
+   const along=g=>(g.x-q.x)*Math.cos(q.angle)-(g.z-q.z)*Math.sin(q.angle);
+   const outward=g=>(g.x-q.x)*Math.sin(q.angle)+(g.z-q.z)*Math.cos(q.angle);
+   const ground=q.allenFittedMullion==='ground';
+   const panes=p.panels.filter(g=>g.mat==='glass'&&g.angle===q.angle&&Math.abs(g.y-q.y)<1e-8&&
+    Math.abs(outward(g)+.06)<1e-8&&Math.abs(g.ht-q.ht-.10)<1e-8&&
+    (ground?Math.abs(Math.abs(along(g))-g.w/6)<1e-8:Math.abs(along(g))<1e-8));
+   assert.equal(panes.length,1);
+   const g=panes[0];
+   const rails=p.panels.filter(a=>(ground?a.allenGroundFrame==='rail':a.allenWindowRail)&&
+    a.angle===q.angle&&Math.abs(outward(a))<1e-8&&Math.abs(along(a)-along(g))<1e-8&&
+    Math.abs(Math.abs(a.y-q.y)-(g.ht/2-.025))<1e-8);
+   assert.equal(rails.length,2);
+   assert(rails.some(a=>Math.abs(a.y-a.ht/2-q.y-q.ht/2)<1e-8));
+   assert(rails.some(a=>Math.abs(a.y+a.ht/2-q.y+q.ht/2)<1e-8));
+   assert.equal(q.w,.055);assert.equal(q.d,.16);assert.equal(q.mat,'metal');
+  }
   const transoms=p.panels.filter(a=>a.allenSplitTransom);
   assert(upper.length>0);assert.equal(transoms.length,upper.length*2);
   for(const g of upper){
