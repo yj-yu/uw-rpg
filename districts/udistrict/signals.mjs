@@ -1,4 +1,5 @@
 import {streetVisualWidth,exteriorStreet} from '../../systems/streets.js';
+import {validParcelRing} from '../../systems/landcover.js';
 // SDOT signal assemblies identify signalized locations, not surveyed pole points.
 // Original Seattle visual adapter; shared DEM and existing collision remain authoritative.
 export function signalPlan(world,crossings,inventory,warnings={sites:[]},names={sites:[]}){
@@ -16,10 +17,19 @@ export function signalPlan(world,crossings,inventory,warnings={sites:[]},names={
  }
  // Keep placement clearance on the actual KAIST/SNU-derived UW road widths.
  const supported=/^(primary|secondary|tertiary|residential|unclassified|living_street|service|footway|path|pedestrian|cycleway|steps|track)(?:_link)?$/;
- const segments=[];
+ const segments=[],areas=[];
  for(const r of world.roads||[]){
   const t=r?.tags||{},layer=String(t.layer??'0');
-  if(!supported.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||['underground','underwater','roof','rooftop'].includes(t.location)||!Array.isArray(r.points))continue;
+  if(!supported.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||['underground','underwater','roof','rooftop'].includes(t.location)||!Array.isArray(r.points))continue;
+  // An OSM highway area is a surface, not a centerline. Reserve its actual
+  // polygon and pole-radius clearance, using the shared KAIST-derived ring
+  // validator (also used by UW's pedestrian area renderer). Never widen the
+  // outline as if it were a way, and never block on a malformed open ring.
+  if(t.area==='yes'){
+   if(validParcelRing(r.points))areas.push(r.points);
+   continue;
+  }
+  if(t.area&&t.area!=='no')continue;
   const width=streetVisualWidth(t);
   if(!Number.isFinite(width)||width<=0)continue;
   for(let i=1;i<r.points.length;i++){
@@ -31,15 +41,16 @@ export function signalPlan(world,crossings,inventory,warnings={sites:[]},names={
   }
  }
  const distance=(x,z,s)=>{const u=Math.max(0,Math.min(s.l,(x-s.x)*s.ux+(z-s.z)*s.uz));return Math.hypot(x-s.x-u*s.ux,z-s.z-u*s.uz);};
- const inBuilding=(x,z)=> (world.buildings||[]).some(b=>{
-  const p=b.points||[];let inside=false;
+ const ringBlocks=(x,z,p,margin)=>{
+  let inside=false;
   for(let i=0,j=p.length-1;i<p.length;j=i++){
    const a=p[i],q=p[j],dx=q[0]-a[0],dz=q[1]-a[1],l=Math.hypot(dx,dz);
-   if(l>.01&&distance(x,z,{x:a[0],z:a[1],ux:dx/l,uz:dz/l,l})<.6)return true;
+   if(l>.01&&distance(x,z,{x:a[0],z:a[1],ux:dx/l,uz:dz/l,l})<margin)return true;
    if((a[1]>z)!==(q[1]>z)&&x<(q[0]-a[0])*(z-a[1])/(q[1]-a[1])+a[0])inside=!inside;
   }
   return inside;
- });
+ };
+ const inBuilding=(x,z)=>(world.buildings||[]).some(b=>ringBlocks(x,z,b.points||[],.6));
  const obstacles=[...(warnings.sites||[]),...(names.sites||[])];
  for(const c of crossings.sites||[]){
   if(![c.x,c.z,c.ux,c.uz,c.width,c.depth].every(Number.isFinite)||c.width<3||c.width>30||Math.abs(Math.hypot(c.ux,c.uz)-1)>.01){rejected.invalid++;continue;}
@@ -52,7 +63,7 @@ export function signalPlan(world,crossings,inventory,warnings={sites:[]},names={
    for(const extra of [.9,1.3,1.8]){
     const across=side*(c.width/2+extra),along=side*(c.depth/2+1.15);
     const x=c.x-c.uz*across+c.ux*along,z=c.z+c.ux*across+c.uz*along;
-    if(segments.some(s=>distance(x,z,s)<s.width/2+.38)||inBuilding(x,z)||obstacles.some(s=>Math.hypot(s.x-x,s.z-z)<1.2)||sites.some(s=>Math.hypot(s.x-x,s.z-z)<2.2))continue;
+    if(segments.some(s=>distance(x,z,s)<s.width/2+.38)||areas.some(p=>ringBlocks(x,z,p,.38))||inBuilding(x,z)||obstacles.some(s=>Math.hypot(s.x-x,s.z-z)<1.2)||sites.some(s=>Math.hypot(s.x-x,s.z-z)<2.2))continue;
     chosen={id:c.id+':'+side,assemblyId:near[0].id,crossingId:c.id,x,z,roadName:c.roadName,armYaw:Math.atan2(c.uz*side,-c.ux*side),vehicleYaw:Math.atan2(-c.ux*side,-c.uz*side),pedYaw:Math.atan2(c.uz*side,-c.ux*side),sourceDistance:near[0].d,placement:'inferred curb-side visualization'};
     break;
    }
