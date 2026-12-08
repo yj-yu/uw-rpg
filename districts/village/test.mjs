@@ -147,6 +147,27 @@ const crossingChecks=[[0,5,1.4,true],[2.49,5,1.4,true],[2.51,5,1.4,false],[0,-2.
 for(const [x,z,r,want] of crossingChecks)assert.equal(crossingHit(furnitureRoadCenter[0]+x,furnitureRoadCenter[1]+z,r),want);
 console.log('Village mapped crossing clearance fixtures:',crossingChecks.length);
 
+ // The existing SNU loader only seeds slots on >=12 m pedestrian segments.
+ // Reserve crossings and islands in its obstacle input without seeding props.
+ {
+  const cases=[[{},false],[{footway:'crossing'},true],[{footway:'traffic_island'},true],
+   [{cycleway:'crossing'},true],[{crossing:'marked'},true],[{crossing:'unmarked'},true],
+   [{crossing:'no'},false],[{access:'private',foot:'yes'},false],
+   [{access:'yes',foot:'no'},true],[{footway:'sidewalk'},false]];
+  for(const [tags,excluded] of cases){
+   const way=furnitureRoad(901,{highway:'footway',width:'6 ft',...tags},[[0,0],[20,0]]);
+   const local={origin:furnitureRoadOrigin,roads:[way]},before=JSON.stringify(local);
+   const adapted=villageFurnitureInputRoads(local);
+   assert.equal(adapted.length,1);
+   assert.equal(adapted[0].tags.highway,excluded?undefined:'footway');
+   assert.equal(adapted[0].points,way.points);
+   assert.equal(adapted[0].tags.width,villageFurnitureRoadWidth(way));
+   assert.equal(JSON.stringify(local),before);
+  }
+  console.log('Village crossing scenery seed fixtures:',cases.length);
+ }
+
+
 function gradeTests(assert,flatOK){
  const fixtures=[
   [()=>10,1.4,true],
@@ -399,17 +420,24 @@ assert(furnitureRoads.every(r=>world.roads.includes(r)&&r.tags.area!=='yes'&&(!r
 console.log('Mapped ground furniture road lines:',furnitureRoads.length);
 const adaptedMapped=villageFurnitureInputRoads(world);
 assert.equal(adaptedMapped.length,furnitureRoads.length);
-const deniedMapped=adaptedMapped.filter(r=>r.tags.highway===undefined);
+const mappedPedestrianCrossing=t=>['footway','pedestrian','path'].includes(t.highway)&&
+ (t.footway==='crossing'||t.footway==='traffic_island'||t.cycleway==='crossing'||!!(t.crossing&&t.crossing!=='no'));
+const deniedMapped=adaptedMapped.filter((r,i)=>r.tags.highway===undefined&&!mappedPedestrianCrossing(furnitureRoads[i].tags));
+const mappedCrossings=furnitureRoads.filter(r=>mappedPedestrianCrossing(r.tags));
+const longMappedCrossings=mappedCrossings.filter(r=>r.points.some((q,i)=>i&&Math.hypot(q[0]-r.points[i-1][0],q[1]-r.points[i-1][1])>=12));
+assert(longMappedCrossings.length>0,'Expected real crossings eligible for the old loader seed filter');
 assert(deniedMapped.length>0,'Expected actual denied pedestrian ways');
 for(let i=0;i<adaptedMapped.length;i++){
  const r=adaptedMapped[i],source=furnitureRoads[i];
  assert.equal(r.points,source.points);
  assert.equal(r.tags.width,villageFurnitureRoadWidth(source));
  if(r.tags.highway===undefined){
-  assert(['no','private'].includes(source.tags.foot)||['no','private'].includes(source.tags.access));
+  assert(mappedPedestrianCrossing(source.tags)||['no','private'].includes(source.tags.foot)||['no','private'].includes(source.tags.access));
  }else assert.equal(r.tags.highway,source.tags.highway);
+ if(mappedPedestrianCrossing(source.tags))assert.equal(r.tags.highway,undefined,'Mapped crossing must not seed CC0 props');
 }
 console.log('Mapped denied pedestrian ways retained as obstacles:',deniedMapped.map(r=>r.id));
+console.log('Mapped pedestrian crossings excluded as furniture seeds:',mappedCrossings.length,'long crossings:',longMappedCrossings.map(r=>r.id));
 
 console.log('Mapped Village planting clearance:',plantingMappedTests(assert,world));
 // Verify indexed clearance at actual OSM dedicated-area boundary vertices.
