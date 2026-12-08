@@ -603,6 +603,44 @@ export function eaveContactShade(d,y,roof){
   return Math.round(255*(.82+.18*t))/255;
 }
 
+// The procedural fallback emits closed, non-indexed stone and slate trim.
+// Weld only bit-equivalent complete runtime corners after UV/normal/tint
+// reconstruction. Preserve hard edges, face-specific UVs and contact shades.
+// The validated baked GLBs retain their existing indexed streams.
+export function compactRuntimeTrimCorners(positions,normals,uv,colors){
+  const count=positions.length/3;
+  if(!Number.isInteger(count)||count===0||count%3||count>65535||
+     normals.length!==count*3||uv.length!==count*2||colors.length!==count*3||
+     ![positions,normals,uv,colors].every(a=>a instanceof Float32Array&&a.every(Number.isFinite)))
+    throw new Error('Invalid runtime trim streams');
+  const p=[],n=[],u=[],c=[],indices=new Uint16Array(count),seen=new Map();
+  for(let i=0;i<count;i++){
+    const a=positions.subarray(i*3,i*3+3),b=normals.subarray(i*3,i*3+3),
+      d=uv.subarray(i*2,i*2+2),e=colors.subarray(i*3,i*3+3);
+    const key=[...a,...b,...d,...e].map(v=>Object.is(v,-0)?'-0':String(v)).join(',');
+    let index=seen.get(key);
+    if(index===undefined){index=seen.size;seen.set(key,index);p.push(...a);n.push(...b);u.push(...d);c.push(...e);}
+    indices[i]=index;
+  }
+  return {positions:Float32Array.from(p),normals:Float32Array.from(n),uv:Float32Array.from(u),
+    colors:Float32Array.from(c),indices};
+}
+
+function indexRuntimeRoofTrim(T,g){
+  if(g.index||Object.keys(g.attributes).length!==4||g.groups.length||
+     Object.keys(g.morphAttributes).length||g.drawRange.start!==0||g.drawRange.count!==Infinity)return;
+  const {position,normal,uv,color}=g.attributes;
+  if(![position,normal,uv,color].every(a=>a&&!a.isInterleavedBufferAttribute&&!a.normalized&&a.array instanceof Float32Array)||
+     position.itemSize!==3||normal.itemSize!==3||uv.itemSize!==2||color.itemSize!==3)return;
+  const compact=compactRuntimeTrimCorners(position.array,normal.array,uv.array,color.array);
+  if(compact.positions.length===position.array.length)return;
+  g.setAttribute('position',new T.Float32BufferAttribute(compact.positions,3));
+  g.setAttribute('normal',new T.Float32BufferAttribute(compact.normals,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(compact.uv,2));
+  g.setAttribute('color',new T.Float32BufferAttribute(compact.colors,3));
+  g.setIndex(new T.BufferAttribute(compact.indices,1));
+}
+
 function addSlateRelief(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -702,6 +740,7 @@ function addSlateRelief(T,p,scenes,baked){
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     g.userData.gothicRuntimeOnlyColor=true;
+    if(!baked)indexRuntimeRoofTrim(T,g);
     mesh.geometry=g;mesh.material=mesh.material.clone();
     mesh.material.vertexColors=true;
     mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.roughnessMap=rough;mesh.material.bumpScale=.006;
@@ -816,6 +855,7 @@ function addRakeStone(T,p,scenes,baked){
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     g.userData.gothicRuntimeOnlyColor=true;
+    if(!baked)indexRuntimeRoofTrim(T,g);
     mesh.geometry=g;mesh.material=mesh.material.clone();
     mesh.material.vertexColors=true;
     mesh.material.map=map;mesh.material.bumpMap=grain;mesh.material.bumpScale=.004;mesh.material.roughnessMap=rough;
