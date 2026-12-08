@@ -674,6 +674,15 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     waterfront.story+=' Field comparison: contrast this mapped gravel surface with the concrete at the Northlake Sidewalk checkpoint in the virtual scene. The tags do not establish traction, accessibility, or a connecting route.';
     sidewalk.story+=' Field comparison: contrast this mapped concrete surface with the gravel at the Waterway 15 checkpoint in the virtual scene. The tags do not establish traction, accessibility, or a connecting route.';
   }
+  // A three-surface notebook uses only independently validated checkpoints.
+  // It compares mapped tags, not friction, accessibility or live conditions.
+  const pavedTrail=added.find(t=>[163631482,163631468].includes(t.osmId)&&t.mapEvidence?.surface==='asphalt');
+  if(pavedTrail&&waterfront&&sidewalk){
+    pavedTrail.surfaceNotebook=[pavedTrail,waterfront,sidewalk].map(t=>({
+      osmId:t.osmId,name:t.name,surface:t.mapEvidence.surface,url:t.mapEvidence.url
+    }));
+    pavedTrail.story+=' Surface notebook: record the mapped asphalt here, gravel at Waterway 15, and concrete at the Northlake Sidewalk checkpoint. Compare the three map records with the virtual scene; they are not measured traction, current conditions, or a verified continuous route.';
+  }
   // The existing dispatch visits all three markers. Teach how the same
   // pedestrian network can be described using different OSM tags, only
   // when all three independent local checkpoints actually exist.
