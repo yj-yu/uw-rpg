@@ -262,7 +262,15 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         for(const key of ['surface','width','incline']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
+        // The mapped trail is an active cycleway, even when its former rail
+        // infrastructure is tagged abandoned. Keep historical evidence separate
+        // from highway lifecycle restrictions and from surveyed conditions.
+        let story=site.story;
+        if(site.road==='Burke-Gilman Trail'){
+          if(t.railway==='abandoned')story+=' OpenStreetMap tags this active cycleway with railway=abandoned. Field task: distinguish the former rail alignment from the current public trail; the railway tag does not mean the cycleway is closed.';
+          else if(t.railtrail==='yes')story+=' OpenStreetMap marks this active cycleway as railtrail=yes. Field task: record the mapped rail-trail heritage separately from current walking access.';
+        }
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
   }

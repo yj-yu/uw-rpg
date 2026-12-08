@@ -1070,3 +1070,30 @@ test('malformed unrelated road entries and sparse mapped nodes never crash other
     assert.deepEqual(select(w,open,()=>7),select({...world,roads:[water]},open,()=>7));
   }
 });
+
+
+test('mapped former railway is a heritage clue, not a closed highway',()=>{
+  const mapped={...trail,tags:{...trail.tags,railway:'abandoned',bicycle:'designated',segregated:'no',surface:'asphalt',incline:'0.7%'}};
+  const w={...world,roads:[mapped]};
+  const [p]=append([],w,open,terrainStub(()=>7));
+  const [baseline]=append([],{...world,roads:[trail]},open,terrainStub(()=>7));
+  assert.equal(p.name,baseline.name);
+  assert.deepEqual([p.x,p.z,p.osmId],[baseline.x,baseline.z,baseline.osmId]);
+  assert(p.story.includes('railway=abandoned'));
+  assert(p.story.includes('does not mean the cycleway is closed'));
+  assert.deepEqual(select({...w,roads:[{...mapped,tags:{...mapped.tags,'abandoned:highway':'cycleway'}}]},open,()=>7),[]);
+});
+test('west rail-trail fallback exposes its own mapped heritage without changing reward identity',()=>{
+  const [p]=append([],{...world,roads:[west]},open,terrainStub(()=>7));
+  assert.equal(p.name,select({...world,roads:[trail]},open,()=>7)[0].name);
+  assert.equal(p.osmId,west.id);
+  assert(p.story.includes('railtrail=yes'));
+  assert(!p.story.includes('railway=abandoned'));
+});
+test('no heritage claim when a mapped trail lacks affirmative rail tags',()=>{
+  for(const tags of [{},{railtrail:'no',railway:'disused'},{railtrail:'unknown'}]){
+    const [p]=append([],{...world,roads:[{...trail,tags:{...trail.tags,...tags}}]},open,terrainStub(()=>7));
+    assert(!p.story.includes('railway=abandoned'));
+    assert(!p.story.includes('railtrail=yes'));
+  }
+});
