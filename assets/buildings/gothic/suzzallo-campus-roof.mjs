@@ -411,6 +411,12 @@ export function gableBrickU(depth,near,sign){
   return (depth-near)/.88+(sign>0?.25:0);
 }
 
+export function gableContactTone(y,roof){
+  const t=Math.max(0,Math.min(1,(y-roof.eave)/(roof.ridge-roof.eave)));
+  // A low-contrast linear tone keeps the near fan and far triangle visually
+  // identical under barycentric interpolation. Illustrative, not a stain survey.
+  return [.89+.11*t,.88+.12*t,.87+.13*t];
+}
 function addGableMasonry(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -466,7 +472,7 @@ function addGableMasonry(T,p,scenes,baked){
   for(const mesh of meshes){
     // A detached clone avoids changing cached geometry/material instances.
     const g=mesh.geometry.clone(),a=g.attributes.position,uv=new Float32Array(a.count*2);
-    const normals=new Float32Array(a.count*3);
+    const normals=new Float32Array(a.count*3),colors=new Float32Array(a.count*3);
     const [bx,bz]=p.at(1,0),ux=bx-ax,uz=bz-az;
     const mid=(p.roof.start+p.roof.end)/2;
     for(let i=0;i<a.count;i++){
@@ -477,15 +483,19 @@ function addGableMasonry(T,p,scenes,baked){
       // not produce a slightly different lighting normal at the LOD switch.
       const sign=(x-ax)*ux+(z-az)*uz<mid?-1:1;
       normals.set([sign*ux,0,sign*uz],i*3);
+      colors.set(gableContactTone(a.getY(i),p.roof),i*3);
       uv[2*i]=gableBrickU(depth,p.roof.near,sign);
       uv[2*i+1]=(a.getY(i)-p.roof.eave)/.30;
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    g.userData.gothicRuntimeOnlyColor=true;
     mesh.geometry=g;mesh.material=mesh.material.clone();
     // Keep the original brick tint in the untextured standalone GLB.
     mesh.material.userData.gothicUntexturedColor=mesh.material.color.toArray();
     mesh.material.color.setHex(0xffffff);mesh.material.map=map;
+    mesh.material.vertexColors=true;
     // Scale is visual estimation, not surveyed masonry depth.
     mesh.material.bumpMap=bump;mesh.material.bumpScale=.025;mesh.material.roughnessMap=rough;
     mesh.material.needsUpdate=true;
