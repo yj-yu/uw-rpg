@@ -1359,3 +1359,26 @@ test('pedestrian field audit follows an independently validated rail-trail fallb
   assert.equal(targets[0].osmId,west.id);
   assert(targets[2].story.includes('Field audit: compare foot=designated'));
 });
+
+test('rail heritage audit omits a peer with restricted or unresolved mapped walking access',()=>{
+  const primary={...trail,tags:{...trail.tags,railway:'abandoned'}};
+  for(const tags of [{access:'private'},{foot:'no'},{foot:null},{'foot:conditional':'no @ (wet)'},{'access:forward':'no'},{bridge:'yes'},{layer:'1'},{'oneway:foot':'yes'}]){
+    const secondary={...west,tags:{...west.tags,...tags}};
+    const [p]=append([],{...world,roads:[primary,secondary]},open,terrainStub(()=>7));
+    const [baseline]=select({...world,roads:[primary]},open,()=>7);
+    assert.deepEqual([p.name,p.osmId,p.x,p.z],[baseline.name,baseline.osmId,baseline.x,baseline.z]);
+    assert.equal(p.railHeritageComparison,undefined);
+    assert(!p.story.includes('Map audit:'));
+    assert(p.story.includes('railway=abandoned'));
+  }
+});
+test('rail heritage audit rejects a collapsed peer centerline without losing the valid primary',()=>{
+  const primary={...trail,tags:{...trail.tags,railway:'abandoned'}};
+  for(const points of [[[0,0],[0,0]],[[0,0],[.1,0],[.2,0]]]){
+    const [p]=append([],{...world,roads:[primary,{...west,points}]},open,terrainStub(()=>7));
+    assert.equal(p.osmId,trail.id);
+    assert.equal(p.railHeritageComparison,undefined);
+  }
+  const [p]=append([],{...world,roads:[primary,west]},open,terrainStub(()=>7));
+  assert.equal(p.railHeritageComparison.length,2);
+});
