@@ -572,6 +572,19 @@ export function eaveFaceNormal(n,along,inward,roof){
   const sign=(Math.abs(t)>Math.abs(d)?t:d)<0?-1:1;
   return [sign*axis[0],0,sign*axis[1]];
 }
+// Estimated contact shading where the raised slate lip meets its supporting
+// plane. Use the actual taper, not world height: the two mirrored eaves and
+// their end returns share the same neutral linear vertex tint. Quantize to
+// stable bytes so duplicate hard-face corners and both LODs agree.
+export function eaveContactShade(d,y,roof){
+  const depth=Math.max(0,Math.min(d-roof.near,roof.far-d));
+  const pitch=2*(roof.ridge-roof.eave)/(roof.far-roof.near);
+  const lip=.025-.017*Math.min(1,depth/.16);
+  const above=y-roof.eave-pitch*depth;
+  const t=Math.max(0,Math.min(1,(above-.0001)/(lip-.0002)));
+  return Math.round(255*(.82+.18*t))/255;
+}
+
 function addSlateRelief(T,p,scenes,baked){
   const meshes=[];
   for(const scene of scenes)scene.traverse(o=>{
@@ -650,11 +663,12 @@ function addSlateRelief(T,p,scenes,baked){
   for(const scene of scenes)scene.traverse(mesh=>{
     const name='South wing slate eave edging';
     if(!mesh.isMesh||(mesh.name!==name&&mesh.material?.name!==name))return;
-    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(a.count*2),normals=new Float32Array(a.count*3);
+    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(a.count*2),normals=new Float32Array(a.count*3),colors=new Float32Array(a.count*3);
     for(let i=0;i<a.count;i++){
       const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
       const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az);
       const farSide=d>(near+far)/2,phase=farSide?.5:0;
+      colors.fill(eaveContactShade(d,a.getY(i),p.roof),i*3,i*3+3);
       const nt=Math.abs(n.getX(i)*(bx-ax)+n.getZ(i)*(bz-az));
       const nd=Math.abs(n.getX(i)*(cx-ax)+n.getZ(i)*(cz-az));
       normals.set(eaveFaceNormal([n.getX(i),n.getY(i),n.getZ(i)],[bx-ax,bz-az],[cx-ax,cz-az],p.roof),i*3);
@@ -668,7 +682,10 @@ function addSlateRelief(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    g.userData.gothicRuntimeOnlyColor=true;
     mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.vertexColors=true;
     mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.roughnessMap=rough;mesh.material.bumpScale=.006;
     mesh.material.needsUpdate=true;
   });
