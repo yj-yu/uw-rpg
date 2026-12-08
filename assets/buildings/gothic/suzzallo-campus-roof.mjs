@@ -764,16 +764,17 @@ export function ridgeCapFaceNormal(n,along,inward,roof){
 // field gives the existing eight-triangle cap a legible longitudinal joint
 // rhythm without adding geometry or changing the silhouette. No photo pixels.
 // Continue the longitudinal seam phase down each folded end closure.
-// The 1D flashing textures sample U only. Measure the outward U offset
-// perpendicular to the sloping top edge; V retains its across-cap phase.
-export function ridgeCapUV(t,d,y,endFace,roof){
+// Unfold each inclined end triangle onto its neighboring top plane.
+// A hard UV seam at the lower ridge corner avoids stretching the atlas.
+// Both axes are metric; shift V to center the cap in the diffuse texture.
+export function ridgeCapUV(t,d,y,endFace,roof,side=Math.sign(d)){
   const {start,end,near,far,eave,ridge}=roof;
   const period=(end-start)/Math.ceil((end-start)/.75);
   const pitch=2*(ridge-eave)/(far-near)+.065/.14;
   const slope=Math.hypot(1,pitch);
   const sign=t<(end-start)/2?-1:1;
-  const offset=endFace?Math.max(0,(ridge+.065-y-pitch*Math.abs(d))/slope):0;
-  return [(t+sign*offset)/period,d*slope/period];
+  const drop=endFace?Math.max(0,ridge+.065-y-pitch*Math.abs(d)):0;
+  return [(t+sign*drop/slope)/period,.5+(d*slope+side*pitch*drop/slope)/period];
 }
 
 // One periodic seam profile drives all three linear ridge material fields.
@@ -783,6 +784,12 @@ export function ridgeJointSample(x){
   const coverage=1-Math.min(1,Math.min(phase,32-phase)/3);
   return [Math.round(240-90*coverage),Math.round(255-18*coverage),Math.round(235+20*coverage)];
 }
+// Subtle cross-fold slate variation; retain the original longitudinal joint
+// field and its separate bump/roughness maps. No reference pixels sampled.
+export function ridgeCapTint(x,y){
+  const shade=ridgeJointSample(x)[1];
+  return shade-Math.round(3*(1-Math.cos(2*Math.PI*(y+.5)/16)));
+}
 function addRidgeFlashing(T,p,scenes,baked){
   const name='South wing folded ridge cap';
   const meshes=[];
@@ -790,19 +797,22 @@ function addRidgeFlashing(T,p,scenes,baked){
     if(o.isMesh&&(o.name===name||o.material?.name===name))meshes.push(o);
   });
   if(meshes.length!==scenes.length)return;
-  const size=32,pixels=new Uint8Array(size*4),tints=new Uint8Array(size*4),roughPixels=new Uint8Array(size*4);
+  const size=32,height=16,pixels=new Uint8Array(size*4),tints=new Uint8Array(size*height*4),roughPixels=new Uint8Array(size*4);
   for(let x=0;x<size;x++){
-    const [value,shade,roughness]=ridgeJointSample(x);
+    const [value,,roughness]=ridgeJointSample(x);
     pixels.set([value,value,value,255],4*x);
-    tints.set([shade,shade,shade,255],4*x);
     roughPixels.set([roughness,roughness,roughness,255],4*x);
+    for(let y=0;y<height;y++){
+      const shade=ridgeCapTint(x,y);
+      tints.set([shade,shade,shade,255],4*(y*size+x));
+    }
   }
   const map=new T.DataTexture(pixels,size,1,T.RGBAFormat,T.UnsignedByteType);
   map.name='Suzzallo estimated ridge flashing joints';
   map.wrapS=T.RepeatWrapping;map.wrapT=T.ClampToEdgeWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;
-  const tint=new T.DataTexture(tints,size,1,T.RGBAFormat,T.UnsignedByteType);
+  const tint=new T.DataTexture(tints,size,height,T.RGBAFormat,T.UnsignedByteType);
   tint.name='Suzzallo estimated ridge flashing seam tint';
   tint.wrapS=T.RepeatWrapping;tint.wrapT=T.ClampToEdgeWrapping;
   tint.magFilter=T.LinearFilter;tint.minFilter=T.LinearMipmapLinearFilter;
@@ -817,16 +827,27 @@ function addRidgeFlashing(T,p,scenes,baked){
   const mid=(near+far)/2;
   const along=[bx-ax,bz-az],inward=[cx-ax,cz-az];
   for(const mesh of meshes){
-    const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
+    // The packed GLB shares the lower ridge corner between two end faces.
+    // Expand just this eight-triangle primitive to give each slope its own
+    // UV island. Preserve the expanded position/winding stream and index
+    // contract; near/far cap buffers can still be shared after refinement.
+    const g=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
+    const a=g.attributes.position,n=g.attributes.normal;
+    if(mesh.geometry.index)g.setIndex(Array.from({length:a.count},(_,i)=>i));
     const uv=new Float32Array(a.count*2),normals=new Float32Array(a.count*3);
-    for(let i=0;i<a.count;i++){
+    const local=Array.from({length:a.count},(_,i)=>{
       const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
-      const t=x*(bx-ax)+z*(bz-az)-start,d=x*(cx-ax)+z*(cz-az)-mid;
-      const nt=Math.abs(n.getX(i)*along[0]+n.getZ(i)*along[1]);
-      const endFace=nt>.5;
-      normals.set(ridgeCapFaceNormal([n.getX(i),n.getY(i),n.getZ(i)],along,inward,p.roof),i*3);
-      const pair=ridgeCapUV(t,d,a.getY(i),endFace,p.roof);
-      uv[2*i]=pair[0];uv[2*i+1]=pair[1];
+      return [x*along[0]+z*along[1]-start,x*inward[0]+z*inward[1]-mid];
+    });
+    for(let i=0;i<a.count;i+=3){
+      const side=Math.sign(local[i][1]+local[i+1][1]+local[i+2][1]);
+      for(let j=i;j<i+3;j++){
+        const [t,d]=local[j];
+        const endFace=Math.abs(n.getX(j)*along[0]+n.getZ(j)*along[1])>.5;
+        normals.set(ridgeCapFaceNormal([n.getX(j),n.getY(j),n.getZ(j)],along,inward,p.roof),j*3);
+        const pair=ridgeCapUV(t,d,a.getY(j),endFace,p.roof,side);
+        uv[2*j]=pair[0];uv[2*j+1]=pair[1];
+      }
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
