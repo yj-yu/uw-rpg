@@ -161,7 +161,8 @@ for(const channel of ['r','g','b'])assert(Math.abs(lowDecoded.getObjectByName(T.
 // The shared ridge cap preserves the same silhouette in both detail levels.
 model.add(patch);model.updateMatrixWorld(true);
 const ridgeCap=patch.getObjectByName('South wing folded ridge cap');assert(ridgeCap);
-assert.equal(ridgeCap.geometry.attributes.position.count,24);
+assert(ridgeCap.geometry.attributes.position.count>=16&&ridgeCap.geometry.attributes.position.count<24);
+assert.equal(ridgeCap.geometry.index.count,24);
 const mid=(near+far)/2;
 for(let i=1;i<=53;i++)for(const off of [-.12,-.06,0,.06,.12]){
  const [x,z]=p.at(start+(end-start)*i/54,-(mid+off));
@@ -802,11 +803,18 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const meshes=[find(hi),find(lo)],original=meshes.map(m=>({g:m.geometry,mat:m.material,positions:Array.from({length:m.geometry.index.count},(_,i)=>{const a=m.geometry.attributes.position,j=m.geometry.index.getX(i);return [a.getX(j),a.getY(j),a.getZ(j)];})}));
  const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
  const map=meshes[0].material.bumpMap;assert.equal(map,meshes[1].material.bumpMap);
- assert.equal(map.image.data.byteLength,128);assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.ClampToEdgeWrapping);
+ assert.equal(map.image.data.byteLength,32*16*4);assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.ClampToEdgeWrapping);
  const pixels=map.image.data;assert(pixels[0]<pixels[12]);assert.equal(pixels[4],pixels[124]);
  for(const [i,m] of meshes.entries()){
   const g=m.geometry,a=g.attributes.position,uv=g.attributes.uv,idx=g.index;
   assert.equal(m.material.bumpScale,.004);assert.equal(idx.count,24);
+  assert.equal(a.count,19);assert.equal(g.attributes.normal.count,a.count);
+  const tuples=new Set();
+  for(let k=0;k<a.count;k++){
+   const n=g.attributes.normal,values=[a.getX(k),a.getY(k),a.getZ(k),n.getX(k),n.getY(k),n.getZ(k),uv.getX(k),uv.getY(k)];
+   tuples.add(values.map(v=>Object.is(v,-0)?'-0':String(v)).join(','));
+  }
+  assert.equal(tuples.size,a.count);
   assert.notEqual(g,original[i].g);assert.notEqual(m.material,original[i].mat);
   assert.equal(original[i].g.attributes.uv,undefined);assert.equal(original[i].mat.bumpMap,null);
   assert.deepEqual(Array.from({length:idx.count},(_,j)=>[a.getX(idx.getX(j)),a.getY(idx.getX(j)),a.getZ(idx.getX(j))]),original[i].positions);assert.equal(uv.count,a.count);
