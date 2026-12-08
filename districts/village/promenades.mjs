@@ -250,8 +250,11 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   if(p.length<2)continue;
   const rows=promenadeRows(p);
   // Interpolate the existing three color strips inside the shared miter.
-  const sections=promenadeSides(rows,w).map(([right,left])=>[0,edge/w,1-edge/w,1].map(f=>[left[0]+(right[0]-left[0])*f,left[1]+(right[1]-left[1])*f]));
-  for(let i=1;i<sections.length;i++)for(let j=0;j<3;j++){
+  // Reuse the two-edge section from Village #35 (9a6fb943), backed by
+  // KAIST flowlineSides. Identical full-width finishes need no internal strips.
+  // Keep the legacy three strips only for the generic paved material.
+  const sections=promenadeSides(rows,w).map(([right,left])=>fullWidth?[left,right]:[0,edge/w,1-edge/w,1].map(f=>[left[0]+(right[0]-left[0])*f,left[1]+(right[1]-left[1])*f]));
+  for(let i=1;i<sections.length;i++)for(let j=0;j<sections[i].length-1;j++){
    const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=j===1?tint:0x858179;
    tri(a,c,b,fullWidth?tint:t);tri(b,c,d,fullWidth?tint:t);
   }
