@@ -1192,3 +1192,23 @@ test('incomplete polygon list cannot masquerade as a complete shoreline',()=>{
     assert(p.story.includes('Mapped shoreline observation unavailable'));
   }
 });
+
+test('conditional bicycle access withholds shared-use interpretation but preserves the walking quest',()=>{
+  const mapped={...trail,tags:{...trail.tags,bicycle:'designated',segregated:'no'}};
+  const [baseline]=append([],{...world,roads:[mapped]},open,terrainStub(()=>7));
+  assert(baseline.story.includes('mapped shared walking and cycling corridor'));
+  for(const tags of [{'bicycle:conditional':'no @ (Mo-Fr 08:00-10:00)'},{'bicycle:conditional':null},{'bicycle:forward':'no'},{'bicycle:backward:conditional':'no @ (wet)'}]){
+    const [p]=append([],{...world,roads:[{...mapped,tags:{...mapped.tags,...tags}}]},open,terrainStub(()=>7));
+    assert.deepEqual([p.name,p.osmId,p.x,p.z],[baseline.name,baseline.osmId,baseline.x,baseline.z]);
+    assert.equal(p.mapEvidence.segregated,undefined);
+    assert(!p.story.includes('mapped shared walking and cycling corridor'));
+  }
+});
+test('fallback with directional bicycle access remains a walking discovery without a separation claim',()=>{
+  const mapped={...west,tags:{...west.tags,bicycle:'designated',foot:'designated',segregated:'yes','bicycle:backward':'no'}};
+  const [p]=append([],{...world,roads:[mapped]},open,terrainStub(()=>7));
+  assert.equal(p.osmId,west.id);
+  assert.equal(p.mapEvidence.segregated,undefined);
+  assert(!p.story.includes('mapped separation of walking and cycling space'));
+  assert(p.story.includes('railtrail=yes'));
+});
