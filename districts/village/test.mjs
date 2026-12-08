@@ -583,3 +583,32 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert(probes>0);
  console.log('Mapped Village ribbon footprint probes:',probes);
 }
+
+// Material-only extraction from Village #35: preserve positions and exact DEM
+// triangles; only explicitly tagged unit pavers get the donor texture.
+{
+ const scene=new T.Scene();
+ const road=(surface,z)=>({tags:{highway:'footway',surface},points:[[0,z],[8,z]]});
+ const roads=[road('paving_stones',0),road('concrete',6),road('sett',12),road('paved',18)];
+ const mesh=addVillagePaving(T,scene,roads,()=>0),g=mesh.geometry,uv=g.attributes.uv,p=g.attributes.position;
+ assert.equal(g.groups.length,2);assert.equal(g.groups[0].materialIndex,0);assert.equal(g.groups[1].materialIndex,1);
+ assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),p.count);
+ assert.equal(mesh.material[0].map,null);assert(mesh.material[1].map.isDataTexture);
+ assert(mesh.material[1].bumpMap.isDataTexture);assert.equal(mesh.material[1].bumpScale,.004);
+ assert.equal(mesh.material[1].map.colorSpace,T.SRGBColorSpace);
+ assert.equal(mesh.material[1].map.wrapS,T.RepeatWrapping);
+ for(let i=0;i<p.count;i++){
+  assert(Math.abs(uv.getX(i)-p.getX(i)/.24)<1e-5);
+  assert(Math.abs(uv.getY(i)-p.getZ(i)/.24)<1e-5);
+ }
+ const again=addVillagePaving(T,scene,[roads[0]],()=>0);
+ assert.equal(again.material[1].map,mesh.material[1].map);
+ const concrete=addVillagePaving(T,scene,[roads[1]],()=>0);
+ assert.equal(concrete.geometry.groups.length,1);
+ assert.equal(concrete.geometry.groups[0].materialIndex,0);assert.equal(concrete.material[1].map,null);
+ const pixels=mesh.material[1].bumpMap.image.data;
+ assert.equal(pixels[0],0);assert.equal(pixels[(16*64+16)*4],255);
+ const real=addVillagePaving(T,new T.Scene(),partitionVillageRoads(world).promenades,()=>0);
+ assert(real.geometry.groups.some(group=>group.materialIndex===1&&group.count>0));
+ console.log('Village unit paver texture and batch fixtures passed; mapped paver vertices:',real.geometry.groups.find(group=>group.materialIndex===1).count);
+}
