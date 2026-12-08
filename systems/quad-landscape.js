@@ -1,4 +1,5 @@
 import {drapeTriangles} from './landcover.js';
+import {brickMortarAt,brickReliefTexture} from '../districts/quad/brick-relief.mjs';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
 
 // A right-handed local frame follows the historic NE–SW axis of the Quad.
@@ -54,6 +55,8 @@ function diffuseTexture(T, size, rgba) {
   texture.magFilter = T.LinearFilter;
   texture.minFilter = T.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
+  // KAIST world.js ground sampler (blob 2b63a75dbffd15c2d2af0101f857a861bf1af4d7).
+  texture.anisotropy = 4;
   texture.needsUpdate = true;
   return texture;
 }
@@ -66,7 +69,7 @@ function groundTexture(T, paved) {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const dx = (((y >> 3) % 2) * 8 + x) % size;
-      const mortar = dx % 16 < 1 || y % 8 < 1;
+      const mortar = brickMortarAt(x,y);
       const blade = Math.sin(x * .58 + y * 2.1) * Math.sin(y * .7 + x * .16);
       const tint = paved
         ? bricks[((y >> 3) * 8 + (dx >> 4)) % bricks.length] + (random() - .5) * 14
@@ -152,6 +155,8 @@ function groundCover(T, group, rings, height, ground, paved) {
   draped.computeVertexNormals();
   const material = new T.MeshStandardMaterial({
     map:groundTexture(T,paved), roughness:.96, vertexColors:true, side:T.DoubleSide,
+    // Visual-only shallow joint relief; no vertex displacement or collision changes.
+    ...(paved ? {bumpMap:brickReliefTexture(T),bumpScale:.012} : {}),
     polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:paved?-8:-4,
   });
   const mesh=new T.Mesh(draped,material);
