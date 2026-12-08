@@ -515,6 +515,22 @@ export function slateTileTint(x,y){
   return Math.round(255-24*coverage)-grain;
 }
 
+// Estimated shallow slate-face cleft, independent of seam tint. Preserve
+// the existing lap profile within two texels of every tile edge and lip.
+// The 64-square atlas is periodic in both directions; no photo pixels.
+export function slateLapHeight(x,y){
+  const u=((x%64)+64)%64,v=((y%64)+64)%64;
+  const along=(u+Math.floor(v/32)*32)%64,course=v%32;
+  const edge=Math.min(along,64-along);
+  const lap=Math.min(1,course/2)*(1-.35*Math.max(0,course-2)/29);
+  const base=120+110*Math.min(1,edge/2)*lap;
+  const distance=Math.min(edge,course,32-course);
+  const w=Math.max(0,Math.min(1,(distance-2)/4));
+  const grain=4*Math.sin(2*Math.PI*(3*along/64+course/32))
+    +2*Math.cos(2*Math.PI*(along/64-3*course/32));
+  return Math.round(base+w*w*(3-2*w)*grain);
+}
+
 export function slateRoughnessJoint(x,y){
   // Area-filter the same 64px footprint into the 32px roughness atlas.
   return (slateJointCoverage(2*x,2*y)+slateJointCoverage(2*x+1,2*y)+
@@ -564,13 +580,7 @@ function addSlateRelief(T,p,scenes,baked){
   if(meshes.length!==scenes.length)return;
   const size=64,pixels=new Uint8Array(size*size*4),tints=new Uint8Array(size*size*4);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const row=Math.floor(y/32),shift=row*32;
-    const along=(x+shift)%size,course=y%32;
-    // From eave to ridge: recessed seam, raised tile lip, then taper
-    // toward the next overlapping course. The profile is an estimate.
-    const edge=Math.min(along,size-along);
-    const lap=Math.min(1,course/2)*(1-.35*Math.max(0,course-2)/29);
-    const height=Math.round(120+110*Math.min(1,edge/2)*lap);
+    const height=slateLapHeight(x,y);
     const i=(y*size+x)*4;pixels.set([height,height,height,255],i);
     // Subtle independent diffuse seam shading remains visible in overcast light.
     // Neutral linear RGB multiplies the existing high/low slate palette.
@@ -579,11 +589,13 @@ function addSlateRelief(T,p,scenes,baked){
   }
   const map=new T.DataTexture(pixels,size,size,T.RGBAFormat,T.UnsignedByteType);
   map.name='Suzzallo estimated slate lap relief';
+  map.anisotropy=4; // Renderer clamps to device support.
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;
   const tint=new T.DataTexture(tints,size,size,T.RGBAFormat,T.UnsignedByteType);
   tint.name='Suzzallo estimated slate seam tint';
+  tint.anisotropy=4; // Renderer clamps to device support.
   tint.wrapS=tint.wrapT=T.RepeatWrapping;
   tint.magFilter=T.LinearFilter;tint.minFilter=T.LinearMipmapLinearFilter;
   tint.generateMipmaps=true;tint.needsUpdate=true;
@@ -601,6 +613,7 @@ function addSlateRelief(T,p,scenes,baked){
   }
   const rough=new T.DataTexture(roughPixels,roughSize,roughSize,T.RGBAFormat,T.UnsignedByteType);
   rough.name='Suzzallo estimated slate micro-roughness';
+  rough.anisotropy=4; // Renderer clamps to device support.
   rough.wrapS=rough.wrapT=T.RepeatWrapping;
   rough.magFilter=T.LinearFilter;rough.minFilter=T.LinearMipmapLinearFilter;
   rough.generateMipmaps=true;rough.needsUpdate=true;
