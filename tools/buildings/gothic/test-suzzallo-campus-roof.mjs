@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {ridgeCapTint,equalRoofBufferAttribute,stoneMicroreliefSample,gableBrickHeight,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {ridgeCapSurfaceSample,ridgeCapTint,equalRoofBufferAttribute,stoneMicroreliefSample,gableBrickHeight,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const decodeRoof=async detail=>{
@@ -979,15 +979,14 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(new Set(fields).size,3);
   for(const [i,map] of fields.entries()){
    assert(map?.isDataTexture);assert.equal(map,[b.bumpMap,b.map,b.roughnessMap][i]);
-   assert.equal(map.image.width,32);assert.equal(map.image.height,i===1?16:1);assert.equal(map.colorSpace,T.NoColorSpace);
+   assert.equal(map.image.width,32);assert.equal(map.image.height,16);assert.equal(map.colorSpace,T.NoColorSpace);
    assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.ClampToEdgeWrapping);
   }
   for(let x=0;x<32;x++){
-   const d=Math.min(3,x,32-x);
-   const expected=[150+30*d,237+6*d,Math.round(255-20*d/3)];
    for(const [i,map] of fields.entries()){
     for(let y=0;y<map.image.height;y++){
-     const v=i===1?ridgeCapTint(x,y):expected[i],k=4*(32*y+x);
+     const surface=ridgeCapSurfaceSample(x,y);
+     const v=i===1?ridgeCapTint(x,y):surface[i===0?0:1],k=4*(32*y+x);
      assert.deepEqual(Array.from(map.image.data.slice(k,k+4)),[v,v,v,255]);
     }
    }
