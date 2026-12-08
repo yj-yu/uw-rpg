@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -611,4 +611,40 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  const real=addVillagePaving(T,new T.Scene(),partitionVillageRoads(world).promenades,()=>0);
  assert(real.geometry.groups.some(group=>group.materialIndex===1&&group.count>0));
  console.log('Village unit paver texture and batch fixtures passed; mapped paver vertices:',real.geometry.groups.find(group=>group.materialIndex===1).count);
+}
+
+// Explicit unit-paver surfaces use the existing full-width concrete color
+// rule. Keep the texture, ribbon geometry, UV phase and OSM points intact.
+{
+ const cases=[['paving_stones',0xbab5aa],['sett',0xada095],['bricks',0xada095],['concrete',0xb6b3aa],['concrete:plates',0xb6b3aa]];
+ for(const [surface,tint] of cases){
+  const road={tags:{highway:'footway',surface,width:'2'},points:[[0,0],[6,0],[6,4]]};
+  const snapshot=JSON.stringify(road),g=pavingGeometry(T,[road],()=>0);
+  const reference=pavingGeometry(T,[{...road,tags:{...road.tags,surface:'paved'}}],()=>0);
+  assert.deepEqual(g.attributes.position.array,reference.attributes.position.array);
+  assert.deepEqual(g.attributes.uv.array,reference.attributes.uv.array);
+  const c=new T.Color(tint),colors=g.attributes.color;
+  assert(colors.count>0);
+  for(let i=0;i<colors.count;i++){
+   assert(Math.abs(colors.getX(i)-c.r)<1e-6);
+   assert(Math.abs(colors.getY(i)-c.g)<1e-6);
+   assert(Math.abs(colors.getZ(i)-c.b)<1e-6);
+  }
+  assert.equal(JSON.stringify(road),snapshot);
+  g.dispose();reference.dispose();
+ }
+ const mapped=partitionVillageRoads(world).promenades.filter(isVillageUnitPaver);
+ assert(mapped.length>0);
+ for(const road of mapped){
+  const g=pavingGeometry(T,[road],()=>0),colors=g.attributes.color;
+  const tint=new T.Color(road.tags.surface==='sett'||road.tags.surface==='bricks'?0xada095:0xbab5aa);
+  assert(colors.count>0);
+  for(let i=0;i<colors.count;i++){
+   assert(Math.abs(colors.getX(i)-tint.r)<1e-6);
+   assert(Math.abs(colors.getY(i)-tint.g)<1e-6);
+   assert(Math.abs(colors.getZ(i)-tint.b)<1e-6);
+  }
+  g.dispose();
+ }
+ console.log('Village full-width unit-paver color checks:',mapped.length,'mapped ways');
 }
