@@ -36,13 +36,50 @@ const btn=(label,fn,pri)=>{const b=document.createElement("button");b.type="butt
  settings(body){body.append(btn("Display and camera",()=>go("settings-open"),true))}
  };
  // Campus map: Gwanak map structure and colour/road palette, actual UW footprints.
- let mapEl=null,mc=null,view=null,selection=null;
+ let mapEl=null,mc=null,view=null,selection=null,resetMapGesture=()=>{};
  const D=w.D,named=(D.b||[]).filter(b=>UWRPG.buildingName(b)&&b.p?.length).map(b=>({b,c:b.c||b.p[0],n:UWRPG.buildingName(b)}));for(const p of D.poi||[])if(p.c)named.push({b:null,c:p.c,n:p.n});
- function closeMap(){if(mapEl){mapEl.hidden=true;G.setSpeed(1)}}
- function openMap(){hideTitle();close();if(!mapEl)buildMap();mapEl.hidden=false;G.setSpeed(0);view={cx:w.avatar.position.x,cz:w.avatar.position.z,s:innerWidth<760?.55:.8};selection=null;$("ui-search").value="";$("ui-results").hidden=true;$("ui-pick").hidden=true;draw()}
+ function closeMap(){if(mapEl){resetMapGesture();mapEl.hidden=true;G.setSpeed(1)}}
+ function openMap(){hideTitle();close();if(!mapEl)buildMap();resetMapGesture();mapEl.hidden=false;G.setSpeed(0);view={cx:w.avatar.position.x,cz:w.avatar.position.z,s:innerWidth<760?.55:.8};selection=null;$("ui-search").value="";$("ui-results").hidden=true;$("ui-pick").hidden=true;draw()}
  function buildMap(){mapEl=document.createElement("div");mapEl.id="ui-map";mapEl.className="ui-ov";mapEl.hidden=true;mapEl.setAttribute("role","dialog");mapEl.setAttribute("aria-label","Campus map");mapEl.innerHTML='<div class="ui-sheet"><div class="ui-head"><h2>Campus map</h2><input id="ui-search" type="search" placeholder="Building name" autocomplete="off" aria-label="Find a building"><span class="sp"></span><button type="button" class="ui-x" id="ui-mapX">✕</button></div><div class="ui-mapwrap"><canvas id="ui-mapc"></canvas><div id="ui-results" hidden></div><div class="ui-zoom"><button id="ui-zi">＋</button><button id="ui-zo">－</button><button id="ui-me">Me</button></div><div class="ui-legend">■ Buildings　━ Roads　● You</div><div id="ui-pick" hidden></div></div></div>';document.body.append(mapEl);mc=$("ui-mapc");$("ui-mapX").onclick=closeMap;mapEl.onclick=e=>{if(e.target===mapEl)closeMap()};$("ui-zi").onclick=()=>zoom(1.4);$("ui-zo").onclick=()=>zoom(1/1.4);$("ui-me").onclick=()=>{view.cx=w.avatar.position.x;view.cz=w.avatar.position.z;draw()};$("ui-search").oninput=()=>{const q=$("ui-search").value.trim().toLowerCase(),r=$("ui-results");r.replaceChildren();if(q)for(const b of named.filter(b=>b.n.toLowerCase().includes(q)||String(b.b?.d||"").toLowerCase().includes(q)).slice(0,20)){r.append(btn(b.n,()=>select(b,true)))}r.hidden=!r.children.length};
- const pts=new Map();let moved=0;mc.addEventListener("pointerdown",e=>{pts.set(e.pointerId,[e.clientX,e.clientY]);mc.setPointerCapture(e.pointerId);moved=0});mc.addEventListener("pointermove",e=>{const p=pts.get(e.pointerId);if(!p)return;const old=[...pts.values()];const dx=e.clientX-p[0],dy=e.clientY-p[1];moved+=Math.hypot(dx,dy);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){const a=[...pts.values()],d0=Math.hypot(old[0][0]-old[1][0],old[0][1]-old[1][1]),d1=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(d0>1)zoom(d1/d0);return}view.cx-=dx/view.s;view.cz-=dy/view.s;draw()});mc.addEventListener("pointerup",e=>{pts.delete(e.pointerId);if(moved>5)return;const r=mc.getBoundingClientRect(),x=view.cx+(e.clientX-r.left-r.width/2)/view.s,z=view.cz+(e.clientY-r.top-r.height/2)/view.s;const b=named.map(b=>({b,d:Math.hypot(x-b.c[0],z-b.c[1])})).sort((a,b)=>a.d-b.d)[0];if(b&&b.d<45/view.s)select(b.b,false)});for(const ev of ["pointercancel","lostpointercapture"])mc.addEventListener(ev,e=>pts.delete(e.pointerId));mc.addEventListener("wheel",e=>{e.preventDefault();zoom(e.deltaY>0?.85:1.18)},{passive:false});}
- function zoom(f){view.s=Math.max(.08,Math.min(4,view.s*f));draw()}
+ // Map gesture handling adapted directly from Gwanak ui.js (blob 454c580d51516a60fe04de6281f43a90b00bae74).
+ // UW retains its existing scale limits and named-place hit test.
+ const pts=new Map();let pan=null,pin=null;
+ resetMapGesture=()=>{pts.clear();pan=null;pin=null};
+ mc.addEventListener("pointerdown",e=>{
+   if(e.pointerType==="mouse"&&e.button!==0)return;
+   pts.set(e.pointerId,[e.clientX,e.clientY]);
+   try{mc.setPointerCapture(e.pointerId)}catch(_){}
+   if(pts.size===1)pan={x:e.clientX,y:e.clientY,m:0};
+   else if(pts.size===2){const [a,b]=[...pts.values()];pin={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:view.s};if(pan)pan.m=Infinity}
+   else {if(pan)pan.m=Infinity;pin=null}
+ });
+ mc.addEventListener("pointermove",e=>{
+   if(!pts.has(e.pointerId))return;
+   pts.set(e.pointerId,[e.clientX,e.clientY]);
+   if(pts.size>=2){
+     if(pin){const [a,b]=[...pts.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pin.d>0&&d>0){view.s=Math.max(.08,Math.min(4,pin.s*d/pin.d));draw()}}
+     return;
+   }
+   if(pan){const dx=e.clientX-pan.x,dy=e.clientY-pan.y;pan.m+=Math.hypot(dx,dy);pan.x=e.clientX;pan.y=e.clientY;view.cx-=dx/view.s;view.cz-=dy/view.s;draw()}
+ });
+ function endPointer(e,cancelled){
+   if(!pts.has(e.pointerId))return;
+   if(!cancelled&&pan&&pan.m<5&&pts.size===1){
+     const r=mc.getBoundingClientRect(),x=view.cx+(e.clientX-r.left-r.width/2)/view.s,z=view.cz+(e.clientY-r.top-r.height/2)/view.s;
+     const b=named.map(b=>({b,d:Math.hypot(x-b.c[0],z-b.c[1])})).sort((a,b)=>a.d-b.d)[0];
+     if(b&&b.d<45/view.s)select(b.b,false);
+   }
+   pts.delete(e.pointerId);
+   if(pts.size<2)pin=null;
+   if(pts.size===1){const [p]=pts.values();pan={x:p[0],y:p[1],m:Infinity}}
+   else if(!pts.size)pan=null;
+   else {const [a,b]=[...pts.values()];pin={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:view.s}}
+ }
+ mc.addEventListener("pointerup",e=>endPointer(e,false));
+ for(const ev of ["pointercancel","lostpointercapture"])mc.addEventListener(ev,e=>endPointer(e,true));
+ mc.addEventListener("wheel",e=>{e.preventDefault();const r=mc.getBoundingClientRect();zoom(e.deltaY<0?1.2:1/1.2,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+ }
+ function zoom(f,px,py){const r=mc.getBoundingClientRect();if(px===undefined){px=r.width/2;py=r.height/2}const wx=(px-r.width/2)/view.s+view.cx,wz=(py-r.height/2)/view.s+view.cz;view.s=Math.max(.08,Math.min(4,view.s*f));view.cx=wx-(px-r.width/2)/view.s;view.cz=wz-(py-r.height/2)/view.s;draw()}
  function select(b,center){selection=b;if(center){view.cx=b.c[0];view.cz=b.c[1]}$("ui-results").hidden=true;const pick=$("ui-pick");pick.hidden=false;pick.replaceChildren();const title=document.createElement("h3");title.textContent=b.n;pick.append(title);if(b.b){const p=document.createElement("p");p.textContent=[b.b.d,b.b.fl?b.b.fl+" floors":""].filter(Boolean).join(" · ");pick.append(p)}draw()}
  function draw(){if(!mapEl||mapEl.hidden)return;const r=mc.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1),W=Math.round(r.width*dpr),H=Math.round(r.height*dpr);if(!W||!H)return;mc.width=W;mc.height=H;const c=mc.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);const s=view.s,X=x=>(x-view.cx)*s+r.width/2,Z=z=>(z-view.cz)*s+r.height/2;
  c.fillStyle="#e3e7da";c.fillRect(0,0,r.width,r.height);const path=pts=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(X(p[0]),Z(p[1])):c.moveTo(X(p[0]),Z(p[1])))};
