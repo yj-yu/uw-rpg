@@ -1,6 +1,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
 import {demoWorld,landmarks} from './demo-world.js';
+import {loadMappedWorld} from './systems/world-loader.js';
 import {createStudent} from './systems/student.js';
 import {addCampusPedestrians} from './systems/campus-pedestrians.js';
 import {addCampusShuttle} from './systems/campus-shuttle.js';
@@ -248,11 +249,10 @@ async function initializeWorld(){
     loading?.progress(35,'Fetching OpenStreetMap geometry');
     let data;
     try{
-      const response=await fetch('./data/world.json',{signal:AbortSignal.timeout(30000)});
-      if(!response.ok)throw Error('Map unavailable');
-      data=await response.json();
-      if(!Array.isArray(data.roads)||!Array.isArray(data.buildings))throw Error('Invalid map');
-    }catch{
+      data=await loadMappedWorld();
+    }catch(error){
+      data=undefined;
+      console.warn('Mapped world fallback:',error?.message||'Map unavailable');
       spawn=[0,-245];reset();
     }
     loading?.progress(65,data?'Building Seattle streets':'Preparing hand-built preview');
