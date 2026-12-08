@@ -669,3 +669,31 @@ for(const surface of ['concrete','concrete:plates','paving_stones','sett','brick
  g.dispose();
 }
 console.log('Full-width two-edge ribbon material fixtures: 7');
+
+// Village #35 plaza fill, extracted without changing the existing ribbon materials.
+{
+ const tags={highway:'pedestrian',area:'yes',surface:'paving_stones'};
+ const plaza={id:201,tags,points:[[1,1],[7,1],[7,3],[3,3],[3,7],[1,7],[1,1]]};
+ const local={origin:[-122.29892,47.66309],roads:[plaza,{...plaza,id:202,tags:{...tags,access:'private'}},{...plaza,id:203,points:plaza.points.slice(0,-1)}]};
+ assert.deepEqual(partitionVillageRoads(local).promenades.map(r=>r.id),[201]);
+ const ground=new T.PlaneGeometry(8,8,2,2).rotateX(-Math.PI/2).translate(4,0,4);
+ [0,2,1,3,9,2,1,4,0].forEach((y,i)=>ground.attributes.position.setY(i,y));
+ const drape=promenadeDrape(ground);assert(drape);
+ for(const useDEM of [false,true]){
+  const geometry=pavingGeometry(T,[plaza],()=>useDEM?-999:0,useDEM?ground:undefined);
+  const v=geometry.attributes.position,uv=geometry.attributes.uv;let area=0;
+  for(let i=0;i<v.count;i+=3){
+   const a=[v.getX(i),v.getZ(i)],b=[v.getX(i+1),v.getZ(i+1)],c=[v.getX(i+2),v.getZ(i+2)];
+   const det=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);assert(det<0);area-=det/2;
+   for(let j=i;j<i+3;j++){assert(Math.abs(uv.getX(j)-v.getX(j)/.24)<1e-5);assert(Math.abs(uv.getY(j)-v.getZ(j)/.24)<1e-5);}
+   const x=(a[0]+b[0]+c[0])/3,z=(a[1]+b[1]+c[1])/3;
+   const y=(v.getY(i)+v.getY(i+1)+v.getY(i+2))/3;
+   assert(Math.abs(y-(useDEM?drape.height(x,z):0)-.078)<.0001);
+  }
+  assert(Math.abs(area-20)<.0001);assert.equal(geometry.groups[0].materialIndex,1);geometry.dispose();
+ }
+ ground.dispose();
+ const mapped=partitionVillageRoads(world).promenades.filter(r=>r.tags.area==='yes');
+ assert(mapped.length>0,'Expected mapped Village plaza polygons');
+ console.log('Mapped Village plaza replacements:',mapped.map(r=>r.id));
+}
