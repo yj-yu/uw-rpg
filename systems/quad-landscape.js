@@ -43,6 +43,8 @@ const LAWN_IDS = new Set([
   835345045,835345049,835345050,835345054,
 ]);
 
+import {quadLawnTint} from '../districts/quad/lawn-tint.mjs';
+
 function randomSource(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
@@ -144,8 +146,8 @@ function groundCover(T, group, rings, height, ground, paved) {
     const x=p.getX(i), z=p.getZ(i), [u,v]=toQuad([x,z]);
     p.setY(i,height(x,z)+bias);
     uv.push(u/(paved?1.63:4.3),v/(paved?1.44:4.3));
-    const tone = paved ? 1 : .92 + .08 * Math.sin(u*.19+v*.07)*Math.cos(v*.13);
-    shade.push(tone,tone,tone);
+    if (paved) shade.push(1,1,1);
+    else shade.push(...quadLawnTint(x,z));
   }
   draped.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   draped.setAttribute('color',new T.Float32BufferAttribute(shade,3));
