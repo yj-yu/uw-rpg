@@ -29,6 +29,34 @@ for(const [extra,ok] of crossingCases){
  assert.equal(JSON.stringify(sample),before);
 }
 console.log('Crossing/access cases passed:',crossingCases.length);
+
+// Keep ground-only Village replacement meshes away from indoor, underground
+// and multilevel lines. Explicit no/zero tags do not imply a deck.
+const gradeCases=[[{},true],[{bridge:'no',tunnel:'no',layer:'0',level:'0',indoor:'no'},true],
+ [{level:'1'},false],[{level:'-1'},false],[{level:'0;1'},false],
+ [{indoor:'yes'},false],[{indoor:'room'},false],[{location:'underground'},false],
+ [{parking:'underground'},false],[{bridge:'yes'},false],[{tunnel:'building_passage'},false],
+ [{layer:'1'},false],[{layer:'-1'},false],[{bridge:'no',level:'1'},false]];
+for(const [tags,ok] of gradeCases){
+ const way=road(100,{...base,...tags},[pt(0,0),pt(8,0)]),sample={origin,roads:[way]};
+ const before=JSON.stringify(sample),result=partitionVillageRoads(sample);
+ assert.equal(result.promenades.length,Number(ok));
+ assert.equal(result.remaining.length,Number(!ok));
+ assert.equal((ok?result.promenades:result.remaining)[0],way);
+ assert.equal(JSON.stringify(sample),before);
+}
+for(const points of [[pt(0,0),null,pt(8,0)],[pt(0,0),,pt(8,0)],
+ [pt(0,0),[NaN,0],pt(8,0)],[pt(0,0),[...pt(4,0),0],pt(8,0)],
+ 'invalid',[pt(0,0),[String(center[0]+8),center[1]]]]){
+ const way=road(101,base,points),result=partitionVillageRoads({origin,roads:[way]});
+ assert.equal(result.promenades.length,0);
+ assert.equal(result.remaining[0],way);
+}
+for(const invalid of [[String(origin[0]),origin[1]],[origin[0],String(origin[1])],
+ [NaN,origin[1]],[origin[0],null],[origin[0],Infinity]])
+ assert.equal(villageCenter({origin:invalid}),null);
+console.log('Village ground-tag and dense-coordinate checks: 73 passed');
+
 const height=(x,z)=>.03*x-.02*z;
 const geom=pavingGeometry(T,p.promenades,height),v=geom.attributes.position;
 assert(v.count>18);for(let i=0;i<v.count;i++)assert(Math.abs(v.getY(i)-height(v.getX(i),v.getZ(i))-.065)<.001);
