@@ -39,18 +39,19 @@ try {
   buildStreets(T,scene,world.roads,terrain.height);
   const batches=createBuildingBatches(T,scene,terrain.height);
   for(const b of world.buildings)if(b.points.some(p=>Math.hypot(p[0]-site.x,p[1]-site.z)<200))batches.add(b,parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2));
-  batches.finish();paintCrosswalks(T,scene,plan,terrain.height);paintWarnings(T,scene,warnings,terrain.height);paintStreetNames(T,scene,names,terrain.height);paintSignals(T,scene,signals,terrain.height);
+  batches.finish();paintCrosswalks(T,scene,plan,terrain.height);paintWarnings(T,scene,warnings,terrain.height);const signGroup=paintStreetNames(T,scene,names,terrain.height);paintSignals(T,scene,signals,terrain.height);
   const camera=new T.PerspectiveCamera(50,innerWidth/innerHeight,.2,1000);
   const h=terrain.height(site.x,site.z);
   camera.position.set(site.x+site.ux*16+site.uz*4,h+11,site.z+site.uz*16-site.ux*4);
   camera.lookAt(site.x,h,site.z);
   const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);renderer.render(scene,camera);
   if(target)window.__warningCloseup=()=>{const h=terrain.height(target.x,target.z);camera.position.set(target.x+target.ux*1.8-target.uz*1.8*target.side,h+1.55,target.z+target.uz*1.8+target.ux*1.8*target.side);camera.lookAt(target.x,h+.14,target.z);renderer.render(scene,camera);};
-  const sign=names.sites.find(s=>/University Way/i.test(s.text))||names.sites[0];
+  const renderedSigns=names.sites.filter(s=>Number.isFinite(terrain.height(s.x,s.z)));
+  const sign=renderedSigns.find(s=>/University Way/i.test(s.text))||renderedSigns[0];
   if(sign)window.__streetNameCloseup=()=>{const y=terrain.height(sign.x,sign.z)+2.6;camera.position.set(sign.x+Math.sin(sign.yaw)*4,y+.3,sign.z+Math.cos(sign.yaw)*4);camera.lookAt(sign.x,y,sign.z);renderer.render(scene,camera);};
   const signal=signals.sites.find(s=>/University Way/i.test(s.roadName))||signals.sites[0];
   if(signal)window.__signalCloseup=()=>{const y=terrain.height(signal.x,signal.z);camera.position.set(signal.x+Math.sin(signal.vehicleYaw)*12,y+5,signal.z+Math.cos(signal.vehicleYaw)*12);camera.lookAt(signal.x,y+3,signal.z);renderer.render(scene,camera);};
-  return {signalProps:signals.sites.length,signalTarget:signal||null,streetNames:names.sites.length,streetNameTarget:sign||null,site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,warningPanels:warnings.sites.length,warningTarget:target||null};
+  return {signalProps:signals.sites.length,signalTarget:signal||null,streetNames:signGroup.userData.count,streetNamesPlanned:names.sites.length,streetNamePoles:signGroup.userData.poleCount,streetNamesRejectedTerrain:signGroup.userData.rejectedTerrain,streetNameTarget:sign||null,site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,warningPanels:warnings.sites.length,warningTarget:target||null};
  });
  await page.screenshot({path:'udistrict-crosswalk-webgl.png'});
  if(info.warningTarget){await page.evaluate(()=>window.__warningCloseup());await page.screenshot({path:'udistrict-warning-closeup-webgl.png'});}
