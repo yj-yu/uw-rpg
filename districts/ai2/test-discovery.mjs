@@ -1248,3 +1248,33 @@ test('rail heritage audit withholds incomplete, duplicate, retired or retagged r
     assert(p.story.includes('railway=abandoned'));
   }
 });
+
+test('mapped 0.7 percent trail incline becomes a comparative field task without changing checkpoint identity',()=>{
+  const mapped={...trail,tags:{...trail.tags,incline:'0.7%'}};
+  const terrain=terrainStub(x=>40+x*.02);
+  const [a]=append([],{...world,roads:[mapped]},open,terrain);
+  const [b]=append([],{...world,roads:[trail]},open,terrain);
+  assert.deepEqual([a.name,a.osmId,a.x,a.z,a.observation],[b.name,b.osmId,b.x,b.z,b.observation]);
+  assert(b.observation.maxSampledGradePercent>0);
+  assert(a.story.includes('mapped way incline magnitude 0.7%'));
+  assert(a.story.includes('local model maximum '+b.observation.maxSampledGradePercent.toFixed(1)+'%'));
+  assert(a.story.includes('neither value verifies the other'));
+  assert(!b.story.includes('Incline field task:'));
+});
+test('signed incline compares only magnitude and is invariant to mapped node direction',()=>{
+  const mapped={...trail,tags:{...trail.tags,incline:'-0.7%'}};
+  const terrain=terrainStub(()=>7);
+  const [a]=append([],{...world,roads:[mapped]},open,terrain);
+  const [b]=append([],{...world,roads:[{...mapped,points:mapped.points.slice().reverse()}]},open,terrain);
+  assert(a.story.includes('mapped way incline magnitude 0.7%'));
+  assert(a.story.includes('local model maximum 0.0%'));
+  assert.equal(a.story,b.story);
+});
+test('ambiguous incline values and non-trail way tags do not produce a trail comparison',()=>{
+  for(const incline of ['up','down','0.7%;1%','unknown','7', '9'.repeat(400)+'%']){
+    const [a]=append([],{...world,roads:[{...trail,tags:{...trail.tags,incline}}]},open,terrainStub(()=>7));
+    assert(!a.story.includes('Incline field task:'));
+  }
+  const [a]=append([],{...world,roads:[{...water,tags:{...water.tags,incline:'0.7%'}}]},open,terrainStub(()=>7));
+  assert(!a.story.includes('Incline field task:'));
+});
