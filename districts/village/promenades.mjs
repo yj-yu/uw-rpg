@@ -389,7 +389,7 @@ export function villageFurnitureRoads(world){
  const c=villageCenter(world);if(!c)return [];
  return (world.roads||[]).filter(road=>{
   const t=road?.tags||{},p=road?.points;
-  if(!t.highway||!isGroundTagged(t)||t.area==='yes'||!Array.isArray(p))return false;
+  if(!t.highway||!isGroundTagged(t)||t.area==='yes'||!validVillageCenterline(p))return false;
   return p.some((q,i)=>i>0&&validVillagePoint(q)&&validVillagePoint(p[i-1])&&
    segmentDistance(c[0],c[1],p[i-1],q)<RADIUS+60);
  });
@@ -402,10 +402,11 @@ export function villageFurnitureRoads(world){
 // but its blocked callback requests a 1.4 m footprint. Enforce that full
 // footprint against the same ground road widths without changing collision.
 // Width fallbacks are procedural, not measured sidewalk boundaries.
-const furnitureRoadWidths={primary:11,secondary:9,tertiary:7,residential:6,service:4.2,unclassified:6,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8};
+// Use the actual shared KAIST-derived Seattle visual width, including its
+// OSM unit parsing, service subtypes and lane-based estimates. Do not cap
+// clearance at the CC0 loader's 20 m slot-generation limit.
 export function villageFurnitureRoadWidth(road){
- const t=road.tags||{},w=Number(t.width);
- return Math.min(20,Number.isFinite(w)&&w>0?w:(furnitureRoadWidths[t.highway]||3));
+ return streetVisualWidth(road.tags||{});
 }
 export function villageRoadFootprintClearance(world){
  const segments=[];
@@ -470,15 +471,13 @@ export function villageStairClearance(world){
 // The adapter preserves the shared loader's width fallback and exact points;
 // no source OSM tags or collision data are changed.
 export function villageFurnitureInputRoads(world){
- const widths={footway:2.1,pedestrian:4,path:1.4};
  return villageFurnitureRoads(world).map(road=>{
   const t=road.tags;
-  if(!pedestrian.has(t.highway))return road;
-  const denied=!villagePublicFootAccess(t);
-  if(!denied)return road;
-  // The shared loader indexes every line, but only known pedestrian types
-  // seed slots. Remove the type only from this private adapter view.
-  return {...road,tags:{...t,highway:undefined,width:Number(t.width)||widths[t.highway]}};
+  const denied=pedestrian.has(t.highway)&&!villagePublicFootAccess(t);
+  // The shared SNU CC0 loader accepts numeric metres only. Normalize its
+  // private input view to the same visual width used by Seattle streets;
+  // keep denied ways as obstacles and preserve all original OSM points.
+  return {...road,tags:{...t,highway:denied?undefined:t.highway,width:villageFurnitureRoadWidth(road)}};
  });
 }
 
