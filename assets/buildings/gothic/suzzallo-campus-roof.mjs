@@ -507,25 +507,26 @@ export function slateRoughnessJoint(x,y){
 }
 
 // Metric UVs for the closed slate eave returns.
-const eaveReturnUV=(t,d,y,nt,nd,roof)=>{
+export function eaveReturnUV(t,d,y,nt,nd,roof){
   const {start,end,near,far,eave,ridge}=roof;
   const tile=(end-start)/Math.ceil((end-start)/.75),course=(far-near)/32;
   const depth=Math.min(d-near,far-d),phase=d>(near+far)/2?.5:0;
-  const pitch=2*(ridge-eave)/(far-near),slopeLength=Math.hypot(1,pitch);
+  const pitch=2*(ridge-eave)/(far-near),topPitch=pitch+(.008-.025)/.16;
+  const topLength=Math.hypot(1,topPitch);
   const lip=.025+(.008-.025)*Math.max(0,Math.min(1,depth/.16));
-  const top=eave+pitch*depth+lip;
+  const top=eave+pitch*depth+lip,drop=top-y;
   if(nt>nd){
-    // Unfold each gable-end return outward from its own top edge.
-    // Keep the same staggered tile phase at every shared top corner.
+    // Orthogonally unfold the gable return in its own plane. Project the
+    // vertical drop both across and along the inclined top edge.
     const sign=t<(end-start)/2?-1:1;
-    // Use perpendicular distance from the tapered top edge on the end face.
-    const topPitch=pitch+(.008-.025)/.16;
-    return [t/tile+phase+sign*(top-y)/(tile*Math.hypot(1,topPitch)),depth/(2*course)];
+    const projectedDepth=depth-drop*topPitch/(topLength*topLength);
+    return [t/tile+phase+sign*drop/(tile*topLength),projectedDepth/(2*course)];
   }
-  // Both long vertical returns share the UV along their top edge with the
-  // adjacent raised slate lip, then unfold down the solid vertical face.
-  return [t/tile+phase,depth/(2*course)+(y-top)/(2*course*slopeLength)];
-};
+  // Unfold outward from either long top edge, rather than folding the
+  // inner return back over the top face's UV island. Use the tapered pitch.
+  const direction=depth<.08?-1:1;
+  return [t/tile+phase,depth/(2*course)+direction*drop/(2*course*topLength)];
+}
 // The thin eave strip is particularly sensitive to Float32 cancellation.
 // Its top is tapered, so use the actual lip pitch rather than the main roof
 // pitch. Restore exact planar normals on the five exposed faces of each strip.
