@@ -31,7 +31,19 @@ export function districtReputation(records,district){
 const KEY='uw-rpg-exploration-v1';
 export function createProgress(landmarks){
  let state={visited:[],cash:0,xp:0,dispatch:{}};
- try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.visited)){state.visited=s.visited.filter(x=>typeof x==='string');state.cash=Number.isFinite(s.cash)?Math.max(0,s.cash):0;state.xp=Number.isFinite(s.xp)?Math.max(0,s.xp):0;for(const j of DISTRICT_JOBS){const t=s.dispatch?.[j.id];if(Number.isFinite(t)&&t>=0&&t<=j.seconds)state.dispatch[j.id]=t}}}catch{}
+ // Recover fields independently, following KAIST rpg.js (blob f38de051d61dbac604c752e4193b2b70d366bca4).
+ // A damaged discovery list must not erase the one-time dispatch reward ledger.
+ try{
+  const s=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(s&&typeof s==='object'&&!Array.isArray(s)){
+   if(Array.isArray(s.visited))state.visited=[...new Set(s.visited.filter(x=>typeof x==='string'))];
+   state.cash=Number.isFinite(s.cash)?Math.max(0,s.cash):0;
+   state.xp=Number.isFinite(s.xp)?Math.max(0,s.xp):0;
+   if(s.dispatch&&typeof s.dispatch==='object'&&!Array.isArray(s.dispatch)){
+    for(const j of DISTRICT_JOBS){const t=s.dispatch[j.id];if(Number.isFinite(t)&&t>=0&&t<=j.seconds)state.dispatch[j.id]=t}
+   }
+  }
+ }catch{}
  let notice='',ttl=0,job=null,lastPosition=null;
  function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}}
  function say(message){notice=message;ttl=5;}
