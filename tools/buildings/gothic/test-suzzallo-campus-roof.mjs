@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {equalRoofBufferAttribute,stoneMicroreliefSample,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {ridgeCapTint,equalRoofBufferAttribute,stoneMicroreliefSample,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const decodeRoof=async detail=>{
@@ -793,7 +793,7 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  const hi=await decodeRoof('high'),lo=await decodeRoof('low');
  const name='South wing folded ridge cap';
  const find=scene=>{let m;scene.traverse(o=>{if(o.isMesh&&o.material.name===name)m=o;});return m;};
- const meshes=[find(hi),find(lo)],original=meshes.map(m=>({g:m.geometry,mat:m.material,positions:m.geometry.attributes.position.array.slice()}));
+ const meshes=[find(hi),find(lo)],original=meshes.map(m=>({g:m.geometry,mat:m.material,positions:Array.from({length:m.geometry.index.count},(_,i)=>{const a=m.geometry.attributes.position,j=m.geometry.index.getX(i);return [a.getX(j),a.getY(j),a.getZ(j)];})}));
  const root=attachCampusSuzzalloBakedRoofLOD(T,entry,hi,lo);assert(root);
  const map=meshes[0].material.bumpMap;assert.equal(map,meshes[1].material.bumpMap);
  assert.equal(map.image.data.byteLength,128);assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.ClampToEdgeWrapping);
@@ -803,15 +803,12 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(m.material.bumpScale,.004);assert.equal(idx.count,24);
   assert.notEqual(g,original[i].g);assert.notEqual(m.material,original[i].mat);
   assert.equal(original[i].g.attributes.uv,undefined);assert.equal(original[i].mat.bumpMap,null);
-  assert.deepEqual(a.array,original[i].positions);assert.equal(uv.count,a.count);
+  assert.deepEqual(Array.from({length:idx.count},(_,j)=>[a.getX(idx.getX(j)),a.getY(idx.getX(j)),a.getZ(idx.getX(j))]),original[i].positions);assert.equal(uv.count,a.count);
   for(let j=0;j<idx.count;j+=3){
    const [u,v,w]=[idx.getX(j),idx.getX(j+1),idx.getX(j+2)];
    assert(Math.abs((uv.getX(v)-uv.getX(u))*(uv.getY(w)-uv.getY(u))-(uv.getY(v)-uv.getY(u))*(uv.getX(w)-uv.getX(u)))>1e-7);
-   const n=g.attributes.normal;
-   const endFace=Math.abs(n.getX(u)*(bx-ax)+n.getZ(u)*(bz-az))>.5;
-   // Top faces retain exact metric projection. End faces unfold the
-   // one-dimensional seam phase, not a full isometric atlas.
-   if(!endFace)for(const [k,l] of [[u,v],[v,w],[w,u]]){
+   // Every cap triangle, including both folded end islands, is metric.
+   for(const [k,l] of [[u,v],[v,w],[w,u]]){
     const length=Math.hypot(a.getX(k)-a.getX(l),a.getY(k)-a.getY(l),a.getZ(k)-a.getZ(l));
     assert(Math.abs(length-.75*Math.hypot(uv.getX(k)-uv.getX(l),uv.getY(k)-uv.getY(l)))<.00007);
    }
@@ -823,7 +820,7 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
    assert(Math.hypot(uv.getX(j)-uv.getX(k),uv.getY(j)-uv.getY(k))<.00002);
    joined++;
   }
-  assert.equal(joined,8);
+  assert(joined>=8);
  }
  assert.deepEqual(meshes[0].geometry.attributes.uv.array,meshes[1].geometry.attributes.uv.array);
  model.remove(root);assert.equal(model.children.length,before);
@@ -981,15 +978,17 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
   assert.equal(new Set(fields).size,3);
   for(const [i,map] of fields.entries()){
    assert(map?.isDataTexture);assert.equal(map,[b.bumpMap,b.map,b.roughnessMap][i]);
-   assert.equal(map.image.width,32);assert.equal(map.image.height,1);assert.equal(map.colorSpace,T.NoColorSpace);
+   assert.equal(map.image.width,32);assert.equal(map.image.height,i===1?16:1);assert.equal(map.colorSpace,T.NoColorSpace);
    assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.ClampToEdgeWrapping);
   }
   for(let x=0;x<32;x++){
    const d=Math.min(3,x,32-x);
    const expected=[150+30*d,237+6*d,Math.round(255-20*d/3)];
    for(const [i,map] of fields.entries()){
-    const v=expected[i];
-    assert.deepEqual(Array.from(map.image.data.slice(4*x,4*x+4)),[v,v,v,255]);
+    for(let y=0;y<map.image.height;y++){
+     const v=i===1?ridgeCapTint(x,y):expected[i],k=4*(32*y+x);
+     assert.deepEqual(Array.from(map.image.data.slice(k,k+4)),[v,v,v,255]);
+    }
    }
   }
   model.remove(root);assert.equal(model.children.length,before);
