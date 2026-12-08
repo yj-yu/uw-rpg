@@ -1,5 +1,19 @@
 import {mountCodex} from '../campus-codex.js';
 import {DISTRICT_JOBS,dispatchMedal,districtReputation} from '../progression.js';
+// SNU ui-polish.js (blob 65998d631e4a58a8bc6d821187716f3f2934ac39):
+// typing guard and visible overlay ownership. KAIST player.js (blob
+// ca357e0e3305fcd5db7a52fac3d65383fd8ed74a): release held input on editor focus.
+// Only UW's existing overlay IDs and Set-based movement input are adapted.
+const EDITOR='input,textarea,select,[contenteditable=true],[contenteditable=""],[contenteditable="plaintext-only"]';
+export function campusEditor(target){
+ return !!(target?.isContentEditable||target?.closest?.(EDITOR));
+}
+export function campusInputPaused(w,doc){
+ return !!(w.uiPaused||doc.querySelector('dialog[open],#hx-more-ov:not([hidden]),#hx-help-ov:not([hidden])')||doc.body.classList.contains('pn-edit'));
+}
+export function ignoreCampusShortcut(e,w,doc){
+ return !!(e.defaultPrevented||e.repeat||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||campusEditor(e.target)||campusInputPaused(w,doc));
+}
 // UW engine bridge for the directly imported Gwanak/POSTECH UI shells.
 export function mountCampusUI({world,player,orbit,keys,progress,landmarks,renderer,reset,interact}){
  const $=id=>document.getElementById(id);
@@ -40,7 +54,9 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  $('ui-layout-reset').onclick=()=>window.Panels?.resetAll();
  $('ui-return').onclick=()=>{$('game-options').close();reset()};
  $('mp-chat-form').onsubmit=e=>{e.preventDefault()};
- addEventListener('keydown',e=>{if(e.repeat||e.target.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;if(e.code==='KeyO')window.__ui.openSettings();if(e.code==='KeyV')$('view-mode').click()});
+ // Release stale keyboard movement when a chat/editor takes focus, even before the next frame.
+ document.addEventListener('focusin',e=>{if(campusEditor(e.target)||campusInputPaused(w,document))keys.clear()},true);
+ addEventListener('keydown',e=>{if(ignoreCampusShortcut(e,w,document))return;if(e.code==='KeyO')window.__ui.openSettings();if(e.code==='KeyV')$('view-mode').click()});
  const menu=window.UWRPG.initGwanakUI(w);
  const hud=window.UWRPG.initGwanakPolish(w);
  const mini=$('mini'),c=mini.getContext('2d');
@@ -57,7 +73,7 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
   if(target){const mx=Math.max(9,Math.min(mini.width-9,X(target.x))),mz=Math.max(9,Math.min(mini.height-9,Z(target.z)));c.beginPath();c.moveTo(mx,mz-7);c.lineTo(mx+7,mz);c.lineTo(mx,mz+7);c.lineTo(mx-7,mz);c.closePath();c.fillStyle=progress.jobTarget?'#ffd46b':'#bfa1ff';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();}
   c.fillStyle='#ffcd58';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(mini.width/2,mini.height/2,5,0,Math.PI*2);c.fill();c.stroke();
  }
- return {get paused(){return w.uiPaused||!!document.querySelector('dialog[open]')||document.body.classList.contains('pn-edit')},update(t){
+ return {get paused(){return campusInputPaused(w,document)},update(t){
    menu(t);hud(t);if(t-last<350)return;last=t;
    $('ui-level').textContent='Lv '+progress.rank;$('ui-cash').textContent=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(progress.state.cash);$('ui-visited').textContent=progress.state.visited.length;$('xp-fill').style.width=(progress.state.xp%200)/2+'%';$('ui-xp').textContent=progress.state.xp+' XP';drawMini();
  }};
