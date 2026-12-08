@@ -482,11 +482,43 @@ export function villageFurnitureInputRoads(world){
  });
 }
 
+// Directly reuse Village #35's bounded ribbon triangles (9a6fb943).
+// This is the same KAIST-derived projected mesh envelope, including miter
+// tips that extend beyond the CC0 loader's circular centerline guard.
+function villageRibbonBounds(roads){
+ const bounds=[];
+ for(const road of roads){
+  if(road.tags.area==='yes')continue; // Existing mapped plaza ring guard.
+  const p=promenadePoints(road);if(p.length<2)continue;
+  const sides=promenadeSides(promenadeRows(p),promenadeWidth(road));
+  for(let i=1;i<sides.length;i++){
+   const [b,a]=sides[i-1],[d,c]=sides[i];
+   for(const ring of [[a,b,c,a],[b,d,c,b]])
+    if(validClosedRing(ring))bounds.push(ringBounds(ring));
+  }
+ }
+ return bounds;
+}
+
+// Mapped pedestrian areas remain in the shared KAIST plaza renderer.
+// Reserve the entire ground polygon, not just its perimeter. This is
+// scenery placement only; no surveyed furniture or collision is inferred.
+export function villagePavedFootprintClearance(world){
+ const rings=[...(world.areas||[]),...(world.roads||[])]
+  .filter(a=>{
+   const t=a?.tags||{};
+   return t.area==='yes'&&pedestrian.has(t.highway)&&isGroundTagged(t);
+  })
+  .map(a=>a.points).filter(validClosedRing).map(ringBounds);
+ rings.push(...villageRibbonBounds(partitionVillageRoads(world).promenades));
+ return makeVillageRingLookup(rings);
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:villageFurnitureInputRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
- const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world),nearRoad=villageRoadFootprintClearance(world);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world),nearRoad=villageRoadFootprintClearance(world),nearPaving=villagePavedFootprintClearance(world);
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||nearPaving(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }

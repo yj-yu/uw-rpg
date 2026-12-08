@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -486,4 +486,39 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert.deepEqual(fallback.attributes.position.array,flat.attributes.position.array);
  console.log('Village DEM triangle interior checks:',p.count/3);
  for(const g of [ground,flat,draped,invalid,fallback])g.dispose();
+}
+
+{
+
+ // A large plaza interior and a sharp mapped ribbon miter are not scenery slots.
+ // Verify the same shared geometry, without adding a second road or moving nodes.
+ const origin=[-122.29892,47.66309];
+ const plaza={id:1001,tags:{highway:'pedestrian',area:'yes'},points:[[40,40],[60,40],[60,60],[40,60],[40,40]]};
+ const elevated={...plaza,id:1002,tags:{...plaza.tags,bridge:'yes'},points:plaza.points.map(([x,z])=>[x+40,z])};
+ const bend={id:1003,tags:{highway:'footway',surface:'concrete',width:'4'},points:[[0,0],[10,0],[10,10]]};
+ const local={origin,roads:[plaza,elevated,bend],areas:[]};
+ const before=JSON.stringify(local),hit=villagePavedFootprintClearance(local);
+ assert(hit(50,50,0));assert(hit(61,50,1.4));assert(!hit(62,50,1.4));assert(!hit(90,50,0));
+ assert(hit(11.8,-1.8,0),'Miter tip lies outside the circular road envelope');
+ assert(!villageRoadFootprintClearance(local)(11.8,-1.8,0));
+ assert(!hit(13,-3,0));assert.equal(JSON.stringify(local),before);
+ const g=pavingGeometry(T,[bend],()=>0),v=g.attributes.position;
+ for(let i=0;i<v.count;i+=3){
+  const x=(v.getX(i)+v.getX(i+1)+v.getX(i+2))/3,z=(v.getZ(i)+v.getZ(i+1)+v.getZ(i+2))/3;
+  assert(hit(x,z,0),'Every rendered ribbon triangle interior is reserved');
+ }
+ g.dispose();
+ console.log('Village plaza and ribbon footprint fixtures passed');
+}
+
+{
+ const hit=villagePavedFootprintClearance(world),v=realGeom.attributes.position;
+ let probes=0;
+ for(let i=0;i<v.count;i+=3){
+  const x=(v.getX(i)+v.getX(i+1)+v.getX(i+2))/3,z=(v.getZ(i)+v.getZ(i+1)+v.getZ(i+2))/3;
+  assert(hit(x,z,.001),'Mapped ribbon must not seed furniture on its actual surface');
+  probes++;
+ }
+ assert(probes>0);
+ console.log('Mapped Village ribbon footprint probes:',probes);
 }
