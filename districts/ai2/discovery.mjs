@@ -578,6 +578,22 @@ function withFieldNotes(target) {
   }
   return notes.join(' ');
 }
+// Compare the two independently identified OSM records as map evidence only.
+// The second record is not a checkpoint or a proposed walking route.
+function attachRailHeritageComparison(target, world) {
+  if(![163631482,163631468].includes(target.osmId))return;
+  const evidence=[];
+  for(const [id,key,value] of [[163631482,'railway','abandoned'],[163631468,'railtrail','yes']]){
+    const matches=world.roads.filter(r=>r && String(r.id)===String(id));
+    if(matches.length!==1)return;
+    const r=matches[0],t=r.tags||{};
+    if(t.name!=='Burke-Gilman Trail'||t.highway!=='cycleway'||t[key]!==value||
+       unavailableWalk(t)||!mappedPoints(r.points))return;
+    evidence.push({osmId:id,tag:key,value,url:'https://www.openstreetmap.org/way/'+id});
+  }
+  target.railHeritageComparison=evidence;
+  target.story+=' Map audit: compare the two Burke-Gilman Trail records, way 163631482 (railway=abandoned) and way 163631468 (railtrail=yes). Different tags can describe the same kind of historical evidence. This is a comparison of map records, not a second checkpoint, a connecting route or evidence of surviving rails.';
+}
 export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
   if(!Array.isArray(landmarks) || typeof blocked!=='function' ||
      !terrain?.grid || ![terrain.grid.nx,terrain.grid.nz].every(n=>Number.isInteger(n)&&n>=2) ||
@@ -611,6 +627,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
+    attachRailHeritageComparison(target,world);
     attachWaterEvidence(target,terrain,world);
     target.story=withFieldNotes(target);
   }
