@@ -17,10 +17,24 @@ function villageCrossing(t){
  return t.highway==='crossing'||t.footway==='crossing'||t.cycleway==='crossing'||
   t.footway==='traffic_island'||!!(t.crossing&&t.crossing!=='no');
 }
+// Match the shared KAIST-derived validParcelRing coordinate checks: Array.every
+// skips missing slots. A broken centerline must not bridge a missing point.
+const validVillagePoint=q=>Array.isArray(q)&&q.length===2&&Number.isFinite(q[0])&&Number.isFinite(q[1]);
+function validVillageCenterline(points){
+ if(!Array.isArray(points)||points.length<2)return false;
+ for(const point of points)if(!validVillagePoint(point))return false;
+ return true;
+}
+function isGroundTagged(t){
+ return t.location!=='underground'&&t.parking!=='underground'&&
+  (!t.indoor||t.indoor==='no')&&(!t.bridge||t.bridge==='no')&&
+  (!t.tunnel||t.tunnel==='no')&&(!t.layer||String(t.layer)==='0')&&
+  (!t.level||String(t.level)==='0');
+}
 export function villageCenter(world){
  if(!Array.isArray(world?.origin)||world.origin.length!==2)return null;
  const [lon,lat]=world.origin;
- if(Math.abs(lon+122.308)>.1||Math.abs(lat-47.655)>.1)return null;
+ if(!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lon+122.308)>.1||Math.abs(lat-47.655)>.1)return null;
  return [(CENTER[0]-lon)*111320*Math.cos(lat*Math.PI/180),(lat-CENTER[1])*110574];
 }
 export function inVillage(world,x,z){
@@ -32,7 +46,7 @@ export function partitionVillageRoads(world){
   const t=road.tags||{},p=road.points||[];
   // Explicit paved materials only: unknown surfaces keep the existing street.
   // No bridges, stairs, crossings, tunnels, elevated ways or private access.
-  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&!t.bridge&&!t.tunnel&&!t.layer&&!villageCrossing(t)&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&t.area!=='yes'&&p.length>=2&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
+  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!villageCrossing(t)&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&t.area!=='yes'&&validVillageCenterline(p)&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
   (eligible?promenades:remaining).push(road);
  }
  return {remaining,promenades};
