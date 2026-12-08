@@ -137,7 +137,9 @@ export function planStorefronts(world,batchedIds){
  const aveWays=new Set(ave),surfaceStrips=[];
  // The Seattle import also stores explicit area:highway polygons in
  // world.areas, rather than roads. Reserve mapped cycle surfaces and
- // explicit pedestrian access/crossing areas, not ordinary sidewalks.
+ // explicit pedestrian access/crossing areas and mapped motor carriageway
+ // polygons, not ordinary sidewalks or amenity=parking parcels. A filled
+ // service-road apron can intersect a bay without any centerline.
  // Reuse the same closed-ring and ground-level guards as the road areas.
  const reserveTravelArea=(feature)=>{
   const t=feature?.tags||{};
@@ -149,12 +151,12 @@ export function planStorefronts(world,batchedIds){
   for(const [x,z] of p){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}
   surfaceStrips.push({p,allAngles:true,ux:0,uz:0,minX,maxX,minZ,maxZ});
  };
+ const motorKind=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(?:_link)?$/;
  for(const area of Array.isArray(world.areas)?world.areas:[]){
   const t=area?.tags||{},kind=t['area:highway'];
-  if(kind==='cycleway'||['footway','pedestrian','path'].includes(kind)&&
+  if(motorKind.test(kind)||kind==='cycleway'||['footway','pedestrian','path'].includes(kind)&&
      (t.bicycle==='designated'||['crossing','access_aisle'].includes(t.footway)||t.junction==='yes'))reserveTravelArea(area);
  }
- const motorKind=/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(?:_link)?$/;
  for(const road of Array.isArray(world.roads)?world.roads:[]){
   const t=road?.tags||{},kind=t.highway||'';
   const motor=motorKind.test(kind);
@@ -185,7 +187,7 @@ export function planStorefronts(world,batchedIds){
   const sharedUseArea=cycleLane&&['pedestrian','footway'].includes(kind);
   // Explicit pedestrian junction polygons are travel intersections, not ordinary plazas.
   const pedestrianJunction=pedestrianKind&&t.junction==='yes';
-  if((aisle||crossing||sharedUseArea||kind==='cycleway'||pedestrianJunction)&&t.area==='yes'){
+  if((motor||aisle||crossing||sharedUseArea||kind==='cycleway'||pedestrianJunction)&&t.area==='yes'){
    reserveTravelArea(road);
    continue;
   }
