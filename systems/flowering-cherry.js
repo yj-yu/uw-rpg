@@ -170,6 +170,8 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1) {
   group.add(blooming);
 }
 
+import {petalGroveVisible} from '../districts/quad/petal-visibility.mjs';
+
 export function cherryPetals(T,group,trees,height) {
   if (!trees.length) return null;
   const rows=[];
@@ -195,8 +197,8 @@ export function cherryPetals(T,group,trees,height) {
   petals.name='Falling Yoshino petals';group.add(petals);
   let age=0;
   const update=(dt,camera)=>{
-    if(camera){const distance=Math.hypot(camera.x-trees[0].point[0],camera.z-trees[0].point[1]);
-      petals.visible=distance<220;if(!petals.visible||dt<=0)return;}
+    if(camera){petals.visible=petalGroveVisible(trees,camera);
+      if(!petals.visible||dt<=0)return;}
     age=(age+dt)%600;
     rows.forEach((row,i)=>{
       const fall=(row.phase+age*row.speed)%1,flutter=row.angle+fall*8+age*.81;
