@@ -221,9 +221,11 @@ export function researchPlan(b) {
        // jamb. The former narrow bar missed the return pane at its outer end.
        // UW Mark Stone photo shows continuous dark perimeter framing;
        // the 100 x 155 mm section is an estimated visual detail.
-       add("iebTrim",t+side*(w/2+.035),cy,.10,ht,.155,depth+.025);
+       // The front posts fit between the 50 mm head and lower fascia returns.
+       add("iebTrim",t+side*(w/2+.035),cy,.10,ht-.10,.155,depth+.025);
        panels.at(-1).iebCornerJamb=true;
-       add("iebTrim",t+side*w/6,cy,.045,ht,.075,depth+.065);
+       add("iebTrim",t+side*w/6,cy,.045,ht-.10,.075,depth+.065);
+       panels.at(-1).iebPopoutMullion=true;
       }
       // The UW pop-out close-up shows a slim low horizontal glazing rail.
       // Segment it at the two existing vertical mullions and corner jambs

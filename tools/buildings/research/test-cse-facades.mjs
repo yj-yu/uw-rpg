@@ -1279,7 +1279,7 @@ for(const b of hits){
      Math.abs(along(q)-side*((box.w-.08)/2+.035))<1e-7&&Math.abs(normal(q)-.245)<1e-7);
     assert.equal(corners.length,1);
     const corner=corners[0];
-    assert.equal(corner.w,.10);assert.equal(corner.d,.155);assert(Math.abs(corner.ht-box.ht+.08)<1e-7);
+    assert.equal(corner.w,.10);assert.equal(corner.d,.155);assert(Math.abs(corner.ht-box.ht+.18)<1e-7);
     assert(Math.abs(along(corner)-along(g))<corner.w/2+g.d/2);
     assert(normal(corner)-corner.d/2<normal(g)+g.w/2);
     assert(normal(corner)+corner.d/2>normal(g)+g.w/2);
@@ -1315,6 +1315,17 @@ for(const b of hits){
    const fascia=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.18&&q.d===.55&&q.angle===box.angle&&
     Math.abs(q.x-box.x-.03*Math.sin(box.angle))<1e-7&&Math.abs(q.z-box.z-.03*Math.cos(box.angle))<1e-7&&Math.abs(q.y-(box.y-(box.ht-.08)/2-.04))<1e-7);
    assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.05)<1e-7);
+   const head=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.10&&q.d===.55&&q.angle===box.angle&&
+    Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03)<1e-7&&Math.abs(q.y-box.y-(box.ht-.08)/2)<1e-7);
+   assert.equal(head.length,1);
+   const front=p.panels.filter(q=>(q.iebPopoutMullion||q.iebCornerJamb)&&q.angle===box.angle&&
+    Math.abs(q.y-box.y)<1e-7&&Math.abs(along(q))<width/2+.1);
+   assert.equal(front.length,4);
+   assert.equal(front.filter(q=>q.iebPopoutMullion).length,2);
+   for(const q of front){
+    assert(Math.abs(q.y+q.ht/2-(head[0].y-head[0].ht/2))<1e-7);
+    assert(Math.abs(q.y-q.ht/2-(fascia[0].y+fascia[0].ht/2))<1e-7);
+   }
   }
  }
  if(p.profile.kind==='lsb'){
