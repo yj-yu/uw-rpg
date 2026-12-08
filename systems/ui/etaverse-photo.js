@@ -37,9 +37,20 @@ function open(renderer,scene,camera,school,place){if(!renderer||!scene||!camera)
  const dl=el("a",L("내려받기","Download"));dl.href=shot.img;dl.download=school+"-"+Date.now()+".jpg";
  const row=el("div");row.className="etav-photo-row";row.append(dl,button(L("닫기","Close"),()=>d.close()));
  d.replaceChildren(h,im,controls(shot,school,place),row);d.showModal();}
-function install(opt){const trigger=document.getElementById("etav-photo-btn");const snap=()=>{if(document.querySelector("dialog[open]")||!opt.ready())return;const w=opt.world();if(w)open(w.renderer,w.scene,w.camera,opt.school,opt.place);};
+// Modal guards adapted from authorized SNU menus.js (blob 4be7e06b5a5dc3f2bb846bb7adf2b824bd164164), anyOpen().
+// UW's Help/More overlays are not native dialogs and do not always pause the engine.
+function photoBlocked(){const card=document.getElementById("card");
+ return !!(card&&!card.hidden||document.querySelector("dialog[open],.ui-ov:not([hidden]),.gm-ov:not([hidden]),#gm-title"));
+}
+function install(opt){const trigger=document.getElementById("etav-photo-btn");const snap=()=>{
+ if(photoBlocked()||!opt.ready())return false;const w=opt.world();if(!w)return false;
+ open(w.renderer,w.scene,w.camera,opt.school,opt.place);return true;};
  if(trigger){trigger.disabled=false;trigger.onclick=snap;}
- window.addEventListener("keydown",e=>{if(e.code!=="KeyP"||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.target?.closest?.("input,textarea,select,button,[contenteditable=true]")||document.querySelector("dialog[open]")||!opt.ready())return;e.preventDefault();snap();});
+ window.addEventListener("keydown",e=>{
+ if(e.code!=="KeyP"||e.repeat||e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||
+ e.target?.closest?.('input,textarea,select,button,[contenteditable]:not([contenteditable="false"])'))return;
+ if(snap())e.preventDefault();
+ });
 }
 const style=el("style");style.textContent=".etav-photo-controls{display:grid;gap:7px;padding:8px 0}.etav-photo-controls p{font-size:12px;line-height:1.5;margin:0;overflow-wrap:anywhere}.etav-photo-controls p:empty{display:none}.etav-photo-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px}.etav-photo-fields input{width:100%;min-width:0;box-sizing:border-box;font:inherit;background:#16232b;color:#eef4ef;border:1px solid #60777b;border-radius:7px;padding:8px}.etav-photo-fields input::placeholder{color:#becbc9}.etav-photo-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.etav-photo-row button,.etav-photo-row a{background:#244b45;color:#fff;border:1px solid #62867a;border-radius:8px;padding:8px 11px;cursor:pointer;font:inherit;font-size:13px;text-decoration:none;white-space:nowrap}.etav-photo-row button:disabled{opacity:.6;cursor:default}#etav-photo-dialog{color:#eef4ef;background:#15262b;border:1px solid #55736e;border-radius:16px;padding:16px;width:min(660px,calc(100vw - 32px));max-height:calc(100dvh - 28px);overflow:auto;box-sizing:border-box}#etav-photo-dialog::backdrop{background:#091419b8}#etav-photo-dialog h2{margin:0 0 10px;font-size:20px}#etav-photo-dialog img{display:block;width:100%;max-height:45dvh;object-fit:contain;border-radius:8px}#tp-res{max-height:calc(100dvh - 24px);overflow:auto}#tp-res[hidden]{display:none!important}#tp-res img{max-height:40dvh;object-fit:contain}@media(max-width:420px){.etav-photo-fields{grid-template-columns:1fr}}";document.head.append(style);
 window.EtaversePhoto={prepare,publish,mount,open,install};
