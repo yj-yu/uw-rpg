@@ -40,7 +40,7 @@ export function encodeCampusRoofGlb(root){
     const normals=Array.from(g.attributes.normal.array), rgba=[];
     // Runtime contact shading is recomputed after validation, not baked into the
     // canonical untextured geometry. Preserve the original GLB color contract.
-    const exportColors=g.attributes.color&&!g.userData.gothicRuntimeOnlyColor;
+    const exportColors=g.attributes.color&&!g.userData?.gothicRuntimeOnlyColor;
     if(exportColors){
       const c=g.attributes.color;
       for(let i=0;i<c.count;i++){
