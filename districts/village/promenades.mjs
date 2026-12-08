@@ -473,11 +473,13 @@ export function villageStairClearance(world){
 export function villageFurnitureInputRoads(world){
  return villageFurnitureRoads(world).map(road=>{
   const t=road.tags;
-  const denied=pedestrian.has(t.highway)&&!villagePublicFootAccess(t);
-  // The shared SNU CC0 loader accepts numeric metres only. Normalize its
-  // private input view to the same visual width used by Seattle streets;
-  // keep denied ways as obstacles and preserve all original OSM points.
-  return {...road,tags:{...t,highway:denied?undefined:t.highway,width:villageFurnitureRoadWidth(road)}};
+  // The SNU CC0 loader selects any pedestrian segment at least 12 m long.
+  // Crossings and traffic-island approaches are not promenade scenery seeds.
+  // Reuse the existing KAIST crossing predicate and keep their full width
+  // in the obstacle grid, just as for access-restricted pedestrian ways.
+  const excluded=pedestrian.has(t.highway)&&(!villagePublicFootAccess(t)||villageCrossing(t));
+  // Normalize only the loader's private input view; preserve the OSM points.
+  return {...road,tags:{...t,highway:excluded?undefined:t.highway,width:villageFurnitureRoadWidth(road)}};
  });
 }
 
