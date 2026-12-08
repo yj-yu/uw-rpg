@@ -22,6 +22,25 @@ assert.equal(planAt([at({bridge:'no',tunnel:'no',layer:'0'})]).sites.length,1);
 assert.equal(planAt([at({},[[0,-.1],[0,.1]])]).sites.length,1);
 assert.equal(planAt([at({},[[0,-30],null,[0,30]])]).sites.length,0);
 
+// A nearby centerline alone is insufficient if the mapped sign lies in a
+// ground-level motor area. Keep pedestrian plazas and separated grades eligible.
+const apron=[[4,-2],[8,-2],[8,2],[4,2],[4,-2]];
+const motorArea=(tags={},points=apron)=>at({highway:'service',area:'yes',...tags},points);
+const mainRoad=at({width:'9'});
+assert.equal(planAt([mainRoad,motorArea()],6).sites.length,0);
+assert.equal(planAt([mainRoad,motorArea()],8.10).sites.length,0);
+assert.equal(planAt([mainRoad,motorArea()],8.20).sites.length,1);
+assert.equal(planAt([mainRoad,motorArea()],6).rejected.offStreet,1);
+for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'roof'},{indoor:'yes'},{highway:'pedestrian'},{highway:'footway'}]){
+ assert.equal(planAt([mainRoad,motorArea(tags)],6).sites.length,1);
+}
+assert.equal(planAt([mainRoad,motorArea({},apron.slice(0,-1))],6).sites.length,1);
+assert.equal(planAt([mainRoad,motorArea({},[[4,-2],[8,-2],null,[4,-2]])],6).sites.length,1);
+const notch=[[4,-2],[8,-2],[8,-1],[5,-1],[5,1],[8,1],[8,2],[4,2],[4,-2]];
+assert.equal(planAt([mainRoad,motorArea({},notch)],6).sites.length,1);
+assert.equal(planAt([mainRoad,motorArea({},notch)],6,-1.5).sites.length,0);
+assert.equal(planAt([motorArea()],6).sites.length,0);
+
  // Render only supported DEM points and retain a single sample for pole/panel.
  // Interleaved support IDs at two distant points must not spawn a third pole.
  const supportSites=[{...s,id:'a',support:'shared',x:6,z:0},
