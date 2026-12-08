@@ -42,7 +42,7 @@ def raster_dem(world):
     if len(raw)<1000 or raw[:4] not in (b'II*\x00',b'MM\x00*'):raise RuntimeError('USGS 3DEP did not return TIFF')
     with MemoryFile(raw) as mem:
         with mem.open() as ds:
-            return read_dem(ds, world['bounds'], world['origin'])
+            return read_dem(ds, world['bounds'], world['origin'], (width, height))
 
 def geo_query(layer,where,bounds):
     url=HYDRO+'/'+str(layer)+'/query'

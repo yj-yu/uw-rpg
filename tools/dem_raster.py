@@ -4,7 +4,7 @@ import numpy as np
 from rasterio.fill import fillnodata
 
 
-def read_dem(ds, bounds, origin):
+def read_dem(ds, bounds, origin, expected_size):
     south, west, north, east = bounds
     lon0, lat0 = origin
     sx = 111320 * math.cos(math.radians(lat0))
@@ -15,6 +15,12 @@ def read_dem(ds, bounds, origin):
     if (ds.width < 2 or ds.height < 2 or not all(map(math.isfinite, tuple(tr)[:6]))
             or tr.a <= 0 or tr.e >= 0 or tr.b != 0 or tr.d != 0):
         raise RuntimeError('3DEP export must be an unrotated north-up grid')
+    # A valid affine and extent alone do not guarantee the requested spacing.
+    # Reject silently downsampled or transposed service responses.
+    if (ds.width, ds.height) != tuple(expected_size):
+        raise RuntimeError(f'3DEP export dimensions {(ds.width, ds.height)} do not match requested {tuple(expected_size)}')
+    if ds.count != 1:
+        raise RuntimeError('3DEP export must contain exactly one elevation band')
     actual = ds.bounds
     offsets = [(actual.left-west)*sx, (actual.right-east)*sx,
                (actual.bottom-south)*sz, (actual.top-north)*sz]
@@ -50,7 +56,8 @@ def read_dem(ds, bounds, origin):
     if max(map(abs, edges)) >= .30:
         raise RuntimeError('Rounded 3DEP grid exceeds runtime extent tolerance')
     provenance = {'horizontalCRS': 'EPSG:4326', 'affine': list(tr)[:6],
-                  'bounds': list(actual), 'rowOrder': 'north-to-south, west-to-east',
+                  'bounds': list(actual), 'requestedSize': list(expected_size),
+                  'actualSize': [ds.width, ds.height], 'rowOrder': 'north-to-south, west-to-east',
                   'sourceNoData': str(ds.nodata) if ds.nodata is not None else None,
                   'originalValidFraction': coverage, 'interpolatedCells': missing,
                   'interpolationSearchPixels': 32}
