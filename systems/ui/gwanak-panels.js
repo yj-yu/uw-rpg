@@ -24,9 +24,31 @@ if(window.Panels)return;
 const KEY="uw.panels.v1";
 const mq=matchMedia("(max-width:760px),(max-height:500px) and (pointer:coarse)");
 const device=()=>mq.matches?"phone":"desk";
-let data={lock:false,desk:{},phone:{}};
-try{const o=JSON.parse(localStorage.getItem(KEY)||"null");if(o&&typeof o==="object")data=Object.assign(data,o);}catch(_){}
-if(!data.desk)data.desk={};if(!data.phone)data.phone={};
+// Keep the Gwanak ui-panels.js v1 layout format; validate UW storage at both import boundaries.
+// Upstream: yj-yu/gwanak-rpg ui-panels.js (blob 2cff2657ab7009be8f37bd12e52d43d7b8cc77f7).
+const isRecord=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+function normalizeLayout(raw){
+  const clean={lock:false,desk:Object.create(null),phone:Object.create(null)};
+  if(!isRecord(raw))return clean;
+  clean.lock=raw.lock===true;
+  for(const device of ["desk","phone"]){
+    if(!isRecord(raw[device]))continue;
+    for(const [id,value] of Object.entries(raw[device])){
+      if(!isRecord(value)||["__proto__","constructor","prototype"].includes(id))continue;
+      const state={};
+      if(typeof value.min==="boolean")state.min=value.min;
+      if(typeof value.closed==="boolean")state.closed=value.closed;
+      if(Number.isFinite(value.fx)&&Number.isFinite(value.fy)){
+        state.fx=Math.max(0,Math.min(1,value.fx));
+        state.fy=Math.max(0,Math.min(1,value.fy));
+      }
+      clean[device][id]=state;
+    }
+  }
+  return clean;
+}
+let data=normalizeLayout(null);
+try{data=normalizeLayout(JSON.parse(localStorage.getItem(KEY)||"null"));}catch(_){};
 let saveT=0;const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(data));}catch(_){}},200);};
 const st=id=>{const d=data[device()];return d[id]||(d[id]={});};
 const P=new Map();const subs=[];const emit=()=>{for(const f of subs)try{f();}catch(_){}};
@@ -163,14 +185,14 @@ function edit(on){if(on===undefined)on=!document.body.classList.contains("pn-edi
     bar.hidden=false;}
   else if(bar)bar.hidden=true;emit();}
 function lock(on){if(on===undefined)on=!data.lock;data.lock=!!on;save();document.body.classList.toggle("pn-lock",!!on);emit();}
-function resetAll(){data[device()]={};save();for(const p of P.values()){clearPos(p.el);p.el.classList.remove("pn-closed");applyOne(p);}snd("open");emit();}
+function resetAll(){data[device()]=Object.create(null);save();for(const p of P.values()){clearPos(p.el);p.el.classList.remove("pn-closed");applyOne(p);}snd("open");emit();}
 addEventListener("keydown",e=>{const t=e.target;if(t&&/INPUT|TEXTAREA|SELECT/.test(t.tagName))return;
   if(e.key==="F2"){e.preventDefault();edit();}else if(e.key==="Escape"&&document.body.classList.contains("pn-edit")){edit(false);e.stopImmediatePropagation();}},true);
 const onReady=()=>{document.body.classList.toggle("pn-lock",!!data.lock);};
 if(document.body)onReady();else addEventListener("DOMContentLoaded",onReady);
 // 진행 저장에도(다른 기기에서 불러오면 같은 배치)
 const reg=setInterval(()=>{if(!window.RPGSave||!RPGSave.register)return;clearInterval(reg);
-  try{RPGSave.register("uipanels",{collect:()=>JSON.parse(JSON.stringify(data)),apply:o=>{if(o&&typeof o==="object"&&o.desk){data=Object.assign({lock:false,desk:{},phone:{}},o);save();for(const p of P.values())clearPos(p.el);applyAll();document.body.classList.toggle("pn-lock",!!data.lock);}}});}catch(_){}},1000);
+  try{RPGSave.register("uipanels",{collect:()=>JSON.parse(JSON.stringify(data)),apply:o=>{if(isRecord(o)){data=normalizeLayout(o);save();for(const p of P.values())clearPos(p.el);applyAll();document.body.classList.toggle("pn-lock",!!data.lock);}}});}catch(_){}},1000);
 setTimeout(()=>clearInterval(reg),60000);
 
 /* ───────── 모든 팝업·대화창 드래그 Move + 확실한 Close(✕ / 바깥 클릭 / Esc) ───────── */
