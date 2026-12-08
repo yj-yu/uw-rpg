@@ -46,12 +46,24 @@ assert.equal(planAt([at({},[[0,-30],null,[0,30]])]).sites.length,0);
  }
 
 
+// Bad panel attributes or Float32 overflow must not poison a valid sign batch.
+const invalidPanels=[{...s,id:'bad-yaw',yaw:NaN},{...s,id:'bad-width',width:0},
+ {...s,id:'bad-height',panelHeight:Infinity},{...s,id:'bad-position',x:1e40}];
+const invalidTerrain={...s,id:'bad-dem',x:8};
+const guarded=streetNameRenderPlan({sites:[...invalidPanels,invalidTerrain,s]},x=>x===8?1e40:10);
+assert.deepEqual(guarded.sites.map(p=>p.id),[s.id]);
+assert.deepEqual(guarded.poles.map(p=>p.id),[s.id]);
+assert.equal(guarded.rejectedGeometry,4);
+assert.equal(guarded.rejectedTerrain,1);
+
 // Actual Three.js CPU geometry; the canvas context is a test double, not WebGL.
 const T=await import('three');
 const canvas=()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})});
 const scene=new T.Scene();
 const group=paintStreetNames(T,scene,{sites:supportSites,rejected:{}},(x,z)=>z===20?NaN:10+z*.2,canvas);
 assert.equal(group.userData.count,4);
+assert.deepEqual(group.userData.renderedIds,['a','b','c','shared']);
+assert.equal(group.userData.rejectedGeometry,0);
 assert.equal(group.userData.poleCount,3);
 assert.equal(group.userData.rejectedTerrain,1);
 assert.equal(group.children.length,2);
@@ -67,6 +79,14 @@ const empty=paintStreetNames(T,scene,{sites:supportSites,rejected:{}},()=>NaN,()
 assert.equal(empty.children.length,0);
 assert.equal(empty.userData.count,0);
 assert.equal(empty.userData.rejectedTerrain,5);
+
+const guardedGroup=paintStreetNames(T,new T.Scene(),{sites:[...invalidPanels,invalidTerrain,s],rejected:{}},x=>x===8?1e40:10,canvas);
+assert.equal(guardedGroup.userData.count,1);
+assert.equal(guardedGroup.userData.poleCount,1);
+assert.equal(guardedGroup.userData.rejectedGeometry,4);
+assert.equal(guardedGroup.userData.rejectedTerrain,1);
+assert.deepEqual(guardedGroup.userData.renderedIds,[s.id]);
+assert(guardedGroup.children.every(mesh=>Number.isFinite((mesh.boundingSphere||mesh.geometry.boundingSphere).radius)));
 
 if(process.argv.includes('--real')){
  const w=JSON.parse(fs.readFileSync('data/world.json','utf8')),inventory=JSON.parse(fs.readFileSync(new URL('./street-names.geojson',import.meta.url),'utf8')),p=streetNamePlan(w,inventory);
