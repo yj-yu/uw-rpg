@@ -9,18 +9,26 @@ UWRPG.initGwanakUI=function(w){
  function go(id){close();hideTitle();$(id).click()}
 function open(tab){if(titleEl)hideTitle();if(pauseEl)resume(true);tab=TABS.some(t=>t.id===tab)?tab:"char";
   if(!menuEl){menuEl=document.createElement("div");menuEl.id="gm-menu";menuEl.className="gm-ov";menuEl.setAttribute("role","dialog");menuEl.setAttribute("aria-label","Game menu");
-    menuEl.innerHTML=`<div class="book"><div class="gm-tabs" role="tablist" aria-label="Menu">${TABS.map(t=>`<button type="button" role="tab" id="gmt-${t.id}" data-t="${t.id}" style="--tc:${t.c}">${E(t.n)}${t.k?`<kbd>${t.k}</kbd>`:""}</button>`).join("")}</div>
-      <section class="gm-page" role="tabpanel"><div class="gm-head"><h2 id="gm-h"></h2><span class="sub" id="gm-sub"></span><span class="sp"></span><button type="button" class="gm-x" id="gm-x" aria-label="Close menu">✕</button></div><div class="gm-body" id="gm-body"></div></section></div>`;
+    menuEl.innerHTML=`<div class="book"><div class="gm-tabs" role="tablist" aria-label="Menu">${TABS.map(t=>`<button type="button" role="tab" id="gmt-${t.id}" data-t="${t.id}" aria-controls="gm-page" tabindex="-1" style="--tc:${t.c}">${E(t.n)}${t.k?`<kbd>${t.k}</kbd>`:""}</button>`).join("")}</div>
+      <section id="gm-page" class="gm-page" role="tabpanel"><div class="gm-head"><h2 id="gm-h"></h2><span class="sub" id="gm-sub"></span><span class="sp"></span><button type="button" class="gm-x" id="gm-x" aria-label="Close menu">✕</button></div><div class="gm-body" id="gm-body"></div></section></div>`;
     document.body.appendChild(menuEl);
     menuEl.addEventListener("click",e=>{if(e.target===menuEl)close();});$("gm-x").onclick=close;
     menuEl.querySelectorAll(".gm-tabs button").forEach(b=>b.onclick=()=>{snd("click");show(b.dataset.t);});
-    menuEl.querySelector(".gm-tabs").addEventListener("keydown",e=>{if(e.key!=="ArrowDown"&&e.key!=="ArrowUp"&&e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;e.preventDefault();e.stopPropagation();
-      const i=TABS.findIndex(t=>t.id===cur),d=(e.key==="ArrowDown"||e.key==="ArrowRight")?1:-1;const n=TABS[(i+d+TABS.length)%TABS.length].id;show(n);$("gmt-"+n).focus();});
+    // Preserve Gwanak menus.js arrow navigation (blob 4be7e06b5a5dc3f2bb846bb7adf2b824bd164164); add keyboard tab semantics.
+    menuEl.querySelector(".gm-tabs").addEventListener("keydown",e=>{if(!["ArrowDown","ArrowUp","ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;e.preventDefault();e.stopPropagation();
+      const i=TABS.findIndex(t=>t.id===cur),d=(e.key==="ArrowDown"||e.key==="ArrowRight")?1:-1;
+      const n=TABS[e.key==="Home"?0:e.key==="End"?TABS.length-1:(i+d+TABS.length)%TABS.length].id;show(n);$("gmt-"+n).focus();});
+    // Tab opens the menu from the world; inside it Tab reaches the active page's controls.
+    menuEl.addEventListener("keydown",e=>{if(e.key!=="Tab")return;e.stopPropagation();
+      const nodes=[...menuEl.querySelectorAll('button,a[href],input,select,textarea,[tabindex]')].filter(b=>!b.disabled&&b.tabIndex>=0&&b.getClientRects().length);
+      if(!nodes.length)return;const i=nodes.indexOf(document.activeElement);
+      if(i<0||(e.shiftKey?i===0:i===nodes.length-1)){e.preventDefault();nodes[e.shiftKey?nodes.length-1:0].focus();}
+    });
     if(menuSpeed==null){menuSpeed=G.speed||1;}try{G.setSpeed(0);}catch(_){}snd("open");}
   else menuEl.hidden=false;
-  show(tab);setTimeout(()=>{const b=$("gmt-"+tab);b&&b.focus();},30);}
+  show(tab);$("gmt-"+tab)?.focus();}
 function close(){if(!menuEl)return;menuEl.remove();menuEl=null;snd("close");try{G.setSpeed(menuSpeed||1);}catch(_){}menuSpeed=null;}
-function show(tab){cur=tab;const T=TABS.find(t=>t.id===tab);menuEl.querySelectorAll(".gm-tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===tab?"true":"false"));
+function show(tab){cur=tab;const T=TABS.find(t=>t.id===tab);menuEl.querySelectorAll(".gm-tabs button").forEach(b=>{const active=b.dataset.t===tab;b.setAttribute("aria-selected",String(active));b.tabIndex=active?0:-1;});$("gm-page").setAttribute("aria-labelledby","gmt-"+tab);
   menuEl.querySelector(".gm-page").style.setProperty("--tc",T.c);$("gm-h").textContent=T.n;$("gm-sub").textContent="";
   const body=$("gm-body");try{body.innerHTML="";R[tab](body);}catch(e){console.warn("menu",tab,e);body.innerHTML=`<p class="gm-empty">This screen could not be loaded. Try reopening it.</p>`;}}
 const rerender=()=>{if(menuEl)show(cur);};
