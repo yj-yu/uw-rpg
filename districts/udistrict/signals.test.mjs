@@ -28,6 +28,24 @@ for(const tags of [{bridge:'viaduct'},{tunnel:'building_passage'},{indoor:'yes'}
 assert.equal(planRoads([road({}),road({width:'20',bridge:'no',tunnel:'no',layer:'0'})]).sites.length,0);
 assert.equal(planRoads([road({}),road({width:'20'},[[0,-.1],[0,.1]])]).sites.length,0);
 assert.equal(planRoads([road({}),road({width:'20'},[[0,-50],null,[0,50]])]).sites.length,2);
+// Closed OSM highway areas are actual exclusion polygons, not widened outlines.
+// This concave-safe point/ring clearance protects the mapped walking surface.
+const plaza=[ [3,-4],[6,-4],[6,-1],[3,-1],[3,-4] ];
+const area=(tags={},points=plaza)=>road({highway:'pedestrian',area:'yes',...tags},points);
+assert.equal(planRoads([road({}),area()]).sites.length,1);
+assert(planRoads([road({}),area()]).sites.every(s=>s.x<0));
+// A narrow strip within the pole clearance still blocks that candidate.
+const narrow=[[3.55,-3],[3.65,-3],[3.65,-2.3],[3.55,-2.3],[3.55,-3]];
+assert(planRoads([road({}),area({},narrow)]).sites.every(s=>s.x<0||s.x>4));
+assert.equal(planRoads([road({}),area({highway:'service'})]).sites.length,1);
+for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'},{location:'roof'}]){
+ assert.equal(planRoads([road({}),area(tags)]).sites.length,2);
+}
+assert.equal(planRoads([road({}),area({},plaza.slice(0,-1))]).sites.length,2);
+assert.equal(planRoads([road({}),area({},[[3,-4],[6,-4],null,[3,-4]])]).sites.length,2);
+// Concave surface: do not block a pole in its open notch.
+const notch=[[3,-4],[6,-4],[6,-3.5],[3.4,-3.5],[3.4,-1.8],[6,-1.8],[6,-1],[3,-1],[3,-4]];
+assert.equal(planRoads([road({}),area({},notch)]).sites.length,2);
 const scene=new T.Scene(),h=(x,z)=>17+x*.02+z*.03;
 const group=paintSignals(T,scene,a,h);
 assert.equal(group.userData.count,2);
