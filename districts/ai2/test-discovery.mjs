@@ -344,7 +344,7 @@ test('mapped way evidence distinguishes OSM attributes from terrain observations
 });
 test('alternate trail exposes its own OSM evidence, never the primary way URL',()=>{
   const [p]=select({...world,roads:[west]},open,()=>0);
-  assert.deepEqual(p.mapEvidence,{url:'https://www.openstreetmap.org/way/163631468',surface:'asphalt'});
+  assert.deepEqual(p.mapEvidence,{url:'https://www.openstreetmap.org/way/163631468',surface:'asphalt',segregated:'no'});
   assert.equal(p.name,select({...world,roads:[trail]},open,()=>0)[0].name);
 });
 test('scheduled closure, seasonal restriction, impassability and construction fail closed',()=>{
@@ -1096,4 +1096,37 @@ test('no heritage claim when a mapped trail lacks affirmative rail tags',()=>{
     assert(!p.story.includes('railway=abandoned'));
     assert(!p.story.includes('railtrail=yes'));
   }
+});
+
+
+test('mapped shared trail supplies a field task without changing checkpoint or reward identity',()=>{
+  const mapped={...trail,tags:{...trail.tags,bicycle:'designated',segregated:'no'}};
+  const [p]=append([],{...world,roads:[mapped]},open,terrainStub(()=>7));
+  const [baseline]=append([],{...world,roads:[trail]},open,terrainStub(()=>7));
+  assert.deepEqual([p.name,p.osmId,p.x,p.z],[baseline.name,baseline.osmId,baseline.x,baseline.z]);
+  assert.equal(p.mapEvidence.segregated,'no');
+  assert(p.story.includes('mapped shared walking and cycling corridor'));
+  assert(p.story.includes('does not establish current markings or traffic conditions'));
+});
+test('separated mapped trail describes evidence, not a physical barrier',()=>{
+  const mapped={...trail,tags:{...trail.tags,bicycle:'designated',segregated:'yes'}};
+  const [p]=append([],{...world,roads:[mapped]},open,terrainStub(()=>7));
+  assert.equal(p.mapEvidence.segregated,'yes');
+  assert(p.story.includes('mapped separation of walking and cycling space'));
+  assert(!p.story.includes('mapped shared walking and cycling corridor'));
+  assert(p.story.includes('does not establish current markings or physical barriers'));
+});
+test('unknown segregation or missing designations do not assert shared or separated layout',()=>{
+  for(const tags of [{bicycle:'designated'},{bicycle:'designated',segregated:'unknown'},{bicycle:'yes',segregated:'no'},{bicycle:'designated',foot:'yes',segregated:'yes'}]){
+    const [p]=append([],{...world,roads:[{...trail,tags:{...trail.tags,...tags}}]},open,terrainStub(()=>7));
+    assert.equal(p.mapEvidence.segregated,undefined);
+    assert(!p.story.includes('OSM segregated='));
+  }
+});
+test('fallback mapped way carries its own shared-use observation',()=>{
+  const mapped={...west,tags:{...west.tags,bicycle:'designated',foot:'designated',segregated:'no'}};
+  const [p]=append([],{...world,roads:[mapped]},open,terrainStub(()=>7));
+  assert.equal(p.osmId,west.id);
+  assert.equal(p.mapEvidence.segregated,'no');
+  assert(p.story.includes('mapped shared walking and cycling corridor'));
 });
