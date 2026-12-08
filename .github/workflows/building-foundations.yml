@@ -1,0 +1,29 @@
+name: Seattle building foundation regression
+on:
+  pull_request:
+    paths:
+      - systems/building-batches.js
+      - tests/building-foundations.mjs
+      - data/world.json
+      - data/terrain.json
+      - .github/workflows/building-foundations.yml
+  push:
+    branches: [main]
+    paths:
+      - systems/building-batches.js
+      - tests/building-foundations.mjs
+      - data/world.json
+      - data/terrain.json
+      - .github/workflows/building-foundations.yml
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock three@0.160.1
+      - run: node --test tests/building-foundations.mjs
