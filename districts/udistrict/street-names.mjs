@@ -1,4 +1,5 @@
 import {streetVisualWidth,exteriorStreet} from '../../systems/streets.js';
+import {validParcelRing} from '../../systems/landcover.js';
 // SDOT street-name signs: actual point, text and facing, never inferred poles
 // at intersections. The SNU streetscape.js sign front convention (+Z) and
 // canvas-lettering approach are retained; geometry and US data are new.
@@ -8,10 +9,18 @@ const supported=/^(primary|secondary|tertiary|residential|unclassified|living_st
 export function streetNamePlan(world,inventory){
  const sites=[],rejected={invalid:0,duplicate:0,offStreet:0};
  if(!Array.isArray(world?.origin)||!Array.isArray(inventory?.features))return {sites,rejected};
- const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180),ids=new Set(),segments=[];
+ const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180),ids=new Set(),segments=[],areas=[];
  for(const r of world.roads||[]){
   const t=r?.tags||{},layer=String(t.layer??'0');
-  if(!supported.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||['underground','underwater','roof','rooftop'].includes(t.location)||!Array.isArray(r.points))continue;
+  if(!supported.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||['underground','underwater','roof','rooftop'].includes(t.location)||!Array.isArray(r.points))continue;
+  // Ground-level motor areas are actual OSM polygons, not wide centerlines.
+  // Keep mapped sign points off these surfaces without moving them or treating
+  // pedestrian plazas as carriageways. Reuse UW's shared ring validator.
+  if(t.area==='yes'){
+   if(validParcelRing(r.points))areas.push(r.points);
+   continue;
+  }
+  if(t.area&&t.area!=='no')continue;
   const width=streetVisualWidth(t);
   if(!Number.isFinite(width)||width<=0)continue;
   for(let i=1;i<r.points.length;i++){
@@ -22,6 +31,18 @@ export function streetNamePlan(world,inventory){
    if(Number.isFinite(l)&&l>=.001)segments.push({x,z,dx:dx/l,dz:dz/l,l,width,roadId:r.id});
   }
  }
+ // Same curb clearance as the centerline rule; concave rings retain their notches.
+ const areaBlocks=(x,z,ring)=>{
+  let inside=false;
+  for(let i=1;i<ring.length;i++){
+   const [ax,az]=ring[i-1],[bx,bz]=ring[i],dx=bx-ax,dz=bz-az,l=Math.hypot(dx,dz);
+   if(l>0){const ux=dx/l,uz=dz/l,u=Math.max(0,Math.min(l,(x-ax)*ux+(z-az)*uz));
+    if(Math.hypot(x-ax-u*ux,z-az-u*uz)<.15)return true;
+   }
+   if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)inside=!inside;
+  }
+  return inside;
+ };
  for(const f of inventory.features){
   const a=f.properties||{},p=f.geometry?.coordinates,id=String(a.UNITID||a.OBJECTID||'');
   const text=String(a.TEXT||'').trim().replace(/\s+/g,' '),face=String(a.FACING||'').trim().toUpperCase();
@@ -35,7 +56,7 @@ export function streetNamePlan(world,inventory){
   }
   // Reject points inside any mapped carriageway, or far from the road.
   // The inventory is a block-face event, not a surveyed pole footprint.
-  if(!road||clearance<.15||clearance>7){rejected.offStreet++;continue;}
+  if(!road||clearance<.15||clearance>7||areas.some(r=>areaBlocks(x,z,r))){rejected.offStreet++;continue;}
   if(sites.some(s=>s.text===text&&s.face===face&&Math.hypot(s.x-x,s.z-z)<.35)){rejected.duplicate++;continue;}
   const size=String(a.SIGNSZ||'').match(/^\s*(\d{1,3})\s*[xX]\s*(\d{1,3})\s*$/);
   const dims=size?size.slice(1).map(Number).sort((a,b)=>b-a):[];
