@@ -30,8 +30,8 @@ try {
   const warnings=warningPlan(world,plan,await (await fetch('/districts/udistrict/curb-warnings.geojson')).json());
   const names=streetNamePlan(world,await (await fetch('/districts/udistrict/street-names.geojson')).json());
   const signals=signalPlan(world,plan,await (await fetch('/districts/udistrict/signals.geojson')).json(),warnings,names);
-  const target=warnings.sites.find(s=>/University Way/i.test(s.roadName))||warnings.sites[0];
-  const site=plan.sites.find(s=>s.id===target?.crossingId)||plan.sites.find(s=>/University Way/i.test(s.roadName))||plan.sites[0];
+  const sceneTarget=warnings.sites.find(s=>/University Way/i.test(s.roadName))||warnings.sites[0];
+  const site=plan.sites.find(s=>s.id===sceneTarget?.crossingId)||plan.sites.find(s=>/University Way/i.test(s.roadName))||plan.sites[0];
   const scene=new T.Scene();scene.background=new T.Color(0xb5c8dc);
   scene.add(new T.HemisphereLight(0xffffff,0x65745b,2));
   const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(100,250,80);scene.add(sun);
@@ -39,12 +39,15 @@ try {
   buildStreets(T,scene,world.roads,terrain.height);
   const batches=createBuildingBatches(T,scene,terrain.height);
   for(const b of world.buildings)if(b.points.some(p=>Math.hypot(p[0]-site.x,p[1]-site.z)<200))batches.add(b,parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2));
-  batches.finish();paintCrosswalks(T,scene,plan,terrain.height);paintWarnings(T,scene,warnings,terrain.height);const signGroup=paintStreetNames(T,scene,names,terrain.height);const signalGroup=paintSignals(T,scene,signals,terrain.height);
+  batches.finish();paintCrosswalks(T,scene,plan,terrain.height);const warningGroup=paintWarnings(T,scene,warnings,terrain.height);const signGroup=paintStreetNames(T,scene,names,terrain.height);const signalGroup=paintSignals(T,scene,signals,terrain.height);
   const camera=new T.PerspectiveCamera(50,innerWidth/innerHeight,.2,1000);
   const h=terrain.height(site.x,site.z);
   camera.position.set(site.x+site.ux*16+site.uz*4,h+11,site.z+site.uz*16-site.ux*4);
   camera.lookAt(site.x,h,site.z);
   const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);renderer.render(scene,camera);
+  const renderedWarningIds=new Set(warningGroup.userData.renderedIds);
+  const renderedWarnings=warnings.sites.filter(s=>renderedWarningIds.has(s.id));
+  const target=renderedWarnings.find(s=>/University Way/i.test(s.roadName))||renderedWarnings[0];
   if(target)window.__warningCloseup=()=>{const h=terrain.height(target.x,target.z);camera.position.set(target.x+target.ux*1.8-target.uz*1.8*target.side,h+1.55,target.z+target.uz*1.8+target.ux*1.8*target.side);camera.lookAt(target.x,h+.14,target.z);renderer.render(scene,camera);};
   const renderedSigns=names.sites.filter(s=>Number.isFinite(terrain.height(s.x,s.z)));
   const sign=renderedSigns.find(s=>/University Way/i.test(s.text))||renderedSigns[0];
@@ -53,7 +56,7 @@ try {
   const renderedSignals=signals.sites.filter(s=>renderedSignalIds.has(s.id));
   const signal=renderedSignals.find(s=>/University Way/i.test(s.roadName))||renderedSignals[0];
   if(signal)window.__signalCloseup=()=>{const y=terrain.height(signal.x,signal.z);camera.position.set(signal.x+Math.sin(signal.vehicleYaw)*12,y+5,signal.z+Math.cos(signal.vehicleYaw)*12);camera.lookAt(signal.x,y+3,signal.z);renderer.render(scene,camera);};
-  return {signalProps:signalGroup.userData.count,signalPropsPlanned:signalGroup.userData.planned,signalRejectedTerrain:signalGroup.userData.rejectedTerrain,signalRejectedGeometry:signalGroup.userData.rejectedGeometry,signalTarget:signal||null,streetNames:signGroup.userData.count,streetNamesPlanned:names.sites.length,streetNamePoles:signGroup.userData.poleCount,streetNamesRejectedTerrain:signGroup.userData.rejectedTerrain,streetNameTarget:sign||null,site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,warningPanels:warnings.sites.length,warningTarget:target||null};
+  return {signalProps:signalGroup.userData.count,signalPropsPlanned:signalGroup.userData.planned,signalRejectedTerrain:signalGroup.userData.rejectedTerrain,signalRejectedGeometry:signalGroup.userData.rejectedGeometry,signalTarget:signal||null,streetNames:signGroup.userData.count,streetNamesPlanned:names.sites.length,streetNamePoles:signGroup.userData.poleCount,streetNamesRejectedTerrain:signGroup.userData.rejectedTerrain,streetNameTarget:sign||null,site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,warningPanels:warningGroup.userData.count,warningPanelsPlanned:warningGroup.userData.planned,warningPanelsRejectedTerrainOrGeometry:warningGroup.userData.rejectedTerrainOrGeometry,warningTarget:target||null};
  });
  await page.screenshot({path:'udistrict-crosswalk-webgl.png'});
  if(info.warningTarget){await page.evaluate(()=>window.__warningCloseup());await page.screenshot({path:'udistrict-warning-closeup-webgl.png'});}
