@@ -559,6 +559,14 @@ function withFieldNotes(target) {
   if(typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline))
     attributes.push('way incline '+mapped.incline);
   if(attributes.length)notes.push('OpenStreetMap way tags: '+attributes.join('; ')+'. These are mapped attributes, not field measurements.');
+  // OSM incline is a way-level annotation in the stored way direction.
+  // Compare magnitudes only: the chosen local entry can run either way,
+  // and a maximum interpolated slope is not a validation of the OSM tag.
+  if([163631482,163631468].includes(target.osmId) &&
+     typeof mapped.incline==='string' && /^[+-]?[0-9]+(?:\.[0-9]+)?%$/.test(mapped.incline) &&
+     Number.isFinite(parseFloat(mapped.incline))){
+    notes.push('Incline field task: compare the mapped way incline magnitude '+Math.abs(parseFloat(mapped.incline))+'% with the local model maximum '+o.maxSampledGradePercent.toFixed(1)+'%. The mapped direction, sampling extent and measurement method may differ; neither value verifies the other.');
+  }
   if(target.osmId===66775791){
     // Architect's documented design, not a simulated hydrology result.
     // No assumption about the visibility, accessibility or depth of the swale.
