@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {ridgeCapSurfaceSample,ridgeCapTint,equalRoofBufferAttribute,stoneMicroreliefSample,gableBrickHeight,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {compactRuntimeTrimCorners,ridgeCapSurfaceSample,ridgeCapTint,equalRoofBufferAttribute,stoneMicroreliefSample,gableBrickHeight,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const decodeRoof=async detail=>{
@@ -1415,4 +1415,37 @@ for(const detail of ['high','low']){
  }
  const scene=await decodeRoof(detail);
  scene.traverse(m=>{if(m.isMesh){const n=m.geometry.attributes.normal;for(let i=0;i<n.count;i++)assert(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<1e-4);}});
+}
+
+
+// Runtime fallback trim is indexed after the complete surface attributes
+// have been generated. Check the actual procedural model on the same mapped
+// base, and preserve every complete expanded corner on the baked reference.
+{
+ const names=[['South wing stone rake bands',96],['South wing slate eave edging',60]];
+ const attrs=['position','normal','uv','color'],keys=['positions','normals','uv','colors'];
+ for(const baked of [false,true]){
+  const root=baked?attachCampusSuzzalloBakedRoofLOD(T,entry,await decodeRoof('high'),await decodeRoof('low')):attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
+  assert(root);
+  try{
+   for(const level of root.children[0].levels)for(const [name,corners] of names){
+    let mesh;level.object.traverse(o=>{if(o.isMesh&&(o.name===name||o.material.name===name))mesh=o;});
+    assert(mesh);
+    const g=mesh.geometry;assert(g.index);assert.equal(g.index.count,corners);
+    assert(g.attributes.position.count<corners);
+    const expanded=attrs.map(k=>{const a=g.attributes[k],out=new Float32Array(corners*a.itemSize);
+      for(let i=0;i<corners;i++)for(let c=0;c<a.itemSize;c++)out[i*a.itemSize+c]=a.array[g.index.getX(i)*a.itemSize+c];
+      return out;
+    });
+    const compact=compactRuntimeTrimCorners(...expanded);
+    assert.equal(compact.indices.length,corners);
+    for(let j=0;j<attrs.length;j++){
+     const size=g.attributes[attrs[j]].itemSize;
+     for(let i=0;i<corners;i++)for(let c=0;c<size;c++)
+      assert(Object.is(expanded[j][i*size+c],compact[keys[j]][compact.indices[i]*size+c]));
+    }
+   }
+  }finally{model.remove(root);}
+  assert.equal(model.children.length,before);
+ }
 }
