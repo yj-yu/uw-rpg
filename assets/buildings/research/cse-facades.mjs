@@ -115,7 +115,8 @@ export function researchPlan(b) {
      part("metal",0,h-1.80,span,.06,.075,.31,"bottom");
      part("metal",0,h-1.90,span,.14,.055,.31,"skirt");
      for(const side of [-1,1])
-      part("metal",side*(span/2-.025),h-1.385,.05,.83,.075,.31,"post");
+      // Fit the post between the rail faces; retain the 10 mm glazing drain gap.
+      part("metal",side*(span/2-.025),h-1.385,.05,.77,.075,.31,"post");
     }
    }
   }

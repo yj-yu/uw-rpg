@@ -253,6 +253,10 @@ for(const b of hits){
    assert(Math.abs(top.y-top.ht/2-g.y-g.ht/2)<1e-8);
    assert(Math.abs(g.y-g.ht/2-(bottom.y+bottom.ht/2)-.01)<1e-8);
    assert(Math.abs(skirt.y+skirt.ht/2-(bottom.y-bottom.ht/2))<1e-8);
+   for(const post of posts){
+    assert(Math.abs(post.y-post.ht/2-(bottom.y+bottom.ht/2))<1e-8);
+    assert(Math.abs(post.y+post.ht/2-(top.y-top.ht/2))<1e-8);
+   }
    const ux=(a1[0]-a0[0])/len,uz=(a1[1]-a0[1])/len;
    for(const q of parts){
     const u=(q.x-a0[0])*ux+(q.z-a0[1])*uz,v=(q.x-a0[0])*nx+(q.z-a0[1])*nz;
