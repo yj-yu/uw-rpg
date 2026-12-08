@@ -1070,3 +1070,28 @@ test('malformed unrelated road entries and sparse mapped nodes never crash other
     assert.deepEqual(select(w,open,()=>7),select({...world,roads:[water]},open,()=>7));
   }
 });
+
+
+test('mapped fragment length follows bends and counts duplicate nodes as zero',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0],[20,0],[20,15]]}]};
+  const [p]=append([],w,open,terrainStub(()=>7));
+  assert.deepEqual(p.mappedWayExtent,{lengthMetres:35,validatedApproachMetres:6});
+  assert(p.story.includes('35.0 m mapped OSM way fragment'));
+  assert(p.story.includes('rest of this way has not been checked'));
+  assert(p.story.includes('not the length of the entire named trail'));
+});
+test('mapped way extent is invariant to node reversal and does not change reward identity',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0],[20,15]]}]};
+  const [a]=select(w,open,()=>7);
+  const [b]=select({...w,roads:[{...w.roads[0],points:w.roads[0].points.slice().reverse()}]},open,()=>7);
+  assert.deepEqual(a.mappedWayExtent,{lengthMetres:35,validatedApproachMetres:6});
+  assert.deepEqual(a.mappedWayExtent,b.mappedWayExtent);
+  assert.equal(a.name,b.name);
+  assert.equal(a.osmId,b.osmId);
+});
+test('real mapped way excerpt retains full polyline length independently of local clearance',()=>{
+  const [p]=select({...world,roads:[trail]},open,()=>7);
+  const expected=Math.round(trail.points.slice(1).reduce((s,b,i)=>s+Math.hypot(b[0]-trail.points[i][0],b[1]-trail.points[i][1]),0)*10)/10;
+  assert.equal(p.mappedWayExtent.lengthMetres,expected);
+  assert.equal(p.mappedWayExtent.validatedApproachMetres,6);
+});
