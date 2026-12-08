@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as T from 'three';
+import {makeTerrain} from '../../systems/terrain.js';
+import {crosswalkPlan,paintCrosswalks,markingRectangles} from './crosswalks.mjs';
+const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
+const point=(x,z,id,props={})=>({geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]},properties:{OBJECTID:id,CATEGORY:'XWK',CURRENT_STATUS:'INSVC',APPROACH:'N',...props}});
+const world={origin,roads:[
+{id:1,tags:{highway:'secondary',name:'University Way NE',width:'9'},points:[[0,-30],[0,30]]},
+{id:2,tags:{highway:'residential',name:'NE 45th Street'},points:[[-30,0],[30,0]]},
+{id:3,tags:{highway:'secondary',bridge:'yes'},points:[[30,-30],[30,30]]}]};
+const data={features:[point(1,10,1),point(1,10,1),point(0,20,2,{CURRENT_STATUS:'REMOVED'}),point(30,15,3),point(0,0,4,{APPROACH:''}),point(0,-15,5,{MARKING_TYPE:'LADER'})]};
+const plan=crosswalkPlan(world,data);
+assert.equal(plan.sites.length,2);assert.equal(plan.rejected,4);
+assert.equal(plan.sites[0].roadId,1);assert.equal(plan.sites[0].width,9);
+assert.equal(plan.sites[1].style,'ladder');
+const ladder=markingRectangles(plan.sites[1]),parallel=markingRectangles({...plan.sites[1],style:'edges'});
+assert.equal(parallel.length,2);
+assert.equal(ladder.length,7); // two edges and five centered rungs at 1.52 m spacing for a 9 m road
+assert.deepEqual(ladder.slice(0,2),parallel);
+assert.equal(ladder.filter(r=>r.l===2.7).length,5);
+assert(ladder.every(r=>Math.abs(r.across)+r.w/2<=plan.sites[1].width/2));
+assert.equal(crosswalkPlan(world,{features:[point(0,-15,6,{MARKING_TYPE:'PARSL'})]}).sites[0].style,'edges');
+assert.equal(crosswalkPlan(world,{features:[point(0,-15,7,{MARKING_TYPE:' LADDER '})]}).sites[0].style,'ladder');
+assert.equal(crosswalkPlan(world,{features:[point(0,-15,8,{MARKING_TYPE:'ZEBRA'})]}).sites[0].style,'bars');
+assert.equal(crosswalkPlan({...world,origin:null},data).sites.length,0);
+
+const roadFor=(tags,points=[[0,-30],[0,30]])=>({id:100,tags:{highway:'secondary',...tags},points});
+const sample=(road,p=point(0,10,100))=>crosswalkPlan({origin,roads:[road]},{features:[p]});
+assert(Math.abs(sample(roadFor({width:'30 ft'})).sites[0].width-9.144)<1e-9);
+assert.equal(sample(roadFor({highway:'service',service:'driveway'})).sites[0].width,3.35);
+assert.equal(sample(roadFor({oneway:'yes',lanes:'2'})).sites[0].width,6.5);
+assert.equal(sample(roadFor({width:'9;11'})).sites[0].width,9);
+for(const tags of [{bridge:'viaduct'},{tunnel:'building_passage'},{indoor:'yes'},{area:'yes'},{layer:'1'},{layer:'bad'},{layer:''}])assert.equal(sample(roadFor(tags)).sites.length,0);
+assert.equal(sample(roadFor({bridge:'no',tunnel:'no',layer:'0'})).sites.length,1);
+assert.equal(sample(roadFor({},[[0,-30],null,[0,30]])).sites.length,0);
+for(const coordinates of [[],[origin[0]],'invalid',[NaN,origin[1]]])assert.equal(sample(roadFor({}),{...point(0,10,100),geometry:{type:'Point',coordinates}}).rejected,1);
+
+const scene=new T.Scene(),height=(x,z)=>10+x*.2+z*.05+Math.sin(z*.4)*.25;
+const group=paintCrosswalks(T,scene,plan,height);
+assert.equal(group.children.length,1);
+const pos=group.children[0].geometry.attributes.position;
+for(let i=0;i<pos.count;i++)assert(Math.abs(pos.getY(i)-height(pos.getX(i),pos.getZ(i))-.14)<1e-5);
+const index=group.children[0].geometry.index;
+for(let i=0;i<index.count;i+=3)for(let j=0;j<3;j++){
+ const a=index.getX(i+j),b=index.getX(i+(j+1)%3);
+ assert(Math.hypot(pos.getX(a)-pos.getX(b),pos.getZ(a)-pos.getZ(b))<=Math.SQRT2*.65+1e-5);
+}
+console.log('Fixture assertions passed: match, duplicate, retired, bridge, ambiguity, SDOT ladder/parallel codes, rung geometry, subdivided nonlinear DEM height.');
+if(process.argv.includes('--real')){
+ const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+ const data=JSON.parse(fs.readFileSync(new URL('./crosswalks.geojson',import.meta.url),'utf8'));
+ const plan=crosswalkPlan(world,data);
+ assert(plan.sites.length>0,'No SDOT point could be aligned to mapped road');
+ assert.equal(plan.sites.length+plan.rejected,data.features.length);
+ const ladder=plan.sites.filter(s=>s.mark==='LADER');
+ assert(ladder.length>0,'Expected the actual SDOT ladder code');
+ assert(ladder.every(s=>s.style==='ladder'&&markingRectangles(s).length>2));
+ const parallel=plan.sites.filter(s=>s.mark==='PARSL');
+ assert(parallel.every(s=>s.style==='edges'&&markingRectangles(s).length===2));
+ console.log('SDOT ladder:',ladder.length,'parallel:',parallel.length);
+ const realScene=new T.Scene();
+ const terrain=makeTerrain(T,realScene,JSON.parse(fs.readFileSync('data/terrain.json','utf8')));
+ const group=paintCrosswalks(T,realScene,plan,terrain.height);
+ const realPos=group.children[0].geometry.attributes.position;
+ assert(realPos.count>0);
+ for(let i=0;i<realPos.count;i++)assert(Math.abs(realPos.getY(i)-terrain.height(realPos.getX(i),realPos.getZ(i))-.14)<.003,'Crosswalk must follow actual DEM');
+ fs.writeFileSync('udistrict-crosswalk-review.json',JSON.stringify({source:data.source,records:data.features.length,matched:plan.sites.length,rejected:plan.rejected,sites:plan.sites},null,2));
+ console.log('Live inventory:',data.features.length,'matched:',plan.sites.length,'rejected:',plan.rejected);
+}
+
+import {warningPlan,warningGeometry,paintWarnings} from './curb-warnings.mjs';
+const ramp=(x,z,id,props={})=>point(x,z,id,{CATEGORY:'SINGLE',DETWARN_EXISTS:'Y',DETWARN_COLOR:'YELLOW',...props});
+const crossing={x:0,z:0,ux:0,uz:1,width:9,depth:3,id:'X1',roadId:1,roadName:'University Way NE'};
+const wp=warningPlan(world,{sites:[crossing]},{features:[ramp(5.4,0,1),ramp(5.4,0,1),ramp(-5.4,0,2),ramp(4.1,0,3),ramp(5.4,3,4),ramp(5.4,0,5,{DETWARN_EXISTS:'N'}),ramp(5.4,0,6,{CATEGORY:'SHARED'}),ramp(5.4,.1,7)]});
+assert.equal(wp.sites.length,2);
+assert.deepEqual(wp.rejected,{invalid:2,unmatched:2,ambiguous:0,duplicate:2});
+assert(Math.abs(wp.sites[0].x-5.4)<1e-7);
+assert.equal(wp.sites[0].side,-1);
+assert.equal(wp.sites[1].side,1);
+assert.equal(warningPlan(world,{sites:[crossing,{...crossing,id:'X2',z:.1}]},{features:[ramp(5.4,0,8)]}).rejected.ambiguous,1);
+// Positive X is east. A ramp east of a north/south road must face west.
+const directionPlan=warningPlan(world,{sites:[crossing]},{features:[
+ ramp(5.4,0,10,{DIRECTION:'W',RAMP_WIDTH:60,DETWARN_COLOR:'GRY'}),
+ ramp(-5.4,0,11,{DIRECTION:'W',RAMP_WIDTH:48}),
+ ramp(-5.4,0,12,{DIRECTION:'E',RAMP_WIDTH:48,DETWARN_COLOR:'FL-YLW'}),
+ ramp(5.4,1,13,{DIRECTION:'W',RAMP_WIDTH:144})
+]});
+assert.equal(directionPlan.sites.length,2);
+assert.equal(directionPlan.rejected.unmatched,2);
+assert.equal(directionPlan.sites[0].width,60*.0254);
+assert.equal(directionPlan.sites[0].color,0x777777);
+assert.equal(directionPlan.sites[1].color,0xece53c);
+assert.equal(directionPlan.sites[0].widthSource,'SDOT ramp width (inches)');
+assert.equal(wp.sites[0].widthSource,'illustrative fallback');
+const wg=warningGeometry(wp.sites[0],height);
+for(let i=0;i<wg.panel.length;i+=3)assert(Math.abs(wg.panel[i+1]-height(wg.panel[i],wg.panel[i+2])-.14)<1e-8);
+for(let i=0;i<wg.domes.length;i+=3){const y=wg.domes[i+1]-height(wg.domes[i],wg.domes[i+2]);assert(Math.abs(y-.14)<1e-8||Math.abs(y-.145)<1e-8);}
+assert(wg.panelIndex.every(i=>i>=0&&i<wg.panel.length/3));
+assert(wg.domeIndex.every(i=>i>=0&&i<wg.domes.length/3));
+assert.equal(paintWarnings(T,new T.Scene(),wp,height).children.length,2);
+console.log('Detectable warning fixture passed: real point preservation, side, rejection, dome geometry, DEM and Three.js batching.');
+if(process.argv.includes('--real')){
+ const w=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+ const c=JSON.parse(fs.readFileSync(new URL('./crosswalks.geojson',import.meta.url),'utf8'));
+ const ramps=JSON.parse(fs.readFileSync(new URL('./curb-warnings.geojson',import.meta.url),'utf8'));
+ const p=warningPlan(w,crosswalkPlan(w,c),ramps);
+ assert.equal(p.sites.length+Object.values(p.rejected).reduce((a,b)=>a+b,0),ramps.features.length);
+ assert(p.sites.length>0,'No unambiguous in-service warning panel aligned to a mapped marked crossing');
+ const realScene=new T.Scene();
+ const terrain=makeTerrain(T,realScene,JSON.parse(fs.readFileSync('data/terrain.json','utf8')));
+ const group=paintWarnings(T,realScene,p,terrain.height);
+ assert(group.children.length>0);
+ let vertices=0;
+ for(const mesh of group.children){
+  const attr=mesh.geometry.attributes.position;
+  vertices+=attr.count;
+  for(let i=0;i<attr.count;i++){
+   const dy=attr.getY(i)-terrain.height(attr.getX(i),attr.getZ(i));
+   assert(Math.min(Math.abs(dy-.14),Math.abs(dy-.145))<.003,'Warning vertices must follow actual DEM');
+  }
+ }
+ console.log('Warning geometry vertices:',vertices,'inventory-width sites:',p.sites.filter(s=>s.widthSource.startsWith('SDOT')).length);
+ fs.writeFileSync('udistrict-warning-review.json',JSON.stringify({source:ramps.source,records:ramps.features.length,matched:p.sites.length,rejected:p.rejected,sites:p.sites},null,2));
+ console.log('SDOT warning panels:',ramps.features.length,'matched:',p.sites.length,'rejections:',JSON.stringify(p.rejected));
+}
