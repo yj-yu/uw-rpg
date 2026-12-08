@@ -262,7 +262,15 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         for(const key of ['surface','width','incline']){
           if(typeof t[key]==='string' && t[key].trim())mapEvidence[key]=t[key].trim();
         }
-        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
+        // The source way is a mapped fragment, not the entire named trail.
+        // Only the six-metre local approach was checked for collision and grade.
+        // Sort segment lengths so reversing OSM node order cannot alter rounding.
+        const lengths=r.points.slice(1).map((b,i)=>Math.hypot(b[0]-r.points[i][0],b[1]-r.points[i][1]));
+        const length=lengths.sort((a,b)=>a-b).reduce((sum,v)=>sum+v,0);
+        const roundedLength=Math.round(length*10)/10;
+        const mappedWayExtent=Number.isFinite(roundedLength)&&roundedLength>=6
+          ?{lengthMetres:roundedLength,validatedApproachMetres:p.observation.approachMetres}:null;
+        result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(mappedWayExtent?{mappedWayExtent}:{}),...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
   }
@@ -523,6 +531,8 @@ function withFieldNotes(target) {
   if(steep)notes.push(steep);
   if(alt&&alternateSteep)notes.push(alternateSteep);
   if(alt&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
+  const extent=target.mappedWayExtent;
+  if(extent)notes.push('Field task: compare the '+extent.lengthMetres.toFixed(1)+' m mapped OSM way fragment with the '+extent.validatedApproachMetres+' m locally validated approach. The rest of this way has not been checked for walking clearance; this is not the length of the entire named trail or a verified route.');
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
