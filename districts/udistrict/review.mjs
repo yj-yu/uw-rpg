@@ -2,6 +2,21 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
+// The intercepted review HTML can load before the background server listens.
+async function waitForModule(){
+ const url='http://127.0.0.1:8000/node_modules/three/build/three.module.js';
+ let last;
+ for(let i=0;i<40;i++){
+  try{
+   const response=await fetch(url,{method:'HEAD',signal:AbortSignal.timeout(1000)});
+   if(response.ok&&/javascript/i.test(response.headers.get('content-type')||''))return;
+   last='HTTP '+response.status+' '+response.headers.get('content-type');
+  }catch(e){last=String(e);}
+  await new Promise(resolve=>setTimeout(resolve,250));
+ }
+ throw Error('Review HTTP server did not serve Three.js: '+last);
+}
+await waitForModule();
 const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:1440,height:900}});
 try {
@@ -30,16 +45,20 @@ try {
   const warnings=warningPlan(world,plan,await (await fetch('/districts/udistrict/curb-warnings.geojson')).json());
   const names=streetNamePlan(world,await (await fetch('/districts/udistrict/street-names.geojson')).json());
   const signals=signalPlan(world,plan,await (await fetch('/districts/udistrict/signals.geojson')).json(),warnings,names);
-  const sceneTarget=warnings.sites.find(s=>/University Way/i.test(s.roadName))||warnings.sites[0];
-  const site=plan.sites.find(s=>s.id===sceneTarget?.crossingId)||plan.sites.find(s=>/University Way/i.test(s.roadName))||plan.sites[0];
   const scene=new T.Scene();scene.background=new T.Color(0xb5c8dc);
   scene.add(new T.HemisphereLight(0xffffff,0x65745b,2));
   const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(100,250,80);scene.add(sun);
   const terrain=makeTerrain(T,scene,await (await fetch('/data/terrain.json')).json());
   buildStreets(T,scene,world.roads,terrain.height);
+  const crossingGroup=paintCrosswalks(T,scene,plan,terrain.height);
+  const renderedCrossingIds=new Set(crossingGroup.userData.renderedIds);
+  const renderedCrossings=plan.sites.filter(s=>renderedCrossingIds.has(s.id));
+  if(!renderedCrossings.length)throw Error('No crossing rendered with valid DEM');
+  const sceneTarget=warnings.sites.find(s=>renderedCrossingIds.has(s.crossingId)&&/University Way/i.test(s.roadName))||warnings.sites.find(s=>renderedCrossingIds.has(s.crossingId));
+  const site=renderedCrossings.find(s=>s.id===sceneTarget?.crossingId)||renderedCrossings.find(s=>/University Way/i.test(s.roadName))||renderedCrossings[0];
   const batches=createBuildingBatches(T,scene,terrain.height);
   for(const b of world.buildings)if(b.points.some(p=>Math.hypot(p[0]-site.x,p[1]-site.z)<200))batches.add(b,parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2));
-  batches.finish();paintCrosswalks(T,scene,plan,terrain.height);const warningGroup=paintWarnings(T,scene,warnings,terrain.height);const signGroup=paintStreetNames(T,scene,names,terrain.height);const signalGroup=paintSignals(T,scene,signals,terrain.height);
+  batches.finish();const warningGroup=paintWarnings(T,scene,warnings,terrain.height);const signGroup=paintStreetNames(T,scene,names,terrain.height);const signalGroup=paintSignals(T,scene,signals,terrain.height);
   const camera=new T.PerspectiveCamera(50,innerWidth/innerHeight,.2,1000);
   const h=terrain.height(site.x,site.z);
   camera.position.set(site.x+site.ux*16+site.uz*4,h+11,site.z+site.uz*16-site.ux*4);
@@ -56,7 +75,7 @@ try {
   const renderedSignals=signals.sites.filter(s=>renderedSignalIds.has(s.id));
   const signal=renderedSignals.find(s=>/University Way/i.test(s.roadName))||renderedSignals[0];
   if(signal)window.__signalCloseup=()=>{const y=terrain.height(signal.x,signal.z);camera.position.set(signal.x+Math.sin(signal.vehicleYaw)*12,y+5,signal.z+Math.cos(signal.vehicleYaw)*12);camera.lookAt(signal.x,y+3,signal.z);renderer.render(scene,camera);};
-  return {signalProps:signalGroup.userData.count,signalPropsPlanned:signalGroup.userData.planned,signalRejectedTerrain:signalGroup.userData.rejectedTerrain,signalRejectedGeometry:signalGroup.userData.rejectedGeometry,signalTarget:signal||null,streetNames:signGroup.userData.count,streetNamesPlanned:names.sites.length,streetNamePoles:signGroup.userData.poleCount,streetNamesRejectedTerrain:signGroup.userData.rejectedTerrain,streetNameTarget:sign||null,site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,warningPanels:warningGroup.userData.count,warningPanelsPlanned:warningGroup.userData.planned,warningPanelsRejectedTerrainOrGeometry:warningGroup.userData.rejectedTerrainOrGeometry,warningTarget:target||null};
+  return {signalProps:signalGroup.userData.count,signalPropsPlanned:signalGroup.userData.planned,signalRejectedTerrain:signalGroup.userData.rejectedTerrain,signalRejectedGeometry:signalGroup.userData.rejectedGeometry,signalTarget:signal||null,streetNames:signGroup.userData.count,streetNamesPlanned:names.sites.length,streetNamePoles:signGroup.userData.poleCount,streetNamesRejectedTerrain:signGroup.userData.rejectedTerrain,streetNameTarget:sign||null,site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,crossingsRendered:crossingGroup.userData.count,crossingsRejectedTerrainOrGeometry:crossingGroup.userData.rejectedTerrainOrGeometry,warningPanels:warningGroup.userData.count,warningPanelsPlanned:warningGroup.userData.planned,warningPanelsRejectedTerrainOrGeometry:warningGroup.userData.rejectedTerrainOrGeometry,warningTarget:target||null};
  });
  await page.screenshot({path:'udistrict-crosswalk-webgl.png'});
  if(info.warningTarget){await page.evaluate(()=>window.__warningCloseup());await page.screenshot({path:'udistrict-warning-closeup-webgl.png'});}
