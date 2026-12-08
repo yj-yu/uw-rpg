@@ -1325,3 +1325,37 @@ test('numeric incline presentation is bounded and consistent with the comparison
   assert(p.story.includes('mapped way incline magnitude 0.7%'));
   assert(!p.story.includes(incline));
 });
+
+test('pedestrian field audit uses actual mapped tag distinctions at three validated checkpoints',()=>{
+  const mapped={...world,roads:[trail,water,sidewalk]};
+  const targets=append([],mapped,open,terrainStub(()=>7));
+  assert.equal(targets.length,3);
+  const [a,b,c]=targets;
+  assert.deepEqual(a.pedestrianEvidence,{highway:'cycleway',foot:'designated',basis:'explicit-foot-tag'});
+  assert.deepEqual(b.pedestrianEvidence,{highway:'footway',foot:'yes',basis:'explicit-foot-tag'});
+  assert.deepEqual(c.pedestrianEvidence,{highway:'footway',foot:null,basis:'mapped-footway'});
+  assert(a.story.includes('Pedestrian map evidence: foot=designated'));
+  assert(b.story.includes('Pedestrian map evidence: foot=yes'));
+  assert(c.story.includes('without an explicit foot tag'));
+  assert(c.story.includes('Field audit: compare foot=designated'));
+  assert(c.story.includes('not proof of a continuous accessible route or current legal access'));
+  assert.deepEqual(targets.map(t=>[t.name,t.osmId,t.x,t.z]),select(mapped,open,()=>7).map(t=>[t.name,t.osmId,t.x,t.z]));
+});
+test('pedestrian field audit omits missing, reserved or differently tagged peer checkpoints',()=>{
+  const mapped={...world,roads:[trail,water,sidewalk]};
+  for(const roads of [[trail,sidewalk],[trail,{...water,tags:{...water.tags,foot:'permissive'}},sidewalk],
+    [trail,water,{...sidewalk,tags:{...sidewalk.tags,foot:'yes'}}]]){
+    const targets=append([],{...mapped,roads},open,terrainStub(()=>7));
+    assert(targets.every(t=>!t.story.includes('Field audit: compare foot=')));
+  }
+  const [first]=select(mapped,open,()=>7);
+  const reserved=append([{name:first.name,x:first.x,z:first.z}],mapped,open,terrainStub(()=>7));
+  assert(reserved.every(t=>!t.story.includes('Field audit: compare foot=')));
+});
+test('pedestrian field audit follows an independently validated rail-trail fallback',()=>{
+  const mapped={...world,roads:[west,water,sidewalk]};
+  const targets=append([],mapped,open,terrainStub(()=>7));
+  assert.equal(targets.length,3);
+  assert.equal(targets[0].osmId,west.id);
+  assert(targets[2].story.includes('Field audit: compare foot=designated'));
+});
