@@ -673,6 +673,19 @@ export function stoneMicroreliefSample(x,y){
   const dv=Math.cos(a)+.9*Math.sin(b)-.2*Math.cos(c);
   return [h,Math.round(230+25*Math.min(1,Math.hypot(du,dv)/3.5))];
 }
+export function rakeBandUV(t,d,y,nt,nd,ny,roof){
+  // Use the vertical gable face as the metric atlas. The former skewed
+  // projection changed the apparent grain scale along the inclined bands.
+  const span=roof.end-roof.start,outerT=t<span/2?-.018:span+.018;
+  const dist=Math.abs(t-outerT),pitch=2*(roof.ridge-roof.eave)/(roof.far-roof.near);
+  const scale=Math.hypot(1,pitch),repeat=.48;
+  if(Math.abs(nt)>.5)return [d/repeat,y/repeat];
+  if(Math.abs(ny)<.5)return [(d+Math.sign(nd)*dist)/repeat,y/repeat];
+  // Unfold each sloping top/underside from its common front edge, using
+  // the perpendicular to that slope. The hard ridge has separate islands;
+  // do not stretch either slope to force continuity at the inner corner.
+  return [(d+Math.sign(nd)*pitch*dist/scale)/repeat,(y+Math.sign(ny)*dist/scale)/repeat];
+}
 function addRakeStone(T,p,scenes,baked){
   const name='South wing stone rake bands';
   const meshes=[];
@@ -714,11 +727,6 @@ function addRakeStone(T,p,scenes,baked){
   rough.generateMipmaps=true;rough.needsUpdate=true;
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
   const ux=bx-ax,uz=bz-az,dx=cx-ax,dz=cz-az;
-  const repeat=.48; // illustrative world-space texture period, not a stone-block size
-  // The two sloped returns have equal pitch. Unfold the rake along its
-  // actual surface length, not its horizontal projection, to keep the
-  // mineral texture metric and continuous across the ridge.
-  const rakeLengthScale=Math.hypot(1,2*(p.roof.ridge-p.roof.eave)/(p.roof.far-p.roof.near));
   for(const mesh of meshes){
     const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
     const uv=new Float32Array(a.count*2),normals=new Float32Array(a.count*3);
@@ -727,22 +735,9 @@ function addRakeStone(T,p,scenes,baked){
       const t=x*ux+z*uz-p.roof.start,d=x*dx+z*dz-p.roof.near,y=a.getY(i)-p.roof.eave;
       const normal=rakeBandFaceNormal([n.getX(i),n.getY(i),n.getZ(i)],[ux,uz],[dx,dz],p.roof);
       normals.set(normal,i*3);
-      const nt=Math.abs(normal[0]*ux+normal[2]*uz),nd=Math.abs(normal[0]*dx+normal[2]*dz),ny=Math.abs(normal[1]);
-      // Unfold the top, exposed vertical band and underside together.
-      // The earlier independent front projection jumped in both U and V
-      // at the upper edge, producing a discontinuity in the mineral grain.
-      // The same phase follows the lower edge and both sides of the ridge.
-      const span=p.roof.end-p.roof.start,sign=t<span/2?-1:1;
-      const outerT=sign<0?-.018:span+.018;
-      const topY=(p.roof.ridge-p.roof.eave)*(1-Math.abs(d-(p.roof.far-p.roof.near)/2)/((p.roof.far-p.roof.near)/2));
-      const across=d*rakeLengthScale;
-      // Unfold the terminal face from the exposed front edge as well; U
-      // advances by the actual 18 mm return depth, with the same vertical V.
-      const pair=ny>=nt&&ny>=nd
-        ?[across,n.getY(i)>0?t:2*outerT-t+sign*.16]
-        :nt>=nd?[across,outerT+sign*(topY-y)]
-        :[across+(d<(p.roof.far-p.roof.near)/2?-1:1)*Math.abs(t-outerT),outerT+sign*(topY-y)];
-      uv[2*i]=pair[0]/repeat;uv[2*i+1]=pair[1]/repeat;
+      const nt=normal[0]*ux+normal[2]*uz,nd=normal[0]*dx+normal[2]*dz;
+      const pair=rakeBandUV(t,d,y,nt,nd,normal[1],p.roof);
+      uv[2*i]=pair[0];uv[2*i+1]=pair[1];
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
