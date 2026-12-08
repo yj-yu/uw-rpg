@@ -270,6 +270,17 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
           if(t.railway==='abandoned')story+=' OpenStreetMap tags this active cycleway with railway=abandoned. Field task: distinguish the former rail alignment from the current public trail; the railway tag does not mean the cycleway is closed.';
           else if(t.railtrail==='yes')story+=' OpenStreetMap marks this active cycleway as railtrail=yes. Field task: record the mapped rail-trail heritage separately from current walking access.';
         }
+        // These mapped designations describe the selected way, not a surveyed
+        // lane layout. Do not infer segregation from a missing/unknown tag.
+        if(site.road==='Burke-Gilman Trail' && t.bicycle==='designated' && t.foot==='designated'){
+          if(t.segregated==='no'){
+            mapEvidence.segregated='no';
+            story+=' Field task: observe the mapped shared walking and cycling corridor (OSM segregated=no). Keep space for other trail users; the tag does not establish current markings or traffic conditions.';
+          }else if(t.segregated==='yes'){
+            mapEvidence.segregated='yes';
+            story+=' Field task: compare the mapped separation of walking and cycling space (OSM segregated=yes) with the virtual scene. The tag does not establish current markings or physical barriers.';
+          }
+        }
         result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
