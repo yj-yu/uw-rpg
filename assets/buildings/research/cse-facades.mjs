@@ -844,7 +844,14 @@ export function researchPlan(b) {
       // is a street-facing approximation, not a surveyed atrium reconstruction.
       const aw=bay*.86;
       add("glass",t,y+fh*.5,aw,fh-.10,.11,.10);
-      for(const k of [-1,0,1])add("metal",t+k*aw/2,y+fh*.5,.075,fh-.05,.22,.18);
+      // Seat the atrium mullions on the modeled pane sill and beneath the
+      // continuous 110 mm head rail; the old profiles overlapped the head
+      // and protruded past the pane. Estimated sections, not surveyed.
+      const postBottom=y+.05,postTop=y+fh-.11;
+      for(const k of [-1,0,1]){
+       add("metal",t+k*aw/2,(postBottom+postTop)/2,.075,postTop-postBottom,.22,.18);
+       panels.at(-1).allenAtriumMullion=true;
+      }
       add("metal",t,y+fh*.5,aw,.06,.20,.18);
       add("metal",t,y+fh-.055,aw,.11,.22,.18);
       // UW-hosted Ed LaCasse LMN_UW_039: the atrium glazing has a fine

@@ -304,6 +304,18 @@ for(const b of hits){
    const rails=p.panels.filter(q=>q.mat==='metal'&&q.ht===.045&&q.d===.12&&q.angle===pane.angle&&Math.abs(along(q))<1e-7&&Math.abs(outward(q)-.09)<1e-7&&Math.abs(q.y-pane.y)<story/2);
    assert.equal(rails.length,2);
    assert(rails.every(q=>Math.abs(Math.abs(q.y-pane.y)-story*.25)<1e-8&&q.w<pane.w));
+   const posts=p.panels.filter(q=>q.allenAtriumMullion&&q.angle===pane.angle&&Math.abs(q.y-pane.y)<story/2);
+   assert.equal(posts.length,3);
+   const heads=p.panels.filter(q=>q.mat==='metal'&&q.ht===.11&&q.d===.22&&q.angle===pane.angle&&Math.abs(along(q))<1e-7&&Math.abs(q.y-pane.y-story/2+.055)<1e-8);
+   assert.equal(heads.length,1);
+   for(const q of posts){
+    assert(Math.abs(q.y-q.ht/2-(pane.y-pane.ht/2))<1e-8);
+    assert(Math.abs(q.y+q.ht/2-(heads[0].y-heads[0].ht/2))<1e-8);
+    assert(Math.abs(outward(q)-.08)<1e-7);
+    assert.equal(q.w,.075);
+   }
+   const offsets=posts.map(along).sort((a,b)=>a-b);
+   assert(Math.abs(offsets[0]+pane.w/2)<1e-7&&Math.abs(offsets[1])<1e-7&&Math.abs(offsets[2]-pane.w/2)<1e-7);
    const pair=braces.filter(q=>Math.abs(q.y-pane.y)<1e-8);
    assert.equal(pair.length,pane.y<story*4?2:0);
    for(const q of pair){
