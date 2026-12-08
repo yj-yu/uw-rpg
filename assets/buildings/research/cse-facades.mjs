@@ -981,11 +981,20 @@ export function researchPlan(b) {
       add("plinth",t,y+fh*.24,w+.14,.13,.20,.12);
      }
      if(f===profile.floors-1){
-      add("metal",t,h-.52,bay-margin,.96,.16,.09);
-      // The UW-hosted exterior photo shows closely spaced vertical standing seams.
-      // Approximate the rib rhythm on the existing metal crown, not a measured panel schedule.
-      const crownWidth=bay-margin,ribs=Math.max(1,Math.round(crownWidth/.34));
-      for(let k=0;k<ribs;k++)add("shade",t+crownWidth*((k+.5)/ribs-.5),h-.52,.035,.88,.045,.19);
+      // Ed LaCasse's street and terrace views show a continuous light-gray
+      // standing-seam crown. Keep the original corner clearance and replace
+      // broad brick gaps between adjacent bays with narrow panel joints.
+      // 25 mm is illustrative; reuse the existing silver shade material.
+      const leftGap=j===0?margin/2:Math.min(margin/2,.0125);
+      const rightGap=j===n-1?margin/2:Math.min(margin/2,.0125);
+      const crownWidth=bay-leftGap-rightGap,crownCenter=t+(leftGap-rightGap)/2;
+      const ribs=Math.max(1,Math.round((bay-margin)/.34));
+      add("shade",crownCenter,h-.52,crownWidth,.96,.16,.09);
+      panels.at(-1).allenCrown={edge:e.i,bay:j};
+      for(let k=0;k<ribs;k++){
+       add("shade",crownCenter+crownWidth*((k+.5)/ribs-.5),h-.52,.035,.88,.045,.19);
+       panels.at(-1).allenCrownRib=true;
+      }
      }
     }
    }

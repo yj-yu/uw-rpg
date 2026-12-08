@@ -127,15 +127,31 @@ for(const b of hits){
    const mullion=gable.find(q=>q.mat==='shade'&&q.w===.11&&Math.hypot(q.x-a.x,q.z-a.z)<.06);
    assert(mullion);assert.equal(mullion.ht,a.ht);
   }
-  // Crown ribs must remain within their metal backing panel and use a narrow pitch.
-  const crown=p.panels.filter(a=>a.mat==='metal'&&a.ht===.96);
-  const ribs=p.panels.filter(a=>a.mat==='shade'&&a.ht===.88&&a.d===.045);
-  assert(crown.length>0&&ribs.length>crown.length*3);
+  // Silver standing-seam crown: narrow joints, original corner clearance,
+  // same rib count and full containment within each revised bay.
+  const crown=p.panels.filter(a=>a.allenCrown);
+  const ribs=p.panels.filter(a=>a.allenCrownRib);
+  assert.equal(crown.length,56);
+  assert(ribs.length>crown.length*3);
   for(const a of crown){
+   const {edge,bay:j}=a.allenCrown;
+   const start=p.ring[edge],end=p.ring[(edge+1)%p.ring.length];
+   const dx=end[0]-start[0],dz=end[1]-start[1],len=Math.hypot(dx,dz);
+   const n=Math.max(1,Math.round(len/3.15)),bay=len/n,margin=Math.min(.12,bay*.07);
+   const left=j===0?margin/2:Math.min(margin/2,.0125),right=j===n-1?margin/2:Math.min(margin/2,.0125);
+   assert.equal(a.mat,'shade');assert(Math.abs(a.w-(bay-left-right))<1e-8);
+   const center=((a.x-start[0])*dx+(a.z-start[1])*dz)/len;
+   assert(Math.abs(center-((j+.5)*bay+(left-right)/2))<1e-7);
+   assert(Math.abs(a.y-(p.h-.52))<1e-8);assert.equal(a.ht,.96);assert.equal(a.d,.16);
+   const next=crown.find(q=>q.allenCrown.edge===edge&&q.allenCrown.bay===j+1);
+   if(next){
+    const gap=((next.x-a.x)*dx+(next.z-a.z)*dz)/len-(a.w+next.w)/2;
+    assert(Math.abs(gap-Math.min(margin,.025))<1e-7);
+   }
    const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
    const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
    const row=ribs.filter(q=>q.angle===a.angle&&Math.abs(outward(q)-.10)<1e-7&&Math.abs(along(q))<a.w/2).sort((q,s)=>along(q)-along(s));
-   assert.equal(row.length,Math.max(1,Math.round(a.w/.34)));
+   assert.equal(row.length,Math.max(1,Math.round((bay-margin)/.34)));
    for(let k=0;k<row.length;k++){
     assert(Math.abs(along(row[k]))+row[k].w/2<=a.w/2+1e-7);
     assert(Math.abs(row[k].y-a.y)<1e-7);

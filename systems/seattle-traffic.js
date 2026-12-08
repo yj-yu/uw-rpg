@@ -2,11 +2,27 @@ import {createNpcRouter} from './npc-routing.js';
 import {createVehicle,placeVehicleOnGround} from './vehicles.js';
 // Fictional AI traffic uses mapped public roads, not recorded traffic volumes.
 const allowed=new Set(['residential','tertiary','secondary','unclassified','living_street']);
+// Adapt the existing UW publicGroundStop guard (systems/codex-targets.js)
+// and KAIST campus-roads.js blob 5cb227c85e1e7312c2d4a200917fa165273721f0
+// makeWay's ground-surface exclusion. No new routing algorithm or donor coordinates.
+// Conservative simulation: conditional or directional access is not scheduled.
+function publicMotorRoad(t){
+ const publicAccess=v=>v==null||['yes','designated','permissive','public'].includes(v);
+ const ground=v=>v==null||v===0||typeof v==='string'&&/^[+-]?0+(?:\.0+)?$/.test(v);
+ return allowed.has(t.highway)&&[t.access,t.vehicle,t.motor_vehicle,t.motorcar].every(publicAccess)&&
+  [t.layer,t.level].every(ground)&&[t.bridge,t.tunnel,t.indoor,t.ford,t.area].every(v=>!v||v==='no')&&
+  (!t.opening_hours||t.opening_hours==='24/7')&&(!t.seasonal||t.seasonal==='no')&&
+  (!t.construction||t.construction==='no')&&t.status!=='closed'&&t.smoothness!=='impassable'&&
+  t.junction!=='roundabout'&&t.junction!=='circular'&&
+  (t.oneway==null||['yes','1','true','no','0','false','-1'].includes(t.oneway))&&
+  !Object.keys(t).some(k=>/^(?:disused|abandoned|demolished|razed|removed):highway$|^(?:access|vehicle|motor_vehicle|motorcar):(?:conditional|forward|backward)(?::|$)|^oneway:(?:conditional|vehicle|motor_vehicle|motorcar)(?::|$)/.test(k));
+}
+const finitePoint=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
 export function makeRoadGraph(roads,origin){
  const points=[],adj=[],ids=new Map();
  function node(p){const key=p[0].toFixed(2)+','+p[1].toFixed(2);if(!ids.has(key)){ids.set(key,points.length);points.push(p);adj.push([])}return ids.get(key)}
- for(const r of roads){const t=r.tags||{};if(!allowed.has(t.highway)||['private','no','destination','customers'].some(v=>[t.access,t.motor_vehicle,t.motorcar].includes(v))||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||Number(t.layer)||t.junction==='roundabout')continue;
- for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i];if(!a.every(Number.isFinite)||!b.every(Number.isFinite)||Math.max(Math.hypot(a[0]-origin[0],a[1]-origin[1]),Math.hypot(b[0]-origin[0],b[1]-origin[1]))>1100)continue;
+ for(const r of roads){const t=r?.tags||{};if(!publicMotorRoad(t)||!Array.isArray(r?.points))continue;
+ for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i];if(!finitePoint(a)||!finitePoint(b)||Math.max(Math.hypot(a[0]-origin[0],a[1]-origin[1]),Math.hypot(b[0]-origin[0],b[1]-origin[1]))>1100)continue;
  const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.5)continue;const u=node(a),v=node(b);if(t.oneway!=='-1')adj[u].push([v,d]);if(!['yes','1','true'].includes(t.oneway))adj[v].push([u,d]);}}
  return {points,adj};
 }
