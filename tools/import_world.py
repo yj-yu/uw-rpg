@@ -38,6 +38,44 @@ OVERPASS_ENDPOINTS = ("https://overpass.kumi.systems/api/interpreter",
                       "https://overpass.private.coffee/api/interpreter")
 
 
+# Like the upstream KAIST build_campus.py node/way dictionaries
+# (blob 29c06fb21ae0208cf1993948851c16927cdf867b), identify records
+# by OSM type and id. Overpass already supplies full geometry; reject
+# incomplete records at the mirror boundary rather than dropping features.
+def valid_lonlat(point):
+    return isinstance(point, dict) and all(
+        type(point.get(key)) in (int, float) and -limit <= point[key] <= limit
+        for key, limit in (("lon", 180), ("lat", 90))
+    )
+
+
+def checked_elements(elements, layer):
+    if not isinstance(elements, list):
+        return None
+    seen = {}
+    for row in elements:
+        if not isinstance(row, dict):
+            return None
+        kind, ident, tags = row.get("type"), row.get("id"), row.get("tags")
+        if (kind not in ("node", "way") or (kind == "node" and layer != "vegetation")
+                or type(ident) is not int or ident <= 0
+                or not isinstance(tags, dict)
+                or not all(isinstance(k, str) and isinstance(v, str) for k, v in tags.items())):
+            return None
+        if kind == "node":
+            if not valid_lonlat(row):
+                return None
+        else:
+            geometry = row.get("geometry")
+            if not isinstance(geometry, list) or len(geometry) < 2 or not all(map(valid_lonlat, geometry)):
+                return None
+        key = (kind, ident)
+        if key in seen and seen[key] != row:
+            return None
+        seen[key] = row
+    return list(seen.values())
+
+
 def run_overpass_query(query, layer, require_nonempty=False):
     for endpoint in OVERPASS_ENDPOINTS:
         try:
@@ -46,10 +84,9 @@ def run_overpass_query(query, layer, require_nonempty=False):
         except (SystemExit, TimeoutError) as exc:
             print("Overpass mirror failed:", exc)
             continue
-        elements = candidate.get("elements") if isinstance(candidate, dict) else None
+        elements = checked_elements(candidate.get("elements"), layer) if isinstance(candidate, dict) else None
         if (isinstance(candidate, dict) and not candidate.get("remark")
-                and isinstance(elements, list)
-                and all(isinstance(e, dict) for e in elements)
+                and elements is not None
                 and (elements or not require_nonempty)):
             return elements
         print("Overpass returned an incomplete or invalid response; trying another mirror")
