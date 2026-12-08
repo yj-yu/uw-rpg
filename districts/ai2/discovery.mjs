@@ -607,6 +607,15 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
     attachWaterEvidence(target,terrain,world);
     target.story=withFieldNotes(target);
   }
+  // Compare only two independently validated local checkpoints with the
+  // actual mapped surface tags. Do not imply a connected walk, measured
+  // traction, accessibility, or a current physical surface condition.
+  const waterfront=added.find(t=>t.osmId===66775791 && t.mapEvidence?.surface==='gravel');
+  const sidewalk=added.find(t=>t.osmId===607520191 && t.mapEvidence?.surface==='concrete');
+  if(waterfront && sidewalk){
+    waterfront.story+=' Field comparison: contrast this mapped gravel surface with the concrete at the Northlake Sidewalk checkpoint in the virtual scene. The tags do not establish traction, accessibility, or a connecting route.';
+    sidewalk.story+=' Field comparison: contrast this mapped concrete surface with the gravel at the Waterway 15 checkpoint in the virtual scene. The tags do not establish traction, accessibility, or a connecting route.';
+  }
   landmarks.push(...added);
   return added;
 }
