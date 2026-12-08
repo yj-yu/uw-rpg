@@ -1278,3 +1278,31 @@ test('ambiguous incline values and non-trail way tags do not produce a trail com
   const [a]=append([],{...world,roads:[{...water,tags:{...water.tags,incline:'0.7%'}}]},open,terrainStub(()=>7));
   assert(!a.story.includes('Incline field task:'));
 });
+
+
+test('Waterway 15 width field task distinguishes mapped width from collision probe centers',()=>{
+  const mapped={...water,tags:{...water.tags,width:'2',surface:'gravel'}};
+  const w={...world,roads:[mapped]};
+  const calls=[];
+  const [a]=append([],w,(...args)=>{calls.push(args);return false},terrainStub(()=>7));
+  const [b]=append([],{...world,roads:[water]},open,terrainStub(()=>7));
+  assert.deepEqual([a.name,a.osmId,a.x,a.z,a.observation],[b.name,b.osmId,b.x,b.z,b.observation]);
+  assert(a.story.includes('mapped path width 2 m with the 2 m span between opposite model clearance probe centers'));
+  assert(a.story.includes('neither value establishes usable width or accessibility'));
+  assert(calls.every(args=>args[2]===1));
+  assert(!b.story.includes('Width field task:'));
+});
+test('width field task uses actual numeric metre tags and does not assume width from probes',()=>{
+  for(const width of ['0.8','3.5 m']){
+    const [p]=append([],{...world,roads:[{...water,tags:{...water.tags,width}}]},open,terrainStub(()=>7));
+    assert(p.story.includes('mapped path width '+parseFloat(width)+' m with the 2 m span'));
+  }
+});
+test('unknown, nonpositive, nonfinite or ambiguous widths do not create a width field task',()=>{
+  for(const width of ['0','-2','2;3','2 ft','unknown','9'.repeat(400),null]){
+    const [p]=append([],{...world,roads:[{...water,tags:{...water.tags,width}}]},open,terrainStub(()=>7));
+    assert(!p.story.includes('Width field task:'));
+  }
+  const [p]=append([],{...world,roads:[{...trail,tags:{...trail.tags,width:'2'}}]},open,terrainStub(()=>7));
+  assert(!p.story.includes('Width field task:'));
+});
