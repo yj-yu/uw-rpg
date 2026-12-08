@@ -33,7 +33,8 @@ const P=new Map();const subs=[];const emit=()=>{for(const f of subs)try{f();}cat
 const snd=n=>{try{window.__audio&&__audio.play(n);}catch(_){}};
 const M=8,SNAP=14;
 /* 끄는 동안(그리고 배치 편집 중) 게임 입력 막기: 눌린 Move 키를 풀고, 키 입력은 F2/Esc 말고 게임에 안 넘긴다. keyup은 통과(키가 눌린 채 남지 않게) */
-const releaseKeys=()=>{try{const k=window.__g&&__g.keys;if(k instanceof Set)k.clear();else if(k)for(const n in k)k[n]=false;}catch(_){}};
+// Gwanak ui-panels.js (blob 2cff2657ab7009be8f37bd12e52d43d7b8cc77f7): UW bridge owns the live input Set.
+const releaseKeys=()=>{try{const k=window.UWRPG?.keys??window.__g?.keys;if(k instanceof Set)k.clear();else if(k)for(const n in k)k[n]=false;}catch(_){}};
 addEventListener("keydown",e=>{const b=document.body;if(!b||!(b.classList.contains("pn-drag-any")||b.classList.contains("pn-edit")))return;if(e.key==="F2"||e.key==="Escape")return;const t=e.target;if(t&&/INPUT|TEXTAREA|SELECT/.test(t.tagName))return;e.stopImmediatePropagation();e.preventDefault();},true);
 /* 기본 접힘: o.defMin = true | {desk:bool, phone:bool}. 사용자가 접거Me 편 적이 없을 때만 쓴다 */
 const defOf=(v)=>v&&typeof v==="object"?!!v[device()]:!!v;
@@ -154,7 +155,7 @@ addEventListener("resize",()=>{clearTimeout(rT);rT=setTimeout(()=>{if(device()!=
 /* 편집 모드 */
 let bar=null;
 function edit(on){if(on===undefined)on=!document.body.classList.contains("pn-edit");css();document.body.classList.toggle("pn-edit",!!on);
-  if(on){if(data.lock){data.lock=false;save();document.body.classList.remove("pn-lock");}
+  if(on){releaseKeys();if(data.lock){data.lock=false;save();document.body.classList.remove("pn-lock");}
     if(!bar){bar=document.createElement("div");bar.id="pn-editbar";bar.setAttribute("role","dialog");bar.setAttribute("aria-label","Edit UI layout");
       bar.innerHTML=`<b>✥ Edit UI layout</b><span style="color:var(--muted,#a7b3bd)">Drag panels to reposition them. They snap to edges.</span><button type="button" data-a="reset">Reset layout</button><button type="button" class="pri" data-a="done">Done (F2)</button>`;
       bar.querySelector('[data-a="reset"]').onclick=()=>resetAll();bar.querySelector('[data-a="done"]').onclick=()=>edit(false);
