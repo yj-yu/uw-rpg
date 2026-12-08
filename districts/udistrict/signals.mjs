@@ -40,6 +40,19 @@ export function signalPlan(world,crossings,inventory,warnings={sites:[]},names={
    if(Number.isFinite(l)&&l>=.001)segments.push({x,z,ux:dx/l,uz:dz/l,l,width});
   }
  }
+ // The importer can also retain explicit OSM area:highway polygons in
+ // world.areas instead of world.roads. Use the same ground and ring guards
+ // as the closed road surfaces; ordinary landuse/parking parcels are not
+ // carriageways and no synthetic centerline or pole relocation is needed.
+ for(const a of Array.isArray(world.areas)?world.areas:[]){
+  const t=a?.tags||{},layer=String(t.layer??'0');
+  if(!supported.test(t['area:highway'])||!exteriorStreet(t)||
+     !['bridge','tunnel','indoor'].every(k=>!t[k]||t[k]==='no')||
+     !/^[+-]?\d+$/.test(layer)||Number(layer)!==0||
+     ['underground','underwater','roof','rooftop'].includes(t.location)||
+     !validParcelRing(a.points))continue;
+  areas.push(a.points);
+ }
  const distance=(x,z,s)=>{const u=Math.max(0,Math.min(s.l,(x-s.x)*s.ux+(z-s.z)*s.uz));return Math.hypot(x-s.x-u*s.ux,z-s.z-u*s.uz);};
  const ringBlocks=(x,z,p,margin)=>{
   let inside=false;

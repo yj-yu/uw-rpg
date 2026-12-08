@@ -46,6 +46,23 @@ assert.equal(planRoads([road({}),area({},[[3,-4],[6,-4],null,[3,-4]])]).sites.le
 // Concave surface: do not block a pole in its open notch.
 const notch=[[3,-4],[6,-4],[6,-3.5],[3.4,-3.5],[3.4,-1.8],[6,-1.8],[6,-1],[3,-1],[3,-4]];
 assert.equal(planRoads([road({}),area({},notch)]).sites.length,2);
+// Explicit area:highway geometry can arrive in world.areas, without a road way.
+const importedArea=(kind='pedestrian',tags={},points=plaza)=>({tags:{'area:highway':kind,...tags},points});
+const planAreas=areas=>signalPlan({...world,areas},crossings,{features:[f('A',0,8)]});
+assert.equal(planAreas([importedArea()]).sites.length,1);
+assert(planAreas([importedArea()]).sites.every(s=>s.x<0));
+for(const kind of ['service','residential','cycleway','footway']){
+ assert.equal(planAreas([importedArea(kind)]).sites.length,1);
+}
+assert.equal(planAreas([importedArea('pedestrian',{},notch)]).sites.length,2);
+assert(planAreas([importedArea('pedestrian',{},narrow)]).sites.every(s=>s.x<0||s.x>4));
+for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{layer:'0.0'},{indoor:'yes'},{location:'roof'}]){
+ assert.equal(planAreas([importedArea('pedestrian',tags)]).sites.length,2);
+}
+assert.equal(planAreas([importedArea('pedestrian',{},plaza.slice(0,-1))]).sites.length,2);
+assert.equal(planAreas([importedArea('pedestrian',{},[[3,-4],[6,-4],null,[3,-4]])]).sites.length,2);
+assert.equal(planAreas([{tags:{amenity:'parking'},points:plaza}]).sites.length,2);
+assert.equal(planAreas([importedArea('pedestrian',{bridge:'no',tunnel:'no',indoor:'no',layer:'0'})]).sites.length,1);
 const scene=new T.Scene(),h=(x,z)=>17+x*.02+z*.03;
 const group=paintSignals(T,scene,a,h);
 assert.equal(group.userData.count,2);
