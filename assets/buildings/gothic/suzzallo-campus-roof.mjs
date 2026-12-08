@@ -835,6 +835,21 @@ export function ridgeCapTint(x,y){
   const shade=ridgeJointSample(x)[1];
   return shade-Math.round(3*(1-Math.cos(2*Math.PI*(y+.5)/16)));
 }
+// The folded cap has a shallow transverse cleavage field as well as the
+// existing longitudinal joints. Keep the joint core and adjacent texels
+// unchanged; clamp V like the cap UV atlas rather than wrapping its edges.
+// These are illustrative slate material values, not measured roof damage.
+export function ridgeCapSurfaceSample(x,y){
+  const phase=((x%32)+32)%32;
+  const row=Math.max(0,Math.min(15,y));
+  const [height,,roughness]=ridgeJointSample(phase);
+  const distance=Math.min(phase,32-phase);
+  const w=Math.max(0,Math.min(1,(distance-3)/4));
+  const taper=Math.sin(Math.PI*row/15)**2;
+  const u=2*Math.PI*phase/32,v=2*Math.PI*row/15;
+  const grain=w*w*(3-2*w)*taper*(5*Math.sin(3*u+2*v)+3*Math.cos(5*u-v));
+  return [Math.round(height+grain),Math.round(roughness+Math.abs(grain)*.5)];
+}
 function addRidgeFlashing(T,p,scenes,baked){
   const name='South wing folded ridge cap';
   const meshes=[];
@@ -842,17 +857,15 @@ function addRidgeFlashing(T,p,scenes,baked){
     if(o.isMesh&&(o.name===name||o.material?.name===name))meshes.push(o);
   });
   if(meshes.length!==scenes.length)return;
-  const size=32,height=16,pixels=new Uint8Array(size*4),tints=new Uint8Array(size*height*4),roughPixels=new Uint8Array(size*4);
-  for(let x=0;x<size;x++){
-    const [value,,roughness]=ridgeJointSample(x);
-    pixels.set([value,value,value,255],4*x);
-    roughPixels.set([roughness,roughness,roughness,255],4*x);
-    for(let y=0;y<height;y++){
-      const shade=ridgeCapTint(x,y);
-      tints.set([shade,shade,shade,255],4*(y*size+x));
-    }
+  const size=32,height=16,pixels=new Uint8Array(size*height*4),tints=new Uint8Array(size*height*4),roughPixels=new Uint8Array(size*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<size;x++){
+    const [value,roughness]=ridgeCapSurfaceSample(x,y),i=4*(y*size+x);
+    const shade=ridgeCapTint(x,y);
+    pixels.set([value,value,value,255],i);
+    roughPixels.set([roughness,roughness,roughness,255],i);
+    tints.set([shade,shade,shade,255],i);
   }
-  const map=new T.DataTexture(pixels,size,1,T.RGBAFormat,T.UnsignedByteType);
+  const map=new T.DataTexture(pixels,size,height,T.RGBAFormat,T.UnsignedByteType);
   map.name='Suzzallo estimated ridge flashing joints';
   map.wrapS=T.RepeatWrapping;map.wrapT=T.ClampToEdgeWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
@@ -862,7 +875,7 @@ function addRidgeFlashing(T,p,scenes,baked){
   tint.wrapS=T.RepeatWrapping;tint.wrapT=T.ClampToEdgeWrapping;
   tint.magFilter=T.LinearFilter;tint.minFilter=T.LinearMipmapLinearFilter;
   tint.generateMipmaps=true;tint.needsUpdate=true;
-  const rough=new T.DataTexture(roughPixels,size,1,T.RGBAFormat,T.UnsignedByteType);
+  const rough=new T.DataTexture(roughPixels,size,height,T.RGBAFormat,T.UnsignedByteType);
   rough.name='Suzzallo estimated ridge joint roughness';
   rough.wrapS=T.RepeatWrapping;rough.wrapT=T.ClampToEdgeWrapping;
   rough.magFilter=T.LinearFilter;rough.minFilter=T.LinearMipmapLinearFilter;
