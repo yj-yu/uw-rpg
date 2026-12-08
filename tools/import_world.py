@@ -15,8 +15,12 @@ def request(url, data=None, headers=None):
             return json.load(f)
     except HTTPError as e:
         raise SystemExit("Provider HTTP "+str(e.code)) from None
-    except URLError:
+    except (URLError, TimeoutError):
         raise SystemExit("Provider network error") from None
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        # A mirror can return an HTML error page with HTTP 200. Do not log
+        # its body or request URL (Mapillary uses the same request helper).
+        raise SystemExit("Provider returned invalid JSON") from None
 
 def xy(lon,lat):
     return [round((lon-ORIGIN[0])*111320*math.cos(math.radians(ORIGIN[1])),2),round((ORIGIN[1]-lat)*110574,2)]
@@ -25,19 +29,37 @@ def write(path,obj):
     p=Path(path); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps(obj,ensure_ascii=False,separators=(",",":"))+"\n")
 
+# SNU/KAIST tools/fetch_osm.py retry failed provider downloads before giving
+# up (blobs 1b2a7d15eb18eac343fa25af91505d1a1992208b and
+# 2a31dbd5b1c39243c168ff20d68bf0077d45e9ab). Keep UW's existing
+# Overpass queries, mirrors and Seattle bounds; validate JSON before accepting.
+OVERPASS_ENDPOINTS = ("https://overpass.kumi.systems/api/interpreter",
+                      "https://overpass-api.de/api/interpreter",
+                      "https://overpass.private.coffee/api/interpreter")
+
+
+def run_overpass_query(query, layer, require_nonempty=False):
+    for endpoint in OVERPASS_ENDPOINTS:
+        try:
+            candidate = request(endpoint, urlencode({"data": query}).encode(),
+                                {"Content-Type": "application/x-www-form-urlencoded"})
+        except (SystemExit, TimeoutError) as exc:
+            print("Overpass mirror failed:", exc)
+            continue
+        elements = candidate.get("elements") if isinstance(candidate, dict) else None
+        if (isinstance(candidate, dict) and not candidate.get("remark")
+                and isinstance(elements, list)
+                and all(isinstance(e, dict) for e in elements)
+                and (elements or not require_nonempty)):
+            return elements
+        print("Overpass returned an incomplete or invalid response; trying another mirror")
+    # A genuine empty optional layer is valid. An unavailable layer is not:
+    # do not publish a fresh snapshot that silently erases mapped features.
+    raise SystemExit("All Overpass mirrors failed for " + layer + " layer")
+
+
 def osm(output):
     bbox=",".join(map(str,BOUNDS))
-    endpoints=("https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter")
-    def run_query(q,required=False):
-        for endpoint in endpoints:
-            try:
-                candidate=request(endpoint,urlencode({"data":q}).encode(),{"Content-Type":"application/x-www-form-urlencoded"})
-                if not candidate.get("remark") and candidate.get("elements") is not None and (candidate.get("elements") or not required):return candidate.get("elements",[])
-                print("Overpass returned a remark; trying another mirror")
-            except (SystemExit,TimeoutError) as exc:print("Overpass mirror failed:",exc)
-        if required:raise SystemExit("All Overpass mirrors failed for required map geometry")
-        print("Optional OSM layer unavailable; continuing without it")
-        return []
     core=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
     land=f'[out:json][timeout:90];(way["landuse"]({bbox});way["natural"]({bbox});way["leisure"]({bbox});way["water"]({bbox}););out tags geom;'
     vegetation=f'[out:json][timeout:90];(node["natural"="tree"]({bbox});way["natural"="tree_row"]({bbox}););out tags geom;'
@@ -56,15 +78,15 @@ def osm(output):
                 if len(points)>=4 and points[0]==points[-1] and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
             elif layer=="vegetation" and tags.get("natural")=="tree_row":tree_rows.append(item)
             elif layer=="water" and tags.get("waterway") in {"river","stream","canal","ditch"}:waterways.append(item)
-    parse_ways(run_query(core,True),"core")
-    parse_ways(run_query(land),"land")
-    vegetation_elements=run_query(vegetation)
+    parse_ways(run_overpass_query(core,"core",True),"core")
+    parse_ways(run_overpass_query(land,"landcover"),"land")
+    vegetation_elements=run_overpass_query(vegetation,"vegetation")
     for e in vegetation_elements:
         tags=e.get("tags",{})
         if e.get("type")=="node" and tags.get("natural")=="tree" and "lon" in e and "lat" in e:
             trees.append({"id":e["id"],"point":xy(e["lon"],e["lat"]),"tags":tags})
     parse_ways(vegetation_elements,"vegetation")
-    parse_ways(run_query(water),"water")
+    parse_ways(run_overpass_query(water,"waterways"),"water")
     if not roads or not buildings:raise SystemExit("Empty OSM core layer")
     write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"waterways":waterways,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
     print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees, {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")

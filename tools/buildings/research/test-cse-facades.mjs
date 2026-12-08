@@ -1099,6 +1099,12 @@ for(const b of hits){
    const center=rails.find(a=>a.w===.06&&Math.abs(along(a))<1e-7);
    const threshold=p.panels.find(a=>a.mat==='metal'&&a.y===.035&&a.ht===.07&&near(a));
    assert(center&&threshold);
+   // All three entry posts terminate against the existing horizontal rails.
+   for(const a of [...posts,center]){
+    assert(Math.abs(a.y-a.ht/2-(threshold.y+threshold.ht/2))<1e-8);
+    const head=a===center?lower:upper;
+    assert(Math.abs(a.y+a.ht/2-(head.y-head.ht/2))<1e-8);
+   }
    const sortedPosts=[...posts,center].sort((a,b)=>along(a)-along(b));
    const sortedLeaves=[...leaves].sort((a,b)=>along(a)-along(b));
    for(const [i,a] of sortedLeaves.entries()){

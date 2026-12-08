@@ -144,9 +144,13 @@ export function researchPlan(b) {
         add("metal",t+side*.12,pullY+end*.16,.035,.035,pullBack-glassFront,(glassFront+pullBack)/2);
         panels.at(-1).iebEntryHardware="mount";
        }
-       add("iebTrim",t+side*dw/2,(top+sill)/2,.06,top-sill,.18,.23);
+       // Seat the outer posts between the threshold and top head.
+       // The former profiles crossed both horizontal rail faces.
+       add("iebTrim",t+side*dw/2,(leafBottom+top-.07)/2,.06,top-.07-leafBottom,.18,.23);
       }
-      add("iebTrim",t,sill+dh/2,.06,dh,.18,.23);
+      // The center post terminates under the transom rail, not inside it.
+      const postBottom=.07,postTop=sill+dh-.04;
+      add("iebTrim",t,(postBottom+postTop)/2,.06,postTop-postBottom,.18,.23);
       // Fit the upper pane between the modeled rail, head and outer posts.
       // Profile dimensions are estimates, not surveyed.
       const transomBottom=sill+dh+.04,headBottom=top-.07;
