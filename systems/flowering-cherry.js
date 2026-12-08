@@ -1,3 +1,5 @@
+import {buriedBranchStart} from '../districts/quad/root-contact.mjs';
+
 function randomSource(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
@@ -92,11 +94,19 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1) {
     const local=(a,b,c)=>new T.Vector3(x+a*scale,ground+b*scale,z+c*scale);
     const root=local(0,-.04,0), trunk=local(-.09,.68,.1), fork=local(-.19,trunkHeight,.17);
     const tube=(a,b,r)=>tubes.push({a,b,r:r*scale,tone:.78+random()*.3});
+    const trunkBase=buriedBranchStart(height,x,z,.35*scale);
+    if(Number.isFinite(trunkBase))root.y=trunkBase;
     tube(root,trunk,.35);
     tube(trunk,fork,.265);
     for (let r=0;r<4;r++) {
       const a = r*Math.PI/2 + random()*.39;
-      tube(local(Math.cos(a)*.66,.02,Math.sin(a)*.66),trunk,.12);
+      const tip=local(Math.cos(a)*.66,.02,Math.sin(a)*.66);
+      const tipBase=buriedBranchStart(height,tip.x,tip.z,.12*scale);
+      // Preserve the seeded branch and bloom layout even when a root
+      // has no finite local support. No unsupported root is rendered.
+      if(!Number.isFinite(tipBase)){random();continue;}
+      tip.y=tipBase;
+      tube(tip,trunk,.12);
     }
     const startAngle=random()*Math.PI*2;
     for (let main=0;main<7;main++) {

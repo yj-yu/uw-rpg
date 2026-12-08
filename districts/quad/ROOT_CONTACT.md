@@ -1,0 +1,7 @@
+# Quad legacy cherry ground contact
+
+The live `systems/flowering-cherry.js` uses a single tree-centre DEM sample for every root tip. On the 28 OSM Yoshino candidates in main 25061e9bb7b156d58cc01bda0cf941453c91e371, eight of 112 seeded root-tip centres were more than 3 cm above the local USGS 3DEP NAVD88 surface (maximum 3.50 cm). The cap itself can rise further when rotated.
+
+Adapt the existing #163 Quad candidate's sampled endpoint burial technique to the live fallback geometry. All original OSM centres, branch forks, random draws, collision and terrain triangles remain unchanged. Only the buried trunk start and root tip heights change; non-finite root support skips that root while consuming its original random draw. No new planting locations or surveyed dimensions are claimed. The fallback preview also receives the same height-interface improvement. This is not a replacement for the larger seasonal grove PR #163 or paving/lawn PRs #42/#47.
+
+On the committed DEM, 28 trunk candidates and 112 root tips had finite support; 8960 sampled ring points (64 per endpoint) remained below the local surface with minimum margin 1.98 cm. This is a numerical sampling check, not a continuous survey or rendered result. Run `node districts/quad/root-contact.test.mjs` for synthetic regression fixtures. Browser, actual photographs and WebGL screenshots are not verified in this environment. No photo pixels or new third-party assets imported.
