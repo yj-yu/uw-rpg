@@ -1,41 +1,8 @@
 import {drapeTriangles} from './landcover.js';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
 
-// A right-handed local frame follows the historic NE–SW axis of the Quad.
-const FRAME_ORIGIN = [-16, -207];
-const toQuad = ([x, z]) => [
-  (x - FRAME_ORIGIN[0] - z + FRAME_ORIGIN[1]) * Math.SQRT1_2,
-  (x - FRAME_ORIGIN[0] + z - FRAME_ORIGIN[1]) * Math.SQRT1_2,
-];
-const fromQuad = ([u, v]) => [
-  FRAME_ORIGIN[0] + (u + v) * Math.SQRT1_2,
-  FRAME_ORIGIN[1] + (v - u) * Math.SQRT1_2,
-];
-const WALK_EXTENT = [-6, -9, 165, 53];
-const PATH_WIDTHS = new Map([
-  [343612258, 4.8], // The central spine.
-  [343381955, 6.8], // King Lane cross-axis.
-  [30925083, 2.6],
-  [293139631, 2.6],
-  [293139632, 4.2],
-  [30925025, 4.7],
-  [30922542, 2.65],
-  [30925357, 2.5],
-  [30925079, 2.2],
-  [30925036, 2.2],
-  [30925041, 2.2],
-  [30925056, 2.2],
-  [30925074, 2.2],
-  [30925078, 2.2],
-  [30925129, 2.2],
-  [445396683, 2.2],
-  [835345010, 2.3],
-  [835345011, 2.6],
-  [835345012, 2.1],
-  [835345027, 2.1],
-  [835345028, 2.6],
-  [835345029, 2.5],
-]);
+import {toQuad,walkPolygons} from '../districts/quad/walk-boundary.mjs';
+
 const LAWN_IDS = new Set([
   835345013,835345014,835345015,835345016,835345017,835345018,835345019,835345020,
   835345021,835345022,835345023,835345024,835345025,835345026,835345030,835345031,
@@ -76,46 +43,6 @@ function groundTexture(T, paved) {
     }
   }
   return diffuseTexture(T, size, pixels);
-}
-
-// Clip the authored material to the Quad when an OSM path continues into another district.
-function clipSegment(a, b, [u0, v0, u1, v1]) {
-  let from = 0, to = 1;
-  for (const [i, low, high] of [[0,u0,u1],[1,v0,v1]]) {
-    const span = b[i] - a[i];
-    if (Math.abs(span) < 1e-7) {
-      if (a[i] < low || a[i] > high) return null;
-      continue;
-    }
-    const p = (low - a[i]) / span, q = (high - a[i]) / span;
-    from = Math.max(from, Math.min(p,q));
-    to = Math.min(to, Math.max(p,q));
-  }
-  if (to - from < 1e-6) return null;
-  return [from,to].map(t=>[a[0] + (b[0]-a[0])*t,a[1] + (b[1]-a[1])*t]);
-}
-
-function walkPolygons(roads) {
-  const polygons = [];
-  for (const road of roads ?? []) {
-    const width = PATH_WIDTHS.get(Number(road.id));
-    if (!width || road.tags?.surface !== 'paving_stones') continue;
-    for (let i = 1; i < road.points.length; i++) {
-      const segment = clipSegment(toQuad(road.points[i-1]), toQuad(road.points[i]), WALK_EXTENT);
-      if (!segment) continue;
-      const [a,b] = segment, dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
-      if (length < .08) continue;
-      const ux=dx/length, uz=dz/length, px=-uz*width/2, pz=ux*width/2;
-      const extend = Math.min(.55, length*.12);
-      polygons.push([
-        [a[0]-ux*extend+px,a[1]-uz*extend+pz],
-        [a[0]-ux*extend-px,a[1]-uz*extend-pz],
-        [b[0]+ux*extend-px,b[1]+uz*extend-pz],
-        [b[0]+ux*extend+px,b[1]+uz*extend+pz],
-      ].map(fromQuad));
-    }
-  }
-  return polygons;
 }
 
 function groundCover(T, group, rings, height, ground, paved) {
