@@ -138,3 +138,21 @@ console.log('Public ground-level codex and district stops: 28 negative assertion
  assert.ok(quad.banter(q).includes('attendance record'));
  console.log('Pedestrian dialogue rotation, pause, hysteresis, re-entry and Quad-specific banter passed');
 }
+
+
+ // Ground-level motor access is conservative: retain Gwanak's directed
+ // router but do not send fictional cars onto unverified restricted roads.
+{
+ const rejected=[{vehicle:'no'},{motorcar:'permit'},{access:'delivery'},{indoor:'yes'},{level:'1'},{layer:'bad'},{ford:'yes'},{area:'yes'},{status:'closed'},{construction:'yes'},{seasonal:'yes'},{opening_hours:'Mo-Fr'},{smoothness:'impassable'},{'disused:highway':'residential'},{'motor_vehicle:conditional':'no @ (Mo-Fr)'},{'motorcar:forward':'no'},{'oneway:conditional':'yes @ (Mo-Fr)'},{oneway:'reversible'},{junction:'circular'},{'oneway:motorcar':'no'}];
+ for(const tags of rejected)assert.equal(makeRoadGraph([way([[0,0],[10,0]],tags)],[0,0]).points.length,0,JSON.stringify(tags));
+ for(const points of [[null,[10,0]],[[0,0],[10]],[[0,0],[10,0,1]],[[0,0],[Infinity,0]],[Array(2),[10,0]]])assert.equal(makeRoadGraph([way(points)],[0,0]).points.length,0);
+ assert.equal(makeRoadGraph([null,{},way(null)],[0,0]).points.length,0);
+ assert.deepEqual(makeRoadGraph([way([[0,0],[10,0]],{oneway:'-1'})],[0,0]).adj,[[],[[0,10]]]);
+ assert.deepEqual(makeRoadGraph([way([[0,0],[10,0]],{oneway:'yes'})],[0,0]).adj,[[[1,10]],[]]);
+ assert.deepEqual(makeRoadGraph([way([[0,0],[10,0]],{layer:'0.0',level:'0',foot:'no',motor_vehicle:'yes',opening_hours:'24/7'})],[0,0]).adj,[[[1,10]],[[0,10]]]);
+ console.log('29 focused ground-level motor graph assertions passed');
+ const realGraph=makeRoadGraph(world.roads,[0,-245]);
+ assert.ok(realGraph.points.length>100);
+ assert.ok(realGraph.adj.some(edges=>edges.length>1));
+ console.log('Seattle motor graph remains connected at junctions:',realGraph.points.length,'nodes');
+}
