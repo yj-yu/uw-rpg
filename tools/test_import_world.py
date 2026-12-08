@@ -9,6 +9,12 @@ from unittest.mock import patch
 import import_world as world
 
 
+def way(ident=1):
+    return {"type": "way", "id": ident, "tags": {"highway": "residential"},
+            "geometry": [{"lon": -122.308, "lat": 47.655},
+                         {"lon": -122.307, "lat": 47.655}]}
+
+
 class OverpassTests(unittest.TestCase):
     def test_html_response_is_sanitized(self):
         with patch.object(world, "urlopen", return_value=io.BytesIO(b"<html>private response</html>")):
@@ -21,7 +27,7 @@ class OverpassTests(unittest.TestCase):
                 world.request("https://example.invalid/")
 
     def test_invalid_json_fails_over(self):
-        good = [{"id": 1}]
+        good = [way()]
         with patch.object(world, "urlopen", side_effect=[
             io.BytesIO(b"<html>mirror error</html>"),
             io.BytesIO(json.dumps({"elements": good}).encode()),
@@ -30,7 +36,7 @@ class OverpassTests(unittest.TestCase):
             self.assertEqual(provider.call_count, 2)
 
     def test_malformed_or_remarked_response_fails_over(self):
-        good = [{"id": 2}]
+        good = [way(2)]
         for bad in [None, [], {"elements": {}}, {"elements": [None]},
                     {"remark": "partial", "elements": good}, {"elements": []}]:
             with self.subTest(bad=bad):
@@ -43,9 +49,7 @@ class OverpassTests(unittest.TestCase):
             self.assertEqual(provider.call_count, 1)
 
     def test_failed_optional_layer_does_not_erase_snapshot(self):
-        road = {"id": 1, "tags": {"highway": "residential"},
-                "geometry": [{"lon": -122.308, "lat": 47.655},
-                             {"lon": -122.307, "lat": 47.655}]}
+        road = way()
         with tempfile.TemporaryDirectory() as directory:
             output = pathlib.Path(directory) / "world.json"
             output.write_bytes(b"existing map")
@@ -55,6 +59,36 @@ class OverpassTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "landcover layer"):
                     world.osm(output)
             self.assertEqual(output.read_bytes(), b"existing map")
+
+    def test_malformed_geometry_fails_over(self):
+        for bad in [dict(way(), geometry=[None, {"lon": 0, "lat": 0}]),
+                    dict(way(), geometry=[{"lon": float("nan"), "lat": 0}, {"lon": 0, "lat": 0}]),
+                    dict(way(), geometry=[{"lon": 181, "lat": 0}, {"lon": 0, "lat": 0}]),
+                    dict(way(), id=True), dict(way(), tags=None),
+                    dict(way(), geometry=[])]:
+            with self.subTest(bad=bad):
+                with patch.object(world, "request", side_effect=[
+                    {"elements": [bad]}, {"elements": [way()]}
+                ]) as provider:
+                    self.assertEqual(world.run_overpass_query("q", "core", True), [way()])
+                    self.assertEqual(provider.call_count, 2)
+
+    def test_duplicate_identity_is_deduplicated_or_retried(self):
+        self.assertEqual(world.checked_elements([way(), way()], "core"), [way()])
+        changed = dict(way(), tags={"highway": "service"})
+        with patch.object(world, "request", side_effect=[
+            {"elements": [way(), changed]}, {"elements": [way()]}
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("q", "core", True), [way()])
+            self.assertEqual(provider.call_count, 2)
+
+    def test_vegetation_node_and_way_can_share_numeric_id(self):
+        node = {"type": "node", "id": 1, "lat": 47.655, "lon": -122.308,
+                "tags": {"natural": "tree"}}
+        row = dict(way(), tags={"natural": "tree_row"})
+        self.assertEqual(world.checked_elements([node, row], "vegetation"), [node, row])
+        self.assertIsNone(world.checked_elements([node], "core"))
+        self.assertIsNone(world.checked_elements([dict(node, lon="bad")], "vegetation"))
 
     def test_all_required_mirrors_fail(self):
         with patch.object(world, "request", return_value={"elements": []}) as provider:
