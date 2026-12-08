@@ -717,7 +717,14 @@ export function researchPlan(b) {
        add("black",t,y+fh*.94,w,.10,.42,.25);
        add("black",t,y+fh*.94,w,.14,.08,.46);
       }
-      if(f>0)add("black",t,y+fh*.13,w,fh*.24,.12,.08);
+      // Seat the opaque spandrel against the lower glazing edge. The former
+      // top overlapped the glass by 0.02 story heights and masked its sill.
+      // Keep the existing lower datum, normal offset and material.
+      if(f>0){
+       const bottom=y+fh*.01,top=cy-gh/2;
+       add("black",t,(bottom+top)/2,w,top-bottom,.12,.08);
+       panels.at(-1).gatesUpperSpandrel=true;
+      }
       // Fit the center mullion inside the curved-end upper perimeter rails.
       // It previously extended into the opaque spandrel and above the glass.
       // Preserve the existing section and lower-ring mapping.
