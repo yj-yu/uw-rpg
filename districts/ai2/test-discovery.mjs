@@ -1306,3 +1306,22 @@ test('unknown, nonpositive, nonfinite or ambiguous widths do not create a width 
   const [p]=append([],{...world,roads:[{...trail,tags:{...trail.tags,width:'2'}}]},open,terrainStub(()=>7));
   assert(!p.story.includes('Width field task:'));
 });
+
+test('overflowing OSM incline stays raw evidence but is never published as a field observation',()=>{
+  for(const road of [trail,water]){
+    const incline='9'.repeat(400)+'%';
+    const [p]=append([],{...world,roads:[{...road,tags:{...road.tags,incline}}]},open,terrainStub(()=>7));
+    assert.equal(p.mapEvidence.incline,incline);
+    assert(!p.story.includes('way incline'));
+    assert(!p.story.includes(incline));
+    assert(!p.story.includes('Incline field task:'));
+  }
+});
+test('numeric incline presentation is bounded and consistent with the comparison',()=>{
+  const incline='+'+'0'.repeat(400)+'0.7000%';
+  const [p]=append([],{...world,roads:[{...trail,tags:{...trail.tags,incline}}]},open,terrainStub(()=>7));
+  assert.equal(p.mapEvidence.incline,incline);
+  assert(p.story.includes('way incline 0.7%.'));
+  assert(p.story.includes('mapped way incline magnitude 0.7%'));
+  assert(!p.story.includes(incline));
+});
