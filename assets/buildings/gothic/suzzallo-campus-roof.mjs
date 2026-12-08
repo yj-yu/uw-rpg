@@ -367,6 +367,24 @@ export function gableBrickShade(x,y){
   return (shades[row*4+column]+grain-arris)/255;
 }
 
+// Original low-amplitude fired-clay relief, independent of the diffuse color.
+// Wrap the compact atlas exactly; keep recessed mortar and arris levels fixed.
+// Smoothly taper the face variation to zero within two texels of the arris.
+// This is estimated microrelief, not measured masonry depth or photo texture.
+export function gableBrickHeight(x,y){
+  const px=((x%64)+64)%64,py=((y%32)+32)%32;
+  const row=Math.floor(py/16),along=(px+row*16)%64;
+  const u=along%32,v=py%16,column=Math.floor(along/32);
+  const distance=Math.min(u,32-u,v,16-v);
+  if(distance===0)return 96;
+  if(distance===1)return 192;
+  const w=Math.max(0,Math.min(1,(distance-2)/3));
+  const phase=(row*2+column)*2.399963229728653;
+  const grain=5*Math.sin(2*Math.PI*(u/32+2*v/16)+phase)
+    +2*Math.cos(2*Math.PI*(3*u/32-v/16)-phase);
+  return Math.round(224+w*w*(3-2*w)*grain);
+}
+
 // Ease the roughness across the same estimated brick arris as the height field.
 // Keep the matte mortar and brick interiors unchanged; no additional atlas.
 export function gableBrickRoughness(x,y){
@@ -422,11 +440,8 @@ function addGableMasonry(T,p,scenes,baked){
   const bw=64,bh=32,heights=new Uint8Array(bw*bh*4);
   for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
     // Keep the recessed mortar centerline at its existing metric phase.
-    // One adjacent texel forms an estimated eased brick arris rather than
-    // a binary vertical step. Brick faces remain flat; no photo pixels.
-    const u=(x+Math.floor(y/16)*16)%32,v=y%16;
-    const distance=Math.min(u,32-u,v,16-v);
-    const value=distance===0?96:distance===1?192:224;
+    // Preserve the eased arris and vary only the interior fired-clay relief.
+    const value=gableBrickHeight(x,y);
     heights.set([value,value,value,255],4*(y*bw+x));
   }
   const bump=new T.DataTexture(heights,bw,bh,T.RGBAFormat,T.UnsignedByteType);
