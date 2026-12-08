@@ -242,6 +242,10 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // Match the shared KAIST-derived UW street renderer's concrete base tint.
   // OSM describes the whole surface; no mapped contrasting border is implied.
   const concrete=['concrete','concrete:plates'].includes(road.tags.surface);
+  // Reuse the full-width concrete rule for explicitly mapped unit pavers.
+  // The existing donor texture supplies joints across the entire surface;
+  // OSM does not imply an invented dark edging on these pedestrian ways.
+  const fullWidth=concrete||isVillageUnitPaver(road);
   const tint=concrete?0xb6b3aa:road.tags.surface==='sett'||road.tags.surface==='bricks'?0xada095:0xbab5aa;
   if(p.length<2)continue;
   const rows=promenadeRows(p);
@@ -249,7 +253,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   const sections=promenadeSides(rows,w).map(([right,left])=>[0,edge/w,1-edge/w,1].map(f=>[left[0]+(right[0]-left[0])*f,left[1]+(right[1]-left[1])*f]));
   for(let i=1;i<sections.length;i++)for(let j=0;j<3;j++){
    const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=j===1?tint:0x858179;
-   tri(a,c,b,concrete?tint:t);tri(b,c,d,concrete?tint:t);
+   tri(a,c,b,fullWidth?tint:t);tri(b,c,d,fullWidth?tint:t);
   }
  }
  const g=new T.BufferGeometry();
