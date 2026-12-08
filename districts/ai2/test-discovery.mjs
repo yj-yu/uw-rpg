@@ -1130,3 +1130,38 @@ test('fallback mapped way carries its own shared-use observation',()=>{
   assert.equal(p.mapEvidence.segregated,'no');
   assert(p.story.includes('mapped shared walking and cycling corridor'));
 });
+
+
+test('Northlake surface comparison links only two validated mapped checkpoints',()=>{
+  const mappedWater={...water,tags:{...water.tags,surface:'gravel',width:'2'}};
+  const w={...world,roads:[mappedWater,sidewalk]};
+  const targets=append([],w,open,terrainStub(()=>7));
+  assert.equal(targets.length,2);
+  const [a,b]=targets;
+  assert(a.story.includes('mapped gravel surface with the concrete at the Northlake Sidewalk checkpoint'));
+  assert(b.story.includes('mapped concrete surface with the gravel at the Waterway 15 checkpoint'));
+  assert(a.story.includes('do not establish traction, accessibility, or a connecting route'));
+  assert(b.story.includes('do not establish traction, accessibility, or a connecting route'));
+  const baseline=select(w,open,()=>7);
+  assert.deepEqual(targets.map(p=>[p.name,p.osmId,p.x,p.z]),baseline.map(p=>[p.name,p.osmId,p.x,p.z]));
+  assert.deepEqual(append([], {...w,roads:[sidewalk,mappedWater]},open,terrainStub(()=>7)),targets);
+});
+test('surface comparison is absent if either mapped surface is unknown or changed',()=>{
+  for(const roads of [[water,sidewalk],[{...water,tags:{...water.tags,surface:'paved'}},sidewalk],[{...water,tags:{...water.tags,surface:'gravel'}},{...sidewalk,tags:{...sidewalk.tags,surface:'unknown'}}]]){
+    const targets=append([], {...world,roads},open,terrainStub(()=>7));
+    assert.equal(targets.length,2);
+    assert(targets.every(t=>!t.story.includes('Field comparison:')));
+  }
+});
+test('surface comparison never references a blocked or reserved peer checkpoint',()=>{
+  const w={...world,roads:[{...water,tags:{...water.tags,surface:'gravel'}},sidewalk]};
+  const blocked=append([],w,(x,z)=>z<130,terrainStub(()=>7));
+  assert.equal(blocked.length,1);
+  assert.equal(blocked[0].osmId,66775791);
+  assert(!blocked[0].story.includes('Field comparison:'));
+  const [a,b]=select(w,open,()=>7);
+  const reserved=append([{name:b.name,x:b.x,z:b.z}],w,open,terrainStub(()=>7));
+  assert.equal(reserved.length,1);
+  assert.equal(reserved[0].name,a.name);
+  assert(!reserved[0].story.includes('Field comparison:'));
+});
