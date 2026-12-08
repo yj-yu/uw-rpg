@@ -881,6 +881,29 @@ export function ridgeCapSurfaceSample(x,y){
   const grain=w*w*(3-2*w)*taper*(5*Math.sin(3*u+2*v)+3*Math.cos(5*u-v));
   return [Math.round(height+grain),Math.round(roughness+Math.abs(grain)*.5)];
 }
+// Re-index the unfolded cap only after its analytic normals and metric UVs
+// have been assigned. Weld exact Float32 position/normal/UV tuples, never
+// position alone: the folded ends and hard ridge need distinct corners.
+export function compactRidgeCapCorners(positions,normals,uv){
+  const count=positions.length/3;
+  if(!Number.isInteger(count)||count>65535||normals.length!==count*3||uv.length!==count*2)
+    throw new Error('Invalid unfolded ridge streams');
+  const p=[],n=[],u=[],indices=new Uint16Array(count),seen=new Map();
+  const key=values=>values.map(v=>Object.is(v,-0)?'-0':String(v)).join(',');
+  for(let i=0;i<count;i++){
+    const a=Array.from(positions.subarray(i*3,i*3+3));
+    const b=Array.from(normals.subarray(i*3,i*3+3));
+    const c=Array.from(uv.subarray(i*2,i*2+2));
+    const id=key([...a,...b,...c]);
+    let index=seen.get(id);
+    if(index===undefined){
+      index=p.length/3;seen.set(id,index);p.push(...a);n.push(...b);u.push(...c);
+    }
+    indices[i]=index;
+  }
+  return {positions:Float32Array.from(p),normals:Float32Array.from(n),uv:Float32Array.from(u),indices};
+}
+
 function addRidgeFlashing(T,p,scenes,baked){
   const name='South wing folded ridge cap';
   const meshes=[];
@@ -940,6 +963,16 @@ function addRidgeFlashing(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    // Avoid changing a future export carrying additional per-corner data.
+    // Both current GLBs and the procedural cap have just these attributes.
+    if(Object.keys(g.attributes).length===3&&g.attributes.position.array instanceof Float32Array&&
+       !g.attributes.position.isInterleavedBufferAttribute){
+      const compact=compactRidgeCapCorners(g.attributes.position.array,normals,uv);
+      g.setAttribute('position',new T.Float32BufferAttribute(compact.positions,3));
+      g.setAttribute('normal',new T.Float32BufferAttribute(compact.normals,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(compact.uv,2));
+      g.setIndex(new T.BufferAttribute(compact.indices,1));
+    }
     mesh.geometry=g;mesh.material=mesh.material.clone();
     mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.roughnessMap=rough;mesh.material.bumpScale=.004;
     mesh.material.needsUpdate=true;
