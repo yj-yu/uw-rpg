@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {ridgeCapTint,equalRoofBufferAttribute,stoneMicroreliefSample,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {ridgeCapTint,equalRoofBufferAttribute,stoneMicroreliefSample,gableBrickHeight,gableBrickShade,gableMortarCoverage,gableBrickU,planCampusSuzzalloRoof,attachCampusSuzzalloRoof,attachCampusSuzzalloBakedRoof,attachCampusSuzzalloBakedRoofLOD,loadCampusSuzzalloBakedRoofLOD} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const decodeRoof=async detail=>{
@@ -524,7 +524,8 @@ assert.deepEqual(slopeNormalSets[0],slopeNormalSets[1]);
  for(let y=0;y<64;y++)for(let x=0;x<128;x++){
   const u=(x+Math.floor(y/16)*16)%32,v=y%16;
   const distance=Math.min(u,32-u,v,16-v);
-  const expected=distance===0?96:distance===1?192:224;
+  const expected=gableBrickHeight(x,y);
+  if(distance<=2)assert.equal(expected,distance===0?96:distance===1?192:224);
   const k=4*((y%32)*64+x%64);
   assert.deepEqual(Array.from(bump.image.data.slice(k,k+4)),[expected,expected,expected,255]);
  }
