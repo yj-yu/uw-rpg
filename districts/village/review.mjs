@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {villageCenter,partitionVillageRoads} from './promenades.mjs';
+import {villageCenter,partitionVillageRoads,isVillageUnitPaver} from './promenades.mjs';
 // Reuse the passing Village #193 review harness (e9ac23f0).
 // Preserve shared production entrypoint. Patch only the disposable CI checkout.
 // Match the current integration signature without dropping DEM/wetness/bridge/crossing arguments.
@@ -36,7 +36,11 @@ try{
  assert(vertices>0,'No mapped promenade mesh rendered');
  assert(furniture>0,'No CC0 furniture rendered');
  const {promenades}=partitionVillageRoads(world);
- const positions=promenades.slice(0,3).map(r=>r.points[Math.floor(r.points.length/2)]);
+ const paver=promenades.find(isVillageUnitPaver);
+ const candidates=[...(paver?[paver]:[]),...promenades.filter(r=>r!==paver)].slice(0,3);
+ const positions=candidates.map(r=>r.points[Math.floor(r.points.length/2)]);
+ const paverVertices=await page.evaluate(()=>window.__villagePaving?.geometry.groups.find(g=>g.materialIndex===1)?.count||0);
+ assert(paverVertices>0,'No explicit unit-paver batch rendered');
  if(!positions.length)positions.push(center);
  fs.mkdirSync('village-review',{recursive:true});
  for(let i=0;i<positions.length;i++){
@@ -46,7 +50,7 @@ try{
   await page.screenshot({path:'village-review/promenade-'+i+'.png'});
  }
  assert.deepEqual(errors,[]);
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,positions,errors},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,errors},null,2));
  console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices);
 }finally{
  try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
