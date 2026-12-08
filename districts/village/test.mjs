@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,pavingGeometry,addVillagePaving} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,promenadeWidth,pavingGeometry,addVillagePaving} from './promenades.mjs';
+// Match shared Seattle widths, including explicit OSM imperial units.
+for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
+ const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
+ assert(Math.abs(promenadeWidth(r)-expected)<1e-8);
+ const mesh=pavingGeometry(T,[r],()=>0),v=mesh.attributes.position;
+ let lo=Infinity,hi=-Infinity;
+ for(let i=0;i<v.count;i++){lo=Math.min(lo,v.getX(i));hi=Math.max(hi,v.getX(i));}
+ assert(Math.abs(hi-lo-expected)<1e-5);
+ mesh.dispose();
+}
 // Explicit concrete covers the entire mapped way; unknown paving retains its old styling.
 for(const surface of ['concrete','concrete:plates','paved','paving_stones']){
  const geometry=pavingGeometry(T,[{tags:{highway:'footway',surface},points:[[0,0],[0,8]]}],(x,z)=>.03*x-.02*z);
