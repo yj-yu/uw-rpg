@@ -1,3 +1,5 @@
+import {posePetal} from '../districts/quad/petal-motion.mjs';
+
 function randomSource(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
@@ -178,7 +180,7 @@ export function cherryPetals(T,group,trees,height) {
     for(let i=0;i<11;i++) {
       const angle=random()*Math.PI*2,radius=1.3+random()*4.1;
       const px=x+Math.cos(angle)*radius,pz=z+Math.sin(angle)*radius;
-      rows.push({x:px,z:pz,y:height(px,pz),phase:random(),size:.022+random()*.040,
+      rows.push({x:px,z:pz,phase:random(),size:.022+random()*.040,
         speed:.068+random()*.060,angle,reach:2.4+random()*2.8});
     }
   }
@@ -197,14 +199,11 @@ export function cherryPetals(T,group,trees,height) {
   const update=(dt,camera)=>{
     if(camera){const distance=Math.hypot(camera.x-trees[0].point[0],camera.z-trees[0].point[1]);
       petals.visible=distance<220;if(!petals.visible||dt<=0)return;}
-    age=(age+dt)%600;
+    // Keep the existing per-petal phase wrap; a global wrap snaps all flutter paths.
+    age+=dt;
     rows.forEach((row,i)=>{
-      const fall=(row.phase+age*row.speed)%1,flutter=row.angle+fall*8+age*.81;
-      object.position.set(row.x+fall*1.12+Math.sin(flutter)*.31,
-        row.y+.13+row.reach*(1-fall),row.z+Math.cos(flutter*.77)*.35-fall*.74);
-      object.rotation.set(flutter,flutter*.7,-flutter*.51,'YXZ');
-      const fade=Math.min(1,fall*13,(1-fall)*15),size=row.size*fade;
-      object.scale.set(size,size,1);object.updateMatrix();petals.setMatrixAt(i,object.matrix);
+      posePetal(row,age,height,object);
+      object.updateMatrix();petals.setMatrixAt(i,object.matrix);
     });
     petals.instanceMatrix.needsUpdate=true;
   };
