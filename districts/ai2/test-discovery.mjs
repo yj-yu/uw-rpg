@@ -1212,3 +1212,39 @@ test('fallback with directional bicycle access remains a walking discovery witho
   assert(!p.story.includes('mapped separation of walking and cycling space'));
   assert(p.story.includes('railtrail=yes'));
 });
+
+test('rail heritage map audit compares the actual two records without creating a second checkpoint',()=>{
+  const primary={...trail,tags:{...trail.tags,railway:'abandoned',bicycle:'designated',segregated:'no',surface:'asphalt',incline:'0.7%'}};
+  const w={...world,roads:[primary,west]};
+  const [a]=append([],w,open,terrainStub(()=>7));
+  const [baseline]=select(w,open,()=>7);
+  assert.deepEqual([a.name,a.osmId,a.x,a.z],[baseline.name,baseline.osmId,baseline.x,baseline.z]);
+  assert.deepEqual(a.railHeritageComparison,[
+    {osmId:163631482,tag:'railway',value:'abandoned',url:'https://www.openstreetmap.org/way/163631482'},
+    {osmId:163631468,tag:'railtrail',value:'yes',url:'https://www.openstreetmap.org/way/163631468'}
+  ]);
+  assert(a.story.includes('not a second checkpoint, a connecting route or evidence of surviving rails'));
+  assert.equal(append([],w,open,terrainStub(()=>7)).length,1);
+  assert.deepEqual(append([],{...w,roads:[west,primary]},open,terrainStub(()=>7)),[a]);
+});
+test('rail heritage audit follows the fallback without treating blocked primary as a second checkpoint',()=>{
+  const primary={...trail,tags:{...trail.tags,railway:'abandoned'}};
+  const w={...world,roads:[primary,west]};
+  const [p]=append([],w,(x)=>x>-1330,terrainStub(()=>7));
+  assert.equal(p.osmId,west.id);
+  assert.equal(p.railHeritageComparison.length,2);
+  assert(p.story.includes('comparison of map records'));
+});
+test('rail heritage audit withholds incomplete, duplicate, retired or retagged records',()=>{
+  const primary={...trail,tags:{...trail.tags,railway:'abandoned'}};
+  for(const roads of [[primary],[primary,west,west],
+    [primary,{...west,tags:{...west.tags,railtrail:'no'}}],
+    [primary,{...west,tags:{...west.tags,name:'Other Trail'}}],
+    [primary,{...west,tags:{...west.tags,'abandoned:highway':'cycleway'}}],
+    [primary,{...west,points:[west.points[0],null]}]]){
+    const [p]=append([],{...world,roads},open,terrainStub(()=>7));
+    assert.equal(p.railHeritageComparison,undefined);
+    assert(!p.story.includes('Map audit:'));
+    assert(p.story.includes('railway=abandoned'));
+  }
+});
