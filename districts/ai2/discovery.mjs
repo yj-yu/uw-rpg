@@ -46,6 +46,12 @@ const nonGroundWalk = t => ['bridge','tunnel','ford','indoor','area','crossing_l
   t.footway==='crossing' || t.cycleway==='crossing' || t.crossing!=null ||
   ['oneway:foot','foot:oneway'].some(k=>t[k]!=null && t[k]!=='no') ||
   Object.keys(t).some(k=>/^(oneway:foot|foot:oneway):conditional$/.test(k));
+// Use the same mapped-access eligibility for a checkpoint and its map audit.
+// The audit still does not require the peer to have a clear in-game approach.
+const eligibleMappedWalk = (t, highway) =>
+  publicAccess(t.access) && publicFoot(t.foot) && !directionalAccess(t) && !conditionalAccess(t) &&
+  (highway!=='cycleway' || ['yes','designated','permissive'].includes(t.foot)) &&
+  !nonGroundWalk(t) && !unavailableWalk(t);
 // The shared blocked() only checks water and map bounds at its center, not
 // at the requested collision radius. Probe the surrounding player clearance
 // too, without inventing shoreline geometry or another collision engine.
@@ -176,9 +182,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
       const matches=world.roads.filter(r=>r && String(r.id)===String(wayId));
       if(matches.length!==1)continue;
       const r=matches[0], t=r.tags||{};
-      if((t.name??null)!==site.road || t.highway!==site.highway || (site.footway && t.footway!==site.footway) || !publicAccess(t.access) || !publicFoot(t.foot) || directionalAccess(t) || conditionalAccess(t) ||
-          (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
-          nonGroundWalk(t) || unavailableWalk(t) ||
+      if((t.name??null)!==site.road || t.highway!==site.highway || (site.footway && t.footway!==site.footway) || !eligibleMappedWalk(t,site.highway) ||
           !mappedPoints(r.points)) continue;
       const candidates=[], fallback=[];
       for(let i=1;i<r.points.length;i++){
@@ -617,7 +621,8 @@ function attachRailHeritageComparison(target, world) {
     if(matches.length!==1)return;
     const r=matches[0],t=r.tags||{};
     if(t.name!=='Burke-Gilman Trail'||t.highway!=='cycleway'||t[key]!==value||
-       unavailableWalk(t)||!mappedPoints(r.points))return;
+       !eligibleMappedWalk(t,'cycleway')||!mappedPoints(r.points)||
+       !r.points.slice(1).some((q,i)=>Math.hypot(q[0]-r.points[i][0],q[1]-r.points[i][1])>=.5))return;
     evidence.push({osmId:id,tag:key,value,url:'https://www.openstreetmap.org/way/'+id});
   }
   target.railHeritageComparison=evidence;
