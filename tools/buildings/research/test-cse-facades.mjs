@@ -1940,6 +1940,44 @@ for(const b of hits){
   assert(sides>0);
  }else for(const c of m.children.filter(c=>!c.isInstancedMesh)){assert(!c.material[1].map);assert(!c.material[1].bumpMap);assert(!c.material[1].roughnessMap);}
  if(p.profile.kind==='lsb'){
+  {
+   // Separate facade laminates and roof modules without changing transforms.
+   const fins=m.children.find(c=>c.name==='LSB laminated photovoltaic fins');
+   const roof=m.children.find(c=>c.name==='Rooftop photovoltaic modules');
+   assert(fins?.isInstancedMesh&&roof?.isInstancedMesh);
+   assert.notEqual(fins.material,roof.material);
+   assert.equal(fins.count,496);assert.equal(roof.count,286);
+   assert.equal(fins.material.vertexColors,true);
+   assert.equal(fins.material.transparent,false);
+   assert.equal(fins.material.color.getHex(),0xffffff);
+   assert.equal(fins.material.roughness,.20);assert.equal(fins.material.metalness,.05);
+   assert.equal(roof.material.color.getHex(),0x425d59);
+   assert.equal(roof.material.roughness,.30);assert.equal(roof.material.metalness,.22);
+   assert.equal(roof.material.vertexColors,false);
+   assert(!roof.geometry.attributes.color);
+   const {normal,color,position}=fins.geometry.attributes;
+   assert.equal(color.count,position.count);
+   const face=new T.Color(0x66827c),edge=new T.Color(0xa4b7af);
+   for(let i=0;i<color.count;i++){
+    const expected=Math.abs(normal.getX(i))>.5?face:edge;
+    assert(Math.abs(color.getX(i)-expected.r)<1e-6);
+    assert(Math.abs(color.getY(i)-expected.g)<1e-6);
+    assert(Math.abs(color.getZ(i)-expected.b)<1e-6);
+   }
+   assert.deepEqual(Array.from(position.array),Array.from(roof.geometry.attributes.position.array));
+   const actual=new T.Matrix4(),expected=new T.Object3D();
+   for(const [batch,roofFixture] of [[fins,false],[roof,true]]){
+    const list=p.panels.filter(a=>a.mat==='pv'&&Boolean(a.roofFixture)===roofFixture);
+    assert.equal(batch.count,list.length);
+    list.forEach((a,i)=>{
+     expected.position.set(a.x,a.y,a.z);
+     expected.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');
+     expected.scale.set(a.w,a.ht,a.d);expected.updateMatrix();
+     batch.getMatrixAt(i,actual);
+     assert(actual.elements.every((v,j)=>Math.abs(v-expected.matrix.elements[j])<1e-3));
+    });
+   }
+  }
   const timber=m.children.filter(c=>c.isInstancedMesh&&c.material.map);
   assert.equal(timber.length,1);
   const material=timber[0].material,map=material.map;

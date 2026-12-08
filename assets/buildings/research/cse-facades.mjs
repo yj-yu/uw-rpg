@@ -1491,12 +1491,26 @@ function gatesClayGeometry(cube){
  uv.needsUpdate=true;return g;
 }
 
+// Laminated facade glass is not the same finish as a rooftop PV module.
+// Reuse the box envelope; pale narrow edges and muted broad faces.
+// An opaque approximation avoids unsorted transparent instances.
+function lsbFinGeometry(T,cube){
+ const g=cube.clone(),n=g.attributes.normal,colors=new Float32Array(n.count*3);
+ const face=new T.Color(0x66827c),edge=new T.Color(0xa4b7af);
+ for(let i=0;i<n.count;i++){
+  const c=Math.abs(n.getX(i))>.5?face:edge;
+  colors.set([c.r,c.g,c.b],i*3);
+ }
+ g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+ return g;
+}
+
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
  const footing=Number.isFinite(foundationDepth)?Math.max(0,foundationDepth):0;
  const group=new T.Group();group.name=profile.name;group.userData.landmarkType="research";group.userData.osmId=String(b.id);group.userData.height=h+(panels.some(p=>p.roofPavilion)?3.25:panels.some(p=>p.allenPenthouse)?1.60:0);
- const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0],gatesRoof:[0xa49f93,.96,0]};
+ const palette={iebTrim:[0x303238,.65,.28],iebAccent:[0x493a37,.48,0],iebBrick:[0x785347,.94,0],lsbCopper:[0x986447,.86,0],lsbGlass:[0x50717e,.28,.24],lsbSilver:[0xa6b2b8,.55,.35],pv:[0x425d59,.30,.22],pvFin:[0xffffff,.20,.05],brick:[0x95613e,.92,0],black:[0x292f33,.72,.22],plinth:[0xa9a7a0,.92,0],metal:[0x69747a,.63,.30],shade:[0xb6b9b6,.58,.23],glass:[0x314c5b,.26,.22],lobby:[0x47656c,.30,.16],clay0:[0xb87848,.82,0],clay1:[0xc48a59,.82,0],clay2:[0xa96842,.46,0],clay3:[0xb98255,.46,0],clayJoint:[0x82583e,.92,0],soffitLight:[0xe7cf9b,.65,0,0x6d5125],roof:[0x52595d,.9,0],gatesRoof:[0xa49f93,.96,0]};
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  if(profile.kind==="lsb")lsbTimber(T,mat("lsbCopper"));
@@ -1517,9 +1531,9 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   addShell(ring,plan.splitY,h-plan.splitY,mat("gatesRoof"));
  }else addShell(ring,-footing,h+footing,mat("roof"));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
- for(const p of panels){const key=p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
+ for(const p of panels){const key=profile.kind==="lsb"&&p.mat==="pv"&&!p.roofFixture?"pvFin":p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();
- let gableGeometry,clayGeometry;
+ let gableGeometry,clayGeometry,finGeometry;
  for(const [key,batch] of rows){
   const triangular=batch[0].shape==="gable";
   if(triangular&&!gableGeometry){
@@ -1529,7 +1543,13 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   }
   const grooved=profile.kind==="gates"&&(key==="clay1"||key==="clay3");
   if(grooved&&!clayGeometry)clayGeometry=gatesClayGeometry(cube);
-  const m=new T.InstancedMesh(triangular?gableGeometry:grooved?clayGeometry:cube,mat(batch[0].mat),batch.length);
+  const isFin=key==="pvFin";
+  if(isFin&&!finGeometry)finGeometry=lsbFinGeometry(T,cube);
+  const material=mat(isFin?"pvFin":batch[0].mat);
+  if(isFin)material.vertexColors=true;
+  const m=new T.InstancedMesh(triangular?gableGeometry:grooved?clayGeometry:isFin?finGeometry:cube,material,batch.length);
+  if(isFin)m.name="LSB laminated photovoltaic fins";
+  else if(key==="pv")m.name="Rooftop photovoltaic modules";
   batch.forEach((p,i)=>{
     // Box bottom-face V runs along local Z. Turn only the horizontal timber
     // strips by 90 degrees and swap X/Z scale so grain follows their length,
