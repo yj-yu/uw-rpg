@@ -1,4 +1,5 @@
 import * as streets from '../../systems/streets.js';
+import {validParcelRing} from '../../systems/landcover.js';
 // SDOT point inventory + shared Seattle road/terrain contracts. No surveyed yaw claimed.
 const point2=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
 const list=v=>Array.isArray(v)?v:[];
@@ -61,7 +62,7 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
   // adapter and KAIST campus-roads indoor exclusion. An area outline is
   // not a centerline, and indoor ways cannot anchor outdoor furniture.
   if(!Object.hasOwn(widths,k)||(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||Number(t.layer||0)!==0||
-     (t.indoor&&t.indoor!=='no')||t.area==='yes'||['underground','underwater'].includes(t.location))continue;
+     (t.indoor&&t.indoor!=='no')||t.area==='yes'||['underground','underwater','roof','rooftop'].includes(t.location))continue;
   // Reuse the current renderer's KAIST-derived width policy, including
   // imperial tags, one-way lane widths and mapped sidewalk subtypes. The
   // current-main integration requires the shared width export; do not
@@ -89,6 +90,40 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
    if((a[1]>z)!==(q[1]>z)&&x<(q[0]-a[0])*(z-a[1])/(q[1]-a[1])+a[0])inside=!inside;
   }return inside;
  });}
+ // Reuse UW's KAIST-derived closed-ring validator and the existing Ave
+ // storefront travel-area policy (PR #139). A mapped cycle surface or
+ // explicit pedestrian crossing/access/junction is not rack storage.
+ // Ordinary sidewalk/plaza adjacency is intentionally still eligible.
+ const travelAreas=[];
+ for(const [items,areaTag] of [[list(world.areas),true],[list(world.roads),false]]){
+  for(const feature of items){
+   const t=feature?.tags||{},kind=areaTag?t['area:highway']:t.highway;
+   if(!areaTag&&t.area!=='yes')continue;
+   const reserved=kind==='cycleway'||['footway','pedestrian','path'].includes(kind)&&
+    (t.bicycle==='designated'||['crossing','access_aisle'].includes(t.footway)||t.junction==='yes');
+   if(!reserved||['bridge','tunnel','indoor'].some(k=>t[k]&&t[k]!=='no')||
+      Number(t.layer||0)!==0||['underground','underwater','roof','rooftop'].includes(t.location)||
+      !validParcelRing(feature?.points))continue;
+   const p=feature.points.slice(0,-1);
+   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+   for(const [x,z] of p){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}
+   travelAreas.push({p,minX,maxX,minZ,maxZ});
+  }
+ }
+ function travelConflict(site){
+  const margin=.18,radius=Math.hypot(site.halfLength,site.halfDepth)+margin;
+  const {x,z}=site;
+  return travelAreas.some(({p,minX,maxX,minZ,maxZ})=>{
+   if(x+radius<minX||x-radius>maxX||z+radius<minZ||z-radius>maxZ)return false;
+   let inside=false;
+   for(let i=0,j=p.length-1;i<p.length;j=i++){
+    const a=p[j],b=p[i];
+    if(rackSegmentDistance(site,a,b)<=margin)return true;
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   return inside;
+  });
+ }
  const seen=new Set();
  for(const f of inventory.features){
   const a=f?.properties||{},id=String(a.UNITID||a.OBJECTID||''),p=f?.geometry?.coordinates;
@@ -126,7 +161,7 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
    b.p.some((p,i)=>rackSegmentDistance(footprint,p,b.p[(i+1)%b.p.length])<=.3));
   const roadConflict=local.some(s=>rackSegmentDistance(footprint,[s.x,s.z],[s.x+s.ux*s.l,s.z+s.uz*s.l])<s.width/2+.18);
   // The wet callback exposes point samples, not polygon topology.
-  if(buildingConflict||roadConflict||points.some(([px,pz])=>wet(px,pz))){rejected.clearance++;continue;}
+  if(buildingConflict||roadConflict||travelConflict(footprint)||points.some(([px,pz])=>wet(px,pz))){rejected.clearance++;continue;}
   if(treeConflict(footprint)){rejected.trees++;continue;}
   // Preserve distinct side-by-side mapped racks; use the actual oriented footprints.
   if(sites.some(s=>rackFootprintsOverlap(s,footprint,.25))){rejected.duplicate++;continue;}

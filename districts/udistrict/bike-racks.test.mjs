@@ -161,6 +161,41 @@ assert.equal(fakeSurface(15,20),17);
 assert.equal(rackSurfaceHeight(fakeT,{children:[fakeScene.children[2]],updateMatrixWorld(){}},()=>17)(10,20),17.12);
 assert.equal(rackSurfaceHeight(fakeT,fakeScene,()=>NaN)(10,20),NaN);
 
+
+// Preserve filled mapped travel surfaces, including their interiors.
+const areaInventory={features:[f('area',5,0,10)]};
+const areaBase=planRacks(w,areaInventory);
+const polygon=[[4,-3],[6,-3],[6,3],[4,3],[4,-3]];
+const mappedArea=(tags,points=polygon)=>({tags,points});
+assert.equal(areaBase.sites.length,1);
+for(const tags of [
+ {'area:highway':'cycleway'},
+ {'area:highway':'footway',footway:'crossing'},
+ {'area:highway':'pedestrian',junction:'yes'},
+ {'area:highway':'path',footway:'access_aisle'},
+ {'area:highway':'footway',bicycle:'designated'}
+]){
+ const blocked=planRacks({...w,areas:[mappedArea(tags)]},areaInventory);
+ assert.equal(blocked.sites.length,0);
+ assert.equal(blocked.rejected.clearance,1);
+}
+const roadArea=mappedArea({highway:'pedestrian',area:'yes',junction:'yes'});
+assert.equal(planRacks({...w,roads:[...w.roads,roadArea]},areaInventory).rejected.clearance,1);
+const narrow=[[4.99,.9],[5.01,.9],[5.01,.92],[4.99,.92],[4.99,.9]];
+assert.equal(planRacks({...w,areas:[mappedArea({'area:highway':'cycleway'},narrow)]},areaInventory).rejected.clearance,1);
+for(const tags of [
+ {'area:highway':'footway',footway:'sidewalk'},
+ {'area:highway':'pedestrian'},
+ {'area:highway':'cycleway',bridge:'yes'},
+ {'area:highway':'cycleway',tunnel:'yes'},
+ {'area:highway':'cycleway',layer:'1'},
+ {'area:highway':'cycleway',indoor:'yes'},
+ {'area:highway':'cycleway',location:'roof'}
+])assert.deepEqual(planRacks({...w,areas:[mappedArea(tags)]},areaInventory),areaBase);
+assert.deepEqual(planRacks({...w,areas:[mappedArea({'area:highway':'cycleway'},polygon.map(([x,z])=>[x+4,z]))]},areaInventory),areaBase);
+assert.deepEqual(planRacks({...w,areas:[mappedArea({'area:highway':'cycleway'},polygon.slice(0,-1)),null,mappedArea({'area:highway':'cycleway'},[[4,0],,[6,0],[4,0]])]},areaInventory),areaBase);
+assert.equal(planRacks({...w,roads:[{...w.roads[0],tags:{...w.roads[0].tags,location:'rooftop'}}]},areaInventory).rejected.offAve,1);
+
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
 const scene=new T.Scene(),height=(x,z)=>17+x*.01+z*.02;
