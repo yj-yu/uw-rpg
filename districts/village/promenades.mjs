@@ -3,6 +3,53 @@
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
+// Direct material extraction from Village #35, 9a6fb943; original procedural
+// pattern referenced Another Believer's CC BY-SA 4.0 photo (2024-04-06).
+// No photo pixels or surveyed course orientation are implied.
+const unitPavers=new Set(['paving_stones','sett','bricks']);
+export const isVillageUnitPaver=road=>unitPavers.has(road.tags?.surface);
+export function paverPixels(size=64){
+ const data=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const row=y<size/2?0:1, sx=(x+row*size/2)%size, sy=y%(size/2);
+  const joint=sx<1||sy<1, bevel=sx<3||sy<3||sx>=size-1||sy>=size/2-1;
+  const grain=((Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0)%13;
+  const v=joint?125:bevel?174:204+grain;
+  data.set([v,v,v,255],4*(y*size+x));
+ }
+ return data;
+}
+
+// Separate linear height texture: mortar is recessed, never a raised ridge.
+// The same UV repeat covers 0.24 m by 0.24 m (two staggered courses).
+export function paverReliefPixels(size=64){
+ const data=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const row=y<size/2?0:1,sx=(x+row*size/2)%size,sy=y%(size/2);
+  const d=Math.min(sx,size-sx,sy,size/2-sy);
+  const v=d===0?0:d===1?128:255;
+  data.set([v,v,v,255],4*(y*size+x));
+ }
+ return data;
+}
+
+
+const villagePaversByScene=new WeakMap();
+function villagePaverTextures(T,scene){
+ let textures=villagePaversByScene.get(scene);
+ if(!textures){
+  const map=new T.DataTexture(paverPixels(),64,64);
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
+  map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true;
+  const bumpMap=new T.DataTexture(paverReliefPixels(),64,64);
+  bumpMap.wrapS=bumpMap.wrapT=T.RepeatWrapping;bumpMap.magFilter=T.LinearFilter;
+  bumpMap.minFilter=T.LinearMipmapLinearFilter;bumpMap.generateMipmaps=true;bumpMap.needsUpdate=true;
+  textures={map,bumpMap};villagePaversByScene.set(scene,textures);
+ }
+ return textures;
+}
+
 import {flowlineSides,triangleHeight} from '../../systems/terrain.js';
 import {streetVisualWidth} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
@@ -170,14 +217,17 @@ export function promenadeDrape(geometry){
 // the integrated material strips, OSM partition or collision data.
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
- const pos=[],colors=[],color=new T.Color();
+ const bins=Array.from({length:2},()=>({pos:[],colors:[],uv:[]})),color=new T.Color();
+ let bin=bins[0];
  function tri(a,b,c,tint){
   if(!pavingBufferWinding(a,b,c))return;
   color.set(tint);
   function emit(p,q,r,sample){
    const winding=pavingBufferWinding(p,q,r);if(!winding)return;
    for(const [x,z] of winding<0?[p,q,r]:[p,r,q]){
-    pos.push(x,sample(x,z)+.065,z);colors.push(color.r,color.g,color.b);
+    bin.pos.push(x,sample(x,z)+.065,z);bin.colors.push(color.r,color.g,color.b);
+    // World-metre UVs from #35: adjacent DEM triangles share the same phase.
+    bin.uv.push(x/.24,z/.24);
    }
   }
   if(drape?.split([a,b,c],cell=>{
@@ -186,6 +236,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   emit(a,b,c,height);
  }
  for(const road of roads){
+  bin=bins[isVillageUnitPaver(road)?1:0];
   const w=promenadeWidth(road),edge=Math.min(.16,w*.12),p=promenadePoints(road);
    // Extract full-width concrete from Village PR #35 (9a6fb943).
   // Match the shared KAIST-derived UW street renderer's concrete base tint.
@@ -201,12 +252,24 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    tri(a,c,b,concrete?tint:t);tri(b,c,d,concrete?tint:t);
   }
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();if(pos.length)g.computeBoundingSphere();return g;
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(bins.flatMap(b=>b.pos),3));
+ g.setAttribute('color',new T.Float32BufferAttribute(bins.flatMap(b=>b.colors),3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(bins.flatMap(b=>b.uv),2));
+ let offset=0;bins.forEach((b,i)=>{const n=b.pos.length/3;if(n)g.addGroup(offset,n,i);offset+=n;});
+ g.computeVertexNormals();if(offset)g.computeBoundingSphere();return g;
 }
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
- const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide}));mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
+ const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
+ const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
+ if(g.groups.some(group=>group.materialIndex===1)){
+  const {map,bumpMap}=villagePaverTextures(T,scene);
+  units.map=map;units.bumpMap=bumpMap;units.bumpScale=.004;
+ }
+ // At most two batches, regardless of the number of mapped road ways.
+ const mesh=new T.Mesh(g,[plain,units]);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
 }
 // Extracted from Village PR #35; SNU streetscape.js flatOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
 // Same 45 cm support tolerance and existing Seattle height callback; no grading.
