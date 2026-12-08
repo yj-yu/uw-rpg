@@ -80,7 +80,7 @@ function blossomSpray(T) {
   return geometry;
 }
 
-export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1) {
+export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,bloomLOD=null) {
   if (!trees.length) return;
   const tubes = [], blossoms = [];
   for (const [index,node] of trees.entries()) {
@@ -167,7 +167,7 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1) {
   });
   blooming.name='Yoshino cherry bloom clusters';
   blooming.computeBoundingSphere();
-  group.add(blooming);
+  group.add(bloomLOD ? bloomLOD(blooming) : blooming);
 }
 
 export function cherryPetals(T,group,trees,height) {
