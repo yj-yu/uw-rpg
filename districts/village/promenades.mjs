@@ -51,7 +51,7 @@ function villagePaverTextures(T,scene){
 }
 
 import {flowlineSides,triangleHeight} from '../../systems/terrain.js';
-import {streetVisualWidth} from '../../systems/streets.js';
+import {streetVisualWidth,appendPedestrianArea} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {walkLine,validParcelRing,terrainClip as clipToTerrain} from '../../systems/landcover.js';
 // Extracted from PR #35 (blob ef6e7ec53c14d7c15034941c15ba6106c5b79c6a).
@@ -93,13 +93,19 @@ export function villageCenter(world){
 export function inVillage(world,x,z){
  const c=villageCenter(world);return !!c&&Math.hypot(x-c[0],z-c[1])<=RADIUS;
 }
+// Reuse the existing Village #35 OSM plaza classification (9a6fb943).
+export function isVillagePlaza(road){
+ const t=road.tags||{},p=road.points||[];
+ return t.area==='yes'&&pedestrian.has(t.highway)&&paved.has(t.surface)&&
+  isGroundTagged(t)&&validClosedRing(p);
+}
 export function partitionVillageRoads(world){
  const remaining=[],promenades=[];
  for(const road of world.roads||[]){
   const t=road.tags||{},p=road.points||[];
   // Explicit paved materials only: unknown surfaces keep the existing street.
   // No bridges, stairs, crossings, tunnels, elevated ways or private access.
-  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!villageCrossing(t)&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&t.area!=='yes'&&validVillageCenterline(p)&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
+  const eligible=pedestrian.has(t.highway)&&paved.has(t.surface)&&isGroundTagged(t)&&!villageCrossing(t)&&t.footway!=='sidewalk'&&villagePublicFootAccess(t)&&(t.area!=='yes'||isVillagePlaza(road))&&validVillageCenterline(p)&&p.every(q=>inVillage(world,...q))&&p.some((q,i)=>i&&Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>.05);
   (eligible?promenades:remaining).push(road);
  }
  return {remaining,promenades};
@@ -219,13 +225,13 @@ export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
  const bins=Array.from({length:2},()=>({pos:[],colors:[],uv:[]})),color=new T.Color();
  let bin=bins[0];
- function tri(a,b,c,tint){
+ function tri(a,b,c,tint,lift=.065){
   if(!pavingBufferWinding(a,b,c))return;
   color.set(tint);
   function emit(p,q,r,sample){
    const winding=pavingBufferWinding(p,q,r);if(!winding)return;
    for(const [x,z] of winding<0?[p,q,r]:[p,r,q]){
-    bin.pos.push(x,sample(x,z)+.065,z);bin.colors.push(color.r,color.g,color.b);
+    bin.pos.push(x,sample(x,z)+lift,z);bin.colors.push(color.r,color.g,color.b);
     // World-metre UVs from #35: adjacent DEM triangles share the same phase.
     bin.uv.push(x/.24,z/.24);
    }
@@ -236,6 +242,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   emit(a,b,c,height);
  }
  for(const road of roads){
+  if(!validVillageCenterline(road.points)||(road.tags.area==='yes'&&!isVillagePlaza(road)))continue;
   bin=bins[isVillageUnitPaver(road)?1:0];
   const w=promenadeWidth(road),edge=Math.min(.16,w*.12),p=promenadePoints(road);
    // Extract full-width concrete from Village PR #35 (9a6fb943).
@@ -248,6 +255,31 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   const fullWidth=concrete||isVillageUnitPaver(road);
   const tint=concrete?0xb6b3aa:['sett','brick','bricks'].includes(road.tags.surface)?0xada095:0xbab5aa;
   if(p.length<2)continue;
+  // Port Village #35's polygon fill using the shared KAIST area renderer.
+  // A 13 mm render-only bias above ribbons preserves the tagged plaza finish.
+  if(road.tags.area==='yes'){
+   const lift=.078,before=bin.pos.length;
+   if(drape&&p.every(q=>drape.contains(...q))){
+    const shared={position:[],uv:[],index:[]};
+    if(appendPedestrianArea(T,shared,p,road.tags,drape.height,lift,(ring,emit)=>drape.split(ring,emit))){
+     color.set(tint);
+     for(let j=0;j<shared.index.length;j+=3){
+      const ids=shared.index.slice(j,j+3).map(i=>i*3);
+      const [a,b,c]=ids.map(i=>[shared.position[i],shared.position[i+2]]);
+      const winding=pavingBufferWinding(a,b,c);if(!winding)continue;
+      if(winding>0)[ids[1],ids[2]]=[ids[2],ids[1]];
+      for(const k of ids){const x=shared.position[k],z=shared.position[k+2];
+       bin.pos.push(x,shared.position[k+1],z);bin.colors.push(color.r,color.g,color.b);bin.uv.push(x/.24,z/.24);
+      }
+     }
+     if(bin.pos.length>before)continue;
+    }
+   }
+   // Same donor triangulation fallback for path areas or unavailable DEM.
+   const ring=p.slice(0,-1).map(([x,z])=>new T.Vector2(x,z));
+   for(const [a,b,c] of T.ShapeUtils.triangulateShape(ring,[]))tri(p[a],p[b],p[c],tint,lift);
+   continue;
+  }
   const rows=promenadeRows(p);
   // Interpolate the existing three color strips inside the shared miter.
   // Reuse the two-edge section from Village #35 (9a6fb943), backed by
