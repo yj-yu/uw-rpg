@@ -49,6 +49,27 @@ function flowerTexture(T) {
   return diffuseTexture(T, size, pixels);
 }
 
+// TubeGeometry's stored normals describe the original circular tube. The
+// legacy Yoshino factory projects each ring onto a horizontal plane and
+// tapers it before instancing; rebuild lighting from that actual geometry.
+export function finishBranchNormals(geometry, rings, sides) {
+  geometry.computeVertexNormals();
+  const normals=geometry.attributes.normal;
+  // TubeGeometry duplicates the UV seam. Average the two post-deformation
+  // normals so the bark has no artificial lighting stripe at that seam.
+  for(let ring=0;ring<=rings;ring++) {
+    const a=ring*(sides+1), b=a+sides;
+    const x=normals.getX(a)+normals.getX(b), y=normals.getY(a)+normals.getY(b), z=normals.getZ(a)+normals.getZ(b);
+    const length=Math.hypot(x,y,z);
+    if(length>1e-8) {
+      normals.setXYZ(a,x/length,y/length,z/length);
+      normals.setXYZ(b,x/length,y/length,z/length);
+    }
+  }
+  normals.needsUpdate=true;
+  return geometry;
+}
+
 function branchShape(T) {
   const path = new T.CatmullRomCurve3([
     new T.Vector3(0,-.5,0), new T.Vector3(.13,-.23,0),
@@ -66,7 +87,7 @@ function branchShape(T) {
         center.z + (positions.getZ(i) - center.z) * radius);
     }
   }
-  return geometry;
+  return finishBranchNormals(geometry,rings,sides);
 }
 
 function blossomSpray(T) {
