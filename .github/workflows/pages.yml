@@ -31,6 +31,8 @@ jobs:
         run: node tools/test_dispatch.mjs
       - name: Verify fictional campus pedestrian behavior
         run: node tests/campus-pedestrians.mjs
+      - name: Verify mapped world startup fallback
+        run: node tests/world-loader.mjs
       - name: Verify preview geometry
         run: |
           node --input-type=module <<'JS'
