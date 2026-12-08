@@ -200,7 +200,8 @@ model.remove(patch);
 // Gable rake bands face outwards, keep clear of the eaves and survive export.
 model.add(patch);model.updateMatrixWorld(true);
 const bands=patch.getObjectByName('South wing stone rake bands');
-assert.equal(bands.geometry.attributes.position.count,96);
+assert.equal(bands.geometry.index.count,96);
+assert.equal(bands.geometry.attributes.position.count,60);
 const highBandBin=read('assets/buildings/gothic/suzzallo-south-roof-high.glb');
 const {scene:bandExport}=await new GLTFLoader().parseAsync(highBandBin.buffer.slice(highBandBin.byteOffset,highBandBin.byteOffset+highBandBin.byteLength),'');
 bandExport.position.copy(model.position);bandExport.updateMatrixWorld(true);
