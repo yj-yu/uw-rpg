@@ -9,6 +9,18 @@ assert.equal(plan.sites.length,2);assert.deepEqual(plan.rejected,{invalid:2,dupl
 const s=plan.sites[0];assert(Math.abs(s.x-6)<1e-7);assert.equal(s.yaw,-Math.PI/2);assert.equal(s.width,36*.0254);assert.equal(s.panelHeight,8*.0254);
 const v=signPanelVertices(s,(x,z)=>10+x*.2+z*.1);
 assert.equal(v.length,12);assert(v.every(Number.isFinite));assert(Math.abs(v[0]-s.x)<1e-7);assert(Math.abs(v[2]-v[5])>0.9);
+// Shared width and grade parity: fixtures, not surveyed sign positions.
+const at=(tags,points=[[0,-30],[0,30]])=>({id:2,tags:{highway:'secondary',...tags},points});
+const planAt=(roads,x=5,z=0)=>streetNamePlan({origin,roads},{features:[point(x,z,'width')]});
+assert.equal(planAt([at({width:'30 ft'})]).sites.length,1);
+assert.equal(planAt([at({width:'30 ft'})],4).sites.length,0);
+assert.equal(planAt([at({oneway:'yes',lanes:'1'})],2.2).sites.length,1);
+for(const tags of [{bridge:'viaduct'},{tunnel:'building_passage'},{indoor:'yes'},{area:'yes'},{layer:'0.0'},{location:'roof'}]){
+ assert.equal(planAt([at(tags)]).sites.length,0);
+}
+assert.equal(planAt([at({bridge:'no',tunnel:'no',layer:'0'})]).sites.length,1);
+assert.equal(planAt([at({},[[0,-.1],[0,.1]])]).sites.length,1);
+assert.equal(planAt([at({},[[0,-30],null,[0,30]])]).sites.length,0);
 if(process.argv.includes('--real')){
  const w=JSON.parse(fs.readFileSync('data/world.json','utf8')),inventory=JSON.parse(fs.readFileSync(new URL('./street-names.geojson',import.meta.url),'utf8')),p=streetNamePlan(w,inventory);
  assert(p.sites.length>0,'No actual street-name sign matches');

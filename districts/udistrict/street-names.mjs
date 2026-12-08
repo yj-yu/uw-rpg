@@ -1,19 +1,25 @@
+import {streetVisualWidth,exteriorStreet} from '../../systems/streets.js';
 // SDOT street-name signs: actual point, text and facing, never inferred poles
 // at intersections. The SNU streetscape.js sign front convention (+Z) and
 // canvas-lettering approach are retained; geometry and US data are new.
 const headings={N:Math.PI,NE:3*Math.PI/4,E:Math.PI/2,SE:Math.PI/4,S:0,SW:-Math.PI/4,W:-Math.PI/2,NW:-3*Math.PI/4};
-const widths={primary:11,secondary:9,tertiary:7,residential:6,unclassified:6,living_street:5,service:4.2};
+// Keep placement clearance on the actual KAIST/SNU-derived UW road widths.
+const supported=/^(primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
 export function streetNamePlan(world,inventory){
  const sites=[],rejected={invalid:0,duplicate:0,offStreet:0};
  if(!Array.isArray(world?.origin)||!Array.isArray(inventory?.features))return {sites,rejected};
  const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180),ids=new Set(),segments=[];
  for(const r of world.roads||[]){
-  const t=r.tags||{},k=String(t.highway||'').replace(/_link$/,'');
-  if(!Object.hasOwn(widths,k)||t.bridge==='yes'||t.tunnel==='yes'||Number(t.layer||0)!==0)continue;
-  const w=parseFloat(t.width),width=Number.isFinite(w)&&w>=3&&w<=30?w:widths[k];
+  const t=r?.tags||{},layer=String(t.layer??'0');
+  if(!supported.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||['underground','underwater','roof','rooftop'].includes(t.location)||!Array.isArray(r.points))continue;
+  const width=streetVisualWidth(t);
+  if(!Number.isFinite(width)||width<=0)continue;
   for(let i=1;i<r.points.length;i++){
-   const [x,z]=r.points[i-1],dx=r.points[i][0]-x,dz=r.points[i][1]-z,l=Math.hypot(dx,dz);
-   if(l>.5)segments.push({x,z,dx:dx/l,dz:dz/l,l,width,roadId:r.id});
+   const a=r.points[i-1],b=r.points[i];
+   const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+   if(!valid(a)||!valid(b))continue;
+   const [x,z]=a,dx=b[0]-x,dz=b[1]-z,l=Math.hypot(dx,dz);
+   if(Number.isFinite(l)&&l>=.001)segments.push({x,z,dx:dx/l,dz:dz/l,l,width,roadId:r.id});
   }
  }
  for(const f of inventory.features){

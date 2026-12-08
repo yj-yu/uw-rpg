@@ -17,6 +17,17 @@ assert.equal(signalPlan(world,crossings,{features:[f('A',0,40)]}).sites.length,0
 assert.equal(signalPlan(world,crossings,{features:[f('A',0,8,'STATE')]}).sites.length,0);
 assert.equal(signalPlan(world,crossings,{features:[f('A',0,8),f('B',0,9)]}).sites.length,0);
 assert.equal(signalPlan(world,crossings,{features:[f('A',0,8)]},{sites:[{x:3.9,z:-2.65},{x:4.3,z:-2.65},{x:4.8,z:-2.65}]}).sites.length,1);
+// Use the rendered carriageway and pedestrian envelope, not a local width table.
+const road=(tags,points=[[0,-50],[0,50]])=>({tags:{highway:'residential',...tags},points});
+const planRoads=roads=>signalPlan({origin,roads,buildings:[]},crossings,{features:[f('A',0,8)]});
+assert.equal(planRoads([road({width:'12 ft'})]).sites.length,2);
+assert.equal(planRoads([road({}),road({highway:'pedestrian'},[[2.5,-50],[2.5,50]])]).sites.length,1);
+for(const tags of [{bridge:'viaduct'},{tunnel:'building_passage'},{indoor:'yes'},{area:'yes'},{layer:'0.0'},{location:'roof'}]){
+ assert.equal(planRoads([road({}),road({width:'20',...tags})]).sites.length,2);
+}
+assert.equal(planRoads([road({}),road({width:'20',bridge:'no',tunnel:'no',layer:'0'})]).sites.length,0);
+assert.equal(planRoads([road({}),road({width:'20'},[[0,-.1],[0,.1]])]).sites.length,0);
+assert.equal(planRoads([road({}),road({width:'20'},[[0,-50],null,[0,50]])]).sites.length,2);
 const scene=new T.Scene(),h=(x,z)=>17+x*.02+z*.03;
 const group=paintSignals(T,scene,a,h);
 assert.equal(group.userData.count,2);
