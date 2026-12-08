@@ -36,6 +36,32 @@ const matrix=new T.Matrix4(),pos=new T.Vector3();
 group.children.find(m=>m.name==='pole').getMatrixAt(0,matrix);
 pos.setFromMatrixPosition(matrix);
 assert(Math.abs(pos.y-h(a.sites[0].x,a.sites[0].z)-2.8)<1e-5);
+// Count actual instances, not planned poles rejected by DEM or transforms.
+const bad={...a.sites[0],id:'bad-yaw',armYaw:NaN};
+const mixed={sites:[...a.sites,bad],rejected:a.rejected};
+let sampled=0;
+const partial=paintSignals(T,new T.Scene(),mixed,(x,z)=>{sampled++;return x===a.sites[0].x?NaN:h(x,z);});
+assert.equal(sampled,2);
+assert.equal(partial.userData.planned,3);
+assert.equal(partial.userData.count,1);
+assert.equal(partial.userData.rejectedTerrain,1);
+assert.equal(partial.userData.rejectedGeometry,1);
+assert.deepEqual(partial.userData.renderedIds,[a.sites[1].id]);
+assert.equal(partial.children.length,8);
+for(const mesh of partial.children){
+ assert.equal(mesh.count,1);
+ assert(mesh.instanceMatrix.array.every(Number.isFinite));
+ assert(Number.isFinite(mesh.boundingSphere.radius));
+}
+partial.children.find(m=>m.name==='pole').getMatrixAt(0,matrix);
+pos.setFromMatrixPosition(matrix);
+assert(Math.abs(pos.y-h(a.sites[1].x,a.sites[1].z)-2.8)<1e-5);
+const empty=paintSignals(T,new T.Scene(),a,()=>Infinity);
+assert.equal(empty.userData.count,0);
+assert.equal(empty.userData.planned,2);
+assert.equal(empty.userData.rejectedTerrain,2);
+assert.deepEqual(empty.userData.renderedIds,[]);
+assert.equal(empty.children.length,0);
 if(process.argv.includes('--real')){
  const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const w=read('data/world.json'),base='districts/udistrict/';
