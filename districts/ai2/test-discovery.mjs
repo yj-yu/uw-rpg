@@ -1165,3 +1165,30 @@ test('surface comparison never references a blocked or reserved peer checkpoint'
   assert.equal(reserved[0].name,a.name);
   assert(!reserved[0].story.includes('Field comparison:'));
 });
+
+test('sparse Lake Union exterior or interior rings withhold shoreline evidence without losing quests',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[0,8],[20,8],[20,20],[0,20],[0,8]];
+  const hole=[[2,10],[4,10],[4,12],[2,12],[2,10]];
+  const sparseOuter=outer.slice(),sparseHole=hole.slice();delete sparseOuter[2];delete sparseHole[2];
+  const lake={name:'Lake Union',level:5.669,outer,holes:[]};
+  const sparseHoles=Array(1);
+  for(const polygons of [[{...lake,outer:sparseOuter}],[{...lake,holes:[sparseHole]}],[{...lake,holes:sparseHoles}]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.osmId,water.id);
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+  assert.equal(append([],w,open,{...terrainStub(()=>7),polygons:[lake]})[0].waterEvidence.mappedBoundaryDistanceMetres,8);
+});
+test('incomplete polygon list cannot masquerade as a complete shoreline',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const sparse=[lake,,];
+  for(const polygons of [sparse,[null,lake],[lake,undefined]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.osmId,water.id);
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
