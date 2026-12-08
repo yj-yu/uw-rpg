@@ -76,7 +76,10 @@ export function planRacks(world, inventory, {wet=()=>false}={}){
    // Canonicalize endpoints so reversing an OSM way cannot flip the mesh.
    if(a[0]>b[0]||(a[0]===b[0]&&a[1]>b[1]))[a,b]=[b,a];
    const [x,z]=a,dx=b[0]-x,dz=b[1]-z,l=Math.hypot(dx,dz);
-   if(l>.2)segments.push({x,z,ux:dx/l,uz:dz/l,l,width,motor:motor.test(k),ave:/^University Way (NE|Northeast)$/i.test(t.name||''),id:r.id});
+   // Match the actual DEM-draped street renderer's 1 mm segment cutoff.
+   // Even a short mapped crossing or connector can reserve rack clearance.
+   // The previous 20 cm cutoff left rendered surface fragments unprotected.
+   if(Number.isFinite(l)&&l>=.001)segments.push({x,z,ux:dx/l,uz:dz/l,l,width,motor:motor.test(k),ave:/^University Way (NE|Northeast)$/i.test(t.name||''),id:r.id});
   }
  }
  function distance(x,z,s){const u=Math.max(0,Math.min(s.l,(x-s.x)*s.ux+(z-s.z)*s.uz));return Math.hypot(x-s.x-u*s.ux,z-s.z-u*s.uz);}

@@ -196,6 +196,19 @@ assert.deepEqual(planRacks({...w,areas:[mappedArea({'area:highway':'cycleway'},p
 assert.deepEqual(planRacks({...w,areas:[mappedArea({'area:highway':'cycleway'},polygon.slice(0,-1)),null,mappedArea({'area:highway':'cycleway'},[[4,0],,[6,0],[4,0]])]},areaInventory),areaBase);
 assert.equal(planRacks({...w,roads:[{...w.roads[0],tags:{...w.roads[0].tags,location:'rooftop'}}]},areaInventory).rejected.offAve,1);
 
+// Match the DEM-draped shared street segment threshold, including short ways.
+const shortRackInventory={features:[f('short',5,0,2)]};
+const shortCrossing={id:901,tags:{highway:'footway',footway:'crossing'},points:[[5,-.025],[5,.025]]};
+const shortWorld=road=>({...w,roads:[...w.roads,road]});
+assert.equal(planRacks(w,shortRackInventory).sites.length,1);
+assert.equal(planRacks(shortWorld(shortCrossing),shortRackInventory).rejected.clearance,1);
+assert.equal(planRacks(shortWorld({...shortCrossing,points:[...shortCrossing.points].reverse()}),shortRackInventory).rejected.clearance,1);
+assert.equal(planRacks(shortWorld({...shortCrossing,points:[[5,0],[5,.0005]]}),shortRackInventory).sites.length,1);
+assert.equal(planRacks(shortWorld({...shortCrossing,points:[[9,-.025],[9,.025]]}),shortRackInventory).sites.length,1);
+assert.equal(planRacks(shortWorld({...shortCrossing,tags:{...shortCrossing.tags,bridge:'yes'}}),shortRackInventory).sites.length,1);
+assert.equal(planRacks(shortWorld({...shortCrossing,tags:{...shortCrossing.tags,highway:'steps'},points:[[5,0],[5,.0011]]}),shortRackInventory).rejected.clearance,1);
+assert.equal(planRacks(shortWorld({...shortCrossing,points:[[5,0],[5,0]]}),shortRackInventory).sites.length,1);
+
 const file=fs.readFileSync('assets/cc0/lib/bike_rack.glb');
 const gl=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
 const scene=new T.Scene(),height=(x,z)=>17+x*.01+z*.02;
