@@ -722,9 +722,14 @@ export function researchPlan(b) {
       // It previously extended into the opaque spandrel and above the glass.
       // Preserve the existing section and lower-ring mapping.
       const framedUpper=cap&&f>0&&w>.42;
-      add("black",t,eastBase||framedUpper?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:fh*.87,.13,.12);
+      // Plain upper panes have no perimeter rail: keep the existing vertical
+      // profile within the glass itself, rather than crossing the opaque spandrel.
+      // Section and placement are modeled estimates, not measured window details.
+      const plainUpper=f>0&&!framedUpper;
+      add("black",t,eastBase||framedUpper||plainUpper?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainUpper?gh:fh*.87,.13,.12);
       if(eastBase)panels.at(-1).gatesEastFrame="center";
       if(framedUpper)panels.at(-1).gatesUpperMullion=true;
+      if(plainUpper)panels.at(-1).gatesPlainUpperMullion=true;
       if(door){
        const dh=Math.min(2.55,fh*.84),dw=Math.min(1.9,w*.9);
        // Mission Glass documents all-glass entrances. Fit two decorative

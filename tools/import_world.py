@@ -103,7 +103,7 @@ def evidence(map_path,output,max_queries):
     for x,z in selected:
         lon=ORIGIN[0]+x/(111320*math.cos(math.radians(ORIGIN[1])))
         lat=ORIGIN[1]-z/110574
-        params=urlencode({"bbox":f"{lon-.00065},{lat-.00045},{lon+.00065},{lat+.00045}","limit":100,"fields":"id,computed_geometry,geometry,computed_compass_angle,captured_at,camera_type"})
+        params=urlencode({"bbox":f"{lon-.00065},{lat-.00045},{lon+.00065},{lat+.00045}","limit":100,"fields":"id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at,camera_type,sequence"})
         raw=request("https://graph.mapillary.com/images?"+params,headers={"Authorization":"OAuth "+token})
         if "data" not in raw: raise SystemExit("Missing Mapillary data")
         for row in raw["data"]:

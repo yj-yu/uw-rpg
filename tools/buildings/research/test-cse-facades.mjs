@@ -7,6 +7,23 @@ const hits=world.buildings.filter(researchProfile);
 assert.deepEqual(hits.map(b=>String(b.id)).sort(),['1256658649','1491155067','222825541','522343055']);
 for(const b of hits){
  const before=JSON.stringify(b),p=researchPlan(b);
+
+ // Plain upper glazing uses the full pane height without bleeding across the
+ // opaque spandrel. Every tagged center must coincide with exactly one pane.
+ if(p.profile.kind==='gates'){
+  const plain=p.panels.filter(q=>q.gatesPlainUpperMullion);
+  assert(plain.length>0);
+  for(const q of plain){
+   const panes=p.panels.filter(a=>a.mat==='glass'&&!a.roofFixture&&a.edge===q.edge&&Math.abs(a.t-q.t)<1e-8&&Math.abs(a.y-q.y)<1e-8);
+   assert.equal(panes.length,1);
+   const a=panes[0];
+   assert(Math.abs(q.y-q.ht/2-a.y+a.ht/2)<1e-8);
+   assert(Math.abs(q.y+q.ht/2-a.y-a.ht/2)<1e-8);
+   assert(Math.abs((q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle))<1e-7);
+   assert(Math.abs((q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle)-.055)<1e-7);
+  }
+ }
+
  assert(p.panels.length>50);assert.equal(JSON.stringify(b),before);
  assert.deepEqual(researchPlan({...b,points:[...b.points].reverse()}),p);
  const rotated=[...p.ring.slice(1),p.ring[0],p.ring[1]];
