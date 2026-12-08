@@ -1984,3 +1984,40 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  }
  console.log('SNU N22 crossing material rain/dry assertions:',checks);
 }
+
+
+ // Failed late shoreline construction must not leave a partial DEM over the
+ // existing preview, and each successfully allocated resource is disposed once.
+ function terrainRollbackRegression(T,makeTerrain,assert){
+  const lon=-122.3,lat=47.65,scale=111320*Math.cos(lat*Math.PI/180);
+  const square=(x,z)=>[[x-1,z-1],[x+1,z-1],[x+1,z+1],[x-1,z+1],[x-1,z-1]];
+  const sample={origin:[lon,lat],bounds:[lat-6/110574,lon-2/scale,lat+2/110574,lon+6/scale],
+   grid:{nx:2,nz:2,x:0,z:0,dx:4,dz:4,heights:[0,8,12,40],verticalDatum:'NAVD88'},waterLevelDatum:'NAVD88',
+   water:[{name:'Lake Washington',level:5.1,outer:square(4,4),holes:[]},{name:'Lake Union',level:4.9,outer:square(20,20),holes:[]}],waterways:[]};
+  const scene=new T.Scene(),preview=new T.Group();scene.add(preview);
+  const disposals=[];let shapes=0;
+  const track=resource=>{const record={count:0};disposals.push(record);resource.addEventListener('dispose',()=>record.count++);};
+  class Plane extends T.PlaneGeometry{constructor(...args){super(...args);track(this);}}
+  class Material extends T.MeshStandardMaterial{constructor(...args){super(...args);track(this);}}
+  class Shape extends T.ShapeGeometry{constructor(...args){if(++shapes===2)throw Error('synthetic shoreline failure');super(...args);track(this);}}
+  const F={...T,PlaneGeometry:Plane,MeshStandardMaterial:Material,ShapeGeometry:Shape};
+  assert.throws(()=>makeTerrain(F,scene,sample),/synthetic shoreline failure/);
+  assert.equal(scene.children.length,1);assert.equal(scene.children[0],preview);
+  assert.equal(disposals.length,4);
+  for(const record of disposals)assert.equal(record.count,1);
+  const result=makeTerrain(T,scene,sample);
+  assert.equal(scene.children.length,4);assert.equal(scene.children[0],preview);
+  assert.equal(result.ground,scene.children[1]);assert.equal(scene.children[2].name,'Lake Washington');
+  assert.equal(scene.children[3].name,'Lake Union');
+  assert.equal(result.height(0,0),0);assert.equal(result.wet(4,4),true);
+  const resources=new Set();for(const mesh of scene.children.slice(1)){resources.add(mesh.geometry);resources.add(mesh.material);}
+  for(const resource of resources)resource.dispose();
+  return 14;
+ }
+
+{
+ const T=await import('three');
+ const {makeTerrain}=await import('../systems/terrain.js');
+ terrainRollbackRegression(T,makeTerrain,assert);
+ console.log('Terrain scene rollback: late shoreline failure, one-time disposal and successful retry passed');
+}
