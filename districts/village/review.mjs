@@ -9,7 +9,7 @@ const file='game.js', original=fs.readFileSync(file,'utf8');
 let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage} from './districts/village/promenades.mjs';\n"+original;
 const replace=(a,b)=>{assert.equal(game.split(a).length,2,'Integration hook changed: '+a);game=game.replace(a,b)};
 const streetHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing);';
-replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height);');
+replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry);');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
 replace('if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height);\n      if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen,window.__villageFurniture]);');
 let browser;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {villageCenter,inVillage,partitionVillageRoads,promenadeWidth,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth} from './promenades.mjs';
+import {villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -455,3 +455,35 @@ for(let i=0;i<realGeom.attributes.position.count;i+=3){
  assert(y>0,'Mapped OSM face must point up');
 }
 console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbonFaces);
+
+// Directly reuse Village #35's non-planar 4m DEM fixture. Test triangle
+// interiors as well as vertices: interpolated ribbon triangles must not cut
+// through a rendered terrain cell diagonal, even with an inaccurate fallback.
+{
+ const ground=new T.PlaneGeometry(8,8,2,2).rotateX(-Math.PI/2).translate(4,0,4);
+ const gp=ground.attributes.position;
+ [0,2,1,3,9,2,1,4,0].forEach((y,i)=>gp.setY(i,y));
+ const drape=promenadeDrape(ground);assert(drape);
+ assert.equal(drape.height(2,2),2.5);
+ assert.equal(drape.height(3,3),5.75);
+ const way={tags:{highway:'footway',surface:'concrete',width:'1'},points:[[1,1],[7,7]]};
+ const before=JSON.stringify(way),flat=pavingGeometry(T,[way],()=>0),draped=pavingGeometry(T,[way],()=>-999,ground);
+ const p=draped.attributes.position,n=draped.attributes.normal;
+ assert(p.count>flat.attributes.position.count);
+ assert.equal(JSON.stringify(way),before);
+ for(let i=0;i<p.count;i+=3){
+  for(let j=i;j<i+3;j++){
+   assert(Math.abs(p.getY(j)-drape.height(p.getX(j),p.getZ(j))-.065)<.0001);
+   assert(n.getY(j)>0);
+  }
+  const x=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3,z=(p.getZ(i)+p.getZ(i+1)+p.getZ(i+2))/3;
+  const y=(p.getY(i)+p.getY(i+1)+p.getY(i+2))/3;
+  assert(Math.abs(y-drape.height(x,z)-.065)<.0001,'Ribbon interior follows rendered DEM triangle');
+ }
+ const invalid=ground.clone();invalid.attributes.position.setY(4,NaN);
+ assert.equal(promenadeDrape(invalid),null);
+ const fallback=pavingGeometry(T,[way],()=>0,invalid);
+ assert.deepEqual(fallback.attributes.position.array,flat.attributes.position.array);
+ console.log('Village DEM triangle interior checks:',p.count/3);
+ for(const g of [ground,flat,draped,invalid,fallback])g.dispose();
+}

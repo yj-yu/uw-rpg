@@ -3,10 +3,10 @@
 const CENTER=[-122.29892,47.66309], RADIUS=230;
 const pedestrian=new Set(['footway','pedestrian','path']);
 const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates','bricks']);
-import {flowlineSides} from '../../systems/terrain.js';
+import {flowlineSides,triangleHeight} from '../../systems/terrain.js';
 import {streetVisualWidth} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
-import {walkLine,validParcelRing} from '../../systems/landcover.js';
+import {walkLine,validParcelRing,terrainClip as clipToTerrain} from '../../systems/landcover.js';
 // Extracted from PR #35 (blob ef6e7ec53c14d7c15034941c15ba6106c5b79c6a).
 // KAIST crossing classification; Seattle traffic islands stay in shared streets.
 function villagePublicFootAccess(t){
@@ -114,12 +114,76 @@ function pavingBufferWinding(a,b,c){
  const ax=Math.fround(a[0]),az=Math.fround(a[1]);
  return (Math.fround(b[0])-ax)*(Math.fround(c[1])-az)-(Math.fround(b[1])-az)*(Math.fround(c[0])-ax);
 }
-export function pavingGeometry(T,roads,height){
+// Reuse the identical KAIST clipping core already exported by UW landcover.js.
+// Source blob: 4c60c67544ac3da492a296d1144c86561896028e.
+
+// Sample the actual rendered grid (not a bilinear approximation). Three.js
+// PlaneGeometry has the same NW/SW/NE diagonal used by KAIST's clipper.
+export function promenadeDrape(geometry){
+ const pos=geometry?.attributes?.position;
+ const nx=geometry?.parameters?.widthSegments,nz=geometry?.parameters?.heightSegments;
+ if(!pos||!Number.isInteger(nx)||!Number.isInteger(nz)||nx<1||nz<1||pos.count!==(nx+1)*(nz+1))return null;
+ const x0=pos.getX(0),z0=pos.getZ(0),x1=pos.getX(nx),z1=pos.getZ(nz*(nx+1));
+ if(![x0,z0,x1,z1].every(Number.isFinite)||!(x1>x0&&z1>z0))return null;
+ // The shared KAIST clipper and triangleHeight assume the exact NE–SW
+ // diagonal in every indexed Three.js PlaneGeometry cell. Coordinates alone
+ // cannot detect a flipped diagonal, missing face or alternate draw topology.
+ const index=geometry.index;
+ if(!index||index.itemSize!==1||index.count!==nx*nz*6)return null;
+ const indices=index.array,stride=nx+1;
+ if(!indices||indices.length!==index.count)return null;
+ for(let row=0,k=0;row<nz;row++)for(let col=0;col<nx;col++,k+=6){
+  const a=row*stride+col,b=a+stride,c=b+1,d=a+1;
+  if(indices[k]!==a||indices[k+1]!==b||indices[k+2]!==d||
+     indices[k+3]!==b||indices[k+4]!==c||indices[k+5]!==d)return null;
+ }
+ const gx=(x1-x0)/nx,gz=(z1-z0)/nz;
+ // The shared KAIST diagonal sampler assumes a rectangular, ordered grid.
+ // Three.js constructs/translates Float32 vertices in two steps; allow
+ // their rounding error, not shifted or non-finite interior coordinates.
+ const tolX=Math.max(1e-6,Math.max(Math.abs(x0),Math.abs(x1),x1-x0)*2**-22);
+ const tolZ=Math.max(1e-6,Math.max(Math.abs(z0),Math.abs(z1),z1-z0)*2**-22);
+ // Use UW's existing KAIST-diagonal terrain sampler rather than a second
+ // interpolation implementation. Snapshot only the rendered Y component:
+ // the source DEM may differ from the rendered grid at water edges.
+ const grid={nx:nx+1,nz:nz+1,x:x0,z:z0,dx:gx,dz:gz};
+ const values=new Float64Array(pos.count);
+ for(let k=0;k<pos.count;k++){
+  const x=pos.getX(k),y=pos.getY(k),z=pos.getZ(k);
+  if(![x,y,z].every(Number.isFinite)||
+   Math.abs(x-(x0+(k%(nx+1))*gx))>tolX||
+   Math.abs(z-(z0+Math.floor(k/(nx+1))*gz))>tolZ)return null;
+  values[k]=y;
+ }
+ const subdivide=clipToTerrain([x0,z0,x1,z1],geometry);
+ const height=(x,z)=>triangleHeight(grid,values,x,z);
+ const contains=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&x>=x0&&x<=x1&&z>=z0&&z<=z1;
+ return {height,ground:geometry,contains,split(points,emit){
+  // Reject nonfinite coordinates too; retain UV payloads after x/z.
+  if(!Array.isArray(points)||points.length<3||typeof emit!=='function')return false;
+  for(const q of points)if(!Array.isArray(q)||q.length<2||!contains(q[0],q[1]))return false;
+  subdivide(points,emit);return true;
+ }};
+}
+
+// Port the terrain split from Village #35 (9a6fb943) without changing
+// the integrated material strips, OSM partition or collision data.
+export function pavingGeometry(T,roads,height,groundGeometry){
+ const drape=promenadeDrape(groundGeometry);
  const pos=[],colors=[],color=new T.Color();
  function tri(a,b,c,tint){
-  const winding=pavingBufferWinding(a,b,c);if(!winding)return;
+  if(!pavingBufferWinding(a,b,c))return;
   color.set(tint);
-  for(const [x,z] of winding<0?[a,b,c]:[a,c,b]){pos.push(x,height(x,z)+.065,z);colors.push(color.r,color.g,color.b)}
+  function emit(p,q,r,sample){
+   const winding=pavingBufferWinding(p,q,r);if(!winding)return;
+   for(const [x,z] of winding<0?[p,q,r]:[p,r,q]){
+    pos.push(x,sample(x,z)+.065,z);colors.push(color.r,color.g,color.b);
+   }
+  }
+  if(drape?.split([a,b,c],cell=>{
+   for(let i=1;i+1<cell.length;i++)emit(cell[0],cell[i],cell[i+1],drape.height);
+  }))return;
+  emit(a,b,c,height);
  }
  for(const road of roads){
   const w=promenadeWidth(road),edge=Math.min(.16,w*.12),p=promenadePoints(road);
@@ -139,9 +203,9 @@ export function pavingGeometry(T,roads,height){
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();if(pos.length)g.computeBoundingSphere();return g;
 }
-export function addVillagePaving(T,scene,promenades,height=()=>0){
+export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
  if(!promenades.length)return null;
- const g=pavingGeometry(T,promenades,height);if(!g.attributes.position.count){g.dispose();return null}
+ const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide}));mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
 }
 // Extracted from Village PR #35; SNU streetscape.js flatOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
