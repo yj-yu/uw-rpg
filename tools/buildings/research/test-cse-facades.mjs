@@ -8,6 +8,26 @@ assert.deepEqual(hits.map(b=>String(b.id)).sort(),['1256658649','1491155067','22
 for(const b of hits){
  const before=JSON.stringify(b),p=researchPlan(b);
 
+ // Gates opaque upper spandrels meet, rather than cover, the lower pane edge.
+ if(p.profile.kind==='gates'){
+  const spandrels=p.panels.filter(q=>q.gatesUpperSpandrel);
+  const centers=p.panels.filter(q=>q.gatesUpperMullion||q.gatesPlainUpperMullion);
+  assert.equal(spandrels.length,centers.length);
+  assert(spandrels.length>0);
+  const fh=p.h/p.profile.floors;
+  for(const q of spandrels){
+   const panes=p.panels.filter(a=>a.mat==='glass'&&!a.roofFixture&&a.edge===q.edge&&Math.abs(a.t-q.t)<1e-8&&Math.abs(a.w-q.w)<1e-8&&Math.abs(a.y-q.y-.45*fh)<1e-8);
+   assert.equal(panes.length,1);
+   const a=panes[0];
+   assert(Math.abs(q.y+q.ht/2-(a.y-a.ht/2))<1e-8);
+   assert(Math.abs(q.y-q.ht/2-(a.y-.56*fh))<1e-8);
+   assert(Math.abs(q.ht-.22*fh)<1e-8);
+   assert.equal(q.d,.12);
+   assert(Math.abs((q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle))<1e-7);
+   assert(Math.abs((q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle)-.015)<1e-7);
+  }
+ }
+
  // Plain upper glazing uses the full pane height without bleeding across the
  // opaque spandrel. Every tagged center must coincide with exactly one pane.
  if(p.profile.kind==='gates'){
