@@ -46,6 +46,32 @@ for(let i=0;i<index.count;i+=3)for(let j=0;j<3;j++){
  const a=index.getX(i+j),b=index.getX(i+(j+1)%3);
  assert(Math.hypot(pos.getX(a)-pos.getX(b),pos.getZ(a)-pos.getZ(b))<=Math.SQRT2*.65+1e-5);
 }
+
+// Reject the whole marking on a bad sample, preserving the other crossing.
+const goodCrossing=plan.sites[1],badCrossing={...goodCrossing,id:'bad-crossing',x:goodCrossing.x+40};
+const mixedHeight=(x,z)=>x>badCrossing.x+.1?NaN:height(x,z);
+const paintFixture=(sites,h=mixedHeight)=>paintCrosswalks(T,new T.Scene(),{sites,rejected:0},h);
+const cleanCrossing=paintFixture([goodCrossing]);
+const mixedCrossing=paintFixture([badCrossing,goodCrossing]);
+assert.equal(mixedCrossing.userData.count,1);
+assert.equal(mixedCrossing.userData.planned,2);
+assert.equal(mixedCrossing.userData.rejectedTerrainOrGeometry,1);
+assert.deepEqual(mixedCrossing.userData.renderedIds,[goodCrossing.id]);
+assert.equal(mixedCrossing.children.length,1);
+const mixedGeo=mixedCrossing.children[0].geometry,cleanGeo=cleanCrossing.children[0].geometry;
+assert.deepEqual(mixedGeo.attributes.position.array,cleanGeo.attributes.position.array);
+assert.deepEqual(mixedGeo.index.array,cleanGeo.index.array);
+assert(mixedGeo.attributes.normal.array.every(Number.isFinite));
+assert(Number.isFinite(mixedGeo.boundingSphere.radius));
+for(const bad of [{...goodCrossing,width:Infinity},{...goodCrossing,ux:0,uz:0},{...goodCrossing,style:'unknown'},badCrossing]){
+ const empty=paintFixture([bad]);
+ assert.equal(empty.children.length,0);
+ assert.equal(empty.userData.count,0);
+ assert.equal(empty.userData.rejectedTerrainOrGeometry,1);
+}
+assert.equal(paintFixture([goodCrossing],()=>1e40).children.length,0);
+assert.equal(paintFixture([goodCrossing],()=>Infinity).children.length,0);
+
 console.log('Fixture assertions passed: match, duplicate, retired, bridge, ambiguity, SDOT ladder/parallel codes, rung geometry, subdivided nonlinear DEM height.');
 if(process.argv.includes('--real')){
  const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
@@ -62,6 +88,8 @@ if(process.argv.includes('--real')){
  const realScene=new T.Scene();
  const terrain=makeTerrain(T,realScene,JSON.parse(fs.readFileSync('data/terrain.json','utf8')));
  const group=paintCrosswalks(T,realScene,plan,terrain.height);
+ assert.equal(group.userData.count,plan.sites.length,'All matched real crossings must have valid DEM geometry');
+ assert.equal(group.userData.rejectedTerrainOrGeometry,0);
  const realPos=group.children[0].geometry.attributes.position;
  assert(realPos.count>0);
  for(let i=0;i<realPos.count;i++)assert(Math.abs(realPos.getY(i)-terrain.height(realPos.getX(i),realPos.getZ(i))-.14)<.003,'Crosswalk must follow actual DEM');
