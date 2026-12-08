@@ -1,4 +1,25 @@
 /* Original Gwanak ui-polish.js dock and mini-map shell, adapted to UW capabilities (a58d442588db098b307e39819497ffcd7a21982c). */
+// SNU quest-nav.js renderTracker/rowMeta (blob c09fd57989aad870f74f07c7c6baf71dfa4e9bd4).
+// Keep the tracked row and its button stable while the actual UW game clock changes.
+UWRPG.makeDispatchObjective=function(list,open){
+ const row=document.createElement("div");row.className="qr on";row.hidden=true;
+ const icon=document.createElement("span");icon.className="ic";icon.textContent="📦";icon.setAttribute("aria-hidden","true");
+ const tx=document.createElement("div");tx.className="tx";
+ const title=document.createElement("div");title.className="t";
+ const sub=document.createElement("div");sub.className="s";
+ const meta=document.createElement("div");meta.className="m";
+ const button=document.createElement("button");button.type="button";button.className="go";button.textContent="▶";button.setAttribute("aria-label","Open campus dispatch");button.onclick=open;
+ tx.append(title,sub,meta);row.append(icon,tx,button);list.before(row);
+ const set=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
+ return job=>{
+  row.hidden=!job;if(!job)return false;
+  set(title,(job.pickedUp?"Next: ":"Pickup: ")+job.next);
+  set(sub,job.title);
+  const seconds=Math.max(0,Math.ceil(job.remaining));
+  set(meta,job.pickedUp?Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" remaining":"Timer starts at pickup");
+  return true;
+ };
+};
 UWRPG.initGwanakPolish=function(w){
  const $=id=>document.getElementById(id),click=id=>{const b=$(id);if(b){b.click();return true}return false},snd=()=>{};
  function overlay(id,title,items){let el=$(id);if(el)el.remove();el=document.createElement("div");el.id=id;el.className="ui-ov";const sheet=document.createElement("div");sheet.className="ui-sheet";sheet.style.width="min(420px,100%)";const head=document.createElement("div");head.className="ui-head";const h=document.createElement("h2");h.textContent=title;const x=document.createElement("button");x.textContent="✕";x.onclick=()=>el.remove();head.append(h,x);const body=document.createElement("div");body.className="ui-body";for(const [label,fn] of items){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{el.remove();fn()};body.append(b)}sheet.append(head,body);el.append(sheet);el.onclick=e=>{if(e.target===el)el.remove()};document.body.append(el)}
@@ -43,5 +64,6 @@ function buildMini(){const mini=$("mini");if(!mini||$("pn-mini"))return;const bo
  const chat=document.createElement("section");chat.id="net-box";chat.className="panel";chat.innerHTML='<div class="ui-chathead"><b>💬 Chat</b> <button type="button" id="hx-chat-join">Multiplayer</button> <button type="button" id="hx-chat-fold">−</button></div><div class="uw-chat-body"></div>';document.body.append(chat);chat.querySelector(".uw-chat-body").append($("mp-chat-log"),$("mp-chat-form"));$("hx-chat-join").onclick=()=>click("b-multi");$("hx-chat-fold").onclick=()=>chat.classList.toggle("chat-fold");if(matchMedia("(max-width:760px)").matches)chat.classList.add("chat-fold");
  if(window.Panels){Panels.make(hud,{id:"hud",title:"Status",icon:"📊",handle:head,min:true,close:false});Panels.make(tracker,{id:"tracker",title:"Objectives",icon:"🎯",handle:tracker.querySelector(".qh b"),min:true,close:true,defMin:{desk:false,phone:true}});Panels.make(chat,{id:"chat",title:"Chat",icon:"💬",handle:chat.querySelector(".ui-chathead"),min:true,close:true})}
  addEventListener("keydown",e=>{if(e.code==="F1"){e.preventDefault();help()}if(e.code==="Escape"){for(const id of ["hx-more-ov","hx-help-ov"])$(id)?.remove()}});
- let sig="",last=-Infinity;return t=>{if(t-last<400)return;last=t;const v=UWRPG.getVisited(),qs=UWRPG.questProgress(v),next=qs.filter(q=>!q.complete).slice(0,3),k=next.map(q=>q.name+q.count).join("|");if(k!==sig){sig=k;const list=$("uw-target-list");list.replaceChildren();for(const [i,q] of next.entries()){const row=document.createElement("div");row.className="qr"+(i===0?" on":"");const ic=document.createElement("span");ic.className="ic";ic.textContent="📖";const tx=document.createElement("div");tx.className="tx";const title=document.createElement("div");title.className="t";title.textContent=q.name;const sub=document.createElement("div");sub.className="s";sub.textContent=q.story;const count=document.createElement("div");count.className="m";count.textContent=q.count+"/"+q.places.length+" · "+q.reward+" XP";tx.append(title,sub,count);const b=document.createElement("button");b.className="go";b.textContent="▶";b.onclick=()=>window.GameMenu.open("quests");row.append(ic,tx,b);list.append(row)}if(!next.length)list.textContent="Exploration complete"}}
+ const dispatchObjective=UWRPG.makeDispatchObjective($("uw-target-list"),()=>click("research-open"));
+ let sig=null,last=-Infinity;return t=>{if(t-last<400)return;last=t;const active=dispatchObjective(UWRPG.getActiveDispatch?.()),v=UWRPG.getVisited(),qs=UWRPG.questProgress(v),next=qs.filter(q=>!q.complete).slice(0,active?2:3),k=(active?"dispatch|":"")+next.map(q=>q.name+q.count).join("|");if(k!==sig){sig=k;const list=$("uw-target-list");list.replaceChildren();for(const [i,q] of next.entries()){const row=document.createElement("div");row.className="qr"+(!active&&i===0?" on":"");const ic=document.createElement("span");ic.className="ic";ic.textContent="📖";const tx=document.createElement("div");tx.className="tx";const title=document.createElement("div");title.className="t";title.textContent=q.name;const sub=document.createElement("div");sub.className="s";sub.textContent=q.story;const count=document.createElement("div");count.className="m";count.textContent=q.count+"/"+q.places.length+" · "+q.reward+" XP";tx.append(title,sub,count);const b=document.createElement("button");b.className="go";b.textContent="▶";b.onclick=()=>window.GameMenu.open("quests");row.append(ic,tx,b);list.append(row)}if(!next.length&&!active)list.textContent="Exploration complete"}}
 };
