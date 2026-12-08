@@ -1,5 +1,6 @@
 import {drapeTriangles} from './landcover.js';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
+import {applyQuadBarkDetail} from '../districts/quad/bark-detail.mjs';
 
 // A right-handed local frame follows the historic NE–SW axis of the Quad.
 const FRAME_ORIGIN = [-16, -207];
@@ -200,6 +201,7 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
     const [u,v]=toQuad(point);return v>0 && v<41 && u<49 ? .69 : .95;
   });
   const petals=cherryPetals(T,group,grove,height);
+  applyQuadBarkDetail(T,group,diffuseTexture,randomSource);
   if (group.children.length) scene.add(group);
   stats.trees=grove.length;
   stats.lawns=lawns.length;
