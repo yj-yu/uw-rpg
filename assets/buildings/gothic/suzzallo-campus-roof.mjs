@@ -749,6 +749,15 @@ export function rakeBandUV(t,d,y,nt,nd,ny,roof){
   // do not stretch either slope to force continuity at the inner corner.
   return [(d+Math.sign(nd)*pitch*dist/scale)/repeat,(y+Math.sign(ny)*dist/scale)/repeat];
 }
+// Estimated contact occlusion on the solid 18 mm stone returns. Keep the
+// outward face unchanged and fade continuously toward the brick contact.
+// Both ends and all hard-edge duplicates use the same metric position.
+export function rakeBandContactShade(t,roof){
+  const span=roof.end-roof.start;
+  const projection=t<span/2?-t:t-span;
+  const fraction=Math.max(0,Math.min(1,projection/.018));
+  return .84+.16*fraction;
+}
 function addRakeStone(T,p,scenes,baked){
   const name='South wing stone rake bands';
   const meshes=[];
@@ -792,10 +801,11 @@ function addRakeStone(T,p,scenes,baked){
   const ux=bx-ax,uz=bz-az,dx=cx-ax,dz=cz-az;
   for(const mesh of meshes){
     const g=mesh.geometry.clone(),a=g.attributes.position,n=g.attributes.normal;
-    const uv=new Float32Array(a.count*2),normals=new Float32Array(a.count*3);
+    const uv=new Float32Array(a.count*2),normals=new Float32Array(a.count*3),colors=new Float32Array(a.count*3);
     for(let i=0;i<a.count;i++){
       const x=a.getX(i)+(baked?CENTER[0]:0)-ax,z=a.getZ(i)+(baked?CENTER[1]:0)-az;
       const t=x*ux+z*uz-p.roof.start,d=x*dx+z*dz-p.roof.near,y=a.getY(i)-p.roof.eave;
+      colors.fill(rakeBandContactShade(t,p.roof),i*3,i*3+3);
       const normal=rakeBandFaceNormal([n.getX(i),n.getY(i),n.getZ(i)],[ux,uz],[dx,dz],p.roof);
       normals.set(normal,i*3);
       const nt=normal[0]*ux+normal[2]*uz,nd=normal[0]*dx+normal[2]*dz;
@@ -804,7 +814,10 @@ function addRakeStone(T,p,scenes,baked){
     }
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    g.userData.gothicRuntimeOnlyColor=true;
     mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.vertexColors=true;
     mesh.material.map=map;mesh.material.bumpMap=grain;mesh.material.bumpScale=.004;mesh.material.roughnessMap=rough;
     mesh.material.needsUpdate=true;
   }
