@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,54);
+assert.ok(denny);assert.equal(LORE.length,57);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -554,3 +554,30 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
   for(const [id] of expected)assert.equal(saved[id],true);
  }
  console.log('New Husky Toolkit: existing mapped targets, quiz gating, route and save persistence passed');
+
+ // Field Notes on Wheels: use the real existing target registry and stamp state.
+ {
+ const rally=RALLIES.find(r=>r.id==='field-notes-on-wheels');
+ assert.ok(rally.story.startsWith('Fictional activity:'));
+ const cards=rally.stops.map(id=>LORE.find(c=>c.id===id));
+ assert.deepEqual(cards.map(c=>c.place),['Husky Union Building','Odegaard Undergraduate Library','Allen Library']);
+ const targets=CODEX_SITES.map(s=>({name:s.name}));
+ const stamps={'legacy-unknown-id':true};
+ assert.equal(nextRallyCard(rally,stamps,[]),null);
+ for(const [i,c] of cards.entries()){
+  assert.ok(targets.some(t=>t.name===c.place));
+  assert.equal(nextRallyCard(rally,stamps,targets),c);
+  assert.equal(routeProg(rally,stamps),i);
+  assert.ok(c.options[c.answer]);
+  assert.ok(c.source.startsWith('https://'));
+  assert.equal(matchesCodexCard(c,stamps,true,c.title,'ready',c.category),true);
+  const pool=LORE.filter(x=>x.place===c.place&&x.source&&!x.fiction);
+  const seen=new Set(pool.map((_,d)=>dailyCampusSpotlight([{name:c.place}],new Date(Date.UTC(2026,11,1+d,20))).card.id));
+  assert.ok(seen.has(c.id));
+  stamps[c.id]=true;
+  assert.equal(matchesCodexCard(c,stamps,true,'','ready'),false);
+ }
+ assert.equal(routeProg(rally,stamps),3);
+ assert.equal(nextRallyCard(rally,stamps,targets),null);
+ assert.equal(stamps['legacy-unknown-id'],true);
+ }
