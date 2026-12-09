@@ -715,3 +715,43 @@ console.log('Open rally meters, quiz guidance, foreground storage sync and liste
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage;}
 }
 console.log('Ready filter follows visit and map availability without rebuilding the codex');
+
+
+// A pending quiz can be saved by another tab. Reconcile only that quiz,
+// without writing storage, rebuilding the open detail or stealing focus.
+{
+ const key='uw-campus-codex-v1',priorDoc=globalThis.document,priorStorage=globalThis.localStorage;
+ const events=new Map(),values=new Map([[key,'{"founding":true}']]);let writes=0,tick;
+ class ExternalSaveEl{
+  constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false;}
+  append(...a){this.children.push(...a)}replaceChildren(...a){this.children=a}
+  setAttribute(k,v){this[k]=v}addEventListener(){}showModal(){this.open=true}close(){this.open=false}
+  focus(){globalThis.document.activeElement=this}
+ }
+ const doc={body:new ExternalSaveEl('body'),createElement:t=>new ExternalSaveEl(t),visibilityState:'visible',
+  defaultView:{addEventListener:(k,f)=>events.set(k,f),removeEventListener:k=>events.delete(k),
+   setInterval:f=>{tick=f;return 1},clearInterval:()=>{tick=null}}};
+ try{
+  globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:()=>{writes++;throw Error('quota')}};
+  const ui=mountCodex({progress:{state:{visited:[]}},landmarks:[]});ui.open();
+  const walk=e=>[e,...e.children.flatMap(walk)],find=t=>walk(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+  const has=t=>walk(doc.body).some(e=>e.textContent.includes(t));
+  find('Four Columns, Four Values').onclick();find('Efficiency').onclick();
+  assert.ok(has('Save unavailable'));assert.equal(ui.count,2);
+  find('All cards').onclick();find('Rainier Vista').onclick();
+  const answer=find('Mount Rainier');answer.onclick();answer.focus();
+  assert.ok(has('Save unavailable'));assert.equal(ui.count,3);assert.equal(writes,2);
+  values.set(key,'{"founding":true,"life":true,"unknown-stamp":true}');
+  events.get('storage')({key});assert.ok(has('Save unavailable'));assert.ok(has('1 stamp(s) not saved yet'));
+  assert.equal(find('Retry stamp save').hidden,false);
+  values.set(key,'{"founding":true,"life":true,"rainier":true,"unknown-stamp":true}');
+  events.get('storage')({key});
+  assert.ok(!has('Save unavailable'));assert.ok(has('History stamp progress saved.'));
+  assert.equal(find('Retry stamp save').hidden,true);assert.equal(ui.count,3);
+  assert.equal(find('Mount Rainier'),answer);assert.equal(doc.activeElement,answer);
+  assert.equal(writes,2);assert.equal(JSON.parse(values.get(key))['unknown-stamp'],true);
+  tick();assert.ok(has('History stamp progress saved.'));assert.equal(writes,2);
+  find('Close').onclick();assert.equal(tick,null);
+ }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage;}
+}
+console.log('External stamp recovery reconciles only the pending open quiz');
