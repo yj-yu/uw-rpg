@@ -1057,3 +1057,25 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert.deepEqual(m.elements,base.elements);
  }
 }
+
+
+// A narrow mapped garden missed by the donor's coarse jittered grid can
+// recover one small proxy, but never bypass the existing clearance contract.
+{
+ const [cx,cz]=villageCenter(world);
+ const rect=(x0,z0,x1,z1)=>[[x0,z0],[x1,z0],[x1,z1],[x0,z1],[x0,z0]].map(([x,z])=>[cx+x,cz+z]);
+ const garden={id:123,tags:{leisure:'garden'},points:rect(0,0,1.6,1.8)};
+ const fixture={origin:world.origin,areas:[garden]},height=()=>2,clear=()=>false;
+ const snapshot=JSON.stringify(fixture),sites=villageGardenSites(fixture,clear,height);
+ assert.equal(sites.length,1);
+ assert.deepEqual(sites,villageGardenSites(fixture,clear,height));
+ const [site]=sites;assert.equal(site.radius,.48);assert.equal(site.h,.48);
+ assert(site.x-cx>=.63&&cx+1.6-site.x>=.63&&site.z-cz>=.63&&cz+1.8-site.z>=.63);
+ assert.equal(JSON.stringify(fixture),snapshot);
+ assert.equal(villageGardenSites(fixture,()=>true,height).length,0);
+ assert.equal(villageGardenSites(fixture,clear,()=>NaN).length,0);
+ assert.equal(villageGardenSites(fixture,clear,(x,z)=>4*x).length,0);
+ assert.equal(villageGardenSites({...fixture,areas:[garden,{...garden,id:124,tags:{landuse:'flowerbed'}}]},clear,height).length,0);
+ assert.equal(villageGardenSites({...fixture,areas:[{...garden,points:rect(0,0,1.1,1.8)}]},clear,height).length,0);
+ console.log('Village bounded empty-garden fallback verified');
+}
