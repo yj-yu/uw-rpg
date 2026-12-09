@@ -220,10 +220,16 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  function refreshHome(){
   const before=Object.keys(stamps).length,pending=Object.keys(stamps).filter(id=>!saved[id]).length;
   refreshStamps();
-  if(before===Object.keys(stamps).length&&pending===Object.keys(stamps).filter(id=>!saved[id]).length)return;
-  refreshGuidance();
-  for(const [card,,button,note] of cardRows){button.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=card.category+' · '+(stamps[card.id]?'Collected':instruction(card));}
-  applyFilter();
+  let changed=before!==Object.keys(stamps).length||pending!==Object.keys(stamps).filter(id=>!saved[id]).length;
+  // Gwanak codex-plus.js applyFilter also depends on current availability.
+  // A visit or mapped-stop change can unlock a quiz without changing any stamps.
+  for(const [card,,button,note] of cardRows){
+   const label=(stamps[card.id]?'✓ ':'')+card.title;
+   const detail=card.category+' · '+(stamps[card.id]?'Collected':instruction(card));
+   if(button.textContent!==label){button.textContent=label;changed=true;}
+   if(note.textContent!==detail){note.textContent=detail;changed=true;}
+  }
+  if(changed){refreshGuidance();applyFilter();}
  }
  function routeList(){refreshSpotlight=null;renderedView='routes';detailFeedback=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
