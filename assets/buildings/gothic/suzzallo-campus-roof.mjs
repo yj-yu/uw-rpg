@@ -1626,7 +1626,9 @@ export function planSuzzalloGutterMesh(p,offset=[0,0]){
       quad(a[i],a[j],a[k],a[l],along.map(v=>-v));
       quad(b[i],b[j],b[k],b[l],along);
     }
-    for(let i=0;i<=4;i++)for(const f of [.15,.85]){const [x,z]=p.at(start+(end-start)*i/4,-(d0+(d1-d0)*f));probes.push([x,z]);}
+    // Probe the full channel width, including both actual footprint edges and the centre.
+    // The previous inset-only rays could miss a raised lip or unsupported outside edge.
+    for(let i=0;i<=4;i++)for(const f of [0,.5,1]){const [x,z]=p.at(start+(end-start)*i/4,-(d0+(d1-d0)*f));probes.push([x,z]);}
   }
   return {positions:Float32Array.from(positions),normals:Float32Array.from(normals),indices:Uint16Array.from(indices),probes};
 }
@@ -1658,11 +1660,11 @@ export function compactSuzzalloGutterMesh(data,positions){
 export function fitSuzzalloGutterSupport(data,heights){
   const positions=data?.positions;
   if(!(positions instanceof Float32Array)||positions.length!==336||!positions.every(Number.isFinite)||
-     !Array.isArray(data.probes)||data.probes.length!==20||
-     !Array.isArray(heights)||heights.length!==20||!heights.every(h=>Number.isFinite(h)&&Math.abs(h-20.4)<=.025+1e-8))return null;
+     !Array.isArray(data.probes)||data.probes.length!==30||
+     !Array.isArray(heights)||heights.length!==30||!heights.every(h=>Number.isFinite(h)&&Math.abs(h-20.4)<=.025+1e-8))return null;
   const fitted=positions.slice(),offsets=[];
   for(let side=0;side<2;side++){
-    const samples=heights.slice(side*10,(side+1)*10),top=Math.max(...samples);
+    const samples=heights.slice(side*15,(side+1)*15),top=Math.max(...samples);
     if(top-Math.min(...samples)>.004+1e-8)return null;
     const begin=side*168,end=begin+168;
     let bottom=Infinity;
