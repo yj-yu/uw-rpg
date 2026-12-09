@@ -32,7 +32,8 @@ export function refineSavery(glb,building,entry){
   prism(0,t,[[-1.45,14.46],[1.45,14.46],[0,16.20]],-.38,.13);
   prism(1,t,[[-1.60,14.58],[-1.36,14.58],[0,16.30],[0,16.47]],-.42,.24);
   prism(1,t,[[0,16.47],[0,16.30],[1.36,14.58],[1.60,14.58]],-.42,.24);
-  prism(1,t,[[-1.73,14.35],[1.73,14.35],[1.73,14.60],[-1.73,14.60]],-.43,.30);
+  // Estimated 110 mm chamfer on the projecting cast-stone sill ends; retain its full bearing base.
+  prism(1,t,[[-1.73,14.35],[1.73,14.35],[1.73,14.49],[1.62,14.60],[-1.62,14.60],[-1.73,14.49]],-.43,.30);
  }
  let offset=bin.length,chunks=[bin];
  for(let material=0;material<2;material++){
@@ -83,7 +84,7 @@ export function verifySavery(original,changed){
   triangles+=pos.length/9;
   for(let i=0;i<pos.length;i+=9){const [x,y,z]=pos.slice(i,i+3),[a,b,c]=pos.slice(i+3,i+6).map((v,k)=>v-[x,y,z][k]),[d,e,f]=pos.slice(i+6,i+9).map((v,k)=>v-[x,y,z][k]),cross=[b*f-c*e,c*d-a*f,a*e-b*d],len=Math.hypot(...cross);check(len>1e-5,"degenerate triangle");check(cross.reduce((s,v,k)=>s+v*n[i+k],0)/len>.999,"winding");for(let k=0;k<9;k+=3){check(Math.abs(Math.hypot(...n.slice(i+k,i+k+3))-1)<1e-6,"normal");check(Number.isFinite(pos[i+k])&&pos[i+k+1]>=14.3&&pos[i+k+1]<21.4&&Number.isFinite(pos[i+k+2]),"position");}}
  }
- check(triangles===88,"unexpected geometry");return {checks,triangles,bytes:changed.length,originalBytes:original.length};
+ check(triangles===104,"unexpected geometry");return {checks,triangles,bytes:changed.length,originalBytes:original.length};
 }
 
 export function verifySaverySillSupport(original,changed,building,entry){
