@@ -1593,13 +1593,16 @@ export function planSuzzalloGutterMesh(p,offset=[0,0]){
   const rings=[p.b.points,...(p.b.holes??[])].map(r=>r.map(project));
   const inside=(q,r)=>{let hit=false;for(let i=1;i<r.length;i++){const a=r[i-1],b=r[i];if((a[1]>q[1])!==(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;};
   const crosses=(a,b,min,max)=>{let lo=0,hi=1;for(let k=0;k<2;k++){const d=b[k]-a[k];if(Math.abs(d)<1e-12){if(a[k]<min[k]||a[k]>max[k])return false;continue;}const u=(min[k]-a[k])/d,v=(max[k]-a[k])/d;lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));if(lo>hi)return false;}return true;};
-  const positions=[],indices=[],probes=[];
+  const positions=[],normals=[],indices=[],probes=[];
   const vertex=(t,d,y)=>{const [x,z]=p.at(t,-d);return [x-offset[0],y,z-offset[1]];};
   const along=[bx-ax,0,bz-az],inward=[cx-ax,0,cz-az];
   const quad=(a,b,c,d,normal)=>{
     const u=b.map((v,k)=>v-a[k]),v=c.map((v,k)=>v-a[k]);
     const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
     const i=positions.length/3;positions.push(...a,...b,...c,...d);
+    // Use the analytic section normal, not a cross product of long, thin rounded faces.
+    const unit=normal.map(v=>v/Math.hypot(...normal));
+    for(let j=0;j<4;j++)normals.push(...unit);
     if(cross.reduce((sum,n,k)=>sum+n*normal[k],0)>0)indices.push(i,i+1,i+2,i,i+2,i+3);
     else indices.push(i,i+2,i+1,i,i+3,i+2);
   };
@@ -1625,7 +1628,27 @@ export function planSuzzalloGutterMesh(p,offset=[0,0]){
     }
     for(let i=0;i<=4;i++)for(const f of [.15,.85]){const [x,z]=p.at(start+(end-start)*i/4,-(d0+(d1-d0)*f));probes.push([x,z]);}
   }
-  return {positions:Float32Array.from(positions),indices:Uint16Array.from(indices),probes};
+  return {positions:Float32Array.from(positions),normals:Float32Array.from(normals),indices:Uint16Array.from(indices),probes};
+}
+
+// Weld only identical position/normal pairs after support fitting. The three
+// coplanar end-return quads can share corners, but the folded rim and channel
+// remain hard-edged. Preserve the original triangle order and both gutters.
+export function compactSuzzalloGutterMesh(data,positions){
+  const normals=data?.normals,indices=data?.indices;
+  if(!(positions instanceof Float32Array)||positions.length!==336||!positions.every(Number.isFinite)||
+     !(normals instanceof Float32Array)||normals.length!==positions.length||!normals.every(Number.isFinite)||
+     !(indices instanceof Uint16Array)||indices.length!==168||!indices.every(i=>i<positions.length/3))return null;
+  const map=new Map(),p=[],n=[],idx=new Uint16Array(indices.length);
+  for(let k=0;k<indices.length;k++){
+    const i=indices[k]*3,a=positions.subarray(i,i+3),b=normals.subarray(i,i+3);
+    if(Math.abs(Math.hypot(...b)-1)>1e-6)return null;
+    const key=[...a,...b].join(',');
+    let j=map.get(key);
+    if(j===undefined){j=map.size;map.set(key,j);p.push(...a);n.push(...b);}
+    idx[k]=j;
+  }
+  return {positions:Float32Array.from(p),normals:Float32Array.from(n),indices:idx};
 }
 
 // Fit the two rigid channels independently to the sampled native slab.
@@ -1667,8 +1690,10 @@ function attachEstimatedSuzzalloGutters(T,entry,root){
     heights.push(hit.point.y-model.position.y);
   }
   const fitted=fitSuzzalloGutterSupport(data,heights);if(!fitted)return root;
-  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(fitted.positions,3));
-  geometry.setIndex(new T.BufferAttribute(data.indices,1));geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+  const compact=compactSuzzalloGutterMesh(data,fitted.positions);if(!compact)return root;
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(compact.positions,3));
+  geometry.setAttribute('normal',new T.Float32BufferAttribute(compact.normals,3));
+  geometry.setIndex(new T.BufferAttribute(compact.indices,1));geometry.computeBoundingBox();geometry.computeBoundingSphere();
   const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x565c55,roughness:.82,metalness:.25,side:T.FrontSide}));
   mesh.name='Estimated south roof gutters';mesh.userData={visualOnly:true,estimated:true,supportProbes:data.probes.length,supportOffsets:fitted.offsets};
   root.add(mesh);root.updateMatrixWorld(true);return root;
