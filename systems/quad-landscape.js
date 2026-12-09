@@ -1,5 +1,6 @@
 import {drapeTriangles} from './landcover.js';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
+import {turfBlade} from '../districts/quad/turf-detail.mjs';
 
 // A right-handed local frame follows the historic NE–SW axis of the Quad.
 const FRAME_ORIGIN = [-16, -207];
@@ -67,7 +68,7 @@ function groundTexture(T, paved) {
     for (let x = 0; x < size; x++) {
       const dx = (((y >> 3) % 2) * 8 + x) % size;
       const mortar = dx % 16 < 1 || y % 8 < 1;
-      const blade = Math.sin(x * .58 + y * 2.1) * Math.sin(y * .7 + x * .16);
+      const blade = paved ? 0 : turfBlade(x, y, size);
       const tint = paved
         ? bricks[((y >> 3) * 8 + (dx >> 4)) % bricks.length] + (random() - .5) * 14
         : blade * 11 + (random() - .5) * 30;
