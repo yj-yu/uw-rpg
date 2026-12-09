@@ -151,6 +151,14 @@ def with_live_landmarks(world, sites, manifest):
         buildings[ident] = {"id": site["id"], "tags": site["tags"],
                             "points": [[(lon-lon0)*scale, (lat0-lat)*110574]
                                        for lon, lat in outer]}
+    # The older way-only snapshot labeled Allen Library and an adjacent
+    # Northlake way as the two priority landmarks. The verified relation
+    # supplements supersede those labels, not the underlying way geometry.
+    for legacy, key, canonical in (("222831554", "suzzallo", "relation/2955450"),
+                                    ("238213605", "ai2-northlake", "relation/16056550")):
+        if canonical in buildings and legacy in buildings:
+            if (buildings[legacy].get("landmark") or {}).get("key") == key:
+                buildings[legacy].pop("landmark")
     for model in manifest["models"]:
         ident = str(model["osm_id"])
         if ident in buildings:
