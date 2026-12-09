@@ -52,7 +52,13 @@ export function createPinnacleRenderLOD(THREE, entry, site, origin, anchors, pro
     if (disposed) return;
     disposed = true;
     lod.removeFromParent();
+    // Three.LOD retains its level table independently of Object3D.children.
+    // Clear it before freeing GPU resources so a retained root cannot raycast
+    // disposed meshes or reactivate them on a subsequent camera update.
+    lod.autoUpdate = false;
+    lod.levels.length = 0;
     for (const mesh of [high, low]) {
+      mesh.visible = false;
       lod.remove(mesh);
       mesh.dispose();
       mesh.geometry.dispose();
