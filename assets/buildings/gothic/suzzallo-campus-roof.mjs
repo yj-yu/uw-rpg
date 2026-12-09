@@ -944,6 +944,15 @@ export function compactRidgeCapCorners(positions,normals,uv){
   return {positions:Float32Array.from(p),normals:Float32Array.from(n),uv:Float32Array.from(u),indices};
 }
 
+// Estimated contact tint on the folded cap, using its existing metric height.
+// The two cap slopes and both end islands share the same linear field.
+// Keep the canonical untextured GLBs and their silhouette unchanged.
+export function ridgeCapContactShade(y,roof){
+  const pitch=2*(roof.ridge-roof.eave)/(roof.far-roof.near);
+  const base=roof.ridge-.14*pitch,crest=roof.ridge+.065;
+  const t=Math.max(0,Math.min(1,(y-base)/(crest-base)));
+  return Math.round(255*(.86+.14*t))/255;
+}
 function addRidgeFlashing(T,p,scenes,baked){
   const name='South wing folded ridge cap';
   const meshes=[];
@@ -1013,7 +1022,14 @@ function addRidgeFlashing(T,p,scenes,baked){
       g.setAttribute('uv',new T.Float32BufferAttribute(compact.uv,2));
       g.setIndex(new T.BufferAttribute(compact.indices,1));
     }
+    // Assign after corner compaction: equal positions always share the same
+    // shade, including the end-face UV islands and the two LODs.
+    const pos=g.attributes.position,colors=new Float32Array(pos.count*3);
+    for(let i=0;i<pos.count;i++)colors.fill(ridgeCapContactShade(pos.getY(i),p.roof),3*i,3*i+3);
+    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    g.userData.gothicRuntimeOnlyColor=true;
     mesh.geometry=g;mesh.material=mesh.material.clone();
+    mesh.material.vertexColors=true;
     mesh.material.map=tint;mesh.material.bumpMap=map;mesh.material.roughnessMap=rough;mesh.material.bumpScale=.004;
     mesh.material.needsUpdate=true;
   }
