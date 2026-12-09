@@ -119,7 +119,7 @@ assert.equal(guarded.rejectedTerrain,1);
 
 // Actual Three.js CPU geometry; the canvas context is a test double, not WebGL.
 const T=await import('three');
-const canvas=()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})});
+const canvas=()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){},save(){},restore(){},translate(){},scale(){}})});
 const scene=new T.Scene();
 const group=paintStreetNames(T,scene,{sites:supportSites,rejected:{}},(x,z)=>z===20?NaN:10+z*.2,canvas);
 assert.equal(group.userData.count,4);
@@ -199,6 +199,37 @@ assert.equal(guardedGroup.userData.rejectedGeometry,4);
 assert.equal(guardedGroup.userData.rejectedTerrain,1);
 assert.deepEqual(guardedGroup.userData.renderedIds,[s.id]);
 assert(guardedGroup.children.every(mesh=>Number.isFinite((mesh.boundingSphere||mesh.geometry.boundingSphere).radius)));
+
+
+ // Atlas packing must not squeeze a 36x8 blade's lettering horizontally.
+ // Capture canvas calls (not pixels) and verify UV stretch cancellation for
+ // measured and fallback widths, with independent transforms per panel.
+ const lettering=[],transforms=[],borders=[],centers=[];
+ let depth=0;
+ const layoutCanvas=()=>({getContext:()=>({
+  fillRect(){},strokeRect(...args){borders.push(args);},
+  save(){depth++;assert.equal(depth,1);},restore(){depth--;assert.equal(depth,0);},
+  translate(...args){centers.push(args);},scale(...args){transforms.push(args);},
+  fillText(...args){lettering.push(args);}
+ })});
+ const layoutSites=[{...s,id:'layout-measured',width:36*.0254,panelHeight:8*.0254},
+  {...s,id:'layout-fallback',text:'NE Campus Pkwy',width:.798,panelHeight:.2,z:s.z+2}];
+ const layoutGroup=paintStreetNames(T,new T.Scene(),{sites:layoutSites,rejected:{}},()=>10,layoutCanvas);
+ assert.equal(layoutGroup.userData.count,2);
+ assert.equal(depth,0);
+ assert.deepEqual(centers,[[256,32],[768,32]]);
+ assert.equal(lettering.length,2);
+ for(let i=0;i<layoutSites.length;i++){
+  const row=layoutSites[i],w=60*row.width/row.panelHeight;
+  assert(Math.abs(transforms[i][0]*w-508)<1e-9);
+  assert.equal(transforms[i][1],1);
+  assert.equal(lettering[i][0],row.text);
+  assert.equal(lettering[i][1],0);assert.equal(lettering[i][2],0);
+  assert(Math.abs(lettering[i][3]-(w-12))<1e-9);
+  assert(Math.abs(borders[i][2]-(w-6))<1e-9);
+  assert.equal(borders[i][3],54);
+  assert(Math.abs(transforms[i][0]*row.width/508-row.panelHeight/60)<1e-12);
+ }
 
 if(process.argv.includes('--real')){
  const w=JSON.parse(fs.readFileSync('data/world.json','utf8')),inventory=JSON.parse(fs.readFileSync(new URL('./street-names.geojson',import.meta.url),'utf8')),p=streetNamePlan(w,inventory);
