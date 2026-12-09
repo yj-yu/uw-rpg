@@ -11,7 +11,9 @@ function fixture(){
   grid:{nx:n,nz:n,x:-999+d/2,z:-999+d/2,dx:d,dz:d,verticalDatum:'NAVD88',heights:Array(n*n).fill(12)},
   water:['Lake Union','Lake Washington'].map(name=>({name,outer,holes:[],level:5})),
   waterways:[{points:[[0,0],[1,1]]}],
-  demRaster:{horizontalCRS:'EPSG:4326',rowOrder:'north-to-south, west-to-east',requestedSize:[n,n],actualSize:[n,n]},
+  demRaster:{horizontalCRS:'EPSG:4326',rowOrder:'north-to-south, west-to-east',requestedSize:[n,n],actualSize:[n,n],
+   affine:[d/sx,0,bounds[1],0,-d/sz,bounds[2]],bounds:[bounds[1],bounds[0],bounds[3],bounds[2]],
+   originalValidFraction:1,interpolatedCells:0,interpolationSearchPixels:32},
   nhdQuery:{49:{matchedFeatures:2,retrievedFeatures:2},48:{matchedFeatures:1,retrievedFeatures:1}}};
  return {world,terrain};
 }
@@ -56,4 +58,27 @@ test('reject inconsistent DEM dimensions and incomplete NHD retrieval',()=>{
  assert.throws(()=>verifyPublishData(world,terrain),/actualSize/);
  terrain.demRaster.actualSize=[501,501];terrain.nhdQuery[48].retrievedFeatures=0;
  assert.throws(()=>verifyPublishData(world,terrain),/Incomplete NHD/);
+});
+test('reject reversed, rotated or shifted raster provenance despite a valid grid',()=>{
+ const {world,terrain}=fixture(),r=terrain.demRaster;
+ const original=[...r.affine];
+ for(const [index,value] of [[4,-original[4]],[1,0.00001],[2,original[2]+0.0001]]){
+  r.affine=[...original];r.affine[index]=value;
+  assert.throws(()=>verifyPublishData(world,terrain),/affine/);
+ }
+ r.affine=original;r.bounds[0]+=0.0001;
+ assert.throws(()=>verifyPublishData(world,terrain),/extent/);
+});
+test('reject inconsistent coverage, excessive noData and missing fresh provenance',()=>{
+ const {world,terrain}=fixture(),r=terrain.demRaster,total=terrain.grid.nx*terrain.grid.nz;
+ r.interpolatedCells=100;r.originalValidFraction=(total-100)/total;
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).nx,501);
+ r.originalValidFraction=1;
+ assert.throws(()=>verifyPublishData(world,terrain),/coverage/);
+ r.interpolatedCells=Math.ceil(total*.11);r.originalValidFraction=(total-r.interpolatedCells)/total;
+ assert.throws(()=>verifyPublishData(world,terrain),/coverage/);
+ delete r.originalValidFraction;delete r.interpolatedCells;delete r.interpolationSearchPixels;
+ delete r.affine;delete r.bounds;
+ assert.equal(verifyPublishData(world,terrain).nx,501);
+ assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/affine/);
 });
