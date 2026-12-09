@@ -29,8 +29,16 @@ def query_features(request, where, bounds, batch_size=200):
             raise RuntimeError('Invalid or truncated NHD feature page')
         received = {}
         for row in rows:
-            props = row.get('properties') or {}
+            if not isinstance(row, dict) or row.get('type') != 'Feature':
+                raise RuntimeError('Invalid NHD feature record')
+            props = row.get('properties')
+            if props is None:
+                props = {}
+            if not isinstance(props, dict):
+                raise RuntimeError('Invalid NHD feature properties')
             oid = props.get(field, row.get('id'))
+            if field in props and 'id' in row and (type(row['id']) is not int or row['id'] != oid):
+                raise RuntimeError('Conflicting NHD feature IDs')
             if type(oid) is not int or oid not in batch or oid in received:
                 raise RuntimeError('Unexpected or duplicate NHD feature ID')
             if not row.get('geometry'):
