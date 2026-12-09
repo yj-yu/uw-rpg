@@ -7,28 +7,58 @@ export const LEGACY_WARNING_OFFSET=.14;
 // Use a 4 mm separation only when the whole SDOT panel is on an explicitly
 // mapped sidewalk strip, clear of the shared .15 m curb. No invented apron.
 export const SIDEWALK_WARNING_OFFSET=.089;
+// A separately mapped at-grade footway is drawn at .042 + .02 m by buildStreets.
+export const MAPPED_SIDEWALK_WARNING_OFFSET=.066;
+const atGrade=t=>exteriorStreet(t)&&['bridge','tunnel','indoor','area','covered'].every(k=>!t[k]||t[k]==='no')&&/^[+-]?0+$/.test(String(t.layer??'0'));
+const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
+function segments(road){
+ const result=[];
+ if(!Array.isArray(road.points))return result;
+ for(let i=1;i<road.points.length;i++){
+  const a=road.points[i-1],b=road.points[i];
+  if(![a,b].every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))continue;
+  const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+  if(Number.isFinite(len)&&len>=.5)result.push({a,ux:dx/len,uz:dz/len,len});
+ }
+ return result;
+}
+function fits(corners,{a,ux,uz,len},sign,min,max){
+ return corners.every(([x,z])=>{
+  const along=(x-a[0])*ux+(z-a[1])*uz,across=sign*(-(x-a[0])*uz+(z-a[1])*ux);
+  return along>=.001&&along<=len-.001&&across>=min&&across<=max;
+ });
+}
 export function warningSurfaceOffset(site,roads){
+ if(!site||![site.x,site.z,site.ux,site.uz,site.width,site.depth].every(Number.isFinite)||
+    site.width<.5||site.width>4||site.depth<.1||site.depth>2||
+    Math.abs(Math.hypot(site.ux,site.uz)-1)>1e-6||!Array.isArray(roads))return LEGACY_WARNING_OFFSET;
  const corners=[-1,1].flatMap(u=>[-1,1].map(v=>[
   site.x+site.ux*u*site.width/2-site.uz*v*site.depth/2,
   site.z+site.uz*u*site.width/2+site.ux*v*site.depth/2]));
- for(const road of roads||[]){
+ let separate=false;
+ for(const road of roads){
   if(!road||String(road.id)!==String(site.roadId))continue;
   const t=road.tags||{};
-  if(!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||
-     !/^[+-]?0+$/.test(String(t.layer??'0'))||!Array.isArray(road.points))continue;
+  if(!motor.test(t.highway)||!atGrade(t))continue;
   const width=streetVisualWidth(t),signs=sidewalkSigns(t,false);
-  if(!Number.isFinite(width)||!signs.length)continue;
-  for(let i=1;i<road.points.length;i++){
-   const a=road.points[i-1],b=road.points[i];
-   if(![a,b].every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))continue;
-   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-   if(!Number.isFinite(len)||len<.5)continue;
-   const ux=dx/len,uz=dz/len;
-   if(signs.some(sign=>corners.every(([x,z])=>{
-    const along=(x-a[0])*ux+(z-a[1])*uz,across=sign*(-(x-a[0])*uz+(z-a[1])*ux);
-    return along>=.001&&along<=len-.001&&across>=width/2+.151&&across<=width/2+1.699;
-   })))return SIDEWALK_WARNING_OFFSET;
+  if(!Number.isFinite(width))continue;
+  for(const seg of segments(road)){
+   if(signs.some(sign=>fits(corners,seg,sign,width/2+.151,width/2+1.699)))return SIDEWALK_WARNING_OFFSET;
+   // Only an explicit separate sidewalk on this side is eligible. This
+   // avoids dropping a panel beneath UW's higher attached sidewalk strip.
+   for(const sign of [-1,1]){
+    const side=sign===-1?'left':'right';
+    const mode=t['sidewalk:'+side]||t['sidewalk:both']||t.sidewalk;
+    if(mode==='separate'&&fits(corners,seg,sign,width/2+.151,width/2+4))separate=true;
+   }
   }
+ }
+ if(separate)for(const road of roads){
+  const t=road?.tags||{};
+  if(t.highway!=='footway'||t.footway!=='sidewalk'||!atGrade(t))continue;
+  const width=streetVisualWidth(t);
+  if(!Number.isFinite(width)||width<.5||width>10)continue;
+  if(segments(road).some(seg=>fits(corners,seg,1,-width/2+.001,width/2-.001)))return MAPPED_SIDEWALK_WARNING_OFFSET;
  }
  return LEGACY_WARNING_OFFSET;
 }
@@ -81,7 +111,7 @@ export function warningGeometry(s,height,ground=null){
  if(!s||![s.x,s.z,s.ux,s.uz,s.width,s.depth].every(Number.isFinite)||
     s.width<.5||s.width>4||s.depth<.1||s.depth>2||
     Math.abs(Math.hypot(s.ux,s.uz)-1)>1e-6)return null;
- const offset=s.panelOffset===SIDEWALK_WARNING_OFFSET?SIDEWALK_WARNING_OFFSET:LEGACY_WARNING_OFFSET;
+ const offset=[SIDEWALK_WARNING_OFFSET,MAPPED_SIDEWALK_WARNING_OFFSET].includes(s.panelOffset)?s.panelOffset:LEGACY_WARNING_OFFSET;
  const panel=[],panelIndex=[],domes=[],domeIndex=[];
  let valid=true;
  const world=(u,v,h)=>{
