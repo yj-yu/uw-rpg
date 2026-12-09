@@ -82,3 +82,19 @@ test('reject inconsistent coverage, excessive noData and missing fresh provenanc
  assert.equal(verifyPublishData(world,terrain).nx,501);
  assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/affine/);
 });
+
+test('raw affine and serialized grid must agree even within the geographic extent tolerance',()=>{
+ const {world,terrain}=fixture(),g=terrain.grid;
+ // Each perturbation is smaller than the browser's 0.3 m extent tolerance.
+ for(const [key,delta] of [['x',.08],['z',-.08],['dx',.0002],['dz',-.0002]]){
+  const original=g[key];g[key]+=delta;
+  assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/affine disagrees/);
+  g[key]=original;
+ }
+});
+test('accept the producer rounding of affine-derived centers and spacing',()=>{
+ const {world,terrain}=fixture(),g=terrain.grid;
+ for(const key of ['x','z'])g[key]=Number(g[key].toFixed(3));
+ for(const key of ['dx','dz'])g[key]=Number(g[key].toFixed(4));
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).nx,501);
+});
