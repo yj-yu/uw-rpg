@@ -4,7 +4,7 @@
 // Estimated recessed cap joint in high LOD only; do not infer surveyed masonry dimensions.
 const profiles={
   high:[[0,.42],[.12,.42],[.18,.36],[.22,.36],[.29,.31],[.36,.31],[1.12,.27],[1.19,.32],[1.26,.32],[1.32,.24],[1.323,.226],[1.333,.222],[1.337,.233625],[1.80,.06]],
-  low:[[0,.42],[.12,.42],[.29,.31],[1.12,.27],[1.26,.32],[1.32,.24],[1.80,.06]]
+  low:[[0,.42],[.12,.42],[.18,.36],[.29,.31],[1.12,.27],[1.19,.32],[1.26,.32],[1.32,.24],[1.80,.06]]
 };
 export const PINNACLE_SITE='relation/2955450';
 export const DOCUMENTED_PINNACLE_COUNT=7;

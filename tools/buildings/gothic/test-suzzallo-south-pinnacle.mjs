@@ -53,7 +53,7 @@ for(const [y,r] of [[1.323,.226],[1.333,.222],[1.337,.233625]]){
   assert(hasRing(makePinnacle('high').positions,y,r));
   assert(!hasRing(makePinnacle('low').positions,y,r));
 }
-assert.equal(summary.high.triangles,224);assert.equal(summary.low.triangles,112);
+assert.equal(summary.high.triangles,224);assert.equal(summary.low.triangles,144);
 
 
 // The seam tint is encoded as normalized RGBA bytes only on high LOD.
@@ -77,3 +77,20 @@ for(const detail of ['high','low']){
   }
   assert(dark>=8&&mid>=8);
 }
+
+/* Keep the shoulder and lower collar visible at distance without adding a draw call.
+   Compare actual mesh ring radii, rather than hand-copied profile constants. */
+function radialProfile(detail) {
+  const p=makePinnacle(detail).positions, rings=new Map();
+  for(let i=0;i<p.length;i+=3){const y=p[i+1],r=Math.max(Math.abs(p[i]),Math.abs(p[i+2]));rings.set(y,Math.max(r,rings.get(y)||0));}
+  return [...rings].sort((a,b)=>a[0]-b[0]);
+}
+const hr=radialProfile('high'),lr=radialProfile('low');
+const radiusAt=(rings,y)=>{const k=rings.findIndex(a=>a[0]>=y);if(k===0)return rings[0][1];const [ay,ar]=rings[k-1],[by,br]=rings[k];return ar+(br-ar)*(y-ay)/(by-ay);};
+let maxError=0;
+for(const [y] of [...hr,...lr])maxError=Math.max(maxError,Math.abs(radiusAt(hr,y)-radiusAt(lr,y)));
+assert(maxError<.019);
+assert(hasRing(makePinnacle('low').positions,.18,.36));
+assert(hasRing(makePinnacle('low').positions,1.19,.32));
+assert.equal(summary.low.triangles,144);
+console.log({maxRadialErrorM:maxError});
