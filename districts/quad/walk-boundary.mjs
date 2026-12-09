@@ -99,23 +99,6 @@ export function clipQuadWalkRing(ring) {
   return result;
 }
 
-// Clip the authored material to the Quad when an OSM path continues into another district.
-function clipSegment(a, b, [u0, v0, u1, v1]) {
-  let from = 0, to = 1;
-  for (const [i, low, high] of [[0,u0,u1],[1,v0,v1]]) {
-    const span = b[i] - a[i];
-    if (Math.abs(span) < 1e-7) {
-      if (a[i] < low || a[i] > high) return null;
-      continue;
-    }
-    const p = (low - a[i]) / span, q = (high - a[i]) / span;
-    from = Math.max(from, Math.min(p,q));
-    to = Math.min(to, Math.max(p,q));
-  }
-  if (to - from < 1e-6) return null;
-  return [from,to].map(t=>[a[0] + (b[0]-a[0])*t,a[1] + (b[1]-a[1])*t]);
-}
-
 // All mapped Quad walks are at-grade footways in the current Seattle extract.
 // Keep the authorized KAIST clipping geometry; never drape stairs, elevated
 // bridges, tunnels or indoor segments onto the pedestrian DEM surface.
@@ -138,9 +121,11 @@ export function walkPolygons(roads) {
     const width = PATH_WIDTHS.get(Number(road.id));
     if (!width) continue;
     for (let i = 1; i < road.points.length; i++) {
-      const segment = clipSegment(toQuad(road.points[i-1]), toQuad(road.points[i]), WALK_EXTENT);
-      if (!segment) continue;
-      const [a,b] = segment, dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
+      // Build the original-width ribbon before clipping. A centerline outside
+      // the extent may still have a mapped-width edge inside it. Clipping the
+      // centerline first also truncates oblique crossings into wedges.
+      const a=toQuad(road.points[i-1]), b=toQuad(road.points[i]);
+      const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
       if (length < .08) continue;
       const ux=dx/length, uz=dz/length, px=-uz*width/2, pz=ux*width/2;
       const extend = Number(road.id) === 478369103 ? 0 : Math.min(.55, length*.12);
