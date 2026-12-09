@@ -188,6 +188,21 @@ const emptyWarnings=paintWarnings(T,new T.Scene(),{sites:[badWarning],rejected:{
 assert.equal(emptyWarnings.children.length,0);
 assert.equal(emptyWarnings.userData.count,0);
 assert.equal(emptyWarnings.userData.rejectedTerrainOrGeometry,1);
+// A warning backing must follow the same DEM planes as the adjacent paint.
+const diagonalWarning={...goodWarning,x:.18,z:.13,ux:Math.SQRT1_2,uz:Math.SQRT1_2,width:2.1,depth:.61};
+const exactWarning=warningGeometry(diagonalWarning,demHeight,ground);
+assert(exactWarning);
+let backingArea=0;
+for(let i=0;i<exactWarning.panelIndex.length;i+=3){
+ const [a,b,c]=exactWarning.panelIndex.slice(i,i+3).map(j=>exactWarning.panel.slice(j*3,j*3+3));
+ const x=(a[0]+b[0]+c[0])/3,y=(a[1]+b[1]+c[1])/3,z=(a[2]+b[2]+c[2])/3;
+ assert(Math.abs(y-demHeight(x,z)-.14)<1e-8,'Warning backing triangle must follow DEM plane');
+ backingArea+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2;
+}
+assert(Math.abs(backingArea-diagonalWarning.width*diagonalWarning.depth)<1e-8);
+assert.deepEqual(exactWarning.domes,warningGeometry(diagonalWarning,demHeight).domes);
+assert.equal(warningGeometry({...diagonalWarning,x:23.9},demHeight,ground),null);
+assert.equal(warningGeometry(diagonalWarning,()=>NaN,ground),null);
 console.log('Detectable warning fixture passed: real point preservation, side, rejection, dome geometry, DEM, atomic invalid-sample rejection and Three.js batching.');
 if(process.argv.includes('--real')){
  const w=JSON.parse(fs.readFileSync('data/world.json','utf8'));
@@ -198,7 +213,8 @@ if(process.argv.includes('--real')){
  assert(p.sites.length>0,'No unambiguous in-service warning panel aligned to a mapped marked crossing');
  const realScene=new T.Scene();
  const terrain=makeTerrain(T,realScene,JSON.parse(fs.readFileSync('data/terrain.json','utf8')));
- const group=paintWarnings(T,realScene,p,terrain.height);
+ const group=paintWarnings(T,realScene,p,terrain.height,terrain.ground.geometry);
+ assert.equal(group.userData.count,p.sites.length,'All matched warning panels must remain within the valid DEM');
  assert(group.children.length>0);
  let vertices=0;
  for(const mesh of group.children){
