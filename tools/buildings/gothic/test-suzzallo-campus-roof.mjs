@@ -163,6 +163,20 @@ model.add(patch);model.updateMatrixWorld(true);
 const ridgeCap=patch.getObjectByName('South wing folded ridge cap');assert(ridgeCap);
 assert(ridgeCap.geometry.attributes.position.count>=16&&ridgeCap.geometry.attributes.position.count<24);
 assert.equal(ridgeCap.geometry.index.count,24);
+const ridgeColorStream=mesh=>{
+ const g=mesh.geometry,a=g.attributes.position,c=g.attributes.color;
+ assert(mesh.material.vertexColors&&g.userData.gothicRuntimeOnlyColor);
+ assert.equal(c.count,a.count);assert.equal(c.itemSize,3);
+ const out=[];
+ for(let i=0;i<g.index.count;i++){
+  const k=g.index.getX(i),q=Math.round(c.getX(k)*255);
+  assert.equal(c.getX(k),c.getY(k));assert.equal(c.getY(k),c.getZ(k));
+  assert([219,243,255].includes(q));out.push(q);
+ }
+ return out;
+};
+assert.deepEqual(ridgeColorStream(ridgeCap),ridgeColorStream(coarse.getObjectByName('South wing folded ridge cap')));
+
 const mid=(near+far)/2;
 for(let i=1;i<=53;i++)for(const off of [-.12,-.06,0,.06,.12]){
  const [x,z]=p.at(start+(end-start)*i/54,-(mid+off));
