@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {planCampusSuzzalloRoof,planSuzzalloGutterMesh} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
+import {planCampusSuzzalloRoof,planSuzzalloGutterMesh,fitSuzzalloGutterSupport,compactSuzzalloGutterMesh} from '../../../assets/buildings/gothic/suzzallo-campus-roof.mjs';
 const read=path=>JSON.parse(readFileSync(new URL('../../../'+path,import.meta.url),'utf8'));
 const site=read('data/landmark-sites.json').buildings.find(b=>b.id==='relation/2955450');
 const [lon,lat]=read('data/world.json').origin;
@@ -31,3 +31,22 @@ for(let side=0;side<2;side++){
 }
 assert(Math.min(...Array.from(mesh.positions).filter((v,i)=>i%3===1))>20.401);
 console.log('Closed gutter sheet topology, outward winding and native slab clearance passed');
+
+// Compare the actual fitted draw stream, including analytic hard-face normals.
+const fit=fitSuzzalloGutterSupport(mesh,[...Array(10).fill(20.423),...Array(10).fill(20.378)]);
+assert(fit);const compact=compactSuzzalloGutterMesh(mesh,fit.positions);assert(compact);
+assert.equal(compact.positions.length,288);assert.equal(compact.indices.length,mesh.indices.length);
+for(let i=0;i<mesh.indices.length;i++)for(let j=0;j<3;j++){
+  assert.equal(compact.positions[3*compact.indices[i]+j],fit.positions[3*mesh.indices[i]+j]);
+  assert.equal(compact.normals[3*compact.indices[i]+j],mesh.normals[3*mesh.indices[i]+j]);
+}
+for(let i=0;i<compact.indices.length;i+=3){
+  const [a,b,c]=[0,1,2].map(k=>Array.from(compact.positions.slice(3*compact.indices[i+k],3*compact.indices[i+k]+3)));
+  const u=b.map((x,k)=>x-a[k]),v=c.map((x,k)=>x-a[k]);
+  const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  const normal=compact.normals.slice(3*compact.indices[i],3*compact.indices[i]+3);
+  assert(cross.reduce((s,x,k)=>s+x*normal[k],0)/Math.hypot(...cross)>.99999);
+}
+assert.equal(compactSuzzalloGutterMesh({...mesh,normals:new Float32Array(336)},fit.positions),null);
+assert.equal(compactSuzzalloGutterMesh(mesh,new Float32Array(3)),null);
+console.log('Analytic gutter normals and exact indexed corner stream passed');
