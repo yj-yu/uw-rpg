@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {makeTerrain} from '../../systems/terrain.js';
-import {crosswalkPlan,paintCrosswalks,markingRectangles} from './crosswalks.mjs';
+import {crosswalkPlan,paintCrosswalks,markingRectangles,SDOT_PAINT_OFFSET} from './crosswalks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const point=(x,z,id,props={})=>({geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]},properties:{OBJECTID:id,CATEGORY:'XWK',CURRENT_STATUS:'INSVC',APPROACH:'N',...props}});
 const world={origin,roads:[
@@ -36,11 +36,13 @@ assert.equal(sample(roadFor({bridge:'no',tunnel:'no',layer:'0'})).sites.length,1
 assert.equal(sample(roadFor({},[[0,-30],null,[0,30]])).sites.length,0);
 for(const coordinates of [[],[origin[0]],'invalid',[NaN,origin[1]]])assert.equal(sample(roadFor({}),{...point(0,10,100),geometry:{type:'Point',coordinates}}).rejected,1);
 
+// UW shared white paint is .071 + .02 m above the draped DEM.
+assert.equal(SDOT_PAINT_OFFSET,.095);
 const scene=new T.Scene(),height=(x,z)=>10+x*.2+z*.05+Math.sin(z*.4)*.25;
 const group=paintCrosswalks(T,scene,plan,height);
 assert.equal(group.children.length,1);
 const pos=group.children[0].geometry.attributes.position;
-for(let i=0;i<pos.count;i++)assert(Math.abs(pos.getY(i)-height(pos.getX(i),pos.getZ(i))-.14)<1e-5);
+for(let i=0;i<pos.count;i++)assert(Math.abs(pos.getY(i)-height(pos.getX(i),pos.getZ(i))-SDOT_PAINT_OFFSET)<1e-5);
 const index=group.children[0].geometry.index;
 for(let i=0;i<index.count;i+=3)for(let j=0;j<3;j++){
  const a=index.getX(i+j),b=index.getX(i+(j+1)%3);
@@ -92,7 +94,7 @@ if(process.argv.includes('--real')){
  assert.equal(group.userData.rejectedTerrainOrGeometry,0);
  const realPos=group.children[0].geometry.attributes.position;
  assert(realPos.count>0);
- for(let i=0;i<realPos.count;i++)assert(Math.abs(realPos.getY(i)-terrain.height(realPos.getX(i),realPos.getZ(i))-.14)<.003,'Crosswalk must follow actual DEM');
+ for(let i=0;i<realPos.count;i++)assert(Math.abs(realPos.getY(i)-terrain.height(realPos.getX(i),realPos.getZ(i))-SDOT_PAINT_OFFSET)<.003,'Crosswalk must follow actual DEM');
  fs.writeFileSync('udistrict-crosswalk-review.json',JSON.stringify({source:data.source,records:data.features.length,matched:plan.sites.length,rejected:plan.rejected,sites:plan.sites},null,2));
  console.log('Live inventory:',data.features.length,'matched:',plan.sites.length,'rejected:',plan.rejected);
 }
