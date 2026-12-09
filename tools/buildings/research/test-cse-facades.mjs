@@ -537,6 +537,34 @@ for(const b of hits){
      assert(check(a.x+u*ux+v*nx,a.z+u*uz+v*nz));
    }
    assert(Math.abs(top-p.h-.78)<1e-8);
+   const vent=parts.find(a=>a.roofEquipment==='vent');
+   assert.equal(vent.w,.99);assert.equal(vent.d,.85);
+   const louvers=p.panels.filter(a=>a.roofEquipmentLouver&&a.roofUnit===unit);
+   assert.equal(louvers.length,12);
+   for(const dy of [-.032,0,.032]){
+    const level=louvers.filter(a=>Math.abs(a.y-vent.y-dy)<1e-8);
+    assert.equal(level.length,4);
+    for(const a of level){
+     assert.equal(a.mat,'metal');assert.equal(a.ht,.014);
+     assert(a.roofFixture&&a.angle===vent.angle);
+     const du=(a.x-vent.x)*ux+(a.z-vent.z)*uz;
+     const dv=(a.x-vent.x)*nx+(a.z-vent.z)*nz;
+     assert(Math.abs(a.y-vent.y)+a.ht/2<vent.ht/2);
+     assert(Math.abs(du)+a.w/2<=.52+1e-8);
+     assert(Math.abs(dv)+a.d/2<=.45+1e-8);
+     if(a.w===1.04){
+      assert(Math.abs(du)<1e-8);
+      assert(Math.abs(Math.abs(dv)-a.d/2-vent.d/2)<1e-8);
+     }else{
+      assert.equal(a.w,.025);assert.equal(a.d,.85);
+      assert(Math.abs(dv)<1e-8);
+      assert(Math.abs(Math.abs(du)-a.w/2-vent.w/2)<1e-8);
+     }
+     for(const i of [-a.w/2,a.w/2])for(const j of [-a.d/2,a.d/2])
+      assert(check(a.x+i*ux+j*nx,a.z+i*uz+j*nz));
+    }
+    assert.equal(level.filter(a=>a.w===1.04).length,2);
+   }
   }
   const pavilion=p.panels.filter(a=>a.roofPavilion);
   assert.equal(pavilion.length,102);
