@@ -79,9 +79,33 @@ assert.equal(planWithAreas([null,mappedArea({bridge:'no',tunnel:'no',layer:'0'})
  for(const row of drawPlan.sites){
   const vertices=signPanelVertices(row,()=>row.base);
   assert(vertices.every(Number.isFinite));
-  assert(Math.abs((vertices[1]+vertices[7])/2-(row.base+2.6))<1e-9);
+  assert(Math.abs((vertices[1]+vertices[7])/2-row.mountY)<1e-9);
  }
 
+
+// Prior live review: two same-facing records and one reverse-facing
+// record share SAS-138337. Synthetic coordinates reproduce that topology.
+const sharedStack=[
+ {...s,id:'SGN-201679',support:'SAS-138337',width:.798,panelHeight:.2},
+ {...s,id:'SGN-201678',support:'SAS-138337',width:1.197,panelHeight:.2},
+ {...s,id:'SGN-201677',support:'SAS-138337',width:1.197,panelHeight:.2,yaw:s.yaw+Math.PI},
+ {...s,id:'other-location',support:'SAS-138337',z:s.z+10},
+];
+const stacked=streetNameRenderPlan({sites:sharedStack},()=>10);
+assert.equal(stacked.poles.length,2);
+assert.equal(stacked.sites.length,4);
+assert.equal(stacked.sites[0].mountY,12.6);
+assert.equal(stacked.sites[3].mountY,12.6);
+assert(stacked.poles[0].poleHeight>2.6);
+assert(Math.abs(stacked.poles[1].poleHeight-2.6)<1e-9);
+for(let i=1;i<3;i++){
+ const a=stacked.sites[i-1],b=stacked.sites[i];
+ assert(b.mountY-b.panelHeight/2-(a.mountY+a.panelHeight/2)>=.039999);
+ assert.equal(b.x,sharedStack[i].x);
+ assert.equal(b.z,sharedStack[i].z);
+ assert.equal(b.yaw,sharedStack[i].yaw);
+}
+assert.equal(sharedStack[0].mountY,undefined);
 
 // Bad panel attributes or Float32 overflow must not poison a valid sign batch.
 const invalidPanels=[{...s,id:'bad-yaw',yaw:NaN},{...s,id:'bad-width',width:0},
@@ -117,7 +141,7 @@ assert.equal(blades.name,'SDOT street-name metal blades');
 assert(Number.isFinite(blades.boundingSphere.radius));
 for(let i=0;i<drawPlan.sites.length;i++){
  const row=drawPlan.sites[i],n=new T.Vector3(Math.sin(row.yaw),0,Math.cos(row.yaw));
- const origin=new T.Vector3(row.x,row.base+2.6,row.z);
+ const origin=new T.Vector3(row.x,row.mountY,row.z);
  blades.getMatrixAt(i,matrix);
  const center=new T.Vector3().setFromMatrixPosition(matrix);
  assert(Math.abs(center.clone().sub(origin).dot(n)-.044)<1e-5);
@@ -130,7 +154,7 @@ for(let i=0;i<drawPlan.sites.length;i++){
 }
 group.updateMatrixWorld(true);
 const target=drawPlan.sites[1],n=new T.Vector3(Math.sin(target.yaw),0,Math.cos(target.yaw));
-const center=new T.Vector3(target.x,target.base+2.6,target.z);
+const center=new T.Vector3(target.x,target.mountY,target.z);
 const ray=new T.Raycaster(center.clone().addScaledVector(n,-.2),n);
 assert(ray.intersectObject(blades).some(hit=>hit.instanceId===1));
 assert.equal(ray.intersectObject(faceMesh).length,0);
@@ -140,6 +164,18 @@ assert.equal(empty.children.length,0);
 assert.equal(empty.userData.count,0);
 assert.equal(empty.userData.rejectedTerrain,5);
 
+const stackedGroup=paintStreetNames(T,new T.Scene(),{sites:sharedStack,rejected:{}},()=>10,canvas);
+const poleMatrix=new T.Matrix4(),bladeMatrix=new T.Matrix4();
+stackedGroup.children[0].getMatrixAt(0,poleMatrix);
+const poleTop=new T.Vector3(0,1.3,0).applyMatrix4(poleMatrix);
+assert(Math.abs(poleTop.y-stacked.sites[2].mountY)<1e-5);
+for(let i=0;i<3;i++){
+ stackedGroup.children[1].getMatrixAt(i,bladeMatrix);
+ const bladeCenter=new T.Vector3().setFromMatrixPosition(bladeMatrix);
+ const atlas=stackedGroup.children[2].geometry.attributes.position;
+ assert(Math.abs(bladeCenter.y-stacked.sites[i].mountY)<1e-5);
+ assert(Math.abs((atlas.getY(i*4)+atlas.getY(i*4+2))/2-bladeCenter.y)<1e-5);
+}
 const guardedGroup=paintStreetNames(T,new T.Scene(),{sites:[...invalidPanels,invalidTerrain,s],rejected:{}},x=>x===8?1e40:10,canvas);
 assert.equal(guardedGroup.userData.count,1);
 assert.equal(guardedGroup.userData.poleCount,1);
