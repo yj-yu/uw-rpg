@@ -489,6 +489,11 @@ function attachWaterEvidence(target, terrain, world) {
     }
   }
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
+  // Compare the actual mapped boundary at each validated local entry, not
+  // the checkpoint's closest segment extended as an imaginary shoreline.
+  const entries=[['primary',target.approach],['alternative',target.alternativeApproach]]
+    .filter(([,a])=>point(a?.points?.[0]))
+    .map(([key,a])=>({key,x:a.points[0][0],z:a.points[0][1],distance:Infinity}));
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
   for(const lake of lakes){
     if(!Array.isArray(lake.holes))return;
@@ -515,6 +520,10 @@ function attachWaterEvidence(target, terrain, world) {
         // under NHD ring reversal, rotation or polygon ordering.
         const a=ring[i-1], b=ring[i];
         const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
+        for(const entry of entries){
+          const sample=nearestOnSegment(entry,start,end);
+          if(sample)entry.distance=Math.min(entry.distance,sample.d);
+        }
         const hit=nearestOnSegment(target,start,end);
         if(!hit)continue;
         const {x,z,d}=hit;
@@ -543,6 +552,19 @@ function attachWaterEvidence(target, terrain, world) {
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
     source:'Washington Ecology NHD / USACE Seattle District'
   };
+  // Independently apply the map crop guard at each entry. Omit a
+  // comparison if the nearest boundary could lie outside loaded coverage.
+  // These are plan-view offsets, not distance walked or water depth.
+  const roundDistance=v=>Math.round(v*10)/10||0;
+  const offsets={};
+  for(const entry of entries){
+    const edge=distanceToCoverageEdge(entry,world);
+    if(!Number.isFinite(entry.distance)||!Number.isFinite(edge)||entry.distance+.002>=edge)continue;
+    offsets[entry.key]={entryDistanceMetres:roundDistance(entry.distance),
+      checkpointDistanceMetres:roundDistance(distance),
+      changeMetres:roundDistance(distance-entry.distance)};
+  }
+  if(Object.keys(offsets).length)target.waterBoundaryOffsetEvidence=offsets;
   // Compare the whole validated dry-ground model profile with the same
   // lake level used for the checkpoint. Below-level terrain is not evidence
   // of inundation: the shared NHD predicate, not elevation, defines water.
@@ -675,6 +697,11 @@ function withFieldNotes(target) {
     }
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    const offsets=target.waterBoundaryOffsetEvidence;
+    if(offsets){
+      const describe=(key,entry)=>key+' '+entry.entryDistanceMetres.toFixed(1)+' to '+entry.checkpointDistanceMetres.toFixed(1)+' m';
+      notes.push('Field task: compare plan-view offsets to the mapped Lake Union boundary in walking order: '+Object.entries(offsets).map(([key,entry])=>describe(key,entry)).join('; ')+'. These are straight-line offsets at the validated endpoints, not a walking route, water depth, or continuously checked distance to the shore.');
+    }
     const ranges=target.waterApproachEvidence;
     if(ranges){
       const describe=r=>r.minGroundMinusWaterMetres.toFixed(1)+' to '+r.maxGroundMinusWaterMetres.toFixed(1)+' m';
