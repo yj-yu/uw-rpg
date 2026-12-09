@@ -4,12 +4,15 @@ UWRPG.initGwanakPolish=function(w){
  function overlay(id,title,items){let el=$(id);if(el)el.remove();el=document.createElement("div");el.id=id;el.className="ui-ov";const sheet=document.createElement("div");sheet.className="ui-sheet";sheet.style.width="min(420px,100%)";const head=document.createElement("div");head.className="ui-head";const h=document.createElement("h2");h.textContent=title;const x=document.createElement("button");x.textContent="✕";x.onclick=()=>el.remove();head.append(h,x);const body=document.createElement("div");body.className="ui-body";for(const [label,fn] of items){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{el.remove();fn()};body.append(b)}sheet.append(head,body);el.append(sheet);el.onclick=e=>{if(e.target===el)el.remove()};document.body.append(el)}
  function more(){overlay("hx-more-ov","More",[["⚙ Settings",()=>click("settings-open")],["🎥 Change view (V)",()=>click("view-mode")],["📒 Journal",()=>click("quest-open")],["📦 Campus dispatch",()=>click("research-open")],["🌐 Multiplayer",()=>click("b-multi")],["💬 Chat",()=>{window.Panels?.get("chat")?.open();$("net-box").hidden=false}],["📋 Life",()=>click("sideToggle")],["✥ Edit UI layout (F2)",()=>window.Panels?.edit(true)],["↺ Reset UI layout",()=>window.Panels?.resetAll()],["🗺 Reopen minimap",()=>window.Panels?.get("mini")?.open()],["🎯 Reopen objectives",()=>window.Panels?.get("tracker")?.open()],["💌 Developer letter",()=>click("letter-open")],["💡 Suggestions",()=>window.open("https://github.com/yj-yu/uw-rpg/issues/new","_blank","noopener")]])}
  function help(){overlay("hx-help-ov","Controls",[["WASD / arrow keys · Move",()=>{}],["E · Interact / enter vehicle",()=>{}],["Tab · Menu / M · Map / O · Settings",()=>{}],["F2 · UI layout",()=>window.Panels?.edit(true)]])}
+// Direct SNU ui-polish.js action-dock toggles (blob 65998d631e4a58a8bc6d821187716f3f2934ac39).
+function openQuests(){const GM=window.GameMenu;if(!GM)return;if(GM.isOpen&&GM.tab==="quests")GM.close();else GM.open("quests");}
+function openCharacter(){const GM=window.GameMenu;if(!GM)return;if(GM.isOpen&&GM.tab==="char")GM.close();else GM.open("char");}
 function buildBar(){if($("hx-bar"))return;const bar=document.createElement("nav");bar.id="hx-bar";bar.setAttribute("aria-label","Action dock");
   const items=[
-    ["hx-menu","☰","Menu","Tab",()=>window.GameMenu.open("char"),"Game menu"],
-    ["hx-map","🗺️","Map","M",()=>window.__ui.openMap(),"Campus map"],
-    ["hx-quest","📜","Quests","Q",()=>window.GameMenu.open("quests"),"Quest journal"],
-    ["hx-char","🎓","Character","C",()=>window.GameMenu.open("char"),"Character info"],
+    ["hx-menu","☰","Menu","Tab",()=>{const GM=window.GameMenu;if(GM)GM.isOpen?GM.close():GM.open(GM.tab||"char");},"Game menu"],
+    ["hx-map","🗺️","Map","M",()=>{const U=window.__ui;if(U)U.mapOpen?U.closeMap():U.openMap();},"Campus map"],
+    ["hx-quest","📜","Quests","Q",openQuests,"Quest journal"],
+    ["hx-char","🎓","Character","C",openCharacter,"Character info"],
     ["hx-life","📅","Life","",()=>click("sideToggle"),"Campus life"],
     ["hx-multi","🌐","Multiplayer","",()=>click("b-multi"),"Multiplayer lobby"],
     ["hx-side","📒","Journal","",()=>click("quest-open"),"Journal"],
