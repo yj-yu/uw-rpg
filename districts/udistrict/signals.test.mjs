@@ -68,6 +68,36 @@ const group=paintSignals(T,scene,a,h);
 assert.equal(group.userData.count,2);
 assert.equal(group.children.length,9);
 const matrix=new T.Matrix4(),pos=new T.Vector3();
+const armMesh=group.children.find(m=>m.name==='arm');
+assert.equal(armMesh.geometry.type,'CylinderGeometry');
+assert.equal(armMesh.geometry.parameters.radiusTop,.045);
+assert.equal(armMesh.geometry.parameters.radiusBottom,.09);
+assert.equal(armMesh.geometry.parameters.height,2.5);
+assert.equal(armMesh.count,a.sites.length);
+armMesh.geometry.computeBoundingBox();
+const ab=armMesh.geometry.boundingBox;
+assert(Math.abs(ab.min.z+1.25)<1e-6&&Math.abs(ab.max.z-1.25)<1e-6);
+const av=armMesh.geometry.getAttribute('position');
+let startRadius=0,endRadius=0;
+for(let i=0;i<av.count;i++){
+ const radius=Math.hypot(av.getX(i),av.getY(i));
+ if(Math.abs(av.getZ(i)+1.25)<1e-6)startRadius=Math.max(startRadius,radius);
+ if(Math.abs(av.getZ(i)-1.25)<1e-6)endRadius=Math.max(endRadius,radius);
+}
+assert(Math.abs(startRadius-.09)<1e-6);
+assert(Math.abs(endRadius-.045)<1e-6);
+for(let i=0;i<a.sites.length;i++){
+ const s=a.sites[i],base=h(s.x,s.z);
+ armMesh.getMatrixAt(i,matrix);
+ const root=new T.Vector3(0,0,-1.25).applyMatrix4(matrix);
+ const tip=new T.Vector3(0,0,1.25).applyMatrix4(matrix);
+ assert(Math.abs(root.x-s.x)<1e-5&&Math.abs(root.z-s.z)<1e-5);
+ assert(Math.abs(root.y-base-5.35)<1e-5);
+ assert(Math.abs(tip.x-s.x-2.5*Math.sin(s.armYaw))<1e-5);
+ assert(Math.abs(tip.z-s.z-2.5*Math.cos(s.armYaw))<1e-5);
+ assert(Math.abs(tip.y-root.y)<1e-5);
+}
+
 const pedFace=group.children.find(m=>m.name==='pedFace');
 const pedBody=group.children.find(m=>m.name==='ped');
 assert.equal(pedFace.count,2*a.sites.length);
