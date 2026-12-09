@@ -176,12 +176,19 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let cardRows=[],renderedView='home',detailFeedback=null,refreshSpotlight=null,spotlightTimer=null,clockRunning=false;
+ let cardRows=[],renderedView='home',detailFeedback=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
- function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){if(renderedView==='home')refreshHome();refreshSpotlight?.();}}
+ function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
+  if(renderedView==='home')refreshHome();
+  else {refreshStamps();refreshGuidance();refreshRoutes?.();}
+  refreshSpotlight?.();
+ }}
+ // Storage events are delivered only to other documents. Reuse the same
+ // foreground refresh path without writing back or replacing an open quiz.
+ function onStampStorage(event){if(event.key===KEY||event.key===null)refreshDaily();}
  function stopClock(){if(!clockRunning)return;clockRunning=false;if(spotlightTimer!==null){clockWindow?.clearInterval?.(spotlightTimer);spotlightTimer=null;}
-  clockWindow?.removeEventListener?.('focus',refreshDaily);document.removeEventListener?.('visibilitychange',refreshDaily);}
- function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);document.addEventListener?.('visibilitychange',refreshDaily);
+  clockWindow?.removeEventListener?.('focus',refreshDaily);clockWindow?.removeEventListener?.('storage',onStampStorage);document.removeEventListener?.('visibilitychange',refreshDaily);}
+ function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);clockWindow?.addEventListener?.('storage',onStampStorage);document.addEventListener?.('visibilitychange',refreshDaily);
   if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
  search.oninput=filter.onchange=category.onchange=applyFilter;
@@ -218,31 +225,42 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   for(const [card,,button,note] of cardRows){button.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=card.category+' · '+(stamps[card.id]?'Collected':instruction(card));}
   applyFilter();
  }
- function routeList(){refreshSpotlight=null;renderedView='routes';detailFeedback=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+ function routeList(){refreshSpotlight=null;renderedView='routes';detailFeedback=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
   // completion meter, collected-stop marks and optional route guidance.
-  // Use native progress semantics and existing UW availability checks.
+  // Update the existing UW nodes when another tab earns stamps; preserve focus.
   body.append(create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.'));
-  const milestones=codexMilestones(stamps),summary=create('section');summary.setAttribute('aria-label','Quest milestones');
-  summary.append(create('h3','Quest milestones'),create('p',milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned'));
-  for(const m of milestones){const item=create('p',(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal);summary.append(item);}
-  body.append(summary);
-  for(const route of RALLIES){const row=create('div');row.className='gm-sec';const n=routeProg(route,stamps);row.append(create('h3',route.name),create('p',route.story),create('p',n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'')));
-   const meter=create('progress');meter.max=route.stops.length;meter.value=n;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');row.append(meter);
-   const suggested=nextRallyCard(route,stamps,landmarks);
-   const missing=route.stops.filter(id=>!stamps[id]&&!available(LORE.find(c=>c.id===id))).length;
-   if(suggested)row.append(create('p','Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title)));
-   if(missing)row.append(create('p',missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.'));
-   // Gwanak tour.js tabRoutes disables following an already completed route.
-   // UW also disables routes with no available unfinished stop, while keeping the
-   // active route stoppable (including a completed or temporarily unavailable one).
-   const isActive=active===route;
-   const follow=create('button',isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name);
-   follow.type='button';follow.disabled=!isActive&&!suggested;
-   follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);routeList()};row.append(follow);
-   for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[id]?'Collected':instruction(card))));}body.append(row);}
+  const summary=create('section');summary.setAttribute('aria-label','Quest milestones');
+  const milestoneCount=create('p'),milestoneRows=codexMilestones(stamps).map(()=>create('p'));
+  summary.append(create('h3','Quest milestones'),milestoneCount,...milestoneRows);body.append(summary);
+  const updates=RALLIES.map(route=>{
+   const row=create('div');row.className='gm-sec';const count=create('p');
+   row.append(create('h3',route.name),create('p',route.story),count);
+   const meter=create('progress');meter.max=route.stops.length;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');row.append(meter);
+   const suggestedNote=create('p'),missingNote=create('p');row.append(suggestedNote,missingNote);
+   const follow=create('button');follow.type='button';
+   follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);refreshGuidance();refreshRoutes?.()};row.append(follow);
+   const stops=route.stops.map(id=>{const card=LORE.find(c=>c.id===id),b=create('button'),note=create('p');b.type='button';b.onclick=()=>detail(card);row.append(b,note);return [card,b,note]});
+   body.append(row);
+   return ()=>{
+    const n=routeProg(route,stamps),suggested=nextRallyCard(route,stamps,landmarks);
+    const missing=stops.filter(([card])=>!stamps[card.id]&&!available(card)).length;
+    count.textContent=n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'');meter.value=n;
+    suggestedNote.hidden=!suggested;suggestedNote.textContent=suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'';
+    missingNote.hidden=!missing;missingNote.textContent=missing?missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.':'';
+    const isActive=active===route;follow.textContent=isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name;
+    follow.disabled=!isActive&&!suggested;
+    for(const [card,b,note] of stops){b.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[card.id]?'Collected':instruction(card));}
+   };
+  });
+  refreshRoutes=()=>{
+   const milestones=codexMilestones(stamps);milestoneCount.textContent=milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned';
+   milestones.forEach((m,i)=>{milestoneRows[i].textContent=(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal});
+   updates.forEach(update=>update());
+  };
+  refreshRoutes();
  }
- function home(){refreshSpotlight=null;renderedView='home';detailFeedback=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+ function home(){refreshRoutes=null;refreshSpotlight=null;renderedView='home';detailFeedback=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
   const spotlight=dailyCampusSpotlight(landmarks,dailyNow());
   if(spotlight.card){
    let featured=spotlight.card,date=spotlight.date;const section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
@@ -257,7 +275,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   }
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)));row.append(button,note);body.append(row);cardRows.push([card,row,button,note]);}applyFilter();
  }
- function detail(card){refreshSpotlight=null;renderedView='detail';filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;feedback.setAttribute('role','status');
+ function detail(card){refreshRoutes=null;refreshSpotlight=null;renderedView='detail';filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;feedback.setAttribute('role','status');
   for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
  back.onclick=home;
  return {open(){home();if(!dialog.open)dialog.showModal();startClock();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
