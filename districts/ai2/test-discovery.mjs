@@ -1070,3 +1070,27 @@ test('malformed unrelated road entries and sparse mapped nodes never crash other
     assert.deepEqual(select(w,open,()=>7),select({...world,roads:[water]},open,()=>7));
   }
 });
+
+
+test('repeated mapped segment keeps the same validated walking entries after OSM reversal',()=>{
+  // Synthetic loop fixture: the same edge has different neighbouring legs.
+  const road={...water,points:[[-4,0],[0,0],[8,0],[8,4],[0,4],[0,0],[8,0],[12,0]]};
+  const w={...world,roads:[road]},before=structuredClone(w);
+  const [p]=select(w,open,()=>7);
+  const [q]=select({...w,roads:[{...road,points:road.points.slice().reverse()}]},open,()=>7);
+  assert.deepEqual([p.x,p.z],[4,0]);
+  assert.deepEqual(p.approach.points,[[-2,0],[0,0],[4,0]]);
+  assert.deepEqual(p.alternativeApproach.points,[[8,2],[8,0],[4,0]]);
+  assert.deepEqual(q,p);
+  assert.deepEqual(w,before);
+});
+test('repeated mapped segment still evaluates the other occurrence when clearance fails',()=>{
+  const road={...water,points:[[-4,0],[0,0],[8,0],[8,4],[0,4],[0,0],[8,0],[12,0]]};
+  const w={...world,roads:[road]};
+  const blocked=(x,z)=>x<-1 || (x>7&&z>1);
+  const [p]=select(w,blocked,()=>7);
+  const [q]=select({...w,roads:[{...road,points:road.points.slice().reverse()}]},blocked,()=>7);
+  assert.deepEqual([p.x,p.z],[4,0]);
+  assert.deepEqual(p.approach.points,[[0,2],[0,0],[4,0]]);
+  assert.deepEqual(q,p);
+});
