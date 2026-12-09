@@ -155,8 +155,19 @@ export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.
   const rows=sites.slice(start,start+128),cv=canvasFactory();cv.width=2048;cv.height=2048;const ctx=cv.getContext('2d'),p=[],uv=[],idx=[];
   rows.forEach((s,i)=>{
    const col=i%4,row=Math.floor(i/4),x=col*512,y=row*64;
-   ctx.fillStyle='#205b46';ctx.fillRect(x+2,y+2,508,60);ctx.strokeStyle='#f0f2ed';ctx.lineWidth=2;ctx.strokeRect(x+5,y+5,502,54);
-   ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff';ctx.fillText(s.text,x+256,y+32,490);
+   ctx.fillStyle='#205b46';ctx.fillRect(x+2,y+2,508,60);
+   // The fixed atlas slot is wider than many real SDOT blades. Draw the
+   // legend and border in a physical-aspect layout, then stretch into the
+   // slot; the mesh UV mapping cancels this stretch. The admitted inventory
+   // sizes have aspect ratios from 1 to 18 (fallbacks also fit this range).
+   const layoutWidth=60*Math.max(1,Math.min(18,s.width/s.panelHeight));
+   ctx.save();
+   ctx.translate(x+256,y+32);ctx.scale(508/layoutWidth,1);
+   ctx.strokeStyle='#f0f2ed';ctx.lineWidth=2;
+   ctx.strokeRect(-layoutWidth/2+3,-27,layoutWidth-6,54);
+   ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff';
+   ctx.fillText(s.text,0,0,layoutWidth-12);
+   ctx.restore();
    const base=p.length/3;p.push(...signPanelVertices(s,()=>s.base,faceOffset));const u0=(x+2)/2048,u1=(x+510)/2048,v0=1-(y+62)/2048,v1=1-(y+2)/2048;
    uv.push(u0,v0,u1,v0,u1,v1,u0,v1);idx.push(base,base+1,base+2,base,base+2,base+3);
   });
