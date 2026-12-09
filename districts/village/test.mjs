@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {isVillageTurf,addVillageTurf,villageTurfPixels,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -858,4 +858,51 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(g.attributes.color.count,p.count);
  assert([...g.attributes.color.array].every(Number.isFinite));
  g.dispose();
+}
+
+// Actual OSM artificial turf, including Village Green. A synthetic nonplanar
+// 4 m grid isolates the rendered-triangle contract from network DEM access.
+{
+ const [cx,cz]=villageCenter(world);
+ const targets=world.areas.filter(a=>isVillageTurf(world,a));
+ assert(targets.some(a=>a.tags.name==='Village Green'));
+ const before=JSON.stringify(world);
+ const ground=new T.PlaneGeometry(480,480,120,120).rotateX(-Math.PI/2).translate(cx,0,cz);
+ const p=ground.attributes.position;
+ for(let i=0;i<p.count;i++)p.setY(i,2+Math.sin(p.getX(i)*.17)*Math.cos(p.getZ(i)*.12));
+ ground.computeVertexNormals();
+ const drape=promenadeDrape(ground),scene=new T.Scene();
+ const result=addVillageTurf(T,scene,world,()=>-999,ground);
+ assert.equal(result.meshes.length,targets.length);
+ assert.equal(result.landcoverData.areas.length,world.areas.length-targets.length);
+ assert.equal(result.landcoverData.trees,world.trees);
+ assert.equal(JSON.stringify(world),before);
+ for(const m of result.meshes){
+  const g=m.geometry,p=g.attributes.position;
+  assert(g.index.count>0);
+  assert.equal(m.material,result.meshes[0].material);
+  assert.equal(m.material.map.colorSpace,T.SRGBColorSpace);
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),z=p.getZ(i);
+   assert(Math.abs(p.getY(i)-drape.height(x,z)-.075)<.0001);
+   assert(Math.abs(g.attributes.uv.getX(i)-x/.64)<.0002);
+   assert(Math.abs(g.attributes.uv.getY(i)-z/.64)<.0002);
+  }
+  g.dispose();
+ }
+ result.meshes[0].material.map.dispose();result.meshes[0].material.dispose();
+ assert.equal(addVillageTurf(T,new T.Scene(),world,()=>0,null).landcoverData,world);
+ const tiny=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(cx,0,cz);
+ assert.equal(addVillageTurf(T,new T.Scene(),world,()=>0,tiny).landcoverData,world);
+ tiny.dispose();ground.dispose();
+ const a=targets[0];
+ for(const patch of [{layer:'1'},{bridge:'yes'},{surface:'grass'}]){
+  assert(!isVillageTurf(world,{...a,tags:{...a.tags,...patch}}));
+ }
+ assert(!isVillageTurf(world,{...a,points:a.points.slice(0,-1)}));
+ const pixels=villageTurfPixels();
+ assert.deepEqual(pixels,villageTurfPixels());
+ assert.equal(pixels.length,128*128*4);
+ for(let i=3;i<pixels.length;i+=4)assert.equal(pixels[i],255);
+ console.log('Village mapped artificial turf replacements:',targets.map(a=>a.id).join(','));
 }
