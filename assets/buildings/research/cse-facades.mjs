@@ -1521,6 +1521,29 @@ function lsbFinGeometry(T,cube){
  return g;
 }
 
+// Original illustrative rooftop PV cell grid. UW confirms rooftop arrays,
+// but neither module make nor cell layout is surveyed. No source pixels.
+function rooftopPVTexture(T){
+ const width=128,height=256,data=new Uint8Array(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const u=x/width*6,v=y/height*12;
+  const joint=u%1<.065||v%1<.065;
+  const bus=Math.abs(u%1-.5)<.025;
+  const tone=(Math.floor(u)*7+Math.floor(v)*3)%7;
+  const rgb=joint?[77,91,99]:bus?[61,77,89]:[35+tone,50+tone,64+tone];
+  data.set([...rgb,255],(y*width+x)*4);
+ }
+ const map=new T.DataTexture(data,width,height,T.RGBAFormat);
+ map.colorSpace=T.SRGBColorSpace;
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;
+ return map;
+}
+function rooftopPVGeometry(cube){
+ const g=cube.clone(),uv=g.attributes.uv,n=g.attributes.normal;
+ for(let i=0;i<uv.count;i++)if(n.getY(i)<.5)uv.setXY(i,.04,.02);
+ uv.needsUpdate=true;return g;
+}
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
@@ -1549,7 +1572,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
  for(const p of panels){const key=profile.kind==="lsb"&&p.mat==="pv"&&!p.roofFixture?"pvFin":p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();
- let gableGeometry,clayGeometry,finGeometry;
+ let gableGeometry,clayGeometry,finGeometry,pvGeometry;
  for(const [key,batch] of rows){
   const triangular=batch[0].shape==="gable";
   if(triangular&&!gableGeometry){
@@ -1563,7 +1586,12 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   if(isFin&&!finGeometry)finGeometry=lsbFinGeometry(T,cube);
   const material=mat(isFin?"pvFin":batch[0].mat);
   if(isFin)material.vertexColors=true;
-  const m=new T.InstancedMesh(triangular?gableGeometry:grooved?clayGeometry:isFin?finGeometry:cube,material,batch.length);
+  const isRoofPV=key==="pv"&&batch.every(p=>p.roofFixture);
+  if(isRoofPV){
+   pvGeometry=rooftopPVGeometry(cube);
+   material.color.setHex(0xffffff);material.map=rooftopPVTexture(T);
+  }
+  const m=new T.InstancedMesh(triangular?gableGeometry:grooved?clayGeometry:isFin?finGeometry:isRoofPV?pvGeometry:cube,material,batch.length);
   if(isFin)m.name="LSB laminated photovoltaic fins";
   else if(key==="pv")m.name="Rooftop photovoltaic modules";
   batch.forEach((p,i)=>{

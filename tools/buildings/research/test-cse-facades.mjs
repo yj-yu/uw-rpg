@@ -1970,7 +1970,7 @@ for(const b of hits){
    assert.equal(fins.material.transparent,false);
    assert.equal(fins.material.color.getHex(),0xffffff);
    assert.equal(fins.material.roughness,.20);assert.equal(fins.material.metalness,.05);
-   assert.equal(roof.material.color.getHex(),0x425d59);
+   assert.equal(roof.material.color.getHex(),0xffffff);
    assert.equal(roof.material.roughness,.30);assert.equal(roof.material.metalness,.22);
    assert.equal(roof.material.vertexColors,false);
    assert(!roof.geometry.attributes.color);
@@ -1997,7 +1997,7 @@ for(const b of hits){
     });
    }
   }
-  const timber=m.children.filter(c=>c.isInstancedMesh&&c.material.map);
+  const timber=m.children.filter(c=>c.isInstancedMesh&&c.material.map&&c.name!=='Rooftop photovoltaic modules');
   assert.equal(timber.length,1);
   const material=timber[0].material,map=material.map;
   assert.equal(timber[0].count,p.panels.filter(a=>a.mat==='lsbCopper').length);
@@ -2052,6 +2052,29 @@ for(const b of hits){
    }
   });
   assert.equal(soffits,3);
+ }
+ if(p.profile.kind==='ieb'||p.profile.kind==='lsb'){
+  const roof=m.children.find(c=>c.name==='Rooftop photovoltaic modules');
+  assert(roof&&roof.isInstancedMesh);
+  assert.equal(roof.count,p.panels.filter(a=>a.mat==='pv'&&a.roofFixture).length);
+  const map=roof.material.map;
+  assert(map&&map.isDataTexture);
+  assert.equal(map.image.width,128);assert.equal(map.image.height,256);
+  assert.equal(map.colorSpace,T.SRGBColorSpace);
+  assert.equal(map.generateMipmaps,true);
+  assert.equal(map.minFilter,T.LinearMipmapLinearFilter);
+  assert.equal(roof.material.color.getHex(),0xffffff);
+  const {uv,normal,position}=roof.geometry.attributes,base=new T.BoxGeometry(1,1,1).attributes;
+  assert.deepEqual([...position.array],[...base.position.array]);
+  assert.deepEqual([...normal.array],[...base.normal.array]);
+  for(let i=0;i<uv.count;i++){
+   if(normal.getY(i)>.5){assert.equal(uv.getX(i),base.uv.getX(i));assert.equal(uv.getY(i),base.uv.getY(i));}
+   else{assert(Math.abs(uv.getX(i)-.04)<1e-6);assert(Math.abs(uv.getY(i)-.02)<1e-6);}
+  }
+  const data=map.image.data,at=(x,y)=>Array.from(data.slice((y*128+x)*4,(y*128+x)*4+4));
+  assert.deepEqual(at(0,0),[77,91,99,255]);
+  assert.deepEqual(at(5,5),[35,50,64,255]);
+  assert(at(11,5)[0]>at(5,5)[0]);
  }
  const roofTop=Math.max(p.h,...p.panels.filter(a=>a.roofFixture).map(a=>a.y+a.ht/2*Math.cos(a.pitch||0)+a.d/2*Math.abs(Math.sin(a.pitch||0))));
  if(p.profile.kind==='allen')assert(Math.abs(roofTop-p.h-1.60)<1e-8);
