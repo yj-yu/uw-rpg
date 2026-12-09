@@ -101,7 +101,7 @@ class OverpassTests(unittest.TestCase):
     def test_complete_core_uses_single_query(self):
         with patch.object(world, "run_overpass_query", return_value=[way(), building()]) as query:
             self.assertEqual(world.core_elements(), [way(), building()])
-            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True)
+            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True, blocked=set())
 
     def test_failed_core_retries_four_tiles_and_deduplicates(self):
         with patch.object(world, "run_overpass_query", side_effect=[
@@ -114,6 +114,8 @@ class OverpassTests(unittest.TestCase):
                         (mlat,w,n,mlon), (mlat,mlon,n,e)]
             self.assertEqual([call.args for call in query.call_args_list[1:]],
                              [(world.core_query(b), "core tile") for b in expected])
+            self.assertTrue(all(call.kwargs["blocked"] is query.call_args_list[0].kwargs["blocked"]
+                                for call in query.call_args_list))
 
     def test_missing_building_layer_uses_tiles(self):
         with patch.object(world, "run_overpass_query", side_effect=[
@@ -169,6 +171,36 @@ class OverpassTests(unittest.TestCase):
             self.assertEqual(world.run_overpass_query("q", "core", True), good)
             self.assertEqual(provider.call_count, 5)
             self.assertTrue(provider.call_args.args[0].startswith(world.OVERPASS_ENDPOINTS[2] + "?"))
+
+    def test_rate_limited_mirror_stays_blocked_across_import_layers(self):
+        blocked = set()
+        first, second, third = world.OVERPASS_ENDPOINTS
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 429"), {"elements": [way(), building()]},
+            {"elements": []}, {"elements": []}, {"elements": []}
+        ]) as provider:
+            with tempfile.TemporaryDirectory() as directory:
+                world.osm(pathlib.Path(directory) / "world.json")
+            self.assertEqual([c.args[0] for c in provider.call_args_list],
+                             [first, second, second, second, second])
+        # A separate import has its own state; it may try the first mirror.
+        with patch.object(world, "request", return_value={"elements": []}) as provider:
+            self.assertEqual(world.run_overpass_query("q", "vegetation", blocked=blocked), [])
+            self.assertEqual(provider.call_args.args[0], first)
+
+    def test_get_rate_limit_blocks_future_tile_requests(self):
+        first, second, third = world.OVERPASS_ENDPOINTS
+        blocked = set()
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 502"), SystemExit("Provider HTTP 429"),
+            SystemExit("Provider HTTP 429"), SystemExit("Provider HTTP 429")
+        ]) as provider:
+            with self.assertRaisesRegex(SystemExit, "core layer"):
+                world.run_overpass_query("q", "core", True, blocked=blocked)
+            self.assertEqual(blocked, {first, second, third})
+            with self.assertRaisesRegex(SystemExit, "core tile layer"):
+                world.run_overpass_query("q", "core tile", blocked=blocked)
+            self.assertEqual(provider.call_count, 4)
 
     def test_long_query_does_not_use_get(self):
         with patch.object(world, "request", side_effect=SystemExit("Provider HTTP 502")) as provider:
