@@ -1227,7 +1227,40 @@ for(const b of hits){
    assert(candidates.every(q=>Math.abs(along(q))-a.w/2>=q.w/2+.07-1e-7));
   }
   assert(p.panels.some(a=>a.mat==='iebTrim'&&a.d>=.48));
-  const roof=p.panels.filter(a=>a.roofFixture),modules=roof.filter(a=>a.mat==='pv');
+  // IEB coping follows the mapped ring; keep it separate from the PV field.
+  const coping=p.panels.filter(a=>a.iebRoofCoping);
+  const caps=coping.filter(a=>a.iebRoofCoping==='cap');
+  assert(caps.length>0);assert.equal(coping.length,caps.length*2);
+  const contains=(x,z)=>{
+   let hit=false;
+   for(let i=0,j=p.ring.length-1;i<p.ring.length;j=i++){
+    const a=p.ring[j],b=p.ring[i];
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+   }
+   return hit;
+  };
+  for(const cap of caps){
+   const bases=coping.filter(a=>a.iebRoofCoping==='base'&&a.roofEdge===cap.roofEdge);
+   assert.equal(bases.length,1);const base=bases[0];
+   assert.equal(base.mat,'iebTrim');assert.equal(cap.mat,'metal');
+   assert.equal(base.w,cap.w);assert.equal(base.angle,cap.angle);
+   assert.equal(base.x,cap.x);assert.equal(base.z,cap.z);
+   assert(Math.abs(base.y-base.ht/2-p.h)<1e-8);
+   assert(Math.abs(base.y+base.ht/2-cap.y+cap.ht/2)<1e-8);
+   assert.equal(cap.d,.20);assert.equal(base.d,.14);
+   const a=p.ring[cap.roofEdge],b=p.ring[(cap.roofEdge+1)%p.ring.length];
+   const len=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/len,uz=(b[1]-a[1])/len;
+   const nx=uz,nz=-ux;
+   assert(Math.abs(cap.w-len+.48)<1e-8);
+   assert(Math.abs(cap.x-(a[0]+b[0])/2+nx*.14)<1e-8);
+   assert(Math.abs(cap.z-(a[1]+b[1])/2+nz*.14)<1e-8);
+   const steps=Math.ceil(cap.w/.20);
+   for(let i=0;i<=steps;i++)for(const v of [-.10,0,.10]){
+    const u=-cap.w/2+cap.w*i/steps;
+    assert(contains(cap.x+ux*u+nx*v,cap.z+uz*u+nz*v));
+   }
+  }
+  const roof=p.panels.filter(a=>a.roofFixture&&!a.iebRoofCoping),modules=roof.filter(a=>a.mat==='pv');
   assert(modules.length>0);assert.equal(roof.length,modules.length*7);
   const inside=(x,z)=>{
    let hit=false;

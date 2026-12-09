@@ -1240,6 +1240,29 @@ export function researchPlan(b) {
    }
   }
  }
+ // UW Engineering's exterior photograph suggests a crisp roof termination.
+ // Low folded metal coping, not a surveyed parapet or extra storey.
+ // The entire cap is inset within the mapped roof; keep the PV field untouched.
+ if(ieb){
+  const inside=(x,z)=>{
+   let hit=false;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i];
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+   }
+   return hit;
+  };
+  for(const e of edges){
+   if(e.len<1.4)continue;
+   const {a,len,ux,uz,nx,nz}=e,w=len-.48,angle=Math.atan2(nx,nz);
+   const x=a[0]+ux*len/2-nx*.14,z=a[1]+uz*len/2-nz*.14;
+   const samples=Math.ceil(w/.20);
+   if(!Array.from({length:samples+1},(_,i)=>-w/2+w*i/samples)
+     .every(u=>[-.10,0,.10].every(v=>inside(x+ux*u+nx*v,z+uz*u+nz*v))))continue;
+   panels.push({mat:"iebTrim",x,y:h+.08,z,w,ht:.16,d:.14,angle,roofFixture:true,iebRoofCoping:"base",roofEdge:e.i});
+   panels.push({mat:"metal",x,y:h+.18,z,w,ht:.04,d:.20,angle,roofFixture:true,iebRoofCoping:"cap",roofEdge:e.i});
+  }
+ }
  // Cladding Corp's aerial photograph shows the dark-framed rectangular
  // atrium rooflight. Dimensions and location are illustrative, not surveyed.
  // Keep the existing shell and collision; reuse the existing material batches.
