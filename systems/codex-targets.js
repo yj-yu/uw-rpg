@@ -37,6 +37,23 @@ function perimeterDistance(x,z,ring){
  for(let i=0;i<ring.length;i++)d=Math.min(d,segmentDistance(x,z,ring[i],ring[(i+1)%ring.length]));
  return d;
 }
+// Keep KAIST campus-roads.js's local spatial sampling invariant (blob
+// 5cb227c85e1e7312c2d4a200917fa165273721f0), but retain UW's original
+// two-metre sample lattice. Clip the index range, not the mapped geometry.
+function localSampleRange(a,b,n,minX,maxX,minZ,maxZ){
+ if(!Number.isSafeInteger(n)||n<1)return null;
+ let lo=0,hi=1;
+ for(const [start,end,min,max] of [[a[0],b[0],minX,maxX],[a[1],b[1],minZ,maxZ]]){
+  const delta=end-start;
+  if(delta===0){if(start<min||start>max)return null;continue;}
+  const t0=(min-start)/delta,t1=(max-start)/delta;
+  lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+  if(lo>hi)return null;
+ }
+ // Include one adjacent index at either end for floating-point boundary error;
+ // the existing coordinate bounds check remains authoritative.
+ return [Math.max(0,Math.floor(lo*n)-1),Math.min(n,Math.ceil(hi*n)+1)];
+}
 export function appendCodexTargets(landmarks,world,blocked){
  if(!world?.origin||!Array.isArray(world.buildings)||!Array.isArray(world.roads)||typeof blocked!=='function')return [];
  const paths=world.roads.filter(r=>/^(footway|path|pedestrian|living_street)$/.test(r.tags?.highway||'')&&publicGroundStop(r.tags||{})&&Array.isArray(r.points));
@@ -56,7 +73,8 @@ export function appendCodexTargets(landmarks,world,blocked){
    const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
    if(!Number.isFinite(length)||length===0)continue;
    const n=Math.max(1,Math.ceil(length/2));
-   for(let j=0;j<=n;j++){
+   const range=localSampleRange(a,b,n,minX,maxX,minZ,maxZ);if(!range)continue;
+   for(let j=range[0];j<=range[1];j++){
     const t=j/n,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
     if(x<minX||x>maxX||z<minZ||z>maxZ)continue;
     const d=perimeterDistance(x,z,ring);

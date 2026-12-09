@@ -1,0 +1,219 @@
+"""Offline regressions for the Seattle OSM provider failover."""
+import io
+import json
+import pathlib
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import import_world as world
+
+
+def way(ident=1):
+    return {"type": "way", "id": ident, "tags": {"highway": "residential"},
+            "geometry": [{"lon": -122.308, "lat": 47.655},
+                         {"lon": -122.307, "lat": 47.655}]}
+
+
+def building(ident=2):
+    return {"type": "way", "id": ident, "tags": {"building": "yes"},
+            "geometry": [{"lon": -122.308, "lat": 47.655},
+                         {"lon": -122.307, "lat": 47.655},
+                         {"lon": -122.307, "lat": 47.656},
+                         {"lon": -122.308, "lat": 47.655}]}
+
+
+class OverpassTests(unittest.TestCase):
+    def test_html_response_is_sanitized(self):
+        with patch.object(world, "urlopen", return_value=io.BytesIO(b"<html>private response</html>")):
+            with self.assertRaisesRegex(SystemExit, "^Provider returned invalid JSON$"):
+                world.request("https://example.invalid/?private=1")
+
+    def test_non_utf8_response_is_sanitized(self):
+        with patch.object(world, "urlopen", return_value=io.BytesIO(b"\xff")):
+            with self.assertRaisesRegex(SystemExit, "^Provider returned invalid JSON$"):
+                world.request("https://example.invalid/")
+
+    def test_invalid_json_fails_over(self):
+        good = [way()]
+        with patch.object(world, "urlopen", side_effect=[
+            io.BytesIO(b"<html>mirror error</html>"),
+            io.BytesIO(json.dumps({"elements": good}).encode()),
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("query", "core", True), good)
+            self.assertEqual(provider.call_count, 2)
+
+    def test_malformed_or_remarked_response_fails_over(self):
+        good = [way(2)]
+        for bad in [None, [], {"elements": {}}, {"elements": [None]},
+                    {"remark": "partial", "elements": good}, {"elements": []}]:
+            with self.subTest(bad=bad):
+                with patch.object(world, "request", side_effect=[bad, {"elements": good}]):
+                    self.assertEqual(world.run_overpass_query("query", "core", True), good)
+
+    def test_empty_optional_layer_is_valid(self):
+        with patch.object(world, "request", return_value={"elements": []}) as provider:
+            self.assertEqual(world.run_overpass_query("query", "vegetation"), [])
+            self.assertEqual(provider.call_count, 1)
+
+    def test_failed_optional_layer_does_not_erase_snapshot(self):
+        road = way()
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "world.json"
+            output.write_bytes(b"existing map")
+            with patch.object(world, "request", side_effect=[
+                {"elements": [road, building()]}, SystemExit("offline"), None, {"remark": "partial"}
+            ]):
+                with self.assertRaisesRegex(SystemExit, "landcover layer"):
+                    world.osm(output)
+            self.assertEqual(output.read_bytes(), b"existing map")
+
+    def test_malformed_geometry_fails_over(self):
+        for bad in [dict(way(), geometry=[None, {"lon": 0, "lat": 0}]),
+                    dict(way(), geometry=[{"lon": float("nan"), "lat": 0}, {"lon": 0, "lat": 0}]),
+                    dict(way(), geometry=[{"lon": 181, "lat": 0}, {"lon": 0, "lat": 0}]),
+                    dict(way(), id=True), dict(way(), tags=None),
+                    dict(way(), geometry=[])]:
+            with self.subTest(bad=bad):
+                with patch.object(world, "request", side_effect=[
+                    {"elements": [bad]}, {"elements": [way()]}
+                ]) as provider:
+                    self.assertEqual(world.run_overpass_query("q", "core", True), [way()])
+                    self.assertEqual(provider.call_count, 2)
+
+    def test_duplicate_identity_is_deduplicated_or_retried(self):
+        self.assertEqual(world.checked_elements([way(), way()], "core"), [way()])
+        changed = dict(way(), tags={"highway": "service"})
+        with patch.object(world, "request", side_effect=[
+            {"elements": [way(), changed]}, {"elements": [way()]}
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("q", "core", True), [way()])
+            self.assertEqual(provider.call_count, 2)
+
+    def test_vegetation_node_and_way_can_share_numeric_id(self):
+        node = {"type": "node", "id": 1, "lat": 47.655, "lon": -122.308,
+                "tags": {"natural": "tree"}}
+        row = dict(way(), tags={"natural": "tree_row"})
+        self.assertEqual(world.checked_elements([node, row], "vegetation"), [node, row])
+        self.assertIsNone(world.checked_elements([node], "core"))
+        self.assertIsNone(world.checked_elements([dict(node, lon="bad")], "vegetation"))
+
+    def test_complete_core_uses_single_query(self):
+        with patch.object(world, "run_overpass_query", return_value=[way(), building()]) as query:
+            self.assertEqual(world.core_elements(), [way(), building()])
+            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True, blocked=set())
+
+    def test_failed_core_retries_four_tiles_and_deduplicates(self):
+        with patch.object(world, "run_overpass_query", side_effect=[
+            SystemExit("offline"), [way()], [way(), building()], [], [building()]
+        ]) as query:
+            self.assertEqual(world.core_elements(), [way(), building()])
+            s,w,n,e = world.BOUNDS
+            mlat,mlon = (s+n)/2,(w+e)/2
+            expected = [(s,w,mlat,mlon), (s,mlon,mlat,e),
+                        (mlat,w,n,mlon), (mlat,mlon,n,e)]
+            self.assertEqual([call.args for call in query.call_args_list[1:]],
+                             [(world.core_query(b), "core tile") for b in expected])
+            self.assertTrue(all(call.kwargs["blocked"] is query.call_args_list[0].kwargs["blocked"]
+                                for call in query.call_args_list))
+
+    def test_missing_building_layer_uses_tiles(self):
+        with patch.object(world, "run_overpass_query", side_effect=[
+            [way()], [way()], [building()], [], []
+        ]):
+            self.assertEqual(world.core_elements(), [way(), building()])
+
+    def test_conflicting_or_incomplete_tiles_are_rejected(self):
+        changed = dict(way(), tags={"highway": "service"})
+        for tiles in [[way(), building(), changed], [way()]]:
+            with self.subTest(tiles=tiles):
+                with patch.object(world, "run_overpass_query", side_effect=[
+                    SystemExit("offline"), tiles, [], [], []
+                ]):
+                    with self.assertRaisesRegex(SystemExit, "Incomplete or conflicting"):
+                        world.core_elements()
+
+    def test_failed_tile_preserves_existing_world(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "world.json"
+            output.write_bytes(b"existing map")
+            with patch.object(world, "run_overpass_query", side_effect=[
+                SystemExit("offline"), [way(), building()], SystemExit("tile offline")
+            ]):
+                with self.assertRaisesRegex(SystemExit, "tile offline"):
+                    world.osm(output)
+            self.assertEqual(output.read_bytes(), b"existing map")
+
+    def test_post_gateway_failures_retry_short_get(self):
+        good = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 502"),
+            SystemExit("Provider HTTP 429"),
+            SystemExit("Provider returned invalid JSON"),
+            {"elements": good},
+        ]) as provider:
+            query = world.core_query(world.BOUNDS)
+            self.assertEqual(world.run_overpass_query(query, "core", True), good)
+            self.assertEqual(provider.call_count, 4)
+            self.assertEqual(provider.call_args.args,
+                             (world.OVERPASS_ENDPOINTS[0] + "?" +
+                              world.urlencode({"data": query}),))
+
+    def test_get_fallback_still_validates_and_skips_rate_limit(self):
+        good = [way()]
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 405"),
+            SystemExit("Provider HTTP 429"),
+            SystemExit("Provider returned invalid JSON"),
+            {"remark": "partial", "elements": good},
+            {"elements": good},
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("q", "core", True), good)
+            self.assertEqual(provider.call_count, 5)
+            self.assertTrue(provider.call_args.args[0].startswith(world.OVERPASS_ENDPOINTS[2] + "?"))
+
+    def test_rate_limited_mirror_stays_blocked_across_import_layers(self):
+        blocked = set()
+        first, second, third = world.OVERPASS_ENDPOINTS
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 429"), {"elements": [way(), building()]},
+            {"elements": []}, {"elements": []}, {"elements": []}
+        ]) as provider:
+            with tempfile.TemporaryDirectory() as directory:
+                world.osm(pathlib.Path(directory) / "world.json")
+            self.assertEqual([c.args[0] for c in provider.call_args_list],
+                             [first, second, second, second, second])
+        # A separate import has its own state; it may try the first mirror.
+        with patch.object(world, "request", return_value={"elements": []}) as provider:
+            self.assertEqual(world.run_overpass_query("q", "vegetation", blocked=blocked), [])
+            self.assertEqual(provider.call_args.args[0], first)
+
+    def test_get_rate_limit_blocks_future_tile_requests(self):
+        first, second, third = world.OVERPASS_ENDPOINTS
+        blocked = set()
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 502"), SystemExit("Provider HTTP 429"),
+            SystemExit("Provider HTTP 429"), SystemExit("Provider HTTP 429")
+        ]) as provider:
+            with self.assertRaisesRegex(SystemExit, "core layer"):
+                world.run_overpass_query("q", "core", True, blocked=blocked)
+            self.assertEqual(blocked, {first, second, third})
+            with self.assertRaisesRegex(SystemExit, "core tile layer"):
+                world.run_overpass_query("q", "core tile", blocked=blocked)
+            self.assertEqual(provider.call_count, 4)
+
+    def test_long_query_does_not_use_get(self):
+        with patch.object(world, "request", side_effect=SystemExit("Provider HTTP 502")) as provider:
+            with self.assertRaisesRegex(SystemExit, "core layer"):
+                world.run_overpass_query("x" * 2048, "core", True)
+            self.assertEqual(provider.call_count, len(world.OVERPASS_ENDPOINTS))
+
+    def test_all_required_mirrors_fail(self):
+        with patch.object(world, "request", return_value={"elements": []}) as provider:
+            with self.assertRaisesRegex(SystemExit, "core layer"):
+                world.run_overpass_query("query", "core", True)
+            self.assertEqual(provider.call_count, len(world.OVERPASS_ENDPOINTS))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -82,3 +82,7 @@ Reuse the authorized KAIST campus-planting.js riverPlants bounded parcel sampler
 
 ### Shallow synthetic turf blade relief (2026-12-10)
 Reuse the existing Village unit-paver linear bump texture and SNU ground texture sampling path (textures.js blob 92d0a248717248a8267ed92c13c4f032dbdd2d0a). The existing procedural SNU-palette artificial turf albedo and new linear relief use the same periodic blade field; random color speckle is not interpreted as height. One 128 x 128 RGBA texture shared by the mapped turf replacements, with an illustrative 0.004 bumpScale, no new geometry or draw batch. Existing albedo bytes, UV repeat, DEM, OSM boundaries, collision and other surfaces remain unchanged. Isolated execution of the actual old and new pixel functions checked 870,400 byte/periodicity conditions across four tile sizes. The Three r160 and WebGL regressions still need to confirm material configuration and visible lighting. No new photograph or surveyed fiber measurement was used.
+
+
+### Turf buffer precision
+Reuse the Village ribbon Float32 winding guard after the existing KAIST-derived landcover drape. Drop collapsed faces and orient surviving indices upward before material/normals are applied; if no usable faces remain, retain the original landcover. No new coordinates, height offsets, physical collision, texture or survey claims. The regression includes reversed, collinear, precision-collapsed and invalid triangles plus all mapped turf replacements.

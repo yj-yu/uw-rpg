@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from rasterio.io import MemoryFile
 from dem_raster import read_dem
 from nhd_query import query_features
+from shapely import get_coordinates
 from shapely.geometry import shape, box
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -42,7 +43,7 @@ def raster_dem(world):
     if len(raw)<1000 or raw[:4] not in (b'II*\x00',b'MM\x00*'):raise RuntimeError('USGS 3DEP did not return TIFF')
     with MemoryFile(raw) as mem:
         with mem.open() as ds:
-            return read_dem(ds, world['bounds'], world['origin'])
+            return read_dem(ds, world['bounds'], world['origin'], (width, height))
 
 def geo_query(layer,where,bounds):
     url=HYDRO+'/'+str(layer)+'/query'
@@ -50,31 +51,70 @@ def geo_query(layer,where,bounds):
 def rings_from_polygon(poly,origin):
     def conv(coords):return [xy(a,b,origin) for a,b,*_ in coords]
     return {'outer':conv(poly.exterior.coords),'holes':[conv(r.coords) for r in poly.interiors]}
-def hydrography(world):
+def source_geometry(feature, kind):
+    """Reject incomplete source geometry before clipping can hide it."""
+    geom=shape(feature['geometry'])
+    if geom.geom_type not in (kind, 'Multi'+kind) or geom.is_empty:
+        raise RuntimeError(f'Invalid NHD source {kind} geometry')
+    if not all(math.isfinite(v) for point in get_coordinates(geom) for v in point):
+        raise RuntimeError(f'Non-finite NHD source {kind} coordinates')
+    if kind == 'Polygon':
+        geom=geom.buffer(0)
+    if geom.is_empty or not geom.is_valid:
+        raise RuntimeError(f'Unusable NHD source {kind} geometry')
+    return geom
+
+def geometry_parts(geom, kind):
+    """Keep matching nonempty parts, including nested mixed clip results."""
+    if geom.is_empty:
+        return
+    if geom.geom_type == kind:
+        yield geom
+    elif hasattr(geom, 'geoms'):
+        for part in geom.geoms:
+            yield from geometry_parts(part, kind)
+
+def nhd_source(feature, layer, meta):
+    """Keep the query's verified identity on every emitted clip part."""
+    field=meta['objectIdField']
+    oid=(feature.get('properties') or {}).get(field, feature.get('id'))
+    if type(oid) is not int:
+        raise RuntimeError('Missing verified NHD object ID')
+    return {'layer':layer,'objectIdField':field,'objectId':oid}
+
+def hydrography(world, level_time):
     bounds=world['bounds'];origin=world['origin'];clip=box(bounds[1],bounds[0],bounds[3],bounds[2]);water=[];lines=[]
     water_features,water_meta=geo_query(49,'FType IN (390,493)',bounds)
     flow_features,flow_meta=geo_query(48,'FType IN (460,336)',bounds)
     for feature in water_features:
         if not feature.get('geometry'):continue
-        geom=shape(feature['geometry']).buffer(0).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {};name=props.get('GNIS_Name') or ''
-        polys=[geom] if geom.geom_type=='Polygon' else list(geom.geoms) if geom.geom_type=='MultiPolygon' else []
-        for poly in polys:
+        geom=source_geometry(feature, 'Polygon').intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {};name=props.get('GNIS_Name') or ''
+        source=nhd_source(feature, 49, water_meta)
+        for poly in geometry_parts(geom, 'Polygon'):
             if poly.area<1e-10:continue
-            row=rings_from_polygon(poly,origin);row.update({'name':name,'level':round(project_water_level(name,datetime.now(timezone.utc)),3),'ftype':props.get('FType')});water.append(row)
+            row=rings_from_polygon(poly,origin);row.update({'name':name,'level':round(project_water_level(name,level_time),3),'ftype':props.get('FType'),'source':source});water.append(row)
     for feature in flow_features:
         if not feature.get('geometry'):continue
-        geom=shape(feature['geometry']).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {}
-        geoms=[geom] if geom.geom_type=='LineString' else list(geom.geoms) if geom.geom_type=='MultiLineString' else []
-        for line in geoms:
+        geom=source_geometry(feature, 'LineString').intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {}
+        source=nhd_source(feature, 48, flow_meta)
+        for line in geometry_parts(geom, 'LineString'):
             if line.length<.000015:continue
             pts=[xy(a,b,origin) for a,b,*_ in line.coords]
-            if len(pts)>=2:lines.append({'name':props.get('GNIS_Name') or ('Canal' if int(props.get('FType') or 460)==336 else 'Stream'),'ftype':int(props.get('FType') or 460),'order':int(props.get('KnownStreamOrder') or 1),'points':pts})
+            if len(pts)>=2:lines.append({'name':props.get('GNIS_Name') or ('Canal' if int(props.get('FType') or 460)==336 else 'Stream'),'ftype':int(props.get('FType') or 460),'order':int(props.get('KnownStreamOrder') or 1),'points':pts,'source':source})
     if not water:raise RuntimeError('Washington Ecology waterbody query returned no polygons')
-    return water,lines,{'49':water_meta,'48':flow_meta}
+    return water,lines,{'49':{**water_meta,'renderedParts':len(water)},'48':{**flow_meta,'renderedParts':len(lines)}}
 def main():
-    world=json.loads((ROOT/'data/world.json').read_text());terrain,lo,hi,coverage=raster_dem(world);water,flowlines,hydro_meta=hydrography(world)
+    world=json.loads((ROOT/'data/world.json').read_text());terrain,lo,hi,coverage=raster_dem(world)
+    # Use one UTC snapshot for all polygons, including split shoreline pieces.
+    # The existing seasonal model is an approximation, not a gauge observation.
+    level_time=datetime.now(timezone.utc)
+    water,flowlines,hydro_meta=hydrography(world,level_time)
+    level_policy={'version':1,'kind':'seasonal-model','asOf':level_time.isoformat(),
+      'lakeWashingtonM':round(project_water_level('Lake Washington',level_time),3),
+      'lakeUnionM':round(project_water_level('Lake Union',level_time),3),
+      'otherWaterbodies':'lake-washington-model'}
     out={'origin':world['origin'],'bounds':world['bounds'],**terrain,'water':water,'waterways':flowlines,'nhdQuery':hydro_meta,
-      'generatedAt':datetime.now(timezone.utc).isoformat(),'waterLevelDatum':'NAVD88','sources':['USGS 3DEP Bare Earth DEM ImageServer (~4 m output grid; source resolution varies)','Washington State Department of Ecology TCP/EDAT NHD: Waterbody layer 49 and Flowline layer 48; mapping scale varies by feature','USACE Lake Washington Ship Canal seasonal levels converted to NAVD88; Lake Union published 18.6 ft NAVD88'],
+      'generatedAt':datetime.now(timezone.utc).isoformat(),'waterLevelDatum':'NAVD88','waterLevelPolicy':level_policy,'sources':['USGS 3DEP Bare Earth DEM ImageServer (~4 m output grid; source resolution varies)','Washington State Department of Ecology TCP/EDAT NHD: Waterbody layer 49 and Flowline layer 48; mapping scale varies by feature','USACE Lake Washington Ship Canal seasonal levels converted to NAVD88; Lake Union published 18.6 ft NAVD88'],
       'attribution':'USGS 3DEP; Washington State Department of Ecology NHD; USACE Seattle District',
       'notes':['DEM values are NAVD88 metres. 3DEP source resolution varies; output grid spacing is approximately 4 m.','Waterbody polygons and stream centerlines are official hydrography; stream widths and underwater bathymetry are not supplied by these layers.','Lake Washington uses the seasonal 20–22 ft USACE project datum cycle; Lake Union is set to published 18.6 ft NAVD88.']}
     (ROOT/'data/terrain.json').write_text(json.dumps(out,separators=(',',':'))+'\n')

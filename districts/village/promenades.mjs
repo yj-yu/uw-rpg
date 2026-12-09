@@ -1008,6 +1008,22 @@ export function villageTurfReliefPixels(size=128){
  }
  return pixels;
 }
+// Reuse the ribbon's Float32 winding guard after the shared KAIST-derived
+// landcover drape. Distinct source vertices can collapse in GPU precision.
+// Keep valid faces and their coordinates; orient every retained face upward.
+export function villageTurfFaceIndices(position,index){
+ const kept=[];
+ if(!position||!index)return kept;
+ const point=i=>[position.getX(i),position.getZ(i)];
+ for(let i=0;i+2<index.count;i+=3){
+  const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+  if(![a,b,c].every(j=>Number.isInteger(j)&&j>=0&&j<position.count))continue;
+  const winding=pavingBufferWinding(point(a),point(b),point(c));
+  if(!Number.isFinite(winding)||winding===0)continue;
+  if(winding<0)kept.push(a,b,c);else kept.push(a,c,b);
+ }
+ return kept;
+}
 export function isVillageTurf(world,area){
  const t=area?.tags||{};
  return t.landuse==='grass'&&t.surface==='artificial_turf'&&isGroundTagged(t)&&
@@ -1031,7 +1047,9 @@ export function addVillageTurf(T,scene,world,height,ground){
   const flat=new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
   const g=drapeTriangles(T,flat,ground,drape.height);flat.dispose();
   const p=g.attributes.position;
-  if(!p.count||!g.index?.count){g.dispose();continue;}
+  const faces=villageTurfFaceIndices(p,g.index);
+  if(!faces.length){g.dispose();continue;}
+  g.setIndex(faces);
   const uv=[],colors=[];
   for(let i=0;i<p.count;i++){
    const x=p.getX(i),z=p.getZ(i);

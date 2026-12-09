@@ -10,16 +10,16 @@ ORIGIN = (-122.31, 47.655)
 S, W, N, E = BOUNDS
 
 
-def sample(a, transform=None, crs='EPSG:4326', mask=None, nodata=-9999):
+def sample(a, transform=None, crs='EPSG:4326', mask=None, nodata=-9999, expected_size=None, bands=1):
     h, w = a.shape
     tr = transform if transform is not None else from_bounds(W, S, E, N, w, h)
     with MemoryFile() as mem:
-        with mem.open(driver='GTiff', width=w, height=h, count=1, dtype='float32',
+        with mem.open(driver='GTiff', width=w, height=h, count=bands, dtype='float32',
                       transform=tr, crs=crs, nodata=nodata) as ds:
             ds.write(a.astype('float32'), 1)
             if mask is not None:
                 ds.write_mask(mask.astype('uint8') * 255)
-            return read_dem(ds, BOUNDS, ORIGIN)
+            return read_dem(ds, BOUNDS, ORIGIN, (w, h) if expected_size is None else expected_size)
 
 
 class DEMTest(unittest.TestCase):
@@ -36,6 +36,23 @@ class DEMTest(unittest.TestCase):
         self.assertEqual((lo, hi, coverage), (0, 99, 1))
         self.assertEqual(data['demRaster']['affine'], list(self.tr)[:6])
         self.assertEqual(data['demRaster']['interpolatedCells'], 0)
+        self.assertEqual(data['demRaster']['requestedSize'], [10, 10])
+        self.assertEqual(data['demRaster']['actualSize'], [10, 10])
+
+    def test_downsampled_same_extent(self):
+        with self.assertRaisesRegex(RuntimeError, 'dimensions'):
+            sample(self.a, expected_size=(20, 20))
+
+    def test_transposed_size_same_extent(self):
+        a = np.full((8, 12), 20, dtype='float32')
+        with self.assertRaisesRegex(RuntimeError, 'dimensions'):
+            sample(a, expected_size=(8, 12))
+        data, _, _, _ = sample(a, expected_size=(12, 8))
+        self.assertEqual(data['demRaster']['actualSize'], [12, 8])
+
+    def test_multiband(self):
+        with self.assertRaisesRegex(RuntimeError, 'one elevation band'):
+            sample(self.a, bands=2)
 
     def test_shifted(self):
         with self.assertRaisesRegex(RuntimeError, 'extent'):
