@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,51);
+assert.ok(denny);assert.equal(LORE.length,54);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -523,3 +523,34 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
   return checks;
  }
  console.log('Spotlight rotation and foreground assertions:',runSpotlightRegression());
+
+ // New Husky Toolkit: existing location-linked quiz UI, save and route state.
+ {
+  const route=RALLIES.find(r=>r.id==='new-husky-toolkit');
+  const expected=[["odegaard-husky-id","Odegaard Undergraduate Library","Ground level of the Odegaard building"],["hub-student-legal","Husky Union Building","Student Legal Services"],["mary-gates-research-award","Mary Gates Hall","UW undergraduates"]];
+  assert.deepEqual(route.stops,expected.map(x=>x[0]));
+  assert.equal(nextRallyCard(route,{},[]),null);
+  store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));
+  store.delete('uw-campus-codex-active-v1');
+  const state={state:{visited:[]}};
+  let view=mountCodex({progress:state,landmarks});view.open();
+  button('Campus quests');button('Follow The New Husky Toolkit');
+  for(const [id,name,answer] of expected){
+   const card=LORE.find(c=>c.id===id),target=landmarks.find(p=>p.name===name);
+   assert.equal(card.place,name);assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+   assert.equal(view.nextTarget.name,name);
+   const count=view.count;
+   button('Next quest step');assert.ok(has('Real campus fact:'));
+   button(card.options[(card.answer+1)%card.options.length]);assert.equal(view.count,count);
+   button(answer);assert.equal(view.count,count);assert.ok(has('Visit '+name));
+   state.state.visited.push(name);button(answer);assert.equal(view.count,count+1);
+   button(answer);assert.equal(view.count,count+1);
+  }
+  assert.equal(view.nextTarget,null);assert.ok(has('Quest complete!'));
+  view=mountCodex({progress:state,landmarks});view.open();
+  assert.equal(view.count,4);assert.ok(has('Quest complete!'));
+  const saved=JSON.parse(store.get('uw-campus-codex-v1'));
+  assert.ok(saved.founding&&saved['future-stamp']);
+  for(const [id] of expected)assert.equal(saved[id],true);
+ }
+ console.log('New Husky Toolkit: existing mapped targets, quiz gating, route and save persistence passed');
