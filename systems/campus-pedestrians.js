@@ -129,6 +129,21 @@ function sharedCorridor(a,b){
   }));
 }
 
+// Adapt the existing Gwanak npc-mind.js chatter cooldown (blob
+// 5ca0a0d08314183742e986576ba40bccf73b9a94) to UW's persistent speaker identities.
+// Re-entering listening range or switching speakers cannot skip a line's cooldown.
+export function createChatterRotation(interval=6){
+  const heard=new WeakMap();
+  return {index(person,count,clock){
+    if(!Number.isInteger(count)||count<1)return -1;
+    let entry=heard.get(person);
+    if(!entry)entry={index:person.index%count,next:clock+interval};
+    else if(clock>=entry.next)entry={index:(entry.index+1)%count,next:clock+interval};
+    heard.set(person,entry);
+    return entry.index%count;
+  }};
+}
+
 export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=null) {
   const group = new T.Group();
   group.name = 'UW campus pedestrians';
@@ -203,7 +218,7 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       group.add(walker);
       used.add(route.way.id);
       people.push({walker, route, place, index, persona, routine, idle:false, ready:false, yielding:false,
-        seconds:route.distance * (.18 + (index * 19 % 7)*.10),
+        stopped:false, seconds:route.distance * (.18 + (index * 19 % 7)*.10),
         speed:persona?.speed??(1.04 + (index * 13 % 17)*.023), phase:index * 1.32});
       if (++selected === (Object.hasOwn(chatter,place)?2:4)) break;
     }
@@ -211,8 +226,8 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
 
   // Gwanak npc-mind.js uses a chatter cooldown and dialogue pools. Adapt
   // the timing to UW's simulation clock and existing proximity HUD, no net state.
-  let dialogueClock=0, nextLineAt=0;
-  const heard=new Map();
+  let dialogueClock=0;
+  const rotation=createChatterRotation();
   function sample(person, seconds) {
     const {route,speed,routine}=person;
     const duration=route.distance/speed, wait=routine?.wait??0;
@@ -234,7 +249,6 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       const {walker, speed, phase, persona}=person;
       const current=sample(person,person.seconds);
       const proposed=sample(person,person.seconds+step);
-      walker.visible=Math.hypot(current.x-camera.x,current.z-camera.z)<160;
       const radius=inVehicle?3.5:persona?.yieldRadius??1.25;
       // Only stop if approaching the player; a walker already moving away
       // may clear the path. No lateral teleport or synthetic route.
@@ -256,10 +270,12 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
         const margin=other.index<person.index?1.6:.8;
         return nextGap<margin;
       });
-      const stop=yielding||crowdStop||(step>0&&blocked(proposed.x,proposed.z,.36));
+      const stop=step>0?(yielding||crowdStop||blocked(proposed.x,proposed.z,.36)):person.stopped;
+      if(step>0)person.stopped=stop;
       const point=stop?current:proposed;
       const y=height(point.x,point.z);
-      if(!Number.isFinite(y)){walker.visible=false;continue;}
+      walker.visible=Number.isFinite(y)&&Math.hypot(point.x-camera.x,point.z-camera.z)<160;
+      if(!Number.isFinite(y)){person.ready=false;continue;}
       if(!stop)person.seconds+=step;
       // Camera culling must not change the simulation: hidden walkers still
       // yield and respect the same mapped clearance, but skip mesh updates.
@@ -267,7 +283,7 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       walker.position.set(point.x,y+.05,point.z);person.ready=true;person.idle=point.idle;
       walker.rotation.y=point.yaw;
       // Keep stopped pedestrians planted instead of walking in place.
-      if(step>0||!person.yielding)walker.userData.animate(phase+person.seconds*speed*5.9,stop||person.yielding||point.idle?0:.61,!stop&&!person.yielding&&point.idle?person.routine?.gesture:null);
+      walker.userData.animate(phase+person.seconds*speed*5.9,stop||person.yielding||point.idle?0:.61,!stop&&!person.yielding&&point.idle?person.routine?.gesture:null);
     }
   }
   // Reuse the existing HUD notice slot; no overlay or extra persistent state.
@@ -277,22 +293,16 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
     if(!Number.isFinite(position?.x)||!Number.isFinite(position?.z)){speaker=null;return '';}
     const gap=p=>Math.hypot(position.x-p.walker.position.x,position.z-p.walker.position.z);
     const eligible=p=>p.ready&&p.walker.visible;
-    let fresh=false;
     if(!speaker||!eligible(speaker)||gap(speaker)>10){
       speaker=null;let nearest=7;
       for(const p of people){if(!eligible(p))continue;const d=gap(p);if(d<=nearest){nearest=d;speaker=p;}}
-      fresh=!!speaker;
     }
     if(!speaker)return '';
     const lines=chatter[speaker.place]??campusChatter[speaker.place]??chatter.campus;
-    if(fresh||dialogueClock>=nextLineAt){
-      const previous=heard.get(speaker);
-      heard.set(speaker,previous===undefined?speaker.index%lines.length:(previous+1)%lines.length);
-      nextLineAt=dialogueClock+6;
-    }
+    const lineIndex=rotation.index(speaker,lines.length,dialogueClock);
     const label=speaker.persona?speaker.persona.name+' ('+speaker.persona.role+')':speaker.place+' NPC';
     const line=speaker.yielding&&speaker.persona?speaker.persona.yieldLine:
-      speaker.idle&&speaker.routine?speaker.routine.line:lines[heard.get(speaker)];
+      speaker.idle&&speaker.routine?speaker.routine.line:lines[lineIndex];
     return label+': “'+line+'”';
   }
   return {count:people.length, update, banter};
