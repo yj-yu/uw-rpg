@@ -1412,6 +1412,11 @@ for(const b of hits){
     const matching=fasteners.filter(q=>Math.abs(along(q)-along(c))<1e-8);
     assert.equal(matching.length,2);
     assert(matching.every(q=>Math.abs(Math.abs(q.y-a.y)-a.ht*.39)<1e-8));
+    for(const q of matching){
+     assert.equal(q.w,.09);assert.equal(q.ht,.09);assert.equal(q.d,.05);
+     assert(Math.abs(outward(q)-q.d/2-a.d/2)<1e-8);
+     assert(outward(q)-q.d/2<outward(c)+c.d/2);
+    }
    }
   }
   const leaves=p.panels.filter(a=>a.mat==='lobby'&&a.d===.065&&a.y<p.h/6*.5);
@@ -1997,6 +2002,32 @@ for(const b of hits){
     });
    }
   }
+  const glazing=m.children.find(c=>c.name==='LSB blue-grey curtain wall glazing');
+  assert(glazing?.isInstancedMesh);
+  const glassPlan=p.panels.filter(a=>a.mat==='lsbGlass');
+  assert.equal(glazing.count,glassPlan.length);assert.equal(glazing.count,1075);
+  assert.equal(glazing.material.vertexColors,true);assert.equal(glazing.material.transparent,false);
+  assert.equal(glazing.material.color.getHex(),0xffffff);
+  const glassAttributes=glazing.geometry.attributes;
+  const upper=new T.Color(0x5b7784),lower=new T.Color(0x48636f),edge=new T.Color(0x405760);
+  const cube=new T.BoxGeometry(1,1,1);
+  assert.deepEqual([...glassAttributes.position.array],[...cube.attributes.position.array]);
+  assert.deepEqual([...glassAttributes.normal.array],[...cube.attributes.normal.array]);
+  for(let i=0;i<glassAttributes.color.count;i++){
+   const expected=glassAttributes.normal.getZ(i)>.5?(glassAttributes.position.getY(i)>0?upper:lower):edge;
+   assert(Math.abs(glassAttributes.color.getX(i)-expected.r)<1e-6);
+   assert(Math.abs(glassAttributes.color.getY(i)-expected.g)<1e-6);
+   assert(Math.abs(glassAttributes.color.getZ(i)-expected.b)<1e-6);
+  }
+  const glassMatrix=new T.Matrix4(),glassObject=new T.Object3D();
+  for(let i=0;i<glassPlan.length;i++){
+   const a=glassPlan[i];glassObject.position.set(a.x,a.y,a.z);
+   glassObject.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');
+   glassObject.scale.set(a.w,a.ht,a.d);glassObject.updateMatrix();
+   glazing.getMatrixAt(i,glassMatrix);
+   assert(glassMatrix.elements.every((v,j)=>Math.abs(v-glassObject.matrix.elements[j])<1e-3));
+  }
+  cube.dispose();
   const timber=m.children.filter(c=>c.isInstancedMesh&&c.material.map&&c.name!=='Rooftop photovoltaic modules');
   assert.equal(timber.length,1);
   const material=timber[0].material,map=material.map;

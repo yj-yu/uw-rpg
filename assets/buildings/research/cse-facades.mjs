@@ -386,7 +386,8 @@ export function researchPlan(b) {
         panels.at(-1).pointAtrium="cable";
        }
        for(const level of [-1,1]){
-        add("metal",t+side*w*.35,cy+level*gh*.39,.07,.07,.08,.15);
+        // Seat the estimated point fitting on the glass face while retaining cable contact.
+        add("metal",t+side*w*.35,cy+level*gh*.39,.09,.09,.05,.15);
         panels.at(-1).pointAtrium="clip";
        }
       }
@@ -1544,6 +1545,18 @@ function rooftopPVGeometry(cube){
  for(let i=0;i<uv.count;i++)if(n.getY(i)<.5)uv.setXY(i,.04,.02);
  uv.needsUpdate=true;return g;
 }
+// Original subtle blue-grey glazing tone across the outward pane face.
+// Not an environment reflection or measured transmission; opaque to preserve batching.
+function lsbGlazingGeometry(T,cube){
+ const g=cube.clone(),n=g.attributes.normal,p=g.attributes.position,colors=new Float32Array(n.count*3);
+ const upper=new T.Color(0x5b7784),lower=new T.Color(0x48636f),edge=new T.Color(0x405760);
+ for(let i=0;i<n.count;i++){
+  const c=n.getZ(i)>.5?(p.getY(i)>0?upper:lower):edge;
+  colors.set([c.r,c.g,c.b],i*3);
+ }
+ g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+ return g;
+}
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
@@ -1572,7 +1585,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
  for(const p of panels){const key=profile.kind==="lsb"&&p.mat==="pv"&&!p.roofFixture?"pvFin":p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();
- let gableGeometry,clayGeometry,finGeometry,pvGeometry;
+ let gableGeometry,clayGeometry,finGeometry,pvGeometry,glazingGeometry;
  for(const [key,batch] of rows){
   const triangular=batch[0].shape==="gable";
   if(triangular&&!gableGeometry){
@@ -1586,14 +1599,17 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   if(isFin&&!finGeometry)finGeometry=lsbFinGeometry(T,cube);
   const material=mat(isFin?"pvFin":batch[0].mat);
   if(isFin)material.vertexColors=true;
+  const isGlazing=key==="lsbGlass";
+  if(isGlazing){glazingGeometry=lsbGlazingGeometry(T,cube);material.color.setHex(0xffffff);material.vertexColors=true;}
   const isRoofPV=key==="pv"&&batch.every(p=>p.roofFixture);
   if(isRoofPV){
    pvGeometry=rooftopPVGeometry(cube);
    material.color.setHex(0xffffff);material.map=rooftopPVTexture(T);
   }
-  const m=new T.InstancedMesh(triangular?gableGeometry:grooved?clayGeometry:isFin?finGeometry:isRoofPV?pvGeometry:cube,material,batch.length);
+  const m=new T.InstancedMesh(triangular?gableGeometry:grooved?clayGeometry:isFin?finGeometry:isRoofPV?pvGeometry:isGlazing?glazingGeometry:cube,material,batch.length);
   if(isFin)m.name="LSB laminated photovoltaic fins";
   else if(key==="pv")m.name="Rooftop photovoltaic modules";
+  else if(isGlazing)m.name="LSB blue-grey curtain wall glazing";
   batch.forEach((p,i)=>{
     // Box bottom-face V runs along local Z. Turn only the horizontal timber
     // strips by 90 degrees and swap X/Z scale so grain follows their length,

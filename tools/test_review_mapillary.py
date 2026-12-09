@@ -2,7 +2,8 @@
 import math
 import unittest
 
-from review_mapillary import candidates, camera_heading, image_coordinates
+from review_mapillary import (candidates, camera_heading, image_coordinates,
+                              review_selection, with_live_landmarks)
 
 ORIGIN = [-122.308, 47.655]
 SCALE = 111320 * math.cos(math.radians(ORIGIN[1]))
@@ -55,6 +56,64 @@ class RankingTest(unittest.TestCase):
         rows = candidates(w, photos)[0]["candidates"]
         self.assertEqual({r["id"] for r in rows}, {"4", "5", "6", "7", "8"})
         self.assertEqual(len(rows), 5)
+
+
+    def test_live_relation_and_model_identity(self):
+        base = world([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])
+        ring = [[ORIGIN[0]+x/SCALE, ORIGIN[1]-z/110574]
+                for x, z in [(100, 0), (110, 0), (110, 10), (100, 10), (100, 0)]]
+        sites = {"buildings": [{"id": "relation/9", "tags": {"name": "Mapped library"},
+                                 "rings": [ring]}, {"id": "1", "tags": {}, "rings": [ring]}]}
+        manifest = {"models": [{"osm_id": "relation/9", "name": "Library"},
+                               {"osm_id": "1", "name": "Existing way"},
+                               {"osm_id": 999, "name": "Missing footprint"}]}
+        merged = with_live_landmarks(base, sites, manifest)
+        self.assertEqual(len(merged["buildings"]), 2)
+        self.assertNotIn("landmark", base["buildings"][0])
+        self.assertEqual(merged["buildings"][0]["points"], base["buildings"][0]["points"])
+        rows = candidates(merged, [photo(1, 105, 25, compass_angle=0)])
+        relation = next(b for b in rows if b["osm_id"] == "relation/9")
+        self.assertEqual(relation["landmark"], "relation/9")
+        self.assertEqual(relation["name"], "Library")
+        self.assertEqual(relation["candidates"][0]["distance_to_footprint_m"], 15)
+        self.assertEqual(relation["candidates"][0]["heading_error_deg"], 0)
+
+    def test_stale_way_labels_replaced_only_with_verified_relation(self):
+        base = world([[0, 0], [10, 0], [10, 10], [0, 0]])
+        ring = [[ORIGIN[0]+x/SCALE, ORIGIN[1]-z/110574]
+                for x, z in [(100, 0), (110, 0), (110, 10), (100, 0)]]
+        base["buildings"][0].update(id=238213605, landmark={"key": "ai2-northlake"})
+        manifest = {"models": [{"osm_id": "relation/16056550", "name": "Northlake Commons"}]}
+        empty = with_live_landmarks(base, {"buildings": []}, manifest)
+        self.assertIn("landmark", empty["buildings"][0])
+        merged = with_live_landmarks(base, {"buildings": [
+            {"id": "relation/16056550", "tags": {}, "rings": [ring]}]}, manifest)
+        self.assertNotIn("landmark", merged["buildings"][0])
+        self.assertIn("landmark", base["buildings"][0])
+        self.assertEqual(merged["buildings"][0]["points"], base["buildings"][0]["points"])
+        self.assertEqual(merged["buildings"][1]["landmark"]["key"], "relation/16056550")
+
+    def test_review_budget_distributes_first_views(self):
+        def match(name, ids, center, landmark=None):
+            return {"name": name, "landmark": landmark, "center": center,
+                    "candidates": [{"id": i} for i in ids]}
+        rows = [match("A", list("abcdef"), [0, 0], "a"),
+                match("B", list("ghijkl"), [500, 0], "b"),
+                match("C", list("mnopqr"), [1000, 0], "c"),
+                match("District", list("xyz"), [-500, 0])]
+        chosen = review_selection(rows, 4)
+        self.assertEqual(chosen[:3], ["a", "g", "m"])
+        self.assertIn("x", chosen)
+        self.assertEqual(len(chosen), 4)
+
+    def test_review_budget_deduplicates_shared_views(self):
+        rows = [{"name": k, "landmark": k, "center": [0, 0],
+                 "candidates": [{"id": v} for v in ("shared", k)]}
+                for k in ("a", "b")]
+        chosen = review_selection(rows, 48)
+        self.assertEqual(set(chosen), {"shared", "a", "b"})
+        self.assertEqual(len(chosen), 3)
+        self.assertEqual(review_selection([], 48), [])
 
 
 if __name__ == "__main__":
