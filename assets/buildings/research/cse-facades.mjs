@@ -882,14 +882,18 @@ export function researchPlan(b) {
        add("metal",t+k*aw/2,(postBottom+postTop)/2,.075,postTop-postBottom,.22,.18);
        panels.at(-1).allenAtriumMullion=true;
       }
-      add("metal",t,y+fh*.5,aw,.06,.20,.18);
+      // Fit the horizontal grid between the existing 75 mm uprights.
+      // Ed LaCasse LMN_UW_039 shows the grid; sections are estimates.
+      // Align the front faces to the 290 mm plane of the continuous posts.
+      const clearSpan=aw/2-.075;
+      for(const [level,ht,depth] of [[.25,.045,.12],[.5,.06,.20],[.75,.045,.12]]){
+       for(const side of [-1,1]){
+        add("metal",t+side*aw/4,y+fh*level,clearSpan,ht,depth,.29-depth/2);
+        panels.at(-1).allenAtriumRail=true;
+       }
+      }
       add("metal",t,y+fh-.055,aw,.11,.22,.18);
-      // UW-hosted Ed LaCasse LMN_UW_039: the atrium glazing has a fine
-      // horizontal grid and visible diagonal members behind it. Approximate
-      // two intermediate rails and a paired diagonal cue in the lower stories.
-      // These are decorative profiles, not surveyed structural members.
-      for(const side of [-1,1])
-       add("metal",t,y+fh*(.5+side*.25),aw-.075,.045,.12,.19);
+      // The existing diagonal decorative braces are retained.
       if(f<=3){
        const dx=aw*.44,dy=fh*.76;
        for(const side of [-1,1]){

@@ -321,9 +321,23 @@ for(const b of hits){
   for(const pane of atrium){
    const along=q=>(q.x-pane.x)*Math.cos(pane.angle)-(q.z-pane.z)*Math.sin(pane.angle);
    const outward=q=>(q.x-pane.x)*Math.sin(pane.angle)+(q.z-pane.z)*Math.cos(pane.angle);
-   const rails=p.panels.filter(q=>q.mat==='metal'&&q.ht===.045&&q.d===.12&&q.angle===pane.angle&&Math.abs(along(q))<1e-7&&Math.abs(outward(q)-.09)<1e-7&&Math.abs(q.y-pane.y)<story/2);
-   assert.equal(rails.length,2);
-   assert(rails.every(q=>Math.abs(Math.abs(q.y-pane.y)-story*.25)<1e-8&&q.w<pane.w));
+   const rails=p.panels.filter(q=>q.allenAtriumRail&&q.angle===pane.angle&&Math.abs(q.y-pane.y)<story/2);
+   assert.equal(rails.length,6);
+   for(const level of [-.25,0,.25]){
+    const pair=rails.filter(q=>Math.abs(q.y-pane.y-story*level)<1e-8).sort((a,b)=>along(a)-along(b));
+    assert.equal(pair.length,2);
+    for(let i=0;i<2;i++){
+     const q=pair[i],side=i===0?-1:1;
+     assert.equal(q.mat,'metal');
+     assert.equal(q.ht,level===0?.06:.045);
+     assert.equal(q.d,level===0?.20:.12);
+     assert(Math.abs(along(q)-side*pane.w/4)<1e-7);
+     assert(Math.abs(q.w-(pane.w/2-.075))<1e-7);
+     assert(Math.abs(outward(q)+q.d/2-.19)<1e-7);
+     assert(Math.abs(along(q)-q.w/2-(i===0?-pane.w/2+.0375:.0375))<1e-7);
+     assert(Math.abs(along(q)+q.w/2-(i===0?-.0375:pane.w/2-.0375))<1e-7);
+    }
+   }
    const posts=p.panels.filter(q=>q.allenAtriumMullion&&q.angle===pane.angle&&Math.abs(q.y-pane.y)<story/2);
    assert.equal(posts.length,3);
    const heads=p.panels.filter(q=>q.mat==='metal'&&q.ht===.11&&q.d===.22&&q.angle===pane.angle&&Math.abs(along(q))<1e-7&&Math.abs(q.y-pane.y-story/2+.055)<1e-8);
