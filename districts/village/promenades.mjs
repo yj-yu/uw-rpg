@@ -275,21 +275,36 @@ export function promenadeDrape(geometry){
 
 // Port the terrain split from Village #35 (9a6fb943) without changing
 // the integrated material strips, OSM partition or collision data.
+// Reuse the Village turf rendered-coordinate DEM resampling for ribbons and plazas.
+// Reject an entire face before appending any attributes when height is invalid.
+export function villagePavingFace(a,b,c,sample,lift){
+ const winding=pavingBufferWinding(a,b,c);if(!Number.isFinite(winding)||!winding)return null;
+ const face=[];
+ for(const q of winding<0?[a,b,c]:[a,c,b]){
+  const x=Math.fround(q[0]),z=Math.fround(q[1]),h=sample(x,z);
+  const y=Math.fround(h+lift);
+  if(!Number.isFinite(h)||![x,y,z].every(Number.isFinite))return null;
+  face.push([x,y,z]);
+ }
+ return face;
+}
+
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
  const bins=Array.from({length:2},()=>({pos:[],colors:[],uv:[]})),color=new T.Color();
  let bin=bins[0];
+ function emitFace(a,b,c,sample,lift){
+  const face=villagePavingFace(a,b,c,sample,lift);if(!face)return;
+  for(const [x,y,z] of face){
+   bin.pos.push(x,y,z);bin.colors.push(color.r,color.g,color.b);
+   // Derive world UVs from the same rendered coordinates as the DEM sample.
+   bin.uv.push(x/.24,z/.24);
+  }
+ }
  function tri(a,b,c,tint,lift=.065){
   if(!pavingBufferWinding(a,b,c))return;
   color.set(tint);
-  function emit(p,q,r,sample){
-   const winding=pavingBufferWinding(p,q,r);if(!winding)return;
-   for(const [x,z] of winding<0?[p,q,r]:[p,r,q]){
-    bin.pos.push(x,sample(x,z)+lift,z);bin.colors.push(color.r,color.g,color.b);
-    // World-metre UVs from #35: adjacent DEM triangles share the same phase.
-    bin.uv.push(x/.24,z/.24);
-   }
-  }
+  const emit=(p,q,r,sample)=>emitFace(p,q,r,sample,lift);
   if(drape?.split([a,b,c],cell=>{
    for(let i=1;i+1<cell.length;i++)emit(cell[0],cell[i],cell[i+1],drape.height);
   }))return;
@@ -320,11 +335,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
      for(let j=0;j<shared.index.length;j+=3){
       const ids=shared.index.slice(j,j+3).map(i=>i*3);
       const [a,b,c]=ids.map(i=>[shared.position[i],shared.position[i+2]]);
-      const winding=pavingBufferWinding(a,b,c);if(!winding)continue;
-      if(winding>0)[ids[1],ids[2]]=[ids[2],ids[1]];
-      for(const k of ids){const x=shared.position[k],z=shared.position[k+2];
-       bin.pos.push(x,shared.position[k+1],z);bin.colors.push(color.r,color.g,color.b);bin.uv.push(x/.24,z/.24);
-      }
+      emitFace(a,b,c,drape.height,lift);
      }
      if(bin.pos.length>before)continue;
     }
