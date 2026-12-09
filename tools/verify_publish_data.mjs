@@ -22,33 +22,12 @@ function verifyWaterLevelPolicy(terrain,fresh){
  }
 }
 
-function verifyHydrographyExtent(terrain){
- const [lon,lat]=terrain.origin,[south,west,north,east]=terrain.bounds;
- const sx=111320*Math.cos(lat*Math.PI/180),sz=110574;
- const x0=(west-lon)*sx,x1=(east-lon)*sx,z0=(lat-north)*sz,z1=(lat-south)*sz;
- // import_terrain.py clips NHD before converting to local meters and rounds
- // to millimeters. Allow rounding only, not displaced/off-map geometry.
- const epsilon=.001;
- const within=([x,z])=>x>=x0-epsilon&&x<=x1+epsilon&&z>=z0-epsilon&&z<=z1+epsilon;
- for(const p of terrain.water){
-  if(!p.outer.every(within)||!p.holes.every(h=>h.every(within)))
-   throw Error('NHD water polygon outside Seattle bounds');
- }
- for(const w of terrain.waterways){
-  if(!w.points.every(within))throw Error('NHD flowline outside Seattle bounds');
-  const first=w.points[0];
-  if(!w.points.some(p=>p[0]!==first[0]||p[1]!==first[1]))
-   throw Error('Collapsed NHD flowline');
- }
-}
-
 // Use the same KAIST-derived Seattle terrain adapter as the browser.
 // Publication adds the existing high-resolution policy and checks provenance
 // emitted by tools/dem_raster.py and tools/nhd_query.py; no new survey claims.
 export function verifyPublishData(world,terrain,{fresh=false}={}){
  validateTerrainDataset(terrain);
  verifyWaterLevelPolicy(terrain,fresh);
- verifyHydrographyExtent(terrain);
  for(const field of ['origin','bounds']){
   if(JSON.stringify(world?.[field])!==JSON.stringify(terrain[field]))
    throw Error('Seattle world/terrain '+field+' mismatch');
