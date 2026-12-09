@@ -1184,3 +1184,29 @@ test('complete unrelated water records including a valid interior ring preserve 
   const b=append([],w,open,{...terrainStub(()=>7),polygons:[other,lake]})[0];
   assert.deepEqual(b,a);
 });
+
+
+test('a named water seam is not presented as the nearest dry shoreline',()=>{
+  // Synthetic topology fixture; not Seattle survey coordinates.
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const outer of [
+    [[5,6],[15,6],[15,10],[5,10],[5,6]],
+    [[5,5],[15,5],[15,8],[5,8],[5,5]]
+  ]){
+    const other={name:'Other mapped water',level:5.669,outer,holes:[]};
+    const landmarks=[];
+    const [p]=append(landmarks,w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+    assert(p);assert.equal(landmarks.length,1);
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('nearest lake edge in a dry hole of another water part remains usable',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const other={level:5.669,outer:[[5,5],[15,5],[15,12],[5,12],[5,5]],
+    holes:[[[7,7],[13,7],[13,10],[7,10],[7,7]]]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+});

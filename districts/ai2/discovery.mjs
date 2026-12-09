@@ -459,6 +459,17 @@ function attachWaterEvidence(target, terrain, world) {
   }
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
+  // The named Lake Union edge can also be a seam against another NHD
+  // water part. Do not report it as a shoreline if the closest point
+  // lies on or inside another mapped water area. A dry interior hole
+  // remains dry; no polygon union or new water geometry is inferred.
+  for(const other of terrain.polygons){
+    if(other.name==='Lake Union')continue;
+    const onBoundary=r=>r.some((b,i)=>i>0&&boundarySegmentsTouch(nearest,nearest,r[i-1],b));
+    if(onBoundary(other.outer)||other.holes.some(onBoundary))return;
+    if(ring(nearest[0],nearest[1],other.outer)&&
+       !other.holes.some(h=>ring(nearest[0],nearest[1],h)))return;
+  }
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
   target.waterEvidence={
