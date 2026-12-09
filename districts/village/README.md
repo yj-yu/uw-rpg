@@ -29,3 +29,6 @@ Import the existing KAIST-derived `roadGrain` from `systems/streets.js` (blob 7a
 
 ### World-stable individual paver tones (2026-12-09)
 Reuse the KAIST campus-roads.js pavementMaterial block-tone lookup and screen-space derivative fade (blob 5cb227c85e1e7312c2d4a200917fa165273721f0) with the existing UW roadGrain and Village staggered UVs. One cached 256 x 256 linear lookup texture per scene; no additional draw calls, changed geometry, collision, imagery or surveyed material claim. Explicit unit-paver batches only; concrete remains unchanged. Tests check the actual Three.js standard shader injection, texture bytes, sampling settings and scene reuse. GPU compilation remains part of the existing WebGL review.
+
+### Match rendered terrain lighting (2026-12-09)
+Directly adapt the pending UW Quad #253 normal interpolation (18cd7f2e, blob d2cbb6bbd2ab06dc14f46b934f920fafcf9c08f5) to the validated Village drape grid and shared KAIST triangle convention. Preserve existing face normals on missing, invalid or off-grid samples. Positions, UVs, colors, material batches, collision, Seattle DEM and OSM source data are unchanged. This is a lighting continuity improvement, not new surveyed geometry or imagery.
