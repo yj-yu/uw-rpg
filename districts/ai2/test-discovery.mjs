@@ -1247,3 +1247,30 @@ test('shoreline orientation omits blocked entries and an undefined boundary bear
   assert.equal(q.waterOrientationEvidence,undefined);
   assert(!q.story.includes('Shoreline orientation:'));
 });
+
+
+test('waterfront field notes compare both validated approach profiles with the same lake level',()=>{
+  const road={...water,points:[[0,0],[20,0]]};
+  const w={...world,roads:[road]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const terrain={...terrainStub(x=>5+x/8),polygons:[lake]};
+  const [p]=append([],w,open,terrain);
+  assert.deepEqual(p.waterApproachEvidence,{primary:{minGroundMinusWaterMetres:-.2,maxGroundMinusWaterMetres:.6},alternative:{minGroundMinusWaterMetres:.6,maxGroundMinusWaterMetres:1.3}});
+  assert(p.story.includes('Negative values alone do not establish inundation'));
+  const [q]=append([],{...w,roads:[{...road,points:road.points.slice().reverse()}]},open,terrain);
+  assert.deepEqual(q.waterApproachEvidence,p.waterApproachEvidence);
+  const [changed]=append([],w,open,{...terrain,polygons:[{...lake,level:6.169}]});
+  assert.deepEqual(changed.waterApproachEvidence,{primary:{minGroundMinusWaterMetres:-.7,maxGroundMinusWaterMetres:.1},alternative:{minGroundMinusWaterMetres:.1,maxGroundMinusWaterMetres:.8}});
+  assert.deepEqual(changed.approachProfile,p.approachProfile);
+});
+test('water profile comparison omits blocked alternatives and unavailable lake evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const terrain=terrainStub(x=>5+x/8);
+  const [p]=append([],w,x=>x>11.5,{...terrain,polygons:[lake]});
+  assert.deepEqual(p.waterApproachEvidence,{primary:{minGroundMinusWaterMetres:-.2,maxGroundMinusWaterMetres:.6}});
+  assert(!p.story.includes('; alternative '));
+  const [q]=append([],w,open,terrain);
+  assert.equal(q.waterApproachEvidence,undefined);
+  assert(!q.story.includes('Sampled local model ground minus Lake Union level'));
+});
