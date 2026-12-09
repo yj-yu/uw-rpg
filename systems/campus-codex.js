@@ -208,8 +208,17 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  const updateSaveControl=()=>{const n=Object.keys(stamps).filter(id=>!saved[id]).length;
   retry.hidden=!n;saveStatus.textContent=n?n+' stamp(s) not saved yet. Retry before leaving the game.':'';};
  // Reconcile the visible route/card view after merging other-tab stamps.
- retry.onclick=()=>{refreshStamps();const ok=save();
-  if(renderedView==='home')home();else if(renderedView==='routes')routeList();else refreshGuidance();
+ retry.onclick=()=>{
+  const latest=refreshStamps();
+  // A different tab may already have committed every known and pending ID.
+  // Check the durable record, not just the in-memory union; never skip repairs.
+  const durable=latest&&Object.keys(saved).every(id=>latest[id]===true)&&Object.keys(stamps).every(id=>latest[id]===true);
+  const ok=durable||save();
+  // Keep the Gwanak-derived filters and quest rows mounted, including scroll
+  // and focus on failure. Refresh even when only the pending-save count changes.
+  if(renderedView==='home'){refreshHome();refreshSpotlight?.();}
+  else if(renderedView==='routes')refreshRoutes?.();
+  refreshGuidance();
   if(ok){if(detailFeedback?.textContent.includes('Save unavailable'))detailFeedback.textContent='History stamp progress saved.';
    saveStatus.textContent='History stamps saved.';saveStatus.focus?.({preventScroll:true});}
  };
