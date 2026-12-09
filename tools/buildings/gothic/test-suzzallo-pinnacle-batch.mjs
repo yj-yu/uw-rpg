@@ -19,6 +19,15 @@ function runTests(site,planPinnacleBatch,makePinnacleBatch,assert){
     const batch=makePinnacleBatch(entry,site,origin,anchors,support,detail);
     assert(batch?.count===7,'instance count');assert(batch.matrices.length===112,'matrix buffer');
     assert(batch.geometry.indices.length/3===(detail==='high'?224:144),'shared geometry');
+    const {positions,colors,colorNormalized}=batch.geometry;
+    if(detail==='high'){
+      assert(colors instanceof Uint8Array&&colorNormalized===true,'normalized RGBA survives instancing');
+      assert(colors.length===positions.length/3*4,'one RGBA per vertex');
+      for(let k=0;k<positions.length/3;k++){
+        const y=positions[k*3+1],shade=Math.abs(y-1.333)<1e-6?196:Math.abs(y-1.323)<1e-6?224:255;
+        assert(colors[k*4]===shade&&colors[k*4+1]===shade&&colors[k*4+2]===shade&&colors[k*4+3]===255,'authored cap seam color');
+      }
+    }else assert(colors===null&&colorNormalized===false,'far LOD has no vertex tint');
     for(let i=0;i<7;i++){
       const m=batch.matrices.slice(i*16,i*16+16);
       assert(Math.abs(m[12]-p[i].x)<1e-5&&Math.abs(m[13]-p[i].y)<1e-5&&Math.abs(m[14]-p[i].z)<1e-5,'position');
