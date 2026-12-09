@@ -179,6 +179,15 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
           (site.highway==='cycleway' && !['yes','designated','permissive'].includes(t.foot)) ||
           nonGroundWalk(t) || unavailableWalk(t) ||
           !mappedPoints(r.points)) continue;
+      // Identical geometric segments can occur more than once on a looping way.
+      // Break otherwise exact candidate ties by the canonical node sequence,
+      // not the input traversal order. Keep ordinary checkpoint priorities.
+      let canonicalForward=true;
+      for(let i=0;i<r.points.length;i++){
+        const a=r.points[i],b=r.points[r.points.length-1-i];
+        const order=a[0]-b[0]||a[1]-b[1];
+        if(order){canonicalForward=order<0;break;}
+      }
       const candidates=[], fallback=[];
       for(let i=1;i<r.points.length;i++){
         const a=r.points[i-1], b=r.points[i], length=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -188,7 +197,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // a checkpoint, including ties and obstructed midpoints. Retain the
         // original segment index for the live approach traversal.
         const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
-        const candidate=(f,priority)=>({x:start[0]+(end[0]-start[0])*f,z:start[1]+(end[1]-start[1])*f,length,segment:i,priority});
+        const candidate=(f,priority)=>({x:start[0]+(end[0]-start[0])*f,z:start[1]+(end[1]-start[1])*f,length,segment:i,priority,tieIndex:canonicalForward?i:r.points.length-i});
         for(const f of [.5,.25,.75]) candidates.push(candidate(f,f===.5?0:1));
         // Retain all preferred checkpoints for stable saves. Only when every
         // preferred sample fails, search the rest of the real centerline at
@@ -199,7 +208,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
           if(f!==.25&&f!==.5&&f!==.75)fallback.push(candidate(f,2));
         }
       }
-      const order=(a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z;
+      const order=(a,b)=>b.length-a.length || a.priority-b.priority || a.x-b.x || a.z-b.z || a.tieIndex-b.tieIndex;
       const eligible=p=>{
         if(!occupied.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) ||
            !result.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>48) || !clearCheckpoint(p,blocked))return false;
@@ -252,7 +261,7 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
       for(let i=1;i<r.points.length-1;i++){
         const [x,z]=r.points[i], a=r.points[i-1], b=r.points[i+1];
         const length=Math.max(Math.hypot(x-a[0],z-a[1]),Math.hypot(x-b[0],z-b[1]));
-        if(Number.isFinite(length)&&length>=.5)vertices.push({x,z,length,segment:i,priority:3});
+        if(Number.isFinite(length)&&length>=.5)vertices.push({x,z,length,segment:i,priority:3,tieIndex:canonicalForward?i:r.points.length-1-i});
       }
       const p=candidates.sort(order).find(eligible) || fallback.sort(order).find(eligible) || vertices.sort(order).find(eligible);
       if(p){
@@ -301,7 +310,7 @@ function distanceToCoverageEdge(target, world) {
 // can still have three collinear vertices, and must not be presented as a
 // shoreline. Anchor the area calculation locally to avoid cancellation.
 function hasBoundaryArea(ring) {
-  if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
+  if(!Array.isArray(ring)||ring.length<4||!mappedPoints(ring)||
      ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]||
      new Set(ring.map(p=>p.join(','))).size<3)return false;
   const [x0,z0]=ring[0];
@@ -388,6 +397,9 @@ function simpleBoundary(r) {
 }
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
+  // Missing array slots can conceal a closer water part. Do not infer a
+  // complete shoreline from partially assembled polygon arrays.
+  if(Array.from(terrain.polygons).some(p=>p===undefined))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
   // Multiple NHD parts may contain duplicate or intersecting exterior
