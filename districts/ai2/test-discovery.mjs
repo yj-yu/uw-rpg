@@ -1185,3 +1185,22 @@ test('a footprint extending beyond loaded geographic coverage has no complete ar
   assert(p.commonsEvidence);assert.equal(p.commonsFootprintEvidence,undefined);
   assert(p.story.includes('Complete footprint area evidence unavailable'));
 });
+
+
+test('Commons exterior bearing uses the nearest mapped edge and independent geometry',()=>{
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}],buildings:[commonsFixture]};
+  const [p]=append([],w,open,terrainStub());
+  assert.deepEqual(p.commonsBoundaryEvidence,{nearestXZ:[10,10],segmentXZ:[[0,10],[20,10]],bearingDegrees:180});
+  assert(p.story.includes('180 degrees from north'));
+  assert(p.story.includes('not a confirmed facade, sightline, or entrance'));
+  assert.notEqual(p.commonsBoundaryEvidence.segmentXZ[0],commonsFixture.points[0]);
+});
+test('Commons edge ties are canonical under rotated and reversed footprint rings',()=>{
+  const points=[[10,10],[20,10],[20,20],[10,20],[10,10]];
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}]};
+  const read=points=>append([],{...w,buildings:[{...commonsFixture,points,holes:[]}]},open,terrainStub())[0].commonsBoundaryEvidence;
+  const expected={nearestXZ:[10,10],segmentXZ:[[10,10],[10,20]],bearingDegrees:180};
+  assert.deepEqual(read(points),expected);
+  assert.deepEqual(read(points.slice().reverse()),expected);
+  assert.deepEqual(read([points[2],points[3],points[0],points[1],points[2]]),expected);
+});
