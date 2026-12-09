@@ -433,3 +433,20 @@ import {concreteJointIntervals} from '../systems/streets.js';
  assert.equal(render({},new Map([['90',{deck:()=>20}]])),0,'reviewed deck stays separate');
  console.log('Ground-only shared bicycle lane symbols respect bridge and OSM layer metadata');
 }
+
+// Malformed optional OSM paths cannot create crossing paint gaps or prevent
+// a valid mapped plaza from rendering. The source inventory remains intact.
+{
+ const good={id:1,points:concave,tags:{...tag,surface:'concrete'}};
+ const bad={id:475752925,points:[[0,0],,[8,0]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+ const roads=[null,bad,good,{id:3,points:[[0,0],[,4]],tags:{highway:'residential'}}];
+ const scene=new T.Scene();
+ buildStreets(T,scene,roads,h,ground);
+ const mesh=scene.getObjectByName('DEM-draped street concrete');
+ assert(mesh);
+ assert.equal(scene.children.length,1);
+ checkMesh({position:Array.from(mesh.geometry.attributes.position.array),index:Array.from(mesh.geometry.index.array)},48,h,.062);
+ assert.equal(roads.length,4);
+ assert.equal(1 in bad.points,false);
+ console.log('Malformed street paths leave valid DEM-draped plaza intact');
+}
