@@ -95,9 +95,48 @@ def run_overpass_query(query, layer, require_nonempty=False):
     raise SystemExit("All Overpass mirrors failed for " + layer + " layer")
 
 
+# Adapt the bounded tile iteration in upstream SNU and KAIST
+# tools/fetch_osm.py (blobs 1b2a7d15eb18eac343fa25af91505d1a1992208b and
+# 2a31dbd5b1c39243c168ff20d68bf0077d45e9ab). Keep UW's Overpass
+# response format and exact Seattle extent; never import upstream geography.
+def core_query(bounds):
+    bbox=",".join(map(str,bounds))
+    return f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
+
+
+def core_complete(elements):
+    return (any("highway" in e["tags"] for e in elements)
+            and any("building" in e["tags"] and len(e["geometry"]) >= 4
+                    and xy(e["geometry"][0]["lon"], e["geometry"][0]["lat"])
+                    == xy(e["geometry"][-1]["lon"], e["geometry"][-1]["lat"])
+                    for e in elements))
+
+
+def core_elements():
+    try:
+        elements = run_overpass_query(core_query(BOUNDS), "core", True)
+        if core_complete(elements):
+            return elements
+    except SystemExit:
+        pass
+    # The full-bounds request may exceed a mirror's available capacity.
+    # Fetch each quarter with full way geometry, including boundary-crossing
+    # ways. Empty quarters are allowed but failed quarters are not.
+    print("Retrying OSM core as four bounded queries")
+    south, west, north, east = BOUNDS
+    midlat, midlon = (south+north)/2, (west+east)/2
+    combined = []
+    for s,n in ((south,midlat),(midlat,north)):
+        for w,e in ((west,midlon),(midlon,east)):
+            combined.extend(run_overpass_query(core_query((s,w,n,e)), "core tile"))
+    elements = checked_elements(combined, "core")
+    if elements is None or not core_complete(elements):
+        raise SystemExit("Incomplete or conflicting OSM core tiles")
+    return elements
+
+
 def osm(output):
     bbox=",".join(map(str,BOUNDS))
-    core=f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
     land=f'[out:json][timeout:90];(way["landuse"]({bbox});way["natural"]({bbox});way["leisure"]({bbox});way["water"]({bbox}););out tags geom;'
     vegetation=f'[out:json][timeout:90];(node["natural"="tree"]({bbox});way["natural"="tree_row"]({bbox}););out tags geom;'
     water=f'[out:json][timeout:90];way["waterway"]({bbox});out tags geom;'
@@ -115,7 +154,7 @@ def osm(output):
                 if len(points)>=4 and points[0]==points[-1] and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
             elif layer=="vegetation" and tags.get("natural")=="tree_row":tree_rows.append(item)
             elif layer=="water" and tags.get("waterway") in {"river","stream","canal","ditch"}:waterways.append(item)
-    parse_ways(run_overpass_query(core,"core",True),"core")
+    parse_ways(core_elements(),"core")
     parse_ways(run_overpass_query(land,"landcover"),"land")
     vegetation_elements=run_overpass_query(vegetation,"vegetation")
     for e in vegetation_elements:

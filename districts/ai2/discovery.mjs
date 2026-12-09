@@ -269,7 +269,11 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         const length=lengths.sort((a,b)=>a-b).reduce((sum,v)=>sum+v,0);
         const roundedLength=Math.round(length*10)/10;
         const mappedWayExtent=Number.isFinite(roundedLength)&&roundedLength>=6
-          ?{lengthMetres:roundedLength,validatedApproachMetres:p.observation.approachMetres}:null;
+          ?{lengthMetres:roundedLength,validatedApproachMetres:p.observation.approachMetres,
+            // Opposite entries cover different chainage intervals of this stored
+            // way, even when a loop revisits the same physical ground.
+            localEntryCount:p.alternativeApproach?2:1,
+            sampledWayChainageMetres:p.observation.approachMetres*(p.alternativeApproach?2:1)}:null;
         result.push({name:site.name,x:p.x,z:p.z,osmId:wayId,story:site.story,source:site.source,observation:p.observation,approach:p.approach,approachProfile:p.approachProfile,approachSteepestSection:p.approachSteepestSection,mapEvidence,...(mappedWayExtent?{mappedWayExtent}:{}),...(p.alternativeApproach?{alternativeApproach:p.alternativeApproach,alternativeApproachProfile:p.alternativeApproachProfile,alternativeApproachSteepestSection:p.alternativeApproachSteepestSection}:{})});break;
       }
     }
@@ -532,7 +536,10 @@ function withFieldNotes(target) {
   if(alt&&alternateSteep)notes.push(alternateSteep);
   if(alt&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
   const extent=target.mappedWayExtent;
-  if(extent)notes.push('Field task: compare the '+extent.lengthMetres.toFixed(1)+' m mapped OSM way fragment with the '+extent.validatedApproachMetres+' m locally validated approach. The rest of this way has not been checked for walking clearance; this is not the length of the entire named trail or a verified route.');
+  if(extent){
+    const count=extent.localEntryCount;
+    notes.push('Field task: compare the '+extent.lengthMetres.toFixed(1)+' m mapped OSM way fragment with '+extent.sampledWayChainageMetres+' m of sampled way chainage across '+count+' displayed local '+(count===1?'entry':'entries')+' ('+extent.validatedApproachMetres+' m each). Chainage counts distance along the mapped node sequence, not unique ground coverage. The samples do not establish continuous clearance of the whole way; this is not the length of the entire named trail or a verified route.');
+  }
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
