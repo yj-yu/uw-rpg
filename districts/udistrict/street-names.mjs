@@ -65,9 +65,12 @@ export function streetNamePlan(world,inventory){
  }
  return {sites,rejected};
 }
-export function signPanelVertices(site,height){
+// Illustrative 12 mm metal blade mounted just outside the existing pole.
+// Retain the SDOT anchor and front direction; do not mirror the legend.
+const bladeDepth=.012,bladeCenter=.044,faceOffset=bladeCenter+bladeDepth/2+.001;
+export function signPanelVertices(site,height,offset=0){
  const y=height(site.x,site.z)+2.6,c=Math.cos(site.yaw),s=Math.sin(site.yaw),w=site.width/2,h=site.panelHeight/2;
- return [-w,-h,w,-h,w,h,-w,h].reduce((out,v,i,a)=>i%2?out:[...out,site.x+c*v,y+a[i+1],site.z-s*v],[]);
+ return [-w,-h,w,-h,w,h,-w,h].reduce((out,v,i,a)=>i%2?out:[...out,site.x+c*v+s*offset,y+a[i+1],site.z-s*v+c*offset],[]);
 }
 // Use one sampled DEM datum for both the support and the panel. A missing
 // height must not create NaN instance transforms or poison atlas bounds.
@@ -84,7 +87,7 @@ export function streetNameRenderPlan(plan,height){
   const site={...s,base};
   // Three.js stores both atlas vertices and instance matrices in Float32.
   // Reject an invalid panel before allocating its pole or atlas slot.
-  if(![s.x,s.z,...signPanelVertices(site,()=>base)].every(n=>Number.isFinite(Math.fround(n)))){
+  if(![s.x,s.z,...signPanelVertices(site,()=>base,faceOffset)].every(n=>Number.isFinite(Math.fround(n)))){
    rejectedGeometry++;continue;
   }
   sites.push(site);
@@ -101,16 +104,26 @@ export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.
  const {sites,poles,rejectedTerrain,rejectedGeometry}=streetNameRenderPlan(plan,height);
  const group=new T.Group();group.name='U District SDOT street-name signs';group.userData={count:sites.length,planned:plan.sites.length,poleCount:poles.length,rejectedTerrain,rejectedGeometry,renderedIds:sites.map(s=>s.id),rejected:plan.rejected};
  if(!sites.length){scene.add(group);return group;}
- // One atlas per 128 panels; one pole batch, one face batch per atlas.
+ // One atlas per 128 panels; one pole batch, one metal blade batch, one face batch per atlas.
  const pm=new T.InstancedMesh(new T.CylinderGeometry(.037,.045,2.6,8),new T.MeshStandardMaterial({color:0x79878b,metalness:.65,roughness:.58}),poles.length),o=new T.Object3D();
  poles.forEach((s,i)=>{o.position.set(s.x,s.base+1.3,s.z);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});pm.instanceMatrix.needsUpdate=true;pm.computeBoundingSphere();group.add(pm);
+ // Solid backing and edges remain visible from the reverse side. Keep the
+ // legend clear of both the metal and the pole to avoid z-fighting.
+ const blades=new T.InstancedMesh(new T.BoxGeometry(1,1,bladeDepth),new T.MeshStandardMaterial({color:0x929b9d,metalness:.55,roughness:.55}),sites.length);
+ blades.name='SDOT street-name metal blades';
+ sites.forEach((s,i)=>{
+  o.position.set(s.x+Math.sin(s.yaw)*bladeCenter,s.base+2.6,s.z+Math.cos(s.yaw)*bladeCenter);
+  o.rotation.set(0,s.yaw,0);o.scale.set(s.width,s.panelHeight,1);
+  o.updateMatrix();blades.setMatrixAt(i,o.matrix);
+ });
+ blades.instanceMatrix.needsUpdate=true;blades.computeBoundingSphere();group.add(blades);
  for(let start=0;start<sites.length;start+=128){
   const rows=sites.slice(start,start+128),cv=canvasFactory();cv.width=2048;cv.height=2048;const ctx=cv.getContext('2d'),p=[],uv=[],idx=[];
   rows.forEach((s,i)=>{
    const col=i%4,row=Math.floor(i/4),x=col*512,y=row*64;
    ctx.fillStyle='#205b46';ctx.fillRect(x+2,y+2,508,60);ctx.strokeStyle='#f0f2ed';ctx.lineWidth=2;ctx.strokeRect(x+5,y+5,502,54);
    ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff';ctx.fillText(s.text,x+256,y+32,490);
-   const base=p.length/3;p.push(...signPanelVertices(s,()=>s.base));const u0=(x+2)/2048,u1=(x+510)/2048,v0=1-(y+62)/2048,v1=1-(y+2)/2048;
+   const base=p.length/3;p.push(...signPanelVertices(s,()=>s.base,faceOffset));const u0=(x+2)/2048,u1=(x+510)/2048,v0=1-(y+62)/2048,v1=1-(y+2)/2048;
    uv.push(u0,v0,u1,v0,u1,v1,u0,v1);idx.push(base,base+1,base+2,base,base+2,base+3);
   });
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();
