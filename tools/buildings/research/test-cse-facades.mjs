@@ -65,17 +65,20 @@ for(const b of hits){
  assert.deepEqual(researchPlan({...b,points:rotated}),p);
  if(p.profile.kind==='allen'){
   const pent=p.panels.filter(a=>a.allenPenthouse),core=pent.find(a=>a.allenPenthouse==='core'),cap=pent.find(a=>a.allenPenthouse==='cap');
-  assert.equal(pent.length,90);assert(core&&cap);
-  assert.equal(core.w,16);assert.equal(core.d,6);assert.equal(cap.w,16.24);assert.equal(cap.d,6.24);
+  assert.equal(pent.length,130);assert(core&&cap);
+  assert.equal(core.w,24);assert.equal(core.d,8);assert.equal(cap.w,24.24);assert.equal(cap.d,8.24);
   assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
   assert(Math.abs(cap.y+cap.ht/2-p.h-1.6)<1e-8);
   const pu=[Math.cos(core.angle),-Math.sin(core.angle)],pv=[Math.sin(core.angle),Math.cos(core.angle)];
   for(const a of pent.filter(q=>q.allenPenthouse==='seam')){
    const u=(a.x-core.x)*pu[0]+(a.z-core.z)*pu[1],v=(a.x-core.x)*pv[0]+(a.z-core.z)*pv[1];
-   assert(Math.abs(Math.abs(u)-8.018)<1e-7||Math.abs(Math.abs(v)-3.018)<1e-7);
+   assert(Math.abs(Math.abs(u)-12.018)<1e-7||Math.abs(Math.abs(v)-4.018)<1e-7);
+   if(Math.abs(Math.abs(u)-12.018)<1e-7)assert(Math.abs(v/.5-Math.round(v/.5-.5)-.5)<1e-7);
+   else assert(Math.abs(u/.5-Math.round(u/.5-.5)-.5)<1e-7);
    assert(a.y+a.ht/2<=cap.y-cap.ht/2+1e-8);
   }
-  for(let u=-8.12;u<=8.12;u+=.25)for(let v=-3.12;v<=3.12;v+=.25){
+  for(let i=0;i<=97;i++)for(let j=0;j<=33;j++){
+   const u=-12.12+24.24*i/97,v=-4.12+8.24*j/33;
    const x=core.x+u*pu[0]+v*pv[0],z=core.z+u*pu[1]+v*pv[1];
    let inside=false;
    for(let i=0,j=p.ring.length-1;i<p.ring.length;j=i++){
@@ -88,7 +91,7 @@ for(const b of hits){
   }
   for(const a of p.panels.filter(q=>q.atriumRoof)){
    const du=Math.abs((a.x-core.x)*pu[0]+(a.z-core.z)*pu[1]),dv=Math.abs((a.x-core.x)*pv[0]+(a.z-core.z)*pv[1]),r=Math.hypot(a.w,a.ht,a.d)/2;
-   assert(du>=8.12+r+1||dv>=3.12+r+1);
+   assert(du>=12.12+r+1||dv>=4.12+r+1);
   }
   const gable=p.panels.filter(a=>a.atriumRoof),base=gable.find(a=>a.mat==='metal');
   assert.equal(gable.length,24);assert(base);

@@ -2,32 +2,11 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {validateTerrainDataset} from '../systems/terrain.js';
 
-// Verify the existing Seattle producer's modeled levels without treating them
-// as gauge readings or introducing a second seasonal interpolation algorithm.
-function verifyWaterLevelPolicy(terrain,fresh){
- const p=terrain.waterLevelPolicy;
- if(p===undefined&&!fresh)return;
- if(!p||p.version!==1||p.kind!=='seasonal-model'||p.otherWaterbodies!=='lake-washington-model'||
-    typeof p.asOf!=='string'||!/(?:Z|\+00:00)$/.test(p.asOf)||
-    !Number.isFinite(Date.parse(p.asOf))||typeof terrain.generatedAt!=='string'||
-    !Number.isFinite(Date.parse(terrain.generatedAt))||Date.parse(p.asOf)>Date.parse(terrain.generatedAt)||
-    !Number.isFinite(p.lakeWashingtonM)||p.lakeWashingtonM<5.105||p.lakeWashingtonM>5.715||
-    p.lakeUnionM!==5.669)
-  throw Error('Invalid Seattle water level policy provenance');
- for(const w of terrain.water){
-  if(typeof w.name!=='string')throw Error('Invalid Seattle water level policy name');
-  const name=w.name.toLowerCase();
-  const expected=name.includes('lake union')||name.includes('portage')?p.lakeUnionM:p.lakeWashingtonM;
-  if(w.level!==expected)throw Error('Seattle water polygon disagrees with level policy');
- }
-}
-
 // Use the same KAIST-derived Seattle terrain adapter as the browser.
 // Publication adds the existing high-resolution policy and checks provenance
 // emitted by tools/dem_raster.py and tools/nhd_query.py; no new survey claims.
 export function verifyPublishData(world,terrain,{fresh=false}={}){
- validateTerrainDataset(terrain);
- verifyWaterLevelPolicy(terrain,fresh);
+ validateTerrainDataset(terrain,{fresh});
  for(const field of ['origin','bounds']){
   if(JSON.stringify(world?.[field])!==JSON.stringify(terrain[field]))
    throw Error('Seattle world/terrain '+field+' mismatch');

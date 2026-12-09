@@ -1279,7 +1279,9 @@ export function researchPlan(b) {
    }
    return inside&&min>=1.5;
   };
-  const w=16,d=6,ht=1.60,atrium=panels.filter(p=>p.atriumRoof);
+  // The previous compact volume read as a small rooftop box in the game review.
+  // Broaden the estimated mechanical penthouse while retaining the roof clearance.
+  const w=24,d=8,ht=1.60,atrium=panels.filter(p=>p.atriumRoof);
   const candidates=[];
   for(let u=amin+w/2+.25;u<=amax-w/2;u+=.5)for(let v=bmin+d/2+.25;v<=bmax-d/2;v+=.5){
    if(atrium.some(p=>{
@@ -1300,8 +1302,9 @@ export function researchPlan(b) {
    part("metal",0,0,1.54,w+.24,.12,d+.24,0,"cap");
    // Narrow raised standing seams, estimated rhythm, no borrowed photo texture.
    for(const side of [-1,1]){
-    for(let k=0;k<32;k++)part("shade",(k-15.5)*w/32,side*(d/2+.018),.76,.04,1.44,.036,0,"seam");
-    for(let k=0;k<12;k++)part("shade",side*(w/2+.018),(k-5.5)*d/12,.76,.04,1.44,.036,Math.PI/2,"seam");
+    const longCount=Math.round(w/.5),shortCount=Math.round(d/.5);
+    for(let k=0;k<longCount;k++)part("shade",(k+.5-longCount/2)*w/longCount,side*(d/2+.018),.76,.04,1.44,.036,0,"seam");
+    for(let k=0;k<shortCount;k++)part("shade",side*(w/2+.018),(k+.5-shortCount/2)*d/shortCount,.76,.04,1.44,.036,Math.PI/2,"seam");
    }
   }
  }
