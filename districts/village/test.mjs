@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -789,8 +789,8 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   }
  }
  assert.equal(addVillageGardenShrubs(T,scene,[],material),null);
- // The donor crown has an off-centre lowest vertex. Ground it at its actual
- // rotated footprint on Seattle slopes, with the same visual 35 mm embed.
+ // Ground the actual KAIST roadside shrub's rotated support envelope,
+ // retaining the 35 mm visual embed on the uphill side.
  const steep=(x,z)=>2+.25*(x-cx)-.18*(z-cz);
  const slopeSites=sites.map(s=>({...s,y:steep(s.x,s.z)}));
  const slopeMesh=addVillageGardenShrubs(T,new T.Scene(),slopeSites,material,steep);
@@ -801,15 +801,20 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  let adjusted=0;
  for(let i=0;i<sites.length;i++){
   const s=slopeSites[i];slopeMesh.getMatrixAt(i,matrix);
+  let minGap=Infinity;
+  for(let j=0;j<gp.count;j++){
+   v.fromBufferAttribute(gp,j).applyMatrix4(matrix);
+   minGap=Math.min(minGap,v.y-steep(v.x,v.z));
+   assert(Math.hypot(v.x-s.x,v.z-s.z)<=s.radius+.0002);
+  }
+  assert(Math.abs(minGap+.035)<.0002);
   v.fromBufferAttribute(gp,bottom).applyMatrix4(matrix);
-  assert(Math.abs(v.y-(steep(v.x,v.z)-.035))<.0002);
   if(Math.abs(v.y-(s.y-.035))>.001)adjusted++;
-  assert(Math.hypot(v.x-s.x,v.z-s.z)<=s.radius+.0002);
   fallbackMesh.getMatrixAt(i,matrix);
   v.fromBufferAttribute(gp,bottom).applyMatrix4(matrix);
   assert(Math.abs(v.y-(sites[i].y-.035))<.0002);
  }
- assert(adjusted>0,'Off-centre crown contact must follow local terrain');
+ assert(adjusted>0,'Uphill support envelope must follow local terrain');
  console.log('Village shrub terrain contact:',adjusted,'adjusted of',sites.length,'synthetic slope instances');
  slopeMesh.geometry.dispose();fallbackMesh.geometry.dispose();
  mesh.geometry.dispose();material.dispose();
@@ -843,4 +848,14 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert(sites.every(s=>s.x-s.radius>cx+10));
   assert.equal(JSON.stringify(fixture),before);
  }
+}
+
+// Direct KAIST roadside shrub donor, not the generic three-lobe tree crown.
+{
+ const g=villageShrubGeometry(T),p=g.attributes.position;
+ assert.equal(p.count,480);
+ assert.equal(g.attributes.normal.count,p.count);
+ assert.equal(g.attributes.color.count,p.count);
+ assert([...g.attributes.color.array].every(Number.isFinite));
+ g.dispose();
 }
