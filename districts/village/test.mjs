@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -895,6 +895,17 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert.equal(m.material.map.magFilter,T.LinearFilter);
   assert.equal(m.material.map.minFilter,T.LinearMipmapLinearFilter);
   assert.equal(m.material.map.generateMipmaps,true);
+  const relief=m.material.bumpMap;
+  assert(relief&&relief!==m.material.map);
+  assert.equal(relief.colorSpace,T.NoColorSpace);
+  assert.equal(relief.anisotropy,8);
+  assert.equal(relief.wrapS,T.RepeatWrapping);
+  assert.equal(relief.wrapT,T.RepeatWrapping);
+  assert.equal(relief.magFilter,T.LinearFilter);
+  assert.equal(relief.minFilter,T.LinearMipmapLinearFilter);
+  assert.equal(relief.generateMipmaps,true);
+  assert.equal(m.material.bumpScale,.004);
+  assert.deepEqual(relief.image.data,villageTurfReliefPixels());
   assert.equal(m.material.vertexColors,true);
   assert.equal(g.attributes.color.count,p.count);
   for(let i=0;i<p.count;i++){
@@ -908,7 +919,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   }
   g.dispose();
  }
- result.meshes[0].material.map.dispose();result.meshes[0].material.dispose();
+ result.meshes[0].material.map.dispose();result.meshes[0].material.bumpMap.dispose();result.meshes[0].material.dispose();
  assert.equal(addVillageTurf(T,new T.Scene(),world,()=>0,null).landcoverData,world);
  const tiny=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(cx,0,cz);
  assert.equal(addVillageTurf(T,new T.Scene(),world,()=>0,tiny).landcoverData,world);
@@ -1078,4 +1089,26 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villageGardenSites({...fixture,areas:[garden,{...garden,id:124,tags:{landuse:'flowerbed'}}]},clear,height).length,0);
  assert.equal(villageGardenSites({...fixture,areas:[{...garden,points:rect(0,0,1.1,1.8)}]},clear,height).length,0);
  console.log('Village bounded empty-garden fallback verified');
+}
+
+
+// The relief follows the existing periodic blade field, not random albedo noise.
+{
+ for(const size of [32,64,128,256]){
+  const relief=villageTurfReliefPixels(size),albedo=villageTurfPixels(size);
+  assert.deepEqual(relief,villageTurfReliefPixels(size));
+  let seed=8402,min=255,max=0;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   const u=x/size*2*Math.PI,v=y/size*2*Math.PI;
+   const blade=Math.sin(13*u+43*v)*Math.sin(3*u+14*v);
+   const i=4*(y*size+x),h=Math.round(127.5+127.5*blade);
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   const tint=blade*9+(seed/4294967296-.5)*16;
+   assert.deepEqual(albedo.subarray(i,i+4),new Uint8Array([79+tint,150+tint,64+tint,255]));
+   assert.deepEqual(relief.subarray(i,i+4),new Uint8Array([h,h,h,255]));
+   min=Math.min(min,h);max=Math.max(max,h);
+  }
+  assert(max-min>150);
+ }
+ console.log('Village turf blade relief and unchanged albedo verified');
 }
