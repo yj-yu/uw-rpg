@@ -61,8 +61,10 @@ def capture(root, output, executable=None):
                         if page.locator(f'[data-angle="{angle}"]').get_attribute('aria-pressed') != 'true':
                             raise RuntimeError('Incorrect review camera')
                         status = page.locator('#status').inner_text()
-                        expected = {'baseline': 0, 'high': 4663, 'low': 66}[mode]
+                        expected = {'baseline': 0, 'high': 4719, 'low': 122}[mode]
+                        gutter_rays = 0 if mode == 'baseline' else 30
                         if ('relation/2955450' not in status or '55 support rays' not in status
+                                or f'| {gutter_rays} gutter support rays |' not in status
                                 or f'| {expected} added visible triangles.' not in status):
                             raise RuntimeError('Missing native attachment evidence: ' + status)
                         data = page.locator('#view canvas').evaluate("""c => {
