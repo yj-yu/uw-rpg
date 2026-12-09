@@ -55,20 +55,22 @@ export function markingRectangles(s){
  }
  return out;
 }
+export const SDOT_PAINT_OFFSET=.095;
 export function paintCrosswalks(T,scene,plan,height=()=>0){
  const positions=[],indices=[];
  const renderedIds=[];let rejectedTerrainOrGeometry=0;
  function rect(s,across,along,w,l,sitePositions,siteIndices){
   // Subdivide both axes so long edge lines and rungs follow nonlinear DEM
-  // changes. Retain the existing road-paint clearance and matched location.
+  // changes. Match UW's draped white paint (.071 + .02 m), with a 4 mm
+  // separation. Keep matched location and road collision unchanged.
   const nx=Math.max(1,Math.ceil(w/.65)),nz=Math.max(1,Math.ceil(l/.65));
   const base=sitePositions.length/3;
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
    const a=across-w/2+w*i/nx,b=along-l/2+l*j/nz;
    const x=s.x-s.uz*a+s.ux*b,z=s.z+s.ux*a+s.uz*b;
    const y=height(x,z);
-   if(!Number.isFinite(y)||![x,y+.14,z].every(n=>Number.isFinite(Math.fround(n))))return false;
-   sitePositions.push(x,y+.14,z);
+   if(!Number.isFinite(y)||![x,y+SDOT_PAINT_OFFSET,z].every(n=>Number.isFinite(Math.fround(n))))return false;
+   sitePositions.push(x,y+SDOT_PAINT_OFFSET,z);
   }
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
    const k=base+j*(nx+1)+i;siteIndices.push(k,k+1,k+nx+2,k,k+nx+2,k+nx+1);
