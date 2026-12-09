@@ -87,3 +87,31 @@ test('an oblique crossing retains the full projected width at the Quad boundary'
   assert.equal(edge.length,2);
   assert.ok(Math.abs(edge[1]-edge[0]-4.8*Math.SQRT2)<1e-7);
 });
+
+test('left and right bends fill only the uncovered outer corner between caps', () => {
+  for (const sign of [-1,1]) {
+    const r=road([20,20],[40,20]);
+    r.points.push(fromQuad([40,20+sign*15]));
+    const rings=walkPolygons([r]).map(r=>r.map(toQuad));
+    assert.equal(rings.length,3);
+    const gap=rings[1];
+    assert.ok(gap.every(inside));
+    assert.ok(gap.every(([u,v])=>u>=40+.55-1e-8 && sign*(v-20)<=-.55+1e-8));
+    assert.ok(Math.abs(area(gap)-.5*(2.4-1.1)**2)<1e-7);
+  }
+});
+test('straight or repeated points do not add corner geometry', () => {
+  const r=road([20,20],[40,20]);
+  r.points.push(fromQuad([40,20]),fromQuad([60,20]));
+  assert.equal(walkPolygons([r]).length,2);
+});
+test('mapped OSM way 30925036 fills the actual exposed bend without moving its points', () => {
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url),'utf8'));
+  const r=world.roads.find(r=>Number(r.id)===30925036);
+  const before=JSON.stringify(r);
+  const rings=walkPolygons([r]).map(r=>r.map(toQuad));
+  assert.equal(rings.length,7);
+  assert.ok(rings.every(r=>r.every(inside)&&area(r)>1e-8));
+  assert.ok(rings.some(r=>Math.abs(area(r)-.06415513754)<1e-7));
+  assert.equal(JSON.stringify(r),before);
+});
