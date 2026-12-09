@@ -399,6 +399,38 @@ function simpleBoundary(r) {
   }
   return true;
 }
+// Share the existing mapped-edge projection between building and water evidence.
+// Neither distance is a route, a survey, or an entrance locator.
+function nearestOnSegment(target,start,end){
+  const [ax,az]=start,[bx,bz]=end,dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+  if(!Number.isFinite(len2)||len2===0)return null;
+  const t=Math.max(0,Math.min(1,((target.x-ax)*dx+(target.z-az)*dz)/len2));
+  const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
+  return Number.isFinite(d)?{x,z,d}:null;
+}
+// Use the runtime relation already supplied by systems/landmark-sites.js,
+// not another hardcoded Seattle footprint. Only the exterior is compared.
+function attachCommonsEvidence(target,world){
+  if(target.osmId!==607520191||!Array.isArray(world.buildings))return;
+  const matches=world.buildings.filter(b=>b?.id==='relation/16056550');
+  if(matches.length!==1)return;
+  const b=matches[0],tags=b.tags||{};
+  if(tags.name!=='Northlake Commons'||tags.building!=='office'||
+     tags['addr:housenumber']!=='3800'||tags['addr:street']!=='Latona Avenue Northeast'||
+     !simpleBoundary(b.points)||ring(target.x,target.z,b.points))return;
+  let distance=Infinity;
+  for(let i=1;i<b.points.length;i++){
+    const a=b.points[i-1],b1=b.points[i];
+    const [start,end]=a[0]<b1[0]||(a[0]===b1[0]&&a[1]<=b1[1])?[a,b1]:[b1,a];
+    const hit=nearestOnSegment(target,start,end);
+    if(hit)distance=Math.min(distance,hit.d);
+  }
+  const coverage=distanceToCoverageEdge(target,world);
+  if(!Number.isFinite(distance)||distance<=.002||!Number.isFinite(coverage)||distance+.002>=coverage)return;
+  target.commonsEvidence={osmId:b.id,address:'3800 Latona Avenue Northeast',
+    exteriorDistanceMetres:Math.round(distance*10)/10,
+    source:'https://www.openstreetmap.org/relation/16056550'};
+}
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
@@ -442,12 +474,9 @@ function attachWaterEvidence(target, terrain, world) {
         // under NHD ring reversal, rotation or polygon ordering.
         const a=ring[i-1], b=ring[i];
         const [start,end]=a[0]<b[0] || (a[0]===b[0] && a[1]<=b[1])?[a,b]:[b,a];
-        const [ax,az]=start, [bx,bz]=end;
-        const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
-        if(!Number.isFinite(len2)||len2===0)continue;
-        const t=Math.max(0,Math.min(1,((target.x-ax)*dx+(target.z-az)*dz)/len2));
-        const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
-        if(!Number.isFinite(d))continue;
+        const hit=nearestOnSegment(target,start,end);
+        if(!hit)continue;
+        const {x,z,d}=hit;
         const segment=[start,end];
         if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
           distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
@@ -557,6 +586,10 @@ function withFieldNotes(target) {
     const context=target.siteContext;
     if(context)notes.push(context.documentedFact+' '+context.fieldTask);
   }
+  if(target.commonsEvidence){
+    const c=target.commonsEvidence;
+    notes.push('Northlake Commons field task: compare the mapped building exterior at '+c.address+' (OSM relation 16056550), '+c.exteriorDistanceMetres.toFixed(1)+' m away in plan view, with the local walking approach. This is not a route, entrance location, or permission to enter.');
+  }
   if(target.waterEvidence){
     const w=target.waterEvidence;
     notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
@@ -603,6 +636,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       documentedFact:'The Northlake Commons landscape architect describes a vegetated bioswale that treats neighborhood runoff before it reaches Lake Union.',
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
+    attachCommonsEvidence(target,world);
     attachWaterEvidence(target,terrain,world);
     target.story=withFieldNotes(target);
   }
