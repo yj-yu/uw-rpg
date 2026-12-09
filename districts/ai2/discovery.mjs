@@ -132,6 +132,22 @@ function validatedApproach(p, points, blocked, height, direction) {
 }
 // Both independent entries share the same walking-order summary. Retain
 // the final mapped leg, not just the entry-to-checkpoint chord.
+// Two local entries may individually be simple but still cross each other
+// before the checkpoint. Only their common final endpoint may touch.
+function independentApproaches(a,b) {
+  for(let i=1;i<a.length;i++){
+    for(let j=1;j<b.length;j++){
+      if(i===a.length-1&&j===b.length-1){
+        const p=a[i], u=a[i-1],v=b[j-1];
+        const ux=u[0]-p[0],uz=u[1]-p[1],vx=v[0]-p[0],vz=v[1]-p[1];
+        // Same-ray final legs overlap, rather than merely sharing an endpoint.
+        const scale=Math.hypot(ux,uz)*Math.hypot(vx,vz);
+        if(scale>0&&ux*vx+uz*vz>0&&Math.abs(ux*vz-uz*vx)<=scale*1e-10)return false;
+      }else if(boundarySegmentsTouch(a[i-1],a[i],b[j-1],b[j]))return false;
+    }
+  }
+  return true;
+}
 function summarizeApproach(g) {
   const roundMetre=v=>Math.round(v*10)/10 || 0;
   const route=g.points, entry=route[0], end=route.at(-1);
@@ -257,7 +273,8 @@ export function ai2DiscoveryTargets(world, blocked, height, reserved=[]) {
         // genuinely distinct. Do not direct players across an untested chord.
         if(alternate){
           const e=alternate.points[0], dx=e[0]-p.x,dz=e[1]-p.z;
-          if(Math.hypot(e[0]-entry[0],e[1]-entry[1])>=1 && Math.hypot(dx,dz)>=1){
+          if(Math.hypot(e[0]-entry[0],e[1]-entry[1])>=1 && Math.hypot(dx,dz)>=1 &&
+             independentApproaches(chosen.points,alternate.points)){
             p.alternativeApproachProfile=summarizeProfile(alternate);
             p.alternativeApproachSteepestSection=steepestSection(alternate);
             p.alternativeApproach={
