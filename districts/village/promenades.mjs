@@ -981,15 +981,30 @@ export function villageTurfBrightness(x,z){
  return .90+.07*broad+.03*patch;
 }
 
+// Shared periodic blade field: preserve the existing SNU-palette albedo bytes.
+function villageTurfBlade(x,y,size){
+ const u=x/size*2*Math.PI,v=y/size*2*Math.PI;
+ return Math.sin(13*u+43*v)*Math.sin(3*u+14*v);
+}
 export function villageTurfPixels(size=128){
  const pixels=new Uint8Array(size*size*4);
  let seed=8402;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-  const u=x/size*2*Math.PI,v=y/size*2*Math.PI;
-  const blade=Math.sin(13*u+43*v)*Math.sin(3*u+14*v);
+  const blade=villageTurfBlade(x,y,size);
   const tint=blade*9+(random()-.5)*16;
   pixels.set([79+tint,150+tint,64+tint,255],4*(y*size+x));
+ }
+ return pixels;
+}
+// Reuse the Village unit-paver linear relief texture and sampling path.
+// Only the smooth blade field drives height, not the random albedo speckle.
+// The shallow bump is a visual estimate; it never displaces the Seattle DEM.
+export function villageTurfReliefPixels(size=128){
+ const pixels=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const v=Math.round(127.5+127.5*villageTurfBlade(x,y,size));
+  pixels.set([v,v,v,255],4*(y*size+x));
  }
  return pixels;
 }
@@ -1037,7 +1052,9 @@ export function addVillageTurf(T,scene,world,height,ground){
   if(!material){
    const texture=new T.DataTexture(villageTurfPixels(),128,128);
    texture.colorSpace=T.SRGBColorSpace;villageSurfaceSampling(T,texture);texture.needsUpdate=true;
-   material=new T.MeshStandardMaterial({map:texture,vertexColors:true,roughness:.96,side:T.DoubleSide,
+   const bumpMap=new T.DataTexture(villageTurfReliefPixels(),128,128);
+   villageSurfaceSampling(T,bumpMap);bumpMap.needsUpdate=true;
+   material=new T.MeshStandardMaterial({map:texture,bumpMap,bumpScale:.004,vertexColors:true,roughness:.96,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
   }
   const mesh=new T.Mesh(g,material);mesh.name='University Village mapped artificial turf';
