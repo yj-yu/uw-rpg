@@ -86,3 +86,6 @@ Reuse the existing Village unit-paver linear bump texture and SNU ground texture
 
 ### Turf buffer precision
 Reuse the Village ribbon Float32 winding guard after the existing KAIST-derived landcover drape. Drop collapsed faces and orient surviving indices upward before material/normals are applied; if no usable faces remain, retain the original landcover. No new coordinates, height offsets, physical collision, texture or survey claims. The regression includes reversed, collinear, precision-collapsed and invalid triangles plus all mapped turf replacements.
+
+### Compact surviving turf faces (2026-12-10)
+Retain the existing KAIST-derived `drapeTriangles` shared vertex cache and Village Float32 winding guard. Remove repeated indexed faces (regardless of input winding), reject non-finite heights, and compact orphaned vertices before computing UVs, normals and mesh bounds. Surviving Float32 coordinates, material, terrain offset, OSM rings, collision and water are unchanged; no new asset or measured surface claim. Isolated execution of the actual helpers passed 9,004 assertions with Float32 fixtures; actual mapped Three.js and browser checks remain in the existing review workflow. No new Mapillary photo was inspected.
