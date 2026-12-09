@@ -41,6 +41,24 @@ assert.equal(planAt([mainRoad,motorArea({},notch)],6).sites.length,1);
 assert.equal(planAt([mainRoad,motorArea({},notch)],6,-1.5).sites.length,0);
 assert.equal(planAt([motorArea()],6).sites.length,0);
 
+// The importer may store area:highway in world.areas, not roads.
+const mappedArea=(tags={},points=apron)=>({id:3,tags:{'area:highway':'service',...tags},points});
+const planWithAreas=(areas,x=6,z=0)=>streetNamePlan({origin,roads:[mainRoad],areas},{features:[point(x,z,'mapped-area')]});
+assert.equal(planWithAreas([mappedArea()]).sites.length,0);
+assert.equal(planWithAreas([mappedArea()]).rejected.offStreet,1);
+assert.equal(planWithAreas([mappedArea()],8.10).sites.length,0);
+assert.equal(planWithAreas([mappedArea()],8.20).sites.length,1);
+assert.equal(planWithAreas([mappedArea({},notch)],6).sites.length,1);
+assert.equal(planWithAreas([mappedArea({},notch)],6,-1.5).sites.length,0);
+for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{layer:'-1'},{layer:'0.0'},{location:'roof'},{location:'underground'},{indoor:'yes'},{'area:highway':'pedestrian'},{'area:highway':'footway'},{'area:highway':undefined,amenity:'parking'}]){
+ assert.equal(planWithAreas([mappedArea(tags)]).sites.length,1);
+}
+assert.equal(planWithAreas([mappedArea({},apron.slice(0,-1))]).sites.length,1);
+assert.equal(planWithAreas([mappedArea({},[[4,-2],[8,-2],null,[4,-2]])]).sites.length,1);
+assert.equal(planWithAreas([mappedArea({},[[4,0],[6,0],[8,0],[4,0]])]).sites.length,1);
+assert.equal(planWithAreas(null).sites.length,1);
+assert.equal(planWithAreas([null,mappedArea({bridge:'no',tunnel:'no',layer:'0'})]).sites.length,0);
+
  // Render only supported DEM points and retain a single sample for pole/panel.
  // Interleaved support IDs at two distant points must not spawn a third pole.
  const supportSites=[{...s,id:'a',support:'shared',x:6,z:0},
