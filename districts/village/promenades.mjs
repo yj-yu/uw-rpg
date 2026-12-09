@@ -715,19 +715,29 @@ export function villageGardenSites(world,blocked,height){
  }
  return sites;
 }
-export function addVillageGardenShrubs(T,scene,sites,material){
+export function addVillageGardenShrubs(T,scene,sites,material,height){
  if(!sites.length)return null;
  const geometry=crownGeometry(T,true,false),p=geometry.attributes.position;
- let radius=0;
- for(let i=0;i<p.count;i++)radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
+ let radius=0,bottomIndex=0;
+ for(let i=0;i<p.count;i++){
+  radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
+  if(p.getY(i)<p.getY(bottomIndex))bottomIndex=i;
+ }
  geometry.computeBoundingBox();
  const {min,max}=geometry.boundingBox,span=max.y-min.y;
  geometry.translate(0,-min.y,0);geometry.scale(1/radius,1/span,1/radius);
  const mesh=new T.InstancedMesh(geometry,material??leafMaterial(T,0xffffff),sites.length);
- const object=new T.Object3D(),color=new T.Color();
+ const object=new T.Object3D(),color=new T.Color(),bottom=new T.Vector3().fromBufferAttribute(p,bottomIndex),contact=new T.Vector3();
  sites.forEach((s,i)=>{
-  object.position.set(s.x,s.y-.035,s.z);object.rotation.y=s.turn*2*Math.PI;
-  object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();mesh.setMatrixAt(i,object.matrix);
+  object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
+  object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();
+  // SNU streetscape grounds props at the local surface; the KAIST crown's
+  // lowest vertex can be off-centre. Sample Seattle terrain at that actual
+  // rotated contact point, not just the shrub's mapped placement centre.
+  contact.copy(bottom).applyMatrix4(object.matrix);
+  const ground=typeof height==='function'?height(contact.x,contact.z):s.y;
+  object.position.y=(Number.isFinite(ground)?ground:s.y)-contact.y-.035;
+  object.updateMatrix();mesh.setMatrixAt(i,object.matrix);
   mesh.setColorAt(i,color.set(s.tone>.54?0x526b3c:0x3e5833).multiplyScalar(.90+.19*s.tone));
  });
  mesh.name='University Village mapped garden shrub proxies';mesh.userData.sites=sites;
@@ -741,6 +751,6 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world),nearRoad=villageRoadFootprintClearance(world),nearPaving=villagePavedFootprintClearance(world);
  const occupied=(x,z,r)=>blocked(x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||nearPaving(x,z,r);
- addVillageGardenShrubs(T,scene,villageGardenSites(world,occupied,height));
+ addVillageGardenShrubs(T,scene,villageGardenSites(world,occupied,height),undefined,height);
  return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
