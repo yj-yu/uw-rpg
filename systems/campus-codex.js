@@ -202,7 +202,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
  search.oninput=filter.onchange=category.onchange=applyFilter;
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Show a retry in every codex view; no new save namespace or repeat quiz required.
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Show a retry in every codex view; no new save namespace or repeat quiz required.
  const saveStatus=create('p'),retry=create('button','Retry stamp save');
  saveStatus.setAttribute('role','status');saveStatus.tabIndex=-1;retry.type='button';retry.hidden=true;
  const updateSaveControl=()=>{const n=Object.keys(stamps).filter(id=>!saved[id]).length;
@@ -235,8 +235,10 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    detailFeedback.textContent='History stamp progress saved.';
   }
   status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
-  const card=next();resume.hidden=!card;
+  const card=next(),restoreResumeFocus=!card&&document.activeElement===resume;resume.hidden=!card;
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
+  // A foreground refresh may hide the focused next-step control.
+  if(restoreResumeFocus)(active?guidance:routes).focus?.({preventScroll:true});
  }
  // Keep existing Gwanak-derived collection filters and route guidance in sync
  // when another tab earns a stamp. Update the existing rows, not the dialog,
@@ -279,7 +281,10 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     suggestedNote.hidden=!suggested;suggestedNote.textContent=suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'';
     missingNote.hidden=!missing;missingNote.textContent=missing?missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.':'';
     const isActive=active===route;follow.textContent=isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name;
-    follow.disabled=!isActive&&!suggested;
+    const disabled=!isActive&&!suggested,restoreFollowFocus=disabled&&document.activeElement===follow;
+    follow.disabled=disabled;
+    // A completed/unavailable quest still has readable fact buttons.
+    if(restoreFollowFocus)stops[0]?.[1].focus?.({preventScroll:true});
     for(const [card,b,note] of stops){b.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[card.id]?'Collected':instruction(card));}
    };
   });
