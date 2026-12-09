@@ -80,6 +80,17 @@ function validatedApproach(p, points, blocked, height, direction) {
   for(let i=direction>0?p.segment:p.segment-1;i>=0&&i<points.length;i+=direction){
     const [bx,bz]=points[i], length=Math.hypot(bx-x,bz-z);
     if(length<1e-9)continue;
+    // A retraced mapped segment is not an independent six-metre approach.
+    // Reject only a numerical 180-degree reversal, not an ordinary bend.
+    // Adjacent duplicate OSM nodes have already been skipped above.
+    if(route.length>1){
+      const prior=route[route.length-2];
+      const ix=x-prior[0],iz=z-prior[1],incoming=Math.hypot(ix,iz);
+      if(incoming>1e-9){
+        const ux=ix/incoming,uz=iz/incoming,vx=(bx-x)/length,vz=(bz-z)/length;
+        if(ux*vx+uz*vz<0 && Math.abs(ux*vz-uz*vx)<=1e-10)return null;
+      }
+    }
     const travel=Math.min(length,remaining), steps=Math.ceil(travel/approachSampleSpacing);
     for(let j=1;j<=steps;j++){
       const f=(travel*j/steps)/length;
