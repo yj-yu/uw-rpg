@@ -1,6 +1,8 @@
 import unittest
 from nhd_query import query_features
-from import_terrain import geometry_parts, source_geometry
+from import_terrain import geometry_parts, source_geometry, hydrography, nhd_source
+from datetime import datetime, timezone
+from unittest.mock import patch
 from shapely.geometry import box, Polygon, LineString, MultiLineString, GeometryCollection, Point, mapping, MultiPolygon
 
 
@@ -111,6 +113,31 @@ class NHDSourceGeometryTest(unittest.TestCase):
         geom=Polygon([(0, 0), (2, 2), (2, 0), (0, 2), (0, 0)])
         self.assertFalse(geom.is_valid)
         self.assertTrue(source_geometry({'geometry': mapping(geom)}, 'Polygon').is_valid)
+
+
+class NHDProvenanceTest(unittest.TestCase):
+    def test_clipped_parts_retain_source_identity(self):
+        world={'bounds': [47.64,-122.33,47.67,-122.29], 'origin': [-122.31,47.655]}
+        water=MultiPolygon([box(-122.329,47.641,-122.325,47.645),
+                            box(-122.30,47.65,-122.28,47.66)])
+        flow=MultiLineString([[(-122.34,47.65),(-122.32,47.65)],
+                              [(-122.31,47.66),(-122.28,47.66)]])
+        meta={'objectIdField':'OID','matchedFeatures':1,'retrievedFeatures':1,'batchSize':200}
+        responses=[([{'geometry':mapping(water),'properties':{'OID':17,'FType':390}}],meta),
+                   ([{'geometry':mapping(flow),'id':23,'properties':{'FType':460}}],meta)]
+        with patch('import_terrain.geo_query', side_effect=responses):
+            polygons, lines, provenance=hydrography(world, datetime(2026,12,9,tzinfo=timezone.utc))
+        self.assertEqual(len(polygons),2)
+        self.assertEqual(len(lines),2)
+        self.assertTrue(all(p['source']=={'layer':49,'objectIdField':'OID','objectId':17} for p in polygons))
+        self.assertTrue(all(p['source']=={'layer':48,'objectIdField':'OID','objectId':23} for p in lines))
+        for layer in ('49','48'):
+            self.assertEqual(provenance[layer]['matchedFeatures'],1)
+            self.assertEqual(provenance[layer]['renderedParts'],2)
+
+    def test_missing_verified_identity(self):
+        with self.assertRaisesRegex(RuntimeError, 'verified NHD object ID'):
+            nhd_source({'properties':{}}, 49, {'objectIdField':'OID'})
 
 
 if __name__ == '__main__':

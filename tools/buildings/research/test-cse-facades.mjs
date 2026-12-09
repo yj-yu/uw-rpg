@@ -594,6 +594,8 @@ for(const b of hits){
    assert(Math.abs(outward+q.d/2-half-.14)<1e-7);
   }
   for(const g of pavilionGlass){
+   // +Z is the coloured face; all four pavilion elevations must face out.
+   assert((g.x-core.x)*Math.sin(g.angle)+(g.z-core.z)*Math.cos(g.angle)>0);
    assert(Math.abs(g.y+g.ht/2-(roofCap.y-roofCap.ht/2))<1e-8);
    const uX=Math.cos(g.angle),uZ=-Math.sin(g.angle),nX=Math.sin(g.angle),nZ=Math.cos(g.angle);
    const adjacent=pavilionPiers.filter(q=>q.angle===g.angle&&
@@ -2142,7 +2144,7 @@ for(const b of hits){
   assert.equal(g.color.count,g.position.count);
   const upper=new T.Color(0x36536a),lower=new T.Color(0x1d303b),edge=new T.Color(0x283944);
   for(let i=0;i<g.color.count;i++){
-   const expected=g.normal.getZ(i)>.5?(g.position.getY(i)>0?upper:lower):edge;
+   const expected=g.normal.getZ(i)>.5?(g.position.getY(i)>0?upper:lower):g.normal.getY(i)>.5?upper:edge;
    assert(Math.abs(g.color.getX(i)-expected.r)<1e-6);
    assert(Math.abs(g.color.getY(i)-expected.g)<1e-6);
    assert(Math.abs(g.color.getZ(i)-expected.b)<1e-6);

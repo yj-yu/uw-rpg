@@ -1428,8 +1428,8 @@ export function researchPlan(b) {
        clay:long?k%2===0:k===0||k===count}));
       for(const q of piers)q.w=q.clay?.44:.08;
       const place=(mat,u,offset,w,ht,depth,kind,y=1.57)=>long?
-       part(mat,u,side*(normal/2+offset),y,w,ht,depth,0,kind):
-       part(mat,side*(normal/2+offset),u,y,w,ht,depth,Math.PI/2,kind);
+       part(mat,u,side*(normal/2+offset),y,w,ht,depth,side<0?Math.PI:0,kind):
+       part(mat,side*(normal/2+offset),u,y,w,ht,depth,Math.PI/2+(side<0?Math.PI:0),kind);
       // Seat the full-height piers on the roof deck and below the canopy.
       // Extend their backing to the core while keeping the exposed face at
       // 140 mm relief; the profile is illustrative, not a measured section.
@@ -1655,7 +1655,9 @@ function facadeGlazingGeometry(T,cube,kind){
  const [top,bottom,side]=kind==="gates"?[0x36536a,0x1d303b,0x283944]:[0x5b7784,0x48636f,0x405760];
  const upper=new T.Color(top),lower=new T.Color(bottom),edge=new T.Color(side);
  for(let i=0;i<n.count;i++){
-  const c=n.getZ(i)>.5?(p.getY(i)>0?upper:lower):edge;
+  // Horizontal Gates rooflight uses the same batch: its upward face must
+  // read as glass, not the dark cut edge of a vertical pane.
+  const c=n.getZ(i)>.5?(p.getY(i)>0?upper:lower):kind==="gates"&&n.getY(i)>.5?upper:edge;
   colors.set([c.r,c.g,c.b],i*3);
  }
  g.setAttribute("color",new T.Float32BufferAttribute(colors,3));

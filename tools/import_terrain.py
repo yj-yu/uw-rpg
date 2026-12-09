@@ -74,6 +74,14 @@ def geometry_parts(geom, kind):
         for part in geom.geoms:
             yield from geometry_parts(part, kind)
 
+def nhd_source(feature, layer, meta):
+    """Keep the query's verified identity on every emitted clip part."""
+    field=meta['objectIdField']
+    oid=(feature.get('properties') or {}).get(field, feature.get('id'))
+    if type(oid) is not int:
+        raise RuntimeError('Missing verified NHD object ID')
+    return {'layer':layer,'objectIdField':field,'objectId':oid}
+
 def hydrography(world, level_time):
     bounds=world['bounds'];origin=world['origin'];clip=box(bounds[1],bounds[0],bounds[3],bounds[2]);water=[];lines=[]
     water_features,water_meta=geo_query(49,'FType IN (390,493)',bounds)
@@ -81,18 +89,20 @@ def hydrography(world, level_time):
     for feature in water_features:
         if not feature.get('geometry'):continue
         geom=source_geometry(feature, 'Polygon').intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {};name=props.get('GNIS_Name') or ''
+        source=nhd_source(feature, 49, water_meta)
         for poly in geometry_parts(geom, 'Polygon'):
             if poly.area<1e-10:continue
-            row=rings_from_polygon(poly,origin);row.update({'name':name,'level':round(project_water_level(name,level_time),3),'ftype':props.get('FType')});water.append(row)
+            row=rings_from_polygon(poly,origin);row.update({'name':name,'level':round(project_water_level(name,level_time),3),'ftype':props.get('FType'),'source':source});water.append(row)
     for feature in flow_features:
         if not feature.get('geometry'):continue
         geom=source_geometry(feature, 'LineString').intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {}
+        source=nhd_source(feature, 48, flow_meta)
         for line in geometry_parts(geom, 'LineString'):
             if line.length<.000015:continue
             pts=[xy(a,b,origin) for a,b,*_ in line.coords]
-            if len(pts)>=2:lines.append({'name':props.get('GNIS_Name') or ('Canal' if int(props.get('FType') or 460)==336 else 'Stream'),'ftype':int(props.get('FType') or 460),'order':int(props.get('KnownStreamOrder') or 1),'points':pts})
+            if len(pts)>=2:lines.append({'name':props.get('GNIS_Name') or ('Canal' if int(props.get('FType') or 460)==336 else 'Stream'),'ftype':int(props.get('FType') or 460),'order':int(props.get('KnownStreamOrder') or 1),'points':pts,'source':source})
     if not water:raise RuntimeError('Washington Ecology waterbody query returned no polygons')
-    return water,lines,{'49':water_meta,'48':flow_meta}
+    return water,lines,{'49':{**water_meta,'renderedParts':len(water)},'48':{**flow_meta,'renderedParts':len(lines)}}
 def main():
     world=json.loads((ROOT/'data/world.json').read_text());terrain,lo,hi,coverage=raster_dem(world)
     # Use one UTC snapshot for all polygons, including split shoreline pieces.
