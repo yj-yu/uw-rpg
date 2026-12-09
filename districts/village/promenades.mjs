@@ -51,7 +51,7 @@ function villagePaverTextures(T,scene){
 }
 
 import {flowlineSides,triangleHeight} from '../../systems/terrain.js';
-import {streetVisualWidth,appendPedestrianArea} from '../../systems/streets.js';
+import {streetVisualWidth,appendPedestrianArea,roadGrain} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {walkLine,validParcelRing,terrainClip as clipToTerrain} from '../../systems/landcover.js';
 // Extracted from PR #35 (blob ef6e7ec53c14d7c15034941c15ba6106c5b79c6a).
@@ -298,11 +298,31 @@ export function pavingGeometry(T,roads,height,groundGeometry){
  let offset=0;bins.forEach((b,i)=>{const n=b.pos.length/3;if(n)g.addGroup(offset,n,i);offset+=n;});
  g.computeVertexNormals();if(offset)g.computeBoundingSphere();return g;
 }
+// Reuse the shared KAIST-derived Seattle roadGrain and concrete tint bake
+// (systems/streets.js blob 7a4d78618451df307f318694fca2464da8f60d36).
+// The shared renderer repeats at 2 m; Village UVs are in 0.24 m units.
+// Saturate bright grains instead of wrapping Uint8 values back to black.
+const villageConcreteByScene=new WeakMap();
+function villageConcreteTexture(T,scene){
+ let map=villageConcreteByScene.get(scene);
+ if(!map){
+  const {size,bytes}=roadGrain();
+  const pixels=bytes.map((value,index)=>index%4===3?255:Math.min(255,Math.round(195+value*.32)));
+  map=new T.DataTexture(pixels,size,size);
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
+  map.repeat.set(.24/2,.24/2);map.needsUpdate=true;
+  villageConcreteByScene.set(scene,map);
+ }
+ return map;
+}
+
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
  const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
  const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
+ if(g.groups.some(group=>group.materialIndex===0))plain.map=villageConcreteTexture(T,scene);
  if(g.groups.some(group=>group.materialIndex===1)){
   const {map,bumpMap}=villagePaverTextures(T,scene);
   units.map=map;units.bumpMap=bumpMap;units.bumpScale=.004;
