@@ -1,5 +1,7 @@
 import unittest
 from nhd_query import query_features
+from import_terrain import geometry_parts
+from shapely.geometry import box, Polygon, LineString, MultiLineString, GeometryCollection, Point
 
 
 class NHDQueryTest(unittest.TestCase):
@@ -59,6 +61,29 @@ class NHDQueryTest(unittest.TestCase):
     def test_geojson_top_level_id(self):
         (rows, meta), _ = self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'properties': {}, 'id': 1}]})
         self.assertEqual((rows[0]['id'], meta['retrievedFeatures']), (1, 1))
+
+
+class NHDGeometryPartsTest(unittest.TestCase):
+    def test_polygon_clip(self):
+        from shapely.geometry import MultiPolygon
+        clip = box(0, 0, 4, 4)
+        source = MultiPolygon([box(1, 1, 2, 2), box(4, 1, 5, 2)])
+        result = source.intersection(clip)
+        self.assertEqual(result.geom_type, 'GeometryCollection')
+        self.assertEqual(sum(p.area for p in geometry_parts(result, 'Polygon')), 1)
+
+    def test_line_clip(self):
+        clip = box(0, 0, 4, 4)
+        source = MultiLineString([[(1, 1), (2, 2)], [(4, 4), (5, 5)]])
+        result = source.intersection(clip)
+        self.assertEqual(result.geom_type, 'GeometryCollection')
+        self.assertEqual(len(list(geometry_parts(result, 'LineString'))), 1)
+
+    def test_nested_and_empty(self):
+        line = LineString([(0, 0), (1, 1)])
+        mixed = GeometryCollection([GeometryCollection([line, Point(2, 2)]), Polygon()])
+        self.assertEqual(list(geometry_parts(mixed, 'LineString')), [line])
+        self.assertEqual(list(geometry_parts(mixed, 'Polygon')), [])
 
 
 if __name__ == '__main__':

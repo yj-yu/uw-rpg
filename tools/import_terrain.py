@@ -50,6 +50,16 @@ def geo_query(layer,where,bounds):
 def rings_from_polygon(poly,origin):
     def conv(coords):return [xy(a,b,origin) for a,b,*_ in coords]
     return {'outer':conv(poly.exterior.coords),'holes':[conv(r.coords) for r in poly.interiors]}
+def geometry_parts(geom, kind):
+    """Keep matching nonempty parts, including nested mixed clip results."""
+    if geom.is_empty:
+        return
+    if geom.geom_type == kind:
+        yield geom
+    elif hasattr(geom, 'geoms'):
+        for part in geom.geoms:
+            yield from geometry_parts(part, kind)
+
 def hydrography(world, level_time):
     bounds=world['bounds'];origin=world['origin'];clip=box(bounds[1],bounds[0],bounds[3],bounds[2]);water=[];lines=[]
     water_features,water_meta=geo_query(49,'FType IN (390,493)',bounds)
@@ -57,15 +67,13 @@ def hydrography(world, level_time):
     for feature in water_features:
         if not feature.get('geometry'):continue
         geom=shape(feature['geometry']).buffer(0).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {};name=props.get('GNIS_Name') or ''
-        polys=[geom] if geom.geom_type=='Polygon' else list(geom.geoms) if geom.geom_type=='MultiPolygon' else []
-        for poly in polys:
+        for poly in geometry_parts(geom, 'Polygon'):
             if poly.area<1e-10:continue
             row=rings_from_polygon(poly,origin);row.update({'name':name,'level':round(project_water_level(name,level_time),3),'ftype':props.get('FType')});water.append(row)
     for feature in flow_features:
         if not feature.get('geometry'):continue
         geom=shape(feature['geometry']).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {}
-        geoms=[geom] if geom.geom_type=='LineString' else list(geom.geoms) if geom.geom_type=='MultiLineString' else []
-        for line in geoms:
+        for line in geometry_parts(geom, 'LineString'):
             if line.length<.000015:continue
             pts=[xy(a,b,origin) for a,b,*_ in line.coords]
             if len(pts)>=2:lines.append({'name':props.get('GNIS_Name') or ('Canal' if int(props.get('FType') or 460)==336 else 'Stream'),'ftype':int(props.get('FType') or 460),'order':int(props.get('KnownStreamOrder') or 1),'points':pts})
