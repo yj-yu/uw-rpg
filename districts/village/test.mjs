@@ -789,6 +789,29 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   }
  }
  assert.equal(addVillageGardenShrubs(T,scene,[],material),null);
+ // The donor crown has an off-centre lowest vertex. Ground it at its actual
+ // rotated footprint on Seattle slopes, with the same visual 35 mm embed.
+ const steep=(x,z)=>2+.25*(x-cx)-.18*(z-cz);
+ const slopeSites=sites.map(s=>({...s,y:steep(s.x,s.z)}));
+ const slopeMesh=addVillageGardenShrubs(T,new T.Scene(),slopeSites,material,steep);
+ const fallbackMesh=addVillageGardenShrubs(T,new T.Scene(),sites,material,()=>NaN);
+ const gp=slopeMesh.geometry.attributes.position;
+ let bottom=0;
+ for(let j=1;j<gp.count;j++)if(gp.getY(j)<gp.getY(bottom))bottom=j;
+ let adjusted=0;
+ for(let i=0;i<sites.length;i++){
+  const s=slopeSites[i];slopeMesh.getMatrixAt(i,matrix);
+  v.fromBufferAttribute(gp,bottom).applyMatrix4(matrix);
+  assert(Math.abs(v.y-(steep(v.x,v.z)-.035))<.0002);
+  if(Math.abs(v.y-(s.y-.035))>.001)adjusted++;
+  assert(Math.hypot(v.x-s.x,v.z-s.z)<=s.radius+.0002);
+  fallbackMesh.getMatrixAt(i,matrix);
+  v.fromBufferAttribute(gp,bottom).applyMatrix4(matrix);
+  assert(Math.abs(v.y-(sites[i].y-.035))<.0002);
+ }
+ assert(adjusted>0,'Off-centre crown contact must follow local terrain');
+ console.log('Village shrub terrain contact:',adjusted,'adjusted of',sites.length,'synthetic slope instances');
+ slopeMesh.geometry.dispose();fallbackMesh.geometry.dispose();
  mesh.geometry.dispose();material.dispose();
  const guards=[villageTreeClearance(world,()=>false),villageParkingClearance(world),villageDedicatedAreaClearance(world),villageCrossingClearance(world),villageStairClearance(world),villageRoadFootprintClearance(world),villagePavedFootprintClearance(world)];
  const occupied=(x,z,r)=>guards.some(fn=>fn(x,z,r));
