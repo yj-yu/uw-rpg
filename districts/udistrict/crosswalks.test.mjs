@@ -45,6 +45,23 @@ for(const location of ['underground','underwater','roof','rooftop']){
 assert.equal(sample(roadFor({},[[0,-30],null,[0,30]])).sites.length,0);
 for(const coordinates of [[],[origin[0]],'invalid',[NaN,origin[1]]])assert.equal(sample(roadFor({}),{...point(0,10,100),geometry:{type:'Point',coordinates}}).rejected,1);
 
+
+// The shared renderer rejects a whole malformed way, not only its bad segment.
+// Never snap SDOT markings to an invisible carriageway or hide paint behind it.
+const invalidPaths=[
+ [[0,-30],[0,30],null], [[0,-30],[0,30],[1,2,3]],
+ [[0,-30],[0,30],[NaN,1]], [[0,-30],[0,30],[1,Infinity]],
+ [[0,-30],[0,30],[]], [[0,-30],[0,30],,[0,40]],
+ [[0,-30,5],[0,30,5]], [[0,-30],[0,30],'bad']
+];
+for(const points of invalidPaths){
+ assert.equal(sample(roadFor({},points)).sites.length,0);
+ const good={...roadFor({},[[1,-30],[1,30]]),id:101};
+ const p=crosswalkPlan({origin,roads:[roadFor({},points),good]},{features:[point(0,10,102)]});
+ assert.equal(p.sites.length,1);assert.equal(p.sites[0].roadId,101);
+}
+assert.equal(crosswalkPlan({origin,roads:{}},data).sites.length,0);
+
 // UW shared white paint is .071 + .02 m above the draped DEM.
 assert.equal(SDOT_PAINT_OFFSET,.095);
 const scene=new T.Scene(),height=(x,z)=>10+x*.2+z*.05+Math.sin(z*.4)*.25;
@@ -55,6 +72,14 @@ const mapped=(points=[[-4.5,0],[0,0],[4.5,0]],tags={})=>({id:909,points,tags:{hi
 const dupPlan={sites:[dupSite],rejected:0};
 const dupPaint=(roads,h=height)=>paintCrosswalks(T,new T.Scene(),dupPlan,h,null,roads);
 const existing=mapped(),original=JSON.stringify(existing);
+for(const points of [
+ [[-4.5,0,1],[4.5,0,1]], [[-4.5,0],[0,0,1],[4.5,0]],
+ [[-4.5,0],,[4.5,0]]
+]){
+ const invalid=mapped(points);
+ assert.equal(mappedPaintMatch(dupSite,[invalid]),false);
+ assert.equal(dupPaint([invalid]).userData.count,1);
+}
 assert.equal(mappedPaintMatch(dupSite,[existing]),true);
 assert.equal(mappedPaintMatch(dupSite,[mapped([...existing.points].reverse())]),true);
 assert.equal(dupPaint([existing]).children.length,0);
