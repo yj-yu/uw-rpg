@@ -185,6 +185,21 @@ const poleMatrix=new T.Matrix4(),bladeMatrix=new T.Matrix4();
 stackedGroup.children[0].getMatrixAt(0,poleMatrix);
 const poleTop=new T.Vector3(0,1.3,0).applyMatrix4(poleMatrix);
 assert(Math.abs(poleTop.y-stacked.sites[2].mountY)<1e-5);
+ // Verify actual support geometry at the original anchor on sloping terrain,
+ // including a taller shared pole and a separate single-panel pole.
+ const buriedPoles=stackedGroup.children[0];
+ buriedPoles.geometry.computeBoundingBox();
+ const box=buriedPoles.geometry.boundingBox;
+ for(let i=0;i<stacked.poles.length;i++){
+  const row=stacked.poles[i];
+  buriedPoles.getMatrixAt(i,poleMatrix);
+  const foot=new T.Vector3(0,box.min.y,0).applyMatrix4(poleMatrix);
+  const cap=new T.Vector3(0,box.max.y,0).applyMatrix4(poleMatrix);
+  assert(Math.abs(foot.y-row.base+.12)<1e-5);
+  assert(Math.abs(cap.y-row.base-row.poleHeight)<1e-5);
+  assert(Math.abs(foot.x-row.x)<1e-5&&Math.abs(foot.z-row.z)<1e-5);
+ }
+
 for(let i=0;i<3;i++){
  stackedGroup.children[1].getMatrixAt(i,bladeMatrix);
  const bladeCenter=new T.Vector3().setFromMatrixPosition(bladeMatrix);
