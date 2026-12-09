@@ -1578,19 +1578,70 @@ export function selectRegisteredCampusSuzzallo(entries){
   return entry;
 }
 
+
+// Estimated open sheet gutters for the 1935 south wing. The contractor confirms
+// gutter roofing replacement, not the exact location, material or dimensions.
+// Guard both expanded strips against the mapped outer ring and courtyard.
+export function planSuzzalloGutterMesh(p,offset=[0,0]){
+  if(!p?.roof||!p?.b||typeof p.at!=='function'||!Array.isArray(offset)||offset.length!==2||!offset.every(Number.isFinite))return null;
+  const {start,end,near,far,eave}=p.roof;
+  if(![start,end,near,far,eave].every(Number.isFinite)||end<=start||far<=near)return null;
+  const gap=.008,width=.13,base=eave+.020,innerTop=eave+.045,outerTop=eave+.080;
+  const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
+  const project=([x,z])=>[(x-ax)*(bx-ax)+(z-az)*(bz-az),(x-ax)*(cx-ax)+(z-az)*(cz-az)];
+  const rings=[p.b.points,...(p.b.holes??[])].map(r=>r.map(project));
+  const inside=(q,r)=>{let hit=false;for(let i=1;i<r.length;i++){const a=r[i-1],b=r[i];if((a[1]>q[1])!==(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;};
+  const crosses=(a,b,min,max)=>{let lo=0,hi=1;for(let k=0;k<2;k++){const d=b[k]-a[k];if(Math.abs(d)<1e-12){if(a[k]<min[k]||a[k]>max[k])return false;continue;}const u=(min[k]-a[k])/d,v=(max[k]-a[k])/d;lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));if(lo>hi)return false;}return true;};
+  const positions=[],indices=[],probes=[];
+  const vertex=(t,d,y)=>{const [x,z]=p.at(t,-d);return [x-offset[0],y,z-offset[1]];};
+  const quad=(a,b,c,d)=>{const i=positions.length/3;positions.push(...a,...b,...c,...d);indices.push(i,i+1,i+2,i,i+2,i+3);};
+  for(const [edge,sign] of [[near,-1],[far,1]]){
+    const d0=edge+sign*gap,d1=edge+sign*(gap+width);
+    const min=[start,Math.min(d0,d1)],max=[end,Math.max(d0,d1)];
+    const center=[(start+end)/2,(d0+d1)/2];
+    if(!inside(center,rings[0])||rings.slice(1).some(r=>inside(center,r))||rings.some(r=>r.slice(1).some((v,i)=>crosses(r[i],v,min,max))))return null;
+    const a=vertex(start,d0,base),b=vertex(end,d0,base),c=vertex(end,d1,base),d=vertex(start,d1,base);
+    const ia=vertex(start,d0,innerTop),ib=vertex(end,d0,innerTop),oa=vertex(start,d1,outerTop),ob=vertex(end,d1,outerTop);
+    // Open top, three folded sheet faces and two end closures; no invented downpipes.
+    quad(a,b,c,d);quad(a,ia,ib,b);quad(d,c,ob,oa);quad(a,d,oa,ia);quad(b,ib,ob,c);
+    for(let i=0;i<=4;i++)for(const f of [.15,.85]){const [x,z]=p.at(start+(end-start)*i/4,-(d0+(d1-d0)*f));probes.push([x,z]);}
+  }
+  return {positions:Float32Array.from(positions),indices:Uint16Array.from(indices),probes};
+}
+
+function attachEstimatedSuzzalloGutters(T,entry,root){
+  if(!root||root.parent!==entry?.mesh||root.getObjectByName('Estimated south roof gutters'))return root;
+  const model=entry.mesh,p=planCampusSuzzalloRoof(entry);
+  if(!p)return root;
+  const data=planSuzzalloGutterMesh(p,[model.position.x+root.position.x,model.position.z+root.position.z]);
+  if(!data)return root;
+  // Outside the candidate's slate footprint: authorize only the existing flat supporting roof.
+  for(const [x,z] of data.probes){
+    const hit=new T.Raycaster(new T.Vector3(x,model.position.y+50,z),new T.Vector3(0,-1,0)).intersectObject(model,true)[0];
+    const mat=hit&&(Array.isArray(hit.object.material)?hit.object.material[hit.face.materialIndex]:hit.object.material);
+    if(!hit||mat?.name!==SOURCE_ROOF||!isOpaqueFilledSurface(mat)||Math.abs(hit.point.y-model.position.y-20.4)>.025||!hit.object.layers.isEnabled(0))return root;
+    for(let o=hit.object;o;o=o.parent)if(!o.visible)return root;
+  }
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
+  geometry.setIndex(new T.BufferAttribute(data.indices,1));geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x565c55,roughness:.82,metalness:.25,side:T.DoubleSide}));
+  mesh.name='Estimated south roof gutters';mesh.userData={visualOnly:true,estimated:true,supportProbes:data.probes.length};
+  root.add(mesh);root.updateMatrixWorld(true);return root;
+}
+
 // Shared engine owner calls this after the existing landmark asset queue.
 // No new registration, scene root, obstacle, label or terrain change.
 export function loadRegisteredCampusSuzzalloRoofLOD(T,entries,loader,options={}){
   const entry=selectRegisteredCampusSuzzallo(entries);
   if(!entry)return Promise.resolve(null);
-  return loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{...options,registeredEntries:entries});
+  return loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{...options,registeredEntries:entries,includeGutters:options.includeGutters??true});
 }
 
 const pendingBakedRoofs=new WeakMap();
 export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   highURL='assets/buildings/gothic/suzzallo-south-roof-high.glb',
   lowURL='assets/buildings/gothic/suzzallo-south-roof-low.glb',
-  timeoutMs=15000,fallbackOnLoadError=false,registeredEntries=null,fetcher=null
+  timeoutMs=15000,fallbackOnLoadError=false,registeredEntries=null,fetcher=null,includeGutters=false
 }={}){
   const model=entry?.mesh;
   if((registeredEntries!==null&&selectRegisteredCampusSuzzallo(registeredEntries)!==entry)||
@@ -1599,7 +1650,7 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
      (fetcher===null?typeof loader?.loadAsync!=='function':
       typeof fetcher!=='function'||typeof loader?.parseAsync!=='function')||
      typeof highURL!=='string'||typeof lowURL!=='string'||!highURL||!lowURL||highURL===lowURL||
-     !Number.isFinite(timeoutMs)||timeoutMs<=0||timeoutMs>60000||typeof fallbackOnLoadError!=='boolean')
+     !Number.isFinite(timeoutMs)||timeoutMs<=0||timeoutMs>60000||typeof fallbackOnLoadError!=='boolean'||typeof includeGutters!=='boolean')
     return Promise.resolve(null);
   const pending=pendingBakedRoofs.get(model);
   // A request with a different source or failure policy must not inherit
@@ -1608,7 +1659,7 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   if(pending)return pending.entry===entry&&pending.loader===loader&&
     pending.highURL===highURL&&pending.lowURL===lowURL&&
     pending.timeoutMs===timeoutMs&&pending.fallbackOnLoadError===fallbackOnLoadError&&
-    pending.registeredEntries===registeredEntries&&pending.fetcher===fetcher
+    pending.registeredEntries===registeredEntries&&pending.fetcher===fetcher&&pending.includeGutters===includeGutters
     ?pending.promise:Promise.resolve(null);
   const parent=model.parent;
   // Optional assets must not hold the public startup hostage. The existing
@@ -1632,6 +1683,7 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
   // A single transport failure is enough to rule out an atomic baked pair.
   // Do not wait for the sibling request to hang until the deadline.
   const requests=Promise.all([load(highURL),load(lowURL)]).catch(()=>null);
+  const finish=root=>{if(root&&includeGutters){try{attachEstimatedSuzzalloGutters(T,entry,root);}catch{/* Optional estimated trim must not break the validated roof. */}}return root;};
   const promise=Promise.race([requests,deadline]).then(result=>{
     if(entry.mesh!==model||model.parent!==parent||
        (registeredEntries!==null&&selectRegisteredCampusSuzzallo(registeredEntries)!==entry))return null;
@@ -1641,13 +1693,13 @@ export function loadCampusSuzzalloBakedRoofLOD(T,entry,loader,{
       if(!fallbackOnLoadError)return null;
       const root=attachCampusSuzzalloRoof(T,entry,{detail:'auto'});
       if(root)root.userData.transportFallback=true;
-      return root;
+      return finish(root);
     }
     const [high,low]=result;
-    return attachCampusSuzzalloBakedRoofLOD(T,entry,high?.scene,low?.scene);
+    return finish(attachCampusSuzzalloBakedRoofLOD(T,entry,high?.scene,low?.scene));
   }).catch(()=>null).finally(()=>{
     clearTimeout(timer);controller?.abort();pendingBakedRoofs.delete(model);
   });
-  pendingBakedRoofs.set(model,{entry,loader,highURL,lowURL,timeoutMs,fallbackOnLoadError,registeredEntries,fetcher,promise});
+  pendingBakedRoofs.set(model,{entry,loader,highURL,lowURL,timeoutMs,fallbackOnLoadError,registeredEntries,fetcher,includeGutters,promise});
   return promise;
 }
