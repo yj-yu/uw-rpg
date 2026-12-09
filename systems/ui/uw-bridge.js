@@ -41,6 +41,18 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  $('ui-return').onclick=()=>{$('game-options').close();reset()};
  $('mp-chat-form').onsubmit=e=>{e.preventDefault()};
  addEventListener('keydown',e=>{if(e.repeat||e.target.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;if(e.code==='KeyO')window.__ui.openSettings();if(e.code==='KeyV')$('view-mode').click()});
+ // SNU audio port from #55, reconciled on current main. Review mode remains silent.
+ let audioVisits=progress.state.visited.length;
+ if(new URLSearchParams(location.search).get("review")!=="1"){
+   const named=D.b.filter(b=>b.n);
+   window.UWRPG.audioState=()=>{
+     const match=/^(\d{2}):(\d{2})$/.exec($("clock")?.textContent||"");
+     const minutes=match&&Number(match[1])<24&&Number(match[2])<60?Number(match[1])*60+Number(match[2]):720;
+     const pos=progress.position||player.position;
+     return {P:{x:pos.x,z:pos.z,riding:!player.visible},t:minutes,NAMED:named,camDist:orbit.distance,paused:w.uiPaused||!!document.querySelector("dialog[open]")||document.body.classList.contains("pn-edit")};
+   };
+   import("./gwanak-audio.js").then(()=>mountAudioSettings($("game-options"))).catch(error=>console.warn("Optional campus audio unavailable",error?.name));
+ }
  const menu=window.UWRPG.initGwanakUI(w);
  const hud=window.UWRPG.initGwanakPolish(w);
  const mini=$('mini'),c=mini.getContext('2d');
@@ -59,6 +71,26 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  }
  return {get paused(){return w.uiPaused||!!document.querySelector('dialog[open]')||document.body.classList.contains('pn-edit')},update(t){
    menu(t);hud(t);if(t-last<350)return;last=t;
+   if(progress.state.visited.length>audioVisits)window.__audio?.play("good");audioVisits=progress.state.visited.length;
    $('ui-level').textContent='Lv '+progress.rank;$('ui-cash').textContent=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(progress.state.cash);$('ui-visited').textContent=progress.state.visited.length;$('xp-fill').style.width=(progress.state.xp%200)/2+'%';$('ui-xp').textContent=progress.state.xp+' XP';drawMini();
  }};
+}
+
+/* SNU ui.js sound settings section: retain the slider and output pattern and controls.
+   Recorded tracks are not present in UW, so the recorded selector is deliberately omitted. */
+function mountAudioSettings(dialog){
+ const A=window.__audio;if(!A||!dialog||dialog.querySelector("#uw-audio-settings"))return;
+ const section=document.createElement("section");section.id="uw-audio-settings";
+ const sl=(k,l)=>`<label class="ui-sl"><span>${l}</span><input type="range" min="0" max="100" step="1" data-k="${k}" value="${Math.round(A.S[k]*100)}"><output>${Math.round(A.S[k]*100)}</output></label>`;
+ section.innerHTML=`<h3>Sound</h3>${sl("master","Master")}${sl("music","Music")}${sl("sfx","Effects")}${sl("amb","Ambience")}
+ <div class="ui-row"><span>Now playing</span><b id="ui-musNow">—</b><span style="flex:1"></span><button type="button" id="ui-musNext" disabled>Next song</button></div>
+ <label class="ui-chk"><input type="checkbox" id="ui-college"> Location-based music</label>
+ <div class="btns"><button type="button" id="ui-muteAll"></button><button type="button" id="ui-test">Test sound</button></div>
+ <p class="note">Music is composed and synthesized locally in your browser. Sound changes with campus location and the displayed game clock.</p>`;
+ dialog.insertBefore(section,dialog.querySelector("form"));
+ section.querySelectorAll("input[type=range]").forEach(inp=>{inp.addEventListener("input",()=>{inp.nextElementSibling.textContent=inp.value;A.unlock();A.set(inp.dataset.k,inp.value/100);});inp.addEventListener("keydown",e=>e.stopPropagation());});
+ const mb=section.querySelector("#ui-muteAll"),sync=()=>{mb.textContent=A.S.mute?"Unmute":"Mute all";mb.setAttribute("aria-pressed",String(A.S.mute));};sync();
+ mb.onclick=()=>{A.unlock();A.set("mute",!A.S.mute);sync();};
+ section.querySelector("#ui-test").onclick=()=>{A.unlock();setTimeout(()=>A.play("badge"),60);};
+ const cg=section.querySelector("#ui-college");cg.checked=A.S.college!==false;cg.onchange=()=>{A.unlock();A.set("college",cg.checked);};
 }
