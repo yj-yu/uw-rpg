@@ -1111,3 +1111,27 @@ test('blocked alternative never contributes six metres of unchecked chainage',()
   assert.deepEqual(p.mappedWayExtent,{lengthMetres:20,validatedApproachMetres:6,localEntryCount:1,sampledWayChainageMetres:6});
   assert(p.story.includes('6 m of sampled way chainage across 1 displayed local entry'));
 });
+
+
+test('sparse Lake Union outer rings with absent endpoints or intermediate nodes fail closed',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[0,8],[20,8],[20,20],[0,20],[0,8]];
+  const lake={name:'Lake Union',level:5.669,outer,holes:[]};
+  for(const index of [0,2,4]){
+    const sparse=outer.slice();delete sparse[index];
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{...lake,outer:sparse}]});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('sparse hole suppresses only water evidence and leaves valid research checkpoints unchanged',()=>{
+  const outer=[[-1300,180],[-1180,180],[-1180,240],[-1300,240],[-1300,180]];
+  const hole=[[-1260,195],[-1240,195],[-1240,210],[-1260,210],[-1260,195]];
+  delete hole[2];
+  const lake={name:'Lake Union',level:5.669,outer,holes:[hole]};
+  const terrain=terrainStub(()=>7);
+  const baseline=append([],world,open,terrain);
+  const actual=append([],world,open,{...terrain,polygons:[lake]});
+  assert.deepEqual(actual,baseline);
+  assert.equal(actual.length,2);
+});
