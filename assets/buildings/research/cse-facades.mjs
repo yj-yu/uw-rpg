@@ -1229,6 +1229,9 @@ export function researchPlan(b) {
     box("glass",side*1.91,0,.18+rise/2,.07,rise,2*half-.12);
     panels.at(-1).shape="gable";
     box("shade",side*1.96,0,.18+rise/2,.11,rise,.055);
+    // Estimated lower glazing shoe, continuous across the triangular end.
+    box("shade",side*1.94,0,.205,.10,.05,2*half-.12);
+    panels.at(-1).atriumEndSill=true;
    }
   }
  }

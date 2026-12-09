@@ -91,7 +91,7 @@ for(const b of hits){
    assert(du>=8.12+r+1||dv>=3.12+r+1);
   }
   const gable=p.panels.filter(a=>a.atriumRoof),base=gable.find(a=>a.mat==='metal');
-  assert.equal(gable.length,18);assert(base);
+  assert.equal(gable.length,20);assert(base);
   const slopes=gable.filter(a=>a.mat==='glass'&&!a.shape).sort((a,b)=>a.pitch-b.pitch);
   assert.equal(slopes.length,2);assert.equal(slopes[0].pitch,-.28);assert.equal(slopes[1].pitch,.28);
   for(const a of slopes){
@@ -100,7 +100,7 @@ for(const b of hits){
    assert(Math.abs(a.y-a.d/2*Math.sin(Math.abs(a.pitch))-p.h-.18)<1e-7);
    assert(Math.abs(a.d*Math.cos(a.pitch)-1.5)<1e-7);
   }
-  assert.equal(gable.filter(a=>a.mat==='shade').length,13);
+  assert.equal(gable.filter(a=>a.mat==='shade').length,15);
   const eaves=gable.filter(a=>a.mat==='shade'&&a.w===4&&a.d===.06);
   const purlins=gable.filter(a=>a.mat==='shade'&&a.w===3.88&&a.d===.065);
   assert.equal(eaves.length,2);assert.equal(purlins.length,2);
@@ -126,6 +126,18 @@ for(const b of hits){
    assert.equal(a.w,.07);assert.equal(a.d,2.88);assert.equal(a.pitch,0);
    const mullion=gable.find(q=>q.mat==='shade'&&q.w===.11&&Math.hypot(q.x-a.x,q.z-a.z)<.06);
    assert(mullion);assert.equal(mullion.ht,a.ht);
+  }
+  const endSills=gable.filter(a=>a.atriumEndSill);
+  assert.equal(endSills.length,2);
+  for(const sill of endSills){
+   const u=(sill.x-base.x)*Math.cos(sill.angle)-(sill.z-base.z)*Math.sin(sill.angle);
+   const v=(sill.x-base.x)*Math.sin(sill.angle)+(sill.z-base.z)*Math.cos(sill.angle);
+   assert(Math.abs(Math.abs(u)-1.94)<1e-7&&Math.abs(v)<1e-7);
+   assert.equal(sill.mat,'shade');assert.equal(sill.w,.10);assert.equal(sill.ht,.05);
+   assert(Math.abs(sill.y-sill.ht/2-p.h-.18)<1e-7);
+   const end=ends.find(a=>Math.hypot(a.x-sill.x,a.z-sill.z)<.04);
+   assert(end);assert.equal(sill.d,end.d);
+   assert(Math.abs(sill.y-sill.ht/2-(end.y-end.ht/2))<1e-7);
   }
   // Silver standing-seam crown: narrow joints, original corner clearance,
   // same rib count and full containment within each revised bay.
@@ -2062,13 +2074,13 @@ for(const b of hits){
    vertexSet.add([x,y,z].map(v=>Math.round(v*2)).join(','));
   }
   assert.equal(vertexSet.size,6);
-  const ga=geom.attributes, lobby=m.children.find(c=>c.name==='Allen lobby glazing');
-  assert.equal(ga.color.count,ga.position.count);
-  for(let i=0;i<ga.color.count;i++){
-   const c=Math.abs(ga.normal.getX(i))>.5?(ga.position.getY(i)>0?upper:lower):edge;
-   assert(Math.abs(ga.color.getX(i)-c.r)<1e-6);
-   assert(Math.abs(ga.color.getY(i)-c.g)<1e-6);
-   assert(Math.abs(ga.color.getZ(i)-c.b)<1e-6);
+  const gableAttrs=geom.attributes, lobby=m.children.find(c=>c.name==='Allen lobby glazing');
+  assert.equal(gableAttrs.color.count,gableAttrs.position.count);
+  for(let i=0;i<gableAttrs.color.count;i++){
+   const c=Math.abs(gableAttrs.normal.getX(i))>.5?(gableAttrs.position.getY(i)>0?upper:lower):edge;
+   assert(Math.abs(gableAttrs.color.getX(i)-c.r)<1e-6);
+   assert(Math.abs(gableAttrs.color.getY(i)-c.g)<1e-6);
+   assert(Math.abs(gableAttrs.color.getZ(i)-c.b)<1e-6);
   }
   const lobbyPlan=p.panels.filter(a=>a.mat==='lobby');
   assert(lobby?.isInstancedMesh);assert.equal(lobby.count,lobbyPlan.length);assert(lobby.count>0);
