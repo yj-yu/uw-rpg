@@ -113,7 +113,16 @@ export function flowlineSides(points,width){
 export function appendFlowlineSurface(dest,points,width,surfaceHeight,drape){
  const sides=flowlineSides(points,width);
  for(let i=1;i<sides.length;i++){
-  const [a,b]=sides[i-1],[c,d]=sides[i];
+  let [a,b]=sides[i-1],[c,d]=sides[i];
+  // The KAIST miter fallback chooses the outgoing normal at an almost
+  // reversed station. Viewed from the incoming segment that pair is flipped.
+  // Orient each end against its own segment before emitting the two convex
+  // triangles; otherwise they cross and leave a triangular gap in the ribbon.
+  // Keep the donor join positions and the original mapped centerline.
+  const dx=(c[0]+d[0]-a[0]-b[0])*.5,dz=(c[1]+d[1]-a[1]-b[1])*.5;
+  const side=(p,q)=>dx*(p[1]-q[1])-dz*(p[0]-q[0]);
+  if(side(a,b)<0)[a,b]=[b,a];
+  if(side(c,d)<0)[c,d]=[d,c];
   appendStreetTriangles(dest,[a,b,c],surfaceHeight,0,drape);
   appendStreetTriangles(dest,[b,d,c],surfaceHeight,0,drape);
  }

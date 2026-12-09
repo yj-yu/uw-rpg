@@ -1210,3 +1210,24 @@ test('nearest lake edge in a dry hole of another water part remains usable',()=>
   const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
   assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
 });
+
+test('journal locates independently sampled interior relief in walking order',()=>{
+  const h=x=>x<=10?6+.08*Math.max(0,3-Math.abs(x-7)):6-.12*Math.max(0,3-Math.abs(x-13));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert(p.story.includes('Primary sampled crest: 6.2 m NAVD88 at 3.0 m from its entry.'));
+  assert(p.story.includes('Alternative sampled depression: 5.6 m NAVD88 at 3.0 m from its entry.'));
+  assert(p.story.includes('does not establish drainage, accessibility or flooding'));
+  const reverse={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(append([],reverse,open,terrainStub(h)),[p]);
+});
+test('flat, monotonic, sub-display-threshold and blocked relief is not fabricated',()=>{
+  for(const h of [()=>6,x=>6+x*.1,x=>6+.01*Math.max(0,3-Math.abs(x-7))]){
+    const [p]=append([],gradeWorld,open,terrainStub(h));
+    assert(!p.story.includes('sampled crest:'));
+    assert(!p.story.includes('sampled depression:'));
+  }
+  const h=x=>x<=10?6:6-.12*Math.max(0,3-Math.abs(x-13));
+  const [p]=append([],gradeWorld,x=>x>11.5,terrainStub(h));
+  assert.equal(p.alternativeApproach,undefined);
+  assert(!p.story.includes('sampled depression:'));
+});

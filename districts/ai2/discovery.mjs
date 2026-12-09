@@ -500,6 +500,23 @@ function steepIntervalNote(section, label) {
   const grade=section.signedGradePercent;
   return label+': '+where+' from its entry, '+Math.abs(grade).toFixed(1)+'% '+(grade>0?'uphill':'downhill')+' (sampled model grade).';
 }
+// Locate a sampled interior crest or depression relative to both ends.
+// A 0.1 m display threshold avoids describing millimetre rounding noise
+// as a terrain feature. These are interpolated model samples, not surveys.
+function interiorReliefNotes(profile, label) {
+  if(!profile || profile.length<3)return [];
+  const first=profile[0].modelElevationMetres,last=profile.at(-1).modelElevationMetres;
+  let high=profile[1],low=profile[1];
+  for(const sample of profile.slice(2,-1)){
+    if(sample.modelElevationMetres>high.modelElevationMetres)high=sample;
+    if(sample.modelElevationMetres<low.modelElevationMetres)low=sample;
+  }
+  const notes=[];
+  const describe=(kind,s)=>label+' sampled '+kind+': '+s.modelElevationMetres.toFixed(1)+' m NAVD88 at '+s.distanceMetres.toFixed(1)+' m from its entry.';
+  if(high.modelElevationMetres-Math.max(first,last)>=.1-1e-8)notes.push(describe('crest',high));
+  if(Math.min(first,last)-low.modelElevationMetres>=.1-1e-8)notes.push(describe('depression',low));
+  return notes;
+}
 function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
@@ -550,6 +567,8 @@ function withFieldNotes(target) {
       notes.push('Alternative sampled model elevation range: '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m NAVD88; interpolated, not surveyed.');
     }
   }
+  const relief=[...interiorReliefNotes(profile,'Primary'),...interiorReliefNotes(target.alternativeApproachProfile,'Alternative')];
+  if(relief.length)notes.push(...relief,'Field task: compare interior relief with the entry and checkpoint elevations. A sampled crest or depression does not establish drainage, accessibility or flooding.');
   // Expose the steep interval as a fieldwork cue in the existing story
   // slot. A flat or unavailable interval is not a fabricated slope.
   const steep=steepIntervalNote(target.approachSteepestSection,'Primary steepest sampled interval');
