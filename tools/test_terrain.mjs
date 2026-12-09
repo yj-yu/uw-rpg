@@ -664,8 +664,13 @@ console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegress
   const bounds=[lat-6/110574,lon-2/scale,lat+2/110574,lon+6/scale];
   const square=(x,z)=>[[x-1,z-1],[x+1,z-1],[x+1,z+1],[x-1,z+1],[x-1,z-1]];
   const sample={origin:dem.origin,bounds,grid:{nx:2,nz:2,x:0,z:0,dx:4,dz:4,heights,verticalDatum:'NAVD88'},waterLevelDatum:'NAVD88',
-   water:[{name:'Lake Washington',level:5.1,outer:square(4,4),holes:[]},{name:'Lake Union',level:4.9,outer:square(20,20),holes:[]}],waterways:[]};
-  const scene=new T.Scene(),terrain=makeTerrain(T,scene,sample),geo=terrain.ground.geometry;
+   water:[{name:'Lake Washington',level:5.1,outer:square(4,4),holes:[]},{name:'Lake Union',level:4.9,outer:square(2,2),holes:[]}],waterways:[]};
+  // Both synthetic lake polygons must remain inside the 8 m fixture extent.
+   // The second square avoids all four DEM vertices, preserving the original
+   // wet/dry color comparison. The old out-of-bounds fixture must be rejected.
+   const displaced={...sample,water:[sample.water[0],{...sample.water[1],outer:square(20,20)}]};
+   assert.throws(()=>makeTerrain(T,new T.Scene(),displaced),/NHD water polygon outside Seattle bounds/);
+   const scene=new T.Scene(),terrain=makeTerrain(T,scene,sample),geo=terrain.ground.geometry;
   const pos=geo.attributes.position,normals=geo.attributes.normal,actual=geo.attributes.color.array;
   const [minH,maxH]=oldRange(heights),span=Math.max(1,maxH-minH);
   const low=new T.Color(0x617b58),mid=new T.Color(0x789568),high=new T.Color(0x98a27b),c=new T.Color();
