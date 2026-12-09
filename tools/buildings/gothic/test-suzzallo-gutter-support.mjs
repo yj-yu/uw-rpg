@@ -53,7 +53,7 @@ const checkFit=heights=>{
   const fit=fitSuzzalloGutterSupport(data,heights);check(fit,'valid support');
   for(let side=0;side<2;side++){
     const start=side*168,end=start+168,base=Math.min(...Array.from(fit.positions.slice(start,end)).filter((v,i)=>i%3===1));
-    const h=heights.slice(side*10,(side+1)*10);
+    const h=heights.slice(side*15,(side+1)*15);
     check(Math.abs(base-Math.max(...h)-.002)<.000003,'2 mm minimum clearance');
     check(base-Math.min(...h)<=.006003,'bounded maximum clearance');
     for(let i=start;i<end;i++){
@@ -64,10 +64,15 @@ const checkFit=heights=>{
   return fit;
 };
 const actual=checkFit(hits.map(h=>h.y));
-const shifted=checkFit([...Array(10).fill(20.423),...Array(10).fill(20.378)]);
+const shifted=checkFit([...Array(15).fill(20.423),...Array(15).fill(20.378)]);
 check(shifted.offsets[0]>.02&&shifted.offsets[1]<-.02,'independent channel placement');
-checkFit([20.4,20.404,...Array(18).fill(20.401)]);
-for(const bad of [[20.4],[NaN,...Array(19).fill(20.4)],[Infinity,...Array(19).fill(20.4)],[20.426,...Array(19).fill(20.4)],[20.405,...Array(19).fill(20.4)]])
+checkFit([20.4,20.404,...Array(28).fill(20.401)]);
+// Outer/inner edge and centre probes must all contribute to the support fit.
+for(const k of [0,1,2,12,13,14,15,16,17,27,28,29]){
+  const h=Array(30).fill(20.4);h[k]=20.405;
+  check(fitSuzzalloGutterSupport(data,h)===null,'raised perimeter or centre rejected');
+}
+for(const bad of [[20.4],[NaN,...Array(29).fill(20.4)],[Infinity,...Array(29).fill(20.4)],[20.426,...Array(29).fill(20.4)],[20.405,...Array(29).fill(20.4)]])
   check(fitSuzzalloGutterSupport(data,bad)===null,'invalid support rejected');
 check(Math.min(...Array.from(data.positions).filter((_,i)=>i%3===1))>20.401,'input plan unchanged');
 return {triangles,probes:hits.length,height:hits[0].y,offsets:actual.offsets,shifted:shifted.offsets};
