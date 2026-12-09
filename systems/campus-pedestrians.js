@@ -91,6 +91,8 @@ function publicPath(tags) {
 }
 // Verified OSM Northlake sidewalk identity also used by Ai2 discovery PR #50.
 // No copied discovery/terrain logic; this is an ambient NPC anchor only.
+const validPathPoints=points=>Array.isArray(points)&&points.length>=2&&
+  points.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
 export function districtPedestrianPlaces(roads, anchors, blocked) {
   const names=['The Ave','University Village Promenade','Burke-Gilman Trail'];
   const result=[];
@@ -99,7 +101,7 @@ export function districtPedestrianPlaces(roads, anchors, blocked) {
     if(p&&!blocked(p.x,p.z,.36))result.push([name,p.x,p.z]);
   }
   const ways=roads.filter(r=>String(r.id)==='607520191'&&r.tags?.highway==='footway'&&r.tags.footway==='sidewalk'&&publicPath(r.tags));
-  if(ways.length===1){
+  if(ways.length===1&&validPathPoints(ways[0].points)){
     const pts=ways[0].points;
     const segments=pts.slice(1).map((b,i)=>{
       const a=pts[i];return {x:(a[0]+b[0])/2,z:(a[1]+b[1])/2,length:Math.hypot(b[0]-a[0],b[1]-a[1])};
@@ -158,8 +160,7 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       // Split long OSM ways into continuous local walks rather than dropping
       // them. Adapt the mapped-people PR #38 (6058753) and KAIST vehicles.js
       // cumulative-distance route approach. No synthetic links or coordinates.
-      if(!Array.isArray(way.points)||way.points.length<2||
-         way.points.some(p=>!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1])))continue;
+      if(!validPathPoints(way.points))continue;
       let nearest=Infinity,distance=0,segments=[];
       const flush=()=>{
         if(nearest<68&&distance>=19)paths.push({way,segments,distance,nearest});
