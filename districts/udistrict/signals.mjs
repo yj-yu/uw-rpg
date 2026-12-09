@@ -135,7 +135,12 @@ export function paintSignals(T,scene,plan,height){
   const ped=offset(s,s.pedYaw,.19);
   part('ped',box(.34,.43,.23),0x262b2e,ped[0],base+2.45,ped[1],s.pedYaw);
   const face=offset(s,s.pedYaw,.315);
-  part('pedFace',box(.28,.34,.025),0x45494b,face[0],base+2.45,face[1],s.pedYaw);
+  // Two dark, unlit optical windows and the housing's central divider.
+  // This is an illustrative pedestrian head, not a live WALK indication
+  // or a claim about the installed SDOT model. Share one existing batch.
+  for(const dy of [-.09,.09]){
+   part('pedFace',box(.28,.14,.025),0x353b3e,face[0],base+2.45+dy,face[1],s.pedYaw);
+  }
  }
  for(const [name,b] of batches){
   if(name==='visor')b.mat.side=T.DoubleSide;
