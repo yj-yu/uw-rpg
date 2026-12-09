@@ -1310,3 +1310,21 @@ test('a separate mapped edge two millimetres away is not treated as numerical ro
   assert(p.waterEvidence);
   assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,6.5);
 });
+
+
+test('retraced short OSM segments cannot manufacture a six-metre approach',()=>{
+  const road={...water,points:[[0,0],[4,0],[0,0],[4,0],[0,0]]};
+  const w={...world,roads:[road]};
+  assert.deepEqual(select(w,open,()=>7),[]);
+  assert.deepEqual(select({...w,roads:[{...road,points:road.points.slice().reverse()}]},open,()=>7),[]);
+});
+test('a retraced candidate falls back to a genuine continuous approach in either node order',()=>{
+  const road={...water,points:[[0,0],[8,0],[5,0]]};
+  const w={...world,roads:[road]};
+  const [target]=select(w,open,()=>7);
+  assert(target);
+  assert.equal(target.x,2);
+  assert.deepEqual(target.approach.points,[[8,0],[2,0]]);
+  assert.equal(target.alternativeApproach,undefined);
+  assert.deepEqual(select({...w,roads:[{...road,points:road.points.slice().reverse()}]},open,()=>7),[target]);
+});
