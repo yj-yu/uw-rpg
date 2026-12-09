@@ -1328,3 +1328,20 @@ test('sampled shoreline offset profiles omit unvalidated and crop-ambiguous appr
   const [n]=append([],w,open,{...terrain,polygons:[]});
   assert.equal(n.waterBoundaryProfileEvidence,undefined);
 });
+
+test('Commons field task compares both validated arrival headings without moving the checkpoint',()=>{
+  const road={...sidewalk,points:[[0,0],[20,0]]};
+  const w={...world,roads:[road],buildings:[commonsFixture]};
+  const [p]=append([],w,open,terrainStub());
+  assert.deepEqual(p.commonsAlternativeOrientationEvidence,{arrivalHeadingDegrees:270,offsetDegrees:-90,direction:'left'});
+  assert(p.story.includes('From the other validated local entry, the exterior observation is left (90 degrees)'));
+  const [q]=append([],{...w,roads:[{...road,points:road.points.slice().reverse()}]},open,terrainStub());
+  assert.deepEqual(q,p);
+});
+test('Commons alternative orientation is omitted when the second approach is blocked',()=>{
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}],buildings:[commonsFixture]};
+  const [p]=append([],w,x=>x>11.5,terrainStub());
+  assert(p.commonsOrientationEvidence);
+  assert.equal(p.commonsAlternativeOrientationEvidence,undefined);
+  assert(!p.story.includes('From the other validated local entry'));
+});
