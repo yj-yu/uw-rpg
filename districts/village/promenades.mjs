@@ -708,10 +708,13 @@ export function villagePavedFootprintClearance(world){
 // are visual proxies, not surveyed plants.
 export function villageGardenSites(world,blocked,height){
  const center=villageCenter(world);if(!center)return [];
- const sites=[],step=3.2,limit=96;
+ const sites=[],step=3.2,limit=96,empty=[];
  // Reuse the mapped planting reservation, excluding the garden parent itself.
  // More specific OSM beds, scrub and artificial turf retain their own landcover.
  const nearPlanting=villagePlantingClearance(world,false);
+ // Use the same KAIST parcel and SNU occupancy guards in both passes.
+ const free=(px,pz,radius)=>!nearPlanting(px,pz,radius)&&villageFurnitureFootprintFree(world,blocked,px,pz,radius)&&
+  villageFurnitureFlatOK(height,px,pz,radius)&&!sites.some(s=>Math.hypot(px-s.x,pz-s.z)<2.5);
  let seed=346911;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const areas=(world.areas||[]).filter(a=>a.tags?.leisure==='garden'&&isGroundTagged(a.tags)&&validClosedRing(a.points));
@@ -719,15 +722,34 @@ export function villageGardenSites(world,blocked,height){
   const b=ringBounds(area.points),x0=Math.max(b.minX,center[0]-RADIUS),x1=Math.min(b.maxX,center[0]+RADIUS);
   const z0=Math.max(b.minZ,center[1]-RADIUS),z1=Math.min(b.maxZ,center[1]+RADIUS);
   if(x0>=x1||z0>=z1)continue;
+  const before=sites.length;
   for(let z=z0;z<z1;z+=step)for(let x=x0;x<x1;x+=step){
    if(sites.length>=limit)return sites;
    const px=x+random()*step,pz=z+random()*step,radius=.48+random()*.27,h=.48+random()*.34,turn=random(),tone=random();
    if(px>x1||pz>z1)continue;
    const hit=ringClearance(px,pz,b.ring);
-   if(!hit.inside||hit.edge<radius+.15||nearPlanting(px,pz,radius)||!villageFurnitureFootprintFree(world,blocked,px,pz,radius)||
-      !villageFurnitureFlatOK(height,px,pz,radius)||sites.some(s=>Math.hypot(px-s.x,pz-s.z)<2.5))continue;
+   if(!hit.inside||hit.edge<radius+.15||!free(px,pz,radius))continue;
    sites.push({id:area.id,x:px,z:pz,y:height(px,pz),radius,h,turn,tone});
   }
+  if(sites.length===before)empty.push({area,b,x0,x1,z0,z1});
+ }
+ // The donor's coarse jittered grid can miss a small mapped garden entirely.
+ // Only after the original pass, probe bounded cell centres in empty parcels.
+ // Odd counts include the bounding-box centre; cap work at 33*33 per parcel.
+ // Keep the previous minimum proxy size, edge buffer and all occupancy guards.
+ // This is a procedural planting estimate, never an observed plant position.
+ for(const {area,b,x0,x1,z0,z1} of empty){
+  if(sites.length>=limit)break;
+  const radius=.48,h=.48;
+  const nx=Math.min(33,2*Math.ceil((x1-x0)/1.6)+1),nz=Math.min(33,2*Math.ceil((z1-z0)/1.6)+1);
+  let best=null,bestEdge=radius+.15;
+  for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){
+   const x=x0+(ix+.5)*(x1-x0)/nx,z=z0+(iz+.5)*(z1-z0)/nz;
+   const hit=ringClearance(x,z,b.ring);
+   if(!hit.inside||hit.edge<bestEdge||(best&&hit.edge===bestEdge)||!free(x,z,radius))continue;
+   best={x,z};bestEdge=hit.edge;
+  }
+  if(best)sites.push({id:area.id,...best,y:height(best.x,best.z),radius,h,turn:random(),tone:random()});
  }
  return sites;
 }
