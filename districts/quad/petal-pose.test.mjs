@@ -25,7 +25,15 @@ test('mapped grove poses preserve centimeter-scale depth and DEM clearance',()=>
     const row={x,z,phase:.29,speed:.097,angle:1.2,reach:3.6,size:.062};
     const age=i*.037,p=pose(row,age),fall=(row.phase+age*row.speed)%1;
     const [px,py,pz]=p.position;
-    assert(Math.abs(py-height(px,pz)-.13-row.reach*(1-fall))<1e-9);
+    const start=age-fall/row.speed, end=start+1/row.speed;
+    const releaseAngle=row.angle+start*.81, landingAngle=row.angle+8+end*.81;
+    const release=height(row.x+Math.sin(releaseAngle)*.31,row.z+Math.cos(releaseAngle*.77)*.35)+.13+row.reach;
+    const landing=height(row.x+1.12+Math.sin(landingAngle)*.31,row.z+Math.cos(landingAngle*.77)*.35-.74)+.13;
+    const expected=release+(landing-release)*fall;
+    assert(release>landing, 'mapped Quad trajectory must descend');
+    assert(Math.abs(py-Math.max(height(px,pz)+.13,expected))<1e-9);
+    assert(py>=height(px,pz)+.13-1e-9);
+    if(expected<=height(px,pz)+.13)assert.equal(p.scale[0],0);
     assert(p.scale.every(s=>s===p.scale[0]&&s>=0&&s<=row.size));
     assert(.28*p.scale[2]<=.01736+1e-10);
   }
@@ -43,4 +51,30 @@ test('visibility agrees with the nearest mapped tree in either OSM order',()=>{
     assert.equal(petalGroveVisible([...trees].reverse(),view),expected);
   }
   assert.equal(petalGroveVisible([], {x:0,z:0}),false);
+});
+
+test('airborne descent follows fixed cycle endpoints on a sloped DEM',()=>{
+  const row={x:0,z:0,phase:0,speed:.1,angle:.2,reach:3.6,size:.045};
+  const slope=(x,z)=>.42*x-.17*z;
+  let previous=Infinity, visible=0;
+  for(let i=0;i<1000;i++){
+    const p=pose(row,i*.0099,slope),[x,y,z]=p.position;
+    assert(y>=slope(x,z)+.13-1e-9);
+    if(p.scale[0]>0){
+      assert(y<=previous+1e-9,'visible petal must not rise with the slope');
+      previous=y;visible++;
+    }
+  }
+  assert(visible>900);
+  const flat=pose(row,4,()=>5);
+  assert(Math.abs(flat.position[1]-(5+.13+3.6*.6))<1e-9);
+});
+test('a terrain ridge occludes a petal instead of pushing visible geometry upward',()=>{
+  const row={x:0,z:0,phase:0,speed:.1,angle:0,reach:3.6,size:.045};
+  const age=4,fall=.4,flutter=fall*8+age*.81;
+  const x=fall*1.12+Math.sin(flutter)*.31,z=Math.cos(flutter*.77)*.35-fall*.74;
+  const ridge=(px,pz)=>Math.hypot(px-x,pz-z)<.03?9:0;
+  const p=pose(row,age,ridge);
+  assert.deepEqual(p.scale,[0,0,0]);
+  assert(Math.abs(p.position[1]-9.13)<1e-9);
 });
