@@ -80,6 +80,15 @@ try{
   assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[s.x,s.z]));
   await page.screenshot({path:'village-review/mapped-garden.png'});
  }
+ const tufts=await page.evaluate(()=>{
+  const mesh=window.__villagePaving?.parent?.getObjectByName('University Village mapped garden tuft proxies');
+  return mesh?{count:mesh.count,sites:mesh.userData.sites}:null;
+ });
+ if(tufts?.count){
+  const s=tufts.sites[0];
+  assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[s.x,s.z]));
+  await page.screenshot({path:'village-review/mapped-garden-tuft.png'});
+ }
  const turf=await page.evaluate(()=>{
   return (window.__villageTurf||[]).map(mesh=>{
    const g=mesh.geometry,p=g.attributes.position,idx=g.index;
@@ -101,8 +110,8 @@ try{
   await page.screenshot({path:'village-review/'+t.file});
  }
  assert.deepEqual(errors,[]);
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardens,turf,errors},null,2));
- console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices,'rendered garden shrub proxies:',gardens?.count??0);
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardens,tufts,turf,errors},null,2));
+ console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices,'rendered garden shrub proxies:',gardens?.count??0,'rendered garden tuft proxies:',tufts?.count??0);
 }finally{
  try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
 }
