@@ -26,6 +26,27 @@ export function validateGrid(g){
     !Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
     !denseEvery(g.heights,h=>Number.isFinite(h)&&h>=-100&&h<=300))throw Error('Invalid Seattle DEM');
 }
+// Reuse the existing UW publication extent guard at runtime as well. It
+// validates the independent NHD inventory, not optional OSM overlays.
+function verifyHydrographyExtent(terrain){
+ const [lon,lat]=terrain.origin,[south,west,north,east]=terrain.bounds;
+ const sx=111320*Math.cos(lat*Math.PI/180),sz=110574;
+ const x0=(west-lon)*sx,x1=(east-lon)*sx,z0=(lat-north)*sz,z1=(lat-south)*sz;
+ // import_terrain.py clips NHD before converting to local meters and rounds
+ // to millimeters. Allow rounding only, not displaced/off-map geometry.
+ const epsilon=.001;
+ const within=([x,z])=>x>=x0-epsilon&&x<=x1+epsilon&&z>=z0-epsilon&&z<=z1+epsilon;
+ for(const p of terrain.water){
+  if(!p.outer.every(within)||!p.holes.every(h=>h.every(within)))
+   throw Error('NHD water polygon outside Seattle bounds');
+ }
+ for(const w of terrain.waterways){
+  if(!w.points.every(within))throw Error('NHD flowline outside Seattle bounds');
+  const first=w.points[0];
+  if(!w.points.some(p=>p[0]!==first[0]||p[1]!==first[1]))
+   throw Error('Collapsed NHD flowline');
+ }
+}
 // Promote the existing Seattle CI extent checks into the runtime adapter.
 // Pixel centers are half a cell inside the geographic bounds. Never accept
 // another datum or a shifted/reversed grid merely because its array is valid.
@@ -56,6 +77,7 @@ export function validateTerrainDataset(data){
  if(!denseEvery(data.water,p=>p&&Number.isFinite(p.level)&&ring(p.outer)&&denseEvery(p.holes,ring)))throw Error('Invalid Seattle NHD water polygon or level');
  if(!['Lake Washington','Lake Union'].every(name=>data.water.some(p=>p.name===name)))throw Error('Missing Seattle lake polygons');
  if(!denseEvery(data.waterways,w=>w&&validFlowlinePoints(w.points)&&(w.width==null||(Number.isFinite(w.width)&&w.width>0))))throw Error('Invalid Seattle waterway centerline');
+ verifyHydrographyExtent(data);
 }
 // Reuse the KAIST-derived terrain triangle clipper and road fan for NHD/OSM
 // centerline ribbons. Widths remain visual estimates, not surveyed banks.
@@ -73,7 +95,7 @@ export function osmWaterwayLines(ways){
  // USGS DEM and independent NHD inventory. Reuse the dense coordinate guard
  // from this adapter rather than synthesizing missing vertices.
  return (Array.isArray(ways)?ways:[]).filter(w=>{
-  if(!w||!validFlowlinePoints(w.points))return false;
+  if(!w||!validFlowlinePoints(w.points)||!w.points.some(p=>p[0]!==w.points[0][0]||p[1]!==w.points[0][1]))return false;
   const t=w.tags||{};
   // Both upstream road engines skip their r.tu segments. Extend the same
   // surface-only rule to explicit buried/pressurised Seattle OSM courses.
@@ -240,8 +262,11 @@ export function waterwayOverlays(lines,height,waterAt,drape){
  }
  return {stream,channel};
 }
-export function makeTerrain(T,scene,data,skyUniforms){
+export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
+ // Validate the original USGS/NHD payload before optional OSM lines are
+ // appended. Missing NHD must not be disguised by a valid OSM inventory.
  validateTerrainDataset(data);
+ const lines=[...data.waterways,...osmWaterwayLines(osmWays)];
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
  const polygons=(data.water||[]).map(waterBounds);
  const waterAt=makeWaterLookup(polygons);
@@ -278,7 +303,7 @@ export function makeTerrain(T,scene,data,skyUniforms){
  for(const p of polygons){const s=makePath(p.outer,new T.Shape());for(const h of p.holes)s.holes.push(makePath(h,new T.Path()));const g=new T.ShapeGeometry(s);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,waterMat);m.position.y=p.level;m.name=p.name||'NHD waterbody';scene.add(m)}
  // Flowline widths are cartographic approximations; centreline geometry is from WA Ecology NHD.
  const drape=terrainClip([x,z,x+dx*(nx-1),z+dz*(nz-1)],geo);
- const {stream,channel}=waterwayOverlays(data.waterways||[],height,waterAt,drape);
+ const {stream,channel}=waterwayOverlays(lines,height,waterAt,drape);
  const addOverlay=(bin,material,name)=>{
   if(!bin.index.length)return;
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(bin.position,3));g.setIndex(bin.index);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name=name;scene.add(mesh);
@@ -286,5 +311,5 @@ export function makeTerrain(T,scene,data,skyUniforms){
  addOverlay(stream,waterMat,'Washington Ecology NHD and OSM centerline surfaces (estimated widths)');
  if(channel.index.length)addOverlay(channel,new T.MeshStandardMaterial({color:0x77745b,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),'OSM intermittent/seasonal channel (schematic, flow unverified)');
  const defaultLevel=polygons.find(p=>/lake washington/i.test(p.name))?.level??5.1;
- return {height,wet,waterAt,waterLevel:defaultLevel,polygons,ground,grid:{nx,nz,dx,dz},flowlines:(data.waterways||[]).length};
+ return {height,wet,waterAt,waterLevel:defaultLevel,polygons,ground,grid:{nx,nz,dx,dz},flowlines:lines.length};
 }
