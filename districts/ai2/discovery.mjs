@@ -617,6 +617,16 @@ function withFieldNotes(target) {
       notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    // Use only the same independently validated local DEM samples. A low
+    // dry-ground sample is not evidence of inundation or underwater depth.
+    for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
+      if(!profile?.length)continue;
+      const low=profile.reduce((a,b)=>b.modelElevationMetres<a.modelElevationMetres?b:a);
+      const high=profile.reduce((a,b)=>b.modelElevationMetres>a.modelElevationMetres?b:a);
+      const signed=v=>(Math.round(v*10)/10||0).toFixed(1);
+      notes.push(label+' sampled ground minus model water: '+signed(low.modelElevationMetres-w.modelWaterLevelMetres)+' to '+signed(high.modelElevationMetres-w.modelWaterLevelMetres)+' m; lowest sample '+low.distanceMetres.toFixed(1)+' m from its entry.');
+    }
+    notes.push('Field task: compare the two elevation references where available. These dry-route samples do not predict flooding or water depth.');
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
   }

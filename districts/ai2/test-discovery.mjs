@@ -1258,3 +1258,28 @@ test('valid dry hole remains usable under ring reversal, and distant invalid top
   const reversed={...other,outer:other.outer.slice().reverse(),holes:other.holes.map(h=>h.slice().reverse())};
   assert.deepEqual(append([],w,open,{...terrainStub(()=>7),polygons:[distant,reversed,lake]}),a);
 });
+
+
+test('waterfront journal compares validated route elevation ranges to the same model water level',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const h=x=>6+Math.abs(x-10)*.1;
+  const [p]=append([],w,open,{...terrainStub(h),polygons:[lake]});
+  assert(p.waterEvidence);
+  assert(p.story.includes('Primary sampled ground minus model water: 0.3 to 0.9 m; lowest sample 6.0 m from its entry.'));
+  assert(p.story.includes('Alternative sampled ground minus model water: 0.3 to 0.9 m; lowest sample 6.0 m from its entry.'));
+  assert(p.story.includes('do not predict flooding or water depth'));
+  const reverse={...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(append([],reverse,open,{...terrainStub(h),polygons:[lake]}),[p]);
+});
+test('water-level comparison is omitted for unavailable shore evidence or a blocked alternate approach',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const [missing]=append([],w,open,{...terrainStub(()=>5.5),polygons:[]});
+  assert(!missing.story.includes('sampled ground minus model water:'));
+  const [p]=append([],w,x=>x>11.5,{...terrainStub(()=>5.5),polygons:[lake]});
+  assert(p.waterEvidence);
+  assert(p.story.includes('Primary sampled ground minus model water: -0.2 to -0.2 m'));
+  assert(!p.story.includes('Alternative sampled ground minus model water:'));
+  assert(p.story.includes('do not predict flooding or water depth'));
+});
