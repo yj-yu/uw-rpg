@@ -68,6 +68,23 @@ const group=paintSignals(T,scene,a,h);
 assert.equal(group.userData.count,2);
 assert.equal(group.children.length,9);
 const matrix=new T.Matrix4(),pos=new T.Vector3();
+const pedFace=group.children.find(m=>m.name==='pedFace');
+const pedBody=group.children.find(m=>m.name==='ped');
+assert.equal(pedFace.count,2*a.sites.length);
+assert.equal(pedFace.geometry.parameters.height,.14);
+assert.equal(pedFace.material.emissive.getHex(),0);
+for(let i=0;i<a.sites.length;i++){
+ const s=a.sites[i],forward=[Math.sin(s.pedYaw),Math.cos(s.pedYaw)];
+ pedBody.getMatrixAt(i,matrix);
+ const body=new T.Vector3().setFromMatrixPosition(matrix);
+ for(let j=0;j<2;j++){
+  pedFace.getMatrixAt(i*2+j,matrix);pos.setFromMatrixPosition(matrix);
+  assert(Math.abs(pos.y-body.y-[-.09,.09][j])<1e-5);
+  assert(Math.abs((pos.x-body.x)*forward[0]+(pos.z-body.z)*forward[1]-.125)<1e-5);
+  assert(Math.abs((pos.x-body.x)*forward[1]-(pos.z-body.z)*forward[0])<1e-5);
+ }
+}
+assert(.18-pedFace.geometry.parameters.height>.039);
 const visors=group.children.find(m=>m.name==='visor');
 assert.equal(visors.count,6);
 assert.equal(visors.geometry.parameters.openEnded,true);
@@ -141,7 +158,7 @@ assert.equal(partial.userData.rejectedGeometry,1);
 assert.deepEqual(partial.userData.renderedIds,[a.sites[1].id]);
 assert.equal(partial.children.length,9);
 for(const mesh of partial.children){
- assert.equal(mesh.count,mesh.name==='visor'?3:1);
+ assert.equal(mesh.count,mesh.name==='visor'?3:mesh.name==='pedFace'?2:1);
  assert(mesh.instanceMatrix.array.every(Number.isFinite));
  assert(Number.isFinite(mesh.boundingSphere.radius));
 }
