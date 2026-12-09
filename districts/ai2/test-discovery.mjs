@@ -1140,3 +1140,22 @@ test('valid unnamed NHD water does not suppress the Lake Union observation',()=>
   const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[other,lake]});
   assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
 });
+
+
+test('rolling alternative reports its own cumulative effort and elevation range in the journal',()=>{
+  const h=x=>x<=10?6:6+.1*Math.max(0,3-Math.abs(x-13));
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert.equal(p.approach.netRiseMetres,0);
+  assert.equal(p.alternativeApproach.netRiseMetres,0);
+  assert(p.story.includes('Sampled cumulative ascent 0.0 m; descent 0.0 m.'));
+  assert(p.story.includes('Alternative sampled cumulative ascent 0.3 m; descent 0.3 m.'));
+  assert(p.story.includes('Alternative sampled model elevation range: 6.0–6.3 m NAVD88; interpolated, not surveyed.'));
+  const reversed={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(append([],reversed,open,terrainStub(h)),[p]);
+});
+test('blocked alternative never contributes cumulative or elevation range journal notes',()=>{
+  const [p]=append([],gradeWorld,x=>x>11.5,terrainStub(()=>7));
+  assert(p);assert.equal(p.alternativeApproach,undefined);
+  assert(!p.story.includes('Alternative sampled cumulative ascent'));
+  assert(!p.story.includes('Alternative sampled model elevation range'));
+});

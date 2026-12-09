@@ -528,6 +528,14 @@ function withFieldNotes(target) {
     if(Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
+    // Compare cumulative effort using the same independently validated samples.
+    // Net rise alone can conceal a crest or dip along a rolling approach.
+    notes.push('Alternative sampled cumulative ascent '+alt.sampledAscentMetres.toFixed(1)+' m; descent '+alt.sampledDescentMetres.toFixed(1)+' m.');
+    const alternativeProfile=target.alternativeApproachProfile;
+    if(alternativeProfile?.length){
+      const elevations=alternativeProfile.map(s=>s.modelElevationMetres);
+      notes.push('Alternative sampled model elevation range: '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m NAVD88; interpolated, not surveyed.');
+    }
   }
   // Expose the steep interval as a fieldwork cue in the existing story
   // slot. A flat or unavailable interval is not a fabricated slope.
