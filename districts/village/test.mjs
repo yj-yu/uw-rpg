@@ -612,6 +612,12 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert(mesh.material[1].bumpMap.isDataTexture);assert.equal(mesh.material[1].bumpScale,.004);
  assert.equal(mesh.material[1].map.colorSpace,T.SRGBColorSpace);
  assert.equal(mesh.material[1].map.wrapS,T.RepeatWrapping);
+ // SNU's capped anisotropic surface sampling, not the indexed grain lookup.
+ for(const map of [aggregate,mesh.material[1].map,mesh.material[1].bumpMap]){
+  assert.equal(map.anisotropy,8);assert.equal(map.wrapS,T.RepeatWrapping);
+  assert.equal(map.wrapT,T.RepeatWrapping);assert.equal(map.magFilter,T.LinearFilter);
+  assert.equal(map.minFilter,T.LinearMipmapLinearFilter);assert.equal(map.generateMipmaps,true);
+ }
  for(let i=0;i<p.count;i++){
   assert(Math.abs(uv.getX(i)-p.getX(i)/.24)<1e-5);
   assert(Math.abs(uv.getY(i)-p.getZ(i)/.24)<1e-5);
@@ -623,6 +629,7 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert.deepEqual(grain.image.data,roadGrain().bytes);
  assert.equal(grain.minFilter,T.NearestFilter);assert.equal(grain.magFilter,T.NearestFilter);
  assert.equal(grain.colorSpace,T.NoColorSpace);assert.equal(grain.generateMipmaps,false);
+ assert.equal(grain.anisotropy,1);
  assert(shader.fragmentShader.includes('uniform sampler2D villageStoneGrain;'));
  assert(shader.fragmentShader.includes('tile=vMapUv*vec2(1.,2.)'));
  assert(shader.fragmentShader.includes('tile.x+=.5*mod(floor(tile.y),2.)'));
@@ -882,6 +889,12 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert(g.index.count>0);
   assert.equal(m.material,result.meshes[0].material);
   assert.equal(m.material.map.colorSpace,T.SRGBColorSpace);
+  assert.equal(m.material.map.anisotropy,8);
+  assert.equal(m.material.map.wrapS,T.RepeatWrapping);
+  assert.equal(m.material.map.wrapT,T.RepeatWrapping);
+  assert.equal(m.material.map.magFilter,T.LinearFilter);
+  assert.equal(m.material.map.minFilter,T.LinearMipmapLinearFilter);
+  assert.equal(m.material.map.generateMipmaps,true);
   assert.equal(m.material.vertexColors,true);
   assert.equal(g.attributes.color.count,p.count);
   for(let i=0;i<p.count;i++){

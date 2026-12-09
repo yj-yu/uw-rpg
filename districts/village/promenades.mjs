@@ -55,17 +55,26 @@ export function applyVillageStoneTone(material,grain){
  material.customProgramCacheKey=()=> 'village-stone-tone-v1';
 }
 
+// SNU textures.js ground() (blob 92d0a248717248a8267ed92c13c4f032dbdd2d0a)
+// caps ground-detail anisotropy at 8. Three r160 WebGLTextures clamps the
+// requested value to the GPU capability, so no shared renderer dependency.
+// Keep indexed grain lookups nearest-filtered; only physical surface tiles use this.
+function villageSurfaceSampling(T,texture){
+ texture.wrapS=texture.wrapT=T.RepeatWrapping;
+ texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
+ texture.generateMipmaps=true;texture.anisotropy=8;
+ return texture;
+}
+
 const villagePaversByScene=new WeakMap();
 function villagePaverTextures(T,scene){
  let textures=villagePaversByScene.get(scene);
  if(!textures){
   const map=new T.DataTexture(paverPixels(),64,64);
-  map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
-  map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
+  villageSurfaceSampling(T,map);
   map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true;
   const bumpMap=new T.DataTexture(paverReliefPixels(),64,64);
-  bumpMap.wrapS=bumpMap.wrapT=T.RepeatWrapping;bumpMap.magFilter=T.LinearFilter;
-  bumpMap.minFilter=T.LinearMipmapLinearFilter;bumpMap.generateMipmaps=true;bumpMap.needsUpdate=true;
+  villageSurfaceSampling(T,bumpMap);bumpMap.needsUpdate=true;
   const {size,bytes}=roadGrain(),grain=new T.DataTexture(bytes,size,size);
   grain.minFilter=grain.magFilter=T.NearestFilter;grain.generateMipmaps=false;
   grain.needsUpdate=true;
@@ -359,8 +368,7 @@ function villageConcreteTexture(T,scene){
   const {size,bytes}=roadGrain();
   const pixels=bytes.map((value,index)=>index%4===3?255:Math.min(255,Math.round(195+value*.32)));
   map=new T.DataTexture(pixels,size,size);
-  map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;
-  map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
+  villageSurfaceSampling(T,map);
   map.repeat.set(.24/2,.24/2);map.needsUpdate=true;
   villageConcreteByScene.set(scene,map);
  }
@@ -891,9 +899,7 @@ export function addVillageTurf(T,scene,world,height,ground){
   }
   if(!material){
    const texture=new T.DataTexture(villageTurfPixels(),128,128);
-   texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=T.RepeatWrapping;
-   texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
-   texture.generateMipmaps=true;texture.needsUpdate=true;
+   texture.colorSpace=T.SRGBColorSpace;villageSurfaceSampling(T,texture);texture.needsUpdate=true;
    material=new T.MeshStandardMaterial({map:texture,vertexColors:true,roughness:.96,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
   }
