@@ -26,7 +26,8 @@ export function runSupportTests(THREE, check){
   check(Math.abs(probe(12,-7).y-6.1)<1e-6,'hidden upper geometry excluded');
   root.visible=false;check(createNativePinnacleSupport(THREE,entry,root)===null,'hidden root excluded');
 }
-if(process.argv[2]){
+if(!process.argv[2]) throw new Error('Provide the absolute path to the pinned Three.js module; native validation must not silently pass.');
+{
   const THREE=await import(process.argv[2]);let count=0;
   runSupportTests(THREE,(ok,label)=>{assert.ok(ok,label);count++;});
   console.log(count+' native support checks passed');
