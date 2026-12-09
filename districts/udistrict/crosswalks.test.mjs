@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {makeTerrain,triangleHeight} from '../../systems/terrain.js';
-import {crosswalkPlan,paintCrosswalks,markingRectangles,SDOT_PAINT_OFFSET} from './crosswalks.mjs';
+import {crosswalkPlan,paintCrosswalks,markingRectangles,mappedPaintMatch,SDOT_PAINT_OFFSET} from './crosswalks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const point=(x,z,id,props={})=>({geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]},properties:{OBJECTID:id,CATEGORY:'XWK',CURRENT_STATUS:'INSVC',APPROACH:'N',...props}});
 const world={origin,roads:[
@@ -48,6 +48,34 @@ for(const coordinates of [[],[origin[0]],'invalid',[NaN,origin[1]]])assert.equal
 // UW shared white paint is .071 + .02 m above the draped DEM.
 assert.equal(SDOT_PAINT_OFFSET,.095);
 const scene=new T.Scene(),height=(x,z)=>10+x*.2+z*.05+Math.sin(z*.4)*.25;
+// Same-style OSM paint already emitted by the shared street renderer must
+// not be stacked with SDOT paint. The underlying inventory remains intact.
+const dupSite={id:'same-paint',x:0,z:0,ux:0,uz:1,width:9,depth:3,style:'ladder'};
+const mapped=(points=[[-4.5,0],[0,0],[4.5,0]],tags={})=>({id:909,points,tags:{highway:'footway',footway:'crossing','crossing:markings':'ladder',width:'3',...tags}});
+const dupPlan={sites:[dupSite],rejected:0};
+const dupPaint=(roads,h=height)=>paintCrosswalks(T,new T.Scene(),dupPlan,h,null,roads);
+const existing=mapped(),original=JSON.stringify(existing);
+assert.equal(mappedPaintMatch(dupSite,[existing]),true);
+assert.equal(mappedPaintMatch(dupSite,[mapped([...existing.points].reverse())]),true);
+assert.equal(dupPaint([existing]).children.length,0);
+assert.deepEqual(dupPaint([existing]).userData.mappedPaintIds,['same-paint']);
+assert.deepEqual(dupPaint([existing]).userData.renderedIds,[]);
+assert.equal(dupPaint([existing]).userData.count,0);
+assert.equal(dupPaint(null).userData.count,1);
+assert.equal(dupPaint([existing],()=>NaN).userData.rejectedTerrainOrGeometry,1);
+assert.deepEqual(dupPaint([existing],()=>NaN).userData.mappedPaintIds,[]);
+assert.equal(JSON.stringify(existing),original);
+for(const road of [
+ mapped([[-4.5,0],[0,0]]),mapped([[-4.5,0],[0,.7],[4.5,0]]),
+ mapped([[-4.5,0],[1,0],[-1,0],[4.5,0]]),mapped([[-4.5,0],null,[4.5,0]]),
+ mapped([[-4.5,.6],[4.5,.6]]),mapped([[-4.5,0],[4.5,0]],{width:'1.5'}),
+ ...[{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{location:'roof'},{covered:'yes'},
+ {area:'yes'},{footway:'sidewalk'},{'crossing:markings':'zebra'},{'crossing:markings':'ladder:paired'}].map(tags=>mapped(undefined,tags))
+]){
+ assert.equal(mappedPaintMatch(dupSite,[road]),false);
+ assert.equal(dupPaint([road]).userData.count,1);
+}
+
 const group=paintCrosswalks(T,scene,plan,height);
 assert.equal(group.children.length,1);
 const pos=group.children[0].geometry.attributes.position;
