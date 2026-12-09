@@ -153,9 +153,12 @@ export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.
  blades.instanceMatrix.needsUpdate=true;blades.computeBoundingSphere();group.add(blades);
  for(let start=0;start<sites.length;start+=128){
   const rows=sites.slice(start,start+128),cv=canvasFactory();cv.width=2048;cv.height=2048;const ctx=cv.getContext('2d'),p=[],uv=[],idx=[];
+  // Opaque, matching green in every gutter and unused slot keeps filtered
+  // samples from mixing with transparent black, especially on a sparse page.
+  // Preserve the existing mipmaps, UV inset and physical-aspect lettering.
+  ctx.fillStyle='#205b46';ctx.fillRect(0,0,cv.width,cv.height);
   rows.forEach((s,i)=>{
    const col=i%4,row=Math.floor(i/4),x=col*512,y=row*64;
-   ctx.fillStyle='#205b46';ctx.fillRect(x+2,y+2,508,60);
    // The fixed atlas slot is wider than many real SDOT blades. Draw the
    // legend and border in a physical-aspect layout, then stretch into the
    // slot; the mesh UV mapping cancels this stretch. The admitted inventory
