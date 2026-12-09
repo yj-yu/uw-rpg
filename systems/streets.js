@@ -122,8 +122,15 @@ const RAINIER_CROSSINGS=new Set([313298244,369723301]);
 const N22_CROSSING=475752925;
 
 export function n22CrossingProfile(roads){
+ // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+ // separates bridge/layer surfaces; reuse UW's shared render eligibility
+ // before enabling this photo-guided, at-grade tactile/raised geometry.
  const way=roads.find(road=>Number(road.id)===N22_CROSSING&&road.tags?.footway==='crossing');
- if(way?.points.length!==3)return null;
+ if(!way||!renderableStreet(way.tags)||way.tags.highway!=='footway'||
+    way.tags.area==='yes'||way.tags.indoor&&way.tags.indoor!=='no'||
+    way.points?.length!==3)return null;
+ if(!way.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return null;
+ if(crossingLayerKey(way.points[1],way.tags)!=='0|'+String(way.points[1]))return null;
  const [a,[x,z],b]=way.points;
  const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
  if(length<5||length>15)return null;
@@ -131,6 +138,10 @@ export function n22CrossingProfile(roads){
  const across=(px,pz)=>(px-x)*ux+(pz-z)*uz;
  const along=(px,pz)=>(px-x)*-uz+(pz-z)*ux;
  const left=-across(...a),right=across(...b);
+ // The existing straight-deck approximation is only valid when the mapped
+ // middle node lies on the span, with room for both tactile pads. These
+ // are model eligibility tolerances, not surveyed dimensions.
+ if(left<1||right<1||Math.abs(along(...a))>.5||Math.abs(along(...b))>.5)return null;
  const top=1.45,edge=3.1,rise=.127;
  const lift=(px,pz)=>{
   const cross=across(px,pz),road=Math.abs(along(px,pz));
@@ -556,7 +567,12 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
- const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet;
+ // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
+ // keeps bridge and layer surfaces separate. Sharrows use the ground-only
+ // DEM clipper, unlike ordinary lane paint which can follow a deck.
+ const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet&&
+  crossingLayerKey([0,0],t)==='0|0,0'&&(!t.indoor||t.indoor==='no')&&
+  (!t.area||t.area==='no')&&(!t.tunnel||t.tunnel==='no');
  const surface=roadSurface(t,motor);
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
  // A reviewed deck is authoritative even if a refreshed OSM way loses its bridge tag.

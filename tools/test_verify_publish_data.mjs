@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {verifyPublishData} from './verify_publish_data.mjs';
+
+function fixture(){
+ const origin=[-122.308,47.655],sx=111320*Math.cos(origin[1]*Math.PI/180),sz=110574;
+ const bounds=[origin[1]-999/sz,origin[0]-999/sx,origin[1]+999/sz,origin[0]+999/sx];
+ const n=501,d=1998/n,outer=[[0,0],[5,0],[5,5],[0,0]];
+ const world={origin,bounds};
+ const terrain={origin:[...origin],bounds:[...bounds],waterLevelDatum:'NAVD88',
+  grid:{nx:n,nz:n,x:-999+d/2,z:-999+d/2,dx:d,dz:d,verticalDatum:'NAVD88',heights:Array(n*n).fill(12)},
+  water:['Lake Union','Lake Washington'].map(name=>({name,outer,holes:[],level:name==='Lake Union'?5.669:5.715})),
+  generatedAt:'2026-07-01T00:01:00+00:00',
+  waterLevelPolicy:{version:1,kind:'seasonal-model',asOf:'2026-07-01T00:00:00+00:00',
+   lakeWashingtonM:5.715,lakeUnionM:5.669,otherWaterbodies:'lake-washington-model'},
+  waterways:[{points:[[0,0],[1,1]]}],
+  demRaster:{horizontalCRS:'EPSG:4326',rowOrder:'north-to-south, west-to-east',requestedSize:[n,n],actualSize:[n,n],
+   affine:[d/sx,0,bounds[1],0,-d/sz,bounds[2]],bounds:[bounds[1],bounds[0],bounds[3],bounds[2]],
+   originalValidFraction:1,interpolatedCells:0,interpolationSearchPixels:32},
+  nhdQuery:{49:{matchedFeatures:2,retrievedFeatures:2},48:{matchedFeatures:1,retrievedFeatures:1}}};
+ return {world,terrain};
+}
+test('fresh and legacy valid data use the browser terrain contract',()=>{
+ const {world,terrain}=fixture();
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).nx,501);
+ delete terrain.demRaster;delete terrain.nhdQuery;delete terrain.waterLevelPolicy;
+ assert.equal(verifyPublishData(world,terrain).water,2);
+ assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/provenance/);
+});
+test('reject stale origin and bounds after a world refresh',()=>{
+ const {world,terrain}=fixture();
+ assert.throws(()=>verifyPublishData({...world,origin:[-122.309,47.655]},terrain),/origin mismatch/);
+ assert.throws(()=>verifyPublishData({...world,bounds:[...world.bounds.slice(0,3),-122.29]},terrain),/bounds mismatch/);
+});
+test('reject nonnumeric, missing and noData elevations',()=>{
+ const {world,terrain}=fixture();
+ for(const h of [null,NaN,-9999,'12']){
+  terrain.grid.heights[0]=h;
+  assert.throws(()=>verifyPublishData(world,terrain),/Invalid Seattle DEM/);
+ }
+ delete terrain.grid.heights[0];
+ assert.throws(()=>verifyPublishData(world,terrain),/Invalid Seattle DEM/);
+});
+test('reject internally aligned but coarse grids',()=>{
+ const {world,terrain}=fixture(),g=terrain.grid;
+ g.nx=g.nz=500;g.dx=g.dz=4.02;g.x=g.z=-1005+2.01;g.heights=Array(500*500).fill(12);
+ const [lon,lat]=world.origin,sx=111320*Math.cos(lat*Math.PI/180),sz=110574;
+ world.bounds=terrain.bounds=[lat-1005/sz,lon-1005/sx,lat+1005/sz,lon+1005/sx];
+ assert.throws(()=>verifyPublishData(world,terrain),/4 m/);
+});
+test('reject wrong water datum and collapsed NHD geometry',()=>{
+ const {world,terrain}=fixture();
+ terrain.waterLevelDatum='unknown';
+ assert.throws(()=>verifyPublishData(world,terrain),/NAVD88/);
+ terrain.waterLevelDatum='NAVD88';terrain.water[0].outer=[[0,0],[1,1],[2,2],[0,0]];
+ assert.throws(()=>verifyPublishData(world,terrain),/polygon/);
+});
+test('reject inconsistent DEM dimensions and incomplete NHD retrieval',()=>{
+ const {world,terrain}=fixture();
+ terrain.demRaster.actualSize=[500,501];
+ assert.throws(()=>verifyPublishData(world,terrain),/actualSize/);
+ terrain.demRaster.actualSize=[501,501];terrain.nhdQuery[48].retrievedFeatures=0;
+ assert.throws(()=>verifyPublishData(world,terrain),/Incomplete NHD/);
+});
+test('reject reversed, rotated or shifted raster provenance despite a valid grid',()=>{
+ const {world,terrain}=fixture(),r=terrain.demRaster;
+ const original=[...r.affine];
+ for(const [index,value] of [[4,-original[4]],[1,0.00001],[2,original[2]+0.0001]]){
+  r.affine=[...original];r.affine[index]=value;
+  assert.throws(()=>verifyPublishData(world,terrain),/affine/);
+ }
+ r.affine=original;r.bounds[0]+=0.0001;
+ assert.throws(()=>verifyPublishData(world,terrain),/extent/);
+});
+test('reject inconsistent coverage, excessive noData and missing fresh provenance',()=>{
+ const {world,terrain}=fixture(),r=terrain.demRaster,total=terrain.grid.nx*terrain.grid.nz;
+ r.interpolatedCells=100;r.originalValidFraction=(total-100)/total;
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).nx,501);
+ r.originalValidFraction=1;
+ assert.throws(()=>verifyPublishData(world,terrain),/coverage/);
+ r.interpolatedCells=Math.ceil(total*.11);r.originalValidFraction=(total-r.interpolatedCells)/total;
+ assert.throws(()=>verifyPublishData(world,terrain),/coverage/);
+ delete r.originalValidFraction;delete r.interpolatedCells;delete r.interpolationSearchPixels;
+ delete r.affine;delete r.bounds;
+ assert.equal(verifyPublishData(world,terrain).nx,501);
+ assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/affine/);
+});
+
+test('raw affine and serialized grid must agree even within the geographic extent tolerance',()=>{
+ const {world,terrain}=fixture(),g=terrain.grid;
+ // Each perturbation is smaller than the browser's 0.3 m extent tolerance.
+ for(const [key,delta] of [['x',.08],['z',-.08],['dx',.0002],['dz',-.0002]]){
+  const original=g[key];g[key]+=delta;
+  assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/affine disagrees/);
+  g[key]=original;
+ }
+});
+test('accept the producer rounding of affine-derived centers and spacing',()=>{
+ const {world,terrain}=fixture(),g=terrain.grid;
+ for(const key of ['x','z'])g[key]=Number(g[key].toFixed(3));
+ for(const key of ['dx','dz'])g[key]=Number(g[key].toFixed(4));
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).nx,501);
+});
+
+test('reject mismatched modeled shoreline levels and missing fresh policy',()=>{
+ const {world,terrain}=fixture();
+ terrain.water.push({...terrain.water[0],name:'Portage Bay'});
+ terrain.water.push({...terrain.water[1],name:''});
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).water,4);
+ terrain.water[2].level=5.715;
+ assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/disagrees with level policy/);
+ terrain.water[2].level=5.669;
+ terrain.water[3].level=5.669;
+ assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/disagrees with level policy/);
+ terrain.water[3].level=5.715;
+ delete terrain.waterLevelPolicy;
+ assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/policy provenance/);
+ assert.equal(verifyPublishData(world,terrain).water,4);
+});
+test('reject invalid modeled lake level metadata and future snapshot relative to import',()=>{
+ const {world,terrain}=fixture(),p=terrain.waterLevelPolicy;
+ for(const [field,value] of [['lakeUnionM',5.715],['lakeWashingtonM',6],['asOf','2026-07-02T00:00:00Z'],['asOf','invalid'],['kind','gauge-observation']]){
+  const original=p[field];p[field]=value;
+  assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/policy provenance/);
+  p[field]=original;
+ }
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).water,2);
+});

@@ -380,3 +380,56 @@ import {concreteJointIntervals} from '../systems/streets.js';
  }
  console.log('Only renderable crossing segments contribute lane paint clearance');
 }
+
+
+// Keep the reviewed N22 surface attached to the original at-grade OSM way.
+// A refreshed tag or distorted three-point geometry must not spawn a raised
+// crossing (or its lift) on an indoor, elevated or unrelated road.
+{
+ const mapped=world.roads.find(r=>Number(r.id)===475752925);
+ assert(n22CrossingProfile([mapped]),'existing N22 OSM geometry remains eligible');
+ for(const angle of [0,.4,1.4,2.8,4,5.4]){
+  const p=(u,v)=>[10+u*Math.cos(angle)-v*Math.sin(angle),20+u*Math.sin(angle)+v*Math.cos(angle)];
+  const road={...mapped,points:[p(-4,0),p(0,0),p(5,0)]};
+  assert(n22CrossingProfile([road]),'rotated valid span');
+  for(const tags of [{highway:'construction'},{highway:'proposed'},{highway:'path'},
+   {bridge:'yes'},{layer:'1'},{layer:'-1'},{layer:'bad'},{tunnel:'yes'},{indoor:'yes'},{area:'yes'}]){
+   assert.equal(n22CrossingProfile([{...road,tags:{...road.tags,...tags}}]),null);
+  }
+  for(const points of [[p(-4,0),p(6,0),p(5,0)],[p(-4,0),p(-4,0),p(5,0)],
+   [p(-4,0),p(0,2),p(5,0)],[p(-4,0),[NaN,0],p(5,0)]]){
+   assert.equal(n22CrossingProfile([{...road,points}]),null);
+  }
+ }
+ console.log('N22 profile rejects hidden, grade-separated and invalid spans');
+}
+
+
+// Ground-only bicycle symbols must not be painted under a bridge or on an
+// indoor/nonzero-layer road. Ordinary road geometry remains independent.
+{
+ const terrain=new T.BufferGeometry();
+ terrain.parameters={widthSegments:4,heightSegments:4};
+ terrain.setAttribute('position',new T.Float32BufferAttribute([0,0,0,80,0,80],3));
+ const road={id:90,points:[[4,40],[76,40]],tags:{
+  highway:'residential',name:'Stevens Way',oneway:'yes',lanes:'1',
+  sidewalk:'no',cycleway:'shared_lane'}};
+ const render=(extra,decks=new Map(),shared=true)=>{
+  const scene=new T.Scene();
+  const tags={...road.tags,...extra};
+  if(!shared)delete tags.cycleway;
+  buildStreets(T,scene,[{...road,tags}],h,terrain,null,decks);
+  const mesh=scene.getObjectByName('DEM-draped street white');
+  return mesh?.geometry.index.count??0;
+ };
+ for(const extra of [{},{bridge:'no',layer:'0',indoor:'no',tunnel:'no',area:'no'},{layer:'+0'}]){
+  assert(render(extra)>0,'ordinary mapped shared lanes retain bicycle symbols');
+  assert.equal(render(extra,new Map(),false),0);
+ }
+ for(const extra of [{bridge:'yes'},{bridge:'viaduct'},{layer:'1'},{layer:'-1'},
+   {layer:'bad'},{indoor:'yes'},{area:'yes'},{tunnel:'culvert'}]){
+  assert.equal(render(extra),0,'no ground symbols for '+JSON.stringify(extra));
+ }
+ assert.equal(render({},new Map([['90',{deck:()=>20}]])),0,'reviewed deck stays separate');
+ console.log('Ground-only shared bicycle lane symbols respect bridge and OSM layer metadata');
+}
