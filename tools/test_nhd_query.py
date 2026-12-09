@@ -65,6 +65,25 @@ class NHDQueryTest(unittest.TestCase):
         self.assertEqual((rows[0]['id'], meta['retrievedFeatures']), (1, 1))
 
 
+    def test_conflicting_geojson_ids(self):
+        for bad_id in (2, True, '1', None):
+            with self.subTest(bad_id=bad_id), self.assertRaisesRegex(RuntimeError, 'Conflicting'):
+                self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'id': bad_id}]})
+
+    def test_agreeing_geojson_ids(self):
+        (rows, meta), _ = self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'id': 1}]})
+        self.assertEqual((rows[0]['id'], meta['retrievedFeatures']), (1, 1))
+
+    def test_invalid_feature_record(self):
+        for bad in (None, {'type': 'Point'}):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, 'feature record'):
+                self.run_query([1], lambda p: {**p, 'features': [bad]})
+
+    def test_invalid_properties(self):
+        with self.assertRaisesRegex(RuntimeError, 'feature properties'):
+            self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'properties': [], 'id': 1}]})
+
+
 class NHDGeometryPartsTest(unittest.TestCase):
     def test_polygon_clip(self):
         from shapely.geometry import MultiPolygon
