@@ -755,3 +755,42 @@ console.log('Ready filter follows visit and map availability without rebuilding 
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage;}
 }
 console.log('External stamp recovery reconciles only the pending open quiz');
+
+
+ // A previously persisted stamp does not need another storage write on a correct
+ // answer. Leave unrelated pending stamps to the explicit retry control.
+ {
+  const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+  const key='uw-campus-codex-v1',values=new Map([[key,'{"founding":true,"life":true,"unknown-stamp":true}']]);
+  let writes=0,deny=true;
+  class RevisitEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false;}
+   append(...a){this.children.push(...a)}replaceChildren(...a){this.children=a}
+   setAttribute(k,v){this[k]=v}addEventListener(){}showModal(){this.open=true}close(){this.open=false}
+   focus(){globalThis.document.activeElement=this}
+  }
+  const doc={body:new RevisitEl('body'),createElement:t=>new RevisitEl(t)};
+  try{
+   globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;if(deny)throw Error('quota');values.set(k,v)}};
+   const ui=mountCodex({progress:{state:{visited:[]}},landmarks:[]});ui.open();
+   const walk=e=>[e,...e.children.flatMap(walk)],find=t=>walk(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+   const has=t=>walk(doc.body).some(e=>e.textContent.includes(t));
+   find('Rainier Vista').onclick();find('Mount Rainier').onclick();
+   assert.equal(writes,1);assert.ok(has('Save unavailable'));assert.equal(ui.count,3);
+   find('All cards').onclick();find('✓ Four Columns, Four Values').onclick();
+   const answer=find('Efficiency');answer.focus();answer.onclick();
+   assert.equal(writes,1);assert.ok(!has('Save unavailable'));assert.ok(has('Stamp already collected'));
+   assert.equal(doc.activeElement,answer);assert.equal(ui.count,3);
+   assert.ok(has('1 stamp(s) not saved yet'));assert.equal(find('Retry stamp save').hidden,false);
+   assert.equal(JSON.parse(values.get(key)).rainier,undefined);
+   deny=false;find('Retry stamp save').onclick();
+   assert.equal(writes,2);assert.equal(find('Retry stamp save').hidden,true);
+   assert.equal(JSON.parse(values.get(key)).rainier,true);assert.equal(JSON.parse(values.get(key))['unknown-stamp'],true);
+   // If the durable record no longer includes this known stamp, answering must
+   // restore it, not rely solely on the in-memory union from prior reads.
+   values.set(key,'{"founding":true,"rainier":true,"unknown-stamp":true}');
+   answer.onclick();assert.equal(writes,3);assert.equal(JSON.parse(values.get(key)).life,true);
+   find('Close').onclick();
+  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+ }
+ console.log('Revisited saved quizzes avoid writes, retain other pending stamps and restore missing durable records');
