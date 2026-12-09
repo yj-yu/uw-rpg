@@ -7,12 +7,13 @@ import {villageCenter,partitionVillageRoads,isVillageUnitPaver,isVillagePlaza,pa
 // Preserve shared production entrypoint. Patch only the disposable CI checkout.
 // Match the current integration signature without dropping DEM/wetness/bridge/crossing arguments.
 const file='game.js', original=fs.readFileSync(file,'utf8');
-let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage} from './districts/village/promenades.mjs';\n"+original;
+let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,addVillageTurf} from './districts/village/promenades.mjs';\n"+original;
 const replace=(a,b)=>{assert.equal(game.split(a).length,2,'Integration hook changed: '+a);game=game.replace(a,b)};
 const streetHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing);';
 replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry);');
 replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
 replace('if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height);\n      if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen,window.__villageFurniture]);');
+replace('landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide);','const turf=addVillageTurf(THREE,scene,quad.landcoverData,height,groundGeometry);window.__villageTurf=turf.meshes;landcoverStats=addLandcover(THREE,scene,turf.landcoverData,height,blocked,groundGeometry,treeGuide);');
 let browser;
 try{
  fs.writeFileSync(file,game);
@@ -79,8 +80,28 @@ try{
   assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[s.x,s.z]));
   await page.screenshot({path:'village-review/mapped-garden.png'});
  }
+ const turf=await page.evaluate(()=>{
+  return (window.__villageTurf||[]).map(mesh=>{
+   const g=mesh.geometry,p=g.attributes.position,idx=g.index;
+   let best=0,point=null;
+   for(let i=0;i<idx.count;i+=3){
+    const a=idx.getX(i),b=idx.getX(i+1),c=idx.getX(i+2);
+    const ax=p.getX(a),az=p.getZ(a),bx=p.getX(b),bz=p.getZ(b),cx=p.getX(c),cz=p.getZ(c);
+    const area=Math.abs((bx-ax)*(cz-az)-(bz-az)*(cx-ax));
+    if(area>best){best=area;point=[(ax+bx+cx)/3,(az+bz+cz)/3];}
+   }
+   return {id:mesh.userData.osmId,point,vertices:p.count};
+  });
+ });
+ assert(turf.some(t=>t.id===876643300),'Village Green replacement did not render');
+ for(const t of turf){
+  assert(t.point&&t.vertices>0);
+  assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),t.point));
+  t.file='turf-'+t.id+'.png';
+  await page.screenshot({path:'village-review/'+t.file});
+ }
  assert.deepEqual(errors,[]);
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardens,errors},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardens,turf,errors},null,2));
  console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices,'rendered garden shrub proxies:',gardens?.count??0);
 }finally{
  try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
