@@ -118,7 +118,9 @@ export function paintSignals(T,scene,plan,height){
    [.18,-2.58],[.148,-2.58],[.105,2.8],[0,2.8]
   ].map(([r,y])=>new T.Vector2(r,y)),12),0x858e8e,s.x,base+2.8,s.z,0,.65);
   const arm=offset(s,s.armYaw,1.25),head=offset(s,s.armYaw,2.35);
-  part('arm',box(.12,.13,2.5),0x858e8e,arm[0],base+5.35,arm[1],s.armYaw,.65);
+  // Tapered round mast arm: thick at the pole, narrow at the signal head.
+  // Rotate the cylinder axis to +Z, retaining the previous center and span.
+  part('arm',()=>new T.CylinderGeometry(.045,.09,2.5,12).rotateX(Math.PI/2),0x858e8e,arm[0],base+5.35,arm[1],s.armYaw,.65);
   part('housing',box(.38,1.04,.24),0x24282b,head[0],base+4.88,head[1],s.vehicleYaw);
   // Recessed flat lenses and open, dark visors replace the protruding
   // spherical bulbs. Approximate hardware, not a surveyed SDOT head model.
