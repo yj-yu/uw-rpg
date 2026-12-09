@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -960,4 +960,35 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   }
  }
  console.log('Village paver albedo and relief masks agree at all tile sizes');
+}
+
+// Reuse KAIST two-segment foliage in existing garden slots; no new sites.
+{
+ const sites=Array.from({length:100},(_,i)=>({id:i,x:i*2,z:0,y:2,radius:.6,h:.8,turn:i/100,tone:i/100}));
+ const {shrubs,tufts}=splitVillageGardenSites(sites);
+ assert.equal(shrubs.length,68);assert.equal(tufts.length,32);
+ assert.equal(new Set([...shrubs,...tufts]).size,sites.length);
+ assert([...shrubs,...tufts].every(s=>sites[s.id]===s));
+ const geometry=villageGardenTuftGeometry(T),p=geometry.attributes.position;
+ assert.equal(p.count,135);assert.equal(geometry.attributes.color.count,p.count);
+ const copy=villageGardenTuftGeometry(T);
+ assert.deepEqual(copy.attributes.position.array,p.array);
+ copy.dispose();geometry.dispose();
+ const height=(x,z)=>2+.17*x-.13*z;
+ const slope=tufts.map(s=>({...s,y:height(s.x,s.z)}));
+ const scene=new T.Scene(),mesh=addVillageGardenTufts(T,scene,slope,height);
+ assert.equal(mesh.count,tufts.length);assert.equal(scene.children.length,1);
+ const v=new T.Vector3(),m=new T.Matrix4();
+ for(let i=0;i<slope.length;i++){
+  const s=slope[i];mesh.getMatrixAt(i,m);let gap=Infinity;
+  for(let j=0;j<mesh.geometry.attributes.position.count;j++){
+   v.fromBufferAttribute(mesh.geometry.attributes.position,j).applyMatrix4(m);
+   assert(Math.hypot(v.x-s.x,v.z-s.z)<=s.radius+.0002);
+   gap=Math.min(gap,v.y-height(v.x,v.z));
+  }
+  assert(Math.abs(gap+.035)<.0002);
+ }
+ assert.equal(addVillageGardenTufts(T,scene,[],height),null);
+ mesh.geometry.dispose();mesh.material.dispose();
+ console.log('Village garden tuft mesh: 45 triangles per instance, existing site partition and slope support verified');
 }
