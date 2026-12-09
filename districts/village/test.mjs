@@ -820,3 +820,27 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert(mapped.every(s=>!occupied(s.x,s.z,s.radius)));
  console.log('Village garden proxy CPU candidates:',mapped.length,'mapped garden IDs:',new Set(mapped.map(s=>s.id)).size);
 }
+
+// Nested explicit mapped landcover keeps its own surface and vegetation.
+// The garden parent still permits shrubs; elevated or invalid rings do not reserve ground.
+{
+ const [cx,cz]=villageCenter({origin:[-122.308,47.655]});
+ const rect=(x0,z0,x1,z1)=>[[x0,z0],[x1,z0],[x1,z1],[x0,z1],[x0,z0]].map(([x,z])=>[cx+x,cz+z]);
+ const garden={id:1,tags:{leisure:'garden'},points:rect(0,0,20,20)};
+ const base={origin:[-122.308,47.655],areas:[garden]},height=()=>2,blocked=()=>false;
+ const baseline=villageGardenSites(base,blocked,height);
+ assert(baseline.length>0);
+ for(const tags of [{landuse:'flowerbed'},{natural:'scrub'},{landuse:'grass',surface:'artificial_turf'}]){
+  const full={id:2,tags,points:garden.points};
+  assert.equal(villageGardenSites({...base,areas:[garden,full]},blocked,height).length,0);
+  assert.deepEqual(villageGardenSites({...base,areas:[garden,{...full,tags:{...tags,layer:'1'}}]},blocked,height),baseline);
+  assert.deepEqual(villageGardenSites({...base,areas:[garden,{...full,points:full.points.slice(0,-1)}]},blocked,height),baseline);
+  const half={...full,points:rect(0,0,10,20)};
+  const fixture={...base,areas:[garden],roads:[half]};
+  const before=JSON.stringify(fixture);
+  const sites=villageGardenSites(fixture,blocked,height);
+  assert(sites.length>0&&sites.length<baseline.length);
+  assert(sites.every(s=>s.x-s.radius>cx+10));
+  assert.equal(JSON.stringify(fixture),before);
+ }
+}
