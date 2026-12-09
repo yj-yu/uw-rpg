@@ -2020,6 +2020,37 @@ for(const b of hits){
   // Inspect the actual instance matrix: the local outward edge must be lower.
   const ends=m.children.filter(c=>c.isInstancedMesh&&c.geometry.type==='ExtrudeGeometry');
   assert.equal(ends.length,1);assert.equal(ends[0].count,2);
+  const glazing=m.children.find(c=>c.name==='Allen facade and skylight glazing');
+  const panes=p.panels.filter(a=>a.mat==='glass'&&!a.shape);
+  assert(glazing?.isInstancedMesh);assert.equal(glazing.count,panes.length);
+  assert.equal(panes.length,345);assert.equal(panes.filter(a=>a.roofFixture).length,2);
+  assert.notEqual(glazing.material,ends[0].material);
+  assert.equal(ends[0].material.vertexColors,false);
+  assert.equal(ends[0].material.color.getHex(),0x314c5b);
+  assert(!ends[0].geometry.attributes.color);
+  assert.equal(glazing.material.vertexColors,true);
+  assert.equal(glazing.material.color.getHex(),0xffffff);
+  assert.equal(glazing.material.transparent,false);
+  assert.equal(glazing.material.roughness,.26);assert.equal(glazing.material.metalness,.22);
+  const baseCube=new T.BoxGeometry(1,1,1),attrs=glazing.geometry.attributes;
+  for(const key of ['position','normal','uv'])assert.deepEqual([...attrs[key].array],[...baseCube.attributes[key].array]);
+  const upper=new T.Color(0x536d7a),lower=new T.Color(0x293f4b),edge=new T.Color(0x344752);
+  assert.equal(attrs.color.count,attrs.position.count);
+  for(let i=0;i<attrs.color.count;i++){
+   const c=Math.abs(attrs.normal.getZ(i))>.5?(attrs.position.getY(i)>0?upper:lower):attrs.normal.getY(i)>.5?upper:edge;
+   assert(Math.abs(attrs.color.getX(i)-c.r)<1e-6);
+   assert(Math.abs(attrs.color.getY(i)-c.g)<1e-6);
+   assert(Math.abs(attrs.color.getZ(i)-c.b)<1e-6);
+  }
+  const paneTransform=new T.Object3D(),paneMatrix=new T.Matrix4();
+  panes.forEach((a,i)=>{
+   paneTransform.position.set(a.x,a.y,a.z);
+   paneTransform.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');
+   paneTransform.scale.set(a.w,a.ht,a.d);paneTransform.updateMatrix();
+   glazing.getMatrixAt(i,paneMatrix);
+   assert(paneMatrix.elements.every((v,j)=>Math.abs(v-paneTransform.matrix.elements[j])<1e-3));
+  });
+  baseCube.dispose();
   const geom=ends[0].geometry,positions=geom.attributes.position;
   const vertexSet=new Set();
   for(let i=0;i<positions.count;i++){
