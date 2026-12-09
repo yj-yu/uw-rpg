@@ -133,6 +133,72 @@ def candidates(world, images):
     return result
 
 
+def with_live_landmarks(world, sites, manifest):
+    """Use the same OSM relation identities and projection as systems/landmark-sites.js.
+
+    The raw Overpass snapshot contains ways only; the game's rendered relation
+    supplement and model manifest are separate. Never match by name or invent
+    a footprint from a GLB center.
+    """
+    lon0, lat0 = world["origin"]
+    scale = 111320 * math.cos(math.radians(lat0))
+    buildings = {str(b["id"]): dict(b) for b in world["buildings"]}
+    for site in sites["buildings"]:
+        ident = str(site["id"])
+        if ident in buildings:
+            continue
+        outer, *_ = site["rings"]
+        buildings[ident] = {"id": site["id"], "tags": site["tags"],
+                            "points": [[(lon-lon0)*scale, (lat0-lat)*110574]
+                                       for lon, lat in outer]}
+    for model in manifest["models"]:
+        ident = str(model["osm_id"])
+        if ident in buildings:
+            building = buildings[ident]
+            building["landmark"] = {**(building.get("landmark") or {}),
+                                    "key": ident, "name": model["name"]}
+    return {**world, "buildings": list(buildings.values())}
+
+
+def review_selection(matches, limit):
+    """Give each live landmark a first view before spending slots on repeats."""
+    priority = sorted((b for b in matches if b.get("landmark")),
+                      key=lambda b: str(b["landmark"]))
+    selected, seen = [], set()
+    # Reserve room for geographic coverage when the budget permits, while
+    # retaining one opportunity per landmark and the existing six-view cap.
+    budget = min(limit, max(len(priority), limit * 3 // 4))
+    queues = [iter(b["candidates"][:6]) for b in priority]
+    for _ in range(6):
+        for q in queues:
+            if len(selected) >= budget:
+                break
+            for c in q:
+                ident = c["id"]
+                if ident not in seen:
+                    seen.add(ident)
+                    selected.append(ident)
+                    break
+    buckets = defaultdict(list)
+    for b in sorted(matches, key=lambda b: (bool(b.get("landmark")), not bool(b["name"]))):
+        x, z = b["center"]
+        buckets[(math.floor(x/300), math.floor(z/300))].extend(c["id"] for c in b["candidates"])
+    while buckets and len(selected) < limit:
+        for k in list(buckets):
+            q = buckets[k]
+            while q and q[0] in seen:
+                q.pop(0)
+            if not q:
+                del buckets[k]
+                continue
+            ident = q.pop(0)
+            seen.add(ident)
+            selected.append(ident)
+            if len(selected) >= limit:
+                break
+    return selected
+
+
 def fetch_metadata(ident,token):
     q=urlencode({"fields":"id,creator,thumb_1024_url,captured_at,camera_type"})
     req=Request("https://graph.mapillary.com/"+ident+"?"+q,headers={"Authorization":"OAuth "+token})
@@ -142,28 +208,15 @@ def main():
     p=argparse.ArgumentParser();p.add_argument("--limit",type=int,default=24);a=p.parse_args()
     if not 1<=a.limit<=60: p.error("limit must be 1..60")
     root=Path("evidence");root.mkdir(exist_ok=True)
-    world=json.loads(Path("data/world.json").read_text())
+    world=with_live_landmarks(json.loads(Path("data/world.json").read_text()),
+                              json.loads(Path("data/landmark-sites.json").read_text()),
+                              json.loads(Path("assets/buildings/campus/landmarks.json").read_text()))
     images=json.loads((root/"mapillary.json").read_text())["images"]
     image_by_id={str(row.get("id")):row for row in images}
     matches=candidates(world,images)
     (root/"building-candidates.json").write_text(json.dumps({"note":"Unreviewed geometric candidates; not verified facade visibility.","buildings":matches},ensure_ascii=False))
     print("Buildings with nearby photo candidates:",len(matches))
-    # First reserve up to six directional street views for each named priority landmark.
-    selected=[];seen=set()
-    for b in sorted((b for b in matches if b.get("landmark")),key=lambda b:b["landmark"]):
-        for c in b["candidates"][:6]:
-            if c["id"] not in seen and len(selected)<a.limit:seen.add(c["id"]);selected.append(c["id"])
-    # Fill remaining slots by geographic cell so the evidence covers the whole playable area.
-    buckets=defaultdict(list)
-    for b in sorted(matches,key=lambda b:not bool(b["name"])):
-        x,z=b["center"];buckets[(math.floor(x/300),math.floor(z/300))].extend(c["id"] for c in b["candidates"])
-    while buckets and len(selected)<a.limit:
-        for k in list(buckets):
-            q=buckets[k]
-            while q and q[0] in seen:q.pop(0)
-            if not q: del buckets[k];continue
-            ident=q.pop(0);seen.add(ident);selected.append(ident)
-            if len(selected)>=a.limit:break
+    selected=review_selection(matches,a.limit)
     nearby=defaultdict(list)
     for building in matches:
         for c in building["candidates"]:
@@ -174,7 +227,7 @@ def main():
     for ident in selected:
         source=image_by_id.get(ident,{})
         point=image_coordinates(source)
-        item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","review":"unreviewed","location":point,"heading":camera_heading(source),"camera_type":source.get("camera_type"),"captured_at":source.get("captured_at"),"nearby_buildings":nearby.get(ident,[])[:8]}
+        item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","review":"unreviewed","location":point,"heading":camera_heading(source),"camera_type":source.get("camera_type"),"captured_at":source.get("captured_at"),"nearby_buildings":sorted(nearby.get(ident,[]),key=lambda b:(not bool(b["landmark"]),b["distance_to_footprint_m"]))[:8]}
         try:
             m=fetch_metadata(ident,token)
             creator=m.get("creator") or {}
