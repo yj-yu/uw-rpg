@@ -1012,9 +1012,19 @@ export function villageTurfReliefPixels(size=128){
 // landcover drape. Distinct source vertices can collapse in GPU precision.
 // Keep valid faces and their coordinates; orient every retained face upward.
 export function villageTurfFaceIndices(position,index){
- const kept=[],seen=new Set();
+ const kept=[],seen=new Set(),vertices=new Map(),aliases=new Map();
  if(!position||!index)return kept;
  const point=i=>[position.getX(i),position.getZ(i)];
+ // The KAIST drape caches double-precision points at 1e-5 m before
+ // Float32 upload. Distinct cache keys can become one rendered XZ point.
+ // Turf Y is re-sampled from the same DEM at that XZ below, so weld only
+ // exact rendered horizontal matches, never nearby but distinct points.
+ const canonical=i=>{
+  if(aliases.has(i))return aliases.get(i);
+  const key=point(i).map(Math.fround).join(',');
+  if(!vertices.has(key))vertices.set(key,i);
+  const id=vertices.get(key);aliases.set(i,id);return id;
+ };
  for(let i=0;i+2<index.count;i+=3){
   const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
   if(![a,b,c].every(j=>Number.isInteger(j)&&j>=0&&j<position.count&&Number.isFinite(position.getY(j))))continue;
@@ -1022,10 +1032,11 @@ export function villageTurfFaceIndices(position,index){
   if(!Number.isFinite(winding)||winding===0)continue;
   // The KAIST-derived clipper shares vertex IDs across cells. A repeated
   // face (including reversed winding) must not draw or weight normals twice.
-  const key=[a,b,c].sort((x,y)=>x-y).join(',');
+  const ids=[a,b,c].map(canonical);
+  const key=ids.slice().sort((x,y)=>x-y).join(',');
   if(seen.has(key))continue;
   seen.add(key);
-  if(winding<0)kept.push(a,b,c);else kept.push(a,c,b);
+  if(winding<0)kept.push(...ids);else kept.push(ids[0],ids[2],ids[1]);
  }
  return kept;
 }
