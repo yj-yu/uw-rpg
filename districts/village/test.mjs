@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -994,6 +994,32 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert(mesh.material.isMeshLambertMaterial,'Tufts must respond to the scene lighting');
  assert.equal(mesh.material.vertexColors,true);assert.equal(mesh.material.side,T.DoubleSide);
  assert.equal(mesh.material.emissive.getHex(),0);
+ const normalChunk=villageTuftNormalChunk(T.ShaderChunk.defaultnormal_vertex);
+ assert.notEqual(normalChunk,T.ShaderChunk.defaultnormal_vertex);
+ assert(normalChunk.includes('cross( im[1], im[2] )'));
+ assert(normalChunk.includes('cross( im[2], im[0] )'));
+ assert(normalChunk.includes('cross( im[0], im[1] )'));
+ assert(normalChunk.includes('bm * transformedNormal'));
+ assert(!normalChunk.includes('transformedNormal = im * transformedNormal;'));
+ const shader={vertexShader:'#include <defaultnormal_vertex>'};
+ mesh.material.onBeforeCompile(shader);
+ assert.equal(shader.vertexShader,normalChunk);
+ const normalMatrix=new T.Matrix3(),aa=new T.Vector3(),bb=new T.Vector3(),cc=new T.Vector3();
+ const cofactor=new T.Matrix3(),cx=new T.Vector3(),cy=new T.Vector3(),cz=new T.Vector3();
+ const n=new T.Vector3(),want=new T.Vector3(),actual=new T.Vector3();
+ for(let i=0;i<slope.length;i++){
+  const matrix=new T.Matrix4();mesh.getMatrixAt(i,matrix);
+  normalMatrix.getNormalMatrix(matrix);
+  aa.setFromMatrixColumn(matrix,0);bb.setFromMatrixColumn(matrix,1);cc.setFromMatrixColumn(matrix,2);
+  cx.crossVectors(bb,cc);cy.crossVectors(cc,aa);cz.crossVectors(aa,bb);
+  cofactor.set(cx.x,cy.x,cz.x,cx.y,cy.y,cz.y,cx.z,cy.z,cz.z);
+  for(let j=0;j<mesh.geometry.attributes.normal.count;j++){
+   n.fromBufferAttribute(mesh.geometry.attributes.normal,j);
+   want.copy(n).applyMatrix3(normalMatrix).normalize();
+   actual.copy(n).applyMatrix3(cofactor).normalize();
+   assert(actual.dot(want)>.999999,'Sheared blade lighting must use inverse-transpose normals');
+  }
+ }
  const v=new T.Vector3(),m=new T.Matrix4();
  for(let i=0;i<slope.length;i++){
   const s=slope[i];mesh.getMatrixAt(i,m);let gap=Infinity;
