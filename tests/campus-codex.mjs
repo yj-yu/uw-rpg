@@ -855,3 +855,50 @@ console.log('Missing Field Notebook: map-linked quiz gating, route and durable s
  const saved=JSON.parse(store.get('uw-campus-codex-v1'));assert.ok(saved.founding&&saved['future-stamp']);assert.ok(cards.every(c=>saved[c.id]));
 }
 console.log('From Prototype to Performance: mapped stops, quiz gating, route and durable saves passed');
+
+
+// Retry preserves mounted views, and skips writes only when the durable
+// record already includes all known and pending stamps.
+{
+ const key='uw-campus-codex-v1',priorDoc=globalThis.document,priorStorage=globalThis.localStorage;
+ const values=new Map([[key,'{"founding":true,"unknown-stamp":true}']]);let writes=0,deny=true;
+ class RetryViewEl{
+  constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false;}
+  append(...a){this.children.push(...a)}replaceChildren(...a){this.children=a}
+  setAttribute(k,v){this[k]=v}addEventListener(){}showModal(){this.open=true}close(){this.open=false}
+  focus(){globalThis.document.activeElement=this}
+ }
+ const doc={body:new RetryViewEl('body'),createElement:t=>new RetryViewEl(t)};
+ try{
+  globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;if(deny)throw Error('quota');values.set(k,v)}};
+  const ui=mountCodex({progress:{state:{visited:[]}},landmarks:[]});ui.open();
+  const walk=e=>[e,...e.children.flatMap(walk)],find=t=>walk(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+  const has=t=>walk(doc.body).some(e=>e.textContent.includes(t));
+  find('Four Columns, Four Values').onclick();find('Efficiency').onclick();
+  assert.equal(writes,1);assert.equal(ui.count,2);find('All cards').onclick();
+  const card=find('✓ Four Columns, Four Values'),retry=find('Retry stamp save');
+  const search=walk(doc.body).find(e=>e['aria-label']==='Search campus facts');
+  search.value='Four Columns';search.oninput();retry.focus();retry.onclick();
+  assert.equal(writes,2);assert.equal(find('✓ Four Columns, Four Values'),card);
+  assert.equal(doc.activeElement,retry);assert.equal(search.value,'Four Columns');assert.ok(has('1 matching cards'));
+  assert.equal(retry.hidden,false);
+  find('Campus quests').onclick();
+  const meter=walk(doc.body).find(e=>e.tag==='progress'),route=walk(doc.body).find(e=>e.tag==='h3'&&e.textContent==='Quest milestones');
+  retry.focus();retry.onclick();assert.equal(writes,3);assert.equal(doc.activeElement,retry);
+  assert.equal(walk(doc.body).find(e=>e.tag==='progress'),meter);
+  assert.equal(walk(doc.body).find(e=>e.tag==='h3'&&e.textContent==='Quest milestones'),route);
+  values.set(key,'{"founding":true,"life":true,"unknown-stamp":true,"other-tab":true}');
+  retry.onclick();assert.equal(writes,3);assert.equal(retry.hidden,true);assert.ok(has('History stamps saved.'));
+  assert.equal(doc.activeElement.textContent,'History stamps saved.');
+  assert.equal(walk(doc.body).find(e=>e.tag==='progress'),meter);
+  assert.equal(JSON.parse(values.get(key))['other-tab'],true);
+  // Previously durable IDs missing from storage still need repair.
+  find('All cards').onclick();search.value='';search.oninput();
+  find('Rainier Vista').onclick();find('Mount Rainier').onclick();assert.equal(writes,4);
+  values.set(key,'{"life":true,"rainier":true,"other-tab":true}');
+  deny=false;retry.onclick();assert.equal(writes,5);
+  const restored=JSON.parse(values.get(key));assert.ok(restored.founding&&restored['unknown-stamp']&&restored.rainier);
+  assert.equal(retry.hidden,true);assert.ok(has('History stamps saved.'));
+ }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage;}
+}
+console.log('Retry preserves mounted views and skips redundant writes without losing durable IDs');
