@@ -1,3 +1,5 @@
+import {BLOSSOM_ALPHA_TEST, blossomMipmaps} from '../districts/quad/blossom-mipmaps.mjs';
+
 function randomSource(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
@@ -13,7 +15,7 @@ function diffuseTexture(T, size, rgba) {
   return texture;
 }
 
-function flowerTexture(T) {
+export function flowerTexture(T) {
   const size = 256, pixels = new Uint8Array(size * size * 4);
   const random = randomSource(19362);
   const center = size / 2;
@@ -46,7 +48,13 @@ function flowerTexture(T) {
     }
     if (radius > 3.8) disc(x, y, radius * .35, [207,154,162]);
   }
-  return diffuseTexture(T, size, pixels);
+  const texture = diffuseTexture(T, size, pixels);
+  // These are cutout sprites, not repeating ground tiles. Supply the complete
+  // DataTexture chain rather than letting generic mip generation fill gaps.
+  texture.wrapS = texture.wrapT = T.ClampToEdgeWrapping;
+  texture.mipmaps = blossomMipmaps(pixels, size);
+  texture.generateMipmaps = false;
+  return texture;
 }
 
 function branchShape(T) {
@@ -151,7 +159,7 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1) {
   const flowers = flowerTexture(T);
   const blooming=new T.InstancedMesh(blossomSpray(T),
     new T.MeshStandardMaterial({map:flowers,emissiveMap:flowers,emissive:0x584651,
-      alphaTest:.23,alphaToCoverage:true,side:T.DoubleSide,roughness:1}),
+      alphaTest:BLOSSOM_ALPHA_TEST,alphaToCoverage:true,side:T.DoubleSide,roughness:1}),
     blossoms.length*3);
   blossoms.forEach(({x,y,z,k,a,t},i)=>{
     for(let plane=0;plane<3;plane++) {
