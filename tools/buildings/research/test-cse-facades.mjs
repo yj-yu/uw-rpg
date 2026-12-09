@@ -2128,6 +2128,36 @@ for(const b of hits){
   }
   assert(sides>0);
  }else for(const c of m.children.filter(c=>!c.isInstancedMesh)){assert(!c.material[1].map);assert(!c.material[1].bumpMap);assert(!c.material[1].roughnessMap);}
+ if(p.profile.kind==='ieb'){
+  const glazing=m.children.find(c=>c.name==='IEB projecting and flush glazing');
+  const list=p.panels.filter(a=>a.mat==='glass');
+  assert(glazing?.isInstancedMesh);
+  assert.equal(glazing.count,list.length);assert.equal(list.length,347);
+  assert.equal(list.filter(a=>a.d===.035&&a.w===.40).length,28);
+  assert.equal(glazing.material.vertexColors,true);
+  assert.equal(glazing.material.transparent,false);
+  assert.equal(glazing.material.color.getHex(),0xffffff);
+  assert.equal(glazing.material.roughness,.26);assert.equal(glazing.material.metalness,.22);
+  const cube=new T.BoxGeometry(1,1,1),g=glazing.geometry.attributes;
+  for(const key of ['position','normal','uv'])assert.deepEqual([...g[key].array],[...cube.attributes[key].array]);
+  assert.equal(g.color.count,g.position.count);
+  const upper=new T.Color(0x526b78),lower=new T.Color(0x263d49),edge=new T.Color(0x28363e);
+  for(let i=0;i<g.color.count;i++){
+   const expected=Math.abs(g.normal.getZ(i))>.5?(g.position.getY(i)>0?upper:lower):edge;
+   assert(Math.abs(g.color.getX(i)-expected.r)<1e-6);
+   assert(Math.abs(g.color.getY(i)-expected.g)<1e-6);
+   assert(Math.abs(g.color.getZ(i)-expected.b)<1e-6);
+  }
+  const object=new T.Object3D(),matrix=new T.Matrix4();
+  list.forEach((a,i)=>{
+   object.position.set(a.x,a.y,a.z);object.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');
+   object.scale.set(a.w,a.ht,a.d);object.updateMatrix();glazing.getMatrixAt(i,matrix);
+   assert(matrix.elements.every((v,j)=>Math.abs(v-object.matrix.elements[j])<1e-3));
+  });
+  const keys=new Set(p.panels.map(a=>a.mat));
+  assert.equal(m.children.filter(c=>c.isInstancedMesh).length,keys.size);
+  cube.dispose();
+ }
  if(p.profile.kind==='gates'){
   // Reuse the LSB vertex-colour technique without new material batches or
   // transparent sorting. Preserve all transforms, including roof glazing.

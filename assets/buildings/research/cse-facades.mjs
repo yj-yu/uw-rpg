@@ -1652,12 +1652,15 @@ function rooftopPVGeometry(cube){
 // Gates has darker black-blue glass alongside terracotta; LSB retains its prior palette.
 function facadeGlazingGeometry(T,cube,kind){
  const g=cube.clone(),n=g.attributes.normal,p=g.attributes.position,colors=new Float32Array(n.count*3);
- const [top,bottom,side]=kind==="gates"?[0x36536a,0x1d303b,0x283944]:[0x5b7784,0x48636f,0x405760];
+ const [top,bottom,side]=kind==="gates"?[0x36536a,0x1d303b,0x283944]:kind==="ieb"?[0x526b78,0x263d49,0x28363e]:[0x5b7784,0x48636f,0x405760];
  const upper=new T.Color(top),lower=new T.Color(bottom),edge=new T.Color(side);
  for(let i=0;i<n.count;i++){
   // Horizontal Gates rooflight uses the same batch: its upward face must
   // read as glass, not the dark cut edge of a vertical pane.
-  const c=n.getZ(i)>.5?(p.getY(i)>0?upper:lower):kind==="gates"&&n.getY(i)>.5?upper:edge;
+  // IEB projecting windows have two exposed return sides; use the same
+  // broad-face tone on both sides without changing any window transforms.
+  const broad=kind==="ieb"?Math.abs(n.getZ(i))>.5:n.getZ(i)>.5;
+  const c=broad?(p.getY(i)>0?upper:lower):kind==="gates"&&n.getY(i)>.5?upper:edge;
   colors.set([c.r,c.g,c.b],i*3);
  }
  g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
@@ -1728,7 +1731,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   const grille=key==="allenShadeGrille"?allenShadeGrille(T,cube,mat("shade")):null;
   const material=grille?grille.material:mat(isFin?"pvFin":batch[0].mat);
   if(isFin)material.vertexColors=true;
-  const isGlazing=key==="lsbGlass"||(profile.kind==="gates"&&key==="glass");
+  const isGlazing=key==="lsbGlass"||((profile.kind==="gates"||profile.kind==="ieb")&&key==="glass");
   if(isGlazing){glazingGeometry=facadeGlazingGeometry(T,cube,profile.kind);material.color.setHex(0xffffff);material.vertexColors=true;}
   const isRoofPV=key==="pv"&&batch.every(p=>p.roofFixture);
   if(isRoofPV){
@@ -1739,7 +1742,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   if(grille)m.name="Allen projecting shade grille";
   else if(isFin)m.name="LSB laminated photovoltaic fins";
   else if(key==="pv")m.name="Rooftop photovoltaic modules";
-  else if(isGlazing)m.name=profile.kind==="gates"?"Gates dark blue glazing":"LSB blue-grey curtain wall glazing";
+  else if(isGlazing)m.name=profile.kind==="gates"?"Gates dark blue glazing":profile.kind==="ieb"?"IEB projecting and flush glazing":"LSB blue-grey curtain wall glazing";
   batch.forEach((p,i)=>{
     // Box bottom-face V runs along local Z. Turn only the horizontal timber
     // strips by 90 degrees and swap X/Z scale so grain follows their length,
