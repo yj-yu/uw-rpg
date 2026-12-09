@@ -726,3 +726,38 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert(mapped.length>0,'Expected mapped Village plaza polygons');
  console.log('Mapped Village plaza replacements:',mapped.map(r=>r.id));
 }
+
+
+// Match Quad #253 on a non-planar Three.js terrain while preserving mesh data.
+{
+ const ground=new T.PlaneGeometry(8,8,2,2).rotateX(-Math.PI/2).translate(4,0,4);
+ [0,2,1,3,9,2,1,4,0].forEach((y,i)=>ground.attributes.position.setY(i,y));
+ ground.computeVertexNormals();
+ const normal=ground.attributes.normal,drape=promenadeDrape(ground);
+ const at=(attr,i)=>new T.Vector3().fromBufferAttribute(attr,i);
+ assert(at(normal,0).distanceTo(new T.Vector3(...drape.normal(0,0)))<1e-6);
+ assert(at(normal,1).add(at(normal,3)).normalize().distanceTo(new T.Vector3(...drape.normal(2,2)))<1e-6);
+ assert(at(normal,4).distanceTo(new T.Vector3(...drape.normal(4,4)))<1e-6);
+ assert.equal(drape.normal(-1,2),null);
+ const ways=[{tags:{highway:'footway',surface:'concrete',width:'1'},points:[[1,1],[7,7]]},
+  {tags:{highway:'pedestrian',area:'yes',surface:'paving_stones'},points:[[2,2],[6,2],[6,6],[2,6],[2,2]]}];
+ const noNormals=ground.clone();noNormals.deleteAttribute('normal');
+ const flat=pavingGeometry(T,ways,()=>0,noNormals),smooth=pavingGeometry(T,ways,()=>0,ground);
+ for(const name of ['position','color','uv'])assert.deepEqual(smooth.attributes[name].array,flat.attributes[name].array);
+ const p=smooth.attributes.position,n=smooth.attributes.normal;
+ let changed=0;
+ for(let i=0;i<p.count;i++){
+  const actual=at(n,i),want=new T.Vector3(...drape.normal(p.getX(i),p.getZ(i)));
+  assert(actual.distanceTo(want)<1e-6);assert(Math.abs(actual.length()-1)<1e-6);
+  if(actual.distanceTo(at(flat.attributes.normal,i))>1e-4)changed++;
+ }
+ assert(changed>0,'DEM normals change independently clipped face lighting');
+ const invalid=ground.clone();invalid.attributes.normal.array.fill(NaN);
+ const fallback=pavingGeometry(T,ways,()=>0,invalid);
+ assert.deepEqual(fallback.attributes.normal.array,flat.attributes.normal.array);
+ const outside=[{tags:{highway:'footway',surface:'concrete',width:'1'},points:[[-6,2],[-2,2]]}];
+ const outsideFlat=pavingGeometry(T,outside,()=>0),outsideSmooth=pavingGeometry(T,outside,()=>0,ground);
+ assert.deepEqual(outsideSmooth.attributes.normal.array,outsideFlat.attributes.normal.array);
+ console.log('Village shared DEM normals:',p.count,'vertices,',changed,'changed');
+ for(const g of [ground,noNormals,flat,smooth,invalid,fallback,outsideFlat,outsideSmooth])g.dispose();
+}
