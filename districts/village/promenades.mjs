@@ -78,7 +78,7 @@ import {flowlineSides,triangleHeight} from '../../systems/terrain.js';
 import {streetVisualWidth,appendPedestrianArea,roadGrain} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {leafMaterial} from '../../systems/tree-geometry.js';
-import {walkLine,validParcelRing,terrainClip as clipToTerrain} from '../../systems/landcover.js';
+import {walkLine,validParcelRing,drapeTriangles,terrainClip as clipToTerrain} from '../../systems/landcover.js';
 // Extracted from PR #35 (blob ef6e7ec53c14d7c15034941c15ba6106c5b79c6a).
 // KAIST crossing classification; Seattle traffic islands stay in shared streets.
 function villagePublicFootAccess(t){
@@ -806,4 +806,73 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const occupied=(x,z,r)=>blocked(x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||nearPaving(x,z,r);
  addVillageGardenShrubs(T,scene,villageGardenSites(world,occupied,height),undefined,height);
  return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+}
+
+// Reuse the SNU sports.js COL.turf palette (blob 7f877a5d7071338268df3e6f72ded83605e116da)
+// and the UW Quad groundTexture seeded blade/noise recipe (blob ec47e10d936104f24f9cb81fb1be7d0b0fc28a60).
+// Periodic blade frequencies avoid a visible repeat seam. This is a visual material,
+// not a measured fiber sample or a photo texture.
+export function villageTurfPixels(size=128){
+ const pixels=new Uint8Array(size*size*4);
+ let seed=8402;
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const u=x/size*2*Math.PI,v=y/size*2*Math.PI;
+  const blade=Math.sin(13*u+43*v)*Math.sin(3*u+14*v);
+  const tint=blade*9+(random()-.5)*16;
+  pixels.set([79+tint,150+tint,64+tint,255],4*(y*size+x));
+ }
+ return pixels;
+}
+export function isVillageTurf(world,area){
+ const t=area?.tags||{};
+ return t.landuse==='grass'&&t.surface==='artificial_turf'&&isGroundTagged(t)&&
+  validClosedRing(area.points)&&area.points.every(q=>inVillage(world,...q));
+}
+// Same replacement contract as addQuadLandscape: return a filtered landcover
+// input only for parcels that produced a usable replacement mesh. Preserve
+// mapped trees, other areas and the original world for collision/minimap.
+export function addVillageTurf(T,scene,world,height,ground){
+ const candidates=(world.areas||[]).filter(a=>isVillageTurf(world,a));
+ const replaced=new Set(),meshes=[];
+ if(!candidates.length)return {landcoverData:world,meshes};
+ const drape=promenadeDrape(ground);
+ if(!drape)return {landcoverData:world,meshes};
+ let material;
+ for(const area of candidates){
+  if(!area.points.every(q=>drape.contains(...q)))continue;
+  const shape=new T.Shape();
+  area.points.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));
+  shape.closePath();
+  const flat=new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
+  const g=drapeTriangles(T,flat,ground,drape.height);flat.dispose();
+  const p=g.attributes.position;
+  if(!p.count||!g.index?.count){g.dispose();continue;}
+  const uv=[];
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),z=p.getZ(i);
+   // Same .075 m render-only offset as the UW Quad lawn, above the
+   // general .045 m park surface; no change to DEM or physical walking.
+   p.setY(i,drape.height(x,z)+.075);uv.push(x/.64,z/.64);
+  }
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  if(drape.normal){
+   const n=g.attributes.normal;
+   for(let i=0;i<p.count;i++){
+    const normal=drape.normal(p.getX(i),p.getZ(i));
+    if(normal)n.setXYZ(i,...normal);
+   }
+  }
+  if(!material){
+   const texture=new T.DataTexture(villageTurfPixels(),128,128);
+   texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=T.RepeatWrapping;
+   texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
+   texture.generateMipmaps=true;texture.needsUpdate=true;
+   material=new T.MeshStandardMaterial({map:texture,roughness:.96,side:T.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
+  }
+  const mesh=new T.Mesh(g,material);mesh.name='University Village mapped artificial turf';
+  mesh.userData.osmId=area.id;scene.add(mesh);meshes.push(mesh);replaced.add(area);
+ }
+ return {landcoverData:replaced.size?{...world,areas:world.areas.filter(a=>!replaced.has(a))}:world,meshes};
 }
