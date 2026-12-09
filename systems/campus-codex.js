@@ -267,18 +267,22 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   refreshRoutes();
  }
  function home(){refreshRoutes=null;refreshSpotlight=null;renderedView='home';detailFeedback=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  const spotlight=dailyCampusSpotlight(landmarks,dailyNow());
-  if(spotlight.card){
-   let featured=spotlight.card,date=spotlight.date;const section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
-   const view=create('button','Open daily spotlight');view.type='button';view.onclick=()=>detail(featured);
-   const label=create('p'),note=create('p');
-   function renderSpotlight(){label.textContent=date+' · '+featured.place+' · '+featured.title;note.textContent=stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured);}
-   // Extract rotation and rollover from UW #143 onto current main. Focus and
-   // visibility events also catch up promptly after a suspended/background tab.
-   refreshSpotlight=()=>{const current=dailyCampusSpotlight(landmarks,dailyNow());if(current.card){date=current.date;featured=current.card;renderSpotlight();}};
-   renderSpotlight();section.append(create('h3','Daily campus spotlight'),label,note,view);
-   body.append(section);
-  }
+  // Keep a single spotlight node even if map targets load late or disappear.
+  // Gwanak tour.js dailyDef: offer only currently mapped, sourced destinations.
+  let featured=null;
+  const section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
+  const view=create('button','Open daily spotlight');view.type='button';
+  const label=create('p'),note=create('p');
+  refreshSpotlight=()=>{
+   const current=dailyCampusSpotlight(landmarks,dailyNow());featured=current.card;
+   if(!featured&&document.activeElement===view)search.focus?.({preventScroll:true});
+   section.hidden=view.disabled=!featured;
+   label.textContent=featured?current.date+' · '+featured.place+' · '+featured.title:'';
+   note.textContent=featured?(stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured)):'';
+  };
+  // Revalidate on click too: a map update may precede the foreground timer.
+  view.onclick=()=>{refreshSpotlight?.();if(featured)detail(featured)};
+  section.append(create('h3','Daily campus spotlight'),label,note,view);body.append(section);refreshSpotlight();
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)));row.append(button,note);body.append(row);cardRows.push([card,row,button,note]);}applyFilter();
  }
  function detail(card){refreshRoutes=null;refreshSpotlight=null;renderedView='detail';filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;feedback.setAttribute('role','status');

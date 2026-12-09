@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {verifyPublishData} from './verify_publish_data.mjs';
+import {appendFlowlineSurface} from '../systems/terrain.js';
+import {terrainClip} from '../systems/landcover.js';
 
 function fixture(){
  const origin=[-122.308,47.655],sx=111320*Math.cos(origin[1]*Math.PI/180),sz=110574;
@@ -9,21 +11,22 @@ function fixture(){
  const world={origin,bounds};
  const terrain={origin:[...origin],bounds:[...bounds],waterLevelDatum:'NAVD88',
   grid:{nx:n,nz:n,x:-999+d/2,z:-999+d/2,dx:d,dz:d,verticalDatum:'NAVD88',heights:Array(n*n).fill(12)},
-  water:['Lake Union','Lake Washington'].map(name=>({name,outer,holes:[],level:name==='Lake Union'?5.669:5.715})),
+  water:['Lake Union','Lake Washington'].map(name=>({name,outer,holes:[],source:{layer:49,objectIdField:'OBJECTID',objectId:name==='Lake Union'?1:2},level:name==='Lake Union'?5.669:5.715})),
   generatedAt:'2026-07-01T00:01:00+00:00',
   waterLevelPolicy:{version:1,kind:'seasonal-model',asOf:'2026-07-01T00:00:00+00:00',
    lakeWashingtonM:5.715,lakeUnionM:5.669,otherWaterbodies:'lake-washington-model'},
-  waterways:[{points:[[0,0],[1,1]]}],
+  waterways:[{points:[[0,0],[1,1]],source:{layer:48,objectIdField:'OBJECTID',objectId:7}}],
   demRaster:{horizontalCRS:'EPSG:4326',rowOrder:'north-to-south, west-to-east',requestedSize:[n,n],actualSize:[n,n],
    affine:[d/sx,0,bounds[1],0,-d/sz,bounds[2]],bounds:[bounds[1],bounds[0],bounds[3],bounds[2]],
    originalValidFraction:1,interpolatedCells:0,interpolationSearchPixels:32},
-  nhdQuery:{49:{matchedFeatures:2,retrievedFeatures:2},48:{matchedFeatures:1,retrievedFeatures:1}}};
+  nhdQuery:{49:{matchedFeatures:2,retrievedFeatures:2,objectIdField:'OBJECTID',renderedParts:2},48:{matchedFeatures:1,retrievedFeatures:1,objectIdField:'OBJECTID',renderedParts:1}}};
  return {world,terrain};
 }
 test('fresh and legacy valid data use the browser terrain contract',()=>{
  const {world,terrain}=fixture();
  assert.equal(verifyPublishData(world,terrain,{fresh:true}).nx,501);
  delete terrain.demRaster;delete terrain.nhdQuery;delete terrain.waterLevelPolicy;
+ for(const p of [...terrain.water,...terrain.waterways])delete p.source;
  assert.equal(verifyPublishData(world,terrain).water,2);
  assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/provenance/);
 });
@@ -106,6 +109,7 @@ test('reject mismatched modeled shoreline levels and missing fresh policy',()=>{
  const {world,terrain}=fixture();
  terrain.water.push({...terrain.water[0],name:'Portage Bay'});
  terrain.water.push({...terrain.water[1],name:''});
+ terrain.nhdQuery[49].renderedParts=4;
  assert.equal(verifyPublishData(world,terrain,{fresh:true}).water,4);
  terrain.water[2].level=5.715;
  assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/disagrees with level policy/);
@@ -125,4 +129,74 @@ test('reject invalid modeled lake level metadata and future snapshot relative to
   p[field]=original;
  }
  assert.equal(verifyPublishData(world,terrain,{fresh:true}).water,2);
+});
+
+test('NHD polygons and flowlines stay inside the clipped Seattle map extent',()=>{
+ const {world,terrain}=fixture();
+ terrain.waterways[0].points[1]=[999.0008,-999.0008];
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).flowlines,1);
+ terrain.water[0].outer[1]=[1000,0];
+ assert.throws(()=>verifyPublishData(world,terrain),/NHD water polygon outside/);
+ terrain.water[0].outer[1]=[5,0];
+ terrain.water[0].holes=[[[0,0],[0,-1000],[1,1],[0,0]]];
+ assert.throws(()=>verifyPublishData(world,terrain),/NHD water polygon outside/);
+ terrain.water[0].holes=[];
+ terrain.waterways[0].points[1]=[0,1000];
+ assert.throws(()=>verifyPublishData(world,terrain),/NHD flowline outside/);
+});
+test('reject collapsed NHD flowlines while allowing repeated intermediate vertices',()=>{
+ const {world,terrain}=fixture();
+ terrain.waterways[0].points=[[1,1],[1,1],[1,1]];
+ assert.throws(()=>verifyPublishData(world,terrain),/Collapsed NHD flowline/);
+ terrain.waterways[0].points.push([2,2]);
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).flowlines,1);
+});
+
+test('reject missing or inconsistent NHD source provenance before publishing',()=>{
+ const {world,terrain}=fixture(),row=terrain.nhdQuery[49],p=terrain.water[0];
+ row.renderedParts=1;
+ assert.throws(()=>verifyPublishData(world,terrain),/rendered part provenance/);
+ row.renderedParts=2;
+ const source=p.source;
+ for(const changed of [null,{...source,layer:48},{...source,objectIdField:'OID'},{...source,objectId:'1'}]){
+  p.source=changed;
+  assert.throws(()=>verifyPublishData(world,terrain),/source identity/);
+ }
+ p.source=source;row.matchedFeatures=row.retrievedFeatures=1;
+ assert.throws(()=>verifyPublishData(world,terrain),/exceed retrieved/);
+});
+test('accept split source features and older snapshots without source identity',()=>{
+ const {world,terrain}=fixture(),row=terrain.nhdQuery[49];
+ terrain.water.push({...terrain.water[0]});row.renderedParts=3;
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).water,3);
+ for(const layer of ['49','48'])delete terrain.nhdQuery[layer].renderedParts;
+ for(const p of [...terrain.water,...terrain.waterways])delete p.source;
+ assert.equal(verifyPublishData(world,terrain).water,3);
+ assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/rendered part provenance/);
+});
+
+test('Seattle flowline ribbon stays consistently oriented at reversed mapped stations',()=>{
+ const clip=terrainClip([-10,-10,10,10],{parameters:{widthSegments:5,heightSegments:5}});
+ const cross=([a,b,c])=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const paths=[
+  [[-4,0],[4,0],[-2,0]],
+  [[-4,0],[4,0],[-2,.03]],
+  [[-4,0],[4,0],[4,0],[-2,-.03]],
+  [[4,0],[-4,0],[2,0]],
+  [[-4,0],[0,0],[4,2]]
+ ];
+ for(const points of paths){
+  const raw=[],mesh={position:[],uv:[],index:[]};
+  const original=JSON.stringify(points);
+  appendFlowlineSurface(mesh,points,1,()=>5.08,(tri,emit)=>{raw.push(tri);clip(tri,emit);});
+  assert.equal(raw.length,4);
+  for(const tri of raw)assert(cross(tri)>0,'Crossed centerline ribbon');
+  assert(mesh.index.length>0);
+  for(let i=0;i<mesh.index.length;i+=3){
+   const tri=mesh.index.slice(i,i+3).map(n=>[mesh.position[n*3],mesh.position[n*3+2]]);
+   assert(cross(tri)<0,'Rendered triangle must face upward');
+  }
+  for(let i=1;i<mesh.position.length;i+=3)assert.equal(mesh.position[i],5.08);
+  assert.equal(JSON.stringify(points),original);
+ }
 });

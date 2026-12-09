@@ -1,5 +1,9 @@
 import unittest
 from nhd_query import query_features
+from import_terrain import geometry_parts, source_geometry, hydrography, nhd_source
+from datetime import datetime, timezone
+from unittest.mock import patch
+from shapely.geometry import box, Polygon, LineString, MultiLineString, GeometryCollection, Point, mapping, MultiPolygon
 
 
 class NHDQueryTest(unittest.TestCase):
@@ -59,6 +63,100 @@ class NHDQueryTest(unittest.TestCase):
     def test_geojson_top_level_id(self):
         (rows, meta), _ = self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'properties': {}, 'id': 1}]})
         self.assertEqual((rows[0]['id'], meta['retrievedFeatures']), (1, 1))
+
+
+    def test_conflicting_geojson_ids(self):
+        for bad_id in (2, True, '1', None):
+            with self.subTest(bad_id=bad_id), self.assertRaisesRegex(RuntimeError, 'Conflicting'):
+                self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'id': bad_id}]})
+
+    def test_agreeing_geojson_ids(self):
+        (rows, meta), _ = self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'id': 1}]})
+        self.assertEqual((rows[0]['id'], meta['retrievedFeatures']), (1, 1))
+
+    def test_invalid_feature_record(self):
+        for bad in (None, {'type': 'Point'}):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, 'feature record'):
+                self.run_query([1], lambda p: {**p, 'features': [bad]})
+
+    def test_invalid_properties(self):
+        with self.assertRaisesRegex(RuntimeError, 'feature properties'):
+            self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'properties': [], 'id': 1}]})
+
+
+class NHDGeometryPartsTest(unittest.TestCase):
+    def test_polygon_clip(self):
+        from shapely.geometry import MultiPolygon
+        clip = box(0, 0, 4, 4)
+        source = MultiPolygon([box(1, 1, 2, 2), box(4, 1, 5, 2)])
+        result = source.intersection(clip)
+        self.assertEqual(result.geom_type, 'GeometryCollection')
+        self.assertEqual(sum(p.area for p in geometry_parts(result, 'Polygon')), 1)
+
+    def test_line_clip(self):
+        clip = box(0, 0, 4, 4)
+        source = MultiLineString([[(1, 1), (2, 2)], [(4, 4), (5, 5)]])
+        result = source.intersection(clip)
+        self.assertEqual(result.geom_type, 'GeometryCollection')
+        self.assertEqual(len(list(geometry_parts(result, 'LineString'))), 1)
+
+    def test_nested_and_empty(self):
+        line = LineString([(0, 0), (1, 1)])
+        mixed = GeometryCollection([GeometryCollection([line, Point(2, 2)]), Polygon()])
+        self.assertEqual(list(geometry_parts(mixed, 'LineString')), [line])
+        self.assertEqual(list(geometry_parts(mixed, 'Polygon')), [])
+
+
+class NHDSourceGeometryTest(unittest.TestCase):
+    def test_wrong_dimension(self):
+        with self.assertRaisesRegex(RuntimeError, 'source Polygon'):
+            source_geometry({'geometry': mapping(LineString([(0, 0), (1, 1)]))}, 'Polygon')
+
+    def test_empty_geometry(self):
+        with self.assertRaisesRegex(RuntimeError, 'source Polygon'):
+            source_geometry({'geometry': {'type': 'Polygon', 'coordinates': []}}, 'Polygon')
+
+    def test_nonfinite_line(self):
+        with self.assertRaisesRegex(RuntimeError, 'Non-finite'):
+            source_geometry({'geometry': {'type': 'LineString', 'coordinates': [[0, 0], [1, float('nan')], [2, 2]]}}, 'LineString')
+
+    def test_degenerate_line(self):
+        with self.assertRaisesRegex(RuntimeError, 'Unusable'):
+            source_geometry({'geometry': mapping(LineString([(0, 0), (0, 0)]))}, 'LineString')
+
+    def test_valid_multipart(self):
+        geom=MultiPolygon([box(0, 0, 1, 1), box(2, 2, 3, 3)])
+        self.assertTrue(source_geometry({'geometry': mapping(geom)}, 'Polygon').equals(geom))
+
+    def test_repairable_polygon(self):
+        geom=Polygon([(0, 0), (2, 2), (2, 0), (0, 2), (0, 0)])
+        self.assertFalse(geom.is_valid)
+        self.assertTrue(source_geometry({'geometry': mapping(geom)}, 'Polygon').is_valid)
+
+
+class NHDProvenanceTest(unittest.TestCase):
+    def test_clipped_parts_retain_source_identity(self):
+        world={'bounds': [47.64,-122.33,47.67,-122.29], 'origin': [-122.31,47.655]}
+        water=MultiPolygon([box(-122.329,47.641,-122.325,47.645),
+                            box(-122.30,47.65,-122.28,47.66)])
+        flow=MultiLineString([[(-122.34,47.65),(-122.32,47.65)],
+                              [(-122.31,47.66),(-122.28,47.66)]])
+        meta={'objectIdField':'OID','matchedFeatures':1,'retrievedFeatures':1,'batchSize':200}
+        responses=[([{'geometry':mapping(water),'properties':{'OID':17,'FType':390}}],meta),
+                   ([{'geometry':mapping(flow),'id':23,'properties':{'FType':460}}],meta)]
+        with patch('import_terrain.geo_query', side_effect=responses):
+            polygons, lines, provenance=hydrography(world, datetime(2026,12,9,tzinfo=timezone.utc))
+        self.assertEqual(len(polygons),2)
+        self.assertEqual(len(lines),2)
+        self.assertTrue(all(p['source']=={'layer':49,'objectIdField':'OID','objectId':17} for p in polygons))
+        self.assertTrue(all(p['source']=={'layer':48,'objectIdField':'OID','objectId':23} for p in lines))
+        for layer in ('49','48'):
+            self.assertEqual(provenance[layer]['matchedFeatures'],1)
+            self.assertEqual(provenance[layer]['renderedParts'],2)
+
+    def test_missing_verified_identity(self):
+        with self.assertRaisesRegex(RuntimeError, 'verified NHD object ID'):
+            nhd_source({'properties':{}}, 49, {'objectIdField':'OID'})
 
 
 if __name__ == '__main__':
