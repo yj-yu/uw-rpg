@@ -1158,3 +1158,30 @@ test('Northlake Commons context does not attach to other mapped research walks',
   const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}],buildings:[commonsFixture]};
   const [p]=append([],w,open,terrainStub());assert(p);assert.equal(p.commonsEvidence,undefined);
 });
+
+test('Northlake Commons field journal excludes mapped courtyard area from the footprint',()=>{
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}],buildings:[commonsFixture]};
+  const [p]=append([],w,open,terrainStub());
+  assert.deepEqual(p.commonsFootprintEvidence,{outerAreaSquareMetres:400,interiorOpeningSquareMetres:40,netFootprintSquareMetres:360,interiorRingCount:1});
+  assert(p.story.includes('net footprint of about 360 square metres'));
+  assert(p.story.includes('not usable floor area'));
+  const [q]=append([],{...w,buildings:[{...commonsFixture,points:commonsFixture.points.slice().reverse(),holes:commonsFixture.holes.map(h=>h.slice().reverse())}]},open,terrainStub());
+  assert.deepEqual(q,p);
+});
+test('unknown, sparse, touching or overlapping courtyard rings suppress area without losing the exterior observation',()=>{
+  const h=commonsFixture.holes[0],sparse=h.slice();delete sparse[1];
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}]};
+  for(const holes of [undefined,[sparse],[h,h],[[[0,15],[4,15],[4,25],[0,25],[0,15]]],[[[18,15],[22,15],[22,25],[18,25],[18,15]]]]){
+    const [q]=append([],{...w,buildings:[{...commonsFixture,holes}]},open,terrainStub());
+    assert(q.commonsEvidence);assert.equal(q.commonsFootprintEvidence,undefined);
+    assert(q.story.includes('Complete footprint area evidence unavailable'));
+    assert.equal(q.commonsEvidence.exteriorDistanceMetres,10);
+  }
+});
+test('a footprint extending beyond loaded geographic coverage has no complete area evidence',()=>{
+  const b={...commonsFixture,points:[[0,10],[2000,10],[2000,30],[0,30],[0,10]]};
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}],buildings:[b]};
+  const [p]=append([],w,open,terrainStub());
+  assert(p.commonsEvidence);assert.equal(p.commonsFootprintEvidence,undefined);
+  assert(p.story.includes('Complete footprint area evidence unavailable'));
+});
