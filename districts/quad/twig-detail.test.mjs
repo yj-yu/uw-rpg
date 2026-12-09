@@ -5,7 +5,7 @@ import * as T from 'three';
 import {addFloweringCherryGrove} from '../../systems/flowering-cherry.js';
 import {triangleHeight} from '../../systems/terrain.js';
 import {toQuad} from './walk-boundary.mjs';
-import {addCherryTwigs} from './twig-detail.mjs';
+import {addCherryTwigs,createTwigGeometry} from './twig-detail.mjs';
 
 export function verifyTwigDetail(T,addFloweringCherryGrove,addCherryTwigs,trees,height,toQuad,assert){
   const old=new T.Group(),next=new T.Group(),scale=p=>{const [u,v]=toQuad(p);return v>0&&v<41&&u<49?.69:.95;};
@@ -47,4 +47,26 @@ test('mapped Quad terminal shoots reuse the existing crown and preserve every ol
   });
   assert.equal(trees.length,28);
   verifyTwigDetail(T,addFloweringCherryGrove,addCherryTwigs,trees,(x,z)=>triangleHeight(g,g.heights,x,z),toQuad,assert);
+});
+
+test('terminal shoot bark follows the same longitudinal U and circumferential V as the parent branches',()=>{
+  const original=new T.CylinderGeometry(.30,1,1,5,1,false);
+  const aligned=createTwigGeometry(T);
+  const side=original.groups.find(g=>g.materialIndex===0);
+  const sideVertices=new Set(Array.from(original.index.array.slice(side.start,side.start+side.count)));
+  assert.equal(sideVertices.size,12);
+  assert.deepEqual(aligned.index.array,original.index.array);
+  for(const key of ['position','normal'])
+    assert.deepEqual(aligned.attributes[key].array,original.attributes[key].array);
+  const a=original.attributes.uv,b=aligned.attributes.uv;
+  for(let i=0;i<a.count;i++){
+    assert.equal(b.getX(i),sideVertices.has(i)?a.getY(i):a.getX(i));
+    assert.equal(b.getY(i),sideVertices.has(i)?a.getX(i):a.getY(i));
+  }
+  assert.equal(b.getX(0),b.getX(5));
+  assert.equal(b.getY(0),0);
+  assert.equal(b.getY(5),1);
+  assert.equal(b.getX(6),0);
+  assert.equal(b.getX(0),1);
+  original.dispose();aligned.dispose();
 });
