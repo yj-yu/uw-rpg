@@ -397,9 +397,10 @@ function simpleBoundary(r) {
 }
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
-  // Missing array slots can conceal a closer water part. Do not infer a
-  // complete shoreline from partially assembled polygon arrays.
-  if(Array.from(terrain.polygons).some(p=>p===undefined))return;
+  // Missing slots and invalid records can conceal a closer water part.
+  // Unnamed but valid NHD water records are allowed; placeholders are not.
+  // Do not infer a complete shoreline from partially assembled polygons.
+  if(Array.from(terrain.polygons).some(p=>!p || typeof p!=='object' || Array.isArray(p)))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
   // Multiple NHD parts may contain duplicate or intersecting exterior

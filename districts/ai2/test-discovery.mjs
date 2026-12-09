@@ -1121,3 +1121,22 @@ test('sparse water polygon arrays cannot present incomplete shoreline evidence',
   const [valid]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
   assert.equal(valid.waterEvidence.mappedBoundaryDistanceMetres,8);
 });
+
+test('explicit missing or invalid NHD records withhold shoreline evidence without losing a checkpoint',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  for(const invalid of [null,false,0,'',[],undefined]){
+    const landmarks=[];
+    const [p]=append(landmarks,w,open,{...terrainStub(()=>7),polygons:[lake,invalid]});
+    assert(p);assert.equal(landmarks.length,1);
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('valid unnamed NHD water does not suppress the Lake Union observation',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const other={level:7,outer:[[40,40],[50,40],[50,50],[40,50],[40,40]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[other,lake]});
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+});
