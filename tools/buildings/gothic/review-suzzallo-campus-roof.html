@@ -44,7 +44,7 @@ const get=async path=>{
   return r;
 };
 const json=async path=>(await get(path)).json();
-let renderer,scene,camera,model,patch,lod,plan,angle='grant',mode='high',triangles={},site;
+let renderer,scene,camera,model,patch,lod,plan,angle='grant',mode='high',triangles={},site,gutterTriangles=0;
 function fail(error){
   status.textContent='FAILED: '+String(error?.message??error);
   document.body.dataset.review='failed';
@@ -76,7 +76,7 @@ function selectMode(next){
   lod.levels.forEach((level,i)=>level.object.visible=i===(next==='low'?1:0));
   setButtons('mode',next);render();
   status.textContent='Native GLTFLoader / WebGL: '+next+
-    ' | OSM '+site.id+' | '+patch.userData.probes+' support rays | '+(triangles[next]??0)+' added visible triangles.';
+    ' | OSM '+site.id+' | '+patch.userData.probes+' support rays | '+(next==='baseline'?0:30)+' gutter support rays | '+(triangles[next]??0)+' added visible triangles.';
   document.body.dataset.review='ready';
   document.body.dataset.mode=next;
 }
@@ -113,7 +113,18 @@ try{
     let count=0;lod.levels[i].object.traverse(o=>{if(o.isMesh)count+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});
     triangles[k]=count;
   }
-  if(triangles.high!==4663||triangles.low!==66)throw Error('Unexpected candidate triangle counts');
+  if(triangles.high!==4663||triangles.low!==66)throw Error('Unexpected baked roof triangle counts');
+  // The registered loader also attaches one shared procedural gutter mesh.
+  // Fail the native review rather than silently reporting the baked GLBs alone.
+  const gutter=patch.getObjectByName('Estimated south roof gutters');
+  if(!gutter?.isMesh||gutter.parent!==patch||gutter.userData.supportProbes!==30||
+     gutter.geometry.attributes.position.count!==96||
+     gutter.geometry.attributes.color?.count!==96||
+     !gutter.geometry.attributes.color.normalized)
+    throw Error('Expected one supported shared gutter mesh with RGB8 finish');
+  gutterTriangles=gutter.geometry.index?.count/3;
+  if(gutterTriangles!==56)throw Error('Unexpected gutter triangle count');
+  triangles.high+=gutterTriangles;triangles.low+=gutterTriangles;
   const duplicate=await loadRegisteredCampusSuzzalloRoofLOD(T,registry,loader);
   if(duplicate!==null||model.children.length!==childCount+1)throw Error('Duplicate attachment guard failed');
   scene.add(new T.HemisphereLight(0xe7efff,0x8d8373,2.1));
