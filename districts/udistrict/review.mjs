@@ -51,8 +51,8 @@ try {
   const terrain=makeTerrain(T,scene,await (await fetch('/data/terrain.json')).json());
   // Match the public game's DEM-clipped street surface, not the legacy box fallback.
   buildStreets(T,scene,world.roads,terrain.height,terrain.ground.geometry);
-  const crossingGroup=paintCrosswalks(T,scene,plan,terrain.height,terrain.ground.geometry);
-  const renderedCrossingIds=new Set(crossingGroup.userData.renderedIds);
+  const crossingGroup=paintCrosswalks(T,scene,plan,terrain.height,terrain.ground.geometry,world.roads);
+  const renderedCrossingIds=new Set([...crossingGroup.userData.renderedIds,...crossingGroup.userData.mappedPaintIds]);
   const renderedCrossings=plan.sites.filter(s=>renderedCrossingIds.has(s.id));
   if(!renderedCrossings.length)throw Error('No crossing rendered with valid DEM');
   const sceneTarget=warnings.sites.find(s=>renderedCrossingIds.has(s.crossingId)&&/University Way/i.test(s.roadName))||warnings.sites.find(s=>renderedCrossingIds.has(s.crossingId));
@@ -77,7 +77,7 @@ try {
   const renderedSignals=signals.sites.filter(s=>renderedSignalIds.has(s.id));
   const signal=renderedSignals.find(s=>/University Way/i.test(s.roadName))||renderedSignals[0];
   if(signal)window.__signalCloseup=()=>{const y=terrain.height(signal.x,signal.z);camera.position.set(signal.x+Math.sin(signal.vehicleYaw)*12,y+5,signal.z+Math.cos(signal.vehicleYaw)*12);camera.lookAt(signal.x,y+3,signal.z);renderer.render(scene,camera);};
-  return {signalProps:signalGroup.userData.count,signalPropsPlanned:signalGroup.userData.planned,signalRejectedTerrain:signalGroup.userData.rejectedTerrain,signalRejectedGeometry:signalGroup.userData.rejectedGeometry,signalTarget:signal||null,streetNames:signGroup.userData.count,streetNamesPlanned:names.sites.length,streetNamePoles:signGroup.userData.poleCount,streetNamesRejectedTerrain:signGroup.userData.rejectedTerrain,streetNamesRejectedGeometry:signGroup.userData.rejectedGeometry,streetNameTarget:sign||null,site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,crossingsRendered:crossingGroup.userData.count,crossingsRejectedTerrainOrGeometry:crossingGroup.userData.rejectedTerrainOrGeometry,warningPanels:warningGroup.userData.count,warningPanelsPlanned:warningGroup.userData.planned,warningPanelsRejectedTerrainOrGeometry:warningGroup.userData.rejectedTerrainOrGeometry,warningTarget:target||null};
+  return {signalProps:signalGroup.userData.count,signalPropsPlanned:signalGroup.userData.planned,signalRejectedTerrain:signalGroup.userData.rejectedTerrain,signalRejectedGeometry:signalGroup.userData.rejectedGeometry,signalTarget:signal||null,streetNames:signGroup.userData.count,streetNamesPlanned:names.sites.length,streetNamePoles:signGroup.userData.poleCount,streetNamesRejectedTerrain:signGroup.userData.rejectedTerrain,streetNamesRejectedGeometry:signGroup.userData.rejectedGeometry,streetNameTarget:sign||null,site,renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,matched:plan.sites.length,crossingsRendered:crossingGroup.userData.count,crossingsUsingMappedPaint:crossingGroup.userData.mappedPaintIds.length,crossingsRejectedTerrainOrGeometry:crossingGroup.userData.rejectedTerrainOrGeometry,warningPanels:warningGroup.userData.count,warningPanelsPlanned:warningGroup.userData.planned,warningPanelsRejectedTerrainOrGeometry:warningGroup.userData.rejectedTerrainOrGeometry,warningTarget:target||null};
  });
  await page.screenshot({path:'udistrict-crosswalk-webgl.png'});
  if(info.warningTarget){await page.evaluate(()=>window.__warningCloseup());await page.screenshot({path:'udistrict-warning-closeup-webgl.png'});}
