@@ -1012,17 +1012,36 @@ export function villageTurfReliefPixels(size=128){
 // landcover drape. Distinct source vertices can collapse in GPU precision.
 // Keep valid faces and their coordinates; orient every retained face upward.
 export function villageTurfFaceIndices(position,index){
- const kept=[];
+ const kept=[],seen=new Set();
  if(!position||!index)return kept;
  const point=i=>[position.getX(i),position.getZ(i)];
  for(let i=0;i+2<index.count;i+=3){
   const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
-  if(![a,b,c].every(j=>Number.isInteger(j)&&j>=0&&j<position.count))continue;
+  if(![a,b,c].every(j=>Number.isInteger(j)&&j>=0&&j<position.count&&Number.isFinite(position.getY(j))))continue;
   const winding=pavingBufferWinding(point(a),point(b),point(c));
   if(!Number.isFinite(winding)||winding===0)continue;
+  // The KAIST-derived clipper shares vertex IDs across cells. A repeated
+  // face (including reversed winding) must not draw or weight normals twice.
+  const key=[a,b,c].sort((x,y)=>x-y).join(',');
+  if(seen.has(key))continue;
+  seen.add(key);
   if(winding<0)kept.push(a,b,c);else kept.push(a,c,b);
  }
  return kept;
+}
+// Compact only the surviving indexed faces before UVs and DEM normals.
+// Orphaned vertices from collapsed faces must not expand the mesh bounds.
+// Preserve every referenced Float32 position and the donor face order.
+export function compactVillageTurf(position,faces){
+ const vertices=[],indices=[],remap=new Map();
+ for(const old of faces){
+  if(!remap.has(old)){
+   remap.set(old,vertices.length/3);
+   vertices.push(position.getX(old),position.getY(old),position.getZ(old));
+  }
+  indices.push(remap.get(old));
+ }
+ return {vertices,indices};
 }
 export function isVillageTurf(world,area){
  const t=area?.tags||{};
@@ -1046,11 +1065,12 @@ export function addVillageTurf(T,scene,world,height,ground){
   shape.closePath();
   const flat=new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
   const g=drapeTriangles(T,flat,ground,drape.height);flat.dispose();
-  const p=g.attributes.position;
-  const faces=villageTurfFaceIndices(p,g.index);
+  const faces=villageTurfFaceIndices(g.attributes.position,g.index);
   if(!faces.length){g.dispose();continue;}
-  g.setIndex(faces);
-  const uv=[],colors=[];
+  const compact=compactVillageTurf(g.attributes.position,faces);
+  g.setAttribute('position',new T.Float32BufferAttribute(compact.vertices,3));
+  g.setIndex(compact.indices);
+  const p=g.attributes.position,uv=[],colors=[];
   for(let i=0;i<p.count;i++){
    const x=p.getX(i),z=p.getZ(i);
    // Same .075 m render-only offset as the UW Quad lawn, above the
