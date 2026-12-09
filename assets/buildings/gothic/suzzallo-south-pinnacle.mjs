@@ -36,12 +36,7 @@ export function makePinnacle(detail='high'){
     face([a,b,[0,1.90,0]],[a[0]+b[0],0,a[2]+b[2]]);
     face([[0,0,0],rings[0][i],rings[0][j]],[0,-1,0]);
   }
-  return {positions:Float32Array.from(positions),normals:Float32Array.from(normals),indices:Uint16Array.from(indices)};
-}
-// Portable GLB writer; no third-party runtime or Blender dependency.
-// Y up, meters, one material, one indexed primitive, no texture.
-export function encodePinnacleGLB(detail='high'){
-  const {positions:p,normals:n,indices:i}=makePinnacle(detail);
+  const p=Float32Array.from(positions);
   // High-only neutral linear-light vertex tint makes the estimated cap seam readable
   // without another material, texture, draw call or geometry change.
   const colors=detail==='high'?new Uint8Array(p.length/3*4):null;
@@ -50,6 +45,12 @@ export function encodePinnacleGLB(detail='high'){
     const shade=Math.abs(y-1.333)<1e-6?196:Math.abs(y-1.323)<1e-6?224:255;
     colors.set([shade,shade,shade,255],k*4);
   }
+  return {positions:p,normals:Float32Array.from(normals),indices:Uint16Array.from(indices),colors,colorNormalized:colors!==null};
+}
+// Portable GLB writer; no third-party runtime or Blender dependency.
+// Y up, meters, one material, one indexed primitive, no texture.
+export function encodePinnacleGLB(detail='high'){
+  const {positions:p,normals:n,indices:i,colors}=makePinnacle(detail);
   const pad=x=>(x+3)&~3,colorOffset=p.byteLength+n.byteLength+pad(i.byteLength);
   const nb=colorOffset+(colors?.byteLength||0);
   const bin=new Uint8Array(nb),dv=new DataView(bin.buffer);
