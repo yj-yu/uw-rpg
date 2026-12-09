@@ -231,6 +231,33 @@ assert(guardedGroup.children.every(mesh=>Number.isFinite((mesh.boundingSphere||m
   assert(Math.abs(transforms[i][0]*row.width/508-row.panelHeight/60)<1e-12);
  }
 
+// Every atlas page, including a sparse tail page, needs opaque green gutters.
+const atlasPages=[];
+const atlasCanvas=()=>{
+ const page={fills:[],labels:0};
+ atlasPages.push(page);
+ return {getContext:()=>({
+  fillStyle:'',
+  fillRect(...args){page.fills.push([this.fillStyle,...args]);},
+  strokeRect(){},save(){},restore(){},translate(){},scale(){},
+  fillText(){page.labels++;}
+ })};
+};
+const pagedSites=Array.from({length:129},(_,i)=>({...s,id:'atlas-'+i,z:s.z+i,support:''}));
+const pagedGroup=paintStreetNames(T,new T.Scene(),{sites:pagedSites,rejected:{}},()=>10,atlasCanvas);
+assert.equal(pagedGroup.userData.count,129);
+assert.equal(atlasPages.length,2);
+assert.deepEqual(atlasPages.map(p=>p.labels),[128,1]);
+for(const p of atlasPages)assert.deepEqual(p.fills,[['#205b46',0,0,2048,2048]]);
+const atlasMeshes=pagedGroup.children.filter(m=>m.material.map);
+assert.equal(atlasMeshes.length,2);
+assert.deepEqual(atlasMeshes.map(m=>m.geometry.attributes.uv.count),[512,4]);
+for(const m of atlasMeshes){
+ const uv=m.geometry.attributes.uv.array;
+ assert([...uv].every(n=>n>0&&n<1));
+ assert.equal(m.material.map.generateMipmaps,true);
+}
+
 if(process.argv.includes('--real')){
  const w=JSON.parse(fs.readFileSync('data/world.json','utf8')),inventory=JSON.parse(fs.readFileSync(new URL('./street-names.geojson',import.meta.url),'utf8')),p=streetNamePlan(w,inventory);
  assert(p.sites.length>0,'No actual street-name sign matches');
