@@ -1,0 +1,25 @@
+name: Verify mapped codex path sampling
+on:
+  pull_request:
+    paths:
+      - 'systems/codex-targets.js'
+      - 'tests/codex-local-sampling.mjs'
+      - '.github/workflows/codex-local-sampling.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'systems/codex-targets.js'
+      - 'tests/codex-local-sampling.mjs'
+      - '.github/workflows/codex-local-sampling.yml'
+permissions:
+  contents: read
+jobs:
+  sampling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/codex-local-sampling.mjs

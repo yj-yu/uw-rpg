@@ -108,6 +108,26 @@ assert(roofRay.intersectObject(visorMesh).length>0);
 group.children.find(m=>m.name==='pole').getMatrixAt(0,matrix);
 pos.setFromMatrixPosition(matrix);
 assert(Math.abs(pos.y-h(a.sites[0].x,a.sites[0].z)-2.8)<1e-5);
+const mast=group.children.find(m=>m.name==='pole');
+assert.equal(mast.geometry.type,'LatheGeometry');
+mast.geometry.computeBoundingBox();
+const mb=mast.geometry.boundingBox;
+assert(Math.abs(mb.min.y+3)<1e-6);
+assert(Math.abs(mb.max.y-2.8)<1e-6);
+assert(Math.abs(mb.max.x-.23)<1e-6);
+const mp=mast.geometry.getAttribute('position'),mn=mast.geometry.getAttribute('normal');
+for(let i=0;i<mp.count;i++){
+ assert(Math.hypot(mp.getX(i),mp.getZ(i))<.230001);
+ assert([mn.getX(i),mn.getY(i),mn.getZ(i)].every(Number.isFinite));
+}
+for(let i=0;i<a.sites.length;i++){
+ const s=a.sites[i],ground=h(s.x,s.z);
+ mast.getMatrixAt(i,matrix);pos.setFromMatrixPosition(matrix);
+ assert(Math.abs(pos.x-s.x)<1e-5&&Math.abs(pos.z-s.z)<1e-5);
+ assert(Math.abs(pos.y+mb.min.y-ground+.20)<1e-5);
+ assert(Math.abs(pos.y+mb.max.y-ground-5.6)<1e-5);
+}
+
 // Count actual instances, not planned poles rejected by DEM or transforms.
 const bad={...a.sites[0],id:'bad-yaw',armYaw:NaN};
 const mixed={sites:[...a.sites,bad],rejected:a.rejected};

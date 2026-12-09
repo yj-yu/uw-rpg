@@ -1,0 +1,120 @@
+"""Offline Seattle Mapillary ranking regressions; no network or token."""
+import math
+import unittest
+
+from review_mapillary import (candidates, camera_heading, image_coordinates,
+                              review_selection, with_live_landmarks)
+
+ORIGIN = [-122.308, 47.655]
+SCALE = 111320 * math.cos(math.radians(ORIGIN[1]))
+
+
+def photo(ident, x, z, **meta):
+    return {"id": str(ident), "geometry": {"type": "Point", "coordinates":
+            [ORIGIN[0] + x / SCALE, ORIGIN[1] - z / 110574]}, **meta}
+
+
+def world(ring):
+    return {"origin": ORIGIN, "buildings": [{"id": 1, "points": ring, "tags": {"name": "Fixture"}}]}
+
+
+class RankingTest(unittest.TestCase):
+    def test_fallback_point_and_heading(self):
+        row = photo(1, 10, 20, computed_geometry={"coordinates": [float("nan"), 0]},
+                    computed_compass_angle=float("nan"), compass_angle=370)
+        self.assertEqual(image_coordinates(row), row["geometry"]["coordinates"])
+        self.assertEqual(camera_heading(row), 10)
+        self.assertIsNone(camera_heading({"computed_compass_angle": True}))
+        self.assertIsNone(image_coordinates({"geometry": {"coordinates": [181, 0]}}))
+
+    def test_large_footprint_not_centroid_radius(self):
+        w = world([[0, 0], [500, 0], [500, 20], [0, 20], [0, 0]])
+        match, = candidates(w, [photo(1, 510, 10, computed_compass_angle=270)])
+        row, = match["candidates"]
+        self.assertEqual(match["center"], [250, 10])
+        self.assertEqual(row["distance_to_footprint_m"], 10)
+        self.assertEqual(row["distance_to_center_m"], 260)
+        self.assertEqual(row["heading_error_deg"], 0)
+
+    def test_back_facing_and_unknown_heading(self):
+        w = world([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])
+        photos = [photo(1, 5, 25, compass_angle=180),
+                  photo(2, 5, 25),
+                  photo(3, 5, 25, compass_angle=180, camera_type="spherical"),
+                  photo(4, 5, 25, compass_angle=0)]
+        rows = {r["id"]: r for r in candidates(w, photos)[0]["candidates"]}
+        self.assertEqual(set(rows), {"2", "3", "4"})
+        self.assertIsNone(rows["2"]["heading_error_deg"])
+        self.assertEqual(rows["4"]["heading_error_deg"], 0)
+
+    def test_sequence_cap_and_duplicate_ids(self):
+        w = world([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])
+        photos = [photo(i, 5, 25, sequence={"id": "same"}, captured_at=1000+i,
+                        compass_angle=0) for i in range(1, 7)]
+        photos += [photos[-1], photo(7, 5, 25, sequence="other", compass_angle=0),
+                   photo(8, 5, 25, compass_angle=0)]
+        rows = candidates(w, photos)[0]["candidates"]
+        self.assertEqual({r["id"] for r in rows}, {"4", "5", "6", "7", "8"})
+        self.assertEqual(len(rows), 5)
+
+
+    def test_live_relation_and_model_identity(self):
+        base = world([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])
+        ring = [[ORIGIN[0]+x/SCALE, ORIGIN[1]-z/110574]
+                for x, z in [(100, 0), (110, 0), (110, 10), (100, 10), (100, 0)]]
+        sites = {"buildings": [{"id": "relation/9", "tags": {"name": "Mapped library"},
+                                 "rings": [ring]}, {"id": "1", "tags": {}, "rings": [ring]}]}
+        manifest = {"models": [{"osm_id": "relation/9", "name": "Library"},
+                               {"osm_id": "1", "name": "Existing way"},
+                               {"osm_id": 999, "name": "Missing footprint"}]}
+        merged = with_live_landmarks(base, sites, manifest)
+        self.assertEqual(len(merged["buildings"]), 2)
+        self.assertNotIn("landmark", base["buildings"][0])
+        self.assertEqual(merged["buildings"][0]["points"], base["buildings"][0]["points"])
+        rows = candidates(merged, [photo(1, 105, 25, compass_angle=0)])
+        relation = next(b for b in rows if b["osm_id"] == "relation/9")
+        self.assertEqual(relation["landmark"], "relation/9")
+        self.assertEqual(relation["name"], "Library")
+        self.assertEqual(relation["candidates"][0]["distance_to_footprint_m"], 15)
+        self.assertEqual(relation["candidates"][0]["heading_error_deg"], 0)
+
+    def test_stale_way_labels_replaced_only_with_verified_relation(self):
+        base = world([[0, 0], [10, 0], [10, 10], [0, 0]])
+        ring = [[ORIGIN[0]+x/SCALE, ORIGIN[1]-z/110574]
+                for x, z in [(100, 0), (110, 0), (110, 10), (100, 0)]]
+        base["buildings"][0].update(id=238213605, landmark={"key": "ai2-northlake"})
+        manifest = {"models": [{"osm_id": "relation/16056550", "name": "Northlake Commons"}]}
+        empty = with_live_landmarks(base, {"buildings": []}, manifest)
+        self.assertIn("landmark", empty["buildings"][0])
+        merged = with_live_landmarks(base, {"buildings": [
+            {"id": "relation/16056550", "tags": {}, "rings": [ring]}]}, manifest)
+        self.assertNotIn("landmark", merged["buildings"][0])
+        self.assertIn("landmark", base["buildings"][0])
+        self.assertEqual(merged["buildings"][0]["points"], base["buildings"][0]["points"])
+        self.assertEqual(merged["buildings"][1]["landmark"]["key"], "relation/16056550")
+
+    def test_review_budget_distributes_first_views(self):
+        def match(name, ids, center, landmark=None):
+            return {"name": name, "landmark": landmark, "center": center,
+                    "candidates": [{"id": i} for i in ids]}
+        rows = [match("A", list("abcdef"), [0, 0], "a"),
+                match("B", list("ghijkl"), [500, 0], "b"),
+                match("C", list("mnopqr"), [1000, 0], "c"),
+                match("District", list("xyz"), [-500, 0])]
+        chosen = review_selection(rows, 4)
+        self.assertEqual(chosen[:3], ["a", "g", "m"])
+        self.assertIn("x", chosen)
+        self.assertEqual(len(chosen), 4)
+
+    def test_review_budget_deduplicates_shared_views(self):
+        rows = [{"name": k, "landmark": k, "center": [0, 0],
+                 "candidates": [{"id": v} for v in ("shared", k)]}
+                for k in ("a", "b")]
+        chosen = review_selection(rows, 48)
+        self.assertEqual(set(chosen), {"shared", "a", "b"})
+        self.assertEqual(len(chosen), 3)
+        self.assertEqual(review_selection([], 48), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

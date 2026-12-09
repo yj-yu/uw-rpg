@@ -8,6 +8,8 @@ on:
       - tools/test_dem_raster.py
       - tools/nhd_query.py
       - tools/test_nhd_query.py
+      - tools/verify_publish_data.mjs
+      - tools/test_verify_publish_data.mjs
       - .github/workflows/terrain.yml
   push:
     branches: [main]
@@ -17,6 +19,8 @@ on:
       - tools/test_dem_raster.py
       - tools/nhd_query.py
       - tools/test_nhd_query.py
+      - tools/verify_publish_data.mjs
+      - tools/test_verify_publish_data.mjs
       - .github/workflows/terrain.yml
 permissions:
   contents: write
@@ -35,9 +39,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install numpy==2.1.3 rasterio==1.4.3
+      - run: pip install numpy==2.1.3 rasterio==1.4.3 shapely==2.1.1
       - run: python tools/test_dem_raster.py -v
       - run: python tools/test_nhd_query.py -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/test_verify_publish_data.mjs
   import:
     if: github.event_name != 'pull_request'
     needs: validate
@@ -50,6 +58,10 @@ jobs:
           python-version: '3.12'
       - run: pip install numpy==2.1.3 rasterio==1.4.3 shapely==2.1.1
       - run: python tools/import_terrain.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tools/verify_publish_data.mjs --fresh
       - uses: actions/upload-artifact@v4
         with:
           name: uw-real-terrain
@@ -64,6 +76,7 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "Import Seattle elevation and actual water boundaries"
             git pull --rebase origin main
+            node tools/verify_publish_data.mjs --fresh
             git push origin HEAD:main
           fi
           gh workflow run pages.yml --ref main

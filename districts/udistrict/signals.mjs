@@ -105,11 +105,18 @@ export function paintSignals(T,scene,plan,height){
   if(!batches.has(key))batches.set(key,{geo:geo(),mat:new T.MeshStandardMaterial({color,metalness,roughness:.65}),rows:[]});
   batches.get(key).rows.push([x,y,z,yaw]);
  };
- const box=(w,h,d)=>()=>new T.BoxGeometry(w,h,d),cyl=(r1,r2,h)=>()=>new T.CylinderGeometry(r1,r2,h,10);
+ const box=(w,h,d)=>()=>new T.BoxGeometry(w,h,d);
  const offset=(s,yaw,d)=>[s.x+Math.sin(yaw)*d,s.z+Math.cos(yaw)*d];
  for(const s of sites){
   const base=s.base;
-  part('pole',cyl(.105,.15,5.6),0x858e8e,s.x,base+2.8,s.z,0,.65);
+  // A single lathed footing and tapered mast replaces the bare cylinder.
+  // Bury the footing 0.20 m below the sampled grade to reduce visible gaps
+  // on slopes; the flange stays within the existing 0.38 m clearance.
+  // Dimensions are illustrative, not surveyed SDOT foundation dimensions.
+  part('pole',()=>new T.LatheGeometry([
+   [0,-3.0],[.23,-3.0],[.23,-2.71],[.18,-2.71],
+   [.18,-2.58],[.148,-2.58],[.105,2.8],[0,2.8]
+  ].map(([r,y])=>new T.Vector2(r,y)),12),0x858e8e,s.x,base+2.8,s.z,0,.65);
   const arm=offset(s,s.armYaw,1.25),head=offset(s,s.armYaw,2.35);
   part('arm',box(.12,.13,2.5),0x858e8e,arm[0],base+5.35,arm[1],s.armYaw,.65);
   part('housing',box(.38,1.04,.24),0x24282b,head[0],base+4.88,head[1],s.vehicleYaw);

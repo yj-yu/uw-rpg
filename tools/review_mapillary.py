@@ -7,11 +7,84 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from collections import defaultdict
 
+# Directly reused with maintainer authorization from yj-yu/gwanak-rpg,
+# tools/mapillary_evidence.py, blob deeed76b70fd620705b3e7137da318d110e08d56.
+# Only the Seattle world schema, search radii and review artifact are adapted.
+def distance_segment(x, z, a, b):
+    dx, dz = b[0]-a[0], b[1]-a[1]
+    f = max(0, min(1, ((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz or 1)))
+    return math.hypot(x-a[0]-f*dx,z-a[1]-f*dz)
+
+
+def sequence_id(value):
+    """Normalize Graph API string/object sequence references; unknown stays unknown."""
+    if isinstance(value, dict):
+        value = value.get("id")
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def captured_ms(value):
+    # Mapillary timestamps are Unix milliseconds. Unknown dates must not
+    # outrank known dates when geometric scores are comparable.
+    if type(value) in (int, float) and math.isfinite(value) and value > 0:
+        return int(value)
+    return None
+
+
+def finite_number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def image_coordinates(row):
+    # Optional computed metadata may be missing or invalid; fall back to the
+    # original GeoJSON point rather than ranking a malformed position.
+    for key in ("computed_geometry", "geometry"):
+        geom = row.get(key)
+        if not isinstance(geom, dict) or geom.get("type", "Point") != "Point":
+            continue
+        coords = geom.get("coordinates")
+        if (isinstance(coords, (list, tuple)) and len(coords) == 2
+                and all(finite_number(v) for v in coords)
+                and -180 <= coords[0] <= 180 and -90 <= coords[1] <= 90):
+            return coords
+    return None
+
+
+def select_candidates(candidates):
+    # Preserve geometry as the primary criterion; prefer recent imagery
+    # within a 5-point geometry-score band, with deterministic tie breaks.
+    ordered = sorted(candidates, key=lambda v: (
+        math.floor(v["score"] / 5), -(captured_ms(v.get("captured_at")) or 0),
+        v["score"], v["id"]))
+    selected, counts, seen = [], {}, set()
+    for v in ordered:
+        if v["id"] in seen:
+            continue
+        key = ("sequence", sequence_id(v.get("sequence"))) if sequence_id(v.get("sequence")) else ("image", v["id"])
+        if counts.get(key, 0) >= 3:
+            continue
+        selected.append(v)
+        seen.add(v["id"])
+        counts[key] = counts.get(key, 0) + 1
+        if len(selected) >= 12:
+            break
+    return selected
+
+
 def pos(row, origin):
-    g=row.get("computed_geometry") or row.get("geometry") or {}
-    c=g.get("coordinates",[])
-    if len(c)!=2 or not all(isinstance(v,(int,float)) and math.isfinite(v) for v in c): return None
-    return ((c[0]-origin[0])*111320*math.cos(math.radians(origin[1])),(origin[1]-c[1])*110574)
+    c = image_coordinates(row)
+    if c is None:
+        return None
+    return ((c[0]-origin[0])*111320*math.cos(math.radians(origin[1])),
+            (origin[1]-c[1])*110574)
+
+
+def camera_heading(row):
+    heading = row.get("computed_compass_angle")
+    if not finite_number(heading):
+        heading = row.get("compass_angle")
+    return heading % 360 if finite_number(heading) else None
+
 
 def candidates(world, images):
     bins=defaultdict(list)
@@ -23,26 +96,116 @@ def candidates(world, images):
     for b in world["buildings"]:
         ring=b["points"]
         if len(ring)<3: continue
-        x=sum(p[0] for p in ring)/len(ring); z=sum(p[1] for p in ring)/len(ring)
+        # Exclude the closing duplicate from the center/bearing calculation.
+        vertices=ring[:-1] if ring[0]==ring[-1] else ring
+        x=sum(p[0] for p in vertices)/len(vertices); z=sum(p[1] for p in vertices)/len(vertices)
         priority=b.get("landmark") or {}
         radius=260 if priority else 100
-        ix,iz=math.floor(x/100),math.floor(z/100)
-        reach=math.ceil(radius/100)
+        # Search the expanded footprint, not just the centroid's cell.
+        ix0=math.floor((min(p[0] for p in vertices)-radius)/100)
+        ix1=math.floor((max(p[0] for p in vertices)+radius)/100)
+        iz0=math.floor((min(p[1] for p in vertices)-radius)/100)
+        iz1=math.floor((max(p[1] for p in vertices)+radius)/100)
         scored=[]
-        for i in range(ix-reach,ix+reach+1):
-            for j in range(iz-reach,iz+reach+1):
+        for i in range(ix0,ix1+1):
+            for j in range(iz0,iz1+1):
                 for row,p in bins.get((i,j),[]):
                     d=math.hypot(x-p[0],z-p[1])
-                    if d>radius or d<1: continue
-                    heading=row.get("computed_compass_angle")
+                    edge=min(distance_segment(*p,a,b) for a,b in zip(vertices,vertices[1:]+vertices[:1]))
+                    if edge>radius or d<1: continue
+                    heading=camera_heading(row)
                     bearing=math.degrees(math.atan2(x-p[0],p[1]-z))%360
-                    err=abs((heading-bearing+180)%360-180) if isinstance(heading,(int,float)) else 45
+                    err=abs((heading-bearing+180)%360-180) if heading is not None else None
                     pano=row.get("camera_type") in ("spherical","equirectangular")
-                    if not pano and err>100: continue
-                    scored.append((d+(0 if pano else err*.4),str(row["id"]),round(d,1)))
-        if scored:
-            result.append({"osm_id":b["id"],"name":priority.get("name") or b.get("tags",{}).get("name"),"landmark":priority.get("key"),"center":[round(x,1),round(z,1)],"candidates":[{"id":i,"distance_to_center_m":d,"url":"https://www.mapillary.com/app/?pKey="+i} for _,i,d in sorted(scored)[:8]]})
+                    if not pano and err is not None and err>100: continue
+                    ident=str(row["id"])
+                    scored.append({"id":ident,"distance_to_center_m":round(d,1),
+                        "distance_to_footprint_m":round(edge,1),
+                        "heading_error_deg":round(err,1) if err is not None else None,
+                        "bearing_to_center_deg":round(bearing,1),
+                        "sequence":sequence_id(row.get("sequence")),
+                        "captured_at":captured_ms(row.get("captured_at")),
+                        "score":round(edge+(0 if pano else err*.45 if err is not None else 30),1),
+                        "url":"https://www.mapillary.com/app/?pKey="+ident})
+        selected=select_candidates(scored)
+        if selected:
+            result.append({"osm_id":b["id"],"name":priority.get("name") or b.get("tags",{}).get("name"),"landmark":priority.get("key"),"center":[round(x,1),round(z,1)],"candidates":selected})
     return result
+
+
+def with_live_landmarks(world, sites, manifest):
+    """Use the same OSM relation identities and projection as systems/landmark-sites.js.
+
+    The raw Overpass snapshot contains ways only; the game's rendered relation
+    supplement and model manifest are separate. Never match by name or invent
+    a footprint from a GLB center.
+    """
+    lon0, lat0 = world["origin"]
+    scale = 111320 * math.cos(math.radians(lat0))
+    buildings = {str(b["id"]): dict(b) for b in world["buildings"]}
+    for site in sites["buildings"]:
+        ident = str(site["id"])
+        if ident in buildings:
+            continue
+        outer, *_ = site["rings"]
+        buildings[ident] = {"id": site["id"], "tags": site["tags"],
+                            "points": [[(lon-lon0)*scale, (lat0-lat)*110574]
+                                       for lon, lat in outer]}
+    # The older way-only snapshot labeled Allen Library and an adjacent
+    # Northlake way as the two priority landmarks. The verified relation
+    # supplements supersede those labels, not the underlying way geometry.
+    for legacy, key, canonical in (("222831554", "suzzallo", "relation/2955450"),
+                                    ("238213605", "ai2-northlake", "relation/16056550")):
+        if canonical in buildings and legacy in buildings:
+            if (buildings[legacy].get("landmark") or {}).get("key") == key:
+                buildings[legacy].pop("landmark")
+    for model in manifest["models"]:
+        ident = str(model["osm_id"])
+        if ident in buildings:
+            building = buildings[ident]
+            building["landmark"] = {**(building.get("landmark") or {}),
+                                    "key": ident, "name": model["name"]}
+    return {**world, "buildings": list(buildings.values())}
+
+
+def review_selection(matches, limit):
+    """Give each live landmark a first view before spending slots on repeats."""
+    priority = sorted((b for b in matches if b.get("landmark")),
+                      key=lambda b: str(b["landmark"]))
+    selected, seen = [], set()
+    # Reserve room for geographic coverage when the budget permits, while
+    # retaining one opportunity per landmark and the existing six-view cap.
+    budget = min(limit, max(len(priority), limit * 3 // 4))
+    queues = [iter(b["candidates"][:6]) for b in priority]
+    for _ in range(6):
+        for q in queues:
+            if len(selected) >= budget:
+                break
+            for c in q:
+                ident = c["id"]
+                if ident not in seen:
+                    seen.add(ident)
+                    selected.append(ident)
+                    break
+    buckets = defaultdict(list)
+    for b in sorted(matches, key=lambda b: (bool(b.get("landmark")), not bool(b["name"]))):
+        x, z = b["center"]
+        buckets[(math.floor(x/300), math.floor(z/300))].extend(c["id"] for c in b["candidates"])
+    while buckets and len(selected) < limit:
+        for k in list(buckets):
+            q = buckets[k]
+            while q and q[0] in seen:
+                q.pop(0)
+            if not q:
+                del buckets[k]
+                continue
+            ident = q.pop(0)
+            seen.add(ident)
+            selected.append(ident)
+            if len(selected) >= limit:
+                break
+    return selected
+
 
 def fetch_metadata(ident,token):
     q=urlencode({"fields":"id,creator,thumb_1024_url,captured_at,camera_type"})
@@ -53,39 +216,26 @@ def main():
     p=argparse.ArgumentParser();p.add_argument("--limit",type=int,default=24);a=p.parse_args()
     if not 1<=a.limit<=60: p.error("limit must be 1..60")
     root=Path("evidence");root.mkdir(exist_ok=True)
-    world=json.loads(Path("data/world.json").read_text())
+    world=with_live_landmarks(json.loads(Path("data/world.json").read_text()),
+                              json.loads(Path("data/landmark-sites.json").read_text()),
+                              json.loads(Path("assets/buildings/campus/landmarks.json").read_text()))
     images=json.loads((root/"mapillary.json").read_text())["images"]
     image_by_id={str(row.get("id")):row for row in images}
     matches=candidates(world,images)
     (root/"building-candidates.json").write_text(json.dumps({"note":"Unreviewed geometric candidates; not verified facade visibility.","buildings":matches},ensure_ascii=False))
     print("Buildings with nearby photo candidates:",len(matches))
-    # First reserve up to six directional street views for each named priority landmark.
-    selected=[];seen=set()
-    for b in sorted((b for b in matches if b.get("landmark")),key=lambda b:b["landmark"]):
-        for c in b["candidates"][:6]:
-            if c["id"] not in seen and len(selected)<a.limit:seen.add(c["id"]);selected.append(c["id"])
-    # Fill remaining slots by geographic cell so the evidence covers the whole playable area.
-    buckets=defaultdict(list)
-    for b in sorted(matches,key=lambda b:not bool(b["name"])):
-        x,z=b["center"];buckets[(math.floor(x/300),math.floor(z/300))].extend(c["id"] for c in b["candidates"])
-    while buckets and len(selected)<a.limit:
-        for k in list(buckets):
-            q=buckets[k]
-            while q and q[0] in seen:q.pop(0)
-            if not q: del buckets[k];continue
-            ident=q.pop(0);seen.add(ident);selected.append(ident)
-            if len(selected)>=a.limit:break
+    selected=review_selection(matches,a.limit)
     nearby=defaultdict(list)
     for building in matches:
         for c in building["candidates"]:
-            nearby[c["id"]].append({"osm_id":building["osm_id"],"name":building.get("name"),"landmark":building.get("landmark"),"distance_m":c["distance_to_center_m"]})
+            nearby[c["id"]].append({"osm_id":building["osm_id"],"name":building.get("name"),"landmark":building.get("landmark"),"distance_m":c["distance_to_center_m"],"distance_to_footprint_m":c["distance_to_footprint_m"],"heading_error_deg":c["heading_error_deg"],"bearing_to_center_deg":c["bearing_to_center_deg"]})
     token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
     if not token: raise SystemExit("Mapillary secret unavailable")
     photos=root/"photos";photos.mkdir(exist_ok=True);report=[]
     for ident in selected:
         source=image_by_id.get(ident,{})
-        point=(source.get("computed_geometry") or source.get("geometry") or {}).get("coordinates")
-        item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","review":"unreviewed","location":point,"heading":source.get("computed_compass_angle"),"camera_type":source.get("camera_type"),"captured_at":source.get("captured_at"),"nearby_buildings":nearby.get(ident,[])[:8]}
+        point=image_coordinates(source)
+        item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","review":"unreviewed","location":point,"heading":camera_heading(source),"camera_type":source.get("camera_type"),"captured_at":source.get("captured_at"),"nearby_buildings":sorted(nearby.get(ident,[]),key=lambda b:(not bool(b["landmark"]),b["distance_to_footprint_m"]))[:8]}
         try:
             m=fetch_metadata(ident,token)
             creator=m.get("creator") or {}
