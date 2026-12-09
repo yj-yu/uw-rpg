@@ -2,20 +2,27 @@
 // no new colliders or road topology. Geometry is illustrative, not a survey.
 // Use the existing KAIST/SNU-derived UW pavement width, including OSM units.
 import {terrainClip} from '../../systems/landcover.js';
-import {streetVisualWidth,exteriorStreet,appendStreetTriangles} from '../../systems/streets.js';
+import * as streets from '../../systems/streets.js';
+const {streetVisualWidth,exteriorStreet,appendStreetTriangles}=streets;
+// Main now exports the KAIST-derived dense path guard. Keep the older
+// district branch usable until integration, with the same strict contract.
+const validStreetPath=streets.validStreetPath??(points=>{
+ if(!Array.isArray(points)||points.length<2)return false;
+ for(const p of points)if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return false;
+ return true;
+});
 const motor=/^(primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
 export function crosswalkPlan(world,inventory){
  if(!Array.isArray(world?.origin)||world.origin.length!==2||!world.origin.every(Number.isFinite)||!Array.isArray(inventory?.features))return {sites:[],rejected:0};
  const [lon,lat]=world.origin,scale=111320*Math.cos(lat*Math.PI/180);
  const segments=[];
- for(const road of world.roads||[]){
+ for(const road of Array.isArray(world.roads)?world.roads:[]){
   const t=road?.tags||{},layer=String(t.layer??'0');
-  if(!motor.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||['underground','underwater','roof','rooftop'].includes(t.location)||!Array.isArray(road.points))continue;
+  if(!motor.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||['underground','underwater','roof','rooftop'].includes(t.location)||!validStreetPath(road.points))continue;
   const w=streetVisualWidth(t);
   if(!Number.isFinite(w)||w<3||w>30)continue;
-  const valid=p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
   for(let i=1;i<road.points.length;i++){
-   const a=road.points[i-1],b=road.points[i];if(!valid(a)||!valid(b))continue;
+   const a=road.points[i-1],b=road.points[i];
    const [x,z]=a,dx=b[0]-x,dz=b[1]-z,l=Math.hypot(dx,dz);
    if(Number.isFinite(l)&&l>=.5)segments.push({x,z,ux:dx/l,uz:dz/l,l,w,id:road.id,name:t.name||''});
   }
@@ -70,10 +77,9 @@ export function mappedPaintMatch(s,roads){
      !exteriorStreet(t)||!['bridge','tunnel','indoor','area','covered'].every(k=>!t[k]||t[k]==='no')||
      !/^[+-]?0+$/.test(String(t.layer??'0'))||['underground','underwater','roof','rooftop'].includes(t.location))return false;
   const w=streetVisualWidth(t),p=r.points;
-  if(!Number.isFinite(w)||Math.abs(w-s.depth)>.35||!Array.isArray(p)||p.length<2)return false;
+  if(!Number.isFinite(w)||Math.abs(w-s.depth)>.35||!validStreetPath(p))return false;
   const across=[],along=[];
   for(const v of p){
-   if(!Array.isArray(v)||!Number.isFinite(v[0])||!Number.isFinite(v[1]))return false;
    const dx=v[0]-s.x,dz=v[1]-s.z;
    across.push(-s.uz*dx+s.ux*dz);along.push(s.ux*dx+s.uz*dz);
   }
