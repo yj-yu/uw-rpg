@@ -914,12 +914,14 @@ export function researchPlan(b) {
         panels.at(-1).allenAtriumRail=true;
        }
       }
-      add("metal",t,y+fh-.055,aw,.11,.22,.18);
-      // The existing diagonal decorative braces are retained.
+      // Extend the head to cover both outer post faces, matching the sill.
+      add("metal",t,y+fh-.055,aw+.075,.11,.22,.18);
+      // Fit the estimated diagonal braces to the center and outer post axes.
+      // Their back faces now meet the 290 mm metal grid plane.
       if(f<=3){
-       const dx=aw*.44,dy=fh*.76;
+       const dx=aw*.5,dy=fh*.76;
        for(const side of [-1,1]){
-        const u=side*dx/2,offset=.33;
+        const u=side*dx/2,offset=.3175;
         panels.push({mat:"shade",x:a[0]+ux*(t+u)+nx*offset,
          y:y+fh*.5,z:a[1]+uz*(t+u)+nz*offset,
          w:Math.hypot(dx,dy),ht:.045,d:.055,angle,

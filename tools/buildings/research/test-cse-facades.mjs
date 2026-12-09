@@ -354,6 +354,8 @@ for(const b of hits){
    assert.equal(posts.length,3);
    const heads=p.panels.filter(q=>q.mat==='metal'&&q.ht===.11&&q.d===.22&&q.angle===pane.angle&&Math.abs(along(q))<1e-7&&Math.abs(q.y-pane.y-story/2+.055)<1e-8);
    assert.equal(heads.length,1);
+   assert(Math.abs(heads[0].w-pane.w-.075)<1e-8);
+   assert(Math.abs(outward(heads[0])-.08)<1e-7);
    const sills=p.panels.filter(q=>q.allenAtriumSill&&q.angle===pane.angle&&Math.abs(q.y-pane.y)<story/2);
    assert.equal(sills.length,1);
    const sill=sills[0];
@@ -377,9 +379,12 @@ for(const b of hits){
    assert.equal(pair.length,pane.y<story*4?2:0);
    for(const q of pair){
     assert.equal(q.angle,pane.angle);
-    assert(Math.abs(outward(q)-.23)<1e-7);
-    assert(Math.abs(Math.abs(along(q))-pane.w*.22)<1e-7);
-    assert(Math.abs(Math.cos(q.roll)*q.w-pane.w*.44)<1e-7);
+    assert(Math.abs(outward(q)-.2175)<1e-7);
+    assert(Math.abs(outward(q)-q.d/2-.19)<1e-7);
+    assert(Math.abs(Math.abs(along(q))-pane.w*.25)<1e-7);
+    assert(Math.abs(Math.cos(q.roll)*q.w-pane.w*.5)<1e-7);
+    assert(Math.abs(Math.abs(along(q))+Math.cos(q.roll)*q.w/2-pane.w/2)<1e-7);
+    assert(Math.abs(Math.abs(along(q))-Math.cos(q.roll)*q.w/2)<1e-7);
     assert(Math.abs(Math.abs(Math.sin(q.roll))*q.w-story*.76)<1e-7);
     assert(Math.sign(q.roll)===Math.sign(along(q)));
    }
