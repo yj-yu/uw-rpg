@@ -262,11 +262,16 @@ export function waterwayOverlays(lines,height,waterAt,drape){
  }
  return {stream,channel};
 }
-export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
+export function terrainFlowlines(data,osmWays=[]){
  // Validate the original USGS/NHD payload before optional OSM lines are
  // appended. Missing NHD must not be disguised by a valid OSM inventory.
+ // OSM ways can extend beyond the clipped NHD extent; the existing KAIST
+ // terrain triangle clipper trims their rendered ribbons later.
  validateTerrainDataset(data);
- const lines=[...data.waterways,...osmWaterwayLines(osmWays)];
+ return [...data.waterways,...osmWaterwayLines(osmWays)];
+}
+export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
+ const lines=terrainFlowlines(data,osmWays);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
  const polygons=(data.water||[]).map(waterBounds);
  const waterAt=makeWaterLookup(polygons);
