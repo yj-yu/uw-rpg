@@ -1135,3 +1135,26 @@ test('sparse hole suppresses only water evidence and leaves valid research check
   assert.deepEqual(actual,baseline);
   assert.equal(actual.length,2);
 });
+
+const commonsFixture={id:'relation/16056550',tags:{name:'Northlake Commons',building:'office','addr:housenumber':'3800','addr:street':'Latona Avenue Northeast'},
+  points:[[0,10],[20,10],[20,30],[0,30],[0,10]],holes:[[[8,15],[12,15],[12,25],[8,25],[8,15]]]};
+test('Northlake sidewalk uses the existing relation exterior rather than its center or courtyard',()=>{
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}],buildings:[commonsFixture]};
+  const [p]=append([],w,open,terrainStub());
+  assert.deepEqual(p.commonsEvidence,{osmId:'relation/16056550',address:'3800 Latona Avenue Northeast',exteriorDistanceMetres:10,source:'https://www.openstreetmap.org/relation/16056550'});
+  assert(p.story.includes('10.0 m away in plan view'));assert(p.story.includes('not a route, entrance location'));
+  const [q]=append([],{...w,buildings:[{...commonsFixture,points:commonsFixture.points.slice().reverse()}]},open,terrainStub());
+  assert.deepEqual(q,p);
+});
+test('missing duplicate wrong or malformed Northlake relation does not fabricate field evidence',()=>{
+  const b=commonsFixture,sparse=b.points.slice();delete sparse[1];
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}]};
+  const baseline=append([],w,open,terrainStub());
+  for(const buildings of [[],[b,b],[{...b,id:16056550}],[{...b,tags:{...b.tags,'addr:housenumber':'999'}}],[{...b,points:sparse}],[{...b,points:[[0,-5],[20,-5],[20,5],[0,5],[0,-5]]}]]){
+    assert.deepEqual(append([],{...w,buildings},open,terrainStub()),baseline);
+  }
+});
+test('Northlake Commons context does not attach to other mapped research walks',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}],buildings:[commonsFixture]};
+  const [p]=append([],w,open,terrainStub());assert(p);assert.equal(p.commonsEvidence,undefined);
+});
