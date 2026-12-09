@@ -661,3 +661,45 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
 }
 console.log('Open rally meters, quiz guidance, foreground storage sync and listener cleanup passed');
+
+// A newly visited or loaded stop must update the open Ready filter without a
+// new stamp, a dialog rebuild, a focus change, or a storage write.
+{
+ const priorDoc=globalThis.document,priorStorage=globalThis.localStorage;
+ const events=new Map();let tick,writes=0;
+ class ReadyEl{
+  constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false;}
+  append(...a){this.children.push(...a)}replaceChildren(...a){this.children=a}
+  setAttribute(k,v){this[k]=v}addEventListener(){}showModal(){this.open=true}close(){this.open=false}
+  focus(){globalThis.document.activeElement=this}
+ }
+ const doc={body:new ReadyEl('body'),createElement:t=>new ReadyEl(t),visibilityState:'visible',
+  defaultView:{addEventListener:(k,f)=>events.set(k,f),removeEventListener:k=>events.delete(k),
+   setInterval:f=>{tick=f;return 1},clearInterval:()=>{tick=null}}};
+ try{
+  globalThis.document=doc;globalThis.localStorage={getItem:k=>k==='uw-campus-codex-active-v1'?'welcome':null,setItem:()=>{writes++}};
+  const progress={state:{visited:[]}},points=[{name:'The Quad'}];
+  const ui=mountCodex({progress,landmarks:points});ui.open();
+  const walk=e=>[e,...e.children.flatMap(walk)],find=(tag,txt)=>walk(doc.body).find(e=>e.tag===tag&&e.textContent===txt);
+  const filter=walk(doc.body).find(e=>e['aria-label']==='Filter history stamps');
+  const search=walk(doc.body).find(e=>e['aria-label']==='Search campus facts');
+  const row=walk(doc.body).find(e=>e.className==='gm-sec'&&e.children[0].textContent==='A Grove in Bloom');
+  const button=row.children[0],note=row.children[1];
+  filter.value='ready';filter.onchange();search.value='Grove in Bloom';search.oninput();search.focus();
+  assert.equal(row.style.display,'none');assert.ok(note.textContent.includes('Visit The Quad'));
+  assert.equal(ui.nextTarget.name,'The Quad');assert.ok(find('p','0 matching cards'));
+  progress.state.visited.push('The Quad');events.get('focus')();
+  assert.equal(row.style.display,'');assert.ok(note.textContent.includes('Ready to answer'));
+  assert.ok(find('p','1 matching cards'));assert.equal(ui.nextTarget,null);
+  assert.ok(find('p','Welcome Week Walk · Answer A Grove in Bloom'));
+  assert.equal(find('button','A Grove in Bloom'),button);assert.equal(doc.activeElement,search);
+  assert.equal(search.value,'Grove in Bloom');assert.equal(filter.value,'ready');
+  points.length=0;tick();
+  assert.equal(row.style.display,'none');assert.ok(note.textContent.includes('Map stop unavailable'));
+  assert.ok(find('p','0 matching cards'));assert.equal(ui.count,0);assert.equal(writes,0);
+  points.push({name:'The Quad'});tick();assert.equal(row.style.display,'');
+  assert.equal(find('button','A Grove in Bloom'),button);assert.equal(doc.activeElement,search);
+  find('button','Close').onclick();assert.equal(tick,null);
+ }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage;}
+}
+console.log('Ready filter follows visit and map availability without rebuilding the codex');
