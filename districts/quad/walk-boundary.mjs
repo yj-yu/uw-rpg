@@ -114,6 +114,24 @@ export function isAtGradeQuadWay(road) {
     atGround(t.layer) && atGround(t.level);
 }
 
+// Fill only the exposed outer wedge between two existing square ribbon caps.
+// Reuse the donor's half-plane clipper; never move a mapped centerline.
+function bevelGap(a, b, c, width, extend1, extend2) {
+  const len1 = Math.hypot(b[0]-a[0], b[1]-a[1]), len2 = Math.hypot(c[0]-b[0], c[1]-b[1]);
+  if (len1 < .08 || len2 < .08) return [];
+  const ux=(b[0]-a[0])/len1, uz=(b[1]-a[1])/len1;
+  const vx=(c[0]-b[0])/len2, vz=(c[1]-b[1])/len2;
+  const turn=ux*vz-uz*vx;
+  const half=width/2;
+  if (half*Math.abs(turn) <= extend1+extend2+1e-8) return [];
+  const side=-Math.sign(turn);
+  const p=[b[0]-uz*half*side,b[1]+ux*half*side];
+  const q=[b[0]-vz*half*side,b[1]+vx*half*side];
+  let gap=clip([b,p,q], r=>(r[0]-b[0])*ux+(r[1]-b[1])*uz-extend1);
+  gap=clip(gap, r=>-(r[0]-b[0])*vx-(r[1]-b[1])*vz-extend2);
+  return clipQuadWalkRing(gap);
+}
+
 export function walkPolygons(roads) {
   const polygons = [];
   for (const road of roads ?? []) {
@@ -139,6 +157,13 @@ export function walkPolygons(roads) {
       // lateral offsets can otherwise paint outside the Quad's authored extent.
       const clipped = clipQuadWalkRing(ring);
       if (clipped.length) polygons.push(clipped.map(fromQuad));
+      if (i+1 < road.points.length) {
+        const c=toQuad(road.points[i+1]);
+        const nextLength=Math.hypot(c[0]-b[0],c[1]-b[1]);
+        const nextExtend=Number(road.id)===478369103 ? 0 : Math.min(.55,nextLength*.12);
+        const gap=bevelGap(a,b,c,width,extend,nextExtend);
+        if (gap.length) polygons.push(gap.map(fromQuad));
+      }
     }
   }
   return polygons;
