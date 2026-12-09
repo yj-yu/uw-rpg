@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createQuadBloomLOD} from './bloom-lod.mjs';
+import {createQuadBloomLOD,copyBloomCornerNormals} from './bloom-lod.mjs';
 import {treeSectorLOD} from '../../systems/landcover.js';
 
 // Headless adapter contract. Real Three.js/WebGL rendering is a separate check.
@@ -69,4 +69,52 @@ test('invalid source depth keeps the original flat card',()=>{
   const near={geometry:{getAttribute:()=>({count:2,getZ:i=>i?NaN:0})}};
   const far=createQuadBloomLOD(T,near,(_T,_mesh,geometry)=>geometry);
   assert.equal(far.depth,0);
+});
+
+function attribute(rows) {
+  return {count:rows.length,getX:i=>rows[i][0],getY:i=>rows[i][1],getZ:i=>rows[i][2],
+    setXYZ(i,...n){rows[i]=n;},rows};
+}
+function card(uv,normals) {
+  const attrs={uv:attribute(uv),normal:attribute(normals)};
+  return {getAttribute:key=>attrs[key],attrs};
+}
+test('the two-triangle distant card keeps the live curved spray corner normals by UV',()=>{
+  const uv=[[1,0],[0,.5],[0,1],[.5,.5],[1,1],[0,0]];
+  const normals=uv.map(([u,v])=>{
+    const x=u-.5,y=v-.5;
+    const n=[1.16*x-.11*y,1.16*y-.11*x,1];
+    return n.map(c=>c/Math.hypot(...n));
+  });
+  const source=card(uv,normals), order=[[0,1],[1,1],[0,0],[1,0]];
+  const far=card(order,order.map(()=>[0,0,1]));
+  const before=JSON.stringify(source.attrs.normal.rows);
+  assert.equal(copyBloomCornerNormals(source,far),true);
+  for(let i=0;i<4;i++){
+    const n=far.attrs.normal.rows[i], expected=normals[uv.findIndex(p=>p[0]===order[i][0]&&p[1]===order[i][1])];
+    assert.ok(Math.hypot(...n.map((v,j)=>v-expected[j]))<1e-12);
+    assert.ok(Math.hypot(n[0],n[1])>.4);
+  }
+  assert.equal(far.attrs.normal.needsUpdate,true);
+  assert.equal(JSON.stringify(source.attrs.normal.rows),before);
+});
+test('missing or malformed spray corners leave the entire far normal field untouched',()=>{
+  const uv=[[0,1],[1,1],[0,0],[1,0]];
+  for(const bad of [card(uv.slice(0,3),[[0,0,1],[0,0,1],[0,0,1]]),
+    card(uv,[[1,0,1],[0,1,1],[0,0,1],[NaN,0,1]])]){
+    const far=card(uv,uv.map(()=>[0,0,1])), before=JSON.stringify(far.attrs.normal.rows);
+    assert.equal(copyBloomCornerNormals(bad,far),false);
+    assert.equal(JSON.stringify(far.attrs.normal.rows),before);
+    assert.equal(far.attrs.normal.needsUpdate,undefined);
+  }
+});
+test('the live adapter passes the updated normal field to the existing sector LOD',()=>{
+  const uv=[[0,1],[1,1],[0,0],[1,0]], source=card(uv,[[1,0,1],[0,1,1],[-1,0,1],[0,-1,1]]);
+  class Far extends PlaneGeometry {
+    constructor(...args){super(...args);this.card=card(uv,uv.map(()=>[0,0,1]));}
+    getAttribute(key){return this.card.getAttribute(key);}
+  }
+  const actual=createQuadBloomLOD({...T,PlaneGeometry:Far},{geometry:source},(_T,_mesh,far)=>far);
+  assert.ok(actual.getAttribute('normal').getX(0)>.7);
+  assert.equal(actual.getAttribute('normal').needsUpdate,true);
 });
