@@ -646,6 +646,24 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert.equal(concrete.geometry.groups.length,1);
  assert.equal(concrete.geometry.groups[0].materialIndex,0);assert.equal(concrete.material[1].map,null);
  assert.equal(concrete.material[0].map,aggregate);
+ // The concrete macro tone reuses its linear aggregate and existing world UV.
+ const aggregateShader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ mesh.material[0].onBeforeCompile(aggregateShader);
+ assert(aggregateShader.fragmentShader.includes('texture2D(map,vMapUv*(2.0/59.0))'));
+ assert(aggregateShader.fragmentShader.includes('diffuseColor.rgb*=1.+villageMottle*.12'));
+ assert(aggregateShader.fragmentShader.includes('#ifdef USE_MAP'));
+ assert.equal(Object.keys(aggregateShader.uniforms).length,0);
+ assert.equal(concrete.material[0].customProgramCacheKey(),mesh.material[0].customProgramCacheKey());
+ assert.notEqual(mesh.material[0].customProgramCacheKey(),mesh.material[1].customProgramCacheKey());
+ for(const x of [-2048,-59,-1,0,1,59,2048]){
+  assert(Math.abs(x/.24*aggregate.repeat.x*(2/59)-x/59)<1e-12);
+ }
+ for(let v=0;v<256;v++){
+  const baked=Math.min(255,Math.round(195+v*.32));
+  const tone=1+.12*Math.max(-.5,Math.min(.5,(baked/255-195/255)/.32-.5));
+  assert(tone>=.94&&tone<=1.06);
+  if(baked<255)assert(Math.abs(tone-(1+.12*(v/255-.5)))<=.12*.5/(255*.32)+1e-12);
+ }
  const pixels=mesh.material[1].bumpMap.image.data;
  assert.equal(pixels[0],0);assert.equal(pixels[(16*64+16)*4],255);
  const real=addVillagePaving(T,new T.Scene(),partitionVillageRoads(world).promenades,()=>0);
