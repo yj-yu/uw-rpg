@@ -70,8 +70,17 @@ try{
   plazas.push({id:road.id,point,file});
  }
  assert(plazas.length>0,'No mapped plaza screenshot targets');
+ const gardens=await page.evaluate(()=>{
+  const mesh=window.__villagePaving?.parent?.getObjectByName('University Village mapped garden shrub proxies');
+  return mesh?{count:mesh.count,sites:mesh.userData.sites}:null;
+ });
+ if(gardens?.count){
+  const s=gardens.sites[0];
+  assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[s.x,s.z]));
+  await page.screenshot({path:'village-review/mapped-garden.png'});
+ }
  assert.deepEqual(errors,[]);
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,errors},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardens,errors},null,2));
  console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices);
 }finally{
  try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
