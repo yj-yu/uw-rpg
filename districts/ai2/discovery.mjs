@@ -467,6 +467,23 @@ function attachWaterEvidence(target, terrain, world) {
     if(other.name==='Lake Union')continue;
     const onBoundary=r=>r.some((b,i)=>i>0&&boundarySegmentsTouch(nearest,nearest,r[i-1],b));
     if(onBoundary(other.outer)||other.holes.some(onBoundary))return;
+    // Validate a potentially overlapping water part before trusting its dry
+    // holes. Invalid holes must not turn a submerged seam into a shoreline.
+    // Restrict the topology check to parts whose exterior bounds contain
+    // the candidate; distant parts cannot cover this observation.
+    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+    for(const [x,z] of other.outer){
+      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+      minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+    }
+    if(nearest[0]>=minX&&nearest[0]<=maxX&&nearest[1]>=minZ&&nearest[1]<=maxZ){
+      if(!simpleBoundary(other.outer))return;
+      for(let i=0;i<other.holes.length;i++){
+        const hole=other.holes[i];
+        if(!simpleBoundary(hole)||!strictlyContainedHole(hole,other.outer))return;
+        for(let j=0;j<i;j++)if(!disjointHoles(hole,other.holes[j]))return;
+      }
+    }
     if(ring(nearest[0],nearest[1],other.outer)&&
        !other.holes.some(h=>ring(nearest[0],nearest[1],h)))return;
   }
