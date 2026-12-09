@@ -853,6 +853,23 @@ export function splitVillageGardenSites(sites){
  return {shrubs,tufts};
 }
 
+// Adapt SNU streetscape.js flatOK's cardinal ground probes (blob
+// 02175f35784402704a5ab03b97f4edd552cc7161) to the KAIST blade instance.
+// Shear only world Y, preserving the horizontal OSM site envelope and
+// the donor's vertical blade height. Invalid or steep samples keep the
+// previous upright support transform.
+export function villageTuftGrade(matrix,height,x,z,radius){
+ if(typeof height!=='function'||!Number.isFinite(radius)||radius<=0)return false;
+ const d=Math.max(.5,radius),h=height(x,z);
+ const east=height(x+d,z),west=height(x-d,z),south=height(x,z+d),north=height(x,z-d);
+ if(![h,east,west,south,north].every(Number.isFinite)||
+    [east,west,south,north].some(y=>Math.abs(y-h)>=.45))return false;
+ const dx=(east-west)/(2*d),dz=(south-north)/(2*d),e=matrix.elements;
+ e[1]+=dx*e[0]+dz*e[2];
+ e[9]+=dx*e[8]+dz*e[10];
+ return true;
+}
+
 export function addVillageGardenTufts(T,scene,sites,height){
  if(!sites.length)return null;
  const geometry=villageGardenTuftGeometry(T),p=geometry.attributes.position;
@@ -862,20 +879,25 @@ export function addVillageGardenTufts(T,scene,sites,height){
  sites.forEach((s,i)=>{
   object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
   object.scale.set(s.radius,s.h*.65,s.radius);object.updateMatrix();
-  // Same Seattle DEM support envelope as the shrub batch.
+  villageTuftGrade(object.matrix,height,s.x,s.z,s.radius);
+  // Residual support on nonplanar cells, using the actual Seattle DEM.
   let support=-Infinity;
   if(typeof height==='function')for(let j=0;j<p.count;j++){
    contact.fromBufferAttribute(p,j).applyMatrix4(object.matrix);
    const ground=height(contact.x,contact.z);
    if(Number.isFinite(ground))support=Math.max(support,ground-contact.y);
   }
-  object.position.y=(Number.isFinite(support)?support:s.y)-.035;
-  object.updateMatrix();mesh.setMatrixAt(i,object.matrix);
+  // Preserve the shear: updateMatrix() would discard it.
+  object.matrix.elements[13]=(Number.isFinite(support)?support:s.y)-.035;
+  mesh.setMatrixAt(i,object.matrix);
   color.set(s.tone>.84?'#9c9c67':'#78874d');
   mesh.setColorAt(i,color.multiplyScalar(.90+.19*s.tone));
  });
  mesh.name='University Village mapped garden tuft proxies';mesh.userData.sites=sites;
- mesh.computeBoundingSphere();scene.add(mesh);return mesh;
+ // Three's maximum-axis-scale sphere transform can underestimate a shear.
+ // Use the transformed instance AABB for conservative view culling.
+ mesh.computeBoundingBox();mesh.boundingSphere=mesh.boundingBox.getBoundingSphere(new T.Sphere());
+ scene.add(mesh);return mesh;
 }
 
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
