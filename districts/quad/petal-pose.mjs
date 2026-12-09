@@ -11,12 +11,24 @@ function petalXZ(row,fall,age) {
   return [row.x+fall*1.12+Math.sin(flutter)*.31,
     row.z+Math.cos(flutter*.77)*.35-fall*.74,flutter];
 }
+const cycleEnds=new WeakMap();
 export function posePetal(row,age,height,object) {
-  const fall=(row.phase+age*row.speed)%1;
+  const phase=row.phase+age*row.speed, cycle=Math.floor(phase), fall=phase-cycle;
   const [x,z,flutter]=petalXZ(row,fall,age);
-  const cycleStart=age-fall/row.speed, cycleEnd=cycleStart+1/row.speed;
-  const [sx,sz]=petalXZ(row,0,cycleStart), [ex,ez]=petalXZ(row,1,cycleEnd);
-  const release=height(sx,sz)+.13+row.reach, landing=height(ex,ez)+.13;
+  // Seattle terrain.height is static for a loaded scene. Release and landing
+  // are constant within each fall, so do not resample the DEM twice per frame.
+  // Scope the cache to the row and height callback (a new scene gets a new one).
+  let ends=cycleEnds.get(row);
+  if(!ends || ends.cycle!==cycle || ends.height!==height ||
+      ends.x!==row.x || ends.z!==row.z || ends.angle!==row.angle ||
+      ends.phase!==row.phase || ends.speed!==row.speed || ends.reach!==row.reach) {
+    const cycleStart=(cycle-row.phase)/row.speed, cycleEnd=cycleStart+1/row.speed;
+    const [sx,sz]=petalXZ(row,0,cycleStart), [ex,ez]=petalXZ(row,1,cycleEnd);
+    ends={cycle,height,x:row.x,z:row.z,angle:row.angle,phase:row.phase,speed:row.speed,reach:row.reach,
+      release:height(sx,sz)+.13+row.reach, landing:height(ex,ez)+.13};
+    if(Number.isFinite(ends.release)&&Number.isFinite(ends.landing))cycleEnds.set(row,ends);
+  }
+  const {release,landing}=ends;
   const airborne=release+(landing-release)*fall;
   const floor=height(x,z)+.13;
   object.position.set(x,Math.max(floor,airborne),z);
