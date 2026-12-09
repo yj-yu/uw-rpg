@@ -24,6 +24,18 @@ export function runSupportTests(THREE, check){
   check(probe(12,-7)===null,'transparent top rejected');
   upper.visible=false;probe=createNativePinnacleSupport(THREE,entry,root);
   check(Math.abs(probe(12,-7).y-6.1)<1e-6,'hidden upper geometry excluded');
+  const back=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshStandardMaterial());
+  back.rotation.x=Math.PI/2;back.position.y=3;root.add(back);
+  probe=createNativePinnacleSupport(THREE,entry,root);
+  check(probe(12,-7)===null,'back-facing upper surface cannot expose lower floor');
+  check(back.material.side===THREE.FrontSide,'live material side unchanged');
+  check(Math.abs(probe(13.5,-7).y-6.1)<1e-6,'uncovered floor remains usable');
+  back.visible=false;
+  const mirrored=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial());
+  mirrored.scale.x=-1;root.add(mirrored);
+  check(createNativePinnacleSupport(THREE,entry,root)===null,'unsupported visible mesh must not be silently skipped');
+  mirrored.visible=false;
+  check(!!createNativePinnacleSupport(THREE,entry,root),'hidden unsupported mesh does not block probe');
   root.visible=false;check(createNativePinnacleSupport(THREE,entry,root)===null,'hidden root excluded');
 }
 if(!process.argv[2]) throw new Error('Provide the absolute path to the pinned Three.js module; native validation must not silently pass.');
