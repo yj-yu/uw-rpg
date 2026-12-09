@@ -1,4 +1,7 @@
 // SDOT mapped detectable warning surfaces. Original geometry; no inferred ramp cut or changed collision.
+import {terrainClip} from '../../systems/landcover.js';
+import {appendStreetTriangles} from '../../systems/streets.js';
+
 export function warningPlan(world,crossings,inventory){
  const out=[],rejected={invalid:0,unmatched:0,ambiguous:0,duplicate:0};
  if(!Array.isArray(world?.origin)||!Array.isArray(inventory?.features))return {sites:out,rejected};
@@ -39,7 +42,7 @@ export function warningPlan(world,crossings,inventory){
  return {sites:out,rejected};
 }
 
-export function warningGeometry(s,height){
+export function warningGeometry(s,height,ground=null){
  // Reject an entire panel if any of its DEM samples is invalid. A single
  // NaN otherwise poisons the bounding sphere of every panel in its color batch.
  if(!s||![s.x,s.z,s.ux,s.uz,s.width,s.depth].every(Number.isFinite)||
@@ -52,10 +55,25 @@ export function warningGeometry(s,height){
   if(!Number.isFinite(y)||![x,y+.14+h,z].every(n=>Number.isFinite(Math.fround(n))))valid=false;
   return [x,y+.14+h,z];
  };
- // Both axes are tessellated; each vertex follows the active USGS DEM.
- const nx=Math.ceil(s.width/.2),nz=Math.ceil(s.depth/.2);
- for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)panel.push(...world(-s.width/2+i*s.width/nx,-s.depth/2+j*s.depth/nz,0));
- for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*(nx+1)+i;panelIndex.push(k,k+nx+1,k+1,k+1,k+nx+1,k+nx+2);}
+ // Reuse the shared DEM triangle clipper for the panel backing. Vertex-only
+ // tessellation can bridge a sharp DEM crease, leaving the small domes buried
+ // or detached. Keep the exact inventory center, orientation and footprint.
+ const gp=ground?.attributes?.position;
+ if(gp){
+  const bounds=[gp.getX(0),gp.getZ(0),gp.getX(gp.count-1),gp.getZ(gp.count-1)];
+  const corner=(u,v)=>[s.x+s.ux*u-s.uz*v,s.z+s.uz*u+s.ux*v];
+  const ring=[corner(-s.width/2,-s.depth/2),corner(s.width/2,-s.depth/2),
+    corner(s.width/2,s.depth/2),corner(-s.width/2,s.depth/2)];
+  if(!bounds.every(Number.isFinite)||ring.some(([x,z])=>x<bounds[0]||x>bounds[2]||z<bounds[1]||z>bounds[3]))return null;
+  const dest={position:panel,uv:[],index:panelIndex};
+  appendStreetTriangles(dest,ring,height,.14,terrainClip(bounds,ground));
+  if(!panelIndex.length||!panel.every(n=>Number.isFinite(Math.fround(n))))return null;
+ }else{
+  // Backward-compatible height-only API for callers without terrain geometry.
+  const nx=Math.ceil(s.width/.2),nz=Math.ceil(s.depth/.2);
+  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)panel.push(...world(-s.width/2+i*s.width/nx,-s.depth/2+j*s.depth/nz,0));
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*(nx+1)+i;panelIndex.push(k,k+nx+1,k+1,k+1,k+nx+1,k+nx+2);}
+ }
  // Truncated domes, batched; no individual meshes or additional colliders.
  const spacing=.061,nU=Math.floor(s.width/spacing),nV=Math.floor(s.depth/spacing),sides=6;
  for(let j=0;j<nV;j++)for(let i=0;i<nU;i++){
@@ -67,10 +85,10 @@ export function warningGeometry(s,height){
  return valid?{panel,panelIndex,domes,domeIndex}:null;
 }
 
-export function paintWarnings(T,scene,plan,height){
+export function paintWarnings(T,scene,plan,height,ground=null){
  const group=new T.Group();group.name='SDOT mapped detectable warning panels';group.userData={count:0,planned:plan.sites.length,rejectedTerrainOrGeometry:0,renderedIds:[],rejected:plan.rejected,source:'City of Seattle SDOT Curb Ramps'};
  const bins=new Map();
- for(const s of plan.sites){const g=warningGeometry(s,height);
+ for(const s of plan.sites){const g=warningGeometry(s,height,ground);
   if(!g){group.userData.rejectedTerrainOrGeometry++;continue;}
   let b=bins.get(s.color);if(!b){b={p:[],i:[],d:[],di:[]};bins.set(s.color,b);}
   group.userData.count++;group.userData.renderedIds.push(s.id);
