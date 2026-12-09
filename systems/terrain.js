@@ -47,10 +47,30 @@ function verifyHydrographyExtent(terrain){
    throw Error('Collapsed NHD flowline');
  }
 }
+// Verify the existing Seattle producer's modeled levels without treating them
+// as gauge readings or introducing a second seasonal interpolation algorithm.
+function verifyWaterLevelPolicy(terrain,fresh){
+ const p=terrain.waterLevelPolicy;
+ if(p===undefined&&!fresh)return;
+ if(!p||p.version!==1||p.kind!=='seasonal-model'||p.otherWaterbodies!=='lake-washington-model'||
+    typeof p.asOf!=='string'||!/(?:Z|\+00:00)$/.test(p.asOf)||
+    !Number.isFinite(Date.parse(p.asOf))||typeof terrain.generatedAt!=='string'||
+    !Number.isFinite(Date.parse(terrain.generatedAt))||Date.parse(p.asOf)>Date.parse(terrain.generatedAt)||
+    !Number.isFinite(p.lakeWashingtonM)||p.lakeWashingtonM<5.105||p.lakeWashingtonM>5.715||
+    p.lakeUnionM!==5.669)
+  throw Error('Invalid Seattle water level policy provenance');
+ for(const w of terrain.water){
+  if(typeof w.name!=='string')throw Error('Invalid Seattle water level policy name');
+  const name=w.name.toLowerCase();
+  const expected=name.includes('lake union')||name.includes('portage')?p.lakeUnionM:p.lakeWashingtonM;
+  if(w.level!==expected)throw Error('Seattle water polygon disagrees with level policy');
+ }
+}
+
 // Promote the existing Seattle CI extent checks into the runtime adapter.
 // Pixel centers are half a cell inside the geographic bounds. Never accept
 // another datum or a shifted/reversed grid merely because its array is valid.
-export function validateTerrainDataset(data){
+export function validateTerrainDataset(data,{fresh=false}={}){
  const g=data?.grid;validateGrid(g);
  const origin=data.origin,bounds=data.bounds;
  if(!Array.isArray(origin)||origin.length!==2||!denseEvery(origin,Number.isFinite)||
@@ -78,6 +98,7 @@ export function validateTerrainDataset(data){
  if(!['Lake Washington','Lake Union'].every(name=>data.water.some(p=>p.name===name)))throw Error('Missing Seattle lake polygons');
  if(!denseEvery(data.waterways,w=>w&&validFlowlinePoints(w.points)&&(w.width==null||(Number.isFinite(w.width)&&w.width>0))))throw Error('Invalid Seattle waterway centerline');
  verifyHydrographyExtent(data);
+ verifyWaterLevelPolicy(data,fresh);
 }
 // Reuse the KAIST-derived terrain triangle clipper and road fan for NHD/OSM
 // centerline ribbons. Widths remain visual estimates, not surveyed banks.
