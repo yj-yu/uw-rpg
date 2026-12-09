@@ -120,7 +120,11 @@ export function researchPlan(b) {
       panels.at(-1).terraceEdge=e.i;
       panels.at(-1).terraceBay=j;
      };
-     part("glass",0,h-1.38,span-.10,.76,.035,.31,"glass");
+     // The terrace photograph shows intermediate metal uprights between capped brick piers.
+     // Split the existing pane without widening the rail envelope; sections are estimated.
+     for(const side of [-1,1])
+      part("glass",side*(span-.05)/4,h-1.38,(span-.15)/2,.76,.035,.31,"glass");
+     part("metal",0,h-1.385,.05,.77,.075,.31,"post");
      part("metal",0,h-.97,span,.06,.075,.31,"top");
      part("metal",0,h-1.80,span,.06,.075,.31,"bottom");
      part("metal",0,h-1.90,span,.14,.055,.31,"skirt");

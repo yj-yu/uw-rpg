@@ -273,13 +273,21 @@ for(const b of hits){
   const bays=[...new Set(terrace.map(a=>a.terraceBay))];
   assert.equal(bays.length,Math.round(len/3.15)-2);
   for(const j of bays){
-   const parts=terrace.filter(a=>a.terraceBay===j),g=parts.find(a=>a.allenTerraceRail==='glass'),top=parts.find(a=>a.allenTerraceRail==='top'),bottom=parts.find(a=>a.allenTerraceRail==='bottom'),skirt=parts.find(a=>a.allenTerraceRail==='skirt');
+   const parts=terrace.filter(a=>a.terraceBay===j),glass=parts.filter(a=>a.allenTerraceRail==='glass'),top=parts.find(a=>a.allenTerraceRail==='top'),bottom=parts.find(a=>a.allenTerraceRail==='bottom'),skirt=parts.find(a=>a.allenTerraceRail==='skirt');
    const posts=parts.filter(a=>a.allenTerraceRail==='post');
-   assert.equal(parts.length,6);assert(g&&top&&bottom&&skirt);assert.equal(posts.length,2);
-   assert.equal(g.mat,'glass');assert(parts.filter(a=>a!==g).every(a=>a.mat==='metal'));
+   assert.equal(parts.length,8);assert(top&&bottom&&skirt);assert.equal(posts.length,3);assert.equal(glass.length,2);
+   assert(glass.every(a=>a.mat==='glass'));assert(parts.filter(a=>!glass.includes(a)).every(a=>a.mat==='metal'));
    assert(parts.every(a=>a.y+a.ht/2<=p.h-.94+1e-8&&a.y-a.ht/2>=p.h-1.98));
-   assert(Math.abs(top.y-top.ht/2-g.y-g.ht/2)<1e-8);
-   assert(Math.abs(g.y-g.ht/2-(bottom.y+bottom.ht/2)-.01)<1e-8);
+   const along=a=>(a.x-a0[0])*(a1[0]-a0[0])/len+(a.z-a0[1])*(a1[1]-a0[1])/len;
+   posts.sort((a,b)=>along(a)-along(b));glass.sort((a,b)=>along(a)-along(b));
+   assert(Math.abs(along(posts[1])-along(top))<1e-7);
+   for(let k=0;k<2;k++){
+    const g=glass[k];
+    assert(Math.abs(top.y-top.ht/2-g.y-g.ht/2)<1e-8);
+    assert(Math.abs(g.y-g.ht/2-(bottom.y+bottom.ht/2)-.01)<1e-8);
+    assert(Math.abs(along(g)-g.w/2-along(posts[k])-posts[k].w/2)<1e-7);
+    assert(Math.abs(along(g)+g.w/2-along(posts[k+1])+posts[k+1].w/2)<1e-7);
+   }
    assert(Math.abs(skirt.y+skirt.ht/2-(bottom.y-bottom.ht/2))<1e-8);
    for(const post of posts){
     assert(Math.abs(post.y-post.ht/2-(bottom.y+bottom.ht/2))<1e-8);
