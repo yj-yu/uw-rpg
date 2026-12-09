@@ -2025,9 +2025,11 @@ for(const b of hits){
   assert(glazing?.isInstancedMesh);assert.equal(glazing.count,panes.length);
   assert.equal(panes.length,345);assert.equal(panes.filter(a=>a.roofFixture).length,2);
   assert.notEqual(glazing.material,ends[0].material);
-  assert.equal(ends[0].material.vertexColors,false);
-  assert.equal(ends[0].material.color.getHex(),0x314c5b);
-  assert(!ends[0].geometry.attributes.color);
+  assert.equal(ends[0].name,'Allen atrium gable glazing');
+  assert.equal(ends[0].material.vertexColors,true);
+  assert.equal(ends[0].material.color.getHex(),0xffffff);
+  assert.equal(ends[0].material.transparent,false);
+  assert(ends[0].geometry.attributes.color);
   assert.equal(glazing.material.vertexColors,true);
   assert.equal(glazing.material.color.getHex(),0xffffff);
   assert.equal(glazing.material.transparent,false);
@@ -2060,6 +2062,35 @@ for(const b of hits){
    vertexSet.add([x,y,z].map(v=>Math.round(v*2)).join(','));
   }
   assert.equal(vertexSet.size,6);
+  const ga=geom.attributes, lobby=m.children.find(c=>c.name==='Allen lobby glazing');
+  assert.equal(ga.color.count,ga.position.count);
+  for(let i=0;i<ga.color.count;i++){
+   const c=Math.abs(ga.normal.getX(i))>.5?(ga.position.getY(i)>0?upper:lower):edge;
+   assert(Math.abs(ga.color.getX(i)-c.r)<1e-6);
+   assert(Math.abs(ga.color.getY(i)-c.g)<1e-6);
+   assert(Math.abs(ga.color.getZ(i)-c.b)<1e-6);
+  }
+  const lobbyPlan=p.panels.filter(a=>a.mat==='lobby');
+  assert(lobby?.isInstancedMesh);assert.equal(lobby.count,lobbyPlan.length);assert(lobby.count>0);
+  assert.notEqual(lobby.material,glazing.material);
+  assert.equal(lobby.material.vertexColors,true);assert.equal(lobby.material.color.getHex(),0xffffff);
+  assert.equal(lobby.material.transparent,false);
+  assert.equal(lobby.material.roughness,.30);assert.equal(lobby.material.metalness,.16);
+  const la=lobby.geometry.attributes,lu=new T.Color(0x67858b),ll=new T.Color(0x39545a);
+  assert.equal(la.color.count,la.position.count);
+  for(let i=0;i<la.color.count;i++){
+   const c=Math.abs(la.normal.getZ(i))>.5?(la.position.getY(i)>0?lu:ll):edge;
+   assert(Math.abs(la.color.getX(i)-c.r)<1e-6);
+   assert(Math.abs(la.color.getY(i)-c.g)<1e-6);
+   assert(Math.abs(la.color.getZ(i)-c.b)<1e-6);
+  }
+  lobbyPlan.forEach((a,i)=>{
+   paneTransform.position.set(a.x,a.y,a.z);
+   paneTransform.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');
+   paneTransform.scale.set(a.w,a.ht,a.d);paneTransform.updateMatrix();
+   lobby.getMatrixAt(i,paneMatrix);
+   assert(paneMatrix.elements.every((v,j)=>Math.abs(v-paneTransform.matrix.elements[j])<1e-3));
+  });
   const keys=[...new Set(p.panels.map(a=>a.allenShadeGrille?'allenShadeGrille':a.shape==='gable'?'gable:'+a.mat:a.mat))];
   const plain=m.children[1+keys.indexOf('shade')],grille=m.children.find(c=>c.name==='Allen projecting shade grille');
   const shadePanels=p.panels.filter(a=>a.mat==='shade'&&!a.allenShadeGrille);
