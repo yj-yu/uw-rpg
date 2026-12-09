@@ -1,4 +1,5 @@
 import {drapeTriangles} from './landcover.js';
+import {applyQuadGroundNormals} from '../districts/quad/ground-normals.mjs';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
 
 // A right-handed local frame follows the historic NE–SW axis of the Quad.
@@ -154,6 +155,9 @@ function groundCover(T, group, rings, height, ground, paved) {
     map:groundTexture(T,paved), roughness:.96, vertexColors:true, side:T.DoubleSide,
     polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:paved?-8:-4,
   });
+  // Preserve continuous lighting across differently tessellated lawn and walk patches.
+  // The existing computed normals remain the fallback for the schematic preview.
+  applyQuadGroundNormals(T,draped,ground);
   const mesh=new T.Mesh(draped,material);
   mesh.name=paved ? 'Liberal Arts Quad brick walks' : 'Liberal Arts Quad mapped lawns';
   group.add(mesh);
