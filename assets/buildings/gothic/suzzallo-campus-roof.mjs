@@ -333,6 +333,7 @@ function supportedCampusSuzzalloRoof(T,entry){
   if(matrix.some((n,i)=>!Number.isFinite(n)||Math.abs(n-(i===12?model.position.x:i===13?model.position.y:i===14?model.position.z:i%5===0?1:0))>1e-6))return null;
   const {start,end,near,far}=p.roof;
   let probes=0;
+  const shadowPolicy={castShadow:false,receiveShadow:false};
   for(let i=0;i<=10;i++)for(let j=0;j<=4;j++){
     const t=start+(end-start)*i/10,d=near+(far-near)*j/4;
     const [x,z]=p.at(t,-d);
@@ -344,9 +345,11 @@ function supportedCampusSuzzalloRoof(T,entry){
     // Raycaster ignores render visibility; never authorize a floating roof.
     if(!hit.object.layers.isEnabled(0))return null;
     for(let object=hit.object;object;object=object.parent)if(!object.visible)return null;
+    shadowPolicy.castShadow ||= hit.object.castShadow===true;
+    shadowPolicy.receiveShadow ||= hit.object.receiveShadow===true;
     probes++;
   }
-  return {p,model,probes};
+  return {p,model,probes,shadowPolicy};
 }
 
 // Original procedural running-bond masonry, not a photograph or a measured
@@ -1098,6 +1101,16 @@ function improveRoofTextureSampling(scenes){
   for(const map of maps){map.anisotropy=4;map.needsUpdate=true;}
 }
 
+// Match the verified native supporting roof's existing shadow settings.
+// Do not enable extra shadow passes if the host building does not use them.
+export function applyCampusRoofShadowPolicy(root,policy){
+  root.traverse(o=>{
+    if(!o.isMesh)return;
+    o.castShadow=policy?.castShadow===true;
+    o.receiveShadow=policy?.receiveShadow===true;
+  });
+}
+
 function addRoofSurfaceDetails(T,p,scenes,baked){
   addGableMasonry(T,p,scenes,baked);
   addSlateRelief(T,p,scenes,baked);
@@ -1139,6 +1152,7 @@ export function attachCampusSuzzalloRoof(T,entry,{detail='high'}={}){
   }
   root.position.set(-model.position.x,0,-model.position.z);
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail};
+  applyCampusRoofShadowPolicy(root,supported.shadowPolicy);
   model.add(root);model.updateMatrixWorld(true);
   return root;
 }
@@ -1154,7 +1168,8 @@ export function attachCampusSuzzalloBakedRoof(T,entry,scene,{detail='high'}={}){
   const root=new T.Group();root.name=ROOF_NAME;
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail,baked:true};
   addRoofSurfaceDetails(T,supported.p,[scene],true);
-  root.add(scene);model.add(root);model.updateMatrixWorld(true);return root;
+  root.add(scene);applyCampusRoofShadowPolicy(root,supported.shadowPolicy);
+  model.add(root);model.updateMatrixWorld(true);return root;
 }
 
 // Baked near slate uses opaque, neutral linear-RGB tile variation. A
@@ -1550,7 +1565,8 @@ export function attachCampusSuzzalloBakedRoofLOD(T,entry,highScene,lowScene){
   }
   lod.levels[1].object.visible=false;
   root.userData={osmId:'relation/2955450',visualOnly:true,sourceRoof:SOURCE_ROOF,probes,estimated:true,detail:'auto',baked:true};
-  root.add(lod);model.add(root);model.updateMatrixWorld(true);return root;
+  root.add(lod);applyCampusRoofShadowPolicy(root,supported.shadowPolicy);
+  model.add(root);model.updateMatrixWorld(true);return root;
 }
 
 
@@ -1713,12 +1729,14 @@ function attachEstimatedSuzzalloGutters(T,entry,root){
   const data=planSuzzalloGutterMesh(p,[model.position.x+root.position.x,model.position.z+root.position.z]);
   if(!data)return root;
   // Outside the candidate's slate footprint: authorize only the existing flat supporting roof.
-  const heights=[];
+  const heights=[],shadowPolicy={castShadow:false,receiveShadow:false};
   for(const [x,z] of data.probes){
     const hit=new T.Raycaster(new T.Vector3(x,model.position.y+50,z),new T.Vector3(0,-1,0)).intersectObject(model,true)[0];
     const mat=hit&&(Array.isArray(hit.object.material)?hit.object.material[hit.face.materialIndex]:hit.object.material);
     if(!hit||mat?.name!==SOURCE_ROOF||!isOpaqueFilledSurface(mat)||!hit.object.layers.isEnabled(0))return root;
     for(let o=hit.object;o;o=o.parent)if(!o.visible)return root;
+    shadowPolicy.castShadow ||= hit.object.castShadow===true;
+    shadowPolicy.receiveShadow ||= hit.object.receiveShadow===true;
     heights.push(hit.point.y-model.position.y);
   }
   const fitted=fitSuzzalloGutterSupport(data,heights);if(!fitted)return root;
@@ -1730,6 +1748,7 @@ function attachEstimatedSuzzalloGutters(T,entry,root){
   geometry.setIndex(new T.BufferAttribute(compact.indices,1));geometry.computeBoundingBox();geometry.computeBoundingSphere();
   const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x565c55,roughness:.82,metalness:.25,side:T.FrontSide,vertexColors:true}));
   mesh.name='Estimated south roof gutters';mesh.userData={visualOnly:true,estimated:true,supportProbes:data.probes.length,supportOffsets:fitted.offsets};
+  applyCampusRoofShadowPolicy(mesh,shadowPolicy);
   root.add(mesh);root.updateMatrixWorld(true);return root;
 }
 
