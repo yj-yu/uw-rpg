@@ -6,7 +6,7 @@ import * as streets from '../../systems/streets.js';
 const {streetVisualWidth,exteriorStreet,appendStreetTriangles}=streets;
 // Main now exports the KAIST-derived dense path guard. Keep the older
 // district branch usable until integration, with the same strict contract.
-const validStreetPath=streets.validStreetPath??(points=>{
+export const validStreetPath=streets.validStreetPath??(points=>{
  if(!Array.isArray(points)||points.length<2)return false;
  for(const p of points)if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return false;
  return true;

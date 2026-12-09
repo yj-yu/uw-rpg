@@ -1,6 +1,7 @@
 // SDOT mapped detectable warning surfaces. Original geometry; no inferred ramp cut or changed collision.
 import {terrainClip} from '../../systems/landcover.js';
 import {appendStreetTriangles,streetVisualWidth,sidewalkSigns,exteriorStreet} from '../../systems/streets.js';
+import {validStreetPath} from './crosswalks.mjs';
 
 export const LEGACY_WARNING_OFFSET=.14;
 // UW buildStreets drapes the 1.7 m sidewalk at .065 + .02 m.
@@ -13,7 +14,8 @@ const atGrade=t=>exteriorStreet(t)&&['bridge','tunnel','indoor','area','covered'
 const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
 function segments(road){
  const result=[];
- if(!Array.isArray(road.points))return result;
+ // Match buildStreets on current main: a malformed way has no rendered ribbon.
+ if(!validStreetPath(road.points))return result;
  for(let i=1;i<road.points.length;i++){
   const a=road.points[i-1],b=road.points[i];
   if(![a,b].every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))continue;

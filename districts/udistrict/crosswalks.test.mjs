@@ -283,6 +283,19 @@ assert.equal(warningSurfaceOffset({...panel,x:6.1},[explicitRoad]),LEGACY_WARNIN
 // separate side of the matched road, without moving the SDOT anchor.
 const separateRoad={...explicitRoad,tags:{...explicitRoad.tags,sidewalk:'separate'}};
 const mappedWalk={id:800,tags:{highway:'footway',footway:'sidewalk',width:'2.35'},points:[[5.4,-20],[5.4,20]]};
+// Latest shared buildStreets rejects the entire malformed way. Even a valid
+// local segment must not lower the panel onto a ribbon that is not drawn.
+for(const bad of [null,[NaN,50],[0,50,1],[0],[0,Infinity],Array(2)]){
+ const malformed=r=>({...r,points:[...r.points,bad]});
+ assert.equal(warningSurfaceOffset(panel,[malformed(explicitRoad)]),LEGACY_WARNING_OFFSET);
+ assert.equal(warningSurfaceOffset(panel,[malformed(separateRoad),mappedWalk]),LEGACY_WARNING_OFFSET);
+ assert.equal(warningSurfaceOffset(panel,[separateRoad,malformed(mappedWalk)]),LEGACY_WARNING_OFFSET);
+ assert.equal(warningSurfaceOffset(panel,[separateRoad,malformed(mappedWalk),mappedWalk]),MAPPED_SIDEWALK_WARNING_OFFSET);
+ const geometry=warningGeometry({...panel,panelOffset:warningSurfaceOffset(panel,[malformed(explicitRoad)])},height);
+ assert(geometry);
+ for(let i=0;i<geometry.panel.length;i+=3)assert(Math.abs(geometry.panel[i+1]-height(geometry.panel[i],geometry.panel[i+2])-LEGACY_WARNING_OFFSET)<1e-8);
+}
+
 // A plan-view overlap with a roof or buried path is not a sidewalk surface.
 for(const location of ['underground','underwater','roof','rooftop']){
  const aboveOrBelow=road=>({...road,tags:{...road.tags,location}});
