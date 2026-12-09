@@ -19,6 +19,30 @@ export function taperBranchRings(geometry,path,rings,sides) {
   p.needsUpdate=true;
   // Reuse the seam-normal approach from UW PR #219: the duplicated UV
   // seam must not split lighting after a vertex deformation.
+  // Three.js accumulates area-weighted triangle normals before normalizing.
+  // Temporarily weld only the duplicated UV seam in the index so both
+  // sides contribute their original face areas, not two unit vectors with
+  // unequal support. Restore the actual index (and UV split) before upload.
+  const originalIndex=geometry.index;
+  if(originalIndex?.clone && geometry.setIndex) {
+    const welded=originalIndex.clone();
+    const stride=sides+1;
+    for(let i=0;i<welded.count;i++){
+      const vertex=welded.getX(i);
+      if(vertex%stride===sides)welded.setX(i,vertex-sides);
+    }
+    geometry.setIndex(welded);
+    try { geometry.computeVertexNormals(); }
+    finally { geometry.setIndex(originalIndex); }
+    const n=geometry.attributes.normal;
+    for(let ring=0;ring<=rings;ring++){
+      const a=ring*stride,b=a+sides;
+      n.setXYZ(b,n.getX(a),n.getY(a),n.getZ(a));
+    }
+    n.needsUpdate=true;
+    return geometry;
+  }
+  // Non-indexed or minimal geometry adapters retain the previous behavior.
   geometry.computeVertexNormals();
   const n=geometry.attributes.normal;
   for(let ring=0;ring<=rings;ring++) {
