@@ -380,12 +380,30 @@ function villageConcreteTexture(T,scene){
  return map;
 }
 
+// Adapt KAIST campus-roads.js pavementMaterial (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+// reuse its 59 m world-space mottling and .12 concrete modulation, using
+// the existing linear aggregate map instead of a second texture or donor photo.
+// vMapUv already includes the 2 m map repeat; undo the pale aggregate bake.
+// The pattern is illustrative, not a measured Seattle concrete finish.
+function applyVillageAggregateTone(material){
+ material.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+   #ifdef USE_MAP
+    float villageMottle=clamp((texture2D(map,vMapUv*(2.0/59.0)).r-195.0/255.0)/.32-.5,-.5,.5);
+    diffuseColor.rgb*=1.+villageMottle*.12;
+   #endif`);
+ };
+ material.customProgramCacheKey=()=> 'village-aggregate-tone-v1';
+}
+
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
  const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
  const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
- if(g.groups.some(group=>group.materialIndex===0))plain.map=villageConcreteTexture(T,scene);
+ if(g.groups.some(group=>group.materialIndex===0)){
+  plain.map=villageConcreteTexture(T,scene);applyVillageAggregateTone(plain);
+ }
  if(g.groups.some(group=>group.materialIndex===1)){
   const {map,bumpMap,grain}=villagePaverTextures(T,scene);
   units.map=map;units.bumpMap=bumpMap;units.bumpScale=.004;
