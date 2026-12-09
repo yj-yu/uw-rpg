@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {taperBranchRings} from './branch-ring.mjs';
+
+test('projected rings preserve authored radius, center height and seam normals',()=>{
+  const rings=2,sides=10,points=[],normals=[];
+  const path={getPointAt:t=>({x:t*.25,y:t-.5,z:0})};
+  for(let ring=0;ring<=rings;ring++){
+    const c=path.getPointAt(ring/rings);
+    for(let side=0;side<=sides;side++){
+      const a=(side%sides)*2*Math.PI/sides;
+      points.push([c.x+.85*Math.cos(a),c.y+.3*Math.cos(a),Math.sin(a)]);
+      normals.push(side===sides?[.9,.1,0]:[1,0,0]);
+    }
+  }
+  const attribute=values=>({getX:i=>values[i][0],getY:i=>values[i][1],getZ:i=>values[i][2],setXYZ:(i,...v)=>{values[i]=v;}});
+  let rebuilt=0;
+  const g={attributes:{position:attribute(points),normal:attribute(normals)},computeVertexNormals(){rebuilt++;}};
+  assert.equal(taperBranchRings(g,path,rings,sides),g);
+  assert.equal(rebuilt,1);
+  assert(g.attributes.position.needsUpdate);
+  for(let i=0;i<=rings;i++){
+    const c=path.getPointAt(i/rings),r=1.06-.51*i/rings;
+    for(let j=0;j<=sides;j++){
+      const [x,y,z]=points[i*(sides+1)+j];
+      assert(Math.abs(Math.hypot(x-c.x,z-c.z)-r)<1e-10);
+      assert.equal(y,c.y);
+    }
+    assert.deepEqual(normals[i*(sides+1)],normals[i*(sides+1)+sides]);
+  }
+});
+
+let T;
+try { T=await import('three'); } catch(error) { if(error.code!=='ERR_MODULE_NOT_FOUND')throw error; }
+test('real Three.js tube keeps topology and UVs while recovering the nominal radius',{skip:!T},()=>{
+  const path=new T.CatmullRomCurve3([
+    new T.Vector3(0,-.5,0),new T.Vector3(.13,-.23,0),
+    new T.Vector3(.25,.06,0),new T.Vector3(.12,.32,0),new T.Vector3(0,.5,0),
+  ]);
+  const rings=6,sides=10,g=new T.TubeGeometry(path,rings,1,sides);
+  const idx=g.index.array.slice(),uv=g.attributes.uv.array.slice();
+  taperBranchRings(g,path,rings,sides);
+  assert.deepEqual(g.index.array,idx);assert.deepEqual(g.attributes.uv.array,uv);
+  const p=g.attributes.position,n=g.attributes.normal;
+  assert.equal(p.count,77);assert.equal(g.index.count/3,120);
+  assert(n.array.every(Number.isFinite));
+  for(let i=0;i<=rings;i++){
+    const c=path.getPointAt(i/rings),r=1.06-.51*i/rings;
+    for(let j=0;j<=sides;j++){
+      const k=i*(sides+1)+j;
+      assert(Math.abs(Math.hypot(p.getX(k)-c.x,p.getZ(k)-c.z)-r)<1e-6);
+      assert(Math.abs(p.getY(k)-c.y)<1e-6);
+    }
+    const a=i*(sides+1),b=a+sides;
+    assert.deepEqual([n.getX(a),n.getY(a),n.getZ(a)],[n.getX(b),n.getY(b),n.getZ(b)]);
+  }
+  g.dispose();
+});
