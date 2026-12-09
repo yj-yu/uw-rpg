@@ -59,7 +59,7 @@ try {
   const site=renderedCrossings.find(s=>s.id===sceneTarget?.crossingId)||renderedCrossings.find(s=>/University Way/i.test(s.roadName))||renderedCrossings[0];
   const batches=createBuildingBatches(T,scene,terrain.height);
   for(const b of world.buildings)if(b.points.some(p=>Math.hypot(p[0]-site.x,p[1]-site.z)<200))batches.add(b,parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2));
-  batches.finish();const warningGroup=paintWarnings(T,scene,warnings,terrain.height);const signGroup=paintStreetNames(T,scene,names,terrain.height);const signalGroup=paintSignals(T,scene,signals,terrain.height);
+  batches.finish();const warningGroup=paintWarnings(T,scene,warnings,terrain.height,terrain.ground.geometry);const signGroup=paintStreetNames(T,scene,names,terrain.height);const signalGroup=paintSignals(T,scene,signals,terrain.height);
   const camera=new T.PerspectiveCamera(50,innerWidth/innerHeight,.2,1000);
   const h=terrain.height(site.x,site.z);
   camera.position.set(site.x+site.ux*16+site.uz*4,h+11,site.z+site.uz*16-site.ux*4);
