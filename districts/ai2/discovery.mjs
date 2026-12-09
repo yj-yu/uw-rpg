@@ -400,7 +400,9 @@ function attachWaterEvidence(target, terrain, world) {
   // Missing slots and invalid records can conceal a closer water part.
   // Unnamed but valid NHD water records are allowed; placeholders are not.
   // Do not infer a complete shoreline from partially assembled polygons.
-  if(Array.from(terrain.polygons).some(p=>!p || typeof p!=='object' || Array.isArray(p)))return;
+  if(Array.from(terrain.polygons).some(p=>!p || typeof p!=='object' || Array.isArray(p) ||
+      !Number.isFinite(p.level) || !hasBoundaryArea(p.outer) ||
+      !Array.isArray(p.holes) || !Array.from(p.holes).every(hasBoundaryArea)))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
   // Multiple NHD parts may contain duplicate or intersecting exterior
