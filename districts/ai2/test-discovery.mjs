@@ -1231,3 +1231,30 @@ test('flat, monotonic, sub-display-threshold and blocked relief is not fabricate
   assert.equal(p.alternativeApproach,undefined);
   assert(!p.story.includes('sampled depression:'));
 });
+
+test('malformed overlapping water holes cannot turn a submerged seam into a dry shoreline',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const outer=[[5,5],[15,5],[15,12],[5,12],[5,5]];
+  const crossing=[[7,7],[17,7],[17,10],[7,10],[7,7]];
+  const valid=[[7,7],[13,7],[13,10],[7,10],[7,7]];
+  const overlapping=[[9,7.5],[14,7.5],[14,11],[9,11],[9,7.5]];
+  for(const holes of [[crossing],[valid,overlapping]]){
+    const other={level:5.669,outer,holes};
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('valid dry hole remains usable under ring reversal, and distant invalid topology does not hide the lake',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const other={level:5.669,outer:[[5,5],[15,5],[15,12],[5,12],[5,5]],
+    holes:[[[7,7],[13,7],[13,10],[7,10],[7,7]]]};
+  const distant={level:5.669,outer:[[40,40],[50,40],[50,50],[40,50],[40,40]],
+    holes:[[[42,42],[52,42],[52,44],[42,44],[42,42]]]};
+  const a=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert.equal(a[0].waterEvidence.mappedBoundaryDistanceMetres,8);
+  const reversed={...other,outer:other.outer.slice().reverse(),holes:other.holes.map(h=>h.slice().reverse())};
+  assert.deepEqual(append([],w,open,{...terrainStub(()=>7),polygons:[distant,reversed,lake]}),a);
+});
