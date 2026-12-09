@@ -694,10 +694,23 @@ export function researchPlan(b) {
        // Estimated perimeter on the existing lower-ring glazing. The add()
        // mapping scales all horizontal dimensions consistently with the setback.
        // Keep the pane, base and material batch unchanged.
-       add("black",t,cy+gh*.20,w-2*eastFrame,.045,.085,.135);
-       panels.at(-1).gatesEastFrame="transom";
+       // Continuous vertical profiles divide the horizontal transom into
+       // clear spans. Align their outer faces to the 195 mm perimeter face,
+       // avoiding overlapping boxes and stepped joints on the lower ring.
+       const posts=[{u:0,half:.055/2}];
+       if(w>=1.65)for(const k of [-1,1])posts.push({u:k*w*.26,half:.042/2});
+       posts.sort((a,b)=>a.u-b.u);
+       let left=-w/2+eastFrame;
+       for(const post of [...posts,{u:w/2-eastFrame,half:0}]){
+        const right=post.u-post.half;
+        if(right>left){
+         add("black",t+(left+right)/2,cy+gh*.20,right-left,.045,.085,.1525);
+         panels.at(-1).gatesEastFrame="transom";
+        }
+        left=post.u+post.half;
+       }
        if(w>=1.65)for(const k of [-1,1]){
-        add("black",t+k*w*.26,cy,.042,gh-2*eastFrame,.075,.135);
+        add("black",t+k*w*.26,cy,.042,gh-2*eastFrame,.075,.1575);
         panels.at(-1).gatesEastFrame="mullion";
        }
        if(eastFrame){
@@ -753,7 +766,7 @@ export function researchPlan(b) {
       // Ordinary ground glazing shares the same exact pane fit. Leave the
       // decorative doorway and its existing backing frame unchanged.
       const plainGround=f===0&&!eastBase&&!door;
-      add("black",t,eastBase||framedUpper||plainUpper||plainGround?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainUpper||plainGround?gh:fh*.87,.13,.12);
+      add("black",t,eastBase||framedUpper||plainUpper||plainGround?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainUpper||plainGround?gh:fh*.87,.13,eastBase?.13:.12);
       if(plainGround)panels.at(-1).gatesPlainGroundMullion=true;
       if(eastBase)panels.at(-1).gatesEastFrame="center";
       if(framedUpper)panels.at(-1).gatesUpperMullion=true;

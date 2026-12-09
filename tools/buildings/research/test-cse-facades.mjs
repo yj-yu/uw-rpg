@@ -971,16 +971,28 @@ for(const b of hits){
    const trim=p.panels.filter(j=>j.gatesEastFrame&&j.edge===q.edge&&Math.abs(along(j))+j.w/2<=q.w/2+1e-7&&Math.abs(j.y-q.y)+j.ht/2<=q.ht/2+1e-7);
    const jambs=trim.filter(j=>j.gatesEastFrame==='jamb'),rails=trim.filter(j=>j.gatesEastFrame==='rail');
    const bars=trim.filter(j=>j.gatesEastFrame==='transom'),center=trim.filter(j=>j.gatesEastFrame==='center');
-   assert.equal(bars.length,1);assert.equal(center.length,1);
+   assert.equal(center.length,1);
+   assert.equal(bars.length,q.w/scale>=1.65?4:2);
    const nominal=q.w/scale>.42?.06:0;
    assert.equal(jambs.length,nominal?2:0);assert.equal(rails.length,nominal?2:0);
-   assert(Math.abs(bars[0].w-(q.w-2*nominal*scale))<1e-7);
+   const verticals=trim.filter(j=>j.gatesEastFrame==='center'||j.gatesEastFrame==='mullion');
+   // In the lower-ring tangent frame, all transom pieces plus the continuous
+   // vertical bars exactly tile the opening (no gaps or intersecting boxes).
+   const spans=[...bars,...verticals].map(j=>[along(j)-j.w/2,along(j)+j.w/2]).sort((a,b)=>a[0]-b[0]);
+   assert(Math.abs(spans[0][0]+q.w/2-nominal*scale)<1e-7);
+   assert(Math.abs(spans.at(-1)[1]-q.w/2+nominal*scale)<1e-7);
+   for(let i=1;i<spans.length;i++)assert(Math.abs(spans[i][0]-spans[i-1][1])<1e-7);
+   for(const j of [...bars,...verticals,...jambs,...rails])
+    assert(Math.abs(normal(j)+j.d/2-.13)<1e-7);
+   for(const j of bars){
+    assert(Math.abs(j.y-q.y-q.ht*.20)<1e-7);assert.equal(j.ht,.045);assert.equal(j.d,.085);
+   }
    for(const j of jambs){
     assert(Math.abs(j.w-nominal*scale)<1e-7);
     assert(Math.abs(Math.abs(along(j))+j.w/2-q.w/2)<1e-7);
     assert(Math.abs(normal(j)-.075)<1e-7);
     assert(Math.abs(j.ht-q.ht)<1e-7);
-    for(const h of [...rails,...bars])assert(Math.abs(Math.abs(along(j))-j.w/2-h.w/2)<1e-7);
+    for(const h of rails)assert(Math.abs(Math.abs(along(j))-j.w/2-h.w/2)<1e-7);
    }
    for(const j of rails){
     assert(Math.abs(Math.abs(j.y-q.y)+j.ht/2-q.ht/2)<1e-7);
