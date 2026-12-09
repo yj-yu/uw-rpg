@@ -81,7 +81,7 @@ export function streetNamePlan(world,inventory){
 // Retain the SDOT anchor and front direction; do not mirror the legend.
 const bladeDepth=.012,bladeCenter=.044,faceOffset=bladeCenter+bladeDepth/2+.001;
 export function signPanelVertices(site,height,offset=0){
- const y=height(site.x,site.z)+2.6,c=Math.cos(site.yaw),s=Math.sin(site.yaw),w=site.width/2,h=site.panelHeight/2;
+ const y=site.mountY??(height(site.x,site.z)+2.6),c=Math.cos(site.yaw),s=Math.sin(site.yaw),w=site.width/2,h=site.panelHeight/2;
  return [-w,-h,w,-h,w,h,-w,h].reduce((out,v,i,a)=>i%2?out:[...out,site.x+c*v+s*offset,y+a[i+1],site.z-s*v+c*offset],[]);
 }
 // Use one sampled DEM datum for both the support and the panel. A missing
@@ -96,18 +96,30 @@ export function streetNameRenderPlan(plan,height){
      s.width<=0||s.panelHeight<=0){rejectedGeometry++;continue;}
   const base=height(s.x,s.z);
   if(!Number.isFinite(base)||!Number.isFinite(Math.fround(base+2.6))){rejectedTerrain++;continue;}
-  const site={...s,base};
+  // Co-located records on the same support lack surveyed mounting levels.
+  // Use illustrative vertical tiers without changing anchors or headings.
+  const key=s.support?'support:'+s.support:'sign:'+s.id;
+  const prior=poleKeys.get(key)||[];
+  const pole=prior.find(p=>Math.hypot(p.x-s.x,p.z-s.z)<=.4);
+  const mountY=Math.max(base+2.6,pole?pole.stackTop+.04+s.panelHeight/2:-Infinity);
+  const stackTop=mountY+s.panelHeight/2;
+  const poleHeight=mountY-(pole?.base??base);
+  const site={...s,base,mountY};
+  if(![mountY,stackTop,poleHeight].every(n=>Number.isFinite(Math.fround(n)))||poleHeight<=0){
+   rejectedGeometry++;continue;
+  }
   // Three.js stores both atlas vertices and instance matrices in Float32.
   // Reject an invalid panel before allocating its pole or atlas slot.
   if(![s.x,s.z,...signPanelVertices(site,()=>base,faceOffset)].every(n=>Number.isFinite(Math.fround(n)))){
    rejectedGeometry++;continue;
   }
   sites.push(site);
-  // Namespace inferred per-sign keys separately from actual support IDs.
-  const key=s.support?'support:'+s.support:'sign:'+s.id;
-  const prior=poleKeys.get(key)||[];
-  if(!prior.some(p=>Math.hypot(p.x-s.x,p.z-s.z)<=.4)){
-   poles.push(site);prior.push(site);poleKeys.set(key,prior);
+  if(pole){
+   pole.stackTop=stackTop;
+   pole.poleHeight=Math.max(pole.poleHeight,poleHeight);
+  }else{
+   const support={...site,stackTop,poleHeight};
+   poles.push(support);prior.push(support);poleKeys.set(key,prior);
   }
  }
  return {sites,poles,rejectedTerrain,rejectedGeometry};
@@ -118,13 +130,13 @@ export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.
  if(!sites.length){scene.add(group);return group;}
  // One atlas per 128 panels; one pole batch, one metal blade batch, one face batch per atlas.
  const pm=new T.InstancedMesh(new T.CylinderGeometry(.037,.045,2.6,8),new T.MeshStandardMaterial({color:0x79878b,metalness:.65,roughness:.58}),poles.length),o=new T.Object3D();
- poles.forEach((s,i)=>{o.position.set(s.x,s.base+1.3,s.z);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});pm.instanceMatrix.needsUpdate=true;pm.computeBoundingSphere();group.add(pm);
+ poles.forEach((s,i)=>{o.position.set(s.x,s.base+s.poleHeight/2,s.z);o.scale.set(1,s.poleHeight/2.6,1);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});pm.instanceMatrix.needsUpdate=true;pm.computeBoundingSphere();group.add(pm);
  // Solid backing and edges remain visible from the reverse side. Keep the
  // legend clear of both the metal and the pole to avoid z-fighting.
  const blades=new T.InstancedMesh(new T.BoxGeometry(1,1,bladeDepth),new T.MeshStandardMaterial({color:0x929b9d,metalness:.55,roughness:.55}),sites.length);
  blades.name='SDOT street-name metal blades';
  sites.forEach((s,i)=>{
-  o.position.set(s.x+Math.sin(s.yaw)*bladeCenter,s.base+2.6,s.z+Math.cos(s.yaw)*bladeCenter);
+  o.position.set(s.x+Math.sin(s.yaw)*bladeCenter,s.mountY,s.z+Math.cos(s.yaw)*bladeCenter);
   o.rotation.set(0,s.yaw,0);o.scale.set(s.width,s.panelHeight,1);
   o.updateMatrix();blades.setMatrixAt(i,o.matrix);
  });
