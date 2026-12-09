@@ -1628,6 +1628,29 @@ export function planSuzzalloGutterMesh(p,offset=[0,0]){
   return {positions:Float32Array.from(positions),indices:Uint16Array.from(indices),probes};
 }
 
+// Fit the two rigid channels independently to the sampled native slab.
+// The old +/-25 mm identity tolerance alone could allow a 23 mm intersection.
+// Preserve the nominal 2 mm clearance, reject a nonplanar or nonfinite support,
+// and keep the original plan, footprint, winding and shared LOD topology.
+export function fitSuzzalloGutterSupport(data,heights){
+  const positions=data?.positions;
+  if(!(positions instanceof Float32Array)||positions.length!==336||!positions.every(Number.isFinite)||
+     !Array.isArray(data.probes)||data.probes.length!==20||
+     !Array.isArray(heights)||heights.length!==20||!heights.every(h=>Number.isFinite(h)&&Math.abs(h-20.4)<=.025+1e-8))return null;
+  const fitted=positions.slice(),offsets=[];
+  for(let side=0;side<2;side++){
+    const samples=heights.slice(side*10,(side+1)*10),top=Math.max(...samples);
+    if(top-Math.min(...samples)>.004+1e-8)return null;
+    const begin=side*168,end=begin+168;
+    let bottom=Infinity;
+    for(let i=begin+1;i<end;i+=3)bottom=Math.min(bottom,positions[i]);
+    const shift=top+.002-bottom;
+    offsets.push(shift);
+    for(let i=begin+1;i<end;i+=3)fitted[i]=positions[i]+shift;
+  }
+  return {positions:fitted,offsets};
+}
+
 function attachEstimatedSuzzalloGutters(T,entry,root){
   if(!root||root.parent!==entry?.mesh||root.getObjectByName('Estimated south roof gutters'))return root;
   const model=entry.mesh,p=planCampusSuzzalloRoof(entry);
@@ -1635,16 +1658,19 @@ function attachEstimatedSuzzalloGutters(T,entry,root){
   const data=planSuzzalloGutterMesh(p,[model.position.x+root.position.x,model.position.z+root.position.z]);
   if(!data)return root;
   // Outside the candidate's slate footprint: authorize only the existing flat supporting roof.
+  const heights=[];
   for(const [x,z] of data.probes){
     const hit=new T.Raycaster(new T.Vector3(x,model.position.y+50,z),new T.Vector3(0,-1,0)).intersectObject(model,true)[0];
     const mat=hit&&(Array.isArray(hit.object.material)?hit.object.material[hit.face.materialIndex]:hit.object.material);
-    if(!hit||mat?.name!==SOURCE_ROOF||!isOpaqueFilledSurface(mat)||Math.abs(hit.point.y-model.position.y-20.4)>.025||!hit.object.layers.isEnabled(0))return root;
+    if(!hit||mat?.name!==SOURCE_ROOF||!isOpaqueFilledSurface(mat)||!hit.object.layers.isEnabled(0))return root;
     for(let o=hit.object;o;o=o.parent)if(!o.visible)return root;
+    heights.push(hit.point.y-model.position.y);
   }
-  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
+  const fitted=fitSuzzalloGutterSupport(data,heights);if(!fitted)return root;
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(fitted.positions,3));
   geometry.setIndex(new T.BufferAttribute(data.indices,1));geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
   const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x565c55,roughness:.82,metalness:.25,side:T.FrontSide}));
-  mesh.name='Estimated south roof gutters';mesh.userData={visualOnly:true,estimated:true,supportProbes:data.probes.length};
+  mesh.name='Estimated south roof gutters';mesh.userData={visualOnly:true,estimated:true,supportProbes:data.probes.length,supportOffsets:fitted.offsets};
   root.add(mesh);root.updateMatrixWorld(true);return root;
 }
 
