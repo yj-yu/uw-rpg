@@ -262,3 +262,17 @@ test('optional OSM overlay preserves valid repeated stations but skips collapsed
  assert.equal(lines[0].width,2);
  assert.equal(terrain.waterways.length,1);
 });
+
+test('runtime and publication share the modeled water level policy before mesh creation',()=>{
+ const {world,terrain}=fixture();
+ assert.doesNotThrow(()=>validateTerrainDataset(terrain));
+ terrain.water[0].level=5.715;
+ assert.throws(()=>makeTerrain(null,null,terrain),/disagrees with level policy/);
+ assert.throws(()=>verifyPublishData(world,terrain),/disagrees with level policy/);
+ terrain.water[0].level=5.669;
+ terrain.waterLevelPolicy.asOf='invalid';
+ assert.throws(()=>validateTerrainDataset(terrain),/policy provenance/);
+ delete terrain.waterLevelPolicy;
+ assert.doesNotThrow(()=>validateTerrainDataset(terrain));
+ assert.throws(()=>validateTerrainDataset(terrain,{fresh:true}),/policy provenance/);
+});
