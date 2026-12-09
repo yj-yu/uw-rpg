@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {villageCenter,partitionVillageRoads,isVillageUnitPaver} from './promenades.mjs';
+import * as T from 'three';
+import {villageCenter,partitionVillageRoads,isVillageUnitPaver,isVillagePlaza,pavingGeometry} from './promenades.mjs';
 // Reuse the passing Village #193 review harness (e9ac23f0).
 // Preserve shared production entrypoint. Patch only the disposable CI checkout.
 // Match the current integration signature without dropping DEM/wetness/bridge/crossing arguments.
@@ -49,8 +50,28 @@ try{
   assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[x,z]));
   await page.screenshot({path:'village-review/promenade-'+i+'.png'});
  }
+ // The existing render hook also needs a view inside each mapped plaza,
+ // rather than an arbitrary outline vertex. Reuse the production fill's
+ // largest triangle centroid; it lies in the filled surface even if concave.
+ const plazas=[];
+ for(const road of promenades.filter(isVillagePlaza)){
+  const geometry=pavingGeometry(T,[road],()=>0),p=geometry.attributes.position;
+  let best=0,point=null;
+  for(let i=0;i<p.count;i+=3){
+   const ax=p.getX(i),az=p.getZ(i),bx=p.getX(i+1),bz=p.getZ(i+1),cx=p.getX(i+2),cz=p.getZ(i+2);
+   const area=Math.abs((bx-ax)*(cz-az)-(bz-az)*(cx-ax));
+   if(area>best){best=area;point=[(ax+bx+cx)/3,(az+bz+cz)/3];}
+  }
+  geometry.dispose();assert(point,'Mapped plaza has no interior triangle: '+road.id);
+  const [x,z]=point;
+  assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[x,z]));
+  const file='plaza-'+plazas.length+'.png';
+  await page.screenshot({path:'village-review/'+file});
+  plazas.push({id:road.id,point,file});
+ }
+ assert(plazas.length>0,'No mapped plaza screenshot targets');
  assert.deepEqual(errors,[]);
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,errors},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,errors},null,2));
  console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices);
 }finally{
  try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
