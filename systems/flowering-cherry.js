@@ -1,3 +1,9 @@
+import {BLOSSOM_ALPHA_TEST, blossomMipmaps} from '../districts/quad/blossom-mipmaps.mjs';
+import {posePetal,petalGroveVisible} from '../districts/quad/petal-pose.mjs';
+import {taperBranchRings} from '../districts/quad/branch-ring.mjs';
+import {buriedBranchStart} from '../districts/quad/root-contact.mjs';
+import {closeBranchEnds} from '../districts/quad/branch-caps.mjs';
+
 function randomSource(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
@@ -13,12 +19,12 @@ function diffuseTexture(T, size, rgba) {
   return texture;
 }
 
-function flowerTexture(T) {
+export function flowerTexture(T) {
   const size = 256, pixels = new Uint8Array(size * size * 4);
   const random = randomSource(19362);
   const center = size / 2;
   for (let i = 0; i < pixels.length; i += 4) pixels.set([242, 218, 224], i);
-  function disc(cx, cy, radius, color) {
+  function disc(cx, cy, radius, color, centerOverlay = false) {
     for (let y = Math.max(0, Math.floor(cy-radius)); y <= Math.min(size-1,Math.ceil(cy+radius)); y++) {
       for (let x = Math.max(0, Math.floor(cx-radius)); x <= Math.min(size-1,Math.ceil(cx+radius)); x++) {
         const distance = Math.hypot(x - cx, y - cy);
@@ -26,6 +32,12 @@ function flowerTexture(T) {
         const i = 4 * (y * size + x);
         const alpha = Math.round(Math.min(1, (radius - distance) * .65) * 255);
         if (alpha >= pixels[i + 3]) pixels.set([...color, alpha], i);
+        else if (centerOverlay) {
+          // Small center discs otherwise lose the max-alpha comparison
+          // against opaque petals. Blend RGB without changing coverage.
+          const weight = alpha / 255;
+          for (let c = 0; c < 3; c++) pixels[i+c] = Math.round(pixels[i+c]*(1-weight)+color[c]*weight);
+        }
       }
     }
   }
@@ -44,9 +56,15 @@ function flowerTexture(T) {
       const a = start + j * Math.PI * 2 / 5;
       disc(x + radius * .79 * Math.cos(a), y + radius * .79 * Math.sin(a), radius, color);
     }
-    if (radius > 3.8) disc(x, y, radius * .35, [207,154,162]);
+    if (radius > 3.8) disc(x, y, radius * .35, [207,154,162], true);
   }
-  return diffuseTexture(T, size, pixels);
+  const texture = diffuseTexture(T, size, pixels);
+  // These are cutout sprites, not repeating ground tiles. Supply the complete
+  // DataTexture chain rather than letting generic mip generation fill gaps.
+  texture.wrapS = texture.wrapT = T.ClampToEdgeWrapping;
+  texture.mipmaps = blossomMipmaps(pixels, size);
+  texture.generateMipmaps = false;
+  return texture;
 }
 
 function branchShape(T) {
@@ -56,17 +74,8 @@ function branchShape(T) {
   ]);
   const rings = 6, sides = 10;
   const geometry = new T.TubeGeometry(path, rings, 1, sides);
-  const positions = geometry.attributes.position;
-  for (let ring = 0; ring <= rings; ring++) {
-    const t = ring / rings, center = path.getPointAt(t);
-    const radius = 1.06 - .51 * t;
-    for (let side = 0; side <= sides; side++) {
-      const i = ring * (sides + 1) + side;
-      positions.setXYZ(i, center.x + (positions.getX(i) - center.x) * radius, center.y,
-        center.z + (positions.getZ(i) - center.z) * radius);
-    }
-  }
-  return geometry;
+  taperBranchRings(geometry,path,rings,sides);
+  return closeBranchEnds(T,geometry,path,rings,sides);
 }
 
 function blossomSpray(T) {
@@ -92,11 +101,17 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1) {
     const local=(a,b,c)=>new T.Vector3(x+a*scale,ground+b*scale,z+c*scale);
     const root=local(0,-.04,0), trunk=local(-.09,.68,.1), fork=local(-.19,trunkHeight,.17);
     const tube=(a,b,r)=>tubes.push({a,b,r:r*scale,tone:.78+random()*.3});
+    const trunkBase=buriedBranchStart(height,x,z,.35*scale);
+    if(Number.isFinite(trunkBase))root.y=trunkBase;
     tube(root,trunk,.35);
     tube(trunk,fork,.265);
     for (let r=0;r<4;r++) {
       const a = r*Math.PI/2 + random()*.39;
-      tube(local(Math.cos(a)*.66,.02,Math.sin(a)*.66),trunk,.12);
+      const tip=local(Math.cos(a)*.66,.02,Math.sin(a)*.66);
+      const tipBase=buriedBranchStart(height,tip.x,tip.z,.12*scale);
+      if(!Number.isFinite(tipBase)){random();continue;}
+      tip.y=tipBase;
+      tube(tip,trunk,.12);
     }
     const startAngle=random()*Math.PI*2;
     for (let main=0;main<7;main++) {
@@ -151,7 +166,7 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1) {
   const flowers = flowerTexture(T);
   const blooming=new T.InstancedMesh(blossomSpray(T),
     new T.MeshStandardMaterial({map:flowers,emissiveMap:flowers,emissive:0x584651,
-      alphaTest:.23,alphaToCoverage:true,side:T.DoubleSide,roughness:1}),
+      alphaTest:BLOSSOM_ALPHA_TEST,alphaToCoverage:true,side:T.DoubleSide,roughness:1}),
     blossoms.length*3);
   blossoms.forEach(({x,y,z,k,a,t},i)=>{
     for(let plane=0;plane<3;plane++) {
@@ -178,7 +193,7 @@ export function cherryPetals(T,group,trees,height) {
     for(let i=0;i<11;i++) {
       const angle=random()*Math.PI*2,radius=1.3+random()*4.1;
       const px=x+Math.cos(angle)*radius,pz=z+Math.sin(angle)*radius;
-      rows.push({x:px,z:pz,y:height(px,pz),phase:random(),size:.022+random()*.040,
+      rows.push({x:px,z:pz,phase:random(),size:.022+random()*.040,
         speed:.068+random()*.060,angle,reach:2.4+random()*2.8});
     }
   }
@@ -195,16 +210,16 @@ export function cherryPetals(T,group,trees,height) {
   petals.name='Falling Yoshino petals';group.add(petals);
   let age=0;
   const update=(dt,camera)=>{
-    if(camera){const distance=Math.hypot(camera.x-trees[0].point[0],camera.z-trees[0].point[1]);
-      petals.visible=distance<220;if(!petals.visible||dt<=0)return;}
-    age=(age+dt)%600;
+    // Distance culling skips matrix writes, not the simulation clock. Re-entering
+    // the grove must show the current petal phase, even on a zero-delta frame.
+    const wasVisible=petals.visible;
+    if(camera)petals.visible=petalGroveVisible(trees,camera);
+    const advance=Number.isFinite(dt)&&dt>0?dt:0;
+    age+=advance;
+    if(!petals.visible||(camera&&wasVisible&&advance===0))return;
     rows.forEach((row,i)=>{
-      const fall=(row.phase+age*row.speed)%1,flutter=row.angle+fall*8+age*.81;
-      object.position.set(row.x+fall*1.12+Math.sin(flutter)*.31,
-        row.y+.13+row.reach*(1-fall),row.z+Math.cos(flutter*.77)*.35-fall*.74);
-      object.rotation.set(flutter,flutter*.7,-flutter*.51,'YXZ');
-      const fade=Math.min(1,fall*13,(1-fall)*15),size=row.size*fade;
-      object.scale.set(size,size,1);object.updateMatrix();petals.setMatrixAt(i,object.matrix);
+      posePetal(row,age,height,object);
+      object.updateMatrix();petals.setMatrixAt(i,object.matrix);
     });
     petals.instanceMatrix.needsUpdate=true;
   };
