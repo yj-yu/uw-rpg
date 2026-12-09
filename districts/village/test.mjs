@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1164,4 +1164,38 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert(max-min>150);
  }
  console.log('Village turf blade relief and unchanged albedo verified');
+}
+
+
+// Sample the actual Float32 XZ coordinate before emitting Y and world UVs.
+{
+ const h=(x,z)=>.04*x-.13*z;
+ for(let i=0;i<1000;i++){
+  const x=1000+i*.123,z=-500+i*.017;
+  const a=[x,z],b=[x+1,z],c=[x,z+1];
+  const face=villagePavingFace(a,b,c,h,.065);
+  assert.deepEqual(face,villagePavingFace(a,c,b,h,.065));
+  assert(face.every(([x,y,z])=>y===Math.fround(h(x,z)+.065)));
+  const [p,q,r]=face;
+  assert((q[0]-p[0])*(r[2]-p[2])-(q[2]-p[2])*(r[0]-p[0])<0);
+  assert.equal(villagePavingFace(a,b,c,(x,z)=>x===Math.fround(a[0])?NaN:0,.065),null);
+ }
+ for(const bad of [NaN,Infinity,-Infinity,undefined,null,1e40]){
+  assert.equal(villagePavingFace([0,0],[1,0],[0,1],()=>bad,.065),null);
+ }
+ assert.equal(villagePavingFace([1000,0],[1000.000001,0],[1000,1],()=>0,.065),null);
+ const road={tags:{highway:'footway',surface:'concrete'},points:[[1000.123456,-500.123456],[1004.123456,-498.123456]]};
+ const g=pavingGeometry(T,[road],h);
+ const p=g.attributes.position,uv=g.attributes.uv;
+ assert(p.count>0);
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i);
+  assert.equal(p.getY(i),Math.fround(h(x,z)+.065));
+  assert.equal(uv.getX(i),Math.fround(x/.24));
+  assert.equal(uv.getY(i),Math.fround(z/.24));
+ }
+ const bad=pavingGeometry(T,[road],()=>NaN);
+ for(const key of ['position','color','uv'])assert.equal(bad.attributes[key].count,0);
+ g.dispose();bad.dispose();
+ console.log('Village Float32 pavement sample/attribute fixtures passed');
 }
