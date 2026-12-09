@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {verifyPublishData} from './verify_publish_data.mjs';
+import {appendFlowlineSurface} from '../systems/terrain.js';
+import {terrainClip} from '../systems/landcover.js';
 
 function fixture(){
  const origin=[-122.308,47.655],sx=111320*Math.cos(origin[1]*Math.PI/180),sz=110574;
@@ -171,4 +173,30 @@ test('accept split source features and older snapshots without source identity',
  for(const p of [...terrain.water,...terrain.waterways])delete p.source;
  assert.equal(verifyPublishData(world,terrain).water,3);
  assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/rendered part provenance/);
+});
+
+test('Seattle flowline ribbon stays consistently oriented at reversed mapped stations',()=>{
+ const clip=terrainClip([-10,-10,10,10],{parameters:{widthSegments:5,heightSegments:5}});
+ const cross=([a,b,c])=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const paths=[
+  [[-4,0],[4,0],[-2,0]],
+  [[-4,0],[4,0],[-2,.03]],
+  [[-4,0],[4,0],[4,0],[-2,-.03]],
+  [[4,0],[-4,0],[2,0]],
+  [[-4,0],[0,0],[4,2]]
+ ];
+ for(const points of paths){
+  const raw=[],mesh={position:[],uv:[],index:[]};
+  const original=JSON.stringify(points);
+  appendFlowlineSurface(mesh,points,1,()=>5.08,(tri,emit)=>{raw.push(tri);clip(tri,emit);});
+  assert.equal(raw.length,4);
+  for(const tri of raw)assert(cross(tri)>0,'Crossed centerline ribbon');
+  assert(mesh.index.length>0);
+  for(let i=0;i<mesh.index.length;i+=3){
+   const tri=mesh.index.slice(i,i+3).map(n=>[mesh.position[n*3],mesh.position[n*3+2]]);
+   assert(cross(tri)<0,'Rendered triangle must face upward');
+  }
+  for(let i=1;i<mesh.position.length;i+=3)assert.equal(mesh.position[i],5.08);
+  assert.equal(JSON.stringify(points),original);
+ }
 });
