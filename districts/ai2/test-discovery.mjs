@@ -1223,3 +1223,27 @@ test('Commons orientation distinguishes the opposite side of the same walking he
   assert.deepEqual(p.commonsOrientationEvidence,{arrivalHeadingDegrees:90,offsetDegrees:-90,direction:'left'});
   assert(p.story.includes('exterior observation is left (90 degrees)'));
 });
+
+test('Waterway 15 compares shoreline directions from both validated approaches',()=>{
+  const road={...water,points:[[0,0],[20,0]]};
+  const w={...world,roads:[road]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const terrain={...terrainStub(()=>7),polygons:[lake]};
+  const [p]=append([],w,open,terrain);
+  assert.deepEqual(p.waterOrientationEvidence,{primary:{arrivalHeadingDegrees:90,offsetDegrees:90,direction:'right'},alternative:{arrivalHeadingDegrees:270,offsetDegrees:-90,direction:'left'}});
+  assert(p.story.includes('from the other validated entry, it is left (90 degrees)'));
+  assert(p.story.includes('not a verified line of sight or permission to approach the water'));
+  const [q]=append([],{...w,roads:[{...road,points:road.points.slice().reverse()}]},open,terrain);
+  assert.deepEqual(q.waterOrientationEvidence,p.waterOrientationEvidence);
+});
+test('shoreline orientation omits blocked entries and an undefined boundary bearing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const [p]=append([],w,x=>x>11.5,{...terrainStub(()=>7),polygons:[lake]});
+  assert(p.waterOrientationEvidence.primary);
+  assert.equal(p.waterOrientationEvidence.alternative,undefined);
+  const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[{...lake,outer:[[0,0],[20,0],[20,10],[0,10],[0,0]]}]});
+  assert.equal(q.waterEvidence.boundaryBearingDegrees,null);
+  assert.equal(q.waterOrientationEvidence,undefined);
+  assert(!q.story.includes('Shoreline orientation:'));
+});
