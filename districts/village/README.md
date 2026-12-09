@@ -89,3 +89,7 @@ Reuse the Village ribbon Float32 winding guard after the existing KAIST-derived 
 
 ### Compact surviving turf faces (2026-12-10)
 Retain the existing KAIST-derived `drapeTriangles` shared vertex cache and Village Float32 winding guard. Remove repeated indexed faces (regardless of input winding), reject non-finite heights, and compact orphaned vertices before computing UVs, normals and mesh bounds. Surviving Float32 coordinates, material, terrain offset, OSM rings, collision and water are unchanged; no new asset or measured surface claim. Isolated execution of the actual helpers passed 9,004 assertions with Float32 fixtures; actual mapped Three.js and browser checks remain in the existing review workflow. No new Mapillary photo was inspected.
+
+
+### Weld exact rendered turf vertices (2026-12-10)
+Extend the existing authorized KAIST-derived `drapeTriangles` cache cleanup (campus-surface-mesh.js blob 4c60c67544ac3da492a296d1144c86561896028e). Its 1e-5 m source cache can retain different IDs that become identical Float32 XZ coordinates. Canonicalize exact rendered XZ aliases before face deduplication and compaction; the existing Seattle DEM re-sampling already assigns the same final Y to that XZ. No tolerance-based snapping, new coordinates, parcel changes, collision, texture or draw batches. Regression covers duplicate faces with different source IDs, shared adjacent faces, and a nearby distinct Float32 vertex. This is mesh cleanup, not a new survey or imagery claim.
