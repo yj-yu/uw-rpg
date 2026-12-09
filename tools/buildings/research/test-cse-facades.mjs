@@ -1893,11 +1893,40 @@ for(const b of hits){
    vertexSet.add([x,y,z].map(v=>Math.round(v*2)).join(','));
   }
   assert.equal(vertexSet.size,6);
-  const keys=[...new Set(p.panels.map(a=>a.mat))];
-  const batch=m.children[1+keys.indexOf('shade')],shadePanels=p.panels.filter(a=>a.mat==='shade');
-  const matrix=new T.Matrix4();
-  for(let i=0;i<shadePanels.length;i++){
-   const a=shadePanels[i];
+  const keys=[...new Set(p.panels.map(a=>a.allenShadeGrille?'allenShadeGrille':a.shape==='gable'?'gable:'+a.mat:a.mat))];
+  const plain=m.children[1+keys.indexOf('shade')],grille=m.children.find(c=>c.name==='Allen projecting shade grille');
+  const shadePanels=p.panels.filter(a=>a.mat==='shade'&&!a.allenShadeGrille);
+  const grillePanels=p.panels.filter(a=>a.allenShadeGrille);
+  assert(grille?.isInstancedMesh);assert.equal(grille.count,220);
+  assert.equal(grille.count,grillePanels.length);assert.equal(plain.count,shadePanels.length);
+  assert.notEqual(grille.material,plain.material);assert(!plain.material.bumpMap);
+  assert.equal(grille.material.color.getHex(),plain.material.color.getHex());
+  const bump=grille.material.bumpMap;
+  assert(bump?.isDataTexture);assert.equal(bump.image.width,128);assert.equal(bump.image.height,64);
+  assert.equal(bump.colorSpace,T.NoColorSpace);assert.equal(bump.generateMipmaps,true);
+  assert.equal(bump.minFilter,T.LinearMipmapLinearFilter);assert.equal(grille.material.bumpScale,.0025);
+  const pixels=bump.image.data;
+  for(let y=0;y<64;y++)for(let x=0;x<128;x++){
+   const i=(y*128+x)*4,dist=Math.min(x%8,8-x%8,y%8,8-y%8);
+   assert.equal(pixels[i],dist===0?218:dist===1?172:112);
+   assert.equal(pixels[i],pixels[i+1]);assert.equal(pixels[i],pixels[i+2]);assert.equal(pixels[i+3],255);
+  }
+  const ga=grille.geometry.attributes,pa=plain.geometry.attributes;
+  assert.deepEqual([...ga.position.array],[...pa.position.array]);
+  assert.deepEqual([...ga.normal.array],[...pa.normal.array]);
+  for(let i=0;i<ga.uv.count;i++){
+   assert.equal(ga.uv.getX(i),ga.normal.getY(i)<-.5?pa.uv.getX(i):.5);
+   assert.equal(ga.uv.getY(i),ga.normal.getY(i)<-.5?pa.uv.getY(i):.5);
+  }
+  const matrix=new T.Matrix4(),expected=new T.Object3D();
+  for(const [batch,panels] of [[plain,shadePanels],[grille,grillePanels]])for(let i=0;i<panels.length;i++){
+   const a=panels[i];
+   if(a.allenShadeGrille){
+    assert.equal(a.mat,'shade');assert.equal(a.d,.60);assert.equal(a.ht,.13);
+    expected.position.set(a.x,a.y,a.z);expected.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');
+    expected.scale.set(a.w,a.ht,a.d);expected.updateMatrix();batch.getMatrixAt(i,matrix);
+    matrix.elements.forEach((v,j)=>assert(Math.abs(v-expected.matrix.elements[j])<1e-4));
+   }
    if(a.atriumBrace){
     batch.getMatrixAt(i,matrix);
     const left=new T.Vector3(-.5,0,0).applyMatrix4(matrix),right=new T.Vector3(.5,0,0).applyMatrix4(matrix);
