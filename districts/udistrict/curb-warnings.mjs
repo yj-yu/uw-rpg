@@ -18,7 +18,14 @@ function segments(road){
   const a=road.points[i-1],b=road.points[i];
   if(![a,b].every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))continue;
   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-  if(Number.isFinite(len)&&len>=.5)result.push({a,ux:dx/len,uz:dz/len,len});
+  if(!Number.isFinite(len)||len<.5)continue;
+  const ux=dx/len,uz=dz/len,prev=result.at(-1);
+  // A straight sidewalk ribbon is continuous across a shared OSM node.
+  // Join only consecutive, forward, collinear segments. Never bridge a gap,
+  // a reversal or a bend, where the rendered strip may not cover the panel.
+  if(prev&&prev.endIndex===i-1&&Math.abs(prev.ux*uz-prev.uz*ux)<1e-12&&prev.ux*ux+prev.uz*uz>0){
+   prev.len=Math.hypot(b[0]-prev.a[0],b[1]-prev.a[1]);prev.endIndex=i;
+  }else result.push({a,ux,uz,len,endIndex:i});
  }
  return result;
 }
