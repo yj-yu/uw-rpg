@@ -138,11 +138,15 @@ export function walkPolygons(roads) {
     if (!isAtGradeQuadWay(road)) continue;
     const width = PATH_WIDTHS.get(Number(road.id));
     if (!width) continue;
-    for (let i = 1; i < road.points.length; i++) {
+    // As in KAIST's emitFace cleanup, ignore consecutive duplicate vertices.
+    // Keep the source OSM way untouched; a repeated bend must not hide the
+    // previous and next real segments from the existing bevel gap builder.
+    const points = road.points.filter((p,i,a) => i === 0 || p[0] !== a[i-1][0] || p[1] !== a[i-1][1]);
+    for (let i = 1; i < points.length; i++) {
       // Build the original-width ribbon before clipping. A centerline outside
       // the extent may still have a mapped-width edge inside it. Clipping the
       // centerline first also truncates oblique crossings into wedges.
-      const a=toQuad(road.points[i-1]), b=toQuad(road.points[i]);
+      const a=toQuad(points[i-1]), b=toQuad(points[i]);
       const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
       if (length < .08) continue;
       const ux=dx/length, uz=dz/length, px=-uz*width/2, pz=ux*width/2;
@@ -157,8 +161,8 @@ export function walkPolygons(roads) {
       // lateral offsets can otherwise paint outside the Quad's authored extent.
       const clipped = clipQuadWalkRing(ring);
       if (clipped.length) polygons.push(clipped.map(fromQuad));
-      if (i+1 < road.points.length) {
-        const c=toQuad(road.points[i+1]);
+      if (i+1 < points.length) {
+        const c=toQuad(points[i+1]);
         const nextLength=Math.hypot(c[0]-b[0],c[1]-b[1]);
         const nextExtend=Number(road.id)===478369103 ? 0 : Math.min(.55,nextLength*.12);
         const gap=bevelGap(a,b,c,width,extend,nextExtend);
