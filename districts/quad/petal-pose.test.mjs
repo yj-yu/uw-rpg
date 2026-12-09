@@ -78,3 +78,19 @@ test('a terrain ridge occludes a petal instead of pushing visible geometry upwar
   assert.deepEqual(p.scale,[0,0,0]);
   assert(Math.abs(p.position[1]-9.13)<1e-9);
 });
+
+test('static DEM endpoints are sampled only once per fall and refresh on a new cycle or terrain',()=>{
+  const row={x:0,z:0,phase:.29,speed:.097,angle:1.2,reach:3.6,size:.062};
+  let calls=0;
+  const h=(x,z)=>{calls++;return .14*x-.07*z+Math.sin(x*.8)*.3;};
+  for(let i=0;i<120;i++)pose(row,i/60,h);
+  assert.equal(calls,122);
+  const next=pose(row,10,h);
+  assert.equal(calls,125);
+  const changed=pose(row,10,(x,z)=>.14*x-.07*z+Math.sin(x*.8)*.3+9);
+  assert(Math.abs(changed.position[1]-next.position[1]-9)<1e-9);
+  // Culling can jump over many cycles: the current cycle must be recomputed.
+  assert.deepEqual(pose(row,600,h),pose({...row},600,h));
+  row.reach+=1;
+  assert.deepEqual(pose(row,600,h),pose({...row},600,h));
+});
