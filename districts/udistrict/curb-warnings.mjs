@@ -9,7 +9,7 @@ export const LEGACY_WARNING_OFFSET=.14;
 export const SIDEWALK_WARNING_OFFSET=.089;
 // A separately mapped at-grade footway is drawn at .042 + .02 m by buildStreets.
 export const MAPPED_SIDEWALK_WARNING_OFFSET=.066;
-const atGrade=t=>exteriorStreet(t)&&['bridge','tunnel','indoor','area','covered'].every(k=>!t[k]||t[k]==='no')&&/^[+-]?0+$/.test(String(t.layer??'0'));
+const atGrade=t=>exteriorStreet(t)&&['bridge','tunnel','indoor','area','covered'].every(k=>!t[k]||t[k]==='no')&&/^[+-]?0+$/.test(String(t.layer??'0'))&&!['underground','underwater','roof','rooftop'].includes(t.location);
 const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
 function segments(road){
  const result=[];

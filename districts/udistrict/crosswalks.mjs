@@ -10,7 +10,7 @@ export function crosswalkPlan(world,inventory){
  const segments=[];
  for(const road of world.roads||[]){
   const t=road?.tags||{},layer=String(t.layer??'0');
-  if(!motor.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||!Array.isArray(road.points))continue;
+  if(!motor.test(t.highway)||!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||!/^[+-]?\d+$/.test(layer)||Number(layer)!==0||['underground','underwater','roof','rooftop'].includes(t.location)||!Array.isArray(road.points))continue;
   const w=streetVisualWidth(t);
   if(!Number.isFinite(w)||w<3||w>30)continue;
   const valid=p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);

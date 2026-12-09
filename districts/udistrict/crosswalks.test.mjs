@@ -31,8 +31,17 @@ assert(Math.abs(sample(roadFor({width:'30 ft'})).sites[0].width-9.144)<1e-9);
 assert.equal(sample(roadFor({highway:'service',service:'driveway'})).sites[0].width,3.35);
 assert.equal(sample(roadFor({oneway:'yes',lanes:'2'})).sites[0].width,6.5);
 assert.equal(sample(roadFor({width:'9;11'})).sites[0].width,9);
-for(const tags of [{bridge:'viaduct'},{tunnel:'building_passage'},{indoor:'yes'},{area:'yes'},{layer:'1'},{layer:'bad'},{layer:''}])assert.equal(sample(roadFor(tags)).sites.length,0);
+for(const tags of [{bridge:'viaduct'},{tunnel:'building_passage'},{indoor:'yes'},{area:'yes'},{layer:'1'},{layer:'bad'},{layer:''},{location:'underground'},{location:'underwater'},{location:'roof'},{location:'rooftop'}])assert.equal(sample(roadFor(tags)).sites.length,0);
 assert.equal(sample(roadFor({bridge:'no',tunnel:'no',layer:'0'})).sites.length,1);
+assert.equal(sample(roadFor({location:'surface'})).sites.length,1);
+// Ground and rooftop ways can share a plan-view alignment; the rooftop must
+// neither win the match nor contribute a competing painted road width.
+for(const location of ['underground','underwater','roof','rooftop']){
+ const offGrade=roadFor({location,width:'18'},[[.1,-30],[.1,30]]);
+ const groundRoad={...roadFor({location:'surface',width:'9'}),id:101};
+ const mixed=crosswalkPlan({origin,roads:[offGrade,groundRoad]},{features:[point(.1,10,101)]});
+ assert.equal(mixed.sites.length,1);assert.equal(mixed.sites[0].roadId,101);assert.equal(mixed.sites[0].width,9);
+}
 assert.equal(sample(roadFor({},[[0,-30],null,[0,30]])).sites.length,0);
 for(const coordinates of [[],[origin[0]],'invalid',[NaN,origin[1]]])assert.equal(sample(roadFor({}),{...point(0,10,100),geometry:{type:'Point',coordinates}}).rejected,1);
 
@@ -221,6 +230,14 @@ assert.equal(warningSurfaceOffset({...panel,x:6.1},[explicitRoad]),LEGACY_WARNIN
 // separate side of the matched road, without moving the SDOT anchor.
 const separateRoad={...explicitRoad,tags:{...explicitRoad.tags,sidewalk:'separate'}};
 const mappedWalk={id:800,tags:{highway:'footway',footway:'sidewalk',width:'2.35'},points:[[5.4,-20],[5.4,20]]};
+// A plan-view overlap with a roof or buried path is not a sidewalk surface.
+for(const location of ['underground','underwater','roof','rooftop']){
+ const aboveOrBelow=road=>({...road,tags:{...road.tags,location}});
+ assert.equal(warningSurfaceOffset(panel,[aboveOrBelow(explicitRoad)]),LEGACY_WARNING_OFFSET);
+ assert.equal(warningSurfaceOffset(panel,[aboveOrBelow(separateRoad),mappedWalk]),LEGACY_WARNING_OFFSET);
+ assert.equal(warningSurfaceOffset(panel,[separateRoad,aboveOrBelow(mappedWalk)]),LEGACY_WARNING_OFFSET);
+ assert.equal(warningSurfaceOffset(panel,[separateRoad,aboveOrBelow(mappedWalk),mappedWalk]),MAPPED_SIDEWALK_WARNING_OFFSET);
+}
 // Collinear contiguous OSM segments cover a panel straddling their common node.
 const splitRoad={...explicitRoad,points:[[0,-30],[0,0],[0,30]]};
 assert.equal(warningSurfaceOffset(panel,[splitRoad]),SIDEWALK_WARNING_OFFSET);
