@@ -1586,7 +1586,8 @@ export function planSuzzalloGutterMesh(p,offset=[0,0]){
   if(!p?.roof||!p?.b||typeof p.at!=='function'||!Array.isArray(offset)||offset.length!==2||!offset.every(Number.isFinite))return null;
   const {start,end,near,far,eave}=p.roof;
   if(![start,end,near,far,eave].every(Number.isFinite)||end<=start||far<=near)return null;
-  const gap=.008,width=.13,base=eave+.020,innerTop=eave+.045,outerTop=eave+.080;
+  // Estimated 4 mm folded section; underside clears the native 20.4 m slab by 2 mm.
+  const gap=.008,width=.13,base=eave+.022,thickness=.004,innerTop=eave+.045,outerTop=eave+.080;
   const [ax,az]=p.at(0,0),[bx,bz]=p.at(1,0),[cx,cz]=p.at(0,-1);
   const project=([x,z])=>[(x-ax)*(bx-ax)+(z-az)*(bz-az),(x-ax)*(cx-ax)+(z-az)*(cz-az)];
   const rings=[p.b.points,...(p.b.holes??[])].map(r=>r.map(project));
@@ -1594,16 +1595,34 @@ export function planSuzzalloGutterMesh(p,offset=[0,0]){
   const crosses=(a,b,min,max)=>{let lo=0,hi=1;for(let k=0;k<2;k++){const d=b[k]-a[k];if(Math.abs(d)<1e-12){if(a[k]<min[k]||a[k]>max[k])return false;continue;}const u=(min[k]-a[k])/d,v=(max[k]-a[k])/d;lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));if(lo>hi)return false;}return true;};
   const positions=[],indices=[],probes=[];
   const vertex=(t,d,y)=>{const [x,z]=p.at(t,-d);return [x-offset[0],y,z-offset[1]];};
-  const quad=(a,b,c,d)=>{const i=positions.length/3;positions.push(...a,...b,...c,...d);indices.push(i,i+1,i+2,i,i+2,i+3);};
+  const along=[bx-ax,0,bz-az],inward=[cx-ax,0,cz-az];
+  const quad=(a,b,c,d,normal)=>{
+    const u=b.map((v,k)=>v-a[k]),v=c.map((v,k)=>v-a[k]);
+    const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    const i=positions.length/3;positions.push(...a,...b,...c,...d);
+    if(cross.reduce((sum,n,k)=>sum+n*normal[k],0)>0)indices.push(i,i+1,i+2,i,i+2,i+3);
+    else indices.push(i,i+2,i+1,i,i+3,i+2);
+  };
   for(const [edge,sign] of [[near,-1],[far,1]]){
     const d0=edge+sign*gap,d1=edge+sign*(gap+width);
     const min=[start,Math.min(d0,d1)],max=[end,Math.max(d0,d1)];
     const center=[(start+end)/2,(d0+d1)/2];
     if(!inside(center,rings[0])||rings.slice(1).some(r=>inside(center,r))||rings.some(r=>r.slice(1).some((v,i)=>crosses(r[i],v,min,max))))return null;
-    const a=vertex(start,d0,base),b=vertex(end,d0,base),c=vertex(end,d1,base),d=vertex(start,d1,base);
-    const ia=vertex(start,d0,innerTop),ib=vertex(end,d0,innerTop),oa=vertex(start,d1,outerTop),ob=vertex(end,d1,outerTop);
-    // Open top, three folded sheet faces and two end closures; no invented downpipes.
-    quad(a,b,c,d);quad(a,ia,ib,b);quad(d,c,ob,oa);quad(a,d,oa,ia);quad(b,ib,ob,c);
+    // Closed solid U-section, with an open water channel and visible rim thickness.
+    // No coplanar underside on the existing roof; no fictitious outlets/downpipes.
+    const profile=[[d0,base],[d1,base],[d1,outerTop],[d1-sign*thickness,outerTop],
+      [d1-sign*thickness,base+thickness],[d0+sign*thickness,base+thickness],
+      [d0+sign*thickness,innerTop],[d0,innerTop]];
+    const a=profile.map(([d,y])=>vertex(start,d,y)),b=profile.map(([d,y])=>vertex(end,d,y));
+    for(let i=0;i<profile.length;i++){
+      const j=(i+1)%profile.length,dd=profile[j][0]-profile[i][0],dy=profile[j][1]-profile[i][1];
+      quad(a[i],b[i],b[j],a[j],[inward[0]*dy*sign,-dd*sign,inward[2]*dy*sign]);
+    }
+    // Three nonoverlapping quads cap only the solid section, not the open channel.
+    for(const [i,j,k,l] of [[0,1,4,5],[0,5,6,7],[1,2,3,4]]){
+      quad(a[i],a[j],a[k],a[l],along.map(v=>-v));
+      quad(b[i],b[j],b[k],b[l],along);
+    }
     for(let i=0;i<=4;i++)for(const f of [.15,.85]){const [x,z]=p.at(start+(end-start)*i/4,-(d0+(d1-d0)*f));probes.push([x,z]);}
   }
   return {positions:Float32Array.from(positions),indices:Uint16Array.from(indices),probes};
@@ -1624,7 +1643,7 @@ function attachEstimatedSuzzalloGutters(T,entry,root){
   }
   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
   geometry.setIndex(new T.BufferAttribute(data.indices,1));geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
-  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x565c55,roughness:.82,metalness:.25,side:T.DoubleSide}));
+  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x565c55,roughness:.82,metalness:.25,side:T.FrontSide}));
   mesh.name='Estimated south roof gutters';mesh.userData={visualOnly:true,estimated:true,supportProbes:data.probes.length};
   root.add(mesh);root.updateMatrixWorld(true);return root;
 }
