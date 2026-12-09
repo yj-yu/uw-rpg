@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {verifyPublishData} from './verify_publish_data.mjs';
 import {appendFlowlineSurface} from '../systems/terrain.js';
-import {terrainClip} from '../systems/landcover.js';
+import {terrainClip,walkLine} from '../systems/landcover.js';
+import {selectTreeLocations} from '../systems/tree-placement.js';
 
 function fixture(){
  const origin=[-122.308,47.655],sx=111320*Math.cos(origin[1]*Math.PI/180),sz=110574;
@@ -199,4 +200,23 @@ test('Seattle flowline ribbon stays consistently oriented at reversed mapped sta
   for(let i=1;i<mesh.position.length;i+=3)assert.equal(mesh.position[i],5.08);
   assert.equal(JSON.stringify(points),original);
  }
+});
+
+test('mapped tree nodes reject missing coordinates before terrain or collision sampling',()=>{
+ const bad=[Array(2),[5,],[,6],[NaN,2],[2,Infinity],[null,2]];
+ // Keep the first two malformed points at length two.
+ bad[1].length=2;
+ const nodes=bad.map((point,i)=>({id:i+1,point}));
+ nodes.push({id:1,point:[2,3]},{id:10,point:[3,3]});
+ const queries=[];
+ const selected=selectTreeLocations(nodes,[],(x,z)=>{queries.push([x,z]);return false;},walkLine);
+ assert.deepEqual(queries,[[2,3],[3,3]]);
+ assert.deepEqual(selected.map(t=>t.point),[[2,3],[3,3]]);
+ assert.deepEqual(selected.map(t=>t.id),[1,10]);
+});
+test('tree inventory adapter preserves exact nodes and valid row sampling',()=>{
+ const selected=selectTreeLocations([{id:1,point:[0,0]}],[{id:2,points:[[0,0],[24,0]]}],()=>false,walkLine);
+ assert.deepEqual(selected.map(t=>[t.point,t.rowSample]),[[[0,0],false],[[4,0],true],[[12,0],true],[[20,0],true]]);
+ assert.deepEqual(selectTreeLocations({},null,()=>false,walkLine),[]);
+ assert.deepEqual(selectTreeLocations(null,{},()=>false,walkLine),[]);
 });
