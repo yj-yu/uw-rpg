@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -938,4 +938,26 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  }
  assert(hi-lo>.04,'Macro variation should remain visible without strong color shifts');
  console.log('Village neutral turf macro brightness range:',lo,hi);
+}
+
+// Color and linear relief must agree at each staggered joint, bevel and face.
+// Both halves of the tile and both wrap edges retain the same geometry mask.
+{
+ for(const size of [32,64,128]){
+  const color=paverPixels(size),relief=paverReliefPixels(size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   const i=4*(y*size+x),course=size/2;
+   const sx=(x+(y>=course?course:0))%size,sy=y%course;
+   const d=Math.min(sx,size-sx,sy,course-sy);
+   const expected=d===0?0:d===1?128:255;
+   assert.equal(relief[i],expected);
+   assert.equal(color[i]===125,expected===0);
+   assert.equal(color[i]===174,expected===128);
+   assert.equal(color[i]>=204&&color[i]<=216,expected===255);
+   for(const map of [color,relief]){
+    assert.equal(map[i],map[i+1]);assert.equal(map[i],map[i+2]);assert.equal(map[i+3],255);
+   }
+  }
+ }
+ console.log('Village paver albedo and relief masks agree at all tile sizes');
 }
