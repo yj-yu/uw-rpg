@@ -37,6 +37,23 @@ export function runSupportTests(THREE, check){
   mirrored.visible=false;
   check(!!createNativePinnacleSupport(THREE,entry,root),'hidden unsupported mesh does not block probe');
   root.visible=false;check(createNativePinnacleSupport(THREE,entry,root)===null,'hidden root excluded');
+  // Coincident top layers must not depend on mesh insertion order.
+  root.visible=true;
+  const layer=new THREE.Mesh(new THREE.BoxGeometry(4,.2,4),new THREE.MeshStandardMaterial({transparent:true,opacity:.5}));
+  layer.position.y=2;root.add(layer);
+  probe=createNativePinnacleSupport(THREE,entry,root);
+  check(probe(12,-7)===null,'coincident transparent layer after opaque floor rejected');
+  root.remove(floor);root.add(floor);
+  probe=createNativePinnacleSupport(THREE,entry,root);
+  check(probe(12,-7)===null,'coincident transparent layer before opaque floor rejected');
+  layer.material.transparent=false;layer.material.opacity=1;
+  probe=createNativePinnacleSupport(THREE,entry,root);
+  check(Math.abs(probe(12,-7).y-6.1)<1e-6,'coincident opaque upward triangles accepted');
+  layer.material.transparent=true;layer.material.opacity=.5;
+  layer.position.y-=.001;
+  probe=createNativePinnacleSupport(THREE,entry,root);
+  check(Math.abs(probe(12,-7).y-6.1)<1e-6,'lower separated layer does not reject valid roof');
+
 }
 if(!process.argv[2]) throw new Error('Provide the absolute path to the pinned Three.js module; native validation must not silently pass.');
 {
