@@ -77,7 +77,7 @@ function villagePaverTextures(T,scene){
 import {flowlineSides,triangleHeight} from '../../systems/terrain.js';
 import {streetVisualWidth,appendPedestrianArea,roadGrain} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
-import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
+import {leafMaterial} from '../../systems/tree-geometry.js';
 import {walkLine,validParcelRing,terrainClip as clipToTerrain} from '../../systems/landcover.js';
 // Extracted from PR #35 (blob ef6e7ec53c14d7c15034941c15ba6106c5b79c6a).
 // KAIST crossing classification; Seattle traffic islands stay in shared streets.
@@ -691,7 +691,7 @@ export function villagePavedFootprintClearance(world){
 }
 
 // Adapt KAIST riverPlants bounded jittered parcel sampling and reuse its
-// existing authorized UW crownGeometry/leafMaterial. Individual shrubs
+// existing authorized UW leafMaterial. Individual shrubs
 // are visual proxies, not surveyed plants.
 export function villageGardenSites(world,blocked,height){
  const center=villageCenter(world);if(!center)return [];
@@ -718,30 +718,80 @@ export function villageGardenSites(world,blocked,height){
  }
  return sites;
 }
+// Direct shrub-only extraction of KAIST campus-planting.js foliage(false),
+// blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5. Retain donor lobe dimensions,
+// procedural vertex shading and normal transforms; no campus positions.
+export function villageShrubGeometry(T) {
+      const v=new T.Vector3(),m=new T.Matrix4();
+      const positions = [],
+        normals = [],
+        colors = [];
+      // Keep shared vertices displaced identically, as in the KAIST donor.
+      function add(geo, tr, tint, leaves) {
+        const matrix = new T.Matrix3().getNormalMatrix(tr),
+          color = new T.Color(tint);
+        const pos = geo.attributes.position,
+          normal = geo.attributes.normal,
+          attribute = geo.index,
+          count = attribute?.count || pos.count;
+        for (let j = 0; j < count; j++) {
+          const i = attribute ? attribute.getX(j) : j;
+          v.fromBufferAttribute(pos, i);
+          const rough = Math.sin(v.x * 12 + v.y * 4) * Math.cos(v.z * 9 - v.y * 8);
+          if (leaves) v.multiplyScalar(1 + 0.091 * rough);
+          v.applyMatrix4(tr);
+          positions.push(v.x, v.y, v.z);
+          const tintFactor = leaves
+            ? 0.82 + 0.18 * Math.max(-0.6, Math.min(1, (v.y - 0.38) * 0.65)) + 0.13 * rough
+            : 1;
+          colors.push(color.r * tintFactor, color.g * tintFactor, color.b * tintFactor);
+          v.fromBufferAttribute(normal, i).applyMatrix3(matrix).normalize();
+          normals.push(v.x, v.y, v.z);
+        }
+        geo.dispose();
+      }
+      function lobe(x, y, z, rx, ry, rz, col) {
+        m.compose(new T.Vector3(x, y, z), new T.Quaternion(), new T.Vector3(rx, ry, rz));
+        add(new T.IcosahedronGeometry(1, 1), m, col, true);
+      }
+      lobe(0, 0.44, 0, 1.05, 0.57, 0.88, "#637743");
+      lobe(-0.47, 0.35, 0.02, 0.67, 0.4, 0.71, "#566e40");
+      const geo = new T.BufferGeometry();
+      for (const [name, list] of [
+        ["position", positions],
+        ["normal", normals],
+        ["color", colors]
+      ])
+        geo.setAttribute(name, new T.Float32BufferAttribute(list, 3));
+      return geo;
+    }
 export function addVillageGardenShrubs(T,scene,sites,material,height){
  if(!sites.length)return null;
- const geometry=crownGeometry(T,true,false),p=geometry.attributes.position;
- let radius=0,bottomIndex=0;
+ const geometry=villageShrubGeometry(T),p=geometry.attributes.position;
+ let radius=0;
  for(let i=0;i<p.count;i++){
   radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
-  if(p.getY(i)<p.getY(bottomIndex))bottomIndex=i;
  }
  geometry.computeBoundingBox();
  const {min,max}=geometry.boundingBox,span=max.y-min.y;
  geometry.translate(0,-min.y,0);geometry.scale(1/radius,1/span,1/radius);
  const mesh=new T.InstancedMesh(geometry,material??leafMaterial(T,0xffffff),sites.length);
- const object=new T.Object3D(),color=new T.Color(),bottom=new T.Vector3().fromBufferAttribute(p,bottomIndex),contact=new T.Vector3();
+ const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3();
  sites.forEach((s,i)=>{
   object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
   object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();
-  // SNU streetscape grounds props at the local surface; the KAIST crown's
-  // lowest vertex can be off-centre. Sample Seattle terrain at that actual
-  // rotated contact point, not just the shrub's mapped placement centre.
-  contact.copy(bottom).applyMatrix4(object.matrix);
-  const ground=typeof height==='function'?height(contact.x,contact.z):s.y;
-  object.position.y=(Number.isFinite(ground)?ground:s.y)-contact.y-.035;
+  // SNU local-surface grounding: use the support envelope of the rotated
+  // donor mesh, so its uphill lobe does not sink into the Seattle DEM.
+  let support=-Infinity;
+  if(typeof height==='function')for(let j=0;j<p.count;j++){
+   contact.fromBufferAttribute(p,j).applyMatrix4(object.matrix);
+   const ground=height(contact.x,contact.z);
+   if(Number.isFinite(ground))support=Math.max(support,ground-contact.y);
+  }
+  object.position.y=(Number.isFinite(support)?support:s.y)-.035;
   object.updateMatrix();mesh.setMatrixAt(i,object.matrix);
-  mesh.setColorAt(i,color.set(s.tone>.54?0x526b3c:0x3e5833).multiplyScalar(.90+.19*s.tone));
+  // Donor vertex colors already contain foliage pigment; use its near-neutral instance tint.
+  mesh.setColorAt(i,color.setRGB(.9+s.tone*.12,.93+s.tone*.07,1-s.tone*.14));
  });
  mesh.name='University Village mapped garden shrub proxies';mesh.userData.sites=sites;
  mesh.computeBoundingSphere();scene.add(mesh);return mesh;
