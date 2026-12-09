@@ -1093,6 +1093,25 @@ for(const b of hits){
    assert(Math.abs(normal(f)-.34)<1e-8);
    assert(Math.abs(tangent(f))<1e-8);
    assert(Math.abs(f.y-f.ht/2-(canopy.y-canopy.ht/2))<1e-8);
+   const inscription='INTERDISCIPLINARY ENGINEERING BUILDING';
+   const sign=p.panels.filter(q=>q.iebEntrySign);
+   assert(sign.length>0);
+   const glyphIndices=[...new Set(sign.map(q=>q.signGlyph))];
+   assert.deepEqual(glyphIndices,Array.from(inscription,(_,i)=>i).filter(i=>inscription[i]!==' '));
+   let previous=-Infinity;
+   for(const i of glyphIndices){
+    const strokes=sign.filter(q=>q.signGlyph===i);
+    const lo=Math.min(...strokes.map(q=>-tangent(q)-q.w/2));
+    const hi=Math.max(...strokes.map(q=>-tangent(q)+q.w/2));
+    assert(lo>previous);previous=hi;
+    for(const q of strokes){
+     assert.equal(q.iebEntrySign,inscription);assert.equal(q.mat,'plinth');
+     assert.equal(q.angle,f.angle);assert.equal(q.d,.008);
+     assert(Math.abs(normal(q)-normal(f)-f.d/2-q.d/2)<1e-8);
+     assert(Math.abs(tangent(q))+q.w/2<=f.w/2-.12+1e-8);
+     assert(Math.abs(q.y-f.y)+q.ht/2<=f.ht/2-.018+1e-8);
+    }
+   }
    assert.equal(lamps.length,Math.max(1,Math.floor(canopy.w/1.4)));
    for(const [i,q] of lamps.entries()){
     assert.equal(q.mat,'soffitLight');assert.equal(q.angle,canopy.angle);

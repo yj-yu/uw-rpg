@@ -1,5 +1,15 @@
 // UW-only, metric OSM shells and material-batched facade details.
 // Original procedural textures only; no external model dependencies. See docs/RESEARCH_BUILDINGS.md.
+const entryGlyphs={L:[16,16,16,16,16,16,31],I:[31,4,4,4,4,4,31],
+       F:[31,16,16,30,16,16,16],E:[31,16,16,30,16,16,31],
+       S:[15,16,16,14,1,1,30],C:[15,16,16,16,16,16,15],
+       N:[17,25,25,21,19,19,17],B:[30,17,17,30,17,17,30],
+       U:[17,17,17,17,17,17,14],D:[30,17,17,17,17,17,30],
+       G:[14,17,16,23,17,17,15],
+ R:[30,17,17,30,20,18,17],T:[31,4,4,4,4,4,4],
+ P:[30,17,17,30,16,16,16],Y:[17,17,10,4,4,4,4],
+ A:[14,17,17,31,17,17,17]};
+
 export function researchProfile(b) {
  const id=String(b?.id), ref=b?.tags?.ref;
  if(id==="222825541" && ref==="CSE") return {kind:"allen",name:"Paul G. Allen Center",floors:6,estimatedHeight:22.2};
@@ -345,18 +355,12 @@ export function researchPlan(b) {
       // Original condensed 5x7 relief lettering, not a copied font or texture.
       // Split at the existing central jamb; all dimensions are estimates.
       const lettering=j===Math.floor(n/2)?"LIFE SCIENCES":"BUILDING";
-      const glyphs={L:[16,16,16,16,16,16,31],I:[31,4,4,4,4,4,31],
-       F:[31,16,16,30,16,16,16],E:[31,16,16,30,16,16,31],
-       S:[15,16,16,14,1,1,30],C:[15,16,16,16,16,16,15],
-       N:[17,25,25,21,19,19,17],B:[30,17,17,30,17,17,30],
-       U:[17,17,17,17,17,17,14],D:[30,17,17,17,17,17,30],
-       G:[14,17,16,23,17,17,15]};
       const columns=lettering.length*6-1;
       const sx=Math.min(.016,(dw-.19)/77);
       const sy=Math.min(.018,(transomTop-transomBottom-.10)/7);
       if(sx>=.005&&sy>=.008){
        for(let k=0;k<lettering.length;k++){
-        const glyph=glyphs[lettering[k]];if(!glyph)continue;
+        const glyph=entryGlyphs[lettering[k]];if(!glyph)continue;
         for(let row=0;row<7;row++)for(let col=0;col<5;){
          if(!(glyph[row]&(16>>col))){col++;continue;}
          const start=col;while(col<5&&(glyph[row]&(16>>col)))col++;
@@ -1090,6 +1094,25 @@ export function researchPlan(b) {
    if(ieb&&span>=1.4){
     add("iebTrim",t,cy-.05,span,.12,.08,.68);
     panels.at(-1).iebEntryCanopy="fascia";
+    // Completed entrance photograph: pale capitals on dark fascia.
+    // Reuse the LSB relief alphabet and pale plinth batch; estimated profile.
+    const lettering="INTERDISCIPLINARY ENGINEERING BUILDING";
+    const columns=lettering.length*6-1;
+    const sx=Math.min(.012,(span-.24)/columns),sy=.012;
+    if(sx>=.005){
+     for(let k=0;k<lettering.length;k++){
+      const glyph=entryGlyphs[lettering[k]];if(!glyph)continue;
+      for(let row=0;row<7;row++)for(let col=0;col<5;){
+       if(!(glyph[row]&(16>>col))){col++;continue;}
+       const start=col;while(col<5&&(glyph[row]&(16>>col)))col++;
+       const u=(k*6+(start+col)/2-columns/2)*sx;
+       // Increasing facade t points left when viewed from outside.
+       add("plinth",t-u,cy-.05+(3-row)*sy,(col-start)*sx,sy,.008,.724);
+       panels.at(-1).iebEntrySign=lettering;
+       panels.at(-1).signGlyph=k;
+      }
+     }
+    }
     const count=Math.max(1,Math.floor(span/1.4));
     for(let k=0;k<count;k++){
      add("soffitLight",t+span*((k+.5)/count-.5),cy-.122,.14,.024,.14,.45);
