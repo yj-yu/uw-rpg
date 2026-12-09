@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {isVillageTurf,addVillageTurf,villageTurfPixels,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -882,10 +882,15 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert(g.index.count>0);
   assert.equal(m.material,result.meshes[0].material);
   assert.equal(m.material.map.colorSpace,T.SRGBColorSpace);
+  assert.equal(m.material.vertexColors,true);
+  assert.equal(g.attributes.color.count,p.count);
   for(let i=0;i<p.count;i++){
    const x=p.getX(i),z=p.getZ(i);
    assert(Math.abs(p.getY(i)-drape.height(x,z)-.075)<.0001);
    assert(Math.abs(g.attributes.uv.getX(i)-x/.64)<.0002);
+   const c=g.attributes.color,tone=villageTurfBrightness(x,z);
+   assert(Math.abs(c.getX(i)-tone)<1e-6);
+   assert.equal(c.getX(i),c.getY(i));assert.equal(c.getX(i),c.getZ(i));
    assert(Math.abs(g.attributes.uv.getY(i)-z/.64)<.0002);
   }
   g.dispose();
@@ -905,4 +910,19 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(pixels.length,128*128*4);
  for(let i=3;i<pixels.length;i+=4)assert.equal(pixels[i],255);
  console.log('Village mapped artificial turf replacements:',targets.map(a=>a.id).join(','));
+}
+
+// World-space neutral detail should not reset at parcel or texture boundaries.
+{
+ let lo=1,hi=0;
+ for(let z=-100;z<=100;z+=2)for(let x=-100;x<=100;x+=2){
+  const v=villageTurfBrightness(x,z);
+  assert(v>=.9-1e-12&&v<=1+1e-12);
+  assert.equal(v,villageTurfBrightness(x,z));
+  assert(Math.abs(v-villageTurfBrightness(x+.001,z))<.0001);
+  assert(Math.abs(v-villageTurfBrightness(x,z+.001))<.0001);
+  lo=Math.min(lo,v);hi=Math.max(hi,v);
+ }
+ assert(hi-lo>.04,'Macro variation should remain visible without strong color shifts');
+ console.log('Village neutral turf macro brightness range:',lo,hi);
 }

@@ -812,6 +812,30 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
 // and the UW Quad groundTexture seeded blade/noise recipe (blob ec47e10d936104f24f9cb81fb1be7d0b0fc28a60).
 // Periodic blade frequencies avoid a visible repeat seam. This is a visual material,
 // not a measured fiber sample or a photo texture.
+// SNU textures.js gdH/gdN, via the authorized UW Quad JS port (blob 2e15b4adf22aea9a12b7b9f832623a42ba6a23b9).
+// Only neutral macro brightness on synthetic turf: no natural dry-grass coloring.
+function fract(x){return x-Math.floor(x);}
+
+function mix(a,b,t){return a+(b-a)*t;}
+
+function hash(x,z){
+  x=fract(x*123.34);z=fract(z*456.21);
+  const d=x*(x+45.32)+z*(z+45.32);
+  return fract((x+d)*(z+d));
+}
+
+function noise(x,z){
+  const i=Math.floor(x),j=Math.floor(z);
+  let u=fract(x),v=fract(z);
+  u=u*u*(3-2*u);v=v*v*(3-2*v);
+  return mix(mix(hash(i,j),hash(i+1,j),u),mix(hash(i,j+1),hash(i+1,j+1),u),v);
+}
+
+export function villageTurfBrightness(x,z){
+ const broad=noise(x/23,z/23),patch=noise(x/8+7.3,z/8+7.3);
+ return .90+.07*broad+.03*patch;
+}
+
 export function villageTurfPixels(size=128){
  const pixels=new Uint8Array(size*size*4);
  let seed=8402;
@@ -848,14 +872,16 @@ export function addVillageTurf(T,scene,world,height,ground){
   const g=drapeTriangles(T,flat,ground,drape.height);flat.dispose();
   const p=g.attributes.position;
   if(!p.count||!g.index?.count){g.dispose();continue;}
-  const uv=[];
+  const uv=[],colors=[];
   for(let i=0;i<p.count;i++){
    const x=p.getX(i),z=p.getZ(i);
    // Same .075 m render-only offset as the UW Quad lawn, above the
    // general .045 m park surface; no change to DEM or physical walking.
    p.setY(i,drape.height(x,z)+.075);uv.push(x/.64,z/.64);
+   const tone=villageTurfBrightness(x,z);colors.push(tone,tone,tone);
   }
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();
   if(drape.normal){
    const n=g.attributes.normal;
    for(let i=0;i<p.count;i++){
@@ -868,7 +894,7 @@ export function addVillageTurf(T,scene,world,height,ground){
    texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=T.RepeatWrapping;
    texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
    texture.generateMipmaps=true;texture.needsUpdate=true;
-   material=new T.MeshStandardMaterial({map:texture,roughness:.96,side:T.DoubleSide,
+   material=new T.MeshStandardMaterial({map:texture,vertexColors:true,roughness:.96,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
   }
   const mesh=new T.Mesh(g,material);mesh.name='University Village mapped artificial turf';
