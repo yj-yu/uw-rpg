@@ -540,14 +540,19 @@ export function villageParkingClearance(world){
 // ef6e7ec53c14d7c15034941c15ba6106c5b79c6a). SNU sports.js cullForeign
 // (blob 7f877a5d7071338268df3e6f72ded83605e116da) protects mapped playing
 // surfaces. Keep dedicated seating and construction free of generic props;
-// mixed-use parks and ordinary garden paths remain eligible. No new geometry.
+// mixed-use parks and ordinary garden paths remain eligible. Adapt SNU
+// streetscape.js WATER/inWater (blob 02175f35784402704a5ab03b97f4edd552cc7161)
+// for mapped OSM water parcels that are absent from the NHD wet callback.
+// This only reserves the decorative footprint; NHD still owns water rendering,
+// boundaries, levels and collision. No new geometry or inferred water level.
 const villagePlayingSurfaces=new Set(['pitch','playground','golf_course']);
 export function villageDedicatedAreaClearance(world){
  const rings=[...(world.areas||[]),...(world.roads||[])]
   .filter(a=>{
    const t=a?.tags||{};
    return isGroundTagged(t)&&(villagePlayingSurfaces.has(t.leisure||t.landuse||t.natural)||
-    t.leisure==='outdoor_seating'||t.landuse==='construction');
+    t.leisure==='outdoor_seating'||t.landuse==='construction'||
+    t.natural==='water'||t.landuse==='reservoir');
   })
   .map(a=>a.points).filter(validClosedRing).map(ringBounds);
  return makeVillageRingLookup(rings);
