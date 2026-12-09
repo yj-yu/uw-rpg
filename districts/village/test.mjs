@@ -971,6 +971,19 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert([...shrubs,...tufts].every(s=>sites[s.id]===s));
  const geometry=villageGardenTuftGeometry(T),p=geometry.attributes.position;
  assert.equal(p.count,135);assert.equal(geometry.attributes.color.count,p.count);
+ const normals=geometry.attributes.normal;
+ assert.equal(normals.count,p.count);
+ const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),normal=new T.Vector3();
+ for(let i=0;i<p.count;i+=3){
+  a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1).sub(a);c.fromBufferAttribute(p,i+2).sub(a);
+  const expected=b.cross(c).normalize();
+  assert(expected.lengthSq()>.99,'Nondegenerate donor blade triangle');
+  for(let j=i;j<i+3;j++){
+   normal.fromBufferAttribute(normals,j);
+   assert(Math.abs(normal.length()-1)<1e-6);
+   assert(normal.dot(expected)>.99999,'Face normal must follow the actual blade triangle');
+  }
+ }
  const copy=villageGardenTuftGeometry(T);
  assert.deepEqual(copy.attributes.position.array,p.array);
  copy.dispose();geometry.dispose();
@@ -978,6 +991,9 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const slope=tufts.map(s=>({...s,y:height(s.x,s.z)}));
  const scene=new T.Scene(),mesh=addVillageGardenTufts(T,scene,slope,height);
  assert.equal(mesh.count,tufts.length);assert.equal(scene.children.length,1);
+ assert(mesh.material.isMeshLambertMaterial,'Tufts must respond to the scene lighting');
+ assert.equal(mesh.material.vertexColors,true);assert.equal(mesh.material.side,T.DoubleSide);
+ assert.equal(mesh.material.emissive.getHex(),0);
  const v=new T.Vector3(),m=new T.Matrix4();
  for(let i=0;i<slope.length;i++){
   const s=slope[i];mesh.getMatrixAt(i,m);let gap=Infinity;
