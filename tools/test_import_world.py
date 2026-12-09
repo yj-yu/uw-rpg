@@ -142,6 +142,40 @@ class OverpassTests(unittest.TestCase):
                     world.osm(output)
             self.assertEqual(output.read_bytes(), b"existing map")
 
+    def test_post_gateway_failures_retry_short_get(self):
+        good = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 502"),
+            SystemExit("Provider HTTP 429"),
+            SystemExit("Provider returned invalid JSON"),
+            {"elements": good},
+        ]) as provider:
+            query = world.core_query(world.BOUNDS)
+            self.assertEqual(world.run_overpass_query(query, "core", True), good)
+            self.assertEqual(provider.call_count, 4)
+            self.assertEqual(provider.call_args.args,
+                             (world.OVERPASS_ENDPOINTS[0] + "?" +
+                              world.urlencode({"data": query}),))
+
+    def test_get_fallback_still_validates_and_skips_rate_limit(self):
+        good = [way()]
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 405"),
+            SystemExit("Provider HTTP 429"),
+            SystemExit("Provider returned invalid JSON"),
+            {"remark": "partial", "elements": good},
+            {"elements": good},
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("q", "core", True), good)
+            self.assertEqual(provider.call_count, 5)
+            self.assertTrue(provider.call_args.args[0].startswith(world.OVERPASS_ENDPOINTS[2] + "?"))
+
+    def test_long_query_does_not_use_get(self):
+        with patch.object(world, "request", side_effect=SystemExit("Provider HTTP 502")) as provider:
+            with self.assertRaisesRegex(SystemExit, "core layer"):
+                world.run_overpass_query("x" * 2048, "core", True)
+            self.assertEqual(provider.call_count, len(world.OVERPASS_ENDPOINTS))
+
     def test_all_required_mirrors_fail(self):
         with patch.object(world, "request", return_value={"elements": []}) as provider:
             with self.assertRaisesRegex(SystemExit, "core layer"):

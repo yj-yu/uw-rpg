@@ -77,19 +77,49 @@ def checked_elements(elements, layer):
 
 
 def run_overpass_query(query, layer, require_nonempty=False):
-    for endpoint in OVERPASS_ENDPOINTS:
-        try:
-            candidate = request(endpoint, urlencode({"data": query}).encode(),
-                                {"Content-Type": "application/x-www-form-urlencoded"})
-        except (SystemExit, TimeoutError) as exc:
-            print("Overpass mirror failed:", exc)
-            continue
+    # Keep the normal POST mirror sequence. Some gateways reject POST or
+    # return an HTML error page; try the equivalent short, read-only GET
+    # query only after POST failover is exhausted. Do not retry rate limits
+    # or valid but incomplete responses through this transport fallback.
+    get_candidates = []
+    encoded = urlencode({"data": query})
+
+    def accepted(candidate):
         elements = checked_elements(candidate.get("elements"), layer) if isinstance(candidate, dict) else None
         if (isinstance(candidate, dict) and not candidate.get("remark")
                 and elements is not None
                 and (elements or not require_nonempty)):
             return elements
+        return None
+
+    for endpoint in OVERPASS_ENDPOINTS:
+        try:
+            candidate = request(endpoint, encoded.encode(),
+                                {"Content-Type": "application/x-www-form-urlencoded"})
+        except (SystemExit, TimeoutError) as exc:
+            print("Overpass mirror failed:", exc)
+            if str(exc) in {"Provider HTTP 405", "Provider HTTP 502",
+                            "Provider returned invalid JSON"}:
+                get_candidates.append(endpoint)
+            continue
+        elements = accepted(candidate)
+        if elements is not None:
+            return elements
         print("Overpass returned an incomplete or invalid response; trying another mirror")
+    for endpoint in get_candidates:
+        url = endpoint + "?" + encoded
+        if len(url) > 2048:
+            continue
+        try:
+            candidate = request(url)
+        except (SystemExit, TimeoutError) as exc:
+            print("Overpass GET fallback failed:", exc)
+            continue
+        elements = accepted(candidate)
+        if elements is not None:
+            print("Overpass GET fallback succeeded")
+            return elements
+        print("Overpass GET fallback returned an incomplete or invalid response")
     # A genuine empty optional layer is valid. An unavailable layer is not:
     # do not publish a fresh snapshot that silently erases mapped features.
     raise SystemExit("All Overpass mirrors failed for " + layer + " layer")
