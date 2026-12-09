@@ -313,7 +313,8 @@ function distanceToCoverageEdge(target, world) {
 // can still have three collinear vertices, and must not be presented as a
 // shoreline. Anchor the area calculation locally to avoid cancellation.
 function hasBoundaryArea(ring) {
-  if(!Array.isArray(ring)||ring.length<4||!ring.every(point)||
+  // Array.every skips sparse indices; an absent vertex is not a shoreline.
+  if(!Array.isArray(ring)||ring.length<4||!Array.from(ring).every(point)||
      ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]||
      new Set(ring.map(p=>p.join(','))).size<3)return false;
   const [x0,z0]=ring[0];
