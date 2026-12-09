@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
+import {roadGrain} from '../../systems/streets.js';
 import {isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
@@ -597,7 +598,17 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  const mesh=addVillagePaving(T,scene,roads,()=>0),g=mesh.geometry,uv=g.attributes.uv,p=g.attributes.position;
  assert.equal(g.groups.length,2);assert.equal(g.groups[0].materialIndex,0);assert.equal(g.groups[1].materialIndex,1);
  assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),p.count);
- assert.equal(mesh.material[0].map,null);assert(mesh.material[1].map.isDataTexture);
+ const aggregate=mesh.material[0].map;
+ assert(aggregate.isDataTexture);assert(mesh.material[1].map.isDataTexture);
+ const {size,bytes}=roadGrain();
+ assert.equal(aggregate.image.width,size);assert.equal(aggregate.image.height,size);
+ assert.deepEqual(aggregate.image.data,bytes.map((v,i)=>i%4===3?255:Math.min(255,Math.round(195+v*.32))));
+ assert(aggregate.image.data.every(v=>v>=195),'Aggregate must not wrap to dark pixels');
+ assert.equal(aggregate.wrapS,T.RepeatWrapping);assert.equal(aggregate.wrapT,T.RepeatWrapping);
+ assert.equal(aggregate.colorSpace,T.NoColorSpace);
+ assert.equal(aggregate.minFilter,T.LinearMipmapLinearFilter);assert(aggregate.generateMipmaps);
+ assert.equal(aggregate.repeat.x,.12);assert.equal(aggregate.repeat.y,.12);
+ assert.equal(mesh.material[1].map.repeat.x,1);assert.notEqual(aggregate,mesh.material[1].map);
  assert(mesh.material[1].bumpMap.isDataTexture);assert.equal(mesh.material[1].bumpScale,.004);
  assert.equal(mesh.material[1].map.colorSpace,T.SRGBColorSpace);
  assert.equal(mesh.material[1].map.wrapS,T.RepeatWrapping);
@@ -606,10 +617,11 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
   assert(Math.abs(uv.getY(i)-p.getZ(i)/.24)<1e-5);
  }
  const again=addVillagePaving(T,scene,[roads[0]],()=>0);
- assert.equal(again.material[1].map,mesh.material[1].map);
+ assert.equal(again.material[1].map,mesh.material[1].map);assert.equal(again.material[0].map,null);
  const concrete=addVillagePaving(T,scene,[roads[1]],()=>0);
  assert.equal(concrete.geometry.groups.length,1);
  assert.equal(concrete.geometry.groups[0].materialIndex,0);assert.equal(concrete.material[1].map,null);
+ assert.equal(concrete.material[0].map,aggregate);
  const pixels=mesh.material[1].bumpMap.image.data;
  assert.equal(pixels[0],0);assert.equal(pixels[(16*64+16)*4],255);
  const real=addVillagePaving(T,new T.Scene(),partitionVillageRoads(world).promenades,()=>0);
