@@ -31,6 +31,18 @@ export function streetNamePlan(world,inventory){
    if(Number.isFinite(l)&&l>=.001)segments.push({x,z,dx:dx/l,dz:dz/l,l,width,roadId:r.id});
   }
  }
+ // SDOT signs must also avoid explicit carriageway polygons retained by the
+ // importer in world.areas. Match the existing district signal adapter's
+ // grade/ring guards, but reserve only motor surfaces for street-name signs.
+ for(const a of Array.isArray(world.areas)?world.areas:[]){
+  const t=a?.tags||{},layer=String(t.layer??'0');
+  if(!supported.test(t['area:highway'])||!exteriorStreet(t)||
+     !['bridge','tunnel','indoor'].every(k=>!t[k]||t[k]==='no')||
+     !/^[+-]?\d+$/.test(layer)||Number(layer)!==0||
+     ['underground','underwater','roof','rooftop'].includes(t.location)||
+     !validParcelRing(a.points))continue;
+  areas.push(a.points);
+ }
  // Same curb clearance as the centerline rule; concave rings retain their notches.
  const areaBlocks=(x,z,ring)=>{
   let inside=false;
