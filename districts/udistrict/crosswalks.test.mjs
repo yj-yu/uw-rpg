@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import {makeTerrain} from '../../systems/terrain.js';
+import {makeTerrain,triangleHeight} from '../../systems/terrain.js';
 import {crosswalkPlan,paintCrosswalks,markingRectangles,SDOT_PAINT_OFFSET} from './crosswalks.mjs';
 const origin=[-122.308,47.655],scale=111320*Math.cos(origin[1]*Math.PI/180);
 const point=(x,z,id,props={})=>({geometry:{type:'Point',coordinates:[origin[0]+x/scale,origin[1]-z/110574]},properties:{OBJECTID:id,CATEGORY:'XWK',CURRENT_STATUS:'INSVC',APPROACH:'N',...props}});
@@ -74,6 +74,32 @@ for(const bad of [{...goodCrossing,width:Infinity},{...goodCrossing,ux:0,uz:0},{
 assert.equal(paintFixture([goodCrossing],()=>1e40).children.length,0);
 assert.equal(paintFixture([goodCrossing],()=>Infinity).children.length,0);
 
+// An alternating 4 m DEM creates sharp triangle slope changes. A vertex-only
+// test misses a stripe triangle bridging two different ground planes.
+const grid={x:-24,z:-24,nx:13,nz:13,dx:4,dz:4};
+const values=Array.from({length:grid.nx*grid.nz},(_,k)=>((k%grid.nx+Math.floor(k/grid.nx))%2)*2);
+const demHeight=(x,z)=>triangleHeight(grid,values,x,z);
+const ground=new T.PlaneGeometry(48,48,12,12).rotateX(-Math.PI/2);
+for(let i=0;i<values.length;i++)ground.attributes.position.setY(i,values[i]);
+const diagonal={id:'diagonal',x:.3,z:.4,ux:Math.SQRT1_2,uz:Math.SQRT1_2,width:9,depth:3,style:'ladder'};
+const clipFixture=(s,h=demHeight)=>paintCrosswalks(T,new T.Scene(),{sites:s,rejected:0},h,ground);
+const exact=clipFixture([diagonal]);
+assert.equal(exact.userData.count,1);
+const ep=exact.children[0].geometry.attributes.position,ei=exact.children[0].geometry.index;
+let area=0;
+for(let i=0;i<ei.count;i+=3){
+ const ids=[ei.getX(i),ei.getX(i+1),ei.getX(i+2)];
+ const [a,b,c]=ids.map(j=>[ep.getX(j),ep.getY(j),ep.getZ(j)]);
+ const x=(a[0]+b[0]+c[0])/3,y=(a[1]+b[1]+c[1])/3,z=(a[2]+b[2]+c[2])/3;
+ assert(Math.abs(y-demHeight(x,z)-SDOT_PAINT_OFFSET)<2e-5,'Paint triangle centroid must follow its DEM plane');
+ area+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2;
+}
+assert(Math.abs(area-markingRectangles(diagonal).reduce((n,r)=>n+r.w*r.l,0))<1e-4,'Clipping preserves stripe area');
+assert.equal(clipFixture([{...diagonal,x:23}]).userData.count,0,'Reject partially off-grid marking');
+const badClipped={...diagonal,id:'bad-clipped',x:12};
+const clippedMixed=clipFixture([badClipped,diagonal],(x,z)=>x>7?NaN:demHeight(x,z));
+assert.deepEqual(clippedMixed.userData.renderedIds,['diagonal']);
+assert.deepEqual(clippedMixed.children[0].geometry.attributes.position.array,ep.array);
 console.log('Fixture assertions passed: match, duplicate, retired, bridge, ambiguity, SDOT ladder/parallel codes, rung geometry, subdivided nonlinear DEM height.');
 if(process.argv.includes('--real')){
  const world=JSON.parse(fs.readFileSync('data/world.json','utf8'));
@@ -89,12 +115,18 @@ if(process.argv.includes('--real')){
  console.log('SDOT ladder:',ladder.length,'parallel:',parallel.length);
  const realScene=new T.Scene();
  const terrain=makeTerrain(T,realScene,JSON.parse(fs.readFileSync('data/terrain.json','utf8')));
- const group=paintCrosswalks(T,realScene,plan,terrain.height);
+ const group=paintCrosswalks(T,realScene,plan,terrain.height,terrain.ground.geometry);
  assert.equal(group.userData.count,plan.sites.length,'All matched real crossings must have valid DEM geometry');
  assert.equal(group.userData.rejectedTerrainOrGeometry,0);
  const realPos=group.children[0].geometry.attributes.position;
  assert(realPos.count>0);
  for(let i=0;i<realPos.count;i++)assert(Math.abs(realPos.getY(i)-terrain.height(realPos.getX(i),realPos.getZ(i))-SDOT_PAINT_OFFSET)<.003,'Crosswalk must follow actual DEM');
+ const ri=group.children[0].geometry.index;
+ for(let i=0;i<ri.count;i+=3){
+  const ids=[ri.getX(i),ri.getX(i+1),ri.getX(i+2)];
+  const x=ids.reduce((n,j)=>n+realPos.getX(j),0)/3,z=ids.reduce((n,j)=>n+realPos.getZ(j),0)/3,y=ids.reduce((n,j)=>n+realPos.getY(j),0)/3;
+  assert(Math.abs(y-terrain.height(x,z)-SDOT_PAINT_OFFSET)<.003,'Crosswalk triangles must follow actual DEM planes');
+ }
  fs.writeFileSync('udistrict-crosswalk-review.json',JSON.stringify({source:data.source,records:data.features.length,matched:plan.sites.length,rejected:plan.rejected,sites:plan.sites},null,2));
  console.log('Live inventory:',data.features.length,'matched:',plan.sites.length,'rejected:',plan.rejected);
 }
