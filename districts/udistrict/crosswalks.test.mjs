@@ -131,7 +131,7 @@ if(process.argv.includes('--real')){
  console.log('Live inventory:',data.features.length,'matched:',plan.sites.length,'rejected:',plan.rejected);
 }
 
-import {warningPlan,warningGeometry,paintWarnings} from './curb-warnings.mjs';
+import {warningPlan,warningGeometry,paintWarnings,warningSurfaceOffset,SIDEWALK_WARNING_OFFSET,LEGACY_WARNING_OFFSET} from './curb-warnings.mjs';
 const ramp=(x,z,id,props={})=>point(x,z,id,{CATEGORY:'SINGLE',DETWARN_EXISTS:'Y',DETWARN_COLOR:'YELLOW',...props});
 const crossing={x:0,z:0,ux:0,uz:1,width:9,depth:3,id:'X1',roadId:1,roadName:'University Way NE'};
 const wp=warningPlan(world,{sites:[crossing]},{features:[ramp(5.4,0,1),ramp(5.4,0,1),ramp(-5.4,0,2),ramp(4.1,0,3),ramp(5.4,3,4),ramp(5.4,0,5,{DETWARN_EXISTS:'N'}),ramp(5.4,0,6,{CATEGORY:'SHARED'}),ramp(5.4,.1,7)]});
@@ -155,6 +155,34 @@ assert.equal(directionPlan.sites[0].color,0x777777);
 assert.equal(directionPlan.sites[1].color,0xece53c);
 assert.equal(directionPlan.sites[0].widthSource,'SDOT ramp width (inches)');
 assert.equal(wp.sites[0].widthSource,'illustrative fallback');
+// Only an explicitly mapped, entirely covered sidewalk panel is lowered.
+const explicitRoad={...world.roads[0],tags:{...world.roads[0].tags,sidewalk:'both'}};
+const explicitWorld={...world,roads:[explicitRoad]};
+const fitted=warningPlan(explicitWorld,{sites:[crossing]},{features:[ramp(5.4,0,40),ramp(-5.4,0,41)]});
+assert.equal(fitted.sites.length,2);
+for(const site of fitted.sites){
+ assert.equal(site.panelOffset,SIDEWALK_WARNING_OFFSET);
+ const geometry=warningGeometry(site,height);
+ for(let i=0;i<geometry.panel.length;i+=3)assert(Math.abs(geometry.panel[i+1]-height(geometry.panel[i],geometry.panel[i+2])-SIDEWALK_WARNING_OFFSET)<1e-8);
+ const exact=warningGeometry(site,demHeight,ground);
+ assert(exact);
+ for(let i=0;i<exact.panelIndex.length;i+=3){
+  const [a,b,c]=exact.panelIndex.slice(i,i+3).map(j=>exact.panel.slice(j*3,j*3+3));
+  const x=(a[0]+b[0]+c[0])/3,z=(a[2]+b[2]+c[2])/3;
+  assert(Math.abs((a[1]+b[1]+c[1])/3-demHeight(x,z)-SIDEWALK_WARNING_OFFSET)<1e-8);
+ }
+}
+const panel=fitted.sites[0];
+assert.equal(warningSurfaceOffset(panel,[{...explicitRoad,points:[...explicitRoad.points].reverse()}]),SIDEWALK_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[{...explicitRoad,tags:{...explicitRoad.tags,sidewalk:'right'}}]),LEGACY_WARNING_OFFSET);
+for(const road of [
+ {...explicitRoad,tags:{...explicitRoad.tags,sidewalk:'separate'}},
+ {...explicitRoad,tags:{...explicitRoad.tags,bridge:'yes'}},
+ {...explicitRoad,points:[[0,-30],[0,0],[0,30]]},
+ world.roads[0]
+])assert.equal(warningSurfaceOffset(panel,[road]),LEGACY_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset({...panel,x:4.9},[explicitRoad]),LEGACY_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset({...panel,x:6.1},[explicitRoad]),LEGACY_WARNING_OFFSET);
 const wg=warningGeometry(wp.sites[0],height);
 for(let i=0;i<wg.panel.length;i+=3)assert(Math.abs(wg.panel[i+1]-height(wg.panel[i],wg.panel[i+2])-.14)<1e-8);
 for(let i=0;i<wg.domes.length;i+=3){const y=wg.domes[i+1]-height(wg.domes[i],wg.domes[i+2]);assert(Math.abs(y-.14)<1e-8||Math.abs(y-.145)<1e-8);}
@@ -222,9 +250,10 @@ if(process.argv.includes('--real')){
   vertices+=attr.count;
   for(let i=0;i<attr.count;i++){
    const dy=attr.getY(i)-terrain.height(attr.getX(i),attr.getZ(i));
-   assert(Math.min(Math.abs(dy-.14),Math.abs(dy-.145))<.003,'Warning vertices must follow actual DEM');
+   assert(Math.min(...[LEGACY_WARNING_OFFSET,SIDEWALK_WARNING_OFFSET].flatMap(h=>[Math.abs(dy-h),Math.abs(dy-h-.005)]))<.003,'Warning vertices must follow actual DEM');
   }
  }
+ console.log('Explicit sidewalk-aligned panels:',p.sites.filter(s=>s.panelOffset===SIDEWALK_WARNING_OFFSET).length);
  console.log('Warning geometry vertices:',vertices,'inventory-width sites:',p.sites.filter(s=>s.widthSource.startsWith('SDOT')).length);
  fs.writeFileSync('udistrict-warning-review.json',JSON.stringify({source:ramps.source,records:ramps.features.length,matched:p.sites.length,rejected:p.rejected,sites:p.sites},null,2));
  console.log('SDOT warning panels:',ramps.features.length,'matched:',p.sites.length,'rejections:',JSON.stringify(p.rejected));

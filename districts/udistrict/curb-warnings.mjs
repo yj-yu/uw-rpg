@@ -1,6 +1,37 @@
 // SDOT mapped detectable warning surfaces. Original geometry; no inferred ramp cut or changed collision.
 import {terrainClip} from '../../systems/landcover.js';
-import {appendStreetTriangles} from '../../systems/streets.js';
+import {appendStreetTriangles,streetVisualWidth,sidewalkSigns,exteriorStreet} from '../../systems/streets.js';
+
+export const LEGACY_WARNING_OFFSET=.14;
+// UW buildStreets drapes the 1.7 m sidewalk at .065 + .02 m.
+// Use a 4 mm separation only when the whole SDOT panel is on an explicitly
+// mapped sidewalk strip, clear of the shared .15 m curb. No invented apron.
+export const SIDEWALK_WARNING_OFFSET=.089;
+export function warningSurfaceOffset(site,roads){
+ const corners=[-1,1].flatMap(u=>[-1,1].map(v=>[
+  site.x+site.ux*u*site.width/2-site.uz*v*site.depth/2,
+  site.z+site.uz*u*site.width/2+site.ux*v*site.depth/2]));
+ for(const road of roads||[]){
+  if(!road||String(road.id)!==String(site.roadId))continue;
+  const t=road.tags||{};
+  if(!exteriorStreet(t)||!['bridge','tunnel','indoor','area'].every(k=>!t[k]||t[k]==='no')||
+     !/^[+-]?0+$/.test(String(t.layer??'0'))||!Array.isArray(road.points))continue;
+  const width=streetVisualWidth(t),signs=sidewalkSigns(t,false);
+  if(!Number.isFinite(width)||!signs.length)continue;
+  for(let i=1;i<road.points.length;i++){
+   const a=road.points[i-1],b=road.points[i];
+   if(![a,b].every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))continue;
+   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+   if(!Number.isFinite(len)||len<.5)continue;
+   const ux=dx/len,uz=dz/len;
+   if(signs.some(sign=>corners.every(([x,z])=>{
+    const along=(x-a[0])*ux+(z-a[1])*uz,across=sign*(-(x-a[0])*uz+(z-a[1])*ux);
+    return along>=.001&&along<=len-.001&&across>=width/2+.151&&across<=width/2+1.699;
+   })))return SIDEWALK_WARNING_OFFSET;
+  }
+ }
+ return LEGACY_WARNING_OFFSET;
+}
 
 export function warningPlan(world,crossings,inventory){
  const out=[],rejected={invalid:0,unmatched:0,ambiguous:0,duplicate:0};
@@ -37,7 +68,9 @@ export function warningPlan(world,crossings,inventory){
   const {s,side}=candidates[0];
   if(out.some(r=>Math.hypot(r.x-x,r.z-z)<.55)){rejected.duplicate++;continue;}
   const colorCode=code(a.DETWARN_COLOR);
-  out.push({id,x,z,ux:s.ux,uz:s.uz,side,crossingId:s.id,roadId:s.roadId,roadName:s.roadName,width,widthSource:measuredWidth?'SDOT ramp width (inches)':'illustrative fallback',directionCode,depth:.61,color:colors[colorCode]??0x88837a,colorCode});
+  const site={id,x,z,ux:s.ux,uz:s.uz,side,crossingId:s.id,roadId:s.roadId,roadName:s.roadName,width,widthSource:measuredWidth?'SDOT ramp width (inches)':'illustrative fallback',directionCode,depth:.61,color:colors[colorCode]??0x88837a,colorCode};
+  site.panelOffset=warningSurfaceOffset(site,world.roads);
+  out.push(site);
  }
  return {sites:out,rejected};
 }
@@ -48,12 +81,13 @@ export function warningGeometry(s,height,ground=null){
  if(!s||![s.x,s.z,s.ux,s.uz,s.width,s.depth].every(Number.isFinite)||
     s.width<.5||s.width>4||s.depth<.1||s.depth>2||
     Math.abs(Math.hypot(s.ux,s.uz)-1)>1e-6)return null;
+ const offset=s.panelOffset===SIDEWALK_WARNING_OFFSET?SIDEWALK_WARNING_OFFSET:LEGACY_WARNING_OFFSET;
  const panel=[],panelIndex=[],domes=[],domeIndex=[];
  let valid=true;
  const world=(u,v,h)=>{
   const x=s.x+s.ux*u-s.uz*v,z=s.z+s.uz*u+s.ux*v,y=height(x,z);
-  if(!Number.isFinite(y)||![x,y+.14+h,z].every(n=>Number.isFinite(Math.fround(n))))valid=false;
-  return [x,y+.14+h,z];
+  if(!Number.isFinite(y)||![x,y+offset+h,z].every(n=>Number.isFinite(Math.fround(n))))valid=false;
+  return [x,y+offset+h,z];
  };
  // Reuse the shared DEM triangle clipper for the panel backing. Vertex-only
  // tessellation can bridge a sharp DEM crease, leaving the small domes buried
@@ -66,7 +100,7 @@ export function warningGeometry(s,height,ground=null){
     corner(s.width/2,s.depth/2),corner(-s.width/2,s.depth/2)];
   if(!bounds.every(Number.isFinite)||ring.some(([x,z])=>x<bounds[0]||x>bounds[2]||z<bounds[1]||z>bounds[3]))return null;
   const dest={position:panel,uv:[],index:panelIndex};
-  appendStreetTriangles(dest,ring,height,.14,terrainClip(bounds,ground));
+  appendStreetTriangles(dest,ring,height,offset,terrainClip(bounds,ground));
   if(!panelIndex.length||!panel.every(n=>Number.isFinite(Math.fround(n))))return null;
  }else{
   // Backward-compatible height-only API for callers without terrain geometry.

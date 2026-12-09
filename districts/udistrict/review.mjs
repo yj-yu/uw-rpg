@@ -68,7 +68,7 @@ try {
   const renderedWarningIds=new Set(warningGroup.userData.renderedIds);
   const renderedWarnings=warnings.sites.filter(s=>renderedWarningIds.has(s.id));
   const target=renderedWarnings.find(s=>/University Way/i.test(s.roadName))||renderedWarnings[0];
-  if(target)window.__warningCloseup=()=>{const h=terrain.height(target.x,target.z);camera.position.set(target.x+target.ux*1.8-target.uz*1.8*target.side,h+1.55,target.z+target.uz*1.8+target.ux*1.8*target.side);camera.lookAt(target.x,h+.14,target.z);renderer.render(scene,camera);};
+  if(target)window.__warningCloseup=()=>{const h=terrain.height(target.x,target.z);camera.position.set(target.x+target.ux*1.8-target.uz*1.8*target.side,h+1.55,target.z+target.uz*1.8+target.ux*1.8*target.side);camera.lookAt(target.x,h+(target.panelOffset??.14),target.z);renderer.render(scene,camera);};
   const renderedSignIds=new Set(signGroup.userData.renderedIds);
   const renderedSigns=names.sites.filter(s=>renderedSignIds.has(s.id));
   const sign=renderedSigns.find(s=>/University Way/i.test(s.text))||renderedSigns[0];
