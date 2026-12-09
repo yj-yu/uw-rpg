@@ -97,3 +97,8 @@ Extend the existing authorized KAIST-derived `drapeTriangles` cache cleanup (cam
 
 ### Concrete aggregate macro tone (2026-12-10)
 Adapt the authorized KAIST `campus-roads.js` `pavementMaterial` 59 m world-space mottling and .12 concrete modulation (blob `5cb227c85e1e7312c2d4a200917fa165273721f0`). The existing plain Village material samples its existing linear aggregate map at the donor's macro scale, reversing the pale aggregate bake for a subtle neutral contrast. No extra texture, geometry, draw batch, OSM/DEM/collision change or donor photograph. The material batch includes generic paving as well as explicit concrete, and the contrast is illustrative rather than surveyed. Isolated shader-source and numeric checks plus the existing Three.js/WebGL review cover the change; actual visible effect remains to be verified.
+
+
+### Rendered-coordinate pavement sampling (2026-12-10)
+
+Reuse the existing Village turf Float32 XZ resampling and the authorized KAIST-derived Seattle triangle-height/drape helpers (campus-surface-mesh.js blob 4c60c67544ac3da492a296d1144c86561896028e). Both the ribbon and shared pedestrian-area mesh now derive height and UVs from the actual rendered XZ, preserving their existing 65/78 mm visual offsets. Reject an entire face if its final height is non-finite or overflows Float32; no zero-elevation substitute is fabricated. Malformed fallback height data may leave a visual gap rather than poison mesh bounds. No changes to source OSM points, Seattle DEM data, physical collision, water boundaries, or material batches. Isolated execution of the face helper passed 4,007 assertions; the mapped Three.js and WebGL checks remain in the review workflow. No new imagery or surveyed accuracy claim.
