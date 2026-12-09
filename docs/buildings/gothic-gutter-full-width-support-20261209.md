@@ -1,0 +1,7 @@
+# Suzzallo gutter full-width support — 2026-12-09
+
+The existing estimated 1935 south-wing channels now sample both actual strip boundaries and the centre at each of five longitudinal stations. The previous inset-only rays could miss unsupported edges. Both rigid sections still use the native slab height, the 2 mm minimum clearance, the existing 4 mm variation limit and the exact OSM relation 2955450 footprint and courtyard. No dimensions, triangles, baked GLBs, collision, or registrations changed.
+
+Evidence: GLY's [project update](https://www.gly.com/uw-seismic-improvements) confirms gutter roofing replacement, not the channel dimensions or section. UW Facilities' [seismic article](https://facilities.uw.edu/blog/posts/2025/08/21/suzzallo-seismic) identifies the 1935 south wing. No new photograph was inspected or embedded in this run. Existing OSM contributor attribution (ODbL 1.0) and prior photo credits remain unchanged.
+
+Isolated execution of the two actual regression sources, with their Node file/assert interfaces adapted to the available JavaScript runtime, passed 2757 assertions using the committed campus GLB blob 08c9a1a1e7bb5275657f40b7fdb53ddb5483a543, main landmark coordinates, and the existing world origin. Full native Node/Three.js/WebGL verification remains required. No shared entrypoint changes.
