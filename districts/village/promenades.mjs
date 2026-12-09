@@ -517,11 +517,11 @@ export function villageDedicatedAreaClearance(world){
 // 5d69dc1e42a431b5d8ba34b53b29396334097ca5) through the existing Village ring index.
 // Only explicit OSM ground polygons are reserved; general lawns, parks and
 // pedestrian collision remain unchanged. No surveyed furniture is inferred.
-export function villagePlantingClearance(world){
+export function villagePlantingClearance(world,includeGardens=true){
  const rings=[...(world.areas||[]),...(world.roads||[])]
   .filter(a=>{
    const t=a?.tags||{};
-   return isGroundTagged(t)&&(t.leisure==='garden'||t.natural==='scrub'||
+   return isGroundTagged(t)&&((includeGardens&&t.leisure==='garden')||t.natural==='scrub'||
     t.landuse==='flowerbed'||(t.landuse==='grass'&&t.surface==='artificial_turf'));
   })
   .map(a=>a.points).filter(validClosedRing).map(ringBounds);
@@ -696,6 +696,9 @@ export function villagePavedFootprintClearance(world){
 export function villageGardenSites(world,blocked,height){
  const center=villageCenter(world);if(!center)return [];
  const sites=[],step=3.2,limit=96;
+ // Reuse the mapped planting reservation, excluding the garden parent itself.
+ // More specific OSM beds, scrub and artificial turf retain their own landcover.
+ const nearPlanting=villagePlantingClearance(world,false);
  let seed=346911;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const areas=(world.areas||[]).filter(a=>a.tags?.leisure==='garden'&&isGroundTagged(a.tags)&&validClosedRing(a.points));
@@ -708,7 +711,7 @@ export function villageGardenSites(world,blocked,height){
    const px=x+random()*step,pz=z+random()*step,radius=.48+random()*.27,h=.48+random()*.34,turn=random(),tone=random();
    if(px>x1||pz>z1)continue;
    const hit=ringClearance(px,pz,b.ring);
-   if(!hit.inside||hit.edge<radius+.15||!villageFurnitureFootprintFree(world,blocked,px,pz,radius)||
+   if(!hit.inside||hit.edge<radius+.15||nearPlanting(px,pz,radius)||!villageFurnitureFootprintFree(world,blocked,px,pz,radius)||
       !villageFurnitureFlatOK(height,px,pz,radius)||sites.some(s=>Math.hypot(px-s.x,pz-s.z)<2.5))continue;
    sites.push({id:area.id,x:px,z:pz,y:height(px,pz),radius,h,turn,tone});
   }
