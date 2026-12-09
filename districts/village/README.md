@@ -32,3 +32,7 @@ Reuse the KAIST campus-roads.js pavementMaterial block-tone lookup and screen-sp
 
 ### Match rendered terrain lighting (2026-12-09)
 Directly adapt the pending UW Quad #253 normal interpolation (18cd7f2e, blob d2cbb6bbd2ab06dc14f46b934f920fafcf9c08f5) to the validated Village drape grid and shared KAIST triangle convention. Preserve existing face normals on missing, invalid or off-grid samples. Positions, UVs, colors, material batches, collision, Seattle DEM and OSM source data are unchanged. This is a lighting continuity improvement, not new surveyed geometry or imagery.
+
+
+### Low planting inside mapped garden parcels (2026-12-09)
+Reuse the authorized KAIST-derived `systems/tree-geometry.js` crown and foliage material (blob 8dc311080a603a31c3d980f3961da4dcbc05764b) and KAIST `campus-planting.js` riverPlants bounded jittered sampling (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5). One instanced mesh, no new asset download. Crowns stay within the mapped garden ring with an additional 15 cm procedural buffer; the existing height callback and road, tree, parking, crossing, stair, plaza and building/water clearances are used. Individual plant positions, dimensions and species are illustrative, not surveyed; no new collision, terrain, imagery or coordinates. The existing landcover remains the ground surface and the CC0 furniture count remains separate.
