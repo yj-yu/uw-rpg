@@ -8,13 +8,19 @@ const paved=new Set(['paved','paving_stones','sett','concrete','concrete:plates'
 // No photo pixels or surveyed course orientation are implied.
 const unitPavers=new Set(['paving_stones','sett','brick','bricks']);
 export const isVillageUnitPaver=road=>unitPavers.has(road.tags?.surface);
+// Reuse the periodic joint-distance rule of UW Quad #228's brick-relief.mjs
+// (blob a57d00fda1a6cdf609ae4b7d215b529892b17e29), adapted to the existing
+// Village two-course 64px tile. Color and linear relief share one mortar mask.
+function paverJointDistance(x,y,size){
+ const course=size/2, sx=(x+(y<course?0:course))%size, sy=y%course;
+ return Math.min(sx,size-sx,sy,course-sy);
+}
 export function paverPixels(size=64){
  const data=new Uint8Array(size*size*4);
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-  const row=y<size/2?0:1, sx=(x+row*size/2)%size, sy=y%(size/2);
-  const joint=sx<1||sy<1, bevel=sx<3||sy<3||sx>=size-1||sy>=size/2-1;
+  const d=paverJointDistance(x,y,size);
   const grain=((Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0)%13;
-  const v=joint?125:bevel?174:204+grain;
+  const v=d===0?125:d===1?174:204+grain;
   data.set([v,v,v,255],4*(y*size+x));
  }
  return data;
@@ -25,8 +31,7 @@ export function paverPixels(size=64){
 export function paverReliefPixels(size=64){
  const data=new Uint8Array(size*size*4);
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-  const row=y<size/2?0:1,sx=(x+row*size/2)%size,sy=y%(size/2);
-  const d=Math.min(sx,size-sx,sy,size/2-sy);
+  const d=paverJointDistance(x,y,size);
   const v=d===0?0:d===1?128:255;
   data.set([v,v,v,255],4*(y*size+x));
  }
