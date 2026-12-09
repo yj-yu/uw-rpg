@@ -210,7 +210,9 @@ assert.equal(warningSurfaceOffset(panel,[{...explicitRoad,tags:{...explicitRoad.
 for(const road of [
  {...explicitRoad,tags:{...explicitRoad.tags,sidewalk:'separate'}},
  {...explicitRoad,tags:{...explicitRoad.tags,bridge:'yes'}},
- {...explicitRoad,points:[[0,-30],[0,0],[0,30]]},
+ {...explicitRoad,points:[[0,-30],[0,0],[-8,30]]},
+ {...explicitRoad,points:[[0,-30],[0,0],[0,-30]]},
+ {...explicitRoad,points:[[0,-30],[0,-.2],null,[0,.2],[0,30]]},
  world.roads[0]
 ])assert.equal(warningSurfaceOffset(panel,[road]),LEGACY_WARNING_OFFSET);
 assert.equal(warningSurfaceOffset({...panel,x:4.9},[explicitRoad]),LEGACY_WARNING_OFFSET);
@@ -219,6 +221,15 @@ assert.equal(warningSurfaceOffset({...panel,x:6.1},[explicitRoad]),LEGACY_WARNIN
 // separate side of the matched road, without moving the SDOT anchor.
 const separateRoad={...explicitRoad,tags:{...explicitRoad.tags,sidewalk:'separate'}};
 const mappedWalk={id:800,tags:{highway:'footway',footway:'sidewalk',width:'2.35'},points:[[5.4,-20],[5.4,20]]};
+// Collinear contiguous OSM segments cover a panel straddling their common node.
+const splitRoad={...explicitRoad,points:[[0,-30],[0,0],[0,30]]};
+assert.equal(warningSurfaceOffset(panel,[splitRoad]),SIDEWALK_WARNING_OFFSET);
+const splitSeparate={...splitRoad,tags:separateRoad.tags};
+const splitWalk={...mappedWalk,points:[[5.4,-20],[5.4,0],[5.4,20]]};
+assert.equal(warningSurfaceOffset(panel,[splitSeparate,splitWalk]),MAPPED_SIDEWALK_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[{...splitSeparate,points:[...splitSeparate.points].reverse()},{...splitWalk,points:[...splitWalk.points].reverse()}]),MAPPED_SIDEWALK_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[splitSeparate,{...splitWalk,points:[[5.4,-20],[5.4,0],[10,20]]}]),LEGACY_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[splitSeparate,{...splitWalk,points:[[5.4,-20],[5.4,-.2],null,[5.4,.2],[5.4,20]]}]),LEGACY_WARNING_OFFSET);
 const separatePlan=warningPlan({...world,roads:[separateRoad,mappedWalk]},{sites:[crossing]},{features:[ramp(5.4,0,80)]});
 assert.equal(separatePlan.sites.length,1);
 const mappedPanel=separatePlan.sites[0];
