@@ -1159,3 +1159,28 @@ test('blocked alternative never contributes cumulative or elevation range journa
   assert(!p.story.includes('Alternative sampled cumulative ascent'));
   assert(!p.story.includes('Alternative sampled model elevation range'));
 });
+
+test('partial object-shaped NHD records cannot masquerade as complete shoreline evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const outer=[[40,40],[50,40],[50,50],[40,50],[40,40]];
+  const unnamed={level:7,outer,holes:[]};
+  const sparse=outer.slice();delete sparse[2];
+  const holes=new Array(1);
+  for(const invalid of [{},{name:'Lake Washington'}, {...unnamed,level:NaN},
+    {...unnamed,outer:sparse},{...unnamed,holes},{...unnamed,holes:[[[40,40],[41,40],[42,40],[40,40]]]}]){
+    const landmarks=[];
+    const [p]=append(landmarks,w,open,{...terrainStub(()=>7),polygons:[lake,invalid]});
+    assert(p);assert.equal(landmarks.length,1);
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('complete unrelated water records including a valid interior ring preserve Lake Union evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const other={level:7,outer:[[40,40],[50,40],[50,50],[40,50],[40,40]],holes:[[[42,42],[44,42],[44,44],[42,44],[42,42]]]};
+  const a=append([],w,open,{...terrainStub(()=>7),polygons:[lake]})[0];
+  const b=append([],w,open,{...terrainStub(()=>7),polygons:[other,lake]})[0];
+  assert.deepEqual(b,a);
+});
