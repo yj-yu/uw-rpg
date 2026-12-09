@@ -870,7 +870,7 @@ for(const b of hits){
    const trim=p.panels.filter(q=>q.gatesLowWindow&&q!==g&&q.edge===g.edge&&Math.abs(q.y-g.y)<g.ht/2+1e-7&&Math.abs(along(q))+q.w/2<=g.w/2+1e-7);
    const jambs=trim.filter(q=>q.gatesLowWindow==='jamb'),rails=trim.filter(q=>q.gatesLowWindow==='rail');
    const bars=trim.filter(q=>q.gatesLowWindow==='transom'),mullions=trim.filter(q=>q.gatesLowWindow==='mullion');
-   assert.deepEqual([jambs.length,rails.length,bars.length,mullions.length],[2,2,1,2]);
+   assert.deepEqual([jambs.length,rails.length,bars.length,mullions.length],[2,2,3,2]);
    for(const q of trim){
     assert.equal(q.mat,'black');assert(q.w>0&&q.ht>0&&q.d>0);
     assert(Math.abs(q.y-g.y)+q.ht/2<=g.ht/2+1e-7);
@@ -879,12 +879,15 @@ for(const b of hits){
    for(const q of jambs){
     assert(Math.abs(normal(q)-.065)<1e-7);
     assert(Math.abs(Math.abs(along(q))+q.w/2-g.w/2)<1e-7);
-    for(const h of [...rails,...bars])assert(Math.abs(Math.abs(along(q))-q.w/2-h.w/2)<1e-7);
+    for(const h of rails)assert(Math.abs(Math.abs(along(q))-q.w/2-h.w/2)<1e-7);
    }
    for(const q of rails){
     assert(Math.abs(Math.abs(q.y-g.y)+q.ht/2-g.ht/2)<1e-7);
     for(const v of mullions)assert(Math.abs(Math.abs(q.y-v.y)-q.ht/2-v.ht/2)<1e-7);
    }
+   const chain=[...jambs,...bars,...mullions].sort((a,b)=>along(a)-along(b));
+   for(const q of trim){assert.equal(q.d,.10);assert(Math.abs(normal(q)-.065)<1e-7);}
+   for(let i=1;i<chain.length;i++)assert(Math.abs(along(chain[i])-chain[i].w/2-along(chain[i-1])-chain[i-1].w/2)<1e-7);
   }
   // The tall clay blocks keep a dark framed recess entirely below their base.
   for(const a of tall){

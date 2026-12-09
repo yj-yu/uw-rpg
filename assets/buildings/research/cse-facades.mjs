@@ -592,10 +592,17 @@ export function researchPlan(b) {
        // Estimated perimeter trim on the existing recessed pane. Fit rails
        // between the jambs and keep the dark glazing within the original bay.
        const frame=Math.min(.05,w*.08);
-       add("black",t,cy,w-2*frame,.045,.085,.135);
-       panels.at(-1).gatesLowWindow="transom";
+       // Split the horizontal rail at the two continuous vertical mullions.
+       // All black framing now shares the existing perimeter face plane.
+       // Section dimensions are estimated, not measured.
+       const mw=.042, mx=w*.26;
+       for(const [lo,hi] of [[-w/2+frame,-mx-mw/2],[-mx+mw/2,mx-mw/2],[mx+mw/2,w/2-frame]]){
+        if(hi<=lo)continue;
+        add("black",t+(lo+hi)/2,cy,hi-lo,.045,.10,.13);
+        panels.at(-1).gatesLowWindow="transom";
+       }
        for(const side of [-1,1]){
-        add("black",t+side*w*.26,cy,.042,gh-2*frame,.075,.135);
+        add("black",t+side*mx,cy,mw,gh-2*frame,.10,.13);
         panels.at(-1).gatesLowWindow="mullion";
         add("black",t+side*(w-frame)/2,cy,frame,gh,.10,.13);
         panels.at(-1).gatesLowWindow="jamb";
