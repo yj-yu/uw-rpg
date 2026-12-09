@@ -46,3 +46,11 @@ for(const detail of ['high','low']){
 }
 assert(summary.low.triangles<summary.high.triangles);
 console.log(summary);
+
+// The high-detail cap is separated by a recessed annular masonry joint.
+const hasRing=(p,y,r)=>{let count=0;for(let k=0;k<p.length;k+=3)if(Math.abs(p[k+1]-y)<1e-6&&Math.abs(Math.max(Math.abs(p[k]),Math.abs(p[k+2]))-r)<1e-6)count++;return count>=8;};
+for(const [y,r] of [[1.323,.226],[1.333,.222],[1.337,.233625]]){
+  assert(hasRing(makePinnacle('high').positions,y,r));
+  assert(!hasRing(makePinnacle('low').positions,y,r));
+}
+assert.equal(summary.high.triangles,224);assert.equal(summary.low.triangles,112);
