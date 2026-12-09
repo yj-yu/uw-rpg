@@ -1302,3 +1302,29 @@ test('Waterway 15 boundary offsets omit blocked entries and independently reject
   assert(c.alternativeApproach);
   assert.deepEqual(c.waterBoundaryOffsetEvidence,{alternative:{entryDistanceMetres:4,checkpointDistanceMetres:10,changeMetres:6}});
 });
+
+test('Waterway 15 finds a closer sampled shoreline offset between equal-distance endpoints',()=>{
+  const road={...water,points:[[0,0],[20,0]]};
+  const w={...world,roads:[road]};
+  const lake={name:'Lake Union',level:5.669,outer:[[6,4],[8,4],[8,8],[6,8],[6,4]],holes:[]};
+  const terrain={...terrainStub(()=>7),polygons:[lake]};
+  const [p]=append([],w,open,terrain);
+  assert.deepEqual(p.waterBoundaryProfileEvidence,{primary:{minDistanceMetres:4,maxDistanceMetres:4.5,closestChainageMetres:2},alternative:{minDistanceMetres:4.5,maxDistanceMetres:8.9,closestChainageMetres:6}});
+  assert.equal(p.waterBoundaryOffsetEvidence.primary.changeMetres,0);
+  assert(p.story.includes('closest sample 2.0 m from entry'));
+  const [q]=append([],{...w,roads:[{...road,points:road.points.slice().reverse()}]},open,{...terrain,polygons:[{...lake,outer:lake.outer.slice().reverse()}]});
+  assert.deepEqual(q.waterBoundaryProfileEvidence,p.waterBoundaryProfileEvidence);
+});
+test('sampled shoreline offset profiles omit unvalidated and crop-ambiguous approaches',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[20,-5],[30,-5],[30,5],[20,5],[20,-5]],holes:[]};
+  const terrain={...terrainStub(()=>7),polygons:[lake]};
+  const [p]=append([],w,x=>x>11.5,terrain);
+  assert.deepEqual(p.waterBoundaryProfileEvidence,{primary:{minDistanceMetres:10,maxDistanceMetres:16,closestChainageMetres:6}});
+  const scale=111320*Math.cos(w.origin[1]*Math.PI/180);
+  const clipped={...w,bounds:[w.bounds[0],w.origin[0]-1/scale,w.bounds[2],w.bounds[3]]};
+  const [q]=append([],clipped,open,terrain);
+  assert.deepEqual(q.waterBoundaryProfileEvidence,{alternative:{minDistanceMetres:4,maxDistanceMetres:10,closestChainageMetres:0}});
+  const [n]=append([],w,open,{...terrain,polygons:[]});
+  assert.equal(n.waterBoundaryProfileEvidence,undefined);
+});
