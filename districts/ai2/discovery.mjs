@@ -494,6 +494,10 @@ function attachWaterEvidence(target, terrain, world) {
   const entries=[['primary',target.approach],['alternative',target.alternativeApproach]]
     .filter(([,a])=>point(a?.points?.[0]))
     .map(([key,a])=>({key,x:a.points[0][0],z:a.points[0][1],distance:Infinity}));
+  // Reuse every already validated approach sample for an evidence-only
+  // shoreline profile. Do not interpolate a new walking path or infer depth.
+  const profiles=entries.map(({key})=>({key,samples:(key==='primary'?target.approachProfile:target.alternativeApproachProfile)
+    .map(s=>({x:s.xz[0],z:s.xz[1],chainage:s.distanceMetres,distance:Infinity}))}));
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
   for(const lake of lakes){
     if(!Array.isArray(lake.holes))return;
@@ -523,6 +527,10 @@ function attachWaterEvidence(target, terrain, world) {
         for(const entry of entries){
           const sample=nearestOnSegment(entry,start,end);
           if(sample)entry.distance=Math.min(entry.distance,sample.d);
+        }
+        for(const profile of profiles)for(const sample of profile.samples){
+          const hit=nearestOnSegment(sample,start,end);
+          if(hit)sample.distance=Math.min(sample.distance,hit.d);
         }
         const hit=nearestOnSegment(target,start,end);
         if(!hit)continue;
@@ -565,6 +573,25 @@ function attachWaterEvidence(target, terrain, world) {
       changeMetres:roundDistance(distance-entry.distance)};
   }
   if(Object.keys(offsets).length)target.waterBoundaryOffsetEvidence=offsets;
+  // The closest point can occur between endpoints on a bending shoreline.
+  // Require trustworthy loaded coverage at *every* existing sample. Ties
+  // retain the earliest walking-order sample (within the numerical tolerance).
+  const sampledOffsets={};
+  for(const {key,samples} of profiles){
+    if(!samples.length||samples.some(s=>{
+      const edge=distanceToCoverageEdge(s,world);
+      return !Number.isFinite(s.distance)||!Number.isFinite(edge)||s.distance+.002>=edge;
+    }))continue;
+    let closest=samples[0],farthest=samples[0];
+    for(const s of samples){
+      if(s.distance<closest.distance-1e-9)closest=s;
+      if(s.distance>farthest.distance+1e-9)farthest=s;
+    }
+    sampledOffsets[key]={minDistanceMetres:roundDistance(closest.distance),
+      maxDistanceMetres:roundDistance(farthest.distance),
+      closestChainageMetres:closest.chainage};
+  }
+  if(Object.keys(sampledOffsets).length)target.waterBoundaryProfileEvidence=sampledOffsets;
   // Compare the whole validated dry-ground model profile with the same
   // lake level used for the checkpoint. Below-level terrain is not evidence
   // of inundation: the shared NHD predicate, not elevation, defines water.
@@ -701,6 +728,11 @@ function withFieldNotes(target) {
     if(offsets){
       const describe=(key,entry)=>key+' '+entry.entryDistanceMetres.toFixed(1)+' to '+entry.checkpointDistanceMetres.toFixed(1)+' m';
       notes.push('Field task: compare plan-view offsets to the mapped Lake Union boundary in walking order: '+Object.entries(offsets).map(([key,entry])=>describe(key,entry)).join('; ')+'. These are straight-line offsets at the validated endpoints, not a walking route, water depth, or continuously checked distance to the shore.');
+    }
+    const sampledOffsets=target.waterBoundaryProfileEvidence;
+    if(sampledOffsets){
+      const describe=([key,s])=>key+' '+s.minDistanceMetres.toFixed(1)+'–'+s.maxDistanceMetres.toFixed(1)+' m (closest sample '+s.closestChainageMetres.toFixed(1)+' m from entry)';
+      notes.push('Sampled mapped boundary offset range: '+Object.entries(sampledOffsets).map(describe).join('; ')+'. Compare the closest sample with the endpoints; this is plan-view model evidence, not continuous shoreline clearance or underwater depth.');
     }
     const ranges=target.waterApproachEvidence;
     if(ranges){
