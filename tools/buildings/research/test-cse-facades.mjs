@@ -1026,6 +1026,23 @@ for(const b of hits){
   assert(transoms.every(a=>a.y<fh));assert(sideMullions.every(a=>a.y<fh));
  }
  if(p.profile.kind==='ieb'){
+   // Wide flush-window frame fits each pane and has no coplanar crossing.
+   const broad=p.panels.filter(a=>a.iebBroadFrame);
+   const broadPanes=broad.filter(a=>a.iebBroadFrame==='pane');
+   assert(broadPanes.length>0);
+   assert.equal(broad.length,broadPanes.length*6);
+   for(const a of broadPanes){
+    const u=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+    const v=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+    const frame=broad.filter(q=>q.iebBroadFrame!=='pane'&&q.angle===a.angle&&Math.abs(v(q)-.04)<1e-7&&Math.abs(u(q))<a.w/2&&Math.abs(q.y-a.y)<a.ht/2);
+    assert.equal(frame.length,5);
+    const jambs=frame.filter(q=>q.iebBroadFrame==='jamb'),rails=frame.filter(q=>q.iebBroadFrame==='rail'),mid=frame.filter(q=>q.iebBroadFrame==='mullion');
+    assert.equal(jambs.length,2);assert.equal(rails.length,2);assert.equal(mid.length,1);
+    for(const q of frame){assert.equal(q.mat,'iebTrim');assert.equal(q.d,.07);}
+    for(const q of jambs){assert(Math.abs(Math.abs(u(q))+q.w/2-a.w/2)<1e-7);assert.equal(q.ht,a.ht);assert.equal(q.y,a.y);}
+    for(const q of rails){assert(Math.abs(q.w+.09-a.w)<1e-7);assert(Math.abs(Math.abs(q.y-a.y)+q.ht/2-a.ht/2)<1e-7);assert(Math.abs(u(q))<1e-7);}
+    assert(Math.abs(mid[0].ht+.10-a.ht)<1e-7);assert.equal(mid[0].y,a.y);assert(Math.abs(u(mid[0]))<1e-7);
+   }
    const fascia=p.panels.filter(a=>a.iebEntryCanopy==='fascia');
    const lamps=p.panels.filter(a=>a.iebEntryCanopy==='light');
    assert.equal(fascia.length,1);

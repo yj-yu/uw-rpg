@@ -240,7 +240,20 @@ export function researchPlan(b) {
       // The photographed lower black fascia is deeper than the top rail.
       // Extend downward only; the existing glazing and upper contact stay fixed.
       add("iebTrim",t,cy-ht/2-.04,w+.13,.18,.55,.29);
-     }else if(broad||door)add("iebTrim",t,cy,.045,ht,.07,depth+.065);
+     }else if(broad||door){
+      // The wide flush glazing receives a dark perimeter as well as a center
+      // mullion. Reuse the existing trim batch and keep the pane unchanged.
+      // Nominal 45/50 mm sections are illustrative, not measured.
+      panels.at(-1).iebBroadFrame="pane";
+      for(const side of [-1,1]){
+       add("iebTrim",t+side*(w/2-.0225),cy,.045,ht,.07,depth+.065);
+       panels.at(-1).iebBroadFrame="jamb";
+       add("iebTrim",t,cy+side*(ht/2-.025),w-.09,.05,.07,depth+.065);
+       panels.at(-1).iebBroadFrame="rail";
+      }
+      add("iebTrim",t,cy,.045,ht-.10,.07,depth+.065);
+      panels.at(-1).iebBroadFrame="mullion";
+     }
      else {
       // Mark Stone/UW exterior: narrow vertical windows have dark projecting sills.
       // Estimated 70 mm sill height, 210 mm depth; keep the existing dark trim batch.
