@@ -455,6 +455,8 @@ function attachCommonsEvidence(target,world){
     bearingDegrees:(Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360};
   const orientation=relativeObservation(target.commonsBoundaryEvidence.bearingDegrees,target.approach?.arrivalBearingDegrees);
   if(orientation)target.commonsOrientationEvidence=orientation;
+  const alternativeOrientation=relativeObservation(target.commonsBoundaryEvidence.bearingDegrees,target.alternativeApproach?.arrivalBearingDegrees);
+  if(alternativeOrientation)target.commonsAlternativeOrientationEvidence=alternativeOrientation;
   // The exterior distance remains useful if courtyard data is missing or
   // malformed. Area evidence requires the entire relation, not a clipped
   // polygon or an assumed solid rectangle. Reuse the shoreline topology guards.
@@ -707,6 +709,8 @@ function withFieldNotes(target) {
     if(edge)notes.push('Observe the mapped exterior edge at '+edge.bearingDegrees+' degrees from north; this is a plan-view bearing, not a confirmed facade, sightline, or entrance.');
     const orientation=target.commonsOrientationEvidence;
     if(orientation)notes.push('Orientation task: relative to the primary mapped arrival heading, the exterior observation is '+orientation.direction+' ('+Math.abs(orientation.offsetDegrees)+' degrees). This is a plan-view cue, not camera guidance or a verified line of sight.');
+    const alternateOrientation=target.commonsAlternativeOrientationEvidence;
+    if(alternateOrientation)notes.push('From the other validated local entry, the exterior observation is '+alternateOrientation.direction+' ('+Math.abs(alternateOrientation.offsetDegrees)+' degrees). Compare the two mapped arrival headings; this is not a verified sightline or entrance.');
     const f=target.commonsFootprintEvidence;
     if(f)notes.push('Mapped plan-view research: the outer footprint encloses about '+f.outerAreaSquareMetres+' square metres; mapped interior openings total about '+f.interiorOpeningSquareMetres+' square metres, leaving a net footprint of about '+f.netFootprintSquareMetres+' square metres. Compare the courtyard opening with the exterior; this is not usable floor area, surveyed dimensions, or a claim of public access.');
     else notes.push('Complete footprint area evidence unavailable; do not assume the courtyard is filled.');
