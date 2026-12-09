@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {barkReliefPixels, applyQuadBarkDetail} from './bark-detail.mjs';
+import {barkReliefPixels, barkColorPixels, applyQuadBarkDetail} from './bark-detail.mjs';
 const rng = seed => () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 test('deterministic opaque grayscale relief with measurable lenticels', () => {
   const a = barkReliefPixels(rng(40491));
@@ -21,7 +21,7 @@ test('only the live Quad wood material changes; geometry, instances and other ma
   const wood={name:'Yoshino cherry trunks, roots and branches',material:{color:0x4b3a34},geometry:{attributes:{uv:{}}},instanceMatrix:{},count:17};
   const flowers={name:'Yoshino cherry bloom clusters',material:{}};
   const group={children:[flowers,wood]}, oldGeometry=wood.geometry, oldMatrix=wood.instanceMatrix;
-  const T={NoColorSpace:''}; let calls=0;
+  const T={NoColorSpace:'',SRGBColorSpace:'srgb'}; let calls=0;
   const textureFactory=(namespace,size,pixels)=>{calls++;assert.equal(namespace,T);assert.equal(size,128);assert.equal(pixels.length,65536);return {colorSpace:'srgb'};};
   assert.equal(applyQuadBarkDetail(T,group,textureFactory,rng),true);
   assert.equal(wood.material.bumpMap.colorSpace,''); assert.equal(wood.material.bumpMap.anisotropy,4);
@@ -30,5 +30,33 @@ test('only the live Quad wood material changes; geometry, instances and other ma
   assert.deepEqual(flowers.material,{});
   assert.equal(applyQuadBarkDetail(T,group,textureFactory,rng),false);
   assert.equal(applyQuadBarkDetail(T,{children:[flowers]},textureFactory,rng),false);
+  assert.equal(wood.material.map.colorSpace,'srgb');
+  assert.equal(wood.material.map.anisotropy,4);
+  assert.notEqual(wood.material.map,wood.material.bumpMap);
+  assert.equal(calls,2);
+});
+
+test('bark albedo follows the same lenticel mask without changing relief', () => {
+  const relief=barkReliefPixels(rng(40491)), before=relief.slice();
+  const color=barkColorPixels(relief);
+  assert.deepEqual(relief,before);
+  assert.deepEqual(color,barkColorPixels(relief));
+  let dark=0, pale=0;
+  for(let i=0;i<relief.length;i+=4){
+    assert.equal(color[i],color[i+1]);
+    assert.equal(color[i],color[i+2]);
+    assert.equal(color[i+3],255);
+    if(relief[i]<110){assert.ok(color[i]<235);dark++;}
+    if(relief[i]>=124){assert.ok(color[i]>=245);pale++;}
+  }
+  assert.ok(dark>500 && pale>500);
+});
+test('existing authored albedo is preserved', () => {
+  const map={authored:true}, wood={name:'Yoshino cherry trunks, roots and branches',
+    material:{map},geometry:{attributes:{uv:{}}}};
+  const T={NoColorSpace:'',SRGBColorSpace:'srgb'};
+  let calls=0;
+  assert.equal(applyQuadBarkDetail(T,{children:[wood]},()=>{calls++;return {};},rng),true);
+  assert.equal(wood.material.map,map);
   assert.equal(calls,1);
 });

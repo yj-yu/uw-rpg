@@ -25,15 +25,36 @@ export function barkReliefPixels(random, size = 128) {
   return pixels;
 }
 
+// Reuse the exact relief field as the albedo mask so the dark lenticels
+// remain visible when bump lighting is weak. This is an original procedural
+// tint, not sampled photograph color. Neutral sRGB multipliers preserve the
+// authored bark hue and existing per-instance colors.
+export function barkColorPixels(relief) {
+  const pixels = new Uint8Array(relief.length);
+  for (let i = 0; i < relief.length; i += 4) {
+    const value = Math.round(255 - Math.max(0, 136 - relief[i]) * .82);
+    pixels.set([value,value,value,255], i);
+  }
+  return pixels;
+}
+
 export function applyQuadBarkDetail(T, group, diffuseTexture, randomSource) {
   const wood = group.children.find(child => child.name === 'Yoshino cherry trunks, roots and branches');
   if (!wood?.material || wood.material.bumpMap || !wood.geometry?.attributes?.uv) return false;
   const size = 128;
-  const texture = diffuseTexture(T, size, barkReliefPixels(randomSource(40491), size));
+  const relief = barkReliefPixels(randomSource(40491), size);
+  const texture = diffuseTexture(T, size, relief);
   texture.colorSpace = T.NoColorSpace;
   texture.anisotropy = 4;
   wood.material.bumpMap = texture;
   wood.material.bumpScale = .012;
+  // Do not replace an authored albedo map if one is added later.
+  if (!wood.material.map) {
+    const albedo = diffuseTexture(T, size, barkColorPixels(relief));
+    albedo.colorSpace = T.SRGBColorSpace;
+    albedo.anisotropy = 4;
+    wood.material.map = albedo;
+  }
   wood.material.needsUpdate = true;
   return true;
 }
