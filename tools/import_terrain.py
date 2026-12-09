@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from rasterio.io import MemoryFile
 from dem_raster import read_dem
 from nhd_query import query_features
+from shapely import get_coordinates
 from shapely.geometry import shape, box
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -50,6 +51,19 @@ def geo_query(layer,where,bounds):
 def rings_from_polygon(poly,origin):
     def conv(coords):return [xy(a,b,origin) for a,b,*_ in coords]
     return {'outer':conv(poly.exterior.coords),'holes':[conv(r.coords) for r in poly.interiors]}
+def source_geometry(feature, kind):
+    """Reject incomplete source geometry before clipping can hide it."""
+    geom=shape(feature['geometry'])
+    if geom.geom_type not in (kind, 'Multi'+kind) or geom.is_empty:
+        raise RuntimeError(f'Invalid NHD source {kind} geometry')
+    if not all(math.isfinite(v) for point in get_coordinates(geom) for v in point):
+        raise RuntimeError(f'Non-finite NHD source {kind} coordinates')
+    if kind == 'Polygon':
+        geom=geom.buffer(0)
+    if geom.is_empty or not geom.is_valid:
+        raise RuntimeError(f'Unusable NHD source {kind} geometry')
+    return geom
+
 def geometry_parts(geom, kind):
     """Keep matching nonempty parts, including nested mixed clip results."""
     if geom.is_empty:
@@ -66,13 +80,13 @@ def hydrography(world, level_time):
     flow_features,flow_meta=geo_query(48,'FType IN (460,336)',bounds)
     for feature in water_features:
         if not feature.get('geometry'):continue
-        geom=shape(feature['geometry']).buffer(0).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {};name=props.get('GNIS_Name') or ''
+        geom=source_geometry(feature, 'Polygon').intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {};name=props.get('GNIS_Name') or ''
         for poly in geometry_parts(geom, 'Polygon'):
             if poly.area<1e-10:continue
             row=rings_from_polygon(poly,origin);row.update({'name':name,'level':round(project_water_level(name,level_time),3),'ftype':props.get('FType')});water.append(row)
     for feature in flow_features:
         if not feature.get('geometry'):continue
-        geom=shape(feature['geometry']).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {}
+        geom=source_geometry(feature, 'LineString').intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {}
         for line in geometry_parts(geom, 'LineString'):
             if line.length<.000015:continue
             pts=[xy(a,b,origin) for a,b,*_ in line.coords]

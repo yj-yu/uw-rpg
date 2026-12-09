@@ -1,7 +1,7 @@
 import unittest
 from nhd_query import query_features
-from import_terrain import geometry_parts
-from shapely.geometry import box, Polygon, LineString, MultiLineString, GeometryCollection, Point
+from import_terrain import geometry_parts, source_geometry
+from shapely.geometry import box, Polygon, LineString, MultiLineString, GeometryCollection, Point, mapping, MultiPolygon
 
 
 class NHDQueryTest(unittest.TestCase):
@@ -84,6 +84,33 @@ class NHDGeometryPartsTest(unittest.TestCase):
         mixed = GeometryCollection([GeometryCollection([line, Point(2, 2)]), Polygon()])
         self.assertEqual(list(geometry_parts(mixed, 'LineString')), [line])
         self.assertEqual(list(geometry_parts(mixed, 'Polygon')), [])
+
+
+class NHDSourceGeometryTest(unittest.TestCase):
+    def test_wrong_dimension(self):
+        with self.assertRaisesRegex(RuntimeError, 'source Polygon'):
+            source_geometry({'geometry': mapping(LineString([(0, 0), (1, 1)]))}, 'Polygon')
+
+    def test_empty_geometry(self):
+        with self.assertRaisesRegex(RuntimeError, 'source Polygon'):
+            source_geometry({'geometry': {'type': 'Polygon', 'coordinates': []}}, 'Polygon')
+
+    def test_nonfinite_line(self):
+        with self.assertRaisesRegex(RuntimeError, 'Non-finite'):
+            source_geometry({'geometry': {'type': 'LineString', 'coordinates': [[0, 0], [1, float('nan')], [2, 2]]}}, 'LineString')
+
+    def test_degenerate_line(self):
+        with self.assertRaisesRegex(RuntimeError, 'Unusable'):
+            source_geometry({'geometry': mapping(LineString([(0, 0), (0, 0)]))}, 'LineString')
+
+    def test_valid_multipart(self):
+        geom=MultiPolygon([box(0, 0, 1, 1), box(2, 2, 3, 3)])
+        self.assertTrue(source_geometry({'geometry': mapping(geom)}, 'Polygon').equals(geom))
+
+    def test_repairable_polygon(self):
+        geom=Polygon([(0, 0), (2, 2), (2, 0), (0, 2), (0, 0)])
+        self.assertFalse(geom.is_valid)
+        self.assertTrue(source_geometry({'geometry': mapping(geom)}, 'Polygon').is_valid)
 
 
 if __name__ == '__main__':
