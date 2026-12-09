@@ -1,0 +1,63 @@
+// Original metric geometry; OSM contributors, ODbL 1.0. No photo pixels embedded.
+const expectedRing=[[15.87,-267.41],[-16.05,-236.18],[-27.28,-225.21],[-29.61,-227.55],[-35.6,-221.7],[-33.19,-219.28],[-34.63,-217.86],[-36.54,-216.01],[-19.67,-198.99],[-24.51,-194.26],[-31.97,-186.95],[-54.2,-209.36],[-57.77,-205.87],[-60.47,-208.6],[-62.84,-210.98],[-59.28,-214.46],[-68.49,-223.75],[-55.71,-236.26],[-50.17,-230.67],[-49.53,-231.3],[-47.58,-233.21],[-47.05,-232.68],[-40.99,-238.61],[-42.5,-240.14],[-12.6,-269.38],[-14.52,-271.33],[-12.65,-273.16],[-10.33,-275.43],[-8.84,-273.92],[0.42,-282.99],[7.94,-275.41],[15.87,-267.41]];
+const expectedCenter=[-32.914,-233.836];
+function parseGlb(bytes){
+ const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength), n=d.getUint32(12,true),off=20+n;
+ if(d.getUint32(0,true)!==0x46546c67||d.getUint32(4,true)!==2||d.getUint32(8,true)!==bytes.length||d.getUint32(16,true)!==0x4e4f534a||off+8>bytes.length||d.getUint32(off+4,true)!==0x004e4942||off+8+d.getUint32(off,true)!==bytes.length)throw Error("Unsupported GLB");
+ const j=JSON.parse(String.fromCharCode(...bytes.subarray(20,off)));
+ if(j.buffers.length!==1||j.buffers[0].byteLength!==bytes.length-off-8)throw Error("Unexpected buffer");
+ return {j,bin:bytes.subarray(off+8)};
+}
+function packGlb(j,bin){
+ const s=JSON.stringify(j);if([...s].some(c=>c.charCodeAt(0)>127))throw Error("Non-ASCII JSON");
+ const n=(s.length+3)&~3,out=new Uint8Array(28+n+bin.length),d=new DataView(out.buffer);
+ for(const [off,v] of [[0,0x46546c67],[4,2],[8,out.length],[12,n],[16,0x4e4f534a],[20+n,bin.length],[24+n,0x004e4942]])d.setUint32(off,v,true);
+ out.fill(32,20,20+n);for(let i=0;i<s.length;i++)out[20+i]=s.charCodeAt(i);out.set(bin,28+n);return out;
+}
+export function refineSavery(glb,building,entry){
+ if(building?.id!==26447622||building.tags?.name!=="Savery Hall"||JSON.stringify(building.points)!==JSON.stringify(expectedRing)||entry?.osm_id!==26447622||entry.name!=="Savery Hall"||entry.file!=="savery-hall.glb"||JSON.stringify(entry.center)!==JSON.stringify(expectedCenter)||entry.height!==21.4)throw Error("Footprint/registration changed");
+ const {j,bin}=parseGlb(glb);
+ if(j.nodes.length!==1||j.nodes[0].name!=="Savery Hall"||j.nodes[0].mesh!==0||["matrix","rotation","translation","scale"].some(k=>j.nodes[0][k])||j.meshes.length!==1||j.meshes[0].primitives.length!==6||j.materials.length!==6||j.materials[0].name!=="Red brick"||j.materials[1].name!=="Buff cast stone"||bin.length!==1115800)throw Error("Native GLB changed");
+ // Existing builder's longest Quad-facing edge, local X east/Z south.
+ const a=building.points[1].map((v,i)=>v-entry.center[i]),b=building.points[0].map((v,i)=>v-entry.center[i]),l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=[(b[0]-a[0])/l,(b[1]-a[1])/l],o=[-u[1],u[0]];
+ const mats=[{p:[],n:[]},{p:[],n:[]}],sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ function prism(mat,t,poly,back,front){
+  const point=([s,y],d)=>[a[0]+u[0]*(t*l+s)+o[0]*d,y,a[1]+u[1]*(t*l+s)+o[1]*d];
+  const v=[...poly.map(p=>point(p,back)),...poly.map(p=>point(p,front))],k=poly.length,center=[0,1,2].map(i=>v.reduce((s,p)=>s+p[i],0)/v.length);
+  const faces=[Array.from({length:k},(_,i)=>i),Array.from({length:k},(_,i)=>i+k),...Array.from({length:k},(_,i)=>[i,(i+1)%k,(i+1)%k+k,i+k])];
+  for(let f of faces){let n=cross(sub(v[f[1]],v[f[0]]),sub(v[f[2]],v[f[0]])),len=Math.hypot(...n);if(len<1e-9)throw Error("Degenerate face");n=n.map(x=>x/len);if(dot(n,sub(v[f[0]],center))<0){f=f.slice().reverse();n=n.map(x=>-x);}for(let i=1;i<f.length-1;i++)for(let q of [f[0],f[i],f[i+1]]){mats[mat].p.push(...v[q]);mats[mat].n.push(...n);}}
+ }
+ // Two estimated secondary gables away from the existing central entrance gable.
+ for(const t of [.22,.78]){
+  prism(0,t,[[-1.45,14.46],[1.45,14.46],[0,16.20]],-.38,.13);
+  prism(1,t,[[-1.60,14.58],[-1.36,14.58],[.12,16.30],[-.06,16.47]],-.42,.24);
+  prism(1,t,[[.06,16.47],[-.12,16.30],[1.36,14.58],[1.60,14.58]],-.42,.24);
+  prism(1,t,[[-1.73,14.35],[1.73,14.35],[1.73,14.60],[-1.73,14.60]],-.43,.30);
+ }
+ let offset=bin.length,chunks=[bin];
+ for(let material=0;material<2;material++){
+  const {p,n}=mats[material],attributes={};
+  for(const [name,arr] of [["POSITION",p],["NORMAL",n]]){
+   const bytes=new Uint8Array(arr.length*4),dv=new DataView(bytes.buffer);arr.forEach((v,i)=>dv.setFloat32(i*4,v,true));
+   const view=j.bufferViews.length;j.bufferViews.push({buffer:0,byteOffset:offset,byteLength:bytes.length,target:34962});
+   const ac={bufferView:view,componentType:5126,count:arr.length/3,type:"VEC3"};
+   if(name==="POSITION"){ac.min=[0,1,2].map(k=>Math.min(...arr.filter((_,i)=>i%3===k).map(Math.fround)));ac.max=[0,1,2].map(k=>Math.max(...arr.filter((_,i)=>i%3===k).map(Math.fround)));}
+   attributes[name]=j.accessors.length;j.accessors.push(ac);chunks.push(bytes);offset+=bytes.length;
+  }
+  j.meshes[0].primitives.push({attributes,material,mode:4});
+ }
+ j.buffers[0].byteLength=offset;const out=new Uint8Array(offset);let cursor=0;for(const c of chunks){out.set(c,cursor);cursor+=c.length;}return packGlb(j,out);
+}
+export function verifySavery(original,changed){
+ const a=parseGlb(original),b=parseGlb(changed);let checks=0;const check=(v,m)=>{if(!v)throw Error(m);checks++;};
+ check(b.j.nodes.length===1&&JSON.stringify(a.j.nodes)===JSON.stringify(b.j.nodes),"native node changed");
+ check(JSON.stringify(a.j.scenes)===JSON.stringify(b.j.scenes),"scene changed");check(JSON.stringify(a.j.materials)===JSON.stringify(b.j.materials),"materials changed");
+ check(a.bin.every((v,i)=>v===b.bin[i]),"original vertex bytes changed");check(JSON.stringify(a.j.meshes[0].primitives)===JSON.stringify(b.j.meshes[0].primitives.slice(0,6)),"original primitives changed");check(b.j.meshes[0].primitives.length===8,"unexpected primitive count");
+ let triangles=0;
+ for(const p of b.j.meshes[0].primitives.slice(6)){
+  const read=k=>{const ac=b.j.accessors[p.attributes[k]],v=b.j.bufferViews[ac.bufferView],d=new DataView(b.bin.buffer,b.bin.byteOffset+v.byteOffset,v.byteLength);return Array.from({length:ac.count*3},(_,i)=>d.getFloat32(i*4,true));};
+  const pos=read("POSITION"),n=read("NORMAL");check(pos.length===n.length&&pos.length%9===0,"bad triangle count");triangles+=pos.length/9;
+  for(let i=0;i<pos.length;i+=9){const [x,y,z]=pos.slice(i,i+3),[a,b,c]=pos.slice(i+3,i+6).map((v,k)=>v-[x,y,z][k]),[d,e,f]=pos.slice(i+6,i+9).map((v,k)=>v-[x,y,z][k]),cross=[b*f-c*e,c*d-a*f,a*e-b*d],len=Math.hypot(...cross);check(len>1e-5,"degenerate triangle");check(cross.reduce((s,v,k)=>s+v*n[i+k],0)/len>.999,"winding");for(let k=0;k<9;k+=3){check(Math.abs(Math.hypot(...n.slice(i+k,i+k+3))-1)<1e-6,"normal");check(Number.isFinite(pos[i+k])&&pos[i+k+1]>=14.3&&pos[i+k+1]<21.4&&Number.isFinite(pos[i+k+2]),"position");}}
+ }
+ check(triangles===88,"unexpected geometry");return {checks,triangles,bytes:changed.length,originalBytes:original.length};
+}
