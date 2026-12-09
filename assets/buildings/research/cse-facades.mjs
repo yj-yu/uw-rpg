@@ -1102,12 +1102,26 @@ export function researchPlan(b) {
     if(sx>=.005){
      for(let k=0;k<lettering.length;k++){
       const glyph=entryGlyphs[lettering[k]];if(!glyph)continue;
-      for(let row=0;row<7;row++)for(let col=0;col<5;){
-       if(!(glyph[row]&(16>>col))){col++;continue;}
-       const start=col;while(col<5&&(glyph[row]&(16>>col)))col++;
-       const u=(k*6+(start+col)/2-columns/2)*sx;
+      // Coalesce identical adjacent row spans into a single solid stroke.
+      // Preserve every occupied glyph cell, while removing internal box faces.
+      const rectangles=[],active=new Map();
+      for(let row=0;row<7;row++){
+       const next=new Map();
+       for(let col=0;col<5;){
+        if(!(glyph[row]&(16>>col))){col++;continue;}
+        const start=col;while(col<5&&(glyph[row]&(16>>col)))col++;
+        const key=start+":"+col;
+        let rect=active.get(key);
+        if(rect)rect.bottom=row;
+        else{rect={start,end:col,top:row,bottom:row};rectangles.push(rect);}
+        next.set(key,rect);
+       }
+       active.clear();for(const [key,rect] of next)active.set(key,rect);
+      }
+      for(const {start,end,top,bottom} of rectangles){
+       const u=(k*6+(start+end)/2-columns/2)*sx;
        // Increasing facade t points left when viewed from outside.
-       add("plinth",t-u,cy-.05+(3-row)*sy,(col-start)*sx,sy,.008,.724);
+       add("plinth",t-u,cy-.05+(3-(top+bottom)/2)*sy,(end-start)*sx,(bottom-top+1)*sy,.008,.724);
        panels.at(-1).iebEntrySign=lettering;
        panels.at(-1).signGlyph=k;
       }

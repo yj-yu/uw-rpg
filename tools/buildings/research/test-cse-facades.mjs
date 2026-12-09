@@ -1095,7 +1095,18 @@ for(const b of hits){
    assert(Math.abs(f.y-f.ht/2-(canopy.y-canopy.ht/2))<1e-8);
    const inscription='INTERDISCIPLINARY ENGINEERING BUILDING';
    const sign=p.panels.filter(q=>q.iebEntrySign);
-   assert(sign.length>0);
+   assert.equal(sign.length,176);
+   // Reconstruct the actual seven-by-five cells independently of the
+   // solid-stroke packing. Exactly one stroke per occupied cell, zero otherwise.
+   // Explicit row lists: these are a fixed visual regression fixture, not
+   // generated from the production alphabet.
+   const cells={I:[31,4,4,4,4,4,31],N:[17,25,25,21,19,19,17],T:[31,4,4,4,4,4,4],E:[31,16,16,30,16,16,31],R:[30,17,17,30,20,18,17],D:[30,17,17,17,17,17,30],S:[15,16,16,14,1,1,30],C:[15,16,16,16,16,16,15],P:[30,17,17,30,16,16,16],L:[16,16,16,16,16,16,31],A:[14,17,17,31,17,17,17],Y:[17,17,10,4,4,4,4],G:[14,17,16,23,17,17,15],B:[30,17,17,30,17,17,30],U:[17,17,17,17,17,17,14]};
+   const columns=inscription.length*6-1,sx=Math.min(.012,(f.w-.24)/columns),sy=.012;
+   for(let k=0;k<inscription.length;k++)for(let row=0;row<7;row++)for(let col=0;col<5;col++){
+    const x=(k*6+col+.5-columns/2)*sx,y=f.y+(3-row)*sy;
+    const count=sign.filter(q=>q.signGlyph===k&&Math.abs(-tangent(q)-x)<q.w/2-1e-9&&Math.abs(q.y-y)<q.ht/2-1e-9).length;
+    assert.equal(count,((cells[inscription[k]]?.[row]||0)&(16>>col))?1:0);
+   }
    const glyphIndices=[...new Set(sign.map(q=>q.signGlyph))];
    assert.deepEqual(glyphIndices,Array.from(inscription,(_,i)=>i).filter(i=>inscription[i]!==' '));
    let previous=-Infinity;
