@@ -1204,3 +1204,22 @@ test('Commons edge ties are canonical under rotated and reversed footprint rings
   assert.deepEqual(read(points.slice().reverse()),expected);
   assert.deepEqual(read([points[2],points[3],points[0],points[1],points[2]]),expected);
 });
+
+test('Commons orientation uses the primary final-leg heading and is independent of OSM way order',()=>{
+  const road={...sidewalk,points:[[0,0],[20,0]]};
+  const w={...world,roads:[road],buildings:[commonsFixture]};
+  const [p]=append([],w,open,terrainStub());
+  assert.equal(p.approach.arrivalBearingDegrees,90);
+  assert.deepEqual(p.commonsOrientationEvidence,{arrivalHeadingDegrees:90,offsetDegrees:90,direction:'right'});
+  assert(p.story.includes('exterior observation is right (90 degrees)'));
+  assert(p.story.includes('not camera guidance or a verified line of sight'));
+  const [q]=append([],{...w,roads:[{...road,points:road.points.slice().reverse()}]},open,terrainStub());
+  assert.deepEqual(q.commonsOrientationEvidence,p.commonsOrientationEvidence);
+});
+test('Commons orientation distinguishes the opposite side of the same walking heading',()=>{
+  const north={...commonsFixture,points:[[0,-10],[20,-10],[20,-30],[0,-30],[0,-10]],holes:[]};
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}],buildings:[north]};
+  const [p]=append([],w,open,terrainStub());
+  assert.deepEqual(p.commonsOrientationEvidence,{arrivalHeadingDegrees:90,offsetDegrees:-90,direction:'left'});
+  assert(p.story.includes('exterior observation is left (90 degrees)'));
+});
