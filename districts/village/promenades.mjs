@@ -810,6 +810,74 @@ export function addVillageGardenShrubs(T,scene,sites,material,height){
  mesh.computeBoundingSphere();scene.add(mesh);return mesh;
 }
 
+// Reuse the KAIST campus-planting.js riverPlants two-segment blade mesh
+// (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5). Adapt only scale
+// and tint for ornamental garden proxies; no species or surveyed plant claim.
+export function villageGardenTuftGeometry(T){
+ let seed=346911;
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const positions=[],colors=[];
+ for(let i=0;i<15;i++){
+  const angle=random()*Math.PI*2,reach=.38+random()*.60;
+  const dx=Math.cos(angle),dz=Math.sin(angle),width=.034+.030*random();
+  const x=dx*reach*.55,z=dz*reach*.55,h=.56+random()*.44;
+  positions.push(x-dz*width,0,z+dx*width,x+dz*width,0,z-dx*width,
+   x+dx*.17+dz*width,h*.65,z+dz*.17-dx*width,
+   x-dz*width,0,z+dx*width,x+dx*.17+dz*width,h*.65,z+dz*.17-dx*width,
+   x+dx*.17-dz*width,h*.65,z+dz*.17+dx*width,
+   x+dx*.17-dz*width,h*.65,z+dz*.17+dx*width,
+   x+dx*.17+dz*width,h*.65,z+dz*.17-dx*width,dx*reach,h,dz*reach);
+  for(const tone of [.54,.57,.88,.54,.88,.85,.85,.88,1.0])colors.push(tone,tone,tone*.92);
+ }
+ // The donor blade tips have a bounded radius. Normalize using the actual
+ // vertex envelope so every transformed blade stays inside the reserved site.
+ let radius=0,maxY=0;
+ for(let i=0;i<positions.length;i+=3){
+  radius=Math.max(radius,Math.hypot(positions[i],positions[i+2]));
+  maxY=Math.max(maxY,positions[i+1]);
+ }
+ for(let i=0;i<positions.length;i+=3){
+  positions[i]/=radius;positions[i+1]/=maxY;positions[i+2]/=radius;
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ return g;
+}
+
+// Retain the existing mapped garden candidate footprint, including all
+// clearances. A deterministic subset uses the alternate donor silhouette.
+export function splitVillageGardenSites(sites){
+ const shrubs=[],tufts=[];
+ for(const s of sites)(s.tone>=.68?tufts:shrubs).push(s);
+ return {shrubs,tufts};
+}
+
+export function addVillageGardenTufts(T,scene,sites,height){
+ if(!sites.length)return null;
+ const geometry=villageGardenTuftGeometry(T),p=geometry.attributes.position;
+ const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+ const mesh=new T.InstancedMesh(geometry,material,sites.length);
+ const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3();
+ sites.forEach((s,i)=>{
+  object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
+  object.scale.set(s.radius,s.h*.65,s.radius);object.updateMatrix();
+  // Same Seattle DEM support envelope as the shrub batch.
+  let support=-Infinity;
+  if(typeof height==='function')for(let j=0;j<p.count;j++){
+   contact.fromBufferAttribute(p,j).applyMatrix4(object.matrix);
+   const ground=height(contact.x,contact.z);
+   if(Number.isFinite(ground))support=Math.max(support,ground-contact.y);
+  }
+  object.position.y=(Number.isFinite(support)?support:s.y)-.035;
+  object.updateMatrix();mesh.setMatrixAt(i,object.matrix);
+  color.set(s.tone>.84?'#9c9c67':'#78874d');
+  mesh.setColorAt(i,color.multiplyScalar(.90+.19*s.tone));
+ });
+ mesh.name='University Village mapped garden tuft proxies';mesh.userData.sites=sites;
+ mesh.computeBoundingSphere();scene.add(mesh);return mesh;
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
@@ -817,7 +885,9 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world),nearRoad=villageRoadFootprintClearance(world),nearPaving=villagePavedFootprintClearance(world);
  const occupied=(x,z,r)=>blocked(x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||nearPaving(x,z,r);
- addVillageGardenShrubs(T,scene,villageGardenSites(world,occupied,height),undefined,height);
+ const {shrubs,tufts}=splitVillageGardenSites(villageGardenSites(world,occupied,height));
+ addVillageGardenShrubs(T,scene,shrubs,undefined,height);
+ addVillageGardenTufts(T,scene,tufts,height);
  return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
 
