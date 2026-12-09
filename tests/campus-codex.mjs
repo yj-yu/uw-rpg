@@ -902,3 +902,44 @@ console.log('From Prototype to Performance: mapped stops, quiz gating, route and
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage;}
 }
 console.log('Retry preserves mounted views and skips redundant writes without losing durable IDs');
+
+
+ // Foreground completion or map changes must not leave keyboard focus on
+ // a newly hidden next-step control or a newly disabled quest button.
+ {
+  const key='uw-campus-codex-v1',activeKey='uw-campus-codex-active-v1';
+  const events=new Map(),values=new Map();let writes=0,tick;
+  class QuestFocusEl {
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false;}
+   append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+   setAttribute(k,v){this[k]=v} addEventListener(){} showModal(){this.open=true} close(){this.open=false}
+   focus(){doc.activeElement=this}
+  }
+  const doc={body:new QuestFocusEl('body'),createElement:t=>new QuestFocusEl(t),visibilityState:'visible',
+   defaultView:{addEventListener:(k,f)=>events.set(k,f),removeEventListener:k=>events.delete(k),
+    setInterval:f=>{tick=f;return 1},clearInterval:()=>{tick=null}}};
+  const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;values.set(k,v)}};
+  const welcome=RALLIES.find(r=>r.name==='Welcome Week Walk'),other=RALLIES.find(r=>r.id==='prototype-to-performance');
+  const points=[...new Set([...welcome.stops,...other.stops].map(id=>LORE.find(c=>c.id===id).place).filter(Boolean))].map(name=>({name}));
+  const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+  try{
+   globalThis.document=doc;globalThis.localStorage=storage;
+   values.set(activeKey,welcome.id);
+   const ui=mountCodex({progress:{state:{visited:[]}},landmarks:points});ui.open();
+   const walk=e=>[e,...e.children.flatMap(walk)],find=(tag,label)=>walk(doc.body).find(e=>e.tag===tag&&e.textContent===label);
+   const resume=find('button','Next quest step');resume.focus();
+   values.set(key,JSON.stringify(Object.fromEntries(welcome.stops.map(id=>[id,true]))));
+   events.get('storage')({key});
+   assert.equal(resume.hidden,true);assert.equal(doc.activeElement.textContent,welcome.name+' · Quest complete!');
+   assert.equal(doc.activeElement.tabIndex,-1);assert.equal(writes,0);
+   find('button','Campus quests').onclick();
+   const follow=find('button','Follow '+other.name);
+   const row=walk(doc.body).find(e=>e.className==='gm-sec'&&e.children[0].textContent===other.name);
+   const first=row.children.find(e=>e.tag==='button'&&e!==follow);
+   follow.focus();points.length=0;tick();
+   assert.equal(follow.disabled,true);assert.equal(doc.activeElement,first);assert.equal(writes,0);
+   assert.equal(find('button','Unavailable: '+other.name),follow);
+   find('button','Close').onclick();assert.equal(tick,null);
+  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+ }
+ console.log('Quest foreground refresh restores focus when controls become unavailable');
