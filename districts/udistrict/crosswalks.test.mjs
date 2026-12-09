@@ -131,7 +131,7 @@ if(process.argv.includes('--real')){
  console.log('Live inventory:',data.features.length,'matched:',plan.sites.length,'rejected:',plan.rejected);
 }
 
-import {warningPlan,warningGeometry,paintWarnings,warningSurfaceOffset,SIDEWALK_WARNING_OFFSET,LEGACY_WARNING_OFFSET} from './curb-warnings.mjs';
+import {warningPlan,warningGeometry,paintWarnings,warningSurfaceOffset,SIDEWALK_WARNING_OFFSET,MAPPED_SIDEWALK_WARNING_OFFSET,LEGACY_WARNING_OFFSET} from './curb-warnings.mjs';
 const ramp=(x,z,id,props={})=>point(x,z,id,{CATEGORY:'SINGLE',DETWARN_EXISTS:'Y',DETWARN_COLOR:'YELLOW',...props});
 const crossing={x:0,z:0,ux:0,uz:1,width:9,depth:3,id:'X1',roadId:1,roadName:'University Way NE'};
 const wp=warningPlan(world,{sites:[crossing]},{features:[ramp(5.4,0,1),ramp(5.4,0,1),ramp(-5.4,0,2),ramp(4.1,0,3),ramp(5.4,3,4),ramp(5.4,0,5,{DETWARN_EXISTS:'N'}),ramp(5.4,0,6,{CATEGORY:'SHARED'}),ramp(5.4,.1,7)]});
@@ -183,6 +183,31 @@ for(const road of [
 ])assert.equal(warningSurfaceOffset(panel,[road]),LEGACY_WARNING_OFFSET);
 assert.equal(warningSurfaceOffset({...panel,x:4.9},[explicitRoad]),LEGACY_WARNING_OFFSET);
 assert.equal(warningSurfaceOffset({...panel,x:6.1},[explicitRoad]),LEGACY_WARNING_OFFSET);
+// A distinct OSM sidewalk must cover the full panel, on the explicitly
+// separate side of the matched road, without moving the SDOT anchor.
+const separateRoad={...explicitRoad,tags:{...explicitRoad.tags,sidewalk:'separate'}};
+const mappedWalk={id:800,tags:{highway:'footway',footway:'sidewalk',width:'2.35'},points:[[5.4,-20],[5.4,20]]};
+const separatePlan=warningPlan({...world,roads:[separateRoad,mappedWalk]},{sites:[crossing]},{features:[ramp(5.4,0,80)]});
+assert.equal(separatePlan.sites.length,1);
+const mappedPanel=separatePlan.sites[0];
+assert.equal(mappedPanel.panelOffset,MAPPED_SIDEWALK_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[separateRoad,{...mappedWalk,points:[...mappedWalk.points].reverse()}]),MAPPED_SIDEWALK_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[explicitRoad,mappedWalk]),SIDEWALK_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[world.roads[0],mappedWalk]),LEGACY_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[{...separateRoad,tags:{...separateRoad.tags,'sidewalk:left':'no'}},mappedWalk]),LEGACY_WARNING_OFFSET);
+for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{area:'yes'},{covered:'yes'},{footway:'crossing'},{width:'0.3'}])
+ assert.equal(warningSurfaceOffset(panel,[separateRoad,{...mappedWalk,tags:{...mappedWalk.tags,...tags}}]),LEGACY_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[separateRoad,{...mappedWalk,points:[[5.4,0],[5.4,20]]}]),LEGACY_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[separateRoad,{...mappedWalk,points:[[7,-20],[7,20]]}]),LEGACY_WARNING_OFFSET);
+assert.equal(warningSurfaceOffset(panel,[separateRoad,{...mappedWalk,points:[null,[5.4,20]]}]),LEGACY_WARNING_OFFSET);
+const mappedExact=warningGeometry(mappedPanel,demHeight,ground);
+assert(mappedExact);
+for(let i=0;i<mappedExact.panel.length;i+=3)
+ assert(Math.abs(mappedExact.panel[i+1]-demHeight(mappedExact.panel[i],mappedExact.panel[i+2])-MAPPED_SIDEWALK_WARNING_OFFSET)<1e-8);
+const mappedFallback=warningGeometry(mappedPanel,height);
+assert(mappedFallback);
+for(let i=0;i<mappedFallback.panel.length;i+=3)
+ assert(Math.abs(mappedFallback.panel[i+1]-height(mappedFallback.panel[i],mappedFallback.panel[i+2])-MAPPED_SIDEWALK_WARNING_OFFSET)<1e-8);
 const wg=warningGeometry(wp.sites[0],height);
 for(let i=0;i<wg.panel.length;i+=3)assert(Math.abs(wg.panel[i+1]-height(wg.panel[i],wg.panel[i+2])-.14)<1e-8);
 for(let i=0;i<wg.domes.length;i+=3){const y=wg.domes[i+1]-height(wg.domes[i],wg.domes[i+2]);assert(Math.abs(y-.14)<1e-8||Math.abs(y-.145)<1e-8);}
