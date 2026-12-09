@@ -395,6 +395,25 @@ function simpleBoundary(r) {
   }
   return true;
 }
+// The nearest point is computed by floating-point projection. An exact
+// orientation test can miss a shared diagonal edge by roundoff alone.
+// This tolerance is numerical only (0.1 micrometre, far below the
+// imported millimetre coordinates), not an expansion of water geometry.
+function pointOnMappedBoundary(p,r) {
+  const epsilon=1e-7;
+  for(let i=1;i<r.length;i++){
+    const a=r[i-1],b=r[i],dx=b[0]-a[0],dz=b[1]-a[1];
+    const length=Math.hypot(dx,dz);
+    if(length===0){
+      if(Math.hypot(p[0]-a[0],p[1]-a[1])<=epsilon)return true;
+      continue;
+    }
+    const ux=dx/length,uz=dz/length,px=p[0]-a[0],pz=p[1]-a[1];
+    const along=px*ux+pz*uz;
+    if(along>=-epsilon&&along<=length+epsilon&&Math.abs(px*uz-pz*ux)<=epsilon)return true;
+  }
+  return false;
+}
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   // Missing slots and invalid records can conceal a closer water part.
@@ -465,7 +484,7 @@ function attachWaterEvidence(target, terrain, world) {
   // remains dry; no polygon union or new water geometry is inferred.
   for(const other of terrain.polygons){
     if(other.name==='Lake Union')continue;
-    const onBoundary=r=>r.some((b,i)=>i>0&&boundarySegmentsTouch(nearest,nearest,r[i-1],b));
+    const onBoundary=r=>pointOnMappedBoundary(nearest,r);
     if(onBoundary(other.outer)||other.holes.some(onBoundary))return;
     // Validate a potentially overlapping water part before trusting its dry
     // holes. Invalid holes must not turn a submerged seam into a shoreline.
