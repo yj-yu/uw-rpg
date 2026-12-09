@@ -34,7 +34,14 @@ def download(rel, expected):
     for attempt in range(3):
         try:
             with urllib.request.urlopen(BASE + rel, timeout=30) as response:
-                return response.read(expected + 1)
+                data = response.read(expected + 1)
+                # HTTPResponse.read(n) can return an early EOF without
+                # raising IncompleteRead (including a truncated 200 body).
+                # Retry only an incomplete transfer, never oversized or
+                # same-size bytes that fail the pinned Git blob check.
+                if len(data) < expected:
+                    raise http.client.IncompleteRead(data, expected - len(data))
+                return data
         except urllib.error.HTTPError as exc:
             if exc.code not in RETRY_HTTP:
                 raise
