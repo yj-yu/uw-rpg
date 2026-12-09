@@ -19,6 +19,19 @@ test('mapped Quad surfaces remain finite and follow the Seattle DEM',()=>{
   assert.ok(result.stats.walkSegments>=71);
   const meshes=scene.children[0].children.filter(o=>o.isMesh&&!o.isInstancedMesh);
   assert.equal(meshes.length,2);
+  // The two formerly overlapping PRs must render together, not replace each other.
+  const wood=scene.getObjectByName('Yoshino cherry trunks, roots and branches');
+  const near=scene.getObjectByName('Yoshino cherry bloom clusters');
+  const far=scene.getObjectByName('Yoshino cherry bloom clusters-distant');
+  assert.ok(wood?.material.bumpMap && near?.parent.isLOD && far);
+  assert.equal(near.parent,far.parent);
+  assert.equal(near.instanceMatrix,far.instanceMatrix);
+  assert.equal(near.geometry.index.count,24);
+  assert.equal(far.geometry.index.count,6);
+  assert.equal(far.visible,false);
+  assert.equal(result.stats.petals,result.stats.trees*11);
+  assert.ok(meshes.find(m=>m.name.includes('brick')).material.bumpMap);
+  assert.equal(typeof result.update,'function');
   for(const mesh of meshes){
     const p=mesh.geometry.attributes.position;
     const bias=mesh.name.includes('brick')?.123:.075;

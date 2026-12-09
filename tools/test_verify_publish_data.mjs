@@ -126,3 +126,24 @@ test('reject invalid modeled lake level metadata and future snapshot relative to
  }
  assert.equal(verifyPublishData(world,terrain,{fresh:true}).water,2);
 });
+
+test('NHD polygons and flowlines stay inside the clipped Seattle map extent',()=>{
+ const {world,terrain}=fixture();
+ terrain.waterways[0].points[1]=[999.0008,-999.0008];
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).flowlines,1);
+ terrain.water[0].outer[1]=[1000,0];
+ assert.throws(()=>verifyPublishData(world,terrain),/NHD water polygon outside/);
+ terrain.water[0].outer[1]=[5,0];
+ terrain.water[0].holes=[[[0,0],[0,-1000],[1,1],[0,0]]];
+ assert.throws(()=>verifyPublishData(world,terrain),/NHD water polygon outside/);
+ terrain.water[0].holes=[];
+ terrain.waterways[0].points[1]=[0,1000];
+ assert.throws(()=>verifyPublishData(world,terrain),/NHD flowline outside/);
+});
+test('reject collapsed NHD flowlines while allowing repeated intermediate vertices',()=>{
+ const {world,terrain}=fixture();
+ terrain.waterways[0].points=[[1,1],[1,1],[1,1]];
+ assert.throws(()=>verifyPublishData(world,terrain),/Collapsed NHD flowline/);
+ terrain.waterways[0].points.push([2,2]);
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).flowlines,1);
+});

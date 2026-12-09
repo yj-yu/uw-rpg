@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {BLOSSOM_ALPHA_TEST, blossomMipmaps} from './blossom-mipmaps.mjs';
+import {flowerTexture} from '../../systems/flowering-cherry.js';
+
+const T = {
+  DataTexture:class { constructor(data,width,height){ this.image={data,width,height}; } },
+  SRGBColorSpace:'srgb', RepeatWrapping:1000, ClampToEdgeWrapping:1001,
+  LinearFilter:1006, LinearMipmapLinearFilter:1008,
+};
+const coverage = data => {
+  let count=0;
+  for(let i=3;i<data.length;i+=4) if(data[i]/255>=BLOSSOM_ALPHA_TEST) count++;
+  return count/(data.length/4);
+};
+
+test('live Yoshino texture preserves base alpha and supplies a complete mip chain',()=>{
+  const texture=flowerTexture(T);
+  assert.equal(texture.generateMipmaps,false);
+  assert.equal(texture.wrapS,T.ClampToEdgeWrapping);
+  assert.equal(texture.wrapT,T.ClampToEdgeWrapping);
+  assert.equal(texture.minFilter,T.LinearMipmapLinearFilter);
+  assert.deepEqual(texture.mipmaps.map(m=>m.width),[256,128,64,32,16,8,4,2,1]);
+  assert.equal(texture.mipmaps[0].data,texture.image.data);
+  let hash=2166136261;
+  for(let i=3;i<texture.image.data.length;i+=4) hash=Math.imul(hash^texture.image.data[i],16777619)>>>0;
+  assert.equal(hash,2931610464);
+  for(const m of texture.mipmaps) {
+    assert.equal(m.width,m.height); assert.equal(m.data.length,m.width*m.height*4);
+  }
+});
+
+test('the mapped grove uses cutout coverage close to the original at intermediate sizes',()=>{
+  const texture=flowerTexture(T), base=coverage(texture.image.data);
+  for(const m of texture.mipmaps.filter(m=>m.width>=8)) {
+    assert(Math.abs(coverage(m.data)-base)<.025, 'coverage at '+m.width);
+  }
+  assert(coverage(texture.mipmaps.at(-1).data)>0, 'retain the ordinary final mip');
+});
+
+test('transparent colors do not bleed into downsampled opaque blossoms',()=>{
+  const rgba=new Uint8Array([255,0,0,255,0,255,0,0,0,255,0,0,0,255,0,0]);
+  const levels=blossomMipmaps(rgba,2);
+  assert.deepEqual(Array.from(levels[1].data),[255,0,0,64]);
+  assert.deepEqual(Array.from(rgba),[255,0,0,255,0,255,0,0,0,255,0,0,0,255,0,0]);
+  assert.throws(()=>blossomMipmaps(new Uint8Array(36),3),RangeError);
+});
+
+// sRGB texture samples are decoded before GPU lighting; do not average encoded bytes.
+test('mip RGB averages linear light with alpha weights',()=>{
+  const equal=new Uint8Array([0,0,0,255,255,255,255,255,0,255,0,0,255,0,0,0]);
+  assert.deepEqual(Array.from(blossomMipmaps(equal,2)[1].data),[188,188,188,128]);
+  const weighted=new Uint8Array([0,0,0,255,255,255,255,85,0,255,0,0,255,0,0,0]);
+  assert.deepEqual(Array.from(blossomMipmaps(weighted,2)[1].data),[137,137,137,85]);
+});
