@@ -604,3 +604,60 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
  view=mountCodex({progress:state,landmarks});view.open();assert.equal(view.count,4);
  const saved=JSON.parse(store.get('uw-campus-codex-v1'));assert.ok(saved.founding&&saved['future-stamp']);assert.ok(cards.every(c=>saved[c.id]));
 }
+
+
+// Other tabs can complete a rally while its meter or a quiz is already open.
+{
+ const key='uw-campus-codex-v1',activeKey='uw-campus-codex-active-v1';
+ const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+ const values=new Map([[key,'{"founding":true}'],[activeKey,'welcome']]);
+ const winEvents=new Map(),docEvents=new Map();let timer,writes=0;
+ const remove=(map,k,f)=>{if(map.get(k)===f)map.delete(k)};
+ class SyncEl extends El{
+  constructor(tag){super(tag);this.events=new Map();}
+  addEventListener(k,f){this.events.set(k,f)}
+  close(){super.close();this.events.get('close')?.()}
+ }
+ const doc={body:new SyncEl('body'),createElement:t=>new SyncEl(t),visibilityState:'visible',
+  addEventListener:(k,f)=>docEvents.set(k,f),removeEventListener:(k,f)=>remove(docEvents,k,f),
+  defaultView:{addEventListener:(k,f)=>winEvents.set(k,f),removeEventListener:(k,f)=>remove(winEvents,k,f),
+   setInterval:f=>{timer=f;return 1},clearInterval:()=>{timer=null}}};
+ try{
+  globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;values.set(k,v)}};
+  const mapped=['The Quad','Odegaard Undergraduate Library','Husky Union Building'].map(name=>({name}));
+  const view=mountCodex({progress:{state:{visited:[]}},landmarks:mapped});
+  const find=t=>all(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+  const hasText=t=>all(doc.body).some(e=>e.textContent.includes(t));
+  const meter=()=>all(doc.body).find(e=>e['aria-label']==='Welcome Week Walk stamp progress');
+  view.open();find('Campus quests').onclick();
+  const m=meter(),follow=find('Stop following'),quiz=find('A Grove in Bloom');
+  follow.focus();
+  assert.equal(m.value,0);assert.equal(view.nextTarget.name,'The Quad');
+  values.set(key,'{"founding":true,"quad":true,"future-stamp":true}');
+  winEvents.get('storage')({key:'unrelated'});assert.equal(m.value,0);
+  winEvents.get('storage')({key});
+  assert.equal(meter(),m);assert.equal(m.value,1);
+  assert.equal(find('✓ A Grove in Bloom'),quiz);
+  assert.equal(find('Stop following'),follow);assert.equal(doc.activeElement,follow);
+  assert.equal(view.nextTarget.name,'Odegaard Undergraduate Library');
+  assert.ok(hasText('Next suggested stop: Odegaard Undergraduate Library'));
+  find('Tools for the Quarter').onclick();
+  const answer=find('Writing and research help');answer.focus();
+  values.set(key,'{"founding":true,"quad":true,"odegaard":true,"future-stamp":true}');
+  winEvents.get('storage')({key});
+  assert.equal(find('Writing and research help'),answer);assert.equal(doc.activeElement,answer);
+  assert.equal(view.nextTarget.name,'Husky Union Building');assert.equal(view.count,3);
+  assert.ok(hasText('Welcome Week Walk · Visit Husky Union Building'));
+  doc.visibilityState='hidden';
+  values.set(key,'{"founding":true,"quad":true,"odegaard":true,"hub-rso":true,"future-stamp":true}');
+  winEvents.get('storage')({key});assert.equal(view.count,3);
+  doc.visibilityState='visible';docEvents.get('visibilitychange')();
+  assert.equal(view.count,4);assert.equal(view.nextTarget,null);assert.ok(hasText('Quest complete!'));
+  assert.equal(find('Writing and research help'),answer);
+  find('Campus quests').onclick();assert.equal(meter().value,3);
+  assert.ok(hasText('✓ First completed quest'));assert.equal(writes,0);
+  find('Close').onclick();assert.equal(timer,null);assert.ok(!winEvents.has('storage'));
+  view.open();assert.ok(winEvents.has('storage'));find('Close').onclick();assert.equal(winEvents.size,0);
+ }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+}
+console.log('Open rally meters, quiz guidance, foreground storage sync and listener cleanup passed');
