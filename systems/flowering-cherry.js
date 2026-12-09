@@ -89,9 +89,9 @@ function blossomSpray(T) {
   return geometry;
 }
 
-export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,bloomLOD=null) {
+export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,bloomLOD=null,twigBuilder=null) {
   if (!trees.length) return;
-  const tubes = [], blossoms = [], petalAnchors = new Map();
+  const tubes = [], blossoms = [], twigs = [], petalAnchors = new Map();
   for (const [index,node] of trees.entries()) {
     const [x,z]=node.point;
     const firstBlossom=blossoms.length;
@@ -134,6 +134,9 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,blo
           const angle2=random()*Math.PI*2, r=Math.sqrt(random())*1.28*scale;
           const cx=tip.x+Math.cos(angle2)*r, cz=tip.z+Math.sin(angle2)*r;
           const cy=tip.y+(random()-.38)*1.55*scale;
+          // Two slender shoots per existing terminal branch support its modeled
+          // blossom sprays without changing the seeded crown or petal anchors.
+          if(twigBuilder && (k===0||k===4))twigs.push({a:tip,b:new T.Vector3(cx,cy,cz).lerp(tip,.22),r:.014*scale});
           blossoms.push({x:cx,y:cy,z:cz,k:scale*(.47+random()*.65),a:random()*Math.PI*2,t:.91+random()*.11});
         }
         if (chosen) {
@@ -171,6 +174,7 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,blo
   wood.name='Yoshino cherry trunks, roots and branches';
   wood.computeBoundingSphere();
   group.add(wood);
+  if(twigBuilder)twigBuilder(T,group,wood.material,twigs);
   const flowers = flowerTexture(T);
   const blooming=new T.InstancedMesh(blossomSpray(T),
     new T.MeshStandardMaterial({map:flowers,emissiveMap:flowers,emissive:0x584651,

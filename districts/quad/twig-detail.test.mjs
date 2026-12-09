@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+import * as T from 'three';
+import {addFloweringCherryGrove} from '../../systems/flowering-cherry.js';
+import {triangleHeight} from '../../systems/terrain.js';
+import {toQuad} from './walk-boundary.mjs';
+import {addCherryTwigs} from './twig-detail.mjs';
+
+export function verifyTwigDetail(T,addFloweringCherryGrove,addCherryTwigs,trees,height,toQuad,assert){
+  const old=new T.Group(),next=new T.Group(),scale=p=>{const [u,v]=toQuad(p);return v>0&&v<41&&u<49?.69:.95;};
+  const a=addFloweringCherryGrove(T,old,trees,height,scale);
+  const b=addFloweringCherryGrove(T,next,trees,height,scale,null,addCherryTwigs);
+  for(const name of ['Yoshino cherry trunks, roots and branches','Yoshino cherry bloom clusters']){
+    const m=old.getObjectByName(name),n=next.getObjectByName(name);
+    assert.deepEqual(n.instanceMatrix.array,m.instanceMatrix.array);
+    assert.deepEqual(n.instanceColor.array,m.instanceColor.array);
+  }
+  assert.deepEqual([...a.values()],[...b.values()]);
+  const twigs=next.getObjectByName('Yoshino terminal twigs');
+  assert.equal(twigs.material,next.getObjectByName('Yoshino cherry trunks, roots and branches').material);
+  assert(twigs.count>trees.length*50&&twigs.count<=trees.length*56);
+  assert.equal(twigs.geometry.index.count/3,20);
+  assert(twigs.instanceMatrix.array.every(Number.isFinite));
+  assert(Number.isFinite(twigs.boundingSphere.radius));
+  const matrix=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3();
+  const endpoint=new T.Vector3();let minClearance=Infinity;
+  for(let i=0;i<twigs.count;i++){
+    twigs.getMatrixAt(i,matrix);matrix.decompose(p,q,s);
+    assert(s.x>0&&s.x<.03&&s.y>.12&&s.y<2.5&&Math.abs(s.x-s.z)<1e-6);
+    for(const y of [-.5,.5]){
+      endpoint.set(0,y,0).applyMatrix4(matrix);
+      const clearance=endpoint.y-height(endpoint.x,endpoint.z);
+      assert(clearance>0);minClearance=Math.min(minClearance,clearance);
+    }
+  }
+  assert.equal(addCherryTwigs(T,new T.Group(),twigs.material,[]),null);
+  return {trees:trees.length,twigs:twigs.count,triangles:twigs.count*20,anchors:[...b.values()].flat().length,minClearance};
+}
+test('mapped Quad terminal shoots reuse the existing crown and preserve every old transform',()=>{
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url)));
+  const {grid:g}=JSON.parse(readFileSync(new URL('../../data/terrain.json',import.meta.url)));
+  assert.equal(g.verticalDatum,'NAVD88');
+  const trees=world.trees.filter(node=>{
+    const [u,v]=toQuad(node.point);
+    return u>17&&u<160&&v>-7&&v<50&&/yoshino|yedoensis/i.test([node.tags?.species,node.tags?.['species:en']].filter(Boolean).join(' '));
+  });
+  assert.equal(trees.length,28);
+  verifyTwigDetail(T,addFloweringCherryGrove,addCherryTwigs,trees,(x,z)=>triangleHeight(g,g.heights,x,z),toQuad,assert);
+});

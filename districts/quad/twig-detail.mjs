@@ -1,0 +1,26 @@
+// Adapt the maintainer-authorized KAIST campus-planting.js stemGeometry
+// (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5) low-sided tapered stem,
+// up-axis quaternion and midpoint placement to UW's existing instancing.
+// Only the existing Yoshino crown centers supply endpoints. No new planting
+// coordinates, surveyed dimensions, random draws, or collision geometry.
+export function addCherryTwigs(T,group,material,rows) {
+  const valid=rows.filter(({a,b,r})=>Number.isFinite(r)&&r>0&&a.distanceTo(b)>.12);
+  if(!valid.length)return null;
+  const mesh=new T.InstancedMesh(new T.CylinderGeometry(.30,1,1,5,1,false),material,valid.length);
+  const up=new T.Vector3(0,1,0),o=new T.Object3D(),axis=new T.Vector3(),tint=new T.Color();
+  valid.forEach(({a,b,r},i)=>{
+    axis.subVectors(b,a);
+    o.position.copy(a).lerp(b,.5);
+    o.scale.set(r,axis.length(),r);
+    o.quaternion.setFromUnitVectors(up,axis.normalize());
+    o.updateMatrix();
+    mesh.setMatrixAt(i,o.matrix);
+    mesh.setColorAt(i,tint.setRGB(.91,.91,.91));
+  });
+  mesh.name='Yoshino terminal twigs';
+  mesh.instanceMatrix.needsUpdate=true;
+  mesh.instanceColor.needsUpdate=true;
+  mesh.computeBoundingSphere();
+  group.add(mesh);
+  return mesh;
+}

@@ -1,4 +1,5 @@
 import {drapeTriangles,validParcelRing,treeSectorLOD} from './landcover.js';
+import {addCherryTwigs} from '../districts/quad/twig-detail.mjs';
 import {createQuadBloomLOD} from '../districts/quad/bloom-lod.mjs';
 import {applyQuadBarkDetail} from '../districts/quad/bark-detail.mjs';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
@@ -139,7 +140,7 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
   groundCover(T,group,walks,height,ground,true);
   const petalAnchors=addFloweringCherryGrove(T,group,grove,height,point=>{
     const [u,v]=toQuad(point);return v>0 && v<41 && u<49 ? .69 : .95;
-  }, mesh=>createQuadBloomLOD(T,mesh,treeSectorLOD));
+  }, mesh=>createQuadBloomLOD(T,mesh,treeSectorLOD),addCherryTwigs);
   applyQuadBarkDetail(T,group,diffuseTexture,randomSource);
   const petals=cherryPetals(T,group,grove,height,petalAnchors);
   if (group.children.length) scene.add(group);
