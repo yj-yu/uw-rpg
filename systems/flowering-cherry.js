@@ -1,3 +1,5 @@
+import {BLOSSOM_ALPHA_TEST, blossomMipmaps} from '../districts/quad/blossom-mipmaps.mjs';
+
 function randomSource(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
@@ -13,12 +15,12 @@ function diffuseTexture(T, size, rgba) {
   return texture;
 }
 
-function flowerTexture(T) {
+export function flowerTexture(T) {
   const size = 256, pixels = new Uint8Array(size * size * 4);
   const random = randomSource(19362);
   const center = size / 2;
   for (let i = 0; i < pixels.length; i += 4) pixels.set([242, 218, 224], i);
-  function disc(cx, cy, radius, color) {
+  function disc(cx, cy, radius, color, centerOverlay = false) {
     for (let y = Math.max(0, Math.floor(cy-radius)); y <= Math.min(size-1,Math.ceil(cy+radius)); y++) {
       for (let x = Math.max(0, Math.floor(cx-radius)); x <= Math.min(size-1,Math.ceil(cx+radius)); x++) {
         const distance = Math.hypot(x - cx, y - cy);
@@ -26,6 +28,12 @@ function flowerTexture(T) {
         const i = 4 * (y * size + x);
         const alpha = Math.round(Math.min(1, (radius - distance) * .65) * 255);
         if (alpha >= pixels[i + 3]) pixels.set([...color, alpha], i);
+        else if (centerOverlay) {
+          // Small center discs otherwise lose the max-alpha comparison
+          // against opaque petals. Blend RGB without changing coverage.
+          const weight = alpha / 255;
+          for (let c = 0; c < 3; c++) pixels[i+c] = Math.round(pixels[i+c]*(1-weight)+color[c]*weight);
+        }
       }
     }
   }
@@ -44,9 +52,15 @@ function flowerTexture(T) {
       const a = start + j * Math.PI * 2 / 5;
       disc(x + radius * .79 * Math.cos(a), y + radius * .79 * Math.sin(a), radius, color);
     }
-    if (radius > 3.8) disc(x, y, radius * .35, [207,154,162]);
+    if (radius > 3.8) disc(x, y, radius * .35, [207,154,162], true);
   }
-  return diffuseTexture(T, size, pixels);
+  const texture = diffuseTexture(T, size, pixels);
+  // These are cutout sprites, not repeating ground tiles. Supply the complete
+  // DataTexture chain rather than letting generic mip generation fill gaps.
+  texture.wrapS = texture.wrapT = T.ClampToEdgeWrapping;
+  texture.mipmaps = blossomMipmaps(pixels, size);
+  texture.generateMipmaps = false;
+  return texture;
 }
 
 function branchShape(T) {
@@ -151,7 +165,7 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1) {
   const flowers = flowerTexture(T);
   const blooming=new T.InstancedMesh(blossomSpray(T),
     new T.MeshStandardMaterial({map:flowers,emissiveMap:flowers,emissive:0x584651,
-      alphaTest:.23,alphaToCoverage:true,side:T.DoubleSide,roughness:1}),
+      alphaTest:BLOSSOM_ALPHA_TEST,alphaToCoverage:true,side:T.DoubleSide,roughness:1}),
     blossoms.length*3);
   blossoms.forEach(({x,y,z,k,a,t},i)=>{
     for(let plane=0;plane<3;plane++) {

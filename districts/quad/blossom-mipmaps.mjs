@@ -1,0 +1,64 @@
+// Original UW adaptation: keep cutout blossom coverage stable across mip levels.
+// Base RGB/alpha is unchanged. RGB is averaged using alpha as a weight so
+// transparent texels do not tint the visible edges of the cards.
+// DataTexture is sRGB: filter radiance in linear light before encoding each mip.
+const SRGB_TO_LINEAR = Float64Array.from({length:256},(_,i)=>{
+  const c=i/255;
+  return c<=.04045 ? c/12.92 : ((c+.055)/1.055)**2.4;
+});
+function encodeSRGB(c){
+  const s=c<=.0031308 ? c*12.92 : 1.055*c**(1/2.4)-.055;
+  return Math.round(Math.max(0,Math.min(1,s))*255);
+}
+export const BLOSSOM_ALPHA_TEST = .23;
+
+export function blossomMipmaps(data, size) {
+  if (!Number.isInteger(size) || size < 1 || (size & (size - 1)) ||
+      data.length !== size * size * 4) throw new RangeError('Expected square power-of-two RGBA texture');
+  const threshold = Math.ceil(BLOSSOM_ALPHA_TEST * 255);
+  let covered = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] >= threshold) covered++;
+  const coverage = covered / (size * size);
+  const levels = [{data, width:size, height:size}];
+  let raw = data;
+  for (let n = size / 2; n >= 1; n /= 2) {
+    const next = new Uint8Array(n * n * 4), stride = n * 2;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const j = (y * stride * 2 + x * 2) * 4, i = (y * n + x) * 4;
+      const offsets = [j, j+4, j+stride*4, j+stride*4+4];
+      let alpha = 0, red = 0, green = 0, blue = 0;
+      for (const k of offsets) {
+        const weight = raw[k+3];
+        alpha += weight;
+        red += SRGB_TO_LINEAR[raw[k]]*weight; green += SRGB_TO_LINEAR[raw[k+1]]*weight; blue += SRGB_TO_LINEAR[raw[k+2]]*weight;
+      }
+      next[i] = alpha ? encodeSRGB(red/alpha) : raw[j];
+      next[i+1] = alpha ? encodeSRGB(green/alpha) : raw[j+1];
+      next[i+2] = alpha ? encodeSRGB(blue/alpha) : raw[j+2];
+      next[i+3] = Math.round(alpha/4);
+    }
+    raw = next; // Never accumulate corrected alpha in the next downsample.
+    let mip = next;
+    // At 4x4 and smaller a discrete cutout count is too coarse; retain the
+    // unmodified box-filtered alpha so distant blossoms cannot all disappear.
+    if (n >= 8) {
+      const histogram = new Uint32Array(256);
+      for (let i = 3; i < next.length; i += 4) histogram[next[i]]++;
+      const target = coverage * n * n;
+      let count = 0, cutoff = threshold, bestError = Infinity;
+      for (let k = 256; k >= 1; k--) {
+        if (k < 256) count += histogram[k];
+        const error = Math.abs(count-target);
+        if (error < bestError || (error === bestError && Math.abs(k-threshold) < Math.abs(cutoff-threshold))) {
+          cutoff = k; bestError = error;
+        }
+      }
+      mip = next.slice();
+      if (cutoff !== threshold) for (let i = 3; i < mip.length; i += 4) {
+        mip[i] = Math.min(255, Math.floor(next[i] * threshold / cutoff));
+      }
+    }
+    levels.push({data:mip, width:n, height:n});
+  }
+  return levels;
+}
