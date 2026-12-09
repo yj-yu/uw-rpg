@@ -616,7 +616,24 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
   assert(Math.abs(uv.getX(i)-p.getX(i)/.24)<1e-5);
   assert(Math.abs(uv.getY(i)-p.getZ(i)/.24)<1e-5);
  }
+ const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+ mesh.material[1].onBeforeCompile(shader);
+ const grain=shader.uniforms.villageStoneGrain.value;
+ assert(grain.isDataTexture);assert.equal(grain.image.width,256);
+ assert.deepEqual(grain.image.data,roadGrain().bytes);
+ assert.equal(grain.minFilter,T.NearestFilter);assert.equal(grain.magFilter,T.NearestFilter);
+ assert.equal(grain.colorSpace,T.NoColorSpace);assert.equal(grain.generateMipmaps,false);
+ assert(shader.fragmentShader.includes('uniform sampler2D villageStoneGrain;'));
+ assert(shader.fragmentShader.includes('tile=vMapUv*vec2(1.,2.)'));
+ assert(shader.fragmentShader.includes('tile.x+=.5*mod(floor(tile.y),2.)'));
+ assert(shader.fragmentShader.includes('smoothstep(.20,.98,max(fw.x,fw.y))'));
+ assert(shader.fragmentShader.includes('texture2D(villageStoneGrain,(mod(c,251.)+.5)/256.)'));
+ assert(shader.fragmentShader.includes('diffuseColor.rgb*=1.+fade*shade*.26'));
+ assert.notEqual(mesh.material[1].customProgramCacheKey(),mesh.material[0].customProgramCacheKey());
+ const shader2={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
  const again=addVillagePaving(T,scene,[roads[0]],()=>0);
+ again.material[1].onBeforeCompile(shader2);
+ assert.equal(shader2.uniforms.villageStoneGrain.value,grain);
  assert.equal(again.material[1].map,mesh.material[1].map);assert.equal(again.material[0].map,null);
  const concrete=addVillagePaving(T,scene,[roads[1]],()=>0);
  assert.equal(concrete.geometry.groups.length,1);
