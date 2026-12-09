@@ -81,7 +81,7 @@ try{
  }
  assert.deepEqual(errors,[]);
  fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardens,errors},null,2));
- console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices);
+ console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices,'rendered garden shrub proxies:',gardens?.count??0);
 }finally{
  try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
 }
