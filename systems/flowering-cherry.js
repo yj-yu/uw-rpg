@@ -91,9 +91,10 @@ function blossomSpray(T) {
 
 export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,bloomLOD=null) {
   if (!trees.length) return;
-  const tubes = [], blossoms = [];
+  const tubes = [], blossoms = [], petalAnchors = new Map();
   for (const [index,node] of trees.entries()) {
     const [x,z]=node.point;
+    const firstBlossom=blossoms.length;
     const random=randomSource(Number(node.id) || 27901+index);
     const trunkHeight=1.5 + random()*.63;
     const scale=treeScale(node.point)+random()*.28;
@@ -145,6 +146,13 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,blo
         }
       }
     }
+    // Select centers from the actual generated crown, not from a second
+    // independent imaginary crown. No additional random draws affect geometry.
+    const count=blossoms.length-firstBlossom;
+    petalAnchors.set(node,Array.from({length:11},(_,i)=>{
+      const {x,y,z}=blossoms[firstBlossom+Math.floor((i+.5)*count/11)];
+      return {x,y,z};
+    }));
   }
   const fixture=new T.Object3D(), tint=new T.Color();
   const wood=new T.InstancedMesh(branchShape(T),
@@ -183,9 +191,10 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,blo
   blooming.name='Yoshino cherry bloom clusters';
   blooming.computeBoundingSphere();
   group.add(bloomLOD ? bloomLOD(blooming) : blooming);
+  return petalAnchors;
 }
 
-export function cherryPetals(T,group,trees,height) {
+export function cherryPetals(T,group,trees,height,anchors=null) {
   if (!trees.length) return null;
   const rows=[];
   for (const node of trees) {
@@ -193,8 +202,13 @@ export function cherryPetals(T,group,trees,height) {
     for(let i=0;i<11;i++) {
       const angle=random()*Math.PI*2,radius=1.3+random()*4.1;
       const px=x+Math.cos(angle)*radius,pz=z+Math.sin(angle)*radius;
-      rows.push({x:px,z:pz,phase:random(),size:.022+random()*.040,
-        speed:.068+random()*.060,angle,reach:2.4+random()*2.8});
+      const row={x:px,z:pz,phase:random(),size:.022+random()*.040,
+        speed:.068+random()*.060,angle,reach:2.4+random()*2.8};
+      const anchor=anchors?.get(node)?.[i];
+      if(anchor && [anchor.x,anchor.y,anchor.z].every(Number.isFinite)) {
+        row.x=anchor.x; row.z=anchor.z; row.anchorY=anchor.y;
+      }
+      rows.push(row);
     }
   }
   const geometry=new T.BufferGeometry();

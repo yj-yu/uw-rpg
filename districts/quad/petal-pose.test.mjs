@@ -94,3 +94,20 @@ test('static DEM endpoints are sampled only once per fall and refresh on a new c
   row.reach+=1;
   assert.deepEqual(pose(row,600,h),pose({...row},600,h));
 });
+
+test('anchored Quad petals start at the generated blossom center and descend to the DEM',()=>{
+  const row={x:10,z:20,anchorY:13.5,phase:.29,speed:.097,angle:1.2,reach:3.6,size:.045};
+  const h=(x,z)=>5+.02*x-.03*z;
+  for(const cycle of [1,4,60]){
+    const start=(cycle-row.phase)/row.speed;
+    const a=pose(row,start+1e-8,h);
+    assert(Math.hypot(a.position[0]-row.x,a.position[2]-row.z)<1e-7);
+    assert(Math.abs(a.position[1]-row.anchorY)<1e-7);
+    const mid=pose(row,start+.5/row.speed,h);
+    assert(mid.position[1]<row.anchorY && mid.scale[0]>0);
+    const last=pose(row,start+(1-1e-8)/row.speed,h);
+    assert(Math.abs(last.position[1]-h(last.position[0],last.position[2])-.13)<1e-6);
+  }
+  const old=pose(row,10,h); row.anchorY+=2;
+  assert.notEqual(pose(row,10,h).position[1],old.position[1]);
+});

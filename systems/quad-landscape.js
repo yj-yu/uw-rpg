@@ -137,11 +137,11 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
   group.name='Liberal Arts Quad landscape';
   groundCover(T,group,lawns,height,ground,false);
   groundCover(T,group,walks,height,ground,true);
-  addFloweringCherryGrove(T,group,grove,height,point=>{
+  const petalAnchors=addFloweringCherryGrove(T,group,grove,height,point=>{
     const [u,v]=toQuad(point);return v>0 && v<41 && u<49 ? .69 : .95;
   }, mesh=>createQuadBloomLOD(T,mesh,treeSectorLOD));
   applyQuadBarkDetail(T,group,diffuseTexture,randomSource);
-  const petals=cherryPetals(T,group,grove,height);
+  const petals=cherryPetals(T,group,grove,height,petalAnchors);
   if (group.children.length) scene.add(group);
   stats.trees=grove.length;
   stats.lawns=lawns.length;

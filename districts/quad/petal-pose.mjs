@@ -8,8 +8,12 @@ export function petalGroveVisible(trees, view, range=220) {
 // landing rather than attaching the airborne petal to the ground each frame.
 function petalXZ(row,fall,age) {
   const flutter=row.angle+fall*8+age*.81;
-  return [row.x+fall*1.12+Math.sin(flutter)*.31,
-    row.z+Math.cos(flutter*.77)*.35-fall*.74,flutter];
+  // For Quad crown anchors, cancel flutter displacement at release so
+  // each fall starts at the visible modeled blossom center.
+  const anchored=Number.isFinite(row.anchorY);
+  const startFlutter=anchored?row.angle+(age-fall/row.speed)*.81:0;
+  return [row.x+fall*1.12+(Math.sin(flutter)-(anchored?Math.sin(startFlutter):0))*.31,
+    row.z+(Math.cos(flutter*.77)-(anchored?Math.cos(startFlutter*.77):0))*.35-fall*.74,flutter];
 }
 const cycleEnds=new WeakMap();
 export function posePetal(row,age,height,object) {
@@ -21,11 +25,11 @@ export function posePetal(row,age,height,object) {
   let ends=cycleEnds.get(row);
   if(!ends || ends.cycle!==cycle || ends.height!==height ||
       ends.x!==row.x || ends.z!==row.z || ends.angle!==row.angle ||
-      ends.phase!==row.phase || ends.speed!==row.speed || ends.reach!==row.reach) {
+      ends.phase!==row.phase || ends.speed!==row.speed || ends.reach!==row.reach || ends.anchorY!==row.anchorY) {
     const cycleStart=(cycle-row.phase)/row.speed, cycleEnd=cycleStart+1/row.speed;
     const [sx,sz]=petalXZ(row,0,cycleStart), [ex,ez]=petalXZ(row,1,cycleEnd);
     ends={cycle,height,x:row.x,z:row.z,angle:row.angle,phase:row.phase,speed:row.speed,reach:row.reach,
-      release:height(sx,sz)+.13+row.reach, landing:height(ex,ez)+.13};
+      anchorY:row.anchorY,release:Number.isFinite(row.anchorY)?row.anchorY:height(sx,sz)+.13+row.reach, landing:height(ex,ez)+.13};
     if(Number.isFinite(ends.release)&&Number.isFinite(ends.landing))cycleEnds.set(row,ends);
   }
   const {release,landing}=ends;
