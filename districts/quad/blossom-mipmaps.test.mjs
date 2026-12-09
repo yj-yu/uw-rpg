@@ -53,3 +53,24 @@ test('mip RGB averages linear light with alpha weights',()=>{
   const weighted=new Uint8Array([0,0,0,255,255,255,255,85,0,255,0,0,255,0,0,0]);
   assert.deepEqual(Array.from(blossomMipmaps(weighted,2)[1].data),[137,137,137,85]);
 });
+
+test('deep blossom mips retain exact base alpha mass before final quantization',()=>{
+  const rgba=new Uint8Array(4*4*4);
+  // Four 2x2 blocks have alpha sums 2, 2, 2, 1. Rounding each
+  // intermediate block would produce 1,1,1,0 and incorrectly round the
+  // final alpha up to 1 instead of rounding the actual 7/16 down to 0.
+  for(const [x,y,a] of [[0,0,2],[2,0,2],[0,2,2],[2,2,1]]) {
+    rgba.set([255,0,0,a],4*(y*4+x));
+  }
+  const chain=blossomMipmaps(rgba,4);
+  assert.deepEqual(Array.from(chain.at(-1).data),[255,0,0,0]);
+});
+
+test('deep blossom RGB preserves sub-byte alpha weights from the original pixels',()=>{
+  const rgba=new Uint8Array(4*4*4);
+  rgba.set([255,0,0,1],0);
+  rgba.set([0,0,255,3],4*(2*4+2));
+  // Even a block whose intermediate alpha rounds to zero contributes its
+  // original red radiance to the final sample, in linear light.
+  assert.deepEqual(Array.from(blossomMipmaps(rgba,4).at(-1).data),[137,0,225,0]);
+});
