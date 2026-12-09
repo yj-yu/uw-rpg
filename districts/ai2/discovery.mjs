@@ -543,6 +543,13 @@ function attachWaterEvidence(target, terrain, world) {
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
     source:'Washington Ecology NHD / USACE Seattle District'
   };
+  // Compare both independently validated final-leg headings, not the
+  // player's camera or a route across the water. A zero-distance boundary
+  // has no meaningful bearing; do not fabricate a relative direction.
+  const bearing=target.waterEvidence.boundaryBearingDegrees;
+  const primary=relativeObservation(bearing,target.approach?.arrivalBearingDegrees);
+  const alternative=relativeObservation(bearing,target.alternativeApproach?.arrivalBearingDegrees);
+  if(primary)target.waterOrientationEvidence={primary,...(alternative?{alternative}:{})};
 }
 // Use the existing quest story slot so the journal does not need a second
 // renderer, save schema or reward path. These are virtual field notes, not
@@ -644,6 +651,11 @@ function withFieldNotes(target) {
     if(w.boundaryKind==='hole')notes.push('The nearest edge bounds an interior dry area in the mapped water polygon, not necessarily the mainland shoreline.');
     if(w.boundaryBearingDegrees!==null)
       notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
+    const orientation=target.waterOrientationEvidence;
+    if(orientation){
+      const describe=o=>o.direction+' ('+Math.abs(o.offsetDegrees)+' degrees)';
+      notes.push('Shoreline orientation: relative to the primary mapped arrival heading, the boundary is '+describe(orientation.primary)+(orientation.alternative?'; from the other validated entry, it is '+describe(orientation.alternative):'')+'. Compare in plan view only; this is not a verified line of sight or permission to approach the water.');
+    }
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
   }else if(target.osmId===66775791){
