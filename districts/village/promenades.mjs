@@ -34,6 +34,27 @@ export function paverReliefPixels(size=64){
 }
 
 
+// Adapt KAIST campus-roads.js pavementMaterial (blob 5cb227c85e1e7312c2d4a200917fa165273721f0):
+// sample one stable grain texel per staggered stone, fading subpixel variation.
+// Village's existing 0.24 m world UV repeat contains two half-height courses.
+// Shared roadGrain supplies the linear lookup; no photograph or extra geometry.
+export function applyVillageStoneTone(material,grain){
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.villageStoneGrain={value:grain};
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',
+   '#include <common>\nuniform sampler2D villageStoneGrain;');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+   vec2 tile=vMapUv*vec2(1.,2.);
+   vec2 fw=max(fwidth(tile),vec2(.0001));
+   tile.x+=.5*mod(floor(tile.y),2.);
+   vec2 c=floor(tile);
+   float fade=1.-smoothstep(.20,.98,max(fw.x,fw.y));
+   float shade=texture2D(villageStoneGrain,(mod(c,251.)+.5)/256.).b-.5;
+   diffuseColor.rgb*=1.+fade*shade*.26;`);
+ };
+ material.customProgramCacheKey=()=> 'village-stone-tone-v1';
+}
+
 const villagePaversByScene=new WeakMap();
 function villagePaverTextures(T,scene){
  let textures=villagePaversByScene.get(scene);
@@ -45,7 +66,10 @@ function villagePaverTextures(T,scene){
   const bumpMap=new T.DataTexture(paverReliefPixels(),64,64);
   bumpMap.wrapS=bumpMap.wrapT=T.RepeatWrapping;bumpMap.magFilter=T.LinearFilter;
   bumpMap.minFilter=T.LinearMipmapLinearFilter;bumpMap.generateMipmaps=true;bumpMap.needsUpdate=true;
-  textures={map,bumpMap};villagePaversByScene.set(scene,textures);
+  const {size,bytes}=roadGrain(),grain=new T.DataTexture(bytes,size,size);
+  grain.minFilter=grain.magFilter=T.NearestFilter;grain.generateMipmaps=false;
+  grain.needsUpdate=true;
+  textures={map,bumpMap,grain};villagePaversByScene.set(scene,textures);
  }
  return textures;
 }
@@ -324,8 +348,9 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry)
  const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
  if(g.groups.some(group=>group.materialIndex===0))plain.map=villageConcreteTexture(T,scene);
  if(g.groups.some(group=>group.materialIndex===1)){
-  const {map,bumpMap}=villagePaverTextures(T,scene);
+  const {map,bumpMap,grain}=villagePaverTextures(T,scene);
   units.map=map;units.bumpMap=bumpMap;units.bumpScale=.004;
+  applyVillageStoneTone(units,grain);
  }
  // At most two batches, regardless of the number of mapped road ways.
  const mesh=new T.Mesh(g,[plain,units]);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
