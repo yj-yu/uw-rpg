@@ -1337,7 +1337,18 @@ export function researchPlan(b) {
     const fixture=(mat,y,w,ht,d,part)=>panels.push({mat,x:(u+i)*ux+(v+side)*nx,y:h+y,z:(u+i)*uz+(v+side)*nz,w,ht,d,angle,roofFixture:true,roofEquipment:part,roofUnit:unit});
     fixture("black",.07,1.16,.14,1.02,"base");
     fixture("metal",.39,1.04,.50,.90,"housing");
-    fixture("black",.69,1.04,.10,.90,"vent");
+    // Recess the dark vent core by 25 mm and fit three metal louver courses
+    // on all four sides. These are illustrative details, not surveyed HVAC.
+    // The outer envelope, cap and roof placement remain unchanged.
+    fixture("black",.69,.99,.10,.85,"vent");
+    for(const dy of [-.032,0,.032])for(const s of [-1,1]){
+     const louver=(du,dv,w,d)=>panels.push({mat:"metal",
+      x:(u+i+du)*ux+(v+side+dv)*nx,y:h+.69+dy,
+      z:(u+i+du)*uz+(v+side+dv)*nz,w,ht:.014,d,angle,
+      roofFixture:true,roofEquipmentLouver:true,roofUnit:unit});
+     louver(0,s*.4375,1.04,.025);
+     louver(s*.5075,0,.025,.85);
+    }
     fixture("metal",.76,1.12,.04,.98,"cap");
    }
    // LMN / Tim Griffith and Mortenson aerial views show a dark flat-roof
