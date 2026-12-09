@@ -1,4 +1,5 @@
 import {mountCodex} from '../campus-codex.js';
+import {mapBounds,intersectsMap} from './minimap-bounds.js';
 import {DISTRICT_JOBS,dispatchMedal,districtReputation} from '../progression.js';
 // UW engine bridge for the directly imported Gwanak/POSTECH UI shells.
 export function mountCampusUI({world,player,orbit,keys,progress,landmarks,renderer,reset,interact}){
@@ -44,13 +45,16 @@ export function mountCampusUI({world,player,orbit,keys,progress,landmarks,render
  const menu=window.UWRPG.initGwanakUI(w);
  const hud=window.UWRPG.initGwanakPolish(w);
  const mini=$('mini'),c=mini.getContext('2d');
+ // Static OSM geometry: cache extents once rather than scanning every vertex per HUD refresh.
+ const miniRoads=D.r.map(r=>[r,mapBounds(r.p)]),miniBuildings=D.b.map(b=>[b,mapBounds(b.p)]);
  let last=-Infinity;const R=150;
  function drawMini(){
   const pos=progress.position||player.position,x=pos.x,z=pos.z,S=mini.width/(2*R),X=a=>(a-x)*S+mini.width/2,Z=b=>(b-z)*S+mini.height/2;
   c.fillStyle='#304537';c.fillRect(0,0,mini.width,mini.height);
   function path(p){c.beginPath();p.forEach((q,i)=>i?c.lineTo(X(q[0]),Z(q[1])):c.moveTo(X(q[0]),Z(q[1])))}
-  for(const r of D.r){if(r.tu||!r.p.length||!r.p.some(p=>Math.abs(p[0]-x)<R+80&&Math.abs(p[1]-z)<R+80))continue;path(r.p);c.strokeStyle=/foot|path|steps/.test(r.t)?'#acae91':'#dfd8b9';c.lineWidth=/foot|path|steps/.test(r.t)?1.1:2.5;c.stroke()}
-  for(const b of D.b){if(Math.abs(b.c[0]-x)>R+60||Math.abs(b.c[1]-z)>R+60)continue;path(b.p);c.closePath();c.fillStyle='#c1b59b';c.fill()}
+  const halfZ=mini.height/(2*S),padding=4/S; // include stroke width at the canvas edge
+  for(const [r,bounds] of miniRoads){if(r.tu||!intersectsMap(bounds,x,z,R+padding,halfZ+padding))continue;path(r.p);c.strokeStyle=/foot|path|steps/.test(r.t)?'#acae91':'#dfd8b9';c.lineWidth=/foot|path|steps/.test(r.t)?1.1:2.5;c.stroke()}
+  for(const [b,bounds] of miniBuildings){if(!intersectsMap(bounds,x,z,R+padding,halfZ+padding))continue;path(b.p);c.closePath();c.fillStyle='#c1b59b';c.fill()}
   // Only the active, unvisited mapped rally stop is marked; clamp to the edge
   // when off-screen without claiming a walkable route or distance.
   const target=progress.jobTarget||codex.nextTarget;
