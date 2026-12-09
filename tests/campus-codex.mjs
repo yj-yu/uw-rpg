@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,63);
+assert.ok(denny);assert.equal(LORE.length,66);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -826,3 +826,32 @@ console.log('External stamp recovery reconciles only the pending open quiz');
  assert.ok(saved.founding&&saved['future-stamp']);assert.ok(cards.every(c=>saved[c.id]));
 }
 console.log('Missing Field Notebook: map-linked quiz gating, route and durable saves passed');
+
+
+// Research and arts rally uses existing map targets and durable stamp state.
+{
+ const rally=RALLIES.find(r=>r.id==='prototype-to-performance');
+ assert.ok(rally.story.startsWith('Fictional activity:'));
+ const cards=rally.stops.map(id=>LORE.find(c=>c.id===id));
+ assert.deepEqual(cards.map(c=>c.place),['Paul G. Allen Center','Bill & Melinda Gates Center','Meany Hall']);
+ assert.equal(nextRallyCard(rally,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const state={state:{visited:[]}};
+ let view=mountCodex({progress:state,landmarks});view.open();
+ button('Campus quests');button('Follow From Prototype to Performance');
+ for(const card of cards){
+  const target=landmarks.find(p=>p.name===card.place);
+  assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(view.nextTarget.name,card.place);const before=view.count;
+  button('Next quest step');assert.ok(has('Real campus fact:'));
+  button(card.options[(card.answer+1)%3]);assert.equal(view.count,before);
+  button(card.options[card.answer]);assert.equal(view.count,before);assert.ok(has('Visit '+card.place));
+  state.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(view.count,before+1);
+  button(card.options[card.answer]);assert.equal(view.count,before+1);
+ }
+ assert.equal(view.nextTarget,null);assert.ok(has('Quest complete!'));
+ view=mountCodex({progress:state,landmarks});view.open();assert.equal(view.count,4);
+ const saved=JSON.parse(store.get('uw-campus-codex-v1'));assert.ok(saved.founding&&saved['future-stamp']);assert.ok(cards.every(c=>saved[c.id]));
+}
+console.log('From Prototype to Performance: mapped stops, quiz gating, route and durable saves passed');
