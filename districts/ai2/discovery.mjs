@@ -317,15 +317,19 @@ function hasBoundaryArea(ring) {
   if(!Array.isArray(ring)||ring.length<4||!Array.from(ring).every(point)||
      ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]||
      new Set(ring.map(p=>p.join(','))).size<3)return false;
+  const twiceArea=signedDoubleArea(ring);
+  // Only reject effectively zero area at the mapped millimetre scale.
+  return Number.isFinite(twiceArea)&&Math.abs(twiceArea)>2e-6;
+}
+// Shared local-metre shoelace calculation for validated water/building rings.
+function signedDoubleArea(ring) {
   const [x0,z0]=ring[0];
   let twiceArea=0;
   for(let i=1;i<ring.length;i++){
     const [ax,az]=ring[i-1],[bx,bz]=ring[i];
     twiceArea+=(ax-x0)*(bz-z0)-(bx-x0)*(az-z0);
   }
-  // Only reject effectively zero area at the mapped millimetre scale.
-  // This is not a full topology validator or a new hydrography model.
-  return Number.isFinite(twiceArea)&&Math.abs(twiceArea)>2e-6;
+  return twiceArea;
 }
 // Reuse the exact ray-crossing predicate from systems/terrain.js for this
 // evidence-only guard. Reject holes touching or crossing the outer boundary,
@@ -430,6 +434,23 @@ function attachCommonsEvidence(target,world){
   target.commonsEvidence={osmId:b.id,address:'3800 Latona Avenue Northeast',
     exteriorDistanceMetres:Math.round(distance*10)/10,
     source:'https://www.openstreetmap.org/relation/16056550'};
+  // The exterior distance remains useful if courtyard data is missing or
+  // malformed. Area evidence requires the entire relation, not a clipped
+  // polygon or an assumed solid rectangle. Reuse the shoreline topology guards.
+  const holes=b.holes;
+  if(!Array.isArray(holes)||!Array.from(holes).every(h=>simpleBoundary(h)&&strictlyContainedHole(h,b.points)))return;
+  for(let i=0;i<holes.length;i++){
+    for(let j=0;j<i;j++)if(!disjointHoles(holes[i],holes[j]))return;
+  }
+  if(![b.points,...holes].every(r=>r.every(([x,z])=>distanceToCoverageEdge({x,z},world)>.002)))return;
+  const gross=Math.abs(signedDoubleArea(b.points))/2;
+  const opening=holes.map(h=>Math.abs(signedDoubleArea(h))/2).sort((a,b)=>a-b).reduce((sum,a)=>sum+a,0);
+  const net=gross-opening;
+  if(!Number.isFinite(net)||net<=0)return;
+  // Round only presentation values; retain the unrounded difference first.
+  target.commonsFootprintEvidence={outerAreaSquareMetres:Math.round(gross),
+    interiorOpeningSquareMetres:Math.round(opening),netFootprintSquareMetres:Math.round(net),
+    interiorRingCount:holes.length};
 }
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
@@ -589,6 +610,9 @@ function withFieldNotes(target) {
   if(target.commonsEvidence){
     const c=target.commonsEvidence;
     notes.push('Northlake Commons field task: compare the mapped building exterior at '+c.address+' (OSM relation 16056550), '+c.exteriorDistanceMetres.toFixed(1)+' m away in plan view, with the local walking approach. This is not a route, entrance location, or permission to enter.');
+    const f=target.commonsFootprintEvidence;
+    if(f)notes.push('Mapped plan-view research: the outer footprint encloses about '+f.outerAreaSquareMetres+' square metres; mapped interior openings total about '+f.interiorOpeningSquareMetres+' square metres, leaving a net footprint of about '+f.netFootprintSquareMetres+' square metres. Compare the courtyard opening with the exterior; this is not usable floor area, surveyed dimensions, or a claim of public access.');
+    else notes.push('Complete footprint area evidence unavailable; do not assume the courtyard is filled.');
   }
   if(target.waterEvidence){
     const w=target.waterEvidence;
