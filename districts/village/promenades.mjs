@@ -77,6 +77,7 @@ function villagePaverTextures(T,scene){
 import {flowlineSides,triangleHeight} from '../../systems/terrain.js';
 import {streetVisualWidth,appendPedestrianArea,roadGrain} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
+import {crownGeometry,leafMaterial} from '../../systems/tree-geometry.js';
 import {walkLine,validParcelRing,terrainClip as clipToTerrain} from '../../systems/landcover.js';
 // Extracted from PR #35 (blob ef6e7ec53c14d7c15034941c15ba6106c5b79c6a).
 // KAIST crossing classification; Seattle traffic islands stay in shared streets.
@@ -689,11 +690,57 @@ export function villagePavedFootprintClearance(world){
  return makeVillageRingLookup(rings);
 }
 
+// Adapt KAIST riverPlants bounded jittered parcel sampling and reuse its
+// existing authorized UW crownGeometry/leafMaterial. Individual shrubs
+// are visual proxies, not surveyed plants.
+export function villageGardenSites(world,blocked,height){
+ const center=villageCenter(world);if(!center)return [];
+ const sites=[],step=3.2,limit=96;
+ let seed=346911;
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const areas=(world.areas||[]).filter(a=>a.tags?.leisure==='garden'&&isGroundTagged(a.tags)&&validClosedRing(a.points));
+ for(const area of areas){
+  const b=ringBounds(area.points),x0=Math.max(b.minX,center[0]-RADIUS),x1=Math.min(b.maxX,center[0]+RADIUS);
+  const z0=Math.max(b.minZ,center[1]-RADIUS),z1=Math.min(b.maxZ,center[1]+RADIUS);
+  if(x0>=x1||z0>=z1)continue;
+  for(let z=z0;z<z1;z+=step)for(let x=x0;x<x1;x+=step){
+   if(sites.length>=limit)return sites;
+   const px=x+random()*step,pz=z+random()*step,radius=.48+random()*.27,h=.48+random()*.34,turn=random(),tone=random();
+   if(px>x1||pz>z1)continue;
+   const hit=ringClearance(px,pz,b.ring);
+   if(!hit.inside||hit.edge<radius+.15||!villageFurnitureFootprintFree(world,blocked,px,pz,radius)||
+      !villageFurnitureFlatOK(height,px,pz,radius)||sites.some(s=>Math.hypot(px-s.x,pz-s.z)<2.5))continue;
+   sites.push({id:area.id,x:px,z:pz,y:height(px,pz),radius,h,turn,tone});
+  }
+ }
+ return sites;
+}
+export function addVillageGardenShrubs(T,scene,sites,material){
+ if(!sites.length)return null;
+ const geometry=crownGeometry(T,true,false),p=geometry.attributes.position;
+ let radius=0;
+ for(let i=0;i<p.count;i++)radius=Math.max(radius,Math.hypot(p.getX(i),p.getZ(i)));
+ geometry.computeBoundingBox();
+ const {min,max}=geometry.boundingBox,span=max.y-min.y;
+ geometry.translate(0,-min.y,0);geometry.scale(1/radius,1/span,1/radius);
+ const mesh=new T.InstancedMesh(geometry,material??leafMaterial(T,0xffffff),sites.length);
+ const object=new T.Object3D(),color=new T.Color();
+ sites.forEach((s,i)=>{
+  object.position.set(s.x,s.y-.035,s.z);object.rotation.y=s.turn*2*Math.PI;
+  object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();mesh.setMatrixAt(i,object.matrix);
+  mesh.setColorAt(i,color.set(s.tone>.54?0x526b3c:0x3e5833).multiplyScalar(.90+.19*s.tone));
+ });
+ mesh.name='University Village mapped garden shrub proxies';mesh.userData.sites=sites;
+ mesh.computeBoundingSphere();scene.add(mesh);return mesh;
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:villageFurnitureInputRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world),nearRoad=villageRoadFootprintClearance(world),nearPaving=villagePavedFootprintClearance(world);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearPlanting(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||nearPaving(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
+ const occupied=(x,z,r)=>blocked(x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||nearPaving(x,z,r);
+ addVillageGardenShrubs(T,scene,villageGardenSites(world,occupied,height));
+ return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r),center,height);
 }
