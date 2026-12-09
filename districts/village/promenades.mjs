@@ -235,7 +235,22 @@ export function promenadeDrape(geometry){
  const subdivide=clipToTerrain([x0,z0,x1,z1],geometry);
  const height=(x,z)=>triangleHeight(grid,values,x,z);
  const contains=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&x>=x0&&x<=x1&&z>=z0&&z<=z1;
- return {height,ground:geometry,contains,split(points,emit){
+ // Directly adapt Quad #253 (18cd7f2e, blob d2cbb6bbd2ab06dc14f46b934f920fafcf9c08f5)
+ // to the already validated KAIST-diagonal grid. Do not clamp off-grid vertices.
+ const n=geometry.attributes.normal;
+ const normal=n?.itemSize===3&&n.count===pos.count?(x,z)=>{
+  if(!contains(x,z))return null;
+  const u=Math.max(0,Math.min(nx,(x-x0)/gx)),v=Math.max(0,Math.min(nz,(z-z0)/gz));
+  const col=Math.min(nx-1,Math.floor(u)),row=Math.min(nz-1,Math.floor(v));
+  const a=u-col,b=v-row,nw=row*stride+col,ne=nw+1,sw=nw+stride,se=sw+1;
+  const sample=read=>a+b<=1
+   ?read(nw)*(1-a-b)+read(ne)*a+read(sw)*b
+   :read(se)*(a+b-1)+read(sw)*(1-a)+read(ne)*(1-b);
+  const sx=sample(k=>n.getX(k)),sy=sample(k=>n.getY(k)),sz=sample(k=>n.getZ(k));
+  const length=Math.hypot(sx,sy,sz);
+  return length>0&&Number.isFinite(length)&&sy>0?[sx/length,sy/length,sz/length]:null;
+ }:null;
+ return {height,ground:geometry,contains,normal,split(points,emit){
   // Reject nonfinite coordinates too; retain UV payloads after x/z.
   if(!Array.isArray(points)||points.length<3||typeof emit!=='function')return false;
   for(const q of points)if(!Array.isArray(q)||q.length<2||!contains(q[0],q[1]))return false;
@@ -320,7 +335,17 @@ export function pavingGeometry(T,roads,height,groundGeometry){
  g.setAttribute('color',new T.Float32BufferAttribute(bins.flatMap(b=>b.colors),3));
  g.setAttribute('uv',new T.Float32BufferAttribute(bins.flatMap(b=>b.uv),2));
  let offset=0;bins.forEach((b,i)=>{const n=b.pos.length/3;if(n)g.addGroup(offset,n,i);offset+=n;});
- g.computeVertexNormals();if(offset)g.computeBoundingSphere();return g;
+ g.computeVertexNormals();
+ // Keep the clipped pavement lighting continuous with the terrain. Invalid
+ // or off-grid faces retain all three original geometric normals.
+ if(drape?.normal){
+  const p=g.attributes.position,n=g.attributes.normal;
+  for(let i=0;i<p.count;i+=3){
+   const samples=[0,1,2].map(j=>drape.normal(p.getX(i+j),p.getZ(i+j)));
+   if(samples.every(Boolean))for(let j=0;j<3;j++)n.setXYZ(i+j,...samples[j]);
+  }
+ }
+ if(offset)g.computeBoundingSphere();return g;
 }
 // Reuse the shared KAIST-derived Seattle roadGrain and concrete tint bake
 // (systems/streets.js blob 7a4d78618451df307f318694fca2464da8f60d36).
