@@ -93,3 +93,7 @@ Retain the existing KAIST-derived `drapeTriangles` shared vertex cache and Villa
 
 ### Weld exact rendered turf vertices (2026-12-10)
 Extend the existing authorized KAIST-derived `drapeTriangles` cache cleanup (campus-surface-mesh.js blob 4c60c67544ac3da492a296d1144c86561896028e). Its 1e-5 m source cache can retain different IDs that become identical Float32 XZ coordinates. Canonicalize exact rendered XZ aliases before face deduplication and compaction; the existing Seattle DEM re-sampling already assigns the same final Y to that XZ. No tolerance-based snapping, new coordinates, parcel changes, collision, texture or draw batches. Regression covers duplicate faces with different source IDs, shared adjacent faces, and a nearby distinct Float32 vertex. This is mesh cleanup, not a new survey or imagery claim.
+
+
+### Concrete aggregate macro tone (2026-12-10)
+Adapt the authorized KAIST `campus-roads.js` `pavementMaterial` 59 m world-space mottling and .12 concrete modulation (blob `5cb227c85e1e7312c2d4a200917fa165273721f0`). The existing plain Village material samples its existing linear aggregate map at the donor's macro scale, reversing the pale aggregate bake for a subtle neutral contrast. No extra texture, geometry, draw batch, OSM/DEM/collision change or donor photograph. The material batch includes generic paving as well as explicit concrete, and the contrast is illustrative rather than surveyed. Isolated shader-source and numeric checks plus the existing Three.js/WebGL review cover the change; actual visible effect remains to be verified.
