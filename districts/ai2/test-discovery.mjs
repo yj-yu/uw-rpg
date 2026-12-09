@@ -1274,3 +1274,31 @@ test('water profile comparison omits blocked alternatives and unavailable lake e
   assert.equal(q.waterApproachEvidence,undefined);
   assert(!q.story.includes('Sampled local model ground minus Lake Union level'));
 });
+
+
+test('Waterway 15 compares independently mapped boundary offsets at validated approach endpoints',()=>{
+  const road={...water,points:[[0,0],[20,0]]};
+  const w={...world,roads:[road]};
+  const lake={name:'Lake Union',level:5.669,outer:[[20,-5],[30,-5],[30,5],[20,5],[20,-5]],holes:[]};
+  const terrain={...terrainStub(()=>7),polygons:[lake]};
+  const [p]=append([],w,open,terrain);
+  assert.deepEqual(p.waterBoundaryOffsetEvidence,{primary:{entryDistanceMetres:16,checkpointDistanceMetres:10,changeMetres:-6},alternative:{entryDistanceMetres:4,checkpointDistanceMetres:10,changeMetres:6}});
+  assert(p.story.includes('primary 16.0 to 10.0 m; alternative 4.0 to 10.0 m'));
+  const [q]=append([],{...w,roads:[{...road,points:road.points.slice().reverse()}]},open,terrain);
+  assert.deepEqual(q.waterBoundaryOffsetEvidence,p.waterBoundaryOffsetEvidence);
+});
+test('Waterway 15 boundary offsets omit blocked entries and independently reject clipped evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[20,-5],[30,-5],[30,5],[20,5],[20,-5]],holes:[]};
+  const terrain={...terrainStub(()=>7),polygons:[lake]};
+  const [p]=append([],w,x=>x>11.5,terrain);
+  assert.deepEqual(p.waterBoundaryOffsetEvidence,{primary:{entryDistanceMetres:16,checkpointDistanceMetres:10,changeMetres:-6}});
+  const [q]=append([],w,open,{...terrain,polygons:[]});
+  assert.equal(q.waterBoundaryOffsetEvidence,undefined);
+  const scale=111320*Math.cos(w.origin[1]*Math.PI/180);
+  const clipped={...w,bounds:[w.bounds[0],w.origin[0]-1/scale,w.bounds[2],w.bounds[3]]};
+  const [c]=append([],clipped,open,terrain);
+  assert(c.waterEvidence);
+  assert(c.alternativeApproach);
+  assert.deepEqual(c.waterBoundaryOffsetEvidence,{alternative:{entryDistanceMetres:4,checkpointDistanceMetres:10,changeMetres:6}});
+});
