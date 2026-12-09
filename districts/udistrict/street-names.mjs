@@ -89,7 +89,7 @@ export function signPanelVertices(site,height,offset=0){
 // SDOT support IDs may be reused at separated block-face points; check all
 // accepted supports for the same ID, not only the last encountered point.
 export function streetNameRenderPlan(plan,height){
- const sites=[],poles=[],poleKeys=new Map();
+ const sites=[],poles=[],brackets=[],poleKeys=new Map();
  let rejectedTerrain=0,rejectedGeometry=0;
  for(const s of plan.sites){
   if(!s||![s.x,s.z,s.yaw,s.width,s.panelHeight].every(Number.isFinite)||
@@ -113,6 +113,16 @@ export function streetNameRenderPlan(plan,height){
   if(![s.x,s.z,...signPanelVertices(site,()=>base,faceOffset)].every(n=>Number.isFinite(Math.fround(n)))){
    rejectedGeometry++;continue;
   }
+  // Nearby SDOT records sharing a support can have distinct mapped points.
+  // Keep the blade at its recorded anchor and bridge the visual gap with
+  // an illustrative metal mounting arm, rather than moving the pole or sign.
+  if(pole){
+   const dx=s.x-pole.x+Math.sin(s.yaw)*bladeCenter;
+   const dz=s.z-pole.z+Math.cos(s.yaw)*bladeCenter;
+   const length=Math.hypot(dx,dz);
+   if(length>.06)brackets.push({x:pole.x+dx/2,z:pole.z+dz/2,y:mountY,
+    yaw:Math.atan2(dx,dz),length:length+.025});
+  }
   sites.push(site);
   if(pole){
    pole.stackTop=stackTop;
@@ -122,13 +132,13 @@ export function streetNameRenderPlan(plan,height){
    poles.push(support);prior.push(support);poleKeys.set(key,prior);
   }
  }
- return {sites,poles,rejectedTerrain,rejectedGeometry};
+ return {sites,poles,brackets,rejectedTerrain,rejectedGeometry};
 }
 export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.createElement('canvas')){
- const {sites,poles,rejectedTerrain,rejectedGeometry}=streetNameRenderPlan(plan,height);
- const group=new T.Group();group.name='U District SDOT street-name signs';group.userData={count:sites.length,planned:plan.sites.length,poleCount:poles.length,rejectedTerrain,rejectedGeometry,renderedIds:sites.map(s=>s.id),rejected:plan.rejected};
+ const {sites,poles,brackets,rejectedTerrain,rejectedGeometry}=streetNameRenderPlan(plan,height);
+ const group=new T.Group();group.name='U District SDOT street-name signs';group.userData={count:sites.length,planned:plan.sites.length,poleCount:poles.length,bracketCount:brackets.length,rejectedTerrain,rejectedGeometry,renderedIds:sites.map(s=>s.id),rejected:plan.rejected};
  if(!sites.length){scene.add(group);return group;}
- // One atlas per 128 panels; one pole batch, one metal blade batch, one face batch per atlas.
+ // One atlas per 128 panels; one pole batch, one metal blade batch, one face batch per atlas, and an optional mounting-arm batch.
  const pm=new T.InstancedMesh(new T.CylinderGeometry(.037,.045,2.6,8),new T.MeshStandardMaterial({color:0x79878b,metalness:.65,roughness:.58}),poles.length),o=new T.Object3D();
  poles.forEach((s,i)=>{o.position.set(s.x,s.base+s.poleHeight/2,s.z);o.scale.set(1,s.poleHeight/2.6,1);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});pm.instanceMatrix.needsUpdate=true;pm.computeBoundingSphere();group.add(pm);
  // Solid backing and edges remain visible from the reverse side. Keep the
@@ -153,6 +163,16 @@ export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();
   const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
   group.add(new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.85,side:T.FrontSide})));
+ }
+ // One optional batch connects off-center blades to their shared pole.
+ if(brackets.length){
+  const arms=new T.InstancedMesh(new T.BoxGeometry(.035,.035,1),pm.material,brackets.length);
+  arms.name='SDOT street-name mounting arms';
+  brackets.forEach((b,i)=>{
+   o.position.set(b.x,b.y,b.z);o.rotation.set(0,b.yaw,0);o.scale.set(1,1,b.length);
+   o.updateMatrix();arms.setMatrixAt(i,o.matrix);
+  });
+  arms.instanceMatrix.needsUpdate=true;arms.computeBoundingSphere();group.add(arms);
  }
  scene.add(group);return group;
 }
