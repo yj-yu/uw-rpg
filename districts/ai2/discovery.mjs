@@ -412,6 +412,7 @@ function nearestOnSegment(target,start,end){
   const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
   return Number.isFinite(d)?{x,z,d}:null;
 }
+const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
 // Use the runtime relation already supplied by systems/landmark-sites.js,
 // not another hardcoded Seattle footprint. Only the exterior is compared.
 function attachCommonsEvidence(target,world){
@@ -422,18 +423,27 @@ function attachCommonsEvidence(target,world){
   if(tags.name!=='Northlake Commons'||tags.building!=='office'||
      tags['addr:housenumber']!=='3800'||tags['addr:street']!=='Latona Avenue Northeast'||
      !simpleBoundary(b.points)||ring(target.x,target.z,b.points))return;
-  let distance=Infinity;
+  let distance=Infinity,nearest=null,nearestSegment=null;
   for(let i=1;i<b.points.length;i++){
     const a=b.points[i-1],b1=b.points[i];
     const [start,end]=a[0]<b1[0]||(a[0]===b1[0]&&a[1]<=b1[1])?[a,b1]:[b1,a];
     const hit=nearestOnSegment(target,start,end);
-    if(hit)distance=Math.min(distance,hit.d);
+    if(!hit)continue;
+    const {x,z,d}=hit;
+    const segment=[start,end];
+    if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
+      distance=d;nearest=[x,z];nearestSegment=segment;
+    }
   }
   const coverage=distanceToCoverageEdge(target,world);
   if(!Number.isFinite(distance)||distance<=.002||!Number.isFinite(coverage)||distance+.002>=coverage)return;
   target.commonsEvidence={osmId:b.id,address:'3800 Latona Avenue Northeast',
     exteriorDistanceMetres:Math.round(distance*10)/10,
     source:'https://www.openstreetmap.org/relation/16056550'};
+  // Preserve an independent copy of the mapped edge for repeatable fieldwork.
+  target.commonsBoundaryEvidence={nearestXZ:nearest.map(v=>Math.round(v*100)/100||0),
+    segmentXZ:nearestSegment.map(p=>p.slice()),
+    bearingDegrees:(Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360};
   // The exterior distance remains useful if courtyard data is missing or
   // malformed. Area evidence requires the entire relation, not a clipped
   // polygon or an assumed solid rectangle. Reuse the shoreline topology guards.
@@ -469,7 +479,6 @@ function attachWaterEvidence(target, terrain, world) {
   }
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
-  const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
   for(const lake of lakes){
     if(!Array.isArray(lake.holes))return;
     // A hole cannot extend beyond the outer ring's bounding box. Reject
@@ -610,6 +619,8 @@ function withFieldNotes(target) {
   if(target.commonsEvidence){
     const c=target.commonsEvidence;
     notes.push('Northlake Commons field task: compare the mapped building exterior at '+c.address+' (OSM relation 16056550), '+c.exteriorDistanceMetres.toFixed(1)+' m away in plan view, with the local walking approach. This is not a route, entrance location, or permission to enter.');
+    const edge=target.commonsBoundaryEvidence;
+    if(edge)notes.push('Observe the mapped exterior edge at '+edge.bearingDegrees+' degrees from north; this is a plan-view bearing, not a confirmed facade, sightline, or entrance.');
     const f=target.commonsFootprintEvidence;
     if(f)notes.push('Mapped plan-view research: the outer footprint encloses about '+f.outerAreaSquareMetres+' square metres; mapped interior openings total about '+f.interiorOpeningSquareMetres+' square metres, leaving a net footprint of about '+f.netFootprintSquareMetres+' square metres. Compare the courtyard opening with the exterior; this is not usable floor area, surveyed dimensions, or a claim of public access.');
     else notes.push('Complete footprint area evidence unavailable; do not assume the courtyard is filled.');
