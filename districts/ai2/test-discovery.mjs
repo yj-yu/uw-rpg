@@ -1345,3 +1345,23 @@ test('a mapped loop beyond the validated six metres does not invalidate a straig
   assert.deepEqual(p.alternativeApproach.points,[[16,0],[10,0]]);
   assert.deepEqual(select({...w,roads:[{...road,points:road.points.slice().reverse()}]},open,()=>7),[p]);
 });
+
+
+test('crossing local entries are not presented as independent research approaches',()=>{
+  // Synthetic OSM-like geometry: each six-metre route is simple, but
+  // the two routes cross each other before reaching their checkpoint.
+  const road={...water,points:[[-1,3],[-3,1],[1,1],[-1,0],[4,3],[3,2],[1,3]]};
+  const w={...world,roads:[road]};
+  const [p]=select(w,open,()=>7);
+  assert(p);assert.deepEqual([p.x,p.z],[.25,.75]);
+  assert(p.approach);assert.equal(p.alternativeApproach,undefined);
+  assert.equal(p.alternativeApproachProfile,undefined);
+  const [q]=select({...w,roads:[{...road,points:road.points.slice().reverse()}]},open,()=>7);
+  assert.deepEqual(q,p);
+});
+test('straight opposing local entries may share the checkpoint itself',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const [p]=select(w,open,()=>7);
+  assert.deepEqual(p.approach.points,[[4,0],[10,0]]);
+  assert.deepEqual(p.alternativeApproach.points,[[16,0],[10,0]]);
+});
