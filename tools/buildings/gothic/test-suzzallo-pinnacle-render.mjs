@@ -37,6 +37,32 @@ function runRenderTests(site,create,THREE,check){
   check(create(THREE,{...entry,hasPinnacleBatch:true},site,origin,anchors,support)===null,'duplicate rejected');
   check(create(THREE,entry,site,origin,anchors,()=>null)===null,'missing support rejected');
   check(create(THREE,entry,site,origin,anchors,support,{distance:NaN})===null,'invalid LOD rejected');
+  if (typeof THREE.PerspectiveCamera === 'function') {
+    // Native CPU tests use the actual camera distance/hysteresis and raycast APIs.
+    const scene = new THREE.Scene(); scene.add(object);
+    const camera = new THREE.PerspectiveCamera(55, 1, .1, 1000);
+    scene.updateMatrixWorld(true);
+    const atDistance = (d) => {
+      camera.position.set(object.position.x, object.position.y, object.position.z + d);
+      camera.updateMatrixWorld(true); object.update(camera);
+    };
+    atDistance(64); check(high.visible && !low.visible, 'near camera uses high');
+    atDistance(66); check(!high.visible && low.visible, 'far camera uses low');
+    atDistance(60); check(!high.visible && low.visible, 'hysteresis retains low');
+    atDistance(56); check(high.visible && !low.visible, 'hysteresis returns high');
+    const [x,z]=project(anchors[0].lonLat);
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, anchors[0].y+10, z), new THREE.Vector3(0,-1,0));
+    const before=[]; object.raycast(ray,before);
+    check(before.length>0,'native ray intersects existing instance');
+    result.dispose();
+    check(scene.children.length===0,'dispose detaches scene root');
+    check(object.levels.length===0,'dispose removes LOD level references');
+    check(object.autoUpdate===false,'dispose disables automatic LOD updates');
+    object.update(camera);
+    check(!high.visible&&!low.visible,'disposed meshes cannot become visible');
+    const after=[]; object.raycast(ray,after);
+    check(after.length===0,'disposed root cannot raycast released instance');
+  }
   result.dispose();result.dispose();check(object.children.length===0,'idempotent cleanup');
 }
 function makeTestThree(){
