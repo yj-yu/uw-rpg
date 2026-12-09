@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -760,4 +760,40 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.deepEqual(outsideSmooth.attributes.normal.array,outsideFlat.attributes.normal.array);
  console.log('Village shared DEM normals:',p.count,'vertices,',changed,'changed');
  for(const g of [ground,noNormals,flat,smooth,invalid,fallback,outsideFlat,outsideSmooth])g.dispose();
+}
+
+
+{
+ const [cx,cz]=villageCenter(world);
+ const ring=[[0,0],[16,0],[16,16],[0,16],[0,0]].map(([x,z])=>[cx+x,cz+z]);
+ const area={id:100,tags:{leisure:'garden'},points:ring};
+ const fixture={origin:world.origin,areas:[area,{...area,id:101,tags:{...area.tags,layer:'1'}}]};
+ const snapshot=JSON.stringify(fixture),height=(x,z)=>2+(x-cx)*.01;
+ const sites=villageGardenSites(fixture,()=>false,height);
+ assert(sites.length>0);assert.deepEqual(sites,villageGardenSites(fixture,()=>false,height));
+ assert.equal(JSON.stringify(fixture),snapshot);
+ assert.equal(villageGardenSites(fixture,()=>true,height).length,0);
+ for(const s of sites){
+  assert.equal(s.id,100);assert(s.x-cx>=s.radius+.15&&cx+16-s.x>=s.radius+.15);
+  assert(s.z-cz>=s.radius+.15&&cz+16-s.z>=s.radius+.15);assert.equal(s.y,height(s.x,s.z));
+ }
+ const scene=new T.Scene(),material=new T.MeshStandardMaterial({vertexColors:true});
+ const mesh=addVillageGardenShrubs(T,scene,sites,material),matrix=new T.Matrix4(),v=new T.Vector3();
+ assert.equal(mesh.count,sites.length);assert.equal(scene.children.length,1);
+ for(let i=0;i<sites.length;i++){
+  const s=sites[i];mesh.getMatrixAt(i,matrix);
+  for(let j=0;j<mesh.geometry.attributes.position.count;j++){
+   v.fromBufferAttribute(mesh.geometry.attributes.position,j).applyMatrix4(matrix);
+   assert(Math.hypot(v.x-s.x,v.z-s.z)<=s.radius+.0002);
+   assert(v.y>=s.y-.035-.0002&&v.y<=s.y-.035+s.h+.0002);
+  }
+ }
+ assert.equal(addVillageGardenShrubs(T,scene,[],material),null);
+ mesh.geometry.dispose();material.dispose();
+ const guards=[villageTreeClearance(world,()=>false),villageParkingClearance(world),villageDedicatedAreaClearance(world),villageCrossingClearance(world),villageStairClearance(world),villageRoadFootprintClearance(world),villagePavedFootprintClearance(world)];
+ const occupied=(x,z,r)=>guards.some(fn=>fn(x,z,r));
+ const mapped=villageGardenSites(world,occupied,()=>0);
+ assert(mapped.length>0,'Expected candidate sites in mapped Village gardens');
+ assert(mapped.every(s=>!occupied(s.x,s.z,s.radius)));
+ console.log('Village garden proxy CPU candidates:',mapped.length,'mapped garden IDs:',new Set(mapped.map(s=>s.id)).size);
 }
