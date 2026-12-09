@@ -115,3 +115,15 @@ test('mapped OSM way 30925036 fills the actual exposed bend without moving its p
   assert.ok(rings.some(r=>Math.abs(area(r)-.06415513754)<1e-7));
   assert.equal(JSON.stringify(r),before);
 });
+
+test('repeated OSM bend vertices retain the same bevel and do not mutate the source', () => {
+  for (const sign of [-1,1]) {
+    const base=road([20,20],[40,20]);
+    base.points.push(fromQuad([40,20+sign*15]));
+    const repeated={...base,points:[base.points[0],base.points[1],base.points[1].slice(),base.points[1].slice(),base.points[2]]};
+    const snapshot=JSON.stringify(repeated);
+    assert.deepEqual(walkPolygons([repeated]),walkPolygons([base]));
+    assert.equal(walkPolygons([repeated]).length,3);
+    assert.equal(JSON.stringify(repeated),snapshot);
+  }
+});
