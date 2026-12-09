@@ -872,6 +872,15 @@ export function villageTuftGrade(matrix,height,x,z,radius){
  return true;
 }
 
+// Three r160 defaultnormal_vertex explicitly excludes sheared instance matrices.
+ // Keep the SNU Lambert material and patch only its instanced normal transform.
+ // The Village grade shear has determinant one and site scales are positive,
+ // so the cofactor matrix is inverse-transpose times a positive scalar.
+export function villageTuftNormalChunk(chunk){
+ const stock=/transformedNormal\s*\/=\s*vec3\(\s*dot\(\s*im\[\s*0\s*\],\s*im\[\s*0\s*\]\s*\),\s*dot\(\s*im\[\s*1\s*\],\s*im\[\s*1\s*\]\s*\),\s*dot\(\s*im\[\s*2\s*\],\s*im\[\s*2\s*\]\s*\)\s*\);\s*transformedNormal\s*=\s*im\s*\*\s*transformedNormal\s*;/;
+ return chunk.replace(stock,'transformedNormal = mat3( cross( im[1], im[2] ), cross( im[2], im[0] ), cross( im[0], im[1] ) ) * transformedNormal;');
+}
+
 export function addVillageGardenTufts(T,scene,sites,height){
  if(!sites.length)return null;
  const geometry=villageGardenTuftGeometry(T),p=geometry.attributes.position;
@@ -879,6 +888,10 @@ export function addVillageGardenTufts(T,scene,sites,height){
  // two-sided KAIST blade silhouette remains unchanged. Unlike the donor's
  // unlit grass, this responds to the Seattle day/night scene lighting.
  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+ material.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <defaultnormal_vertex>',villageTuftNormalChunk(T.ShaderChunk.defaultnormal_vertex));
+ };
+ material.customProgramCacheKey=()=> 'village-tuft-cofactor-normal-r160';
  const mesh=new T.InstancedMesh(geometry,material,sites.length);
  const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3();
  sites.forEach((s,i)=>{
