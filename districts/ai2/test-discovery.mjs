@@ -1328,3 +1328,20 @@ test('a retraced candidate falls back to a genuine continuous approach in either
   assert.equal(target.alternativeApproach,undefined);
   assert.deepEqual(select({...w,roads:[{...road,points:road.points.slice().reverse()}]},open,()=>7),[target]);
 });
+
+test('small closed mapped loops cannot manufacture a simple six-metre approach',()=>{
+  // Synthetic geometry only; every possible 6 m walk revisits the loop.
+  const road={...water,points:[[0,0],[1,0],[1,1],[0,1],[0,0],[1,0],[1,1],[0,1],[0,0]]};
+  const w={...world,roads:[road]};
+  assert.deepEqual(select(w,open,()=>7),[]);
+  assert.deepEqual(select({...w,roads:[{...road,points:road.points.slice().reverse()}]},open,()=>7),[]);
+});
+test('a mapped loop beyond the validated six metres does not invalidate a straight entry',()=>{
+  const road={...water,points:[[0,0],[20,0],[20,1],[21,1],[21,0],[20,0]]};
+  const w={...world,roads:[road]};
+  const [p]=select(w,open,()=>7);
+  assert.equal(p.x,10);
+  assert.deepEqual(p.approach.points,[[4,0],[10,0]]);
+  assert.deepEqual(p.alternativeApproach.points,[[16,0],[10,0]]);
+  assert.deepEqual(select({...w,roads:[{...road,points:road.points.slice().reverse()}]},open,()=>7),[p]);
+});

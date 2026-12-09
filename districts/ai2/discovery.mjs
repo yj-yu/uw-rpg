@@ -92,6 +92,15 @@ function validatedApproach(p, points, blocked, height, direction) {
       }
     }
     const travel=Math.min(length,remaining), steps=Math.ceil(travel/approachSampleSpacing);
+    // A local entry must be a simple path, not six metres accumulated by
+    // circling a small mapped loop. Check the actual travelled segment
+    // (including a partial final leg), never an unvisited continuation.
+    // Adjacent bends remain valid; the reversal guard above handles overlap
+    // with the immediately preceding leg.
+    const end=[x+(bx-x)*(travel/length),z+(bz-z)*(travel/length)];
+    for(let j=1;j<route.length-1;j++){
+      if(boundarySegmentsTouch(route[j-1],route[j],[x,z],end))return null;
+    }
     for(let j=1;j<=steps;j++){
       const f=(travel*j/steps)/length;
       const sample={x:x+(bx-x)*f,z:z+(bz-z)*f};
