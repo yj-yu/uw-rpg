@@ -3,10 +3,23 @@
 // up-axis quaternion and midpoint placement to UW's existing instancing.
 // Only the existing Yoshino crown centers supply endpoints. No new planting
 // coordinates, surveyed dimensions, random draws, or collision geometry.
+// CylinderGeometry uses U around the stem and V along it, the reverse of
+// the existing Yoshino TubeGeometry bark convention. Align only the side
+// vertices; end-cap UVs are planar and must remain untouched.
+export function createTwigGeometry(T) {
+  const geometry=new T.CylinderGeometry(.30,1,1,5,1,false);
+  const uv=geometry.getAttribute('uv'),index=geometry.getIndex();
+  const side=geometry.groups.find(g=>g.materialIndex===0);
+  const vertices=new Set();
+  for(let i=side.start;i<side.start+side.count;i++)vertices.add(index.getX(i));
+  for(const i of vertices)uv.setXY(i,uv.getY(i),uv.getX(i));
+  uv.needsUpdate=true;
+  return geometry;
+}
 export function addCherryTwigs(T,group,material,rows) {
   const valid=rows.filter(({a,b,r})=>Number.isFinite(r)&&r>0&&a.distanceTo(b)>.12);
   if(!valid.length)return null;
-  const mesh=new T.InstancedMesh(new T.CylinderGeometry(.30,1,1,5,1,false),material,valid.length);
+  const mesh=new T.InstancedMesh(createTwigGeometry(T),material,valid.length);
   const up=new T.Vector3(0,1,0),o=new T.Object3D(),axis=new T.Vector3(),tint=new T.Color();
   valid.forEach(({a,b,r},i)=>{
     axis.subVectors(b,a);
