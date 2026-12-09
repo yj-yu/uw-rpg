@@ -56,3 +56,32 @@ test('real Three.js tube keeps topology and UVs while recovering the nominal rad
   }
   g.dispose();
 });
+
+test('real Three.js seam normals use the area of every adjacent face, without changing indices or UVs',{skip:!T},()=>{
+  const path=new T.CatmullRomCurve3([
+    new T.Vector3(0,-.5,0),new T.Vector3(.13,-.23,0),
+    new T.Vector3(.25,.06,0),new T.Vector3(.12,.32,0),new T.Vector3(0,.5,0),
+  ]);
+  const rings=6,sides=10,stride=sides+1,g=new T.TubeGeometry(path,rings,1,sides);
+  const index=g.index,uv=g.attributes.uv.array.slice(),before=index.array.slice();
+  taperBranchRings(g,path,rings,sides);
+  assert.equal(g.index,index);
+  assert.deepEqual(g.index.array,before);
+  assert.deepEqual(g.attributes.uv.array,uv);
+  const p=g.attributes.position,n=g.attributes.normal;
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),face=new T.Vector3();
+  const sums=Array.from({length:rings+1},()=>new T.Vector3());
+  for(let i=0;i<index.count;i+=3){
+    const ids=[index.getX(i),index.getX(i+1),index.getX(i+2)];
+    a.fromBufferAttribute(p,ids[0]);b.fromBufferAttribute(p,ids[1]);c.fromBufferAttribute(p,ids[2]);
+    face.crossVectors(b.sub(a),c.sub(a));
+    for(const id of ids)if(id%stride===0||id%stride===sides)sums[Math.floor(id/stride)].add(face);
+  }
+  for(let ring=0;ring<=rings;ring++){
+    const want=sums[ring].normalize();
+    for(const id of [ring*stride,ring*stride+sides]){
+      assert(new T.Vector3().fromBufferAttribute(n,id).distanceTo(want)<1e-6);
+    }
+  }
+  g.dispose();
+});
