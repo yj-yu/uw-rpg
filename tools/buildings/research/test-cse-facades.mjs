@@ -302,6 +302,27 @@ for(const b of hits){
     assert(u+q.w/2<=(j+1)*bay-(pierWidth+.06)/2+1e-7);
    }
   }
+  const cleats=p.panels.filter(a=>a.allenTerraceCleat);
+  assert.equal(cleats.length,bays.length*2);
+  for(const j of bays){
+   const rail=terrace.find(a=>a.terraceBay===j&&a.allenTerraceRail==='bottom');
+   const along=a=>(a.x-rail.x)*Math.cos(rail.angle)-(a.z-rail.z)*Math.sin(rail.angle);
+   const outward=a=>(a.x-rail.x)*Math.sin(rail.angle)+(a.z-rail.z)*Math.cos(rail.angle);
+   const ends=cleats.filter(a=>a.terraceBay===j).sort((a,b)=>along(a)-along(b));
+   assert.equal(ends.length,2);
+   const pierWidth=Math.min(.45,bay*.15);
+   for(const [i,c] of ends.entries()){
+    assert.equal(c.mat,'metal');assert.equal(c.terraceEdge,e);
+    assert.equal(c.angle,rail.angle);assert.equal(c.y,rail.y);
+    assert.equal(c.w,.06);assert.equal(c.ht,rail.ht);assert.equal(c.d,.055);
+    assert.equal(Math.sign(along(c)),i===0?-1:1);
+    assert(Math.abs(Math.abs(along(c))-c.w/2-(rail.w/2-.01))<1e-7);
+    assert(Math.abs(Math.abs(along(c))+c.w/2-(bay/2-pierWidth/2+.01))<1e-7);
+    assert(Math.abs(outward(c)+.01)<1e-7);
+    assert(outward(c)-c.d/2>=-rail.d/2-1e-7);
+    assert(outward(c)+c.d/2<=rail.d/2+1e-7);
+   }
+  }
   const shades=p.panels.filter(a=>a.mat==='shade'&&a.d===.60);
   assert(shades.length>0);
   for(const a of shades){
@@ -2059,7 +2080,9 @@ for(const b of hits){
   const glazing=m.children.find(c=>c.name==='Allen facade and skylight glazing');
   const panes=p.panels.filter(a=>a.mat==='glass'&&!a.shape);
   assert(glazing?.isInstancedMesh);assert.equal(glazing.count,panes.length);
-  assert.equal(panes.length,345);assert.equal(panes.filter(a=>a.roofFixture).length,2);
+  assert.equal(panes.length,353);assert.equal(panes.filter(a=>a.roofFixture).length,2);
+  assert.equal(panes.filter(a=>a.allenTerraceRail==="glass").length,16);
+  assert.equal(panes.filter(a=>!a.allenTerraceRail).length,337);
   assert.notEqual(glazing.material,ends[0].material);
   assert.equal(ends[0].name,'Allen atrium gable glazing');
   assert.equal(ends[0].material.vertexColors,true);

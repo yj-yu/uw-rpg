@@ -128,6 +128,11 @@ export function researchPlan(b) {
      part("metal",0,h-.97,span,.06,.075,.31,"top");
      part("metal",0,h-1.80,span,.06,.075,.31,"bottom");
      part("metal",0,h-1.90,span,.14,.055,.31,"skirt");
+     // Estimated recessed end cleats bridge the lower rail-to-pier gap.
+     for(const side of [-1,1]){
+      add("metal",t+side*(span/2+.02),h-1.80,.06,.06,.055,.30);
+      Object.assign(panels.at(-1),{allenTerraceCleat:true,terraceEdge:e.i,terraceBay:j});
+     }
      for(const side of [-1,1])
       // Fit the post between the rail faces; retain the 10 mm glazing drain gap.
       part("metal",side*(span/2-.025),h-1.385,.05,.77,.075,.31,"post");
