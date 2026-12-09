@@ -40,3 +40,16 @@ test('paused walker stays planted when its path was blocked',()=>{
   crowd.update(.1,camera);
   assert.equal(walker.userData.last[1],.61);
 });
+
+test('malformed Northlake sidewalk cannot break the crowd or invent an anchor',()=>{
+  const anchors=[{name:'The Ave',x:0,z:0}];
+  const road=points=>({id:607520191,tags:{highway:'footway',footway:'sidewalk'},points});
+  for(const points of [undefined,[],[[0,0],null,[10,0]],[[0,0],[10,0],[NaN,0]]]){
+    assert.deepEqual(api.districtPedestrianPlaces([road(points)],anchors,()=>false),[['The Ave',0,0]]);
+    assert.equal(api.addCampusPedestrians({Group:api.Group},new api.Group(),[road(points)],()=>0,()=>false,anchors).count,0);
+  }
+  const valid=road([[0,0],[10,0]]);
+  assert.deepEqual(api.districtPedestrianPlaces([valid],anchors,()=>false),[['The Ave',0,0],['Ai2 Northlake',5,0]]);
+  assert.deepEqual(api.districtPedestrianPlaces([valid],anchors,x=>x===5),[['The Ave',0,0]]);
+  assert.deepEqual(api.districtPedestrianPlaces([valid,valid],anchors,()=>false),[['The Ave',0,0]]);
+});
