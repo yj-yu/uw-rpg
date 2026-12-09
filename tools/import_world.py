@@ -76,11 +76,16 @@ def checked_elements(elements, layer):
     return list(seen.values())
 
 
-def run_overpass_query(query, layer, require_nonempty=False):
+def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None):
     # Keep the normal POST mirror sequence. Some gateways reject POST or
     # return an HTML error page; try the equivalent short, read-only GET
     # query only after POST failover is exhausted. Do not retry rate limits
     # or valid but incomplete responses through this transport fallback.
+    # One import shares this set across the full query, tiles and optional
+    # layers. A 429 is a provider signal, not a reason to send more requests.
+    # A new import starts with a fresh set; no permanent mirror blacklist.
+    if blocked is None:
+        blocked = set()
     get_candidates = []
     encoded = urlencode({"data": query})
 
@@ -93,12 +98,16 @@ def run_overpass_query(query, layer, require_nonempty=False):
         return None
 
     for endpoint in OVERPASS_ENDPOINTS:
+        if endpoint in blocked:
+            continue
         try:
             candidate = request(endpoint, encoded.encode(),
                                 {"Content-Type": "application/x-www-form-urlencoded"})
         except (SystemExit, TimeoutError) as exc:
             print("Overpass mirror failed:", exc)
-            if str(exc) in {"Provider HTTP 405", "Provider HTTP 502",
+            if str(exc) == "Provider HTTP 429":
+                blocked.add(endpoint)
+            elif str(exc) in {"Provider HTTP 405", "Provider HTTP 502",
                             "Provider returned invalid JSON"}:
                 get_candidates.append(endpoint)
             continue
@@ -107,6 +116,8 @@ def run_overpass_query(query, layer, require_nonempty=False):
             return elements
         print("Overpass returned an incomplete or invalid response; trying another mirror")
     for endpoint in get_candidates:
+        if endpoint in blocked:
+            continue
         url = endpoint + "?" + encoded
         if len(url) > 2048:
             continue
@@ -114,6 +125,8 @@ def run_overpass_query(query, layer, require_nonempty=False):
             candidate = request(url)
         except (SystemExit, TimeoutError) as exc:
             print("Overpass GET fallback failed:", exc)
+            if str(exc) == "Provider HTTP 429":
+                blocked.add(endpoint)
             continue
         elements = accepted(candidate)
         if elements is not None:
@@ -142,9 +155,11 @@ def core_complete(elements):
                     for e in elements))
 
 
-def core_elements():
+def core_elements(blocked=None):
+    if blocked is None:
+        blocked = set()
     try:
-        elements = run_overpass_query(core_query(BOUNDS), "core", True)
+        elements = run_overpass_query(core_query(BOUNDS), "core", True, blocked=blocked)
         if core_complete(elements):
             return elements
     except SystemExit:
@@ -158,7 +173,7 @@ def core_elements():
     combined = []
     for s,n in ((south,midlat),(midlat,north)):
         for w,e in ((west,midlon),(midlon,east)):
-            combined.extend(run_overpass_query(core_query((s,w,n,e)), "core tile"))
+            combined.extend(run_overpass_query(core_query((s,w,n,e)), "core tile", blocked=blocked))
     elements = checked_elements(combined, "core")
     if elements is None or not core_complete(elements):
         raise SystemExit("Incomplete or conflicting OSM core tiles")
@@ -184,15 +199,16 @@ def osm(output):
                 if len(points)>=4 and points[0]==points[-1] and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
             elif layer=="vegetation" and tags.get("natural")=="tree_row":tree_rows.append(item)
             elif layer=="water" and tags.get("waterway") in {"river","stream","canal","ditch"}:waterways.append(item)
-    parse_ways(core_elements(),"core")
-    parse_ways(run_overpass_query(land,"landcover"),"land")
-    vegetation_elements=run_overpass_query(vegetation,"vegetation")
+    blocked = set()
+    parse_ways(core_elements(blocked),"core")
+    parse_ways(run_overpass_query(land,"landcover",blocked=blocked),"land")
+    vegetation_elements=run_overpass_query(vegetation,"vegetation",blocked=blocked)
     for e in vegetation_elements:
         tags=e.get("tags",{})
         if e.get("type")=="node" and tags.get("natural")=="tree" and "lon" in e and "lat" in e:
             trees.append({"id":e["id"],"point":xy(e["lon"],e["lat"]),"tags":tags})
     parse_ways(vegetation_elements,"vegetation")
-    parse_ways(run_overpass_query(water,"waterways"),"water")
+    parse_ways(run_overpass_query(water,"waterways",blocked=blocked),"water")
     if not roads or not buildings:raise SystemExit("Empty OSM core layer")
     write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"waterways":waterways,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
     print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees, {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")
