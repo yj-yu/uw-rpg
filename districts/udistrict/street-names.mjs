@@ -140,7 +140,14 @@ export function paintStreetNames(T,scene,plan,height,canvasFactory=()=>document.
  if(!sites.length){scene.add(group);return group;}
  // One atlas per 128 panels; one pole batch, one metal blade batch, one face batch per atlas, and an optional mounting-arm batch.
  const pm=new T.InstancedMesh(new T.CylinderGeometry(.037,.045,2.6,8),new T.MeshStandardMaterial({color:0x79878b,metalness:.65,roughness:.58}),poles.length),o=new T.Object3D();
- poles.forEach((s,i)=>{o.position.set(s.x,s.base+s.poleHeight/2,s.z);o.scale.set(1,s.poleHeight/2.6,1);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});pm.instanceMatrix.needsUpdate=true;pm.computeBoundingSphere();group.add(pm);
+ // Extend the existing tapered support below the DEM, as in UW's signal mast.
+ // Keep the blade mounting level and mapped support anchor unchanged. The
+ // 0.12 m visual embedment is not a surveyed SDOT foundation dimension.
+ poles.forEach((s,i)=>{
+  const embed=.12,length=s.poleHeight+embed;
+  o.position.set(s.x,s.base+(s.poleHeight-embed)/2,s.z);
+  o.scale.set(1,length/2.6,1);o.updateMatrix();pm.setMatrixAt(i,o.matrix);
+ });pm.instanceMatrix.needsUpdate=true;pm.computeBoundingSphere();group.add(pm);
  // Solid backing and edges remain visible from the reverse side. Keep the
  // legend clear of both the metal and the pole to avoid z-fighting.
  const blades=new T.InstancedMesh(new T.BoxGeometry(1,1,bladeDepth),new T.MeshStandardMaterial({color:0x929b9d,metalness:.55,roughness:.55}),sites.length);
