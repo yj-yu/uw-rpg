@@ -50,8 +50,8 @@ try {
   const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(100,250,80);scene.add(sun);
   const terrain=makeTerrain(T,scene,await (await fetch('/data/terrain.json')).json());
   // Match the public game's DEM-clipped street surface, not the legacy box fallback.
-  buildStreets(T,scene,world.roads,terrain.height,terrain.ground);
-  const crossingGroup=paintCrosswalks(T,scene,plan,terrain.height);
+  buildStreets(T,scene,world.roads,terrain.height,terrain.ground.geometry);
+  const crossingGroup=paintCrosswalks(T,scene,plan,terrain.height,terrain.ground.geometry);
   const renderedCrossingIds=new Set(crossingGroup.userData.renderedIds);
   const renderedCrossings=plan.sites.filter(s=>renderedCrossingIds.has(s.id));
   if(!renderedCrossings.length)throw Error('No crossing rendered with valid DEM');
