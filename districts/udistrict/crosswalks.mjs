@@ -1,7 +1,8 @@
 // SDOT point inventory + mapped OSM road alignment. Only painted markings,
 // no new colliders or road topology. Geometry is illustrative, not a survey.
 // Use the existing KAIST/SNU-derived UW pavement width, including OSM units.
-import {streetVisualWidth,exteriorStreet} from '../../systems/streets.js';
+import {terrainClip} from '../../systems/landcover.js';
+import {streetVisualWidth,exteriorStreet,appendStreetTriangles} from '../../systems/streets.js';
 const motor=/^(primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
 export function crosswalkPlan(world,inventory){
  if(!Array.isArray(world?.origin)||world.origin.length!==2||!world.origin.every(Number.isFinite)||!Array.isArray(inventory?.features))return {sites:[],rejected:0};
@@ -56,10 +57,29 @@ export function markingRectangles(s){
  return out;
 }
 export const SDOT_PAINT_OFFSET=.095;
-export function paintCrosswalks(T,scene,plan,height=()=>0){
+export function paintCrosswalks(T,scene,plan,height=()=>0,ground=null){
+ // Use the exact same DEM triangle boundaries as the shared street renderer.
+ // The optional geometry preserves compatibility with legacy height-only callers.
+ const gp=ground?.attributes?.position;
+ const bounds=gp?[gp.getX(0),gp.getZ(0),gp.getX(gp.count-1),gp.getZ(gp.count-1)]:null;
+ const drape=bounds?terrainClip(bounds,ground):null;
  const positions=[],indices=[];
  const renderedIds=[];let rejectedTerrainOrGeometry=0;
  function rect(s,across,along,w,l,sitePositions,siteIndices){
+  if(drape){
+   const corner=(a,b)=>[s.x-s.uz*a+s.ux*b,s.z+s.ux*a+s.uz*b];
+   const ring=[corner(across-w/2,along-l/2),corner(across+w/2,along-l/2),
+     corner(across+w/2,along+l/2),corner(across-w/2,along+l/2)];
+   // A partially off-grid crossing is not a complete matched marking.
+   if(ring.some(([x,z])=>x<bounds[0]||x>bounds[2]||z<bounds[1]||z>bounds[3]))return false;
+   const dest={position:[],uv:[],index:[]};
+   appendStreetTriangles(dest,ring,height,SDOT_PAINT_OFFSET,drape);
+   if(!dest.index.length||!dest.position.every(n=>Number.isFinite(Math.fround(n))))return false;
+   const base=sitePositions.length/3;
+   for(const v of dest.position)sitePositions.push(v);
+   for(const i of dest.index)siteIndices.push(base+i);
+   return true;
+  }
   // Subdivide both axes so long edge lines and rungs follow nonlinear DEM
   // changes. Match UW's draped white paint (.071 + .02 m), with a 4 mm
   // separation. Keep matched location and road collision unchanged.
@@ -95,9 +115,9 @@ export function paintCrosswalks(T,scene,plan,height=()=>0){
  if(positions.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();group.add(new T.Mesh(g,new T.MeshStandardMaterial({color:0xf2efe7,roughness:.95,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))); }
  scene.add(group);return group;
 }
-export async function addUDistrictCrosswalks(T,scene,world,height=()=>0){
+export async function addUDistrictCrosswalks(T,scene,world,height=()=>0,ground=null){
  if(!world.origin)return null;
  const r=await fetch(new URL('./crosswalks.geojson',import.meta.url),{signal:AbortSignal.timeout(8000)});
  if(!r.ok)throw Error('Optional SDOT crosswalk inventory unavailable');
- return paintCrosswalks(T,scene,crosswalkPlan(world,await r.json()),height);
+ return paintCrosswalks(T,scene,crosswalkPlan(world,await r.json()),height,ground);
 }
