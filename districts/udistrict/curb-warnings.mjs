@@ -105,13 +105,15 @@ export function warningPlan(world,crossings,inventory){
  return {sites:out,rejected};
 }
 
+// A single offset resolver is shared by geometry and per-site batch accounting.
+const panelOffset=s=>[SIDEWALK_WARNING_OFFSET,MAPPED_SIDEWALK_WARNING_OFFSET].includes(s.panelOffset)?s.panelOffset:LEGACY_WARNING_OFFSET;
 export function warningGeometry(s,height,ground=null){
  // Reject an entire panel if any of its DEM samples is invalid. A single
  // NaN otherwise poisons the bounding sphere of every panel in its color batch.
  if(!s||![s.x,s.z,s.ux,s.uz,s.width,s.depth].every(Number.isFinite)||
     s.width<.5||s.width>4||s.depth<.1||s.depth>2||
     Math.abs(Math.hypot(s.ux,s.uz)-1)>1e-6)return null;
- const offset=[SIDEWALK_WARNING_OFFSET,MAPPED_SIDEWALK_WARNING_OFFSET].includes(s.panelOffset)?s.panelOffset:LEGACY_WARNING_OFFSET;
+ const offset=panelOffset(s);
  const panel=[],panelIndex=[],domes=[],domeIndex=[];
  let valid=true;
  const world=(u,v,h)=>{
@@ -154,15 +156,22 @@ export function paintWarnings(T,scene,plan,height,ground=null){
  const bins=new Map();
  for(const s of plan.sites){const g=warningGeometry(s,height,ground);
   if(!g){group.userData.rejectedTerrainOrGeometry++;continue;}
-  let b=bins.get(s.color);if(!b){b={p:[],i:[],d:[],di:[]};bins.set(s.color,b);}
+  let b=bins.get(s.color);if(!b){b={p:[],i:[],d:[],di:[],panels:[],domes:[]};bins.set(s.color,b);}
   group.userData.count++;group.userData.renderedIds.push(s.id);
   const bp=b.p.length/3,bd=b.d.length/3;
+  // Keep per-site vertex spans in the existing color batches. This makes
+  // mixed attached/separate sidewalk heights auditable without extra meshes.
+  const offset=panelOffset(s);
+  b.panels.push({id:s.id,start:bp,count:g.panel.length/3,offset});
+  b.domes.push({id:s.id,start:bd,count:g.domes.length/3,offset});
   for(const v of g.panel)b.p.push(v);for(const v of g.panelIndex)b.i.push(v+bp);
   for(const v of g.domes)b.d.push(v);for(const v of g.domeIndex)b.di.push(v+bd);
  }
- for(const [color,b] of bins)for(const [p,i,c] of [[b.p,b.i,color],[b.d,b.di,color]]){
+ for(const [color,b] of bins)for(const [p,i,c,kind,ranges] of [[b.p,b.i,color,'backing',b.panels],[b.d,b.di,color,'domes',b.domes]]){
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setIndex(i);geo.computeVertexNormals();geo.computeBoundingSphere();
-  group.add(new T.Mesh(geo,new T.MeshStandardMaterial({color:c,roughness:.9,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})));
+  const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({color:c,roughness:.9,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  mesh.userData.warningKind=kind;mesh.userData.warningRanges=ranges;
+  group.add(mesh);
  }
  scene.add(group);return group;
 }

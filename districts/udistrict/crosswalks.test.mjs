@@ -132,6 +132,38 @@ if(process.argv.includes('--real')){
 }
 
 import {warningPlan,warningGeometry,paintWarnings,warningSurfaceOffset,SIDEWALK_WARNING_OFFSET,MAPPED_SIDEWALK_WARNING_OFFSET,LEGACY_WARNING_OFFSET} from './curb-warnings.mjs';
+// Check each actual color-batched vertex against its own planned site's offset.
+// A global list of allowed offsets could silently accept the wrong sidewalk height.
+function verifyWarningBatches(group,sites,sample,tolerance){
+ const planned=new Map(sites.map(s=>[s.id,s]));
+ const seen={backing:new Set(),domes:new Set()};
+ let vertices=0;
+ for(const mesh of group.children){
+  const kind=mesh.userData.warningKind,ranges=mesh.userData.warningRanges;
+  assert(Object.hasOwn(seen,kind));
+  const attr=mesh.geometry.attributes.position;
+  let next=0;
+  for(const range of ranges){
+   assert.equal(range.start,next);
+   assert(Number.isInteger(range.count)&&range.count>0);
+   assert(!seen[kind].has(range.id),'Duplicate warning range');
+   const site=planned.get(range.id);
+   assert(site,'Rendered warning must have a planned site');
+   const expected=site.panelOffset??LEGACY_WARNING_OFFSET;
+   assert.equal(range.offset,expected);
+   for(let i=range.start;i<range.start+range.count;i++){
+    const dy=attr.getY(i)-sample(attr.getX(i),attr.getZ(i));
+    const error=kind==='backing'?Math.abs(dy-expected):Math.min(Math.abs(dy-expected),Math.abs(dy-expected-.005));
+    assert(error<tolerance,'Warning vertex must follow its own planned DEM offset: '+range.id);
+   }
+   seen[kind].add(range.id);next+=range.count;
+  }
+  assert.equal(next,attr.count,'Every batched vertex must belong to one warning');
+  vertices+=attr.count;
+ }
+ for(const ids of Object.values(seen))assert.deepEqual([...ids].sort(),[...group.userData.renderedIds].sort());
+ return vertices;
+}
 const ramp=(x,z,id,props={})=>point(x,z,id,{CATEGORY:'SINGLE',DETWARN_EXISTS:'Y',DETWARN_COLOR:'YELLOW',...props});
 const crossing={x:0,z:0,ux:0,uz:1,width:9,depth:3,id:'X1',roadId:1,roadName:'University Way NE'};
 const wp=warningPlan(world,{sites:[crossing]},{features:[ramp(5.4,0,1),ramp(5.4,0,1),ramp(-5.4,0,2),ramp(4.1,0,3),ramp(5.4,3,4),ramp(5.4,0,5,{DETWARN_EXISTS:'N'}),ramp(5.4,0,6,{CATEGORY:'SHARED'}),ramp(5.4,.1,7)]});
@@ -208,6 +240,17 @@ const mappedFallback=warningGeometry(mappedPanel,height);
 assert(mappedFallback);
 for(let i=0;i<mappedFallback.panel.length;i+=3)
  assert(Math.abs(mappedFallback.panel[i+1]-height(mappedFallback.panel[i],mappedFallback.panel[i+2])-MAPPED_SIDEWALK_WARNING_OFFSET)<1e-8);
+// Three same-color panels with distinct offsets must stay in the same two
+// draw batches; every vertex span must retain the individual site's height.
+const varied=[{...wp.sites[0],id:'legacy'},{...panel,id:'attached'},{...mappedPanel,id:'separate'}];
+const variedGroup=paintWarnings(T,new T.Scene(),{sites:varied,rejected:{}},height);
+assert.equal(variedGroup.children.length,2);
+assert(verifyWarningBatches(variedGroup,varied,height,1e-5)>0);
+const variedExact=paintWarnings(T,new T.Scene(),{sites:varied,rejected:{}},demHeight,ground);
+assert.equal(variedExact.children.length,2);
+assert(verifyWarningBatches(variedExact,varied,demHeight,1e-5)>0);
+const wrongPlan=varied.map(s=>s.id==='separate'?{...s,panelOffset:LEGACY_WARNING_OFFSET}:s);
+assert.throws(()=>verifyWarningBatches(variedGroup,wrongPlan,height,1e-5));
 const wg=warningGeometry(wp.sites[0],height);
 for(let i=0;i<wg.panel.length;i+=3)assert(Math.abs(wg.panel[i+1]-height(wg.panel[i],wg.panel[i+2])-.14)<1e-8);
 for(let i=0;i<wg.domes.length;i+=3){const y=wg.domes[i+1]-height(wg.domes[i],wg.domes[i+2]);assert(Math.abs(y-.14)<1e-8||Math.abs(y-.145)<1e-8);}
@@ -269,16 +312,9 @@ if(process.argv.includes('--real')){
  const group=paintWarnings(T,realScene,p,terrain.height,terrain.ground.geometry);
  assert.equal(group.userData.count,p.sites.length,'All matched warning panels must remain within the valid DEM');
  assert(group.children.length>0);
- let vertices=0;
- for(const mesh of group.children){
-  const attr=mesh.geometry.attributes.position;
-  vertices+=attr.count;
-  for(let i=0;i<attr.count;i++){
-   const dy=attr.getY(i)-terrain.height(attr.getX(i),attr.getZ(i));
-   assert(Math.min(...[LEGACY_WARNING_OFFSET,SIDEWALK_WARNING_OFFSET].flatMap(h=>[Math.abs(dy-h),Math.abs(dy-h-.005)]))<.003,'Warning vertices must follow actual DEM');
-  }
- }
+ const vertices=verifyWarningBatches(group,p.sites,terrain.height,.003);
  console.log('Explicit sidewalk-aligned panels:',p.sites.filter(s=>s.panelOffset===SIDEWALK_WARNING_OFFSET).length);
+ console.log('Separately mapped sidewalk-aligned panels:',p.sites.filter(s=>s.panelOffset===MAPPED_SIDEWALK_WARNING_OFFSET).length);
  console.log('Warning geometry vertices:',vertices,'inventory-width sites:',p.sites.filter(s=>s.widthSource.startsWith('SDOT')).length);
  fs.writeFileSync('udistrict-warning-review.json',JSON.stringify({source:ramps.source,records:ramps.features.length,matched:p.sites.length,rejected:p.rejected,sites:p.sites},null,2));
  console.log('SDOT warning panels:',ramps.features.length,'matched:',p.sites.length,'rejections:',JSON.stringify(p.rejected));
