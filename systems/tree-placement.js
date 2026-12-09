@@ -10,7 +10,10 @@ export function treeKind(tags={}){
 export function selectTreeLocations(trees,rows,blocked,walkLine){
   const cellSize=4, grid=new Map(), ids=new Set(), locations=[];
   const key=(x,z)=>Math.floor(x/cellSize)+','+Math.floor(z/cellSize);
-  const valid=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+  // Match the existing KAIST-derived walkLine guard in landcover.js: inspect
+  // both coordinates directly. Sparse arrays bypass Array.every and otherwise
+  // put undefined/NaN into the terrain sampler and instanced tree matrices.
+  const valid=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
   function near(x,z,r){
     for(let gx=Math.floor((x-r)/cellSize);gx<=Math.floor((x+r)/cellSize);gx++)
       for(let gz=Math.floor((z-r)/cellSize);gz<=Math.floor((z+r)/cellSize);gz++)
@@ -28,12 +31,12 @@ export function selectTreeLocations(trees,rows,blocked,walkLine){
   }
   // Exact OSM nodes take priority: nearby but distinct surveyed positions are not
   // collapsed into the previous four-metre rounding bucket.
-  for(const t of trees||[]){
+  for(const t of (Array.isArray(trees)?trees:[])){
     if(!t||!valid(t.point))continue;
     if(t.id!=null){if(ids.has(t.id))continue;ids.add(t.id);}
     insert(t.point,t.tags,false,t.id);
   }
   // Row samples are estimates and yield to exact nodes and earlier samples.
-  for(const r of rows||[])if(r)walkLine(r.points,8,(x,z)=>insert([x,z],r.tags,true,r.id));
+  for(const r of (Array.isArray(rows)?rows:[]))if(r)walkLine(r.points,8,(x,z)=>insert([x,z],r.tags,true,r.id));
   return locations;
 }

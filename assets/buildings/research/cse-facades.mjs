@@ -895,6 +895,11 @@ export function researchPlan(b) {
       // continuous 110 mm head rail; the old profiles overlapped the head
       // and protruded past the pane. Estimated sections, not surveyed.
       const postBottom=y+.05,postTop=y+fh-.11;
+      // Continuous lower metal shoe beneath the three existing uprights.
+      // Ed LaCasse's LMN_UW_039 shows a horizontal atrium grid; the
+      // 50 mm section is illustrative. Fit to the pane bottom and posts.
+      add("metal",t,y+.025,aw+.075,.05,.22,.18);
+      panels.at(-1).allenAtriumSill=true;
       for(const k of [-1,0,1]){
        add("metal",t+k*aw/2,(postBottom+postTop)/2,.075,postTop-postBottom,.22,.18);
        panels.at(-1).allenAtriumMullion=true;

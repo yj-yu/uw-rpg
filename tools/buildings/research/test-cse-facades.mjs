@@ -354,6 +354,17 @@ for(const b of hits){
    assert.equal(posts.length,3);
    const heads=p.panels.filter(q=>q.mat==='metal'&&q.ht===.11&&q.d===.22&&q.angle===pane.angle&&Math.abs(along(q))<1e-7&&Math.abs(q.y-pane.y-story/2+.055)<1e-8);
    assert.equal(heads.length,1);
+   const sills=p.panels.filter(q=>q.allenAtriumSill&&q.angle===pane.angle&&Math.abs(q.y-pane.y)<story/2);
+   assert.equal(sills.length,1);
+   const sill=sills[0];
+   assert.equal(sill.mat,'metal');assert.equal(sill.ht,.05);assert.equal(sill.d,.22);
+   assert(Math.abs(sill.w-pane.w-.075)<1e-8);
+   assert(Math.abs(along(sill))<1e-7&&Math.abs(outward(sill)-.08)<1e-7);
+   assert(Math.abs(sill.y+sill.ht/2-(pane.y-pane.ht/2))<1e-8);
+   for(const q of posts){
+    assert(Math.abs(q.y-q.ht/2-(sill.y+sill.ht/2))<1e-8);
+    assert(Math.abs(along(q))+q.w/2<=sill.w/2+1e-7);
+   }
    for(const q of posts){
     assert(Math.abs(q.y-q.ht/2-(pane.y-pane.ht/2))<1e-8);
     assert(Math.abs(q.y+q.ht/2-(heads[0].y-heads[0].ht/2))<1e-8);
