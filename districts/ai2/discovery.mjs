@@ -413,6 +413,15 @@ function nearestOnSegment(target,start,end){
   return Number.isFinite(d)?{x,z,d}:null;
 }
 const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
+// Compare compass bearings in walking order, not camera orientation or OSM node order.
+// Use the existing final-leg heading; this is an observation cue, not a route.
+function relativeObservation(bearing,heading) {
+  if(!Number.isInteger(bearing)||!Number.isInteger(heading)||
+     bearing<0||bearing>=360||heading<0||heading>=360)return null;
+  const offset=(bearing-heading+540)%360-180;
+  const direction=Math.abs(offset)<=15?'ahead':Math.abs(offset)>=165?'behind':offset>0?'right':'left';
+  return {arrivalHeadingDegrees:heading,offsetDegrees:offset,direction};
+}
 // Use the runtime relation already supplied by systems/landmark-sites.js,
 // not another hardcoded Seattle footprint. Only the exterior is compared.
 function attachCommonsEvidence(target,world){
@@ -444,6 +453,8 @@ function attachCommonsEvidence(target,world){
   target.commonsBoundaryEvidence={nearestXZ:nearest.map(v=>Math.round(v*100)/100||0),
     segmentXZ:nearestSegment.map(p=>p.slice()),
     bearingDegrees:(Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360};
+  const orientation=relativeObservation(target.commonsBoundaryEvidence.bearingDegrees,target.approach?.arrivalBearingDegrees);
+  if(orientation)target.commonsOrientationEvidence=orientation;
   // The exterior distance remains useful if courtyard data is missing or
   // malformed. Area evidence requires the entire relation, not a clipped
   // polygon or an assumed solid rectangle. Reuse the shoreline topology guards.
@@ -621,6 +632,8 @@ function withFieldNotes(target) {
     notes.push('Northlake Commons field task: compare the mapped building exterior at '+c.address+' (OSM relation 16056550), '+c.exteriorDistanceMetres.toFixed(1)+' m away in plan view, with the local walking approach. This is not a route, entrance location, or permission to enter.');
     const edge=target.commonsBoundaryEvidence;
     if(edge)notes.push('Observe the mapped exterior edge at '+edge.bearingDegrees+' degrees from north; this is a plan-view bearing, not a confirmed facade, sightline, or entrance.');
+    const orientation=target.commonsOrientationEvidence;
+    if(orientation)notes.push('Orientation task: relative to the primary mapped arrival heading, the exterior observation is '+orientation.direction+' ('+Math.abs(orientation.offsetDegrees)+' degrees). This is a plan-view cue, not camera guidance or a verified line of sight.');
     const f=target.commonsFootprintEvidence;
     if(f)notes.push('Mapped plan-view research: the outer footprint encloses about '+f.outerAreaSquareMetres+' square metres; mapped interior openings total about '+f.interiorOpeningSquareMetres+' square metres, leaving a net footprint of about '+f.netFootprintSquareMetres+' square metres. Compare the courtyard opening with the exterior; this is not usable floor area, surveyed dimensions, or a claim of public access.');
     else notes.push('Complete footprint area evidence unavailable; do not assume the courtyard is filled.');
