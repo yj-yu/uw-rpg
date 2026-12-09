@@ -879,6 +879,27 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.deepEqual(villageTurfFaceIndices(p,null),[]);
 }
  
+
+// The donor's 1e-5 m cache can assign multiple IDs to one Float32 XZ.
+// Adjacent faces must share the surviving vertex; duplicate faces must not
+// draw twice even when their original IDs (or pre-drape heights) differ.
+{
+ const p=new T.Float32BufferAttribute([
+  2048,2,0, 2048,2,1, 2049,2,0,
+  2048+.00001,3,0, 2048+.00001,3,1, 2049+.00001,3,0,
+  2049,2,1, 2049+.0003,2,0
+ ],3);
+ const i=new T.Uint16BufferAttribute([0,1,2,3,5,4,5,4,6,2,6,7],1);
+ const faces=villageTurfFaceIndices(p,i);
+ assert.deepEqual(faces,[0,1,2,2,1,6,2,6,7]);
+ const c=compactVillageTurf(p,faces);
+ assert.equal(c.vertices.length/3,5);
+ assert.deepEqual(c.indices,[0,1,2,2,1,3,2,3,4]);
+ assert.equal(new Set(c.vertices.filter((_,i)=>i%3===0)).size,3);
+ const rebuilt=new T.Float32BufferAttribute(c.vertices,3);
+ assert.deepEqual(villageTurfFaceIndices(rebuilt,new T.Uint16BufferAttribute(c.indices,1)),c.indices);
+}
+
 // Actual OSM artificial turf, including Village Green. A synthetic nonplanar
 // 4 m grid isolates the rendered-triangle contract from network DEM access.
 {
