@@ -72,3 +72,18 @@ test('malformed or sparse OSM ways are rejected before any ribbon is emitted', (
   for (const points of [null,[],[base.points[0],,base.points[1]],[[NaN,1],base.points[1]],[[,0],base.points[1]]])
     assert.equal(walkPolygons([{...base,points}]).length,0);
 });
+
+test('a mapped ribbon can enter the Quad even when its centerline stays outside', () => {
+  const rings=walkPolygons([road([20,v0-1],[40,v0-1])]).map(r=>r.map(toQuad));
+  assert.equal(rings.length,1);
+  assert.ok(rings[0].every(inside));
+  assert.ok(Math.abs(area(rings[0])-21.1*1.4)<1e-7);
+  assert.equal(walkPolygons([road([20,v0-3],[40,v0-3])]).length,0);
+});
+test('an oblique crossing retains the full projected width at the Quad boundary', () => {
+  const [ring]=walkPolygons([road([10,v0-6],[30,v0+14])]).map(r=>r.map(toQuad));
+  assert.ok(ring.every(inside));
+  const edge=ring.filter(p=>Math.abs(p[1]-v0)<1e-8).map(p=>p[0]).sort((a,b)=>a-b);
+  assert.equal(edge.length,2);
+  assert.ok(Math.abs(edge[1]-edge[0]-4.8*Math.SQRT2)<1e-7);
+});
