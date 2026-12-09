@@ -91,7 +91,7 @@ for(const b of hits){
    assert(du>=8.12+r+1||dv>=3.12+r+1);
   }
   const gable=p.panels.filter(a=>a.atriumRoof),base=gable.find(a=>a.mat==='metal');
-  assert.equal(gable.length,20);assert(base);
+  assert.equal(gable.length,24);assert(base);
   const slopes=gable.filter(a=>a.mat==='glass'&&!a.shape).sort((a,b)=>a.pitch-b.pitch);
   assert.equal(slopes.length,2);assert.equal(slopes[0].pitch,-.28);assert.equal(slopes[1].pitch,.28);
   for(const a of slopes){
@@ -100,7 +100,7 @@ for(const b of hits){
    assert(Math.abs(a.y-a.d/2*Math.sin(Math.abs(a.pitch))-p.h-.18)<1e-7);
    assert(Math.abs(a.d*Math.cos(a.pitch)-1.5)<1e-7);
   }
-  assert.equal(gable.filter(a=>a.mat==='shade').length,15);
+  assert.equal(gable.filter(a=>a.mat==='shade').length,19);
   const eaves=gable.filter(a=>a.mat==='shade'&&a.w===4&&a.d===.06);
   const purlins=gable.filter(a=>a.mat==='shade'&&a.w===3.88&&a.d===.065);
   assert.equal(eaves.length,2);assert.equal(purlins.length,2);
@@ -138,6 +138,23 @@ for(const b of hits){
    const end=ends.find(a=>Math.hypot(a.x-sill.x,a.z-sill.z)<.04);
    assert(end);assert.equal(sill.d,end.d);
    assert(Math.abs(sill.y-sill.ht/2-(end.y-end.ht/2))<1e-7);
+  }
+  // Raked metal perimeter follows the true triangular end, not the box roof edge.
+  const rakes=gable.filter(a=>a.atriumEndRake);
+  assert.equal(rakes.length,4);
+  for(const a of rakes){
+   const u=(a.x-base.x)*Math.cos(a.angle)-(a.z-base.z)*Math.sin(a.angle);
+   const v=(a.x-base.x)*Math.sin(a.angle)+(a.z-base.z)*Math.cos(a.angle);
+   const end=ends.find(q=>Math.sign((q.x-base.x)*Math.cos(q.angle)-(q.z-base.z)*Math.sin(q.angle))===Math.sign(u));
+   const sill=endSills.find(q=>Math.sign((q.x-base.x)*Math.cos(q.angle)-(q.z-base.z)*Math.sin(q.angle))===Math.sign(u));
+   assert(end&&sill);assert.equal(a.mat,'shade');assert.equal(a.w,.10);assert.equal(a.ht,.045);
+   assert(Math.abs(Math.abs(u)-1.96)<1e-7);
+   assert.equal(a.pitch,Math.sign(v)*.28);
+   assert(Math.abs(Math.abs(v)-a.d/2*Math.cos(a.pitch)-.0275)<1e-7);
+   assert(Math.abs(Math.abs(v)+a.d/2*Math.cos(a.pitch)-end.d/2)<1e-7);
+   assert(Math.abs(a.y-a.d/2*Math.sin(Math.abs(a.pitch))-(end.y-end.ht/2))<1e-7);
+   assert(Math.abs(a.y+a.d/2*Math.sin(Math.abs(a.pitch))-(end.y+end.ht/2-.0275*Math.tan(.28)))<1e-7);
+   assert(Math.abs(a.y-(end.y+end.ht/2-Math.abs(v)*Math.tan(.28)))<1e-7);
   }
   // Silver standing-seam crown: narrow joints, original corner clearance,
   // same rib count and full containment within each revised bay.

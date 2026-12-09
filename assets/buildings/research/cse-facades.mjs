@@ -1248,6 +1248,15 @@ export function researchPlan(b) {
     // Estimated lower glazing shoe, continuous across the triangular end.
     box("shade",side*1.94,0,.205,.10,.05,2*half-.12);
     panels.at(-1).atriumEndSill=true;
+    // Ed LaCasse’s dusk elevation shows a silver perimeter around the glazed gable.
+    // Seat both raked end rails on the lower shoe and against the center post.
+    // The 45 mm profile and exact joints are illustrative, not surveyed.
+    const inner=.0275,outer=half-.06,span=outer-inner;
+    for(const slope of [-1,1]){
+     const v=(inner+outer)/2;
+     box("shade",side*1.96,slope*v,.18+rise-v*Math.tan(pitch),.10,.045,span/Math.cos(pitch),slope*pitch);
+     panels.at(-1).atriumEndRake=true;
+    }
    }
   }
  }

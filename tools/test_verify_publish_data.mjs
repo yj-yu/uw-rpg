@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {verifyPublishData} from './verify_publish_data.mjs';
-import {appendFlowlineSurface} from '../systems/terrain.js';
+import {appendFlowlineSurface,validateTerrainDataset,osmWaterwayLines,makeTerrain} from '../systems/terrain.js';
 import {terrainClip,walkLine} from '../systems/landcover.js';
 import {selectTreeLocations} from '../systems/tree-placement.js';
 import {validStreetPath,n22CrossingProfile} from '../systems/streets.js';
@@ -231,4 +231,34 @@ test('mapped street mesh input rejects sparse or invalid vertices without joinin
  for(const points of [[[0,0],,[10,0]],[[0,0],[,0],[10,0]],[[0,0],[5,NaN],[10,0]]])assert.equal(n22CrossingProfile([null,road(points)]),null);
  assert(n22CrossingProfile([null,road([[0,0],[5,0],[10,0]])]));
  assert.equal(n22CrossingProfile(null),null);
+});
+
+test('runtime rejects absent or displaced NHD even when optional OSM is valid',()=>{
+ const osm=[{points:[[0,0],[10,0]],tags:{waterway:'stream'}}];
+ const {terrain}=fixture();
+ delete terrain.waterways;
+ assert.throws(()=>makeTerrain(null,null,terrain,null,osm),/Invalid Seattle waterway centerline/);
+ const fresh=fixture().terrain;
+ fresh.waterways[0].points=[[0,0],[1000,0]];
+ assert.throws(()=>validateTerrainDataset(fresh),/NHD flowline outside/);
+ const polygon=fixture().terrain;
+ polygon.water[0].outer=[[0,0],[1000,0],[1000,10],[0,0]];
+ assert.throws(()=>validateTerrainDataset(polygon),/NHD water polygon outside/);
+ const collapsed=fixture().terrain;
+ collapsed.waterways[0].points=[[1,1],[1,1]];
+ assert.throws(()=>validateTerrainDataset(collapsed),/Collapsed NHD flowline/);
+});
+test('optional OSM overlay preserves valid repeated stations but skips collapsed paths',()=>{
+ const {terrain}=fixture();
+ assert.doesNotThrow(()=>validateTerrainDataset(terrain));
+ const valid=[[0,0],[0,0],[1000,0]];
+ const ways=[{points:valid,tags:{waterway:'stream',width:'2 m'}},
+  {points:[[0,0],[0,0]],tags:{waterway:'stream'}},
+  {points:[[0,0],,[2,0]],tags:{waterway:'stream'}},
+  {points:[[0,0],[2,0]],tags:{waterway:'stream',tunnel:'culvert'}}];
+ const lines=osmWaterwayLines(ways);
+ assert.equal(lines.length,1);
+ assert.equal(lines[0].points,valid);
+ assert.equal(lines[0].width,2);
+ assert.equal(terrain.waterways.length,1);
 });
