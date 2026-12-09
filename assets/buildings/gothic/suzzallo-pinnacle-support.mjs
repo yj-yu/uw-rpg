@@ -43,16 +43,22 @@ export function createNativePinnacleSupport(THREE, entry, nativeRoot, options = 
     origin.set(x,top,z);ray.set(origin,down);
     const hits=ray.intersectObjects(meshes,false);
     if(!hits.length)return null;
-    const hit=hits[0];
-    // Do not fall through a steep roof, glass or another rejected upper surface to a lower floor.
-    // The nearest visible intersection must itself be a stable, opaque, upward-facing base.
-    const original=originals.get(hit.object);
-    const mat=Array.isArray(original.material)?original.material[hit.face?.materialIndex]:original.material;
-    if(!hit.face?.normal||!mat||mat.visible===false||mat.transparent===true||mat.opacity!==1||
-        mat.alphaTest>0||mat.alphaMap||mat.transmission>0||!Number.isFinite(hit.point?.y))return null;
-    normalMatrix.getNormalMatrix(hit.object.matrixWorld);
-    normal.copy(hit.face.normal).applyNormalMatrix(normalMatrix);
-    if(!Number.isFinite(normal.y)||normal.y<minUp-1e-8)return null;
-    return {id:SITE,source:'native-landmark',y:hit.point.y};
+    const first=hits[0];
+    if(!Number.isFinite(first.distance)||!Number.isFinite(first.point?.y))return null;
+    // Coplanar roof/trim layers can tie. Reject any ambiguous upper layer regardless
+    // of traversal order, while allowing coincident triangles of valid opaque masonry.
+    // One micrometre is a numerical tie tolerance, not a surveyed roof clearance.
+    for(const hit of hits){
+      if(!Number.isFinite(hit.distance))return null;
+      if(hit.distance-first.distance>1e-6)break;
+      const original=originals.get(hit.object);
+      const mat=Array.isArray(original.material)?original.material[hit.face?.materialIndex]:original.material;
+      if(!hit.face?.normal||!mat||mat.visible===false||mat.transparent===true||mat.opacity!==1||
+          mat.alphaTest>0||mat.alphaMap||mat.transmission>0||!Number.isFinite(hit.point?.y))return null;
+      normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+      normal.copy(hit.face.normal).applyNormalMatrix(normalMatrix);
+      if(!Number.isFinite(normal.y)||normal.y<minUp-1e-8)return null;
+    }
+    return {id:SITE,source:'native-landmark',y:first.point.y};
   };
 }
