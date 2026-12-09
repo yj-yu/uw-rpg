@@ -41,10 +41,20 @@ export function makePinnacle(detail='high'){
 // Y up, meters, one material, one indexed primitive, no texture.
 export function encodePinnacleGLB(detail='high'){
   const {positions:p,normals:n,indices:i}=makePinnacle(detail);
-  const pad=x=>(x+3)&~3,nb=p.byteLength+n.byteLength+pad(i.byteLength);
+  // High-only neutral linear-light vertex tint makes the estimated cap seam readable
+  // without another material, texture, draw call or geometry change.
+  const colors=detail==='high'?new Uint8Array(p.length/3*4):null;
+  if(colors)for(let k=0;k<p.length/3;k++){
+    const y=p[k*3+1];
+    const shade=Math.abs(y-1.333)<1e-6?196:Math.abs(y-1.323)<1e-6?224:255;
+    colors.set([shade,shade,shade,255],k*4);
+  }
+  const pad=x=>(x+3)&~3,colorOffset=p.byteLength+n.byteLength+pad(i.byteLength);
+  const nb=colorOffset+(colors?.byteLength||0);
   const bin=new Uint8Array(nb),dv=new DataView(bin.buffer);
   for(let k=0;k<p.length;k++){dv.setFloat32(k*4,p[k],true);dv.setFloat32(p.byteLength+k*4,n[k],true);}
   for(let k=0;k<i.length;k++)dv.setUint16(p.byteLength+n.byteLength+k*2,i[k],true);
+  if(colors)bin.set(colors,colorOffset);
   const min=[0,1,2].map(a=>Math.min(...p.filter((_,k)=>k%3===a)));
   const max=[0,1,2].map(a=>Math.max(...p.filter((_,k)=>k%3===a)));
   const json={asset:{version:'2.0',generator:'UW RPG gothic metric component'},
@@ -59,6 +69,11 @@ export function encodePinnacleGLB(detail='high'){
       {bufferView:1,componentType:5126,count:n.length/3,type:'VEC3'},
       {bufferView:2,componentType:5123,count:i.length,type:'SCALAR'}],
     extras:{site:PINNACLE_SITE,documentedCount:DOCUMENTED_PINNACLE_COUNT,estimatedDimensions:true,placementVerified:false,detail}};
+  if(colors){
+    json.bufferViews.push({buffer:0,byteOffset:colorOffset,byteLength:colors.byteLength,target:34962});
+    json.accessors.push({bufferView:3,componentType:5121,normalized:true,count:p.length/3,type:'VEC4'});
+    json.meshes[0].primitives[0].attributes.COLOR_0=3;
+  }
   const raw=JSON.stringify(json),jl=pad(raw.length),out=new Uint8Array(28+jl+nb),h=new DataView(out.buffer);
   h.setUint32(0,0x46546c67,true);h.setUint32(4,2,true);h.setUint32(8,out.length,true);
   h.setUint32(12,jl,true);h.setUint32(16,0x4e4f534a,true);

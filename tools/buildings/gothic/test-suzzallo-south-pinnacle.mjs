@@ -54,3 +54,26 @@ for(const [y,r] of [[1.323,.226],[1.333,.222],[1.337,.233625]]){
   assert(!hasRing(makePinnacle('low').positions,y,r));
 }
 assert.equal(summary.high.triangles,224);assert.equal(summary.low.triangles,112);
+
+
+// The seam tint is encoded as normalized RGBA bytes only on high LOD.
+for(const detail of ['high','low']){
+  const bytes=encodePinnacleGLB(detail),h=new DataView(bytes.buffer);
+  const jl=h.getUint32(12,true),j=JSON.parse(String.fromCharCode(...bytes.subarray(20,20+jl)));
+  const attributes=j.meshes[0].primitives[0].attributes;
+  if(detail==='low'){assert.equal(attributes.COLOR_0,undefined);continue;}
+  const a=j.accessors[attributes.COLOR_0],v=j.bufferViews[a.bufferView],p=makePinnacle(detail).positions;
+  assert.equal(a.componentType,5121);assert.equal(a.normalized,true);assert.equal(a.type,'VEC4');
+  assert.equal(a.count,p.length/3);assert.equal(v.byteLength,a.count*4);assert.equal(v.byteOffset%4,0);
+  assert(v.byteOffset>=j.bufferViews[2].byteOffset+j.bufferViews[2].byteLength);
+  assert(v.byteOffset+v.byteLength<=j.buffers[0].byteLength);
+  let dark=0,mid=0;
+  for(let k=0;k<a.count;k++){
+    const y=p[k*3+1],shade=Math.abs(y-1.333)<1e-6?196:Math.abs(y-1.323)<1e-6?224:255;
+    const offset=28+jl+v.byteOffset+k*4;
+    for(let c=0;c<3;c++)assert.equal(bytes[offset+c],shade);
+    assert.equal(bytes[offset+3],255);
+    if(shade===196)dark++;if(shade===224)mid++;
+  }
+  assert(dark>=8&&mid>=8);
+}
