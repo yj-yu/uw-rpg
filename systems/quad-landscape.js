@@ -1,4 +1,4 @@
-import {drapeTriangles} from './landcover.js';
+import {drapeTriangles,validParcelRing} from './landcover.js';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
 
 // A right-handed local frame follows the historic NE–SW axis of the Quad.
@@ -131,12 +131,14 @@ function groundCover(T, group, rings, height, ground, paved) {
     for (const i of part.index.array) indices.push(i + offset);
     part.dispose();
   }
+  if (indices.length < 3) return;
   const source = new T.BufferGeometry();
   source.setAttribute('position', new T.Float32BufferAttribute(vertices,3));
   source.setIndex(indices);
   const draped = ground ? drapeTriangles(T,source,ground,height) : source;
   if (ground) source.dispose();
   const p = draped.attributes.position, uv = [], shade = [];
+  if (!p.count || (draped.index && draped.index.count < 3)) { draped.dispose(); return; }
   // The park polygon covers the same DEM triangles below these individual lawns.
   // Separate their depth from the broader park mesh and the ordinary path strips.
   const bias = paved ? .123 : .075;
@@ -159,8 +161,17 @@ function groundCover(T, group, rings, height, ground, paved) {
   group.add(mesh);
 }
 
+// Match the shared landcover/terrain guards: sparse arrays must not pass.
+function validQuadPoint(p) {
+  return Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+}
+function validQuadWay(road) {
+  if (!Array.isArray(road?.points) || road.points.length < 2) return false;
+  for (const p of road.points) if (!validQuadPoint(p)) return false;
+  return true;
+}
 function yoshinoTree(node) {
-  if (!Array.isArray(node?.point) || node.point.length !== 2 || !node.point.every(Number.isFinite)) return false;
+  if (!validQuadPoint(node?.point)) return false;
   const [u,v]=toQuad(node.point);
   const species=[node.tags?.species,node.tags?.['species:en']].filter(Boolean).join(' ');
   return u>17 && u<160 && v>-7 && v<50 && /yoshino|yedoensis/i.test(species);
@@ -187,11 +198,11 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
   });
   const lawns=[];
   landcoverData.areas=(data.areas ?? []).filter(area=>{
-    if (!LAWN_IDS.has(Number(area.id)) || area.tags?.landuse!=='grass' || area.points?.length<4) return true;
+    if (!LAWN_IDS.has(Number(area.id)) || area.tags?.landuse!=='grass' || !validParcelRing(area.points)) return true;
     lawns.push(area.points);
     return false;
   });
-  const walks=walkPolygons(data.roads);
+  const walks=walkPolygons((data.roads ?? []).filter(validQuadWay));
   const group=new T.Group();
   group.name='Liberal Arts Quad landscape';
   groundCover(T,group,lawns,height,ground,false);
