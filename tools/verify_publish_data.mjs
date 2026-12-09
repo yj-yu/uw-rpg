@@ -44,6 +44,14 @@ export function verifyPublishData(world,terrain,{fresh=false}={}){
        Math.abs(extent[i]-actual[i])*scale>=.001)
      throw Error('DEM raster affine extent mismatch');
    }
+   // The importer rounds pixel centers to millimeters and spacing to 0.1 mm.
+   // Checking both extents independently allows a sub-cell translation or
+   // scale mismatch even when each fits the geographic tolerance. Recompute
+   // the rendered grid from the raw affine with the producer's precision.
+   const derived=[(tr[2]+tr[0]*.5-lon)*sx,(lat-(tr[5]+tr[4]*.5))*sz,tr[0]*sx,-tr[4]*sz];
+   const serialized=[g.x,g.z,g.dx,g.dz];
+   if(serialized.some((v,i)=>Math.abs(v-derived[i])>(i<2?.000501:.0000501)))
+    throw Error('DEM raster affine disagrees with serialized grid');
   }
   if(fresh||raster.originalValidFraction!==undefined||raster.interpolatedCells!==undefined||
      raster.interpolationSearchPixels!==undefined){
