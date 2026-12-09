@@ -10,14 +10,26 @@ export function createNativePinnacleSupport(THREE, entry, nativeRoot, options = 
   const normal=new THREE.Vector3(), normalMatrix=new THREE.Matrix3();
   // Resolve once per placement attempt; call again if native model transforms change.
   nativeRoot.updateWorldMatrix(true,true);
-  const meshes=[];
+  const meshes=[], originals=new Map();
+  let unsupported=false;
+  // Raycast detached, two-sided proxies so a back-facing upper roof cannot hide a lower floor.
+  // Share the existing geometry; never mutate the live model's materials, side or transforms.
+  const rayMaterial={side:THREE.DoubleSide};
   // Invisible ancestors are excluded. Do not accept skinned/instanced or degenerate transforms.
   for(let p=nativeRoot.parent;p;p=p.parent) if(p.visible===false) return null;
   nativeRoot.traverseVisible(o=>{
-    if(o.isMesh&&!o.isSkinnedMesh&&!o.isInstancedMesh&&o.geometry?.attributes?.position&&
-        Number.isFinite(o.matrixWorld.determinant())&&o.matrixWorld.determinant()>1e-10) meshes.push(o);
+    if(!o.isMesh)return;
+    const det=o.matrixWorld.determinant();
+    if(o.isSkinnedMesh||o.isInstancedMesh||!o.geometry?.attributes?.position||
+        !Number.isFinite(det)||det<=1e-10||o.morphTargetInfluences?.some(v=>v!==0)){
+      unsupported=true;return;
+    }
+    const material=Array.isArray(o.material)?Array.from(o.material,()=>rayMaterial):rayMaterial;
+    const proxy=new THREE.Mesh(o.geometry,material);
+    proxy.matrixWorld.copy(o.matrixWorld);
+    meshes.push(proxy);originals.set(proxy,o);
   });
-  if(!meshes.length) return null;
+  if(unsupported||!meshes.length) return null;
   const bounds=new THREE.Box3();
   for(const m of meshes){
     if(!m.geometry.boundingBox) m.geometry.computeBoundingBox();
@@ -34,7 +46,8 @@ export function createNativePinnacleSupport(THREE, entry, nativeRoot, options = 
     const hit=hits[0];
     // Do not fall through a steep roof, glass or another rejected upper surface to a lower floor.
     // The nearest visible intersection must itself be a stable, opaque, upward-facing base.
-    const mat=Array.isArray(hit.object.material)?hit.object.material[hit.face?.materialIndex]:hit.object.material;
+    const original=originals.get(hit.object);
+    const mat=Array.isArray(original.material)?original.material[hit.face?.materialIndex]:original.material;
     if(!hit.face?.normal||!mat||mat.visible===false||mat.transparent===true||mat.opacity!==1||
         mat.alphaTest>0||mat.alphaMap||mat.transmission>0||!Number.isFinite(hit.point?.y))return null;
     normalMatrix.getNormalMatrix(hit.object.matrixWorld);
