@@ -71,6 +71,8 @@ const matrix=new T.Matrix4(),pos=new T.Vector3();
 const visors=group.children.find(m=>m.name==='visor');
 assert.equal(visors.count,6);
 assert.equal(visors.geometry.parameters.openEnded,true);
+assert.equal(visors.geometry.parameters.thetaStart,Math.PI/3);
+assert.equal(visors.geometry.parameters.thetaLength,4*Math.PI/3);
 assert.equal(visors.material.side,T.DoubleSide);
 const lens=group.children.find(m=>m.name==='lens0');
 assert.equal(lens.geometry.type,'CylinderGeometry');
@@ -89,6 +91,19 @@ lens.geometry.computeBoundingBox();
 assert(Math.abs(lens.geometry.boundingBox.max.z-lens.geometry.boundingBox.min.z-.034)<1e-6);
 visors.geometry.computeBoundingBox();
 assert(Math.abs(visors.geometry.boundingBox.max.z-visors.geometry.boundingBox.min.z-.18)<1e-6);
+// The arc must face upward after rotation, leaving the lower lens visible.
+const vb=visors.geometry.boundingBox;
+assert(Math.abs(vb.max.y-.145)<1e-6);
+assert(Math.abs(vb.min.y+.0725)<1e-6);
+const vp=visors.geometry.getAttribute('position');
+for(let i=0;i<vp.count;i++)assert(vp.getY(i)>=-.072501);
+// A street-level ray toward the lens must enter through the open underside.
+const visorMesh=new T.Mesh(visors.geometry,visors.material);
+visorMesh.updateMatrixWorld(true);
+const ray=new T.Raycaster(new T.Vector3(0,-1,.05),new T.Vector3(0,1,0),0,.99);
+assert.equal(ray.intersectObject(visorMesh).length,0);
+const roofRay=new T.Raycaster(new T.Vector3(0,1,.05),new T.Vector3(0,-1,0),0,1);
+assert(roofRay.intersectObject(visorMesh).length>0);
 
 group.children.find(m=>m.name==='pole').getMatrixAt(0,matrix);
 pos.setFromMatrixPosition(matrix);

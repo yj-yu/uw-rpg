@@ -116,12 +116,14 @@ export function paintSignals(T,scene,plan,height){
   // Recessed flat lenses and open, dark visors replace the protruding
   // spherical bulbs. Approximate hardware, not a surveyed SDOT head model.
   // Cylinder axis +Y is rotated to the same +Z facing as the housing.
+  // The 240-degree arc shades the top and sides; leave the lower 120
+  // degrees open so the lens is not hidden from street-level viewpoints.
   for(const [i,color] of [0x792724,0x866324,0x245d3e].entries()){
    const lensX=head[0]+Math.sin(s.vehicleYaw)*.138,lensZ=head[1]+Math.cos(s.vehicleYaw)*.138;
    const hoodX=head[0]+Math.sin(s.vehicleYaw)*.21,hoodZ=head[1]+Math.cos(s.vehicleYaw)*.21;
    const y=base+5.18-i*.30;
    part('lens'+i,()=>new T.CylinderGeometry(.125,.125,.034,16).rotateX(Math.PI/2),color,lensX,y,lensZ,s.vehicleYaw);
-   part('visor',()=>new T.CylinderGeometry(.145,.145,.18,16,1,true).rotateX(Math.PI/2),0x202427,hoodX,y,hoodZ,s.vehicleYaw);
+   part('visor',()=>new T.CylinderGeometry(.145,.145,.18,16,1,true,Math.PI/3,4*Math.PI/3).rotateX(Math.PI/2),0x202427,hoodX,y,hoodZ,s.vehicleYaw);
   }
   const ped=offset(s,s.pedYaw,.19);
   part('ped',box(.34,.43,.23),0x262b2e,ped[0],base+2.45,ped[1],s.pedYaw);
