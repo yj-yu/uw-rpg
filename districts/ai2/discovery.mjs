@@ -543,6 +543,23 @@ function attachWaterEvidence(target, terrain, world) {
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
     source:'Washington Ecology NHD / USACE Seattle District'
   };
+  // Compare the whole validated dry-ground model profile with the same
+  // lake level used for the checkpoint. Below-level terrain is not evidence
+  // of inundation: the shared NHD predicate, not elevation, defines water.
+  const profileRange=profile=>{
+    if(!Array.isArray(profile)||!profile.length)return null;
+    let min=Infinity,max=-Infinity;
+    for(const sample of profile){
+      const delta=sample?.modelElevationMetres-lakes[0].level;
+      if(!Number.isFinite(delta))return null;
+      min=Math.min(min,delta);max=Math.max(max,delta);
+    }
+    const round=v=>Math.round(v*10)/10||0;
+    return {minGroundMinusWaterMetres:round(min),maxGroundMinusWaterMetres:round(max)};
+  };
+  const primaryRange=profileRange(target.approachProfile);
+  const alternativeRange=target.alternativeApproach?profileRange(target.alternativeApproachProfile):null;
+  if(primaryRange)target.waterApproachEvidence={primary:primaryRange,...(alternativeRange?{alternative:alternativeRange}:{})};
   // Compare both independently validated final-leg headings, not the
   // player's camera or a route across the water. A zero-distance boundary
   // has no meaningful bearing; do not fabricate a relative direction.
@@ -658,6 +675,11 @@ function withFieldNotes(target) {
     }
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
+    const ranges=target.waterApproachEvidence;
+    if(ranges){
+      const describe=r=>r.minGroundMinusWaterMetres.toFixed(1)+' to '+r.maxGroundMinusWaterMetres.toFixed(1)+' m';
+      notes.push('Sampled local model ground minus Lake Union level: primary '+describe(ranges.primary)+(ranges.alternative?'; alternative '+describe(ranges.alternative):'')+'. Negative values alone do not establish inundation; these are not water depths.');
+    }
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
   }
