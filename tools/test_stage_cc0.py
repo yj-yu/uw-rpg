@@ -110,6 +110,30 @@ class StageTest(unittest.TestCase):
                     self.assertEqual(request.call_args_list[0], request.call_args_list[1])
                     sleep.assert_called_once_with(1)
 
+    def test_short_success_response_is_retried(self):
+        data = glb()
+        with patch('stage_cc0.urllib.request.urlopen', side_effect=[io.BytesIO(data[:-1]), io.BytesIO(data)]) as request, patch('stage_cc0.time.sleep') as sleep:
+            self.assertEqual(download('lib/a.glb', len(data)), data)
+            self.assertEqual(request.call_count, 2)
+            sleep.assert_called_once_with(1)
+
+    def test_short_success_response_exhausts_retry_budget(self):
+        data = glb()
+        with patch('stage_cc0.urllib.request.urlopen', side_effect=[io.BytesIO(data[:-1]) for _ in range(3)]) as request, patch('stage_cc0.time.sleep') as sleep:
+            with self.assertRaises(http.client.IncompleteRead):
+                download('lib/a.glb', len(data))
+            self.assertEqual(request.call_count, 3)
+            self.assertEqual([c.args for c in sleep.call_args_list], [(1,), (2,)])
+
+    def test_oversized_response_is_not_retried(self):
+        data = glb()
+        with patch('stage_cc0.urllib.request.urlopen', return_value=io.BytesIO(data + b'x')) as request, patch('stage_cc0.time.sleep') as sleep:
+            received = download('lib/a.glb', len(data))
+            with self.assertRaisesRegex(ValueError, 'size mismatch'):
+                validate(received, len(data), blob_id(data))
+            request.assert_called_once()
+            sleep.assert_not_called()
+
     def test_retry_budget_is_bounded(self):
         with patch('stage_cc0.urllib.request.urlopen', side_effect=TimeoutError()) as request, patch('stage_cc0.time.sleep') as sleep:
             with self.assertRaises(TimeoutError):
