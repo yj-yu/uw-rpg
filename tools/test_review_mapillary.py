@@ -78,6 +78,21 @@ class RankingTest(unittest.TestCase):
         self.assertEqual(relation["candidates"][0]["distance_to_footprint_m"], 15)
         self.assertEqual(relation["candidates"][0]["heading_error_deg"], 0)
 
+    def test_stale_way_labels_replaced_only_with_verified_relation(self):
+        base = world([[0, 0], [10, 0], [10, 10], [0, 0]])
+        ring = [[ORIGIN[0]+x/SCALE, ORIGIN[1]-z/110574]
+                for x, z in [(100, 0), (110, 0), (110, 10), (100, 0)]]
+        base["buildings"][0].update(id=238213605, landmark={"key": "ai2-northlake"})
+        manifest = {"models": [{"osm_id": "relation/16056550", "name": "Northlake Commons"}]}
+        empty = with_live_landmarks(base, {"buildings": []}, manifest)
+        self.assertIn("landmark", empty["buildings"][0])
+        merged = with_live_landmarks(base, {"buildings": [
+            {"id": "relation/16056550", "tags": {}, "rings": [ring]}]}, manifest)
+        self.assertNotIn("landmark", merged["buildings"][0])
+        self.assertIn("landmark", base["buildings"][0])
+        self.assertEqual(merged["buildings"][0]["points"], base["buildings"][0]["points"])
+        self.assertEqual(merged["buildings"][1]["landmark"]["key"], "relation/16056550")
+
     def test_review_budget_distributes_first_views(self):
         def match(name, ids, center, landmark=None):
             return {"name": name, "landmark": landmark, "center": center,
