@@ -215,7 +215,10 @@ function dedicatedTests(assert,clearance){
  const cases=[
   [{leisure:'pitch'},true],[{leisure:'playground'},true],
   [{leisure:'golf_course',landuse:'grass'},true],[{leisure:'outdoor_seating'},true],
-  [{landuse:'construction'},true],[{leisure:'park'},false],
+  [{landuse:'construction'},true],[{natural:'water',water:'pond'},true],
+  [{landuse:'reservoir'},true],[{natural:'water',layer:'1'},false],
+  [{natural:'water',location:'underground'},false],[{natural:'wetland'},false],
+  [{leisure:'park'},false],
   [{leisure:'garden'},false],[{landuse:'grass'},false],
   [{leisure:'recreation_ground'},false],[{leisure:'outdoor_seating',layer:'1'},false],
   [{leisure:'pitch',indoor:'yes'},false],[{landuse:'construction',location:'underground'},false],
@@ -450,7 +453,7 @@ const dedicated=villageDedicatedAreaClearance(world);
 let dedicatedChecks=0;
 for(const area of [...world.areas,...world.roads]){
  const t=area.tags||{};
- if(!['pitch','playground','golf_course','outdoor_seating'].includes(t.leisure)&&t.landuse!=='construction')continue;
+ if(!['pitch','playground','golf_course','outdoor_seating'].includes(t.leisure)&&t.landuse!=='construction'&&t.natural!=='water'&&t.landuse!=='reservoir')continue;
  if((t.location==='underground'||t.parking==='underground'||(t.indoor&&t.indoor!=='no')||(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||(t.layer&&String(t.layer)!=='0')||(t.level&&String(t.level)!=='0')))continue;
  const ring=area.points;
  if(ring.length<4||ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])continue;
@@ -463,6 +466,17 @@ for(const area of [...world.areas,...world.roads]){
   dedicatedChecks++;
  }
 }
+// The committed OSM pond is an independent scenery exclusion, not NHD water geometry.
+const mappedPond=world.areas.find(a=>a.id===508247602&&a.tags?.natural==='water'&&a.tags?.water==='pond');
+assert(mappedPond,'Expected mapped Village pond');
+const pondOnly=villageDedicatedAreaClearance({areas:[mappedPond]});
+let pondChecks=0;
+for(const [x,z] of mappedPond.points){
+ assert(pondOnly(x,z,0),'Mapped pond edge must exclude a prop center');
+ assert(pondOnly(x,z,1.4),'Mapped pond edge must exclude full furniture footprint');
+ pondChecks+=2;
+}
+console.log('Mapped Village pond scenery clearance checks:',pondChecks);
 assert(dedicatedChecks>0);
 console.log('Village dedicated mapped boundary probes:',dedicatedChecks);
 const roots=selectTreeLocations(world.trees,world.treeRows,()=>false,walkLine);
