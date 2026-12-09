@@ -4,6 +4,7 @@ import {verifyPublishData} from './verify_publish_data.mjs';
 import {appendFlowlineSurface} from '../systems/terrain.js';
 import {terrainClip,walkLine} from '../systems/landcover.js';
 import {selectTreeLocations} from '../systems/tree-placement.js';
+import {validStreetPath,n22CrossingProfile} from '../systems/streets.js';
 
 function fixture(){
  const origin=[-122.308,47.655],sx=111320*Math.cos(origin[1]*Math.PI/180),sz=110574;
@@ -219,4 +220,15 @@ test('tree inventory adapter preserves exact nodes and valid row sampling',()=>{
  assert.deepEqual(selected.map(t=>[t.point,t.rowSample]),[[[0,0],false],[[4,0],true],[[12,0],true],[[20,0],true]]);
  assert.deepEqual(selectTreeLocations({},null,()=>false,walkLine),[]);
  assert.deepEqual(selectTreeLocations(null,{},()=>false,walkLine),[]);
+});
+
+
+test('mapped street mesh input rejects sparse or invalid vertices without joining across gaps',()=>{
+ const valid=[[0,0],[0,0],[5,0],[10,0]];
+ assert.equal(validStreetPath(valid),true);
+ for(const points of [null,{},[],[[0,0]],[[0,0],,[10,0]],[[0,0],[,0],[10,0]],[[0,0],[5,NaN]],[[0,0],[5,Infinity]],[[0,0],[5,'0']]])assert.equal(validStreetPath(points),false);
+ const road=points=>({id:475752925,points,tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}});
+ for(const points of [[[0,0],,[10,0]],[[0,0],[,0],[10,0]],[[0,0],[5,NaN],[10,0]]])assert.equal(n22CrossingProfile([null,road(points)]),null);
+ assert(n22CrossingProfile([null,road([[0,0],[5,0],[10,0]])]));
+ assert.equal(n22CrossingProfile(null),null);
 });
