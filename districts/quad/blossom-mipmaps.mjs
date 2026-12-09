@@ -20,24 +20,29 @@ export function blossomMipmaps(data, size) {
   for (let i = 3; i < data.length; i += 4) if (data[i] >= threshold) covered++;
   const coverage = covered / (size * size);
   const levels = [{data, width:size, height:size}];
+  // Carry unquantized linear RGB × alpha and alpha sums between levels.
+  // Only the uploaded bytes are rounded, never the next filter's input.
+  let sums = new Float64Array(data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i+3];
+    for (let c = 0; c < 3; c++) sums[i+c] = SRGB_TO_LINEAR[data[i+c]]*a;
+    sums[i+3] = a;
+  }
   let raw = data;
   for (let n = size / 2; n >= 1; n /= 2) {
     const next = new Uint8Array(n * n * 4), stride = n * 2;
+    const nextSums = new Float64Array(next.length);
+    const samples = (size / n) ** 2;
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       const j = (y * stride * 2 + x * 2) * 4, i = (y * n + x) * 4;
       const offsets = [j, j+4, j+stride*4, j+stride*4+4];
-      let alpha = 0, red = 0, green = 0, blue = 0;
-      for (const k of offsets) {
-        const weight = raw[k+3];
-        alpha += weight;
-        red += SRGB_TO_LINEAR[raw[k]]*weight; green += SRGB_TO_LINEAR[raw[k+1]]*weight; blue += SRGB_TO_LINEAR[raw[k+2]]*weight;
-      }
-      next[i] = alpha ? encodeSRGB(red/alpha) : raw[j];
-      next[i+1] = alpha ? encodeSRGB(green/alpha) : raw[j+1];
-      next[i+2] = alpha ? encodeSRGB(blue/alpha) : raw[j+2];
-      next[i+3] = Math.round(alpha/4);
+      for (const k of offsets) for (let c = 0; c < 4; c++) nextSums[i+c] += sums[k+c];
+      const alpha = nextSums[i+3];
+      for (let c = 0; c < 3; c++) next[i+c] = alpha ? encodeSRGB(nextSums[i+c]/alpha) : raw[j+c];
+      next[i+3] = Math.round(alpha/samples);
     }
-    raw = next; // Never accumulate corrected alpha in the next downsample.
+    sums = nextSums;
+    raw = next; // Coverage correction is for upload only; never feed it into the filter.
     let mip = next;
     // At 4x4 and smaller a discrete cutout count is too coarse; retain the
     // unmodified box-filtered alpha so distant blossoms cannot all disappear.
