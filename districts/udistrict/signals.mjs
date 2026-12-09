@@ -113,9 +113,15 @@ export function paintSignals(T,scene,plan,height){
   const arm=offset(s,s.armYaw,1.25),head=offset(s,s.armYaw,2.35);
   part('arm',box(.12,.13,2.5),0x858e8e,arm[0],base+5.35,arm[1],s.armYaw,.65);
   part('housing',box(.38,1.04,.24),0x24282b,head[0],base+4.88,head[1],s.vehicleYaw);
+  // Recessed flat lenses and open, dark visors replace the protruding
+  // spherical bulbs. Approximate hardware, not a surveyed SDOT head model.
+  // Cylinder axis +Y is rotated to the same +Z facing as the housing.
   for(const [i,color] of [0x792724,0x866324,0x245d3e].entries()){
-   const x=head[0]+Math.sin(s.vehicleYaw)*.13,z=head[1]+Math.cos(s.vehicleYaw)*.13;
-   part('lens'+i,()=>new T.SphereGeometry(.125,12,8),color,x,base+5.18-i*.30,z,s.vehicleYaw);
+   const lensX=head[0]+Math.sin(s.vehicleYaw)*.138,lensZ=head[1]+Math.cos(s.vehicleYaw)*.138;
+   const hoodX=head[0]+Math.sin(s.vehicleYaw)*.21,hoodZ=head[1]+Math.cos(s.vehicleYaw)*.21;
+   const y=base+5.18-i*.30;
+   part('lens'+i,()=>new T.CylinderGeometry(.125,.125,.034,16).rotateX(Math.PI/2),color,lensX,y,lensZ,s.vehicleYaw);
+   part('visor',()=>new T.CylinderGeometry(.145,.145,.18,16,1,true).rotateX(Math.PI/2),0x202427,hoodX,y,hoodZ,s.vehicleYaw);
   }
   const ped=offset(s,s.pedYaw,.19);
   part('ped',box(.34,.43,.23),0x262b2e,ped[0],base+2.45,ped[1],s.pedYaw);
@@ -123,6 +129,7 @@ export function paintSignals(T,scene,plan,height){
   part('pedFace',box(.28,.34,.025),0x45494b,face[0],base+2.45,face[1],s.pedYaw);
  }
  for(const [name,b] of batches){
+  if(name==='visor')b.mat.side=T.DoubleSide;
   const m=new T.InstancedMesh(b.geo,b.mat,b.rows.length);m.name=name;
   b.rows.forEach(([x,y,z,yaw],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,yaw,0);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);});
   m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);

@@ -66,8 +66,30 @@ assert.equal(planAreas([importedArea('pedestrian',{bridge:'no',tunnel:'no',indoo
 const scene=new T.Scene(),h=(x,z)=>17+x*.02+z*.03;
 const group=paintSignals(T,scene,a,h);
 assert.equal(group.userData.count,2);
-assert.equal(group.children.length,8);
+assert.equal(group.children.length,9);
 const matrix=new T.Matrix4(),pos=new T.Vector3();
+const visors=group.children.find(m=>m.name==='visor');
+assert.equal(visors.count,6);
+assert.equal(visors.geometry.parameters.openEnded,true);
+assert.equal(visors.material.side,T.DoubleSide);
+const lens=group.children.find(m=>m.name==='lens0');
+assert.equal(lens.geometry.type,'CylinderGeometry');
+assert.equal(lens.geometry.parameters.height,.034);
+for(let i=0;i<a.sites.length;i++){
+ const s=a.sites[i],forward=[Math.sin(s.vehicleYaw),Math.cos(s.vehicleYaw)];
+ lens.getMatrixAt(i,matrix);
+ const lp=new T.Vector3().setFromMatrixPosition(matrix);
+ for(let j=0;j<3;j++){
+  visors.getMatrixAt(i*3+j,matrix);pos.setFromMatrixPosition(matrix);
+  assert(Math.abs((pos.x-lp.x)*forward[0]+(pos.z-lp.z)*forward[1]-.072)<1e-5);
+  assert(Math.abs(pos.y-(lp.y-j*.30))<1e-5);
+ }
+}
+lens.geometry.computeBoundingBox();
+assert(Math.abs(lens.geometry.boundingBox.max.z-lens.geometry.boundingBox.min.z-.034)<1e-6);
+visors.geometry.computeBoundingBox();
+assert(Math.abs(visors.geometry.boundingBox.max.z-visors.geometry.boundingBox.min.z-.18)<1e-6);
+
 group.children.find(m=>m.name==='pole').getMatrixAt(0,matrix);
 pos.setFromMatrixPosition(matrix);
 assert(Math.abs(pos.y-h(a.sites[0].x,a.sites[0].z)-2.8)<1e-5);
@@ -82,9 +104,9 @@ assert.equal(partial.userData.count,1);
 assert.equal(partial.userData.rejectedTerrain,1);
 assert.equal(partial.userData.rejectedGeometry,1);
 assert.deepEqual(partial.userData.renderedIds,[a.sites[1].id]);
-assert.equal(partial.children.length,8);
+assert.equal(partial.children.length,9);
 for(const mesh of partial.children){
- assert.equal(mesh.count,1);
+ assert.equal(mesh.count,mesh.name==='visor'?3:1);
  assert(mesh.instanceMatrix.array.every(Number.isFinite));
  assert(Number.isFinite(mesh.boundingSphere.radius));
 }
