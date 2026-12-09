@@ -1283,3 +1283,30 @@ test('water-level comparison is omitted for unavailable shore evidence or a bloc
   assert(!p.story.includes('Alternative sampled ground minus model water:'));
   assert(p.story.includes('do not predict flooding or water depth'));
 });
+
+test('projected diagonal shared water edge is not a dry shoreline under floating-point roundoff',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,6],[20,7],[20,30],[0,30],[0,6]],holes:[]};
+  // The nearest point lies on the oblique shared edge, not at an OSM vertex.
+  for(const boundary of [
+    [[0,3],[20,3],[20,7],[0,6],[0,3]],
+    [[0,3],[20,3],[20,7],[10,6.5],[0,6],[0,3]]
+  ]){
+    for(const outer of [boundary,boundary.slice().reverse()]){
+      const other={level:5.669,outer,holes:[]};
+      const landmarks=[];
+      const [p]=append(landmarks,w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+      assert(p);assert.equal(landmarks.length,1);
+      assert.equal(p.waterEvidence,undefined);
+      assert(p.story.includes('Mapped shoreline observation unavailable'));
+    }
+  }
+});
+test('a separate mapped edge two millimetres away is not treated as numerical roundoff',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,6],[20,7],[20,30],[0,30],[0,6]],holes:[]};
+  const other={level:5.669,outer:[[0,6.002],[20,7.002],[20,20],[0,20],[0,6.002]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert(p.waterEvidence);
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,6.5);
+});
