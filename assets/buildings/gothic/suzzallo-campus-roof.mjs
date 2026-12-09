@@ -1676,6 +1676,36 @@ export function fitSuzzalloGutterSupport(data,heights){
   return {positions:fitted,offsets};
 }
 
+// Approximate recessed-channel contact tone in linear RGB, not a measured finish.
+// Each rigid channel owns its own datum; different support shifts cannot change its
+// shading. Keep the indexed hard folds and use one normalized RGB8 attribute.
+export function gutterChannelColors(mesh){
+  const p=mesh?.positions,n=mesh?.normals,idx=mesh?.indices;
+  if(!(p instanceof Float32Array)||p.length===0||p.length%3||!p.every(Number.isFinite)||
+     !(n instanceof Float32Array)||n.length!==p.length||!n.every(Number.isFinite)||
+     !(idx instanceof Uint16Array)||idx.length!==168||!idx.every(i=>i<p.length/3))return null;
+  const colors=new Uint8Array(p.length),owners=new Int8Array(p.length/3).fill(-1);
+  for(let side=0;side<2;side++){
+    const vertices=new Set(idx.subarray(side*84,(side+1)*84));
+    let bottom=Infinity,top=-Infinity;
+    for(const i of vertices){
+      if(owners[i]!==-1)return null;
+      owners[i]=side;bottom=Math.min(bottom,p[i*3+1]);top=Math.max(top,p[i*3+1]);
+    }
+    if(!(top-bottom>.057&&top-bottom<.059))return null;
+    for(const i of vertices){
+      const y=p[i*3+1];
+      if(Math.abs(Math.hypot(...n.subarray(i*3,i*3+3))-1)>1e-6)return null;
+      const h=Math.max(0,Math.min(1,(y-bottom)/(top-bottom)));
+      // Keep exposed lips brighter and the lower folded channel subdued.
+      // Do not fake a specular highlight: the actual face normal drives lighting.
+      const shade=Math.round(255*(.84+.16*h));
+      colors.fill(shade,i*3,i*3+3);
+    }
+  }
+  return owners.every(v=>v>=0)?colors:null;
+}
+
 function attachEstimatedSuzzalloGutters(T,entry,root){
   if(!root||root.parent!==entry?.mesh||root.getObjectByName('Estimated south roof gutters'))return root;
   const model=entry.mesh,p=planCampusSuzzalloRoof(entry);
@@ -1695,8 +1725,10 @@ function attachEstimatedSuzzalloGutters(T,entry,root){
   const compact=compactSuzzalloGutterMesh(data,fitted.positions);if(!compact)return root;
   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(compact.positions,3));
   geometry.setAttribute('normal',new T.Float32BufferAttribute(compact.normals,3));
+  const colors=gutterChannelColors(compact);if(!colors){geometry.dispose();return root;}
+  geometry.setAttribute('color',new T.BufferAttribute(colors,3,true));
   geometry.setIndex(new T.BufferAttribute(compact.indices,1));geometry.computeBoundingBox();geometry.computeBoundingSphere();
-  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x565c55,roughness:.82,metalness:.25,side:T.FrontSide}));
+  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x565c55,roughness:.82,metalness:.25,side:T.FrontSide,vertexColors:true}));
   mesh.name='Estimated south roof gutters';mesh.userData={visualOnly:true,estimated:true,supportProbes:data.probes.length,supportOffsets:fitted.offsets};
   root.add(mesh);root.updateMatrixWorld(true);return root;
 }
