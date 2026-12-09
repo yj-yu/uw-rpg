@@ -842,6 +842,8 @@ export function villageGardenTuftGeometry(T){
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ // Non-indexed donor blade triangles: face normals keep each fold distinct.
+ g.computeVertexNormals();
  return g;
 }
 
@@ -873,7 +875,10 @@ export function villageTuftGrade(matrix,height,x,z,radius){
 export function addVillageGardenTufts(T,scene,sites,height){
  if(!sites.length)return null;
  const geometry=villageGardenTuftGeometry(T),p=geometry.attributes.position;
- const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+ // Reuse SNU streetscape.js's lit vertex-color Lambert material; the
+ // two-sided KAIST blade silhouette remains unchanged. Unlike the donor's
+ // unlit grass, this responds to the Seattle day/night scene lighting.
+ const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
  const mesh=new T.InstancedMesh(geometry,material,sites.length);
  const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3();
  sites.forEach((s,i)=>{
