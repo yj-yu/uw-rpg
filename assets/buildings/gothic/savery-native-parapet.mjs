@@ -30,13 +30,20 @@ export function refineSavery(glb,building,entry){
  // Two estimated secondary gables away from the existing central entrance gable.
  for(const t of [.22,.78]){
   prism(0,t,[[-1.45,14.46],[1.45,14.46],[0,16.20]],-.38,.13);
-  prism(1,t,[[-1.60,14.58],[-1.36,14.58],[.12,16.30],[-.06,16.47]],-.42,.24);
-  prism(1,t,[[.06,16.47],[-.12,16.30],[1.36,14.58],[1.60,14.58]],-.42,.24);
+  prism(1,t,[[-1.60,14.58],[-1.36,14.58],[0,16.30],[0,16.47]],-.42,.24);
+  prism(1,t,[[0,16.47],[0,16.30],[1.36,14.58],[1.60,14.58]],-.42,.24);
   prism(1,t,[[-1.73,14.35],[1.73,14.35],[1.73,14.60],[-1.73,14.60]],-.43,.30);
  }
  let offset=bin.length,chunks=[bin];
  for(let material=0;material<2;material++){
-  const {p,n}=mats[material],attributes={};
+  // Weld only identical position AND normal tuples; preserve hard stone edges.
+  const raw=mats[material],p=[],n=[],indices=[],seen=new Map(),attributes={};
+  for(let i=0;i<raw.p.length;i+=3){
+   const pos=raw.p.slice(i,i+3).map(Math.fround),normal=raw.n.slice(i,i+3).map(Math.fround);
+   const key=[...pos,...normal].join(",");let id=seen.get(key);
+   if(id===undefined){id=p.length/3;seen.set(key,id);p.push(...pos);n.push(...normal);}
+   indices.push(id);
+  }
   for(const [name,arr] of [["POSITION",p],["NORMAL",n]]){
    const bytes=new Uint8Array(arr.length*4),dv=new DataView(bytes.buffer);arr.forEach((v,i)=>dv.setFloat32(i*4,v,true));
    const view=j.bufferViews.length;j.bufferViews.push({buffer:0,byteOffset:offset,byteLength:bytes.length,target:34962});
@@ -44,7 +51,14 @@ export function refineSavery(glb,building,entry){
    if(name==="POSITION"){ac.min=[0,1,2].map(k=>Math.min(...arr.filter((_,i)=>i%3===k).map(Math.fround)));ac.max=[0,1,2].map(k=>Math.max(...arr.filter((_,i)=>i%3===k).map(Math.fround)));}
    attributes[name]=j.accessors.length;j.accessors.push(ac);chunks.push(bytes);offset+=bytes.length;
   }
-  j.meshes[0].primitives.push({attributes,material,mode:4});
+  if(p.length/3>65535)throw Error("Index overflow");
+  // Align the next float accessor on a four-byte boundary.
+  const indexBytes=new Uint8Array((indices.length*2+3)&~3),iv=new DataView(indexBytes.buffer);
+  indices.forEach((id,i)=>iv.setUint16(i*2,id,true));
+  const view=j.bufferViews.length;j.bufferViews.push({buffer:0,byteOffset:offset,byteLength:indices.length*2,target:34963});
+  const indexAccessor=j.accessors.length;j.accessors.push({bufferView:view,componentType:5123,count:indices.length,type:"SCALAR",min:[0],max:[p.length/3-1]});
+  chunks.push(indexBytes);offset+=indexBytes.length;
+  j.meshes[0].primitives.push({attributes,indices:indexAccessor,material,mode:4});
  }
  j.buffers[0].byteLength=offset;const out=new Uint8Array(offset);let cursor=0;for(const c of chunks){out.set(c,cursor);cursor+=c.length;}return packGlb(j,out);
 }
@@ -56,7 +70,15 @@ export function verifySavery(original,changed){
  let triangles=0;
  for(const p of b.j.meshes[0].primitives.slice(6)){
   const read=k=>{const ac=b.j.accessors[p.attributes[k]],v=b.j.bufferViews[ac.bufferView],d=new DataView(b.bin.buffer,b.bin.byteOffset+v.byteOffset,v.byteLength);return Array.from({length:ac.count*3},(_,i)=>d.getFloat32(i*4,true));};
-  const pos=read("POSITION"),n=read("NORMAL");check(pos.length===n.length&&pos.length%9===0,"bad triangle count");triangles+=pos.length/9;
+  const uniquePos=read("POSITION"),uniqueN=read("NORMAL");
+  const ia=b.j.accessors[p.indices],iv=b.j.bufferViews[ia.bufferView],idv=new DataView(b.bin.buffer,b.bin.byteOffset+iv.byteOffset,iv.byteLength);
+  check(ia.componentType===5123&&ia.type==="SCALAR"&&ia.count%3===0&&iv.byteOffset%4===0&&iv.byteLength===ia.count*2,"bad index layout");
+  check(uniquePos.length===uniqueN.length&&uniquePos.length%3===0,"bad attribute count");
+  const pos=[],n=[],used=new Set();
+  for(let i=0;i<ia.count;i++){const id=idv.getUint16(i*2,true);check(id<uniquePos.length/3,"index out of bounds");used.add(id);pos.push(...uniquePos.slice(id*3,id*3+3));n.push(...uniqueN.slice(id*3,id*3+3));}
+  check(used.size===uniquePos.length/3&&used.size<ia.count,"unused vertices or no welding");
+  check(new Set(Array.from({length:used.size},(_,i)=>[...uniquePos.slice(i*3,i*3+3),...uniqueN.slice(i*3,i*3+3)].join(","))).size===used.size,"duplicate vertex tuple");
+  triangles+=pos.length/9;
   for(let i=0;i<pos.length;i+=9){const [x,y,z]=pos.slice(i,i+3),[a,b,c]=pos.slice(i+3,i+6).map((v,k)=>v-[x,y,z][k]),[d,e,f]=pos.slice(i+6,i+9).map((v,k)=>v-[x,y,z][k]),cross=[b*f-c*e,c*d-a*f,a*e-b*d],len=Math.hypot(...cross);check(len>1e-5,"degenerate triangle");check(cross.reduce((s,v,k)=>s+v*n[i+k],0)/len>.999,"winding");for(let k=0;k<9;k+=3){check(Math.abs(Math.hypot(...n.slice(i+k,i+k+3))-1)<1e-6,"normal");check(Number.isFinite(pos[i+k])&&pos[i+k+1]>=14.3&&pos[i+k+1]<21.4&&Number.isFinite(pos[i+k+2]),"position");}}
  }
  check(triangles===88,"unexpected geometry");return {checks,triangles,bytes:changed.length,originalBytes:original.length};
