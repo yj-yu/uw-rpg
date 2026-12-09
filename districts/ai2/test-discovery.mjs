@@ -1070,3 +1070,54 @@ test('malformed unrelated road entries and sparse mapped nodes never crash other
     assert.deepEqual(select(w,open,()=>7),select({...world,roads:[water]},open,()=>7));
   }
 });
+
+
+test('repeated mapped segment keeps the same validated walking entries after OSM reversal',()=>{
+  // Synthetic loop fixture: the same edge has different neighbouring legs.
+  const road={...water,points:[[-4,0],[0,0],[8,0],[8,4],[0,4],[0,0],[8,0],[12,0]]};
+  const w={...world,roads:[road]},before=structuredClone(w);
+  const [p]=select(w,open,()=>7);
+  const [q]=select({...w,roads:[{...road,points:road.points.slice().reverse()}]},open,()=>7);
+  assert.deepEqual([p.x,p.z],[4,0]);
+  assert.deepEqual(p.approach.points,[[-2,0],[0,0],[4,0]]);
+  assert.deepEqual(p.alternativeApproach.points,[[8,2],[8,0],[4,0]]);
+  assert.deepEqual(q,p);
+  assert.deepEqual(w,before);
+});
+test('repeated mapped segment still evaluates the other occurrence when clearance fails',()=>{
+  const road={...water,points:[[-4,0],[0,0],[8,0],[8,4],[0,4],[0,0],[8,0],[12,0]]};
+  const w={...world,roads:[road]};
+  const blocked=(x,z)=>x<-1 || (x>7&&z>1);
+  const [p]=select(w,blocked,()=>7);
+  const [q]=select({...w,roads:[{...road,points:road.points.slice().reverse()}]},blocked,()=>7);
+  assert.deepEqual([p.x,p.z],[4,0]);
+  assert.deepEqual(p.approach.points,[[0,2],[0,0],[4,0]]);
+  assert.deepEqual(q,p);
+});
+
+test('sparse shoreline outer and hole rings omit evidence without losing research checkpoints',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]];
+  const hole=[[0,-5],[20,-5],[20,5],[0,5],[0,-5]];
+  const missingOuter=outer.slice();delete missingOuter[1];
+  const missingHole=hole.slice();delete missingHole[1];
+  const missingFirst=outer.slice();delete missingFirst[0];
+  for(const lake of [
+    {outer:missingOuter,holes:[]},{outer:missingFirst,holes:[]},{outer,holes:[missingHole]}
+  ]){
+    const landmarks=[];
+    const [p]=append(landmarks,w,open,{...terrainStub(()=>7),polygons:[{name:'Lake Union',level:5.669,...lake}]});
+    assert(p);assert.equal(landmarks.length,1);assert.equal(p.osmId,66775791);
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('sparse water polygon arrays cannot present incomplete shoreline evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const polygons=[lake,lake];delete polygons[1];
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+  assert(p);assert.equal(p.waterEvidence,undefined);
+  const [valid]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(valid.waterEvidence.mappedBoundaryDistanceMetres,8);
+});
