@@ -966,6 +966,7 @@ export function researchPlan(b) {
        // Eight degrees is an estimated slope; preserve existing depth and facade footprint.
        const pitch=Math.PI/22,drop=.30*Math.sin(pitch);
        add("shade",t,y+fh*.91,w+.16,.13,.60,.29,angle,false,pitch);
+       panels.at(-1).allenShadeGrille=true;
        // Ed LaCasse's LMN_UW_DSC_13 close-up shows a fine gridded shade underside.
        // Five simplified transverse ribs suggest that rhythm without a full grille.
        // Local coordinates follow the tilted shade; all sizes/counts are estimates.
@@ -1557,6 +1558,28 @@ function lsbGlazingGeometry(T,cube){
  g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
  return g;
 }
+// Ed LaCasse's LMN_UW_DSC_13 shows a fine gridded underside on the
+// projecting silver shades. Original shallow relief, no photograph pixels.
+// The existing five ribs retain their geometry; the finer grid is illustrative.
+function allenShadeGrille(T,cube,baseMaterial){
+ const width=128,height=64,data=new Uint8Array(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const dx=Math.min(x%8,8-x%8),dy=Math.min(y%8,8-y%8);
+  const distance=Math.min(dx,dy);
+  const value=distance===0?218:distance===1?172:112;
+  data.set([value,value,value,255],(y*width+x)*4);
+ }
+ const bump=new T.DataTexture(data,width,height,T.RGBAFormat);
+ bump.colorSpace=T.NoColorSpace;bump.wrapS=bump.wrapT=T.RepeatWrapping;
+ bump.magFilter=T.LinearFilter;bump.minFilter=T.LinearMipmapLinearFilter;
+ bump.generateMipmaps=true;bump.needsUpdate=true;
+ const geometry=cube.clone(),uv=geometry.attributes.uv,n=geometry.attributes.normal;
+ // Flat top and returns: no UV derivative means no artificial relief.
+ for(let i=0;i<uv.count;i++)if(n.getY(i)>-.5)uv.setXY(i,.5,.5);
+ uv.needsUpdate=true;
+ const material=baseMaterial.clone();material.bumpMap=bump;material.bumpScale=.0025;
+ return {geometry,material};
+}
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const plan=researchPlan(b);if(!plan)return null;
  const {profile,ring,h,panels}=plan;
@@ -1583,7 +1606,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   addShell(ring,plan.splitY,h-plan.splitY,mat("gatesRoof"));
  }else addShell(ring,-footing,h+footing,mat("roof"));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
- for(const p of panels){const key=profile.kind==="lsb"&&p.mat==="pv"&&!p.roofFixture?"pvFin":p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
+ for(const p of panels){const key=p.allenShadeGrille?"allenShadeGrille":profile.kind==="lsb"&&p.mat==="pv"&&!p.roofFixture?"pvFin":p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();
  let gableGeometry,clayGeometry,finGeometry,pvGeometry,glazingGeometry;
  for(const [key,batch] of rows){
@@ -1597,7 +1620,8 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   if(grooved&&!clayGeometry)clayGeometry=gatesClayGeometry(cube);
   const isFin=key==="pvFin";
   if(isFin&&!finGeometry)finGeometry=lsbFinGeometry(T,cube);
-  const material=mat(isFin?"pvFin":batch[0].mat);
+  const grille=key==="allenShadeGrille"?allenShadeGrille(T,cube,mat("shade")):null;
+  const material=grille?grille.material:mat(isFin?"pvFin":batch[0].mat);
   if(isFin)material.vertexColors=true;
   const isGlazing=key==="lsbGlass";
   if(isGlazing){glazingGeometry=lsbGlazingGeometry(T,cube);material.color.setHex(0xffffff);material.vertexColors=true;}
@@ -1606,8 +1630,9 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
    pvGeometry=rooftopPVGeometry(cube);
    material.color.setHex(0xffffff);material.map=rooftopPVTexture(T);
   }
-  const m=new T.InstancedMesh(triangular?gableGeometry:grooved?clayGeometry:isFin?finGeometry:isRoofPV?pvGeometry:isGlazing?glazingGeometry:cube,material,batch.length);
-  if(isFin)m.name="LSB laminated photovoltaic fins";
+  const m=new T.InstancedMesh(triangular?gableGeometry:grooved?clayGeometry:isFin?finGeometry:isRoofPV?pvGeometry:isGlazing?glazingGeometry:grille?grille.geometry:cube,material,batch.length);
+  if(grille)m.name="Allen projecting shade grille";
+  else if(isFin)m.name="LSB laminated photovoltaic fins";
   else if(key==="pv")m.name="Rooftop photovoltaic modules";
   else if(isGlazing)m.name="LSB blue-grey curtain wall glazing";
   batch.forEach((p,i)=>{
