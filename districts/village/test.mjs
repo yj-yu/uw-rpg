@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -984,6 +984,9 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   for(let j=0;j<mesh.geometry.attributes.position.count;j++){
    v.fromBufferAttribute(mesh.geometry.attributes.position,j).applyMatrix4(m);
    assert(Math.hypot(v.x-s.x,v.z-s.z)<=s.radius+.0002);
+   assert(mesh.boundingSphere.containsPoint(v),'Sheared mesh must be inside its culling bounds');
+   if(mesh.geometry.attributes.position.getY(j)===0)
+    assert(Math.abs(v.y-height(v.x,v.z)+.035)<.0002,'Every root follows the planar slope');
    gap=Math.min(gap,v.y-height(v.x,v.z));
   }
   assert(Math.abs(gap+.035)<.0002);
@@ -991,4 +994,24 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(addVillageGardenTufts(T,scene,[],height),null);
  mesh.geometry.dispose();mesh.material.dispose();
  console.log('Village garden tuft mesh: 45 triangles per instance, existing site partition and slope support verified');
+}
+
+// SNU cardinal slope probes preserve the exact horizontal donor envelope.
+{
+ const origin=new T.Vector3(8,0,12),q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),.71);
+ const base=new T.Matrix4().compose(origin,q,new T.Vector3(.6,.52,.6));
+ const height=(x,z)=>2+.17*(x-8)-.13*(z-12);
+ const m=base.clone();
+ assert(villageTuftGrade(m,height,8,12,.6));
+ for(const [x,y,z] of [[-.4,0,.3],[.4,.5,-.2],[0,1,0]]){
+  const a=new T.Vector3(x,y,z).applyMatrix4(base);
+  const b=new T.Vector3(x,y,z).applyMatrix4(m);
+  assert.equal(a.x,b.x);assert.equal(a.z,b.z);
+  assert(Math.abs(b.y-a.y-(height(a.x,a.z)-height(8,12)))<1e-9);
+ }
+ for(const invalid of [undefined,()=>NaN,(x,z)=>3*x]){
+  const m=base.clone();
+  assert.equal(villageTuftGrade(m,invalid,8,12,.6),false);
+  assert.deepEqual(m.elements,base.elements);
+ }
 }
