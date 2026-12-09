@@ -44,6 +44,8 @@ export function refineSavery(glb,building,entry){
    if(id===undefined){id=p.length/3;seen.set(key,id);p.push(...pos);n.push(...normal);}
    indices.push(id);
   }
+  // Set the estimated gable sill into the native wall/roof rather than cantilever it.
+  for(let i=0;i<p.length;i+=3){p[i]=Math.fround(p[i]-o[0]*.30);p[i+2]=Math.fround(p[i+2]-o[1]*.30);}
   for(const [name,arr] of [["POSITION",p],["NORMAL",n]]){
    const bytes=new Uint8Array(arr.length*4),dv=new DataView(bytes.buffer);arr.forEach((v,i)=>dv.setFloat32(i*4,v,true));
    const view=j.bufferViews.length;j.bufferViews.push({buffer:0,byteOffset:offset,byteLength:bytes.length,target:34962});
@@ -82,4 +84,17 @@ export function verifySavery(original,changed){
   for(let i=0;i<pos.length;i+=9){const [x,y,z]=pos.slice(i,i+3),[a,b,c]=pos.slice(i+3,i+6).map((v,k)=>v-[x,y,z][k]),[d,e,f]=pos.slice(i+6,i+9).map((v,k)=>v-[x,y,z][k]),cross=[b*f-c*e,c*d-a*f,a*e-b*d],len=Math.hypot(...cross);check(len>1e-5,"degenerate triangle");check(cross.reduce((s,v,k)=>s+v*n[i+k],0)/len>.999,"winding");for(let k=0;k<9;k+=3){check(Math.abs(Math.hypot(...n.slice(i+k,i+k+3))-1)<1e-6,"normal");check(Number.isFinite(pos[i+k])&&pos[i+k+1]>=14.3&&pos[i+k+1]<21.4&&Number.isFinite(pos[i+k+2]),"position");}}
  }
  check(triangles===88,"unexpected geometry");return {checks,triangles,bytes:changed.length,originalBytes:original.length};
+}
+
+export function verifySaverySillSupport(original,changed,building,entry){
+ const a=parseGlb(original),b=parseGlb(changed);
+ const start=building.points[1].map((v,i)=>v-entry.center[i]),end=building.points[0].map((v,i)=>v-entry.center[i]),len=Math.hypot(end[0]-start[0],end[1]-start[1]),u=end.map((v,i)=>(v-start[i])/len),o=[-u[1],u[0]];
+ function read(x,i){const ac=x.j.accessors[i],v=x.j.bufferViews[ac.bufferView],d=new DataView(x.bin.buffer,x.bin.byteOffset+(v.byteOffset||0)+(ac.byteOffset||0)),k=ac.type==="VEC3"?3:1,s=ac.componentType===5126||ac.componentType===5125?4:2;return Array.from({length:ac.count*k},(_,i)=>ac.componentType===5126?d.getFloat32(i*s,true):ac.componentType===5125?d.getUint32(i*s,true):d.getUint16(i*s,true));}
+ const tris=[];
+ for(const p of a.j.meshes[0].primitives){if(![0,1,5].includes(p.material))continue;const pos=read(a,p.attributes.POSITION),ix=read(a,p.indices);for(let i=0;i<ix.length;i+=3)tris.push(ix.slice(i,i+3).map(j=>pos.slice(j*3,j*3+3)));}
+ function top(x,z){let best=-Infinity;for(const [a,b,c] of tris){const ax=b[0]-a[0],az=b[2]-a[2],bx=c[0]-a[0],bz=c[2]-a[2],det=ax*bz-az*bx;if(Math.abs(det)<1e-8)continue;const u=((x-a[0])*bz-(z-a[2])*bx)/det,v=(ax*(z-a[2])-az*(x-a[0]))/det;if(u>=-1e-5&&v>=-1e-5&&u+v<=1.00001)best=Math.max(best,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]));}return best;}
+ const p=b.j.meshes[0].primitives[7],v=read(b,p.attributes.POSITION),groups=[[],[]];
+ for(let i=0;i<v.length;i+=3){if(Math.abs(v[i+1]-14.35)>.0001)continue;const x=v[i]-start[0],z=v[i+2]-start[1],s=x*u[0]+z*u[1],d=x*o[0]+z*o[1];groups[s<len/2?0:1].push([s,d]);}
+ let total=0,supported=0,min=Infinity;for(const g of groups){if(g.length<4)throw Error("Missing sill");const lo=[0,1].map(i=>Math.min(...g.map(v=>v[i]))),hi=[0,1].map(i=>Math.max(...g.map(v=>v[i])));for(const t of [.001,.5,.999])for(const q of [.001,.5,.999]){const s=lo[0]+(hi[0]-lo[0])*t,d=lo[1]+(hi[1]-lo[1])*q,y=top(start[0]+u[0]*s+o[0]*d,start[1]+u[1]*s+o[1]*d);total++;if(y>=14.35-.001)supported++;min=Math.min(min,y);}}
+ return {total,supported,minSurface:Number.isFinite(min)?min:null};
 }
