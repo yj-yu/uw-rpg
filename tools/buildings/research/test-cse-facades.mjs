@@ -44,17 +44,35 @@ for(const b of hits){
   }
  }
 
- // Ordinary ground windows have no perimeter rails: center profiles must
- // terminate at the glazing edges, not on the spandrel or doorway.
+ // Ordinary ground curtain-wall jambs and rails meet at the pane edges.
+ // Center profiles fit between rails; entrances and east-base frames stay separate.
  if(p.profile.kind==='gates'){
   const plain=p.panels.filter(q=>q.gatesPlainGroundMullion);
   assert.equal(plain.length,89);
   for(const q of plain){
-   const panes=p.panels.filter(a=>a.mat==='lobby'&&a.edge===q.edge&&Math.abs(a.t-q.t)<1e-8&&Math.abs(a.y-q.y)<1e-8&&Math.abs(a.ht-q.ht)<1e-8);
+   const panes=p.panels.filter(a=>a.mat==='lobby'&&a.edge===q.edge&&Math.abs(a.t-q.t)<1e-8&&Math.abs(a.y-q.y)<1e-8);
    assert.equal(panes.length,1);
    const a=panes[0];
-   assert(Math.abs(q.y-q.ht/2-a.y+a.ht/2)<1e-8);
-   assert(Math.abs(q.y+q.ht/2-a.y-a.ht/2)<1e-8);
+   const frame=p.panels.filter(v=>v.gatesPlainGroundFrame&&v.edge===q.edge&&Math.abs(v.t-q.t)<a.w+1&&Math.abs((v.x-a.x)*Math.cos(a.angle)-(v.z-a.z)*Math.sin(a.angle))<=a.w/2+1e-7&&Math.abs(v.y-a.y)<=a.ht/2+1e-7);
+   assert.equal(frame.length,4);
+   const rails=frame.filter(v=>v.gatesPlainGroundFrame==='rail').sort((u,v)=>u.y-v.y);
+   const jambs=frame.filter(v=>v.gatesPlainGroundFrame==='jamb').sort((u,v)=>((u.x-v.x)*Math.cos(a.angle)-(u.z-v.z)*Math.sin(a.angle)));
+   assert.equal(rails.length,2);assert.equal(jambs.length,2);
+   assert(Math.abs(rails[0].y-rails[0].ht/2-(a.y-a.ht/2))<1e-8);
+   assert(Math.abs(rails[1].y+rails[1].ht/2-(a.y+a.ht/2))<1e-8);
+   assert(Math.abs(q.y-q.ht/2-(rails[0].y+rails[0].ht/2))<1e-8);
+   assert(Math.abs(q.y+q.ht/2-(rails[1].y-rails[1].ht/2))<1e-8);
+   for(const v of frame){
+    assert.equal(v.mat,'black');assert.equal(v.d,q.d);
+    assert(Math.abs((v.x-q.x)*Math.sin(a.angle)+(v.z-q.z)*Math.cos(a.angle))<1e-7);
+    assert.equal(v.angle,q.angle);
+   }
+   for(const v of jambs){assert.equal(v.ht,a.ht);assert.equal(v.y,a.y);}
+   for(const v of rails){assert(Math.abs(v.w+jambs[0].w+jambs[1].w-a.w)<1e-8);}
+   for(const [i,v] of jambs.entries()){
+    const u=(v.x-a.x)*Math.cos(a.angle)-(v.z-a.z)*Math.sin(a.angle);
+    assert(Math.abs(u+(i===0?-v.w/2:v.w/2)-(i===0?-a.w/2:a.w/2))<1e-7);
+   }
    assert(Math.abs((q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle))<1e-7);
    assert(Math.abs((q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle)-.055)<1e-7);
   }

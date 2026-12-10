@@ -789,10 +789,20 @@ export function researchPlan(b) {
       // profile within the glass itself, rather than crossing the opaque spandrel.
       // Section and placement are modeled estimates, not measured window details.
       const plainUpper=f>0&&!framedUpper;
-      // Ordinary ground glazing shares the same exact pane fit. Leave the
-      // decorative doorway and its existing backing frame unchanged.
+      // UW Engineering exterior: slim dark perimeter profiles around ordinary
+      // ground-level curtain wall bays. Reuse the east-base frame technique;
+      // section dimensions are estimated, not measured. Leave entrances intact.
       const plainGround=f===0&&!eastBase&&!door;
-      add("black",t,eastBase||framedUpper||plainUpper||plainGround?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainUpper||plainGround?gh:fh*.87,.13,eastBase?.13:.12);
+      const groundFrame=plainGround?Math.min(.055,w*.08,gh*.08):0;
+      if(groundFrame>0){
+       for(const side of [-1,1]){
+        add("black",t+side*(w-groundFrame)/2,cy,groundFrame,gh,.13,.12);
+        panels.at(-1).gatesPlainGroundFrame="jamb";
+        add("black",t,cy+side*(gh-groundFrame)/2,w-2*groundFrame,groundFrame,.13,.12);
+        panels.at(-1).gatesPlainGroundFrame="rail";
+       }
+      }
+      add("black",t,eastBase||framedUpper||plainUpper||plainGround?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainGround?gh-2*groundFrame:plainUpper?gh:fh*.87,.13,eastBase?.13:.12);
       if(plainGround)panels.at(-1).gatesPlainGroundMullion=true;
       if(eastBase)panels.at(-1).gatesEastFrame="center";
       if(framedUpper)panels.at(-1).gatesUpperMullion=true;
