@@ -1265,3 +1265,24 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  for(const bad of [0,NaN,Infinity,-1])assert(!villageTurfCoverageOK(expected,bad));
  console.log('Village turf projected area preservation fixtures passed');
 }
+
+ // Rigid CC0 furniture sits upright at one elevation. Both footprint edges
+ // must satisfy the donor's 45 cm tolerance together, not only against centre.
+ {
+  assert(villageFurnitureFlatOK((x,z)=>.25*x,0,0,1.4));
+  assert(!villageFurnitureFlatOK((x,z)=>.25*x,0,0,1.4,true));
+  assert(villageFurnitureFlatOK((x,z)=>.1*x,0,0,1.4,true));
+  assert(!villageFurnitureFlatOK((x,z)=>x===0&&z===0?0:NaN,0,0,1.4,true));
+  assert(!villageFurnitureFlatOK(()=>0,0,0,-1,true));
+  for(let k=0;k<360;k++){
+   const angle=k*Math.PI/180,rad=1.4;
+   for(const rise of [.04,.15,.20,.30,.44,.46,.9]){
+    const h=(x,z)=>100+rise/rad*(x*Math.cos(angle)+z*Math.sin(angle));
+    const levels=Array.from({length:8},(_,j)=>h(rad*Math.cos(j*Math.PI/4),rad*Math.sin(j*Math.PI/4)));
+    const legacy=villageFurnitureFlatOK(h,0,0,rad);
+    const rigid=villageFurnitureFlatOK(h,0,0,rad,true);
+    assert.equal(rigid,legacy&&Math.max(...levels)-Math.min(...levels)<.45);
+   }
+  }
+  console.log('Village rigid furniture support span fixtures passed');
+ }
