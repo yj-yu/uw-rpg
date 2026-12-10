@@ -161,3 +161,34 @@ test('mapped southwest wheelchair approach retains its in-bounds paving without 
   assert.equal(walkPolygons([{...r,tags:{...r.tags,layer:'1'}}]).length,0);
   assert.equal(JSON.stringify(r),snapshot);
 });
+
+test('nearly straight ribbons share both cross-section vertices instead of overlapping caps',()=>{
+  for(const bend of [-.06,0,.06]){
+    const r=road([20,20],[40,20]);
+    r.points.push(fromQuad([60,20+bend]));
+    const rings=walkPolygons([r]).map(r=>r.map(toQuad));
+    assert.equal(rings.length,2);
+    const shared=rings[0].filter(p=>rings[1].some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<1e-8));
+    assert.equal(shared.length,2);
+    assert.ok(Math.abs(area(rings[0])+area(rings[1])-4.8*(20+Math.hypot(20,bend)+1.1))<1e-7);
+    assert.ok(rings.every(r=>r.every(inside)));
+  }
+});
+
+test('mapped Pierce Lane and King Lane share continuous paving at interior OSM nodes',()=>{
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url),'utf8'));
+  for(const id of [343612258,343381955]){
+    const r=world.roads.find(r=>Number(r.id)===id);
+    const snapshot=JSON.stringify(r);
+    const rings=walkPolygons([r]);
+    assert.ok(rings.length>=3);
+    let shared=0;
+    for(let i=1;i<rings.length;i++){
+      const n=rings[i-1].filter(p=>rings[i].some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<1e-8)).length;
+      if(n===2)shared++;
+    }
+    assert.ok(shared>=2);
+    assert.ok(rings.every(r=>r.map(toQuad).every(inside)&&area(r)>1e-8));
+    assert.equal(JSON.stringify(r),snapshot);
+  }
+});
