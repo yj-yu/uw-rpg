@@ -795,7 +795,17 @@ export function storefrontVertices(plans,height,grid){
     const lower=band+.23,upper=lower+.012,mortar=[.291,.245,.205];
     quad(l,r,band,band,lower,lower,header,header.map(v=>v*.88),header);
     quad(l,r,lower,lower,upper,upper,mortar);
-    quad(l,r,upper,upper,top,top,header);
+    // Partition the upper exposed brick course with generic 12 mm head
+    // joints on a continuous 200 mm station grid. Do not restart the bond
+    // at every glazing bay or extend the facade toward the sidewalk.
+    let station=l;
+    for(let k=Math.ceil((l+.012)/.2);k*.2+.012<r;k++){
+     const left=k*.2-.006,right=k*.2+.006;
+     quad(station,left,upper,upper,top,top,header);
+     quad(left,right,upper,upper,top,top,mortar);
+     station=right;
+    }
+    quad(station,r,upper,upper,top,top,header);
    }else quad(l,r,band,band,top,top,header,header.map(v=>v*.88),header);
    // Close the 35 mm gap between the overlay and its existing support wall.
    // The cap is flush with the facade top and never extends beyond the
