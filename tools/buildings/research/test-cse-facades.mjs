@@ -2340,6 +2340,36 @@ for(const b of hits){
  }
  for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?(a.roofPavilion?3.251:.79):p.profile.kind==='allen'?(a.allenPenthouse?1.601:.70):.29):.001));}
  const m=createResearchBuilding(T,b,12);
+ if(p.profile.kind==='lsb'){
+  const trim=m.children.find(c=>c.name==='LSB silver perimeter and trim');
+  assert(trim?.isInstancedMesh);
+  const plans=p.panels.filter(a=>a.mat==='lsbSilver');
+  assert.equal(trim.count,plans.length);
+  assert(plans.length>0);
+  const shell=m.children.find(c=>!c.isInstancedMesh);
+  assert.notEqual(trim.material,shell.material[1]);
+  assert.equal(shell.material[1].vertexColors,false);
+  assert.equal(shell.material[1].color.getHex(),0xa6b2b8);
+  assert.equal(trim.material.color.getHex(),0xffffff);
+  assert.equal(trim.material.vertexColors,true);
+  const a=trim.geometry.attributes,cube=new T.BoxGeometry(1,1,1);
+  assert.deepEqual([...a.position.array],[...cube.attributes.position.array]);
+  assert.deepEqual([...a.normal.array],[...cube.attributes.normal.array]);
+  assert.deepEqual([...a.uv.array],[...cube.attributes.uv.array]);
+  for(let i=0;i<a.normal.count;i++){
+   const expected=new T.Color(a.normal.getZ(i)>.5?0xd5d9d8:a.normal.getY(i)>.5?0xbfc8c9:a.normal.getY(i)<-.5?0x889496:0xaab5b7);
+   assert(Math.abs(a.color.getX(i)-expected.r)<1e-6);
+   assert(Math.abs(a.color.getY(i)-expected.g)<1e-6);
+   assert(Math.abs(a.color.getZ(i)-expected.b)<1e-6);
+  }
+  const matrix=new T.Matrix4(),o=new T.Object3D();
+  plans.forEach((q,i)=>{
+   o.position.set(q.x,q.y,q.z);o.rotation.set(q.pitch||0,q.angle,q.roll||0,'YXZ');
+   o.scale.set(q.w,q.ht,q.d);o.updateMatrix();trim.getMatrixAt(i,matrix);
+   assert(matrix.elements.every((v,j)=>Math.abs(v-o.matrix.elements[j])<1e-3));
+  });
+  cube.dispose();
+ }
  m.updateMatrixWorld(true);
  // LSB roof cap uses a pale metric membrane without affecting the wall or PV.
  if(p.profile.kind==='lsb'){
