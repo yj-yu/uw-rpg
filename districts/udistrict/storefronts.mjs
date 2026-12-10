@@ -726,7 +726,15 @@ export function storefrontVertices(plans,height,grid){
    metalProjection(l+.025,r-.025,high+.07,high+.16,.055,palette.baseTrim,1,0,.008);
    // A continuous level metal sill partitions the base without protruding
    // into the sidewalk or overlapping the existing glazing.
-   quad(l,r,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,palette.sill);
+   // Keep the backing sill within each residential opening. Continue the
+   // existing shell tint across the adjacent masonry instead of a shop-wide
+   // metal stripe. The projected drip edge, grade and envelope stay fixed.
+   const inset=p.residential?Math.max(0,(w-1.8)/2):0;
+   if(inset>1e-9){
+    quad(l,l+inset,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,header);
+    quad(r-inset,r,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,header);
+   }
+   quad(l+inset,r-inset,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,palette.sill);
    // Slope the exposed drip edge 6 mm down towards the street so the
    // generic rain-shedding profile reads as a projecting sill, not a flat shelf.
    // Keep its rear attachment, underside, and existing collision envelope.
@@ -734,7 +742,6 @@ export function storefrontVertices(plans,height,grid){
    // Match the projecting sill to each individual residential opening.
    // Leave the backing plinth and its continuous level trim unchanged.
    // The existing 75 mm rain-shedding profile remains inside the envelope.
-   const inset=p.residential?Math.max(0,(w-1.8)/2):0;
    metalProjection(l+inset+.025,r-inset-.025,glassBottom-.082,glassBottom-.018,.075,palette.ledge,1,.006,.004);
    // Adjacent panels partition the face; no stacked coplanar polygons.
    // Residential windows should read as individual openings in masonry,
