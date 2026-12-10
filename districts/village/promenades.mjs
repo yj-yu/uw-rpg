@@ -327,6 +327,12 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // A 13 mm render-only bias above ribbons preserves the tagged plaza finish.
   if(road.tags.area==='yes'){
    const lift=.078,before=bin.pos.length;
+   // Reuse the Village turf coverage guard for the shared KAIST area fill.
+   // A truthy appendPedestrianArea does not guarantee all faces survived.
+   const ring=p.slice(0,-1).map(([x,z])=>new T.Vector2(x,z));
+   const triangles=T.ShapeUtils.triangulateShape(ring,[]);
+   const flat=new T.Float32BufferAttribute(p.flatMap(([x,z])=>[x,0,z]),3);
+   const expected=villageTurfProjectedArea(flat,triangles.flat());
    if(drape&&p.every(q=>drape.contains(...q))){
     const shared={position:[],uv:[],index:[]};
     if(appendPedestrianArea(T,shared,p,road.tags,drape.height,lift,(ring,emit)=>drape.split(ring,emit))){
@@ -336,12 +342,16 @@ export function pavingGeometry(T,roads,height,groundGeometry){
       const [a,b,c]=ids.map(i=>[shared.position[i],shared.position[i+2]]);
       emitFace(a,b,c,drape.height,lift);
      }
-     if(bin.pos.length>before)continue;
+     const emitted=new T.Float32BufferAttribute(bin.pos.slice(before),3);
+     if(villageTurfCoverageOK(expected,villageTurfProjectedArea(emitted)))continue;
+     // Discard all partial attributes before retrying the existing per-face
+     // DEM clipper. Never leave duplicated or mismatched vertex attributes.
+     bin.pos.length=before;bin.colors.length=before;bin.uv.length=before/3*2;
     }
    }
-   // Same donor triangulation fallback for path areas or unavailable DEM.
-   const ring=p.slice(0,-1).map(([x,z])=>new T.Vector2(x,z));
-   for(const [a,b,c] of T.ShapeUtils.triangulateShape(ring,[]))tri(p[a],p[b],p[c],tint,lift);
+   // Same donor triangulation fallback for path areas, incomplete shared
+   // area emission or unavailable DEM. Keep mapped coordinates and materials.
+   for(const [a,b,c] of triangles)tri(p[a],p[b],p[c],tint,lift);
    continue;
   }
   const rows=promenadeRows(p);
