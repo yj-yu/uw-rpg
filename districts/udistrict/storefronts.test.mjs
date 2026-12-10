@@ -2163,3 +2163,28 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  assert.deepEqual(storefrontVertices(continuous,()=>0),storefrontVertices(full,()=>0));
  assert.deepEqual(source.buildings[0].points,[[0,0],[12,0],[12,8],[0,8],[0,0]]);
 }
+
+ 
+// An explicitly vacant generic/commercial shop can retain a street frontage.
+// The source does not establish an active tenant, exact windows or signage.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const input=tags=>({...source,buildings:[{...source.buildings[0],tags}]});
+ for(const building of ['commercial','yes']){
+  const w=input({building,shop:'vacant'}),plans=planStorefronts(w);
+  assert.equal(plans.length,1);
+  assert.equal(plans[0].vacant,true);
+  assert.deepEqual(planStorefronts(w,new Set()),[]);
+  assert.deepEqual(planStorefronts(w,new Set([1])),plans);
+  const active=storefrontVertices(planStorefronts(input({building,shop:'convenience'})),()=>0);
+  const vacant=storefrontVertices(plans,()=>0);
+  assert.deepEqual(vacant.positions,active.positions);
+  assert.deepEqual(vacant.materialIndices,active.materialIndices);
+  const glass=new Set(active.materialIndices[2]);
+  assert.ok(vacant.colors.every((v,i)=>v===active.colors[i]*(glass.has(Math.floor(i/3))?.65:1)));
+ }
+ for(const tags of [{building:'university',shop:'vacant'},{building:'apartments',shop:'vacant'},
+  {building:'commercial',shop:'no'},{building:'commercial',shop:'vacant',window:'no'},
+  {building:'commercial',shop:'vacant',level:'1'},{building:'yes',shop:'vacant','operator:abbr':'UW'},
+  {building:'yes',shop:'vacant',indoor:'yes'}])assert.deepEqual(planStorefronts(input(tags)),[]);
+}
