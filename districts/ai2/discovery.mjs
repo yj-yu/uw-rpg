@@ -499,7 +499,7 @@ function attachWaterEvidence(target, terrain, world) {
   // Unnamed but valid NHD water records are allowed; placeholders are not.
   // Do not infer a complete shoreline from partially assembled polygons.
   if(Array.from(terrain.polygons).some(p=>!p || typeof p!=='object' || Array.isArray(p) ||
-      !Number.isFinite(p.level) || !hasBoundaryArea(p.outer) ||
+      !hasBoundaryArea(p.outer) ||
       !Array.isArray(p.holes) || !Array.from(p.holes).every(hasBoundaryArea)))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
   // Multiple NHD parts may contain duplicate or intersecting exterior
@@ -619,7 +619,10 @@ function attachWaterEvidence(target, terrain, world) {
   // Route conflicts depend on mapped geometry, not on a usable Lake Union
   // name or a consistent model water level. Keep those prerequisites only
   // for the named shoreline and elevation comparison.
-  if(!lakes.length || !lakes.every(p=>p.level===lakes[0].level))return;
+  // Missing or invalid levels cannot establish a named shoreline datum,
+  // but do not erase crossings of otherwise valid mapped polygons.
+  if(terrain.polygons.some(p=>!Number.isFinite(p.level)) ||
+     !lakes.length || !lakes.every(p=>p.level===lakes[0].level))return;
   if(!mappedDryPoints([[target.x,target.z]]))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;

@@ -1801,3 +1801,28 @@ test('water-conflicting alternative approach does not advertise a validated alte
   assert(!p.story.includes('Cumulative ascent comparison:'));
   assert(p.story.includes('Local entry comparison withheld'));
 });
+
+test('mapped water without a level still contradicts the primary local route',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const narrow={name:'Other mapped water',outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  for(const level of [undefined,null,NaN,Infinity,'5.669']){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,{...narrow,level}]});
+    assert.equal(p.waterEvidence,undefined);
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(p.story.includes('Alternative validated local entry:'));
+  }
+});
+test('missing Lake Union level cannot conceal another mapped route crossing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const narrow={level:5.669,outer:[[13.7,-1],[13.8,-1],[13.8,1],[13.7,1],[13.7,-1]],holes:[]};
+  for(const polygons of [[lake,narrow],[narrow,lake].map(p=>({...p,outer:p.outer.slice().reverse()}))]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence,undefined);
+    assert.deepEqual(p.waterApproachConflicts,['Alternative']);
+    assert(p.story.includes('Follow the mapped path'));
+    assert(!p.story.includes('Alternative validated local entry:'));
+  }
+});
