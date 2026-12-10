@@ -874,6 +874,22 @@ export function villageShrubGeometry(T) {
         geo.setAttribute(name, new T.Float32BufferAttribute(list, 3));
       return geo;
     }
+// Same KAIST garden donor and SNU local-surface support envelope used below.
+// A partial DEM hole is not evidence for the remaining portion of the plant.
+// Only an explicitly omitted sampler permits the precomputed site-height fixture.
+export function villagePlantSupport(position,matrix,contact,height,siteY){
+ if(typeof height!=='function')return Number.isFinite(siteY)?siteY:null;
+ let support=-Infinity;
+ for(let j=0;j<position.count;j++){
+  contact.fromBufferAttribute(position,j).applyMatrix4(matrix);
+  if(![contact.x,contact.y,contact.z].every(Number.isFinite))return null;
+  const ground=height(contact.x,contact.z);
+  if(!Number.isFinite(ground))return null;
+  support=Math.max(support,ground-contact.y);
+ }
+ return Number.isFinite(support)?support:null;
+}
+
 export function addVillageGardenShrubs(T,scene,sites,material,height){
  if(!sites.length)return null;
  const geometry=villageShrubGeometry(T),p=geometry.attributes.position;
@@ -885,24 +901,23 @@ export function addVillageGardenShrubs(T,scene,sites,material,height){
  const {min,max}=geometry.boundingBox,span=max.y-min.y;
  geometry.translate(0,-min.y,0);geometry.scale(1/radius,1/span,1/radius);
  const mesh=new T.InstancedMesh(geometry,material??leafMaterial(T,0xffffff),sites.length);
- const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3();
- sites.forEach((s,i)=>{
+ const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3(),placed=[];
+ sites.forEach(s=>{
   object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
   object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();
   // SNU local-surface grounding: use the support envelope of the rotated
   // donor mesh, so its uphill lobe does not sink into the Seattle DEM.
-  let support=-Infinity;
-  if(typeof height==='function')for(let j=0;j<p.count;j++){
-   contact.fromBufferAttribute(p,j).applyMatrix4(object.matrix);
-   const ground=height(contact.x,contact.z);
-   if(Number.isFinite(ground))support=Math.max(support,ground-contact.y);
-  }
-  object.position.y=(Number.isFinite(support)?support:s.y)-.035;
+  const support=villagePlantSupport(p,object.matrix,contact,height,s.y);
+  if(support===null)return;
+  const i=placed.length;placed.push(s);
+  object.position.y=support-.035;
   object.updateMatrix();mesh.setMatrixAt(i,object.matrix);
   // Donor vertex colors already contain foliage pigment; use its near-neutral instance tint.
   mesh.setColorAt(i,color.setRGB(.9+s.tone*.12,.93+s.tone*.07,1-s.tone*.14));
  });
- mesh.name='University Village mapped garden shrub proxies';mesh.userData.sites=sites;
+ mesh.count=placed.length;
+ if(!mesh.count){mesh.dispose();geometry.dispose();if(!material)mesh.material.dispose();return null;}
+ mesh.name='University Village mapped garden shrub proxies';mesh.userData.sites=placed;
  mesh.computeBoundingSphere();scene.add(mesh);return mesh;
 }
 
@@ -989,25 +1004,24 @@ export function addVillageGardenTufts(T,scene,sites,height){
  };
  material.customProgramCacheKey=()=> 'village-tuft-cofactor-normal-r160';
  const mesh=new T.InstancedMesh(geometry,material,sites.length);
- const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3();
- sites.forEach((s,i)=>{
+ const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3(),placed=[];
+ sites.forEach(s=>{
   object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
   object.scale.set(s.radius,s.h*.65,s.radius);object.updateMatrix();
   villageTuftGrade(object.matrix,height,s.x,s.z,s.radius);
   // Residual support on nonplanar cells, using the actual Seattle DEM.
-  let support=-Infinity;
-  if(typeof height==='function')for(let j=0;j<p.count;j++){
-   contact.fromBufferAttribute(p,j).applyMatrix4(object.matrix);
-   const ground=height(contact.x,contact.z);
-   if(Number.isFinite(ground))support=Math.max(support,ground-contact.y);
-  }
+  const support=villagePlantSupport(p,object.matrix,contact,height,s.y);
+  if(support===null)return;
+  const i=placed.length;placed.push(s);
   // Preserve the shear: updateMatrix() would discard it.
-  object.matrix.elements[13]=(Number.isFinite(support)?support:s.y)-.035;
+  object.matrix.elements[13]=support-.035;
   mesh.setMatrixAt(i,object.matrix);
   color.set(s.tone>.84?'#9c9c67':'#78874d');
   mesh.setColorAt(i,color.multiplyScalar(.90+.19*s.tone));
  });
- mesh.name='University Village mapped garden tuft proxies';mesh.userData.sites=sites;
+ mesh.count=placed.length;
+ if(!mesh.count){mesh.dispose();geometry.dispose();material.dispose();return null;}
+ mesh.name='University Village mapped garden tuft proxies';mesh.userData.sites=placed;
  // Three's maximum-axis-scale sphere transform can underestimate a shear.
  // Use the transformed instance AABB for conservative view culling.
  mesh.computeBoundingBox();mesh.boundingSphere=mesh.boundingBox.getBoundingSphere(new T.Sphere());
