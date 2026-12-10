@@ -1862,6 +1862,21 @@ function rooftopPVGeometry(cube){
  for(let i=0;i<uv.count;i++)if(n.getY(i)<.5)uv.setXY(i,.04,.02);
  uv.needsUpdate=true;return g;
 }
+// The as-built LSB office bars have a bright continuous metal perimeter
+// and shaded underside. Reuse the opaque facade vertex-colour technique;
+// these tones are illustrative, not measured aluminium reflectance.
+// The underlying wall must keep its own original uncoloured material.
+function lsbSilverGeometry(T,cube){
+ const g=cube.clone(),n=g.attributes.normal,colors=new Float32Array(n.count*3);
+ const front=new T.Color(0xd5d9d8),top=new T.Color(0xbfc8c9),
+  underside=new T.Color(0x889496),returns=new T.Color(0xaab5b7);
+ for(let i=0;i<n.count;i++){
+  const c=n.getZ(i)>.5?front:n.getY(i)>.5?top:n.getY(i)<-.5?underside:returns;
+  colors.set([c.r,c.g,c.b],i*3);
+ }
+ g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+ return g;
+}
 // Original subtle glazing tone across the outward pane face.
 // Not an environment reflection or measured transmission; opaque to preserve batching.
 // Gates has darker black-blue glass alongside terracotta; LSB retains its prior palette.
@@ -1966,7 +1981,10 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   const allenGlazing=profile.kind==="allen"&&(key==="glass"||key==="gable:glass"||key==="lobby");
   const allenGable=allenGlazing&&triangular;
   const allenLobby=allenGlazing&&key==="lobby";
-  const material=grille?grille.material:allenGlazing?mat(batch[0].mat).clone():mat(isFin?"pvFin":batch[0].mat);
+  const silver=profile.kind==="lsb"&&key==="lsbSilver";
+   const material=grille?grille.material:allenGlazing||silver?mat(batch[0].mat).clone():mat(isFin?"pvFin":batch[0].mat);
+   const silverGeometry=silver?lsbSilverGeometry(T,cube):null;
+   if(silver){material.color.setHex(0xffffff);material.vertexColors=true;}
   if(isFin)material.vertexColors=true;
   // UW/LMN exterior photos distinguish the more open street-level glazing from the dark upper facade.
   // Reuse Allen lobby vertex colours; tones are illustrative, not a reflection or transparent interior.
@@ -1979,8 +1997,9 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
    pvGeometry=rooftopPVGeometry(cube);
    material.color.setHex(0xffffff);material.map=rooftopPVTexture(T);
   }
-  const m=new T.InstancedMesh(isGlazing?glazingGeometry:triangular?gableGeometry:grooved?clayGeometry:isFin?finGeometry:isRoofPV?pvGeometry:grille?grille.geometry:cube,material,batch.length);
-  if(grille)m.name="Allen projecting shade grille";
+  const m=new T.InstancedMesh(silver?silverGeometry:isGlazing?glazingGeometry:triangular?gableGeometry:grooved?clayGeometry:isFin?finGeometry:isRoofPV?pvGeometry:grille?grille.geometry:cube,material,batch.length);
+  if(silver)m.name="LSB silver perimeter and trim";
+   else if(grille)m.name="Allen projecting shade grille";
   else if(isFin)m.name="LSB laminated photovoltaic fins";
   else if(key==="pv")m.name="Rooftop photovoltaic modules";
   else if(isGlazing)m.name=allenGable?"Allen atrium gable glazing":allenLobby?"Allen lobby glazing":gatesLobby?"Gates street-level glazing":lsbLobby?"LSB street-level glazing":profile.kind==="allen"?"Allen facade and skylight glazing":profile.kind==="gates"?"Gates dark blue glazing":profile.kind==="ieb"?"IEB projecting and flush glazing":"LSB blue-grey curtain wall glazing";
