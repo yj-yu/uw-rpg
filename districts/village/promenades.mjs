@@ -803,7 +803,7 @@ export function villagePavedFootprintClearance(world){
 // are visual proxies, not surveyed plants.
 export function villageGardenSites(world,blocked,height){
  const center=villageCenter(world);if(!center)return [];
- const sites=[],step=3.2,limit=96,empty=[],narrow=[];
+ const sites=[],step=3.2,limit=96,empty=[],narrow=[],sparse=[];
  // Reuse the mapped planting reservation, excluding the garden parent itself.
  // More specific OSM beds, scrub and artificial turf retain their own landcover.
  const nearPlanting=villagePlantingClearance(world,false);
@@ -833,7 +833,11 @@ export function villageGardenSites(world,blocked,height){
   // The KAIST-derived infill below still tests the exact mapped ring, DEM
   // support, existing occupancy and minimum plant spacing at each candidate.
   const effectiveWidth=villageRingTwiceArea(b.ring)/(2*Math.max(b.maxX-b.minX,b.maxZ-b.minZ));
-  if(Math.min(x1-x0,z1-z0,effectiveWidth)<step&&Math.max(x1-x0,z1-z0)>=2*step)narrow.push({area,b,x0,x1,z0,z1});
+  if(Math.min(x1-x0,z1-z0,effectiveWidth)<step&&Math.max(x1-x0,z1-z0)>=2*step)narrow.push({area,b,x0,x1,z0,z1,maxAdded:Infinity});
+  // A broad, irregular garden can have too few accepted jitter samples as
+  // well. Reuse the KAIST interior probes only for sparse larger parcels.
+  // Defer these new proxies until after every existing narrow-bed pass.
+  else if(sites.length-before<=2&&villageRingTwiceArea(b.ring)/2>=2*step*step)sparse.push({area,b,x0,x1,z0,z1,maxAdded:2});
  }
  // The donor's coarse jittered grid can miss a small mapped garden entirely.
  // Only after the original pass, probe bounded cell centres in empty parcels.
@@ -860,7 +864,7 @@ export function villageGardenSites(world,blocked,height){
  // sequence. Prefer wider interior points, retain the existing minimum
  // radius, boundary buffer, 2.5 m spacing and all Seattle clearances.
  // These are illustrative plant proxies, not surveyed individual plants.
- for(const {area,b,x0,x1,z0,z1} of narrow){
+ for(const {area,b,x0,x1,z0,z1,maxAdded} of [...narrow,...sparse]){
   if(sites.length>=limit)break;
   const radius=.48,h=.48;
   const nx=Math.min(33,2*Math.ceil((x1-x0)/1.6)+1),nz=Math.min(33,2*Math.ceil((z1-z0)/1.6)+1);
@@ -871,9 +875,10 @@ export function villageGardenSites(world,blocked,height){
    if(hit.inside&&hit.edge>=radius+.15)candidates.push({x,z,edge:hit.edge});
   }
   candidates.sort((a,b)=>b.edge-a.edge);
+  let added=0;
   for(const {x,z} of candidates){
-   if(sites.length>=limit)break;
-   if(free(x,z,radius))sites.push({id:area.id,x,z,y:height(x,z),radius,h,turn:random(),tone:random()});
+   if(sites.length>=limit||added>=maxAdded)break;
+   if(free(x,z,radius)){sites.push({id:area.id,x,z,y:height(x,z),radius,h,turn:random(),tone:random()});added++;}
   }
  }
  return sites;
