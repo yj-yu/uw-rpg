@@ -811,46 +811,69 @@ if(process.argv.includes('--three')){
 }
 
  
-// Match the existing common-shell material palette only on explicitly mapped
-// brick/concrete. Preserve every position, triangle and material batch.
+// Match the existing common-shell material palette on explicitly mapped
+// brick/concrete. A brick-only mortar course partitions the existing fascia.
 const tagWorld=tags=>({...partialWorld,buildings:partialWorld.buildings.map(b=>({...b,tags:{...b.tags,...tags}}))});
 for(const tags of [{window:'no'},{building:'garage',shop:'hardware'},{building:'industrial',shop:'hardware'},{building:'roof',shop:'hardware'},{building:'shed',shop:'hardware'}]){
  assert.deepEqual(planStorefronts(tagWorld(tags)),[]);
 }
 assert.equal(planStorefronts(tagWorld({'building:material':'wood'}))[0].shellMaterial,undefined);
 const neutral=storefrontVertices([fixture],()=>0);
-for(const [material,hex] of [['brick',[167,120,100]],['concrete',[197,193,186]]]){
- const mapped=planStorefronts(tagWorld({'building:material':material}));
- assert.equal(mapped[0].shellMaterial,material);
- const colored=storefrontVertices([{...fixture,shellMaterial:material}],()=>0);
- assert.deepEqual(colored.positions,neutral.positions);
- assert.deepEqual(colored.materialIndices,neutral.materialIndices);
- const expected=hex.map(v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;});
- let changed=0;
- for(let i=0;i<neutral.colors.length;i+=3){
-  const before=neutral.colors.slice(i,i+3),after=colored.colors.slice(i,i+3);
-  if(before.join(',')===after.join(','))continue;
-  const cap=before.join(',')==='0.26,0.23,0.21';
-  const shaded=before.every((v,j)=>v===[.37,.31,.27][j]*.88);
-  if(!cap&&!shaded)assert.deepEqual(before,[.37,.31,.27]);
-  assert.deepEqual(after,cap?expected.map(v=>v*.70):shaded?expected.map(v=>v*.88):expected);
-  assert.ok(colored.materialIndices[0].includes(i/3));
-  changed++;
+const concrete=storefrontVertices([{...fixture,shellMaterial:'concrete'}],()=>0);
+assert.equal(planStorefronts(tagWorld({'building:material':'concrete'}))[0].shellMaterial,'concrete');
+assert.deepEqual(concrete.positions,neutral.positions);
+assert.deepEqual(concrete.materialIndices,neutral.materialIndices);
+const expectedConcrete=[197,193,186].map(v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;});
+let changedConcrete=0;
+for(let i=0;i<neutral.colors.length;i+=3){
+ const before=neutral.colors.slice(i,i+3),after=concrete.colors.slice(i,i+3);
+ if(before.join(',')===after.join(','))continue;
+ const cap=before.join(',')==='0.26,0.23,0.21';
+ const shaded=before.every((v,j)=>v===[.37,.31,.27][j]*.88);
+ if(!cap&&!shaded)assert.deepEqual(before,[.37,.31,.27]);
+ assert.deepEqual(after,cap?expectedConcrete.map(v=>v*.70):shaded?expectedConcrete.map(v=>v*.88):expectedConcrete);
+ assert.ok(concrete.materialIndices[0].includes(i/3));changedConcrete++;
+}
+assert.equal(changedConcrete,18);
+assert.equal(planStorefronts(tagWorld({'building:material':'brick'}))[0].shellMaterial,'brick');
+const mortarColor=[.291,.245,.205];
+const mortarVertices=mesh=>mesh.materialIndices[0].filter(i=>mortarColor.every((c,j)=>mesh.colors[i*3+j]===c));
+for(const plan of [fixture,reverse]){
+ const plain=storefrontVertices([plan],()=>0);
+ const brick=storefrontVertices([{...plan,shellMaterial:'brick'}],()=>0);
+ assert.deepEqual(brick.ids,plain.ids);
+ assert.equal(brick.positions.length,plain.positions.length+36);
+ assert.equal(brick.materialIndices[0].length,plain.materialIndices[0].length+12);
+ for(const group of [1,2]){
+  const stream=(mesh,g)=>mesh.materialIndices[g].flatMap(i=>mesh.positions.slice(i*3,i*3+3));
+  assert.deepEqual(stream(brick,group),stream(plain,group));
  }
- assert.equal(changed,18);
+ const joint=mortarVertices(brick);
+ assert.equal(joint.length,6);
+ for(const i of joint){
+  const y=brick.positions[i*3+1];
+  assert.ok(Math.abs(y-3.06)<1e-9||Math.abs(y-3.072)<1e-9);
+  assert.ok(Math.abs(Math.abs(brick.positions[i*3+2])-.035)<1e-9);
+ }
 }
-const noShellTags=storefrontVertices(plans.map(({shellMaterial,...p})=>p),h,dem.grid);
-assert.deepEqual(exact.positions,noShellTags.positions);
-assert.deepEqual(exact.materialIndices,noShellTags.materialIndices);
-assert.deepEqual(exact.ids,noShellTags.ids);
-let mappedHeaderVertices=0;
-for(let i=0;i<exact.colors.length;i+=3){
- if(exact.colors[i]===noShellTags.colors[i]&&exact.colors[i+1]===noShellTags.colors[i+1]&&exact.colors[i+2]===noShellTags.colors[i+2])continue;
- assert.ok([[.37,.31,.27],[.37,.31,.27].map(v=>v*.88),[.26,.23,.21]].some(c=>c.every((v,j)=>v===noShellTags.colors[i+j])));
- assert.ok(exact.materialIndices[0].includes(i/3));
- mappedHeaderVertices++;
+let mappedBrickBays=0;
+for(const plan of plans){
+ const mesh=storefrontVertices([plan],h,dem.grid);
+ const {shellMaterial,...untagged}=plan;
+ const plain=storefrontVertices([untagged],h,dem.grid);
+ assert.deepEqual(mesh.ids,plain.ids);
+ if(shellMaterial==='brick'){
+  const joints=mortarVertices(mesh);
+  assert.equal(joints.length%6,0);
+  assert.equal(mesh.positions.length-plain.positions.length,joints.length*6);
+  mappedBrickBays+=joints.length/6;
+ }else{
+  assert.deepEqual(mesh.positions,plain.positions);
+  assert.deepEqual(mesh.materialIndices,plain.materialIndices);
+ }
 }
-console.log(JSON.stringify({taggedShells:plans.filter(p=>p.shellMaterial).length,headerTriangles:mappedHeaderVertices/3}));
+assert.ok(mappedBrickBays>0);
+console.log(JSON.stringify({mappedBrickBays,brickJointTriangles:mappedBrickBays*2}));
 
  // Preserve group order, empty groups, and the WebGL primitive-restart boundary.
 for(const count of [65535,65536,70000]){

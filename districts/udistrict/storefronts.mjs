@@ -788,7 +788,15 @@ export function storefrontVertices(plans,height,grid){
    metalProjection(mid-half+.003,mid+half-.003,glassBottom+.015,band-.015,.060,palette.stileDepth,1,0,0,.004);
    // Reuse the existing vertex-color gradient for a restrained shadow
    // under the upper trim, keeping the top flush with the common shell tint.
-   quad(l,r,band,band,top,top,header,header.map(v=>v*.88),header);
+   // KAIST district-buildings.js uses masonry atlas mortar gaps.
+   // A mapped brick shell gets a generic joint above the head flashing.
+   // Partition the existing fascia plane without changing its envelope.
+   if(p.shellMaterial==='brick'){
+    const lower=band+.23,upper=lower+.012,mortar=[.291,.245,.205];
+    quad(l,r,band,band,lower,lower,header,header.map(v=>v*.88),header);
+    quad(l,r,lower,lower,upper,upper,mortar);
+    quad(l,r,upper,upper,top,top,header);
+   }else quad(l,r,band,band,top,top,header,header.map(v=>v*.88),header);
    // Close the 35 mm gap between the overlay and its existing support wall.
    // The cap is flush with the facade top and never extends beyond the
    // existing frontage envelope. Adjacent bays meet without overlapping.
