@@ -1014,6 +1014,75 @@ export function addVillageGardenTufts(T,scene,sites,height){
  scene.add(mesh);return mesh;
 }
 
+// Mapped outdoor seating is reserved from the generic SNU furniture pass.
+// Reuse the bounded garden sampler's interior search and SNU's rigid grade
+// rule for one CC0 bench proxy per parcel. This is not a surveyed layout.
+export function villageSeatingSites(world,blocked,height){
+ const sites=[],radius=1.0;
+ const guards=[villageTreeClearance(world,blocked),villageParkingClearance(world),
+  villagePlantingClearance(world),villageCrossingClearance(world),villageStairClearance(world),
+  villageRoadFootprintClearance(world),villagePavedFootprintClearance(world)];
+ const center=villageCenter(world);if(!center)return sites;
+ for(const area of world.areas||[]){
+  if(area?.tags?.leisure!=='outdoor_seating'||!isGroundTagged(area.tags)||
+     !villagePublicFootAccess(area.tags)||!validClosedRing(area.points))continue;
+  const b=ringBounds(area.points);
+  const x0=Math.max(b.minX,center[0]-RADIUS),x1=Math.min(b.maxX,center[0]+RADIUS);
+  const z0=Math.max(b.minZ,center[1]-RADIUS),z1=Math.min(b.maxZ,center[1]+RADIUS);
+  if(x0>=x1||z0>=z1)continue;
+  const dedicated=villageDedicatedAreaClearance({...world,areas:world.areas.filter(a=>a!==area)});
+  let best=null,bestEdge=radius+.15,yaw=0,longest=0;
+  for(let i=1;i<area.points.length;i++){
+   const a=area.points[i-1],q=area.points[i],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
+   if(len>longest){longest=len;yaw=Math.atan2(-dz,dx);}
+  }
+  const nx=Math.min(33,2*Math.ceil((x1-x0)/1.6)+1),nz=Math.min(33,2*Math.ceil((z1-z0)/1.6)+1);
+  for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){
+   const x=x0+(ix+.5)*(x1-x0)/nx,z=z0+(iz+.5)*(z1-z0)/nz;
+   const hit=ringClearance(x,z,b.ring);
+   if(!hit.inside||hit.edge<=bestEdge||
+      !villageFurnitureFootprintFree(world,blocked,x,z,radius)||
+      guards.some(fn=>fn(x,z,radius))||dedicated(x,z,radius)||
+      !villageFurnitureFlatOK(height,x,z,radius,true)||
+      sites.some(s=>Math.hypot(x-s.x,z-s.z)<2.5))continue;
+   best={id:area.id,x,z,y:height(x,z),yaw,radius};bestEdge=hit.edge;
+  }
+  if(best)sites.push(best);
+ }
+ return sites;
+}
+
+// Same pinned GLTFLoader + InstancedMesh transform as the shared SNU CC0
+// campus-furniture.js loader. Check the existing CC0 manifest before loading.
+export async function addVillageSeating(T,scene,sites){
+ if(!sites.length)return 0;
+ try{
+  const response=await fetch('./assets/cc0/library.json');if(!response.ok)return 0;
+  const entry=(await response.json()).items?.bench_wood;
+  if(entry?.license!=='CC0-1.0'||entry.file!=='lib/bench_wood.glb')return 0;
+  const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js');
+  const gl=await new GLTFLoader().loadAsync('./assets/cc0/'+entry.file);
+  gl.scene.updateMatrixWorld(true);
+  // Manifest bench: 1.6 x .902 m. Reject an unexpectedly oversized asset.
+  const bounds=new T.Box3().setFromObject(gl.scene);
+  if(bounds.isEmpty()||Math.max(...[bounds.min,bounds.max].flatMap(v=>[Math.abs(v.x),Math.abs(v.z)]))>1||
+     Math.max(...[bounds.min.x,bounds.max.x].flatMap(x=>[bounds.min.z,bounds.max.z].map(z=>Math.hypot(x,z))))>1)return 0;
+  const group=new T.Group();group.name='University Village mapped outdoor seating proxies';group.userData.sites=sites;
+  const object=new T.Object3D(),matrix=new T.Matrix4();
+  gl.scene.traverse(src=>{
+   if(!src.isMesh||!src.geometry?.attributes?.position?.count)return;
+   const inst=new T.InstancedMesh(src.geometry,src.material,sites.length);
+   sites.forEach((p,i)=>{
+    object.position.set(p.x,p.y+.05,p.z);object.rotation.y=p.yaw;object.updateMatrix();
+    matrix.multiplyMatrices(object.matrix,src.matrixWorld);inst.setMatrixAt(i,matrix);
+   });
+   inst.computeBoundingSphere();group.add(inst);
+  });
+  if(!group.children.length)return 0;
+  scene.add(group);return sites.length;
+ }catch(e){console.warn('Optional Village seating unavailable:',e);return 0;}
+}
+
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
 export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const center=villageCenter(world);if(!center)return 0;
@@ -1024,7 +1093,9 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const {shrubs,tufts}=splitVillageGardenSites(villageGardenSites(world,occupied,height));
  addVillageGardenShrubs(T,scene,shrubs,undefined,height);
  addVillageGardenTufts(T,scene,tufts,height);
- return addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r,true),center,height);
+ const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height));
+ const furniture=addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r,true),center,height);
+ const [count]=await Promise.all([furniture,seating]);return count;
 }
 
 // Reuse the SNU sports.js COL.turf palette (blob 7f877a5d7071338268df3e6f72ded83605e116da)
