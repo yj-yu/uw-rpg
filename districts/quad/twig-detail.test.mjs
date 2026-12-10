@@ -102,3 +102,32 @@ test('terminal shoots reuse the live sector LOD with shared transforms and close
   camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);
   assert.equal(near.visible,true);assert.equal(far.visible,false);
 });
+
+test('malformed terminal shoots cannot corrupt the valid mapped geometry or shared LOD bounds',()=>{
+  const material=new T.MeshStandardMaterial(), group=new T.Group();
+  const good=[{a:new T.Vector3(3,4,-2),b:new T.Vector3(4,5,-1),r:.014},
+    {a:new T.Vector3(1,5,2),b:new T.Vector3(2,6,3),r:.018}];
+  const invalid=[
+    {a:new T.Vector3(Infinity,4,-2),b:good[0].b,r:.014},
+    {a:new T.Vector3(NaN,0,0),b:good[0].b,r:.014},
+    {a:new T.Vector3(-1e308,0,0),b:new T.Vector3(1e308,0,0),r:.014},
+    {a:new T.Vector3(1e40,0,0),b:new T.Vector3(2e40,0,0),r:.014},
+    {...good[0],r:1e40},{...good[0],r:1e-100},
+    {a:new T.Vector3(),b:new T.Vector3(.01,0,0),r:.01},
+    null,{a:null,b:good[0].b,r:.014},
+  ];
+  const expected=addCherryTwigs(T,new T.Group(),material,good);
+  const near=addCherryTwigs(T,group,material,[good[0],...invalid,good[1]]);
+  const far=near.parent.levels[1].object;
+  assert.equal(near.count,2);
+  assert.deepEqual(near.instanceMatrix.array,expected.instanceMatrix.array);
+  assert.deepEqual(near.instanceColor.array,expected.instanceColor.array);
+  assert.ok(near.instanceMatrix.array.every(Number.isFinite));
+  assert.ok(Number.isFinite(near.boundingSphere.radius));
+  assert.ok(Number.isFinite(far.boundingSphere.radius));
+  assert.equal(far.count,2);
+  assert.equal(far.instanceMatrix,near.instanceMatrix);
+  const empty=new T.Group();
+  assert.equal(addCherryTwigs(T,empty,material,invalid),null);
+  assert.equal(empty.children.length,0);
+});
