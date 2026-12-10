@@ -40,10 +40,68 @@ export const LORE=[
  {"id":"odegaard-research-question","title":"A Question Worth Asking","category":"Research","place":"Odegaard Undergraduate Library","fact":"The Odegaard Writing and Research Center helps students refine research questions and locate relevant sources.","question":"What can the center help a student do?","options":["Reserve a stadium","Refine a research question","Register a robot"],"answer":1,"source":"https://lib.uw.edu/student-programs/student-guide/"},
  {"id":"allen-research-commons","title":"Find a Collaborator","category":"Research","place":"Allen Library","fact":"The Research Commons in the Suzzallo and Allen library complex offers technology-supported space for collaborative academic work.","question":"What is the Research Commons designed to support?","options":["Car maintenance","Swimming practice","Collaborative research work"],"answer":2,"source":"https://nstp.uw.edu/orientation/content-areas/husky-guide-web-version/campus-engagement/"},
  {"id":"gates-robotics","title":"Robots Need Teammates","category":"Research","place":"Bill & Melinda Gates Center","fact":"The Gates Center contains a shared robotics laboratory designed to support collaboration between robotics researchers.","question":"What research facility does the Gates Center house?","options":["A shared robotics laboratory","A rowing boathouse","An astronomical observatory"],"answer":0,"source":"https://www.cs.washington.edu/who-we-are/lab/facilities/"},
+ // Original UW facts; existing Gwanak tour.js stamp pattern (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+ {"id":"suzzallo-facade-scholars","title":"The Faculty's Stone Guest List","category":"Architecture","place":"Suzzallo Library","fact":"In 1923, UW faculty selected eighteen figures representing learning and culture for Suzzallo's facade. Sculptor Allan Clark made the figures in terra-cotta.","question":"Who chose the subjects for the eighteen facade figures?","options":["UW faculty","The rowing team","A fictional campus mayor"],"answer":0,"source":"https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/"},
+ {"id":"allen-fossil-cast","title":"A Crocodile in the Library","category":"Research","place":"Allen Library","fact":"Allen South displays a cast of a prehistoric crocodile through an arrangement with the Burke Museum. The original animal measured about 28 feet in length.","question":"Which museum helped bring the fossil cast to the library?","options":["Henry Art Gallery","Burke Museum","A fictional dinosaur cafe"],"answer":1,"source":"https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/"},
+ {"id":"mary-gates-physics-past","title":"The Hall That Changed Majors","category":"History","place":"Mary Gates Hall","fact":"Mary Gates Hall once housed physics. Following renovation, it reopened in 2000 as a center for undergraduate education.","question":"Which academic discipline formerly occupied Mary Gates Hall?","options":["Music","Law","Physics"],"answer":2,"source":"https://www.washington.edu/uaa/about/mary-gates-hall/"},
  // Gwanak tour.js stamp rally, using existing UW OSM-derived targets.
  {"id":"odegaard-wellness","title":"The Study Break","category":"Campus life","place":"Odegaard Undergraduate Library","fact":"Odegaard Library has a Wellness Room on its third floor where students can take a break from studying.","question":"What is the Wellness Room intended for?","options":["Taking a restorative break","Testing engines","Practicing rowing"],"answer":0,"source":"https://lib.uw.edu/locations-hours/spaces-technology/study-spaces/"},
  {"id":"hub-esports","title":"The Team Practice Room","category":"Student organizations","place":"Husky Union Building","fact":"The HUB Esports Lounge serves both casual players and the official UW competitive gaming teams as a practice space.","question":"Which teams practice at the lounge?","options":["Rowing teams","UW esports teams","Track relay teams"],"answer":1,"source":"https://hub.washington.edu/play/esports/"},
- {"id":"meany-studio","title":"The Small Stage","category":"Campus life","place":"Meany Hall","fact":"Meany's lower-level Studio Theatre is a black box performance space used by UW music, drama, dance and digital arts programs.","question":"What kind of theater is the Studio Theatre?","options":["Outdoor amphitheater","Cinema multiplex","Black box theater"],"answer":2,"source":"https://meanycenter.org/visit/venues/meany-hall-studio-theatre"}
+ {"id":"meany-studio","title":"The Small Stage","category":"Campus life","place":"Meany Hall","fact":"Meany's lower-level Studio Theatre is a black box performance space used by UW music, drama, dance and digital arts programs.","question":"What kind of theater is the Studio Theatre?","options":["Outdoor amphitheater","Cinema multiplex","Black box theater"],"answer":2,"source":"https://meanycenter.org/visit/venues/meany-hall-studio-theatre"},
+ // Original UW resource facts; existing Gwanak tour.js stamp and rally UI.
+ {"id":"odegaard-course-reserves","title":"The Textbook Budget Rescue","category":"Libraries","place":"Odegaard Undergraduate Library","fact":"Odegaard holds many physical textbooks for short-term borrowing through UW Libraries' course reserves.","question":"Where could a student look for an assigned textbook to borrow briefly?","options":["Course reserves","A football ticket booth","The campus motor pool"],"answer":0,"source":"https://lib.uw.edu/student-programs/student-guide/"},
+ {"id":"hub-resource-maker","title":"A Button for the Big Day","category":"Student organizations","place":"Husky Union Building","fact":"The HUB's Student Organization Resource Center offers craft equipment, including button makers, to eligible registered student organizations.","question":"Which tool could an eligible student organization use to make wearable badges?","options":["A rowing ergometer","A button maker","A telescope"],"answer":1,"source":"https://hub.washington.edu/resources/"},
+ {"id":"allen-commons-power","title":"The Battery at One Percent","category":"Research","place":"Allen Library","fact":"The Research Commons in Allen South has phone and laptop chargers available for use inside the library.","question":"Which item can help a researcher whose laptop battery is running low?","options":["A canoe paddle","A stage microphone","A laptop charger"],"answer":2,"source":"https://lib.uw.edu/locations-hours/spaces-technology/borrowing-technology-other-equipment/"},
+ // Integrated UW content from #251 and #271; original sources retained.
+ {"id":"suzzallo-carved-plants","title":"A Forest on the Bookshelves","category":"Architecture","place":"Suzzallo Library","fact":"The oak shelves in Suzzallo's Reading Room are crowned with carved designs of plants native to Washington, including trillium and salal.","question":"What inspired the carved decoration above the shelves?","options":["Railway timetables","Local plants","Computer circuits"],"answer":1,"source":"https://lib.uw.edu/locations-hours/suzzallo-and-allen-libraries-history/"},
+ {"id":"allen-special-collections","title":"The Memory Vault","category":"Research","place":"Allen Library","fact":"UW Libraries houses Special Collections in the basement of Allen South, preserving materials such as historical photographs, manuscripts and architectural drawings.","question":"Which material belongs in Special Collections?","options":["A live sports scoreboard","A bicycle rental fleet","Historical manuscripts"],"answer":2,"source":"https://lib.uw.edu/location/special-collections/"},
+ {"id":"gates-campus-art","title":"An Art Gallery Among Algorithms","category":"Campus life","place":"Bill & Melinda Gates Center","fact":"The Allen School expanded its art collection into the Gates Center in 2019, featuring artists with ties to the University of Washington.","question":"What connects the artists in the Allen School collection?","options":["A connection to UW","A requirement to study robotics","A shared hometown"],"answer":0,"source":"https://www.cs.washington.edu/who-we-are/art-allen-school/"},
+ {"id":"odegaard-tech-loan","title":"Borrow the Kit","category":"Campus life","place":"Odegaard Undergraduate Library","fact":"The Student Technology Loan Program has a pickup location in Odegaard and offers equipment such as laptops, cameras and audio gear.","question":"Which program lends equipment for student projects?","options":["Student Technology Loan Program","Campus parking services","University rowing team"],"answer":0,"source":"https://lib.uw.edu/locations-hours/spaces-technology/borrowing-technology-other-equipment/"},
+ {"id":"hub-event-reservation","title":"Find a Room for the Club","category":"Student organizations","place":"Husky Union Building","fact":"Registered student organizations listed on HuskyLink can request HUB event space through the building's reservation system.","question":"What can a registered student organization request through the HUB reservation system?","options":["A course grade","An event space","A research grant"],"answer":1,"source":"https://hub.washington.edu/reserve/book-a-space/how-to-reserve/"},
+ {"id":"mary-gates-career-coaching","title":"Practice the Pitch","category":"Academics","place":"Mary Gates Hall","fact":"UW's Career & Internship Center in Mary Gates Hall offers career coaching, including help with applications and interview preparation.","question":"Which activity can career coaching help with?","options":["Repairing a bicycle","Booking an athletics venue","Preparing for an interview"],"answer":2,"source":"https://iss.washington.edu/Campus%20Resources/"},
+ // UW official student services; existing Gwanak-derived stamp UI, no new map targets.
+ {"id":"odegaard-husky-id","title":"The Missing Husky Card","category":"Campus life","place":"Odegaard Undergraduate Library","fact":"Seattle's Husky Card Account and ID Center occupies the ground level of the Odegaard building, with an exterior entrance separate from the library.","question":"Where is the Seattle Husky Card office?","options":["Ground level of the Odegaard building","The stadium scoreboard","The Quad lawn"],"answer":0,"source":"https://hfs.uw.edu/about-hfs/services-operations/husky-card-services/"},
+ {"id":"hub-student-legal","title":"Read Before You Sign","category":"Campus life","place":"Husky Union Building","fact":"Student Legal Services has an office in the HUB and offers legal consultations to eligible UW students.","question":"Which office helps eligible students with legal questions?","options":["The campus motor pool","Student Legal Services","The university rowing team"],"answer":1,"source":"https://hub.washington.edu/sls/"},
+ {"id":"mary-gates-research-award","title":"A Little Help for Big Ideas","category":"Research","place":"Mary Gates Hall","fact":"The Mary Gates Endowment offers research and leadership scholarships for UW undergraduates.","question":"Which students are the research and leadership scholarships intended for?","options":["Only visiting professors","Only former university presidents","UW undergraduates"],"answer":2,"source":"https://expd.uw.edu/about-expd/faqs/"},
+ // UW official campus services; original English facts on existing mapped stops.
+ {"id":"hub-bike-repair","title":"A Flat Tire Before Class","category":"Campus life","place":"Husky Union Building","fact":"The ASUW Bike Shop is a student-operated bicycle repair service on the HUB's first floor, with an entrance on the north side.","question":"Which service is run by students at the HUB?","options":["A bicycle repair shop","A ferry terminal","A telescope observatory"],"answer":0,"source":"https://hub.washington.edu/about/in-the-hub/asuw-bike-shop/"},
+ {"id":"odegaard-access-tools","title":"Make the Page Bigger","category":"Libraries","place":"Odegaard Undergraduate Library","fact":"Odegaard has assistive reading equipment including an electronic magnifier and a scanner at a height-adjustable table.","question":"Which tool can help enlarge printed text?","options":["A bicycle pump","An electronic magnifier","A rowing oar"],"answer":1,"source":"https://lib.uw.edu/location/odegaard-undergraduate-library/"},
+ {"id":"allen-guest-research","title":"A Research Stop for Visitors","category":"Libraries","place":"Allen Library","fact":"The UW Libraries list visitor research computers on the ground floor of Allen North.","question":"Where are the visitor research computers listed?","options":["The HUB bike shop","The Quad lawn","Allen North ground floor"],"answer":2,"source":"https://lib.uw.edu/location/suzzallo-and-allen-libraries/"},
+ // Gwanak tour.js fact/quiz/stamp pattern; UW official sources, exterior stops only.
+ {"id":"mary-gates-honors-learning","title":"Learning Beyond the Major","category":"Academics","place":"Mary Gates Hall","fact":"UW Interdisciplinary Honors combines courses across fields with learning experiences outside class and reflection on those experiences.","question":"Which activity can count toward Honors experiential learning?","options":["Research outside the classroom","Buying a team jersey","Winning an arcade game"],"answer":0,"source":"https://honors.uw.edu/interdisciplinary-honors/"},
+ {"id":"hub-tabletop-loan","title":"The Tabletop Lending Counter","category":"Campus life","place":"Husky Union Building","fact":"HUB Games lends board games for use inside the HUB. UW students and staff can check them out without a fee by showing a Husky Card.","question":"What can eligible borrowers show to check out a board game?","options":["A library map","A Husky Card","A concert poster"],"answer":1,"source":"https://hub.washington.edu/play/gaming/"},
+ {"id":"allen-auditorium-talk","title":"A Stage for Ideas","category":"Libraries","place":"Allen Library","fact":"Allen North houses an auditorium that UW groups can reserve for university-related presentations.","question":"What is the Allen Auditorium used for?","options":["Boat storage","Vehicle repairs","University presentations"],"answer":2,"source":"https://lib.uw.edu/locations-hours/spaces-technology/meeting-conference-and-event-facilities/allen-auditorium/"},
+ // Original UW campus-service facts; existing Gwanak tour.js fact/quiz/stamp pattern.
+ {"id":"hub-lost-notebook","title":"The Lost Notebook","category":"Campus life","place":"Husky Union Building","fact":"The HUB serves as UW Seattle's central lost-property collection point. Its Information Desk handles the return of items after a claim is verified.","question":"Where can a verified lost-property claim be collected?","options":["The HUB Information Desk","A rowing dock","The cherry grove"],"answer":0,"source":"https://hub.washington.edu/campus-services/hub-lost-found/"},
+ {"id":"odegaard-zoom-pods","title":"A Quiet Call Between Classes","category":"Libraries","place":"Odegaard Undergraduate Library","fact":"Odegaard offers sound-insulated Zoom pods for brief drop-in use. Unlike reservable study rooms, these booths are not booked in advance.","question":"How are the Zoom pods normally used?","options":["By reserving a semester-long desk","By dropping in for a short session","By joining the rowing team"],"answer":1,"source":"https://lib.uw.edu/locations-hours/spaces-technology/study-spaces/"},
+ {"id":"allen-scholar-room","title":"A Shelf for the Dissertation","category":"Research","place":"Allen Library","fact":"The Scholar Study Room in Allen Library provides assigned shelving and lockers for eligible researchers, including doctoral candidates who have passed their general exams.","question":"What resources are available in the Scholar Study Room?","options":["A bicycle repair stand","A concert stage","Assigned bookshelves and lockers"],"answer":2,"source":"https://lib.uw.edu/locations-hours/spaces-technology/study-spaces/assigned-carrels-and-study-rooms/"},
+ // Original English UW research and arts facts; reuse Gwanak tour.js exterior stamp pattern.
+ {"id":"allen-guided-research","title":"Research Starts with a Question","category":"Research","place":"Paul G. Allen Center","fact":"The Allen School offers a guided research sequence: CSE 394 introduces research methods and CSE 494 lets students try a mentored project.","question":"Which course introduces computing research before the guided project?","options":["CSE 394","A rowing practice","A concert rehearsal"],"answer":0,"source":"https://www.cs.washington.edu/academics/undergraduate/research-opportunities/"},
+ {"id":"gates-study-center","title":"The Whiteboard Rescue","category":"Academics","place":"Bill & Melinda Gates Center","fact":"The Allen School Study Center is in Gates Center room 128 and provides whiteboards, textbooks and space for individual and group study.","question":"Where is the Allen School Study Center?","options":["Husky Stadium","Gates Center room 128","The Quad lawn"],"answer":1,"source":"https://www.cs.washington.edu/academics/undergraduate/student-resources/study-center/"},
+ {"id":"meany-arts-of-course","title":"An Audience for an Experiment","category":"Campus events","place":"Meany Hall","fact":"Through Arts of Course, Meany Center helps UW instructors connect live performances to their classes, including access to free tickets through participating courses.","question":"Which program connects performances with UW coursework?","options":["Purple Friday","MyPlan","Arts of Course"],"answer":2,"source":"https://meanycenter.org/engage/campus"},
+ // Original UW facts and fictional rally; existing Gwanak tour.js pattern.
+ {"id":"mary-gates-study-coaching","title":"A Calendar With No White Space","category":"Academics","place":"Mary Gates Hall","fact":"UW Academic Support Programs offers peer coaching to help students build study habits and plan their time.","question":"What can an academic success coach help you improve?","options":["Study strategies and time management","An engine's fuel injection","A rowing shell's hull"],"answer":0,"source":"https://www.polisci.washington.edu/news/2024/10/08/academic-support-programs-fall-quarter-updates-and-programs"},
+ {"id":"allen-family-study","title":"A Study Space for Two Generations","category":"Campus life","place":"Allen Library","fact":"Allen South has a Family Study Room for student parents and caregivers, where children remain supervised by their accompanying adult.","question":"Who is the Family Study Room intended to support?","options":["Unaccompanied children","Student parents and caregivers","A fictional campus racing team"],"answer":1,"source":"https://lib.uw.edu/locations-hours/spaces-technology/study-spaces/"},
+ {"id":"hub-table-tennis","title":"The Rally After the Rally","category":"Campus life","place":"Husky Union Building","fact":"HUB Games has two table tennis tables decorated with UW football and basketball court designs.","question":"Which game at the HUB uses paddles and a small ball across a table?","options":["Bowling","Billiards","Table tennis"],"answer":2,"source":"https://hub.washington.edu/play/table-tennis/"},
+ // Original UW facts; Gwanak tour.js stamp rally pattern (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+ {"id":"hub-rainy-dawg","title":"A Voice for Rainy Seattle","category":"Student organizations","place":"Husky Union Building","fact":"Rainy Dawg Radio began in 2001 as a campus station where UW students could develop broadcasting and music industry experience.","question":"Which student station began in 2001?","options":["Rainy Dawg Radio","Montlake Weather Service","Purple Library FM"],"answer":0,"source":"https://hub.washington.edu/spotlight-rainy-dawg-radio/"},
+ {"id":"allen-centennial-exhibit","title":"A Century in the Archives","category":"Campus events","place":"Allen Library","fact":"In December 2026, UW Libraries described a Suzzallo centennial exhibit in the Special Collections lobby, drawing on architectural records, photographs and other historical materials.","question":"Which library anniversary inspired the exhibit?","options":["Odegaard's opening","Suzzallo's centennial","The Burke Museum's relocation"],"answer":1,"source":"https://lib.uw.edu/2026/12/04/uw-libraries-december-update/"},
+ {"id":"meany-student-tickets","title":"A Seat for the Student Producer","category":"Campus life","place":"Meany Hall","fact":"Meany Center offers discounted tickets to UW students for its visiting artist performances; eligibility requires a valid Husky ID.","question":"What identifies an eligible UW student for this discount?","options":["A parking receipt","A library book","A valid Husky ID"],"answer":2,"source":"https://meanycenter.org/tickets/ways-save"},
+ // Original UW facts; Gwanak tour.js stamp rally pattern (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+ {"id":"hub-student-senate","title":"A Seat at the Student Senate","category":"Student organizations","place":"Husky Union Building","fact":"The Associated Students of the University of Washington lists its Student Senate and Board of Directors among the offices in HUB Suite 121.","question":"Which student leadership body has an office listed in HUB Suite 121?","options":["Student Senate","A city ferry authority","A fictional racing league"],"answer":0,"source":"https://hub.washington.edu/about/in-the-hub/asuw/"},
+ {"id":"odegaard-computer-lab","title":"The Last Working Laptop","category":"Academics","place":"Odegaard Undergraduate Library","fact":"The UW Libraries student guide identifies Odegaard as the location of the largest computer lab on campus.","question":"Which library has the campus's largest computer lab according to the student guide?","options":["Allen Library","Odegaard Undergraduate Library","Suzzallo Library"],"answer":1,"source":"https://lib.uw.edu/student-programs/student-guide/"},
+ {"id":"mary-gates-mentor-plan","title":"Plan Before the Prototype","category":"Research","place":"Mary Gates Hall","fact":"UW's Office of Undergraduate Research provides an online Individual Development Plan with prompts about research goals, skills and mentorship. Mary Gates Hall is this game's information stop.","question":"What does the Individual Development Plan ask a student to reflect on?","options":["The fastest driving route","The price of game equipment","Research goals and mentorship"],"answer":2,"source":"https://www.washington.edu/undergradresearch/student-resources/idp/"},
+ // Original UW facts; Gwanak tour.js stamp pattern (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+ {"id":"allen-yearbook-archive","title":"The Yearbook Time Machine","category":"History","place":"Allen Library","fact":"UW Libraries preserves historical university yearbooks, including volumes dating to 1900, through its University Archives. Allen Library is the in-game exterior information stop.","question":"What could a researcher consult to learn about earlier generations of UW students?","options":["Historical university yearbooks","A fictional racing leaderboard","A weather forecast"],"answer":0,"source":"https://guides.lib.uw.edu/c.php?g=341413&p=2298702"},
+ {"id":"allen-nocturnal-flow","title":"A Wall That Watches the Weather","category":"Campus life","place":"Paul G. Allen Center","fact":"Erwin Redl's Nocturnal Flow is an LED installation in the Allen Center atrium. An outdoor light sensor influences the artwork's brightness.","question":"What influences the brightness of Nocturnal Flow?","options":["Student grades","Outdoor light levels","The library checkout count"],"answer":1,"source":"https://www.cs.washington.edu/who-we-are/art-allen-school/art-installations/erwin-redl/"},
+ {"id":"gates-slow-trapeze","title":"The Slowest Swing on Campus","category":"Campus life","place":"Bill & Melinda Gates Center","fact":"Glenn Kaino's Not Afraid of Falling features a figure on a trapeze above the Gates Center's Anita Borg Grand Stairway. Its movement becomes apparent over long periods.","question":"What does the figure in Not Afraid of Falling move on?","options":["A skateboard","A rotating bookshelf","A trapeze"],"answer":2,"source":"https://www.cs.washington.edu/who-we-are/art-allen-school/art-installations/glenn-kaino/"},
+ // Original UW content; existing Gwanak tour.js rally pattern.
+ {"id":"hub-commuter-kiosk","title":"The Bus That Got Away","category":"Campus life","place":"Husky Union Building","fact":"The HUB has a first-floor commuter kiosk with regional travel information, including bus, rail and Washington State Ferries services.","question":"Which travel service is included in the kiosk information?","options":["Washington State Ferries","International spaceflight","Airport runway maintenance"],"answer":0,"source":"https://hub.washington.edu/about/in-the-hub/hub-amenities/"},
+ {"id":"odegaard-visitor-center","title":"A Map for a New Husky","category":"Campus life","place":"Odegaard Undergraduate Library","fact":"UW's campus highlights guide places its Visitor Center on the ground floor of Odegaard. Library entry has separate access requirements.","question":"Where does the campus guide locate the Visitor Center?","options":["The stadium roof","Odegaard's ground floor","A floating laboratory"],"answer":1,"source":"https://www.washington.edu/visit/campus-highlights-guide/"},
+ {"id":"mary-gates-global-scholarship","title":"The Suitcase with a Budget","category":"Academics","place":"Mary Gates Hall","fact":"The UW Student Guide lists its study abroad scholarship service in Mary Gates Hall, separate from the main Study Abroad office.","question":"What kind of support is listed at Mary Gates Hall?","options":["Ferry engine repair","Stadium seating reservations","Study abroad scholarships"],"answer":2,"source":"https://www.washington.edu/students/servicesforstudents/"},
+ {"id":"quad-gould-plan","title":"The Campus on a Drawing Board","category":"History","place":"The Quad","fact":"Architect Carl Gould's 1915 campus plan reduced the size of the proposed Liberal Arts Quadrangle and connected it to a central plaza.","question":"Who designed the 1915 campus plan?","options":["Carl Gould","Henry Moore","Frank Gehry"],"answer":0,"source":"https://magazine.washington.edu/feature/100-years-on-montlake-how-the-uw-campus-has-evolved/"},
+ {"id":"suzzallo-map-collection","title":"A Map Under the Library","category":"Libraries","place":"Suzzallo Library","fact":"Suzzallo's ground floor houses the Government Publications, Maps, Microforms and Newspapers collection.","question":"Which materials are part of the ground-floor collection?","options":["Musical instruments","Maps and government publications","Sports equipment"],"answer":1,"source":"https://lib.uw.edu/location/suzzallo-and-allen-libraries/"},
+ {"id":"hub-name-history","title":"A Nickname That Became a Building","category":"History","place":"Husky Union Building","fact":"The student union opened in 1949. In the early 1950s the student newspaper popularized the name HUB, which later became the abbreviation for Husky Union Building.","question":"Who originated the HUB nickname?","options":["A ferry company","A football coach","The student newspaper"],"answer":2,"source":"https://hub.washington.edu/about/about-the-hub/"}
 ];
 // Directly adapted from Gwanak tour.js routeProg (blob 1a934fa0902e5bef400b2d58c1711ec6aa6a7a91).
 export function routeProg(R,stamps){return R.stops.filter(s=>stamps[s]).length;}
@@ -55,7 +113,27 @@ export const RALLIES=[
  {"id":"campus-resource-rally","name":"The Three-Stop Field Guide","story":"Fictional activity: a new Husky is assembling a pocket guide to research, libraries and the arts. Collect the three stamps before the guide goes to imaginary print. No official advising, theater booking or library access is implied.","stops":["allen-library-legacy","mary-gates-advising","meany-stages"]},
  {"id":"after-class-detour","name":"The After-Class Detour","story":"Fictional activity: a student has one free afternoon and a wildly overambitious itinerary. Collect three exterior discovery stamps for a study break, a bowling fact and a library history quiz. No real bookings, building access or event participation are implied.","stops":["odegaard-recording","hub-bowling","allen-library-1990"]},
  {"id":"research-toolkit","name":"The Research Toolkit Trail","story":"Fictional activity: prepare a mock research proposal by collecting a question, a collaboration tip and a robotics fact. All stops are exterior discoveries; no real lab access, advising or research participation is implied.","stops":["odegaard-research-question","allen-research-commons","gates-robotics"]},
- {"id":"creative-campus","name":"The Creative Campus Circuit","story":"Fictional activity: a student radio producer needs a field guide to taking breaks, playing together and making art. Collect three exterior stamps for an imaginary campus broadcast. No actual booking, event entry or team membership is implied.","stops":["odegaard-wellness","hub-esports","meany-studio"]}
+ {"id":"hidden-campus-history","name":"The Campus Time Capsule","story":"Fictional activity: an imaginary campus archivist needs three field notes about unusual objects and buildings. Gather exterior discovery stamps; no building entry or actual archive appointment is required.","stops":["suzzallo-facade-scholars","allen-fossil-cast","mary-gates-physics-past"]},
+ {"id":"creative-campus","name":"The Creative Campus Circuit","story":"Fictional activity: a student radio producer needs a field guide to taking breaks, playing together and making art. Collect three exterior stamps for an imaginary campus broadcast. No actual booking, event entry or team membership is implied.","stops":["odegaard-wellness","hub-esports","meany-studio"]},
+ {"id":"poster-panic","name":"The Great Poster Panic","story":"Fictional activity: the imaginary research club has a poster deadline, an empty budget and a dying laptop. Find a textbook resource, a badge-making tool and a charging option before its fictional showcase. All stamps are exterior discoveries, not real reservations, borrowing permissions or event registration.","stops":["odegaard-course-reserves","hub-resource-maker","allen-commons-power"]},
+ // Integrated UW content from #251 and #271; original sources retained.
+ {"id":"art-archive-trail","name":"The Art and Archive Trail","story":"Fictional activity: a student curator has lost the outline for an imaginary exhibition about Seattle's creative research culture. Assemble three exterior discovery stamps about carvings, archives and computing-center art. No real collection access, exhibit booking or permission to reproduce artworks is implied.","stops":["suzzallo-carved-plants","allen-special-collections","gates-campus-art"]},
+ {"id":"campus-project-pitch","name":"The Campus Project Pitch","story":"Fictional activity: your student club wants to screen a five-minute research film, but the camera, venue and pitch are still imaginary. Collect three exterior knowledge stamps to assemble a mock production plan. No actual equipment loan, booking, coaching session or event registration is implied.","stops":["odegaard-tech-loan","hub-event-reservation","mary-gates-career-coaching"]},
+ {"id":"new-husky-toolkit","name":"The New Husky Toolkit","story":"Fictional activity: your imaginary orientation buddy has misplaced their ID, found a confusing lease and dreamed up a research project. Collect three exterior knowledge stamps to build a campus survival guide. No actual ID issuance, legal consultation, funding or application is implied.","stops":["odegaard-husky-id","hub-student-legal","mary-gates-research-award"]},
+ {"id":"field-notes-on-wheels","name":"Field Notes on Wheels","story":"Fictional activity: an imaginary campus guide has a flat tire and a half-finished field notebook. Collect three exterior knowledge stamps about bike repair, accessible reading tools and visitor research resources. No actual repair, library access or accessibility assessment is implied.","stops":["hub-bike-repair","odegaard-access-tools","allen-guest-research"]},
+ {"id":"husky-ideas-exchange","name":"The Husky Ideas Exchange","story":"Fictional activity: a student wants to pitch a cooperative board game about campus research. Collect three exterior stamps on experiential learning, tabletop games and presentation space. No actual room reservation, program enrollment or game loan is implied.","stops":["mary-gates-honors-learning","hub-tabletop-loan","allen-auditorium-talk"]},
+ {"id":"missing-field-notebook","name":"The Missing Field Notebook","story":"Fictional activity: an absent-minded researcher misplaced a notebook before an online meeting and a dissertation work session. Reconstruct a sensible plan by collecting three exterior knowledge stamps. No real lost-property claim, room booking, researcher eligibility or building access is implied.","stops":["hub-lost-notebook","odegaard-zoom-pods","allen-scholar-room"]},
+ {"id":"prototype-to-performance","name":"From Prototype to Performance","story":"Fictional activity: a student team has built a prototype that works perfectly except when anyone watches it. Collect three exterior knowledge stamps to plan a guided research project, a whiteboard rehearsal and an arts-inspired presentation. No actual course enrollment, lab entry, ticket or event participation is implied.","stops":["allen-guided-research","gates-study-center","meany-arts-of-course"]},
+ // Original UW facts and fictional rally; existing Gwanak tour.js pattern.
+ {"id":"impossible-schedule","name":"The Impossible Schedule","story":"Fictional activity: a student has scheduled studying, family time and a table tennis match for the very same minute. Collect three exterior knowledge stamps to help them design a more realistic day. No actual coaching, room access, childcare, equipment rental or reservation is implied.","stops":["mary-gates-study-coaching","allen-family-study","hub-table-tennis"]},
+ {"id":"centennial-broadcast","name":"The Centennial Broadcast","story":"Fictional activity: a campus radio producer is making an imaginary anniversary episode but has only a ten-second recording of rain. Collect three exterior knowledge stamps about campus broadcasting, a library exhibit and live performance. No actual radio airtime, exhibit entry or ticket purchase is implied.","stops":["hub-rainy-dawg","allen-centennial-exhibit","meany-student-tickets"]},
+ // Original UW facts; Gwanak tour.js stamp rally pattern (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+ {"id":"committee-of-one","name":"The Committee of One","story":"Fictional activity: a student inventor has formed a committee consisting of one person and a laptop with one percent battery. Collect three exterior knowledge stamps to prepare an imaginary campus project proposal with student input, computing resources and mentorship goals. No real election, lab access, appointment or research application is implied.","stops":["hub-student-senate","odegaard-computer-lab","mary-gates-mentor-plan"]},
+ // Original fictional UW rally; existing Gwanak tour.js pattern.
+ {"id":"machine-for-remembering","name":"A Machine for Remembering","story":"Fictional activity: an imaginary student artist has invented a memory machine that remembers only the weather. Gather three exterior knowledge stamps about yearbooks, light and motion to help write its exhibition proposal. No real artwork operation, building entry or archive appointment is implied.","stops":["allen-yearbook-archive","allen-nocturnal-flow","gates-slow-trapeze"]},
+ // Original UW content; existing Gwanak tour.js rally pattern.
+ {"id":"commuter-to-world","name":"From the Bus Stop to the World","story":"Fictional activity: a student missed the bus and decided to plan a trip across the world instead. Gather three exterior knowledge stamps to build a mock travel notebook. No actual transit booking, library entry, scholarship eligibility or award is implied.","stops":["hub-commuter-kiosk","odegaard-visitor-center","mary-gates-global-scholarship"]},
+ {"id":"campus-map-history","name":"The Map That Wouldn't Fold","story":"Fictional activity: an aspiring campus cartographer has drawn an excellent map that only fits on a dining table. Collect three historical notes at existing outdoor checkpoints to make a pocket-sized edition. No real collection access or building entry is required.","stops":["quad-gould-plan","suzzallo-map-collection","hub-name-history"]}
 ];
 // Gwanak tour.js nextStop: first unfinished mapped stop; UW also supports knowledge-only cards.
 export function nextRallyCard(route,stamps,landmarks){
@@ -99,30 +177,41 @@ export function dailyCampusSpotlight(landmarks,now=new Date()){
  const parts=Object.fromEntries(seattleDayFormat.formatToParts(now).map(p=>[p.type,p.value]));
  const date=parts.year+'-'+parts.month+'-'+parts.day;
  const names=new Set(landmarks.map(p=>p.name));
- // One featured card per mapped place, so libraries with many facts do not dominate.
+ // Choose a place first (Gwanak dailyDef), then rotate its sourced facts.
+ // This keeps busy libraries from dominating without permanently hiding later cards.
  const byPlace=new Map();
- for(const card of LORE)if(card.place&&names.has(card.place)&&!byPlace.has(card.place))byPlace.set(card.place,card);
+ for(const card of LORE)if(!card.fiction&&card.source&&card.place&&names.has(card.place)){
+  if(!byPlace.has(card.place))byPlace.set(card.place,[]);
+  byPlace.get(card.place).push(card);
+ }
  const pool=[...byPlace.values()];
  const random=rng(hashS('daily'+date));
- return {date,card:pool[Math.floor(random()*pool.length)]||null};
+ const cards=pool[Math.floor(random()*pool.length)];
+ if(!cards)return {date,card:null};
+ // Civil-day ordinal, not elapsed local hours: rotation survives DST changes.
+ const day=Math.floor(Date.parse(date+'T00:00:00Z')/86400000);
+ const index=((day%cards.length)+cards.length)%cards.length;
+ return {date,card:cards[index]};
 }
 const KEY='uw-campus-codex-v1',ACTIVE='uw-campus-codex-active-v1';
-export function mountCodex({progress,landmarks=[]}){
+export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  const create=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  // Preserve valid unknown IDs from other feature builds, as in UW PR #82.
- const readStamps=()=>{const raw=JSON.parse(localStorage.getItem(KEY)||'{}');const out=Object.create(null);
-  if(raw&&typeof raw==='object'&&!Array.isArray(raw))for(const [id,value] of Object.entries(raw))if(value===true&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))out[id]=true;
+ const readStamps=()=>{const raw=JSON.parse(localStorage.getItem(KEY)??'{}');const out=Object.create(null);
+  // Do not silently replace malformed or non-object saves; a later retry can recover.
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Invalid stamp save');
+  for(const [id,value] of Object.entries(raw))if(value===true&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))out[id]=true;
   return out;};
  let saved=Object.create(null);const stamps=Object.create(null);
  const syncKnown=()=>{for(const card of LORE)if(saved[card.id]===true)stamps[card.id]=true;};
- const refreshStamps=()=>{try{saved=Object.assign(Object.create(null),saved,readStamps());syncKnown()}catch{}};
+ const refreshStamps=()=>{try{const latest=readStamps();saved=Object.assign(Object.create(null),saved,latest);syncKnown();return latest;}catch{return null;}};
  refreshStamps();
  let active=null;try{active=RALLIES.find(r=>r.id===localStorage.getItem(ACTIVE))||null;}catch{}
  const setActive=route=>{active=route;try{localStorage.setItem(ACTIVE,route?.id||'')}catch{}};
  const next=()=>nextRallyCard(active,stamps,landmarks);
- const save=()=>{try{let latest;try{latest=readStamps()}catch(e){if(!(e instanceof SyntaxError))throw e;latest=Object.create(null)}
-  saved=Object.assign(Object.create(null),saved,latest,stamps);localStorage.setItem(KEY,JSON.stringify(saved));syncKnown();
- }catch{}};
+ const save=()=>{try{const latest=readStamps();
+  const merged=Object.assign(Object.create(null),saved,latest,stamps);localStorage.setItem(KEY,JSON.stringify(merged));saved=merged;syncKnown();return true;
+ }catch{return false}};
  const dialog=create('dialog');dialog.id='campus-codex';dialog.setAttribute('aria-label','Husky History Codex');dialog.style.width='min(620px,94vw)';
  const filters=create('div'),search=create('input'),filter=create('select'),category=create('select'),results=create('p');
  search.type='search';search.placeholder='Search campus facts';search.setAttribute('aria-label','Search campus facts');filter.setAttribute('aria-label','Filter history stamps');
@@ -130,54 +219,193 @@ export function mountCodex({progress,landmarks=[]}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let cardRows=[];
- function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
+ let questFilter='all',questSearch='';
+ let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
+ const clockWindow=document.defaultView;
+ function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
+  if(renderedView==='home')refreshHome();
+  else {refreshStamps();refreshGuidance();refreshRoutes?.();}
+  refreshSpotlight?.();
+ }}
+ // The bridge reads nextTarget for the world HUD even with this dialog closed.
+ // Keep one storage listener for the lifetime of the mounted codex; closing
+ // the dialog still stops UI polling. Closed-dialog sync does not mutate DOM
+ // or write saves. The active quest remains local to this game instance.
+ function onStampStorage(event){if(event.key!==KEY&&event.key!==null)return;
+  if(dialog.open&&document.visibilityState!=='hidden')refreshDaily();else refreshStamps();
+ }
+ clockWindow?.addEventListener?.('storage',onStampStorage);
+ function stopClock(){if(!clockRunning)return;clockRunning=false;if(spotlightTimer!==null){clockWindow?.clearInterval?.(spotlightTimer);spotlightTimer=null;}
+  clockWindow?.removeEventListener?.('focus',refreshDaily);document.removeEventListener?.('visibilitychange',refreshDaily);}
+ function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);document.addEventListener?.('visibilitychange',refreshDaily);
+  if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
+ function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);const restoreFocus=!ok&&document.activeElement===row.children[0];const display=ok?'':'none';if(row.style.display!==display)row.style.display=display;if(ok)n++;if(restoreFocus)search.focus?.({preventScroll:true});}setText(results,n+' matching cards');}
  search.oninput=filter.onchange=category.onchange=applyFilter;
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>dialog.close();const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};dialog.append(title,status,routes,guidance,resume,filters,body,back,close);document.body.append(dialog);
+ // Gwanak ui.js map search (blob 454c580d51516a60fe04de6281f43a90b00bae74):
+ // keep gameplay shortcuts out of search fields. Escape clears a query first;
+ // when empty, leave the native dialog's Escape-to-close behavior intact.
+ const wireSearchKeys=(input,refresh)=>{
+  input.onkeydown=e=>{
+   e.stopPropagation();
+   if(e.isComposing||e.keyCode===229)return;
+   if(e.key==='Escape'&&input.value){e.preventDefault();input.value='';refresh();}
+  };
+  input.onkeyup=e=>e.stopPropagation();
+ };
+ wireSearchKeys(search,applyFilter);
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=()=>routeList();const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';// Recheck durable stamps at interaction time (storage events can be delayed).
+ resume.onclick=()=>{refreshStamps();refreshGuidance();const card=next();if(card)detail(card,active.id)};// Gwanak tour.js's active-route toggle, adapted to the UW persistent HUD.
+ const clearGuidance=create('button','Clear quest guidance');clearGuidance.type='button';clearGuidance.hidden=true;
+ clearGuidance.onclick=()=>{if(!active)return;setActive(null);refreshGuidance();routes.focus?.({preventScroll:true});};
+ // Show a retry in every codex view; no new save namespace or repeat quiz required.
+ const saveStatus=create('p'),retry=create('button','Retry stamp save');
+ saveStatus.setAttribute('role','status');saveStatus.tabIndex=-1;retry.type='button';retry.hidden=true;
+ // Avoid re-announcing unchanged live regions on every foreground poll.
+ const setText=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
+ const updateSaveControl=()=>{const n=Object.keys(stamps).filter(id=>!saved[id]).length;
+  const restoreRetryFocus=!n&&document.activeElement===retry;
+  retry.hidden=!n;setText(saveStatus,n?n+' stamp(s) not saved yet. Retry before leaving the game.':restoreRetryFocus||saveStatus.textContent==='History stamps saved.'?'History stamps saved.':'');
+  if(restoreRetryFocus)saveStatus.focus?.({preventScroll:true});};
+ // Reconcile the visible route/card view after merging other-tab stamps.
+ retry.onclick=()=>{
+  const latest=refreshStamps();
+  // A different tab may already have committed every known and pending ID.
+  // Check the durable record, not just the in-memory union; never skip repairs.
+  const durable=latest&&Object.keys(saved).every(id=>latest[id]===true)&&Object.keys(stamps).every(id=>latest[id]===true);
+  const ok=durable||save();
+  // Keep the Gwanak-derived filters and quest rows mounted, including scroll
+  // and focus on failure. Refresh even when only the pending-save count changes.
+  if(renderedView==='home'){refreshHome();refreshSpotlight?.();}
+  else if(renderedView==='routes')refreshRoutes?.();
+  refreshGuidance();
+  if(ok){if(detailFeedback?.textContent.includes('Save unavailable'))detailFeedback.textContent='History stamp progress saved.';
+   setText(saveStatus,'History stamps saved.');saveStatus.focus?.({preventScroll:true});}
+ };
+ // Return from an individual quest stop to the same filtered route list.
+ const backToQuest=create('button','Back to quest list');backToQuest.type='button';backToQuest.hidden=true;
+ let questReturn=null;
+ backToQuest.onclick=()=>{if(questReturn)routeList(questReturn);};
+ dialog.append(title,status,saveStatus,retry,routes,guidance,resume,clearGuidance,filters,body,backToQuest,back,close);document.body.append(dialog);dialog.addEventListener?.('close',()=>{if(!dialog.open)stopClock()});
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
  const canEarn=card=>available(card)&&visited(card);
  const instruction=card=>!available(card)?'Map stop unavailable in this build':!visited(card)?'Visit '+card.place+' to earn its stamp':'Ready to answer';
  function refreshGuidance(){
-  const card=next();resume.hidden=!card;
-  guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
+  updateSaveControl();
+  // A second tab can persist this exact pending stamp without a retry here.
+  // Keep the existing quiz and focus; do not clear another stamp's warning.
+  if(detailFeedback&&saved[detailCardId]===true&&detailFeedback.textContent.includes('Save unavailable')){
+   detailFeedback.textContent='History stamp progress saved.';
+  }
+  if(detailState){const current=LORE.find(c=>c.id===detailCardId);if(current){const label=stamps[current.id]?'Stamp collected':instruction(current);if(detailState.textContent!==label)detailState.textContent=label;}}
+  setText(status,Object.keys(stamps).length+' / '+LORE.length+' history stamps');
+  const card=next(),restoreResumeFocus=!card&&document.activeElement===resume;resume.hidden=!card;
+  clearGuidance.hidden=!active||renderedView==='routes';
+  setText(guidance,!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build'));
+  // A foreground refresh may hide the focused next-step control.
+  if(restoreResumeFocus)(active?guidance:routes).focus?.({preventScroll:true});
  }
- function routeList(){refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+ // Keep existing Gwanak-derived collection filters and route guidance in sync
+ // when another tab earns a stamp. Update the existing rows, not the dialog,
+ // so the user's search, scroll and keyboard focus survive a foreground refresh.
+ function refreshHome(){
+  const before=Object.keys(stamps).length,pending=Object.keys(stamps).filter(id=>!saved[id]).length;
+  refreshStamps();
+  let changed=before!==Object.keys(stamps).length||pending!==Object.keys(stamps).filter(id=>!saved[id]).length;
+  // Gwanak codex-plus.js applyFilter also depends on current availability.
+  // A visit or mapped-stop change can unlock a quiz without changing any stamps.
+  for(const [card,,button,note] of cardRows){
+   const label=(stamps[card.id]?'✓ ':'')+card.title;
+   const detail=card.category+' · '+(stamps[card.id]?'Collected':instruction(card));
+   if(button.textContent!==label){button.textContent=label;changed=true;}
+   if(note.textContent!==detail){note.textContent=detail;changed=true;}
+  }
+  // A hidden-tab storage event may already have reconciled pending saves.
+  // Refresh the idempotent guidance on return even if card rows did not change.
+  refreshGuidance();if(changed)applyFilter();
+ }
+ function routeList(returnTarget=null){questReturn=null;backToQuest.hidden=true;let returnFocus=null;refreshSpotlight=null;renderedView='routes';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
   // completion meter, collected-stop marks and optional route guidance.
-  // Use native progress semantics and existing UW availability checks.
-  body.append(create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.'));
-  const milestones=codexMilestones(stamps),summary=create('section');summary.setAttribute('aria-label','Quest milestones');
-  summary.append(create('h3','Quest milestones'),create('p',milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned'));
-  for(const m of milestones){const item=create('p',(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal);summary.append(item);}
-  body.append(summary);
-  for(const route of RALLIES){const row=create('div');row.className='gm-sec';const n=routeProg(route,stamps);row.append(create('h3',route.name),create('p',route.story),create('p',n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'')));
-   const meter=create('progress');meter.max=route.stops.length;meter.value=n;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');row.append(meter);
-   const suggested=nextRallyCard(route,stamps,landmarks);
-   const missing=route.stops.filter(id=>!stamps[id]&&!available(LORE.find(c=>c.id===id))).length;
-   if(suggested)row.append(create('p','Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title)));
-   if(missing)row.append(create('p',missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.'));
-   // Gwanak tour.js tabRoutes disables following an already completed route.
-   // UW also disables routes with no available unfinished stop, while keeping the
-   // active route stoppable (including a completed or temporarily unavailable one).
-   const isActive=active===route;
-   const follow=create('button',isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name);
-   follow.type='button';follow.disabled=!isActive&&!suggested;
-   follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);routeList()};row.append(follow);
-   for(const id of route.stops){const card=LORE.find(c=>c.id===id);const b=create('button',(stamps[id]?'✓ ':'')+card.title);b.type='button';b.onclick=()=>detail(card);row.append(b,create('p',(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[id]?'Collected':instruction(card))));}body.append(row);}
+  // Update the existing UW nodes when another tab earns stamps; preserve focus.
+  const routeIntro=create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.');routeIntro.tabIndex=-1;body.append(routeIntro);
+  // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
+  // filter mounted rows by collection state, without rebuilding the quest list.
+  const questSelect=create('select'),questInput=create('input'),questResults=create('p');
+  questInput.type='search';questInput.placeholder='Search quests or campus stops';questInput.setAttribute('aria-label','Search campus quests');
+  questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshRoutes?.();};
+  wireSearchKeys(questInput,questInput.oninput);
+  questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
+  for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
+  questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshRoutes?.();};
+  body.append(questInput,questSelect,questResults);
+  const summary=create('section');summary.setAttribute('aria-label','Quest milestones');
+  const milestoneCount=create('p'),milestoneRows=codexMilestones(stamps).map(()=>create('p'));
+  summary.append(create('h3','Quest milestones'),milestoneCount,...milestoneRows);body.append(summary);
+  const updates=RALLIES.map(route=>{
+   const row=create('div');row.className='gm-sec';const count=create('p');
+   row.append(create('h3',route.name),create('p',route.story),count);
+   const meter=create('progress');meter.max=route.stops.length;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');row.append(meter);
+   const suggestedNote=create('p'),missingNote=create('p');row.append(suggestedNote,missingNote);
+   const follow=create('button');follow.type='button';
+   follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);refreshGuidance();refreshRoutes?.()};row.append(follow);
+   const stops=route.stops.map(id=>{const card=LORE.find(c=>c.id===id),b=create('button'),note=create('p');b.type='button';b.onclick=()=>detail(card,route.id);if(returnTarget?.routeId===route.id&&returnTarget.cardId===card.id)returnFocus={row,button:b};row.append(b,note);return [card,b,note]});
+   body.append(row);
+   // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
+   // trim/lowercase query and match the mounted entry text, using UW route data.
+   const hay=[route.name,route.story,...stops.flatMap(([card])=>[card.title,card.place,card.category])].join(' ').toLowerCase();
+   return query=>{
+    const n=routeProg(route,stamps),suggested=nextRallyCard(route,stamps,landmarks);
+    const matchesStatus=questFilter==='all'||(questFilter==='unfinished'&&n<route.stops.length)||(questFilter==='completed'&&n===route.stops.length)||(questFilter==='following'&&active===route);
+    const visible=matchesStatus&&(!query||hay.includes(query));
+    if(!visible&&row.contains?.(document.activeElement))questSelect.focus?.({preventScroll:true});
+    const display=visible?'':'none';if(row.style.display!==display)row.style.display=display;
+    const missing=stops.filter(([card])=>!stamps[card.id]&&!available(card)).length;
+    setText(count,n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':''));if(meter.value!==n)meter.value=n;
+    suggestedNote.hidden=!suggested;setText(suggestedNote,suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'');
+    missingNote.hidden=!missing;setText(missingNote,missing?missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.':'');
+    const isActive=active===route;setText(follow,isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name);
+    const disabled=!isActive&&!suggested,restoreFollowFocus=disabled&&document.activeElement===follow;
+    follow.disabled=disabled;
+    // A completed/unavailable quest still has readable fact buttons.
+    if(restoreFollowFocus)stops[0]?.[1].focus?.({preventScroll:true});
+    for(const [card,b,note] of stops){setText(b,(stamps[card.id]?'✓ ':'')+card.title);setText(note,(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[card.id]?'Collected':instruction(card)));}
+    return visible;
+   };
+  });
+  refreshRoutes=()=>{
+   const milestones=codexMilestones(stamps);setText(milestoneCount,milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned');
+   milestones.forEach((m,i)=>{setText(milestoneRows[i],(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal)});
+   const query=questSearch.trim().toLowerCase();
+   const visibleCount=updates.reduce((n,update)=>n+Number(update(query)),0);
+   setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
+  };
+  refreshRoutes();(returnTarget?(returnFocus&&returnFocus.row.style.display!=='none'?returnFocus.button:questInput):routeIntro).focus?.({preventScroll:true});
  }
- function home(){refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
-  const spotlight=dailyCampusSpotlight(landmarks);
-  if(spotlight.card){
-   const featured=spotlight.card,section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
-   const view=create('button','Open daily spotlight');view.type='button';view.onclick=()=>detail(featured);
-   section.append(create('h3','Daily campus spotlight'),create('p',spotlight.date+' · '+featured.place+' · '+featured.title),create('p',stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured)),view);
-   body.append(section);
-  }
-  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);row.append(button,create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)) ));body.append(row);cardRows.push([card,row]);}applyFilter();
+ function home(){questReturn=null;backToQuest.hidden=true;refreshRoutes=null;refreshSpotlight=null;renderedView='home';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+  // Keep a single spotlight node even if map targets load late or disappear.
+  // Gwanak tour.js dailyDef: offer only currently mapped, sourced destinations.
+  let featured=null;
+  const section=create('section');section.setAttribute('aria-label','Daily campus spotlight');
+  const view=create('button','Open daily spotlight');view.type='button';
+  const label=create('p'),note=create('p');
+  refreshSpotlight=()=>{
+   const current=dailyCampusSpotlight(landmarks,dailyNow());featured=current.card;
+   if(!featured&&document.activeElement===view)search.focus?.({preventScroll:true});
+   section.hidden=view.disabled=!featured;
+   setText(label,featured?current.date+' · '+featured.place+' · '+featured.title:'');
+   setText(note,featured?(stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured)):'');
+  };
+  // Revalidate on click too: a map update may precede the foreground timer.
+  view.onclick=()=>{refreshSpotlight?.();if(featured)detail(featured)};
+  section.append(create('h3','Daily campus spotlight'),label,note,view);body.append(section);refreshSpotlight();
+  for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)));row.append(button,note);body.append(row);cardRows.push([card,row,button,note]);}applyFilter();
  }
- function detail(card){filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;body.append(create('h3',card.title),create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');feedback.setAttribute('role','status');
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;save();refreshGuidance();feedback.textContent=earned?'Correct! History stamp collected.':'Correct! Stamp already collected.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);}
- back.onclick=home;
- return {open(){home();if(!dialog.open)dialog.showModal();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
+ function detail(card,routeId=null){questReturn=routeId?{routeId,cardId:card.id}:null;backToQuest.hidden=!questReturn;refreshRoutes=null;refreshSpotlight=null;renderedView='detail';detailState=null;detailFeedback=null;filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;detailCardId=card.id;feedback.setAttribute('role','status');
+  // Mirror collection-list availability in the mounted quiz, independently
+  // of answer feedback, so foreground refreshes do not erase attempts.
+  detailState=create('p',stamps[card.id]?'Stamp collected':instruction(card));detailState.setAttribute('role','status');body.append(detailState);
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{const latest=refreshStamps();refreshGuidance();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=latest?.[card.id]===true||save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);heading.focus?.({preventScroll:true});}
+ back.onclick=()=>{home();search.focus?.({preventScroll:true});};
+ return {open(){if(dialog.open){startClock();refreshDaily();return;}home();dialog.showModal();startClock();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
 }
