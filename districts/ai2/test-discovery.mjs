@@ -1565,3 +1565,20 @@ test('an unrelated disjoint water part preserves valid fixed-edge tasks',()=>{
   assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,90);
   assert(p.story.includes('Primary sampled distance to this same mapped edge'));
 });
+
+test('a gentler absolute approach may still have a steeper uphill interval',()=>{
+  const h=x=>x<=10?6+(x-10)*.05:6+(x-10)*.15;
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert.equal(p.observation.maxSampledUphillGradePercent,5);
+  assert.equal(p.alternativeApproach.maxSampledUphillGradePercent,0);
+  assert(p.story.includes('Directional comparison: the alternative has a 5.0 percentage point lower maximum sampled uphill grade'));
+  const reverse={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(append([],reverse,open,terrainStub(h)),[p]);
+});
+test('directional tradeoff is not asserted when the primary also has the gentler climb',()=>{
+  const h=x=>x<=10?6+(x-10)*.05:6-(x-10)*.15;
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert.equal(p.observation.maxSampledUphillGradePercent,5);
+  assert.equal(p.alternativeApproach.maxSampledUphillGradePercent,15);
+  assert(!p.story.includes('Directional comparison:'));
+});
