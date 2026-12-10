@@ -18,12 +18,27 @@ for(const [level,v] of Object.entries(variants)){
   const report=JSON.parse(result.stdout);assert.equal(report.applied,false);assert.equal(report.written,false);assert.equal(report.bytes,sizes[level]);
   assert.equal(existsSync(new URL(p,root)),existed);if(existed)assert.deepEqual(read(p),before);
 }
+// Near-light uses the full south roof, but verifies and selects the committed
+// smaller whole-building asset before any write to the authoritative model.
+const prebuilt=read(dir+'suzzallo-near-light-envelope.glb');
+const staged=dir+'suzzallo-gutter-replacement-near-light.glb';
+const existed=existsSync(new URL(staged,root)),before=existed?read(staged):null;
+const dry=run('--near-light');
+assert.equal(dry.status,0,dry.stderr);
+const light=JSON.parse(dry.stdout);
+assert.equal(light.level,'near-light');assert.equal(light.triangles,4719);
+assert.equal(light.afterTriangles,76347);assert.equal(light.removedTriangles,15922);
+assert.equal(light.bytes,3138784);assert.equal(light.coverageSamples,8383);
+assert.equal(light.applied,false);assert.equal(light.written,false);
+assert.equal(existsSync(new URL(staged,root)),existed);
+if(existed)assert.deepEqual(read(staged),before);
+assert.deepEqual(read(dir+'suzzallo-near-light-envelope.glb'),prebuilt);
 const near=read(dir+variants.near.file),wrong=read(dir+variants.far.file);
 const changed=JSON.parse(footprint);changed.buildings.find(b=>b.id==='relation/2955450').rings[0][1][0]+=.000001;
 assert.throws(()=>prepareGutterReplacement(native,high,near,changed,e),/footprint changed/);
 const duplicate=JSON.parse(entries);duplicate.models.push(duplicate.models.find(b=>b.osm_id==='relation/2955450'));
 assert.throws(()=>prepareGutterReplacement(native,high,near,s,duplicate),/Duplicate/);
 assert.throws(()=>prepareGutterReplacement(native,high,wrong,s,e,'near'),/triangle count/);
-for(const args of [['--roof-lod='],['--roof-lod=invalid'],['--apply','--write'],['--roof-lod=near','--roof-lod=far']])assert.notEqual(run(...args).status,0);
+for(const args of [['--roof-lod='],['--roof-lod=invalid'],['--apply','--write'],['--roof-lod=near','--roof-lod=far'],['--near-light','--roof-lod=near'],['--near-light','--near-light'],['--near-light','--apply','--write']])assert.notEqual(run(...args).status,0);
 assert.deepEqual(read(target),native);assert.deepEqual(read(manifest),entries);assert.deepEqual(read(sites),footprint);
 console.log('Gutter-inclusive Suzzallo staging regressions passed');
