@@ -771,6 +771,19 @@ if(process.argv.includes('--three')){
  assert.ok(fresh.mesh!==mounted.mesh);
  assert.deepEqual(fresh.ids,mounted.ids);
  assert.equal(scene.children.length,3);
+ // A grouped or nested overlay is still rendered in this scene, even
+ // though it is no longer a direct child. Retrying must not duplicate it.
+ const group=new T.Group(),nested=new T.Group();scene.add(group);group.add(nested);
+ for(const parent of [group,nested]){
+  parent.add(fresh.mesh);
+  assert.deepEqual(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),{count:0,mesh:null,ids:[]});
+  assert.equal(fresh.mesh.parent,parent);
+  assert.equal(fresh.mesh.visible,true);
+  let overlays=0;scene.traverse(o=>{if(o.name===fresh.mesh.name)overlays++;});
+  assert.equal(overlays,1);
+ }
+ scene.add(fresh.mesh);scene.remove(group);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),fresh);
  // A caller-reparented mesh is no longer owned by the old scene.
  const other=new T.Scene();other.add(fresh.mesh);
  let externalDisposals=0;fresh.mesh.geometry.addEventListener('dispose',()=>externalDisposals++);
