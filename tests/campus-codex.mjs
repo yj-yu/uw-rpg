@@ -1221,3 +1221,48 @@ console.log('The Impossible Schedule: mapped targets, quiz gating, daily rotatio
   }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
  }
  console.log('Closed codex synchronizes the world HUD without polling or DOM mutations');
+
+
+ // A hidden document still receives storage events. Reconcile HUD state without
+ // touching its dialog, then refresh pending-save controls when visible again.
+ {
+  const key='uw-campus-codex-v1',activeKey='uw-campus-codex-active-v1';
+  const values=new Map([[activeKey,'welcome']]),events=new Map(),docEvents=new Map();
+  let writes=0,mutations=0;
+  class HiddenEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.open=false;this._text=''}
+   get textContent(){return this._text} set textContent(v){this._text=v;mutations++}
+   append(...a){this.children.push(...a);mutations++} replaceChildren(...a){this.children=a;mutations++}
+   setAttribute(k,v){this[k]=v} addEventListener(){} showModal(){this.open=true} close(){this.open=false}
+   focus(){doc.activeElement=this}
+  }
+  const doc={body:new HiddenEl('body'),createElement:t=>new HiddenEl(t),visibilityState:'visible',
+   addEventListener:(k,f)=>docEvents.set(k,f),removeEventListener:k=>docEvents.delete(k),
+   defaultView:{addEventListener:(k,f)=>events.set(k,f),removeEventListener:k=>events.delete(k),setInterval:()=>1,clearInterval(){}}};
+  const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+  try{
+   globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:()=>{writes++;throw Error('quota')}};
+   const points=['The Quad','Odegaard Undergraduate Library','Husky Union Building'].map(name=>({name}));
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:points});
+   view.open();const walk=e=>[e,...e.children.flatMap(walk)],find=t=>walk(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+   find('Four Columns, Four Values').onclick();find('Efficiency').onclick();find('All cards').onclick();
+   const retry=find('Retry stamp save');assert.equal(retry.hidden,false);assert.equal(writes,1);
+   assert.equal(view.nextTarget.name,'The Quad');assert.equal(view.count,1);
+   doc.visibilityState='hidden';const before=mutations;
+   values.set(key,JSON.stringify({life:true,quad:true}));
+   events.get('storage')({key});
+   assert.equal(view.nextTarget.name,'Odegaard Undergraduate Library');
+   assert.equal(view.count,2);assert.equal(mutations,before);assert.equal(writes,1);
+   doc.visibilityState='visible';docEvents.get('visibilitychange')();
+   assert.equal(retry.hidden,true);assert.equal(writes,1);
+   // A pending-only recovery must also refresh controls when rows are unchanged.
+   find('Rainier Vista').onclick();find('Mount Rainier').onclick();find('All cards').onclick();
+   assert.equal(retry.hidden,false);assert.equal(writes,2);doc.visibilityState='hidden';
+   values.set(key,JSON.stringify({life:true,quad:true,rainier:true}));
+   const quiet=mutations;events.get('storage')({key});assert.equal(mutations,quiet);
+   doc.visibilityState='visible';docEvents.get('visibilitychange')();
+   assert.equal(retry.hidden,true);assert.equal(writes,2);assert.equal(view.count,3);
+   find('Close').onclick();
+  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+ }
+ console.log('Hidden codex storage sync keeps HUD and recovered save controls current');
