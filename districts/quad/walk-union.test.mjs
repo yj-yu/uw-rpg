@@ -47,3 +47,16 @@ test('coalescing the live crossing preserves exact union area with fewer faces',
   assert.ok(rings.length>1);
   assert.ok(rings.every(r=>r.length>=3));
 });
+
+test('later merges revisit earlier fragments until the convex partition is stable',()=>{
+  const parts=[[[0,0],[1,0],[1,2],[0,2]],[[1,0],[2,0],[2,1],[1,1]],[[1,1],[2,1],[2,2],[1,2]]];
+  const before=JSON.stringify(parts);
+  for(const order of [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]){
+    const merged=coalesceWalkFragments(order.map(i=>parts[i]));
+    assert.equal(merged.length,1);
+    assert.equal(merged[0].length,4);
+    assert.equal(area(merged[0]),4);
+    assert.deepEqual(coalesceWalkFragments(merged),merged);
+  }
+  assert.equal(JSON.stringify(parts),before);
+});
