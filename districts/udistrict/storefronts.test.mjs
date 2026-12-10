@@ -2048,3 +2048,26 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
  assert.deepEqual(planStorefronts(reversed),supported);
  assert.deepEqual(storefrontVertices(planStorefronts(reversed),slope),fitted);
 }
+
+// The shared street renderer draws track/steps ways as ribbons even with
+// area=yes (only pedestrian/footway areas receive the filled-area path).
+// Preserve these mapped strips, without inventing a filled travel surface.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const highway of ['track','steps']){
+  const points=[[4.5,-6],[4.5,1],[5,-6],[4.5,-6]];
+  const tags={highway,area:'yes',width:'1.2'};
+  const input=(p=points,t=tags)=>({...source,roads:[...source.roads,{id:2,tags:t,points:p}]});
+  const partial=planStorefronts(input());
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input([...points].reverse())),partial);
+  assert.deepEqual(planStorefronts(input(points,{...tags,area:'no'})),partial);
+  assert.deepEqual(planStorefronts(input(points.map(([x,z])=>[x,z-5]))),full);
+  assert.deepEqual(planStorefronts(input([...points,null])),full);
+  for(const extra of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'},{location:'roof'}])
+   assert.deepEqual(planStorefronts(input(points,{...tags,...extra})),full);
+ }
+}
