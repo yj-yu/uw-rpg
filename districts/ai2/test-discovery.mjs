@@ -1720,3 +1720,29 @@ test('sub-sample water boundary-only contact does not prove a wet approach',()=>
     assert(p.story.includes('Primary sampled ground minus model water:'));
   }
 });
+
+test('an ambiguous nearest shoreline does not hide a mapped approach crossing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const seam={name:'Other mapped water',level:5.669,outer:[[9,17],[11,17],[11,19],[9,19],[9,17]],holes:[]};
+  const narrow={name:'Other mapped water',level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  for(const polygons of [[lake,seam,narrow],[narrow,seam,lake].map(p=>({...p,outer:p.outer.slice().reverse()}))]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence,undefined);
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert(p.story.includes('Primary waterfront approach comparison unavailable'));
+    assert(p.story.includes('not evidence of a dry or walkable path'));
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+    assert(!p.story.includes('Alternative waterfront approach comparison unavailable'));
+  }
+});
+test('a model-dry checkpoint inside Lake Union marks both local routes as conflicting',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(p.waterEvidence,undefined);
+  assert.deepEqual(p.waterApproachConflicts,['Primary','Alternative']);
+  assert(p.story.includes('Primary waterfront approach comparison unavailable'));
+  assert(p.story.includes('Alternative waterfront approach comparison unavailable'));
+  assert(!p.story.includes('sampled ground minus model water:'));
+});
