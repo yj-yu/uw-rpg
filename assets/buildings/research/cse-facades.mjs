@@ -802,6 +802,17 @@ export function researchPlan(b) {
         panels.at(-1).gatesPlainGroundFrame="rail";
        }
       }
+      // MCLV's plaza photograph shows a low horizontal division in the
+      // tall ground-level curtain wall. The exact datum and section are estimated.
+      // Keep both segments between the existing jambs and center mullion,
+      // on the same front plane; no coplanar overlap at their joints.
+      if(plainGround&&groundFrame>0&&w>2*groundFrame+.055){
+       const span=(w-2*groundFrame-.055)/2;
+       for(const side of [-1,1]){
+        add("black",t+side*(.055/2+span/2),cy-gh*.17,span,Math.min(.045,groundFrame),.13,.12);
+        panels.at(-1).gatesPlainGroundTransom=true;
+       }
+      }
       add("black",t,eastBase||framedUpper||plainUpper||plainGround?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainGround?gh-2*groundFrame:plainUpper?gh:fh*.87,.13,eastBase?.13:.12);
       if(plainGround)panels.at(-1).gatesPlainGroundMullion=true;
       if(eastBase)panels.at(-1).gatesEastFrame="center";
