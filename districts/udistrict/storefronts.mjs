@@ -705,7 +705,15 @@ export function storefrontVertices(plans,height,grid){
    const transomLow=[.24,.30,.33],transomHigh=[.24,.42,.45];
    // Reuse the existing glazing gradient and material group. Subdued glazing
    // is a generic game-art cue for mapped vacancy, not a surveyed glass color.
-   const tint=c=>p.vacant?c.map(v=>v*.65):c;
+   // Break up repeated multi-bay glass using the existing KAIST-inspired
+   // vertex-color gradient, not a new texture, signage or surveyed claim.
+   // Index the full facade, not the visible subset, so blocked bays never
+   // shift adjacent glass colors. Keep single-bay glazing unchanged.
+   const shade=n===1?1:[1,.88,1.10][i%3];
+   const tint=c=>c.map((v,channel)=>{
+    const value=channel===0?v:v*shade;
+    return p.vacant?value*.65:value;
+   });
    const low=tint(glassLow),middle=tint(palette.glass),highTint=tint(glassHigh);
    const transomBottom=tint(transomLow),transomTop=tint(transomHigh);
    for(const [left,right] of [[l+f,mid-half],[mid+half,r-f]]){
