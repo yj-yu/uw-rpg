@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { checkReplacement, atomicReplace } from './stage-suzzallo-replacement.mjs';
+const root = fileURLToPath(new URL('../../../',import.meta.url));
+const read = p => readFileSync(join(root,p));
+const source = 'assets/buildings/campus/suzzallo-library.glb';
+const manifest = 'assets/buildings/campus/landmarks.json';
+const sites = 'data/landmark-sites.json';
+const original = read(source), entries = read(manifest), footprint = read(sites);
+const child = spawnSync(process.execPath,[join(root,'tools/buildings/gothic/stage-suzzallo-replacement.mjs')],{cwd:root,stdio:'inherit'});
+assert.equal(child.status,0);
+const next = read('assets/buildings/gothic/suzzallo-single-asset-trimmed-compact.glb');
+assert.equal(checkReplacement(original,next,entries,footprint).osmId,'relation/2955450');
+assert.deepEqual(read(source),original);
+assert.deepEqual(read(manifest),entries);
+assert.deepEqual(read(sites),footprint);
+const duplicate = JSON.parse(entries);
+duplicate.models.push(duplicate.models.find(x=>x.osm_id==='relation/2955450'));
+assert.throws(()=>checkReplacement(original,next,JSON.stringify(duplicate),footprint),/duplicate/);
+assert.throws(()=>checkReplacement(next,next,entries,footprint),/source has changed/);
+const corrupt = Buffer.from(next); corrupt.writeUInt32LE(1,4);
+assert.throws(()=>checkReplacement(original,corrupt,entries,footprint),/Unexpected replacement/);
+const dir = mkdtempSync(join(tmpdir(),'uw-gothic-'));
+try {
+  const target = join(dir,'suzzallo-library.glb');
+  writeFileSync(target,original);
+  atomicReplace(target,original,next);
+  assert.deepEqual(readFileSync(target),next);
+  assert.throws(()=>atomicReplace(target,original,next),/Source changed/);
+  assert.deepEqual(readFileSync(target),next);
+  assert.deepEqual(readdirSync(dir),['suzzallo-library.glb']);
+} finally { rmSync(dir,{recursive:true,force:true}); }
+console.log('Suzzallo integration staging regressions passed');
