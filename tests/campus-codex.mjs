@@ -943,3 +943,45 @@ console.log('Retry preserves mounted views and skips redundant writes without lo
   }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
  }
  console.log('Quest foreground refresh restores focus when controls become unavailable');
+
+
+ // Foreground filtering and external save recovery must not strand keyboard focus.
+ {
+  const key='uw-campus-codex-v1', events=new Map(), values=new Map();
+  let writes=0, fail=false, tick;
+  class FocusEl {
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false;}
+   append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+   setAttribute(k,v){this[k]=v} addEventListener(){} showModal(){this.open=true} close(){this.open=false}
+   focus(){doc.activeElement=this}
+  }
+  const doc={body:new FocusEl('body'),createElement:t=>new FocusEl(t),visibilityState:'visible',
+   defaultView:{addEventListener:(k,f)=>events.set(k,f),removeEventListener:k=>events.delete(k),
+    setInterval:f=>{tick=f;return 1},clearInterval:()=>{tick=null}}};
+  const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;if(fail)throw Error('quota');values.set(k,v)}};
+  const priorDoc=globalThis.document,priorStorage=globalThis.localStorage;
+  try{
+   globalThis.document=doc;globalThis.localStorage=storage;
+   const card=LORE.find(c=>c.id==='founding'),points=[{name:'The Quad'}];
+   const ui=mountCodex({progress:{state:{visited:['The Quad']}},landmarks:points});ui.open();
+   const walk=e=>[e,...e.children.flatMap(walk)],find=(tag,label)=>walk(doc.body).find(e=>e.tag===tag&&e.textContent===label);
+   const filter=walk(doc.body).find(e=>e['aria-label']==='Filter history stamps');
+   const search=walk(doc.body).find(e=>e['aria-label']==='Search campus facts');
+   const row=walk(doc.body).find(e=>e.className==='gm-sec'&&e.children[0].textContent===card.title);
+   filter.value='missing';filter.onchange();row.children[0].focus();
+   values.set(key,JSON.stringify({[card.id]:true}));events.get('storage')({key});
+   assert.equal(row.style.display,'none');assert.equal(doc.activeElement,search);assert.equal(filter.value,'missing');assert.equal(writes,0);
+   filter.value='ready';filter.onchange();
+   const quad=LORE.find(c=>c.title==='A Grove in Bloom'),quadRow=walk(doc.body).find(e=>e.className==='gm-sec'&&e.children[0].textContent===quad.title);
+   quadRow.children[0].focus();points.length=0;tick();
+   assert.equal(quadRow.style.display,'none');assert.equal(doc.activeElement,search);
+   points.push({name:'The Quad'});tick();assert.equal(quadRow.style.display,'');
+   quadRow.children[0].onclick();fail=true;find('button',quad.options[quad.answer]).onclick();
+   const retry=find('button','Retry stamp save');assert.equal(retry.hidden,false);retry.focus();
+   values.set(key,JSON.stringify({[card.id]:true,[quad.id]:true}));const before=writes;events.get('storage')({key});
+   assert.equal(retry.hidden,true);assert.equal(doc.activeElement.textContent,'History stamps saved.');
+   assert.equal(doc.activeElement.tabIndex,-1);assert.equal(writes,before);
+   find('button','Close').onclick();assert.equal(tick,null);
+  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage;}
+ }
+ console.log('Foreground filters and recovered saves keep keyboard focus visible');
