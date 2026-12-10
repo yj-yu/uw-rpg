@@ -287,19 +287,26 @@ export function coalesceWalkFragments(rings) {
   // Precondition: disjoint interiors, convex rings in Quad-local meters,
   // as emitted by the authorized KAIST clip/emitFace pipeline above.
   // 1e-9 m² is a floating-point area tolerance, not a map simplification.
-  for(let i=0;i<parts.length;i++){
-    for(let j=i+1;j<parts.length;){
-      const a=parts[i],b=parts[j],x=a.bounds,y=b.bounds;
-      if(x[0]>y[2]+1e-9 || x[2]<y[0]-1e-9 || x[1]>y[3]+1e-9 || x[3]<y[1]-1e-9){j++;continue;}
-      const hull=convexHull([...a.ring,...b.ring]);
-      const area=Math.abs(signedArea(hull));
-      if(hull.length<3 || hull.length>a.ring.length+b.ring.length-2 ||
-        Math.abs(area-a.area-b.area)>1e-9){j++;continue;}
-      parts[i]={ring:hull,bounds:ringBounds(hull),area};
-      parts.splice(j,1);
-      // A merge may make a previously rejected later neighbor eligible.
-      j=i+1;
+  // A later merge can make an earlier fragment eligible again (e.g. the
+  // two short sides of a T-junction form a rectangle). Repeat until stable.
+  // Every successful merge removes one fragment, so termination is bounded.
+  let changed;
+  do {
+    changed=false;
+    for(let i=0;i<parts.length;i++){
+      for(let j=i+1;j<parts.length;){
+        const a=parts[i],b=parts[j],x=a.bounds,y=b.bounds;
+        if(x[0]>y[2]+1e-9 || x[2]<y[0]-1e-9 || x[1]>y[3]+1e-9 || x[3]<y[1]-1e-9){j++;continue;}
+        const hull=convexHull([...a.ring,...b.ring]);
+        const area=Math.abs(signedArea(hull));
+        if(hull.length<3 || hull.length>a.ring.length+b.ring.length-2 ||
+          Math.abs(area-a.area-b.area)>1e-9){j++;continue;}
+        parts[i]={ring:hull,bounds:ringBounds(hull),area};
+        parts.splice(j,1);
+        changed=true;
+        j=i+1;
+      }
     }
-  }
+  } while(changed);
   return parts.map(p=>p.ring);
 }
