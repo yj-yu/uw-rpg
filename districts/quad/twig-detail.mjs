@@ -19,7 +19,16 @@ export function createTwigGeometry(T,sides=5) {
   return geometry;
 }
 export function addCherryTwigs(T,group,material,rows) {
-  const valid=rows.filter(({a,b,r})=>Number.isFinite(r)&&r>0&&a.distanceTo(b)>.12);
+  // Keep KAIST's midpoint/up-axis stem construction, but never upload a
+  // non-finite matrix to the shared instanced LOD. A single bad shoot would
+  // otherwise poison the bounding sphere for the entire mapped grove.
+  const finitePoint=p=>p && [p.x,p.y,p.z].every(Number.isFinite);
+  const valid=rows.filter(row=>{
+    if(!row || !Number.isFinite(row.r) || row.r<=0 ||
+       !finitePoint(row.a) || !finitePoint(row.b))return false;
+    const length=row.a.distanceTo(row.b);
+    return Number.isFinite(length) && length>.12;
+  });
   if(!valid.length)return null;
   const mesh=new T.InstancedMesh(createTwigGeometry(T),material,valid.length);
   const up=new T.Vector3(0,1,0),o=new T.Object3D(),axis=new T.Vector3(),tint=new T.Color();
