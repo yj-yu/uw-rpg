@@ -669,7 +669,7 @@ for(const b of hits){
    }
   }
   const pavilion=p.panels.filter(a=>a.roofPavilion);
-  assert.equal(pavilion.length,175);
+  assert.equal(pavilion.length,179);
   const jambs=pavilion.filter(a=>a.roofPavilion==='glazingJamb');
   assert.equal(jambs.length,48);
   const mullions=pavilion.filter(a=>a.roofPavilion==='glazingMullion');
@@ -681,14 +681,36 @@ for(const b of hits){
   assert.equal(core.w,30);assert.equal(core.d,14);
   assert(Math.abs(roofCap.w-core.w-.70)<1e-8);
   assert(Math.abs(roofCap.d-core.d-.70)<1e-8);
-  assert.equal(roofCap.ht,.30);assert.equal(roofCap.mat,'black');
+  assert(Math.abs(roofCap.ht-.23)<1e-8);assert.equal(roofCap.mat,'black');
   const membrane=pavilion.filter(a=>a.roofPavilion==='roofMembrane');
   assert.equal(membrane.length,1);
-  const finish=membrane[0];
+  const finish=membrane[0],copingWidth=.12;
   assert.equal(finish.mat,'roof');assert.equal(finish.ht,.05);
-  for(const key of ['x','z','w','d','angle'])assert.equal(finish[key],roofCap[key]);
+  for(const key of ['x','z','angle'])assert.equal(finish[key],roofCap[key]);
+  assert(Math.abs(finish.w+2*copingWidth-roofCap.w)<1e-8);
+  assert(Math.abs(finish.d+2*copingWidth-roofCap.d)<1e-8);
   assert(Math.abs(finish.y-finish.ht/2-roofCap.y-roofCap.ht/2)<1e-8);
   assert(Math.abs(roofCap.y-roofCap.ht/2-p.h-2.90)<1e-8);
+  const longCoping=pavilion.filter(a=>a.roofPavilion==='roofLongCoping');
+  const endCoping=pavilion.filter(a=>a.roofPavilion==='roofEndCoping');
+  assert.equal(longCoping.length,2);assert.equal(endCoping.length,2);
+  const copingLocal=q=>[(q.x-core.x)*Math.cos(core.angle)-(q.z-core.z)*Math.sin(core.angle),
+   (q.x-core.x)*Math.sin(core.angle)+(q.z-core.z)*Math.cos(core.angle)];
+  for(const q of [...longCoping,...endCoping]){
+   assert.equal(q.mat,'black');assert.equal(q.angle,core.angle);assert.equal(q.ht,copingWidth);
+   assert(Math.abs(q.y-q.ht/2-roofCap.y-roofCap.ht/2)<1e-8);
+   assert(Math.abs(q.y+q.ht/2-p.h-3.25)<1e-8);
+   const [u,v]=copingLocal(q);
+   if(q.roofPavilion==='roofLongCoping'){
+    assert.equal(q.w,roofCap.w);assert.equal(q.d,copingWidth);assert(Math.abs(u)<1e-8);
+    assert(Math.abs(Math.abs(v)-(roofCap.d-copingWidth)/2)<1e-8);
+   }else{
+    assert.equal(q.w,copingWidth);assert.equal(q.d,finish.d);assert(Math.abs(v)<1e-8);
+    assert(Math.abs(Math.abs(u)-(roofCap.w-copingWidth)/2)<1e-8);
+   }
+  }
+  assert(copingLocal(longCoping[0])[1]*copingLocal(longCoping[1])[1]<0);
+  assert(copingLocal(endCoping[0])[0]*copingLocal(endCoping[1])[0]<0);
   assert.equal(pavilion.filter(a=>a.roofPavilion==='glass').length,24);
   assert.equal(pavilion.filter(a=>a.roofPavilion==='pier').length,28);
   const pavilionPiers=pavilion.filter(a=>a.roofPavilion==='pier');
@@ -747,7 +769,7 @@ for(const b of hits){
   }
   assert(core.x<curb.x-10);
   assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
-  assert(Math.abs(finish.y+finish.ht/2-p.h-3.25)<1e-8);
+  assert(Math.abs(finish.y+finish.ht/2-p.h-3.18)<1e-8);
   for(let u=-roofCap.w/2;u<=roofCap.w/2+1e-8;u+=roofCap.w/40)
    for(let v=-roofCap.d/2;v<=roofCap.d/2+1e-8;v+=roofCap.d/24)
     assert(check(core.x+u*ux+v*nx,core.z+u*uz+v*nz));

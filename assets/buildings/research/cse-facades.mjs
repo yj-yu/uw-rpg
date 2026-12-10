@@ -1471,10 +1471,15 @@ export function researchPlan(b) {
      x:px+ux*a+nx*b,y:h+y,z:pz+uz*a+nz*b,w,ht,d,angle:angle+rot,
      roofFixture:true,roofPavilion:kind});
     part("black",0,0,1.50,pw,3,pd,0,"core");
-    // Aerial shows a slate-gray roof field over a dark fascia. Reuse the existing roof material.
-     // Split the same envelope into touching layers; 50 mm finish is an estimate.
-     part("black",0,0,ph-.20,rw,.30,rd,0,"roof");
-     part("roof",0,0,ph-.025,rw,.05,rd,0,"roofMembrane");
+    // UW RAIVN aerial shows a dark perimeter upstand enclosing the gray roof field.
+    // Estimated 120 mm coping, with a 70 mm recess; retain the existing top datum.
+    const rim=.12,finish=.05;
+    part("black",0,0,(2.90+ph-rim)/2,rw,ph-rim-2.90,rd,0,"roof");
+    part("roof",0,0,ph-rim+finish/2,rw-2*rim,finish,rd-2*rim,0,"roofMembrane");
+    for(const side of [-1,1]){
+     part("black",0,side*(rd-rim)/2,ph-rim/2,rw,rim,rim,0,"roofLongCoping");
+     part("black",side*(rw-rim)/2,0,ph-rim/2,rim,rim,rd-2*rim,0,"roofEndCoping");
+    }
     for(const side of [-1,1]){
      // The UW RAIVN and Mortenson aerials show broad orange vertical strips
      // framing dark glass, not thin orange mullions. Width is estimated.
