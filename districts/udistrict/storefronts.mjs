@@ -194,7 +194,9 @@ export function planStorefronts(world,batchedIds){
    reserveTravelArea(road);
    continue;
   }
-  if(!motor&&!walk||!validStreetPath(road.points)||t.area==='yes'||
+  // Track and stair areas are still perimeter ribbons in the shared street renderer.
+  // Reserve only their actual strip, not the entire polygon interior.
+  if(!motor&&!walk||!validStreetPath(road.points)||(t.area==='yes'&&!trackLane&&!stairLane)||
      !surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||!surfaceTag(t.indoor)||!groundLayer(t.layer)||
      ['underground','underwater','roof','rooftop'].includes(t.location))continue;
   const width=streetVisualWidth(t);
