@@ -1561,3 +1561,40 @@ console.log('The Committee of One: mapped targets, quiz gating, daily rotation a
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
 }
 console.log('Quest-stop return restores search, filter and visible keyboard focus');
+
+
+// The shared next-step control should retain the active quest return context.
+{
+ const priorDoc=globalThis.document,priorStorage=globalThis.localStorage;
+ const records=new Map(),doc={};let writes=0;
+ class ResumeEl{
+  constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false}
+  setAttribute(k,v){this[k]=v} append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+  showModal(){this.open=true} close(){this.open=false} focus(){doc.activeElement=this}
+  contains(el){return this===el||this.children.some(c=>c.contains(el))}
+ }
+ Object.assign(doc,{body:new ResumeEl('body'),createElement:t=>new ResumeEl(t)});
+ try{
+  globalThis.document=doc;globalThis.localStorage={getItem:k=>records.get(k)??null,setItem:(k,v)=>{writes++;records.set(k,v)}};
+  const route=RALLIES.find(r=>r.id==='welcome'),cards=route.stops.map(id=>LORE.find(c=>c.id===id));
+  const points=cards.map(c=>({name:c.place}));const progress={state:{visited:[]}};
+  const view=mountCodex({progress,landmarks:points});view.open();
+  const walk=e=>[e,...e.children.flatMap(walk)],nodes=()=>walk(doc.body),button=t=>nodes().find(e=>e.tag==='button'&&e.textContent===t),
+   field=label=>nodes().find(e=>e['aria-label']===label),row=()=>nodes().find(e=>e.className==='gm-sec'&&e.children.some(c=>c.textContent===route.name));
+  button('Campus quests').onclick();field('Search campus quests').value=route.name;field('Search campus quests').oninput();
+  field('Filter campus quests').value='following';field('Filter campus quests').onchange();
+  button('Follow '+route.name).onclick();assert.equal(view.nextTarget.name,cards[0].place);
+  const back=button('Back to quest list');button('Next quest step').onclick();
+  assert.equal(back.hidden,false);assert.equal(doc.activeElement.textContent,cards[0].title);
+  back.onclick();assert.equal(doc.activeElement.textContent,cards[0].title);
+  assert.equal(field('Search campus quests').value,route.name);assert.equal(field('Filter campus quests').value,'following');assert.equal(writes,1);
+  button('Next quest step').onclick();progress.state.visited.push(cards[0].place);
+  button(cards[0].options[cards[0].answer]).onclick();assert.equal(view.nextTarget.name,cards[1].place);
+  button('Next quest step').onclick();assert.equal(back.hidden,false);back.onclick();
+  assert.equal(doc.activeElement.textContent,cards[1].title);assert.equal(row().style.display,'');assert.equal(writes,2);
+  button('All cards').onclick();button('Next quest step').onclick();assert.equal(back.hidden,false);
+  back.onclick();assert.equal(field('Filter campus quests').value,'following');assert.equal(writes,2);
+  assert.equal(records.get('uw-campus-codex-active-v1'),route.id);
+ }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
+}
+console.log('Next quest step retains active quest list return context');
