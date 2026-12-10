@@ -1627,3 +1627,22 @@ test('existing Ai2 dispatch requires all three research walks and pays its first
     assert.equal(restored.state.xp,p.state.xp);assert.equal(restored.state.cash,p.state.cash);
   }finally{delete globalThis.localStorage;}
 });
+
+test('model-dry checkpoint strictly inside mapped Lake Union cannot report shoreline datum (ported from #170)',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{...lake,outer}]});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('valid dry hole and exact mapped edge preserve the existing shoreline observation',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-50,-50],[50,-50],[50,50],[-50,50],[-50,-50]],holes:[[[0,-5],[20,-5],[20,5],[0,5],[0,-5]]]};
+  const [dry]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(dry.waterEvidence.boundaryKind,'hole');
+  const [edge]=append([],w,open,{...terrainStub(()=>7),polygons:[{...lake,outer:[[0,0],[20,0],[20,10],[0,10],[0,0]],holes:[]}]});
+  assert.equal(edge.waterEvidence.mappedBoundaryDistanceMetres,0);
+  assert.equal(edge.waterEvidence.boundaryBearingDegrees,null);
+});
