@@ -1059,3 +1059,48 @@ console.log('Retry preserves mounted views and skips redundant writes without lo
   }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
  }
  console.log('Open quiz availability refresh preserves feedback and focus');
+
+
+// Idle polling must not repeat live announcements or erase the focused recovery
+// confirmation. A new pending stamp supersedes that confirmation.
+{
+ const key='uw-campus-codex-v1',values=new Map(),events=new Map();let tick,deny=true,writes=0;
+ class LiveEl{
+  constructor(tag){this.tag=tag;this.children=[];this.style={};this._text='';this.changes=0;}
+  get textContent(){return this._text} set textContent(v){this._text=v;this.changes++}
+  append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+  setAttribute(k,v){this[k]=v} addEventListener(){} showModal(){this.open=true} close(){this.open=false}
+  focus(){document.activeElement=this}
+ }
+ const doc={body:new LiveEl('body'),createElement:t=>new LiveEl(t),visibilityState:'visible',
+  defaultView:{addEventListener:(k,f)=>events.set(k,f),removeEventListener:k=>events.delete(k),setInterval:f=>{tick=f;return 1},clearInterval:()=>{tick=null}}};
+ const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+ try{
+  globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;if(deny)throw Error('quota');values.set(k,v)}};
+  const ui=mountCodex({progress:{state:{visited:[]}},landmarks:[]});ui.open();
+  const walk=e=>[e,...e.children.flatMap(walk)],find=(tag,t)=>walk(doc.body).find(e=>e.tag===tag&&e.textContent===t);
+  find('button','Four Columns, Four Values').onclick();find('button','Efficiency').onclick();
+  const retry=find('button','Retry stamp save');retry.focus();
+  deny=false;retry.onclick();
+  const confirmation=find('p','History stamps saved.'),count=find('p','1 / '+LORE.length+' history stamps');
+  const before=confirmation.changes,countBefore=count.changes,savedWrites=writes;
+  assert.equal(doc.activeElement,confirmation);
+  tick();tick();events.get('focus')();
+  assert.equal(confirmation.textContent,'History stamps saved.');
+  assert.equal(confirmation.changes,before);
+  assert.equal(count.changes,countBefore);
+  assert.equal(doc.activeElement,confirmation);
+  assert.equal(writes,savedWrites);
+  find('button','All cards').onclick();find('button','Rainier Vista').onclick();
+  deny=true;find('button','Mount Rainier').onclick();
+  assert.equal(confirmation.textContent,'1 stamp(s) not saved yet. Retry before leaving the game.');
+  assert.equal(retry.hidden,false);
+  const pendingChanges=confirmation.changes;tick();assert.equal(confirmation.changes,pendingChanges);
+  retry.focus();values.set(key,JSON.stringify({life:true,rainier:true}));events.get('storage')({key});
+  assert.equal(confirmation.textContent,'History stamps saved.');
+  assert.equal(retry.hidden,true);assert.equal(doc.activeElement,confirmation);
+  const recoveredChanges=confirmation.changes;tick();assert.equal(confirmation.changes,recoveredChanges);
+  find('button','Close').onclick();assert.equal(tick,null);
+ }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+}
+console.log('Foreground live regions remain stable across idle polling and save recovery');

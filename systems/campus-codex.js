@@ -205,9 +205,11 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Show a retry in every codex view; no new save namespace or repeat quiz required.
  const saveStatus=create('p'),retry=create('button','Retry stamp save');
  saveStatus.setAttribute('role','status');saveStatus.tabIndex=-1;retry.type='button';retry.hidden=true;
+ // Avoid re-announcing unchanged live regions on every foreground poll.
+ const setText=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
  const updateSaveControl=()=>{const n=Object.keys(stamps).filter(id=>!saved[id]).length;
   const restoreRetryFocus=!n&&document.activeElement===retry;
-  retry.hidden=!n;saveStatus.textContent=n?n+' stamp(s) not saved yet. Retry before leaving the game.':restoreRetryFocus?'History stamps saved.':'';
+  retry.hidden=!n;setText(saveStatus,n?n+' stamp(s) not saved yet. Retry before leaving the game.':restoreRetryFocus||saveStatus.textContent==='History stamps saved.'?'History stamps saved.':'');
   if(restoreRetryFocus)saveStatus.focus?.({preventScroll:true});};
  // Reconcile the visible route/card view after merging other-tab stamps.
  retry.onclick=()=>{
@@ -222,7 +224,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   else if(renderedView==='routes')refreshRoutes?.();
   refreshGuidance();
   if(ok){if(detailFeedback?.textContent.includes('Save unavailable'))detailFeedback.textContent='History stamp progress saved.';
-   saveStatus.textContent='History stamps saved.';saveStatus.focus?.({preventScroll:true});}
+   setText(saveStatus,'History stamps saved.');saveStatus.focus?.({preventScroll:true});}
  };
  dialog.append(title,status,saveStatus,retry,routes,guidance,resume,filters,body,back,close);document.body.append(dialog);dialog.addEventListener?.('close',()=>{if(!dialog.open)stopClock()});
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
@@ -237,9 +239,9 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    detailFeedback.textContent='History stamp progress saved.';
   }
   if(detailState){const current=LORE.find(c=>c.id===detailCardId);if(current){const label=stamps[current.id]?'Stamp collected':instruction(current);if(detailState.textContent!==label)detailState.textContent=label;}}
-  status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
+  setText(status,Object.keys(stamps).length+' / '+LORE.length+' history stamps');
   const card=next(),restoreResumeFocus=!card&&document.activeElement===resume;resume.hidden=!card;
-  guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
+  setText(guidance,!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build'));
   // A foreground refresh may hide the focused next-step control.
   if(restoreResumeFocus)(active?guidance:routes).focus?.({preventScroll:true});
  }
