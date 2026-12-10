@@ -2088,6 +2088,34 @@ for(const b of hits){
   assert(framed>0);assert.equal(northFrames.length,framed*8);
   // Tall northern podium glazing meets the plinth. Head/sill pieces fit
   // between uninterrupted jambs and the central mullion.
+  // Ordinary podium frames meet the existing center and perimeter jambs.
+  const ordinary=p.panels.filter(q=>q.lsbOrdinaryPodiumFrame);
+  const ordinaryPanes=p.panels.filter(q=>q.mat==='lobby'&&q.d===.11&&!q.lsbPodiumFrame&&q.w>.32);
+  assert(ordinaryPanes.length>0);
+  assert.equal(ordinary.length,ordinaryPanes.length*6);
+  for(const a of ordinaryPanes){
+   const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+   const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+   const parts=ordinary.filter(q=>q.angle===a.angle&&Math.abs(along(q))<a.w/2&&Math.abs(q.y-a.y)<a.ht/2&&Math.abs(outward(q)-.07)<1e-7);
+   assert.equal(parts.length,6);
+   const jambs=parts.filter(q=>q.lsbOrdinaryPodiumFrame==='jamb').sort((u,v)=>along(u)-along(v));
+   assert.equal(jambs.length,2);
+   for(const [i,q] of jambs.entries()){
+    assert.equal(q.mat,'metal');assert.equal(q.d,.16);assert.equal(q.w,.055);assert.equal(q.ht,a.ht);
+    assert(Math.abs(along(q)-(i===0?-1:1)*(a.w-.055)/2)<1e-7);assert.equal(q.y,a.y);
+   }
+   for(const kind of ['sill','head']){
+    const rails=parts.filter(q=>q.lsbOrdinaryPodiumFrame===kind).sort((u,v)=>along(u)-along(v));
+    assert.equal(rails.length,2);
+    for(const [i,q] of rails.entries()){
+     const span=(a.w-.165)/2;
+     assert.equal(q.mat,'metal');assert.equal(q.d,.16);assert.equal(q.ht,.055);
+     assert(Math.abs(q.w-span)<1e-7);
+     assert(Math.abs(along(q)-(i===0?-1:1)*(.055/2+span/2))<1e-7);
+     assert(Math.abs(q.y-a.y-(kind==='sill'?-1:1)*(a.ht-.055)/2)<1e-7);
+    }
+   }
+  }
   const podiumFrames=p.panels.filter(a=>a.lsbPodiumFrame);
   const podiumGlass=podiumFrames.filter(a=>a.lsbPodiumFrame==='glass');
   assert(podiumGlass.length>0);assert.equal(podiumFrames.length,podiumGlass.length*10);
