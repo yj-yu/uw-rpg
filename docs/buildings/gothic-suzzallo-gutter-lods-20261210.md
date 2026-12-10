@@ -1,0 +1,5 @@
+# Suzzallo Grant Lane gutter LOD continuity
+
+The medium-colored and low roof assets reuse the identical baked, folded gutter section from the near candidate. The original slate, brick, stone and ridge primitives, metric placement, OSM relation 2955450 and courtyard stay unchanged. The modeled section is an estimate; see [UW Facilities](https://facilities.uw.edu/blog/posts/2025/08/21/suzzallo-seismic) and [GLY's restoration scope](https://www.gly.com/uw-seismic-improvements) for documented roof and gutter work. No photographs or photo pixels copied. OSM contributors, ODbL 1.0. The UW native and roof models are reused; no generic replacement assets added.
+
+Reproduce and verify both GLBs and in-memory complete building candidates with `node tools/buildings/gothic/check-suzzallo-gutter-lods.mjs`. Each LOD preserves every original roof binary byte and the gutter's accessor layout, bytes, material and position. This is an asset-level alternative, not automatic runtime LOD selection. Only one roof variant may be selected by the integration owner. No new WebGL verification or survey dimensions are claimed.
