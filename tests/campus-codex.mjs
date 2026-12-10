@@ -985,3 +985,39 @@ console.log('Retry preserves mounted views and skips redundant writes without lo
   }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage;}
  }
  console.log('Foreground filters and recovered saves keep keyboard focus visible');
+
+
+ // View navigation removes the clicked row. Move focus to the new view instead
+ // of leaving keyboard users on a detached element or the document body.
+ {
+  const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+  const values=new Map();
+  class NavEl {
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';}
+   append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+   setAttribute(k,v){this[k]=v} addEventListener(){} showModal(){this.open=true} close(){this.open=false}
+   focus(){globalThis.document.activeElement=this}
+  }
+  const doc={body:new NavEl('body'),createElement:t=>new NavEl(t)};
+  try{
+   globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+   const ui=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}]});ui.open();
+   const walk=e=>[e,...e.children.flatMap(walk)],find=(tag,label)=>walk(doc.body).find(e=>e.tag===tag&&e.textContent===label);
+   const search=walk(doc.body).find(e=>e.tag==='input');
+   search.value='found';search.oninput();
+   const card=find('button','A University Before Seattle Grew');card.focus();card.onclick();
+   assert.equal(doc.activeElement,find('h3','A University Before Seattle Grew'));
+   assert.equal(doc.activeElement.tabIndex,-1);
+   find('button','All cards').onclick();
+   assert.equal(doc.activeElement,search);assert.equal(search.value,'found');
+   find('button','Campus quests').onclick();
+   assert.equal(doc.activeElement,find('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.'));
+   assert.equal(doc.activeElement.tabIndex,-1);
+   const stop=find('button','A Grove in Bloom');stop.focus();stop.onclick();
+   assert.equal(doc.activeElement,find('h3','A Grove in Bloom'));
+   assert.equal(doc.activeElement.tabIndex,-1);
+   find('button','All cards').onclick();assert.equal(doc.activeElement,search);
+   assert.equal(ui.count,0);assert.equal(values.size,0);
+  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+ }
+ console.log('Codex navigation moves keyboard focus to the newly mounted view');

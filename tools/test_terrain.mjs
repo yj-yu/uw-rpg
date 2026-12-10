@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
-import {triangleHeight,validateGrid,validateTerrainDataset,osmWaterwayLines} from '../systems/terrain.js';
+import {triangleHeight,validateGrid,validateTerrainDataset,osmWaterwayLines,terrainFlowlines} from '../systems/terrain.js';
 const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
 validateGrid(g);
 for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
@@ -117,12 +117,21 @@ assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
   const lines=osmWaterwayLines([null,{...good,points},good]);
   assert.equal(lines.length,1);
   assert.equal(lines[0].points,good.points);
-  validateTerrainDataset({...dem,waterways:[...dem.waterways,...lines]});
+  const combined=terrainFlowlines(dem,[null,{...good,points},good]);
+  assert.equal(combined.length,dem.waterways.length+1);
+  assert.equal(combined.at(-1).points,good.points);
  }
  for(const invalid of [null,undefined,{},'bad',42])assert.deepEqual(osmWaterwayLines(invalid),[]);
  const sparse=[good,,good];assert.equal(osmWaterwayLines(sparse).length,2);
  const coincident={...good,points:[[0,0],[0,0]]};
- assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
+ assert.deepEqual(osmWaterwayLines([coincident]),[]);
+ const repeated={...good,points:[[0,0],[0,0],[1,1]]};
+ assert.equal(osmWaterwayLines([repeated])[0].points,repeated.points);
+ // OSM inventory can cross the map edge; only NHD was clipped at import.
+ const outside={...good,points:[[0,0],[(east-lon)*scale+10,0]]};
+ assert.equal(terrainFlowlines(dem,[outside]).at(-1).points,outside.points);
+ assert.throws(()=>terrainFlowlines({...dem,waterways:[{points:outside.points}]},[good]),/NHD flowline outside/);
+ assert.throws(()=>terrainFlowlines({...dem,waterways:undefined},[good]),/Invalid Seattle waterway centerline/);
  console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
 }
 // Explicit concealed courses are not ground-level ribbons. A negative layer
@@ -155,6 +164,8 @@ assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
  console.log('Explicit buried, pressurised and fully covered OSM course overlay guards passed');
 }
 const exposed=world.waterways.filter(w=>{
+ if(!Array.isArray(w.points)||w.points.length<2||!w.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))||
+    !w.points.some(p=>p[0]!==w.points[0][0]||p[1]!==w.points[0][1]))return false;
  const t=w.tags||{};
  return (!t.tunnel||t.tunnel==='no')&&
   !['underground','underwater'].includes(t.location)&&
@@ -165,8 +176,10 @@ for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].poin
 assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===328051619)?.points));
 assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===410091948)?.points));
 console.log('OSM waterway exposure and units: '+osmLines.length+' exposed, '+(world.waterways.length-osmLines.length)+' underground overlays excluded');
-validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
-console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/exposed OSM centerlines passed');
+const combined=terrainFlowlines(dem,world.waterways);
+assert.deepEqual(combined,[...dem.waterways,...osmLines]);
+for(let i=0;i<dem.waterways.length;i++)assert.equal(combined[i],dem.waterways[i]);
+console.log('Runtime terrain/hydrography validation: 9 negative cases and independent NHD / optional OSM composition passed');
 
 
 import {appendStreetTriangles} from '../systems/streets.js';
@@ -651,8 +664,13 @@ console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegress
   const bounds=[lat-6/110574,lon-2/scale,lat+2/110574,lon+6/scale];
   const square=(x,z)=>[[x-1,z-1],[x+1,z-1],[x+1,z+1],[x-1,z+1],[x-1,z-1]];
   const sample={origin:dem.origin,bounds,grid:{nx:2,nz:2,x:0,z:0,dx:4,dz:4,heights,verticalDatum:'NAVD88'},waterLevelDatum:'NAVD88',
-   water:[{name:'Lake Washington',level:5.1,outer:square(4,4),holes:[]},{name:'Lake Union',level:4.9,outer:square(20,20),holes:[]}],waterways:[]};
-  const scene=new T.Scene(),terrain=makeTerrain(T,scene,sample),geo=terrain.ground.geometry;
+   water:[{name:'Lake Washington',level:5.1,outer:square(4,4),holes:[]},{name:'Lake Union',level:4.9,outer:square(2,2),holes:[]}],waterways:[]};
+  // Both synthetic lake polygons must remain inside the 8 m fixture extent.
+   // The second square avoids all four DEM vertices, preserving the original
+   // wet/dry color comparison. The old out-of-bounds fixture must be rejected.
+   const displaced={...sample,water:[sample.water[0],{...sample.water[1],outer:square(20,20)}]};
+   assert.throws(()=>makeTerrain(T,new T.Scene(),displaced),/NHD water polygon outside Seattle bounds/);
+   const scene=new T.Scene(),terrain=makeTerrain(T,scene,sample),geo=terrain.ground.geometry;
   const pos=geo.attributes.position,normals=geo.attributes.normal,actual=geo.attributes.color.array;
   const [minH,maxH]=oldRange(heights),span=Math.max(1,maxH-minH);
   const low=new T.Color(0x617b58),mid=new T.Color(0x789568),high=new T.Color(0x98a27b),c=new T.Color();
