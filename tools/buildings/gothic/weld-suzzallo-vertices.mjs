@@ -39,7 +39,7 @@ export function weldSuzzallo(input){
   for(let i=0;i<n;i++){const key=keyAt(ls,i);let k=map.get(key);if(k===undefined){k=keep.length;map.set(key,k);keep.push(i)}remap[i]=k}
   beforeVertices+=n;afterVertices+=keep.length;triangles+=ix.a.count/3;
   for(const l of ls){const raw=new Uint8Array(keep.length*l.stride);keep.forEach((old,i)=>raw.set(l.raw.subarray(old*l.stride,(old+1)*l.stride),i*l.stride));l.a.count=keep.length;chunks.set(l.a.bufferView,raw)}
-  const size=keep.length<=256?1:keep.length<=65536?2:4,raw=new Uint8Array(ix.a.count*size),dv=new DataView(raw.buffer);
+  const size=keep.length<=255?1:keep.length<=65535?2:4,raw=new Uint8Array(ix.a.count*size),dv=new DataView(raw.buffer);
   let min=Infinity,max=-1;
   for(let i=0;i<ix.a.count;i++){const old=indexAt(ix,i);requireThat(old<n,'Index out of range');const next=remap[old];min=Math.min(min,next);max=Math.max(max,next);if(size===1)dv.setUint8(i,next);else if(size===2)dv.setUint16(i*2,next,true);else dv.setUint32(i*4,next,true)}
   ix.a.componentType=size===1?5121:size===2?5123:5125;if(ix.a.min)ix.a.min=[min];if(ix.a.max)ix.a.max=[max];chunks.set(ix.a.bufferView,raw);
