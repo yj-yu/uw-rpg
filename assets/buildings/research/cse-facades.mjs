@@ -223,6 +223,13 @@ export function researchPlan(b) {
        add("iebBrick",t+side*(w/2+.08),cy+.02,.08,ht+.04,.30,.15);
        panels.at(-1).workshopReveal=true;
       }
+      // Close the top of the workshop recess between the existing masonry
+      // returns. The 40 mm exposed head is an illustrative finish, not a
+      // measured lintel; it stops below the continuous facade header.
+      if(fh*.91+.04<fh*.93){
+       add("iebBrick",t,cy+ht/2+.02,w+.08,.04,.30,.15);
+       panels.at(-1).workshopRevealHead=true;
+      }
       // Close the masonry reveal below the glazing with a matching brick sill.
       // Its dimensions are an estimated visual cue, not a surveyed detail.
       add("iebBrick",t,cy-ht/2-.04,w+.24,.08,.30,.15);
