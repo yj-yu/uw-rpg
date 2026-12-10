@@ -14,7 +14,7 @@ const {out:compact,normalCount,maxAngle,saved}=compactRoof(roof);
 const stored=read('assets/buildings/gothic/suzzallo-single-asset-roof-compact.glb');
 if(!Buffer.from(compact).equals(stored))throw Error('Compact roof is not reproducible');
 // Verify simplified slate covers the sampled projection of the high roof before deck removal.
-function checkRoofProjection(high,coarse){
+function checkRoofProjection(high,coarse,coarseSlateTriangles=4){
   function slate(b){
     const d=new DataView(b.buffer,b.byteOffset,b.byteLength),n=d.getUint32(12,true),j=JSON.parse(String.fromCharCode(...b.subarray(20,20+n))),bin=28+n;
     if(j.meshes[0].name!=='South wing slate slopes')throw Error('Unexpected slate mesh');
@@ -29,7 +29,7 @@ function checkRoofProjection(high,coarse){
   const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
   const triangles=[];
   for(let i=0;i<b.ind.length;i+=3){const t=b.ind.slice(i,i+3).map(k=>b.pts[k]);if(Math.abs(cross(...t))>1e-8)triangles.push(t)}
-  if(triangles.length!==4)throw Error('Unexpected simplified slate');
+  if(triangles.length!==coarseSlateTriangles)throw Error('Unexpected simplified slate');
   const covered=p=>triangles.some(t=>{const sign=Math.sign(cross(...t));return t.every((v,i)=>{const w=t[(i+1)%3];return sign*cross(v,w,p)>=-0.0001*Math.hypot(w[0]-v[0],w[1]-v[1])})});
   let samples=0;
   function sample(p){if(!covered(p))throw Error('Simplified slate exposes projected high roof');samples++}
@@ -38,12 +38,12 @@ function checkRoofProjection(high,coarse){
   return samples;
 }
 const lodArgs=process.argv.slice(2).filter(a=>a.startsWith('--roof-lod'));
-if(lodArgs.length>1||lodArgs.some(a=>!['--roof-lod=near','--roof-lod=medium','--roof-lod=far'].includes(a)))throw Error('Select exactly one valid roof LOD');
+if(lodArgs.length>1||lodArgs.some(a=>!['--roof-lod=near','--roof-lod=medium','--roof-lod=medium-colored','--roof-lod=far'].includes(a)))throw Error('Select exactly one valid roof LOD');
 const lod=lodArgs[0]?.split('=')[1]||'near';
-const candidates={medium:['medium','6cdceeec60c7b6b8e06ea15e5e337f2dbe9a8c8e'],far:['low','ffbce1e1cc0e588b197f9396dd461bc63071e8cb']};
+const candidates={medium:['medium','6cdceeec60c7b6b8e06ea15e5e337f2dbe9a8c8e'],'medium-colored':['medium-colored','3a9b376561f30fb56e9990200a7e1d2db7e34434'],far:['low','ffbce1e1cc0e588b197f9396dd461bc63071e8cb']};
 const selected=lod==='near'?compact:read('assets/buildings/gothic/suzzallo-single-asset-roof-'+candidates[lod][0]+'.glb');
 if(lod!=='near'&&blob(selected)!==candidates[lod][1])throw Error('LOD source changed');
-const projectionSamples=lod==='near'?0:checkRoofProjection(compact,selected);
+const projectionSamples=lod==='near'?0:checkRoofProjection(compact,selected,lod==='medium-colored'?64:4);
 const optimizeNative=process.argv.includes('--compact-native');
 const trim=process.argv.includes('--trim-covered-deck')?trimCoveredDeck(native,compact):null;
 const trimmed=trim?.out||native;
