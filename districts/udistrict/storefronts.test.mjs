@@ -2369,3 +2369,35 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  const tooSteep=(x,z)=>z===5?0:1.6;
  assert.deepEqual(storefrontVertices([plan],tooSteep).ids,[]);
 }
+
+
+// Residential openings have opaque shell-colored piers rather than full-bay
+// shop glazing. The existing metal profiles stay within the narrower opening.
+{
+ const plan={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+ const close=(a,b)=>Math.abs(a-b)<1e-8;
+ for(const p of [plan,{...plan,a:plan.q,q:plan.a}]){
+  const mesh=storefrontVertices([p],()=>0);
+  const xs=mesh.materialIndices[2].map(i=>mesh.positions[3*i]);
+  assert.ok(close(Math.min(...xs),.62)&&close(Math.max(...xs),2.28));
+  const piers=[];
+  for(let i=0;i<mesh.positions.length;i+=9){
+   const y=[mesh.positions[i+1],mesh.positions[i+4],mesh.positions[i+7]];
+   if(mesh.colors[i]===.37&&close(Math.min(...y),1.22)&&close(Math.max(...y),2.83)){
+    assert.ok(mesh.materialIndices[0].includes(i/3));
+    piers.push(...[mesh.positions[i],mesh.positions[i+3],mesh.positions[i+6]]);
+   }
+  }
+  assert.equal(piers.length,12);
+  assert.ok(close(Math.min(...piers),.25)&&close(Math.max(...piers),2.65));
+  assert.ok(piers.every(x=>x<=.55+1e-8||x>=2.35-1e-8));
+  for(let i=0;i<mesh.positions.length;i+=9){
+   const v=mesh.positions.slice(i,i+9);
+   const a=v.slice(3,6).map((x,j)=>x-v[j]),b=v.slice(6).map((x,j)=>x-v[j]);
+   assert.ok(Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])>0);
+  }
+ }
+ const retail=storefrontVertices([{...plan,residential:false}],()=>0);
+ const xs=retail.materialIndices[2].map(i=>retail.positions[3*i]);
+ assert.ok(close(Math.min(...xs),.32)&&close(Math.max(...xs),2.58));
+}

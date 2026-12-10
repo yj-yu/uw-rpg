@@ -733,10 +733,19 @@ export function storefrontVertices(plans,height,grid){
    // Reuse the fascia's 4 mm exposed bevel to soften the sill lip.
    metalProjection(l+.025,r-.025,glassBottom-.082,glassBottom-.018,.075,palette.ledge,1,.006,.004);
    // Adjacent panels partition the face; no stacked coplanar polygons.
-   quad(l,l+f,glassBottom,glassBottom,band,band,palette.frame);
-   quad(r-f,r,glassBottom,glassBottom,band,band,palette.frame);
+   // Residential windows should read as individual openings in masonry,
+   // not continuous commercial display glazing. Reuse the common shell
+   // tint and quad emitter; 1.8 m is a generic art width, not a survey.
+   const inset=p.residential?Math.max(0,(w-1.8)/2):0;
+   const windowL=l+inset,windowR=r-inset;
+   if(inset>1e-9){
+    quad(l,windowL,glassBottom,glassBottom,band,band,header);
+    quad(windowR,r,glassBottom,glassBottom,band,band,header);
+   }
+   quad(windowL,windowL+f,glassBottom,glassBottom,band,band,palette.frame);
+   quad(windowR-f,windowR,glassBottom,glassBottom,band,band,palette.frame);
    // Side jambs reuse the existing metal extrusion and remain inside the backing frame.
-   for(const [left,right] of [[l+.006,l+f-.006],[r-f+.006,r-.006]]){
+   for(const [left,right] of [[windowL+.006,windowL+f-.006],[windowR-f+.006,windowR-.006]]){
     // Reuse the center stile's existing chamfer profile on the outer jambs.
     // Generic 4 mm corners remain inside the original frame envelope.
     metalProjection(left,right,glassBottom+.015,band-.015,.055,palette.jambDepth,1,0,0,.004);
@@ -765,7 +774,7 @@ export function storefrontVertices(plans,height,grid){
    });
    const low=tint(glassLow),middle=tint(palette.glass),highTint=tint(glassHigh);
    const transomBottom=tint(transomLow),transomTop=tint(transomHigh);
-   for(const [left,right] of [[l+f,mid-half],[mid+half,r-f]]){
+   for(const [left,right] of [[windowL+f,mid-half],[mid+half,windowR-f]]){
     quad(left,right,glassBottom,glassBottom,paneMid,paneMid,palette.glass,low,middle);
     // A shallow glazing shoe closes the lower pane's visual edge above the
     // sill. Use the existing five-face metal profile, not a new texture or
