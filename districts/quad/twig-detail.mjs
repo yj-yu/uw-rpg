@@ -6,8 +6,10 @@
 // CylinderGeometry uses U around the stem and V along it, the reverse of
 // the existing Yoshino TubeGeometry bark convention. Align only the side
 // vertices; end-cap UVs are planar and must remain untouched.
-export function createTwigGeometry(T) {
-  const geometry=new T.CylinderGeometry(.30,1,1,5,1,false);
+import {treeSectorLOD} from '../../systems/landcover.js';
+
+export function createTwigGeometry(T,sides=5) {
+  const geometry=new T.CylinderGeometry(.30,1,1,sides,1,false);
   const uv=geometry.getAttribute('uv'),index=geometry.getIndex();
   const side=geometry.groups.find(g=>g.materialIndex===0);
   const vertices=new Set();
@@ -34,6 +36,9 @@ export function addCherryTwigs(T,group,material,rows) {
   mesh.instanceMatrix.needsUpdate=true;
   mesh.instanceColor.needsUpdate=true;
   mesh.computeBoundingSphere();
-  group.add(mesh);
+  // Reuse the KAIST-derived sector LOD already used for Quad blossoms.
+  // Preserve closed tapered shoots at distance with three sides instead of five.
+  // Near geometry, instance transforms, colors and bark UVs remain unchanged.
+  group.add(treeSectorLOD(T,mesh,createTwigGeometry(T,3)));
   return mesh;
 }
