@@ -10,7 +10,7 @@ const read=p=>readFileSync(new URL(p,root));
 const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
 const args=process.argv.slice(2), lod=args.filter(a=>a.startsWith('--roof-lod='));
 if(lod.length>1||args.some(a=>!a.startsWith('--roof-lod=')&&a!=='--write'&&a!=='--apply')||new Set(args).size!==args.length||(args.includes('--apply')&&args.includes('--write')))throw Error('Usage: stage-suzzallo-gutter-replacement.mjs [--roof-lod=near|medium|far] [--write|--apply]');
-const level=lod[0]?.slice(11)||'near';
+const level=lod.length ? lod[0].slice(11) : 'near';
 if(!Object.hasOwn(variants,level))throw Error('Unknown roof LOD');
 const dir='assets/buildings/gothic/',target='assets/buildings/campus/suzzallo-library.glb',manifest='assets/buildings/campus/landmarks.json',sites='data/landmark-sites.json';
 const native=read(target),high=read(dir+'suzzallo-single-asset-roof-compact.glb'),roof=read(dir+variants[level].file),entries=read(manifest),footprint=read(sites);
