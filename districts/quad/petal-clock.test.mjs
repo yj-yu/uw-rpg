@@ -33,3 +33,25 @@ test('invalid and negative delta do not corrupt visible or hidden petal poses',(
   a.update(NaN,far);a.update(-5,far);a.update(Infinity,near);
   assert.deepEqual(a.mesh.matrices,initial);
 });
+
+test('a camera-less update restores a previously culled grove at the current phase',()=>{
+  const a=fixture(),b=fixture(),far={x:1000,z:1000};
+  a.update(3,far);
+  const writes=a.mesh.writes;
+  assert.equal(a.mesh.visible,false);
+  a.update(0);
+  b.update(3);
+  assert.equal(a.mesh.visible,true);
+  assert.equal(a.mesh.writes,writes+a.count);
+  assert.deepEqual(a.mesh.matrices,b.mesh.matrices);
+});
+test('non-finite camera positions do not hide the grove or reset its phase',()=>{
+  const a=fixture(),b=fixture(),far={x:1000,z:1000};
+  a.update(2,far);
+  a.update(1,{x:NaN,z:0});
+  b.update(3);
+  assert.equal(a.mesh.visible,true);
+  assert.deepEqual(a.mesh.matrices,b.mesh.matrices);
+  a.update(0,{x:Infinity,z:0});
+  assert.equal(a.mesh.visible,true);
+});
