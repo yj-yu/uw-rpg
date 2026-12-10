@@ -133,6 +133,28 @@ class OverpassTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in data["areas"]], [4])
         self.assertEqual([r["id"] for r in data["roads"]], [1])
 
+    def test_negative_building_tag_does_not_satisfy_core(self):
+        negative = dict(building(3), tags={"building": "no"})
+        self.assertFalse(world.core_complete([way(), negative]))
+        self.assertTrue(world.core_complete([way(), negative, building()]))
+        with patch.object(world, "run_overpass_query", side_effect=[
+            [way(), negative], [way(), negative], [building()], [], []
+        ]) as query:
+            self.assertEqual(world.core_elements(), [way(), negative, building()])
+            self.assertEqual(query.call_count, 5)
+
+    def test_refresh_excludes_negative_building_but_keeps_highway(self):
+        negative = dict(building(3), tags={"building": "no"})
+        dual = dict(building(4), tags={"building": "no", "highway": "service"})
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "world.json"
+            with patch.object(world, "core_elements", return_value=[way(), building(), negative, dual]), \
+                 patch.object(world, "run_overpass_query", side_effect=[[], [], []]):
+                world.osm(output)
+            data = json.loads(output.read_text())
+        self.assertEqual([r["id"] for r in data["buildings"]], [2])
+        self.assertEqual([r["id"] for r in data["roads"]], [1, 4])
+
     def test_complete_core_uses_single_query(self):
         with patch.object(world, "run_overpass_query", return_value=[way(), building()]) as query:
             self.assertEqual(world.core_elements(), [way(), building()])
