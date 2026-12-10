@@ -1526,3 +1526,38 @@ console.log('The Committee of One: mapped targets, quiz gating, daily rotation a
   const saved=JSON.parse(store.get('uw-campus-codex-v1'));assert.ok(saved.founding&&saved['future-stamp']);assert.ok(cards.every(c=>saved[c.id]));
  }
  console.log('A Machine for Remembering: mapped targets, quiz gating, daily rotation and durable saves passed');
+
+
+// Returning from a quest stop restores the filtered list and a visible focus target.
+{
+ const priorDoc=globalThis.document,priorStorage=globalThis.localStorage;
+ const records=new Map(),doc={};let writes=0;
+ class ReturnEl{
+  constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false}
+  setAttribute(k,v){this[k]=v} append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+  showModal(){this.open=true} close(){this.open=false} focus(){doc.activeElement=this}
+  contains(el){return this===el||this.children.some(c=>c.contains(el))}
+ }
+ Object.assign(doc,{body:new ReturnEl('body'),createElement:t=>new ReturnEl(t)});
+ try{
+  globalThis.document=doc;globalThis.localStorage={getItem:k=>records.get(k)??null,setItem:(k,v)=>{writes++;records.set(k,v)}};
+  const route=RALLIES.find(r=>r.id==='welcome'),card=LORE.find(c=>c.id===route.stops[0]);
+  const points=route.stops.map(id=>LORE.find(c=>c.id===id)).filter(c=>c.place).map(c=>({name:c.place}));
+  const view=mountCodex({progress:{state:{visited:points.map(p=>p.name)}},landmarks:points});view.open();
+  const walk=e=>[e,...e.children.flatMap(walk)],nodes=()=>walk(doc.body),button=t=>nodes().find(e=>e.tag==='button'&&e.textContent===t),
+   field=label=>nodes().find(e=>e['aria-label']===label),row=()=>nodes().find(e=>e.className==='gm-sec'&&e.children.some(c=>c.textContent===route.name));
+  const back=button('Back to quest list');assert.ok(back);assert.equal(back.hidden,true);
+  button('Campus quests').onclick();field('Search campus quests').value=route.name;field('Search campus quests').oninput();
+  field('Filter campus quests').value='unfinished';field('Filter campus quests').onchange();
+  row().children.find(e=>e.tag==='button'&&e.textContent===card.title).onclick();
+  assert.equal(back.hidden,false);back.onclick();assert.equal(back.hidden,true);
+  assert.equal(doc.activeElement.textContent,card.title);assert.equal(field('Search campus quests').value,route.name);
+  assert.equal(field('Filter campus quests').value,'unfinished');assert.equal(writes,0);
+  row().children.find(e=>e.tag==='button'&&e.textContent===card.title).onclick();
+  records.set('uw-campus-codex-v1',JSON.stringify(Object.fromEntries(route.stops.map(id=>[id,true]))));
+  back.onclick();assert.equal(row().style.display,'none');assert.equal(doc.activeElement,field('Search campus quests'));
+  assert.equal(view.count,route.stops.length);assert.equal(writes,0);
+  button('All cards').onclick();assert.equal(back.hidden,true);
+ }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
+}
+console.log('Quest-stop return restores search, filter and visible keyboard focus');

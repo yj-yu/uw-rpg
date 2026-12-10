@@ -231,7 +231,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);const restoreFocus=!ok&&document.activeElement===row.children[0];const display=ok?'':'none';if(row.style.display!==display)row.style.display=display;if(ok)n++;if(restoreFocus)search.focus?.({preventScroll:true});}setText(results,n+' matching cards');}
  search.oninput=filter.onchange=category.onchange=applyFilter;
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Gwanak tour.js's active-route toggle, adapted to the UW persistent HUD.
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=()=>routeList();const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Gwanak tour.js's active-route toggle, adapted to the UW persistent HUD.
  const clearGuidance=create('button','Clear quest guidance');clearGuidance.type='button';clearGuidance.hidden=true;
  clearGuidance.onclick=()=>{if(!active)return;setActive(null);refreshGuidance();routes.focus?.({preventScroll:true});};
  // Show a retry in every codex view; no new save namespace or repeat quiz required.
@@ -258,7 +258,11 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(ok){if(detailFeedback?.textContent.includes('Save unavailable'))detailFeedback.textContent='History stamp progress saved.';
    setText(saveStatus,'History stamps saved.');saveStatus.focus?.({preventScroll:true});}
  };
- dialog.append(title,status,saveStatus,retry,routes,guidance,resume,clearGuidance,filters,body,back,close);document.body.append(dialog);dialog.addEventListener?.('close',()=>{if(!dialog.open)stopClock()});
+ // Return from an individual quest stop to the same filtered route list.
+ const backToQuest=create('button','Back to quest list');backToQuest.type='button';backToQuest.hidden=true;
+ let questReturn=null;
+ backToQuest.onclick=()=>{if(questReturn)routeList(questReturn);};
+ dialog.append(title,status,saveStatus,retry,routes,guidance,resume,clearGuidance,filters,body,backToQuest,back,close);document.body.append(dialog);dialog.addEventListener?.('close',()=>{if(!dialog.open)stopClock()});
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
  const canEarn=card=>available(card)&&visited(card);
@@ -297,7 +301,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   // Refresh the idempotent guidance on return even if card rows did not change.
   refreshGuidance();if(changed)applyFilter();
  }
- function routeList(){refreshSpotlight=null;renderedView='routes';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
+ function routeList(returnTarget=null){questReturn=null;backToQuest.hidden=true;let returnFocus=null;refreshSpotlight=null;renderedView='routes';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
   // completion meter, collected-stop marks and optional route guidance.
   // Update the existing UW nodes when another tab earns stamps; preserve focus.
@@ -321,7 +325,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const suggestedNote=create('p'),missingNote=create('p');row.append(suggestedNote,missingNote);
    const follow=create('button');follow.type='button';
    follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);refreshGuidance();refreshRoutes?.()};row.append(follow);
-   const stops=route.stops.map(id=>{const card=LORE.find(c=>c.id===id),b=create('button'),note=create('p');b.type='button';b.onclick=()=>detail(card);row.append(b,note);return [card,b,note]});
+   const stops=route.stops.map(id=>{const card=LORE.find(c=>c.id===id),b=create('button'),note=create('p');b.type='button';b.onclick=()=>detail(card,route.id);if(returnTarget?.routeId===route.id&&returnTarget.cardId===card.id)returnFocus={row,button:b};row.append(b,note);return [card,b,note]});
    body.append(row);
    // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
    // trim/lowercase query and match the mounted entry text, using UW route data.
@@ -352,9 +356,9 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const visibleCount=updates.reduce((n,update)=>n+Number(update(query)),0);
    setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
   };
-  refreshRoutes();routeIntro.focus?.({preventScroll:true});
+  refreshRoutes();(returnTarget?(returnFocus&&returnFocus.row.style.display!=='none'?returnFocus.button:questInput):routeIntro).focus?.({preventScroll:true});
  }
- function home(){refreshRoutes=null;refreshSpotlight=null;renderedView='home';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+ function home(){questReturn=null;backToQuest.hidden=true;refreshRoutes=null;refreshSpotlight=null;renderedView='home';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
   // Keep a single spotlight node even if map targets load late or disappear.
   // Gwanak tour.js dailyDef: offer only currently mapped, sourced destinations.
   let featured=null;
@@ -373,7 +377,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   section.append(create('h3','Daily campus spotlight'),label,note,view);body.append(section);refreshSpotlight();
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)));row.append(button,note);body.append(row);cardRows.push([card,row,button,note]);}applyFilter();
  }
- function detail(card){refreshRoutes=null;refreshSpotlight=null;renderedView='detail';detailState=null;detailFeedback=null;filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;detailCardId=card.id;feedback.setAttribute('role','status');
+ function detail(card,routeId=null){questReturn=routeId?{routeId,cardId:card.id}:null;backToQuest.hidden=!questReturn;refreshRoutes=null;refreshSpotlight=null;renderedView='detail';detailState=null;detailFeedback=null;filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;detailCardId=card.id;feedback.setAttribute('role','status');
   // Mirror collection-list availability in the mounted quiz, independently
   // of answer feedback, so foreground refreshes do not erase attempts.
   detailState=create('p',stamps[card.id]?'Stamp collected':instruction(card));detailState.setAttribute('role','status');body.append(detailState);
