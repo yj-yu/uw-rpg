@@ -1852,3 +1852,27 @@ test('overlapping Lake Union parts cannot hide an independently mapped route cro
     assert(!p.story.includes('Alternative validated local entry:'));
   }
 });
+
+
+test('usable exterior with missing or malformed holes withholds only overlapping route guidance',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const narrow={name:'Other mapped water',level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]]};
+  for(const holes of [undefined,null,[null],new Array(1),[[[6.21,0],[6.22,0],[6.23,0],[6.21,0]]]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,{...narrow,holes}]});
+    assert.equal(p.waterEvidence,undefined);
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(p.story.includes('unresolved local NHD topology'));
+    assert(p.story.includes('Alternative validated local entry:'));
+  }
+});
+test('distant unresolved water holes do not suppress local dry route guidance',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const distant={name:'Other mapped water',level:5.669,outer:[[6.2,10],[6.3,10],[6.3,12],[6.2,12],[6.2,10]],holes:null};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[distant]});
+  assert.equal(p.waterEvidence,undefined);
+  assert.equal(p.waterApproachConflicts,undefined);
+  assert(p.story.includes('Follow the mapped path'));
+  assert(p.story.includes('Alternative validated local entry:'));
+});
