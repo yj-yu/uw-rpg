@@ -508,9 +508,12 @@ function attachWaterEvidence(target, terrain, world) {
   // contradictory approach as a dry waterfront observation.
   // A usable exterior can still bound an unresolved local water part
   // when its holes are missing or malformed. Keep that part in the
-  // route guard, but not in the complete shoreline evidence.
+  // route guard, but not in the complete shoreline evidence. An open or
+  // zero-signed-area exterior with complete finite vertices can still bound
+  // an unresolved local part; do not treat its envelope as proven water.
   const parts=records.filter(p=>p && typeof p==='object' && !Array.isArray(p) &&
-    hasBoundaryArea(p.outer)).map(p=>{
+    Array.isArray(p.outer) && p.outer.length>=3 && mappedPoints(p.outer) &&
+    new Set(p.outer.map(q=>q.join(','))).size>=3).map(p=>{
     let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
     for(const [x,z] of p.outer){
       minX=Math.min(minX,x);maxX=Math.max(maxX,x);

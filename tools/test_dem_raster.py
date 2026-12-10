@@ -10,13 +10,17 @@ ORIGIN = (-122.31, 47.655)
 S, W, N, E = BOUNDS
 
 
-def sample(a, transform=None, crs='EPSG:4326', mask=None, nodata=-9999, expected_size=None, bands=1):
+def sample(a, transform=None, crs='EPSG:4326', mask=None, nodata=-9999, expected_size=None, bands=1, scale=1, offset=0, unit=None):
     h, w = a.shape
     tr = transform if transform is not None else from_bounds(W, S, E, N, w, h)
     with MemoryFile() as mem:
         with mem.open(driver='GTiff', width=w, height=h, count=bands, dtype='float32',
                       transform=tr, crs=crs, nodata=nodata) as ds:
             ds.write(a.astype('float32'), 1)
+            ds.scales = (scale,) * bands
+            ds.offsets = (offset,) * bands
+            if unit is not None:
+                ds.set_band_unit(1, unit)
             if mask is not None:
                 ds.write_mask(mask.astype('uint8') * 255)
             return read_dem(ds, BOUNDS, ORIGIN, (w, h) if expected_size is None else expected_size)
@@ -80,6 +84,32 @@ class DEMTest(unittest.TestCase):
         self.assertEqual(data['demRaster']['interpolatedCells'], 2)
         self.assertAlmostEqual(coverage, .98)
         self.assertEqual((lo, hi), (20, 20))
+
+    def test_scaled_elevation_decodes_before_interpolation(self):
+        a = np.full((10, 10), 100, dtype='float32')
+        a[3, 4] = 0  # Raw noData becomes a plausible height after decoding.
+        data, lo, hi, coverage = sample(a, nodata=0, scale=.1, offset=10, unit='m')
+        self.assertEqual((lo, hi), (20, 20))
+        self.assertAlmostEqual(coverage, .99)
+        self.assertEqual(data['grid']['heights'], [20] * 100)
+        meta = data['demRaster']
+        self.assertEqual((meta['sourceBandScale'], meta['sourceBandOffset'], meta['sourceBandUnit']), (.1, 10, 'm'))
+        self.assertEqual(meta['interpolatedCells'], 1)
+
+    def test_scaled_elevation_checks_physical_range(self):
+        a = np.full((10, 10), 50, dtype='float32')
+        with self.assertRaisesRegex(RuntimeError, 'implausible'):
+            sample(a, scale=10)
+
+    def test_invalid_band_scale_or_offset(self):
+        for scale, offset in [(0, 0), (-1, 0), (float('inf'), 0), (1, float('nan'))]:
+            with self.subTest(scale=scale, offset=offset):
+                with self.assertRaisesRegex(RuntimeError, 'scale or offset'):
+                    sample(self.a, scale=scale, offset=offset)
+
+    def test_nonmetric_band_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, 'must use metres'):
+            sample(self.a, unit='ft')
 
     def test_low_coverage(self):
         a = self.a.copy()

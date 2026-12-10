@@ -5,6 +5,7 @@ import pathlib
 import tempfile
 import unittest
 from unittest.mock import patch
+from http.client import IncompleteRead, RemoteDisconnected
 
 import import_world as world
 
@@ -33,6 +34,27 @@ class OverpassTests(unittest.TestCase):
         with patch.object(world, "urlopen", return_value=io.BytesIO(b"\xff")):
             with self.assertRaisesRegex(SystemExit, "^Provider returned invalid JSON$"):
                 world.request("https://example.invalid/")
+
+    def test_interrupted_response_is_sanitized(self):
+        for error in (IncompleteRead(b"private body", 12),
+                      RemoteDisconnected("private URL"),
+                      ConnectionResetError("private URL")):
+            with self.subTest(error=type(error).__name__):
+                with patch.object(world, "urlopen", side_effect=error):
+                    with self.assertRaisesRegex(SystemExit, "^Provider network error$"):
+                        world.request("https://example.invalid/?private=1")
+
+    def test_interrupted_body_fails_over_to_next_mirror(self):
+        class BrokenBody(io.BytesIO):
+            def read(self, *args, **kwargs):
+                raise IncompleteRead(b"partial response", 12)
+
+        good = [way()]
+        with patch.object(world, "urlopen", side_effect=[
+            BrokenBody(), io.BytesIO(json.dumps({"elements": good}).encode())
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("query", "core", True), good)
+            self.assertEqual(provider.call_count, 2)
 
     def test_invalid_json_fails_over(self):
         good = [way()]
@@ -234,7 +256,28 @@ class OverpassTests(unittest.TestCase):
     def test_complete_core_uses_single_query(self):
         with patch.object(world, "run_overpass_query", return_value=[way(), building()]) as query:
             self.assertEqual(world.core_elements(), [way(), building()])
-            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True, blocked=set())
+            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True,
+                                          blocked=set(), require_complete=True)
+
+    def test_incomplete_full_mirror_retries_full_query_before_tiles(self):
+        full = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            {"elements": [way()]}, {"elements": full}
+        ]) as provider:
+            self.assertEqual(world.core_elements(), full)
+            self.assertEqual(provider.call_count, 2)
+            expected = world.urlencode({"data": world.core_query(world.BOUNDS)}).encode()
+            self.assertTrue(all(call.args[1] == expected for call in provider.call_args_list))
+
+    def test_incomplete_full_get_fallback_tries_next_mirror(self):
+        full = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 405"), SystemExit("Provider HTTP 405"),
+            {"elements": [way()]}, {"elements": [way()]}, {"elements": full}
+        ]) as provider:
+            self.assertEqual(world.core_elements(), full)
+            self.assertEqual(provider.call_count, 5)
+            self.assertTrue(all(len(call.args) == 1 for call in provider.call_args_list[3:]))
 
     def test_failed_core_retries_four_tiles_and_deduplicates(self):
         with patch.object(world, "run_overpass_query", side_effect=[
