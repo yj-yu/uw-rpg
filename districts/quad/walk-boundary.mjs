@@ -20,6 +20,10 @@ const PATH_WIDTHS = new Map([
   // Four mapped paving_stones links entering the Quad's lateral edges.
   // Reuse streets.js's 2.1 m default footway width, not a surveyed dimension.
   // The existing KAIST clipper trims the continuation outside the Quad.
+  // OSM 343384205: paved southwest approach tagged ramp:wheelchair=yes.
+  // Drape the existing at-grade material only; 2.1 m is the UW default,
+  // not a surveyed width or a reconstructed ramp gradient.
+  [343384205, 2.1],
   [396591843, 2.1],
   [396591846, 2.1],
   [835345048, 2.1],
