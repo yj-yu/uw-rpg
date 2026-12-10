@@ -9,6 +9,7 @@ import {restoreWestSlate,extractWestSlateReview} from './restore-suzzallo-west-s
 import {packWestSlate} from './pack-suzzallo-west-slate.mjs';
 import {reduceFarEnvelope} from './reduce-suzzallo-far-envelope.mjs';
 import {verifySuzzalloRuntimeFootprint} from './verify-suzzallo-runtime-footprint.mjs';
+import {verifyRoofCollisionFit} from './verify-suzzallo-live-roof.mjs';
 import {addLandmarkSites} from '../../../systems/landmark-sites.js';
 const root=new URL('../../../',import.meta.url);
 const read=p=>readFileSync(new URL(p,root));
@@ -59,8 +60,13 @@ if(westSlate){
     report={...report,...restored.report,bytes:out.length,level:'west-slate'};
   }
 }
+// Check the final candidate against the actual assembled metric rings, including
+// proper triangle-edge crossings and enclosed courtyard boundaries, before writing.
+const liveBuilding=addLandmarkSites(JSON.parse(world),JSON.parse(footprint)).buildings.find(b=>String(b.id)==='relation/2955450');
+const placement=JSON.parse(entries).models.find(b=>String(b.osm_id)==='relation/2955450');
+const liveRoofFit=verifyRoofCollisionFit(out,liveBuilding,placement.center);
 const candidate=dir+'suzzallo-gutter-replacement-'+report.level+'.glb';
 if(!read(worldPath).equals(world)||!read(manifest).equals(entries)||!read(sites).equals(footprint)||!read(target).equals(native)||(nearLight&&!read(prebuiltPath).equals(prebuilt))||(westSlate&&!read(slatePath).equals(slateReview)))throw Error('Source changed during generation');
 if(args.includes('--write'))writeFileSync(new URL(candidate,root),out);
 if(args.includes('--apply'))atomicReplace(fileURLToPath(new URL(target,root)),native,Buffer.from(out));
-console.log(JSON.stringify({...report,...runtimeFootprint,sha256:createHash('sha256').update(out).digest('hex'),applied:args.includes('--apply'),written:args.includes('--write'),candidate,target}));
+console.log(JSON.stringify({...report,...runtimeFootprint,...liveRoofFit,sha256:createHash('sha256').update(out).digest('hex'),applied:args.includes('--apply'),written:args.includes('--write'),candidate,target}));
