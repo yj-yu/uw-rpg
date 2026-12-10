@@ -1,7 +1,8 @@
-// Optional offline far-distance Suzzallo asset. Retains the authored UW envelope,
+// Optional offline medium/far-distance Suzzallo assets. Retains the authored UW envelope,
 // stone tracery and south roof; removes only shallow west brick/slate overlay meshes.
 // No new photos, measurements, runtime LOD switch or shared registration edits.
-export function reduceFarEnvelope(input) {
+export function reduceFarEnvelope(input, level='far') {
+  if(level!=='medium'&&level!=='far')throw Error('Unknown envelope LOD');
   const d=new DataView(input.buffer,input.byteOffset,input.byteLength);
   if(input.length<28||d.getUint32(0,true)!==0x46546c67||d.getUint32(4,true)!==2||d.getUint32(8,true)!==input.length||d.getUint32(16,true)!==0x4e4f534a)throw Error('Invalid GLB');
   const p=20+d.getUint32(12,true);
@@ -15,7 +16,8 @@ export function reduceFarEnvelope(input) {
   if(j.accessors[removed[0].indices].count!==34260||j.accessors[removed[1].indices].count!==47766)throw Error('Unexpected overlay geometry');
   const triangles=()=>j.meshes.reduce((n,m)=>n+m.primitives.reduce((s,pr)=>s+j.accessors[pr.indices].count/3,0),0);
   const before=triangles();
-  const keep=first.primitives.filter((_,i)=>i!==8&&i!==9);
+  // Keep authored west brick relief in medium; only far removes both overlays.
+  const keep=first.primitives.filter((_,i)=>i!==9&&(level==='medium'||i!==8));
   first.primitives=keep;
   const ids=new Set(j.meshes.flatMap(m=>m.primitives.flatMap(pr=>[pr.indices,...Object.values(pr.attributes)])));
   const ai=[...ids].sort((a,b)=>a-b),am=new Map(ai.map((id,i)=>[id,i]));
@@ -38,6 +40,6 @@ export function reduceFarEnvelope(input) {
   for(const c of chunks)out.set(c.data,28+n+c.offset);
   for(const c of chunks)if(!c.data.every((v,i)=>v===out[28+n+c.offset+i]))throw Error('Retained buffer altered');
   const after=triangles();
-  if(before-after!==27342)throw Error('Unexpected triangle reduction');
+  if(before-after!==(level==='medium'?15922:27342))throw Error('Unexpected triangle reduction');
   return {out,report:{beforeTriangles:before,afterTriangles:after,removedTriangles:before-after,retainedViews:views.length,beforeBytes:input.length,afterBytes:out.length}};
 }
