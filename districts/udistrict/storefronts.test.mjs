@@ -2458,3 +2458,21 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
   }
  }
 }
+
+// Residential masonry runs to the individual window sill without a retail
+// kickplate stripe. Keep the sampled base, opaque backing and retail profile.
+{
+ const p={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+ const trim=m=>m.materialIndices[1].filter(i=>m.colors[i*3]===.205&&m.colors[i*3+1]===.22&&m.colors[i*3+2]===.23);
+ for(const plan of [p,{...p,a:p.q,q:p.a}]){
+  const mesh=storefrontVertices([plan],()=>0);
+  assert.deepEqual(mesh.ids,[1]);
+  assert.equal(trim(mesh).length,0);
+  const masonry=mesh.materialIndices[0].filter(i=>mesh.colors[i*3]===.37*.70&&mesh.colors[i*3+1]===.31*.70&&mesh.colors[i*3+2]===.27*.70);
+  assert.ok(masonry.some(i=>Math.abs(mesh.positions[i*3+1]-.12)<1e-8));
+  assert.ok(mesh.materialIndices[0].some(i=>mesh.colors[i*3]===.37*.88&&Math.abs(mesh.positions[i*3+1]-1.12)<1e-8));
+ }
+ const retail=storefrontVertices([{...p,residential:false}],()=>0);
+ assert.ok(trim(retail).length>0);
+ assert.ok(retail.materialIndices[0].some(i=>retail.colors[i*3]===.29));
+}

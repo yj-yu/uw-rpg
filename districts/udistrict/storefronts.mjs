@@ -585,6 +585,11 @@ export function storefrontVertices(plans,height,grid){
   // Match the existing shell swatch on the exposed top return as well.
   // Preserve the neutral fixture palette and use the same linear RGB as the fascia.
   const headerReturn=header===palette.header?palette.headerReturn:header.map(v=>v*.70);
+  // Residential ground floors use the existing shell masonry rather than
+  // a continuous commercial kickplate. Keep the DEM-draped backing and
+  // its gradient, with no change to the supporting wall or collision.
+  const plinthLow=p.residential?header.map(v=>v*.70):palette.base;
+  const plinthHigh=p.residential?header.map(v=>v*.88):palette.baseUpper;
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
@@ -706,7 +711,7 @@ export function storefrontVertices(plans,height,grid){
     const a=samples[j],b=samples[j+1];
     // A subtle masonry plinth gradient reuses the glazing's vertex-color path.
     // Preserve the surveyed lower edge and level sill; no extra geometry.
-    quad(a.u,b.u,a.y,b.y,glassBottom-.10,glassBottom-.10,palette.base,palette.base,palette.baseUpper);
+    quad(a.u,b.u,a.y,b.y,glassBottom-.10,glassBottom-.10,plinthLow,plinthLow,plinthHigh);
     // Close the underside of the raised base strip against its supporting
     // wall. Reuse each exact DEM/linear wall intersection sample so a
     // slope or ridge cannot create an open seam between the two planes.
@@ -723,7 +728,8 @@ export function storefrontVertices(plans,height,grid){
    // collision, surveyed detail, or projection beyond the existing envelope.
    // An 8 mm chamfer softens the exposed plinth corner and catches daylight.
    // The backing, underside and maximum 55 mm projection remain unchanged.
-   metalProjection(l+.025,r-.025,high+.07,high+.16,.055,palette.baseTrim,1,0,.008);
+   // The shop kickplate trim is not residential window hardware.
+   if(!p.residential)metalProjection(l+.025,r-.025,high+.07,high+.16,.055,palette.baseTrim,1,0,.008);
    // A continuous level metal sill partitions the base without protruding
    // into the sidewalk or overlapping the existing glazing.
    // Keep the backing sill within each residential opening. Continue the
