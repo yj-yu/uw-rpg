@@ -1443,3 +1443,32 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villagePlantSupport(p,m,v,undefined,NaN),null);
  console.log('Village garden missing DEM: compact valid shrub and tuft instances');
 }
+
+// SNU flatOK centre tolerance must also hold at the actual donor vertices,
+// not just the earlier eight radial probes. Retain gentle valid slopes.
+{
+ const p=new T.Float32BufferAttribute([0,0,0,.3,.1,.4,-.3,.2,-.4],3);
+ const m=new T.Matrix4(),v=new T.Vector3();
+ for(let i=0;i<360;i++){
+  const a=i*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  m.makeRotationY(a).setPosition(1000,0,-800);
+  const local=(x,z)=>(x-1000)*c-(z+800)*s;
+  assert.equal(villagePlantSupport(p,m,v,(x,z)=>local(x,z)>.15?3:2,2),null);
+  assert.equal(villagePlantSupport(p,m,v,(x,z)=>local(x,z)<-.15?1:2,2),null);
+  assert.equal(villagePlantSupport(p,m,v,()=>2,2),2);
+  assert.notEqual(villagePlantSupport(p,m,v,x=>2+.1*(x-1000),2),null);
+ }
+ const sites=[0,10,20].map((x,id)=>({id,x,z:0,y:2,radius:.65,h:.7,turn:.37,tone:.5}));
+ const material=new T.MeshStandardMaterial({vertexColors:true});
+ for(const build of [
+  (scene,sites,height)=>addVillageGardenShrubs(T,scene,sites,material,height),
+  addVillageGardenTufts
+ ]){
+  const scene=new T.Scene(),mesh=build(scene,sites,x=>x>10.05&&x<11?3:2);
+  assert(mesh);assert.equal(mesh.count,2);
+  assert.deepEqual(mesh.userData.sites,[sites[0],sites[2]]);
+  mesh.dispose();mesh.geometry.dispose();if(mesh.material!==material)mesh.material.dispose();
+ }
+ material.dispose();
+ console.log('Village planting hidden DEM discontinuities: rotated support and compact instance regressions');
+}
