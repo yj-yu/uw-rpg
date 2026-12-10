@@ -40,8 +40,16 @@ export function posePetal(row,age,height,object) {
   const {release,landing}=ends;
   const airborne=release+(landing-release)*fall;
   const floor=height(x,z)+clearance;
-  object.position.set(x,Math.max(floor,airborne),z);
   object.rotation.set(flutter,flutter*.7,-flutter*.51,'YXZ');
+  // A missing DEM sample must never publish a NaN instance matrix. Hide
+  // only this card for the frame; invalid endpoints are not cached, and a
+  // later valid sample can restore the same deterministic fall.
+  if(!Number.isFinite(airborne)||!Number.isFinite(floor)){
+    object.position.set(x,Number.isFinite(floor)?floor:Number.isFinite(airborne)?airborne:0,z);
+    object.scale.set(0,0,0);
+    return;
+  }
+  object.position.set(x,Math.max(floor,airborne),z);
   // Fade at a terrain intersection as well as at the ordinary cycle ends.
   // This is a visual-only contact guard: no terrain or collision mutation.
   let fade=Math.min(1,fall*13,(1-fall)*15,Math.max(0,(airborne-floor)/(2.5*row.size)));
