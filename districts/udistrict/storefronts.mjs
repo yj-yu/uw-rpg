@@ -858,7 +858,8 @@ export function storefrontVertices(plans,height,grid){
    // Bevel the exposed lip by 4 mm, keeping the rear attachment and depth.
    // Pitch the top flashing 6 mm toward the street, using the same
    // generic rain-shedding profile as the existing sill. Rear edge stays fixed.
-   metalProjection(l+.025,r-.025,band+.10,band+.18,.065,palette.headDepth,.78,.006,.004);
+   // Residential head flashing follows each individual masonry opening, not the full shop bay.
+   metalProjection(windowL+.025,windowR-.025,band+.10,band+.18,.065,palette.headDepth,.78,.006,.004);
    rendered.set(i,{l,r,lowL:samples[0].y,lowR:samples.at(-1).y});
    if(!ids.includes(p.id))ids.push(p.id);
   }

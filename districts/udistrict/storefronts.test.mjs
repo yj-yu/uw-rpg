@@ -2421,3 +2421,18 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  const xs=ledge(retail).map(i=>retail.positions[i*3]);
  assert.ok(close(Math.min(...xs),.275)&&close(Math.max(...xs),2.625));
 }
+
+
+// Individual residential window heads use the same span as their drip sills.
+// The retail flashing, projection depth and both wall windings stay intact.
+{
+ const fixture={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+ const close=(a,b)=>Math.abs(a-b)<1e-8;
+ const head=m=>m.materialIndices[1].filter(i=>m.colors[i*3]===.22&&m.colors[i*3+1]===.24&&m.colors[i*3+2]===.25);
+ for(const p of [fixture,{...fixture,a:fixture.q,q:fixture.a},{...fixture,residential:false}]){
+  const mesh=storefrontVertices([p],()=>0),vertices=head(mesh),xs=vertices.map(i=>mesh.positions[3*i]);
+  assert.ok(vertices.length>0);
+  assert.ok(close(Math.min(...xs),p.residential?.575:.275)&&close(Math.max(...xs),p.residential?2.325:2.625));
+  assert.ok(close(Math.min(...vertices.map(i=>mesh.positions[3*i+2])),-.065));
+ }
+}

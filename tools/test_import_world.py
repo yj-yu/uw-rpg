@@ -94,6 +94,7 @@ class OverpassTests(unittest.TestCase):
                                       [(layer, b) for b in bounds]])
                     self.assertTrue(all(c.kwargs["blocked"] is blocked
                                         for c in query.call_args_list))
+                    self.assertEqual([c.kwargs["bounds"] for c in query.call_args_list[1:]], bounds)
 
     def test_optional_tiles_reject_conflicting_identity(self):
         original = dict(way(), tags={"waterway": "stream"})
@@ -248,6 +249,7 @@ class OverpassTests(unittest.TestCase):
                              [(world.core_query(b), "core tile") for b in expected])
             self.assertTrue(all(call.kwargs["blocked"] is query.call_args_list[0].kwargs["blocked"]
                                 for call in query.call_args_list))
+            self.assertEqual([call.kwargs["bounds"] for call in query.call_args_list[1:]], expected)
 
     def test_missing_building_layer_uses_tiles(self):
         with patch.object(world, "run_overpass_query", side_effect=[
@@ -345,6 +347,84 @@ class OverpassTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "core layer"):
                 world.run_overpass_query("query", "core", True)
             self.assertEqual(provider.call_count, len(world.OVERPASS_ENDPOINTS))
+
+
+
+    def test_extent_rejects_foreign_ways_and_nodes(self):
+        s,w,n,e = world.BOUNDS
+        for lon,lat in [(w-.01,(s+n)/2),(e+.01,(s+n)/2),
+                        ((w+e)/2,s-.01),((w+e)/2,n+.01),(0,0),(20,-20)]:
+            with self.subTest(lon=lon,lat=lat):
+                point = {"lon": lon, "lat": lat}
+                bad = dict(way(2), geometry=[point, dict(point)])
+                self.assertIsNone(world.checked_elements([way(), bad], "core"))
+                node = dict(point,type="node",id=3,tags={"natural":"tree"})
+                self.assertIsNone(world.checked_elements([node], "vegetation"))
+
+    def test_extent_keeps_full_boundary_geometry(self):
+        s,w,n,e = world.BOUNDS
+        lat=(s+n)/2
+        cross=dict(way(),geometry=[{"lon":w-.01,"lat":lat},{"lon":e+.01,"lat":lat}])
+        self.assertEqual(world.checked_elements([cross],"core"),[cross])
+        for lon,lat in [(w,s),(e,s),(w,n),(e,n)]:
+            node={"type":"node","id":4,"lon":lon,"lat":lat,"tags":{"natural":"tree"}}
+            self.assertEqual(world.checked_elements([node],"vegetation"),[node])
+        ring=[{"lon":lon,"lat":lat} for lon,lat in [(w-.01,s-.01),(e+.01,s-.01),(e+.01,n+.01),(w-.01,n+.01),(w-.01,s-.01)]]
+        area=dict(way(),geometry=ring,tags={"landuse":"grass"})
+        self.assertEqual(world.checked_elements([area],"landcover"),[area])
+        self.assertEqual(world.checked_elements([],"core tile"),[])
+
+    def test_foreign_geometry_triggers_mirror_failover(self):
+        foreign = dict(way(2), geometry=[{"lon":0,"lat":0},{"lon":1,"lat":1}])
+        with patch.object(world, "request", side_effect=[
+            {"elements": [way(), foreign]}, {"elements": [way()]}
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("q", "core", True), [way()])
+            self.assertEqual(provider.call_count, 2)
+
+    def test_wrong_quarter_triggers_mirror_failover(self):
+        # Both ways are inside Seattle, but only one belongs to this tile.
+        sw = next(world.quarter_bounds(world.BOUNDS))
+        good = dict(way(), geometry=[{"lon": -122.325, "lat": 47.650},
+                                     {"lon": -122.324, "lat": 47.651}])
+        wrong = dict(way(2), geometry=[{"lon": -122.295, "lat": 47.665},
+                                        {"lon": -122.294, "lat": 47.666}])
+        self.assertEqual(world.checked_elements([wrong], "core"), [wrong])
+        with patch.object(world, "request", side_effect=[
+            {"elements": [wrong]}, {"elements": [good]}
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query(
+                world.core_query(sw), "core tile", bounds=sw), [good])
+            self.assertEqual(provider.call_count, 2)
+
+    def test_tile_keeps_crossing_ways_and_boundary_nodes(self):
+        sw = next(world.quarter_bounds(world.BOUNDS))
+        s, w, n, e = sw
+        crossing = dict(way(), geometry=[
+            {"lon": w-.001, "lat": (s+n)/2},
+            {"lon": e+.001, "lat": (s+n)/2}])
+        self.assertEqual(world.checked_elements(
+            [crossing], "core tile", bounds=sw), [crossing])
+        node = {"type": "node", "id": 7, "lat": n, "lon": e,
+                "tags": {"natural": "tree"}}
+        self.assertEqual(world.checked_elements(
+            [node], "vegetation", bounds=sw), [node])
+        self.assertIsNone(world.checked_elements(
+            [dict(node, lat=n+.001)], "vegetation", bounds=sw))
+        self.assertEqual(world.checked_elements([], "vegetation", bounds=sw), [])
+
+    def test_tile_get_fallback_rejects_wrong_quarter(self):
+        sw = next(world.quarter_bounds(world.BOUNDS))
+        wrong = {"type": "node", "id": 1, "lat": 47.665, "lon": -122.295,
+                 "tags": {"natural": "tree"}}
+        good = dict(wrong, id=2, lat=47.650, lon=-122.325)
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 405"), SystemExit("Provider HTTP 405"),
+            SystemExit("offline"), {"elements": [wrong]}, {"elements": [good]}
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query(
+                world.optional_query("vegetation", sw), "vegetation", bounds=sw), [good])
+            self.assertEqual(provider.call_count, 5)
 
 
 if __name__ == "__main__":
