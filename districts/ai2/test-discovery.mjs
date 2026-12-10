@@ -1772,3 +1772,32 @@ test('unnamed mapped water can conflict with a local route without Lake Union ev
   assert.equal(q.waterEvidence,undefined);
   assert.equal(q.waterApproachConflicts,undefined);
 });
+
+test('water-conflicting primary approach keeps model notes but never directs the player onto it',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const narrow={name:'Other mapped water',level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,narrow]});
+  assert.deepEqual(p.waterApproachConflicts,['Primary']);
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(!p.story.includes('Entry bearing from the checkpoint:'));
+  assert(!p.story.includes('Mapped final-leg walking heading:'));
+  assert(p.story.includes('Alternative validated local entry:'));
+  assert(p.story.includes('Sampled cumulative ascent'));
+  assert(!p.story.includes('Cumulative ascent comparison:'));
+  assert(p.story.includes('Local entry comparison withheld'));
+});
+test('water-conflicting alternative approach does not advertise a validated alternative entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const narrow={name:'Other mapped water',level:5.669,outer:[[13.7,-1],[13.8,-1],[13.8,1],[13.7,1],[13.7,-1]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,narrow]});
+  assert.deepEqual(p.waterApproachConflicts,['Alternative']);
+  assert(p.story.includes('Follow the mapped path'));
+  assert(!p.story.includes('Alternative validated local entry:'));
+  assert(!p.story.includes('Alternative final-leg walking heading:'));
+  assert(p.story.includes('Alternative model sample:'));
+  assert(p.story.includes('entry guidance withheld'));
+  assert(!p.story.includes('Cumulative ascent comparison:'));
+  assert(p.story.includes('Local entry comparison withheld'));
+});
