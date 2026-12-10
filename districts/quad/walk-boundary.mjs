@@ -143,6 +143,21 @@ function bevelGap(a, b, c, width, extend1, extend2) {
   return clipQuadWalkRing(gap);
 }
 
+// Nearly straight mapped segments share an exact cross-section rather than
+// drawing two overlapping coplanar end caps. Keep sharp bends on the existing
+// KAIST-derived clipped bevel path. The 0.005 sine threshold (about 0.29°)
+// is a rendering tolerance, not a surveyed alignment.
+function straightJoin(a,b,c,width) {
+  const l=Math.hypot(b[0]-a[0],b[1]-a[1]), m=Math.hypot(c[0]-b[0],c[1]-b[1]);
+  if(l<.08 || m<.08)return null;
+  const ux=(b[0]-a[0])/l, uz=(b[1]-a[1])/l;
+  const vx=(c[0]-b[0])/m, vz=(c[1]-b[1])/m;
+  const dot=ux*vx+uz*vz;
+  if(dot<=0 || Math.abs(ux*vz-uz*vx)>.005)return null;
+  const k=width/(2*(1+dot));
+  return [-(uz+vz)*k,(ux+vx)*k];
+}
+
 export function walkPolygons(roads) {
   const polygons = [];
   for (const road of roads ?? []) {
@@ -153,27 +168,32 @@ export function walkPolygons(roads) {
     // Keep the source OSM way untouched; a repeated bend must not hide the
     // previous and next real segments from the existing bevel gap builder.
     const points = road.points.filter((p,i,a) => i === 0 || p[0] !== a[i-1][0] || p[1] !== a[i-1][1]);
+    const local=points.map(toQuad);
+    const joins=local.map((b,i)=>i>0&&i+1<local.length ? straightJoin(local[i-1],b,local[i+1],width) : null);
     for (let i = 1; i < points.length; i++) {
       // Build the original-width ribbon before clipping. A centerline outside
       // the extent may still have a mapped-width edge inside it. Clipping the
       // centerline first also truncates oblique crossings into wedges.
-      const a=toQuad(points[i-1]), b=toQuad(points[i]);
+      const a=local[i-1], b=local[i];
       const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
       if (length < .08) continue;
       const ux=dx/length, uz=dz/length, px=-uz*width/2, pz=ux*width/2;
       const extend = Number(road.id) === 478369103 ? 0 : Math.min(.55, length*.12);
+      const start=joins[i-1], end=joins[i];
+      const [sx,sz]=start??[px,pz], [ex,ez]=end??[px,pz];
+      const e0=start?0:extend, e1=end?0:extend;
       const ring = [
-        [a[0]-ux*extend+px,a[1]-uz*extend+pz],
-        [a[0]-ux*extend-px,a[1]-uz*extend-pz],
-        [b[0]+ux*extend-px,b[1]+uz*extend-pz],
-        [b[0]+ux*extend+px,b[1]+uz*extend+pz],
+        [a[0]-ux*e0+sx,a[1]-uz*e0+sz],
+        [a[0]-ux*e0-sx,a[1]-uz*e0-sz],
+        [b[0]+ux*e1-ex,b[1]+uz*e1-ez],
+        [b[0]+ux*e1+ex,b[1]+uz*e1+ez],
       ];
       // Clip the full-width ribbon, not merely its centerline. End caps and
       // lateral offsets can otherwise paint outside the Quad's authored extent.
       const clipped = clipQuadWalkRing(ring);
       if (clipped.length) polygons.push(clipped.map(fromQuad));
-      if (i+1 < points.length) {
-        const c=toQuad(points[i+1]);
+      if (i+1 < points.length && !end) {
+        const c=local[i+1];
         const nextLength=Math.hypot(c[0]-b[0],c[1]-b[1]);
         const nextExtend=Number(road.id)===478369103 ? 0 : Math.min(.55,nextLength*.12);
         const gap=bevelGap(a,b,c,width,extend,nextExtend);
