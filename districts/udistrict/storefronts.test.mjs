@@ -776,6 +776,14 @@ if(process.argv.includes('--three')){
  const group=new T.Group(),nested=new T.Group();scene.add(group);group.add(nested);
  for(const parent of [group,nested]){
   parent.add(fresh.mesh);
+  let groupedDisposals=0;
+  const trackDispose=()=>groupedDisposals++;
+  fresh.mesh.geometry.addEventListener('dispose',trackDispose);
+  for(const material of fresh.mesh.material)material.addEventListener('dispose',trackDispose);
+  assert.equal(releaseSurveyedStorefronts(scene),false);
+  assert.equal(groupedDisposals,0);
+  fresh.mesh.geometry.removeEventListener('dispose',trackDispose);
+  for(const material of fresh.mesh.material)material.removeEventListener('dispose',trackDispose);
   assert.deepEqual(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),{count:0,mesh:null,ids:[]});
   assert.equal(fresh.mesh.parent,parent);
   assert.equal(fresh.mesh.visible,true);
