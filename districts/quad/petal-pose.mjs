@@ -2,6 +2,9 @@
 // (blob 18878be89057a1e58ecc8138b5e87dc9ea537457).
 // Use the existing Seattle terrain callback; no new planting locations.
 export function petalGroveVisible(trees, view, range=220) {
+  if(!trees.length)return false;
+  // SNU details.js uses !cam || distance < range for scenic effects.
+  if(!view || !Number.isFinite(view.x) || !Number.isFinite(view.z))return true;
   return trees.some(({point:[x,z]})=>Math.hypot(view.x-x,view.z-z)<range);
 }
 // Keep the existing seeded drift; sample the Seattle DEM at release and
