@@ -127,3 +127,21 @@ test('repeated OSM bend vertices retain the same bevel and do not mutate the sou
     assert.equal(JSON.stringify(repeated),snapshot);
   }
 });
+
+test('four additional mapped edge links keep their clipped paving and original OSM points', () => {
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url),'utf8'));
+  const ids=[396591843,396591846,835345048,967100812];
+  const roads=world.roads.filter(r=>ids.includes(Number(r.id)));
+  assert.equal(roads.length,4);
+  const snapshot=JSON.stringify(roads);
+  for (const r of roads) {
+    const rings=walkPolygons([r]).map(ring=>ring.map(toQuad));
+    assert.equal(rings.length,1);
+    assert.ok(rings[0].every(inside));
+    assert.ok(area(rings[0])>1);
+    assert.ok(rings[0].some(p=>Math.abs(p[1]-v0)<1e-8||Math.abs(p[1]-v1)<1e-8));
+    assert.equal(walkPolygons([{...r,tags:{...r.tags,bridge:'yes'}}]).length,0);
+    assert.equal(walkPolygons([{...r,tags:{...r.tags,highway:'steps'}}]).length,0);
+  }
+  assert.equal(JSON.stringify(roads),snapshot);
+});
