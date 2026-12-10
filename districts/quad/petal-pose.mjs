@@ -55,7 +55,11 @@ export function posePetal(row,age,height,object) {
   object.position.set(x,Math.max(floor,airborne),z);
   // Fade at a terrain intersection as well as at the ordinary cycle ends.
   // This is a visual-only contact guard: no terrain or collision mutation.
-  let fade=Math.min(1,fall*13,(1-fall)*15,Math.max(0,(airborne-floor)/(2.5*row.size)));
+  // Ease the existing release and landing windows (SNU textures.js uses
+  // smoothstep for visual transitions). Keep the same phase, center and
+  // terrain-contact limit; only remove the abrupt change in scaling speed.
+  const ease=t=>{ t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
+  let fade=Math.min(ease(fall*13),ease((1-fall)*15),Math.max(0,(airborne-floor)/(2.5*row.size)));
   // A tilted terrain triangle may rise under the edge of a rotating petal
   // even when its center is above the DEM. Near contact, sample a ring at
   // the full card's bounding radius; shrink the visible card against the

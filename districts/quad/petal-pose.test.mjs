@@ -193,3 +193,26 @@ test('invalid current DEM sample does not poison cached endpoints or subsequent 
   missing=false;
   assert.deepEqual(pose(row,4,h),baseline);
 });
+
+test('petal release and landing ease to zero without changing the established phase windows',()=>{
+  const row={x:0,z:0,anchorY:30,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const flat=()=>5;
+  const scale=fall=>pose(row,fall/row.speed,flat).scale[0]/row.size;
+  assert.equal(scale(0),0);
+  assert(scale(.001)<.001);
+  assert(scale(.999)<.001);
+  assert(Math.abs(scale(.5/13)-.5)<1e-9);
+  assert(Math.abs(scale(1-.5/15)-.5)<1e-9);
+  assert(Math.abs(scale(1/13)-1)<1e-9);
+  assert(Math.abs(scale(1-1/15)-1)<1e-9);
+  assert.equal(scale(.5),1);
+});
+test('petal scaling has a continuous slope at the full-size transition',()=>{
+  const row={x:0,z:0,anchorY:30,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const flat=()=>5, epsilon=1e-5;
+  const scale=fall=>pose(row,fall/row.speed,flat).scale[0]/row.size;
+  for(const f of [1/13,1-1/15]){
+    assert(Math.abs(scale(f)-scale(f-epsilon))/epsilon<.01);
+    assert(Math.abs(scale(f+epsilon)-scale(f))/epsilon<.01);
+  }
+});
