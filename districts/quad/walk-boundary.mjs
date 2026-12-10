@@ -260,8 +260,46 @@ export function visibleWalkPolygons(roads) {
         ? subtractConvex(p,prev.planes) : [p]);
       if(!fragments.length)break;
     }
-    result.push(...fragments.map(p=>p.map(fromQuad)));
+    result.push(...fragments);
     prior.push({bounds,planes:convexPlanes(local)});
   }
-  return result;
+  return coalesceWalkFragments(result).map(r=>r.map(fromQuad));
+}
+
+// Recombine adjacent convex fragments only when their hull covers exactly
+// their existing area. This reduces triangulation of the live ribbon union
+// without simplifying a mapped boundary or changing the shared DEM clipper.
+function convexHull(points) {
+  const sorted = points.slice().sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+  const turn = (a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  const half = list=>{
+    const out=[];
+    for (const p of list) {
+      while(out.length>=2 && turn(out.at(-2),out.at(-1),p)<=0)out.pop();
+      out.push(p);
+    }
+    return out.slice(0,-1);
+  };
+  return half(sorted).concat(half(sorted.slice().reverse()));
+}
+export function coalesceWalkFragments(rings) {
+  const parts=rings.map(ring=>({ring,bounds:ringBounds(ring),area:Math.abs(signedArea(ring))}));
+  // Precondition: disjoint interiors, convex rings in Quad-local meters,
+  // as emitted by the authorized KAIST clip/emitFace pipeline above.
+  // 1e-9 m² is a floating-point area tolerance, not a map simplification.
+  for(let i=0;i<parts.length;i++){
+    for(let j=i+1;j<parts.length;){
+      const a=parts[i],b=parts[j],x=a.bounds,y=b.bounds;
+      if(x[0]>y[2]+1e-9 || x[2]<y[0]-1e-9 || x[1]>y[3]+1e-9 || x[3]<y[1]-1e-9){j++;continue;}
+      const hull=convexHull([...a.ring,...b.ring]);
+      const area=Math.abs(signedArea(hull));
+      if(hull.length<3 || hull.length>a.ring.length+b.ring.length-2 ||
+        Math.abs(area-a.area-b.area)>1e-9){j++;continue;}
+      parts[i]={ring:hull,bounds:ringBounds(hull),area};
+      parts.splice(j,1);
+      // A merge may make a previously rejected later neighbor eligible.
+      j=i+1;
+    }
+  }
+  return parts.map(p=>p.ring);
 }
