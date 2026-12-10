@@ -350,9 +350,17 @@ export function pavingGeometry(T,roads,height,groundGeometry){
     // The same source triangle may produce different fan diagonals if
     // its vertex order is reversed. Reject identical source triangles
     // before clipping as well as identical rendered faces after clipping.
+    // Reuse the existing exact-face rule at the source boundary. Equal
+    // area alone cannot detect two distinct overlapping source triangles.
+    // KAIST's shared area renderer uses the same Three.js triangulation;
+    // if its face set differs, retain the original mapped-ring fallback.
+    const sourceKey=ring=>ring.map(([x,z])=>[x,z].join(',')).sort().join(';');
+    const expectedSources=new Set(triangles.map(face=>sourceKey(face.map(i=>p[i]))));
     const sourceSeen=new Set();
+    let unexpectedSource=false;
     const splitUnique=(ring,emit)=>{
-     const key=ring.map(([x,z])=>[x,z].join(',')).sort().join(';');
+     const key=sourceKey(ring);
+     if(!expectedSources.has(key)){unexpectedSource=true;return true;}
      if(sourceSeen.has(key))return true;
      sourceSeen.add(key);return drape.split(ring,emit);
     };
@@ -364,7 +372,8 @@ export function pavingGeometry(T,roads,height,groundGeometry){
       emitFace(a,b,c,drape.height,lift,seen);
      }
      const emitted=new T.Float32BufferAttribute(bin.pos.slice(before),3);
-     if(villageTurfCoverageOK(expected,villageTurfProjectedArea(emitted)))continue;
+     if(!unexpectedSource&&sourceSeen.size===expectedSources.size&&
+        villageTurfCoverageOK(expected,villageTurfProjectedArea(emitted)))continue;
      // Discard all partial attributes before retrying the existing per-face
      // DEM clipper. Never leave duplicated or mismatched vertex attributes.
      bin.pos.length=before;bin.colors.length=before;bin.uv.length=before/3*2;seen.clear();
