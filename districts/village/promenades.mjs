@@ -201,6 +201,23 @@ function promenadeRows(p){
  return rows;
 }
 
+// Adapt the existing KAIST-derived UW appendFlowlineSurface orientation guard
+// (systems/terrain.js, main blob 3db1efb7c98eb3994209f9fa1f555a4cc8604192).
+// At a near-reversal the outgoing miter normal flips relative to the incoming
+// segment. Reorient each pair for that segment, keeping Village's existing
+// diagonal, then reuse exactly the same triangles for rendering and clearance.
+export function* villageRibbonFaces(sides){
+ for(let i=1;i<sides.length;i++){
+  let [a,b]=sides[i-1],[c,d]=sides[i];
+  const dx=(c[0]+d[0]-a[0]-b[0])*.5,dz=(c[1]+d[1]-a[1]-b[1])*.5;
+  const side=(p,q)=>dx*(p[1]-q[1])-dz*(p[0]-q[0]);
+  if(side(a,b)<0)[a,b]=[b,a];
+  if(side(c,d)<0)[c,d]=[d,c];
+  yield [b,d,a];
+  yield [a,d,c];
+ }
+}
+
 // Use the actual Float32 position precision for both donor plaza triangles
 // and clipped path strips. Double-precision slivers can collapse at the
 // buffer boundary even after the KAIST clipper removes duplicate nodes.
@@ -390,10 +407,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // Village #35 / KAIST flowlineSides: keep the exact two outer edges
   // and existing DEM clipping, with one finish over the full ribbon.
   const sections=promenadeSides(rows,w);
-  for(let i=1;i<sections.length;i++){
-   const [b,a]=sections[i-1],[d,c]=sections[i];
-   tri(a,c,b,tint);tri(b,c,d,tint);
-  }
+  for(const [a,b,c] of villageRibbonFaces(sections))tri(a,b,c,tint);
  }
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(bins.flatMap(b=>b.pos),3));
@@ -762,10 +776,9 @@ function villageRibbonBounds(roads){
   if(road.tags.area==='yes')continue; // Existing mapped plaza ring guard.
   const p=promenadePoints(road);if(p.length<2)continue;
   const sides=promenadeSides(promenadeRows(p),promenadeWidth(road));
-  for(let i=1;i<sides.length;i++){
-   const [b,a]=sides[i-1],[d,c]=sides[i];
-   for(const ring of [[a,b,c,a],[b,d,c,b]])
-    if(validClosedRing(ring))bounds.push(ringBounds(ring));
+  for(const [a,b,c] of villageRibbonFaces(sides)){
+   const ring=[a,b,c,a];
+   if(validClosedRing(ring))bounds.push(ringBounds(ring));
   }
  }
  return bounds;
