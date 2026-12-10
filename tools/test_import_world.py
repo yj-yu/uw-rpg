@@ -125,7 +125,7 @@ class OverpassTests(unittest.TestCase):
         open_land = dict(bad, id=5, tags={"landuse": "grass"})
         with tempfile.TemporaryDirectory() as directory:
             output = pathlib.Path(directory) / "world.json"
-            with patch.object(world, "core_elements", return_value=[way(), good, bad]), \\
+            with patch.object(world, "core_elements", return_value=[way(), good, bad]), \
                  patch.object(world, "run_overpass_query", side_effect=[[land, open_land], [], []]):
                 world.osm(output)
             data = json.loads(output.read_text())
