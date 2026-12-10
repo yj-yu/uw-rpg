@@ -165,3 +165,31 @@ test('edge sampling uses the live mapped Seattle DEM without changing airborne c
   }
   assert(checked>0);
 });
+
+test('invalid DEM endpoint hides the petal with a finite transform and retries after recovery',()=>{
+  const row={x:0,z:0,anchorY:9,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  let valid=false;
+  const h=()=>valid?5:NaN;
+  const hidden=pose(row,4,h);
+  assert(hidden.position.every(Number.isFinite));
+  assert(hidden.rotation.slice(0,3).every(Number.isFinite));
+  assert.deepEqual(hidden.scale,[0,0,0]);
+  valid=true;
+  const recovered=pose(row,4,h);
+  assert(recovered.scale[0]>0);
+  assert.deepEqual(recovered,pose({...row},4,()=>5));
+});
+
+test('invalid current DEM sample does not poison cached endpoints or subsequent poses',()=>{
+  const row={x:0,z:0,anchorY:9,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const baseline=pose(row,4,()=>5),[x,,z]=baseline.position;
+  let missing=false;
+  const h=(px,pz)=>missing&&Math.hypot(px-x,pz-z)<1e-8?Infinity:5;
+  pose(row,3,h); // prime the cycle cache with valid release and landing
+  missing=true;
+  const hidden=pose(row,4,h);
+  assert(hidden.position.every(Number.isFinite));
+  assert.deepEqual(hidden.scale,[0,0,0]);
+  missing=false;
+  assert.deepEqual(pose(row,4,h),baseline);
+});
