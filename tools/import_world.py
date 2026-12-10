@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
 from urllib.error import HTTPError, URLError
+from http.client import HTTPException
 
 # Initial rectangular coverage, not an official district boundary.
 BOUNDS=(47.647, -122.330, 47.669, -122.291)
@@ -15,7 +16,11 @@ def request(url, data=None, headers=None):
             return json.load(f)
     except HTTPError as e:
         raise SystemExit("Provider HTTP "+str(e.code)) from None
-    except (URLError, TimeoutError):
+    except (URLError, OSError, HTTPException):
+        # As in the upstream SNU/KAIST tools/fetch_osm.py download retry,
+        # a transport failure while reading the body must allow failover.
+        # IncompleteRead and connection resets can occur after HTTP 200.
+        # Never include the raw exception: it may contain a credential or body.
         raise SystemExit("Provider network error") from None
     except (json.JSONDecodeError, UnicodeDecodeError):
         # A mirror can return an HTML error page with HTTP 200. Do not log
