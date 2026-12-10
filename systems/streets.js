@@ -560,6 +560,13 @@ export function sharrowDirections(tags){
  });
 }
 
+// Reuse SNU station intervals and KAIST crossing paint exclusions.
+// A bicycle symbol cannot be clipped like a dash. Retain its existing
+// conservative 1.4 m station envelope, including at OSM segment ends.
+export function sharrowFitsPaint(at,start,end){
+ return at-1.4>=start&&at+1.4<end;
+}
+
 export function sharrowPose(a,ux,uz,at,sign,width,lanes){
  // SNU laneCentre: outside edge minus half one lane, signed by travel direction.
  const lane=lanes===1?0:sign*(width/2-width/lanes*.5);
@@ -711,10 +718,11 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    }
    trailDistance=(trailDistance+len)%5.7;
   }
+  const [paintStart,paintEnd]=paintMargins?.[i-1]??[0,len];
   if(campusSharrow){
    const ux=dx/len,uz=dz/len;
    for(let at=12+(r.id%9)-sharrowDistance;at<len-1.4;at+=37){
-    if(at<1.4)continue;
+    if(!sharrowFitsPaint(at,paintStart,paintEnd))continue;
     for(const sign of sharrowSigns){
      const pose=sharrowPose(a,ux,uz,at,sign,w,lanes);
      drawSharrow(surfaces.white,pose.center,pose.along,height,drape);
@@ -755,7 +763,6 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
     addRibbonBend(surfaces.curb,a,b,next,w/2+.15,height,.11,drape,w/2,sign);
    }
   }
-  const [paintStart,paintEnd]=paintMargins?.[i-1]??[0,len];
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
    if(sharedTurn){
     for(const [index,boundary] of sharedTurn.entries()){

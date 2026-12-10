@@ -272,6 +272,17 @@ export function researchPlan(b) {
       }
       add("iebTrim",t,cy,.045,ht-.10,.07,depth+.065);
       panels.at(-1).iebBroadFrame="mullion";
+      // UW's June 2025 exterior photograph shows a horizontal division in
+      // tall upper flush glazing. Fit two segments between the jambs and
+      // center mullion; do not alter the entrance or projecting window boxes.
+      // Section and elevation are estimated rather than measured.
+      if(f>0&&w>.135){
+       const span=(w-.135)/2;
+       for(const side of [-1,1]){
+        add("iebTrim",t+side*(.045/2+span/2),cy-ht*.12,span,.05,.07,depth+.065);
+        panels.at(-1).iebBroadTransom=true;
+       }
+      }
      }
      else {
       // Mark Stone/UW exterior: narrow vertical windows have dark projecting sills.

@@ -1314,6 +1314,26 @@ for(const b of hits){
     for(const q of rails){assert(Math.abs(q.w+.09-a.w)<1e-7);assert(Math.abs(Math.abs(q.y-a.y)+q.ht/2-a.ht/2)<1e-7);assert(Math.abs(u(q))<1e-7);}
     assert(Math.abs(mid[0].ht+.10-a.ht)<1e-7);assert.equal(mid[0].y,a.y);assert(Math.abs(u(mid[0]))<1e-7);
    }
+   // Upper flush glazing transoms meet the existing frame without overlap.
+   {
+    const upper=broadPanes.filter(a=>a.y>p.h/p.profile.floors&&a.w>.135);
+    const bars=p.panels.filter(q=>q.iebBroadTransom);
+    assert(upper.length>0);
+    assert.equal(bars.length,upper.length*2);
+    for(const a of upper){
+     const u=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+     const v=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+     const pair=bars.filter(q=>q.angle===a.angle&&Math.abs(v(q)-.04)<1e-7&&Math.abs(u(q))<a.w/2&&Math.abs(q.y-a.y+a.ht*.12)<1e-7);
+     assert.equal(pair.length,2);
+     assert(u(pair[0])*u(pair[1])<0);
+     for(const q of pair){
+      assert.equal(q.mat,'iebTrim');assert.equal(q.ht,.05);assert.equal(q.d,.07);
+      assert(Math.abs(Math.abs(u(q))-q.w/2-.0225)<1e-7);
+      assert(Math.abs(Math.abs(u(q))+q.w/2-(a.w/2-.045))<1e-7);
+      assert(Math.abs(q.y-a.y)+q.ht/2<a.ht/2-.05);
+     }
+    }
+   }
    const fascia=p.panels.filter(a=>a.iebEntryCanopy==='fascia');
    const lamps=p.panels.filter(a=>a.iebEntryCanopy==='light');
    assert.equal(fascia.length,1);
