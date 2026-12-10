@@ -145,3 +145,19 @@ test('four additional mapped edge links keep their clipped paving and original O
   }
   assert.equal(JSON.stringify(roads),snapshot);
 });
+
+
+test('mapped southwest wheelchair approach retains its in-bounds paving without inventing ramp elevations', () => {
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url),'utf8'));
+  const r=world.roads.find(r=>Number(r.id)===343384205);
+  assert.equal(r.tags['ramp:wheelchair'],'yes');
+  const snapshot=JSON.stringify(r);
+  const rings=walkPolygons([r]).map(ring=>ring.map(toQuad));
+  assert.equal(rings.length,1);
+  assert.ok(rings[0].every(inside));
+  assert.ok(Math.abs(area(rings[0])-13.32668449334)<1e-7);
+  assert.ok(rings[0].some(p=>Math.abs(p[0]-u0)<1e-8));
+  assert.equal(walkPolygons([{...r,tags:{...r.tags,highway:'steps'}}]).length,0);
+  assert.equal(walkPolygons([{...r,tags:{...r.tags,layer:'1'}}]).length,0);
+  assert.equal(JSON.stringify(r),snapshot);
+});
