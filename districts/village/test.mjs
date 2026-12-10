@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1286,3 +1286,33 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   }
   console.log('Village rigid furniture support span fixtures passed');
  }
+
+// The existing CC0 bench proxy is confined to mapped outdoor seating,
+// with the same grade, terrain and occupancy rules as generic furniture.
+{
+ const [cx,cz]=villageCenter(world);
+ const ring=[[0,0],[8,0],[8,5],[0,5],[0,0]].map(([x,z])=>[cx+x,cz+z]);
+ const area={id:1,tags:{leisure:'outdoor_seating'},points:ring};
+ const fixture={origin:world.origin,areas:[area]},clear=()=>false,height=(x,z)=>2+(x-cx)*.01;
+ const before=JSON.stringify(fixture),sites=villageSeatingSites(fixture,clear,height);
+ assert.equal(sites.length,1);
+ const [s]=sites;
+ assert.equal(s.id,1);assert.equal(s.radius,1);
+ assert(s.x-cx>=1.15&&cx+8-s.x>=1.15&&s.z-cz>=1.15&&cz+5-s.z>=1.15);
+ assert.equal(s.y,height(s.x,s.z));assert(s.yaw===0||Math.abs(s.yaw)===Math.PI);
+ assert.deepEqual(villageSeatingSites(fixture,clear,height),sites);
+ assert.equal(JSON.stringify(fixture),before);
+ for(const tags of [{access:'private'},{layer:'1'},{indoor:'yes'}])
+  assert.equal(villageSeatingSites({...fixture,areas:[{...area,tags:{...area.tags,...tags}}]},clear,height).length,0);
+ assert.equal(villageSeatingSites(fixture,()=>true,height).length,0);
+ assert.equal(villageSeatingSites(fixture,clear,()=>NaN).length,0);
+ assert.equal(villageSeatingSites(fixture,clear,(x,z)=>x).length,0);
+ assert.equal(villageSeatingSites({...fixture,areas:[area,{id:2,points:ring,tags:{natural:'water'}}]},clear,height).length,0);
+ const mapped=villageSeatingSites(world,clear,()=>0);
+ assert.deepEqual(mapped.map(s=>s.id).sort((a,b)=>a-b),[913605375,913605379,913605380,913605388]);
+ const manifest=JSON.parse(fs.readFileSync('assets/cc0/library.json','utf8')).items.bench_wood;
+ assert.equal(manifest.license,'CC0-1.0');
+ assert.equal(manifest.file,'lib/bench_wood.glb');
+ assert(Math.hypot(manifest.size[0],manifest.size[2])/2<1);
+ console.log('Village mapped outdoor seating CPU candidates (flat fixture):',mapped.length);
+}
