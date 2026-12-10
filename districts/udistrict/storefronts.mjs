@@ -329,7 +329,9 @@ export function planStorefronts(world,batchedIds){
   const aveCommercial=t.building==='commercial'&&t['building:levels']==='1'&&
    /^(University Way (Northeast|NE))$/i.test(t['addr:street']||'')&&
    !t.amenity&&!t.office&&!t.craft&&!t.shop;
-  if(b.landmark||!surfaceTag(t['building:part'])||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(aveCommercial||t.building==='retail'||(t.shop&& !['no','vacant'].includes(t.shop))||['cafe','restaurant','fast_food','bakery','bank','post_office'].includes(t.amenity)))continue;
+  // Explicit shop=vacant on a generic or commercial shell is mapped retail
+  // evidence too. Keep the same clearance and protected-building gates.
+  if(b.landmark||!surfaceTag(t['building:part'])||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(aveCommercial||t.building==='retail'||(t.shop&&t.shop!=='no'&&(t.shop!=='vacant'||['commercial','yes'].includes(t.building)))||['cafe','restaurant','fast_food','bakery','bank','post_office'].includes(t.amenity)))continue;
   // Match the shared UW building batch's windowless/service shell rule.
   // Never cover a mapped blank wall or service roof with invented glazing.
   if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
