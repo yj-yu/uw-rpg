@@ -2912,26 +2912,40 @@ for(const b of hits){
   const batch=key=>m.children[2+keys.indexOf(key)];
   const flat= ['clay0','clay2'].map(batch), grooved=['clay1','clay3'].map(batch);
   assert(flat.every(c=>c.isInstancedMesh&&!c.material.bumpMap));
-  assert(grooved.every(c=>c.isInstancedMesh&&c.material.bumpScale===.002));
-  const relief=grooved[0].material.bumpMap,g=grooved[0].geometry;
-  assert(relief&&relief.isDataTexture);assert.equal(grooved[1].material.bumpMap,relief);
+  assert(grooved.every(c=>c.isInstancedMesh&&!c.material.bumpMap));
+  const g=grooved[0].geometry;
   assert.equal(grooved[1].geometry,g);assert.notEqual(g,flat[0].geometry);
-  assert.equal(relief.image.width,128);assert.equal(relief.image.height,32);
-  assert.equal(relief.colorSpace,T.NoColorSpace);assert.equal(relief.wrapS,T.RepeatWrapping);
-  assert.equal(relief.wrapT,T.RepeatWrapping);assert.equal(relief.generateMipmaps,true);
-  assert.equal(relief.minFilter,T.LinearMipmapLinearFilter);
-  for(let y=0;y<32;y++)for(let x=0;x<128;x++){
-   const i=(y*128+x)*4,d=relief.image.data;
-   assert.equal(d[i],d[x*4]);assert.equal(d[i],d[i+1]);assert.equal(d[i],d[i+2]);assert.equal(d[i+3],255);
-   if(x%16===0)assert.equal(d[i],90);if(x%16===4)assert.equal(d[i],220);
+  assert.equal(g.index.count/3,260);
+  assert.equal(grooved[0].material.roughness,.82);
+  assert.equal(grooved[1].material.roughness,.46);
+  const {position,normal}=g.attributes;
+  const valleys=new Set(),edges=new Map();
+  const vertex=i=>[position.getX(i),position.getY(i),position.getZ(i)];
+  const keyOf=i=>vertex(i).map(v=>Math.round(v*100000)).join(',');
+  let volume=0;
+  for(let i=0;i<position.count;i++){
+   const [x,y,z]=vertex(i);
+   assert([x,y,z,normal.getX(i),normal.getY(i),normal.getZ(i)].every(Number.isFinite));
+   assert(Math.abs(Math.hypot(normal.getX(i),normal.getY(i),normal.getZ(i))-1)<1e-5);
+   assert(Math.abs(x)<=.5&&Math.abs(y)<=.5&&z>=-.5&&z<=.5);
+   if(Math.abs(z-.475)<1e-6){assert.equal(Math.round((x+.5)*32)%4,2);valleys.add(x);}
+   if(Math.abs(x)===.5)assert(Math.abs(z)===.5);
   }
-  const {position,normal,uv}=g.attributes,original=flat[0].geometry.attributes;
-  assert.deepEqual([...position.array],[...original.position.array]);
-  assert.deepEqual([...normal.array],[...original.normal.array]);
-  for(let i=0;i<uv.count;i++){
-   assert.equal(uv.getY(i),original.uv.getY(i));
-   assert.equal(uv.getX(i),normal.getZ(i)>.5?original.uv.getX(i):.25);
+  assert.equal(valleys.size,8);
+  for(let i=0;i<g.index.count;i+=3){
+   const ids=[g.index.getX(i),g.index.getX(i+1),g.index.getX(i+2)];
+   const [a,b,c]=ids.map(id=>new T.Vector3(...vertex(id)));
+   assert(b.clone().sub(a).cross(c.clone().sub(a)).length()/2>1e-8);
+   volume+=a.dot(b.clone().cross(c))/6;
+   for(let k=0;k<3;k++){
+    const [u,v]=[keyOf(ids[k]),keyOf(ids[(k+1)%3])].sort();
+    const key=u+'|'+v;edges.set(key,(edges.get(key)||0)+1);
+   }
   }
+  assert([...edges.values()].every(n=>n===2),'grooved ceramic mesh must be closed');
+  assert(Math.abs(volume-.99375)<1e-6);
+  assert.deepEqual(g.boundingBox.min.toArray(),[-.5,-.5,-.5]);
+  assert.deepEqual(g.boundingBox.max.toArray(),[.5,.5,.5]);
   for(const key of ['clay0','clay1','clay2','clay3'])assert.equal(batch(key).count,p.panels.filter(a=>a.mat===key).length);
  }
  assert(m.children.length<=14);assert(m.children.some(c=>c.isInstancedMesh));
