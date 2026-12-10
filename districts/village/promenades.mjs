@@ -568,8 +568,8 @@ export function villageTreeClearance(world,blocked){
 // Reuse the shared woodland/landcover guard (UW main #95). Require a
 // nonzero signed area as in the existing plaza check: degenerate polygons
 // must not become terrain overlays or decorative clearance obstacles.
-const validClosedRing=ring=>validParcelRing(ring)&&
- Math.abs(ring.slice(1).reduce((sum,b,i)=>sum+(ring[i][0]-ring[0][0])*(b[1]-ring[0][1])-(b[0]-ring[0][0])*(ring[i][1]-ring[0][1]),0))>1e-6;
+const villageRingTwiceArea=ring=>Math.abs(ring.slice(1).reduce((sum,b,i)=>sum+(ring[i][0]-ring[0][0])*(b[1]-ring[0][1])-(b[0]-ring[0][0])*(ring[i][1]-ring[0][1]),0));
+const validClosedRing=ring=>validParcelRing(ring)&&villageRingTwiceArea(ring)>1e-6;
 // Direct scalar bounds scan from authorized KAIST world.js (blob 2b63a75dbffd15c2d2af0101f857a861bf1af4d7).
 // Keep the exact OSM ring for the narrow phase; large NHD/OSM rings must
 // not exceed the JS argument limit or be rescanned for every furniture site.
@@ -827,7 +827,13 @@ export function villageGardenSites(world,blocked,height){
    sites.push({id:area.id,x:px,z:pz,y:height(px,pz),radius,h,turn,tone});
   }
   if(sites.length===before)empty.push({area,b,x0,x1,z0,z1});
-  if(Math.min(x1-x0,z1-z0)<step&&Math.max(x1-x0,z1-z0)>=2*step)narrow.push({area,b,x0,x1,z0,z1});
+  // The axis-aligned bounds alone miss diagonal or concave narrow beds.
+  // Reuse the same local shoelace area used by the OSM ring validity guard.
+  // Area/longest extent is a conservative average-width proxy, not a survey.
+  // The KAIST-derived infill below still tests the exact mapped ring, DEM
+  // support, existing occupancy and minimum plant spacing at each candidate.
+  const effectiveWidth=villageRingTwiceArea(b.ring)/(2*Math.max(b.maxX-b.minX,b.maxZ-b.minZ));
+  if(Math.min(x1-x0,z1-z0,effectiveWidth)<step&&Math.max(x1-x0,z1-z0)>=2*step)narrow.push({area,b,x0,x1,z0,z1});
  }
  // The donor's coarse jittered grid can miss a small mapped garden entirely.
  // Only after the original pass, probe bounded cell centres in empty parcels.
