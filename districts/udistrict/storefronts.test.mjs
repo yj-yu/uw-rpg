@@ -2436,3 +2436,25 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
   assert.ok(close(Math.min(...vertices.map(i=>mesh.positions[3*i+2])),-.065));
  }
 }
+
+
+// A residential backing sill is a separate strip at each opening. Its opaque
+// side returns continue the shell color; retail retains the full-width strip.
+{
+ const p={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+ const close=(a,b)=>Math.abs(a-b)<1e-8;
+ for(const plan of [p,{...p,a:p.q,q:p.a},{...p,residential:false}]){
+  const mesh=storefrontVertices([plan],()=>0);
+  const sill=mesh.materialIndices[1].filter(i=>mesh.colors[i*3]===.23&&mesh.colors[i*3+1]===.25&&mesh.colors[i*3+2]===.26);
+  const xs=sill.map(i=>mesh.positions[i*3]);
+  assert.equal(sill.length,6);
+  assert.ok(close(Math.min(...xs),plan.residential?.55:.25));
+  assert.ok(close(Math.max(...xs),plan.residential?2.35:2.65));
+  if(plan.residential){
+   const side=mesh.materialIndices[0].filter(i=>mesh.colors[i*3]===.37&&mesh.colors[i*3+1]===.31&&mesh.colors[i*3+2]===.27&&
+    (close(mesh.positions[i*3+1],1.12)||close(mesh.positions[i*3+1],1.22)));
+   assert.ok(side.some(i=>close(mesh.positions[i*3],.25)&&close(mesh.positions[i*3+1],1.12)));
+   assert.ok(side.some(i=>close(mesh.positions[i*3],2.65)&&close(mesh.positions[i*3+1],1.12)));
+  }
+ }
+}
