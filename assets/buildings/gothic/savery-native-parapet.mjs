@@ -29,7 +29,8 @@ export function refineSavery(glb,building,entry){
  }
  // Two estimated secondary gables away from the existing central entrance gable.
  for(const t of [.22,.78]){
-  prism(0,t,[[-1.45,14.46],[1.45,14.46],[0,16.20]],-.38,.13);
+  // Extend infill behind the stone inner edge to close the open seam.
+  prism(0,t,[[-1.50,14.46],[1.50,14.46],[0,16.34]],-.38,.13);
   prism(1,t,[[-1.60,14.58],[-1.36,14.58],[0,16.30],[0,16.47]],-.42,.24);
   prism(1,t,[[0,16.47],[0,16.30],[1.36,14.58],[1.60,14.58]],-.42,.24);
   // Estimated 110 mm chamfer on the projecting cast-stone sill ends; retain its full bearing base.
@@ -98,4 +99,27 @@ export function verifySaverySillSupport(original,changed,building,entry){
  for(let i=0;i<v.length;i+=3){if(Math.abs(v[i+1]-14.35)>.0001)continue;const x=v[i]-start[0],z=v[i+2]-start[1],s=x*u[0]+z*u[1],d=x*o[0]+z*o[1];groups[s<len/2?0:1].push([s,d]);}
  let total=0,supported=0,min=Infinity;for(const g of groups){if(g.length<4)throw Error("Missing sill");const lo=[0,1].map(i=>Math.min(...g.map(v=>v[i]))),hi=[0,1].map(i=>Math.max(...g.map(v=>v[i])));for(const t of [.001,.5,.999])for(const q of [.001,.5,.999]){const s=lo[0]+(hi[0]-lo[0])*t,d=lo[1]+(hi[1]-lo[1])*q,y=top(start[0]+u[0]*s+o[0]*d,start[1]+u[1]*s+o[1]*d);total++;if(y>=14.35-.001)supported++;min=Math.min(min,y);}}
  return {total,supported,minSurface:Number.isFinite(min)?min:null};
+}
+
+/** Sample the actual appended triangles at shared depth/height; tolerances are modeled, not surveyed. */
+export function verifySaveryCopingContact(changed,building,entry){
+ const {j,bin}=parseGlb(changed),a=building.points[1].map((v,i)=>v-entry.center[i]),b=building.points[0].map((v,i)=>v-entry.center[i]),l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=b.map((v,i)=>(v-a[i])/l),o=[-u[1],u[0]];
+ const read=(primitive,t)=>{
+  const p=j.meshes[0].primitives[primitive],ac=j.accessors[p.attributes.POSITION],v=j.bufferViews[ac.bufferView],d=new DataView(bin.buffer,bin.byteOffset+v.byteOffset,v.byteLength),ia=j.accessors[p.indices],iv=j.bufferViews[ia.bufferView],ix=new DataView(bin.buffer,bin.byteOffset+iv.byteOffset,iv.byteLength);
+  const vertices=Array.from({length:ac.count},(_,i)=>{const x=d.getFloat32(i*12,true)-a[0],y=d.getFloat32(i*12+4,true),z=d.getFloat32(i*12+8,true)-a[1];return [x*u[0]+z*u[1]-t*l,y,x*o[0]+z*o[1]];});
+  const tris=[];for(let i=0;i<ia.count;i+=3){const tri=[0,1,2].map(k=>vertices[ix.getUint16((i+k)*2,true)]);if(tri.every(p=>Math.abs(p[0])<2))tris.push(tri);}return tris;
+ };
+ function sections(tris,y,depth){
+  const xs=[];for(const tri of tris){const segment=[];for(let k=0;k<3;k++){const a=tri[k],b=tri[(k+1)%3];if((a[1]<=y&&b[1]>y)||(b[1]<=y&&a[1]>y)){const f=(y-a[1])/(b[1]-a[1]);segment.push([a[0]+f*(b[0]-a[0]),a[2]+f*(b[2]-a[2])]);}}
+   if(segment.length!==2)continue;const [a,b]=segment;if((a[1]<=depth&&b[1]>depth)||(b[1]<=depth&&a[1]>depth))xs.push(a[0]+(depth-a[1])/(b[1]-a[1])*(b[0]-a[0]));}
+  return xs.sort((a,b)=>a-b);
+ }
+ let total=0,supported=0,missing=0,minOverlap=Infinity,minOuterMargin=Infinity;
+ for(const t of [.22,.78]){const brick=read(6,t),stone=read(7,t);
+  for(const y of [14.65,14.9,15.15,15.4,15.65,15.9,16.15,16.25])for(const depth of [-.6,-.4,-.2]){
+   const b=sections(brick,y,depth),s=sections(stone,y,depth);total++;if(b.length===0){missing++;continue;}if(b.length!==2||s.length!==4)throw Error("Unexpected cross section");
+   const overlap=Math.min(s[1]-b[0],b[1]-s[2]),margin=Math.min(b[0]-s[0],s[3]-b[1]);if(overlap>=.015&&margin>=.04)supported++;minOverlap=Math.min(minOverlap,overlap);minOuterMargin=Math.min(minOuterMargin,margin);
+  }
+ }
+ return {total,supported,missing,minOverlap,minOuterMargin};
 }
