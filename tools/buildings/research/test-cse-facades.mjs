@@ -2915,7 +2915,16 @@ for(const b of hits){
   assert(grooved.every(c=>c.isInstancedMesh&&!c.material.bumpMap));
   const g=grooved[0].geometry;
   assert.equal(grooved[1].geometry,g);assert.notEqual(g,flat[0].geometry);
-  assert.equal(g.index.count/3,260);
+  assert.equal(g.index.count/3,204);
+  // Every shoulder and valley survives; only collinear crest midpoints
+  // are removed. Keep the two grooved batches and their material UVs.
+  const profileSteps=new Set();
+  for(let i=0;i<g.attributes.position.count;i++){
+   const pos=g.attributes.position;
+   if(pos.getZ(i)>.45)profileSteps.add(Math.round((pos.getX(i)+.5)*32));
+  }
+  assert.deepEqual([...profileSteps].sort((a,b)=>a-b),
+   Array.from({length:33},(_,i)=>i).filter(i=>i===0||i===32||i%4!==0));
   assert.equal(grooved[0].material.roughness,.82);
   assert.equal(grooved[1].material.roughness,.46);
   const {position,normal}=g.attributes;
