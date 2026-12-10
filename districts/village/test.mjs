@@ -1770,3 +1770,18 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert(!isVillageGardenGround(world,{...targets[0],tags:{...targets[0].tags,...patch}}));
  console.log('Village mapped garden ground replacements:',targets.map(a=>a.id).join(','));
 }
+
+// Explicit non-grass garden surfaces must not receive procedural 3D plants.
+// Use the same ground-cover classification, without changing mapped rings.
+{
+ const origin=[-122.308,47.655],[cx,cz]=villageCenter({origin});
+ const points=[[0,0],[12,0],[12,8],[0,8],[0,0]].map(([x,z])=>[cx+x,cz+z]);
+ for(const surface of [undefined,'grass','paved','concrete','asphalt','paving_stones','artificial_turf','gravel','wood','sand']){
+  const area={id:42,tags:{leisure:'garden',...(surface?{surface}:{})},points},fixture={origin,areas:[area]};
+  const snapshot=JSON.stringify(fixture),expected=surface===undefined||surface==='grass';
+  assert.equal(isVillageGardenGround(fixture,area),expected);
+  assert.equal(villageGardenSites(fixture,()=>false,()=>2).length>0,expected);
+  assert.equal(JSON.stringify(fixture),snapshot);
+ }
+ console.log('Village explicit garden surface and plant eligibility fixtures passed');
+}
