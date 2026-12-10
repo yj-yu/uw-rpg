@@ -15,31 +15,36 @@ function petalXZ(row,fall,age) {
   return [row.x+fall*1.12+(Math.sin(flutter)-(anchored?Math.sin(startFlutter):0))*.31,
     row.z+(Math.cos(flutter*.77)-(anchored?Math.cos(startFlutter*.77):0))*.35-fall*.74,flutter];
 }
+// The live petal card's maximum local radius is below 0.73 units.
+// Scale its center clearance with its actual rendered size instead of
+// floating centimeter-scale petals 13 cm above the Seattle DEM.
+const contactClearance = size => .75 * size;
 const cycleEnds=new WeakMap();
 export function posePetal(row,age,height,object) {
   const phase=row.phase+age*row.speed, cycle=Math.floor(phase), fall=phase-cycle;
   const [x,z,flutter]=petalXZ(row,fall,age);
+  const clearance=contactClearance(row.size);
   // Seattle terrain.height is static for a loaded scene. Release and landing
   // are constant within each fall, so do not resample the DEM twice per frame.
   // Scope the cache to the row and height callback (a new scene gets a new one).
   let ends=cycleEnds.get(row);
   if(!ends || ends.cycle!==cycle || ends.height!==height ||
       ends.x!==row.x || ends.z!==row.z || ends.angle!==row.angle ||
-      ends.phase!==row.phase || ends.speed!==row.speed || ends.reach!==row.reach || ends.anchorY!==row.anchorY) {
+      ends.phase!==row.phase || ends.speed!==row.speed || ends.reach!==row.reach || ends.size!==row.size || ends.anchorY!==row.anchorY) {
     const cycleStart=(cycle-row.phase)/row.speed, cycleEnd=cycleStart+1/row.speed;
     const [sx,sz]=petalXZ(row,0,cycleStart), [ex,ez]=petalXZ(row,1,cycleEnd);
-    ends={cycle,height,x:row.x,z:row.z,angle:row.angle,phase:row.phase,speed:row.speed,reach:row.reach,
-      anchorY:row.anchorY,release:Number.isFinite(row.anchorY)?row.anchorY:height(sx,sz)+.13+row.reach, landing:height(ex,ez)+.13};
+    ends={cycle,height,x:row.x,z:row.z,angle:row.angle,phase:row.phase,speed:row.speed,reach:row.reach,size:row.size,
+      anchorY:row.anchorY,release:Number.isFinite(row.anchorY)?row.anchorY:height(sx,sz)+clearance+row.reach, landing:height(ex,ez)+clearance};
     if(Number.isFinite(ends.release)&&Number.isFinite(ends.landing))cycleEnds.set(row,ends);
   }
   const {release,landing}=ends;
   const airborne=release+(landing-release)*fall;
-  const floor=height(x,z)+.13;
+  const floor=height(x,z)+clearance;
   object.position.set(x,Math.max(floor,airborne),z);
   object.rotation.set(flutter,flutter*.7,-flutter*.51,'YXZ');
   // Fade at a terrain intersection as well as at the ordinary cycle ends.
   // This is a visual-only contact guard: no terrain or collision mutation.
-  const fade=Math.min(1,fall*13,(1-fall)*15,Math.max(0,(airborne-floor)/.18));
+  const fade=Math.min(1,fall*13,(1-fall)*15,Math.max(0,(airborne-floor)/(2.5*row.size)));
   const size=row.size*fade;
   object.scale.set(size,size,size);
 }
