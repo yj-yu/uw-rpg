@@ -2275,3 +2275,33 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  }
  console.log('Exact fallback paint intervals: crossing gaps, clipped zebra bars and slope parity passed');
 }
+
+
+// Fully coincident ways are not renderable streets or crossing anchors.
+// Preserve repeated vertices on any real, nonzero OSM path.
+{
+ const {validStreetPath,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const road={id:1,points:[[0,0],[0,0],[10,0]],tags:{highway:'primary',lanes:'2',sidewalk:'no'}};
+ const ghost={id:2,points:[[0,0],[0,0],[0,0]],tags:{highway:'footway',footway:'crossing','crossing:markings':'zebra'}};
+ assert.equal(validStreetPath(ghost.points),false);
+ assert.equal(validStreetPath([[2,3],[2,3]]),false);
+ assert.equal(validStreetPath(road.points),true);
+ assert.equal(validStreetPath([[0,0],[1,0],[0,0]]),true);
+ assert.equal(validStreetPath([[0,0],[.0001,0]]),true);
+ assert.equal(validStreetPath([[0,0],,[1,0]]),false);
+ const original=JSON.stringify(road.points);
+ const ground=new T.PlaneGeometry(30,30,10,10);ground.rotateX(-Math.PI/2);
+ for(const surface of [null,ground]){
+  const run=roads=>{
+   const scene=new T.Scene();
+   const bins=buildStreets(T,scene,roads,()=>0,surface);
+   const meshes=scene.children.map(m=>({name:m.name,count:m.count,position:Array.from(m.geometry?.attributes?.position?.array||[])}));
+   return {bins,meshes};
+  };
+  assert.deepEqual(run([ghost]),run([]),'Collapsed crossing must emit no surface');
+  assert.deepEqual(run([road,ghost]),run([road]),'Collapsed crossing must not affect valid street paint');
+ }
+ assert.equal(JSON.stringify(road.points),original,'Source OSM vertices must remain unchanged');
+ console.log('Collapsed OSM street and crossing isolation passed');
+}
