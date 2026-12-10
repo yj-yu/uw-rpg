@@ -2069,3 +2069,42 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  }
  console.log('KAIST repeated-station adaptation: exact sloped street mesh and lane paint equality passed');
 }
+
+
+// SNU station-based crossing clearance: a surveyed crossing width is not
+// assumed. The existing visual gap must extend across intervening OSM nodes.
+{
+ const {crossingPaintMargins,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const path=[[0,0],[.25,0],[.5,0],[1,0],[2,0],[4,0],[8,0]];
+ const gaps=p=>p[0]===0?1.54:p[0]===4?1.54:0;
+ const near=(a,b)=>assert(Math.abs(a-b)<1e-9);
+ for(const points of [path,[...path].reverse()]){
+  const station=[0];
+  for(let i=1;i<points.length;i++)station.push(station[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+  const margins=crossingPaintMargins(points,gaps,.001);
+  for(let i=0;i<margins.length;i++){
+   const expectedLeft=Math.max(0,...points.slice(0,i+1).map((p,j)=>gaps(p)-station[i]+station[j]));
+   const expectedRight=Math.max(0,...points.slice(i+1).map((p,j)=>gaps(p)-station[j+i+1]+station[i+1]));
+   near(margins[i][0],expectedLeft);
+   near(margins[i][1],station[i+1]-station[i]-expectedRight);
+  }
+ }
+ const ground=new T.PlaneGeometry(40,40,10,10);ground.rotateX(-Math.PI/2);
+ const crossing={id:2,points:[[0,0],[0,5]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const render=(points,layer,drape)=>{
+  const road={id:1,points,tags:{highway:'primary',lanes:'2',sidewalk:'no',layer}};
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,[road,crossing],()=>0,drape?ground:null);
+  if(!drape)return Math.min(...bins.yellow.map(b=>b[0]-(b[5]-.08)/2));
+  const mesh=scene.children.find(m=>m.name==='DEM-draped street yellow');
+  assert(mesh,'Missing centreline mesh');
+  const p=mesh.geometry.attributes.position;
+  return Math.min(...Array.from({length:p.count},(_,i)=>p.getX(i)));
+ };
+ for(const points of [path,[...path].reverse()])for(const drape of [false,true]){
+  assert(Math.abs(render(points,'0',drape)-1.54)<1e-5,'Crossing gap must reach beyond the nearest short leg');
+  assert(Math.abs(render(points,'1',drape))<1e-5,'Other OSM layers must not inherit crossing clearance');
+ }
+ console.log('SNU station-based multi-segment crossing clearance passed');
+}
