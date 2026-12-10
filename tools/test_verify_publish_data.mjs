@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {verifyPublishData} from './verify_publish_data.mjs';
-import {appendFlowlineSurface,validateTerrainDataset,osmWaterwayLines,makeTerrain,verifyNhdProvenance} from '../systems/terrain.js';
+import {appendFlowlineSurface,validateTerrainDataset,osmWaterwayLines,makeTerrain,verifyNhdProvenance,verifyWorldTerrainCompatibility} from '../systems/terrain.js';
 import {terrainClip,walkLine} from '../systems/landcover.js';
 import {selectTreeLocations} from '../systems/tree-placement.js';
 import {validStreetPath,n22CrossingProfile} from '../systems/streets.js';
@@ -313,4 +313,20 @@ test('shared NHD validation allows split features and legacy snapshots',()=>{
  for(const p of [...terrain.water,...terrain.waterways])delete p.source;
  assert.doesNotThrow(()=>verifyNhdProvenance(terrain));
  assert.throws(()=>verifyNhdProvenance(terrain,{fresh:true}),/Incomplete NHD/);
+});
+
+test('browser and publication reject incompatible world/DEM pairing and coarse sampling',()=>{
+ const {world,terrain}=fixture(),g=terrain.grid;
+ assert.doesNotThrow(()=>verifyWorldTerrainCompatibility(world,terrain));
+ for(const field of ['origin','bounds']){
+  const changed={...world,[field]:world[field].map((v,i)=>i===0?v+.001:v)};
+  assert.throws(()=>verifyWorldTerrainCompatibility(changed,terrain),new RegExp(field+' mismatch'));
+ }
+ for(const [key,value] of [['nx',499],['nz',499],['dx',4.02],['dz',4.02],['dx',0],['dz',NaN],['nx',500.5]]){
+  const original=g[key];g[key]=value;
+  assert.throws(()=>verifyWorldTerrainCompatibility(world,terrain),/4 m/);
+  g[key]=original;
+ }
+ assert.throws(()=>verifyWorldTerrainCompatibility(world,{...terrain,grid:null}),/4 m/);
+ assert.doesNotThrow(()=>verifyWorldTerrainCompatibility(world,terrain));
 });
