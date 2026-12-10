@@ -2069,3 +2069,107 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  }
  console.log('KAIST repeated-station adaptation: exact sloped street mesh and lane paint equality passed');
 }
+
+
+// SNU station-based crossing clearance: a surveyed crossing width is not
+// assumed. The existing visual gap must extend across intervening OSM nodes.
+{
+ const {crossingPaintMargins,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const path=[[0,0],[.25,0],[.5,0],[1,0],[2,0],[4,0],[8,0]];
+ const gaps=p=>p[0]===0?1.54:p[0]===4?1.54:0;
+ const near=(a,b)=>assert(Math.abs(a-b)<1e-9);
+ for(const points of [path,[...path].reverse()]){
+  const station=[0];
+  for(let i=1;i<points.length;i++)station.push(station[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+  const margins=crossingPaintMargins(points,gaps,.001);
+  for(let i=0;i<margins.length;i++){
+   const expectedLeft=Math.max(0,...points.slice(0,i+1).map((p,j)=>gaps(p)-station[i]+station[j]));
+   const expectedRight=Math.max(0,...points.slice(i+1).map((p,j)=>gaps(p)-station[j+i+1]+station[i+1]));
+   near(margins[i][0],expectedLeft);
+   near(margins[i][1],station[i+1]-station[i]-expectedRight);
+  }
+ }
+ const ground=new T.PlaneGeometry(40,40,10,10);ground.rotateX(-Math.PI/2);
+ const crossing={id:2,points:[[0,0],[0,5]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const render=(points,layer,drape)=>{
+  const road={id:1,points,tags:{highway:'primary',lanes:'2',sidewalk:'no',layer}};
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,[road,crossing],()=>0,drape?ground:null);
+  if(!drape)return Math.min(...bins.yellow.map(b=>b[0]-(b[5]-.08)/2));
+  const mesh=scene.children.find(m=>m.name==='DEM-draped street yellow');
+  assert(mesh,'Missing centreline mesh');
+  const p=mesh.geometry.attributes.position;
+  return Math.min(...Array.from({length:p.count},(_,i)=>p.getX(i)));
+ };
+ for(const points of [path,[...path].reverse()])for(const drape of [false,true]){
+  assert(Math.abs(render(points,'0',drape)-1.54)<1e-5,'Crossing gap must reach beyond the nearest short leg');
+  assert(Math.abs(render(points,'1',drape))<1e-5,'Other OSM layers must not inherit crossing clearance');
+ }
+ console.log('SNU station-based multi-segment crossing clearance passed');
+}
+
+
+// A closed OSM roundabout's repeated endpoint is an artificial station seam.
+// A crossing near either side must clear paint on both sides of the seam.
+{
+ const {crossingPaintMargins,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const path=[[0,0],[.25,0],[3,0],[3,2],[0,2],[0,0]];
+ const gap=p=>p[0]===.25&&p[1]===0?1.54:0;
+ for(const points of [path,[...path].reverse()]){
+  const station=[0];
+  for(let i=1;i<points.length;i++)station.push(station[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+  const total=station.at(-1),margins=crossingPaintMargins(points,gap,.001);
+  const wrap=d=>d<0?d+total:d;
+  for(let i=0;i<margins.length;i++){
+   const left=Math.max(0,...points.map((p,j)=>gap(p)-wrap(station[i]-station[j])));
+   const right=Math.max(0,...points.map((p,j)=>gap(p)-wrap(station[j]-station[i+1])));
+   assert(Math.abs(margins[i][0]-left)<1e-9);
+   assert(Math.abs(margins[i][1]-(station[i+1]-station[i]-right))<1e-9);
+  }
+ }
+ const ground=new T.PlaneGeometry(20,20,10,10);ground.rotateX(-Math.PI/2);
+ const crossing={id:2,points:[[.25,0],[.25,-4]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const tailPaint=(layer,drape)=>{
+  const road={id:1,points:path,tags:{highway:'primary',junction:'roundabout',lanes:'2',width:'6',sidewalk:'no',layer}};
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,[road,crossing],()=>0,drape?ground:null);
+  const inTail=(x,z)=>Math.abs(x)<.06&&z>.2&&z<1.1;
+  if(!drape)return bins.white.some(b=>inTail(b[0],b[2]));
+  const mesh=scene.children.find(m=>m.name==='DEM-draped street white');
+  assert(mesh,'Missing crossing paint');
+  const p=mesh.geometry.attributes.position;
+  return Array.from({length:p.count},(_,i)=>inTail(p.getX(i),p.getZ(i))).some(Boolean);
+ };
+ for(const drape of [false,true]){
+  assert(!tailPaint('0',drape),'Paint must not reach a same-layer crossing through the closed-way seam');
+  assert(tailPaint('1',drape),'Other OSM layers retain their lane dash at the seam');
+ }
+ console.log('Closed OSM station seam crossing paint regression passed');
+}
+
+ 
+// Whole bicycle symbols use the same SNU station clearance as lane paint.
+// Keep the mapped road geometry and layer-specific crossing behavior.
+{
+ const {sharrowFitsPaint,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ assert(sharrowFitsPaint(12,0,14));
+ assert(!sharrowFitsPaint(12,0,11.16));
+ assert(!sharrowFitsPaint(12,11,14));
+ assert(!sharrowFitsPaint(12,0,13.3));
+ const ground=new T.PlaneGeometry(120,40,60,20);ground.rotateX(-Math.PI/2);
+ const crossing={id:2,points:[[14,0],[14,5]],tags:{highway:'footway',footway:'crossing',width:'4','crossing:markings':'zebra'}};
+ const count=(shared,layer,includeCrossing)=>{
+  const road={id:9,points:[[0,0],[14,0],[50,0]],tags:{name:'Stevens Way',highway:'secondary',lanes:'2',width:'6',sidewalk:'no',layer,...(shared?{cycleway:'shared_lane'}:{})}};
+  const scene=new T.Scene();
+  buildStreets(T,scene,includeCrossing?[road,crossing]:[road],()=>0,ground);
+  return scene.children.find(m=>m.name==='DEM-draped street white')?.geometry.attributes.position.count??0;
+ };
+ assert(count(true,'0',false)>count(false,'0',false),'Baseline mapped symbol must render');
+ assert.equal(count(true,'0',true),count(false,'0',true),'Suppress whole symbol near same-layer crossing');
+ // Sharrows are ground-layer only; keep their existing layer-zero restriction.
+ assert.equal(count(true,'1',true),count(false,'1',true));
+ console.log('SNU station clearance for whole bicycle symbols passed');
+}

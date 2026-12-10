@@ -1545,3 +1545,23 @@ test('explicit outdoor location preserves the mapped trail and its stable reward
     assert.deepEqual(select(w,open,()=>7),expected);
   }
 });
+
+test('a dry nearest point on a partially shared water edge does not authorize fixed-edge tasks',()=>{
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[20,18],[20,30],[-20,30],[-20,18]],holes:[]};
+  const other={name:'Other mapped water',level:5.669,outer:[[10,16],[14,16],[14,20],[10,20],[10,16]],holes:[]};
+  const w={...world,roads:[{...water,points:[[0,-10],[0,10]]}]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,18);
+  assert.equal(p.waterEvidence.boundaryBearingDegrees,180);
+  assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,undefined);
+  assert(!p.story.includes('sampled distance to this same mapped edge'));
+  assert.deepEqual(append([],w,open,{...terrainStub(()=>7),polygons:[other,lake].map(v=>({...v,outer:v.outer.slice().reverse()}))}),[p]);
+});
+test('an unrelated disjoint water part preserves valid fixed-edge tasks',()=>{
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[20,18],[20,30],[-20,30],[-20,18]],holes:[]};
+  const other={name:'Other mapped water',level:5.669,outer:[[22,16],[26,16],[26,20],[22,20],[22,16]],holes:[]};
+  const w={...world,roads:[{...water,points:[[0,-10],[0,10]]}]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,90);
+  assert(p.story.includes('Primary sampled distance to this same mapped edge'));
+});

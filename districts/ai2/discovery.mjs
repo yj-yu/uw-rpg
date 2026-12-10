@@ -570,7 +570,13 @@ function attachWaterEvidence(target, terrain, world) {
   // vertex the adjacent edge may turn, so do not assign a single axis.
   // Two millimetres is a numerical/display guard, not a survey tolerance.
   const [start,end]=nearestSegment;
-  const interior=nearEdges.length===1 && distance>1e-6 && [start,end].every(p=>Math.hypot(nearest[0]-p[0],nearest[1]-p[1])>.002);
+  // A nearest point can be dry while another portion of the same finite
+  // edge is an internal water seam. Do not use that entire segment for
+  // orientation or distance-range tasks without a verified polygon union.
+  // Preserve the valid point observation and its compass bearing.
+  const segmentUnambiguous=terrain.polygons.every(other=>other.name==='Lake Union' ||
+    [other.outer,...other.holes].every(r=>!r.slice(1).some((b,i)=>boundarySegmentsTouch(start,end,r[i],b))));
+  const interior=segmentUnambiguous && nearEdges.length===1 && distance>1e-6 && [start,end].every(p=>Math.hypot(nearest[0]-p[0],nearest[1]-p[1])>.002);
   const axis=interior?(Math.round(Math.atan2(end[0]-start[0],start[1]-end[1])*180/Math.PI)%180+180)%180:null;
   // Multiple distinct closest points do not define one compass direction.
   // Adjacent segments sharing the same nearest vertex still do.
