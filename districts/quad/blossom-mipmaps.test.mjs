@@ -112,3 +112,38 @@ test('full-resolution cutout padding extends only adjacent clear RGB, without to
   assert.deepEqual(pixel(3,3),[0,255,0,0]);
   assert.deepEqual(Array.from(rgba),Array.from(before));
 });
+
+test('coverage correction retains fully opaque live flower cores at every mip',()=>{
+  const texture=flowerTexture(T);
+  const source=texture.image.data, size=texture.image.width;
+  let opaque=0;
+  for(const level of texture.mipmaps.filter(m=>m.width>=8 && m.width<size)){
+    const span=size/level.width;
+    for(let y=0;y<level.width;y++)for(let x=0;x<level.width;x++){
+      let solid=true;
+      for(let dy=0;dy<span;dy++)for(let dx=0;dx<span;dx++)
+        if(source[4*((y*span+dy)*size+x*span+dx)+3]!==255)solid=false;
+      if(solid){opaque++;assert.equal(level.data[4*(y*level.width+x)+3],255);}
+    }
+  }
+  assert.ok(opaque>0);
+});
+
+test('boosting sparse cutout coverage does not saturate distinct dense cores',()=>{
+  const rgba=new Uint8Array(16*16*4);
+  const block=(i,alphas)=>{
+    const x=2*(i%8),y=2*Math.floor(i/8);
+    alphas.forEach((a,j)=>rgba[4*((y+Math.floor(j/2))*16+x+j%2)+3]=a);
+  };
+  for(let i=0;i<10;i++)block(i,[80,0,0,0]);
+  for(let i=10;i<20;i++)block(i,[120,0,0,0]);
+  for(let i=20;i<30;i++)block(i,[80,80,0,0]);
+  block(30,[100,100,100,100]);
+  block(31,[180,180,180,180]);
+  block(32,[255,255,255,255]);
+  const mip=blossomMipmaps(rgba,16)[1].data;
+  assert.equal(coverage(mip),13/64);
+  assert.equal(mip[4*20+3],Math.ceil(BLOSSOM_ALPHA_TEST*255));
+  assert.ok(mip[4*30+3]<mip[4*31+3] && mip[4*31+3]<255);
+  assert.equal(mip[4*32+3],255);
+});
