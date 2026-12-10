@@ -139,6 +139,40 @@ class OverpassTests(unittest.TestCase):
         self.assertIsNone(world.checked_elements([node], "core"))
         self.assertIsNone(world.checked_elements([dict(node, lon="bad")], "vegetation"))
 
+    def test_mirror_rejects_wrong_layer_even_when_geometry_is_valid(self):
+        node = {"type": "node", "id": 1, "lat": 47.655, "lon": -122.308,
+                "tags": {"natural": "tree"}}
+        row = dict(way(), tags={"natural": "tree_row"})
+        area = dict(building(), tags={"landuse": "grass"})
+        river = dict(way(), tags={"waterway": "river"})
+        for layer, wrong, good in [
+            ("core", river, way()),
+            ("core tile", area, building()),
+            ("landcover", way(), area),
+            ("vegetation", area, row),
+            ("vegetation", dict(node, tags={"natural": "peak"}), node),
+            ("vegetation", dict(row, tags={"natural": "tree"}), row),
+            ("waterways", area, river),
+        ]:
+            with self.subTest(layer=layer, wrong=wrong):
+                with patch.object(world, "request", side_effect=[
+                    {"elements": [good, wrong]}, {"elements": [good]}
+                ]) as provider:
+                    self.assertEqual(world.run_overpass_query("q", layer), [good])
+                    self.assertEqual(provider.call_count, 2)
+
+    def test_selector_validation_does_not_filter_valid_source_subtypes(self):
+        for layer, record in [
+            ("core", dict(building(), tags={"building": "no"})),
+            ("landcover", dict(building(), tags={"natural": "coastline"})),
+            ("landcover", dict(building(), tags={"water": "pond"})),
+            ("landcover", dict(building(), tags={"leisure": "park"})),
+            ("waterways", dict(way(), tags={"waterway": "drain"})),
+        ]:
+            with self.subTest(layer=layer, record=record):
+                self.assertEqual(world.checked_elements([record], layer), [record])
+                self.assertEqual(world.checked_elements([], layer), [])
+
     def test_polygon_closure_uses_unrounded_geography_and_renderable_area(self):
         good = building()
         almost = building(3)
