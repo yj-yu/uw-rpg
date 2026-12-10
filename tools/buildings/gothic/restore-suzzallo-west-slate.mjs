@@ -78,3 +78,28 @@ export function restoreWestSlate(native,light){
  const total=after.j.meshes.reduce((n,m)=>n+m.primitives.reduce((s,p)=>s+after.j.accessors[p.indices].count/3,0),0);
  return {out,report:{sourceTiles:tiles.length,coarseTiles:groups.length,coarseTriangles:iv.length/3,totalTriangles:total,bytes:out.length,maxPlaneError:planeError,retainedBytes:oldBin.length}};
 }
+
+// Standalone review artifact only; never register this as another building.
+// Retain the native root transform so the overlay can be inspected in the same local coordinates.
+export function extractWestSlateReview(full){
+ const {j,bin}=parse(full),p=j.meshes[0].primitives.at(-1);
+ check(p.material===9&&j.materials[9].name==='West roof slate courses','Missing coarse west slate');
+ const ids=[p.attributes.POSITION,p.attributes.NORMAL,p.attributes.COLOR_0,p.indices];
+ const accessors=[],bufferViews=[],chunks=[];let size=0;
+ for(const id of ids){
+  const a=j.accessors[id],v=j.bufferViews[a.bufferView],start=v.byteOffset||0;
+  check(v.buffer===0&&start+v.byteLength<=bin.length,'Invalid coarse slate buffer');
+  accessors.push({...a,bufferView:bufferViews.length});
+  bufferViews.push({...v,byteOffset:size});
+  chunks.push([size,bin.subarray(start,start+v.byteLength)]);
+  size=(size+v.byteLength+3)&~3;
+ }
+ const review={asset:{version:'2.0',generator:'UW Gothic west slate review'},scene:0,scenes:[{nodes:[0]}],nodes:[{...j.nodes[0],name:'Suzzallo west slate review only',mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,COLOR_0:2},indices:3,material:0}]}],materials:[j.materials[9]],accessors,bufferViews,buffers:[{byteLength:size}]};
+ const s=JSON.stringify(review),n=(s.length+3)&~3,out=new Uint8Array(28+n+size),d=new DataView(out.buffer);
+ for(const [i,v] of [[0,0x46546c67],[4,2],[8,out.length],[12,n],[16,0x4e4f534a],[20+n,size],[24+n,0x004e4942]])d.setUint32(i,v,true);
+ out.fill(32,20,20+n);for(let i=0;i<s.length;i++)out[20+i]=s.charCodeAt(i);
+ for(const [offset,raw] of chunks)out.set(raw,28+n+offset);
+ const parsed=parse(out);
+ check(chunks.every(([offset,raw])=>raw.every((v,i)=>v===parsed.bin[offset+i])),'Review geometry changed');
+ return out;
+}
