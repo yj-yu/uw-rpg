@@ -218,7 +218,10 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);const restoreFocus=!ok&&document.activeElement===row.children[0];const display=ok?'':'none';if(row.style.display!==display)row.style.display=display;if(ok)n++;if(restoreFocus)search.focus?.({preventScroll:true});}setText(results,n+' matching cards');}
  search.oninput=filter.onchange=category.onchange=applyFilter;
- const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Show a retry in every codex view; no new save namespace or repeat quiz required.
+ const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Gwanak tour.js's active-route toggle, adapted to the UW persistent HUD.
+ const clearGuidance=create('button','Clear quest guidance');clearGuidance.type='button';clearGuidance.hidden=true;
+ clearGuidance.onclick=()=>{if(!active)return;setActive(null);refreshGuidance();routes.focus?.({preventScroll:true});};
+ // Show a retry in every codex view; no new save namespace or repeat quiz required.
  const saveStatus=create('p'),retry=create('button','Retry stamp save');
  saveStatus.setAttribute('role','status');saveStatus.tabIndex=-1;retry.type='button';retry.hidden=true;
  // Avoid re-announcing unchanged live regions on every foreground poll.
@@ -242,7 +245,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(ok){if(detailFeedback?.textContent.includes('Save unavailable'))detailFeedback.textContent='History stamp progress saved.';
    setText(saveStatus,'History stamps saved.');saveStatus.focus?.({preventScroll:true});}
  };
- dialog.append(title,status,saveStatus,retry,routes,guidance,resume,filters,body,back,close);document.body.append(dialog);dialog.addEventListener?.('close',()=>{if(!dialog.open)stopClock()});
+ dialog.append(title,status,saveStatus,retry,routes,guidance,resume,clearGuidance,filters,body,back,close);document.body.append(dialog);dialog.addEventListener?.('close',()=>{if(!dialog.open)stopClock()});
  const available=card=>!card.place||landmarks.some(p=>p.name===card.place);
  const visited=card=>!card.place||progress.state.visited.includes(card.place);
  const canEarn=card=>available(card)&&visited(card);
@@ -257,6 +260,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(detailState){const current=LORE.find(c=>c.id===detailCardId);if(current){const label=stamps[current.id]?'Stamp collected':instruction(current);if(detailState.textContent!==label)detailState.textContent=label;}}
   setText(status,Object.keys(stamps).length+' / '+LORE.length+' history stamps');
   const card=next(),restoreResumeFocus=!card&&document.activeElement===resume;resume.hidden=!card;
+  clearGuidance.hidden=!active||renderedView==='routes';
   setText(guidance,!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build'));
   // A foreground refresh may hide the focused next-step control.
   if(restoreResumeFocus)(active?guidance:routes).focus?.({preventScroll:true});
