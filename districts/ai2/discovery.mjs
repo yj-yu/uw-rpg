@@ -506,7 +506,11 @@ function attachWaterEvidence(target, terrain, world) {
   // existing approach samples. The live wet/collision callbacks may
   // disagree with NHD; preserve the checkpoint but never describe a
   // contradictory approach as a dry waterfront observation.
-  const parts=polygons.map(p=>{
+  // A usable exterior can still bound an unresolved local water part
+  // when its holes are missing or malformed. Keep that part in the
+  // route guard, but not in the complete shoreline evidence.
+  const parts=records.filter(p=>p && typeof p==='object' && !Array.isArray(p) &&
+    hasBoundaryArea(p.outer)).map(p=>{
     let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
     for(const [x,z] of p.outer){
       minX=Math.min(minX,x);maxX=Math.max(maxX,x);
@@ -517,7 +521,7 @@ function attachWaterEvidence(target, terrain, world) {
   function validPart(part) {
     if(part.valid===null){
       const p=part.p;
-      part.valid=simpleBoundary(p.outer)&&p.holes.every((hole,i)=>
+      part.valid=usablePolygon(p)&&simpleBoundary(p.outer)&&p.holes.every((hole,i)=>
         simpleBoundary(hole)&&strictlyContainedHole(hole,p.outer)&&
         p.holes.slice(0,i).every(previous=>disjointHoles(hole,previous)));
     }
