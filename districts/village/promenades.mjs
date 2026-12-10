@@ -1464,6 +1464,10 @@ function addVillageGroundCover(T,scene,world,height,ground,garden,canvas){
    // Direct reuse of authorized KAIST foliage grain, not surveyed ground cover.
    material=leafMaterial(T,0xffffff,canvas);
    material.side=T.DoubleSide;material.roughness=1;
+    // Reuse the existing turf depth-bias approach for garden detail.
+    // Shared OSM parks/grass may overlap a garden at the same 45 mm lift.
+    // Bias only raster depth, not DEM heights; keep turf's stronger bias.
+    material.polygonOffset=true;material.polygonOffsetFactor=-1;material.polygonOffsetUnits=-2;
   }
   if(!material){
    const texture=new T.DataTexture(villageTurfPixels(),128,128);
