@@ -1494,3 +1494,35 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  }
  console.log('Village generic paved full-width mapped ways:',mapped.length);
 }
+
+// Reject a partial shared plaza fill and retry the existing per-face DEM clip.
+// Force the second triangulation (the shared area adapter) to omit one face.
+// The first triangulation establishes the intended mapped area.
+{
+ const ground=new T.PlaneGeometry(8,8,2,2).rotateX(-Math.PI/2).translate(4,0,4);
+ [0,2,1,3,9,2,1,4,0].forEach((y,i)=>ground.attributes.position.setY(i,y));
+ const drape=promenadeDrape(ground);assert(drape);
+ const plaza={tags:{highway:'pedestrian',area:'yes',surface:'paving_stones'},points:[[2,2],[6,2],[6,6],[2,6],[2,2]]};
+ const snapshot=JSON.stringify(plaza),normal=pavingGeometry(T,[plaza],()=>-999,ground);
+ let calls=0;
+ const partial={...T,ShapeUtils:{triangulateShape(ring,holes){
+  const faces=T.ShapeUtils.triangulateShape(ring,holes);
+  return ++calls===2?faces.slice(0,1):faces;
+ }}};
+ const repaired=pavingGeometry(partial,[plaza],()=>-999,ground);
+ assert.equal(calls,2,'Exercise shared partial area emission');
+ for(const g of [normal,repaired]){
+  const p=g.attributes.position;
+  assert(Math.abs(villageTurfProjectedArea(p)-16)<.016);
+  assert.equal(g.attributes.color.count,p.count);
+  assert.equal(g.attributes.uv.count,p.count);
+  assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),p.count);
+  for(let i=0;i<p.count;i++){
+   assert(Math.abs(p.getY(i)-drape.height(p.getX(i),p.getZ(i))-.078)<1e-5);
+   assert(g.attributes.normal.getY(i)>0);
+  }
+ }
+ assert.equal(JSON.stringify(plaza),snapshot);
+ normal.dispose();repaired.dispose();ground.dispose();
+ console.log('Village plaza partial shared fill regression passed');
+}
