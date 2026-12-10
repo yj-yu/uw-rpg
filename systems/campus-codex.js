@@ -204,7 +204,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  // the dialog still stops UI polling. Closed-dialog sync does not mutate DOM
  // or write saves. The active quest remains local to this game instance.
  function onStampStorage(event){if(event.key!==KEY&&event.key!==null)return;
-  if(dialog.open)refreshDaily();else refreshStamps();
+  if(dialog.open&&document.visibilityState!=='hidden')refreshDaily();else refreshStamps();
  }
  clockWindow?.addEventListener?.('storage',onStampStorage);
  function stopClock(){if(!clockRunning)return;clockRunning=false;if(spotlightTimer!==null){clockWindow?.clearInterval?.(spotlightTimer);spotlightTimer=null;}
@@ -271,7 +271,9 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    if(button.textContent!==label){button.textContent=label;changed=true;}
    if(note.textContent!==detail){note.textContent=detail;changed=true;}
   }
-  if(changed){refreshGuidance();applyFilter();}
+  // A hidden-tab storage event may already have reconciled pending saves.
+  // Refresh the idempotent guidance on return even if card rows did not change.
+  refreshGuidance();if(changed)applyFilter();
  }
  function routeList(){refreshSpotlight=null;renderedView='routes';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
