@@ -662,11 +662,21 @@ function withFieldNotes(target) {
     // Compare cumulative effort using the same independently validated samples.
     // Net rise alone can conceal a crest or dip along a rolling approach.
     notes.push('Alternative sampled cumulative ascent '+alt.sampledAscentMetres.toFixed(1)+' m; descent '+alt.sampledDescentMetres.toFixed(1)+' m.');
+    // Turn the existing measurements into a reproducible comparison, not
+    // an accessibility recommendation. Compare at the displayed precision.
+    const difference=Math.round((alt.maxSampledGradePercent-o.maxSampledGradePercent)*10)/10;
+    if(difference>0)
+      notes.push('Local entry comparison: primary maximum sampled grade is '+difference.toFixed(1)+' percentage points lower.');
+    else if(difference===0)
+      notes.push('Local entry comparison: maximum sampled grades match at the displayed precision.');
+    notes.push('Field task: compare cumulative ascent as well as maximum grade; neither determines accessibility.');
     const alternativeProfile=target.alternativeApproachProfile;
     if(alternativeProfile?.length){
       const elevations=alternativeProfile.map(s=>s.modelElevationMetres);
       notes.push('Alternative sampled model elevation range: '+Math.min(...elevations).toFixed(1)+'–'+Math.max(...elevations).toFixed(1)+' m NAVD88; interpolated, not surveyed.');
     }
+  }else{
+    notes.push('Local entry comparison unavailable: no second independent six-metre approach was validated.');
   }
   const relief=[...interiorReliefNotes(profile,'Primary'),...interiorReliefNotes(target.alternativeApproachProfile,'Alternative')];
   if(relief.length)notes.push(...relief,'Field task: compare interior relief with the entry and checkpoint elevations. A sampled crest or depression does not establish drainage, accessibility or flooding.');
