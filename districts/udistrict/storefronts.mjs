@@ -1011,8 +1011,14 @@ export function releaseSurveyedStorefronts(scene){
  const previous=surveyedMounts.get(scene);
  if(!previous)return false;
  const mesh=previous.result.mesh;
+ // Do not forget a grouped overlay that is still rendered in this scene.
+ // The caller owns its parent, so detach it before releasing or rebuilding.
+ if(mesh.parent!==scene){
+  for(let parent=mesh.parent;parent;parent=parent.parent)if(parent===scene)return false;
+  surveyedMounts.delete(scene);
+  return false;
+ }
  surveyedMounts.delete(scene);
- if(mesh.parent!==scene)return false;
  scene.remove(mesh);
  mesh.geometry.dispose();
  for(const material of mesh.material)material.dispose();
