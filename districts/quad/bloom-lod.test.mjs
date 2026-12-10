@@ -118,3 +118,28 @@ test('the live adapter passes the updated normal field to the existing sector LO
   assert.ok(actual.getAttribute('normal').getX(0)>.7);
   assert.equal(actual.getAttribute('normal').needsUpdate,true);
 });
+
+test('indexed spray depth weights projected triangle area instead of vertex density',()=>{
+  // Two triangles with projected double areas 1 and 4; the second is elevated.
+  const p=attribute([[0,0,0],[1,0,0],[0,1,0],[0,0,3],[2,0,3],[0,2,3]]);
+  const index={count:6,getX:i=>i};
+  const source={getAttribute:key=>key==='position'?p:null,getIndex:()=>index};
+  const far=createQuadBloomLOD(T,{geometry:source},(_T,_mesh,geometry)=>geometry);
+  assert.ok(Math.abs(far.depth-2.4)<1e-12);
+  assert.equal(p.getZ(0),0);
+  assert.equal(p.getZ(5),3);
+});
+test('indexed live spray depth is invariant to splitting one triangle',()=>{
+  const points=[[0,0,0],[2,0,0],[0,2,3],[1,0,0]];
+  const source=indices=>({getAttribute:key=>key==='position'?attribute(points):null,
+    getIndex:()=>({count:indices.length,getX:i=>indices[i]})});
+  const depth=geometry=>createQuadBloomLOD(T,{geometry},(_T,_mesh,far)=>far).depth;
+  assert.equal(depth(source([0,1,2])),1);
+  assert.equal(depth(source([0,3,2,3,1,2])),1);
+});
+test('invalid indexed spray leaves the distant plane at its default depth',()=>{
+  const p=attribute([[0,0,0],[1,0,0],[0,1,3]]);
+  const source={getAttribute:key=>key==='position'?p:null,getIndex:()=>({count:3,getX:i=>i===2?9:i})};
+  const far=createQuadBloomLOD(T,{geometry:source},(_T,_mesh,geometry)=>geometry);
+  assert.equal(far.depth,0);
+});
