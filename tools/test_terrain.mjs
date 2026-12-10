@@ -2173,3 +2173,37 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  assert.equal(count(true,'1',true),count(false,'1',true));
  console.log('SNU station clearance for whole bicycle symbols passed');
 }
+
+
+// Apply the existing SNU/KAIST crossing intervals to the photo-guided
+// Burke-Gilman centerline, without altering its dash phase or other layers.
+{
+ const {trailDashIntervals,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ assert.deepEqual(trailDashIntervals(0,8),[[0,1.7],[5.7,7.4]]);
+ assert.deepEqual(trailDashIntervals(0,8,1.79,8),[[5.7,7.4]]);
+ assert.deepEqual(trailDashIntervals(.5,2,0,.4),[[0,.4]]);
+ const ground=new T.PlaneGeometry(20,20,10,10);ground.rotateX(-Math.PI/2);
+ const points=[[0,0],[.25,0],[.5,0],[8,0]];
+ const crossing={id:2,points:[[.25,0],[.25,4]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const minPaint=(layer,includeCrossing,drape,bridge='no')=>{
+  const road={id:384194395,points,tags:{highway:'cycleway',surface:'asphalt',segregated:'yes',layer,bridge}};
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,includeCrossing?[road,crossing]:[road],()=>0,drape?ground:null);
+  if(!drape||bridge==='yes'){
+   assert(bins.yellow.length,'Missing trail dash instances');
+   return Math.min(...bins.yellow.map(b=>b[0]-(b[5]-.08)/2));
+  }
+  const mesh=scene.children.find(m=>m.name==='DEM-draped street yellow');
+  assert(mesh,'Missing trail dash mesh');
+  const p=mesh.geometry.attributes.position;
+  return Math.min(...Array.from({length:p.count},(_,i)=>p.getX(i)));
+ };
+ for(const drape of [false,true]){
+  assert(Math.abs(minPaint('0',false,drape))<1e-5,'Baseline trail phase');
+  assert(Math.abs(minPaint('0',true,drape)-5.7)<1e-5,'Same-layer crossing clears trail dash across short vertices');
+  assert(Math.abs(minPaint('1',true,drape))<1e-5,'Other layer retains trail paint');
+  assert(Math.abs(minPaint('0',true,drape,'yes'))<1e-5,'Bridge retains trail paint');
+ }
+ console.log('Burke-Gilman trail crossing paint clearance passed');
+}
