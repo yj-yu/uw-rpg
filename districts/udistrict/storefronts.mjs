@@ -370,9 +370,18 @@ export function planStorefronts(world,batchedIds){
   // invented 2 m minimum, or decorate a nonpositive/nonfinite roof.
   if(!Number.isFinite(shellHeight)||shellHeight<=0)continue;
   const h=Math.min(150,shellHeight);
+  // OSM may split one straight facade into several short edges at survey
+  // stations. Join only exactly collinear, same-direction edges for the
+  // frontage search. Keep the original ring for the shared shell foundation,
+  // occlusion, center and collision; never bridge a corner or a reversal.
+  const frontage=p.filter((v,i)=>{
+   const a=p[(i+p.length-1)%p.length],q=p[(i+1)%p.length];
+   const dx=v[0]-a[0],dz=v[1]-a[1],ex=q[0]-v[0],ez=q[1]-v[1];
+   return dx*ez-dz*ex!==0||dx*ex+dz*ez<=0;
+  });
   let best=null;
-  for(let i=0;i<p.length;i++){
-   const a=p[i],q=p[(i+1)%p.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
+  for(let i=0;i<frontage.length;i++){
+   const a=frontage[i],q=frontage[(i+1)%frontage.length],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
    if(!Number.isFinite(len)||len<4)continue;
    const n=[Math.sign(area)*dz/len,-Math.sign(area)*dx/len],mid=[(a[0]+q[0])/2,(a[1]+q[1])/2];
    // The Ave is split into many OSM ways. Match each bay to the actual
