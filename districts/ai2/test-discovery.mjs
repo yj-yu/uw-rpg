@@ -1667,3 +1667,31 @@ test('a valid dry island in other NHD water preserves Lake Union evidence; a mal
   const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,bad]});
   assert(q);assert.equal(q.waterEvidence,undefined);
 });
+
+test('dry checkpoint keeps its mapped shoreline datum but withholds a conflicting sampled approach',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,-20],[7,-20],[7,20],[-20,20],[-20,-20]],holes:[]};
+  for(const outer of [lake.outer,lake.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{...lake,outer}]});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,3);
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert(p.story.includes('Primary waterfront approach comparison unavailable'));
+    assert(!p.story.includes('Primary sampled ground minus model water:'));
+    assert(!p.story.includes('Primary sampled distance to this same mapped edge:'));
+    assert(!p.story.includes('Primary final-leg heading differs from this mapped edge axis'));
+    assert(p.story.includes('Alternative sampled ground minus model water:'));
+    assert(p.story.includes('Alternative sampled distance to this same mapped edge:'));
+  }
+});
+test('another NHD water part can contradict the local route without concealing the Lake Union checkpoint',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const other={name:'Other mapped water',level:5.669,outer:[[2,-5],[7,-5],[7,5],[2,5],[2,-5]],holes:[]};
+  for(const polygons of [[lake,other],[other,lake]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,18);
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert(!p.story.includes('Primary sampled ground minus model water:'));
+    assert(p.story.includes('Alternative sampled ground minus model water:'));
+  }
+});

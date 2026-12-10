@@ -588,6 +588,18 @@ export function concreteJointIntervals(distance,length,spacing){
  return intervals;
 }
 
+// SNU roads.js allowed/line and KAIST campus-roads.js laneLines both
+// clip paint against crossing intervals without restarting its station phase.
+// Retain the existing photo-guided UW trail dash length and period.
+export function trailDashIntervals(distance,length,paintStart=0,paintEnd=length){
+ const intervals=[];
+ for(let j=-distance;j<length;j+=5.7){
+  const start=Math.max(0,j,paintStart),end=Math.min(j+1.7,length,paintEnd);
+  if(end>start)intervals.push([start,end]);
+ }
+ return intervals;
+}
+
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
  // Shared filter protects both crossing clearances and the actual mesh builder.
  // Leave the source inventory and routing untouched.
@@ -621,11 +633,18 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  // KAIST makeWay drops near-duplicate input vertices; UW must keep short
  // mapped at-grade segments rather than dropping the entire strip and its
  // arc length. Use a 1 mm numerical guard for terrain-clipped pavement.
- function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')?(['joint','white','yellow'].includes(type)?1e-5:.001):.05))return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
+ function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
+ // KAIST campus-roads.js paint (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+ // retains clipped station intervals. SNU roads.js allowed/line (blob
+ // 28f85758013625e041b5ce5da5a14b522f88b880) also excludes crossing gaps.
+ // At-grade paint and joints use their exact clipped extent in the fallback,
+ // without the ordinary ribbon's 8 cm overlap (which leaks into those gaps).
+ const exactBand=['joint','white','yellow'].includes(type)&&!deck&&(!tags.bridge||tags.bridge==='no');
+ if(l<(exactBand?1e-5:drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')?.001:.05))return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
   const wx=-dz/l*width/2,wz=dx/l*width/2;
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
- }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
+ }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+(exactBand?0:.08),-Math.atan2(hb-ha,l)]);}
  for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const deck=bridgeDecks.get(String(r.id))?.deck||null;
  // KAIST makeWay removes repeated stations before joining pavement.
  // Only collapse exact duplicates for at-grade ribbons; retain short mapped
@@ -640,7 +659,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet&&
   crossingLayerKey([0,0],t)==='0|0,0'&&(!t.indoor||t.indoor==='no')&&
   (!t.area||t.area==='no')&&(!t.tunnel||t.tunnel==='no');
- const paintMargins=motor&&!deck&&crossingGaps.size?
+ const trailPaint=BGT_PICTURED_BIKE_WAYS.has(Number(r.id))&&kind==='cycleway'&&t.surface==='asphalt'&&t.segregated==='yes';
+ const paintMargins=(motor||trailPaint)&&!deck&&crossingGaps.size?
   crossingPaintMargins(points,p=>crossingGaps.get(crossingLayerKey(p,t)),streetSegmentMinimum(drape,deck,t)):null;
  const surface=roadSurface(t,motor);
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
@@ -703,7 +723,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   const nearCampus=Math.abs(a[0]+b[0])<950&&Math.abs(a[1]+b[1]+170)<1300;
   if(!deck&&(campusConcrete||concreteSidewalk&&nearCampus)){
    const spacing=campusConcrete?4.5:1.8;
-   if(drape&&(!t.bridge||t.bridge==='no')){
+   if(!t.bridge||t.bridge==='no'){
     for(const [start,end] of concreteJointIntervals(wayDistance,len,spacing)){
      strip('joint',point(start),point(end),w*.97,0,campusConcrete?.039:.045,t);
     }
@@ -711,14 +731,13 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
     strip('joint',point(Math.max(0,at-.016)),point(Math.min(len,at+.036)),w*.97,0,campusConcrete?.039:.045,t);
    }
   }
-  if(BGT_PICTURED_BIKE_WAYS.has(Number(r.id))&&kind==='cycleway'&&t.surface==='asphalt'&&t.segregated==='yes'){
-   for(let j=-trailDistance;j<len;j+=5.7){
-    const start=Math.max(0,j),end=Math.min(j+1.7,len);
-    if(end>start)strip('yellow',[a[0]+dx*start/len,a[1]+dz*start/len],[a[0]+dx*end/len,a[1]+dz*end/len],.083,0,.071,t,deck);
+  const [paintStart,paintEnd]=paintMargins?.[i-1]??[0,len];
+  if(trailPaint){
+   for(const [start,end] of trailDashIntervals(trailDistance,len,paintStart,paintEnd)){
+    strip('yellow',point(start),point(end),.083,0,.071,t,deck);
    }
    trailDistance=(trailDistance+len)%5.7;
   }
-  const [paintStart,paintEnd]=paintMargins?.[i-1]??[0,len];
   if(campusSharrow){
    const ux=dx/len,uz=dz/len;
    for(let at=12+(r.id%9)-sharrowDistance;at<len-1.4;at+=37){

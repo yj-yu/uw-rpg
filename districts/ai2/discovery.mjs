@@ -453,6 +453,12 @@ function pointOnMappedBoundary(p,r) {
   }
   return false;
 }
+// Exact boundary samples remain ambiguous rather than proving submergence.
+function strictlyInMappedWater(p, polygon) {
+  return ring(p[0],p[1],polygon.outer) &&
+    ![polygon.outer,...polygon.holes].some(r=>pointOnMappedBoundary(p,r)) &&
+    !polygon.holes.some(h=>ring(p[0],p[1],h));
+}
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   // Missing slots and invalid records can conceal a closer water part.
@@ -506,9 +512,7 @@ function attachWaterEvidence(target, terrain, world) {
     // checkpoint is strictly inside the validated mapped water polygon.
     // Keep exact-boundary observations and valid dry interior holes.
     const position=[target.x,target.z];
-    if(ring(target.x,target.z,lake.outer) &&
-       ![lake.outer,...lake.holes].some(r=>pointOnMappedBoundary(position,r)) &&
-       !lake.holes.some(h=>ring(target.x,target.z,h)))return;
+    if(strictlyInMappedWater(position,lake))return;
     for(const ring of [lake.outer,...lake.holes]){
       const kind=ring===lake.outer?'outer':'hole';
       for(let i=1;i<ring.length;i++){
@@ -531,28 +535,34 @@ function attachWaterEvidence(target, terrain, world) {
       }
     }
   }
-  // A model-dry checkpoint may also be submerged in a different NHD
-  // water body. Check the observation origin, not only the nearest Lake
-  // Union edge. Validate local topology before trusting a dry island.
-  const origin=[target.x,target.z];
-  for(const other of terrain.polygons){
-    if(other.name==='Lake Union')continue;
+  // Reuse the same mapped-water predicate for the checkpoint and the
+  // existing approach samples. The live wet/collision callbacks may
+  // disagree with NHD; preserve the checkpoint but never describe a
+  // contradictory approach as a dry waterfront observation.
+  const otherParts=terrain.polygons.filter(p=>p.name!=='Lake Union').map(p=>{
     let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
-    for(const [x,z] of other.outer){
+    for(const [x,z] of p.outer){
       minX=Math.min(minX,x);maxX=Math.max(maxX,x);
       minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
     }
-    if(origin[0]<minX||origin[0]>maxX||origin[1]<minZ||origin[1]>maxZ)continue;
-    if(!simpleBoundary(other.outer))return;
-    for(let i=0;i<other.holes.length;i++){
-      const hole=other.holes[i];
-      if(!simpleBoundary(hole)||!strictlyContainedHole(hole,other.outer))return;
-      for(let j=0;j<i;j++)if(!disjointHoles(hole,other.holes[j]))return;
+    return {p,minX,minZ,maxX,maxZ,valid:null};
+  });
+  function mappedDryPoints(points) {
+    if(points.some(p=>lakes.some(lake=>strictlyInMappedWater(p,lake))))return false;
+    for(const part of otherParts){
+      const {p,minX,minZ,maxX,maxZ}=part;
+      const local=points.filter(([x,z])=>x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ);
+      if(!local.length)continue;
+      if(part.valid===null){
+        part.valid=simpleBoundary(p.outer)&&p.holes.every((hole,i)=>
+          simpleBoundary(hole)&&strictlyContainedHole(hole,p.outer)&&
+          p.holes.slice(0,i).every(previous=>disjointHoles(hole,previous)));
+      }
+      if(!part.valid||local.some(q=>strictlyInMappedWater(q,p)))return false;
     }
-    if(ring(origin[0],origin[1],other.outer) &&
-       ![other.outer,...other.holes].some(r=>pointOnMappedBoundary(origin,r)) &&
-       !other.holes.some(h=>ring(origin[0],origin[1],h)))return;
+    return true;
   }
+  if(!mappedDryPoints([[target.x,target.z]]))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   // The named Lake Union edge can also be a seam against another NHD
@@ -626,6 +636,13 @@ function attachWaterEvidence(target, terrain, world) {
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
     source:'Washington Ecology NHD / USACE Seattle District'
   };
+  // This checks only the already sampled points, not continuous flood
+  // clearance or a replacement for the shared terrain collision system.
+  const conflicts=[];
+  for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
+    if(profile?.length&&!mappedDryPoints(profile.map(s=>s.xz)))conflicts.push(label);
+  }
+  if(conflicts.length)target.waterApproachConflicts=conflicts;
 }
 // Use the existing quest story slot so the journal does not need a second
 // renderer, save schema or reward path. These are virtual field notes, not
@@ -758,6 +775,9 @@ function withFieldNotes(target) {
   }
   if(target.waterEvidence){
     const w=target.waterEvidence;
+    const conflicts=target.waterApproachConflicts||[];
+    for(const label of conflicts)
+      notes.push(label+' waterfront approach comparison unavailable: sampled path conflicts with mapped water or has unresolved local NHD topology.');
     notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
     if(w.boundaryKind==='hole')notes.push('The nearest edge bounds an interior dry area in the mapped water polygon, not necessarily the mainland shoreline.');
     if(w.boundaryBearingDegrees!==null)
@@ -768,7 +788,7 @@ function withFieldNotes(target) {
       const axis=w.mappedBoundaryAxisDegrees;
       notes.push('Local mapped boundary segment axis: '+axis+'° (undirected, north = 0°).');
       for(const [label,approach] of [['Primary',target.approach],['Alternative',target.alternativeApproach]]){
-        if(!Number.isInteger(approach?.arrivalBearingDegrees))continue;
+        if(conflicts.includes(label)||!Number.isInteger(approach?.arrivalBearingDegrees))continue;
         const delta=((approach.arrivalBearingDegrees-axis)%180+180)%180;
         notes.push(label+' final-leg heading differs from this mapped edge axis by '+Math.min(delta,180-delta)+'°.');
       }
@@ -782,7 +802,7 @@ function withFieldNotes(target) {
         return Math.hypot(x-start[0]-f*dx,z-start[1]-f*dz);
       };
       for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
-        if(!profile?.length)continue;
+        if(conflicts.includes(label)||!profile?.length)continue;
         let low=Infinity,high=-Infinity;
         for(const sample of profile){
           const distance=segmentDistance(sample.xz);
@@ -806,7 +826,7 @@ function withFieldNotes(target) {
     // Use only the same independently validated local DEM samples. A low
     // dry-ground sample is not evidence of inundation or underwater depth.
     for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
-      if(!profile?.length)continue;
+      if(conflicts.includes(label)||!profile?.length)continue;
       const low=profile.reduce((a,b)=>b.modelElevationMetres<a.modelElevationMetres?b:a);
       const high=profile.reduce((a,b)=>b.modelElevationMetres>a.modelElevationMetres?b:a);
       const signed=v=>(Math.round(v*10)/10||0).toFixed(1);

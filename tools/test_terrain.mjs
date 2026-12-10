@@ -2096,7 +2096,7 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
   const road={id:1,points,tags:{highway:'primary',lanes:'2',sidewalk:'no',layer}};
   const scene=new T.Scene();
   const bins=buildStreets(T,scene,[road,crossing],()=>0,drape?ground:null);
-  if(!drape)return Math.min(...bins.yellow.map(b=>b[0]-(b[5]-.08)/2));
+  if(!drape)return Math.min(...bins.yellow.map(b=>b[0]-b[5]/2));
   const mesh=scene.children.find(m=>m.name==='DEM-draped street yellow');
   assert(mesh,'Missing centreline mesh');
   const p=mesh.geometry.attributes.position;
@@ -2172,4 +2172,106 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  // Sharrows are ground-layer only; keep their existing layer-zero restriction.
  assert.equal(count(true,'1',true),count(false,'1',true));
  console.log('SNU station clearance for whole bicycle symbols passed');
+}
+
+
+// Apply the existing SNU/KAIST crossing intervals to the photo-guided
+// Burke-Gilman centerline, without altering its dash phase or other layers.
+{
+ const {trailDashIntervals,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ assert.deepEqual(trailDashIntervals(0,8),[[0,1.7],[5.7,7.4]]);
+ assert.deepEqual(trailDashIntervals(0,8,1.79,8),[[5.7,7.4]]);
+ assert.deepEqual(trailDashIntervals(.5,2,0,.4),[[0,.4]]);
+ const ground=new T.PlaneGeometry(20,20,10,10);ground.rotateX(-Math.PI/2);
+ const points=[[0,0],[.25,0],[.5,0],[8,0]];
+ const crossing={id:2,points:[[.25,0],[.25,4]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const minPaint=(layer,includeCrossing,drape,bridge='no')=>{
+  const road={id:384194395,points,tags:{highway:'cycleway',surface:'asphalt',segregated:'yes',layer,bridge}};
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,includeCrossing?[road,crossing]:[road],()=>0,drape?ground:null);
+  if(!drape||bridge==='yes'){
+   assert(bins.yellow.length,'Missing trail dash instances');
+   return Math.min(...bins.yellow.map(b=>b[0]-(b[5]-(bridge==='yes'?.08:0))/2));
+  }
+  const mesh=scene.children.find(m=>m.name==='DEM-draped street yellow');
+  assert(mesh,'Missing trail dash mesh');
+  const p=mesh.geometry.attributes.position;
+  return Math.min(...Array.from({length:p.count},(_,i)=>p.getX(i)));
+ };
+ for(const drape of [false,true]){
+  assert(Math.abs(minPaint('0',false,drape))<1e-5,'Baseline trail phase');
+  assert(Math.abs(minPaint('0',true,drape)-5.7)<1e-5,'Same-layer crossing clears trail dash across short vertices');
+  assert(Math.abs(minPaint('1',true,drape))<1e-5,'Other layer retains trail paint');
+  assert(Math.abs(minPaint('0',true,drape,'yes'))<1e-5,'Bridge retains trail paint');
+ }
+ console.log('Burke-Gilman trail crossing paint clearance passed');
+}
+
+ // At-grade fallback joint bands must not grow by the ordinary ribbon overlap
+ // or disappear where a source vertex divides a narrow band. Synthetic road,
+ // not a survey of the actual Stevens Way concrete panels.
+ {
+  const {buildStreets}=await import('../systems/streets.js');
+  const T=await import('three');
+  const tags={highway:'residential',name:'Stevens Way',surface:'concrete'};
+  const run=(points,height=()=>0,ground=null,extra={})=>{
+   const scene=new T.Scene();
+   const bins=buildStreets(T,scene,[{id:123,points,tags:{...tags,...extra}}],height,ground);
+   return {scene,bins};
+  };
+  const near=(a,b)=>assert(Math.abs(a-b)<1e-5,`Joint band: ${a} vs ${b}`);
+  const cases=[[[0,0],[7,0]],[[0,0],[4.5,0],[7,0]],[[0,0],[4.4845,0],[4.5355,0],[7,0]],[[0,0],[4.48,0],[4.54,0],[7,0]]];
+  for(const points of cases){
+   const {bins,scene}=run(points);
+   assert(scene.children.find(m=>m.name==='Street joint'),'Missing fallback joint mesh');
+   near(Math.min(...bins.joint.map(b=>b[0]-b[5]/2)),4.484);
+   near(Math.max(...bins.joint.map(b=>b[0]+b[5]/2)),4.536);
+   near(bins.joint.reduce((sum,b)=>sum+b[5],0),.052);
+   near(run(points,x=>x*.1).bins.joint.reduce((sum,b)=>sum+b[5],0),.052*Math.hypot(1,.1));
+  }
+  const ground=new T.PlaneGeometry(20,20,10,10);ground.rotateX(-Math.PI/2);
+  const mesh=run(cases[1],()=>0,ground).scene.children.find(m=>m.name==='DEM-draped street joint');
+  assert(mesh,'Missing DEM joint mesh');
+  const p=mesh.geometry.attributes.position;
+  near(Math.min(...Array.from({length:p.count},(_,i)=>p.getX(i))),4.484);
+  near(Math.max(...Array.from({length:p.count},(_,i)=>p.getX(i))),4.536);
+  near(run(cases[0],()=>0,null,{bridge:'yes'}).bins.joint[0][5],.132);
+  console.log('Fallback concrete joint band continuity and DEM parity passed');
+ }
+
+// SNU allowed/line clips markings at crossing boundaries. The fallback
+// instance extents, not just their compensated station positions, must agree.
+// These are synthetic intervals, not measured Seattle markings.
+{
+ const {buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const crossing={id:2,points:[[0,0],[0,5]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const near=(a,b)=>assert(Math.abs(a-b)<1e-7,`Fallback paint extent: ${a} vs ${b}`);
+ const run=(roads,height=()=>0)=>buildStreets(T,new T.Scene(),roads,height);
+ const length=b=>b[5]*Math.cos(b[6]);
+ const left=b=>b[0]-length(b)/2,right=b=>b[0]+length(b)/2;
+ for(const reverse of [false,true])for(const slope of [0,.1,-.2])for(const layer of ['0','1']){
+  const points=[[0,0],[.25,0],[.5,0],[1,0],[2,0],[4,0],[20,0]];
+  if(reverse)points.reverse();
+  const {yellow}=run([{id:1,points,tags:{highway:'primary',lanes:'2',sidewalk:'no',layer}},crossing],x=>x*slope);
+  const expected=layer==='0'?1.54:0;
+  near(Math.min(...yellow.map(left)),expected);
+  near(Math.max(...yellow.map(right)),20);
+  near(yellow.reduce((sum,b)=>sum+length(b),0),2*(20-expected));
+ }
+ for(const split of [.67,.36,.5])for(const slope of [0,.1,-.2]){
+  const {white}=run([{...crossing,points:[[0,0],[split,0],[4,0]]}],x=>x*slope);
+  const first=white.filter(b=>b[0]<.8);
+  assert.equal(first.length,2,'Both clipped zebra fragments must survive');
+  near(Math.min(...first.map(left)),.35);
+  near(Math.max(...first.map(right)),.69);
+  near(first.reduce((sum,b)=>sum+length(b),0),.34);
+ }
+ for(const bridge of ['yes','no']){
+  const {yellow,asphalt}=run([{id:1,points:[[0,0],[7,0]],tags:{highway:'primary',lanes:'2',sidewalk:'no',bridge}}]);
+  near(yellow[0][5],bridge==='yes'?7.08:7);
+  near(asphalt[0][5],7.08);
+ }
+ console.log('Exact fallback paint intervals: crossing gaps, clipped zebra bars and slope parity passed');
 }
