@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageRibbonFaces,villagePlantSupport,villageBenchSupport,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantSupport,villageBenchSupport,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1720,4 +1720,53 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villageGardenSites(fixture,()=>true,height).length,0);
  assert.equal(villageGardenSites(fixture,clear,()=>NaN).length,0);
  console.log('Village sparse wider garden bounded infill verified:',sites.length);
+}
+
+
+// Exact garden ring replacement, using the existing KAIST foliage shader.
+{
+ const [cx,cz]=villageCenter(world),targets=world.areas.filter(a=>isVillageGardenGround(world,a));
+ assert(targets.length>0);
+ const ground=new T.PlaneGeometry(480,480,120,120).rotateX(-Math.PI/2).translate(cx,0,cz);
+ const p=ground.attributes.position;
+ for(let i=0;i<p.count;i++)p.setY(i,2+Math.sin(p.getX(i)*.17)*Math.cos(p.getZ(i)*.12));
+ ground.computeVertexNormals();
+ const canvas={getContext:()=>({fillRect(){},beginPath(){},ellipse(){},fill(){}})};
+ const before=JSON.stringify(world),scene=new T.Scene(),drape=promenadeDrape(ground);
+ const result=addVillageGardenGround(T,scene,world,()=>-999,ground,canvas);
+ assert.equal(result.meshes.length,targets.length);
+ assert.equal(result.landcoverData.areas.length,world.areas.length-targets.length);
+ assert.equal(result.landcoverData.trees,world.trees);
+ assert.equal(JSON.stringify(world),before);
+ for(const m of result.meshes){
+  assert.equal(m.material,result.meshes[0].material);
+  assert.equal(m.material.userData.uwLeafDetail,true);
+  assert.equal(m.material.side,T.DoubleSide);
+  assert.equal(m.name,'University Village mapped garden ground');
+  const a=targets.find(t=>t.id===m.userData.osmId),g=m.geometry,v=g.attributes.position,c=g.attributes.color;
+  assert(a&&g.index.count>0);
+  assert.deepEqual(villageTurfFaceIndices(v,g.index),Array.from(g.index.array));
+  const expected=new T.Color(0x7b9a66);
+  for(let i=0;i<v.count;i++){
+   const x=v.getX(i),z=v.getZ(i),tone=.965+.035*Math.sin(x*.19+z*.07)*Math.cos(z*.13);
+   assert(Math.abs(v.getY(i)-drape.height(x,z)-.045)<.0001);
+   assert(Math.abs(c.getX(i)-expected.r*tone)<1e-6);
+   assert(Math.abs(c.getY(i)-expected.g*tone)<1e-6);
+   assert(Math.abs(c.getZ(i)-expected.b*tone)<1e-6);
+  }
+  g.dispose();
+ }
+ const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+ result.meshes[0].material.onBeforeCompile(shader);
+ assert(shader.uniforms.leafDetail.value.isTexture);
+ assert(shader.vertexShader.includes('foliagePosition=position'));
+ assert(shader.fragmentShader.includes('texture2D(leafDetail'));
+ shader.uniforms.leafDetail.value.dispose();result.meshes[0].material.dispose();
+ assert.equal(addVillageGardenGround(T,new T.Scene(),world,()=>0,null,canvas).landcoverData,world);
+ const tiny=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(cx,0,cz);
+ assert.equal(addVillageGardenGround(T,new T.Scene(),world,()=>0,tiny,canvas).landcoverData,world);
+ tiny.dispose();ground.dispose();
+ for(const patch of [{surface:'paved'},{layer:'1'},{bridge:'yes'},{leisure:'park'}])
+  assert(!isVillageGardenGround(world,{...targets[0],tags:{...targets[0].tags,...patch}}));
+ console.log('Village mapped garden ground replacements:',targets.map(a=>a.id).join(','));
 }
