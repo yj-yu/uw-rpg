@@ -2012,3 +2012,26 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
   assert.deepEqual(planStorefronts({...source,roads:[...source.roads,malformed(service),service]})[0].visibleBays,[0,2,3]);
  }
 }
+
+
+ 
+// The production plan must use the shared level shell foundation, not a
+// sloping wall between only the frontage endpoints. Standalone hollow
+// fixtures above intentionally preserve their old linear-wall contract.
+{
+ const supported=planStorefronts(partialWorld);
+ assert.equal(supported.length,1);
+ assert.equal(supported[0].footprint.length,4);
+ const slope=(x,z)=>z===0?1.1:0;
+ const fitted=storefrontVertices(supported,slope);
+ const withoutRing=storefrontVertices(supported.map(({footprint,...p})=>p),slope);
+ assert.deepEqual(fitted.ids,[1]);
+ assert.deepEqual(withoutRing.ids,[1]);
+ const minY=data=>Math.min(...data.positions.filter((_,i)=>i%3===1));
+ assert.ok(Math.abs(minY(fitted)-.12)<1e-9);
+ assert.ok(Math.abs(minY(withoutRing)-.81)<1e-9);
+ assert.deepEqual(storefrontVertices(supported,(x,z)=>z===8?NaN:slope(x,z)).ids,[]);
+ const reversed={...partialWorld,buildings:partialWorld.buildings.map(b=>({...b,points:[...b.points].reverse()}))};
+ assert.deepEqual(planStorefronts(reversed),supported);
+ assert.deepEqual(storefrontVertices(planStorefronts(reversed),slope),fitted);
+}
