@@ -44,7 +44,22 @@ export function posePetal(row,age,height,object) {
   object.rotation.set(flutter,flutter*.7,-flutter*.51,'YXZ');
   // Fade at a terrain intersection as well as at the ordinary cycle ends.
   // This is a visual-only contact guard: no terrain or collision mutation.
-  const fade=Math.min(1,fall*13,(1-fall)*15,Math.max(0,(airborne-floor)/(2.5*row.size)));
+  let fade=Math.min(1,fall*13,(1-fall)*15,Math.max(0,(airborne-floor)/(2.5*row.size)));
+  // A tilted terrain triangle may rise under the edge of a rotating petal
+  // even when its center is above the DEM. Near contact, sample a ring at
+  // the full card's bounding radius; shrink the visible card against the
+  // highest sampled surface. Do not lift its center or alter the trajectory.
+  // Limit the extra DEM reads to the last four card widths above ground.
+  if(fade>0 && airborne-floor<4*row.size){
+    let edgeFloor=floor;
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      const y=height(x+Math.cos(a)*clearance,z+Math.sin(a)*clearance);
+      if(!Number.isFinite(y)){fade=0;break;}
+      edgeFloor=Math.max(edgeFloor,y+clearance);
+    }
+    fade=Math.min(fade,Math.max(0,(airborne-edgeFloor)/(2.5*row.size)));
+  }
   const size=row.size*fade;
   object.scale.set(size,size,size);
 }
