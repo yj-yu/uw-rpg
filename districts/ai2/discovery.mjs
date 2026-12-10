@@ -683,6 +683,15 @@ function withFieldNotes(target) {
     const uphillDifference=Math.round((o.maxSampledUphillGradePercent-alt.maxSampledUphillGradePercent)*10)/10;
     if(difference>=0 && uphillDifference>0)
       notes.push('Directional comparison: the alternative has a '+uphillDifference.toFixed(1)+' percentage point lower maximum sampled uphill grade, even though the primary has no greater maximum absolute grade. Compare descent as well; this is not an accessibility recommendation.');
+    // Compare cumulative effort at the displayed precision. A single
+    // maximum grade cannot tell which entry requires more total climbing.
+    const climbDifference=Math.round((a.sampledAscentMetres-alt.sampledAscentMetres)*10)/10;
+    if(climbDifference!==0){
+      const easier=climbDifference>0?'Alternative':'Primary';
+      notes.push('Cumulative ascent comparison: '+easier+' entry has '+Math.abs(climbDifference).toFixed(1)+' m less sampled climbing over the same 6 m path length.');
+    }else{
+      notes.push('Cumulative ascent comparison: both entries match at 0.1 m precision.');
+    }
     notes.push('Field task: compare cumulative ascent as well as maximum grade; neither determines accessibility.');
     const alternativeProfile=target.alternativeApproachProfile;
     if(alternativeProfile?.length){
