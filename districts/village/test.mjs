@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villagePlantSupport,villageBenchSupport,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageRibbonFaces,villagePlantSupport,villageBenchSupport,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1627,4 +1627,21 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert(!inVillage({origin},cx,cz,NaN));
  assert(!inVillage({origin},cx,cz,Infinity));
  console.log('Village circular planting and seating scope fixtures passed');
+}
+
+// A reversed miter can form a bow-tie even when both triangles have positive
+// absolute area. Keep the incoming segment filled and the original diagonal.
+{
+ const sides=[[[-1,0],[1,0]],[[-1,2],[1,2]],[[1,4],[-1,4]],[[1,2],[-1,2]]];
+ const faces=[...villageRibbonFaces(sides)];
+ assert.deepEqual(faces.slice(0,2),[[[1,0],[1,2],[-1,0]],[[-1,0],[1,2],[-1,2]]]);
+ const contains=([a,b,c],p)=>{
+  const cross=(u,v)=> (v[0]-u[0])*(p[1]-u[1])-(v[1]-u[1])*(p[0]-u[0]);
+  const signs=[cross(a,b),cross(b,c),cross(c,a)];
+  return signs.every(x=>x>=-1e-9)||signs.every(x=>x<=1e-9);
+ };
+ for(let x=-.95;x<1;x+=.1)for(let z=2.037;z<4;z+=.1)
+  assert(faces.slice(2,4).some(f=>contains(f,[x,z])),'Incoming reversal ribbon has a hole');
+ assert.deepEqual(sides[2],[[1,4],[-1,4]],'Do not mutate the shared miter stations');
+ console.log('Village reversed-miter ribbon coverage regression passed');
 }
