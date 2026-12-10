@@ -289,22 +289,34 @@ export function villagePavingFace(a,b,c,sample,lift){
  return face;
 }
 
+// Same exact rendered-XZ duplicate-face rule as villageTurfFaceIndices.
+// A repeated clipped face can conceal a missing equal-area face in the
+// coverage sum. Ignore only identical triangles, not merely nearby ones.
+function villagePavingFaceKey(face){
+ return face.map(([x,y,z])=>[Math.fround(x),Math.fround(z)].join(',')).sort().join(';');
+}
+
 export function pavingGeometry(T,roads,height,groundGeometry){
  const drape=promenadeDrape(groundGeometry);
  const bins=Array.from({length:2},()=>({pos:[],colors:[],uv:[]})),color=new T.Color();
  let bin=bins[0];
- function emitFace(a,b,c,sample,lift){
+ function emitFace(a,b,c,sample,lift,seen){
   const face=villagePavingFace(a,b,c,sample,lift);if(!face)return;
+  if(seen){
+   const key=villagePavingFaceKey(face);
+   if(seen.has(key))return;
+   seen.add(key);
+  }
   for(const [x,y,z] of face){
    bin.pos.push(x,y,z);bin.colors.push(color.r,color.g,color.b);
    // Derive world UVs from the same rendered coordinates as the DEM sample.
    bin.uv.push(x/.24,z/.24);
   }
  }
- function tri(a,b,c,tint,lift=.065){
+ function tri(a,b,c,tint,lift=.065,seen){
   if(!pavingBufferWinding(a,b,c))return;
   color.set(tint);
-  const emit=(p,q,r,sample)=>emitFace(p,q,r,sample,lift);
+  const emit=(p,q,r,sample)=>emitFace(p,q,r,sample,lift,seen);
   if(drape?.split([a,b,c],cell=>{
    for(let i=1;i+1<cell.length;i++)emit(cell[0],cell[i],cell[i+1],drape.height);
   }))return;
@@ -326,7 +338,7 @@ export function pavingGeometry(T,roads,height,groundGeometry){
   // Port Village #35's polygon fill using the shared KAIST area renderer.
   // A 13 mm render-only bias above ribbons preserves the tagged plaza finish.
   if(road.tags.area==='yes'){
-   const lift=.078,before=bin.pos.length;
+   const lift=.078,before=bin.pos.length,seen=new Set();
    // Reuse the Village turf coverage guard for the shared KAIST area fill.
    // A truthy appendPedestrianArea does not guarantee all faces survived.
    const ring=p.slice(0,-1).map(([x,z])=>new T.Vector2(x,z));
@@ -340,18 +352,18 @@ export function pavingGeometry(T,roads,height,groundGeometry){
      for(let j=0;j<shared.index.length;j+=3){
       const ids=shared.index.slice(j,j+3).map(i=>i*3);
       const [a,b,c]=ids.map(i=>[shared.position[i],shared.position[i+2]]);
-      emitFace(a,b,c,drape.height,lift);
+      emitFace(a,b,c,drape.height,lift,seen);
      }
      const emitted=new T.Float32BufferAttribute(bin.pos.slice(before),3);
      if(villageTurfCoverageOK(expected,villageTurfProjectedArea(emitted)))continue;
      // Discard all partial attributes before retrying the existing per-face
      // DEM clipper. Never leave duplicated or mismatched vertex attributes.
-     bin.pos.length=before;bin.colors.length=before;bin.uv.length=before/3*2;
+     bin.pos.length=before;bin.colors.length=before;bin.uv.length=before/3*2;seen.clear();
     }
    }
    // Same donor triangulation fallback for path areas, incomplete shared
    // area emission or unavailable DEM. Keep mapped coordinates and materials.
-   for(const [a,b,c] of triangles)tri(p[a],p[b],p[c],tint,lift);
+   for(const [a,b,c] of triangles)tri(p[a],p[b],p[c],tint,lift,seen);
    continue;
   }
   const rows=promenadeRows(p);

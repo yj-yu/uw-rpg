@@ -1526,3 +1526,44 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  normal.dispose();repaired.dispose();ground.dispose();
  console.log('Village plaza partial shared fill regression passed');
 }
+
+
+// Exact duplicate clipped faces must not compensate for a missing half of a
+// mapped plaza. Reuse the nonplanar DEM fixture, with equal-area source faces.
+{
+ const ground=new T.PlaneGeometry(8,8,2,2).rotateX(-Math.PI/2).translate(4,0,4);
+ [0,2,1,3,9,2,1,4,0].forEach((y,i)=>ground.attributes.position.setY(i,y));
+ const drape=promenadeDrape(ground);assert(drape);
+ const plaza={tags:{highway:'pedestrian',area:'yes',surface:'paving_stones'},points:[[2,2],[6,2],[6,6],[2,6],[2,2]]};
+ const snapshot=JSON.stringify(plaza);
+ const normal=pavingGeometry(T,[plaza],()=>-999,ground);
+ const keys=g=>{
+  const p=g.attributes.position,out=[];
+  for(let i=0;i<p.count;i+=3)out.push([0,1,2].map(j=>[p.getX(i+j),p.getZ(i+j)].join(',')).sort().join(';'));
+  return out;
+ };
+ assert.equal(new Set(keys(normal)).size,keys(normal).length);
+ for(const omit of [true,false]){
+  let calls=0;
+  const faulty={...T,ShapeUtils:{triangulateShape(ring,holes){
+   const faces=T.ShapeUtils.triangulateShape(ring,holes);
+   if(++calls!==2)return faces;
+   const duplicate=faces[0].slice().reverse();
+   return omit?[faces[0],duplicate]:[...faces,duplicate];
+  }}};
+  const repaired=pavingGeometry(faulty,[plaza],()=>-999,ground);
+  assert.equal(calls,2);
+  assert.equal(new Set(keys(repaired)).size,keys(repaired).length);
+  assert(Math.abs(villageTurfProjectedArea(repaired.attributes.position)-16)<.016);
+  assert.equal(repaired.attributes.color.count,repaired.attributes.position.count);
+  assert.equal(repaired.attributes.uv.count,repaired.attributes.position.count);
+  for(let i=0;i<repaired.attributes.position.count;i++){
+   const p=repaired.attributes.position;
+   assert(Math.abs(p.getY(i)-drape.height(p.getX(i),p.getZ(i))-.078)<1e-5);
+  }
+  repaired.dispose();
+ }
+ assert.equal(JSON.stringify(plaza),snapshot);
+ normal.dispose();ground.dispose();
+ console.log('Village duplicate plaza face coverage regression passed');
+}
