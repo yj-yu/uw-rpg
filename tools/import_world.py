@@ -49,6 +49,24 @@ def valid_lonlat(point):
     )
 
 
+# Adapt the tag-based road/area classification in both upstream
+# tools/build_campus.py (SNU f1fb7e958aa456ca32654ac65bac639a36836540,
+# KAIST 29c06fb21ae0208cf1993948851c16927cdf867b) to validate the
+# Seattle Overpass query response before accepting a mirror. Match the
+# query selectors, not the narrower rendering filters: an unsupported
+# waterway subtype, for example, is valid source data.
+def matches_layer(kind, tags, layer):
+    if layer in ("core", "core tile"):
+        return kind == "way" and any(k in tags for k in ("highway", "building"))
+    if layer == "landcover":
+        return kind == "way" and any(k in tags for k in ("landuse", "natural", "leisure", "water"))
+    if layer == "vegetation":
+        return tags.get("natural") == ("tree" if kind == "node" else "tree_row")
+    if layer == "waterways":
+        return kind == "way" and "waterway" in tags
+    return False
+
+
 def checked_elements(elements, layer):
     if not isinstance(elements, list):
         return None
@@ -61,6 +79,8 @@ def checked_elements(elements, layer):
                 or type(ident) is not int or ident <= 0
                 or not isinstance(tags, dict)
                 or not all(isinstance(k, str) and isinstance(v, str) for k, v in tags.items())):
+            return None
+        if not matches_layer(kind, tags, layer):
             return None
         if kind == "node":
             if not valid_lonlat(row):
