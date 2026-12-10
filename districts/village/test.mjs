@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1212,4 +1212,35 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  for(const key of ['position','color','uv'])assert.equal(bad.attributes[key].count,0);
  g.dispose();bad.dispose();
  console.log('Village Float32 pavement sample/attribute fixtures passed');
+}
+
+
+// The retained KAIST canopy positions have radial roughness, so their
+// original sphere normals no longer describe the actual triangles.
+// Join only seam copies within a single lobe, using area-weighted faces.
+{
+ const p=[0,0,0,1,0,0,0,1,0, 0,0,0,0,0,2,1,0,0];
+ const keys=['a','b','c','a','d','b'],fallback=Array(18).fill(0);
+ const n=villageShrubNormals(p,keys,fallback);
+ for(const j of [0,1,3,5]){
+  assert(Math.abs(n[3*j])<1e-12);
+  assert(Math.abs(n[3*j+1]-2/Math.sqrt(5))<1e-12);
+  assert(Math.abs(n[3*j+2]-1/Math.sqrt(5))<1e-12);
+ }
+ assert.deepEqual(n.slice(6,9),[0,0,1]);
+ assert.deepEqual(n.slice(12,15),[0,1,0]);
+ const g=villageShrubGeometry(T),pos=g.attributes.position,normal=g.attributes.normal;
+ assert.equal(pos.count,480);assert.equal(normal.count,pos.count);
+ for(let lobe=0;lobe<2;lobe++){
+  const seen=new Map();
+  for(let i=lobe*240;i<(lobe+1)*240;i++){
+   const a=new T.Vector3().fromBufferAttribute(normal,i);
+   assert(Math.abs(a.length()-1)<1e-6);
+   const key=[pos.getX(i),pos.getY(i),pos.getZ(i)].map(x=>Math.round(x*1e5)).join(',');
+   if(seen.has(key))assert(a.dot(seen.get(key))>.99999,'Shared lobe seam normal');
+   else seen.set(key,a);
+  }
+ }
+ g.dispose();
+ console.log('Village shrub area-weighted displaced normals verified');
 }
