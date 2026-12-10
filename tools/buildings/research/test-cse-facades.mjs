@@ -2341,6 +2341,39 @@ for(const b of hits){
  for(const a of p.panels){assert([a.x,a.y,a.z,a.w,a.ht,a.d,a.angle].every(Number.isFinite));assert(a.w>0&&a.ht>0&&a.d>0);assert(Number.isFinite(a.pitch??0));assert(Number.isFinite(a.roll??0));assert(a.y-a.ht/2>=-.001&&a.y+a.ht/2<=p.h+(a.roofFixture?(p.profile.kind==='lsb'?.31:p.profile.kind==='gates'?(a.roofPavilion?3.251:.79):p.profile.kind==='allen'?(a.allenPenthouse?1.601:.70):.29):.001));}
  const m=createResearchBuilding(T,b,12);
  m.updateMatrixWorld(true);
+ // LSB roof cap uses a pale metric membrane without affecting the wall or PV.
+ if(p.profile.kind==='lsb'){
+  const shell=m.children.find(c=>!c.isInstancedMesh);
+  const cap=shell.material[0],wall=shell.material[1];
+  assert.equal(cap.name,'LSB pale roof membrane');
+  assert.equal(cap.color.getHex(),0xffffff);
+  assert.equal(cap.roughness,.96);assert.equal(cap.bumpScale,.001);
+  assert(!wall.map);assert(!wall.bumpMap);
+  assert(cap.map.isDataTexture&&cap.bumpMap.isDataTexture);
+  for(const tex of [cap.map,cap.bumpMap]){
+   assert.equal(tex.image.width,128);assert.equal(tex.image.height,128);
+   assert.equal(tex.repeat.x,1/2.56);assert.equal(tex.repeat.y,1/2.56);
+   assert.equal(tex.wrapS,T.RepeatWrapping);assert.equal(tex.wrapT,T.RepeatWrapping);
+   assert(tex.generateMipmaps);
+  }
+  assert.equal(cap.map.colorSpace,T.SRGBColorSpace);
+  assert.equal(cap.bumpMap.colorSpace,T.NoColorSpace);
+  const pixels=cap.map.image.data;
+  for(let i=0;i<pixels.length;i+=4){
+   assert(pixels[i]>=183&&pixels[i]<=201);
+   assert.equal(pixels[i+1],pixels[i]);assert.equal(pixels[i+2],pixels[i]-2);
+   assert.equal(pixels[i+3],255);
+  }
+  assert(cap.bumpMap.image.data[0]>cap.bumpMap.image.data[4*4]);
+  const {position,normal,uv}=shell.geometry.attributes;
+  let n=0;
+  for(let i=0;i<position.count;i++)if(Math.abs(normal.getY(i))>.999){
+   assert(Math.abs(uv.getX(i)-position.getX(i))<1e-6);
+   assert(Math.abs(uv.getY(i)-position.getZ(i))<1e-6);n++;
+  }
+  assert(n>0);
+  assert(m.children.filter(c=>c.isInstancedMesh).every(c=>c.material!==cap));
+ }
  assert.equal(m.userData.height,p.h+(p.panels.some(a=>a.roofPavilion)?3.25:p.panels.some(a=>a.allenPenthouse)?1.60:0));
  if(p.profile.kind==='allen'){
   // Inspect the actual instance matrix: the local outward edge must be lower.

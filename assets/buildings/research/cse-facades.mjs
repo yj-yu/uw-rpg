@@ -1788,14 +1788,23 @@ function gatesClayRelief(T){
 // The UW RAIVN / Mortenson aerials show a pale granular main roof field.
 // Original deterministic aggregate texture; grain size and tones are estimates.
 // Reuse the existing mipmapped procedural masonry texture technique.
-function gatesRoofAggregate(T,material){
+function gatesRoofAggregate(T,material,membrane=false){
  const size=128,colors=new Uint8Array(size*size*4),height=new Uint8Array(colors.length);
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
   let seed=Math.imul(x+1,0x45d9f3b)^Math.imul(y+1,0x27d4eb2d);
   seed=Math.imul(seed^(seed>>>16),0x45d9f3b);seed=(seed^(seed>>>16))>>>0;
   const grain=(seed%47)-23, v=174+grain, i=(y*size+x)*4;
-  colors.set([v,v-4,v-11,255],i);
-  const h=128+grain*3;height.set([h,h,h,255],i);
+  // LSB aerials show a light roof beneath dark photovoltaic modules.
+  // Use a low-contrast original membrane approximation, not copied pixels.
+  // The periodic lap seam (2.56 m repeat) is an illustrative material cue.
+  if(membrane){
+   const seam=Math.min(x,size-x)<=1, tone=196+Math.round(grain/5)-(seam?8:0);
+   colors.set([tone,tone,tone-2,255],i);
+   const h=seam?140:128+Math.round(grain/4);height.set([h,h,h,255],i);
+  }else{
+   colors.set([v,v-4,v-11,255],i);
+   const h=128+grain*3;height.set([h,h,h,255],i);
+  }
  }
  const tex=(data,space)=>{
   const t=new T.DataTexture(data,size,size,T.RGBAFormat);
@@ -1805,7 +1814,7 @@ function gatesRoofAggregate(T,material){
   return t;
  };
  material.color.setHex(0xffffff);material.map=tex(colors,T.SRGBColorSpace);
- material.bumpMap=tex(height,T.NoColorSpace);material.bumpScale=.004;
+ material.bumpMap=tex(height,T.NoColorSpace);material.bumpScale=membrane?.001:.004;
 }
 
 // Only the outward rainscreen face is fluted. Keep box envelope and normals;
@@ -1908,6 +1917,9 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const materials=new Map();
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  if(profile.kind==="lsb")lsbTimber(T,mat("lsbCopper"));
+ // Keep roof finish separate from the existing dark roof fixtures.
+ const lsbCap=profile.kind==="lsb"?mat("roof").clone():null;
+ if(lsbCap){lsbCap.name="LSB pale roof membrane";lsbCap.roughness=.96;gatesRoofAggregate(T,lsbCap,true);}
  if(profile.kind==="gates"){
   gatesRoofAggregate(T,mat("gatesRoof"));
   const bump=gatesClayRelief(T);
@@ -1919,9 +1931,9 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
   if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell,base);
-  // Only the upper Gates shell uses the aggregate cap material. Explicit
-  // metric X/Z projection keeps the same tile scale across roof triangles.
-  if(profile.kind==="gates"&&cap===mat("gatesRoof")){
+  // Gates aggregate and LSB membrane caps use metric X/Z projection.
+  // Keep the same tile scale across roof triangles.
+  if((profile.kind==="gates"&&cap===mat("gatesRoof"))||cap===lsbCap){
    const {position,normal,uv}=shell.attributes;
    for(let i=0;i<position.count;i++)if(Math.abs(normal.getY(i))>.999)
     uv.setXY(i,position.getX(i),position.getZ(i));
@@ -1932,7 +1944,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  if(plan.lowerRing){
   addShell(plan.lowerRing,-footing,plan.splitY+footing,wall);
   addShell(ring,plan.splitY,h-plan.splitY,mat("gatesRoof"));
- }else addShell(ring,-footing,h+footing,mat("roof"));
+ }else addShell(ring,-footing,h+footing,lsbCap||mat("roof"));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
  for(const p of panels){const key=p.allenShadeGrille?"allenShadeGrille":profile.kind==="lsb"&&p.mat==="pv"&&!p.roofFixture?"pvFin":p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();
