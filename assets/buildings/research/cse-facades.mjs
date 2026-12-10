@@ -2012,6 +2012,16 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
     o.rotation.set(p.pitch||0,p.angle+(soffit?Math.PI/2:0),p.roll||0,'YXZ');
     o.scale.set(soffit?p.d:p.w,p.ht,soffit?p.w:p.d);
     o.updateMatrix();m.setMatrixAt(i,o.matrix);
+    // Natural timber panels vary slightly in tone. Stable metric-coordinate
+    // hashing avoids flicker or changing existing panels when a bay is added.
+    // Keep canopy boards in the same batch and preserve their grain direction.
+    if(profile.kind==="lsb"&&key==="lsbCopper"){
+     let hash=Math.imul(Math.round(p.x*100),0x45d9f3b)^Math.imul(Math.round(p.y*100),0x27d4eb2d)^Math.imul(Math.round(p.z*100),0x119de1f3);
+     hash=Math.imul(hash^(hash>>>16),0x45d9f3b);
+     const variation=((hash^(hash>>>16))>>>0)%9;
+     const tone=1-variation*.0175;
+     m.setColorAt(i,new T.Color(tone,tone,tone));
+    }
    });
   m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);
  }
