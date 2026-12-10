@@ -1119,6 +1119,28 @@ export function compactVillageTurf(position,faces){
  }
  return {vertices,indices};
 }
+// KAIST campus-surface-mesh.js clips each convex face to the terrain grid.
+// Compare the actual Float32 projected area before and after clipping; a
+// partly emitted parcel must not hide the existing shared landcover.
+// The 0.1% / 1 mm² allowance is a rendering tolerance, not a survey claim.
+export function villageTurfProjectedArea(position,indices=null){
+ const count=indices?indices.length:position.count;
+ if(count%3)return NaN;
+ let area=0;
+ const point=i=>[position.getX(i),position.getZ(i)];
+ for(let i=0;i<count;i+=3){
+  const ids=[0,1,2].map(j=>indices?indices[i+j]:i+j);
+  if(!ids.every(j=>Number.isInteger(j)&&j>=0&&j<position.count))return NaN;
+  const twice=pavingBufferWinding(...ids.map(point));
+  if(!Number.isFinite(twice))return NaN;
+  area+=Math.abs(twice)*.5;
+ }
+ return area;
+}
+export function villageTurfCoverageOK(expected,actual){
+ return Number.isFinite(expected)&&Number.isFinite(actual)&&expected>0&&actual>0&&
+  Math.abs(actual-expected)<=Math.max(.000001,expected*.001);
+}
 export function isVillageTurf(world,area){
  const t=area?.tags||{};
  return t.landuse==='grass'&&t.surface==='artificial_turf'&&isGroundTagged(t)&&
@@ -1140,9 +1162,10 @@ export function addVillageTurf(T,scene,world,height,ground){
   area.points.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));
   shape.closePath();
   const flat=new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
+  const expected=villageTurfProjectedArea(flat.attributes.position,flat.index?.array);
   const g=drapeTriangles(T,flat,ground,drape.height);flat.dispose();
   const faces=villageTurfFaceIndices(g.attributes.position,g.index);
-  if(!faces.length){g.dispose();continue;}
+  if(!faces.length||!villageTurfCoverageOK(expected,villageTurfProjectedArea(g.attributes.position,faces))){g.dispose();continue;}
   const compact=compactVillageTurf(g.attributes.position,faces);
   g.setAttribute('position',new T.Float32BufferAttribute(compact.vertices,3));
   g.setIndex(compact.indices);
