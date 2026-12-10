@@ -40,7 +40,8 @@ export function appendPedestrianArea(T,dest,points,tags,height,offset,drape){
 function addRibbonBend(dest,a,b,c,radius,height,offset,drape){
  const ux=b[0]-a[0],uz=b[1]-a[1],vx=c[0]-b[0],vz=c[1]-b[1];
  const first=Math.hypot(ux,uz),second=Math.hypot(vx,vz);
- if(first<.05||second<.05)return;
+ // Match the at-grade strip minimum: a short mapped leg still needs its outer join.
+ if(first<.001||second<.001)return;
  const turn=Math.atan2(ux*vz-uz*vx,ux*vx+uz*vz);
  if(Math.abs(turn)<.025||Math.abs(turn)>Math.PI-.05)return;
  // The inside edges already overlap. Close only the outside wedge.
