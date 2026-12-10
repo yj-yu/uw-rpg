@@ -2148,3 +2148,28 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  }
  console.log('Closed OSM station seam crossing paint regression passed');
 }
+
+ 
+// Whole bicycle symbols use the same SNU station clearance as lane paint.
+// Keep the mapped road geometry and layer-specific crossing behavior.
+{
+ const {sharrowFitsPaint,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ assert(sharrowFitsPaint(12,0,14));
+ assert(!sharrowFitsPaint(12,0,11.16));
+ assert(!sharrowFitsPaint(12,11,14));
+ assert(!sharrowFitsPaint(12,0,13.3));
+ const ground=new T.PlaneGeometry(120,40,60,20);ground.rotateX(-Math.PI/2);
+ const crossing={id:2,points:[[14,0],[14,5]],tags:{highway:'footway',footway:'crossing',width:'4','crossing:markings':'zebra'}};
+ const count=(shared,layer,includeCrossing)=>{
+  const road={id:9,points:[[0,0],[14,0],[50,0]],tags:{name:'Stevens Way',highway:'secondary',lanes:'2',width:'6',sidewalk:'no',layer,...(shared?{cycleway:'shared_lane'}:{})}};
+  const scene=new T.Scene();
+  buildStreets(T,scene,includeCrossing?[road,crossing]:[road],()=>0,ground);
+  return scene.children.find(m=>m.name==='DEM-draped street white')?.geometry.attributes.position.count??0;
+ };
+ assert(count(true,'0',false)>count(false,'0',false),'Baseline mapped symbol must render');
+ assert.equal(count(true,'0',true),count(false,'0',true),'Suppress whole symbol near same-layer crossing');
+ // Sharrows are ground-layer only; keep their existing layer-zero restriction.
+ assert.equal(count(true,'1',true),count(false,'1',true));
+ console.log('SNU station clearance for whole bicycle symbols passed');
+}
