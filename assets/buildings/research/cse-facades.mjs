@@ -1495,7 +1495,11 @@ export function researchPlan(b) {
        // Keep the existing terracotta piers, glazing, and roof datum intact.
        const rail=.055;
        for(const y of [.24+rail/2,2.90-rail/2])
-        place("black",(left+right)/2,.085,right-left,rail,.05,"glazingRail",y);
+        place("black",(left+right)/2,.085,right-left+.070,rail,.05,"glazingRail",y);
+       // Close the 35 mm reveals at each pier with an estimated 55 mm jamb.
+       // A 10 mm lap on either side hides the joint; reuse the black frame batch.
+       for(const edge of [left-.0175,right+.0175])
+        place("black",edge,.085,.055,2.66-2*rail,.05,"glazingJamb",1.57);
        // Estimated dark intermediate glazing profile, seated between head and sill.
        place("black",(left+right)/2,.085,.065,2.66-2*rail,.05,"glazingMullion",1.57);
       }

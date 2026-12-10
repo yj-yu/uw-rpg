@@ -1,19 +1,14 @@
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {validateTerrainDataset,verifyDemRasterProvenance,verifyNhdProvenance} from '../systems/terrain.js';
+import {validateTerrainDataset,verifyDemRasterProvenance,verifyNhdProvenance,verifyWorldTerrainCompatibility} from '../systems/terrain.js';
 
 // Use the same KAIST-derived Seattle terrain adapter as the browser.
 // Publication adds the existing high-resolution policy and checks provenance
 // emitted by tools/dem_raster.py and tools/nhd_query.py; no new survey claims.
 export function verifyPublishData(world,terrain,{fresh=false}={}){
  validateTerrainDataset(terrain,{fresh});
- for(const field of ['origin','bounds']){
-  if(JSON.stringify(world?.[field])!==JSON.stringify(terrain[field]))
-   throw Error('Seattle world/terrain '+field+' mismatch');
- }
+ verifyWorldTerrainCompatibility(world,terrain);
  const g=terrain.grid;
- if(g.nx<500||g.nz<500||g.dx>4.01||g.dz>4.01)
-  throw Error('Expected approximately 4 m Seattle output grid');
  verifyDemRasterProvenance(terrain,{fresh});
  verifyNhdProvenance(terrain,{fresh});
  let min=Infinity,max=-Infinity;

@@ -669,7 +669,9 @@ for(const b of hits){
    }
   }
   const pavilion=p.panels.filter(a=>a.roofPavilion);
-  assert.equal(pavilion.length,126);
+  assert.equal(pavilion.length,174);
+  const jambs=pavilion.filter(a=>a.roofPavilion==='glazingJamb');
+  assert.equal(jambs.length,48);
   const mullions=pavilion.filter(a=>a.roofPavilion==='glazingMullion');
   assert.equal(mullions.length,24);
   const glazingRails=pavilion.filter(a=>a.roofPavilion==='glazingRail');
@@ -719,8 +721,18 @@ for(const b of hits){
    assert.equal(q.y,g.y);
    assert(Math.abs(q.ht+2*.055-g.ht)<1e-8);
    for(const r of rails)assert(Math.abs(Math.abs(r.y-q.y)-r.ht/2-q.ht/2)<1e-8);
+   const sides=jambs.filter(q=>q.angle===g.angle&&
+    Math.abs((q.x-g.x)*nX+(q.z-g.z)*nZ-.045)<1e-7&&
+    Math.abs(Math.abs((q.x-g.x)*uX+(q.z-g.z)*uZ)-g.w/2-.0175)<1e-7);
+   assert.equal(sides.length,2);
+   for(const j of sides){
+    assert.equal(j.mat,'black');assert.equal(j.w,.055);assert.equal(j.d,.05);
+    assert.equal(j.y,g.y);assert(Math.abs(j.ht+2*.055-g.ht)<1e-8);
+    assert(Math.abs(j.w/2-.0175-.010)<1e-8);
+    for(const r of rails)assert(Math.abs(Math.abs(r.y-j.y)-r.ht/2-j.ht/2)<1e-8);
+   }
    for(const q of rails){
-    assert.equal(q.mat,'black');assert.equal(q.w,g.w);
+    assert.equal(q.mat,'black');assert(Math.abs(q.w-g.w-.070)<1e-8);
     assert.equal(q.ht,.055);assert.equal(q.d,.05);
     assert(Math.abs(Math.abs(q.y-g.y)+q.ht/2-g.ht/2)<1e-7);
     // Rails project outward, never behind the glazing or beyond its bay.
