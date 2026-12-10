@@ -2071,3 +2071,23 @@ for(const layer of ['0',0,undefined])assert.deepEqual(planStorefronts(tagFixture
    assert.deepEqual(planStorefronts(input(points,{...tags,...extra})),full);
  }
 }
+
+
+// Multi-bay glass varies gently without changing geometry or material groups.
+// Keep the original full-facade bay index when adjacent bays are obstructed.
+const variedFixture={...fixture,q:[7.7,0],len:7.7,center:[3.85,5]};
+const variedGlass=storefrontVertices([variedFixture],()=>0);
+const bayGreen=(mesh,i)=>{
+ const left=.25+i*2.4,right=left+2.4;
+ return new Set(mesh.materialIndices[2].filter(j=>mesh.positions[j*3]>left&&mesh.positions[j*3]<right).map(j=>mesh.colors[j*3+1]));
+};
+for(const [i,shade] of [[0,1],[1,.88],[2,1.10]]){
+ assert.deepEqual([...bayGreen(variedGlass,i)].sort(),[.19,.25,.31,.30,.42].map(v=>v*shade).sort());
+ const partialGlass=storefrontVertices([{...variedFixture,visibleBays:[i]}],()=>0);
+ assert.deepEqual([...bayGreen(partialGlass,i)].sort(),[...bayGreen(variedGlass,i)].sort());
+}
+const vacantVaried=storefrontVertices([{...variedFixture,vacant:true}],()=>0);
+assert.deepEqual(vacantVaried.positions,variedGlass.positions);
+assert.deepEqual(vacantVaried.materialIndices,variedGlass.materialIndices);
+for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
+ assert.equal(vacantVaried.colors[j*3+k],variedGlass.colors[j*3+k]*.65);
