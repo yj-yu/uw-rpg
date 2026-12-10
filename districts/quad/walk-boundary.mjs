@@ -17,6 +17,13 @@ export const WALK_EXTENT = [-6, -9, 165, 53];
 // Use the existing UW systems/streets.js default footway width (2.1 m), not a measured width.
 // The short 478369103 link meets mapped steps 478369102; do not extend its caps onto the stairs.
 const PATH_WIDTHS = new Map([
+  // Four mapped paving_stones links entering the Quad's lateral edges.
+  // Reuse streets.js's 2.1 m default footway width, not a surveyed dimension.
+  // The existing KAIST clipper trims the continuation outside the Quad.
+  [396591843, 2.1],
+  [396591846, 2.1],
+  [835345048, 2.1],
+  [967100812, 2.1],
   [30922562, 2.1],
   [30925028, 2.1],
   [478369103, 2.1],
