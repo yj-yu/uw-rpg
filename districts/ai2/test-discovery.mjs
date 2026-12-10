@@ -1412,3 +1412,24 @@ test('a distinctly nearer interior edge retains its mapped axis',()=>{
   assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,90);
   assert(p.story.includes('Local mapped boundary segment axis: 90°'));
 });
+
+test('equally near separate shoreline points do not give a unique compass direction',()=>{
+  const w={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  const north={name:'Lake Union',level:5.669,outer:[[-4,-18],[4,-18],[4,-8],[-4,-8],[-4,-18]],holes:[]};
+  const east={name:'Lake Union',level:5.669,outer:[[8,-4],[18,-4],[18,4],[8,4],[8,-4]],holes:[]};
+  const terrain={...terrainStub(()=>7),polygons:[north,east]};
+  const [p]=append([],w,open,terrain);
+  assert.equal(p.waterEvidence.boundaryBearingDegrees,null);
+  assert(p.story.includes('no unique compass bearing'));
+  assert(!p.story.includes('Model bearing to mapped boundary:'));
+  assert.deepEqual(append([],w,open,{...terrain,polygons:[east,north].map(v=>({...v,outer:v.outer.slice().reverse()}))}),[p]);
+});
+test('a unique nearest vertex preserves its compass direction despite two touching edges',()=>{
+  const w={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[8,-8],[18,-8],[18,-18],[8,-18],[8,-8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.deepEqual(p.waterEvidence.nearestMappedBoundaryXZ,[8,-8]);
+  assert.equal(p.waterEvidence.boundaryBearingDegrees,45);
+  assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,undefined);
+  assert(!p.story.includes('no unique compass bearing'));
+});

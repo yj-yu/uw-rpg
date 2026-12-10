@@ -26,6 +26,19 @@ export function validateGrid(g){
     !Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
     !denseEvery(g.heights,h=>Number.isFinite(h)&&h>=-100&&h<=300))throw Error('Invalid Seattle DEM');
 }
+// Shared publication/runtime contract for the real Seattle world. Keep the
+// low-level KAIST-derived mesh usable with small synthetic test grids.
+export function verifyWorldTerrainCompatibility(world,terrain){
+ for(const field of ['origin','bounds']){
+  if(JSON.stringify(world?.[field])!==JSON.stringify(terrain?.[field]))
+   throw Error('Seattle world/terrain '+field+' mismatch');
+ }
+ const g=terrain?.grid;
+ if(!g||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<500||g.nz<500||
+    !Number.isFinite(g.dx)||!Number.isFinite(g.dz)||g.dx<=0||g.dz<=0||g.dx>4.01||g.dz>4.01)
+  throw Error('Expected approximately 4 m Seattle output grid');
+}
+
 // Reuse the existing UW publication extent guard at runtime as well. It
 // validates the independent NHD inventory, not optional OSM overlays.
 function verifyHydrographyExtent(terrain){
@@ -338,6 +351,38 @@ export function verifyDemRasterProvenance(terrain,{fresh=false}={}){
  }
 }
 
+// Keep Washington Ecology source identity checks identical in Pages and
+// runtime. Run on original NHD parts, never on the appended OSM overlay.
+export function verifyNhdProvenance(terrain,{fresh=false}={}){
+ const nhd=terrain.nhdQuery;
+ for(const [layer,parts] of [['49',terrain.water],['48',terrain.waterways]]){
+  const row=nhd?.[layer];
+  if(fresh||nhd!==undefined){
+   if(!row||!Number.isSafeInteger(row.matchedFeatures)||row.matchedFeatures<0||
+      row.matchedFeatures!==row.retrievedFeatures)
+    throw Error('Incomplete NHD layer '+layer+' provenance');
+  }
+  // Older verified snapshots predate per-part source IDs. Once any of the
+  // new fields are present, require the complete contract for that layer.
+  // Multiple clipped parts can legitimately share one original object ID.
+  if(fresh||row?.renderedParts!==undefined||parts.some(p=>p.source!==undefined)){
+   if(!row||typeof row.objectIdField!=='string'||!row.objectIdField.trim()||
+      row.renderedParts!==parts.length)
+    throw Error('Invalid NHD layer '+layer+' rendered part provenance');
+   const ids=new Set();
+   for(const part of parts){
+    const source=part.source;
+    if(!source||source.layer!==Number(layer)||source.objectIdField!==row.objectIdField||
+       !Number.isSafeInteger(source.objectId))
+     throw Error('Invalid NHD layer '+layer+' source identity');
+    ids.add(source.objectId);
+   }
+   if(ids.size>row.retrievedFeatures)
+    throw Error('NHD layer '+layer+' source identities exceed retrieved features');
+  }
+ }
+}
+
 export function terrainFlowlines(data,osmWays=[]){
  // Validate the original USGS/NHD payload before optional OSM lines are
  // appended. Missing NHD must not be disguised by a valid OSM inventory.
@@ -349,6 +394,7 @@ export function terrainFlowlines(data,osmWays=[]){
 export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
  const lines=terrainFlowlines(data,osmWays);
  verifyDemRasterProvenance(data);
+ verifyNhdProvenance(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
  const polygons=(data.water||[]).map(waterBounds);
  const waterAt=makeWaterLookup(polygons);

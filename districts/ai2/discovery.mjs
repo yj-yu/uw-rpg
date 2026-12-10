@@ -513,8 +513,8 @@ function attachWaterEvidence(target, terrain, world) {
         const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
         if(!Number.isFinite(d))continue;
         const segment=[start,end];
-        if(d<distance)nearEdges=nearEdges.filter(v=>v<=d+axisTieEpsilon);
-        if(d<=distance+axisTieEpsilon)nearEdges.push(d);
+        if(d<distance)nearEdges=nearEdges.filter(v=>v.distance<=d+axisTieEpsilon);
+        if(d<=distance+axisTieEpsilon)nearEdges.push({distance:d,x,z});
         if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
           distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
         }
@@ -559,6 +559,9 @@ function attachWaterEvidence(target, terrain, world) {
   const [start,end]=nearestSegment;
   const interior=nearEdges.length===1 && distance>1e-6 && [start,end].every(p=>Math.hypot(nearest[0]-p[0],nearest[1]-p[1])>.002);
   const axis=interior?(Math.round(Math.atan2(end[0]-start[0],start[1]-end[1])*180/Math.PI)%180+180)%180:null;
+  // Multiple distinct closest points do not define one compass direction.
+  // Adjacent segments sharing the same nearest vertex still do.
+  const uniqueBearing=distance>1e-6 && nearEdges.every(v=>Math.hypot(v.x-nearest[0],v.z-nearest[1])<=axisTieEpsilon);
   target.waterEvidence={
     waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:lakes[0].level,
@@ -569,7 +572,7 @@ function attachWaterEvidence(target, terrain, world) {
     boundaryKind,
     mappedBoundarySegmentXZ:nearestSegment.map(p=>p.slice()),
     ...(axis===null?{}:{mappedBoundaryAxisDegrees:axis}),
-    boundaryBearingDegrees:distance<1e-6?null:
+    boundaryBearingDegrees:!uniqueBearing?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
     source:'Washington Ecology NHD / USACE Seattle District'
@@ -686,6 +689,8 @@ function withFieldNotes(target) {
     if(w.boundaryKind==='hole')notes.push('The nearest edge bounds an interior dry area in the mapped water polygon, not necessarily the mainland shoreline.');
     if(w.boundaryBearingDegrees!==null)
       notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
+    else if(w.mappedBoundaryDistanceMetres>0)
+      notes.push('Multiple equally near mapped points; no unique compass bearing.');
     if(Number.isInteger(w.mappedBoundaryAxisDegrees)){
       const axis=w.mappedBoundaryAxisDegrees;
       notes.push('Local mapped boundary segment axis: '+axis+'° (undirected, north = 0°).');
