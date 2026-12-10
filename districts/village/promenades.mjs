@@ -790,6 +790,31 @@ export function villageGardenSites(world,blocked,height){
 // Direct shrub-only extraction of KAIST campus-planting.js foliage(false),
 // blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5. Retain donor lobe dimensions,
 // procedural vertex shading and normal transforms; no campus positions.
+// Smooth the actual displaced KAIST donor triangles, per lobe. Keep the
+// non-indexed mesh, original vertex colors and exact rendered positions.
+// As with the donor's shared-vertex displacement, seam copies use the same
+// source vertex key; only their normals are joined, never separate lobes.
+export function villageShrubNormals(positions,keys,fallback){
+ const sums=new Map();
+ for(let i=0;i<positions.length;i+=9){
+  const ax=positions[i],ay=positions[i+1],az=positions[i+2];
+  const ux=positions[i+3]-ax,uy=positions[i+4]-ay,uz=positions[i+5]-az;
+  const vx=positions[i+6]-ax,vy=positions[i+7]-ay,vz=positions[i+8]-az;
+  const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+  for(let j=i/3;j<i/3+3;j++){
+   const key=keys[j],n=sums.get(key)||[0,0,0];
+   n[0]+=nx;n[1]+=ny;n[2]+=nz;sums.set(key,n);
+  }
+ }
+ const normals=[];
+ for(let i=0;i<keys.length;i++){
+  const n=sums.get(keys[i]),len=Math.hypot(...n);
+  if(len>0&&Number.isFinite(len))normals.push(n[0]/len,n[1]/len,n[2]/len);
+  else normals.push(...fallback.slice(i*3,i*3+3));
+ }
+ return normals;
+}
+
 export function villageShrubGeometry(T) {
       const v=new T.Vector3(),m=new T.Matrix4();
       const positions = [],
@@ -799,6 +824,7 @@ export function villageShrubGeometry(T) {
       function add(geo, tr, tint, leaves) {
         const matrix = new T.Matrix3().getNormalMatrix(tr),
           color = new T.Color(tint);
+        const start=positions.length,keys=[];
         const pos = geo.attributes.position,
           normal = geo.attributes.normal,
           attribute = geo.index,
@@ -806,6 +832,7 @@ export function villageShrubGeometry(T) {
         for (let j = 0; j < count; j++) {
           const i = attribute ? attribute.getX(j) : j;
           v.fromBufferAttribute(pos, i);
+          keys.push([v.x,v.y,v.z].map(a=>Math.round(a*1e6)).join(','));
           const rough = Math.sin(v.x * 12 + v.y * 4) * Math.cos(v.z * 9 - v.y * 8);
           if (leaves) v.multiplyScalar(1 + 0.091 * rough);
           v.applyMatrix4(tr);
@@ -816,6 +843,10 @@ export function villageShrubGeometry(T) {
           colors.push(color.r * tintFactor, color.g * tintFactor, color.b * tintFactor);
           v.fromBufferAttribute(normal, i).applyMatrix3(matrix).normalize();
           normals.push(v.x, v.y, v.z);
+        }
+        if(leaves){
+          const smooth=villageShrubNormals(positions.slice(start),keys,normals.slice(start));
+          normals.splice(start,smooth.length,...smooth);
         }
         geo.dispose();
       }
