@@ -1021,3 +1021,41 @@ console.log('Retry preserves mounted views and skips redundant writes without lo
   }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
  }
  console.log('Codex navigation moves keyboard focus to the newly mounted view');
+
+
+ // An open quiz must reflect map and other-tab changes without losing answers.
+ {
+  const key='uw-campus-codex-v1',values=new Map(),events=new Map();let tick,writes=0;
+  class QuizStateEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';}
+   append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+   setAttribute(k,v){this[k]=v} addEventListener(){} showModal(){this.open=true} close(){this.open=false}
+   focus(){document.activeElement=this}
+  }
+  const doc={body:new QuizStateEl('body'),createElement:t=>new QuizStateEl(t),visibilityState:'visible',
+   defaultView:{addEventListener:(k,f)=>events.set(k,f),removeEventListener:k=>events.delete(k),
+    setInterval:f=>{tick=f;return 1},clearInterval:()=>{tick=null}}};
+  const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+  try{
+   globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;values.set(k,v)}};
+   const card=LORE.find(c=>c.title==='A Grove in Bloom'),points=[{name:card.place}],progress={state:{visited:[]}};
+   const ui=mountCodex({progress,landmarks:points});ui.open();
+   const walk=e=>[e,...e.children.flatMap(walk)],find=(tag,t)=>walk(doc.body).find(e=>e.tag===tag&&e.textContent===t);
+   find('button',card.title).onclick();
+   const label=find('p','Visit '+card.place+' to earn its stamp');
+   assert.ok(label);assert.equal(label.role,'status');
+   const wrong=find('button',card.options[(card.answer+1)%card.options.length]);wrong.focus();wrong.onclick();
+   const feedback=find('p','Not quite. Read the story and try again.');assert.ok(feedback);
+   progress.state.visited.push(card.place);tick();
+   assert.equal(label.textContent,'Ready to answer');assert.equal(doc.activeElement,wrong);
+   assert.equal(find('p','Not quite. Read the story and try again.'),feedback);
+   points.length=0;tick();assert.equal(label.textContent,'Map stop unavailable in this build');
+   values.set(key,JSON.stringify({[card.id]:true}));events.get('storage')({key});
+   assert.equal(label.textContent,'Stamp collected');assert.equal(ui.count,1);assert.equal(writes,0);
+   assert.equal(doc.activeElement,wrong);assert.equal(find('p','Stamp collected'),label);
+   find('button','All cards').onclick();assert.ok(!walk(doc.body).includes(label));
+   find('button','✓ '+card.title).onclick();assert.ok(find('p','Stamp collected'));
+   find('button','Close').onclick();assert.equal(tick,null);
+  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+ }
+ console.log('Open quiz availability refresh preserves feedback and focus');
