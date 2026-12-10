@@ -1,5 +1,5 @@
 // Original UW adaptation: keep cutout blossom coverage stable across mip levels.
-// Base RGB/alpha is unchanged. RGB is averaged using alpha as a weight so
+// Base alpha and all nonzero-alpha RGB are unchanged. RGB is averaged using alpha as a weight so
 // transparent texels do not tint the visible edges of the cards.
 // DataTexture is sRGB: filter radiance in linear light before encoding each mip.
 const SRGB_TO_LINEAR = Float64Array.from({length:256},(_,i)=>{
@@ -12,6 +12,26 @@ function encodeSRGB(c){
 }
 export const BLOSSOM_ALPHA_TEST = .23;
 
+function padClearTexels(pixels, sums, n) {
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y*n+x)*4;
+    if (sums[i+3] !== 0) continue;
+    let alpha=0, red=0, green=0, blue=0;
+    for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++) {
+      const xx=x+dx, yy=y+dy;
+      if (xx<0 || xx>=n || yy<0 || yy>=n) continue;
+      const j=(yy*n+xx)*4;
+      alpha+=sums[j+3]; red+=sums[j];
+      green+=sums[j+1]; blue+=sums[j+2];
+    }
+    if (alpha>0) {
+      pixels[i]=encodeSRGB(red/alpha);
+      pixels[i+1]=encodeSRGB(green/alpha);
+      pixels[i+2]=encodeSRGB(blue/alpha);
+    }
+  }
+}
+
 export function blossomMipmaps(data, size) {
   if (!Number.isInteger(size) || size < 1 || (size & (size - 1)) ||
       data.length !== size * size * 4) throw new RangeError('Expected square power-of-two RGBA texture');
@@ -19,7 +39,6 @@ export function blossomMipmaps(data, size) {
   let covered = 0;
   for (let i = 3; i < data.length; i += 4) if (data[i] >= threshold) covered++;
   const coverage = covered / (size * size);
-  const levels = [{data, width:size, height:size}];
   // Carry unquantized linear RGB × alpha and alpha sums between levels.
   // Only the uploaded bytes are rounded, never the next filter's input.
   let sums = new Float64Array(data.length);
@@ -28,6 +47,16 @@ export function blossomMipmaps(data, size) {
     for (let c = 0; c < 3; c++) sums[i+c] = SRGB_TO_LINEAR[data[i+c]]*a;
     sums[i+3] = a;
   }
+  // Apply the existing linear-light edge extension at the full-resolution
+  // uploaded level as well: near-view bilinear sampling otherwise mixes the
+  // flower edge with the arbitrary clear background RGB. Three r160 uploads
+  // explicit DataTexture mipmaps including level zero (SNU three.min.js,
+  // blob 0c2f4ba351000d47f413873d8bb9c1a2f18cb37a, MIT). Keep the caller's
+  // source image, alpha, and visible RGB unchanged; never feed this padding
+  // into the next filter or modify mapped tree geometry.
+  const base = data.slice();
+  padClearTexels(base, sums, size);
+  const levels = [{data:base, width:size, height:size}];
   let raw = data;
   for (let n = size / 2; n >= 1; n /= 2) {
     const next = new Uint8Array(n * n * 4), stride = n * 2;
@@ -47,23 +76,7 @@ export function blossomMipmaps(data, size) {
     // mass, all covered RGB and the base texture unchanged. One texel is
     // sufficient for the local bilinear footprint; do not propagate padding
     // into the next filter's premultiplied sums.
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const i = (y*n+x)*4;
-      if (nextSums[i+3] !== 0) continue;
-      let alpha=0, red=0, green=0, blue=0;
-      for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++) {
-        const xx=x+dx, yy=y+dy;
-        if (xx<0 || xx>=n || yy<0 || yy>=n) continue;
-        const j=(yy*n+xx)*4;
-        alpha+=nextSums[j+3]; red+=nextSums[j];
-        green+=nextSums[j+1]; blue+=nextSums[j+2];
-      }
-      if (alpha>0) {
-        next[i]=encodeSRGB(red/alpha);
-        next[i+1]=encodeSRGB(green/alpha);
-        next[i+2]=encodeSRGB(blue/alpha);
-      }
-    }
+    padClearTexels(next, nextSums, n);
     sums = nextSums;
     raw = next; // Coverage correction is for upload only; never feed it into the filter.
     let mip = next;
