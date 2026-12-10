@@ -1814,12 +1814,26 @@ function gatesRoofAggregate(T,material,membrane=false){
 // Reuse Three's indexed box geometry and the two existing instance batches.
 // Groove spacing and depth are illustrative; no photo pixels are copied.
 function gatesClayGeometry(T){
- const g=new T.BoxGeometry(1,1,1,32,1,1),p=g.attributes.position;
+ // Remove seven redundant points on flat crests; retain all eight valleys,
+ // shoulders and perimeter points. Remap every face, including caps and
+ // rear, so shared geometric edges stay watertight.
+ const steps=Array.from({length:33},(_,i)=>i).filter(i=>i===0||i===32||i%4!==0);
+ const segments=steps.length-1;
+ const g=new T.BoxGeometry(1,1,1,segments,1,1),p=g.attributes.position;
+ const uv=g.attributes.uv;
  for(let i=0;i<p.count;i++){
-  if(p.getZ(i)<.49999)continue;
-  const step=Math.round((p.getX(i)+.5)*32);
-  if(step%4===2)p.setZ(i,.475);
+  const oldX=p.getX(i),step=steps[Math.round((oldX+.5)*segments)];
+  const x=step/32-.5;
+  p.setX(i,x);
+  // Preserve normalized material coordinates on front, rear and caps.
+  // Side faces already lie at x=+/-0.5 and must keep their original UVs.
+  if(Math.abs(g.attributes.normal.getX(i))<.5){
+   const u=uv.getX(i);
+   uv.setX(i,Math.abs(u-(oldX+.5))<1e-5?x+.5:.5-x);
+  }
+  if(p.getZ(i)>=.49999&&step%4===2)p.setZ(i,.475);
  }
+ uv.needsUpdate=true;
  p.needsUpdate=true;
  g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
  return g;
