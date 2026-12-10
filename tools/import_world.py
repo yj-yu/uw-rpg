@@ -49,6 +49,19 @@ def valid_lonlat(point):
     )
 
 
+# Both upstream tools/build_campus.py constrain POI nodes to the campus
+# bbox (SNU f1fb7e958aa456ca32654ac65bac639a36836540, KAIST
+# 29c06fb21ae0208cf1993948851c16927cdf867b). Apply the invariant to UW's
+# provider boundary. Keep complete ways crossing/enclosing the Seattle
+# extent: envelope overlap is a conservative guard, not polygon clipping.
+def intersects_world_bounds(points):
+    south, west, north, east = BOUNDS
+    return (min(p["lat"] for p in points) <= north
+            and max(p["lat"] for p in points) >= south
+            and min(p["lon"] for p in points) <= east
+            and max(p["lon"] for p in points) >= west)
+
+
 # Adapt the tag-based road/area classification in both upstream
 # tools/build_campus.py (SNU f1fb7e958aa456ca32654ac65bac639a36836540,
 # KAIST 29c06fb21ae0208cf1993948851c16927cdf867b) to validate the
@@ -83,11 +96,13 @@ def checked_elements(elements, layer):
         if not matches_layer(kind, tags, layer):
             return None
         if kind == "node":
-            if not valid_lonlat(row):
+            if not valid_lonlat(row) or not intersects_world_bounds([row]):
                 return None
         else:
             geometry = row.get("geometry")
-            if not isinstance(geometry, list) or len(geometry) < 2 or not all(map(valid_lonlat, geometry)):
+            if (not isinstance(geometry, list) or len(geometry) < 2
+                    or not all(map(valid_lonlat, geometry))
+                    or not intersects_world_bounds(geometry)):
                 return None
         key = (kind, ident)
         if key in seen and seen[key] != row:
