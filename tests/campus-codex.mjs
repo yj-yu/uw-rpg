@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,66);
+assert.ok(denny);assert.equal(LORE.length,69);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -1146,3 +1146,35 @@ console.log('Foreground live regions remain stable across idle polling and save 
  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
 }
 console.log('Idle quest and spotlight refreshes avoid redundant text mutations');
+
+// The Impossible Schedule: preserve existing IDs and use mapped exterior targets.
+{
+ const rally=RALLIES.find(r=>r.id==='impossible-schedule');
+ assert.ok(rally.story.startsWith('Fictional activity:'));
+ const cards=rally.stops.map(id=>LORE.find(c=>c.id===id));
+ assert.deepEqual(cards.map(c=>c.place),['Mary Gates Hall','Allen Library','Husky Union Building']);
+ assert.equal(nextRallyCard(rally,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const state={state:{visited:[]}};
+ let view=mountCodex({progress:state,landmarks});view.open();
+ button('Campus quests');button('Follow The Impossible Schedule');
+ for(const card of cards){
+  const target=landmarks.find(p=>p.name===card.place);
+  assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(view.nextTarget.name,card.place);
+  const before=view.count;
+  button('Next quest step');assert.ok(has('Real campus fact:'));
+  button(card.options[(card.answer+1)%3]);assert.equal(view.count,before);
+  button(card.options[card.answer]);assert.equal(view.count,before);assert.ok(has('Visit '+card.place));
+  state.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(view.count,before+1);
+  button(card.options[card.answer]);assert.equal(view.count,before+1);
+  const pool=LORE.filter(c=>c.place===card.place&&c.source&&!c.fiction);
+  const rotation=pool.map((_,i)=>dailyCampusSpotlight([{name:card.place}],new Date(Date.UTC(2026,11,1+i,20))).card.id);
+  assert.ok(rotation.includes(card.id));
+ }
+ assert.equal(view.nextTarget,null);assert.ok(has('Quest complete!'));
+ view=mountCodex({progress:state,landmarks});view.open();assert.equal(view.count,4);
+ const saved=JSON.parse(store.get('uw-campus-codex-v1'));assert.ok(saved.founding&&saved['future-stamp']);assert.ok(cards.every(c=>saved[c.id]));
+}
+console.log('The Impossible Schedule: mapped targets, quiz gating, daily rotation and durable saves passed');

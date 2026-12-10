@@ -26,6 +26,19 @@ export function validateGrid(g){
     !Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
     !denseEvery(g.heights,h=>Number.isFinite(h)&&h>=-100&&h<=300))throw Error('Invalid Seattle DEM');
 }
+// Shared publication/runtime contract for the real Seattle world. Keep the
+// low-level KAIST-derived mesh usable with small synthetic test grids.
+export function verifyWorldTerrainCompatibility(world,terrain){
+ for(const field of ['origin','bounds']){
+  if(JSON.stringify(world?.[field])!==JSON.stringify(terrain?.[field]))
+   throw Error('Seattle world/terrain '+field+' mismatch');
+ }
+ const g=terrain?.grid;
+ if(!g||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<500||g.nz<500||
+    !Number.isFinite(g.dx)||!Number.isFinite(g.dz)||g.dx<=0||g.dz<=0||g.dx>4.01||g.dz>4.01)
+  throw Error('Expected approximately 4 m Seattle output grid');
+}
+
 // Reuse the existing UW publication extent guard at runtime as well. It
 // validates the independent NHD inventory, not optional OSM overlays.
 function verifyHydrographyExtent(terrain){
@@ -175,24 +188,51 @@ export function appendFlowlineSurface(dest,points,width,surfaceHeight,drape){
 // larger NHD polygons. Preserve source order, exact ring/hole tests and
 // original NAVD88 levels; the grid is only a broad-phase filter.
 export function makeWaterLookup(polygons){
- const ring=(px,pz,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!=(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes};
+ // SNU's original ray crossing expression, shared by single-point and
+ // raster-row queries. Retain its strict boundary comparison and parity.
+ const crossing=(a,b,z)=>(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0];
+ const ring=(px,pz,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!=(b[1]>pz)&&px<crossing(a,b,pz))yes=!yes}return yes};
  // Reuse the KAIST scalar footprint bounds scan already used by waterBounds.
- // Like SNU's buildingAt broad phase, reject a hole by its bounds before
- // walking the full shoreline ring. Keep the original polygon references.
  const holes=new Map(polygons.map(p=>[p,p.holes.map(h=>ringBounds(h))]));
  const inBounds=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
- const contains=(p,px,pz)=>inBounds(p,px,pz)&&ring(px,pz,p.outer)&&!p.holes.some((h,i)=>inBounds(holes.get(p)[i],px,pz)&&ring(px,pz,h));
+ const contains=(p,px,pz,test=ring)=>inBounds(p,px,pz)&&test(px,pz,p.outer)&&!p.holes.some((h,i)=>inBounds(holes.get(p)[i],px,pz)&&test(px,pz,h));
  const GRID=128,bgrid=new Map();const gkey=(x,z)=>Math.floor(x/GRID)+","+Math.floor(z/GRID);
+ let fallback=false;
  for(const p of polygons){
   const x0=Math.floor(p.minX/GRID),x1=Math.floor(p.maxX/GRID),z0=Math.floor(p.minZ/GRID),z1=Math.floor(p.maxZ/GRID);
-  // Unbounded/corrupt extents must not create an unbounded allocation or loop.
-  // Linear fallback retains the same first-match semantics.
-  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||x1<x0||z1<z0||(x1-x0+1)*(z1-z0+1)>4096)
-   return (px,pz)=>polygons.find(p=>contains(p,px,pz));
+  // Linear fallback retains source order and exact first-match semantics.
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||x1<x0||z1<z0||(x1-x0+1)*(z1-z0+1)>4096){
+   fallback=true;bgrid.clear();break;
+  }
   for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++){const k=gx+","+gz;if(!bgrid.has(k))bgrid.set(k,[]);bgrid.get(k).push(p);}
  }
- return (px,pz)=>bgrid.get(gkey(px,pz))?.find(p=>contains(p,px,pz));
+ const candidates=(x,z)=>fallback?polygons:bgrid.get(gkey(x,z));
+ const lookup=(x,z)=>candidates(x,z)?.find(p=>contains(p,x,z));
+ // Seattle's 4 m mesh samples hundreds of x positions at each fixed z.
+ // Cache the SAME SNU ray crossings per ring for just this row, then count
+ // crossings strictly to the right using an upper-bound binary search.
+ // This is an adapter optimization, not a new shoreline or depth model.
+ lookup.forRow=z=>{
+  const cache=new Map();
+  const rowRing=(x,_,p)=>{
+   let xs=cache.get(p);
+   if(!xs){
+    xs=[];
+    for(let i=0,j=p.length-1;i<p.length;j=i++){
+     const a=p[i],b=p[j];
+     if((a[1]>z)!=(b[1]>z))xs.push(crossing(a,b,z));
+    }
+    xs.sort((a,b)=>a-b);cache.set(p,xs);
+   }
+   let lo=0,hi=xs.length;
+   while(lo<hi){const mid=Math.floor((lo+hi)/2);if(xs[mid]<=x)lo=mid+1;else hi=mid;}
+   return (xs.length-lo)%2===1;
+  };
+  return x=>candidates(x,z)?.find(p=>contains(p,x,z,rowRing));
+ };
+ return lookup;
 }
+
 // Directly reuse KAIST world.js footprint bounds scan (blob 7439aae59643f36aadf3500bd5414c21cdcf3677).
 // NHD shoreline rings can exceed the JavaScript spread argument limit.
 function ringBounds(ring){
@@ -389,9 +429,12 @@ export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
  // Lower only wet grid vertices for a visible water surface. This is not
  // measured bathymetry. The same vertex buffer drives the collision sampler.
  const surface=new Float32Array(nx*nz),wetNodes=new Uint8Array(nx*nz);
- for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
-  const k=j*nx+i,w=waterAt(x+i*dx,z+j*dz);
-  wetNodes[k]=w?1:0;surface[k]=w?Math.min(heights[k],w.level-.7):heights[k];
+ for(let j=0;j<nz;j++){
+  const waterInRow=waterAt.forRow(z+j*dz);
+  for(let i=0;i<nx;i++){
+   const k=j*nx+i,w=waterInRow(x+i*dx);
+   wetNodes[k]=w?1:0;surface[k]=w?Math.min(heights[k],w.level-.7):heights[k];
+  }
  }
  const height=(px,pz)=>triangleHeight(g,surface,px,pz);
  const geo=new T.PlaneGeometry(dx*(nx-1),dz*(nz-1),nx-1,nz-1);geo.rotateX(-Math.PI/2);geo.translate(x+dx*(nx-1)/2,0,z+dz*(nz-1)/2);
