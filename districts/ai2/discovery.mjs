@@ -459,6 +459,40 @@ function strictlyInMappedWater(p, polygon) {
     ![polygon.outer,...polygon.holes].some(r=>pointOnMappedBoundary(p,r)) &&
     !polygon.holes.some(h=>ring(p[0],p[1],h));
 }
+// A narrow mapped water part can fall between two 0.5 m samples. Split
+// each sampled segment at actual ring intersections and test the open
+// intervals, not just endpoints. Tangencies and boundary-only travel
+// are ambiguous, not evidence of submergence. No water width is invented.
+function segmentEntersMappedWater(a,b,polygon) {
+  const dx=b[0]-a[0],dz=b[1]-a[1],length2=dx*dx+dz*dz;
+  if(!length2)return false;
+  const cuts=[0,1];
+  for(const r of [polygon.outer,...polygon.holes]){
+    for(let i=1;i<r.length;i++){
+      const c=r[i-1],d=r[i];
+      if(!boundarySegmentsTouch(a,b,c,d))continue;
+      const ex=d[0]-c[0],ez=d[1]-c[1],cx=c[0]-a[0],cz=c[1]-a[1];
+      const cross=dx*ez-dz*ex;
+      if(cross!==0){
+        const t=(cx*ez-cz*ex)/cross;
+        cuts.push(Math.max(0,Math.min(1,t)));
+      }else{
+        // Collinear edges can delimit a boundary-only interval.
+        for(const q of [c,d]){
+          const t=((q[0]-a[0])*dx+(q[1]-a[1])*dz)/length2;
+          cuts.push(Math.max(0,Math.min(1,t)));
+        }
+      }
+    }
+  }
+  cuts.sort((a,b)=>a-b);
+  for(let i=1;i<cuts.length;i++){
+    if(cuts[i]===cuts[i-1])continue;
+    const t=(cuts[i]+cuts[i-1])/2;
+    if(strictlyInMappedWater([a[0]+dx*t,a[1]+dz*t],polygon))return true;
+  }
+  return false;
+}
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
   // Missing slots and invalid records can conceal a closer water part.
@@ -547,18 +581,35 @@ function attachWaterEvidence(target, terrain, world) {
     }
     return {p,minX,minZ,maxX,maxZ,valid:null};
   });
+  function validOtherPart(part) {
+    if(part.valid===null){
+      const p=part.p;
+      part.valid=simpleBoundary(p.outer)&&p.holes.every((hole,i)=>
+        simpleBoundary(hole)&&strictlyContainedHole(hole,p.outer)&&
+        p.holes.slice(0,i).every(previous=>disjointHoles(hole,previous)));
+    }
+    return part.valid;
+  }
   function mappedDryPoints(points) {
     if(points.some(p=>lakes.some(lake=>strictlyInMappedWater(p,lake))))return false;
     for(const part of otherParts){
       const {p,minX,minZ,maxX,maxZ}=part;
       const local=points.filter(([x,z])=>x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ);
       if(!local.length)continue;
-      if(part.valid===null){
-        part.valid=simpleBoundary(p.outer)&&p.holes.every((hole,i)=>
-          simpleBoundary(hole)&&strictlyContainedHole(hole,p.outer)&&
-          p.holes.slice(0,i).every(previous=>disjointHoles(hole,previous)));
+      if(!validOtherPart(part)||local.some(q=>strictlyInMappedWater(q,p)))return false;
+    }
+    return true;
+  }
+  function mappedDryProfile(points) {
+    if(!mappedDryPoints(points))return false;
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i];
+      if(lakes.some(lake=>segmentEntersMappedWater(a,b,lake)))return false;
+      for(const part of otherParts){
+        if(Math.max(a[0],b[0])<part.minX||Math.min(a[0],b[0])>part.maxX||
+           Math.max(a[1],b[1])<part.minZ||Math.min(a[1],b[1])>part.maxZ)continue;
+        if(!validOtherPart(part)||segmentEntersMappedWater(a,b,part.p))return false;
       }
-      if(!part.valid||local.some(q=>strictlyInMappedWater(q,p)))return false;
     }
     return true;
   }
@@ -636,11 +687,11 @@ function attachWaterEvidence(target, terrain, world) {
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
     source:'Washington Ecology NHD / USACE Seattle District'
   };
-  // This checks only the already sampled points, not continuous flood
-  // clearance or a replacement for the shared terrain collision system.
+  // Check the mapped segments between the existing samples as well.
+  // This is an NHD evidence guard, not a flood or collision simulation.
   const conflicts=[];
   for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
-    if(profile?.length&&!mappedDryPoints(profile.map(s=>s.xz)))conflicts.push(label);
+    if(profile?.length&&!mappedDryProfile(profile.map(s=>s.xz)))conflicts.push(label);
   }
   if(conflicts.length)target.waterApproachConflicts=conflicts;
 }
