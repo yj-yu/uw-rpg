@@ -1333,3 +1333,40 @@ console.log('The Centennial Broadcast: mapped targets, quiz gating, daily rotati
  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
 }
 console.log('Repeated codex activation preserves active view, focus and feedback');
+
+
+ // Clear persistent HUD guidance from a quiz without losing the player's answer.
+ {
+  const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+  const key='uw-campus-codex-active-v1',stampKey='uw-campus-codex-v1';
+  const records=new Map([[stampKey,JSON.stringify({founding:true,'future-stamp':true})]]);
+  let writes=[];
+  const doc={};
+  class GuidanceEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false}
+   setAttribute(k,v){this[k]=v} append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+   showModal(){this.open=true} close(){this.open=false} focus(){doc.activeElement=this}
+  }
+  Object.assign(doc,{body:new GuidanceEl('body'),createElement:t=>new GuidanceEl(t)});
+  try{
+   globalThis.document=doc;globalThis.localStorage={getItem:k=>records.get(k)??null,setItem:(k,v)=>{writes.push(k);records.set(k,v)}};
+   const points=['The Quad','Odegaard Undergraduate Library','Husky Union Building'].map(name=>({name}));
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:points});view.open();
+   const walk=e=>[e,...e.children.flatMap(walk)],find=t=>walk(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+   const clear=find('Clear quest guidance');assert.ok(clear);assert.equal(clear.hidden,true);
+   find('Campus quests').onclick();find('Follow Welcome Week Walk').onclick();
+   assert.equal(clear.hidden,true);assert.equal(view.nextTarget.name,'The Quad');
+   find('All cards').onclick();assert.equal(clear.hidden,false);
+   const search=walk(doc.body).find(e=>e.tag==='input');search.value='grove';search.oninput();
+   find('A Grove in Bloom').onclick();find('Mount Rainier').onclick();
+   const feedback=walk(doc.body).find(e=>e.textContent.includes('Not quite'));assert.ok(feedback);
+   const before=records.get(stampKey);clear.focus();clear.onclick();
+   assert.equal(view.nextTarget,null);assert.equal(clear.hidden,true);assert.equal(records.get(key),'');
+   assert.equal(records.get(stampKey),before);assert.ok(walk(doc.body).includes(feedback));
+   assert.equal(doc.activeElement,find('Campus quests'));assert.deepEqual(writes,[key,key]);
+   find('All cards').onclick();assert.equal(search.value,'grove');
+   find('Close').onclick();view.open();assert.equal(clear.hidden,true);assert.equal(view.nextTarget,null);
+   const reloaded=mountCodex({progress:{state:{visited:[]}},landmarks:points});assert.equal(reloaded.nextTarget,null);assert.equal(reloaded.count,1);
+  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+ }
+ console.log('Clear quest guidance from the current codex view preserves quiz, filters and stamps');
