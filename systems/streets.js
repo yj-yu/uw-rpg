@@ -40,7 +40,8 @@ export function appendPedestrianArea(T,dest,points,tags,height,offset,drape){
 function addRibbonBend(dest,a,b,c,radius,height,offset,drape){
  const ux=b[0]-a[0],uz=b[1]-a[1],vx=c[0]-b[0],vz=c[1]-b[1];
  const first=Math.hypot(ux,uz),second=Math.hypot(vx,vz);
- if(first<.05||second<.05)return;
+ // Match the at-grade strip minimum: a short mapped leg still needs its outer join.
+ if(first<.001||second<.001)return;
  const turn=Math.atan2(ux*vz-uz*vx,ux*vx+uz*vz);
  if(Math.abs(turn)<.025||Math.abs(turn)>Math.PI-.05)return;
  // The inside edges already overlap. Close only the outside wedge.
@@ -121,15 +122,29 @@ const BGT_PICTURED_BIKE_WAYS=new Set([384194395,537610610,339617607,370478189]);
 const RAINIER_CROSSINGS=new Set([313298244,369723301]);
 const N22_CROSSING=475752925;
 
+// Reuse the dense-coordinate guard in the KAIST-derived landcover walkLine.
+// Keep the donor makeWay minimum of two points, but preserve all valid UW
+// vertices (including repeats) and reject an entire corrupt way rather than
+// invent a connection across a missing OSM vertex.
+export function validStreetPath(points){
+ if(!Array.isArray(points)||points.length<2)return false;
+ for(const p of points)if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return false;
+ return true;
+}
+
+// Adapt KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0).
+// Unlike its 4 cm filter, preserve every nonzero Seattle mapped segment.
+export function streetRibbonPoints(points){
+ return points.filter((p,i)=>!i||p[0]!==points[i-1][0]||p[1]!==points[i-1][1]);
+}
 export function n22CrossingProfile(roads){
  // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
  // separates bridge/layer surfaces; reuse UW's shared render eligibility
  // before enabling this photo-guided, at-grade tactile/raised geometry.
- const way=roads.find(road=>Number(road.id)===N22_CROSSING&&road.tags?.footway==='crossing');
+ const way=(Array.isArray(roads)?roads:[]).find(road=>road&&Number(road.id)===N22_CROSSING&&road.tags?.footway==='crossing'&&validStreetPath(road.points));
  if(!way||!renderableStreet(way.tags)||way.tags.highway!=='footway'||
     way.tags.area==='yes'||way.tags.indoor&&way.tags.indoor!=='no'||
     way.points?.length!==3)return null;
- if(!way.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return null;
  if(crossingLayerKey(way.points[1],way.tags)!=='0|'+String(way.points[1]))return null;
  const [a,[x,z],b]=way.points;
  const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -530,6 +545,9 @@ export function concreteJointIntervals(distance,length,spacing){
 }
 
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
+ // Shared filter protects both crossing clearances and the actual mesh builder.
+ // Leave the source inventory and routing untouched.
+ roads=(Array.isArray(roads)?roads:[]).filter(r=>r&&validStreetPath(r.points));
  const bins={asphalt:[],concrete:[],pavers:[],brick:[],gravel:[],earth:[],wood:[],grass:[],grassPaver:[],curb:[],walk:[],joint:[],yellow:[],white:[],rail:[],railLower:[],railUpper:[],railPost:[]};
  const gp=ground?.attributes.position;
  const drape=gp?terrainClip([gp.getX(0),gp.getZ(0),gp.getX(gp.count-1),gp.getZ(gp.count-1)],ground):null;
@@ -564,7 +582,12 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
- for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
+ for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const deck=bridgeDecks.get(String(r.id))?.deck||null;
+ // KAIST makeWay removes repeated stations before joining pavement.
+ // Only collapse exact duplicates for at-grade ribbons; retain short mapped
+ // segments, source coordinates, area outlines, crossings and reviewed decks.
+ const points=drape&&!deck&&(!t.bridge||t.bridge==='no')&&t.area!=='yes'&&
+  t.footway!=='crossing'&&!markedCycleCrossing(t)?streetRibbonPoints(r.points):r.points;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
  // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)

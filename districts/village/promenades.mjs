@@ -1084,13 +1084,17 @@ export function villageBenchSupport(vertices,site,height){
  const {x,y,z,yaw}=site;
  if(!vertices.length||![x,y,z,yaw].every(Number.isFinite)||typeof height!=='function')return null;
  const c=Math.cos(yaw),s=Math.sin(yaw);
- let support=-Infinity;
+ let support=-Infinity,minGround=y,maxGround=y;
  for(const [vx,vy,vz] of vertices){
   if(![vx,vy,vz].every(Number.isFinite))return null;
   const g=height(x+c*vx+s*vz,z-s*vx+c*vz);
   if(!Number.isFinite(g))return null;
   support=Math.max(support,g-vy);
+  minGround=Math.min(minGround,g);maxGround=Math.max(maxGround,g);
  }
+ // Apply the same rigid full-span check to the exact loaded footprint.
+ // Interior DEM discontinuities may escape the original radial probes.
+ if(maxGround-minGround>=.45)return null;
  // Same rigid 45 cm grade budget as villageFurnitureFlatOK.
  // Never guess a height when the rendered footprint has missing data.
  return Number.isFinite(support)&&Math.abs(support-y)<.45?support+.005:null;

@@ -1396,5 +1396,19 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villageBenchSupport([],site,()=>0),null);
  assert.equal(villageBenchSupport([[0,NaN,0]],site,()=>0),null);
  assert(Math.abs(villageBenchSupport(vertices,site,()=>0)-.005)<1e-12);
+
+ // Exact loaded footprint can span a steep interior grade even when the
+ // centre and highest support are each within the original 45 cm limit.
+ const pair=[[-.6,0,0],[.6,0,0]];
+ assert.equal(villageBenchSupport(pair,site,x=>.4*x),null);
+ assert.equal(villageBenchSupport(pair,site,x=>-.4*x),null);
+ assert.equal(villageBenchSupport(pair,site,x=>x<0?-.3:.2),null);
+ assert(Math.abs(villageBenchSupport(pair,site,x=>.25*x)-.155)<1e-12);
+ for(let deg=0;deg<360;deg++){
+  const yaw=deg*Math.PI/180,c=Math.cos(yaw),s=Math.sin(yaw);
+  const pose={...site,yaw};
+  assert.equal(villageBenchSupport(pair,pose,(x,z)=>.4*(x*c-z*s)),null);
+  assert(Math.abs(villageBenchSupport(pair,pose,(x,z)=>.25*(x*c-z*s))-.155)<1e-12);
+ }
  console.log('Village CC0 bench support: 1080 rotated flat/slope/saddle fixtures');
 }
