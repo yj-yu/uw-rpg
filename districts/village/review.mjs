@@ -102,8 +102,9 @@ try{
   assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,5,.5,.45),[s.x,s.z]));
   await page.screenshot({path:'village-review/mapped-outdoor-seating.png'});
  }
- const turf=await page.evaluate(()=>{
-  return (window.__villageTurf||[]).map(mesh=>{
+ // Reuse the indexed DEM interior camera selection for both ground finishes.
+ const groundTargets=key=>page.evaluate(key=>{
+  return (window[key]||[]).map(mesh=>{
    const g=mesh.geometry,p=g.attributes.position,idx=g.index;
    let best=0,point=null;
    for(let i=0;i<idx.count;i+=3){
@@ -112,9 +113,10 @@ try{
     const area=Math.abs((bx-ax)*(cz-az)-(bz-az)*(cx-ax));
     if(area>best){best=area;point=[(ax+bx+cx)/3,(az+bz+cz)/3];}
    }
-   return {id:mesh.userData.osmId,point,vertices:p.count};
+   return {id:mesh.userData.osmId,point,vertices:p.count,triangleArea:best/2};
   });
- });
+ },key);
+ const turf=await groundTargets('__villageTurf');
  assert(turf.some(t=>t.id===876643300),'Village Green replacement did not render');
  for(const t of turf){
   assert(t.point&&t.vertices>0);
@@ -122,8 +124,17 @@ try{
   t.file='turf-'+t.id+'.png';
   await page.screenshot({path:'village-review/'+t.file});
  }
+ // Capture the widest mapped garden triangle as a dedicated ground-detail
+ // close-up rather than relying on a shrub or tuft camera target.
+ const groundViews=await groundTargets('__villageGardenGround');
+ assert.equal(groundViews.length,gardenGround.length);
+ const detail=groundViews.reduce((a,b)=>a.triangleArea>=b.triangleArea?a:b);
+ assert(detail.point&&detail.vertices>0&&detail.triangleArea>0);
+ assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,5,.5,.65),detail.point));
+ detail.file='garden-ground-'+detail.id+'.png';
+ await page.screenshot({path:'village-review/'+detail.file});
  assert.deepEqual(errors,[]);
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardenGround,gardens,tufts,seating,turf,errors},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardenGround,gardenGroundDetail:detail,gardens,tufts,seating,turf,errors},null,2));
  console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices,'rendered garden shrub proxies:',gardens?.count??0,'rendered garden tuft proxies:',tufts?.count??0);
 }finally{
  try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
