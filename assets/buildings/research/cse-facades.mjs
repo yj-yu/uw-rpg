@@ -1775,7 +1775,7 @@ function rooftopPVGeometry(cube){
 // Gates has darker black-blue glass alongside terracotta; LSB retains its prior palette.
 function facadeGlazingGeometry(T,cube,kind){
  const g=cube.clone(),n=g.attributes.normal,p=g.attributes.position,colors=new Float32Array(n.count*3);
- const [top,bottom,side]=kind==="gates"?[0x36536a,0x1d303b,0x283944]:kind==="ieb"?[0x526b78,0x263d49,0x28363e]:kind==="allen"||kind==="allenGable"?[0x536d7a,0x293f4b,0x344752]:kind==="allenLobby"?[0x67858b,0x39545a,0x344752]:[0x5b7784,0x48636f,0x405760];
+ const [top,bottom,side]=kind==="gatesLobby"?[0x617985,0x3b4540,0x303f40]:kind==="gates"?[0x36536a,0x1d303b,0x283944]:kind==="ieb"?[0x526b78,0x263d49,0x28363e]:kind==="allen"||kind==="allenGable"?[0x536d7a,0x293f4b,0x344752]:kind==="allenLobby"?[0x67858b,0x39545a,0x344752]:[0x5b7784,0x48636f,0x405760];
  const upper=new T.Color(top),lower=new T.Color(bottom),edge=new T.Color(side);
  for(let i=0;i<n.count;i++){
   // Horizontal Gates rooflight uses the same batch: its upward face must
@@ -1787,7 +1787,7 @@ function facadeGlazingGeometry(T,cube,kind){
   // The rotated triangular prism has its two broad end faces on local X.
   // Ground-level Allen glazing has a distinct, lighter illustrative palette.
   const broad=kind==="allenGable"?Math.abs(n.getX(i))>.5:
-   kind==="ieb"||kind==="allen"||kind==="allenLobby"?Math.abs(n.getZ(i))>.5:n.getZ(i)>.5;
+   kind==="ieb"||kind==="allen"||kind==="allenLobby"||kind==="gatesLobby"?Math.abs(n.getZ(i))>.5:n.getZ(i)>.5;
   const c=broad?(p.getY(i)>0?upper:lower):(kind==="gates"||kind==="allen")&&n.getY(i)>.5?upper:edge;
   colors.set([c.r,c.g,c.b],i*3);
  }
@@ -1873,8 +1873,11 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   const allenLobby=allenGlazing&&key==="lobby";
   const material=grille?grille.material:allenGlazing?mat(batch[0].mat).clone():mat(isFin?"pvFin":batch[0].mat);
   if(isFin)material.vertexColors=true;
-  const isGlazing=allenGlazing||key==="lsbGlass"||((profile.kind==="gates"||profile.kind==="ieb")&&key==="glass");
-  if(isGlazing){glazingGeometry=facadeGlazingGeometry(T,allenGable?gableGeometry:cube,allenGable?"allenGable":allenLobby?"allenLobby":profile.kind);material.color.setHex(0xffffff);material.vertexColors=true;}
+  // UW/LMN exterior photos distinguish the more open street-level glazing from the dark upper facade.
+  // Reuse Allen lobby vertex colours; tones are illustrative, not a reflection or transparent interior.
+  const gatesLobby=profile.kind==="gates"&&key==="lobby";
+  const isGlazing=allenGlazing||gatesLobby||key==="lsbGlass"||((profile.kind==="gates"||profile.kind==="ieb")&&key==="glass");
+  if(isGlazing){glazingGeometry=facadeGlazingGeometry(T,allenGable?gableGeometry:cube,allenGable?"allenGable":allenLobby?"allenLobby":gatesLobby?"gatesLobby":profile.kind);material.color.setHex(0xffffff);material.vertexColors=true;}
   const isRoofPV=key==="pv"&&batch.every(p=>p.roofFixture);
   if(isRoofPV){
    pvGeometry=rooftopPVGeometry(cube);
@@ -1884,7 +1887,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   if(grille)m.name="Allen projecting shade grille";
   else if(isFin)m.name="LSB laminated photovoltaic fins";
   else if(key==="pv")m.name="Rooftop photovoltaic modules";
-  else if(isGlazing)m.name=allenGable?"Allen atrium gable glazing":allenLobby?"Allen lobby glazing":profile.kind==="allen"?"Allen facade and skylight glazing":profile.kind==="gates"?"Gates dark blue glazing":profile.kind==="ieb"?"IEB projecting and flush glazing":"LSB blue-grey curtain wall glazing";
+  else if(isGlazing)m.name=allenGable?"Allen atrium gable glazing":allenLobby?"Allen lobby glazing":gatesLobby?"Gates street-level glazing":profile.kind==="allen"?"Allen facade and skylight glazing":profile.kind==="gates"?"Gates dark blue glazing":profile.kind==="ieb"?"IEB projecting and flush glazing":"LSB blue-grey curtain wall glazing";
   batch.forEach((p,i)=>{
     // Box bottom-face V runs along local Z. Turn only the horizontal timber
     // strips by 90 degrees and swap X/Z scale so grain follows their length,

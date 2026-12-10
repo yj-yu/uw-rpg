@@ -2435,6 +2435,34 @@ for(const b of hits){
    object.scale.set(a.w,a.ht,a.d);object.updateMatrix();glazing.getMatrixAt(i,matrix);
    assert(matrix.elements.every((v,j)=>Math.abs(v-object.matrix.elements[j])<1e-3));
   });
+
+  // Ground-level glazing now uses its existing separate lobby batch, with
+  // a cooler sky-facing top and muted warmer lower tint on both broad faces.
+  const lobby=m.children.find(c=>c.name==='Gates street-level glazing');
+  const lobbyPlan=p.panels.filter(a=>a.mat==='lobby');
+  assert(lobby?.isInstancedMesh&&lobbyPlan.length>0);
+  assert.equal(lobby.count,lobbyPlan.length);
+  assert.notEqual(lobby.material,glazing.material);
+  assert.equal(lobby.material.vertexColors,true);
+  assert.equal(lobby.material.transparent,false);
+  assert.equal(lobby.material.color.getHex(),0xffffff);
+  assert.equal(lobby.material.roughness,.30);assert.equal(lobby.material.metalness,.16);
+  const la=lobby.geometry.attributes;
+  for(const key of ['position','normal','uv'])assert.deepEqual([...la[key].array],[...cube.attributes[key].array]);
+  assert.equal(la.color.count,la.position.count);
+  const lu=new T.Color(0x617985),ll=new T.Color(0x3b4540),le=new T.Color(0x303f40);
+  for(let i=0;i<la.color.count;i++){
+   const expected=Math.abs(la.normal.getZ(i))>.5?(la.position.getY(i)>0?lu:ll):le;
+   assert(Math.abs(la.color.getX(i)-expected.r)<1e-6);
+   assert(Math.abs(la.color.getY(i)-expected.g)<1e-6);
+   assert(Math.abs(la.color.getZ(i)-expected.b)<1e-6);
+  }
+  lobbyPlan.forEach((a,i)=>{
+   object.position.set(a.x,a.y,a.z);
+   object.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');
+   object.scale.set(a.w,a.ht,a.d);object.updateMatrix();lobby.getMatrixAt(i,matrix);
+   assert(matrix.elements.every((v,j)=>Math.abs(v-object.matrix.elements[j])<1e-3));
+  });
   const keys=[...new Set(p.panels.map(a=>a.mat))];
   assert.equal(m.children.filter(c=>c.isInstancedMesh).length,keys.length);
   cube.dispose();
