@@ -1,0 +1,20 @@
+// Run with Node from a checkout; read-only, no shared model registration edits.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {weldSuzzallo,verifyWeld} from './weld-suzzallo-vertices.mjs';
+const dir=new URL('../../../assets/buildings/gothic/',import.meta.url);
+const source=readFileSync(new URL('suzzallo-near-light-envelope.glb',dir));
+const saved=readFileSync(new URL('suzzallo-near-light-welded.glb',dir));
+const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+assert.equal(blob(source),'5f75724b1154ef7f2a4325aff731c93063345767');
+assert.equal(blob(saved),'f4a94fbd1c67c5594055e74b40cf4d114320990a');
+const {out,report}=weldSuzzallo(source);
+assert.deepEqual(report,{beforeBytes:3138784,afterBytes:3128748,beforeVertices:133076,afterVertices:132604,triangles:76347,checkedCorners:229041});
+assert.deepEqual(Buffer.from(out),saved);
+assert.deepEqual(Buffer.from(weldSuzzallo(saved).out),saved);
+assert.equal(verifyWeld(source,saved),229041);
+const corrupt=Buffer.from(saved);corrupt[corrupt.length-4]^=1;
+assert.throws(()=>verifyWeld(source,corrupt));
+assert.throws(()=>weldSuzzallo(saved.subarray(0,saved.length-1)));
+console.log(JSON.stringify(report));
