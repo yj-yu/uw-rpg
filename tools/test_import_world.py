@@ -62,11 +62,52 @@ class OverpassTests(unittest.TestCase):
             output = pathlib.Path(directory) / "world.json"
             output.write_bytes(b"existing map")
             with patch.object(world, "request", side_effect=[
-                {"elements": [road, building()]}, SystemExit("offline"), None, {"remark": "partial"}
+                {"elements": [road, building()]}, SystemExit("offline"), None, {"remark": "partial"},
+                SystemExit("offline"), None, {"remark": "partial"}
             ]):
                 with self.assertRaisesRegex(SystemExit, "landcover layer"):
                     world.osm(output)
             self.assertEqual(output.read_bytes(), b"existing map")
+
+    def test_optional_layers_retry_four_tiles_and_deduplicate(self):
+        s,w,n,e = world.BOUNDS
+        mlat,mlon = (s+n)/2,(w+e)/2
+        bounds = [(s,w,mlat,mlon), (s,mlon,mlat,e),
+                  (mlat,w,n,mlon), (mlat,mlon,n,e)]
+        node = {"type": "node", "id": 1, "lat": 47.655, "lon": -122.308,
+                "tags": {"natural": "tree"}}
+        row = dict(way(), tags={"natural": "tree_row"})
+        for layer, records in [
+            ("vegetation", [node, row]),
+            ("landcover", [dict(building(), tags={"landuse": "grass"})]),
+            ("waterways", [dict(way(), tags={"waterway": "stream"})]),
+        ]:
+            with self.subTest(layer=layer):
+                blocked = set()
+                with patch.object(world, "run_overpass_query", side_effect=[
+                    SystemExit("offline"), records, [], records, []
+                ]) as query:
+                    self.assertEqual(world.optional_elements(layer, blocked), records)
+                    self.assertEqual([c.args for c in query.call_args_list],
+                                     [(world.optional_query(b_layer, b), layer)
+                                      for b_layer,b in [(layer, world.BOUNDS)] +
+                                      [(layer, b) for b in bounds]])
+                    self.assertTrue(all(c.kwargs["blocked"] is blocked
+                                        for c in query.call_args_list))
+
+    def test_optional_tiles_reject_conflicting_identity(self):
+        original = dict(way(), tags={"waterway": "stream"})
+        changed = dict(original, tags={"waterway": "ditch"})
+        with patch.object(world, "run_overpass_query", side_effect=[
+            SystemExit("offline"), [original], [changed], [], []
+        ]):
+            with self.assertRaisesRegex(SystemExit, "Conflicting OSM waterways tiles"):
+                world.optional_elements("waterways", set())
+
+    def test_empty_optional_full_query_does_not_retry(self):
+        with patch.object(world, "run_overpass_query", return_value=[]) as query:
+            self.assertEqual(world.optional_elements("landcover", set()), [])
+            self.assertEqual(query.call_count, 1)
 
     def test_malformed_geometry_fails_over(self):
         for bad in [dict(way(), geometry=[None, {"lon": 0, "lat": 0}]),
