@@ -49,6 +49,24 @@ def valid_lonlat(point):
     )
 
 
+# Adapt the tag-based road/area classification in both upstream
+# tools/build_campus.py (SNU f1fb7e958aa456ca32654ac65bac639a36836540,
+# KAIST 29c06fb21ae0208cf1993948851c16927cdf867b) to validate the
+# Seattle Overpass query response before accepting a mirror. Match the
+# query selectors, not the narrower rendering filters: an unsupported
+# waterway subtype, for example, is valid source data.
+def matches_layer(kind, tags, layer):
+    if layer in ("core", "core tile"):
+        return kind == "way" and any(k in tags for k in ("highway", "building"))
+    if layer == "landcover":
+        return kind == "way" and any(k in tags for k in ("landuse", "natural", "leisure", "water"))
+    if layer == "vegetation":
+        return tags.get("natural") == ("tree" if kind == "node" else "tree_row")
+    if layer == "waterways":
+        return kind == "way" and "waterway" in tags
+    return False
+
+
 def checked_elements(elements, layer):
     if not isinstance(elements, list):
         return None
@@ -61,6 +79,8 @@ def checked_elements(elements, layer):
                 or type(ident) is not int or ident <= 0
                 or not isinstance(tags, dict)
                 or not all(isinstance(k, str) and isinstance(v, str) for k, v in tags.items())):
+            return None
+        if not matches_layer(kind, tags, layer):
             return None
         if kind == "node":
             if not valid_lonlat(row):
@@ -147,11 +167,29 @@ def core_query(bounds):
     return f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
 
 
+# Both upstream campus builders use OSM node identity for closed ways.
+# Overpass supplies coordinates instead of node refs here: compare the
+# unrounded geographic endpoints, not the quantized game coordinates.
+# Reuse KAIST campus-surface-mesh.js emitFace's translated triangle-fan
+# area guard (blob 3586ccb62d9d28436bc0ba0078d309ef1946ca07) on the actual
+# serialized footprint. This is a degeneracy check, not a topology survey.
+def closed_area(geometry, points):
+    if len(points) < 4 or any(geometry[0][k] != geometry[-1][k] for k in ("lon", "lat")):
+        return False
+    x, z = points[0]
+    twice_area = sum((a[0]-x)*(b[1]-z) - (a[1]-z)*(b[0]-x)
+                     for a, b in zip(points[1:-1], points[2:]))
+    return abs(twice_area) > 1e-10
+
+
+# Reuse the explicit building=no exclusion from both upstream campus builders
+# (SNU tools/build_campus.py f1fb7e958aa456ca32654ac65bac639a36836540;
+# KAIST tools/build_campus.py 29c06fb21ae0208cf1993948851c16927cdf867b).
+# A negative tag cannot satisfy core completeness or create collision geometry.
 def core_complete(elements):
     return (any("highway" in e["tags"] for e in elements)
-            and any("building" in e["tags"] and len(e["geometry"]) >= 4
-                    and xy(e["geometry"][0]["lon"], e["geometry"][0]["lat"])
-                    == xy(e["geometry"][-1]["lon"], e["geometry"][-1]["lat"])
+            and any("building" in e["tags"] and e["tags"]["building"] != "no" and closed_area(
+                e["geometry"], [xy(p["lon"], p["lat"]) for p in e["geometry"]])
                     for e in elements))
 
 
@@ -168,23 +206,54 @@ def core_elements(blocked=None):
     # Fetch each quarter with full way geometry, including boundary-crossing
     # ways. Empty quarters are allowed but failed quarters are not.
     print("Retrying OSM core as four bounded queries")
-    south, west, north, east = BOUNDS
-    midlat, midlon = (south+north)/2, (west+east)/2
     combined = []
-    for s,n in ((south,midlat),(midlat,north)):
-        for w,e in ((west,midlon),(midlon,east)):
-            combined.extend(run_overpass_query(core_query((s,w,n,e)), "core tile", blocked=blocked))
+    for bounds in quarter_bounds(BOUNDS):
+        combined.extend(run_overpass_query(core_query(bounds), "core tile", blocked=blocked))
     elements = checked_elements(combined, "core")
     if elements is None or not core_complete(elements):
         raise SystemExit("Incomplete or conflicting OSM core tiles")
     return elements
 
 
+def quarter_bounds(bounds):
+    south, west, north, east = bounds
+    midlat, midlon = (south+north)/2, (west+east)/2
+    for s,n in ((south,midlat),(midlat,north)):
+        for w,e in ((west,midlon),(midlon,east)):
+            yield (s,w,n,e)
+
+
+def optional_query(layer, bounds):
+    bbox=",".join(map(str,bounds))
+    if layer == "landcover":
+        return f'[out:json][timeout:90];(way["landuse"]({bbox});way["natural"]({bbox});way["leisure"]({bbox});way["water"]({bbox}););out tags geom;'
+    if layer == "vegetation":
+        return f'[out:json][timeout:90];(node["natural"="tree"]({bbox});way["natural"="tree_row"]({bbox}););out tags geom;'
+    if layer == "waterways":
+        return f'[out:json][timeout:90];way["waterway"]({bbox});out tags geom;'
+    raise ValueError("Unknown optional OSM layer")
+
+
+# Extend the existing SNU/KAIST fetch_osm.py bounded tile adaptation to
+# optional layers: landcover can exceed the mirror's capacity even when
+# the core succeeds. All four tiles must succeed, with full way geometry.
+# An empty valid response is still valid; never replace a failed tile
+# with an empty list. Keep the same layer name for vegetation node checks.
+def optional_elements(layer, blocked):
+    try:
+        return run_overpass_query(optional_query(layer, BOUNDS), layer, blocked=blocked)
+    except SystemExit:
+        print("Retrying OSM " + layer + " as four bounded queries")
+    combined = []
+    for bounds in quarter_bounds(BOUNDS):
+        combined.extend(run_overpass_query(optional_query(layer, bounds), layer, blocked=blocked))
+    elements = checked_elements(combined, layer)
+    if elements is None:
+        raise SystemExit("Conflicting OSM " + layer + " tiles")
+    return elements
+
+
 def osm(output):
-    bbox=",".join(map(str,BOUNDS))
-    land=f'[out:json][timeout:90];(way["landuse"]({bbox});way["natural"]({bbox});way["leisure"]({bbox});way["water"]({bbox}););out tags geom;'
-    vegetation=f'[out:json][timeout:90];(node["natural"="tree"]({bbox});way["natural"="tree_row"]({bbox}););out tags geom;'
-    water=f'[out:json][timeout:90];way["waterway"]({bbox});out tags geom;'
     roads=[];buildings=[];areas=[];trees=[];tree_rows=[];waterways=[]
     def parse_ways(elements,layer):
         for e in elements:
@@ -194,21 +263,21 @@ def osm(output):
             item={"id":e["id"],"points":points,"tags":tags}
             if layer=="core":
                 if "highway" in tags:roads.append(item)
-                if "building" in tags and len(points)>=4 and points[0]==points[-1]:buildings.append(item)
+                if "building" in tags and tags["building"] != "no" and closed_area(geo, points):buildings.append(item)
             elif layer=="land":
-                if len(points)>=4 and points[0]==points[-1] and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
+                if closed_area(geo, points) and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
             elif layer=="vegetation" and tags.get("natural")=="tree_row":tree_rows.append(item)
             elif layer=="water" and tags.get("waterway") in {"river","stream","canal","ditch"}:waterways.append(item)
     blocked = set()
     parse_ways(core_elements(blocked),"core")
-    parse_ways(run_overpass_query(land,"landcover",blocked=blocked),"land")
-    vegetation_elements=run_overpass_query(vegetation,"vegetation",blocked=blocked)
+    parse_ways(optional_elements("landcover",blocked),"land")
+    vegetation_elements=optional_elements("vegetation",blocked)
     for e in vegetation_elements:
         tags=e.get("tags",{})
         if e.get("type")=="node" and tags.get("natural")=="tree" and "lon" in e and "lat" in e:
             trees.append({"id":e["id"],"point":xy(e["lon"],e["lat"]),"tags":tags})
     parse_ways(vegetation_elements,"vegetation")
-    parse_ways(run_overpass_query(water,"waterways",blocked=blocked),"water")
+    parse_ways(optional_elements("waterways",blocked),"water")
     if not roads or not buildings:raise SystemExit("Empty OSM core layer")
     write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"waterways":waterways,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
     print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees, {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")
