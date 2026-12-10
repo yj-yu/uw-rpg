@@ -1,6 +1,7 @@
 import {triangleHeight} from '../../systems/terrain.js';
 import {streetVisualWidth,sidewalkSigns,validStreetPath} from '../../systems/streets.js';
 import {validParcelRing} from '../../systems/landcover.js';
+import {footprintFoundation} from '../../systems/building-batches.js';
 // District-only enhancement of the existing UW building batches. OSM mapped retail footprints, not photo-reconstructed facades.
 // Keep the planner and mesh generator on identical bay boundaries.
 function bayLayout(len){
@@ -448,6 +449,9 @@ export function planStorefronts(world,batchedIds){
    if(!best||score<best.score)best={id:b.id,roadId:representative.id,a,q,n,len,center,h,dist,score,visibleBays};
   }
   if(best){
+   // Preserve the canonical support ring for the shared batch foundation.
+   // This is also part of the surveyed mount's immutable plan snapshot.
+   best.footprint=p;
    const material=t['building:material'];
    if(material==='brick'||material==='concrete')best.shellMaterial=material;
    // Match the existing UW shell's deterministic OSM-id tint when no
@@ -537,11 +541,14 @@ export function storefrontVertices(plans,height,grid){
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
   const point=(u,offset=.035)=>[p.a[0]+dx*u+p.n[0]*offset,p.a[1]+dz*u+p.n[1]*offset];
   const {count:n,width:w}=bayLayout(p.len);
-  // Match the existing UW building-batches wall: its lower edge is the
-  // straight line between DEM heights at the two mapped footprint endpoints
-  // minus 0.3 m. A local terrain dip can be below that wall, so a purely
-  // terrain-following overlay would otherwise hang unsupported in midair.
-  const wallA=height(...p.a)-.3,wallB=height(...p.q)-.3;
+  // The current shared UW shell uses a level perimeter-sampled foundation,
+  // not a line between the frontage endpoints. Reuse its exact helper so
+  // glazing and plinths can follow a dip where the shell still supports them.
+  // Retain the old linear contract for standalone synthetic plans that
+  // deliberately omit the actual support ring.
+  const foundation=p.footprint?footprintFoundation(p.footprint,height):null;
+  const wallA=p.footprint?foundation:height(...p.a)-.3;
+  const wallB=p.footprint?foundation:height(...p.q)-.3;
   if(!Number.isFinite(wallA)||!Number.isFinite(wallB))continue;
   const wallBottom=u=>wallA+(wallB-wallA)*u/p.len+.01;
   // Normalize winding to the outward OSM footprint normal, independent of ring order.
@@ -942,6 +949,16 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  };
  for(const plan of plans){
   if(!checkArea([plan.center]))return empty();
+  // The shared shell's level foundation depends on the entire perimeter,
+  // including the back of the building. Validate and snapshot the cells
+  // actually sampled by the shared helper, without hashing the whole DEM.
+  let supportValid=true;
+  const support=footprintFoundation(plan.footprint,(x,z)=>{
+   const value=terrain.height(x,z);
+   if(!checkArea([[x,z]])||!(Math.abs(value-triangleHeight(g,g.heights,x,z))<.001))supportValid=false;
+   return value;
+  });
+  if(!supportValid||!Number.isFinite(support))return empty();
   const steps=Math.ceil(plan.len/(Math.min(g.dx,g.dz)/2));
   const at=(f,offset)=>[plan.a[0]+(plan.q[0]-plan.a[0])*f+plan.n[0]*offset,
     plan.a[1]+(plan.q[1]-plan.a[1])*f+plan.n[1]*offset];
