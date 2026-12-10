@@ -1,6 +1,6 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {refineSavery,verifySavery,verifySaverySillSupport,verifySaveryCopingContact} from '../../../assets/buildings/gothic/savery-native-parapet.mjs';
+import {refineSavery,verifySavery,verifySaverySillSupport,verifySaveryCopingContact,countSaveryRidgeInternalFaces} from '../../../assets/buildings/gothic/savery-native-parapet.mjs';
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
 const native=read('assets/buildings/campus/savery-hall.glb');
 if(createHash('sha1').update(Buffer.from('blob '+native.length+'\0')).update(native).digest('hex')!=='d61db5e6c0f794623109bf64d47a8d7c2f9cf8ba')throw Error('Native GLB blob changed');
@@ -29,3 +29,5 @@ if(chamfer<8)throw Error('Missing chamfered sill ends');
 const contact=verifySaveryCopingContact(generated,building,entry);
 if(contact.total!==48||contact.supported!==48)throw Error('Open brick/coping seam: '+JSON.stringify(contact));
 console.log(contact);
+
+if(countSaveryRidgeInternalFaces(generated,building,entry)!==0)throw Error('Buried coping ridge faces');

@@ -21,18 +21,19 @@ export function refineSavery(glb,building,entry){
  // Existing builder's longest Quad-facing edge, local X east/Z south.
  const a=building.points[1].map((v,i)=>v-entry.center[i]),b=building.points[0].map((v,i)=>v-entry.center[i]),l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=[(b[0]-a[0])/l,(b[1]-a[1])/l],o=[-u[1],u[0]];
  const mats=[{p:[],n:[]},{p:[],n:[]}],sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
- function prism(mat,t,poly,back,front){
+ function prism(mat,t,poly,back,front,omitEdge=-1){
   const point=([s,y],d)=>[a[0]+u[0]*(t*l+s)+o[0]*d,y,a[1]+u[1]*(t*l+s)+o[1]*d];
   const v=[...poly.map(p=>point(p,back)),...poly.map(p=>point(p,front))],k=poly.length,center=[0,1,2].map(i=>v.reduce((s,p)=>s+p[i],0)/v.length);
   const faces=[Array.from({length:k},(_,i)=>i),Array.from({length:k},(_,i)=>i+k),...Array.from({length:k},(_,i)=>[i,(i+1)%k,(i+1)%k+k,i+k])];
-  for(let f of faces){let n=cross(sub(v[f[1]],v[f[0]]),sub(v[f[2]],v[f[0]])),len=Math.hypot(...n);if(len<1e-9)throw Error("Degenerate face");n=n.map(x=>x/len);if(dot(n,sub(v[f[0]],center))<0){f=f.slice().reverse();n=n.map(x=>-x);}for(let i=1;i<f.length-1;i++)for(let q of [f[0],f[i],f[i+1]]){mats[mat].p.push(...v[q]);mats[mat].n.push(...n);}}
+  for(let faceIndex=0;faceIndex<faces.length;faceIndex++){if(faceIndex===omitEdge+2&&omitEdge>=0)continue;let f=faces[faceIndex];let n=cross(sub(v[f[1]],v[f[0]]),sub(v[f[2]],v[f[0]])),len=Math.hypot(...n);if(len<1e-9)throw Error("Degenerate face");n=n.map(x=>x/len);if(dot(n,sub(v[f[0]],center))<0){f=f.slice().reverse();n=n.map(x=>-x);}for(let i=1;i<f.length-1;i++)for(let q of [f[0],f[i],f[i+1]]){mats[mat].p.push(...v[q]);mats[mat].n.push(...n);}}
  }
  // Two estimated secondary gables away from the existing central entrance gable.
  for(const t of [.22,.78]){
   // Extend infill behind the stone inner edge to close the open seam.
   prism(0,t,[[-1.50,14.46],[1.50,14.46],[0,16.34]],-.38,.13);
-  prism(1,t,[[-1.60,14.58],[-1.36,14.58],[0,16.30],[0,16.47]],-.42,.24);
-  prism(1,t,[[0,16.47],[0,16.30],[1.36,14.58],[1.60,14.58]],-.42,.24);
+  // The two coping solids share the exact ridge plane; omit both buried faces.
+  prism(1,t,[[-1.60,14.58],[-1.36,14.58],[0,16.30],[0,16.47]],-.42,.24,2);
+  prism(1,t,[[0,16.47],[0,16.30],[1.36,14.58],[1.60,14.58]],-.42,.24,0);
   // Estimated 110 mm chamfer on the projecting cast-stone sill ends; retain its full bearing base.
   prism(1,t,[[-1.73,14.35],[1.73,14.35],[1.73,14.49],[1.62,14.60],[-1.62,14.60],[-1.73,14.49]],-.43,.30);
  }
@@ -85,7 +86,7 @@ export function verifySavery(original,changed){
   triangles+=pos.length/9;
   for(let i=0;i<pos.length;i+=9){const [x,y,z]=pos.slice(i,i+3),[a,b,c]=pos.slice(i+3,i+6).map((v,k)=>v-[x,y,z][k]),[d,e,f]=pos.slice(i+6,i+9).map((v,k)=>v-[x,y,z][k]),cross=[b*f-c*e,c*d-a*f,a*e-b*d],len=Math.hypot(...cross);check(len>1e-5,"degenerate triangle");check(cross.reduce((s,v,k)=>s+v*n[i+k],0)/len>.999,"winding");for(let k=0;k<9;k+=3){check(Math.abs(Math.hypot(...n.slice(i+k,i+k+3))-1)<1e-6,"normal");check(Number.isFinite(pos[i+k])&&pos[i+k+1]>=14.3&&pos[i+k+1]<21.4&&Number.isFinite(pos[i+k+2]),"position");}}
  }
- check(triangles===104,"unexpected geometry");return {checks,triangles,bytes:changed.length,originalBytes:original.length};
+ check(triangles===96,"unexpected geometry");return {checks,triangles,bytes:changed.length,originalBytes:original.length};
 }
 
 export function verifySaverySillSupport(original,changed,building,entry){
@@ -122,4 +123,16 @@ export function verifySaveryCopingContact(changed,building,entry){
   }
  }
  return {total,supported,missing,minOverlap,minOuterMargin};
+}
+
+/** Count buried, centerline-facing coping triangles in the actual GLB. */
+export function countSaveryRidgeInternalFaces(changed,building,entry){
+ const {j,bin}=parseGlb(changed),p=j.meshes[0].primitives[7],ac=j.accessors[p.attributes.POSITION],v=j.bufferViews[ac.bufferView],dv=new DataView(bin.buffer,bin.byteOffset+v.byteOffset,v.byteLength),ia=j.accessors[p.indices],iv=j.bufferViews[ia.bufferView],ix=new DataView(bin.buffer,bin.byteOffset+iv.byteOffset,iv.byteLength);
+ const a=building.points[1].map((v,i)=>v-entry.center[i]),b=building.points[0].map((v,i)=>v-entry.center[i]),l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=b.map((v,i)=>(v-a[i])/l);
+ let count=0;
+ for(let i=0;i<ia.count;i+=3){
+  const tri=[0,1,2].map(k=>{const n=ix.getUint16((i+k)*2,true)*12;return [(dv.getFloat32(n,true)-a[0])*u[0]+(dv.getFloat32(n+8,true)-a[1])*u[1],dv.getFloat32(n+4,true)];});
+  if([.22,.78].some(t=>tri.every(([s,y])=>Math.abs(s-t*l)<.0001&&y>=16.2999&&y<=16.4701)))count++;
+ }
+ return count;
 }
