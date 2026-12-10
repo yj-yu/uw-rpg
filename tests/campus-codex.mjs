@@ -1298,3 +1298,38 @@ console.log('The Impossible Schedule: mapped targets, quiz gating, daily rotatio
  const saved=JSON.parse(store.get('uw-campus-codex-v1'));assert.ok(saved.founding&&saved['future-stamp']);assert.ok(cards.every(c=>saved[c.id]));
 }
 console.log('The Centennial Broadcast: mapped targets, quiz gating, daily rotation and durable saves passed');
+
+// Repeated HUD/menu activation must not discard a quiz, route view or focus.
+{
+ const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+ try{
+  const records=new Map();let opens=0,starts=0,writes=0;
+  const doc={};
+  class ReopenEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false}
+   setAttribute(k,v){this[k]=v}append(...x){this.children.push(...x)}replaceChildren(...x){this.children=x}
+   showModal(){this.open=true;opens++}close(){this.open=false}focus(){doc.activeElement=this}
+  }
+  Object.assign(doc,{body:new ReopenEl('body'),createElement:t=>new ReopenEl(t),visibilityState:'visible',
+   defaultView:{setInterval:()=>++starts,clearInterval:()=>{},addEventListener:()=>{},removeEventListener:()=>{}}});
+  globalThis.document=doc;
+  globalThis.localStorage={getItem:k=>records.get(k)??null,setItem:(k,v)=>{writes++;records.set(k,v)}};
+  const view=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}]});
+  const walk=e=>[e,...e.children.flatMap(walk)],find=t=>walk(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+  view.open();assert.equal(opens,1);assert.equal(starts,1);
+  const input=walk(doc.body).find(e=>e.tag==='input');input.value='grove';input.oninput();input.focus();
+  view.open();assert.equal(doc.activeElement,input);assert.equal(input.value,'grove');
+  find('A Grove in Bloom').onclick();
+  const answer=find('Washington Park Arboretum');answer.focus();find('Mount Rainier').onclick();
+  const wrong=walk(doc.body).find(e=>e.textContent.includes('Not quite'));assert.ok(wrong);
+  view.open();assert.equal(find('Washington Park Arboretum'),answer);assert.equal(doc.activeElement,answer);
+  assert.ok(walk(doc.body).includes(wrong));assert.equal(opens,1);assert.equal(starts,1);
+  records.set('uw-campus-codex-v1','{"quad":true}');view.open();
+  assert.equal(view.count,1);assert.ok(walk(doc.body).some(e=>e.textContent==='Stamp collected'));assert.equal(writes,0);
+  find('Campus quests').onclick();
+  const intro=walk(doc.body).find(e=>e.textContent.startsWith('Collect stamps in any order'));
+  view.open();assert.ok(walk(doc.body).includes(intro));assert.equal(doc.activeElement,intro);
+  find('Close').onclick();view.open();assert.equal(opens,2);assert.equal(starts,2);assert.equal(doc.activeElement.tag,'input');
+ }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+}
+console.log('Repeated codex activation preserves active view, focus and feedback');
