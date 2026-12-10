@@ -147,11 +147,25 @@ def core_query(bounds):
     return f'[out:json][timeout:120];(way["highway"]({bbox});way["building"]({bbox}););out tags geom;'
 
 
+# Both upstream campus builders use OSM node identity for closed ways.
+# Overpass supplies coordinates instead of node refs here: compare the
+# unrounded geographic endpoints, not the quantized game coordinates.
+# Reuse KAIST campus-surface-mesh.js emitFace's translated triangle-fan
+# area guard (blob 3586ccb62d9d28436bc0ba0078d309ef1946ca07) on the actual
+# serialized footprint. This is a degeneracy check, not a topology survey.
+def closed_area(geometry, points):
+    if len(points) < 4 or any(geometry[0][k] != geometry[-1][k] for k in ("lon", "lat")):
+        return False
+    x, z = points[0]
+    twice_area = sum((a[0]-x)*(b[1]-z) - (a[1]-z)*(b[0]-x)
+                     for a, b in zip(points[1:-1], points[2:]))
+    return abs(twice_area) > 1e-10
+
+
 def core_complete(elements):
     return (any("highway" in e["tags"] for e in elements)
-            and any("building" in e["tags"] and len(e["geometry"]) >= 4
-                    and xy(e["geometry"][0]["lon"], e["geometry"][0]["lat"])
-                    == xy(e["geometry"][-1]["lon"], e["geometry"][-1]["lat"])
+            and any("building" in e["tags"] and closed_area(
+                e["geometry"], [xy(p["lon"], p["lat"]) for p in e["geometry"]])
                     for e in elements))
 
 
@@ -194,9 +208,9 @@ def osm(output):
             item={"id":e["id"],"points":points,"tags":tags}
             if layer=="core":
                 if "highway" in tags:roads.append(item)
-                if "building" in tags and len(points)>=4 and points[0]==points[-1]:buildings.append(item)
+                if "building" in tags and closed_area(geo, points):buildings.append(item)
             elif layer=="land":
-                if len(points)>=4 and points[0]==points[-1] and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
+                if closed_area(geo, points) and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
             elif layer=="vegetation" and tags.get("natural")=="tree_row":tree_rows.append(item)
             elif layer=="water" and tags.get("waterway") in {"river","stream","canal","ditch"}:waterways.append(item)
     blocked = set()

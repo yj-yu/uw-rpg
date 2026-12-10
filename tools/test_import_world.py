@@ -98,6 +98,41 @@ class OverpassTests(unittest.TestCase):
         self.assertIsNone(world.checked_elements([node], "core"))
         self.assertIsNone(world.checked_elements([dict(node, lon="bad")], "vegetation"))
 
+    def test_polygon_closure_uses_unrounded_geography_and_renderable_area(self):
+        good = building()
+        almost = building(3)
+        almost["geometry"][-1] = {"lon": -122.308000001, "lat": 47.655}
+        flat = building(4)
+        flat["geometry"][2] = {"lon": -122.306, "lat": 47.655}
+        tiny = building(5)
+        tiny["geometry"][1] = {"lon": -122.308000001, "lat": 47.655}
+        tiny["geometry"][2] = {"lon": -122.308, "lat": 47.655000001}
+        reverse = dict(good, geometry=list(reversed(good["geometry"])))
+        for row, expected in [(good, True), (reverse, True), (almost, False),
+                              (flat, False), (tiny, False)]:
+            with self.subTest(row=row["id"], expected=expected):
+                geo = row["geometry"]
+                points = [world.xy(p["lon"], p["lat"]) for p in geo]
+                self.assertEqual(points[0], points[-1])
+                self.assertEqual(world.closed_area(geo, points), expected)
+                self.assertEqual(world.core_complete([way(), row]), expected)
+
+    def test_refresh_keeps_valid_footprints_and_does_not_close_open_landcover(self):
+        good = building()
+        bad = building(3)
+        bad["geometry"][-1] = {"lon": -122.308000001, "lat": 47.655}
+        land = dict(good, id=4, tags={"landuse": "grass"})
+        open_land = dict(bad, id=5, tags={"landuse": "grass"})
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "world.json"
+            with patch.object(world, "core_elements", return_value=[way(), good, bad]), \
+                 patch.object(world, "run_overpass_query", side_effect=[[land, open_land], [], []]):
+                world.osm(output)
+            data = json.loads(output.read_text())
+        self.assertEqual([r["id"] for r in data["buildings"]], [2])
+        self.assertEqual([r["id"] for r in data["areas"]], [4])
+        self.assertEqual([r["id"] for r in data["roads"]], [1])
+
     def test_complete_core_uses_single_query(self):
         with patch.object(world, "run_overpass_query", return_value=[way(), building()]) as query:
             self.assertEqual(world.core_elements(), [way(), building()])
