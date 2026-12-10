@@ -1695,3 +1695,28 @@ test('another NHD water part can contradict the local route without concealing t
     assert(p.story.includes('Alternative sampled ground minus model water:'));
   }
 });
+
+test('sub-sample mapped water crossing with dry DEM samples withholds only the conflicting approach',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const narrow={name:'Other mapped water',level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  for(const polygons of [[lake,narrow],[narrow,lake].map(p=>({...p,outer:p.outer.slice().reverse()}))]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,18);
+    assert(p.approachProfile.every(s=>s.xz[0]<=6.2||s.xz[0]>=6.3));
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert(!p.story.includes('Primary sampled ground minus model water:'));
+    assert(p.story.includes('Alternative sampled ground minus model water:'));
+  }
+});
+test('sub-sample water boundary-only contact does not prove a wet approach',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const tangent={name:'Other mapped water',level:5.669,outer:[[6.2,0],[6.3,0],[6.3,1],[6.2,1],[6.2,0]],holes:[]};
+  for(const outer of [tangent.outer,tangent.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,{...tangent,outer}]});
+    assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,18);
+    assert.equal(p.waterApproachConflicts,undefined);
+    assert(p.story.includes('Primary sampled ground minus model water:'));
+  }
+});
