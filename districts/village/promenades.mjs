@@ -92,7 +92,7 @@ import {flowlineSides,triangleHeight} from '../../systems/terrain.js';
 import {streetVisualWidth,appendPedestrianArea,roadGrain} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {leafMaterial} from '../../systems/tree-geometry.js';
-import {walkLine,validParcelRing,drapeTriangles,terrainClip as clipToTerrain} from '../../systems/landcover.js';
+import {walkLine,validParcelRing,drapeTriangles,colorParcelVertices,terrainClip as clipToTerrain} from '../../systems/landcover.js';
 // Extracted from PR #35 (blob ef6e7ec53c14d7c15034941c15ba6106c5b79c6a).
 // KAIST crossing classification; Seattle traffic islands stay in shared streets.
 function villagePublicFootAccess(t){
@@ -1398,7 +1398,19 @@ export function isVillageTurf(world,area){
 // input only for parcels that produced a usable replacement mesh. Preserve
 // mapped trees, other areas and the original world for collision/minimap.
 export function addVillageTurf(T,scene,world,height,ground){
- const candidates=(world.areas||[]).filter(a=>isVillageTurf(world,a));
+ return addVillageGroundCover(T,scene,world,height,ground,false);
+}
+// Exact mapped garden rings only; explicit non-vegetated surfaces stay shared.
+export function isVillageGardenGround(world,area){
+ const t=area?.tags||{};
+ return t.leisure==='garden'&&(!t.surface||t.surface==='grass')&&isGroundTagged(t)&&
+  validClosedRing(area.points)&&area.points.every(q=>inVillage(world,...q));
+}
+export function addVillageGardenGround(T,scene,world,height,ground,canvas){
+ return addVillageGroundCover(T,scene,world,height,ground,true,canvas);
+}
+function addVillageGroundCover(T,scene,world,height,ground,garden,canvas){
+ const candidates=(world.areas||[]).filter(a=>(garden?isVillageGardenGround:isVillageTurf)(world,a));
  const replaced=new Set(),meshes=[];
  if(!candidates.length)return {landcoverData:world,meshes};
  const drape=promenadeDrape(ground);
@@ -1417,7 +1429,15 @@ export function addVillageTurf(T,scene,world,height,ground){
   const compact=compactVillageTurf(g.attributes.position,faces);
   g.setAttribute('position',new T.Float32BufferAttribute(compact.vertices,3));
   g.setIndex(compact.indices);
-  const p=g.attributes.position,uv=[],colors=[];
+  const p=g.attributes.position;
+  if(garden){
+   // Reuse the shared KAIST-derived landcover tint and its 45 mm lift.
+   // The existing leaf shader uses world XZ, so no new UV projection.
+   const colors=new Float32Array(p.count*3);
+   colorParcelVertices(p,colors,new T.Color(0x7b9a66),drape.height);
+   g.setAttribute('color',new T.BufferAttribute(colors,3));
+  }else{
+  const uv=[],colors=[];
   for(let i=0;i<p.count;i++){
    const x=p.getX(i),z=p.getZ(i);
    // Same .075 m render-only offset as the UW Quad lawn, above the
@@ -1426,13 +1446,20 @@ export function addVillageTurf(T,scene,world,height,ground){
    const tone=villageTurfBrightness(x,z);colors.push(tone,tone,tone);
   }
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  }
+  g.computeVertexNormals();
   if(drape.normal){
    const n=g.attributes.normal;
    for(let i=0;i<p.count;i++){
     const normal=drape.normal(p.getX(i),p.getZ(i));
     if(normal)n.setXYZ(i,...normal);
    }
+  }
+  if(!material&&garden){
+   // Direct reuse of authorized KAIST foliage grain, not surveyed ground cover.
+   material=leafMaterial(T,0xffffff,canvas);
+   material.side=T.DoubleSide;material.roughness=1;
   }
   if(!material){
    const texture=new T.DataTexture(villageTurfPixels(),128,128);
@@ -1442,7 +1469,7 @@ export function addVillageTurf(T,scene,world,height,ground){
    material=new T.MeshStandardMaterial({map:texture,bumpMap,bumpScale:.004,vertexColors:true,roughness:.96,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
   }
-  const mesh=new T.Mesh(g,material);mesh.name='University Village mapped artificial turf';
+  const mesh=new T.Mesh(g,material);mesh.name=garden?'University Village mapped garden ground':'University Village mapped artificial turf';
   mesh.userData.osmId=area.id;scene.add(mesh);meshes.push(mesh);replaced.add(area);
  }
  return {landcoverData:replaced.size?{...world,areas:world.areas.filter(a=>!replaced.has(a))}:world,meshes};
