@@ -60,3 +60,22 @@ test('existing authored albedo is preserved', () => {
   assert.equal(wood.material.map,map);
   assert.equal(calls,1);
 });
+
+test('fine bark grain is correlated around the tube, including the repeating V seam', () => {
+  const size=32; let draws=0;
+  const pattern=()=>{
+    const i=draws++;
+    // Alternating circumferential rows, plus a separate axial stripe.
+    // Place all lenticel draws at zero, away from the probed axial columns.
+    if(i>=size*size)return 0;
+    return (Math.floor(i/size)%2 ? .75 : .25)+(i%size===18?.24:0);
+  };
+  const p=barkReliefPixels(pattern,size);
+  const at=(u,v)=>p[4*(v*size+u)];
+  for(let v=0;v<size;v++){
+    assert.equal(at(16,v),130);
+    assert.equal(at(18,v),133);
+  }
+  // One draw per background pixel plus four per existing lenticel.
+  assert.equal(draws,size*size+112*4);
+});
