@@ -347,7 +347,16 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    const expected=villageTurfProjectedArea(flat,triangles.flat());
    if(drape&&p.every(q=>drape.contains(...q))){
     const shared={position:[],uv:[],index:[]};
-    if(appendPedestrianArea(T,shared,p,road.tags,drape.height,lift,(ring,emit)=>drape.split(ring,emit))){
+    // The same source triangle may produce different fan diagonals if
+    // its vertex order is reversed. Reject identical source triangles
+    // before clipping as well as identical rendered faces after clipping.
+    const sourceSeen=new Set();
+    const splitUnique=(ring,emit)=>{
+     const key=ring.map(([x,z])=>[x,z].join(',')).sort().join(';');
+     if(sourceSeen.has(key))return true;
+     sourceSeen.add(key);return drape.split(ring,emit);
+    };
+    if(appendPedestrianArea(T,shared,p,road.tags,drape.height,lift,splitUnique)){
      color.set(tint);
      for(let j=0;j<shared.index.length;j+=3){
       const ids=shared.index.slice(j,j+3).map(i=>i*3);
