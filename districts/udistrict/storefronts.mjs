@@ -23,7 +23,9 @@ export function planStorefronts(world,batchedIds){
  // KAIST campus-roads.js (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
  // excludes indoor roads. Preserve explicit indoor=no in this OSM adapter;
  // an explicitly underground/underwater location cannot anchor a facade.
- const groundLayer=value=>value==null||value===''||value==='0'||value===0;
+ // Match the shared SNU-derived crossingLayerKey signed integer grammar.
+ // A signed/zero-padded zero is still the default ground layer, not a deck.
+ const groundLayer=value=>value==null||value===''||(/^[+-]?\d+$/.test(String(value))&&Number(value)===0);
  // Match the shared terrain adapter's dense-input rule: Array.every skips holes.
  const station=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
  const validRing=p=>{

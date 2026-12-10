@@ -2208,3 +2208,24 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
   assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
  }
 }
+
+ 
+// Match the common SNU-derived crossing layer parser for signed integer
+// zero. A real at-grade ribbon must not disappear just because OSM spells
+// layer=0 differently. Reject nonzero and noninteger layer values.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const layerWorld=(layer,where)=>({...source,
+  roads:source.roads.map(r=>({...r,tags:{...r.tags,...(where==='anchor'?{layer}:{})}})).concat(where==='access'?[{id:2,tags:{highway:'footway',width:'1.2',layer},points:[[2,-4],[2,.02]]}]:[]),
+  buildings:source.buildings.map(b=>({...b,tags:{...b.tags,...(where==='shell'?{layer}:{})}}))});
+ const full=planStorefronts(source),partial=planStorefronts(layerWorld('0','access'));
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(partial[0].visibleBays,[1,2,3]);
+ for(const layer of ['+0','-0','00','+00','-00'])for(const where of ['anchor','shell','access']){
+  const plans=planStorefronts(layerWorld(layer,where)),expected=where==='access'?partial:full;
+  assert.deepEqual(plans,expected);
+  assert.deepEqual(storefrontVertices(plans,()=>0),storefrontVertices(expected,()=>0));
+ }
+ for(const layer of ['1','-1','0.0','0;1',' 0 ','foo'])for(const where of ['anchor','shell','access'])
+  assert.deepEqual(planStorefronts(layerWorld(layer,where)),where==='access'?full:[]);
+}
