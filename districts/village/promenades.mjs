@@ -1014,11 +1014,37 @@ export function addVillageGardenTufts(T,scene,sites,height){
  scene.add(mesh);return mesh;
 }
 
+// The pinned Kenney bench has its backrest on local -Z (GLB positions above
+// .75 m); its open front is +Z. Reuse the SNU CC0 road-segment projection
+// from systems/campus-furniture.js to choose which side of the mapped parcel
+// edge faces a nearby public path. Only a half-turn is allowed: retain the
+// original footprint, edge alignment and all placement clearances.
+export function villageBenchYaw(roads,x,z,yaw){
+ const fx=Math.sin(yaw),fz=Math.cos(yaw);
+ let best=20,side=0,found=false;
+ for(const road of roads){
+  const t=road?.tags||{},p=road?.points;
+  if(!pedestrian.has(t.highway)||t.area==='yes'||!isGroundTagged(t)||
+     !villagePublicFootAccess(t)||villageCrossing(t)||!validVillageCenterline(p))continue;
+  for(let i=1;i<p.length;i++){
+   const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz;
+   if(l2<.01||!Number.isFinite(l2))continue;
+   const u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l2));
+   const px=a[0]+u*dx-x,pz=a[1]+u*dz-z,d=Math.hypot(px,pz);
+   if(d>20)continue;
+   const dot=fx*px+fz*pz,sign=Math.abs(dot)<1e-6?0:Math.sign(dot);
+   if(!found||d<best-1e-6){best=d;side=sign;found=true;}
+   else if(Math.abs(d-best)<=1e-6&&side!==sign)side=0;
+  }
+ }
+ return side<0?yaw+Math.PI:yaw;
+}
+
 // Mapped outdoor seating is reserved from the generic SNU furniture pass.
 // Reuse the bounded garden sampler's interior search and SNU's rigid grade
 // rule for one CC0 bench proxy per parcel. This is not a surveyed layout.
 export function villageSeatingSites(world,blocked,height){
- const sites=[],radius=1.0;
+ const sites=[],radius=1.0,approaches=villageFurnitureRoads(world);
  const guards=[villageTreeClearance(world,blocked),villageParkingClearance(world),
   villagePlantingClearance(world),villageCrossingClearance(world),villageStairClearance(world),
   villageRoadFootprintClearance(world),villagePavedFootprintClearance(world)];
@@ -1047,7 +1073,7 @@ export function villageSeatingSites(world,blocked,height){
       sites.some(s=>Math.hypot(x-s.x,z-s.z)<2.5))continue;
    best={id:area.id,x,z,y:height(x,z),yaw,radius};bestEdge=hit.edge;
   }
-  if(best)sites.push(best);
+  if(best){best.yaw=villageBenchYaw(approaches,best.x,best.z,best.yaw);sites.push(best);}
  }
  return sites;
 }
