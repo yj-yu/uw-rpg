@@ -2188,3 +2188,23 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
   {building:'commercial',shop:'vacant',level:'1'},{building:'yes',shop:'vacant','operator:abbr':'UW'},
   {building:'yes',shop:'vacant',indoor:'yes'}])assert.deepEqual(planStorefronts(input(tags)),[]);
 }
+
+// Ordinary mapped pedestrian ribbons meeting a storefront need the same
+// clearance as explicitly tagged sidewalks; parallel adjacency stays valid.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const input=r=>({...source,roads:[...source.roads,r]});
+ const full=planStorefronts(source);
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const highway of ['path','footway','pedestrian']){
+  const road={id:2,tags:{highway,width:'1.2'},points:[[2,-4],[2,.02]]};
+  const partial=planStorefronts(input(road));
+  assert.deepEqual(partial[0].visibleBays,[1,2,3]);
+  assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+  assert.deepEqual(planStorefronts(input({...road,points:[[.3,-.5],[2.7,-.5]]})),full);
+  for(const extra of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'},{indoor:'yes'},{location:'roof'}])
+   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...extra}})),full);
+  assert.deepEqual(planStorefronts(input({...road,points:[[0,-1],[3,-1],[3,.1],[0,.1],[0,-1]],tags:{...road.tags,area:'yes'}})),full);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+ }
+}
