@@ -1567,3 +1567,37 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  normal.dispose();ground.dispose();
  console.log('Village duplicate plaza face coverage regression passed');
 }
+
+
+// Two distinct equal-area triangles can overlap while the summed projected
+// area remains correct. Compare to the existing fallback on the same DEM.
+{
+ const ground=new T.PlaneGeometry(8,8,2,2).rotateX(-Math.PI/2).translate(4,0,4);
+ [0,2,1,3,9,2,1,4,0].forEach((y,i)=>ground.attributes.position.setY(i,y));
+ const plaza={tags:{highway:'pedestrian',area:'yes',surface:'paving_stones'},points:[[2,2],[6,2],[6,6],[2,6],[2,2]]};
+ const snapshot=JSON.stringify(plaza);
+ function buildWith(second){
+  let calls=0;
+  const injected={...T,ShapeUtils:{triangulateShape(ring,holes){
+   const faces=T.ShapeUtils.triangulateShape(ring,holes);
+   return ++calls===2?second(faces):faces;
+  }}};
+  const g=pavingGeometry(injected,[plaza],()=>-999,ground);
+  assert.equal(calls,2);return g;
+ }
+ const fallback=buildWith(()=>[]);
+ const repaired=buildWith(faces=>{
+  const first=faces[0],missing=[0,1,2,3].find(i=>!first.includes(i));
+  // Share one outer edge instead of the diagonal of the first triangle.
+  const pair=first.flatMap((a,i)=>first.slice(i+1).map(b=>[a,b])).find(([a,b])=>Math.abs(a-b)===1||Math.abs(a-b)===3);
+  return [first,[...pair,missing]];
+ });
+ for(const name of ['position','uv','color','normal']){
+  assert.deepEqual(repaired.attributes[name].array,fallback.attributes[name].array,name);
+ }
+ assert.deepEqual(repaired.groups,fallback.groups);
+ assert(Math.abs(villageTurfProjectedArea(repaired.attributes.position)-16)<.016);
+ assert.equal(JSON.stringify(plaza),snapshot);
+ fallback.dispose();repaired.dispose();ground.dispose();
+ console.log('Village distinct overlapping plaza source faces regression passed');
+}
