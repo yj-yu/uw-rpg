@@ -1670,3 +1670,29 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villageGardenSites({...fixture,areas:[{...garden,points:rect(13.2,1.1)}]},clear,height).length,0);
  console.log('Village narrow mapped garden infill verified:',sites.length);
 }
+
+
+ // A diagonal mapped bed is narrow despite wide axis-aligned bounds.
+ // Reuse the existing KAIST interior infill, preserving exact OSM edges.
+ {
+  const origin=[-122.308,47.655], [cx,cz]=villageCenter({origin});
+  const c=Math.SQRT1_2;
+  const ring=[[0,0],[16,0],[16,1.9],[0,1.9],[0,0]].map(([u,v])=>[cx+c*(u-v),cz+c*(u+v)]);
+  const garden={id:902,tags:{leisure:'garden'},points:ring};
+  const fixture={origin,areas:[garden]},clear=()=>false,height=()=>2;
+  const snapshot=JSON.stringify(fixture),sites=villageGardenSites(fixture,clear,height);
+  assert(sites.length>=3);
+  assert.deepEqual(sites,villageGardenSites(fixture,clear,height));
+  assert.equal(JSON.stringify(fixture),snapshot);
+  for(const s of sites){
+   const u=c*(s.x-cx+s.z-cz),v=c*(s.z-cz-s.x+cx);
+   assert(u>=s.radius+.15-1e-8&&16-u>=s.radius+.15-1e-8);
+   assert(v>=s.radius+.15-1e-8&&1.9-v>=s.radius+.15-1e-8);
+   assert(inVillage(fixture,s.x,s.z,s.radius));
+  }
+  for(let i=0;i<sites.length;i++)for(let j=0;j<i;j++)
+   assert(Math.hypot(sites[i].x-sites[j].x,sites[i].z-sites[j].z)>=2.5);
+  assert.equal(villageGardenSites(fixture,()=>true,height).length,0);
+  assert.equal(villageGardenSites(fixture,clear,()=>NaN).length,0);
+  console.log('Village diagonal narrow garden infill:',sites.length);
+ }
