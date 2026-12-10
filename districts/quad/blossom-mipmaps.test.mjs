@@ -21,7 +21,16 @@ test('live Yoshino texture preserves base alpha and supplies a complete mip chai
   assert.equal(texture.wrapT,T.ClampToEdgeWrapping);
   assert.equal(texture.minFilter,T.LinearMipmapLinearFilter);
   assert.deepEqual(texture.mipmaps.map(m=>m.width),[256,128,64,32,16,8,4,2,1]);
-  assert.equal(texture.mipmaps[0].data,texture.image.data);
+  // Three r160 uses explicit mipmaps[0] for the uploaded base level.
+  const source=texture.image.data, base=texture.mipmaps[0].data;
+  assert.notEqual(base,source);
+  let padded=0;
+  for(let i=0;i<source.length;i+=4) {
+    assert.equal(base[i+3],source[i+3]);
+    if(source[i+3]) assert.deepEqual(Array.from(base.slice(i,i+3)),Array.from(source.slice(i,i+3)));
+    else if(base[i]!==source[i]||base[i+1]!==source[i+1]||base[i+2]!==source[i+2]) padded++;
+  }
+  assert(padded>0,'the live full-resolution blossom edges are padded');
   let hash=2166136261;
   for(let i=3;i<texture.image.data.length;i+=4) hash=Math.imul(hash^texture.image.data[i],16777619)>>>0;
   assert.equal(hash,2931610464);
@@ -86,6 +95,20 @@ test('clear mip neighbours inherit adjacent blossom RGB without changing alpha',
   assert.deepEqual(pixel(1,0),[188,0,188,0]);
   assert.deepEqual(pixel(0,0),[255,0,0,255]);
   assert.deepEqual(pixel(0,1),[0,0,255,255]);
+  assert.deepEqual(pixel(3,3),[0,255,0,0]);
+  assert.deepEqual(Array.from(rgba),Array.from(before));
+});
+
+test('full-resolution cutout padding extends only adjacent clear RGB, without touching input',()=>{
+  const rgba=new Uint8Array(4*4*4);
+  for(let i=0;i<rgba.length;i+=4)rgba.set([0,255,0,0],i);
+  rgba.set([255,0,0,255],0);
+  rgba.set([0,0,255,128],4*(4+0));
+  const before=rgba.slice(), chain=blossomMipmaps(rgba,4);
+  const pixel=(x,y)=>Array.from(chain[0].data.slice(4*(y*4+x),4*(y*4+x)+4));
+  assert.deepEqual(pixel(0,0),[255,0,0,255]);
+  assert.deepEqual(pixel(0,1),[0,0,255,128]);
+  assert.deepEqual(pixel(1,0),[213,0,156,0]);
   assert.deepEqual(pixel(3,3),[0,255,0,0]);
   assert.deepEqual(Array.from(rgba),Array.from(before));
 });
