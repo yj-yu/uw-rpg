@@ -2229,3 +2229,21 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  for(const layer of ['1','-1','0.0','0;1',' 0 ','foo'])for(const where of ['anchor','shell','access'])
   assert.deepEqual(planStorefronts(layerWorld(layer,where)),where==='access'?full:[]);
 }
+
+
+// Mapped transit platforms are rendered by the common road system as
+// boarding pavement ribbons, including closed outlines. Keep them clear.
+{
+ const fixture={origin:[-122.308,47.655],roads:[{id:1,tags:{name:"University Way NE",highway:"residential",sidewalk:"no"},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:"retail"},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const road={id:2,tags:{highway:"platform",public_transport:"platform",width:"1.2"},points:[[2,-4],[2,.02]]};
+ const input=r=>({...fixture,roads:[...fixture.roads,r]});
+ const full=planStorefronts(fixture),partial=planStorefronts(input(road));
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(partial[0].visibleBays,[1,2,3]);
+ assert.deepEqual(planStorefronts(input({...road,points:[...road.points].reverse()})),partial);
+ for(const tags of [{bridge:"yes"},{tunnel:"yes"},{layer:"1"},{indoor:"yes"},{public_transport:"stop_position"}])
+  assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tags}})),full);
+ const closed={...road,tags:{...road.tags,area:"yes"},points:[[1,-4],[3,-4],[3,.02],[1,.02],[1,-4]]};
+ assert.deepEqual(planStorefronts(input(closed))[0].visibleBays,[2,3]);
+ assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+}
