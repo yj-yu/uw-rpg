@@ -1456,3 +1456,19 @@ test('a seam on a distinctly farther water edge does not hide the nearer dry bou
   assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
   assert.equal(p.waterEvidence.boundaryBearingDegrees,0);
 });
+
+test('construction and razed lifecycle prefixes override a stale public highway',()=>{
+  // Synthetic tag variants only; do not change the real OSM ways.
+  for(const changes of [{'construction:highway':'cycleway'},{'construction:highway':null},{razed:'yes'},{'razed:highway':'cycleway'},{construction:'cycleway'}]){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,...changes}}]};
+    assert.deepEqual(select(w,open,()=>7),[]);
+  }
+  const ordinary={...trail,tags:{...trail.tags,construction:'no',razed:'no'}};
+  assert.deepEqual(select({...world,roads:[ordinary]},open,()=>7),select({...world,roads:[trail]},open,()=>7));
+});
+test('construction-prefixed primary way falls back to the verified west trail with the same reward name',()=>{
+  const w={...world,roads:[{...trail,tags:{...trail.tags,'construction:highway':'cycleway'}},west]};
+  const [p]=select(w,open,()=>7);
+  assert(p);assert.equal(p.osmId,west.id);
+  assert.equal(p.name,select({...world,roads:[trail]},open,()=>7)[0].name);
+});
