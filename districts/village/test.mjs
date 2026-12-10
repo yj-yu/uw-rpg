@@ -1314,5 +1314,11 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(manifest.license,'CC0-1.0');
  assert.equal(manifest.file,'lib/bench_wood.glb');
  assert(Math.hypot(manifest.size[0],manifest.size[2])/2<1);
+ const bytes=fs.readFileSync(new URL('./assets/bench_wood.glb',import.meta.url));
+ assert.equal(bytes.length,12404);assert.equal(bytes.toString('ascii',0,4),'glTF');
+ const gltf=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+ const box=gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION];
+ assert.equal(box.count,369);assert.equal(box.min[1],0);
+ assert(Math.hypot(Math.max(Math.abs(box.min[0]),Math.abs(box.max[0])),Math.max(Math.abs(box.min[2]),Math.abs(box.max[2])))<1);
  console.log('Village mapped outdoor seating CPU candidates (flat fixture):',mapped.length);
 }

@@ -1061,11 +1061,13 @@ export async function addVillageSeating(T,scene,sites){
   const entry=(await response.json()).items?.bench_wood;
   if(entry?.license!=='CC0-1.0'||entry.file!=='lib/bench_wood.glb')return 0;
   const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js');
-  const gl=await new GLTFLoader().loadAsync('./assets/cc0/'+entry.file);
+  // UW's shared manifest lists the donor bench but the shared GLB path is absent.
+  // Use the exact pinned CC0 binary in this district, without changing shared assets.
+  const gl=await new GLTFLoader().loadAsync(new URL('./assets/bench_wood.glb',import.meta.url).href);
   gl.scene.updateMatrixWorld(true);
   // Manifest bench: 1.6 x .902 m. Reject an unexpectedly oversized asset.
   const bounds=new T.Box3().setFromObject(gl.scene);
-  if(bounds.isEmpty()||Math.max(...[bounds.min,bounds.max].flatMap(v=>[Math.abs(v.x),Math.abs(v.z)]))>1||
+  if(bounds.isEmpty()||![bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.y,bounds.max.z].every(Number.isFinite)||Math.max(...[bounds.min,bounds.max].flatMap(v=>[Math.abs(v.x),Math.abs(v.z)]))>1||
      Math.max(...[bounds.min.x,bounds.max.x].flatMap(x=>[bounds.min.z,bounds.max.z].map(z=>Math.hypot(x,z))))>1)return 0;
   const group=new T.Group();group.name='University Village mapped outdoor seating proxies';group.userData.sites=sites;
   const object=new T.Object3D(),matrix=new T.Matrix4();
