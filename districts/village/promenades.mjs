@@ -313,15 +313,14 @@ export function pavingGeometry(T,roads,height,groundGeometry){
  for(const road of roads){
   if(!validVillageCenterline(road.points)||(road.tags.area==='yes'&&!isVillagePlaza(road)))continue;
   bin=bins[isVillageUnitPaver(road)?1:0];
-  const w=promenadeWidth(road),edge=Math.min(.16,w*.12),p=promenadePoints(road);
+  const w=promenadeWidth(road),p=promenadePoints(road);
    // Extract full-width concrete from Village PR #35 (9a6fb943).
   // Match the shared KAIST-derived UW street renderer's concrete base tint.
   // OSM describes the whole surface; no mapped contrasting border is implied.
   const concrete=['concrete','concrete:plates'].includes(road.tags.surface);
-  // Reuse the full-width concrete rule for explicitly mapped unit pavers.
-  // The existing donor texture supplies joints across the entire surface;
-  // OSM does not imply an invented dark edging on these pedestrian ways.
-  const fullWidth=concrete||isVillageUnitPaver(road);
+  // Reuse the existing two-edge concrete/unit-paver rule for generic paved
+  // ways as well. surface=paved supplies no evidence of a contrasting curb
+  // or dark border. Keep the neutral aggregate material and mapped width.
   const tint=concrete?0xb6b3aa:['sett','brick','bricks'].includes(road.tags.surface)?0xada095:0xbab5aa;
   if(p.length<2)continue;
   // Port Village #35's polygon fill using the shared KAIST area renderer.
@@ -346,14 +345,12 @@ export function pavingGeometry(T,roads,height,groundGeometry){
    continue;
   }
   const rows=promenadeRows(p);
-  // Interpolate the existing three color strips inside the shared miter.
-  // Reuse the two-edge section from Village #35 (9a6fb943), backed by
-  // KAIST flowlineSides. Identical full-width finishes need no internal strips.
-  // Keep the legacy three strips only for the generic paved material.
-  const sections=promenadeSides(rows,w).map(([right,left])=>fullWidth?[left,right]:[0,edge/w,1-edge/w,1].map(f=>[left[0]+(right[0]-left[0])*f,left[1]+(right[1]-left[1])*f]));
-  for(let i=1;i<sections.length;i++)for(let j=0;j<sections[i].length-1;j++){
-   const a=sections[i-1][j],b=sections[i-1][j+1],c=sections[i][j],d=sections[i][j+1],t=j===1?tint:0x858179;
-   tri(a,c,b,fullWidth?tint:t);tri(b,c,d,fullWidth?tint:t);
+  // Village #35 / KAIST flowlineSides: keep the exact two outer edges
+  // and existing DEM clipping, with one finish over the full ribbon.
+  const sections=promenadeSides(rows,w);
+  for(let i=1;i<sections.length;i++){
+   const [b,a]=sections[i-1],[d,c]=sections[i];
+   tri(a,c,b,tint);tri(b,c,d,tint);
   }
  }
  const g=new T.BufferGeometry();

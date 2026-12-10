@@ -13,19 +13,19 @@ for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","
  assert(Math.abs(hi-lo-expected)<1e-5);
  mesh.dispose();
 }
-// Explicit concrete covers the entire mapped way; unknown paving retains its old styling.
+// Mapped paved surfaces use one finish; generic paving has no mapped dark border.
 for(const surface of ['concrete','concrete:plates','paved','paving_stones']){
  const geometry=pavingGeometry(T,[{tags:{highway:'footway',surface},points:[[0,0],[0,8]]}],(x,z)=>.03*x-.02*z);
  const colors=geometry.attributes.color;
  const distinct=new Set();
  for(let i=0;i<colors.count;i++)distinct.add([colors.getX(i),colors.getY(i),colors.getZ(i)].join(','));
- if(surface.startsWith('concrete')||surface==='paving_stones'){
-  const expected=new T.Color(surface==='paving_stones'?0xbab5aa:0xb6b3aa);
+ {
+  const expected=new T.Color(surface.startsWith('concrete')?0xb6b3aa:0xbab5aa);
   assert.equal(distinct.size,1);
   assert(Math.abs(colors.getX(0)-expected.r)<1e-6);
   assert(Math.abs(colors.getY(0)-expected.g)<1e-6);
   assert(Math.abs(colors.getZ(0)-expected.b)<1e-6);
- }else assert.equal(distinct.size,2);
+ }
  geometry.dispose();
 }
 // The shared loader must not seed ground furniture from grade-separated or
@@ -726,7 +726,7 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
 for(const surface of ['concrete','concrete:plates','paving_stones','sett','brick','bricks','paved']){
  const way={tags:{highway:'footway',width:'2',surface},points:[[0,0],[0,8]]};
  const g=pavingGeometry(T,[way],()=>0),p=g.attributes.position,uv=g.attributes.uv;
- assert.equal(p.count,surface==='paved'?72:24,surface+' vertex count');
+ assert.equal(p.count,24,surface+' vertex count');
  g.computeBoundingBox();
  assert(Math.abs(g.boundingBox.max.x-g.boundingBox.min.x-promenadeWidth(way))<1e-5,surface+' width');
  assert(Math.abs(g.boundingBox.max.z-g.boundingBox.min.z-8)<1e-5,surface+' length');
@@ -1471,4 +1471,26 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  }
  material.dispose();
  console.log('Village planting hidden DEM discontinuities: rotated support and compact instance regressions');
+}
+
+// Generic OSM paving is a single neutral finish, not an inferred curb.
+{
+ const mapped=partitionVillageRoads(world).promenades.filter(r=>r.tags.surface==='paved');
+ assert(mapped.length>0,'Expected real Village generic paved ways');
+ const tint=new T.Color(0xbab5aa);
+ for(const way of mapped){
+  const before=JSON.stringify(way),g=pavingGeometry(T,[way],()=>0);
+  const concrete=pavingGeometry(T,[{...way,tags:{...way.tags,surface:'concrete'}}],()=>0);
+  assert(g.attributes.position.count>0);
+  assert.deepEqual(g.attributes.position.array,concrete.attributes.position.array);
+  assert.deepEqual(g.attributes.uv.array,concrete.attributes.uv.array);
+  assert.deepEqual(g.groups,concrete.groups);
+  for(let i=0;i<g.attributes.color.count;i++){
+   const c=g.attributes.color;
+   assert(Math.abs(c.getX(i)-tint.r)<1e-6&&Math.abs(c.getY(i)-tint.g)<1e-6&&Math.abs(c.getZ(i)-tint.b)<1e-6);
+  }
+  assert.equal(JSON.stringify(way),before);
+  g.dispose();concrete.dispose();
+ }
+ console.log('Village generic paved full-width mapped ways:',mapped.length);
 }
