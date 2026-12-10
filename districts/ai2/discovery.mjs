@@ -501,6 +501,14 @@ function attachWaterEvidence(target, terrain, world) {
         if(!disjointHoles(lake.holes[i],lake.holes[j]))return;
       }
     }
+    // Port the narrow dry-point evidence guard from UW PR #170. A dry
+    // renderer callback cannot establish a shoreline observation if the
+    // checkpoint is strictly inside the validated mapped water polygon.
+    // Keep exact-boundary observations and valid dry interior holes.
+    const position=[target.x,target.z];
+    if(ring(target.x,target.z,lake.outer) &&
+       ![lake.outer,...lake.holes].some(r=>pointOnMappedBoundary(position,r)) &&
+       !lake.holes.some(h=>ring(target.x,target.z,h)))return;
     for(const ring of [lake.outer,...lake.holes]){
       const kind=ring===lake.outer?'outer':'hole';
       for(let i=1;i<ring.length;i++){
