@@ -1488,3 +1488,25 @@ test('journal explicitly distinguishes an unavailable independent second entry',
   assert(p.story.includes('no second independent six-metre approach was validated.'));
   assert(!p.story.includes('percentage points lower'));
 });
+
+test('waterfront fieldwork compares distances to one fixed finite mapped edge on both local paths',()=>{
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[20,18],[20,30],[-20,30],[-20,18]],holes:[]};
+  const w={...world,roads:[{...water,points:[[0,-10],[0,10]]}]};
+  const terrain={...terrainStub(()=>7),polygons:[lake]};
+  const [p]=append([],w,open,terrain);
+  assert(p.story.includes('Primary sampled distance to this same mapped edge: 18.0–24.0 m.'));
+  assert(p.story.includes('Alternative sampled distance to this same mapped edge: 12.0–18.0 m.'));
+  assert(p.story.includes('not a nearest-shoreline survey or water-access route'));
+  const reverse={...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(append([],reverse,open,{...terrain,polygons:[{...lake,outer:lake.outer.slice().reverse()}]}),[p]);
+});
+test('fixed-edge distance uses the finite segment and omits ambiguous shoreline axes',()=>{
+  const lake={name:'Lake Union',level:5.669,outer:[[-2,18],[2,18],[2,30],[-2,30],[-2,18]],holes:[]};
+  const w={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert(p.story.includes('Primary sampled distance to this same mapped edge: 18.0–18.4 m.'));
+  assert(p.story.includes('Alternative sampled distance to this same mapped edge: 18.0–18.4 m.'));
+  const corner={...lake,outer:[[0,18],[2,18],[2,30],[0,30],[0,18]]};
+  const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[corner]});
+  assert(!q.story.includes('sampled distance to this same mapped edge'));
+});

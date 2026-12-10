@@ -720,6 +720,24 @@ function withFieldNotes(target) {
         notes.push(label+' final-leg heading differs from this mapped edge axis by '+Math.min(delta,180-delta)+'°.');
       }
       notes.push('Field task: compare path and mapped edge orientation, not shoreline access or water flow.');
+      // Compare distances to this one verified finite segment, not to an
+      // invented shoreline extension or an independently nearest edge.
+      const [start,end]=w.mappedBoundarySegmentXZ;
+      const dx=end[0]-start[0],dz=end[1]-start[1],length2=dx*dx+dz*dz;
+      const segmentDistance=([x,z])=>{
+        const f=Math.max(0,Math.min(1,((x-start[0])*dx+(z-start[1])*dz)/length2));
+        return Math.hypot(x-start[0]-f*dx,z-start[1]-f*dz);
+      };
+      for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
+        if(!profile?.length)continue;
+        let low=Infinity,high=-Infinity;
+        for(const sample of profile){
+          const distance=segmentDistance(sample.xz);
+          low=Math.min(low,distance);high=Math.max(high,distance);
+        }
+        notes.push(label+' sampled distance to this same mapped edge: '+low.toFixed(1)+'–'+high.toFixed(1)+' m.');
+      }
+      notes.push('Field task: compare how the local dry paths approach this fixed edge; distances are not a nearest-shoreline survey or water-access route.');
     }
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
