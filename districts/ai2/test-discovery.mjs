@@ -386,7 +386,7 @@ test('waterfront evidence uses the nearest mapped edge and its own NAVD88 level'
   const [p]=append([],w,open,terrain);
   assert.deepEqual(p.waterEvidence,{waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:5.669,mappedBoundaryDistanceMetres:8,
-    nearestMappedBoundaryXZ:[10,8],boundaryKind:'outer',mappedBoundarySegmentXZ:[[0,8],[20,8]],boundaryBearingDegrees:180,modelGroundMinusWaterMetres:1.3,
+    nearestMappedBoundaryXZ:[10,8],boundaryKind:'outer',mappedBoundarySegmentXZ:[[0,8],[20,8]],mappedBoundaryAxisDegrees:90,boundaryBearingDegrees:180,modelGroundMinusWaterMetres:1.3,
     source:'Washington Ecology NHD / USACE Seattle District'});
 });
 test('waterfront evidence includes mapped polygon holes and does not infer depth',()=>{
@@ -1364,4 +1364,29 @@ test('straight opposing local entries may share the checkpoint itself',()=>{
   const [p]=select(w,open,()=>7);
   assert.deepEqual(p.approach.points,[[4,0],[10,0]]);
   assert.deepEqual(p.alternativeApproach.points,[[16,0],[10,0]]);
+});
+
+test('waterfront journal compares the final walking heading with an interior mapped edge axis',()=>{
+  // Synthetic topology only. The axis is undirected and not a route to water.
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[20,18],[20,30],[-20,30],[-20,18]],holes:[]};
+  const w={...world,roads:[{...water,points:[[0,-10],[0,10]]}]};
+  const terrain={...terrainStub(()=>7),polygons:[lake]};
+  const [p]=append([],w,open,terrain);
+  assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,90);
+  assert(p.story.includes('Primary final-leg heading differs from this mapped edge axis by 90°.'));
+  assert(p.story.includes('Alternative final-leg heading differs from this mapped edge axis by 90°.'));
+  assert(p.story.includes('not shoreline access or water flow'));
+  const reverse={...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(append([],reverse,open,{...terrain,polygons:[{...lake,outer:lake.outer.slice().reverse()}]}),[p]);
+  const parallel={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  assert(append([],parallel,open,terrain)[0].story.includes('Primary final-leg heading differs from this mapped edge axis by 0°.'));
+});
+test('a closest mapped vertex does not invent a single local shoreline axis',()=>{
+  const lake={name:'Lake Union',level:5.669,outer:[[0,18],[20,18],[20,30],[0,30],[0,18]],holes:[]};
+  const w={...world,roads:[{...water,points:[[0,-10],[0,10]]}]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert(p.waterEvidence);
+  assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,undefined);
+  assert(!p.story.includes('Local mapped boundary segment axis:'));
+  assert(!p.story.includes('heading differs from this mapped edge axis'));
 });

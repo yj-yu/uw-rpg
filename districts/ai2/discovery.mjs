@@ -545,6 +545,12 @@ function attachWaterEvidence(target, terrain, world) {
   }
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
+  // A projected interior point has one local mapped edge axis. At a
+  // vertex the adjacent edge may turn, so do not assign a single axis.
+  // Two millimetres is a numerical/display guard, not a survey tolerance.
+  const [start,end]=nearestSegment;
+  const interior=distance>1e-6 && [start,end].every(p=>Math.hypot(nearest[0]-p[0],nearest[1]-p[1])>.002);
+  const axis=interior?(Math.round(Math.atan2(end[0]-start[0],start[1]-end[1])*180/Math.PI)%180+180)%180:null;
   target.waterEvidence={
     waterBody:'Lake Union',verticalDatum:'NAVD88',
     modelWaterLevelMetres:lakes[0].level,
@@ -554,6 +560,7 @@ function attachWaterEvidence(target, terrain, world) {
     nearestMappedBoundaryXZ:nearest.map(v=>Math.round(v*100)/100 || 0),
     boundaryKind,
     mappedBoundarySegmentXZ:nearestSegment.map(p=>p.slice()),
+    ...(axis===null?{}:{mappedBoundaryAxisDegrees:axis}),
     boundaryBearingDegrees:distance<1e-6?null:
       (Math.round(Math.atan2(nearest[0]-target.x,target.z-nearest[1])*180/Math.PI)+360)%360,
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
@@ -671,6 +678,16 @@ function withFieldNotes(target) {
     if(w.boundaryKind==='hole')notes.push('The nearest edge bounds an interior dry area in the mapped water polygon, not necessarily the mainland shoreline.');
     if(w.boundaryBearingDegrees!==null)
       notes.push('Model bearing to mapped boundary: '+w.boundaryBearingDegrees+' degrees from north.');
+    if(Number.isInteger(w.mappedBoundaryAxisDegrees)){
+      const axis=w.mappedBoundaryAxisDegrees;
+      notes.push('Local mapped boundary segment axis: '+axis+'° (undirected, north = 0°).');
+      for(const [label,approach] of [['Primary',target.approach],['Alternative',target.alternativeApproach]]){
+        if(!Number.isInteger(approach?.arrivalBearingDegrees))continue;
+        const delta=((approach.arrivalBearingDegrees-axis)%180+180)%180;
+        notes.push(label+' final-leg heading differs from this mapped edge axis by '+Math.min(delta,180-delta)+'°.');
+      }
+      notes.push('Field task: compare path and mapped edge orientation, not shoreline access or water flow.');
+    }
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
     // Use only the same independently validated local DEM samples. A low

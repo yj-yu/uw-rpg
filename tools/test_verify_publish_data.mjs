@@ -262,3 +262,31 @@ test('optional OSM overlay preserves valid repeated stations but skips collapsed
  assert.equal(lines[0].width,2);
  assert.equal(terrain.waterways.length,1);
 });
+
+test('runtime and publication share the modeled water level policy before mesh creation',()=>{
+ const {world,terrain}=fixture();
+ assert.doesNotThrow(()=>validateTerrainDataset(terrain));
+ terrain.water[0].level=5.715;
+ assert.throws(()=>makeTerrain(null,null,terrain),/disagrees with level policy/);
+ assert.throws(()=>verifyPublishData(world,terrain),/disagrees with level policy/);
+ terrain.water[0].level=5.669;
+ terrain.waterLevelPolicy.asOf='invalid';
+ assert.throws(()=>validateTerrainDataset(terrain),/policy provenance/);
+ delete terrain.waterLevelPolicy;
+ assert.doesNotThrow(()=>validateTerrainDataset(terrain));
+ assert.throws(()=>validateTerrainDataset(terrain,{fresh:true}),/policy provenance/);
+});
+
+// Startup must reject contradictory provenance before any Three.js allocation.
+test('runtime refuses corrupted DEM provenance before constructing terrain meshes',()=>{
+ for(const [mutate,message] of [
+  [d=>{d.demRaster.rowOrder='south-to-north'},/raster provenance/],
+  [d=>{d.demRaster.actualSize=[500,501]},/actualSize/],
+  [d=>{d.grid.x+=.08},/affine disagrees/],
+  [d=>{d.demRaster.originalValidFraction=.5},/coverage/]
+ ]){
+  const {world,terrain}=fixture();mutate(terrain);
+  assert.throws(()=>makeTerrain(null,null,terrain,null),message);
+  assert.throws(()=>verifyPublishData(world,terrain),message);
+ }
+});
