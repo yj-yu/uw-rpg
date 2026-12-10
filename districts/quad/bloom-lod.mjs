@@ -30,17 +30,36 @@ export function copyBloomCornerNormals(source, far) {
   return true;
 }
 
+// The flat card represents the projected XY footprint of the live spray.
+// Integrate depth over its actual indexed triangles, not over the vertex
+// list: the latter overweights boundary vertices and changes with tessellation.
+// Keep the previous vertex mean as a fallback for non-indexed legacy cards.
+export function projectedBloomDepth(geometry) {
+  const p = geometry?.getAttribute?.('position'), index = geometry?.getIndex?.();
+  if (!p?.count) return NaN;
+  let total = 0, weighted = 0;
+  if (index?.count > 0 && index.count % 3 === 0) {
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i), b = index.getX(i+1), c = index.getX(i+2);
+      if (![a,b,c].every(j=>Number.isInteger(j) && j>=0 && j<p.count)) return NaN;
+      const ax=p.getX(a), ay=p.getY(a);
+      const area = Math.abs((p.getX(b)-ax)*(p.getY(c)-ay) -
+        (p.getX(c)-ax)*(p.getY(b)-ay));
+      const depth = (p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
+      if (!Number.isFinite(area) || !Number.isFinite(depth)) return NaN;
+      total += area; weighted += area*depth;
+    }
+    if (total>0) return weighted/total;
+  }
+  let depth=0;
+  for (let i=0;i<p.count;i++) depth+=p.getZ(i);
+  return depth/p.count;
+}
+
 export function createQuadBloomLOD(T, mesh, treeSectorLOD) {
   const far = new T.PlaneGeometry(1, 1);
-  // Match the mean local depth of the live curved spray instead of snapping
-  // every distant card to z=0. Instance transforms and UVs stay unchanged.
-  const position = mesh.geometry?.getAttribute?.('position');
-  if (position?.count > 0) {
-    let depth = 0;
-    for (let i = 0; i < position.count; i++) depth += position.getZ(i);
-    depth /= position.count;
-    if (Number.isFinite(depth)) far.translate(0, 0, depth);
-  }
+  const depth = projectedBloomDepth(mesh.geometry);
+  if (Number.isFinite(depth)) far.translate(0, 0, depth);
   copyBloomCornerNormals(mesh.geometry, far);
   return treeSectorLOD(T, mesh, far);
 }
