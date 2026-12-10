@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {barkReliefPixels, barkColorPixels, applyQuadBarkDetail} from './bark-detail.mjs';
+import {barkReliefPixels, barkColorPixels, applyQuadBarkDetail, barkFurrow, barkMacroRelief} from './bark-detail.mjs';
 const rng = seed => () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 test('deterministic opaque grayscale relief with measurable lenticels', () => {
   const a = barkReliefPixels(rng(40491));
@@ -78,4 +78,32 @@ test('fine bark grain is correlated around the tube, including the repeating V s
   }
   // One draw per background pixel plus four per existing lenticel.
   assert.equal(draws,size*size+112*4);
+});
+
+test('mature bark adds seamless coarse furrows without moving deep lenticel cores', () => {
+  const size=128, relief=barkReliefPixels(rng(40491),size), before=relief.slice();
+  const result=barkMacroRelief(relief,size);
+  assert.deepEqual(relief,before);
+  assert.deepEqual(result,barkMacroRelief(relief,size));
+  let changed=0, protectedCores=0;
+  for(let v=0;v<size;v++)for(let u=0;u<size;u++){
+    const i=4*(v*size+u), h=result[i], old=relief[i];
+    assert.ok(Math.abs(barkFurrow(u,v,size)-barkFurrow(u+size,v,size))<1e-10);
+    assert.ok(Math.abs(barkFurrow(u,v,size)-barkFurrow(u,v+size,size))<1e-10);
+    assert.ok(h<=old && old-h<=14);
+    assert.equal(result[i+1],h);assert.equal(result[i+2],h);assert.equal(result[i+3],255);
+    if(old<=100){assert.equal(h,old);protectedCores++;}
+    if(h!==old)changed++;
+  }
+  assert.ok(changed>size*size/3 && protectedCores>0);
+});
+
+test('the live wood bump and albedo use the same coarse relief, not a second random field',()=>{
+  const wood={name:'Yoshino cherry trunks, roots and branches',material:{},geometry:{attributes:{uv:{}}}};
+  const T={NoColorSpace:'',SRGBColorSpace:'srgb'};
+  const factory=(_T,size,pixels)=>({size,pixels});
+  assert.equal(applyQuadBarkDetail(T,{children:[wood]},factory,rng),true);
+  const expected=barkMacroRelief(barkReliefPixels(rng(40491)));
+  assert.deepEqual(wood.material.bumpMap.pixels,expected);
+  assert.deepEqual(wood.material.map.pixels,barkColorPixels(expected));
 });
