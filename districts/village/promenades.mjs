@@ -803,7 +803,7 @@ export function villagePavedFootprintClearance(world){
 // are visual proxies, not surveyed plants.
 export function villageGardenSites(world,blocked,height){
  const center=villageCenter(world);if(!center)return [];
- const sites=[],step=3.2,limit=96,empty=[];
+ const sites=[],step=3.2,limit=96,empty=[],narrow=[];
  // Reuse the mapped planting reservation, excluding the garden parent itself.
  // More specific OSM beds, scrub and artificial turf retain their own landcover.
  const nearPlanting=villagePlantingClearance(world,false);
@@ -827,6 +827,7 @@ export function villageGardenSites(world,blocked,height){
    sites.push({id:area.id,x:px,z:pz,y:height(px,pz),radius,h,turn,tone});
   }
   if(sites.length===before)empty.push({area,b,x0,x1,z0,z1});
+  if(Math.min(x1-x0,z1-z0)<step&&Math.max(x1-x0,z1-z0)>=2*step)narrow.push({area,b,x0,x1,z0,z1});
  }
  // The donor's coarse jittered grid can miss a small mapped garden entirely.
  // Only after the original pass, probe bounded cell centres in empty parcels.
@@ -845,6 +846,29 @@ export function villageGardenSites(world,blocked,height){
    best={x,z};bestEdge=hit.edge;
   }
   if(best)sites.push({id:area.id,...best,y:height(best.x,best.z),radius,h,turn:random(),tone:random()});
+ }
+ // KAIST campus-planting.js hedge-area interior sampling (blob
+ // 5d69dc1e42a431b5d8ba34b53b29396334097ca5): use a regular interior
+ // probe for long, narrow mapped gardens where the coarse jittered pass
+ // can miss most of the strip. Keep all earlier sites and their random
+ // sequence. Prefer wider interior points, retain the existing minimum
+ // radius, boundary buffer, 2.5 m spacing and all Seattle clearances.
+ // These are illustrative plant proxies, not surveyed individual plants.
+ for(const {area,b,x0,x1,z0,z1} of narrow){
+  if(sites.length>=limit)break;
+  const radius=.48,h=.48;
+  const nx=Math.min(33,2*Math.ceil((x1-x0)/1.6)+1),nz=Math.min(33,2*Math.ceil((z1-z0)/1.6)+1);
+  const candidates=[];
+  for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){
+   const x=x0+(ix+.5)*(x1-x0)/nx,z=z0+(iz+.5)*(z1-z0)/nz;
+   const hit=ringClearance(x,z,b.ring);
+   if(hit.inside&&hit.edge>=radius+.15)candidates.push({x,z,edge:hit.edge});
+  }
+  candidates.sort((a,b)=>b.edge-a.edge);
+  for(const {x,z} of candidates){
+   if(sites.length>=limit)break;
+   if(free(x,z,radius))sites.push({id:area.id,x,z,y:height(x,z),radius,h,turn:random(),tone:random()});
+  }
  }
  return sites;
 }
