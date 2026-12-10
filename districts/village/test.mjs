@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageBenchSupport,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villagePlantSupport,villageBenchSupport,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -833,7 +833,8 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const steep=(x,z)=>2+.25*(x-cx)-.18*(z-cz);
  const slopeSites=sites.map(s=>({...s,y:steep(s.x,s.z)}));
  const slopeMesh=addVillageGardenShrubs(T,new T.Scene(),slopeSites,material,steep);
- const fallbackMesh=addVillageGardenShrubs(T,new T.Scene(),sites,material,()=>NaN);
+ const fallbackMesh=addVillageGardenShrubs(T,new T.Scene(),sites,material);
+ assert.equal(addVillageGardenShrubs(T,new T.Scene(),sites,material,()=>NaN),null);
  const gp=slopeMesh.geometry.attributes.position;
  let bottom=0;
  for(let j=1;j<gp.count;j++)if(gp.getY(j)<gp.getY(bottom))bottom=j;
@@ -1411,4 +1412,34 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert(Math.abs(villageBenchSupport(pair,pose,(x,z)=>.25*(x*c-z*s))-.155)<1e-12);
  }
  console.log('Village CC0 bench support: 1080 rotated flat/slope/saddle fixtures');
+}
+
+// Do not render optional plants across a partially missing DEM footprint.
+// Compact surviving instance slots and metadata, with the same donor poses.
+{
+ const sites=[0,10,20].map((x,id)=>({id,x,z:0,y:2,radius:.65,h:.7,turn:.37,tone:.5}));
+ const material=new T.MeshStandardMaterial({vertexColors:true});
+ const height=(x,z)=>x>10.05&&x<11?NaN:2;
+ for(const build of [
+  (scene,sites,height)=>addVillageGardenShrubs(T,scene,sites,material,height),
+  addVillageGardenTufts
+ ]){
+  const scene=new T.Scene(),mesh=build(scene,sites,height),m=new T.Matrix4();
+  assert(mesh);assert.equal(mesh.count,2);assert.deepEqual(mesh.userData.sites,[sites[0],sites[2]]);
+  assert.equal(scene.children.length,1);
+  mesh.getMatrixAt(0,m);assert.equal(m.elements[12],0);
+  mesh.getMatrixAt(1,m);assert.equal(m.elements[12],20);
+  assert(Math.abs(m.elements[13]-1.965)<.001);
+  const empty=new T.Scene();
+  assert.equal(build(empty,sites,()=>NaN),null);assert.equal(empty.children.length,0);
+  mesh.dispose();mesh.geometry.dispose();if(mesh.material!==material)mesh.material.dispose();
+ }
+ material.dispose();
+ const p=new T.Float32BufferAttribute([0,0,0,.3,.1,.4,-.3,.2,-.4],3);
+ const m=new T.Matrix4(),v=new T.Vector3();
+ assert.equal(villagePlantSupport(p,m,v,()=>2,9),2);
+ assert.equal(villagePlantSupport(p,m,v,x=>x>0?NaN:2,9),null);
+ assert.equal(villagePlantSupport(p,m,v,undefined,9),9);
+ assert.equal(villagePlantSupport(p,m,v,undefined,NaN),null);
+ console.log('Village garden missing DEM: compact valid shrub and tuft instances');
 }
