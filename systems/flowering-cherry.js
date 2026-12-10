@@ -231,7 +231,9 @@ export function cherryPetals(T,group,trees,height,anchors=null) {
     // Distance culling skips matrix writes, not the simulation clock. Re-entering
     // the grove must show the current petal phase, even on a zero-delta frame.
     const wasVisible=petals.visible;
-    if(camera)petals.visible=petalGroveVisible(trees,camera);
+    // Match SNU's no-camera fallback: review/boot callers without a usable
+    // camera must restore the grove instead of inheriting a stale culled state.
+    petals.visible=petalGroveVisible(trees,camera);
     const advance=Number.isFinite(dt)&&dt>0?dt:0;
     age+=advance;
     if(!petals.visible||(camera&&wasVisible&&advance===0))return;
