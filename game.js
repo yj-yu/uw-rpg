@@ -19,7 +19,7 @@ import {appendAi2DiscoveryTargets} from './districts/ai2/discovery.mjs';
 import {addSeattleTraffic} from './systems/seattle-traffic.js';
 import {mountCampusUI} from './systems/ui/uw-bridge.js';
 import {mountTouchStick,readMovement} from './systems/touch-stick.js';
-import {makeTerrain,osmWaterwayLines} from './systems/terrain.js';
+import {makeTerrain,verifyWorldTerrainCompatibility} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
 import {brockmanTrees} from './systems/brockman-trees.js';
 import {createSeattleSky} from './systems/seattle-sky.js';
@@ -260,8 +260,8 @@ async function initializeWorld(){
     if(data){
       const sites=fetch('./data/landmark-sites.json',{signal:AbortSignal.timeout(8000)})
         .then(response=>response.ok?response.json():null).catch(()=>null);
-      try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();if(JSON.stringify(dem.origin)!==JSON.stringify(data.origin)||JSON.stringify(dem.bounds)!==JSON.stringify(data.bounds))throw Error('Terrain extent mismatch');const osmLines=osmWaterwayLines(data.waterways);
-      terrain=makeTerrain(THREE,scene,{...dem,waterways:[...(dem.waterways||[]),...osmLines]},sky.uniforms);ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
+      try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();verifyWorldTerrainCompatibility(data,dem);
+      terrain=makeTerrain(THREE,scene,dem,sky.uniforms,data.waterways);ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
       try{const supplements=await sites;if(supplements)data=addLandmarkSites(data,supplements);}catch(e){console.warn('Supplemental landmarks unavailable:',e.message);}
       build(data);
       await loadLandmarkAssets();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {verifyPublishData} from './verify_publish_data.mjs';
-import {appendFlowlineSurface} from '../systems/terrain.js';
+import {appendFlowlineSurface,validateTerrainDataset,osmWaterwayLines,makeTerrain,verifyNhdProvenance,verifyWorldTerrainCompatibility,makeWaterLookup,waterBounds} from '../systems/terrain.js';
 import {terrainClip,walkLine} from '../systems/landcover.js';
 import {selectTreeLocations} from '../systems/tree-placement.js';
 import {validStreetPath,n22CrossingProfile} from '../systems/streets.js';
@@ -231,4 +231,121 @@ test('mapped street mesh input rejects sparse or invalid vertices without joinin
  for(const points of [[[0,0],,[10,0]],[[0,0],[,0],[10,0]],[[0,0],[5,NaN],[10,0]]])assert.equal(n22CrossingProfile([null,road(points)]),null);
  assert(n22CrossingProfile([null,road([[0,0],[5,0],[10,0]])]));
  assert.equal(n22CrossingProfile(null),null);
+});
+
+test('runtime rejects absent or displaced NHD even when optional OSM is valid',()=>{
+ const osm=[{points:[[0,0],[10,0]],tags:{waterway:'stream'}}];
+ const {terrain}=fixture();
+ delete terrain.waterways;
+ assert.throws(()=>makeTerrain(null,null,terrain,null,osm),/Invalid Seattle waterway centerline/);
+ const fresh=fixture().terrain;
+ fresh.waterways[0].points=[[0,0],[1000,0]];
+ assert.throws(()=>validateTerrainDataset(fresh),/NHD flowline outside/);
+ const polygon=fixture().terrain;
+ polygon.water[0].outer=[[0,0],[1000,0],[1000,10],[0,0]];
+ assert.throws(()=>validateTerrainDataset(polygon),/NHD water polygon outside/);
+ const collapsed=fixture().terrain;
+ collapsed.waterways[0].points=[[1,1],[1,1]];
+ assert.throws(()=>validateTerrainDataset(collapsed),/Collapsed NHD flowline/);
+});
+test('optional OSM overlay preserves valid repeated stations but skips collapsed paths',()=>{
+ const {terrain}=fixture();
+ assert.doesNotThrow(()=>validateTerrainDataset(terrain));
+ const valid=[[0,0],[0,0],[1000,0]];
+ const ways=[{points:valid,tags:{waterway:'stream',width:'2 m'}},
+  {points:[[0,0],[0,0]],tags:{waterway:'stream'}},
+  {points:[[0,0],,[2,0]],tags:{waterway:'stream'}},
+  {points:[[0,0],[2,0]],tags:{waterway:'stream',tunnel:'culvert'}}];
+ const lines=osmWaterwayLines(ways);
+ assert.equal(lines.length,1);
+ assert.equal(lines[0].points,valid);
+ assert.equal(lines[0].width,2);
+ assert.equal(terrain.waterways.length,1);
+});
+
+test('runtime and publication share the modeled water level policy before mesh creation',()=>{
+ const {world,terrain}=fixture();
+ assert.doesNotThrow(()=>validateTerrainDataset(terrain));
+ terrain.water[0].level=5.715;
+ assert.throws(()=>makeTerrain(null,null,terrain),/disagrees with level policy/);
+ assert.throws(()=>verifyPublishData(world,terrain),/disagrees with level policy/);
+ terrain.water[0].level=5.669;
+ terrain.waterLevelPolicy.asOf='invalid';
+ assert.throws(()=>validateTerrainDataset(terrain),/policy provenance/);
+ delete terrain.waterLevelPolicy;
+ assert.doesNotThrow(()=>validateTerrainDataset(terrain));
+ assert.throws(()=>validateTerrainDataset(terrain,{fresh:true}),/policy provenance/);
+});
+
+// Startup must reject contradictory provenance before any Three.js allocation.
+test('runtime refuses corrupted DEM provenance before constructing terrain meshes',()=>{
+ for(const [mutate,message] of [
+  [d=>{d.demRaster.rowOrder='south-to-north'},/raster provenance/],
+  [d=>{d.demRaster.actualSize=[500,501]},/actualSize/],
+  [d=>{d.grid.x+=.08},/affine disagrees/],
+  [d=>{d.demRaster.originalValidFraction=.5},/coverage/]
+ ]){
+  const {world,terrain}=fixture();mutate(terrain);
+  assert.throws(()=>makeTerrain(null,null,terrain,null),message);
+  assert.throws(()=>verifyPublishData(world,terrain),message);
+ }
+});
+
+test('runtime refuses contradictory NHD source identity before constructing meshes',()=>{
+ for(const [mutate,message] of [
+  [d=>{d.nhdQuery[48].retrievedFeatures=0},/Incomplete NHD/],
+  [d=>{d.nhdQuery[49].renderedParts=1},/rendered part provenance/],
+  [d=>{d.waterways[0].source.layer=49},/source identity/],
+  [d=>{d.water[0].source=null},/source identity/],
+  [d=>{d.nhdQuery[49].matchedFeatures=d.nhdQuery[49].retrievedFeatures=1},/exceed retrieved/]
+ ]){
+  const {world,terrain}=fixture();mutate(terrain);
+  assert.throws(()=>makeTerrain(null,null,terrain),message);
+  assert.throws(()=>verifyPublishData(world,terrain),message);
+ }
+});
+test('shared NHD validation allows split features and legacy snapshots',()=>{
+ const {world,terrain}=fixture();
+ terrain.water.push({...terrain.water[0]});terrain.nhdQuery[49].renderedParts=3;
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).water,3);
+ assert.doesNotThrow(()=>verifyNhdProvenance(terrain));
+ delete terrain.nhdQuery;
+ for(const p of [...terrain.water,...terrain.waterways])delete p.source;
+ assert.doesNotThrow(()=>verifyNhdProvenance(terrain));
+ assert.throws(()=>verifyNhdProvenance(terrain,{fresh:true}),/Incomplete NHD/);
+});
+
+test('browser and publication reject incompatible world/DEM pairing and coarse sampling',()=>{
+ const {world,terrain}=fixture(),g=terrain.grid;
+ assert.doesNotThrow(()=>verifyWorldTerrainCompatibility(world,terrain));
+ for(const field of ['origin','bounds']){
+  const changed={...world,[field]:world[field].map((v,i)=>i===0?v+.001:v)};
+  assert.throws(()=>verifyWorldTerrainCompatibility(changed,terrain),new RegExp(field+' mismatch'));
+ }
+ for(const [key,value] of [['nx',499],['nz',499],['dx',4.02],['dz',4.02],['dx',0],['dz',NaN],['nx',500.5]]){
+  const original=g[key];g[key]=value;
+  assert.throws(()=>verifyWorldTerrainCompatibility(world,terrain),/4 m/);
+  g[key]=original;
+ }
+ assert.throws(()=>verifyWorldTerrainCompatibility(world,{...terrain,grid:null}),/4 m/);
+ assert.doesNotThrow(()=>verifyWorldTerrainCompatibility(world,terrain));
+});
+
+test('water raster row cache preserves point lookup at shores, holes, overlaps and fallback',()=>{
+ const ring=(x,z,w,h)=>[[x,z],[x+w,z],[x+w,z+h],[x,z+h],[x,z]];
+ const polygons=[
+  {name:'outer',level:5.669,outer:ring(-260,-140,530,280),holes:[ring(-10,-10,20,20)]},
+  {name:'overlap',level:5.715,outer:[[-50,-50],[190,-25],[40,160],[-50,-50]],holes:[]},
+  {name:'concave',level:5.2,outer:[[300,0],[430,0],[430,80],[370,80],[370,170],[300,170],[300,0]],holes:[]}
+ ];
+ for(const fallback of [false,true]){
+  const input=fallback?[...polygons,{name:'large',level:5.1,outer:ring(-1e5,-1e5,2e5,2e5),holes:[]}]:polygons;
+  const lookup=makeWaterLookup(input.map(waterBounds));
+  for(const z of [...Array.from({length:101},(_,i)=>-200+i*4),-140,-50,-25,-10,0,10,80,140,160,170]){
+   const row=lookup.forRow(z);
+   for(const x of [...Array.from({length:201},(_,i)=>-300+i*4),-260,-50,-10,0,10,270,300,370,430]){
+    assert.equal(row(x),lookup(x,z),'row mismatch at '+x+','+z);
+   }
+  }
+ }
 });

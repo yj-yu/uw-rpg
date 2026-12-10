@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
-import {triangleHeight,validateGrid,validateTerrainDataset,osmWaterwayLines} from '../systems/terrain.js';
+import {triangleHeight,validateGrid,validateTerrainDataset,osmWaterwayLines,terrainFlowlines} from '../systems/terrain.js';
 const g={nx:2,nz:2,x:10,z:-20,dx:4,dz:4,heights:[0,8,12,40]};
 validateGrid(g);
 for(const [x,z,y] of [[10,-20,0],[14,-20,8],[10,-16,12],[14,-16,40],[11,-19,5],[13,-17,25],[12,-18,10],[100,-20,8],[10,-100,0]])assert.equal(triangleHeight(g,g.heights,x,z),y);
@@ -117,12 +117,21 @@ assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
   const lines=osmWaterwayLines([null,{...good,points},good]);
   assert.equal(lines.length,1);
   assert.equal(lines[0].points,good.points);
-  validateTerrainDataset({...dem,waterways:[...dem.waterways,...lines]});
+  const combined=terrainFlowlines(dem,[null,{...good,points},good]);
+  assert.equal(combined.length,dem.waterways.length+1);
+  assert.equal(combined.at(-1).points,good.points);
  }
  for(const invalid of [null,undefined,{},'bad',42])assert.deepEqual(osmWaterwayLines(invalid),[]);
  const sparse=[good,,good];assert.equal(osmWaterwayLines(sparse).length,2);
  const coincident={...good,points:[[0,0],[0,0]]};
- assert.equal(osmWaterwayLines([coincident])[0].points,coincident.points);
+ assert.deepEqual(osmWaterwayLines([coincident]),[]);
+ const repeated={...good,points:[[0,0],[0,0],[1,1]]};
+ assert.equal(osmWaterwayLines([repeated])[0].points,repeated.points);
+ // OSM inventory can cross the map edge; only NHD was clipped at import.
+ const outside={...good,points:[[0,0],[(east-lon)*scale+10,0]]};
+ assert.equal(terrainFlowlines(dem,[outside]).at(-1).points,outside.points);
+ assert.throws(()=>terrainFlowlines({...dem,waterways:[{points:outside.points}]},[good]),/NHD flowline outside/);
+ assert.throws(()=>terrainFlowlines({...dem,waterways:undefined},[good]),/Invalid Seattle waterway centerline/);
  console.log('Optional OSM waterway overlay: malformed coordinates isolated from valid DEM/NHD');
 }
 // Explicit concealed courses are not ground-level ribbons. A negative layer
@@ -155,6 +164,8 @@ assert.equal(osmWaterwayLines([tagged(undefined,'2-3')])[0].width,undefined);
  console.log('Explicit buried, pressurised and fully covered OSM course overlay guards passed');
 }
 const exposed=world.waterways.filter(w=>{
+ if(!Array.isArray(w.points)||w.points.length<2||!w.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))||
+    !w.points.some(p=>p[0]!==w.points[0][0]||p[1]!==w.points[0][1]))return false;
  const t=w.tags||{};
  return (!t.tunnel||t.tunnel==='no')&&
   !['underground','underwater'].includes(t.location)&&
@@ -165,8 +176,10 @@ for(let i=0;i<exposed.length;i++)assert.equal(osmLines[i].points,exposed[i].poin
 assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===328051619)?.points));
 assert(!osmLines.some(w=>w.points===world.waterways.find(w=>w.id===410091948)?.points));
 console.log('OSM waterway exposure and units: '+osmLines.length+' exposed, '+(world.waterways.length-osmLines.length)+' underground overlays excluded');
-validateTerrainDataset({...dem,waterways:[...dem.waterways,...osmLines]});
-console.log('Runtime terrain/hydrography validation: 9 negative cases and combined real NHD/exposed OSM centerlines passed');
+const combined=terrainFlowlines(dem,world.waterways);
+assert.deepEqual(combined,[...dem.waterways,...osmLines]);
+for(let i=0;i<dem.waterways.length;i++)assert.equal(combined[i],dem.waterways[i]);
+console.log('Runtime terrain/hydrography validation: 9 negative cases and independent NHD / optional OSM composition passed');
 
 
 import {appendStreetTriangles} from '../systems/streets.js';
@@ -651,8 +664,13 @@ console.log('KAIST four-wheel ground pose assertions passed:',vehiclePoseRegress
   const bounds=[lat-6/110574,lon-2/scale,lat+2/110574,lon+6/scale];
   const square=(x,z)=>[[x-1,z-1],[x+1,z-1],[x+1,z+1],[x-1,z+1],[x-1,z-1]];
   const sample={origin:dem.origin,bounds,grid:{nx:2,nz:2,x:0,z:0,dx:4,dz:4,heights,verticalDatum:'NAVD88'},waterLevelDatum:'NAVD88',
-   water:[{name:'Lake Washington',level:5.1,outer:square(4,4),holes:[]},{name:'Lake Union',level:4.9,outer:square(20,20),holes:[]}],waterways:[]};
-  const scene=new T.Scene(),terrain=makeTerrain(T,scene,sample),geo=terrain.ground.geometry;
+   water:[{name:'Lake Washington',level:5.1,outer:square(4,4),holes:[]},{name:'Lake Union',level:4.9,outer:square(2,2),holes:[]}],waterways:[]};
+  // Both synthetic lake polygons must remain inside the 8 m fixture extent.
+   // The second square avoids all four DEM vertices, preserving the original
+   // wet/dry color comparison. The old out-of-bounds fixture must be rejected.
+   const displaced={...sample,water:[sample.water[0],{...sample.water[1],outer:square(20,20)}]};
+   assert.throws(()=>makeTerrain(T,new T.Scene(),displaced),/NHD water polygon outside Seattle bounds/);
+   const scene=new T.Scene(),terrain=makeTerrain(T,scene,sample),geo=terrain.ground.geometry;
   const pos=geo.attributes.position,normals=geo.attributes.normal,actual=geo.attributes.color.array;
   const [minH,maxH]=oldRange(heights),span=Math.max(1,maxH-minH);
   const low=new T.Color(0x617b58),mid=new T.Color(0x789568),high=new T.Color(0x98a27b),c=new T.Color();
@@ -1983,4 +2001,277 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
   check(dryScene.getObjectByName(group.name)?.children.length===5,'optional wetness controller');
  }
  console.log('SNU N22 crossing material rain/dry assertions:',checks);
+}
+
+ 
+// KAIST duplicate-station filtering before the UW bend fan: use actual
+// Three.js meshes on a sloped DEM. Exact repeats cannot remove outer paving
+// wedges or alter paint phase. Keep the raw OSM array and short segments.
+{
+ const {streetRibbonPoints,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const points=[[-6,-4],[0,-4],[0,4],[6,4]];
+ const duplicate=[points[0],points[0],points[1],points[1],points[1],points[2],points[3],points[3]];
+ const snapshot=JSON.stringify(duplicate);
+ assert.deepEqual(streetRibbonPoints(duplicate),points);
+ const short=[[0,0],[.002,0],[.002,0],[.003,0]];
+ assert.deepEqual(streetRibbonPoints(short),[short[0],short[1],short[3]]);
+ const round=[...points,points[0]];
+ assert.deepEqual(streetRibbonPoints(round),round);
+ const h=(x,z)=>.03*x+.02*z;
+ const ground=new T.PlaneGeometry(40,40,10,10);ground.rotateX(-Math.PI/2);
+ const render=(p,sidewalk='no')=>{
+  const scene=new T.Scene();
+  buildStreets(T,scene,[{id:1,tags:{highway:'residential',lanes:'2',width:'6',sidewalk},points:p}],h,ground);
+  const meshes=scene.children.filter(m=>m.name.startsWith('DEM-draped street '));
+  assert(meshes.some(m=>m.name==='DEM-draped street asphalt'));
+  return meshes.map(m=>({name:m.name,position:Array.from(m.geometry.attributes.position.array),index:Array.from(m.geometry.index.array)}));
+ };
+ assert.deepEqual(render(duplicate),render(points));
+ assert.equal(JSON.stringify(duplicate),snapshot);
+ // At-grade strips accept 1 mm segments, so an outer bend must use the
+ // same minimum. Check an exposed point in the actual indexed asphalt
+ // triangles, rather than relying on the vertex count of overlapping strips.
+ const covers=(mesh,x,z)=>{
+  const {position,index}=mesh;
+  const cross=(a,b)=>(position[b*3]-position[a*3])*(z-position[a*3+2])-
+   (position[b*3+2]-position[a*3+2])*(x-position[a*3]);
+  for(let i=0;i<index.length;i+=3){
+   const [a,b,c]=index.slice(i,i+3);
+   const signs=[cross(a,b),cross(b,c),cross(c,a)];
+   if(signs.every(v=>v>1e-7)||signs.every(v=>v< -1e-7))return true;
+  }
+  return false;
+ };
+ for(const side of [-1,1])for(const length of [.002,.02,.049,1]){
+  const p=[[-5,0],[0,0],[0,side*length],[0,side*5]];
+  for(const path of [p,[...p].reverse()]){
+   const asphalt=render(path).find(m=>m.name==='DEM-draped street asphalt');
+   assert(covers(asphalt,1.13,-side*.91),'outer bend coverage at '+length+' m');
+  }
+ }
+ // SNU sidewalkStrip/arcPts adaptation: sample the exposed outside band
+ // rather than only counting geometry. OSM side tags follow stored direction.
+ for(const side of [-1,1])for(const length of [.002,5]){
+  const p=[[-5,0],[0,0],[0,side*length],[0,side*8]];
+  for(const reverse of [false,true]){
+   const path=reverse?[...p].reverse():p;
+   const outer=(reverse?-side:side)===1?'left':'right';
+   const inner=outer==='left'?'right':'left';
+   const withWalk=render(path,outer),withoutWalk=render(path,inner);
+   for(const [kind,radius] of [['walk',4.1],['curb',3.075]]){
+    const x=radius*Math.cos(.62),z=-side*radius*Math.sin(.62);
+    assert(covers(withWalk.find(m=>m.name==='DEM-draped street '+kind),x,z),kind+' outside bend');
+    assert(!covers(withoutWalk.find(m=>m.name==='DEM-draped street '+kind),x,z),kind+' absent on unmapped side');
+   }
+   assert.deepEqual(withWalk.find(m=>m.name==='DEM-draped street asphalt'),render(path).find(m=>m.name==='DEM-draped street asphalt'));
+  }
+ }
+ console.log('KAIST repeated-station adaptation: exact sloped street mesh and lane paint equality passed');
+}
+
+
+// SNU station-based crossing clearance: a surveyed crossing width is not
+// assumed. The existing visual gap must extend across intervening OSM nodes.
+{
+ const {crossingPaintMargins,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const path=[[0,0],[.25,0],[.5,0],[1,0],[2,0],[4,0],[8,0]];
+ const gaps=p=>p[0]===0?1.54:p[0]===4?1.54:0;
+ const near=(a,b)=>assert(Math.abs(a-b)<1e-9);
+ for(const points of [path,[...path].reverse()]){
+  const station=[0];
+  for(let i=1;i<points.length;i++)station.push(station[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+  const margins=crossingPaintMargins(points,gaps,.001);
+  for(let i=0;i<margins.length;i++){
+   const expectedLeft=Math.max(0,...points.slice(0,i+1).map((p,j)=>gaps(p)-station[i]+station[j]));
+   const expectedRight=Math.max(0,...points.slice(i+1).map((p,j)=>gaps(p)-station[j+i+1]+station[i+1]));
+   near(margins[i][0],expectedLeft);
+   near(margins[i][1],station[i+1]-station[i]-expectedRight);
+  }
+ }
+ const ground=new T.PlaneGeometry(40,40,10,10);ground.rotateX(-Math.PI/2);
+ const crossing={id:2,points:[[0,0],[0,5]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const render=(points,layer,drape)=>{
+  const road={id:1,points,tags:{highway:'primary',lanes:'2',sidewalk:'no',layer}};
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,[road,crossing],()=>0,drape?ground:null);
+  if(!drape)return Math.min(...bins.yellow.map(b=>b[0]-b[5]/2));
+  const mesh=scene.children.find(m=>m.name==='DEM-draped street yellow');
+  assert(mesh,'Missing centreline mesh');
+  const p=mesh.geometry.attributes.position;
+  return Math.min(...Array.from({length:p.count},(_,i)=>p.getX(i)));
+ };
+ for(const points of [path,[...path].reverse()])for(const drape of [false,true]){
+  assert(Math.abs(render(points,'0',drape)-1.54)<1e-5,'Crossing gap must reach beyond the nearest short leg');
+  assert(Math.abs(render(points,'1',drape))<1e-5,'Other OSM layers must not inherit crossing clearance');
+ }
+ console.log('SNU station-based multi-segment crossing clearance passed');
+}
+
+
+// A closed OSM roundabout's repeated endpoint is an artificial station seam.
+// A crossing near either side must clear paint on both sides of the seam.
+{
+ const {crossingPaintMargins,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const path=[[0,0],[.25,0],[3,0],[3,2],[0,2],[0,0]];
+ const gap=p=>p[0]===.25&&p[1]===0?1.54:0;
+ for(const points of [path,[...path].reverse()]){
+  const station=[0];
+  for(let i=1;i<points.length;i++)station.push(station[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+  const total=station.at(-1),margins=crossingPaintMargins(points,gap,.001);
+  const wrap=d=>d<0?d+total:d;
+  for(let i=0;i<margins.length;i++){
+   const left=Math.max(0,...points.map((p,j)=>gap(p)-wrap(station[i]-station[j])));
+   const right=Math.max(0,...points.map((p,j)=>gap(p)-wrap(station[j]-station[i+1])));
+   assert(Math.abs(margins[i][0]-left)<1e-9);
+   assert(Math.abs(margins[i][1]-(station[i+1]-station[i]-right))<1e-9);
+  }
+ }
+ const ground=new T.PlaneGeometry(20,20,10,10);ground.rotateX(-Math.PI/2);
+ const crossing={id:2,points:[[.25,0],[.25,-4]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const tailPaint=(layer,drape)=>{
+  const road={id:1,points:path,tags:{highway:'primary',junction:'roundabout',lanes:'2',width:'6',sidewalk:'no',layer}};
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,[road,crossing],()=>0,drape?ground:null);
+  const inTail=(x,z)=>Math.abs(x)<.06&&z>.2&&z<1.1;
+  if(!drape)return bins.white.some(b=>inTail(b[0],b[2]));
+  const mesh=scene.children.find(m=>m.name==='DEM-draped street white');
+  assert(mesh,'Missing crossing paint');
+  const p=mesh.geometry.attributes.position;
+  return Array.from({length:p.count},(_,i)=>inTail(p.getX(i),p.getZ(i))).some(Boolean);
+ };
+ for(const drape of [false,true]){
+  assert(!tailPaint('0',drape),'Paint must not reach a same-layer crossing through the closed-way seam');
+  assert(tailPaint('1',drape),'Other OSM layers retain their lane dash at the seam');
+ }
+ console.log('Closed OSM station seam crossing paint regression passed');
+}
+
+ 
+// Whole bicycle symbols use the same SNU station clearance as lane paint.
+// Keep the mapped road geometry and layer-specific crossing behavior.
+{
+ const {sharrowFitsPaint,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ assert(sharrowFitsPaint(12,0,14));
+ assert(!sharrowFitsPaint(12,0,11.16));
+ assert(!sharrowFitsPaint(12,11,14));
+ assert(!sharrowFitsPaint(12,0,13.3));
+ const ground=new T.PlaneGeometry(120,40,60,20);ground.rotateX(-Math.PI/2);
+ const crossing={id:2,points:[[14,0],[14,5]],tags:{highway:'footway',footway:'crossing',width:'4','crossing:markings':'zebra'}};
+ const count=(shared,layer,includeCrossing)=>{
+  const road={id:9,points:[[0,0],[14,0],[50,0]],tags:{name:'Stevens Way',highway:'secondary',lanes:'2',width:'6',sidewalk:'no',layer,...(shared?{cycleway:'shared_lane'}:{})}};
+  const scene=new T.Scene();
+  buildStreets(T,scene,includeCrossing?[road,crossing]:[road],()=>0,ground);
+  return scene.children.find(m=>m.name==='DEM-draped street white')?.geometry.attributes.position.count??0;
+ };
+ assert(count(true,'0',false)>count(false,'0',false),'Baseline mapped symbol must render');
+ assert.equal(count(true,'0',true),count(false,'0',true),'Suppress whole symbol near same-layer crossing');
+ // Sharrows are ground-layer only; keep their existing layer-zero restriction.
+ assert.equal(count(true,'1',true),count(false,'1',true));
+ console.log('SNU station clearance for whole bicycle symbols passed');
+}
+
+
+// Apply the existing SNU/KAIST crossing intervals to the photo-guided
+// Burke-Gilman centerline, without altering its dash phase or other layers.
+{
+ const {trailDashIntervals,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ assert.deepEqual(trailDashIntervals(0,8),[[0,1.7],[5.7,7.4]]);
+ assert.deepEqual(trailDashIntervals(0,8,1.79,8),[[5.7,7.4]]);
+ assert.deepEqual(trailDashIntervals(.5,2,0,.4),[[0,.4]]);
+ const ground=new T.PlaneGeometry(20,20,10,10);ground.rotateX(-Math.PI/2);
+ const points=[[0,0],[.25,0],[.5,0],[8,0]];
+ const crossing={id:2,points:[[.25,0],[.25,4]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const minPaint=(layer,includeCrossing,drape,bridge='no')=>{
+  const road={id:384194395,points,tags:{highway:'cycleway',surface:'asphalt',segregated:'yes',layer,bridge}};
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,includeCrossing?[road,crossing]:[road],()=>0,drape?ground:null);
+  if(!drape||bridge==='yes'){
+   assert(bins.yellow.length,'Missing trail dash instances');
+   return Math.min(...bins.yellow.map(b=>b[0]-(b[5]-(bridge==='yes'?.08:0))/2));
+  }
+  const mesh=scene.children.find(m=>m.name==='DEM-draped street yellow');
+  assert(mesh,'Missing trail dash mesh');
+  const p=mesh.geometry.attributes.position;
+  return Math.min(...Array.from({length:p.count},(_,i)=>p.getX(i)));
+ };
+ for(const drape of [false,true]){
+  assert(Math.abs(minPaint('0',false,drape))<1e-5,'Baseline trail phase');
+  assert(Math.abs(minPaint('0',true,drape)-5.7)<1e-5,'Same-layer crossing clears trail dash across short vertices');
+  assert(Math.abs(minPaint('1',true,drape))<1e-5,'Other layer retains trail paint');
+  assert(Math.abs(minPaint('0',true,drape,'yes'))<1e-5,'Bridge retains trail paint');
+ }
+ console.log('Burke-Gilman trail crossing paint clearance passed');
+}
+
+ // At-grade fallback joint bands must not grow by the ordinary ribbon overlap
+ // or disappear where a source vertex divides a narrow band. Synthetic road,
+ // not a survey of the actual Stevens Way concrete panels.
+ {
+  const {buildStreets}=await import('../systems/streets.js');
+  const T=await import('three');
+  const tags={highway:'residential',name:'Stevens Way',surface:'concrete'};
+  const run=(points,height=()=>0,ground=null,extra={})=>{
+   const scene=new T.Scene();
+   const bins=buildStreets(T,scene,[{id:123,points,tags:{...tags,...extra}}],height,ground);
+   return {scene,bins};
+  };
+  const near=(a,b)=>assert(Math.abs(a-b)<1e-5,`Joint band: ${a} vs ${b}`);
+  const cases=[[[0,0],[7,0]],[[0,0],[4.5,0],[7,0]],[[0,0],[4.4845,0],[4.5355,0],[7,0]],[[0,0],[4.48,0],[4.54,0],[7,0]]];
+  for(const points of cases){
+   const {bins,scene}=run(points);
+   assert(scene.children.find(m=>m.name==='Street joint'),'Missing fallback joint mesh');
+   near(Math.min(...bins.joint.map(b=>b[0]-b[5]/2)),4.484);
+   near(Math.max(...bins.joint.map(b=>b[0]+b[5]/2)),4.536);
+   near(bins.joint.reduce((sum,b)=>sum+b[5],0),.052);
+   near(run(points,x=>x*.1).bins.joint.reduce((sum,b)=>sum+b[5],0),.052*Math.hypot(1,.1));
+  }
+  const ground=new T.PlaneGeometry(20,20,10,10);ground.rotateX(-Math.PI/2);
+  const mesh=run(cases[1],()=>0,ground).scene.children.find(m=>m.name==='DEM-draped street joint');
+  assert(mesh,'Missing DEM joint mesh');
+  const p=mesh.geometry.attributes.position;
+  near(Math.min(...Array.from({length:p.count},(_,i)=>p.getX(i))),4.484);
+  near(Math.max(...Array.from({length:p.count},(_,i)=>p.getX(i))),4.536);
+  near(run(cases[0],()=>0,null,{bridge:'yes'}).bins.joint[0][5],.132);
+  console.log('Fallback concrete joint band continuity and DEM parity passed');
+ }
+
+// SNU allowed/line clips markings at crossing boundaries. The fallback
+// instance extents, not just their compensated station positions, must agree.
+// These are synthetic intervals, not measured Seattle markings.
+{
+ const {buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const crossing={id:2,points:[[0,0],[0,5]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const near=(a,b)=>assert(Math.abs(a-b)<1e-7,`Fallback paint extent: ${a} vs ${b}`);
+ const run=(roads,height=()=>0)=>buildStreets(T,new T.Scene(),roads,height);
+ const length=b=>b[5]*Math.cos(b[6]);
+ const left=b=>b[0]-length(b)/2,right=b=>b[0]+length(b)/2;
+ for(const reverse of [false,true])for(const slope of [0,.1,-.2])for(const layer of ['0','1']){
+  const points=[[0,0],[.25,0],[.5,0],[1,0],[2,0],[4,0],[20,0]];
+  if(reverse)points.reverse();
+  const {yellow}=run([{id:1,points,tags:{highway:'primary',lanes:'2',sidewalk:'no',layer}},crossing],x=>x*slope);
+  const expected=layer==='0'?1.54:0;
+  near(Math.min(...yellow.map(left)),expected);
+  near(Math.max(...yellow.map(right)),20);
+  near(yellow.reduce((sum,b)=>sum+length(b),0),2*(20-expected));
+ }
+ for(const split of [.67,.36,.5])for(const slope of [0,.1,-.2]){
+  const {white}=run([{...crossing,points:[[0,0],[split,0],[4,0]]}],x=>x*slope);
+  const first=white.filter(b=>b[0]<.8);
+  assert.equal(first.length,2,'Both clipped zebra fragments must survive');
+  near(Math.min(...first.map(left)),.35);
+  near(Math.max(...first.map(right)),.69);
+  near(first.reduce((sum,b)=>sum+length(b),0),.34);
+ }
+ for(const bridge of ['yes','no']){
+  const {yellow,asphalt}=run([{id:1,points:[[0,0],[7,0]],tags:{highway:'primary',lanes:'2',sidewalk:'no',bridge}}]);
+  near(yellow[0][5],bridge==='yes'?7.08:7);
+  near(asphalt[0][5],7.08);
+ }
+ console.log('Exact fallback paint intervals: crossing gaps, clipped zebra bars and slope parity passed');
 }

@@ -26,10 +26,64 @@ export function validateGrid(g){
     !Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
     !denseEvery(g.heights,h=>Number.isFinite(h)&&h>=-100&&h<=300))throw Error('Invalid Seattle DEM');
 }
+// Shared publication/runtime contract for the real Seattle world. Keep the
+// low-level KAIST-derived mesh usable with small synthetic test grids.
+export function verifyWorldTerrainCompatibility(world,terrain){
+ for(const field of ['origin','bounds']){
+  if(JSON.stringify(world?.[field])!==JSON.stringify(terrain?.[field]))
+   throw Error('Seattle world/terrain '+field+' mismatch');
+ }
+ const g=terrain?.grid;
+ if(!g||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<500||g.nz<500||
+    !Number.isFinite(g.dx)||!Number.isFinite(g.dz)||g.dx<=0||g.dz<=0||g.dx>4.01||g.dz>4.01)
+  throw Error('Expected approximately 4 m Seattle output grid');
+}
+
+// Reuse the existing UW publication extent guard at runtime as well. It
+// validates the independent NHD inventory, not optional OSM overlays.
+function verifyHydrographyExtent(terrain){
+ const [lon,lat]=terrain.origin,[south,west,north,east]=terrain.bounds;
+ const sx=111320*Math.cos(lat*Math.PI/180),sz=110574;
+ const x0=(west-lon)*sx,x1=(east-lon)*sx,z0=(lat-north)*sz,z1=(lat-south)*sz;
+ // import_terrain.py clips NHD before converting to local meters and rounds
+ // to millimeters. Allow rounding only, not displaced/off-map geometry.
+ const epsilon=.001;
+ const within=([x,z])=>x>=x0-epsilon&&x<=x1+epsilon&&z>=z0-epsilon&&z<=z1+epsilon;
+ for(const p of terrain.water){
+  if(!p.outer.every(within)||!p.holes.every(h=>h.every(within)))
+   throw Error('NHD water polygon outside Seattle bounds');
+ }
+ for(const w of terrain.waterways){
+  if(!w.points.every(within))throw Error('NHD flowline outside Seattle bounds');
+  const first=w.points[0];
+  if(!w.points.some(p=>p[0]!==first[0]||p[1]!==first[1]))
+   throw Error('Collapsed NHD flowline');
+ }
+}
+// Verify the existing Seattle producer's modeled levels without treating them
+// as gauge readings or introducing a second seasonal interpolation algorithm.
+function verifyWaterLevelPolicy(terrain,fresh){
+ const p=terrain.waterLevelPolicy;
+ if(p===undefined&&!fresh)return;
+ if(!p||p.version!==1||p.kind!=='seasonal-model'||p.otherWaterbodies!=='lake-washington-model'||
+    typeof p.asOf!=='string'||!/(?:Z|\+00:00)$/.test(p.asOf)||
+    !Number.isFinite(Date.parse(p.asOf))||typeof terrain.generatedAt!=='string'||
+    !Number.isFinite(Date.parse(terrain.generatedAt))||Date.parse(p.asOf)>Date.parse(terrain.generatedAt)||
+    !Number.isFinite(p.lakeWashingtonM)||p.lakeWashingtonM<5.105||p.lakeWashingtonM>5.715||
+    p.lakeUnionM!==5.669)
+  throw Error('Invalid Seattle water level policy provenance');
+ for(const w of terrain.water){
+  if(typeof w.name!=='string')throw Error('Invalid Seattle water level policy name');
+  const name=w.name.toLowerCase();
+  const expected=name.includes('lake union')||name.includes('portage')?p.lakeUnionM:p.lakeWashingtonM;
+  if(w.level!==expected)throw Error('Seattle water polygon disagrees with level policy');
+ }
+}
+
 // Promote the existing Seattle CI extent checks into the runtime adapter.
 // Pixel centers are half a cell inside the geographic bounds. Never accept
 // another datum or a shifted/reversed grid merely because its array is valid.
-export function validateTerrainDataset(data){
+export function validateTerrainDataset(data,{fresh=false}={}){
  const g=data?.grid;validateGrid(g);
  const origin=data.origin,bounds=data.bounds;
  if(!Array.isArray(origin)||origin.length!==2||!denseEvery(origin,Number.isFinite)||
@@ -56,6 +110,8 @@ export function validateTerrainDataset(data){
  if(!denseEvery(data.water,p=>p&&Number.isFinite(p.level)&&ring(p.outer)&&denseEvery(p.holes,ring)))throw Error('Invalid Seattle NHD water polygon or level');
  if(!['Lake Washington','Lake Union'].every(name=>data.water.some(p=>p.name===name)))throw Error('Missing Seattle lake polygons');
  if(!denseEvery(data.waterways,w=>w&&validFlowlinePoints(w.points)&&(w.width==null||(Number.isFinite(w.width)&&w.width>0))))throw Error('Invalid Seattle waterway centerline');
+ verifyHydrographyExtent(data);
+ verifyWaterLevelPolicy(data,fresh);
 }
 // Reuse the KAIST-derived terrain triangle clipper and road fan for NHD/OSM
 // centerline ribbons. Widths remain visual estimates, not surveyed banks.
@@ -73,7 +129,7 @@ export function osmWaterwayLines(ways){
  // USGS DEM and independent NHD inventory. Reuse the dense coordinate guard
  // from this adapter rather than synthesizing missing vertices.
  return (Array.isArray(ways)?ways:[]).filter(w=>{
-  if(!w||!validFlowlinePoints(w.points))return false;
+  if(!w||!validFlowlinePoints(w.points)||!w.points.some(p=>p[0]!==w.points[0][0]||p[1]!==w.points[0][1]))return false;
   const t=w.tags||{};
   // Both upstream road engines skip their r.tu segments. Extend the same
   // surface-only rule to explicit buried/pressurised Seattle OSM courses.
@@ -132,24 +188,51 @@ export function appendFlowlineSurface(dest,points,width,surfaceHeight,drape){
 // larger NHD polygons. Preserve source order, exact ring/hole tests and
 // original NAVD88 levels; the grid is only a broad-phase filter.
 export function makeWaterLookup(polygons){
- const ring=(px,pz,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!=(b[1]>pz)&&px<(b[0]-a[0])*(pz-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes};
+ // SNU's original ray crossing expression, shared by single-point and
+ // raster-row queries. Retain its strict boundary comparison and parity.
+ const crossing=(a,b,z)=>(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0];
+ const ring=(px,pz,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pz)!=(b[1]>pz)&&px<crossing(a,b,pz))yes=!yes}return yes};
  // Reuse the KAIST scalar footprint bounds scan already used by waterBounds.
- // Like SNU's buildingAt broad phase, reject a hole by its bounds before
- // walking the full shoreline ring. Keep the original polygon references.
  const holes=new Map(polygons.map(p=>[p,p.holes.map(h=>ringBounds(h))]));
  const inBounds=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
- const contains=(p,px,pz)=>inBounds(p,px,pz)&&ring(px,pz,p.outer)&&!p.holes.some((h,i)=>inBounds(holes.get(p)[i],px,pz)&&ring(px,pz,h));
+ const contains=(p,px,pz,test=ring)=>inBounds(p,px,pz)&&test(px,pz,p.outer)&&!p.holes.some((h,i)=>inBounds(holes.get(p)[i],px,pz)&&test(px,pz,h));
  const GRID=128,bgrid=new Map();const gkey=(x,z)=>Math.floor(x/GRID)+","+Math.floor(z/GRID);
+ let fallback=false;
  for(const p of polygons){
   const x0=Math.floor(p.minX/GRID),x1=Math.floor(p.maxX/GRID),z0=Math.floor(p.minZ/GRID),z1=Math.floor(p.maxZ/GRID);
-  // Unbounded/corrupt extents must not create an unbounded allocation or loop.
-  // Linear fallback retains the same first-match semantics.
-  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||x1<x0||z1<z0||(x1-x0+1)*(z1-z0+1)>4096)
-   return (px,pz)=>polygons.find(p=>contains(p,px,pz));
+  // Linear fallback retains source order and exact first-match semantics.
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||x1<x0||z1<z0||(x1-x0+1)*(z1-z0+1)>4096){
+   fallback=true;bgrid.clear();break;
+  }
   for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++){const k=gx+","+gz;if(!bgrid.has(k))bgrid.set(k,[]);bgrid.get(k).push(p);}
  }
- return (px,pz)=>bgrid.get(gkey(px,pz))?.find(p=>contains(p,px,pz));
+ const candidates=(x,z)=>fallback?polygons:bgrid.get(gkey(x,z));
+ const lookup=(x,z)=>candidates(x,z)?.find(p=>contains(p,x,z));
+ // Seattle's 4 m mesh samples hundreds of x positions at each fixed z.
+ // Cache the SAME SNU ray crossings per ring for just this row, then count
+ // crossings strictly to the right using an upper-bound binary search.
+ // This is an adapter optimization, not a new shoreline or depth model.
+ lookup.forRow=z=>{
+  const cache=new Map();
+  const rowRing=(x,_,p)=>{
+   let xs=cache.get(p);
+   if(!xs){
+    xs=[];
+    for(let i=0,j=p.length-1;i<p.length;j=i++){
+     const a=p[i],b=p[j];
+     if((a[1]>z)!=(b[1]>z))xs.push(crossing(a,b,z));
+    }
+    xs.sort((a,b)=>a-b);cache.set(p,xs);
+   }
+   let lo=0,hi=xs.length;
+   while(lo<hi){const mid=Math.floor((lo+hi)/2);if(xs[mid]<=x)lo=mid+1;else hi=mid;}
+   return (xs.length-lo)%2===1;
+  };
+  return x=>candidates(x,z)?.find(p=>contains(p,x,z,rowRing));
+ };
+ return lookup;
 }
+
 // Directly reuse KAIST world.js footprint bounds scan (blob 7439aae59643f36aadf3500bd5414c21cdcf3677).
 // NHD shoreline rings can exceed the JavaScript spread argument limit.
 function ringBounds(ring){
@@ -240,8 +323,105 @@ export function waterwayOverlays(lines,height,waterAt,drape){
  }
  return {stream,channel};
 }
-export function makeTerrain(T,scene,data,skyUniforms){
+// Reuse the existing Pages raster provenance contract before allocating a
+// KAIST-derived terrain mesh. Older verified snapshots may omit metadata.
+export function verifyDemRasterProvenance(terrain,{fresh=false}={}){
+ const g=terrain.grid;
+ const raster=terrain.demRaster;
+ if(fresh||raster!==undefined){
+  if(!raster||raster.horizontalCRS!=='EPSG:4326'||raster.rowOrder!=='north-to-south, west-to-east')
+   throw Error('Invalid DEM raster provenance');
+  for(const field of ['requestedSize','actualSize']){
+   // Older verified imports predate the explicit dimensions. Fresh imports
+   // must contain both; never accept contradictory metadata.
+   if(!fresh&&raster[field]===undefined)continue;
+   if(!Array.isArray(raster[field])||raster[field].length!==2||
+      raster[field][0]!==g.nx||raster[field][1]!==g.nz)
+    throw Error('DEM raster '+field+' disagrees with grid');
+  }
+  // Recheck the producer's raw GeoTIFF provenance after serialization and
+  // before Pages. The upstream campus builders likewise use a fixed
+  // north-to-south grid; UW keeps its own USGS affine and coverage policy.
+  if(fresh||raster.affine!==undefined||raster.bounds!==undefined){
+   const tr=raster.affine, extent=raster.bounds;
+   const vector=(a,n)=>Array.isArray(a)&&a.length===n&&Array.from(a).every(Number.isFinite);
+   if(!vector(tr,6)||!vector(extent,4)||tr[0]<=0||tr[4]>=0||tr[1]!==0||tr[3]!==0)
+    throw Error('Invalid DEM raster affine provenance');
+   const [lon,lat]=terrain.origin,[south,west,north,east]=terrain.bounds;
+   const sx=111320*Math.cos(lat*Math.PI/180),sz=110574;
+   const expected=[west,south,east,north];
+   const actual=[tr[2],tr[5]+tr[4]*g.nz,tr[2]+tr[0]*g.nx,tr[5]];
+   for(let i=0;i<4;i++){
+    const scale=i%2===0?sx:sz;
+    if(Math.abs(actual[i]-expected[i])*scale>=.20||
+       Math.abs(extent[i]-actual[i])*scale>=.001)
+     throw Error('DEM raster affine extent mismatch');
+   }
+   // The importer rounds pixel centers to millimeters and spacing to 0.1 mm.
+   // Checking both extents independently allows a sub-cell translation or
+   // scale mismatch even when each fits the geographic tolerance. Recompute
+   // the rendered grid from the raw affine with the producer's precision.
+   const derived=[(tr[2]+tr[0]*.5-lon)*sx,(lat-(tr[5]+tr[4]*.5))*sz,tr[0]*sx,-tr[4]*sz];
+   const serialized=[g.x,g.z,g.dx,g.dz];
+   if(serialized.some((v,i)=>Math.abs(v-derived[i])>(i<2?.000501:.0000501)))
+    throw Error('DEM raster affine disagrees with serialized grid');
+  }
+  if(fresh||raster.originalValidFraction!==undefined||raster.interpolatedCells!==undefined||
+     raster.interpolationSearchPixels!==undefined){
+   const fraction=raster.originalValidFraction,count=raster.interpolatedCells,total=g.nx*g.nz;
+   if(!Number.isFinite(fraction)||fraction<.90||fraction>1||
+      !Number.isSafeInteger(count)||count<0||count>total||
+      Math.abs(fraction-(total-count)/total)>1e-9||
+      raster.interpolationSearchPixels!==32)
+    throw Error('Invalid DEM raster coverage provenance');
+  }
+ }
+}
+
+// Keep Washington Ecology source identity checks identical in Pages and
+// runtime. Run on original NHD parts, never on the appended OSM overlay.
+export function verifyNhdProvenance(terrain,{fresh=false}={}){
+ const nhd=terrain.nhdQuery;
+ for(const [layer,parts] of [['49',terrain.water],['48',terrain.waterways]]){
+  const row=nhd?.[layer];
+  if(fresh||nhd!==undefined){
+   if(!row||!Number.isSafeInteger(row.matchedFeatures)||row.matchedFeatures<0||
+      row.matchedFeatures!==row.retrievedFeatures)
+    throw Error('Incomplete NHD layer '+layer+' provenance');
+  }
+  // Older verified snapshots predate per-part source IDs. Once any of the
+  // new fields are present, require the complete contract for that layer.
+  // Multiple clipped parts can legitimately share one original object ID.
+  if(fresh||row?.renderedParts!==undefined||parts.some(p=>p.source!==undefined)){
+   if(!row||typeof row.objectIdField!=='string'||!row.objectIdField.trim()||
+      row.renderedParts!==parts.length)
+    throw Error('Invalid NHD layer '+layer+' rendered part provenance');
+   const ids=new Set();
+   for(const part of parts){
+    const source=part.source;
+    if(!source||source.layer!==Number(layer)||source.objectIdField!==row.objectIdField||
+       !Number.isSafeInteger(source.objectId))
+     throw Error('Invalid NHD layer '+layer+' source identity');
+    ids.add(source.objectId);
+   }
+   if(ids.size>row.retrievedFeatures)
+    throw Error('NHD layer '+layer+' source identities exceed retrieved features');
+  }
+ }
+}
+
+export function terrainFlowlines(data,osmWays=[]){
+ // Validate the original USGS/NHD payload before optional OSM lines are
+ // appended. Missing NHD must not be disguised by a valid OSM inventory.
+ // OSM ways can extend beyond the clipped NHD extent; the existing KAIST
+ // terrain triangle clipper trims their rendered ribbons later.
  validateTerrainDataset(data);
+ return [...data.waterways,...osmWaterwayLines(osmWays)];
+}
+export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
+ const lines=terrainFlowlines(data,osmWays);
+ verifyDemRasterProvenance(data);
+ verifyNhdProvenance(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
  const polygons=(data.water||[]).map(waterBounds);
  const waterAt=makeWaterLookup(polygons);
@@ -249,9 +429,12 @@ export function makeTerrain(T,scene,data,skyUniforms){
  // Lower only wet grid vertices for a visible water surface. This is not
  // measured bathymetry. The same vertex buffer drives the collision sampler.
  const surface=new Float32Array(nx*nz),wetNodes=new Uint8Array(nx*nz);
- for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
-  const k=j*nx+i,w=waterAt(x+i*dx,z+j*dz);
-  wetNodes[k]=w?1:0;surface[k]=w?Math.min(heights[k],w.level-.7):heights[k];
+ for(let j=0;j<nz;j++){
+  const waterInRow=waterAt.forRow(z+j*dz);
+  for(let i=0;i<nx;i++){
+   const k=j*nx+i,w=waterInRow(x+i*dx);
+   wetNodes[k]=w?1:0;surface[k]=w?Math.min(heights[k],w.level-.7):heights[k];
+  }
  }
  const height=(px,pz)=>triangleHeight(g,surface,px,pz);
  const geo=new T.PlaneGeometry(dx*(nx-1),dz*(nz-1),nx-1,nz-1);geo.rotateX(-Math.PI/2);geo.translate(x+dx*(nx-1)/2,0,z+dz*(nz-1)/2);
@@ -278,7 +461,7 @@ export function makeTerrain(T,scene,data,skyUniforms){
  for(const p of polygons){const s=makePath(p.outer,new T.Shape());for(const h of p.holes)s.holes.push(makePath(h,new T.Path()));const g=new T.ShapeGeometry(s);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,waterMat);m.position.y=p.level;m.name=p.name||'NHD waterbody';scene.add(m)}
  // Flowline widths are cartographic approximations; centreline geometry is from WA Ecology NHD.
  const drape=terrainClip([x,z,x+dx*(nx-1),z+dz*(nz-1)],geo);
- const {stream,channel}=waterwayOverlays(data.waterways||[],height,waterAt,drape);
+ const {stream,channel}=waterwayOverlays(lines,height,waterAt,drape);
  const addOverlay=(bin,material,name)=>{
   if(!bin.index.length)return;
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(bin.position,3));g.setIndex(bin.index);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name=name;scene.add(mesh);
@@ -286,5 +469,5 @@ export function makeTerrain(T,scene,data,skyUniforms){
  addOverlay(stream,waterMat,'Washington Ecology NHD and OSM centerline surfaces (estimated widths)');
  if(channel.index.length)addOverlay(channel,new T.MeshStandardMaterial({color:0x77745b,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),'OSM intermittent/seasonal channel (schematic, flow unverified)');
  const defaultLevel=polygons.find(p=>/lake washington/i.test(p.name))?.level??5.1;
- return {height,wet,waterAt,waterLevel:defaultLevel,polygons,ground,grid:{nx,nz,dx,dz},flowlines:(data.waterways||[]).length};
+ return {height,wet,waterAt,waterLevel:defaultLevel,polygons,ground,grid:{nx,nz,dx,dz},flowlines:lines.length};
 }
