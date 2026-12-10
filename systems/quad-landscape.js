@@ -4,7 +4,7 @@ import {createQuadBloomLOD} from '../districts/quad/bloom-lod.mjs';
 import {applyQuadBarkDetail} from '../districts/quad/bark-detail.mjs';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
 
-import {toQuad,walkPolygons} from '../districts/quad/walk-boundary.mjs';
+import {toQuad,visibleWalkPolygons} from '../districts/quad/walk-boundary.mjs';
 import {brickMortarAt,brickTintIndex,brickReliefTexture} from '../districts/quad/brick-relief.mjs';
 import {turfBlade} from '../districts/quad/turf-detail.mjs';
 import {quadLawnTint} from '../districts/quad/lawn-tint.mjs';
@@ -133,7 +133,7 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
     lawns.push(area.points);
     return false;
   });
-  const walks=walkPolygons(data.roads);
+  const walks=visibleWalkPolygons(data.roads);
   const group=new T.Group();
   group.name='Liberal Arts Quad landscape';
   groundCover(T,group,lawns,height,ground,false);
