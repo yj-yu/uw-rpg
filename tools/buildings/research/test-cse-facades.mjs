@@ -803,6 +803,38 @@ for(const b of hits){
    const dv=Math.abs((a.x-encBase.x)*nx+(a.z-encBase.z)*nz);
    assert(du>=encBase.w/2+a.w/2+1-1e-8||dv>=encBase.d/2+a.d/2+1-1e-8);
   }
+  // A compact set of six low housings on the opposite side of the rooflight.
+  const vents=p.panels.filter(a=>a.roofVentCluster);
+  assert.equal(vents.length,12);
+  const ventBases=vents.filter(a=>a.roofVentCluster==='base');
+  const ventCaps=vents.filter(a=>a.roofVentCluster==='cap');
+  assert.equal(ventBases.length,6);assert.equal(ventCaps.length,6);
+  for(const base of ventBases){
+   const caps=ventCaps.filter(q=>q.roofVentUnit===base.roofVentUnit);
+   assert.equal(caps.length,1);
+   const cap=caps[0];
+   assert.equal(base.mat,'black');assert.equal(cap.mat,'metal');
+   assert.equal(base.angle,curb.angle);assert.equal(cap.angle,base.angle);
+   assert.equal(base.x,cap.x);assert.equal(base.z,cap.z);
+   assert(Math.abs(base.y-base.ht/2-p.h)<1e-8);
+   assert(Math.abs(base.y+base.ht/2-cap.y+cap.ht/2)<1e-8);
+   assert(Math.abs(cap.y+cap.ht/2-p.h-.34)<1e-8);
+   assert.equal(cap.w,.58);assert.equal(cap.d,.58);
+   for(const i of [-.29,0,.29])for(const j of [-.29,0,.29])
+    assert(check(cap.x+i*ux+j*nx,cap.z+i*uz+j*nz));
+   for(const q of p.panels.filter(a=>a.roofFixture&&!a.roofVentCluster&&!a.roofParapet)){
+    const delta=q.angle-cap.angle,c=Math.abs(Math.cos(delta)),s=Math.abs(Math.sin(delta));
+    const du=Math.abs((cap.x-q.x)*ux+(cap.z-q.z)*uz);
+    const dv=Math.abs((cap.x-q.x)*nx+(cap.z-q.z)*nz);
+    assert(du>=.29+(q.w*c+q.d*s)/2+.60-1e-7||dv>=.29+(q.w*s+q.d*c)/2+.60-1e-7);
+   }
+   for(const q of ventCaps.filter(q=>q!==cap))assert(Math.hypot(q.x-cap.x,q.z-cap.z)>=1.55-1e-7);
+   if(equipment.length){
+    const side=(equipment[0].x-curb.x)*nx+(equipment[0].z-curb.z)*nz;
+    const ventSide=(cap.x-curb.x)*nx+(cap.z-curb.z)*nz;
+    assert(side*ventSide<0);
+   }
+  }
   // Check the roof edge alignment, paired contact and cap clearance.
   {
    const parapets=p.panels.filter(a=>a.roofParapet);

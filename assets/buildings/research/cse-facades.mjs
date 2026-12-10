@@ -1541,6 +1541,38 @@ export function researchPlan(b) {
      part("metal",side*(ew-trim)/2,0,.26,trim,.12,ed-2*trim,"endRim");
     }
    }
+   // Cladding Corp / Mortenson aerial: a compact group of small roof fixtures
+   // on the opposite side of the skylight from the four equipment housings.
+   // Count, function, dimensions and placement are estimates, not survey data.
+   const occupiedRoof=panels.filter(q=>q.roofFixture&&!q.roofParapet);
+   const offsets=[-1.55,0,1.55].flatMap(i=>[-.80,.80].map(j=>[i,j]));
+   const west=-Math.sign(ux)||-1;
+   const roofFree=(cu,cv)=>offsets.every(([i,j])=>{
+    const a=cu+i,b=cv+j;
+    if(![-.29,0,.29].every(x=>[-.29,0,.29].every(z=>clear((a+x)*ux+(b+z)*nx,(a+x)*uz+(b+z)*nz))))return false;
+    return occupiedRoof.every(q=>{
+     const delta=q.angle-angle,c=Math.abs(Math.cos(delta)),s=Math.abs(Math.sin(delta));
+     return Math.abs(a-q.x*ux-q.z*uz)>=.29+(q.w*c+q.d*s)/2+.60||
+      Math.abs(b-q.x*nx-q.z*nz)>=.29+(q.w*s+q.d*c)/2+.60;
+    });
+   });
+   let cluster=null;
+   const opposite=side===undefined?[1,-1]:[-Math.sign(side)];
+   for(const sign of opposite){
+    for(const dv of [depth/2+2.7,depth/2+3.7,depth/2+4.7,depth/2+5.7]){
+     for(const du of [4,2,0,6,-2]){
+      const cu=u+du*west,cv=v+sign*dv;
+      if(roofFree(cu,cv)){cluster={cu,cv};break;}
+     }
+     if(cluster)break;
+    }
+    if(cluster)break;
+   }
+   if(cluster)for(const [unit,[i,j]] of offsets.entries()){
+    const x=(cluster.cu+i)*ux+(cluster.cv+j)*nx,z=(cluster.cu+i)*uz+(cluster.cv+j)*nz;
+    panels.push({mat:"black",x,y:h+.12,z,w:.44,ht:.24,d:.44,angle,roofFixture:true,roofVentCluster:"base",roofVentUnit:unit});
+    panels.push({mat:"metal",x,y:h+.29,z,w:.58,ht:.10,d:.58,angle,roofFixture:true,roofVentCluster:"cap",roofVentUnit:unit});
+   }
    }
   }
  }
