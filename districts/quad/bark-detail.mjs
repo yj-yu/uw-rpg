@@ -71,16 +71,34 @@ export function barkColorPixels(relief) {
   return pixels;
 }
 
+// Three.js r160 reads bump height from red and roughness from green.
+// Keep the existing relief in red; pack a restrained, original roughness
+// estimate into green rather than allocating another texture. Exposed bark
+// ridges are slightly less matte than deep cracks. The range is artistic,
+// not a measured Yoshino reflectance or wetness scan. KAIST campus-planting
+// uses the same standard material (roughness 1); keep that as the base.
+export function barkSurfacePixels(relief) {
+  const pixels = relief.slice();
+  for (let i = 0; i < pixels.length; i += 4) {
+    const exposed = Math.max(0, Math.min(1, (relief[i] - 100) / 36));
+    pixels[i + 1] = 255 - Math.round(23 * exposed);
+  }
+  return pixels;
+}
+
 export function applyQuadBarkDetail(T, group, diffuseTexture, randomSource) {
   const wood = group.children.find(child => child.name === 'Yoshino cherry trunks, roots and branches');
   if (!wood?.material || wood.material.bumpMap || !wood.geometry?.attributes?.uv) return false;
   const size = 128;
   const relief = barkMacroRelief(barkReliefPixels(randomSource(40491), size), size);
-  const texture = diffuseTexture(T, size, relief);
+  const texture = diffuseTexture(T, size, barkSurfacePixels(relief));
   texture.colorSpace = T.NoColorSpace;
   texture.anisotropy = 4;
   wood.material.bumpMap = texture;
   wood.material.bumpScale = .012;
+  // Keep any authored roughness map. Otherwise the two samplers share one
+  // linear data texture, with unchanged bump heights and no extra upload.
+  if (!wood.material.roughnessMap) wood.material.roughnessMap = texture;
   // Do not replace an authored albedo map if one is added later.
   if (!wood.material.map) {
     const albedo = diffuseTexture(T, size, barkColorPixels(relief));

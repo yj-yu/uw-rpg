@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {barkReliefPixels, barkColorPixels, applyQuadBarkDetail, barkFurrow, barkMacroRelief} from './bark-detail.mjs';
+import {barkReliefPixels, barkColorPixels, applyQuadBarkDetail, barkFurrow, barkMacroRelief, barkSurfacePixels} from './bark-detail.mjs';
 const rng = seed => () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 test('deterministic opaque grayscale relief with measurable lenticels', () => {
   const a = barkReliefPixels(rng(40491));
@@ -104,6 +104,37 @@ test('the live wood bump and albedo use the same coarse relief, not a second ran
   const factory=(_T,size,pixels)=>({size,pixels});
   assert.equal(applyQuadBarkDetail(T,{children:[wood]},factory,rng),true);
   const expected=barkMacroRelief(barkReliefPixels(rng(40491)));
-  assert.deepEqual(wood.material.bumpMap.pixels,expected);
+  assert.deepEqual(wood.material.bumpMap.pixels,barkSurfacePixels(expected));
   assert.deepEqual(wood.material.map.pixels,barkColorPixels(expected));
+});
+
+test('packed bark retains red bump height and adds restrained green roughness', () => {
+  const relief = barkMacroRelief(barkReliefPixels(rng(40491))), before=relief.slice();
+  const packed = barkSurfacePixels(relief);
+  assert.deepEqual(relief,before);
+  let ridges=0, cracks=0;
+  for(let i=0;i<relief.length;i+=4){
+    assert.equal(packed[i],relief[i]);
+    assert.equal(packed[i+2],relief[i+2]);
+    assert.equal(packed[i+3],255);
+    assert.ok(packed[i+1]>=232 && packed[i+1]<=255);
+    if(relief[i]<=100){assert.equal(packed[i+1],255);cracks++;}
+    if(relief[i]>=124){assert.ok(packed[i+1]<=240);ridges++;}
+  }
+  assert.ok(ridges>0 && cracks>0);
+});
+
+test('live material shares the packed texture and preserves an authored roughness map',()=>{
+  const T={NoColorSpace:'',SRGBColorSpace:'srgb'};
+  const factory=(_T,size,pixels)=>({size,pixels});
+  const make=material=>({name:'Yoshino cherry trunks, roots and branches',material,geometry:{attributes:{uv:{}}}});
+  const wood=make({roughness:1});
+  assert.equal(applyQuadBarkDetail(T,{children:[wood]},factory,rng),true);
+  assert.equal(wood.material.roughnessMap,wood.material.bumpMap);
+  assert.equal(wood.material.roughness,1);
+  assert.equal(wood.material.roughnessMap.colorSpace,T.NoColorSpace);
+  const authored={authored:true};
+  const other=make({roughnessMap:authored});
+  assert.equal(applyQuadBarkDetail(T,{children:[other]},factory,rng),true);
+  assert.equal(other.material.roughnessMap,authored);
 });
