@@ -70,3 +70,35 @@ test('terminal shoot bark follows the same longitudinal U and circumferential V 
   assert.equal(b.getX(0),1);
   original.dispose();aligned.dispose();
 });
+
+test('terminal shoots reuse the live sector LOD with shared transforms and closed distant geometry',()=>{
+  const group=new T.Group(),material=new T.MeshStandardMaterial();
+  const rows=[{a:new T.Vector3(3,4,-2),b:new T.Vector3(4,5,-1),r:.014},
+    {a:new T.Vector3(1,5,2),b:new T.Vector3(2,6,3),r:.018}];
+  const near=addCherryTwigs(T,group,material,rows);
+  const lod=near.parent;
+  assert.ok(lod.isLOD);
+  const far=lod.levels[1].object;
+  assert.equal(far.name,'Yoshino terminal twigs-distant');
+  assert.equal(near.geometry.index.count/3,20);
+  assert.equal(far.geometry.index.count/3,12);
+  assert.equal(near.count,rows.length);
+  assert.equal(far.count,near.count);
+  assert.equal(far.instanceMatrix,near.instanceMatrix);
+  assert.equal(far.instanceColor,near.instanceColor);
+  assert.equal(far.material,near.material);
+  assert.equal(far.visible,false);
+  assert.equal(lod.levels[1].distance,near.boundingSphere.radius+220);
+  assert.equal(lod.levels[1].hysteresis,.12);
+  assert.ok(far.boundingSphere.radius>0);
+  assert.ok(far.geometry.attributes.uv.array.every(Number.isFinite));
+  const camera=new T.PerspectiveCamera();
+  group.updateMatrixWorld(true);
+  camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);
+  assert.equal(near.visible,true);assert.equal(far.visible,false);
+  camera.position.copy(lod.position).add(new T.Vector3(0,0,lod.levels[1].distance+1));
+  camera.updateMatrixWorld(true);lod.update(camera);
+  assert.equal(near.visible,false);assert.equal(far.visible,true);
+  camera.position.copy(lod.position);camera.updateMatrixWorld(true);lod.update(camera);
+  assert.equal(near.visible,true);assert.equal(far.visible,false);
+});
