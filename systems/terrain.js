@@ -26,6 +26,19 @@ export function validateGrid(g){
     !Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
     !denseEvery(g.heights,h=>Number.isFinite(h)&&h>=-100&&h<=300))throw Error('Invalid Seattle DEM');
 }
+// Shared publication/runtime contract for the real Seattle world. Keep the
+// low-level KAIST-derived mesh usable with small synthetic test grids.
+export function verifyWorldTerrainCompatibility(world,terrain){
+ for(const field of ['origin','bounds']){
+  if(JSON.stringify(world?.[field])!==JSON.stringify(terrain?.[field]))
+   throw Error('Seattle world/terrain '+field+' mismatch');
+ }
+ const g=terrain?.grid;
+ if(!g||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<500||g.nz<500||
+    !Number.isFinite(g.dx)||!Number.isFinite(g.dz)||g.dx<=0||g.dz<=0||g.dx>4.01||g.dz>4.01)
+  throw Error('Expected approximately 4 m Seattle output grid');
+}
+
 // Reuse the existing UW publication extent guard at runtime as well. It
 // validates the independent NHD inventory, not optional OSM overlays.
 function verifyHydrographyExtent(terrain){
