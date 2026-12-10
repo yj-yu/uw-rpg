@@ -5,15 +5,24 @@ export function taperBranchRings(geometry,path,rings,sides) {
   const p=geometry.attributes.position;
   for(let ring=0;ring<=rings;ring++) {
     const t=ring/rings,c=path.getPointAt(t),r=1.06-.51*t;
-    for(let side=0;side<=sides;side++) {
-      const i=ring*(sides+1)+side;
-      const dx=p.getX(i)-c.x,dz=p.getZ(i)-c.z;
-      const d=Math.hypot(dx,dz);
-      // The existing curve is steep enough that d is nonzero. Keep a
-      // deterministic direction for a degenerate projection nonetheless.
-      const a=2*Math.PI*(side%sides)/sides;
-      p.setXYZ(i,c.x+r*(d>1e-8?dx/d:Math.cos(a)),c.y,
-        c.z+r*(d>1e-8?dz/d:Math.sin(a)));
+    // Projecting an oblique TubeGeometry ring produces an ellipse. Simply
+    // normalizing each projected vertex preserves the uneven angular gaps,
+    // which exaggerate facets and stretch bark UVs at bends. Keep the phase
+    // and winding of the donor ring, then use the equal-angle cross-section
+    // convention of KAIST campus-planting.js / Three.js CylinderGeometry.
+    // The ring center, radius, vertex count, indices and UVs stay unchanged.
+    const first=ring*(sides+1);
+    const dx=p.getX(first)-c.x,dz=p.getZ(first)-c.z;
+    let winding=0;
+    for(let side=0;side<sides;side++){
+      const a=first+side,b=a+1;
+      winding+=(p.getX(a)-c.x)*(p.getZ(b)-c.z)-(p.getZ(a)-c.z)*(p.getX(b)-c.x);
+    }
+    const phase=Math.hypot(dx,dz)>1e-8?Math.atan2(dz,dx):0;
+    const direction=winding<0?-1:1;
+    for(let side=0;side<=sides;side++){
+      const a=phase+direction*2*Math.PI*(side%sides)/sides;
+      p.setXYZ(first+side,c.x+r*Math.cos(a),c.y,c.z+r*Math.sin(a));
     }
   }
   p.needsUpdate=true;
