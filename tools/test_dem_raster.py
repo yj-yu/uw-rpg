@@ -1,5 +1,6 @@
 """Offline GeoTIFF regression tests; no USGS requests or production writes."""
 import unittest
+import json
 import numpy as np
 from rasterio.io import MemoryFile
 from rasterio.transform import from_bounds, Affine
@@ -42,6 +43,17 @@ class DEMTest(unittest.TestCase):
         self.assertEqual(data['demRaster']['interpolatedCells'], 0)
         self.assertEqual(data['demRaster']['requestedSize'], [10, 10])
         self.assertEqual(data['demRaster']['actualSize'], [10, 10])
+
+    def test_height_json_centimetres_without_float32_tails(self):
+        a = np.full((10, 10), 20.123, dtype='float32')
+        a[0, :3] = [-1.237, 4.881, 94.433]
+        a[5, 5] = -9999
+        data, _, _, coverage = sample(a)
+        heights = json.loads(json.dumps(data['grid']['heights']))
+        self.assertEqual(heights[:3], [-1.24, 4.88, 94.43])
+        self.assertEqual(heights[55], 20.12)
+        self.assertTrue(all(h == round(h, 2) for h in heights))
+        self.assertAlmostEqual(coverage, .99)
 
     def test_downsampled_same_extent(self):
         with self.assertRaisesRegex(RuntimeError, 'dimensions'):
