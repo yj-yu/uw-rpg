@@ -85,3 +85,37 @@ test('real Three.js seam normals use the area of every adjacent face, without ch
   }
   g.dispose();
 });
+
+test('actual Yoshino bends keep equal facet widths and an exactly closed position seam',{skip:!T},()=>{
+  const path=new T.CatmullRomCurve3([
+    new T.Vector3(0,-.5,0),new T.Vector3(.13,-.23,0),
+    new T.Vector3(.25,.06,0),new T.Vector3(.12,.32,0),new T.Vector3(0,.5,0),
+  ]);
+  const rings=6,sides=10,stride=sides+1,g=new T.TubeGeometry(path,rings,1,sides);
+  const p=g.attributes.position;
+  // Preserve the winding of every original projected donor ring.
+  const winding=ring=>{
+    const c=path.getPointAt(ring/rings);let area=0;
+    for(let j=0;j<sides;j++){
+      const a=ring*stride+j,b=a+1;
+      area+=(p.getX(a)-c.x)*(p.getZ(b)-c.z)-(p.getZ(a)-c.z)*(p.getX(b)-c.x);
+    }
+    return Math.sign(area);
+  };
+  const signs=Array.from({length:rings+1},(_,i)=>winding(i));
+  taperBranchRings(g,path,rings,sides);
+  for(let ring=0;ring<=rings;ring++){
+    const c=path.getPointAt(ring/rings),r=1.06-.51*ring/rings;
+    const chord=2*r*Math.sin(Math.PI/sides);
+    assert.equal(winding(ring),signs[ring]);
+    for(let j=0;j<sides;j++){
+      const a=ring*stride+j,b=a+1;
+      assert(Math.abs(Math.hypot(p.getX(a)-p.getX(b),p.getZ(a)-p.getZ(b))-chord)<2e-6,
+        'equal chord at ring '+ring+', side '+j);
+    }
+    const a=ring*stride,b=a+sides;
+    assert.deepEqual([p.getX(a),p.getY(a),p.getZ(a)],[p.getX(b),p.getY(b),p.getZ(b)]);
+    assert(Math.abs(Math.hypot(p.getX(a)-c.x,p.getZ(a)-c.z)-r)<1e-6);
+  }
+  g.dispose();
+});
