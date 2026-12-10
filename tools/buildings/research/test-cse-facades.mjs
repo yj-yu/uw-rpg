@@ -1677,8 +1677,20 @@ for(const b of hits){
     assert.equal(q.y,pane.y);assert(Math.abs(Math.abs(along(q))+q.w/2-pane.w/2)<1e-7);}
    for(const q of frame){assert.equal(q.mat,'iebTrim');assert.equal(q.d,.08);
     assert(normal(q)+q.d/2< head.d/2);assert(normal(q)+q.d/2>.005+pane.d/2);}
+   const cross=p.panels.filter(q=>q.iebNarrowTransom&&q.angle===pane.angle&&
+    Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.045)<1e-7&&
+    Math.abs(q.y-(pane.y-pane.ht*.23))<1e-7);
+   assert.equal(cross.length,1);
+   const transom=cross[0];
+   assert.equal(transom.mat,'iebTrim');assert.equal(transom.ht,.045);
+   assert.equal(transom.d,.08);
+   assert(Math.abs(transom.w+bars[0].w+bars[1].w-pane.w)<1e-8);
+   assert(transom.y-transom.ht/2>rails[0].y+rails[0].ht/2);
+   assert(transom.y+transom.ht/2<rails[1].y-rails[1].ht/2);
+   assert(normal(transom)+transom.d/2<head.d/2);
    claimed.add(head);
   }
+  assert.equal(p.panels.filter(q=>q.iebNarrowTransom).length,upperReveals.length/3);
   assert.equal(claimed.size,upperReveals.length);
   assert.equal(p.panels.filter(q=>q.iebNarrowFrame).length,upperReveals.length/3*4);
   const returns=p.panels.filter(a=>a.mat==='glass'&&a.d===.035&&a.w===.40);

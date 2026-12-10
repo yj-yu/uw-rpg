@@ -311,6 +311,12 @@ export function researchPlan(b) {
         add("iebTrim",t,cy+side*(ht/2-.025),w-.09,.05,.08,.185);
         panels.at(-1).iebNarrowFrame=side===1?"head":"sill";
        }
+       // Slim dark horizontal breaks in the reference narrow glazing.
+       // Reuse the trim; the height and section are illustrative.
+       if(w>.09&&ht>.20){
+        add("iebTrim",t,cy-ht*.23,w-.09,.045,.08,.185);
+        panels.at(-1).iebNarrowTransom=true;
+       }
       }
      }
      // KieranTimberlake describes darker honed brick interspersed in a
