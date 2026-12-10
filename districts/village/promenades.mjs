@@ -71,6 +71,23 @@ function villageSurfaceSampling(T,texture){
  return texture;
 }
 
+// Reuse the SNU ground sampler on the already imported KAIST foliage
+// texture as well. Keep its shader, palette, world phase and geometry.
+// The uniform texture is private to this donor material; no shared
+// renderer changes or new texture allocation.
+export function villageLeafMaterial(T,canvas){
+ const material=leafMaterial(T,0xffffff,canvas),compile=material.onBeforeCompile;
+ material.onBeforeCompile=function(shader,renderer){
+  compile.call(this,shader,renderer);
+  const texture=shader.uniforms.leafDetail.value;
+  if(texture.anisotropy!==8){
+   villageSurfaceSampling(T,texture);
+   texture.needsUpdate=true;
+  }
+ };
+ return material;
+}
+
 const villagePaversByScene=new WeakMap();
 function villagePaverTextures(T,scene){
  let textures=villagePaversByScene.get(scene);
@@ -1001,7 +1018,7 @@ export function addVillageGardenShrubs(T,scene,sites,material,height){
  geometry.computeBoundingBox();
  const {min,max}=geometry.boundingBox,span=max.y-min.y;
  geometry.translate(0,-min.y,0);geometry.scale(1/radius,1/span,1/radius);
- const mesh=new T.InstancedMesh(geometry,material??leafMaterial(T,0xffffff),sites.length);
+ const mesh=new T.InstancedMesh(geometry,material??villageLeafMaterial(T),sites.length);
  const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3(),placed=[];
  sites.forEach(s=>{
   object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
@@ -1467,7 +1484,7 @@ function addVillageGroundCover(T,scene,world,height,ground,garden,canvas){
   }
   if(!material&&garden){
    // Direct reuse of authorized KAIST foliage grain, not surveyed ground cover.
-   material=leafMaterial(T,0xffffff,canvas);
+   material=villageLeafMaterial(T,canvas);
    material.side=T.DoubleSide;material.roughness=1;
     // Reuse the existing turf depth-bias approach for garden detail.
     // Shared OSM parks/grass may overlap a garden at the same 45 mm lift.
