@@ -162,9 +162,13 @@ def closed_area(geometry, points):
     return abs(twice_area) > 1e-10
 
 
+# Reuse the explicit building=no exclusion from both upstream campus builders
+# (SNU tools/build_campus.py f1fb7e958aa456ca32654ac65bac639a36836540;
+# KAIST tools/build_campus.py 29c06fb21ae0208cf1993948851c16927cdf867b).
+# A negative tag cannot satisfy core completeness or create collision geometry.
 def core_complete(elements):
     return (any("highway" in e["tags"] for e in elements)
-            and any("building" in e["tags"] and closed_area(
+            and any("building" in e["tags"] and e["tags"]["building"] != "no" and closed_area(
                 e["geometry"], [xy(p["lon"], p["lat"]) for p in e["geometry"]])
                     for e in elements))
 
@@ -208,7 +212,7 @@ def osm(output):
             item={"id":e["id"],"points":points,"tags":tags}
             if layer=="core":
                 if "highway" in tags:roads.append(item)
-                if "building" in tags and closed_area(geo, points):buildings.append(item)
+                if "building" in tags and tags["building"] != "no" and closed_area(geo, points):buildings.append(item)
             elif layer=="land":
                 if closed_area(geo, points) and "building" not in tags and tags.get("natural") not in {"tree","tree_row","coastline"}:areas.append(item)
             elif layer=="vegetation" and tags.get("natural")=="tree_row":tree_rows.append(item)
