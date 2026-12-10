@@ -111,7 +111,8 @@ def checked_elements(elements, layer, *, bounds=BOUNDS):
     return list(seen.values())
 
 
-def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None, bounds=BOUNDS):
+def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None, bounds=BOUNDS,
+                       require_complete=False):
     # Keep the normal POST mirror sequence. Some gateways reject POST or
     # return an HTML error page; try the equivalent short, read-only GET
     # query only after POST failover is exhausted. Do not retry rate limits
@@ -128,7 +129,8 @@ def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None, bo
         elements = checked_elements(candidate.get("elements"), layer, bounds=bounds) if isinstance(candidate, dict) else None
         if (isinstance(candidate, dict) and not candidate.get("remark")
                 and elements is not None
-                and (elements or not require_nonempty)):
+                and (elements or not require_nonempty)
+                and (not require_complete or core_complete(elements))):
             return elements
         return None
 
@@ -212,7 +214,11 @@ def core_elements(blocked=None):
     if blocked is None:
         blocked = set()
     try:
-        elements = run_overpass_query(core_query(BOUNDS), "core", True, blocked=blocked)
+        # Reuse the full-core completeness predicate at the mirror boundary.
+        # Like upstream fetch_osm.py's retry-before-tiling workflow, exhaust
+        # equivalent full responses before increasing the query count.
+        elements = run_overpass_query(core_query(BOUNDS), "core", True,
+                                      blocked=blocked, require_complete=True)
         if core_complete(elements):
             return elements
     except SystemExit:
@@ -229,8 +235,10 @@ def core_elements(blocked=None):
         combined.extend(run_overpass_query(core_query(bounds), "core tile",
                                            blocked=blocked, bounds=bounds))
     elements = checked_elements(combined, "core")
-    if elements is None or not core_complete(elements):
-        raise SystemExit("Incomplete or conflicting OSM core tiles")
+    if elements is None:
+        raise SystemExit("Incomplete or conflicting OSM core tiles: invalid or conflicting records")
+    if not core_complete(elements):
+        raise SystemExit("Incomplete or conflicting OSM core tiles: missing roads or valid buildings")
     return elements
 
 
