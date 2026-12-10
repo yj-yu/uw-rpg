@@ -131,3 +131,37 @@ test('petal contact clearance follows live card size, and cached endpoints refre
     assert(p.position[1]-radius*p.scale[0]>=5-1e-9);
   }
 });
+
+
+test('near-contact petals fade at an uphill card edge without lifting the trajectory',()=>{
+  const row={x:0,z:0,anchorY:8.6,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const flat=()=>5,age=9.8;
+  const baseline=pose(row,age,flat),[x,y,z]=baseline.position;
+  assert(baseline.scale[0]>0);
+  const radius=.75*row.size;
+  const edge=(px,pz)=>Math.hypot(px-x-radius,pz-z)<.005?5.2:5;
+  const clipped=pose(row,age,edge);
+  assert.deepEqual(clipped.position,baseline.position);
+  assert.deepEqual(clipped.scale,[0,0,0]);
+  assert.deepEqual(pose(row,4,edge),pose(row,4,flat));
+});
+test('edge sampling uses the live mapped Seattle DEM without changing airborne centers',()=>{
+  let checked=0;
+  for(const {point:[x,z]} of trees){
+    const row={x,z,phase:0,speed:.1,angle:1.2,reach:3.6,size:.062};
+    for(let i=940;i<1000;i++){
+      const p=pose(row,i*.01),[px,py,pz]=p.position;
+      assert(p.scale[0]>=0&&p.scale[0]<=row.size);
+      if(p.scale[0]>0){
+        const clearance=.75*row.size;
+        for(let j=0;j<8;j++){
+          const a=j*Math.PI/4;
+          const h=height(px+Math.cos(a)*clearance,pz+Math.sin(a)*clearance);
+          assert(py>=h+.75*p.scale[0]-1e-8);
+        }
+      }
+      checked++;
+    }
+  }
+  assert(checked>0);
+});
