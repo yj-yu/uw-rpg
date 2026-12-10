@@ -1696,3 +1696,28 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert.equal(villageGardenSites(fixture,clear,()=>NaN).length,0);
   console.log('Village diagonal narrow garden infill:',sites.length);
  }
+
+
+// Sparse wider gardens use the same bounded KAIST interior probe after
+// all existing jitter, empty-parcel and narrow-bed passes.
+{
+ const origin=[-122.308,47.655],[cx,cz]=villageCenter({origin});
+ const points=[[0,0],[4.5,0],[4.5,5],[0,5],[0,0]].map(([x,z])=>[cx+x,cz+z]);
+ const fixture={origin,areas:[{id:903,tags:{leisure:'garden'},points}]};
+ const snapshot=JSON.stringify(fixture),clear=()=>false,height=()=>2;
+ const sites=villageGardenSites(fixture,clear,height);
+ assert.equal(sites.length,3,'Retain one jittered proxy and add at most two interior proxies');
+ assert.deepEqual(sites,villageGardenSites(fixture,clear,height));
+ assert.equal(JSON.stringify(fixture),snapshot);
+ for(const s of sites){
+  assert(inVillage(fixture,s.x,s.z,s.radius));
+  assert(s.x-cx>=s.radius+.15&&cx+4.5-s.x>=s.radius+.15);
+  assert(s.z-cz>=s.radius+.15&&cz+5-s.z>=s.radius+.15);
+  assert.equal(s.y,2);
+ }
+ for(let i=0;i<sites.length;i++)for(let j=0;j<i;j++)
+  assert(Math.hypot(sites[i].x-sites[j].x,sites[i].z-sites[j].z)>=2.5);
+ assert.equal(villageGardenSites(fixture,()=>true,height).length,0);
+ assert.equal(villageGardenSites(fixture,clear,()=>NaN).length,0);
+ console.log('Village sparse wider garden bounded infill verified:',sites.length);
+}
