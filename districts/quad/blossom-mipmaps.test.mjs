@@ -74,3 +74,18 @@ test('deep blossom RGB preserves sub-byte alpha weights from the original pixels
   // original red radiance to the final sample, in linear light.
   assert.deepEqual(Array.from(blossomMipmaps(rgba,4).at(-1).data),[137,0,225,0]);
 });
+
+test('clear mip neighbours inherit adjacent blossom RGB without changing alpha',()=>{
+  const rgba=new Uint8Array(8*8*4);
+  for(let i=0;i<rgba.length;i+=4) rgba.set([0,255,0,0],i);
+  // The first 2x2 block is red and the next block down is blue.
+  for(let y=0;y<2;y++) for(let x=0;x<2;x++) rgba.set([255,0,0,255],4*(y*8+x));
+  for(let y=2;y<4;y++) for(let x=0;x<2;x++) rgba.set([0,0,255,255],4*(y*8+x));
+  const before=rgba.slice(), chain=blossomMipmaps(rgba,8);
+  const pixel=(x,y)=>Array.from(chain[1].data.slice(4*(y*4+x),4*(y*4+x)+4));
+  assert.deepEqual(pixel(1,0),[188,0,188,0]);
+  assert.deepEqual(pixel(0,0),[255,0,0,255]);
+  assert.deepEqual(pixel(0,1),[0,0,255,255]);
+  assert.deepEqual(pixel(3,3),[0,255,0,0]);
+  assert.deepEqual(Array.from(rgba),Array.from(before));
+});

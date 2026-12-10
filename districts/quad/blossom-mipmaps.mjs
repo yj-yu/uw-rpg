@@ -41,6 +41,29 @@ export function blossomMipmaps(data, size) {
       for (let c = 0; c < 3; c++) next[i+c] = alpha ? encodeSRGB(nextSums[i+c]/alpha) : raw[j+c];
       next[i+3] = Math.round(alpha/samples);
     }
+    // Hardware bilinear/trilinear sampling mixes RGB even when a neighbour
+    // has zero alpha. Extend adjacent blossom colour into fully clear mip
+    // texels, using their original linear-light alpha weights. Keep alpha
+    // mass, all covered RGB and the base texture unchanged. One texel is
+    // sufficient for the local bilinear footprint; do not propagate padding
+    // into the next filter's premultiplied sums.
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = (y*n+x)*4;
+      if (nextSums[i+3] !== 0) continue;
+      let alpha=0, red=0, green=0, blue=0;
+      for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++) {
+        const xx=x+dx, yy=y+dy;
+        if (xx<0 || xx>=n || yy<0 || yy>=n) continue;
+        const j=(yy*n+xx)*4;
+        alpha+=nextSums[j+3]; red+=nextSums[j];
+        green+=nextSums[j+1]; blue+=nextSums[j+2];
+      }
+      if (alpha>0) {
+        next[i]=encodeSRGB(red/alpha);
+        next[i+1]=encodeSRGB(green/alpha);
+        next[i+2]=encodeSRGB(blue/alpha);
+      }
+    }
     sums = nextSums;
     raw = next; // Coverage correction is for upload only; never feed it into the filter.
     let mip = next;
