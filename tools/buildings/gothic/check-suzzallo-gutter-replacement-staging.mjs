@@ -15,7 +15,7 @@ for(const [level,v] of Object.entries(variants)){
   assert.equal(x.report.triangles,v.triangles);assert.equal(x.out.length,sizes[level]);assert.equal(x.report.coverageSamples,8383);
   const p=dir+'suzzallo-gutter-replacement-'+level+'.glb',existed=existsSync(new URL(p,root)),before=existed?read(p):null;
   const result=run('--roof-lod='+level);assert.equal(result.status,0,result.stderr);
-  const report=JSON.parse(result.stdout);assert.equal(report.applied,false);assert.equal(report.written,false);assert.equal(report.bytes,sizes[level]);
+  const report=JSON.parse(result.stdout);assert.equal(report.applied,false);assert.equal(report.written,false);assert.equal(report.bytes,sizes[level]);assert.equal(report.liveRoofTriangles,v.triangles);assert.ok(report.liveRoofVertices>0);
   assert.equal(existsSync(new URL(p,root)),existed);if(existed)assert.deepEqual(read(p),before);
 }
 // Near-light uses the full south roof, but verifies and selects the committed
@@ -28,7 +28,7 @@ assert.equal(dry.status,0,dry.stderr);
 const light=JSON.parse(dry.stdout);
 assert.equal(light.level,'near-light');assert.equal(light.triangles,4719);
 assert.equal(light.afterTriangles,76347);assert.equal(light.removedTriangles,15922);
-assert.equal(light.bytes,3138784);assert.equal(light.coverageSamples,8383);
+assert.equal(light.bytes,3138784);assert.equal(light.liveRoofTriangles,4719);assert.equal(light.liveRoofVertices,6145);assert.equal(light.coverageSamples,8383);
 assert.equal(light.applied,false);assert.equal(light.written,false);
 assert.equal(existsSync(new URL(staged,root)),existed);
 if(existed)assert.deepEqual(read(staged),before);
@@ -39,7 +39,7 @@ const slateCandidate=dir+'suzzallo-gutter-replacement-west-slate.glb';
 const slateExisted=existsSync(new URL(slateCandidate,root)),slateBefore=slateExisted?read(slateCandidate):null;
 const slateDry=run('--west-slate');assert.equal(slateDry.status,0,slateDry.stderr);
 const restored=JSON.parse(slateDry.stdout);
-assert.equal(restored.level,'west-slate');assert.equal(restored.totalTriangles,80451);
+assert.equal(restored.level,'west-slate');assert.equal(restored.totalTriangles,80451);assert.equal(restored.liveRoofTriangles,4719);
 assert.equal(restored.coarseTriangles,4104);assert.equal(restored.bytes,3459660);
 assert.equal(restored.applied,false);assert.equal(restored.written,false);
 assert.equal(existsSync(new URL(slateCandidate,root)),slateExisted);
@@ -52,7 +52,7 @@ const packedExisted=existsSync(new URL(packedPath,root)),packedBefore=packedExis
 const packedDry=run('--packed-west-slate');assert.equal(packedDry.status,0,packedDry.stderr);
 const packed=JSON.parse(packedDry.stdout);
 assert.equal(packed.level,'packed-west-slate');assert.equal(packed.triangles,4719);
-assert.equal(packed.totalTriangles,80451);assert.equal(packed.slateTriangles,4104);
+assert.equal(packed.totalTriangles,80451);assert.equal(packed.liveRoofTriangles,4719);assert.equal(packed.slateTriangles,4104);
 assert.equal(packed.slateVertices,8208);assert.equal(packed.bytes,3328456);
 assert.equal(packed.retainedBaseBytes,3119264);
 assert.ok(packed.maxNormalAngleDeg<0.027&&packed.maxColorError<=0.5/255+1e-8);
