@@ -4,7 +4,7 @@ const source=readFileSync(new URL('../systems/campus-codex.js',import.meta.url),
 const codex=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 
 // Regression: foreground stamp sync must not rebuild the SNU-derived codex UI.
-export function runForegroundStampSync({mountCodex,LORE},assert){
+export function runForegroundStampSync({mountCodex,LORE,RALLIES},assert){
  class El{
   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';}
   setAttribute(k,v){this[k]=v}
@@ -50,8 +50,37 @@ export function runForegroundStampSync({mountCodex,LORE},assert){
    winEvents.get('focus')();assert.equal(ui.count,3);
    if(mapped)assert.equal(ui.nextTarget.name,'Husky Union Building');
    assert.equal(values.get(key),JSON.stringify({'future-stamp':true,founding:true,quad:true,odegaard:true}));
-   find('button','Close').onclick();assert.equal(winEvents.size,0);assert.equal(docEvents.size,0);
+   find('button','Close').onclick();assert.equal(winEvents.size,1);assert.ok(winEvents.has('storage'));assert.equal(docEvents.size,0);
   }
+
+
+ // User input may run before the cross-tab storage event reaches the window.
+ {
+  const values=new Map([[active,'welcome']]);let writes=0;
+  const doc={body:new El('body'),createElement:t=>new El(t)};
+  globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;values.set(k,v)}};
+  const route=RALLIES.find(r=>r.id==='welcome'),cards=route.stops.map(id=>LORE.find(c=>c.id===id));
+  const ui=mountCodex({progress:{state:{visited:[]}},landmarks:cards.map(c=>({name:c.place}))});ui.open();
+  const root=doc.body.children[0],find=(tag,t)=>all(root).find(e=>e.tag===tag&&(t===undefined||e.textContent===t));
+  const field=label=>all(root).find(e=>e['aria-label']===label);
+  const card=cards[0],row=all(root).find(e=>e.className==='gm-sec'&&e.children[0].textContent===card.title),button=row.children[0];
+  const search=field('Search campus facts'),filter=field('Filter history stamps');
+  search.value=card.title;search.oninput();search.focus();
+  values.set(key,JSON.stringify({[card.id]:true,'future-stamp':true}));
+  filter.value='collected';filter.onchange();
+  assert.equal(ui.count,1);assert.equal(row.style.display,'');assert.equal(row.children[0],button);
+  assert.equal(button.textContent,'✓ '+card.title);assert.equal(doc.activeElement,search);
+  find('button','Campus quests').onclick();
+  const questSearch=field('Search campus quests'),questFilter=field('Filter campus quests');
+  questSearch.value=route.name;questSearch.oninput();questSearch.focus();
+  const questRow=all(root).find(e=>e.className==='gm-sec'&&e.children[0].textContent===route.name);
+  values.set(key,JSON.stringify(Object.assign({'future-stamp':true},Object.fromEntries(cards.map(c=>[c.id,true])))));
+  questFilter.value='completed';questFilter.onchange();
+  assert.equal(ui.count,cards.length);assert.equal(ui.nextTarget,null);assert.equal(questRow.style.display,'');
+  assert.equal(doc.activeElement,questSearch);assert.equal(questSearch.value,route.name);
+  assert.ok(all(questRow).some(e=>e.textContent.includes('Quest complete!')));
+  assert.equal(writes,0);assert.equal(JSON.parse(values.get(key))['future-stamp'],true);
+ }
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
 }
 
