@@ -240,6 +240,22 @@ export function planStorefronts(world,batchedIds){
       surfaceStrips.push({p,allAngles:motor||crossing||aisle||cycleLane||trackLane||stairLane,ux:dx/len,uz:dz/len,vx:vx/second,vz:vz/second,
        minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
        minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
+      // Shared streets.js also drapes an outer sidewalk annulus at this
+      // bend (SNU-derived sidewalkStrip). Reserve the same 1.7 m wedge
+      // where the mapped outer side has a sidewalk. As with straight
+      // sidewalk strips, allow normal parallel frontage adjacency.
+      if(motor&&t.area!=='yes'&&sides.includes(-Math.sign(turn))){
+       const at=(j,radius)=>{
+        const arc=angle+turn*j/pieces;
+        return [b[0]+radius*Math.cos(arc),b[1]+radius*Math.sin(arc)];
+       };
+       for(let j=0;j<pieces;j++){
+        const p=[at(j,width/2),at(j,width/2+1.7),at(j+1,width/2+1.7),at(j+1,width/2)];
+        surfaceStrips.push({p,allAngles:false,ux:dx/len,uz:dz/len,vx:vx/second,vz:vz/second,
+         minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
+         minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
+       }
+      }
      }
     }
    }
