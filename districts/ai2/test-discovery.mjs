@@ -1582,3 +1582,48 @@ test('directional tradeoff is not asserted when the primary also has the gentler
   assert.equal(p.alternativeApproach.maxSampledUphillGradePercent,15);
   assert(!p.story.includes('Directional comparison:'));
 });
+
+test('research journal compares cumulative climbing separately from maximum grade',()=>{
+  const h=x=>x<=10?6+(x-10)*.05:6+(x-10)*.15;
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert(p.story.includes('Cumulative ascent comparison: Alternative entry has 0.3 m less sampled climbing over the same 6 m path length.'));
+  const reversed={...gradeWorld,roads:gradeWorld.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(append([],reversed,open,terrainStub(h)),[p]);
+});
+test('equal and unavailable cumulative climb comparisons are distinguished',()=>{
+  const [flat]=append([],gradeWorld,open,terrainStub(()=>7));
+  assert(flat.story.includes('Cumulative ascent comparison: both entries match at 0.1 m precision.'));
+  const [one]=append([],gradeWorld,x=>x>11.5,terrainStub(()=>7));
+  assert(one);assert(!one.story.includes('Cumulative ascent comparison:'));
+});
+test('existing Ai2 dispatch requires all three research walks and pays its first completion only',async()=>{
+  const {createProgress,DISTRICT_JOBS}=await import('../../systems/progression.js');
+  const saved=new Map();
+  globalThis.localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+  try{
+    const targets=[],p=createProgress(targets);
+    const job=DISTRICT_JOBS.find(j=>j.id==='ai2-field-notes');
+    assert(job);append(targets,{...world,roads:[trail,water]},open,terrainStub());
+    assert.equal(p.startJob(job.id),false);
+    append(targets,{...world,roads:[trail,water,sidewalk]},open,terrainStub());
+    assert.equal(targets.length,3);
+    const run=progress=>{
+      assert.equal(progress.startJob(job.id),true);
+      let prev=null;
+      for(const name of job.stops){
+        const next=targets.find(t=>t.name===name);assert(next);
+        if(prev){
+          const steps=Math.ceil(Math.hypot(next.x-prev.x,next.z-prev.z)/10);
+          for(let i=1;i<=steps;i++)progress.update(.1,{x:prev.x+(next.x-prev.x)*i/steps,z:prev.z+(next.z-prev.z)*i/steps});
+        }else progress.update(.1,next);
+        prev=next;
+      }
+      assert.equal(progress.job,null);
+      assert(Number.isFinite(progress.state.dispatch[job.id]));
+    };
+    run(p);
+    assert.equal(p.state.xp,300+job.xp);assert.equal(p.state.cash,75+job.cash);
+    const restored=createProgress(targets);run(restored);
+    assert.equal(restored.state.xp,p.state.xp);assert.equal(restored.state.cash,p.state.cash);
+  }finally{delete globalThis.localStorage;}
+});
