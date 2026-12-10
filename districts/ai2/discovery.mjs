@@ -473,6 +473,12 @@ function attachWaterEvidence(target, terrain, world) {
     }
   }
   let distance=Infinity, nearest=null, nearestSegment=null, boundaryKind=null;
+  // Equally near mapped edges can have different axes (e.g. a dry corner
+  // between two water parts). Keep the deterministic nearest-point record,
+  // but do not turn its lexicographic tie-break into a unique orientation.
+  // This epsilon is numerical only, not a positional accuracy claim.
+  const axisTieEpsilon=1e-7;
+  let nearEdges=[];
   // Preserve the original mapped segment; the nearest edge may bound a dry island.
   const segmentOrder=(a,b)=>a[0][0]-b[0][0] || a[0][1]-b[0][1] || a[1][0]-b[1][0] || a[1][1]-b[1][1];
   for(const lake of lakes){
@@ -507,6 +513,8 @@ function attachWaterEvidence(target, terrain, world) {
         const x=ax+t*dx,z=az+t*dz,d=Math.hypot(target.x-x,target.z-z);
         if(!Number.isFinite(d))continue;
         const segment=[start,end];
+        if(d<distance)nearEdges=nearEdges.filter(v=>v<=d+axisTieEpsilon);
+        if(d<=distance+axisTieEpsilon)nearEdges.push(d);
         if(d<distance || (d===distance && (x<nearest[0] || (x===nearest[0] && (z<nearest[1] || (z===nearest[1] && segmentOrder(segment,nearestSegment)<0)))))){
           distance=d;nearest=[x,z];nearestSegment=segment;boundaryKind=kind;
         }
@@ -549,7 +557,7 @@ function attachWaterEvidence(target, terrain, world) {
   // vertex the adjacent edge may turn, so do not assign a single axis.
   // Two millimetres is a numerical/display guard, not a survey tolerance.
   const [start,end]=nearestSegment;
-  const interior=distance>1e-6 && [start,end].every(p=>Math.hypot(nearest[0]-p[0],nearest[1]-p[1])>.002);
+  const interior=nearEdges.length===1 && distance>1e-6 && [start,end].every(p=>Math.hypot(nearest[0]-p[0],nearest[1]-p[1])>.002);
   const axis=interior?(Math.round(Math.atan2(end[0]-start[0],start[1]-end[1])*180/Math.PI)%180+180)%180:null;
   target.waterEvidence={
     waterBody:'Lake Union',verticalDatum:'NAVD88',
