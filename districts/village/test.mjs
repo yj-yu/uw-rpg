@@ -1645,3 +1645,28 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.deepEqual(sides[2],[[1,4],[-1,4]],'Do not mutate the shared miter stations');
  console.log('Village reversed-miter ribbon coverage regression passed');
 }
+
+// Long, narrow mapped garden strips use bounded interior infill after the
+// original passes, retaining the same minimum spacing and clearance.
+{
+ const origin=[-122.308,47.655], [cx,cz]=villageCenter({origin});
+ const rect=(w,h)=>[[0,0],[w,0],[w,h],[0,h],[0,0]].map(([x,z])=>[cx+x,cz+z]);
+ const garden={id:901,tags:{leisure:'garden'},points:rect(13.2,2.1)};
+ const fixture={origin,areas:[garden]},height=()=>2,clear=()=>false;
+ const before=JSON.stringify(fixture),sites=villageGardenSites(fixture,clear,height);
+ assert(sites.length>=3);
+ assert.deepEqual(sites,villageGardenSites(fixture,clear,height));
+ assert.equal(JSON.stringify(fixture),before);
+ for(const s of sites){
+  assert(s.x-cx>=s.radius+.15&&cx+13.2-s.x>=s.radius+.15);
+  assert(s.z-cz>=s.radius+.15&&cz+2.1-s.z>=s.radius+.15);
+ }
+ for(let i=0;i<sites.length;i++)for(let j=0;j<i;j++)
+  assert(Math.hypot(sites[i].x-sites[j].x,sites[i].z-sites[j].z)>=2.5);
+ const blocked=(x,z,r)=>Math.abs(x-cx-6.6)<2+r;
+ const remaining=villageGardenSites(fixture,blocked,height);
+ assert(remaining.every(s=>!blocked(s.x,s.z,s.radius)));
+ assert.equal(villageGardenSites(fixture,()=>true,height).length,0);
+ assert.equal(villageGardenSites({...fixture,areas:[{...garden,points:rect(13.2,1.1)}]},clear,height).length,0);
+ console.log('Village narrow mapped garden infill verified:',sites.length);
+}
