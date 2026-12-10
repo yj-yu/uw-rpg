@@ -1433,3 +1433,26 @@ test('a unique nearest vertex preserves its compass direction despite two touchi
   assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,undefined);
   assert(!p.story.includes('no unique compass bearing'));
 });
+
+test('equally near water seam cannot be hidden by the canonical dry boundary tie-break',()=>{
+  const w={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  const north={name:'Lake Union',level:5.669,outer:[[-4,-18],[4,-18],[4,-8],[-4,-8],[-4,-18]],holes:[]};
+  const east={name:'Lake Union',level:5.669,outer:[[8,-4],[18,-4],[18,4],[8,4],[8,-4]],holes:[]};
+  const seam={name:'Other mapped water',level:5.669,outer:[[6,-3],[8,-3],[8,3],[6,3],[6,-3]],holes:[]};
+  for(const polygons of [[north,east,seam],[seam,east,north].map(v=>({...v,outer:v.outer.slice().reverse()}))]){
+    const landmarks=[];
+    const [p]=append(landmarks,w,open,{...terrainStub(()=>7),polygons});
+    assert(p);assert.equal(landmarks.length,1);
+    assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('a seam on a distinctly farther water edge does not hide the nearer dry boundary',()=>{
+  const w={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  const north={name:'Lake Union',level:5.669,outer:[[-4,-18],[4,-18],[4,-8],[-4,-8],[-4,-18]],holes:[]};
+  const east={name:'Lake Union',level:5.669,outer:[[8.002,-4],[18,-4],[18,4],[8.002,4],[8.002,-4]],holes:[]};
+  const seam={level:5.669,outer:[[6,-3],[8.002,-3],[8.002,3],[6,3],[6,-3]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[seam,east,north]});
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+  assert.equal(p.waterEvidence.boundaryBearingDegrees,0);
+});

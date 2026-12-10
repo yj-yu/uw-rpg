@@ -527,29 +527,40 @@ function attachWaterEvidence(target, terrain, world) {
   // water part. Do not report it as a shoreline if the closest point
   // lies on or inside another mapped water area. A dry interior hole
   // remains dry; no polygon union or new water geometry is inferred.
-  for(const other of terrain.polygons){
-    if(other.name==='Lake Union')continue;
-    const onBoundary=r=>pointOnMappedBoundary(nearest,r);
-    if(onBoundary(other.outer)||other.holes.some(onBoundary))return;
-    // Validate a potentially overlapping water part before trusting its dry
-    // holes. Invalid holes must not turn a submerged seam into a shoreline.
-    // Restrict the topology check to parts whose exterior bounds contain
-    // the candidate; distant parts cannot cover this observation.
-    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
-    for(const [x,z] of other.outer){
-      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
-      minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
-    }
-    if(nearest[0]>=minX&&nearest[0]<=maxX&&nearest[1]>=minZ&&nearest[1]<=maxZ){
-      if(!simpleBoundary(other.outer))return;
-      for(let i=0;i<other.holes.length;i++){
-        const hole=other.holes[i];
-        if(!simpleBoundary(hole)||!strictlyContainedHole(hole,other.outer))return;
-        for(let j=0;j<i;j++)if(!disjointHoles(hole,other.holes[j]))return;
+  // The canonical tie-break selects a record, not proof that every equally
+  // near point is a dry shoreline. Check each tied candidate for water seams.
+  // Keep the same numerical tie tolerance used for the bearing observation.
+  const tiedPoints=[];
+  for(const edge of nearEdges){
+    if(edge.distance>distance+axisTieEpsilon)continue;
+    const candidate=[edge.x,edge.z];
+    if(!tiedPoints.some(p=>p[0]===candidate[0]&&p[1]===candidate[1]))tiedPoints.push(candidate);
+  }
+  for(const candidate of tiedPoints){
+    for(const other of terrain.polygons){
+      if(other.name==='Lake Union')continue;
+      const onBoundary=r=>pointOnMappedBoundary(candidate,r);
+      if(onBoundary(other.outer)||other.holes.some(onBoundary))return;
+      // Validate a potentially overlapping water part before trusting its dry
+      // holes. Invalid holes must not turn a submerged seam into a shoreline.
+      // Restrict the topology check to parts whose exterior bounds contain
+      // the candidate; distant parts cannot cover this observation.
+      let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+      for(const [x,z] of other.outer){
+        minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+        minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
       }
+      if(candidate[0]>=minX&&candidate[0]<=maxX&&candidate[1]>=minZ&&candidate[1]<=maxZ){
+        if(!simpleBoundary(other.outer))return;
+        for(let i=0;i<other.holes.length;i++){
+          const hole=other.holes[i];
+          if(!simpleBoundary(hole)||!strictlyContainedHole(hole,other.outer))return;
+          for(let j=0;j<i;j++)if(!disjointHoles(hole,other.holes[j]))return;
+        }
+      }
+      if(ring(candidate[0],candidate[1],other.outer)&&
+         !other.holes.some(h=>ring(candidate[0],candidate[1],h)))return;
     }
-    if(ring(nearest[0],nearest[1],other.outer)&&
-       !other.holes.some(h=>ring(nearest[0],nearest[1],h)))return;
   }
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
