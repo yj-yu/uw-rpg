@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1321,4 +1321,56 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(box.count,369);assert.equal(box.min[1],0);
  assert(Math.hypot(Math.max(Math.abs(box.min[0]),Math.abs(box.max[0])),Math.max(Math.abs(box.min[2]),Math.abs(box.max[2])))<1);
  console.log('Village mapped outdoor seating CPU candidates (flat fixture):',mapped.length);
+}
+
+// The exact CC0 bench's +Z side is open. Keep the parcel axis and all
+// clearances, but choose the half-turn facing the nearest public approach.
+{
+ const road=(points,tags={})=>({points,tags:{highway:'footway',...tags}});
+ const front=road([[-5,5],[5,5]]),rear=road([[-5,-5],[5,-5]]);
+ const cases=[
+  [[],0,0],[[front],0,0],[[rear],0,Math.PI],
+  [[road([[5,-5],[-5,-5]])],0,Math.PI],
+  [[rear,front],0,0],[[front,rear],0,0],
+  [[road([[-5,-4],[5,-4]]),front],0,Math.PI],
+  [[road([[-5,-21],[5,-21]])],0,0],
+  [[road([[-5,-5],[5,-5]],{access:'private'})],0,0],
+  [[road([[-5,-5],[5,-5]],{footway:'crossing'})],0,0],
+  [[road([[-5,-5],[5,-5]],{bridge:'yes'})],0,0],
+  [[road([[-5,-5],[5,-5]],{area:'yes'})],0,0],
+  [[road([[-5,-5],null,[5,-5]])],0,0],
+  [[road([[-5,-5],[-5,-5]])],0,0],
+  [[road([[-5,-3],[-5,3]])],Math.PI/2,Math.PI*1.5],
+  [[road([[-5,0],[5,0]])],0,0],
+  [[road([[-5,-5],[5,-5]],{access:'private',foot:'yes'})],0,Math.PI],
+  [[road([[-5,-5],[5,-5]],{highway:'service'})],0,0]
+ ];
+ for(const [roads,yaw,expected] of cases)assert(Math.abs(villageBenchYaw(roads,0,0,yaw)-expected)<1e-10);
+ for(let i=0;i<360;i++){
+  const theta=i*Math.PI/180,fx=Math.sin(theta),fz=Math.cos(theta),sx=Math.cos(theta),sz=-Math.sin(theta);
+  const back=road([[-fx*4-sx*2,-fz*4-sz*2],[-fx*4+sx*2,-fz*4+sz*2]]);
+  assert(Math.abs(villageBenchYaw([back],0,0,theta)-theta-Math.PI)<1e-10);
+ }
+ // Verify the exact pinned binary rather than guessing its front axis.
+ const bytes=fs.readFileSync(new URL('./assets/bench_wood.glb',import.meta.url));
+ const n=bytes.readUInt32LE(12),gltf=JSON.parse(bytes.toString('utf8',20,20+n));
+ const p=gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION],v=gltf.bufferViews[p.bufferView];
+ assert.equal(p.componentType,5126);assert.equal(p.type,'VEC3');
+ const offset=28+n+(v.byteOffset||0)+(p.byteOffset||0),stride=v.byteStride||12;
+ let backrest=0;
+ for(let i=0;i<p.count;i++){
+  const at=offset+i*stride;
+  if(bytes.readFloatLE(at+4)>.75){assert(bytes.readFloatLE(at+8)<0);backrest++;}
+ }
+ assert.equal(backrest,87);
+ // A real placement fixture: only yaw may change; the reserved circle,
+ // centre elevation and selected site remain identical.
+ const [cx,cz]=villageCenter(world),ring=[[0,0],[8,0],[8,5],[0,5],[0,0]].map(([x,z])=>[cx+x,cz+z]);
+ const area={id:1,tags:{leisure:'outdoor_seating'},points:ring};
+ const base={origin:world.origin,areas:[area]},clear=()=>false,height=()=>0;
+ const [a]=villageSeatingSites(base,clear,height);
+ const side=a.yaw===0?-1:1,z=cz+(side<0?-10:15);
+ const [b]=villageSeatingSites({...base,roads:[road([[cx,z],[cx+8,z]])]},clear,height);
+ assert(b);assert.deepEqual({...b,yaw:a.yaw},a);assert.equal(b.yaw,a.yaw+Math.PI);
+ console.log('Village bench approach orientation fixtures passed:',cases.length+360,'backrest vertices:',backrest);
 }
