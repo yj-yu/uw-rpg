@@ -633,11 +633,17 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  // KAIST makeWay drops near-duplicate input vertices; UW must keep short
  // mapped at-grade segments rather than dropping the entire strip and its
  // arc length. Use a 1 mm numerical guard for terrain-clipped pavement.
- function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')?(['joint','white','yellow'].includes(type)?1e-5:.001):.05))return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
+ function strip(type,a,b,width,offset=0,y=.035,tags={},deck=null){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
+ // KAIST campus-roads.js paint (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+ // retains clipped positive station intervals. At-grade joints use the same
+ // narrow band in the fallback as on the DEM, without the ordinary ribbon's
+ // 8 cm overlap allowance (which exceeds a 5.2 cm joint).
+ const exactJoint=type==='joint'&&!deck&&(!tags.bridge||tags.bridge==='no');
+ if(l<(exactJoint?1e-5:drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')?(['white','yellow'].includes(type)?1e-5:.001):.05))return;if(l>8){const n=Math.ceil(l/8);for(let i=0;i<n;i++)strip(type,[a[0]+dx*i/n,a[1]+dz*i/n],[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],width,offset,y,tags,deck);return;}const ox=-dz/l*offset,oz=dx/l*offset,ax=a[0]+ox,az=a[1]+oz,bx=b[0]+ox,bz=b[1]+oz,ha=deck?deck(ax,az):height(ax,az,tags),hb=deck?deck(bx,bz):height(bx,bz,tags);if(drape&&!deck&&type!=='rail'&&(!tags.bridge||tags.bridge==='no')){
   const wx=-dz/l*width/2,wz=dx/l*width/2;
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
- }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
+ }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+(exactJoint?0:.08),-Math.atan2(hb-ha,l)]);}
  for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const deck=bridgeDecks.get(String(r.id))?.deck||null;
  // KAIST makeWay removes repeated stations before joining pavement.
  // Only collapse exact duplicates for at-grade ribbons; retain short mapped
@@ -716,7 +722,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   const nearCampus=Math.abs(a[0]+b[0])<950&&Math.abs(a[1]+b[1]+170)<1300;
   if(!deck&&(campusConcrete||concreteSidewalk&&nearCampus)){
    const spacing=campusConcrete?4.5:1.8;
-   if(drape&&(!t.bridge||t.bridge==='no')){
+   if(!t.bridge||t.bridge==='no'){
     for(const [start,end] of concreteJointIntervals(wayDistance,len,spacing)){
      strip('joint',point(start),point(end),w*.97,0,campusConcrete?.039:.045,t);
     }

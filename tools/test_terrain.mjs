@@ -2207,3 +2207,35 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  }
  console.log('Burke-Gilman trail crossing paint clearance passed');
 }
+
+ // At-grade fallback joint bands must not grow by the ordinary ribbon overlap
+ // or disappear where a source vertex divides a narrow band. Synthetic road,
+ // not a survey of the actual Stevens Way concrete panels.
+ {
+  const {buildStreets}=await import('../systems/streets.js');
+  const T=await import('three');
+  const tags={highway:'residential',name:'Stevens Way',surface:'concrete'};
+  const run=(points,height=()=>0,ground=null,extra={})=>{
+   const scene=new T.Scene();
+   const bins=buildStreets(T,scene,[{id:123,points,tags:{...tags,...extra}}],height,ground);
+   return {scene,bins};
+  };
+  const near=(a,b)=>assert(Math.abs(a-b)<1e-5,`Joint band: ${a} vs ${b}`);
+  const cases=[[[0,0],[7,0]],[[0,0],[4.5,0],[7,0]],[[0,0],[4.4845,0],[4.5355,0],[7,0]],[[0,0],[4.48,0],[4.54,0],[7,0]]];
+  for(const points of cases){
+   const {bins,scene}=run(points);
+   assert(scene.children.find(m=>m.name==='Street joint'),'Missing fallback joint mesh');
+   near(Math.min(...bins.joint.map(b=>b[0]-b[5]/2)),4.484);
+   near(Math.max(...bins.joint.map(b=>b[0]+b[5]/2)),4.536);
+   near(bins.joint.reduce((sum,b)=>sum+b[5],0),.052);
+   near(run(points,x=>x*.1).bins.joint.reduce((sum,b)=>sum+b[5],0),.052*Math.hypot(1,.1));
+  }
+  const ground=new T.PlaneGeometry(20,20,10,10);ground.rotateX(-Math.PI/2);
+  const mesh=run(cases[1],()=>0,ground).scene.children.find(m=>m.name==='DEM-draped street joint');
+  assert(mesh,'Missing DEM joint mesh');
+  const p=mesh.geometry.attributes.position;
+  near(Math.min(...Array.from({length:p.count},(_,i)=>p.getX(i))),4.484);
+  near(Math.max(...Array.from({length:p.count},(_,i)=>p.getX(i))),4.536);
+  near(run(cases[0],()=>0,null,{bridge:'yes'}).bins.joint[0][5],.132);
+  console.log('Fallback concrete joint band continuity and DEM parity passed');
+ }
