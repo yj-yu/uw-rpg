@@ -1390,3 +1390,25 @@ test('a closest mapped vertex does not invent a single local shoreline axis',()=
   assert(!p.story.includes('Local mapped boundary segment axis:'));
   assert(!p.story.includes('heading differs from this mapped edge axis'));
 });
+
+
+test('equally near distinct Lake Union edges do not imply a unique shoreline axis',()=>{
+  const w={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  const north={name:'Lake Union',level:5.669,outer:[[-4,-18],[4,-18],[4,-8],[-4,-8],[-4,-18]],holes:[]};
+  const east={name:'Lake Union',level:5.669,outer:[[8,-4],[18,-4],[18,4],[8,4],[8,-4]],holes:[]};
+  const terrain={...terrainStub(()=>7),polygons:[north,east]};
+  const [p]=append([],w,open,terrain);
+  assert(p.waterEvidence);
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,8);
+  assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,undefined);
+  assert(!p.story.includes('heading differs from this mapped edge axis'));
+  assert.deepEqual(append([],w,open,{...terrain,polygons:[east,north].map(v=>({...v,outer:v.outer.slice().reverse()}))}),[p]);
+});
+test('a distinctly nearer interior edge retains its mapped axis',()=>{
+  const w={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  const north={name:'Lake Union',level:5.669,outer:[[-4,-18],[4,-18],[4,-8],[-4,-8],[-4,-18]],holes:[]};
+  const east={name:'Lake Union',level:5.669,outer:[[8.002,-4],[18,-4],[18,4],[8.002,4],[8.002,-4]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[east,north]});
+  assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,90);
+  assert(p.story.includes('Local mapped boundary segment axis: 90°'));
+});
