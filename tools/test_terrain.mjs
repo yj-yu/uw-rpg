@@ -2108,3 +2108,43 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  }
  console.log('SNU station-based multi-segment crossing clearance passed');
 }
+
+
+// A closed OSM roundabout's repeated endpoint is an artificial station seam.
+// A crossing near either side must clear paint on both sides of the seam.
+{
+ const {crossingPaintMargins,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const path=[[0,0],[.25,0],[3,0],[3,2],[0,2],[0,0]];
+ const gap=p=>p[0]===.25&&p[1]===0?1.54:0;
+ for(const points of [path,[...path].reverse()]){
+  const station=[0];
+  for(let i=1;i<points.length;i++)station.push(station[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+  const total=station.at(-1),margins=crossingPaintMargins(points,gap,.001);
+  const wrap=d=>d<0?d+total:d;
+  for(let i=0;i<margins.length;i++){
+   const left=Math.max(0,...points.map((p,j)=>gap(p)-wrap(station[i]-station[j])));
+   const right=Math.max(0,...points.map((p,j)=>gap(p)-wrap(station[j]-station[i+1])));
+   assert(Math.abs(margins[i][0]-left)<1e-9);
+   assert(Math.abs(margins[i][1]-(station[i+1]-station[i]-right))<1e-9);
+  }
+ }
+ const ground=new T.PlaneGeometry(20,20,10,10);ground.rotateX(-Math.PI/2);
+ const crossing={id:2,points:[[.25,0],[.25,-4]],tags:{highway:'footway',footway:'crossing',width:'2','crossing:markings':'zebra'}};
+ const tailPaint=(layer,drape)=>{
+  const road={id:1,points:path,tags:{highway:'primary',junction:'roundabout',lanes:'2',width:'6',sidewalk:'no',layer}};
+  const scene=new T.Scene();
+  const bins=buildStreets(T,scene,[road,crossing],()=>0,drape?ground:null);
+  const inTail=(x,z)=>Math.abs(x)<.06&&z>.2&&z<1.1;
+  if(!drape)return bins.white.some(b=>inTail(b[0],b[2]));
+  const mesh=scene.children.find(m=>m.name==='DEM-draped street white');
+  assert(mesh,'Missing crossing paint');
+  const p=mesh.geometry.attributes.position;
+  return Array.from({length:p.count},(_,i)=>inTail(p.getX(i),p.getZ(i))).some(Boolean);
+ };
+ for(const drape of [false,true]){
+  assert(!tailPaint('0',drape),'Paint must not reach a same-layer crossing through the closed-way seam');
+  assert(tailPaint('1',drape),'Other OSM layers retain their lane dash at the seam');
+ }
+ console.log('Closed OSM station seam crossing paint regression passed');
+}
