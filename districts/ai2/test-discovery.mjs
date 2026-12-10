@@ -1530,3 +1530,18 @@ test('parallel local entries report unchanged fixed-edge distance and never impl
   assert(p.story.includes('Alternative entry-to-checkpoint distance to this edge: unchanged at 0.1 m precision.'));
   assert(!p.story.includes('0.0 m closer'));assert(!p.story.includes('0.0 m farther'));
 });
+
+test('explicit indoor or overhead location cannot become an outdoor research checkpoint',()=>{
+  for(const tag of [{location:'indoor'},{outdoor:'no'},{location:'overhead'},{location:'indoor',indoor:'no',level:'0'}]){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,...tag}}]};
+    assert.deepEqual(select(w,open,()=>7),[]);
+  }
+});
+test('explicit outdoor location preserves the mapped trail and its stable reward name',()=>{
+  const expected=select({...world,roads:[trail]},open,()=>7);
+  assert(expected.length===1);
+  for(const tag of [{location:'outdoor'},{outdoor:'yes'},{indoor:'no',level:'0'}]){
+    const w={...world,roads:[{...trail,tags:{...trail.tags,...tag}}]};
+    assert.deepEqual(select(w,open,()=>7),expected);
+  }
+});
