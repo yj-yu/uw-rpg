@@ -1422,7 +1422,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const height=(x,z)=>x>10.05&&x<11?NaN:2;
  for(const build of [
   (scene,sites,height)=>addVillageGardenShrubs(T,scene,sites,material,height),
-  addVillageGardenTufts
+  (scene,sites,height)=>addVillageGardenTufts(T,scene,sites,height)
  ]){
   const scene=new T.Scene(),mesh=build(scene,sites,height),m=new T.Matrix4();
   assert(mesh);assert.equal(mesh.count,2);assert.deepEqual(mesh.userData.sites,[sites[0],sites[2]]);
@@ -1462,7 +1462,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const material=new T.MeshStandardMaterial({vertexColors:true});
  for(const build of [
   (scene,sites,height)=>addVillageGardenShrubs(T,scene,sites,material,height),
-  addVillageGardenTufts
+  (scene,sites,height)=>addVillageGardenTufts(T,scene,sites,height)
  ]){
   const scene=new T.Scene(),mesh=build(scene,sites,x=>x>10.05&&x<11?3:2);
   assert(mesh);assert.equal(mesh.count,2);
