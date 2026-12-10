@@ -75,7 +75,23 @@ for(const b of hits){
    }
    assert(Math.abs((q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle))<1e-7);
    assert(Math.abs((q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle)-.055)<1e-7);
+   const bars=p.panels.filter(v=>v.gatesPlainGroundTransom&&v.edge===q.edge&&
+    Math.abs((v.x-a.x)*Math.cos(a.angle)-(v.z-a.z)*Math.sin(a.angle))<a.w/2&&
+    Math.abs(v.y-(a.y-a.ht*.17))<1e-8).sort((u,v)=>
+     (u.x-v.x)*Math.cos(a.angle)-(u.z-v.z)*Math.sin(a.angle));
+   assert.equal(bars.length,2);
+   const local=v=>(v.x-a.x)*Math.cos(a.angle)-(v.z-a.z)*Math.sin(a.angle);
+   assert(Math.abs(local(bars[0])+bars[0].w/2+q.w/2)<1e-7);
+   assert(Math.abs(local(bars[1])-bars[1].w/2-q.w/2)<1e-7);
+   assert(Math.abs(local(bars[0])-bars[0].w/2-(local(jambs[0])+jambs[0].w/2))<1e-7);
+   assert(Math.abs(local(bars[1])+bars[1].w/2-(local(jambs[1])-jambs[1].w/2))<1e-7);
+   for(const v of bars){
+    assert.equal(v.mat,'black');assert.equal(v.d,q.d);assert.equal(v.angle,q.angle);
+    assert(Math.abs((v.x-q.x)*Math.sin(a.angle)+(v.z-q.z)*Math.cos(a.angle))<1e-7);
+    assert(v.y-v.ht/2>=q.y-q.ht/2&&v.y+v.ht/2<=q.y+q.ht/2);
+   }
   }
+  assert.equal(p.panels.filter(v=>v.gatesPlainGroundTransom).length,178);
  }
  assert(p.panels.length>50);assert.equal(JSON.stringify(b),before);
  assert.deepEqual(researchPlan({...b,points:[...b.points].reverse()}),p);
