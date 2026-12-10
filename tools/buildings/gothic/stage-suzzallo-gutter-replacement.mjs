@@ -6,6 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {atomicReplace} from './stage-suzzallo-replacement.mjs';
 import {prepareGutterReplacement,variants} from './prepare-suzzallo-gutter-replacement.mjs';
 import {reduceFarEnvelope} from './reduce-suzzallo-far-envelope.mjs';
+import {verifySuzzalloRuntimeFootprint} from './verify-suzzallo-runtime-footprint.mjs';
+import {addLandmarkSites} from '../../../systems/landmark-sites.js';
 const root=new URL('../../../',import.meta.url);
 const read=p=>readFileSync(new URL(p,root));
 const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
@@ -16,6 +18,8 @@ if(!Object.hasOwn(variants,level))throw Error('Unknown roof LOD');
 const dir='assets/buildings/gothic/',target='assets/buildings/campus/suzzallo-library.glb',manifest='assets/buildings/campus/landmarks.json',sites='data/landmark-sites.json';
 const native=read(target),high=read(dir+'suzzallo-single-asset-roof-compact.glb'),roof=read(dir+variants[level].file),entries=read(manifest),footprint=read(sites);
 if(blob(native)!=='08c9a1a1e7bb5275657f40b7fdb53ddb5483a543'||blob(high)!=='5385aa8daaff5c8b1433fba3be98f5080d7bd0ee'||blob(roof)!==variants[level].sha)throw Error('Pinned input changed');
+const worldPath='data/world.json',world=read(worldPath);
+const runtimeFootprint=verifySuzzalloRuntimeFootprint(JSON.parse(world),JSON.parse(footprint),JSON.parse(entries),addLandmarkSites);
 const full=prepareGutterReplacement(native,high,roof,JSON.parse(footprint),JSON.parse(entries),level);
 // Near-light keeps the complete south roof; compare every byte with the committed
 // single-building envelope before applying it to the authoritative registration.
@@ -36,7 +40,7 @@ if(nearLight){
   report={...full.report,...selected.report,bytes:out.length,level:'near-light'};
 }
 const candidate=dir+'suzzallo-gutter-replacement-'+report.level+'.glb';
-if(!read(manifest).equals(entries)||!read(sites).equals(footprint)||!read(target).equals(native)||(nearLight&&!read(prebuiltPath).equals(prebuilt)))throw Error('Source changed during generation');
+if(!read(worldPath).equals(world)||!read(manifest).equals(entries)||!read(sites).equals(footprint)||!read(target).equals(native)||(nearLight&&!read(prebuiltPath).equals(prebuilt)))throw Error('Source changed during generation');
 if(args.includes('--write'))writeFileSync(new URL(candidate,root),out);
 if(args.includes('--apply'))atomicReplace(fileURLToPath(new URL(target,root)),native,Buffer.from(out));
-console.log(JSON.stringify({...report,sha256:createHash('sha256').update(out).digest('hex'),applied:args.includes('--apply'),written:args.includes('--write'),candidate,target}));
+console.log(JSON.stringify({...report,...runtimeFootprint,sha256:createHash('sha256').update(out).digest('hex'),applied:args.includes('--apply'),written:args.includes('--write'),candidate,target}));
