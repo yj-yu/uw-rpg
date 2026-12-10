@@ -502,7 +502,6 @@ function attachWaterEvidence(target, terrain, world) {
       !Number.isFinite(p.level) || !hasBoundaryArea(p.outer) ||
       !Array.isArray(p.holes) || !Array.from(p.holes).every(hasBoundaryArea)))return;
   const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
-  if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level))return;
   // Multiple NHD parts may contain duplicate or intersecting exterior
   // rings. Without a verified polygon union their shared edges are not
   // trustworthy shoreline evidence. Fail closed for touching/overlapping
@@ -617,6 +616,10 @@ function attachWaterEvidence(target, terrain, world) {
     if(profile?.length&&!mappedDryProfile(profile.map(s=>s.xz)))conflicts.push(label);
   }
   if(conflicts.length)target.waterApproachConflicts=conflicts;
+  // Route conflicts depend on mapped geometry, not on a usable Lake Union
+  // name or a consistent model water level. Keep those prerequisites only
+  // for the named shoreline and elevation comparison.
+  if(!lakes.length || !lakes.every(p=>p.level===lakes[0].level))return;
   if(!mappedDryPoints([[target.x,target.z]]))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
