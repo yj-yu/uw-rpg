@@ -1308,6 +1308,29 @@ export function researchPlan(b) {
    }
   }
  }
+ // Allen's photographed metal crown reads as a flat line in the game.
+ // Reuse the IEB inset coping method on exposed Allen roof edges only.
+ // The raised two-part profile is an estimate, not a surveyed parapet.
+ if(profile.kind==="allen"){
+  const inside=(x,z)=>{
+   let hit=false;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[j],b=ring[i];
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+   }
+   return hit;
+  };
+  for(const e of visible){
+   if(e.len<4)continue;
+   const {a,len,ux,uz,nx,nz}=e,w=len-.60,angle=Math.atan2(nx,nz);
+   const x=a[0]+ux*len/2-nx*.16,z=a[1]+uz*len/2-nz*.16;
+   const steps=Math.ceil(w/.20);
+   if(!Array.from({length:steps+1},(_,i)=>-w/2+w*i/steps)
+      .every(u=>[-.12,0,.12].every(v=>inside(x+ux*u+nx*v,z+uz*u+nz*v))))continue;
+   panels.push({mat:"metal",x,y:h+.10,z,w,ht:.20,d:.16,angle,roofFixture:true,allenRoofCoping:"base",roofEdge:e.i});
+   panels.push({mat:"metal",x,y:h+.225,z,w,ht:.05,d:.24,angle,roofFixture:true,allenRoofCoping:"cap",roofEdge:e.i});
+  }
+ }
  // UW Engineering's exterior photograph suggests a crisp roof termination.
  // Low folded metal coping, not a surveyed parapet or extra storey.
  // The entire cap is inset within the mapped roof; keep the PV field untouched.

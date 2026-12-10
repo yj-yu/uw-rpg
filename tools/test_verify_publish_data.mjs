@@ -276,3 +276,17 @@ test('runtime and publication share the modeled water level policy before mesh c
  assert.doesNotThrow(()=>validateTerrainDataset(terrain));
  assert.throws(()=>validateTerrainDataset(terrain,{fresh:true}),/policy provenance/);
 });
+
+// Startup must reject contradictory provenance before any Three.js allocation.
+test('runtime refuses corrupted DEM provenance before constructing terrain meshes',()=>{
+ for(const [mutate,message] of [
+  [d=>{d.demRaster.rowOrder='south-to-north'},/raster provenance/],
+  [d=>{d.demRaster.actualSize=[500,501]},/actualSize/],
+  [d=>{d.grid.x+=.08},/affine disagrees/],
+  [d=>{d.demRaster.originalValidFraction=.5},/coverage/]
+ ]){
+  const {world,terrain}=fixture();mutate(terrain);
+  assert.throws(()=>makeTerrain(null,null,terrain,null),message);
+  assert.throws(()=>verifyPublishData(world,terrain),message);
+ }
+});

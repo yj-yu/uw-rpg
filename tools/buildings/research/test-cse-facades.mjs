@@ -64,6 +64,31 @@ for(const b of hits){
  const rotated=[...p.ring.slice(1),p.ring[0],p.ring[1]];
  assert.deepEqual(researchPlan({...b,points:rotated}),p);
  if(p.profile.kind==='allen'){
+  const coping=p.panels.filter(a=>a.allenRoofCoping);
+  assert(coping.length>0&&coping.length%2===0);
+  const shared=new Set(["140.3,172.41","143.78,166.61","173.94,177.56","175.1,174.75"]);
+  for(const cap of coping.filter(a=>a.allenRoofCoping==='cap')){
+   const base=coping.filter(a=>a.roofEdge===cap.roofEdge&&a.allenRoofCoping==='base');
+   assert.equal(base.length,1);
+   const q=base[0],a=p.ring[cap.roofEdge],b=p.ring[(cap.roofEdge+1)%p.ring.length];
+   assert(!(shared.has(a.join(','))&&shared.has(b.join(','))));
+   assert.equal(q.x,cap.x);assert.equal(q.z,cap.z);assert.equal(q.w,cap.w);assert.equal(q.angle,cap.angle);
+   assert(Math.abs(q.y-q.ht/2-p.h)<1e-8);
+   assert(Math.abs(q.y+q.ht/2-cap.y+cap.ht/2)<1e-8);
+   assert(Math.abs(cap.y+cap.ht/2-p.h-.25)<1e-8);
+   assert.equal(cap.d,.24);assert.equal(q.d,.16);
+   assert(Math.abs(cap.w-Math.hypot(b[0]-a[0],b[1]-a[1])+.60)<1e-8);
+   const ux=Math.cos(cap.angle),uz=-Math.sin(cap.angle),nx=Math.sin(cap.angle),nz=Math.cos(cap.angle);
+   for(let k=0;k<=Math.ceil(cap.w/.20);k++)for(const v of [-.12,0,.12]){
+    const u=-cap.w/2+cap.w*k/Math.ceil(cap.w/.20),x=cap.x+u*ux+v*nx,z=cap.z+u*uz+v*nz;
+    let inside=false;
+    for(let i=0,j=p.ring.length-1;i<p.ring.length;j=i++){
+     const a=p.ring[j],b=p.ring[i];
+     if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+    }
+    assert(inside);
+   }
+  }
   const pent=p.panels.filter(a=>a.allenPenthouse),core=pent.find(a=>a.allenPenthouse==='core'),cap=pent.find(a=>a.allenPenthouse==='cap');
   assert.equal(pent.length,130);assert(core&&cap);
   assert.equal(core.w,24);assert.equal(core.d,8);assert.equal(cap.w,24.24);assert.equal(cap.d,8.24);

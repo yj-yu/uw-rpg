@@ -283,6 +283,61 @@ export function waterwayOverlays(lines,height,waterAt,drape){
  }
  return {stream,channel};
 }
+// Reuse the existing Pages raster provenance contract before allocating a
+// KAIST-derived terrain mesh. Older verified snapshots may omit metadata.
+export function verifyDemRasterProvenance(terrain,{fresh=false}={}){
+ const g=terrain.grid;
+ const raster=terrain.demRaster;
+ if(fresh||raster!==undefined){
+  if(!raster||raster.horizontalCRS!=='EPSG:4326'||raster.rowOrder!=='north-to-south, west-to-east')
+   throw Error('Invalid DEM raster provenance');
+  for(const field of ['requestedSize','actualSize']){
+   // Older verified imports predate the explicit dimensions. Fresh imports
+   // must contain both; never accept contradictory metadata.
+   if(!fresh&&raster[field]===undefined)continue;
+   if(!Array.isArray(raster[field])||raster[field].length!==2||
+      raster[field][0]!==g.nx||raster[field][1]!==g.nz)
+    throw Error('DEM raster '+field+' disagrees with grid');
+  }
+  // Recheck the producer's raw GeoTIFF provenance after serialization and
+  // before Pages. The upstream campus builders likewise use a fixed
+  // north-to-south grid; UW keeps its own USGS affine and coverage policy.
+  if(fresh||raster.affine!==undefined||raster.bounds!==undefined){
+   const tr=raster.affine, extent=raster.bounds;
+   const vector=(a,n)=>Array.isArray(a)&&a.length===n&&Array.from(a).every(Number.isFinite);
+   if(!vector(tr,6)||!vector(extent,4)||tr[0]<=0||tr[4]>=0||tr[1]!==0||tr[3]!==0)
+    throw Error('Invalid DEM raster affine provenance');
+   const [lon,lat]=terrain.origin,[south,west,north,east]=terrain.bounds;
+   const sx=111320*Math.cos(lat*Math.PI/180),sz=110574;
+   const expected=[west,south,east,north];
+   const actual=[tr[2],tr[5]+tr[4]*g.nz,tr[2]+tr[0]*g.nx,tr[5]];
+   for(let i=0;i<4;i++){
+    const scale=i%2===0?sx:sz;
+    if(Math.abs(actual[i]-expected[i])*scale>=.20||
+       Math.abs(extent[i]-actual[i])*scale>=.001)
+     throw Error('DEM raster affine extent mismatch');
+   }
+   // The importer rounds pixel centers to millimeters and spacing to 0.1 mm.
+   // Checking both extents independently allows a sub-cell translation or
+   // scale mismatch even when each fits the geographic tolerance. Recompute
+   // the rendered grid from the raw affine with the producer's precision.
+   const derived=[(tr[2]+tr[0]*.5-lon)*sx,(lat-(tr[5]+tr[4]*.5))*sz,tr[0]*sx,-tr[4]*sz];
+   const serialized=[g.x,g.z,g.dx,g.dz];
+   if(serialized.some((v,i)=>Math.abs(v-derived[i])>(i<2?.000501:.0000501)))
+    throw Error('DEM raster affine disagrees with serialized grid');
+  }
+  if(fresh||raster.originalValidFraction!==undefined||raster.interpolatedCells!==undefined||
+     raster.interpolationSearchPixels!==undefined){
+   const fraction=raster.originalValidFraction,count=raster.interpolatedCells,total=g.nx*g.nz;
+   if(!Number.isFinite(fraction)||fraction<.90||fraction>1||
+      !Number.isSafeInteger(count)||count<0||count>total||
+      Math.abs(fraction-(total-count)/total)>1e-9||
+      raster.interpolationSearchPixels!==32)
+    throw Error('Invalid DEM raster coverage provenance');
+  }
+ }
+}
+
 export function terrainFlowlines(data,osmWays=[]){
  // Validate the original USGS/NHD payload before optional OSM lines are
  // appended. Missing NHD must not be disguised by a valid OSM inventory.
@@ -293,6 +348,7 @@ export function terrainFlowlines(data,osmWays=[]){
 }
 export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
  const lines=terrainFlowlines(data,osmWays);
+ verifyDemRasterProvenance(data);
  const g=data.grid,{nx,nz,dx,dz,x,z,heights}=g;
  const polygons=(data.water||[]).map(waterBounds);
  const waterAt=makeWaterLookup(polygons);
