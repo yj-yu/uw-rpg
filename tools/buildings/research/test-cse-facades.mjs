@@ -2646,7 +2646,35 @@ for(const b of hits){
     });
    }
   }
+  // The wood canopy and ground reflections distinguish lobby glazing from
+  // the blue upper curtain wall. Preserve the opaque instancing contract.
+  const lobby=m.children.find(c=>c.name==='LSB street-level glazing');
+  const lobbyPlan=p.panels.filter(a=>a.mat==='lobby');
+  assert(lobby?.isInstancedMesh&&lobbyPlan.length>0);
+  assert.equal(lobby.count,lobbyPlan.length);
+  assert.equal(lobby.material.vertexColors,true);
+  assert.equal(lobby.material.transparent,false);
+  assert.equal(lobby.material.color.getHex(),0xffffff);
+  assert.equal(lobby.material.roughness,.30);
+  assert.equal(lobby.material.metalness,.16);
+  const la=lobby.geometry.attributes;
+  assert.equal(la.color.count,la.position.count);
+  for(let i=0;i<la.color.count;i++){
+   const expected=new T.Color(Math.abs(la.normal.getZ(i))>.5?(la.position.getY(i)>0?0x607774:0x394b41):0x293b37);
+   assert(Math.abs(la.color.getX(i)-expected.r)<1e-6);
+   assert(Math.abs(la.color.getY(i)-expected.g)<1e-6);
+   assert(Math.abs(la.color.getZ(i)-expected.b)<1e-6);
+  }
+  const lobbyMatrix=new T.Matrix4(),lobbyObject=new T.Object3D();
+  lobbyPlan.forEach((a,i)=>{
+   lobbyObject.position.set(a.x,a.y,a.z);
+   lobbyObject.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');
+   lobbyObject.scale.set(a.w,a.ht,a.d);lobbyObject.updateMatrix();
+   lobby.getMatrixAt(i,lobbyMatrix);
+   for(let j=0;j<16;j++)assert(Math.abs(lobbyMatrix.elements[j]-lobbyObject.matrix.elements[j])<1e-4);
+  });
   const glazing=m.children.find(c=>c.name==='LSB blue-grey curtain wall glazing');
+  assert.notEqual(lobby.material,glazing.material);
   assert(glazing?.isInstancedMesh);
   const glassPlan=p.panels.filter(a=>a.mat==='lsbGlass');
   assert.equal(glazing.count,glassPlan.length);assert.equal(glazing.count,1075);
