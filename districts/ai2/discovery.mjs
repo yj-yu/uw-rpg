@@ -678,6 +678,11 @@ function withFieldNotes(target) {
       notes.push('Local entry comparison: primary maximum sampled grade is '+difference.toFixed(1)+' percentage points lower.');
     else if(difference===0)
       notes.push('Local entry comparison: maximum sampled grades match at the displayed precision.');
+    // The gentler maximum absolute grade can still conceal a steeper climb.
+    // Use walking-order uphill magnitudes, not signed OSM way directions.
+    const uphillDifference=Math.round((o.maxSampledUphillGradePercent-alt.maxSampledUphillGradePercent)*10)/10;
+    if(difference>=0 && uphillDifference>0)
+      notes.push('Directional comparison: the alternative has a '+uphillDifference.toFixed(1)+' percentage point lower maximum sampled uphill grade, even though the primary has no greater maximum absolute grade. Compare descent as well; this is not an accessibility recommendation.');
     notes.push('Field task: compare cumulative ascent as well as maximum grade; neither determines accessibility.');
     const alternativeProfile=target.alternativeApproachProfile;
     if(alternativeProfile?.length){
