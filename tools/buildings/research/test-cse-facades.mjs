@@ -669,7 +669,9 @@ for(const b of hits){
    }
   }
   const pavilion=p.panels.filter(a=>a.roofPavilion);
-  assert.equal(pavilion.length,102);
+  assert.equal(pavilion.length,126);
+  const mullions=pavilion.filter(a=>a.roofPavilion==='glazingMullion');
+  assert.equal(mullions.length,24);
   const glazingRails=pavilion.filter(a=>a.roofPavilion==='glazingRail');
   assert.equal(glazingRails.length,48);
   const core=pavilion.find(a=>a.roofPavilion==='core'),roofCap=pavilion.find(a=>a.roofPavilion==='roof');
@@ -708,6 +710,15 @@ for(const b of hits){
     Math.abs((q.x-g.x)*uX+(q.z-g.z)*uZ)<1e-7&&
     Math.abs(Math.abs((q.x-g.x)*nX+(q.z-g.z)*nZ)-.045)<1e-7);
    assert.equal(rails.length,2);
+   const middle=mullions.filter(q=>q.angle===g.angle&&
+    Math.abs((q.x-g.x)*uX+(q.z-g.z)*uZ)<1e-7&&
+    Math.abs((q.x-g.x)*nX+(q.z-g.z)*nZ-.045)<1e-7);
+   assert.equal(middle.length,1);
+   const q=middle[0];
+   assert.equal(q.mat,'black');assert.equal(q.w,.065);assert.equal(q.d,.05);
+   assert.equal(q.y,g.y);
+   assert(Math.abs(q.ht+2*.055-g.ht)<1e-8);
+   for(const r of rails)assert(Math.abs(Math.abs(r.y-q.y)-r.ht/2-q.ht/2)<1e-8);
    for(const q of rails){
     assert.equal(q.mat,'black');assert.equal(q.w,g.w);
     assert.equal(q.ht,.055);assert.equal(q.d,.05);
@@ -2512,7 +2523,33 @@ for(const b of hits){
  if(p.profile.kind==='gates'){
   const shells=m.children.filter(c=>!c.isInstancedMesh);
   assert.equal(shells.length,2);
-  assert.equal(shells[1].material[0].color.getHex(),0xa49f93);
+  const aggregate=shells[1].material[0],map=aggregate.map,bump=aggregate.bumpMap;
+  assert.equal(aggregate.color.getHex(),0xffffff);
+  assert.equal(aggregate.roughness,.96);assert.equal(aggregate.bumpScale,.004);
+  assert(!shells[0].material[0].map);
+  assert(!shells[1].material[1].map);
+  assert.equal(map.colorSpace,T.SRGBColorSpace);assert.equal(bump.colorSpace,T.NoColorSpace);
+  for(const tex of [map,bump]){
+   assert(tex.isDataTexture);assert.equal(tex.image.width,128);assert.equal(tex.image.height,128);
+   assert.equal(tex.wrapS,T.RepeatWrapping);assert.equal(tex.wrapT,T.RepeatWrapping);
+   assert.equal(tex.repeat.x,1/2.56);assert.equal(tex.repeat.y,1/2.56);
+   assert.equal(tex.minFilter,T.LinearMipmapLinearFilter);assert(tex.generateMipmaps);
+  }
+  const shades=new Set();
+  for(let i=0;i<map.image.data.length;i+=4){
+   const c=map.image.data,b=bump.image.data;
+   assert(c[i]>=151&&c[i]<=197);assert.equal(c[i+1],c[i]-4);assert.equal(c[i+2],c[i]-11);
+   assert.equal(c[i+3],255);assert.equal(b[i],128+(c[i]-174)*3);
+   assert.equal(b[i],b[i+1]);assert.equal(b[i],b[i+2]);assert.equal(b[i+3],255);shades.add(c[i]);
+  }
+  assert.equal(shades.size,47);
+  const roofAttrs=shells[1].geometry.attributes;
+  let capVertices=0;
+  for(let i=0;i<roofAttrs.position.count;i++)if(Math.abs(roofAttrs.normal.getY(i))>.999){
+   assert(Math.abs(roofAttrs.uv.getX(i)-roofAttrs.position.getX(i))<1e-6);
+   assert(Math.abs(roofAttrs.uv.getY(i)-roofAttrs.position.getZ(i))<1e-6);capVertices++;
+  }
+  assert(capVertices>0);
   const keys=[...new Set(p.panels.map(a=>a.shape==='gable'?'gable:'+a.mat:a.mat))];
   const batch=key=>m.children[2+keys.indexOf(key)];
   const flat= ['clay0','clay2'].map(batch), grooved=['clay1','clay3'].map(batch);

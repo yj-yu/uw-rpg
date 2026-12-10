@@ -1496,6 +1496,8 @@ export function researchPlan(b) {
        const rail=.055;
        for(const y of [.24+rail/2,2.90-rail/2])
         place("black",(left+right)/2,.085,right-left,rail,.05,"glazingRail",y);
+       // Estimated dark intermediate glazing profile, seated between head and sill.
+       place("black",(left+right)/2,.085,.065,2.66-2*rail,.05,"glazingMullion",1.57);
       }
      };
      facade(pw,8,pd,true);facade(pd,4,pw,false);
@@ -1656,6 +1658,29 @@ function gatesClayRelief(T){
  return bump;
 }
 
+// The UW RAIVN / Mortenson aerials show a pale granular main roof field.
+// Original deterministic aggregate texture; grain size and tones are estimates.
+// Reuse the existing mipmapped procedural masonry texture technique.
+function gatesRoofAggregate(T,material){
+ const size=128,colors=new Uint8Array(size*size*4),height=new Uint8Array(colors.length);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  let seed=Math.imul(x+1,0x45d9f3b)^Math.imul(y+1,0x27d4eb2d);
+  seed=Math.imul(seed^(seed>>>16),0x45d9f3b);seed=(seed^(seed>>>16))>>>0;
+  const grain=(seed%47)-23, v=174+grain, i=(y*size+x)*4;
+  colors.set([v,v-4,v-11,255],i);
+  const h=128+grain*3;height.set([h,h,h,255],i);
+ }
+ const tex=(data,space)=>{
+  const t=new T.DataTexture(data,size,size,T.RGBAFormat);
+  t.colorSpace=space;t.wrapS=t.wrapT=T.RepeatWrapping;
+  t.repeat.set(1/2.56,1/2.56);t.magFilter=T.LinearFilter;
+  t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
+  return t;
+ };
+ material.color.setHex(0xffffff);material.map=tex(colors,T.SRGBColorSpace);
+ material.bumpMap=tex(height,T.NoColorSpace);material.bumpScale=.004;
+}
+
 // Only the outward rainscreen face is fluted. Keep box envelope and normals;
 // constant U on the five other faces prevents stretched grooves on returns.
 function gatesClayGeometry(cube){
@@ -1757,6 +1782,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  const mat=key=>{if(!materials.has(key)){const [color,roughness,metalness,emissive=0]=palette[key];materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive}));}return materials.get(key);};
  if(profile.kind==="lsb")lsbTimber(T,mat("lsbCopper"));
  if(profile.kind==="gates"){
+  gatesRoofAggregate(T,mat("gatesRoof"));
   const bump=gatesClayRelief(T);
   for(const key of ["clay1","clay3"]){const m=mat(key);m.bumpMap=bump;m.bumpScale=.002;}
  }
@@ -1766,6 +1792,14 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
   if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell,base);
+  // Only the upper Gates shell uses the aggregate cap material. Explicit
+  // metric X/Z projection keeps the same tile scale across roof triangles.
+  if(profile.kind==="gates"&&cap===mat("gatesRoof")){
+   const {position,normal,uv}=shell.attributes;
+   for(let i=0;i<position.count;i++)if(Math.abs(normal.getY(i))>.999)
+    uv.setXY(i,position.getX(i),position.getZ(i));
+   uv.needsUpdate=true;
+  }
   const mesh=new T.Mesh(shell,[cap,shellWall]);mesh.position.y=base;group.add(mesh);
  };
  if(plan.lowerRing){
