@@ -731,12 +731,15 @@ export function storefrontVertices(plans,height,grid){
    // generic rain-shedding profile reads as a projecting sill, not a flat shelf.
    // Keep its rear attachment, underside, and existing collision envelope.
    // Reuse the fascia's 4 mm exposed bevel to soften the sill lip.
-   metalProjection(l+.025,r-.025,glassBottom-.082,glassBottom-.018,.075,palette.ledge,1,.006,.004);
+   // Match the projecting sill to each individual residential opening.
+   // Leave the backing plinth and its continuous level trim unchanged.
+   // The existing 75 mm rain-shedding profile remains inside the envelope.
+   const inset=p.residential?Math.max(0,(w-1.8)/2):0;
+   metalProjection(l+inset+.025,r-inset-.025,glassBottom-.082,glassBottom-.018,.075,palette.ledge,1,.006,.004);
    // Adjacent panels partition the face; no stacked coplanar polygons.
    // Residential windows should read as individual openings in masonry,
    // not continuous commercial display glazing. Reuse the common shell
    // tint and quad emitter; 1.8 m is a generic art width, not a survey.
-   const inset=p.residential?Math.max(0,(w-1.8)/2):0;
    const windowL=l+inset,windowR=r-inset;
    if(inset>1e-9){
     quad(l,windowL,glassBottom,glassBottom,band,band,header);
