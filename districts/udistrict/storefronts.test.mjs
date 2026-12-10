@@ -2347,3 +2347,25 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  }
  assert.deepEqual(input(residential).buildings[0].points,source.buildings[0].points);
 }
+
+
+// Residential windows reuse the existing metal frame and two-pane glazing,
+// but do not carry a commercial transom or its intermediate metal rail.
+{
+ const plan={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+ const mesh=storefrontVertices([plan],()=>0),retail=storefrontVertices([{...plan,residential:false}],()=>0);
+ const red=(m,r)=>m.materialIndices[2].some(i=>m.colors[i*3]===r);
+ assert.deepEqual(mesh.ids,[1]);
+ assert.ok(!red(mesh,.24)&&red(retail,.24));
+ assert.ok(!mesh.colors.some((v,i)=>i%9===0&&v===.19));
+ assert.ok(mesh.colors.some((v,i)=>i%9===0&&v===.225));
+ assert.ok(mesh.positions.length<retail.positions.length);
+ for(const index of mesh.materialIndices[2]){
+  assert.ok(mesh.positions[index*3+1]>=1.22-1e-8&&mesh.positions[index*3+1]<=2.76+1e-8);
+ }
+ const steep=(x,z)=>z===5?0:1.1;
+ assert.deepEqual(storefrontVertices([plan],steep).ids,[1]);
+ assert.deepEqual(storefrontVertices([plan],()=>NaN).ids,[]);
+ const tooSteep=(x,z)=>z===5?0:1.6;
+ assert.deepEqual(storefrontVertices([plan],tooSteep).ids,[]);
+}
