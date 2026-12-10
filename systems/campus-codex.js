@@ -203,6 +203,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
+ let questFilter='all';
  let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
  function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
@@ -295,6 +296,13 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   // completion meter, collected-stop marks and optional route guidance.
   // Update the existing UW nodes when another tab earns stamps; preserve focus.
   const routeIntro=create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.');routeIntro.tabIndex=-1;body.append(routeIntro);
+  // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
+  // filter mounted rows by collection state, without rebuilding the quest list.
+  const questSelect=create('select'),questResults=create('p');
+  questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
+  for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
+  questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshRoutes?.();};
+  body.append(questSelect,questResults);
   const summary=create('section');summary.setAttribute('aria-label','Quest milestones');
   const milestoneCount=create('p'),milestoneRows=codexMilestones(stamps).map(()=>create('p'));
   summary.append(create('h3','Quest milestones'),milestoneCount,...milestoneRows);body.append(summary);
@@ -309,6 +317,9 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    body.append(row);
    return ()=>{
     const n=routeProg(route,stamps),suggested=nextRallyCard(route,stamps,landmarks);
+    const visible=questFilter==='all'||(questFilter==='unfinished'&&n<route.stops.length)||(questFilter==='completed'&&n===route.stops.length)||(questFilter==='following'&&active===route);
+    if(!visible&&row.contains?.(document.activeElement))questSelect.focus?.({preventScroll:true});
+    const display=visible?'':'none';if(row.style.display!==display)row.style.display=display;
     const missing=stops.filter(([card])=>!stamps[card.id]&&!available(card)).length;
     setText(count,n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':''));if(meter.value!==n)meter.value=n;
     suggestedNote.hidden=!suggested;setText(suggestedNote,suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'');
@@ -319,12 +330,14 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     // A completed/unavailable quest still has readable fact buttons.
     if(restoreFollowFocus)stops[0]?.[1].focus?.({preventScroll:true});
     for(const [card,b,note] of stops){setText(b,(stamps[card.id]?'✓ ':'')+card.title);setText(note,(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[card.id]?'Collected':instruction(card)));}
+    return visible;
    };
   });
   refreshRoutes=()=>{
    const milestones=codexMilestones(stamps);setText(milestoneCount,milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned');
    milestones.forEach((m,i)=>{setText(milestoneRows[i],(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal)});
-   updates.forEach(update=>update());
+   const visibleCount=updates.reduce((n,update)=>n+Number(update()),0);
+   setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
   };
   refreshRoutes();routeIntro.focus?.({preventScroll:true});
  }
