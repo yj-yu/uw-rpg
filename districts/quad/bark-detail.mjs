@@ -34,6 +34,30 @@ export function barkReliefPixels(random, size = 128) {
   return pixels;
 }
 
+// The UW tree tour describes old Quad Yoshinos as dark and gnarled, in
+// contrast with the smooth bark of younger specimens. Add restrained
+// longitudinal furrows beneath the existing horizontal lenticels. This is
+// an original procedural visual estimate, not a measured bark scan.
+// Integer harmonics use the same periodic convention as turf-detail.mjs:
+// the bark tile repeats in both directions without a discontinuity.
+export function barkFurrow(u,v,size=128) {
+  const a=2*Math.PI*u/size, b=2*Math.PI*v/size;
+  const ridge=(1+Math.cos(7*b+.75*Math.sin(2*a)+.55*Math.sin(a+3*b)))/2;
+  const broad=(1+Math.cos(3*b-2*a+.4*Math.sin(2*b)))/2;
+  return 10*ridge*ridge*ridge+4*broad;
+}
+export function barkMacroRelief(relief,size=128) {
+  const out=relief.slice();
+  for(let v=0;v<size;v++)for(let u=0;u<size;u++){
+    const i=4*(v*size+u),h=relief[i];
+    // Protect deep lenticel cores and gradually blend into surrounding bark.
+    const strength=Math.max(0,Math.min(1,(h-100)/28));
+    const level=h-Math.round(strength*barkFurrow(u,v,size));
+    out[i]=out[i+1]=out[i+2]=level;
+  }
+  return out;
+}
+
 // Reuse the exact relief field as the albedo mask so the dark lenticels
 // remain visible when bump lighting is weak. This is an original procedural
 // tint, not sampled photograph color. Neutral sRGB multipliers preserve the
@@ -51,7 +75,7 @@ export function applyQuadBarkDetail(T, group, diffuseTexture, randomSource) {
   const wood = group.children.find(child => child.name === 'Yoshino cherry trunks, roots and branches');
   if (!wood?.material || wood.material.bumpMap || !wood.geometry?.attributes?.uv) return false;
   const size = 128;
-  const relief = barkReliefPixels(randomSource(40491), size);
+  const relief = barkMacroRelief(barkReliefPixels(randomSource(40491), size), size);
   const texture = diffuseTexture(T, size, relief);
   texture.colorSpace = T.NoColorSpace;
   texture.anisotropy = 4;
