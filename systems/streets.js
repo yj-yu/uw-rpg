@@ -37,21 +37,35 @@ export function appendPedestrianArea(T,dest,points,tags,height,offset,drape){
  return true;
 }
 
-function addRibbonBend(dest,a,b,c,radius,height,offset,drape){
+function addRibbonBend(dest,a,b,c,radius,height,offset,drape,inner=0,side=0){
  const ux=b[0]-a[0],uz=b[1]-a[1],vx=c[0]-b[0],vz=c[1]-b[1];
  const first=Math.hypot(ux,uz),second=Math.hypot(vx,vz);
- if(first<.05||second<.05)return;
+ // Match the at-grade strip minimum: a short mapped leg still needs its outer join.
+ if(first<.001||second<.001)return;
  const turn=Math.atan2(ux*vz-uz*vx,ux*vx+uz*vz);
  if(Math.abs(turn)<.025||Math.abs(turn)>Math.PI-.05)return;
+ if(side&&side!==-Math.sign(turn))return;
  // The inside edges already overlap. Close only the outside wedge.
  const angle=Math.atan2(uz,ux)-Math.sign(turn)*Math.PI/2;
  const pieces=Math.ceil(Math.abs(turn)/.38);
- const ring=[b];
+ const ring=[];
  for(let i=0;i<=pieces;i++){
   const arc=angle+turn*i/pieces;
   ring.push([b[0]+radius*Math.cos(arc),b[1]+radius*Math.sin(arc)]);
  }
- appendStreetTriangles(dest,ring,height,offset,drape);
+ if(!inner){
+  appendStreetTriangles(dest,[b,...ring],height,offset,drape);
+ }else{
+  // SNU roads.js arcPts/sidewalkStrip (blob 28f85758013625e041b5ce5da5a14b522f88b880):
+  // reuse the same outside arc stations for the sidewalk and curb. Clip
+  // each convex annular wedge separately; never fill the inner carriageway.
+  const innerPoint=i=>{
+   const arc=angle+turn*i/pieces;
+   return [b[0]+inner*Math.cos(arc),b[1]+inner*Math.sin(arc)];
+  };
+  for(let i=0;i<pieces;i++)
+   appendStreetTriangles(dest,[innerPoint(i),ring[i],ring[i+1],innerPoint(i+1)],height,offset,drape);
+ }
 }
 // Maintainer-authorized reuse: yj-yu/kaist-rpg campus-roads.js,
 // blob 540a997d362ac091fdeb71bc826bbce32d9b979f, pavementMaterial procedural aggregate + repair seal.
@@ -129,6 +143,12 @@ export function validStreetPath(points){
  if(!Array.isArray(points)||points.length<2)return false;
  for(const p of points)if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return false;
  return true;
+}
+
+// Adapt KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0).
+// Unlike its 4 cm filter, preserve every nonzero Seattle mapped segment.
+export function streetRibbonPoints(points){
+ return points.filter((p,i)=>!i||p[0]!==points[i-1][0]||p[1]!==points[i-1][1]);
 }
 export function n22CrossingProfile(roads){
  // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
@@ -281,6 +301,30 @@ function crossingClearances(roads,bridgeDecks,drape){
   }
  }
  return points;
+}
+
+// SNU roads.js allowed/line (blob 28f85758013625e041b5ce5da5a14b522f88b880):
+// clearance follows the road station, not just its immediately adjacent segment.
+// UW adapts that interval rule to its existing per-way ribbons in two linear
+// sweeps. Existing gap widths, layer matching, bridge exclusions and paint
+// phase remain unchanged. No source vertices or surveyed dimensions are added.
+export function crossingPaintMargins(points,gapAt,minimum){
+ const gaps=points.map(p=>gapAt(p)||0),lengths=points.slice(1).map((p,i)=>{
+  const length=Math.hypot(p[0]-points[i][0],p[1]-points[i][1]);
+  return length>=minimum?length:0;
+ });
+ const left=gaps.slice(),right=gaps.slice();
+ const last=points.length-1;
+ const closed=last>1&&points[0][0]===points[last][0]&&points[0][1]===points[last][1];
+ for(let pass=0;pass<(closed?2:1);pass++){
+  // SNU station intervals are continuous along a road chain. For an
+  // exactly closed OSM way, the first and last station share a vertex.
+  // A second sweep carries the same clearance across that artificial seam.
+  if(pass){left[0]=Math.max(left[0],left[last]);right[last]=Math.max(right[last],right[0]);}
+  for(let i=1;i<=last;i++)left[i]=Math.max(left[i],left[i-1]-lengths[i-1]);
+  for(let i=last-1;i>=0;i--)right[i]=Math.max(right[i],right[i+1]-lengths[i]);
+ }
+ return lengths.map((length,i)=>[left[i],length-right[i+1]]);
 }
 
 // The UW reference shows slim, double-sided signs on the centerline before its crossings.
@@ -516,6 +560,13 @@ export function sharrowDirections(tags){
  });
 }
 
+// Reuse SNU station intervals and KAIST crossing paint exclusions.
+// A bicycle symbol cannot be clipped like a dash. Retain its existing
+// conservative 1.4 m station envelope, including at OSM segment ends.
+export function sharrowFitsPaint(at,start,end){
+ return at-1.4>=start&&at+1.4<end;
+}
+
 export function sharrowPose(a,ux,uz,at,sign,width,lanes){
  // SNU laneCentre: outside edge minus half one lane, signed by travel direction.
  const lane=lanes===1?0:sign*(width/2-width/lanes*.5);
@@ -575,7 +626,12 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
- for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
+ for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const deck=bridgeDecks.get(String(r.id))?.deck||null;
+ // KAIST makeWay removes repeated stations before joining pavement.
+ // Only collapse exact duplicates for at-grade ribbons; retain short mapped
+ // segments, source coordinates, area outlines, crossings and reviewed decks.
+ const points=drape&&!deck&&(!t.bridge||t.bridge==='no')&&t.area!=='yes'&&
+  t.footway!=='crossing'&&!markedCycleCrossing(t)?streetRibbonPoints(r.points):r.points;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
  // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
@@ -584,6 +640,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet&&
   crossingLayerKey([0,0],t)==='0|0,0'&&(!t.indoor||t.indoor==='no')&&
   (!t.area||t.area==='no')&&(!t.tunnel||t.tunnel==='no');
+ const paintMargins=motor&&!deck&&crossingGaps.size?
+  crossingPaintMargins(points,p=>crossingGaps.get(crossingLayerKey(p,t)),streetSegmentMinimum(drape,deck,t)):null;
  const surface=roadSurface(t,motor);
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
  // A reviewed deck is authoritative even if a refreshed OSM way loses its bridge tag.
@@ -604,18 +662,18 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  }
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<streetSegmentMinimum(drape,deck,t))continue;
   // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+  // closes terminal road wedges with a fan. Reuse UW's narrower bend fan
+  // at the shared endpoint of mapped circular junctions, not a full cap
+  // that could encroach on a traffic island. No coordinate snapping.
+  const next=points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
+   t.area!=='yes'&&points.length>=4&&b[0]===points[0][0]&&b[1]===points[0][1]?points[1]:null);
+  // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
   // builds the bridge ribbon independently of lane paint. A reviewed deck
   // must remain solid even if a refreshed OSM record acquires crossing tags.
   if(deck||!crossing||marking==='surface'){
    // At driveway mouths, keep the through street above overlapping access-way ribbons.
    const elevation=!motor?.042:/^(service|living_street)/.test(kind)?.027:.035;
    strip(surface,a,b,w,0,elevation,t,deck);
-   // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
-   // closes terminal road wedges with a fan. Reuse UW's narrower bend fan
-   // at the shared endpoint of mapped circular junctions, not a full cap
-   // that could encroach on a traffic island. No coordinate snapping.
-   const next=points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
-    t.area!=='yes'&&points.length>=4&&b[0]===points[0][0]&&b[1]===points[0][1]?points[1]:null);
    if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&next){
     addRibbonBend(surfaces[surface],a,b,next,w/2,height,elevation+.02,drape);
    }
@@ -660,10 +718,11 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
    }
    trailDistance=(trailDistance+len)%5.7;
   }
+  const [paintStart,paintEnd]=paintMargins?.[i-1]??[0,len];
   if(campusSharrow){
    const ux=dx/len,uz=dz/len;
    for(let at=12+(r.id%9)-sharrowDistance;at<len-1.4;at+=37){
-    if(at<1.4)continue;
+    if(!sharrowFitsPaint(at,paintStart,paintEnd))continue;
     for(const sign of sharrowSigns){
      const pose=sharrowPose(a,ux,uz,at,sign,w,lanes);
      drawSharrow(surfaces.white,pose.center,pose.along,height,drape);
@@ -694,9 +753,16 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   // SNU roads.js attrOf/hasSide: explicit OSM sidewalks override the fallback.
   // Retain UW's previous default classes; do not invent sidewalks on service roads.
   const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
-  if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
-  const paintStart=deck?0:crossingGaps.get(crossingLayerKey(a,t))??0;
-  const paintEnd=deck?len:len-(crossingGaps.get(crossingLayerKey(b,t))??0);
+  if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){
+   strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);
+   strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck);
+   // Same world-space UVs, DEM heights and offsets as the existing strips.
+   // Only connect the exterior of an eligible surface-road bend.
+   if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&next&&!crossing&&t.area!=='yes'){
+    addRibbonBend(surfaces.walk,a,b,next,w/2+1.7,height,.085,drape,w/2,sign);
+    addRibbonBend(surfaces.curb,a,b,next,w/2+.15,height,.11,drape,w/2,sign);
+   }
+  }
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
    if(sharedTurn){
     for(const [index,boundary] of sharedTurn.entries()){
