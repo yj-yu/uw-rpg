@@ -1510,3 +1510,23 @@ test('fixed-edge distance uses the finite segment and omits ambiguous shoreline 
   const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[corner]});
   assert(!q.story.includes('sampled distance to this same mapped edge'));
 });
+
+test('fixed-edge field task distinguishes entries that finish nearer and farther',()=>{
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[20,18],[20,30],[-20,30],[-20,18]],holes:[]};
+  const w={...world,roads:[{...water,points:[[0,-10],[0,10]]}]};
+  const terrain={...terrainStub(()=>7),polygons:[lake]};
+  const [p]=append([],w,open,terrain);
+  assert(p.story.includes('Primary entry-to-checkpoint distance to this edge: 6.0 m closer.'));
+  assert(p.story.includes('Alternative entry-to-checkpoint distance to this edge: 6.0 m farther.'));
+  assert(p.story.includes('not continuous movement toward or away from water'));
+  const reversed={...w,roads:w.roads.map(r=>({...r,points:r.points.slice().reverse()}))};
+  assert.deepEqual(append([],reversed,open,{...terrain,polygons:[{...lake,outer:lake.outer.slice().reverse()}]}),[p]);
+});
+test('parallel local entries report unchanged fixed-edge distance and never imply shoreline travel',()=>{
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[20,18],[20,30],[-20,30],[-20,18]],holes:[]};
+  const w={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert(p.story.includes('Primary entry-to-checkpoint distance to this edge: unchanged at 0.1 m precision.'));
+  assert(p.story.includes('Alternative entry-to-checkpoint distance to this edge: unchanged at 0.1 m precision.'));
+  assert(!p.story.includes('0.0 m closer'));assert(!p.story.includes('0.0 m farther'));
+});
