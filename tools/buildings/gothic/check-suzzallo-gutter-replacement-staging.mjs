@@ -1,0 +1,29 @@
+// Uses the actual pinned UW GLBs, not synthetic meshes. Does not apply to campus assets.
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {prepareGutterReplacement,variants} from './prepare-suzzallo-gutter-replacement.mjs';
+const root=new URL('../../../',import.meta.url),read=p=>readFileSync(new URL(p,root));
+const dir='assets/buildings/gothic/',target='assets/buildings/campus/suzzallo-library.glb',manifest='assets/buildings/campus/landmarks.json',sites='data/landmark-sites.json';
+const native=read(target),entries=read(manifest),footprint=read(sites),high=read(dir+'suzzallo-single-asset-roof-compact.glb');
+const e=JSON.parse(entries),s=JSON.parse(footprint),sizes={near:3872008,medium:3729100,far:3726772};
+const cli=fileURLToPath(new URL('stage-suzzallo-gutter-replacement.mjs',import.meta.url));
+const run=(...args)=>spawnSync(process.execPath,[cli,...args],{encoding:'utf8',cwd:fileURLToPath(root)});
+for(const [level,v] of Object.entries(variants)){
+  const roof=read(dir+v.file),x=prepareGutterReplacement(native,high,roof,s,e,level);
+  assert.equal(x.report.triangles,v.triangles);assert.equal(x.out.length,sizes[level]);assert.equal(x.report.coverageSamples,8383);
+  const p=dir+'suzzallo-gutter-replacement-'+level+'.glb',existed=existsSync(new URL(p,root)),before=existed?read(p):null;
+  const result=run('--roof-lod='+level);assert.equal(result.status,0,result.stderr);
+  const report=JSON.parse(result.stdout);assert.equal(report.applied,false);assert.equal(report.written,false);assert.equal(report.bytes,sizes[level]);
+  assert.equal(existsSync(new URL(p,root)),existed);if(existed)assert.deepEqual(read(p),before);
+}
+const near=read(dir+variants.near.file),wrong=read(dir+variants.far.file);
+const changed=JSON.parse(footprint);changed.buildings.find(b=>b.id==='relation/2955450').rings[0][1][0]+=.000001;
+assert.throws(()=>prepareGutterReplacement(native,high,near,changed,e),/footprint changed/);
+const duplicate=JSON.parse(entries);duplicate.models.push(duplicate.models.find(b=>b.osm_id==='relation/2955450'));
+assert.throws(()=>prepareGutterReplacement(native,high,near,s,duplicate),/Duplicate/);
+assert.throws(()=>prepareGutterReplacement(native,high,wrong,s,e,'near'),/triangle count/);
+for(const args of [['--roof-lod='],['--roof-lod=invalid'],['--apply','--write'],['--roof-lod=near','--roof-lod=far']])assert.notEqual(run(...args).status,0);
+assert.deepEqual(read(target),native);assert.deepEqual(read(manifest),entries);assert.deepEqual(read(sites),footprint);
+console.log('Gutter-inclusive Suzzallo staging regressions passed');
