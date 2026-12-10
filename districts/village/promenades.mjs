@@ -801,6 +801,10 @@ export function villagePavedFootprintClearance(world){
 // Adapt KAIST riverPlants bounded jittered parcel sampling and reuse its
 // existing authorized UW leafMaterial. Individual shrubs
 // are visual proxies, not surveyed plants.
+// Share the existing ground-cover eligibility with procedural shrub/tuft placement.
+// Explicit paving, artificial turf, and other non-grass surfaces are not
+// evidence for a planted bed. Untagged OSM gardens retain their old proxies.
+function villageGardenSurface(t){return t?.leisure==='garden'&&(!t.surface||t.surface==='grass');}
 export function villageGardenSites(world,blocked,height){
  const center=villageCenter(world);if(!center)return [];
  const sites=[],step=3.2,limit=96,empty=[],narrow=[],sparse=[];
@@ -812,7 +816,7 @@ export function villageGardenSites(world,blocked,height){
   villageFurnitureFlatOK(height,px,pz,radius)&&!sites.some(s=>Math.hypot(px-s.x,pz-s.z)<2.5);
  let seed=346911;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- const areas=(world.areas||[]).filter(a=>a.tags?.leisure==='garden'&&isGroundTagged(a.tags)&&validClosedRing(a.points));
+ const areas=(world.areas||[]).filter(a=>villageGardenSurface(a?.tags)&&isGroundTagged(a.tags)&&validClosedRing(a.points));
  for(const area of areas){
   const b=ringBounds(area.points),x0=Math.max(b.minX,center[0]-RADIUS),x1=Math.min(b.maxX,center[0]+RADIUS);
   const z0=Math.max(b.minZ,center[1]-RADIUS),z1=Math.min(b.maxZ,center[1]+RADIUS);
@@ -1403,7 +1407,7 @@ export function addVillageTurf(T,scene,world,height,ground){
 // Exact mapped garden rings only; explicit non-vegetated surfaces stay shared.
 export function isVillageGardenGround(world,area){
  const t=area?.tags||{};
- return t.leisure==='garden'&&(!t.surface||t.surface==='grass')&&isGroundTagged(t)&&
+ return villageGardenSurface(t)&&isGroundTagged(t)&&
   validClosedRing(area.points)&&area.points.every(q=>inVillage(world,...q));
 }
 export function addVillageGardenGround(T,scene,world,height,ground,canvas){
