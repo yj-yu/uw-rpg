@@ -531,6 +531,28 @@ function attachWaterEvidence(target, terrain, world) {
       }
     }
   }
+  // A model-dry checkpoint may also be submerged in a different NHD
+  // water body. Check the observation origin, not only the nearest Lake
+  // Union edge. Validate local topology before trusting a dry island.
+  const origin=[target.x,target.z];
+  for(const other of terrain.polygons){
+    if(other.name==='Lake Union')continue;
+    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+    for(const [x,z] of other.outer){
+      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+      minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+    }
+    if(origin[0]<minX||origin[0]>maxX||origin[1]<minZ||origin[1]>maxZ)continue;
+    if(!simpleBoundary(other.outer))return;
+    for(let i=0;i<other.holes.length;i++){
+      const hole=other.holes[i];
+      if(!simpleBoundary(hole)||!strictlyContainedHole(hole,other.outer))return;
+      for(let j=0;j<i;j++)if(!disjointHoles(hole,other.holes[j]))return;
+    }
+    if(ring(origin[0],origin[1],other.outer) &&
+       ![other.outer,...other.holes].some(r=>pointOnMappedBoundary(origin,r)) &&
+       !other.holes.some(h=>ring(origin[0],origin[1],h)))return;
+  }
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
   // The named Lake Union edge can also be a seam against another NHD
