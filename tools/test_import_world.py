@@ -347,5 +347,38 @@ class OverpassTests(unittest.TestCase):
             self.assertEqual(provider.call_count, len(world.OVERPASS_ENDPOINTS))
 
 
+
+    def test_extent_rejects_foreign_ways_and_nodes(self):
+        s,w,n,e = world.BOUNDS
+        for lon,lat in [(w-.01,(s+n)/2),(e+.01,(s+n)/2),
+                        ((w+e)/2,s-.01),((w+e)/2,n+.01),(0,0),(20,-20)]:
+            with self.subTest(lon=lon,lat=lat):
+                point = {"lon": lon, "lat": lat}
+                bad = dict(way(2), geometry=[point, dict(point)])
+                self.assertIsNone(world.checked_elements([way(), bad], "core"))
+                node = dict(point,type="node",id=3,tags={"natural":"tree"})
+                self.assertIsNone(world.checked_elements([node], "vegetation"))
+
+    def test_extent_keeps_full_boundary_geometry(self):
+        s,w,n,e = world.BOUNDS
+        lat=(s+n)/2
+        cross=dict(way(),geometry=[{"lon":w-.01,"lat":lat},{"lon":e+.01,"lat":lat}])
+        self.assertEqual(world.checked_elements([cross],"core"),[cross])
+        for lon,lat in [(w,s),(e,s),(w,n),(e,n)]:
+            node={"type":"node","id":4,"lon":lon,"lat":lat,"tags":{"natural":"tree"}}
+            self.assertEqual(world.checked_elements([node],"vegetation"),[node])
+        ring=[{"lon":lon,"lat":lat} for lon,lat in [(w-.01,s-.01),(e+.01,s-.01),(e+.01,n+.01),(w-.01,n+.01),(w-.01,s-.01)]]
+        area=dict(way(),geometry=ring,tags={"landuse":"grass"})
+        self.assertEqual(world.checked_elements([area],"landcover"),[area])
+        self.assertEqual(world.checked_elements([],"core tile"),[])
+
+    def test_foreign_geometry_triggers_mirror_failover(self):
+        foreign = dict(way(2), geometry=[{"lon":0,"lat":0},{"lon":1,"lat":1}])
+        with patch.object(world, "request", side_effect=[
+            {"elements": [way(), foreign]}, {"elements": [way()]}
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("q", "core", True), [way()])
+            self.assertEqual(provider.call_count, 2)
+
 if __name__ == "__main__":
     unittest.main()
