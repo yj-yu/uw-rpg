@@ -23,9 +23,30 @@ function petalXZ(row,fall,age) {
 // floating centimeter-scale petals 13 cm above the Seattle DEM.
 const contactClearance = size => .75 * size;
 const cycleEnds=new WeakMap();
+// The shared Three.js instance matrix stores Float32 values. Keep a bad
+// row or clock from poisoning it (the valid seeded Quad trajectories stay
+// exactly as before). This extends the existing finite DEM guard.
+const finiteFloat=value=>Number.isFinite(value)&&Number.isFinite(Math.fround(value));
+function hideInvalidPetal(object) {
+  object.position.set(0,0,0);
+  object.rotation.set(0,0,0,'YXZ');
+  object.scale.set(0,0,0);
+}
 export function posePetal(row,age,height,object) {
+  if(!row || !finiteFloat(row.x) || !finiteFloat(row.z) ||
+      !finiteFloat(row.size) || Math.fround(row.size)<=0 ||
+      !Number.isFinite(row.angle) || !Number.isFinite(row.phase) ||
+      !Number.isFinite(row.speed) || row.speed<=0 || !Number.isFinite(age) ||
+      (Number.isFinite(row.anchorY) ? !finiteFloat(row.anchorY) : !finiteFloat(row.reach))) {
+    hideInvalidPetal(object);
+    return;
+  }
   const phase=row.phase+age*row.speed, cycle=Math.floor(phase), fall=phase-cycle;
   const [x,z,flutter]=petalXZ(row,fall,age);
+  if(!finiteFloat(x)||!finiteFloat(z)||!Number.isFinite(flutter)) {
+    hideInvalidPetal(object);
+    return;
+  }
   const clearance=contactClearance(row.size);
   // Seattle terrain.height is static for a loaded scene. Release and landing
   // are constant within each fall, so do not resample the DEM twice per frame.
@@ -38,7 +59,7 @@ export function posePetal(row,age,height,object) {
     const [sx,sz]=petalXZ(row,0,cycleStart), [ex,ez]=petalXZ(row,1,cycleEnd);
     ends={cycle,height,x:row.x,z:row.z,angle:row.angle,phase:row.phase,speed:row.speed,reach:row.reach,size:row.size,
       anchorY:row.anchorY,release:Number.isFinite(row.anchorY)?row.anchorY:height(sx,sz)+clearance+row.reach, landing:height(ex,ez)+clearance};
-    if(Number.isFinite(ends.release)&&Number.isFinite(ends.landing))cycleEnds.set(row,ends);
+    if(finiteFloat(ends.release)&&finiteFloat(ends.landing))cycleEnds.set(row,ends);
   }
   const {release,landing}=ends;
   const airborne=release+(landing-release)*fall;
@@ -47,8 +68,8 @@ export function posePetal(row,age,height,object) {
   // A missing DEM sample must never publish a NaN instance matrix. Hide
   // only this card for the frame; invalid endpoints are not cached, and a
   // later valid sample can restore the same deterministic fall.
-  if(!Number.isFinite(airborne)||!Number.isFinite(floor)){
-    object.position.set(x,Number.isFinite(floor)?floor:Number.isFinite(airborne)?airborne:0,z);
+  if(!finiteFloat(airborne)||!finiteFloat(floor)){
+    object.position.set(x,finiteFloat(floor)?floor:finiteFloat(airborne)?airborne:0,z);
     object.scale.set(0,0,0);
     return;
   }
