@@ -529,7 +529,7 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
    check(!section().hidden&&!find('Open daily spotlight').disabled,'initially empty map can gain spotlight');
    find('Close').onclick();check(stops===1&&!winEvents.has('focus')&&!docEvents.has('visibilitychange'),'close removes handlers');
    ui.open();check(starts===2,'reopen restarts clock');
-   doc.body.children[0].close();check(stops===2&&!winEvents.size&&!docEvents.size,'native close cleans up');
+   doc.body.children[0].close();check(stops===2&&winEvents.size===1&&winEvents.has('storage')&&!docEvents.size,'native close cleans up UI polling but retains HUD storage sync');
    check(values.get('uw-campus-codex-v1')==='{"future-stamp":true}','no save changes from rollover');
   }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
   return checks;
@@ -668,8 +668,8 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
   assert.equal(find('Writing and research help'),answer);
   find('Campus quests').onclick();assert.equal(meter().value,3);
   assert.ok(hasText('✓ First completed quest'));assert.equal(writes,0);
-  find('Close').onclick();assert.equal(timer,null);assert.ok(!winEvents.has('storage'));
-  view.open();assert.ok(winEvents.has('storage'));find('Close').onclick();assert.equal(winEvents.size,0);
+  find('Close').onclick();assert.equal(timer,null);assert.ok(winEvents.has('storage'));
+  view.open();assert.ok(winEvents.has('storage'));find('Close').onclick();assert.equal(winEvents.size,1);
  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
 }
 console.log('Open rally meters, quiz guidance, foreground storage sync and listener cleanup passed');
@@ -1178,3 +1178,46 @@ console.log('Idle quest and spotlight refreshes avoid redundant text mutations')
  const saved=JSON.parse(store.get('uw-campus-codex-v1'));assert.ok(saved.founding&&saved['future-stamp']);assert.ok(cards.every(c=>saved[c.id]));
 }
 console.log('The Impossible Schedule: mapped targets, quiz gating, daily rotation and durable saves passed');
+
+
+ // World HUD reads codex.nextTarget before the dialog opens and after it closes.
+ {
+  const key='uw-campus-codex-v1',activeKey='uw-campus-codex-active-v1';
+  const values=new Map([[activeKey,'welcome']]),events=new Map();let writes=0,timer=null,storageAdds=0,mutations=0;
+  class HudEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.open=false;this._text=''}
+   get textContent(){return this._text} set textContent(v){this._text=v;mutations++}
+   append(...a){this.children.push(...a);mutations++} replaceChildren(...a){this.children=a;mutations++}
+   setAttribute(k,v){this[k]=v} addEventListener(){} showModal(){this.open=true} close(){this.open=false}
+   focus(){doc.activeElement=this}
+  }
+  const doc={body:new HudEl('body'),createElement:t=>new HudEl(t),visibilityState:'visible',
+   defaultView:{addEventListener:(k,f)=>{events.set(k,f);if(k==='storage')storageAdds++},removeEventListener:k=>events.delete(k),
+    setInterval:f=>{timer=f;return 1},clearInterval:()=>{timer=null}}};
+  const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;values.set(k,v)}};
+  const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+  try{
+   globalThis.document=doc;globalThis.localStorage=storage;
+   const points=['The Quad','Odegaard Undergraduate Library','Husky Union Building'].map(name=>({name}));
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:points});
+   assert.equal(view.nextTarget.name,'The Quad');assert.equal(timer,null);
+   assert.equal(storageAdds,1);assert.ok(events.has('storage'));
+   const baseline=mutations;
+   values.set(key,JSON.stringify({quad:true,'future-stamp':true}));
+   events.get('storage')({key:'unrelated'});assert.equal(view.nextTarget.name,'The Quad');
+   events.get('storage')({key});assert.equal(view.nextTarget.name,'Odegaard Undergraduate Library');
+   assert.equal(view.count,1);assert.equal(mutations,baseline);assert.equal(writes,0);
+   view.open();assert.ok(timer);assert.equal(storageAdds,1);
+   const walk=e=>[e,...e.children.flatMap(walk)],find=t=>walk(doc.body).find(e=>e.tag==='button'&&e.textContent===t);
+   find('Close').onclick();assert.equal(timer,null);assert.equal(events.size,1);
+   const closed=mutations;
+   values.set(key,JSON.stringify({quad:true,odegaard:true,'future-stamp':true}));
+   events.get('storage')({key});assert.equal(view.nextTarget.name,'Husky Union Building');
+   values.set(key,JSON.stringify({quad:true,odegaard:true,'hub-rso':true,'future-stamp':true}));
+   events.get('storage')({key:null});assert.equal(view.nextTarget,null);assert.equal(view.count,3);
+   assert.equal(mutations,closed);assert.equal(writes,0);
+   view.open();assert.equal(storageAdds,1);assert.ok(walk(doc.body).some(e=>e.textContent.includes('Quest complete!')));
+   find('Close').onclick();assert.equal(timer,null);assert.equal(events.size,1);
+  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+ }
+ console.log('Closed codex synchronizes the world HUD without polling or DOM mutations');

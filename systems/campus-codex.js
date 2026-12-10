@@ -199,12 +199,17 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   else {refreshStamps();refreshGuidance();refreshRoutes?.();}
   refreshSpotlight?.();
  }}
- // Storage events are delivered only to other documents. Reuse the same
- // foreground refresh path without writing back or replacing an open quiz.
- function onStampStorage(event){if(event.key===KEY||event.key===null)refreshDaily();}
+ // The bridge reads nextTarget for the world HUD even with this dialog closed.
+ // Keep one storage listener for the lifetime of the mounted codex; closing
+ // the dialog still stops UI polling. Closed-dialog sync does not mutate DOM
+ // or write saves. The active quest remains local to this game instance.
+ function onStampStorage(event){if(event.key!==KEY&&event.key!==null)return;
+  if(dialog.open)refreshDaily();else refreshStamps();
+ }
+ clockWindow?.addEventListener?.('storage',onStampStorage);
  function stopClock(){if(!clockRunning)return;clockRunning=false;if(spotlightTimer!==null){clockWindow?.clearInterval?.(spotlightTimer);spotlightTimer=null;}
-  clockWindow?.removeEventListener?.('focus',refreshDaily);clockWindow?.removeEventListener?.('storage',onStampStorage);document.removeEventListener?.('visibilitychange',refreshDaily);}
- function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);clockWindow?.addEventListener?.('storage',onStampStorage);document.addEventListener?.('visibilitychange',refreshDaily);
+  clockWindow?.removeEventListener?.('focus',refreshDaily);document.removeEventListener?.('visibilitychange',refreshDaily);}
+ function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);document.addEventListener?.('visibilitychange',refreshDaily);
   if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);const restoreFocus=!ok&&document.activeElement===row.children[0];const display=ok?'':'none';if(row.style.display!==display)row.style.display=display;if(ok)n++;if(restoreFocus)search.focus?.({preventScroll:true});}setText(results,n+' matching cards');}
  search.oninput=filter.onchange=category.onchange=applyFilter;
