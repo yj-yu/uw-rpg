@@ -1646,3 +1646,24 @@ test('valid dry hole and exact mapped edge preserve the existing shoreline obser
   assert.equal(edge.waterEvidence.mappedBoundaryDistanceMetres,0);
   assert.equal(edge.waterEvidence.boundaryBearingDegrees,null);
 });
+
+test('a model-dry checkpoint inside another NHD water body cannot report Lake Union shoreline evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const other={name:'Other mapped water',level:5.669,outer:[[5,-5],[15,-5],[15,5],[5,5],[5,-5]],holes:[]};
+  for(const polygons of [[lake,other],[other,lake].map(p=>({...p,outer:p.outer.slice().reverse()}))]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert(p);assert.equal(p.waterEvidence,undefined);
+    assert(p.story.includes('Mapped shoreline observation unavailable'));
+  }
+});
+test('a valid dry island in other NHD water preserves Lake Union evidence; a malformed island cannot',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const other={name:'Other mapped water',level:5.669,outer:[[5,-5],[15,-5],[15,5],[5,5],[5,-5]],holes:[[[7,-2],[13,-2],[13,2],[7,2],[7,-2]]]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,18);
+  const bad={...other,holes:[[[4,-2],[13,-2],[13,2],[4,2],[4,-2]]]};
+  const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,bad]});
+  assert(q);assert.equal(q.waterEvidence,undefined);
+});
