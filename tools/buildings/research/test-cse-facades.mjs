@@ -2092,19 +2092,19 @@ for(const b of hits){
   const ordinary=p.panels.filter(q=>q.lsbOrdinaryPodiumFrame);
   const ordinaryPanes=p.panels.filter(q=>q.mat==='lobby'&&q.d===.11&&!q.lsbPodiumFrame&&q.w>.32);
   assert(ordinaryPanes.length>0);
-  assert.equal(ordinary.length,ordinaryPanes.length*6);
+  assert.equal(ordinary.length,ordinaryPanes.length*8);
   for(const a of ordinaryPanes){
    const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
    const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
    const parts=ordinary.filter(q=>q.angle===a.angle&&Math.abs(along(q))<a.w/2&&Math.abs(q.y-a.y)<a.ht/2&&Math.abs(outward(q)-.07)<1e-7);
-   assert.equal(parts.length,6);
+   assert.equal(parts.length,8);
    const jambs=parts.filter(q=>q.lsbOrdinaryPodiumFrame==='jamb').sort((u,v)=>along(u)-along(v));
    assert.equal(jambs.length,2);
    for(const [i,q] of jambs.entries()){
     assert.equal(q.mat,'metal');assert.equal(q.d,.16);assert.equal(q.w,.055);assert.equal(q.ht,a.ht);
     assert(Math.abs(along(q)-(i===0?-1:1)*(a.w-.055)/2)<1e-7);assert.equal(q.y,a.y);
    }
-   for(const kind of ['sill','head']){
+   for(const kind of ['sill','head','transom']){
     const rails=parts.filter(q=>q.lsbOrdinaryPodiumFrame===kind).sort((u,v)=>along(u)-along(v));
     assert.equal(rails.length,2);
     for(const [i,q] of rails.entries()){
@@ -2112,7 +2112,8 @@ for(const b of hits){
      assert.equal(q.mat,'metal');assert.equal(q.d,.16);assert.equal(q.ht,.055);
      assert(Math.abs(q.w-span)<1e-7);
      assert(Math.abs(along(q)-(i===0?-1:1)*(.055/2+span/2))<1e-7);
-     assert(Math.abs(q.y-a.y-(kind==='sill'?-1:1)*(a.ht-.055)/2)<1e-7);
+     assert(Math.abs(q.y-a.y-(kind==='transom'?a.ht*.15:(kind==='sill'?-1:1)*(a.ht-.055)/2))<1e-7);
+     if(kind==='transom')assert(q.y+q.ht/2<a.y+a.ht/2-.055);
     }
    }
   }

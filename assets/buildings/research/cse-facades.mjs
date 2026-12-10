@@ -515,6 +515,10 @@ export function researchPlan(b) {
          add("metal",t+side*(center/2+half/2),cy+level*(gh-rail)/2,half,rail,.16,.14);
          panels.at(-1).lsbOrdinaryPodiumFrame=level<0?"sill":"head";
         }
+        // Estimated storefront transom, fitted between the existing jamb
+        // and center profile. North podium and entrance doors are separate.
+        add("metal",t+side*(center/2+half/2),cy+gh*.15,half,rail,.16,.14);
+        panels.at(-1).lsbOrdinaryPodiumFrame="transom";
        }
       }
       // The north timber/glazing photo shows dark perimeter framing around
