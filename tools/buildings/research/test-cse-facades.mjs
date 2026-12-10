@@ -2797,6 +2797,23 @@ for(const b of hits){
   // every panel's envelope, but align the horizontal strips' grain with the
   // long edge; the vertical cladding must retain its previous transform.
   const timberPanels=p.panels.filter(a=>a.mat==='lsbCopper');
+  // Existing timber texture remains the base colour; subtle deterministic
+  // per-panel linear tints must not introduce extra render batches.
+  const timberTint=timber[0].instanceColor;
+  assert(timberTint&&timberTint.count===timberPanels.length,'LSB timber instance tints missing');
+  const tint=new T.Color(),levels=new Set();
+  for(let i=0;i<timberPanels.length;i++){
+   const a=timberPanels[i];
+   let hash=Math.imul(Math.round(a.x*100),0x45d9f3b)^Math.imul(Math.round(a.y*100),0x27d4eb2d)^Math.imul(Math.round(a.z*100),0x119de1f3);
+   hash=Math.imul(hash^(hash>>>16),0x45d9f3b);
+   const expected=1-(((hash^(hash>>>16))>>>0)%9)*.0175;
+   timber[0].getColorAt(i,tint);
+   assert(Math.abs(tint.r-expected)<1e-6);
+   assert.equal(tint.r,tint.g);assert.equal(tint.g,tint.b);
+   assert(tint.r>=.859999&&tint.r<=1);
+   levels.add(tint.r);
+  }
+  assert.equal(levels.size,9);
   const matrix=new T.Matrix4(),position=new T.Vector3(),rotation=new T.Quaternion(),scale=new T.Vector3();
   let soffits=0;
   timberPanels.forEach((a,i)=>{
