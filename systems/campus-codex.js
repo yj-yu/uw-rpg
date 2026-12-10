@@ -237,6 +237,18 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);const restoreFocus=!ok&&document.activeElement===row.children[0];const display=ok?'':'none';if(row.style.display!==display)row.style.display=display;if(ok)n++;if(restoreFocus)search.focus?.({preventScroll:true});}setText(results,n+' matching cards');}
  search.oninput=filter.onchange=category.onchange=applyFilter;
+ // Gwanak ui.js map search (blob 454c580d51516a60fe04de6281f43a90b00bae74):
+ // keep gameplay shortcuts out of search fields. Escape clears a query first;
+ // when empty, leave the native dialog's Escape-to-close behavior intact.
+ const wireSearchKeys=(input,refresh)=>{
+  input.onkeydown=e=>{
+   e.stopPropagation();
+   if(e.isComposing||e.keyCode===229)return;
+   if(e.key==='Escape'&&input.value){e.preventDefault();input.value='';refresh();}
+  };
+  input.onkeyup=e=>e.stopPropagation();
+ };
+ wireSearchKeys(search,applyFilter);
  const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=()=>routeList();const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card,active.id)};// Gwanak tour.js's active-route toggle, adapted to the UW persistent HUD.
  const clearGuidance=create('button','Clear quest guidance');clearGuidance.type='button';clearGuidance.hidden=true;
  clearGuidance.onclick=()=>{if(!active)return;setActive(null);refreshGuidance();routes.focus?.({preventScroll:true});};
@@ -317,6 +329,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   const questSelect=create('select'),questInput=create('input'),questResults=create('p');
   questInput.type='search';questInput.placeholder='Search quests or campus stops';questInput.setAttribute('aria-label','Search campus quests');
   questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshRoutes?.();};
+  wireSearchKeys(questInput,questInput.oninput);
   questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
   for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
   questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshRoutes?.();};
