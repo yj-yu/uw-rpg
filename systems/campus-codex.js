@@ -186,7 +186,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
+ let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
  function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
   if(renderedView==='home')refreshHome();
@@ -236,6 +236,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(detailFeedback&&saved[detailCardId]===true&&detailFeedback.textContent.includes('Save unavailable')){
    detailFeedback.textContent='History stamp progress saved.';
   }
+  if(detailState){const current=LORE.find(c=>c.id===detailCardId);if(current){const label=stamps[current.id]?'Stamp collected':instruction(current);if(detailState.textContent!==label)detailState.textContent=label;}}
   status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';
   const card=next(),restoreResumeFocus=!card&&document.activeElement===resume;resume.hidden=!card;
   guidance.textContent=!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build');
@@ -259,7 +260,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   }
   if(changed){refreshGuidance();applyFilter();}
  }
- function routeList(){refreshSpotlight=null;renderedView='routes';detailFeedback=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
+ function routeList(){refreshSpotlight=null;renderedView='routes';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
   // completion meter, collected-stop marks and optional route guidance.
   // Update the existing UW nodes when another tab earns stamps; preserve focus.
@@ -297,7 +298,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   };
   refreshRoutes();routeIntro.focus?.({preventScroll:true});
  }
- function home(){refreshRoutes=null;refreshSpotlight=null;renderedView='home';detailFeedback=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+ function home(){refreshRoutes=null;refreshSpotlight=null;renderedView='home';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
   // Keep a single spotlight node even if map targets load late or disappear.
   // Gwanak tour.js dailyDef: offer only currently mapped, sourced destinations.
   let featured=null;
@@ -316,8 +317,11 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   section.append(create('h3','Daily campus spotlight'),label,note,view);body.append(section);refreshSpotlight();
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)));row.append(button,note);body.append(row);cardRows.push([card,row,button,note]);}applyFilter();
  }
- function detail(card){refreshRoutes=null;refreshSpotlight=null;renderedView='detail';filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;detailCardId=card.id;feedback.setAttribute('role','status');
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{const latest=refreshStamps();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=latest?.[card.id]===true||save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);heading.focus?.({preventScroll:true});}
+ function detail(card){refreshRoutes=null;refreshSpotlight=null;renderedView='detail';detailState=null;detailFeedback=null;filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;detailCardId=card.id;feedback.setAttribute('role','status');
+  // Mirror collection-list availability in the mounted quiz, independently
+  // of answer feedback, so foreground refreshes do not erase attempts.
+  detailState=create('p',stamps[card.id]?'Stamp collected':instruction(card));detailState.setAttribute('role','status');body.append(detailState);
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{const latest=refreshStamps();refreshGuidance();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=latest?.[card.id]===true||save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);heading.focus?.({preventScroll:true});}
  back.onclick=()=>{home();search.focus?.({preventScroll:true});};
  return {open(){home();if(!dialog.open)dialog.showModal();startClock();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
 }
