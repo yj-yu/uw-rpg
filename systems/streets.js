@@ -130,6 +130,12 @@ export function validStreetPath(points){
  for(const p of points)if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return false;
  return true;
 }
+
+// Adapt KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0).
+// Unlike its 4 cm filter, preserve every nonzero Seattle mapped segment.
+export function streetRibbonPoints(points){
+ return points.filter((p,i)=>!i||p[0]!==points[i-1][0]||p[1]!==points[i-1][1]);
+}
 export function n22CrossingProfile(roads){
  // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
  // separates bridge/layer surfaces; reuse UW's shared render eligibility
@@ -575,7 +581,12 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   appendStreetTriangles(surfaces[type],[[ax+wx,az+wz],[ax-wx,az-wz],[bx-wx,bz-wz],[bx+wx,bz+wz]],height,y+.02,drape);
   return;
  }bins[type].push([(ax+bx)/2,(ha+hb)/2+y,(az+bz)/2,Math.atan2(dx,dz),width,Math.hypot(l,hb-ha)+.08,-Math.atan2(hb-ha,l)]);}
- for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const points=r.points,deck=bridgeDecks.get(String(r.id))?.deck||null;
+ for(const r of roads){const t=r.tags||{},kind=t.highway;if(!renderableStreet(t))continue;const motor=car.test(kind);const lanes=streetLaneCount(t);const w=streetVisualWidth(t);const deck=bridgeDecks.get(String(r.id))?.deck||null;
+ // KAIST makeWay removes repeated stations before joining pavement.
+ // Only collapse exact duplicates for at-grade ribbons; retain short mapped
+ // segments, source coordinates, area outlines, crossings and reviewed decks.
+ const points=drape&&!deck&&(!t.bridge||t.bridge==='no')&&t.area!=='yes'&&
+  t.footway!=='crossing'&&!markedCycleCrossing(t)?streetRibbonPoints(r.points):r.points;
  const campusStreet=/^(?:(?:East |West )?Stevens Way|Memorial Way)\b/.test(t.name??'');
  const sharrowSigns=sharrowDirections(t);
  // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
