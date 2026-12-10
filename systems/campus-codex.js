@@ -203,7 +203,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let questFilter='all';
+ let questFilter='all',questSearch='';
  let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
  function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
@@ -298,11 +298,13 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   const routeIntro=create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.');routeIntro.tabIndex=-1;body.append(routeIntro);
   // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
   // filter mounted rows by collection state, without rebuilding the quest list.
-  const questSelect=create('select'),questResults=create('p');
+  const questSelect=create('select'),questInput=create('input'),questResults=create('p');
+  questInput.type='search';questInput.placeholder='Search quests or campus stops';questInput.setAttribute('aria-label','Search campus quests');
+  questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshRoutes?.();};
   questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
   for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
   questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshRoutes?.();};
-  body.append(questSelect,questResults);
+  body.append(questInput,questSelect,questResults);
   const summary=create('section');summary.setAttribute('aria-label','Quest milestones');
   const milestoneCount=create('p'),milestoneRows=codexMilestones(stamps).map(()=>create('p'));
   summary.append(create('h3','Quest milestones'),milestoneCount,...milestoneRows);body.append(summary);
@@ -315,9 +317,13 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);refreshGuidance();refreshRoutes?.()};row.append(follow);
    const stops=route.stops.map(id=>{const card=LORE.find(c=>c.id===id),b=create('button'),note=create('p');b.type='button';b.onclick=()=>detail(card);row.append(b,note);return [card,b,note]});
    body.append(row);
-   return ()=>{
+   // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
+   // trim/lowercase query and match the mounted entry text, using UW route data.
+   const hay=[route.name,route.story,...stops.flatMap(([card])=>[card.title,card.place,card.category])].join(' ').toLowerCase();
+   return query=>{
     const n=routeProg(route,stamps),suggested=nextRallyCard(route,stamps,landmarks);
-    const visible=questFilter==='all'||(questFilter==='unfinished'&&n<route.stops.length)||(questFilter==='completed'&&n===route.stops.length)||(questFilter==='following'&&active===route);
+    const matchesStatus=questFilter==='all'||(questFilter==='unfinished'&&n<route.stops.length)||(questFilter==='completed'&&n===route.stops.length)||(questFilter==='following'&&active===route);
+    const visible=matchesStatus&&(!query||hay.includes(query));
     if(!visible&&row.contains?.(document.activeElement))questSelect.focus?.({preventScroll:true});
     const display=visible?'':'none';if(row.style.display!==display)row.style.display=display;
     const missing=stops.filter(([card])=>!stamps[card.id]&&!available(card)).length;
@@ -336,7 +342,8 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   refreshRoutes=()=>{
    const milestones=codexMilestones(stamps);setText(milestoneCount,milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned');
    milestones.forEach((m,i)=>{setText(milestoneRows[i],(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal)});
-   const visibleCount=updates.reduce((n,update)=>n+Number(update()),0);
+   const query=questSearch.trim().toLowerCase();
+   const visibleCount=updates.reduce((n,update)=>n+Number(update(query)),0);
    setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
   };
   refreshRoutes();routeIntro.focus?.({preventScroll:true});
