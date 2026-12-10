@@ -1743,7 +1743,7 @@ function metricMasonryUV(shell,base){
 // The grain runs along local V on vertical panels. Reuse the existing material
 // batch, mipmapped RGBA data-texture technique and neutral sRGB multiplier.
 function lsbTimber(T,material){
- const width=64,height=128,data=new Uint8Array(width*height*4),relief=new Uint8Array(data.length);
+ const width=64,height=128,data=new Uint8Array(width*height*4),relief=new Uint8Array(data.length),finish=new Uint8Array(data.length);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const u=2*Math.PI*x/width,v=2*Math.PI*y/height;
   const warp=.24*Math.sin(v)+.09*Math.sin(2*v+u);
@@ -1753,6 +1753,9 @@ function lsbTimber(T,material){
   // Original fine-grained scalar relief, aligned to the existing color UVs.
   const value=128+grain*4;
   relief.set([value,value,value,255],i);
+  // Slightly smoother raised grain; scalar finish is illustrative, not measured.
+  const rough=219-Math.round(grain*2);
+  finish.set([rough,rough,rough,255],i);
  }
  const map=new T.DataTexture(data,width,height,T.RGBAFormat);
  map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
@@ -1765,6 +1768,12 @@ function lsbTimber(T,material){
  bump.generateMipmaps=true;bump.needsUpdate=true;
  material.color.setHex(0xffffff);material.map=map;
  material.bumpMap=bump;material.bumpScale=.0008;
+ const roughness=new T.DataTexture(finish,width,height,T.RGBAFormat);
+ roughness.colorSpace=T.NoColorSpace;roughness.wrapS=map.wrapS;roughness.wrapT=map.wrapT;
+ roughness.magFilter=map.magFilter;roughness.minFilter=map.minFilter;
+ roughness.generateMipmaps=true;roughness.needsUpdate=true;
+ // Keep the prior mean finish (219/255 ≈ .86) without multiplying twice.
+ material.roughness=1;material.roughnessMap=roughness;
  return material;
 }
 

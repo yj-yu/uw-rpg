@@ -2768,7 +2768,13 @@ for(const b of hits){
   assert.equal(timber.length,1);
   const material=timber[0].material,map=material.map;
   assert.equal(timber[0].count,p.panels.filter(a=>a.mat==='lsbCopper').length);
-  assert.equal(material.color.getHex(),0xffffff);assert.equal(material.roughness,.86);
+  assert.equal(material.color.getHex(),0xffffff);assert.equal(material.roughness,1);
+  const finish=material.roughnessMap;
+  assert(finish?.isDataTexture);assert.equal(finish.colorSpace,T.NoColorSpace);
+  assert.equal(finish.image.width,64);assert.equal(finish.image.height,128);
+  assert.equal(finish.wrapS,map.wrapS);assert.equal(finish.wrapT,map.wrapT);
+  assert.equal(finish.minFilter,map.minFilter);assert.equal(finish.magFilter,map.magFilter);
+  assert.equal(finish.generateMipmaps,true);
   assert(map.isDataTexture);assert.equal(map.image.width,64);assert.equal(map.image.height,128);
   assert.equal(map.colorSpace,T.SRGBColorSpace);assert.equal(map.generateMipmaps,true);
   assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
@@ -2792,6 +2798,9 @@ for(const b of hits){
   for(let i=0;i<data.length;i+=4){
    const value=128+4*(data[i]-152),d=bump.image.data;
    assert.equal(d[i],value);assert.equal(d[i+1],value);assert.equal(d[i+2],value);assert.equal(d[i+3],255);
+   const rough=219-2*(data[i]-152),f=finish.image.data;
+   assert.equal(f[i],rough);assert.equal(f[i+1],rough);assert.equal(f[i+2],rough);assert.equal(f[i+3],255);
+   assert(rough>=199&&rough<=239);
   }
   // The original box UV grain follows local Z on its bottom face. Preserve
   // every panel's envelope, but align the horizontal strips' grain with the
