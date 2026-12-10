@@ -49,7 +49,38 @@ def valid_lonlat(point):
     )
 
 
-def checked_elements(elements, layer):
+# Both upstream tools/build_campus.py constrain POI nodes to the campus
+# bbox (SNU f1fb7e958aa456ca32654ac65bac639a36836540, KAIST
+# 29c06fb21ae0208cf1993948851c16927cdf867b). Apply the invariant to UW's
+# provider boundary. Keep complete ways crossing/enclosing the Seattle
+# extent: envelope overlap is a conservative guard, not polygon clipping.
+def intersects_world_bounds(points, bounds=BOUNDS):
+    south, west, north, east = bounds
+    return (min(p["lat"] for p in points) <= north
+            and max(p["lat"] for p in points) >= south
+            and min(p["lon"] for p in points) <= east
+            and max(p["lon"] for p in points) >= west)
+
+
+# Adapt the tag-based road/area classification in both upstream
+# tools/build_campus.py (SNU f1fb7e958aa456ca32654ac65bac639a36836540,
+# KAIST 29c06fb21ae0208cf1993948851c16927cdf867b) to validate the
+# Seattle Overpass query response before accepting a mirror. Match the
+# query selectors, not the narrower rendering filters: an unsupported
+# waterway subtype, for example, is valid source data.
+def matches_layer(kind, tags, layer):
+    if layer in ("core", "core tile"):
+        return kind == "way" and any(k in tags for k in ("highway", "building"))
+    if layer == "landcover":
+        return kind == "way" and any(k in tags for k in ("landuse", "natural", "leisure", "water"))
+    if layer == "vegetation":
+        return tags.get("natural") == ("tree" if kind == "node" else "tree_row")
+    if layer == "waterways":
+        return kind == "way" and "waterway" in tags
+    return False
+
+
+def checked_elements(elements, layer, *, bounds=BOUNDS):
     if not isinstance(elements, list):
         return None
     seen = {}
@@ -62,12 +93,16 @@ def checked_elements(elements, layer):
                 or not isinstance(tags, dict)
                 or not all(isinstance(k, str) and isinstance(v, str) for k, v in tags.items())):
             return None
+        if not matches_layer(kind, tags, layer):
+            return None
         if kind == "node":
-            if not valid_lonlat(row):
+            if not valid_lonlat(row) or not intersects_world_bounds([row], bounds):
                 return None
         else:
             geometry = row.get("geometry")
-            if not isinstance(geometry, list) or len(geometry) < 2 or not all(map(valid_lonlat, geometry)):
+            if (not isinstance(geometry, list) or len(geometry) < 2
+                    or not all(map(valid_lonlat, geometry))
+                    or not intersects_world_bounds(geometry, bounds)):
                 return None
         key = (kind, ident)
         if key in seen and seen[key] != row:
@@ -76,7 +111,7 @@ def checked_elements(elements, layer):
     return list(seen.values())
 
 
-def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None):
+def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None, bounds=BOUNDS):
     # Keep the normal POST mirror sequence. Some gateways reject POST or
     # return an HTML error page; try the equivalent short, read-only GET
     # query only after POST failover is exhausted. Do not retry rate limits
@@ -90,7 +125,7 @@ def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None):
     encoded = urlencode({"data": query})
 
     def accepted(candidate):
-        elements = checked_elements(candidate.get("elements"), layer) if isinstance(candidate, dict) else None
+        elements = checked_elements(candidate.get("elements"), layer, bounds=bounds) if isinstance(candidate, dict) else None
         if (isinstance(candidate, dict) and not candidate.get("remark")
                 and elements is not None
                 and (elements or not require_nonempty)):
@@ -188,7 +223,11 @@ def core_elements(blocked=None):
     print("Retrying OSM core as four bounded queries")
     combined = []
     for bounds in quarter_bounds(BOUNDS):
-        combined.extend(run_overpass_query(core_query(bounds), "core tile", blocked=blocked))
+        # Bind validation to the same tile as the request, as the upstream
+        # fetch_osm.py tile loops bind each download to its own bbox. A mirror
+        # returning another Seattle quarter must not satisfy this tile.
+        combined.extend(run_overpass_query(core_query(bounds), "core tile",
+                                           blocked=blocked, bounds=bounds))
     elements = checked_elements(combined, "core")
     if elements is None or not core_complete(elements):
         raise SystemExit("Incomplete or conflicting OSM core tiles")
@@ -226,7 +265,8 @@ def optional_elements(layer, blocked):
         print("Retrying OSM " + layer + " as four bounded queries")
     combined = []
     for bounds in quarter_bounds(BOUNDS):
-        combined.extend(run_overpass_query(optional_query(layer, bounds), layer, blocked=blocked))
+        combined.extend(run_overpass_query(optional_query(layer, bounds), layer,
+                                           blocked=blocked, bounds=bounds))
     elements = checked_elements(combined, layer)
     if elements is None:
         raise SystemExit("Conflicting OSM " + layer + " tiles")

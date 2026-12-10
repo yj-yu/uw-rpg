@@ -1826,3 +1826,29 @@ test('missing Lake Union level cannot conceal another mapped route crossing',()=
     assert(!p.story.includes('Alternative validated local entry:'));
   }
 });
+
+test('missing NHD records cannot hide a crossing of a usable mapped water polygon',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const narrow={level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  const sparse=[lake,narrow,null];delete sparse[2];
+  for(const polygons of [sparse,[null,narrow,lake],[lake,{name:'Missing geometry'},narrow]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence,undefined);
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(p.story.includes('Alternative validated local entry:'));
+  }
+});
+test('overlapping Lake Union parts cannot hide an independently mapped route crossing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const narrow={level:5.669,outer:[[13.7,-1],[13.8,-1],[13.8,1],[13.7,1],[13.7,-1]],holes:[]};
+  for(const polygons of [[lake,lake,narrow],[narrow,lake,lake]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence,undefined);
+    assert.deepEqual(p.waterApproachConflicts,['Alternative']);
+    assert(p.story.includes('Follow the mapped path'));
+    assert(!p.story.includes('Alternative validated local entry:'));
+  }
+});

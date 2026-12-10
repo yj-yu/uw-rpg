@@ -495,13 +495,67 @@ function segmentEntersMappedWater(a,b,polygon) {
 }
 function attachWaterEvidence(target, terrain, world) {
   if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
-  // Missing slots and invalid records can conceal a closer water part.
-  // Unnamed but valid NHD water records are allowed; placeholders are not.
-  // Do not infer a complete shoreline from partially assembled polygons.
-  if(Array.from(terrain.polygons).some(p=>!p || typeof p!=='object' || Array.isArray(p) ||
-      !hasBoundaryArea(p.outer) ||
-      !Array.isArray(p.holes) || !Array.from(p.holes).every(hasBoundaryArea)))return;
-  const lakes=terrain.polygons.filter(p=>p?.name==='Lake Union');
+  // A missing record prevents a complete nearest-shore observation but must
+  // not hide a known crossing of another usable mapped polygon.
+  const records=Array.from(terrain.polygons);
+  const usablePolygon=p=>p && typeof p==='object' && !Array.isArray(p) &&
+    hasBoundaryArea(p.outer) && Array.isArray(p.holes) &&
+    Array.from(p.holes).every(hasBoundaryArea);
+  const polygons=records.filter(usablePolygon);
+  // Reuse the same mapped-water predicate for the checkpoint and the
+  // existing approach samples. The live wet/collision callbacks may
+  // disagree with NHD; preserve the checkpoint but never describe a
+  // contradictory approach as a dry waterfront observation.
+  const parts=polygons.map(p=>{
+    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+    for(const [x,z] of p.outer){
+      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+      minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+    }
+    return {p,minX,minZ,maxX,maxZ,valid:null};
+  });
+  function validPart(part) {
+    if(part.valid===null){
+      const p=part.p;
+      part.valid=simpleBoundary(p.outer)&&p.holes.every((hole,i)=>
+        simpleBoundary(hole)&&strictlyContainedHole(hole,p.outer)&&
+        p.holes.slice(0,i).every(previous=>disjointHoles(hole,previous)));
+    }
+    return part.valid;
+  }
+  function mappedDryPoints(points) {
+    for(const part of parts){
+      const {p,minX,minZ,maxX,maxZ}=part;
+      const local=points.filter(([x,z])=>x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ);
+      if(!local.length)continue;
+      if(!validPart(part)||local.some(q=>strictlyInMappedWater(q,p)))return false;
+    }
+    return true;
+  }
+  function mappedDryProfile(points) {
+    if(!mappedDryPoints(points))return false;
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i];
+      for(const part of parts){
+        if(Math.max(a[0],b[0])<part.minX||Math.min(a[0],b[0])>part.maxX||
+           Math.max(a[1],b[1])<part.minZ||Math.min(a[1],b[1])>part.maxZ)continue;
+        if(!validPart(part)||segmentEntersMappedWater(a,b,part.p))return false;
+      }
+    }
+    return true;
+  }
+  // Evaluate local routes independently of nearest-shore evidence. Even
+  // an ambiguous shoreline or a contradictory checkpoint must not hide
+  // a mapped water crossing. The landmark and its rewards stay unchanged.
+  // Check the mapped segments between the existing samples as well.
+  // This is an NHD evidence guard, not a flood or collision simulation.
+  const conflicts=[];
+  for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
+    if(profile?.length&&!mappedDryProfile(profile.map(s=>s.xz)))conflicts.push(label);
+  }
+  if(conflicts.length)target.waterApproachConflicts=conflicts;
+  if(polygons.length!==records.length)return;
+  const lakes=polygons.filter(p=>p.name==='Lake Union');
   // Multiple NHD parts may contain duplicate or intersecting exterior
   // rings. Without a verified polygon union their shared edges are not
   // trustworthy shoreline evidence. Fail closed for touching/overlapping
@@ -562,60 +616,6 @@ function attachWaterEvidence(target, terrain, world) {
       }
     }
   }
-  // Reuse the same mapped-water predicate for the checkpoint and the
-  // existing approach samples. The live wet/collision callbacks may
-  // disagree with NHD; preserve the checkpoint but never describe a
-  // contradictory approach as a dry waterfront observation.
-  const otherParts=terrain.polygons.filter(p=>p.name!=='Lake Union').map(p=>{
-    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
-    for(const [x,z] of p.outer){
-      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
-      minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
-    }
-    return {p,minX,minZ,maxX,maxZ,valid:null};
-  });
-  function validOtherPart(part) {
-    if(part.valid===null){
-      const p=part.p;
-      part.valid=simpleBoundary(p.outer)&&p.holes.every((hole,i)=>
-        simpleBoundary(hole)&&strictlyContainedHole(hole,p.outer)&&
-        p.holes.slice(0,i).every(previous=>disjointHoles(hole,previous)));
-    }
-    return part.valid;
-  }
-  function mappedDryPoints(points) {
-    if(points.some(p=>lakes.some(lake=>strictlyInMappedWater(p,lake))))return false;
-    for(const part of otherParts){
-      const {p,minX,minZ,maxX,maxZ}=part;
-      const local=points.filter(([x,z])=>x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ);
-      if(!local.length)continue;
-      if(!validOtherPart(part)||local.some(q=>strictlyInMappedWater(q,p)))return false;
-    }
-    return true;
-  }
-  function mappedDryProfile(points) {
-    if(!mappedDryPoints(points))return false;
-    for(let i=1;i<points.length;i++){
-      const a=points[i-1],b=points[i];
-      if(lakes.some(lake=>segmentEntersMappedWater(a,b,lake)))return false;
-      for(const part of otherParts){
-        if(Math.max(a[0],b[0])<part.minX||Math.min(a[0],b[0])>part.maxX||
-           Math.max(a[1],b[1])<part.minZ||Math.min(a[1],b[1])>part.maxZ)continue;
-        if(!validOtherPart(part)||segmentEntersMappedWater(a,b,part.p))return false;
-      }
-    }
-    return true;
-  }
-  // Evaluate local routes independently of nearest-shore evidence. Even
-  // an ambiguous shoreline or a contradictory checkpoint must not hide
-  // a mapped water crossing. The landmark and its rewards stay unchanged.
-  // Check the mapped segments between the existing samples as well.
-  // This is an NHD evidence guard, not a flood or collision simulation.
-  const conflicts=[];
-  for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
-    if(profile?.length&&!mappedDryProfile(profile.map(s=>s.xz)))conflicts.push(label);
-  }
-  if(conflicts.length)target.waterApproachConflicts=conflicts;
   // Route conflicts depend on mapped geometry, not on a usable Lake Union
   // name or a consistent model water level. Keep those prerequisites only
   // for the named shoreline and elevation comparison.
