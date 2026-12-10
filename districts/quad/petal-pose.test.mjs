@@ -245,3 +245,31 @@ test('uphill card-edge contact uses the same eased fade without raising the peta
   assert(Math.abs(p.scale[0]/row.size-t*t*(3-2*t))<1e-9);
   assert(p.position[1]>=surface+.75*p.scale[0]-1e-9);
 });
+
+test('malformed petal rows or clocks never upload non-finite instance transforms',()=>{
+  const row={x:0,z:0,anchorY:9,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const invalid=[{x:NaN},{z:Infinity},{x:1e39},{size:0},{size:-1},{size:1e39},
+    {speed:0},{speed:-1},{speed:Infinity},{phase:NaN},{angle:Infinity},{anchorY:1e39}];
+  for(const patch of invalid){
+    const p=pose({...row,...patch},4,()=>5);
+    assert(p.position.every(v=>Number.isFinite(Math.fround(v))));
+    assert(p.rotation.slice(0,3).every(Number.isFinite));
+    assert.deepEqual(p.scale,[0,0,0]);
+  }
+  for(const age of [NaN,Infinity,Number.MAX_VALUE]){
+    const p=pose({...row,speed:2},age,()=>5);
+    assert(p.position.every(v=>Number.isFinite(Math.fround(v))));
+    assert(p.rotation.slice(0,3).every(Number.isFinite));
+    assert.deepEqual(p.scale,[0,0,0]);
+  }
+});
+test('Float32-overflow DEM samples hide only the affected petal and allow recovery',()=>{
+  const row={x:0,z:0,anchorY:9,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  let valid=false;
+  const h=()=>valid?5:1e39;
+  const hidden=pose(row,4,h);
+  assert(hidden.position.every(v=>Number.isFinite(Math.fround(v))));
+  assert.deepEqual(hidden.scale,[0,0,0]);
+  valid=true;
+  assert.deepEqual(pose(row,4,h),pose({...row},4,()=>5));
+});
