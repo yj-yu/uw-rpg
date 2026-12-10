@@ -698,8 +698,10 @@ export function storefrontVertices(plans,height,grid){
     }
    }
    if(!Number.isFinite(high))continue;
-   const band=top-.32,glassTop=band-.42,glassBottom=high+(p.residential?1.10:.38),f=.07,mullion=.055;
-   if(glassTop<=glassBottom+.25||w<=2*f)continue;
+   // Apartment windows use an opaque head frame, not the retail display transom.
+   const band=top-.32,f=.07,mullion=.055,glassTop=band-.42,glassBottom=high+(p.residential?1.10:.38);
+   const openingTop=p.residential?band-f:glassTop;
+   if(openingTop<=glassBottom+.25||w<=2*f)continue;
    for(let j=0;j<steps;j++){
     const a=samples[j],b=samples[j+1];
     // A subtle masonry plinth gradient reuses the glazing's vertex-color path.
@@ -747,7 +749,7 @@ export function storefrontVertices(plans,height,grid){
    // and KAIST district-buildings.js's windowPane(). Keep this district's
    // muted palette and use vertex colors instead of a new canvas atlas.
    // Splitting at the midpoint avoids a flat sheet of identical dark glass.
-   const paneTop=glassTop-mullion,paneMid=(glassBottom+paneTop)/2;
+   const paneTop=p.residential?openingTop:glassTop-mullion,paneMid=(glassBottom+paneTop)/2;
    const glassLow=[.16,.19,.22],glassHigh=[.16,.31,.35];
    const transomLow=[.24,.30,.33],transomHigh=[.24,.42,.45];
    // Reuse the existing glazing gradient and material group. Subdued glazing
@@ -773,6 +775,9 @@ export function storefrontVertices(plans,height,grid){
     // Its original back, base, depth and clearance remain unchanged.
     metalProjection(left+.006,right-.006,glassBottom+.006,glassBottom+.055,.055,palette.bottomRail,1,.004,.004);
     quad(left,right,paneMid,paneMid,paneTop,paneTop,palette.glass,middle,highTint);
+    if(p.residential){
+     quad(left,right,paneTop,paneTop,band,band,palette.frame);
+    }else{
     quad(left,right,glassTop-mullion,glassTop-mullion,glassTop,glassTop,palette.frame);
     // Raised horizontal transom rail, inset from the side frames and
     // center stile so perpendicular metal pieces never intersect.
@@ -780,12 +785,14 @@ export function storefrontVertices(plans,height,grid){
     // Keep the same backing, clearance and 55 mm projection envelope.
     metalProjection(left+.006,right-.006,glassTop-mullion+.006,glassTop-.006,.055,palette.railDepth,1,0,.004);
     quad(left,right,glassTop,glassTop,band,band,palette.transom,transomBottom,transomTop);
+    }
     // The upper glazing stop reuses the existing metal profile, inset
     // from the jambs and center stile and below the opaque fascia.
     // Generic hardware, not a measured storefront detail.
     // Match the lower shoe's rain-shedding top and exposed chamfer.
     // Keep the existing upper stop's attachment and 55 mm projection.
-    metalProjection(left+.006,right-.006,band-.048,band-.006,.055,palette.transomStop,1,.004,.004);
+    const stopTop=p.residential?paneTop:band;
+    metalProjection(left+.006,right-.006,stopTop-.048,stopTop-.006,.055,palette.transomStop,1,.004,.004);
    }
    quad(mid-half,mid+half,glassBottom,glassBottom,band,band,palette.frame);
    // Reuse the sill extrusion for a shallow raised center stile. Keep it
