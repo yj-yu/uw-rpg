@@ -314,8 +314,16 @@ export function crossingPaintMargins(points,gapAt,minimum){
   return length>=minimum?length:0;
  });
  const left=gaps.slice(),right=gaps.slice();
- for(let i=1;i<points.length;i++)left[i]=Math.max(left[i],left[i-1]-lengths[i-1]);
- for(let i=points.length-2;i>=0;i--)right[i]=Math.max(right[i],right[i+1]-lengths[i]);
+ const last=points.length-1;
+ const closed=last>1&&points[0][0]===points[last][0]&&points[0][1]===points[last][1];
+ for(let pass=0;pass<(closed?2:1);pass++){
+  // SNU station intervals are continuous along a road chain. For an
+  // exactly closed OSM way, the first and last station share a vertex.
+  // A second sweep carries the same clearance across that artificial seam.
+  if(pass){left[0]=Math.max(left[0],left[last]);right[last]=Math.max(right[last],right[0]);}
+  for(let i=1;i<=last;i++)left[i]=Math.max(left[i],left[i-1]-lengths[i-1]);
+  for(let i=last-1;i>=0;i--)right[i]=Math.max(right[i],right[i+1]-lengths[i]);
+ }
  return lengths.map((length,i)=>[left[i],length-right[i+1]]);
 }
 
