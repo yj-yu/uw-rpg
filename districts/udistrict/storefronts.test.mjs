@@ -2322,3 +2322,28 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  assert.deepEqual(rows[0],rows[2]);
  assert.ok(rows[1].every((x,i)=>near(x+.1,rows[0][i])));
 }
+
+
+// Explicit University Way apartment addresses may receive generic raised-sill
+// residential windows, never a claimed shop, entrance or surveyed facade.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const residential={building:'apartments','addr:street':'University Way Northeast','building:use':'residential'};
+ const input=tags=>({...source,buildings:[{...source.buildings[0],tags}]});
+ const retail=planStorefronts(source),apartments=planStorefronts(input(residential));
+ assert.equal(apartments.length,1);
+ assert.equal(apartments[0].residential,true);
+ assert.deepEqual(apartments[0].footprint,retail[0].footprint);
+ assert.deepEqual(apartments[0].visibleBays,retail[0].visibleBays);
+ const glassMin=mesh=>Math.min(...mesh.materialIndices[2].map(i=>mesh.positions[i*3+1]));
+ const a=storefrontVertices(apartments,()=>0),b=storefrontVertices(retail,()=>0);
+ assert.deepEqual(a.ids,[1]);
+ assert.ok(Math.abs(glassMin(a)-glassMin(b)-.72)<1e-8);
+ assert.equal(Math.max(...a.positions.filter((_,i)=>i%3===1)),Math.max(...b.positions.filter((_,i)=>i%3===1)));
+ assert.deepEqual(planStorefronts(input(residential),new Set()),[]);
+ for(const extra of [{'addr:street':'15th Avenue Northeast'},{'addr:street':undefined},{building:'house'},{'building:use':'university'},{shop:'convenience'},{amenity:'cafe'},{window:'no'},{'operator:abbr':'UW'},{level:'1'},{indoor:'yes'}]){
+  const candidate=planStorefronts(input({...residential,...extra}));
+  assert.deepEqual(candidate,[]);
+ }
+ assert.deepEqual(input(residential).buildings[0].points,source.buildings[0].points);
+}

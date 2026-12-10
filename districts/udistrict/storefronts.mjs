@@ -335,12 +335,18 @@ export function planStorefronts(world,batchedIds){
   // A mapped single-storey commercial shell with an explicit Ave address
   // can reuse generic ground-floor glazing without inventing a shop or sign.
   // Unspecified commercial uses elsewhere still use only the common shell.
+  // Address-tagged Ave apartment shells can use a residential window band,
+  // not a retail display or invented entrance. Keep all other residences protected.
+  const aveApartment=t.building==='apartments'&&
+   /^(University Way (Northeast|NE))$/i.test(t['addr:street']||'')&&
+   (!t['building:use']||['residential','apartments'].includes(t['building:use']))&&
+   !t.shop&&!t.amenity&&!t.office&&!t.craft;
   const aveCommercial=t.building==='commercial'&&t['building:levels']==='1'&&
    /^(University Way (Northeast|NE))$/i.test(t['addr:street']||'')&&
    !t.amenity&&!t.office&&!t.craft&&!t.shop;
   // Explicit shop=vacant on a generic or commercial shell is mapped retail
   // evidence too. Keep the same clearance and protected-building gates.
-  if(b.landmark||!surfaceTag(t['building:part'])||protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(aveCommercial||t.building==='retail'||(t.shop&&t.shop!=='no'&&(t.shop!=='vacant'||['commercial','yes'].includes(t.building)))||['cafe','restaurant','fast_food','bakery','bank','post_office'].includes(t.amenity)))continue;
+  if(b.landmark||!surfaceTag(t['building:part'])||(!aveApartment&&(protectedTypes.has(t.building)||protectedTypes.has(t['building:use'])))||t['operator:abbr']==='UW'||t.operator==='University of Washington'||!(aveApartment||aveCommercial||t.building==='retail'||(t.shop&&t.shop!=='no'&&(t.shop!=='vacant'||['commercial','yes'].includes(t.building)))||['cafe','restaurant','fast_food','bakery','bank','post_office'].includes(t.amenity)))continue;
   // Match the shared UW building batch's windowless/service shell rule.
   // Never cover a mapped blank wall or service roof with invented glazing.
   if(t.window==='no'||/garage|shed|roof|industrial/.test(t.building||''))continue;
@@ -494,6 +500,7 @@ export function planStorefronts(world,batchedIds){
    // Preserve the canonical support ring for the shared batch foundation.
    // This is also part of the surveyed mount's immutable plan snapshot.
    best.footprint=p;
+   if(aveApartment)best.residential=true;
    const material=t['building:material'];
    if(material==='brick'||material==='concrete')best.shellMaterial=material;
    // Match the existing UW shell's deterministic OSM-id tint when no
@@ -691,7 +698,7 @@ export function storefrontVertices(plans,height,grid){
     }
    }
    if(!Number.isFinite(high))continue;
-   const band=top-.32,glassTop=band-.42,glassBottom=high+.38,f=.07,mullion=.055;
+   const band=top-.32,glassTop=band-.42,glassBottom=high+(p.residential?1.10:.38),f=.07,mullion=.055;
    if(glassTop<=glassBottom+.25||w<=2*f)continue;
    for(let j=0;j<steps;j++){
     const a=samples[j],b=samples[j+1];
@@ -906,7 +913,7 @@ function buildStorefrontMesh(T,scene,plans,height,grid){
  const materials=[{roughness:.85,metalness:0},{roughness:.36,metalness:.45},{roughness:.22,metalness:0}]
   .map(p=>new T.MeshStandardMaterial({...p,vertexColors:true,side:T.DoubleSide}));
  const mesh=new T.Mesh(g,materials);
- mesh.name='The Ave OSM retail frontage detail';scene.add(mesh);
+ mesh.name='The Ave OSM street-facing frontage detail';scene.add(mesh);
  return {count:data.ids.length,mesh,ids:data.ids};
 }
 
