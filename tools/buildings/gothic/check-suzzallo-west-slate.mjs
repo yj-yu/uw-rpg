@@ -1,0 +1,24 @@
+// Offline check against the actual pinned UW GLBs. Default is read-only.
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {restoreWestSlate,extractWestSlateReview} from './restore-suzzallo-west-slate.mjs';
+const root=new URL('../../../',import.meta.url),read=p=>readFileSync(new URL(p,root));
+const dir='assets/buildings/gothic/',target='assets/buildings/campus/suzzallo-library.glb';
+const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+const args=process.argv.slice(2);
+if(args.length>1||args.some(x=>x!=='--write'))throw Error('Usage: check-suzzallo-west-slate.mjs [--write]');
+const native=read(target),light=read(dir+'suzzallo-near-light-envelope.glb'),review=read(dir+'suzzallo-west-slate-review.glb');
+assert.equal(blob(native),'08c9a1a1e7bb5275657f40b7fdb53ddb5483a543');
+assert.equal(blob(light),'5f75724b1154ef7f2a4325aff731c93063345767');
+assert.equal(blob(review),'de5d682e305a556e78a32f9d9b4c4798655448ea');
+const {out,report}=restoreWestSlate(native,light);
+assert.equal(report.sourceTiles,7961);assert.equal(report.coarseTiles,2052);
+assert.equal(report.coarseTriangles,4104);assert.equal(report.totalTriangles,80451);
+assert.equal(report.bytes,3459660);assert.ok(report.maxPlaneError<0.00002);
+assert.deepEqual(Buffer.from(extractWestSlateReview(out)),review);
+assert.deepEqual(restoreWestSlate(native,light).out,out);
+assert.throws(()=>restoreWestSlate(native,out),/already present/);
+assert.deepEqual(read(target),native);
+if(args[0]==='--write')writeFileSync(new URL(dir+'suzzallo-near-light-slate.glb',root),out);
+console.log(JSON.stringify({...report,reviewBytes:review.length,written:args[0]==='--write'}));
