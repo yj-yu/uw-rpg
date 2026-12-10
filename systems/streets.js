@@ -125,15 +125,16 @@ const N22_CROSSING=475752925;
 // Keep the donor makeWay minimum of two points, but preserve all valid UW
 // vertices (including repeats) and reject an entire corrupt way rather than
 // invent a connection across a missing OSM vertex.
+export function validStreetPath(points){
+ if(!Array.isArray(points)||points.length<2)return false;
+ for(const p of points)if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return false;
+ return true;
+}
+
 // Adapt KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0).
 // Unlike its 4 cm filter, preserve every nonzero Seattle mapped segment.
 export function streetRibbonPoints(points){
  return points.filter((p,i)=>!i||p[0]!==points[i-1][0]||p[1]!==points[i-1][1]);
-}
-
- if(!Array.isArray(points)||points.length<2)return false;
- for(const p of points)if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return false;
- return true;
 }
 export function n22CrossingProfile(roads){
  // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
