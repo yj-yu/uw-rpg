@@ -588,6 +588,18 @@ export function concreteJointIntervals(distance,length,spacing){
  return intervals;
 }
 
+// SNU roads.js allowed/line and KAIST campus-roads.js laneLines both
+// clip paint against crossing intervals without restarting its station phase.
+// Retain the existing photo-guided UW trail dash length and period.
+export function trailDashIntervals(distance,length,paintStart=0,paintEnd=length){
+ const intervals=[];
+ for(let j=-distance;j<length;j+=5.7){
+  const start=Math.max(0,j,paintStart),end=Math.min(j+1.7,length,paintEnd);
+  if(end>start)intervals.push([start,end]);
+ }
+ return intervals;
+}
+
 export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
  // Shared filter protects both crossing clearances and the actual mesh builder.
  // Leave the source inventory and routing untouched.
@@ -640,7 +652,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet&&
   crossingLayerKey([0,0],t)==='0|0,0'&&(!t.indoor||t.indoor==='no')&&
   (!t.area||t.area==='no')&&(!t.tunnel||t.tunnel==='no');
- const paintMargins=motor&&!deck&&crossingGaps.size?
+ const trailPaint=BGT_PICTURED_BIKE_WAYS.has(Number(r.id))&&kind==='cycleway'&&t.surface==='asphalt'&&t.segregated==='yes';
+ const paintMargins=(motor||trailPaint)&&!deck&&crossingGaps.size?
   crossingPaintMargins(points,p=>crossingGaps.get(crossingLayerKey(p,t)),streetSegmentMinimum(drape,deck,t)):null;
  const surface=roadSurface(t,motor);
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
@@ -711,14 +724,13 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
     strip('joint',point(Math.max(0,at-.016)),point(Math.min(len,at+.036)),w*.97,0,campusConcrete?.039:.045,t);
    }
   }
-  if(BGT_PICTURED_BIKE_WAYS.has(Number(r.id))&&kind==='cycleway'&&t.surface==='asphalt'&&t.segregated==='yes'){
-   for(let j=-trailDistance;j<len;j+=5.7){
-    const start=Math.max(0,j),end=Math.min(j+1.7,len);
-    if(end>start)strip('yellow',[a[0]+dx*start/len,a[1]+dz*start/len],[a[0]+dx*end/len,a[1]+dz*end/len],.083,0,.071,t,deck);
+  const [paintStart,paintEnd]=paintMargins?.[i-1]??[0,len];
+  if(trailPaint){
+   for(const [start,end] of trailDashIntervals(trailDistance,len,paintStart,paintEnd)){
+    strip('yellow',point(start),point(end),.083,0,.071,t,deck);
    }
    trailDistance=(trailDistance+len)%5.7;
   }
-  const [paintStart,paintEnd]=paintMargins?.[i-1]??[0,len];
   if(campusSharrow){
    const ux=dx/len,uz=dz/len;
    for(let at=12+(r.id%9)-sharrowDistance;at<len-1.4;at+=37){
