@@ -37,22 +37,35 @@ export function appendPedestrianArea(T,dest,points,tags,height,offset,drape){
  return true;
 }
 
-function addRibbonBend(dest,a,b,c,radius,height,offset,drape){
+function addRibbonBend(dest,a,b,c,radius,height,offset,drape,inner=0,side=0){
  const ux=b[0]-a[0],uz=b[1]-a[1],vx=c[0]-b[0],vz=c[1]-b[1];
  const first=Math.hypot(ux,uz),second=Math.hypot(vx,vz);
  // Match the at-grade strip minimum: a short mapped leg still needs its outer join.
  if(first<.001||second<.001)return;
  const turn=Math.atan2(ux*vz-uz*vx,ux*vx+uz*vz);
  if(Math.abs(turn)<.025||Math.abs(turn)>Math.PI-.05)return;
+ if(side&&side!==-Math.sign(turn))return;
  // The inside edges already overlap. Close only the outside wedge.
  const angle=Math.atan2(uz,ux)-Math.sign(turn)*Math.PI/2;
  const pieces=Math.ceil(Math.abs(turn)/.38);
- const ring=[b];
+ const ring=[];
  for(let i=0;i<=pieces;i++){
   const arc=angle+turn*i/pieces;
   ring.push([b[0]+radius*Math.cos(arc),b[1]+radius*Math.sin(arc)]);
  }
- appendStreetTriangles(dest,ring,height,offset,drape);
+ if(!inner){
+  appendStreetTriangles(dest,[b,...ring],height,offset,drape);
+ }else{
+  // SNU roads.js arcPts/sidewalkStrip (blob 28f85758013625e041b5ce5da5a14b522f88b880):
+  // reuse the same outside arc stations for the sidewalk and curb. Clip
+  // each convex annular wedge separately; never fill the inner carriageway.
+  const innerPoint=i=>{
+   const arc=angle+turn*i/pieces;
+   return [b[0]+inner*Math.cos(arc),b[1]+inner*Math.sin(arc)];
+  };
+  for(let i=0;i<pieces;i++)
+   appendStreetTriangles(dest,[innerPoint(i),ring[i],ring[i+1],innerPoint(i+1)],height,offset,drape);
+ }
 }
 // Maintainer-authorized reuse: yj-yu/kaist-rpg campus-roads.js,
 // blob 540a997d362ac091fdeb71bc826bbce32d9b979f, pavementMaterial procedural aggregate + repair seal.
@@ -616,18 +629,18 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  }
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<streetSegmentMinimum(drape,deck,t))continue;
   // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+  // closes terminal road wedges with a fan. Reuse UW's narrower bend fan
+  // at the shared endpoint of mapped circular junctions, not a full cap
+  // that could encroach on a traffic island. No coordinate snapping.
+  const next=points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
+   t.area!=='yes'&&points.length>=4&&b[0]===points[0][0]&&b[1]===points[0][1]?points[1]:null);
+  // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
   // builds the bridge ribbon independently of lane paint. A reviewed deck
   // must remain solid even if a refreshed OSM record acquires crossing tags.
   if(deck||!crossing||marking==='surface'){
    // At driveway mouths, keep the through street above overlapping access-way ribbons.
    const elevation=!motor?.042:/^(service|living_street)/.test(kind)?.027:.035;
    strip(surface,a,b,w,0,elevation,t,deck);
-   // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
-   // closes terminal road wedges with a fan. Reuse UW's narrower bend fan
-   // at the shared endpoint of mapped circular junctions, not a full cap
-   // that could encroach on a traffic island. No coordinate snapping.
-   const next=points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
-    t.area!=='yes'&&points.length>=4&&b[0]===points[0][0]&&b[1]===points[0][1]?points[1]:null);
    if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&next){
     addRibbonBend(surfaces[surface],a,b,next,w/2,height,elevation+.02,drape);
    }
@@ -706,7 +719,16 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   // SNU roads.js attrOf/hasSide: explicit OSM sidewalks override the fallback.
   // Retain UW's previous default classes; do not invent sidewalks on service roads.
   const sidewalkFallback=/primary|secondary|tertiary|residential/.test(kind);
-  if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck)}
+  if(motor)for(const sign of sidewalkSigns(t,sidewalkFallback)){
+   strip('walk',a,b,1.7,sign*(w/2+.85),.065,t,deck);
+   strip('curb',a,b,.15,sign*(w/2+.075),.09,t,deck);
+   // Same world-space UVs, DEM heights and offsets as the existing strips.
+   // Only connect the exterior of an eligible surface-road bend.
+   if(drape&&!deck&&(!t.bridge||t.bridge==='no')&&next&&!crossing&&t.area!=='yes'){
+    addRibbonBend(surfaces.walk,a,b,next,w/2+1.7,height,.085,drape,w/2,sign);
+    addRibbonBend(surfaces.curb,a,b,next,w/2+.15,height,.11,drape,w/2,sign);
+   }
+  }
   const paintStart=deck?0:crossingGaps.get(crossingLayerKey(a,t))??0;
   const paintEnd=deck?len:len-(crossingGaps.get(crossingLayerKey(b,t))??0);
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
