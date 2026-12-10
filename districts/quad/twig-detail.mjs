@@ -49,6 +49,14 @@ export function addCherryTwigs(T,group,material,rows) {
   // Reuse the KAIST-derived sector LOD already used for Quad blossoms.
   // Preserve closed tapered shoots at distance with three sides instead of five.
   // Near geometry, instance transforms, colors and bark UVs remain unchanged.
-  group.add(treeSectorLOD(T,mesh,createTwigGeometry(T,3)));
+  const farGeometry=createTwigGeometry(T,3);
+  // A regular triangle at the same circumradius has a smaller mean
+  // projected width than the pentagon. Match their perimeter (mean
+  // orthographic width = perimeter / pi) without changing the shared
+  // matrices, height, UVs or near geometry. This is a visual LOD estimate,
+  // not a measured branch diameter; individual viewing angles still differ.
+  const widthScale=5*Math.sin(Math.PI/5)/(3*Math.sin(Math.PI/3));
+  farGeometry.scale(widthScale,1,widthScale);
+  group.add(treeSectorLOD(T,mesh,farGeometry));
   return mesh;
 }

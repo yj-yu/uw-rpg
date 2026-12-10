@@ -131,3 +131,33 @@ test('malformed terminal shoots cannot corrupt the valid mapped geometry or shar
   assert.equal(addCherryTwigs(T,empty,material,invalid),null);
   assert.equal(empty.children.length,0);
 });
+
+export function verifyTwigMeanWidth(T,addCherryTwigs,assert){
+  const group=new T.Group(), material=new T.MeshStandardMaterial();
+  const rows=[{a:new T.Vector3(3,4,-2),b:new T.Vector3(4,5,-1),r:.014}];
+  const near=addCherryTwigs(T,group,material,rows),far=near.parent.levels[1].object;
+  // Compare projected cross-section width over a full rotation using the
+  // actual cylinder vertices, not the correction formula under test.
+  function meanWidth(g){
+    const p=g.attributes.position, n=720;
+    let sum=0;
+    for(let i=0;i<n;i++){
+      const a=i*2*Math.PI/n, x=Math.cos(a),z=Math.sin(a);
+      let lo=Infinity,hi=-Infinity;
+      for(let j=0;j<p.count;j++)if(p.getY(j)<0){
+        const v=p.getX(j)*x+p.getZ(j)*z;
+        lo=Math.min(lo,v);hi=Math.max(hi,v);
+      }
+      sum+=hi-lo;
+    }
+    return sum/n;
+  }
+  const nearWidth=meanWidth(near.geometry), farWidth=meanWidth(far.geometry);
+  const error=Math.abs(farWidth/nearWidth-1);
+  assert(error<1e-4,'mean projected width mismatch: '+error);
+  assert(near.geometry.index.count/3===20 && far.geometry.index.count/3===12,'triangle budget');
+  assert(near.instanceMatrix===far.instanceMatrix && near.instanceColor===far.instanceColor,'shared instances');
+  assert(Number.isFinite(far.boundingSphere.radius),'finite far bounds');
+  return {nearWidth,farWidth,error};
+}
+test('terminal shoot LOD preserves mean projected width without increasing triangle count',()=>verifyTwigMeanWidth(T,addCherryTwigs,assert));
