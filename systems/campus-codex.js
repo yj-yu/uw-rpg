@@ -219,7 +219,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let questFilter='all',questSearch='';
+ let questFilter='all',questSearch='',questSearchField=null;
  let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
  function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
@@ -256,6 +256,18 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   input.onkeyup=e=>e.stopPropagation();
  };
  wireSearchKeys(search,refreshCardFilters);
+ // Directly adapt Gwanak codex-plus.js's F / search shortcut (blob d83f7c6f2dc76a08893538949ec006448d662ffc).
+ // Scope it to the open UW dialog and the currently visible list.
+ search.setAttribute('aria-keyshortcuts','F /');
+ dialog.addEventListener?.('keydown',e=>{
+  if(!dialog.open||e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
+  const target=e.target,tg=target?.tagName;
+  if(/^(INPUT|TEXTAREA|SELECT)$/i.test(tg||'')||target?.isContentEditable)return;
+  if(e.key!=='/'&&e.key!=='f'&&e.key!=='F')return;
+  const q=renderedView==='home'?search:renderedView==='routes'?questSearchField:null;
+  if(!q)return;
+  e.preventDefault();e.stopPropagation();q.focus?.();q.select?.();
+ });
  const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=()=>routeList();const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';// Recheck durable stamps at interaction time (storage events can be delayed).
  resume.onclick=()=>{refreshStamps();refreshGuidance();const card=next();if(card)detail(card,active.id)};// Gwanak tour.js's active-route toggle, adapted to the UW persistent HUD.
  const clearGuidance=create('button','Clear quest guidance');clearGuidance.type='button';clearGuidance.hidden=true;
@@ -335,7 +347,8 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
   // filter mounted rows by collection state, without rebuilding the quest list.
   const questSelect=create('select'),questInput=create('input'),questResults=create('p');
-  questInput.type='search';questInput.placeholder='Search quests or campus stops';questInput.setAttribute('aria-label','Search campus quests');
+  questSearchField=questInput;
+  questInput.type='search';questInput.placeholder='Search quests or campus stops';questInput.setAttribute('aria-label','Search campus quests');questInput.setAttribute('aria-keyshortcuts','F /');
   const refreshQuestFilters=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();};
   questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshQuestFilters();};
   wireSearchKeys(questInput,questInput.oninput);
