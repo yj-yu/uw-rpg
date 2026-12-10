@@ -200,7 +200,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   clockWindow?.removeEventListener?.('focus',refreshDaily);clockWindow?.removeEventListener?.('storage',onStampStorage);document.removeEventListener?.('visibilitychange',refreshDaily);}
  function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);clockWindow?.addEventListener?.('storage',onStampStorage);document.addEventListener?.('visibilitychange',refreshDaily);
   if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
- function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);const restoreFocus=!ok&&document.activeElement===row.children[0];row.style.display=ok?'':'none';if(ok)n++;if(restoreFocus)search.focus?.({preventScroll:true});}results.textContent=n+' matching cards';}
+ function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);const restoreFocus=!ok&&document.activeElement===row.children[0];const display=ok?'':'none';if(row.style.display!==display)row.style.display=display;if(ok)n++;if(restoreFocus)search.focus?.({preventScroll:true});}setText(results,n+' matching cards');}
  search.oninput=filter.onchange=category.onchange=applyFilter;
  const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Show a retry in every codex view; no new save namespace or repeat quiz required.
  const saveStatus=create('p'),retry=create('button','Retry stamp save');
@@ -282,20 +282,20 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    return ()=>{
     const n=routeProg(route,stamps),suggested=nextRallyCard(route,stamps,landmarks);
     const missing=stops.filter(([card])=>!stamps[card.id]&&!available(card)).length;
-    count.textContent=n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':'');meter.value=n;
-    suggestedNote.hidden=!suggested;suggestedNote.textContent=suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'';
-    missingNote.hidden=!missing;missingNote.textContent=missing?missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.':'';
-    const isActive=active===route;follow.textContent=isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name;
+    setText(count,n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':''));if(meter.value!==n)meter.value=n;
+    suggestedNote.hidden=!suggested;setText(suggestedNote,suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'');
+    missingNote.hidden=!missing;setText(missingNote,missing?missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.':'');
+    const isActive=active===route;setText(follow,isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name);
     const disabled=!isActive&&!suggested,restoreFollowFocus=disabled&&document.activeElement===follow;
     follow.disabled=disabled;
     // A completed/unavailable quest still has readable fact buttons.
     if(restoreFollowFocus)stops[0]?.[1].focus?.({preventScroll:true});
-    for(const [card,b,note] of stops){b.textContent=(stamps[card.id]?'✓ ':'')+card.title;note.textContent=(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[card.id]?'Collected':instruction(card));}
+    for(const [card,b,note] of stops){setText(b,(stamps[card.id]?'✓ ':'')+card.title);setText(note,(card.place?card.place+' · ':'Knowledge quiz · ')+(stamps[card.id]?'Collected':instruction(card)));}
    };
   });
   refreshRoutes=()=>{
-   const milestones=codexMilestones(stamps);milestoneCount.textContent=milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned';
-   milestones.forEach((m,i)=>{milestoneRows[i].textContent=(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal});
+   const milestones=codexMilestones(stamps);setText(milestoneCount,milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned');
+   milestones.forEach((m,i)=>{setText(milestoneRows[i],(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal)});
    updates.forEach(update=>update());
   };
   refreshRoutes();routeIntro.focus?.({preventScroll:true});
@@ -311,8 +311,8 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const current=dailyCampusSpotlight(landmarks,dailyNow());featured=current.card;
    if(!featured&&document.activeElement===view)search.focus?.({preventScroll:true});
    section.hidden=view.disabled=!featured;
-   label.textContent=featured?current.date+' · '+featured.place+' · '+featured.title:'';
-   note.textContent=featured?(stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured)):'';
+   setText(label,featured?current.date+' · '+featured.place+' · '+featured.title:'');
+   setText(note,featured?(stamps[featured.id]?'Stamp collected — revisit the fact.':instruction(featured)):'');
   };
   // Revalidate on click too: a map update may precede the foreground timer.
   view.onclick=()=>{refreshSpotlight?.();if(featured)detail(featured)};
