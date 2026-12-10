@@ -216,3 +216,32 @@ test('petal scaling has a continuous slope at the full-size transition',()=>{
     assert(Math.abs(scale(f+epsilon)-scale(f))/epsilon<.01);
   }
 });
+
+test('terrain contact eases the card scale continuously without changing its center',()=>{
+  const row={x:0,z:0,anchorY:9,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const age=4,baseline=pose(row,age,()=>5),[x,y,z]=baseline.position;
+  const clearance=.75*row.size,span=2.5*row.size;
+  const scale=t=>{
+    const surface=y-clearance-span*t;
+    const h=(px,pz)=>Math.hypot(px-x,pz-z)<.08?surface:5;
+    const p=pose(row,age,h);
+    assert.deepEqual(p.position,baseline.position);
+    assert(p.position[1]>=surface+.75*p.scale[0]-1e-9);
+    return p.scale[0]/row.size;
+  };
+  for(const t of [.1,.25,.5,.75,.9])assert(Math.abs(scale(t)-t*t*(3-2*t))<1e-9);
+  assert(scale(.0001)<1e-6);
+  assert(1-scale(.9999)<1e-6);
+});
+test('uphill card-edge contact uses the same eased fade without raising the petal',()=>{
+  const row={x:0,z:0,anchorY:9,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const age=9.8,baseline=pose(row,age,()=>5),[x,y,z]=baseline.position;
+  const clearance=.75*row.size,span=2.5*row.size,t=.12;
+  const surface=y-clearance-span*t;
+  assert(surface>5);
+  const h=(px,pz)=>Math.hypot(px-x-clearance,pz-z)<.005?surface:5;
+  const p=pose(row,age,h);
+  assert.deepEqual(p.position,baseline.position);
+  assert(Math.abs(p.scale[0]/row.size-t*t*(3-2*t))<1e-9);
+  assert(p.position[1]>=surface+.75*p.scale[0]-1e-9);
+});
