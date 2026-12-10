@@ -890,10 +890,10 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  }
 }
 
-// Direct KAIST roadside shrub donor, not the generic three-lobe tree crown.
+// Direct KAIST roadside shrub with a rescaled off-axis donor crown lobe.
 {
  const g=villageShrubGeometry(T),p=g.attributes.position;
- assert.equal(p.count,480);
+ assert.equal(p.count,720);
  assert.equal(g.attributes.normal.count,p.count);
  assert.equal(g.attributes.color.count,p.count);
  assert([...g.attributes.color.array].every(Number.isFinite));
@@ -1231,8 +1231,8 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.deepEqual(n.slice(6,9),[0,0,1]);
  assert.deepEqual(n.slice(12,15),[0,1,0]);
  const g=villageShrubGeometry(T),pos=g.attributes.position,normal=g.attributes.normal;
- assert.equal(pos.count,480);assert.equal(normal.count,pos.count);
- for(let lobe=0;lobe<2;lobe++){
+ assert.equal(pos.count,720);assert.equal(normal.count,pos.count);
+ for(let lobe=0;lobe<3;lobe++){
   const seen=new Map();
   for(let i=lobe*240;i<(lobe+1)*240;i++){
    const a=new T.Vector3().fromBufferAttribute(normal,i);
@@ -1788,3 +1788,32 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  }
  console.log('Village explicit garden surface and plant eligibility fixtures passed');
 }
+
+ // The additional off-axis lobe must retain real 3D volume, not duplicate
+ // the first two. Instance normalization preserves the reserved site envelope.
+ {
+  const g=villageShrubGeometry(T),p=g.attributes.position;
+  const mean=(start)=>{const v=new T.Vector3();for(let j=start;j<start+240;j++)v.add(new T.Vector3().fromBufferAttribute(p,j));return v.multiplyScalar(1/240);};
+  const a=mean(0),b=mean(240),c=mean(480);
+  assert(c.x>a.x&&c.x>b.x&&c.z>a.z&&c.z>b.z);
+  assert(c.distanceTo(a)>.3&&c.distanceTo(b)>.5);
+  const material=new T.MeshStandardMaterial({vertexColors:true});
+  for(const turn of [0,.13,.37,.62,.88]){
+   const height=(x,z)=>2+.15*(x-1000)-.12*(z+800);
+   const s={id:1,x:1000,z:-800,y:2,radius:.65,h:.7,turn,tone:.5};
+   const mesh=addVillageGardenShrubs(T,new T.Scene(),[s],material,height),m=new T.Matrix4(),v=new T.Vector3();
+   assert(mesh&&mesh.count===1);mesh.getMatrixAt(0,m);
+   let minGap=Infinity,maxRadius=0;
+   for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+    v.fromBufferAttribute(mesh.geometry.attributes.position,i).applyMatrix4(m);
+    maxRadius=Math.max(maxRadius,Math.hypot(v.x-s.x,v.z-s.z));
+    minGap=Math.min(minGap,v.y-height(v.x,v.z));
+   }
+   assert(Math.abs(maxRadius-s.radius)<.0002);
+   assert(Math.abs(minGap+.035)<.0002);
+   assert(Math.abs(mesh.geometry.boundingBox.max.y-1)<.0002);
+   mesh.geometry.dispose();mesh.dispose();
+  }
+  material.dispose();g.dispose();
+  console.log('Village off-axis shrub lobe and bounded terrain support verified');
+ }

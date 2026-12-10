@@ -956,6 +956,11 @@ export function villageShrubGeometry(T) {
       }
       lobe(0, 0.44, 0, 1.05, 0.57, 0.88, "#637743");
       lobe(-0.47, 0.35, 0.02, 0.67, 0.4, 0.71, "#566e40");
+      // Reuse the third, off-axis KAIST crownGeometry lobe (campus-planting.js
+      // blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5), rescaled to the
+      // roadside shrub's central lobe. The existing instance normalization
+      // retains the mapped site's full horizontal radius and height.
+      lobe(0.378, 0.3488, 0.2464, 0.6825, 0.3819, 0.6072, "#637743");
       const geo = new T.BufferGeometry();
       for (const [name, list] of [
         ["position", positions],
