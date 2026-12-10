@@ -1442,6 +1442,19 @@ for(const b of hits){
     assert(normal(q)+q.d/2>a.d/2+.10);
    }
   }
+  const revealHeads=p.panels.filter(a=>a.workshopRevealHead);
+  assert.equal(revealHeads.length,wp.length);
+  for(const a of wp){
+   const match=revealHeads.filter(q=>q.angle===a.angle&&
+    Math.abs(q.x-a.x-.005*Math.sin(a.angle))<1e-7&&
+    Math.abs(q.z-a.z-.005*Math.cos(a.angle))<1e-7&&
+    Math.abs(q.y-q.ht/2-(a.y+a.ht/2))<1e-8);
+   assert.equal(match.length,1);
+   const q=match[0];
+   assert.equal(q.mat,'iebBrick');assert.equal(q.d,.30);
+   assert.equal(q.ht,.04);assert(Math.abs(q.w-a.w-.08)<1e-8);
+   assert(q.y+q.ht/2<p.h/5*.93);
+  }
   const workshopSills=p.panels.filter(a=>a.workshopSill);
   assert.equal(workshopSills.length,wp.length);
   for(const a of wp){
