@@ -1472,3 +1472,19 @@ test('construction-prefixed primary way falls back to the verified west trail wi
   assert(p);assert.equal(p.osmId,west.id);
   assert.equal(p.name,select({...world,roads:[trail]},open,()=>7)[0].name);
 });
+
+test('journal turns validated approaches into a reproducible grade comparison',()=>{
+  const h=x=>x<=10?6+(x-10)*.05:6+(x-10)*.15;
+  const [p]=append([],gradeWorld,open,terrainStub(h));
+  assert(p.story.includes('primary maximum sampled grade is 10.0 percentage points lower.'));
+  assert(p.story.includes('compare cumulative ascent as well as maximum grade; neither determines accessibility'));
+  const [tie]=append([],gradeWorld,open,terrainStub(x=>6+x*.1));
+  assert(tie.story.includes('maximum sampled grades match at the displayed precision.'));
+  assert(!tie.story.includes('percentage points lower'));
+});
+test('journal explicitly distinguishes an unavailable independent second entry',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>x<=10?6:6+(x-10)*.5));
+  assert(p);assert.equal(p.alternativeApproach,undefined);
+  assert(p.story.includes('no second independent six-metre approach was validated.'));
+  assert(!p.story.includes('percentage points lower'));
+});
