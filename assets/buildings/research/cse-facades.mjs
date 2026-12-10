@@ -203,6 +203,16 @@ export function researchPlan(b) {
       }
       add("iebTrim",t,cy,.045,ht-.12,.075,.185);
       panels.at(-1).workshopGlazing="mullion";
+      // UW's courtyard exterior shows horizontal dark divisions in the tall
+      // workshop glazing. Fit two estimated 50 mm rails to the clear spans
+      // between the existing center mullion and perimeter jambs.
+      if(w>.145&&ht>.20){
+       const span=(w-.145)/2;
+       for(const side of [-1,1]){
+        add("iebTrim",t+side*(.045/2+span/2),cy+ht*.22,span,.05,.075,.185);
+        panels.at(-1).workshopGlazing="transom";
+       }
+      }
       // East elevation (Lara Swimmer/Esto): the dark workshop glazing reads
       // as recessed behind narrow masonry returns. Add relief outside the
       // existing dark casing, rather than carving the authoritative shell.

@@ -1399,7 +1399,7 @@ for(const b of hits){
   // East-facing workshop glazing: tall visual cues, no collision edits.
   const workshop=p.panels.filter(a=>a.workshopGlazing);
   const wp=workshop.filter(a=>a.workshopGlazing==='pane');
-  assert(wp.length>0);assert.equal(workshop.length,wp.length*6);
+  assert(wp.length>0);assert.equal(workshop.length,wp.length*8);
   for(const a of wp){
    const fh=p.h/5;
    assert(Math.sin(a.angle)>.65);assert(Math.abs(a.ht-fh*.84)<1e-8);
@@ -1407,13 +1407,24 @@ for(const b of hits){
    const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
    const normal=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
    const trim=workshop.filter(q=>q.mat==='iebTrim'&&q.angle===a.angle&&Math.abs(normal(q)-.04)<1e-8&&Math.abs(along(q))<a.w/2);
-   assert.equal(trim.length,5);
+   assert.equal(trim.length,7);
    const jambs=trim.filter(q=>q.workshopGlazing==='jamb'),rails=trim.filter(q=>q.workshopGlazing==='rail'),mullions=trim.filter(q=>q.workshopGlazing==='mullion');
    assert.equal(jambs.length,2);assert.equal(rails.length,2);assert.equal(mullions.length,1);
    for(const q of jambs){assert(Math.abs(Math.abs(along(q))-(a.w/2-.025))<1e-8);assert.equal(q.ht,a.ht);}
    for(const q of rails){assert(Math.abs(q.y-a.y)>0);assert(Math.abs(Math.abs(q.y-a.y)-(a.ht/2-.03))<1e-8);assert(Math.abs(along(q))<1e-8);}
    assert(Math.abs(along(mullions[0]))<1e-8);
    assert.equal(mullions[0].ht,a.ht-.12);
+   const transoms=trim.filter(q=>q.workshopGlazing==='transom').sort((u,v)=>along(u)-along(v));
+   assert.equal(transoms.length,2);
+   for(const [i,q] of transoms.entries()){
+    assert.equal(q.ht,.05);assert.equal(q.d,.075);
+    assert(Math.abs(q.y-a.y-a.ht*.22)<1e-8);
+    assert(Math.abs(q.w-(a.w-.145)/2)<1e-8);
+    assert(Math.abs(Math.abs(along(q))-q.w/2-.0225)<1e-8);
+    assert(Math.abs(Math.abs(along(q))+q.w/2-(a.w/2-.05))<1e-8);
+    assert(q.y+q.ht/2<a.y+a.ht/2-.06);
+    assert(q.y-q.ht/2>a.y-a.ht/2+.06);
+   }
   }
   const reveals=p.panels.filter(a=>a.workshopReveal);
   assert.equal(reveals.length,wp.length*2);
