@@ -2002,3 +2002,53 @@ console.log('OSM motorway direction and paint:',motorwayDirectionRegression(stre
  }
  console.log('SNU N22 crossing material rain/dry assertions:',checks);
 }
+
+ 
+// KAIST duplicate-station filtering before the UW bend fan: use actual
+// Three.js meshes on a sloped DEM. Exact repeats cannot remove outer paving
+// wedges or alter paint phase. Keep the raw OSM array and short segments.
+{
+ const {streetRibbonPoints,buildStreets}=await import('../systems/streets.js');
+ const T=await import('three');
+ const points=[[-6,-4],[0,-4],[0,4],[6,4]];
+ const duplicate=[points[0],points[0],points[1],points[1],points[1],points[2],points[3],points[3]];
+ const snapshot=JSON.stringify(duplicate);
+ assert.deepEqual(streetRibbonPoints(duplicate),points);
+ const short=[[0,0],[.002,0],[.002,0],[.003,0]];
+ assert.deepEqual(streetRibbonPoints(short),[short[0],short[1],short[3]]);
+ const round=[...points,points[0]];
+ assert.deepEqual(streetRibbonPoints(round),round);
+ const h=(x,z)=>.03*x+.02*z;
+ const ground=new T.PlaneGeometry(40,40,10,10);ground.rotateX(-Math.PI/2);
+ const render=p=>{
+  const scene=new T.Scene();
+  buildStreets(T,scene,[{id:1,tags:{highway:'residential',lanes:'2',width:'6',sidewalk:'no'},points:p}],h,ground);
+  const meshes=scene.children.filter(m=>m.name.startsWith('DEM-draped street '));
+  assert(meshes.some(m=>m.name==='DEM-draped street asphalt'));
+  return meshes.map(m=>({name:m.name,position:Array.from(m.geometry.attributes.position.array),index:Array.from(m.geometry.index.array)}));
+ };
+ assert.deepEqual(render(duplicate),render(points));
+ assert.equal(JSON.stringify(duplicate),snapshot);
+ // At-grade strips accept 1 mm segments, so an outer bend must use the
+ // same minimum. Check an exposed point in the actual indexed asphalt
+ // triangles, rather than relying on the vertex count of overlapping strips.
+ const covers=(mesh,x,z)=>{
+  const {position,index}=mesh;
+  const cross=(a,b)=>(position[b*3]-position[a*3])*(z-position[a*3+2])-
+   (position[b*3+2]-position[a*3+2])*(x-position[a*3]);
+  for(let i=0;i<index.length;i+=3){
+   const [a,b,c]=index.slice(i,i+3);
+   const signs=[cross(a,b),cross(b,c),cross(c,a)];
+   if(signs.every(v=>v>1e-7)||signs.every(v=>v< -1e-7))return true;
+  }
+  return false;
+ };
+ for(const side of [-1,1])for(const length of [.002,.02,.049,1]){
+  const p=[[-5,0],[0,0],[0,side*length],[0,side*5]];
+  for(const path of [p,[...p].reverse()]){
+   const asphalt=render(path).find(m=>m.name==='DEM-draped street asphalt');
+   assert(covers(asphalt,1.13,-side*.91),'outer bend coverage at '+length+' m');
+  }
+ }
+ console.log('KAIST repeated-station adaptation: exact sloped street mesh and lane paint equality passed');
+}

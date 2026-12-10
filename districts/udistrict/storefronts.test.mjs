@@ -2099,3 +2099,27 @@ assert.deepEqual(vacantVaried.positions,variedGlass.positions);
 assert.deepEqual(vacantVaried.materialIndices,variedGlass.materialIndices);
 for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  assert.equal(vacantVaried.colors[j*3+k],variedGlass.colors[j*3+k]*.65);
+
+ 
+// Match main's DEM pavement outer fan at sub-5 cm legs and repeated stations.
+// These are synthetic clearance fixtures, not new surveyed Seattle geometry.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const full=planStorefronts(source);
+ assert.deepEqual(full[0].visibleBays,[0,1,2,3]);
+ for(const h of [0,.002,.02,.03]){
+  const points=[[3,-2.35],[4.5,-.85],[4.5+h,-.85-h],[6,-2.35]];
+  const road={id:2,tags:{highway:'service',width:'2',sidewalk:'no'},points};
+  const input=r=>({...source,roads:[...source.roads,r]});
+  const snapshot=JSON.stringify(road);
+  const partial=planStorefronts(input(road));
+  assert.deepEqual(partial[0].visibleBays,[0,2,3]);
+  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+  assert.deepEqual(planStorefronts(input({...road,points:[...points].reverse()})),partial);
+  assert.deepEqual(planStorefronts(input({...road,points:points.map(([x,z])=>[x,z-1])})),full);
+  assert.deepEqual(planStorefronts(input({...road,points:[...points,null]})),full);
+  assert.equal(JSON.stringify(road),snapshot);
+  for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'}])
+   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tags}})),full);
+ }
+}

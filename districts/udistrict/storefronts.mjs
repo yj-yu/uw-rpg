@@ -1,5 +1,5 @@
 import {triangleHeight} from '../../systems/terrain.js';
-import {streetVisualWidth,sidewalkSigns,validStreetPath} from '../../systems/streets.js';
+import {streetVisualWidth,sidewalkSigns,validStreetPath,streetRibbonPoints,markedCycleCrossing} from '../../systems/streets.js';
 import {validParcelRing} from '../../systems/landcover.js';
 import {footprintFoundation} from '../../systems/building-batches.js';
 // District-only enhancement of the existing UW building batches. OSM mapped retail footprints, not photo-reconstructed facades.
@@ -203,8 +203,11 @@ export function planStorefronts(world,batchedIds){
   if(!Number.isFinite(width)||width<=0)continue;
   const sides=motor?sidewalkSigns(t,/primary|secondary|tertiary|residential/.test(kind)):[];
   const left=width/2+(sides.includes(-1)?1.7:0),right=width/2+(sides.includes(1)?1.7:0);
-  for(let i=1;i<road.points.length;i++){
-   const a=road.points[i-1],b=road.points[i];
+  // Match the DEM renderer's KAIST-derived exact duplicate removal.
+  // Do not collapse crossing stations or closed area outlines.
+  const points=t.area!=='yes'&&t.footway!=='crossing'&&!markedCycleCrossing(t)?streetRibbonPoints(road.points):road.points;
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i];
    if(!station(a)||!station(b))continue;
    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
    if(!Number.isFinite(len)||len<.001)continue;
@@ -221,12 +224,13 @@ export function planStorefronts(world,batchedIds){
    // leave an untested gap at a bend. Use the same angle threshold and tessellation as the actual
    // road mesh, not a new road alignment or an inferred sidewalk corner.
    if(motor||walk){
-    const c=road.points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&
-     road.points.length>=4&&b[0]===road.points[0][0]&&b[1]===road.points[0][1]?road.points[1]:null);
+    const c=points[i+1]??(motor&&['roundabout','circular'].includes(t.junction)&&t.area!=='yes'&&
+     points.length>=4&&b[0]===points[0][0]&&b[1]===points[0][1]?points[1]:null);
     if(station(c)){
      const vx=c[0]-b[0],vz=c[1]-b[1],second=Math.hypot(vx,vz);
      const turn=Math.atan2(dx*vz-dz*vx,dx*vx+dz*vz);
-     if(len>=.05&&Number.isFinite(second)&&second>=.05&&Math.abs(turn)>=.025&&Math.abs(turn)<=Math.PI-.05){
+     // The surveyed DEM bend now has the same 1 mm guard as its strips (#302).
+     if(len>=.001&&Number.isFinite(second)&&second>=.001&&Math.abs(turn)>=.025&&Math.abs(turn)<=Math.PI-.05){
       const angle=Math.atan2(dz,dx)-Math.sign(turn)*Math.PI/2;
       const pieces=Math.ceil(Math.abs(turn)/.38),p=[b];
       for(let j=0;j<=pieces;j++){
