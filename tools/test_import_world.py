@@ -5,6 +5,7 @@ import pathlib
 import tempfile
 import unittest
 from unittest.mock import patch
+from http.client import IncompleteRead, RemoteDisconnected
 
 import import_world as world
 
@@ -33,6 +34,27 @@ class OverpassTests(unittest.TestCase):
         with patch.object(world, "urlopen", return_value=io.BytesIO(b"\xff")):
             with self.assertRaisesRegex(SystemExit, "^Provider returned invalid JSON$"):
                 world.request("https://example.invalid/")
+
+    def test_interrupted_response_is_sanitized(self):
+        for error in (IncompleteRead(b"private body", 12),
+                      RemoteDisconnected("private URL"),
+                      ConnectionResetError("private URL")):
+            with self.subTest(error=type(error).__name__):
+                with patch.object(world, "urlopen", side_effect=error):
+                    with self.assertRaisesRegex(SystemExit, "^Provider network error$"):
+                        world.request("https://example.invalid/?private=1")
+
+    def test_interrupted_body_fails_over_to_next_mirror(self):
+        class BrokenBody(io.BytesIO):
+            def read(self, *args, **kwargs):
+                raise IncompleteRead(b"partial response", 12)
+
+        good = [way()]
+        with patch.object(world, "urlopen", side_effect=[
+            BrokenBody(), io.BytesIO(json.dumps({"elements": good}).encode())
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("query", "core", True), good)
+            self.assertEqual(provider.call_count, 2)
 
     def test_invalid_json_fails_over(self):
         good = [way()]
