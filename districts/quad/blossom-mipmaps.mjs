@@ -96,7 +96,15 @@ export function blossomMipmaps(data, size) {
       }
       mip = next.slice();
       if (cutoff !== threshold) for (let i = 3; i < mip.length; i += 4) {
-        mip[i] = Math.min(255, Math.floor(next[i] * threshold / cutoff));
+        const a = next[i];
+        // Keep both endpoints and the selected cutout threshold. A global
+        // multiplier crushes dense cores when lowering coverage, and clips
+        // distinct high-alpha texels when boosting it. The original box
+        // filter and coverage histogram remain unchanged.
+        mip[i] = a < cutoff
+          ? Math.floor(a * threshold / cutoff)
+          : cutoff === 255 ? 255
+          : threshold + Math.floor((a - cutoff) * (255 - threshold) / (255 - cutoff));
       }
     }
     levels.push({data:mip, width:n, height:n});
