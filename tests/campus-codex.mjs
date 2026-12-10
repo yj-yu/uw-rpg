@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,69);
+assert.ok(denny);assert.equal(LORE.length,72);
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -662,7 +662,7 @@ console.log('Category, reconciled rally, and cross-build stamp persistence tests
   assert.ok(hasText('Welcome Week Walk · Visit Husky Union Building'));
   doc.visibilityState='hidden';
   values.set(key,'{"founding":true,"quad":true,"odegaard":true,"hub-rso":true,"future-stamp":true}');
-  winEvents.get('storage')({key});assert.equal(view.count,3);
+  winEvents.get('storage')({key});assert.equal(view.count,4);assert.equal(view.nextTarget,null);assert.ok(hasText('Welcome Week Walk · Visit Husky Union Building'));
   doc.visibilityState='visible';docEvents.get('visibilitychange')();
   assert.equal(view.count,4);assert.equal(view.nextTarget,null);assert.ok(hasText('Quest complete!'));
   assert.equal(find('Writing and research help'),answer);
@@ -1266,3 +1266,35 @@ console.log('The Impossible Schedule: mapped targets, quiz gating, daily rotatio
   }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
  }
  console.log('Hidden codex storage sync keeps HUD and recovered save controls current');
+
+// The Centennial Broadcast: preserve existing IDs and use mapped exterior targets.
+{
+ const rally=RALLIES.find(r=>r.id==='centennial-broadcast');
+ assert.ok(rally.story.startsWith('Fictional activity:'));
+ const cards=rally.stops.map(id=>LORE.find(c=>c.id===id));
+ assert.deepEqual(cards.map(c=>c.place),['Husky Union Building','Allen Library','Meany Hall']);
+ assert.equal(nextRallyCard(rally,{},[]),null);
+ store.set('uw-campus-codex-v1',JSON.stringify({founding:true,'future-stamp':true}));
+ store.delete('uw-campus-codex-active-v1');
+ const state={state:{visited:[]}};
+ let view=mountCodex({progress:state,landmarks});view.open();
+ button('Campus quests');button('Follow The Centennial Broadcast');
+ for(const card of cards){
+  const target=landmarks.find(p=>p.name===card.place);
+  assert.ok(target?.osmId);assert.ok(!blocked(target.x,target.z,1));
+  assert.equal(view.nextTarget.name,card.place);
+  const before=view.count;
+  button('Next quest step');assert.ok(has('Real campus fact:'));
+  button(card.options[(card.answer+1)%3]);assert.equal(view.count,before);
+  button(card.options[card.answer]);assert.equal(view.count,before);assert.ok(has('Visit '+card.place));
+  state.state.visited.push(card.place);button(card.options[card.answer]);assert.equal(view.count,before+1);
+  button(card.options[card.answer]);assert.equal(view.count,before+1);
+  const pool=LORE.filter(c=>c.place===card.place&&c.source&&!c.fiction);
+  const rotation=pool.map((_,i)=>dailyCampusSpotlight([{name:card.place}],new Date(Date.UTC(2026,11,1+i,20))).card.id);
+  assert.ok(rotation.includes(card.id));
+ }
+ assert.equal(view.nextTarget,null);assert.ok(has('Quest complete!'));
+ view=mountCodex({progress:state,landmarks});view.open();assert.equal(view.count,4);
+ const saved=JSON.parse(store.get('uw-campus-codex-v1'));assert.ok(saved.founding&&saved['future-stamp']);assert.ok(cards.every(c=>saved[c.id]));
+}
+console.log('The Centennial Broadcast: mapped targets, quiz gating, daily rotation and durable saves passed');
