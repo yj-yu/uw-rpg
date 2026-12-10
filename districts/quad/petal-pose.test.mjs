@@ -27,13 +27,13 @@ test('mapped grove poses preserve centimeter-scale depth and DEM clearance',()=>
     const [px,py,pz]=p.position;
     const start=age-fall/row.speed, end=start+1/row.speed;
     const releaseAngle=row.angle+start*.81, landingAngle=row.angle+8+end*.81;
-    const release=height(row.x+Math.sin(releaseAngle)*.31,row.z+Math.cos(releaseAngle*.77)*.35)+.13+row.reach;
-    const landing=height(row.x+1.12+Math.sin(landingAngle)*.31,row.z+Math.cos(landingAngle*.77)*.35-.74)+.13;
+    const release=height(row.x+Math.sin(releaseAngle)*.31,row.z+Math.cos(releaseAngle*.77)*.35)+.75*row.size+row.reach;
+    const landing=height(row.x+1.12+Math.sin(landingAngle)*.31,row.z+Math.cos(landingAngle*.77)*.35-.74)+.75*row.size;
     const expected=release+(landing-release)*fall;
     assert(release>landing, 'mapped Quad trajectory must descend');
-    assert(Math.abs(py-Math.max(height(px,pz)+.13,expected))<1e-9);
-    assert(py>=height(px,pz)+.13-1e-9);
-    if(expected<=height(px,pz)+.13)assert.equal(p.scale[0],0);
+    assert(Math.abs(py-Math.max(height(px,pz)+.75*row.size,expected))<1e-9);
+    assert(py>=height(px,pz)+.75*row.size-1e-9);
+    if(expected<=height(px,pz)+.75*row.size)assert.equal(p.scale[0],0);
     assert(p.scale.every(s=>s===p.scale[0]&&s>=0&&s<=row.size));
     assert(.28*p.scale[2]<=.01736+1e-10);
   }
@@ -59,7 +59,7 @@ test('airborne descent follows fixed cycle endpoints on a sloped DEM',()=>{
   let previous=Infinity, visible=0;
   for(let i=0;i<1000;i++){
     const p=pose(row,i*.0099,slope),[x,y,z]=p.position;
-    assert(y>=slope(x,z)+.13-1e-9);
+    assert(y>=slope(x,z)+.75*row.size-1e-9);
     if(p.scale[0]>0){
       assert(y<=previous+1e-9,'visible petal must not rise with the slope');
       previous=y;visible++;
@@ -67,7 +67,7 @@ test('airborne descent follows fixed cycle endpoints on a sloped DEM',()=>{
   }
   assert(visible>900);
   const flat=pose(row,4,()=>5);
-  assert(Math.abs(flat.position[1]-(5+.13+3.6*.6))<1e-9);
+  assert(Math.abs(flat.position[1]-(5+.75*row.size+3.6*.6))<1e-9);
 });
 test('a terrain ridge occludes a petal instead of pushing visible geometry upward',()=>{
   const row={x:0,z:0,phase:0,speed:.1,angle:0,reach:3.6,size:.045};
@@ -76,7 +76,7 @@ test('a terrain ridge occludes a petal instead of pushing visible geometry upwar
   const ridge=(px,pz)=>Math.hypot(px-x,pz-z)<.03?9:0;
   const p=pose(row,age,ridge);
   assert.deepEqual(p.scale,[0,0,0]);
-  assert(Math.abs(p.position[1]-9.13)<1e-9);
+  assert(Math.abs(p.position[1]-(9+.75*row.size))<1e-9);
 });
 
 test('static DEM endpoints are sampled only once per fall and refresh on a new cycle or terrain',()=>{
@@ -106,8 +106,28 @@ test('anchored Quad petals start at the generated blossom center and descend to 
     const mid=pose(row,start+.5/row.speed,h);
     assert(mid.position[1]<row.anchorY && mid.scale[0]>0);
     const last=pose(row,start+(1-1e-8)/row.speed,h);
-    assert(Math.abs(last.position[1]-h(last.position[0],last.position[2])-.13)<1e-6);
+    assert(Math.abs(last.position[1]-h(last.position[0],last.position[2])-.75*row.size)<1e-6);
   }
   const old=pose(row,10,h); row.anchorY+=2;
   assert.notEqual(pose(row,10,h).position[1],old.position[1]);
+});
+
+test('petal contact clearance follows live card size, and cached endpoints refresh when it changes',()=>{
+  const h=()=>5;
+  const row={x:0,z:0,anchorY:9,phase:0,speed:.1,angle:.2,reach:3.6,size:.022};
+  // Sample just before landing, not after wrapping to the next release.
+  const age=9.999999;
+  const small=pose(row,age,h);
+  assert(Math.abs(small.position[1]-5-.75*.022)<1e-6);
+  row.size=.062;
+  const large=pose(row,age,h);
+  assert(Math.abs(large.position[1]-5-.75*.062)<1e-6);
+  assert.deepEqual(large,pose({...row},age,h));
+  assert(large.position[1]>small.position[1]);
+  // A rotated card fits within the local radius on level ground.
+  const radius=Math.hypot(.25,.67,.10);
+  for(let i=1;i<1000;i++){
+    const p=pose(row,i*.01,h);
+    assert(p.position[1]-radius*p.scale[0]>=5-1e-9);
+  }
 });
