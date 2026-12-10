@@ -1601,3 +1601,30 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  fallback.dispose();repaired.dispose();ground.dispose();
  console.log('Village distinct overlapping plaza source faces regression passed');
 }
+
+// A rectangular candidate search is only a broad phase for the existing
+// circular Village review scope. Both planting passes and seating must
+// keep the whole decorative footprint inside it, including corner parcels.
+{
+ const origin=[-122.308,47.655], [cx,cz]=villageCenter({origin});
+ const rect=(x,z,w,h)=>[[x,z],[x+w,z],[x+w,z+h],[x,z+h],[x,z]].map(([a,b])=>[cx+a,cz+b]);
+ const clear=()=>false,height=()=>2;
+ for(const [kind,build] of [['garden',villageGardenSites],['outdoor_seating',villageSeatingSites]]){
+  const make=(x,z,w,h)=>({origin,areas:[{id:1,tags:{leisure:kind},points:rect(x,z,w,h)}]});
+  assert.equal(build(make(170,170,10,10),clear,height).length,0);
+  const inside=make(200,0,10,10);
+  assert(build(inside,clear,height).length>0);
+  const edge=make(223,-6,12,12),before=JSON.stringify(edge);
+  for(const s of build(edge,clear,height))
+   assert(inVillage(edge,s.x,s.z,s.radius));
+  assert.equal(JSON.stringify(edge),before);
+ }
+ for(const radius of [.48,.75,1,1.4]){
+  assert(inVillage({origin},cx+229-radius,cz,radius));
+  assert(!inVillage({origin},cx+230.01-radius,cz,radius));
+ }
+ assert(!inVillage({origin},cx,cz,-1));
+ assert(!inVillage({origin},cx,cz,NaN));
+ assert(!inVillage({origin},cx,cz,Infinity));
+ console.log('Village circular planting and seating scope fixtures passed');
+}
