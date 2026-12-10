@@ -41,7 +41,10 @@ const groundLevel = v => v==null || v===0 || (typeof v==='string' && /^[+-]?0+(?
 // or vehicle one-way tags do not imply a pedestrian restriction.
 const nonGroundWalk = t => ['bridge','tunnel','ford','indoor','area','crossing_link'].some(k=>t[k]!=null && t[k]!=='no') ||
   !groundLevel(t.level) || !groundLevel(t.layer) ||
-  ['underground','overground','underwater','roof'].includes(t.location) ||
+  // OSM also represents enclosed features as location=indoor or outdoor=no.
+  // https://wiki.openstreetmap.org/wiki/Tag:location%3Dindoor
+  // https://wiki.openstreetmap.org/wiki/Tag:indoor%3Dyes
+  t.outdoor==='no' || ['indoor','underground','overground','overhead','underwater','roof'].includes(t.location) ||
   t.footway==='crossing' || t.cycleway==='crossing' || t.crossing!=null ||
   ['oneway:foot','foot:oneway'].some(k=>t[k]!=null && t[k]!=='no') ||
   Object.keys(t).some(k=>/^(oneway:foot|foot:oneway):conditional$/.test(k));
