@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {verifyPublishData} from './verify_publish_data.mjs';
-import {appendFlowlineSurface,validateTerrainDataset,osmWaterwayLines,makeTerrain} from '../systems/terrain.js';
+import {appendFlowlineSurface,validateTerrainDataset,osmWaterwayLines,makeTerrain,verifyNhdProvenance} from '../systems/terrain.js';
 import {terrainClip,walkLine} from '../systems/landcover.js';
 import {selectTreeLocations} from '../systems/tree-placement.js';
 import {validStreetPath,n22CrossingProfile} from '../systems/streets.js';
@@ -289,4 +289,28 @@ test('runtime refuses corrupted DEM provenance before constructing terrain meshe
   assert.throws(()=>makeTerrain(null,null,terrain,null),message);
   assert.throws(()=>verifyPublishData(world,terrain),message);
  }
+});
+
+test('runtime refuses contradictory NHD source identity before constructing meshes',()=>{
+ for(const [mutate,message] of [
+  [d=>{d.nhdQuery[48].retrievedFeatures=0},/Incomplete NHD/],
+  [d=>{d.nhdQuery[49].renderedParts=1},/rendered part provenance/],
+  [d=>{d.waterways[0].source.layer=49},/source identity/],
+  [d=>{d.water[0].source=null},/source identity/],
+  [d=>{d.nhdQuery[49].matchedFeatures=d.nhdQuery[49].retrievedFeatures=1},/exceed retrieved/]
+ ]){
+  const {world,terrain}=fixture();mutate(terrain);
+  assert.throws(()=>makeTerrain(null,null,terrain),message);
+  assert.throws(()=>verifyPublishData(world,terrain),message);
+ }
+});
+test('shared NHD validation allows split features and legacy snapshots',()=>{
+ const {world,terrain}=fixture();
+ terrain.water.push({...terrain.water[0]});terrain.nhdQuery[49].renderedParts=3;
+ assert.equal(verifyPublishData(world,terrain,{fresh:true}).water,3);
+ assert.doesNotThrow(()=>verifyNhdProvenance(terrain));
+ delete terrain.nhdQuery;
+ for(const p of [...terrain.water,...terrain.waterways])delete p.source;
+ assert.doesNotThrow(()=>verifyNhdProvenance(terrain));
+ assert.throws(()=>verifyNhdProvenance(terrain,{fresh:true}),/Incomplete NHD/);
 });
