@@ -2401,3 +2401,23 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  const xs=retail.materialIndices[2].map(i=>retail.positions[3*i]);
  assert.ok(close(Math.min(...xs),.32)&&close(Math.max(...xs),2.58));
 }
+
+
+// Each residential window has its own projecting sill, not a shop-wide ledge.
+// Preserve the backing trim and the existing outward drip edge on both windings.
+{
+ const p={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+ const close=(a,b)=>Math.abs(a-b)<1e-8;
+ const ledge=m=>m.materialIndices[1].filter(i=>m.colors[i*3]===.21&&m.colors[i*3+1]===.23&&m.colors[i*3+2]===.24);
+ for(const plan of [p,{...p,a:p.q,q:p.a}]){
+  const mesh=storefrontVertices([plan],()=>0);
+  const vertices=ledge(mesh),xs=vertices.map(i=>mesh.positions[i*3]);
+  assert.ok(vertices.length>0);
+  assert.ok(close(Math.min(...xs),.575)&&close(Math.max(...xs),2.325));
+  assert.ok(close(Math.min(...vertices.map(i=>mesh.positions[i*3+2])),-.075));
+  assert.ok(close(Math.max(...vertices.map(i=>mesh.positions[i*3+2])),-.035));
+ }
+ const retail=storefrontVertices([{...p,residential:false}],()=>0);
+ const xs=ledge(retail).map(i=>retail.positions[i*3]);
+ assert.ok(close(Math.min(...xs),.275)&&close(Math.max(...xs),2.625));
+}
