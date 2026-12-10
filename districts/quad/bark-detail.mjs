@@ -5,9 +5,18 @@
 // TubeGeometry U follows the stem; V wraps around it. Lenticels run along V.
 export function barkReliefPixels(random, size = 128) {
   const pixels = new Uint8Array(size * size * 4);
-  for (let i = 0; i < pixels.length; i += 4) {
-    const h = 124 + Math.round(random() * 12);
-    pixels.set([h,h,h,255], i);
+  // Correlate only the fine bark background along the circumferential V
+  // axis, following Yoshino's horizontal striation. The existing lenticel
+  // pits are applied afterwards, so their dark cores stay sharp. Wrap the
+  // filter at both ends of V, just like the existing SNU repeating sampler.
+  // Preserve one seeded random draw per texel and the original value range.
+  const grain = new Uint8Array(size * size);
+  for (let i = 0; i < grain.length; i++) grain[i] = 124 + Math.round(random() * 12);
+  for (let v = 0; v < size; v++) for (let u = 0; u < size; u++) {
+    const i = v * size + u;
+    const h = Math.round((grain[((v + size - 1) % size) * size + u] +
+      2 * grain[i] + grain[((v + 1) % size) * size + u]) / 4);
+    pixels.set([h,h,h,255], 4*i);
   }
   for (let n = 0; n < 112; n++) {
     const u = Math.floor(random() * size), v = Math.floor(random() * size);
