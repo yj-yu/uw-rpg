@@ -129,8 +129,10 @@ export function villageCenter(world){
  if(!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lon+122.308)>.1||Math.abs(lat-47.655)>.1)return null;
  return [(CENTER[0]-lon)*111320*Math.cos(lat*Math.PI/180),(lat-CENTER[1])*110574];
 }
-export function inVillage(world,x,z){
- const c=villageCenter(world);return !!c&&Math.hypot(x-c[0],z-c[1])<=RADIUS;
+// The existing circular review window also bounds the complete decorative footprint.
+export function inVillage(world,x,z,radius=0){
+ const c=villageCenter(world);return !!c&&Number.isFinite(radius)&&radius>=0&&
+  Math.hypot(x-c[0],z-c[1])+radius<=RADIUS;
 }
 // Reuse the existing Village #35 OSM plaza classification (9a6fb943).
 export function isVillagePlaza(road){
@@ -793,7 +795,7 @@ export function villageGardenSites(world,blocked,height){
  // More specific OSM beds, scrub and artificial turf retain their own landcover.
  const nearPlanting=villagePlantingClearance(world,false);
  // Use the same KAIST parcel and SNU occupancy guards in both passes.
- const free=(px,pz,radius)=>!nearPlanting(px,pz,radius)&&villageFurnitureFootprintFree(world,blocked,px,pz,radius)&&
+ const free=(px,pz,radius)=>inVillage(world,px,pz,radius)&&!nearPlanting(px,pz,radius)&&villageFurnitureFootprintFree(world,blocked,px,pz,radius)&&
   villageFurnitureFlatOK(height,px,pz,radius)&&!sites.some(s=>Math.hypot(px-s.x,pz-s.z)<2.5);
  let seed=346911;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -1122,7 +1124,7 @@ export function villageSeatingSites(world,blocked,height){
   for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){
    const x=x0+(ix+.5)*(x1-x0)/nx,z=z0+(iz+.5)*(z1-z0)/nz;
    const hit=ringClearance(x,z,b.ring);
-   if(!hit.inside||hit.edge<=bestEdge||
+   if(!hit.inside||hit.edge<=bestEdge||!inVillage(world,x,z,radius)||
       !villageFurnitureFootprintFree(world,blocked,x,z,radius)||
       guards.some(fn=>fn(x,z,radius))||dedicated(x,z,radius)||
       !villageFurnitureFlatOK(height,x,z,radius,true)||
