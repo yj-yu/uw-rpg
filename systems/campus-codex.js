@@ -200,13 +200,15 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   clockWindow?.removeEventListener?.('focus',refreshDaily);clockWindow?.removeEventListener?.('storage',onStampStorage);document.removeEventListener?.('visibilitychange',refreshDaily);}
  function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);clockWindow?.addEventListener?.('storage',onStampStorage);document.addEventListener?.('visibilitychange',refreshDaily);
   if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
- function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);row.style.display=ok?'':'none';if(ok)n++}results.textContent=n+' matching cards';}
+ function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);const restoreFocus=!ok&&document.activeElement===row.children[0];row.style.display=ok?'':'none';if(ok)n++;if(restoreFocus)search.focus?.({preventScroll:true});}results.textContent=n+' matching cards';}
  search.oninput=filter.onchange=category.onchange=applyFilter;
  const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=routeList;const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';resume.onclick=()=>{const card=next();if(card)detail(card)};// Show a retry in every codex view; no new save namespace or repeat quiz required.
  const saveStatus=create('p'),retry=create('button','Retry stamp save');
  saveStatus.setAttribute('role','status');saveStatus.tabIndex=-1;retry.type='button';retry.hidden=true;
  const updateSaveControl=()=>{const n=Object.keys(stamps).filter(id=>!saved[id]).length;
-  retry.hidden=!n;saveStatus.textContent=n?n+' stamp(s) not saved yet. Retry before leaving the game.':'';};
+  const restoreRetryFocus=!n&&document.activeElement===retry;
+  retry.hidden=!n;saveStatus.textContent=n?n+' stamp(s) not saved yet. Retry before leaving the game.':restoreRetryFocus?'History stamps saved.':'';
+  if(restoreRetryFocus)saveStatus.focus?.({preventScroll:true});};
  // Reconcile the visible route/card view after merging other-tab stamps.
  retry.onclick=()=>{
   const latest=refreshStamps();
