@@ -745,15 +745,16 @@ function withFieldNotes(target) {
   // Give the player a local fieldwork cue using the already validated path.
   // The compass points from the checkpoint toward its entry, not along a
   // straight-line shortcut or a complete route from the player's position.
+  const primaryConflict=conflicts.includes('Primary'), alternativeConflict=conflicts.includes('Alternative');
   const a=target.approach, entry=a?.points?.[0];
   if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
     const dx=entry[0]-target.x,dz=entry[1]-target.z;
-    const direction=Math.hypot(dx,dz)>=1?
+    const direction=!primaryConflict&&Math.hypot(dx,dz)>=1?
       ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
     const rise=a.netRiseMetres;
     const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
-    if(Number.isInteger(a.arrivalBearingDegrees))
+    if(!primaryConflict&&Number.isInteger(a.arrivalBearingDegrees))
       notes.push('Mapped final-leg walking heading: '+a.arrivalBearingDegrees+'° (north = 0°).');
     if(Number.isFinite(a.entryChordMetres)&&a.entryChordMetres<o.approachMetres-.1)
       notes.push('The mapped approach bends or doubles back: '+a.entryChordMetres.toFixed(1)+' m straight-line separation versus '+o.approachMetres+' m along the path.');
@@ -767,8 +768,10 @@ function withFieldNotes(target) {
   }
   const alt=target.alternativeApproach;
   if(alt){
-    notes.push('Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
-    if(Number.isInteger(alt.arrivalBearingDegrees))
+    notes.push(alternativeConflict?
+      'Alternative model sample: maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path; entry guidance withheld.':
+      'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
+    if(!alternativeConflict&&Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
     // Compare cumulative effort using the same independently validated samples.
@@ -777,25 +780,26 @@ function withFieldNotes(target) {
     // Turn the existing measurements into a reproducible comparison, not
     // an accessibility recommendation. Compare at the displayed precision.
     const difference=Math.round((alt.maxSampledGradePercent-o.maxSampledGradePercent)*10)/10;
-    if(difference>0)
+    if(!conflicts.length&&difference>0)
       notes.push('Local entry comparison: primary maximum sampled grade is '+difference.toFixed(1)+' percentage points lower.');
-    else if(difference===0)
+    else if(!conflicts.length&&difference===0)
       notes.push('Local entry comparison: maximum sampled grades match at the displayed precision.');
     // The gentler maximum absolute grade can still conceal a steeper climb.
     // Use walking-order uphill magnitudes, not signed OSM way directions.
     const uphillDifference=Math.round((o.maxSampledUphillGradePercent-alt.maxSampledUphillGradePercent)*10)/10;
-    if(difference>=0 && uphillDifference>0)
+    if(!conflicts.length&&difference>=0 && uphillDifference>0)
       notes.push('Directional comparison: the alternative has a '+uphillDifference.toFixed(1)+' percentage point lower maximum sampled uphill grade, even though the primary has no greater maximum absolute grade. Compare descent as well; this is not an accessibility recommendation.');
     // Compare cumulative effort at the displayed precision. A single
     // maximum grade cannot tell which entry requires more total climbing.
     const climbDifference=Math.round((a.sampledAscentMetres-alt.sampledAscentMetres)*10)/10;
-    if(climbDifference!==0){
+    if(!conflicts.length&&climbDifference!==0){
       const easier=climbDifference>0?'Alternative':'Primary';
       notes.push('Cumulative ascent comparison: '+easier+' entry has '+Math.abs(climbDifference).toFixed(1)+' m less sampled climbing over the same 6 m path length.');
-    }else{
+    }else if(!conflicts.length){
       notes.push('Cumulative ascent comparison: both entries match at 0.1 m precision.');
     }
-    notes.push('Field task: compare cumulative ascent as well as maximum grade; neither determines accessibility.');
+    if(!conflicts.length)notes.push('Field task: compare cumulative ascent as well as maximum grade; neither determines accessibility.');
+    else notes.push('Local entry comparison withheld because at least one approach conflicts with mapped water or unresolved NHD topology.');
     const alternativeProfile=target.alternativeApproachProfile;
     if(alternativeProfile?.length){
       const elevations=alternativeProfile.map(s=>s.modelElevationMetres);
@@ -812,7 +816,7 @@ function withFieldNotes(target) {
   const alternateSteep=steepIntervalNote(target.alternativeApproachSteepestSection,'Alternative steepest sampled interval');
   if(steep)notes.push(steep);
   if(alt&&alternateSteep)notes.push(alternateSteep);
-  if(alt&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
+  if(alt&&!conflicts.length&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
   const mapped=target.mapEvidence||{}, attributes=[];
