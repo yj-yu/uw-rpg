@@ -1403,3 +1403,46 @@ console.log('Repeated codex activation preserves active view, focus and feedback
 }
 console.log('The Committee of One: mapped targets, quiz gating, daily rotation and durable saves passed');
 
+
+
+ // The quest list filters in place and reconciles completed/followed rows after storage changes.
+ {
+  const prevDoc=globalThis.document,prevStorage=globalThis.localStorage;
+  const key='uw-campus-codex-v1',activeKey='uw-campus-codex-active-v1';
+  const records=new Map();const listeners=new Map();let writes=0;
+  const doc={};
+  class QuestFilterEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false}
+   setAttribute(k,v){this[k]=v} append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+   showModal(){this.open=true} close(){this.open=false} focus(){doc.activeElement=this}
+   contains(el){return this===el||this.children.some(c=>c.contains(el))}
+  }
+  Object.assign(doc,{body:new QuestFilterEl('body'),createElement:t=>new QuestFilterEl(t),visibilityState:'visible',
+   defaultView:{addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:k=>listeners.delete(k)}});
+  try{
+   globalThis.document=doc;globalThis.localStorage={getItem:k=>records.get(k)??null,setItem:(k,v)=>{writes++;records.set(k,v)}};
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}]});view.open();
+   const walk=e=>[e,...e.children.flatMap(walk)],allNodes=()=>walk(doc.body),find=t=>allNodes().find(e=>e.tag==='button'&&e.textContent===t);
+   find('Campus quests').onclick();
+   const select=()=>allNodes().find(e=>e['aria-label']==='Filter campus quests');
+   const rows=()=>allNodes().filter(e=>e.className==='gm-sec');
+   const shown=()=>rows().filter(e=>e.style.display!=='none');
+   const choose=v=>{select().value=v;select().onchange()};
+   const welcome=rows().find(e=>e.children.some(c=>c.textContent==='Welcome Week Walk'));
+   assert.ok(select());assert.equal(shown().length,RALLIES.length);
+   choose('completed');assert.equal(shown().length,0);assert.ok(allNodes().some(e=>e.textContent==='0 / '+RALLIES.length+' quests shown'));
+   choose('unfinished');assert.equal(shown().length,RALLIES.length);
+   find('Follow Welcome Week Walk').onclick();assert.equal(view.nextTarget.name,'The Quad');
+   choose('following');assert.deepEqual(shown(),[welcome]);assert.equal(writes,1);
+   const stop=find('Stop following');stop.focus();stop.onclick();assert.equal(doc.activeElement,select());assert.equal(shown().length,0);assert.equal(writes,2);
+   choose('unfinished');const cardButton=welcome.children.find(e=>e.tag==='button'&&e.textContent==='A Grove in Bloom');assert.ok(cardButton);cardButton.focus();
+   const complete=Object.fromEntries(RALLIES.find(r=>r.id==='welcome').stops.map(id=>[id,true]));
+   records.set(key,JSON.stringify({...complete,'future-stamp':true}));listeners.get('storage')({key});
+   assert.equal(welcome.style.display,'none');assert.equal(doc.activeElement,select());assert.equal(writes,2);
+   choose('completed');assert.ok(shown().includes(welcome));assert.ok(allNodes().includes(welcome));
+   find('All cards').onclick();find('Campus quests').onclick();assert.equal(select().value,'completed');assert.ok(shown().some(e=>e.children.some(c=>c.textContent==='Welcome Week Walk')));
+   assert.equal(records.get(activeKey),'');assert.equal(JSON.parse(records.get(key))['future-stamp'],true);
+   assert.equal(writes,2);
+  }finally{globalThis.document=prevDoc;globalThis.localStorage=prevStorage}
+ }
+ console.log('Quest state filter preserves mounted rows, focus, guidance and saves');
