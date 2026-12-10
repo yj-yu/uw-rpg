@@ -303,6 +303,30 @@ function crossingClearances(roads,bridgeDecks,drape){
  return points;
 }
 
+// SNU roads.js allowed/line (blob 28f85758013625e041b5ce5da5a14b522f88b880):
+// clearance follows the road station, not just its immediately adjacent segment.
+// UW adapts that interval rule to its existing per-way ribbons in two linear
+// sweeps. Existing gap widths, layer matching, bridge exclusions and paint
+// phase remain unchanged. No source vertices or surveyed dimensions are added.
+export function crossingPaintMargins(points,gapAt,minimum){
+ const gaps=points.map(p=>gapAt(p)||0),lengths=points.slice(1).map((p,i)=>{
+  const length=Math.hypot(p[0]-points[i][0],p[1]-points[i][1]);
+  return length>=minimum?length:0;
+ });
+ const left=gaps.slice(),right=gaps.slice();
+ const last=points.length-1;
+ const closed=last>1&&points[0][0]===points[last][0]&&points[0][1]===points[last][1];
+ for(let pass=0;pass<(closed?2:1);pass++){
+  // SNU station intervals are continuous along a road chain. For an
+  // exactly closed OSM way, the first and last station share a vertex.
+  // A second sweep carries the same clearance across that artificial seam.
+  if(pass){left[0]=Math.max(left[0],left[last]);right[last]=Math.max(right[last],right[0]);}
+  for(let i=1;i<=last;i++)left[i]=Math.max(left[i],left[i-1]-lengths[i-1]);
+  for(let i=last-1;i>=0;i--)right[i]=Math.max(right[i],right[i+1]-lengths[i]);
+ }
+ return lengths.map((length,i)=>[left[i],length-right[i+1]]);
+}
+
 // The UW reference shows slim, double-sided signs on the centerline before its crossings.
 function addCrossingSigns(T,scene,poses,height){
  if(!poses.length||typeof document==='undefined')return;
@@ -609,6 +633,8 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet&&
   crossingLayerKey([0,0],t)==='0|0,0'&&(!t.indoor||t.indoor==='no')&&
   (!t.area||t.area==='no')&&(!t.tunnel||t.tunnel==='no');
+ const paintMargins=motor&&!deck&&crossingGaps.size?
+  crossingPaintMargins(points,p=>crossingGaps.get(crossingLayerKey(p,t)),streetSegmentMinimum(drape,deck,t)):null;
  const surface=roadSurface(t,motor);
  // A mapped plaza is a filled surface, not a perimeter road ribbon.
  // A reviewed deck is authoritative even if a refreshed OSM way loses its bridge tag.
@@ -729,8 +755,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
     addRibbonBend(surfaces.curb,a,b,next,w/2+.15,height,.11,drape,w/2,sign);
    }
   }
-  const paintStart=deck?0:crossingGaps.get(crossingLayerKey(a,t))??0;
-  const paintEnd=deck?len:len-(crossingGaps.get(crossingLayerKey(b,t))??0);
+  const [paintStart,paintEnd]=paintMargins?.[i-1]??[0,len];
   if(motor&&lanes>=2&&!oneWay&&!/service|living_street/.test(kind)&&t['lane_markings']!=='no'&&paintEnd>paintStart){
    if(sharedTurn){
     for(const [index,boundary] of sharedTurn.entries()){

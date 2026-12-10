@@ -785,10 +785,19 @@ export function researchPlan(b) {
       // It previously extended into the opaque spandrel and above the glass.
       // Preserve the existing section and lower-ring mapping.
       const framedUpper=cap&&f>0&&w>.42;
-      // Plain upper panes have no perimeter rail: keep the existing vertical
-      // profile within the glass itself, rather than crossing the opaque spandrel.
-      // Section and placement are modeled estimates, not measured window details.
+      // The Allen School exterior and ECO Cladding close-up show the upper
+      // glazing enclosed by dark metal. Reuse the ground curtain-wall framing
+      // section and the lower-ring scaling path. Section sizes are estimates.
       const plainUpper=f>0&&!framedUpper;
+      const upperFrame=plainUpper?Math.min(.055,w*.08,gh*.08):0;
+      if(upperFrame>0){
+       for(const side of [-1,1]){
+        add("black",t+side*(w-upperFrame)/2,cy,upperFrame,gh,.13,.12);
+        panels.at(-1).gatesPlainUpperFrame="jamb";
+        add("black",t,cy+side*(gh-upperFrame)/2,w-2*upperFrame,upperFrame,.13,.12);
+        panels.at(-1).gatesPlainUpperFrame="rail";
+       }
+      }
       // UW Engineering exterior: slim dark perimeter profiles around ordinary
       // ground-level curtain wall bays. Reuse the east-base frame technique;
       // section dimensions are estimated, not measured. Leave entrances intact.
@@ -813,7 +822,7 @@ export function researchPlan(b) {
         panels.at(-1).gatesPlainGroundTransom=true;
        }
       }
-      add("black",t,eastBase||framedUpper||plainUpper||plainGround?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainGround?gh-2*groundFrame:plainUpper?gh:fh*.87,.13,eastBase?.13:.12);
+      add("black",t,eastBase||framedUpper||plainUpper||plainGround?cy:y+fh*.53,.055,eastBase?gh-2*eastFrame:framedUpper?gh-.11:plainGround?gh-2*groundFrame:plainUpper?gh-2*upperFrame:fh*.87,.13,eastBase?.13:.12);
       if(plainGround)panels.at(-1).gatesPlainGroundMullion=true;
       if(eastBase)panels.at(-1).gatesEastFrame="center";
       if(framedUpper)panels.at(-1).gatesUpperMullion=true;
