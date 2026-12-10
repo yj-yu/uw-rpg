@@ -204,3 +204,64 @@ export function walkPolygons(roads) {
   return polygons;
 }
 
+/* Render the union of the existing convex brick ribbons, not stacked coplanar
+ * faces at mapped path crossings. Reuse the KAIST-derived clip/emitFace above;
+ * source ways, widths, DEM sampling, and collision remain untouched. */
+function signedArea(ring) {
+  if (ring.length < 3) return 0;
+  const a = ring[0];
+  let sum = 0;
+  for (let i = 1; i + 1 < ring.length; i++)
+    sum += (ring[i][0]-a[0])*(ring[i+1][1]-a[1]) -
+      (ring[i][1]-a[1])*(ring[i+1][0]-a[0]);
+  return sum / 2;
+}
+function ringBounds(ring) {
+  return [Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),
+    Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))];
+}
+function intersectsBounds(a,b) {
+  return a[0]<b[2] && a[2]>b[0] && a[1]<b[3] && a[3]>b[1];
+}
+function convexPlanes(ring) {
+  const sign = Math.sign(signedArea(ring));
+  return ring.map((a,i) => {
+    const b=ring[(i+1)%ring.length], dx=b[0]-a[0], dz=b[1]-a[1];
+    return p=>sign*(dx*(p[1]-a[1])-dz*(p[0]-a[0]));
+  });
+}
+function subtractConvex(subject, planes) {
+  let inside=subject;
+  for (const plane of planes) {
+    inside=clip(inside,plane);
+    if (inside.length<3) return [subject];
+  }
+  // Adjacent rings sharing an edge require no new vertices.
+  if (Math.abs(signedArea(inside))<=1e-8) return [subject];
+  const pieces=[];
+  inside=subject;
+  for (const plane of planes) {
+    const outside=clip(inside,p=>-plane(p));
+    emitFace(outside,p=>{if(Math.abs(signedArea(p))>1e-8)pieces.push(p);});
+    inside=clip(inside,plane);
+    if(inside.length<3) break;
+  }
+  return pieces;
+}
+export function visibleWalkPolygons(roads) {
+  const rings=walkPolygons(roads), result=[], prior=[];
+  for (const ring of rings) {
+    // Work in the same Quad-local metric frame as the donor clipper.
+    const local=ring.map(toQuad), bounds=ringBounds(local);
+    let fragments=[local];
+    for(const prev of prior) {
+      if (!intersectsBounds(bounds,prev.bounds)) continue;
+      fragments=fragments.flatMap(p=>intersectsBounds(ringBounds(p),prev.bounds)
+        ? subtractConvex(p,prev.planes) : [p]);
+      if(!fragments.length)break;
+    }
+    result.push(...fragments.map(p=>p.map(fromQuad)));
+    prior.push({bounds,planes:convexPlanes(local)});
+  }
+  return result;
+}
