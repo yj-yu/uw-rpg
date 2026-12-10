@@ -240,7 +240,10 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  function startClock(){if(clockRunning)return;clockRunning=true;clockWindow?.addEventListener?.('focus',refreshDaily);document.addEventListener?.('visibilitychange',refreshDaily);
   if(clockWindow?.setInterval)spotlightTimer=clockWindow.setInterval(refreshDaily,30000);}
  function applyFilter(){let n=0;for(const [card,row] of cardRows){const ok=matchesCodexCard(card,stamps,canEarn(card),search.value,filter.value,category.value);const restoreFocus=!ok&&document.activeElement===row.children[0];const display=ok?'':'none';if(row.style.display!==display)row.style.display=display;if(ok)n++;if(restoreFocus)search.focus?.({preventScroll:true});}setText(results,n+' matching cards');}
- search.oninput=filter.onchange=category.onchange=applyFilter;
+ // Gwanak codex-plus.js mounted filter pattern; reconcile UW durable stamps
+ // before filtering, even when a cross-tab storage event is still queued.
+ const refreshCardFilters=()=>{refreshHome(true);refreshSpotlight?.();};
+ search.oninput=filter.onchange=category.onchange=refreshCardFilters;
  // Gwanak ui.js map search (blob 454c580d51516a60fe04de6281f43a90b00bae74):
  // keep gameplay shortcuts out of search fields. Escape clears a query first;
  // when empty, leave the native dialog's Escape-to-close behavior intact.
@@ -252,7 +255,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   };
   input.onkeyup=e=>e.stopPropagation();
  };
- wireSearchKeys(search,applyFilter);
+ wireSearchKeys(search,refreshCardFilters);
  const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=()=>routeList();const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';// Recheck durable stamps at interaction time (storage events can be delayed).
  resume.onclick=()=>{refreshStamps();refreshGuidance();const card=next();if(card)detail(card,active.id)};// Gwanak tour.js's active-route toggle, adapted to the UW persistent HUD.
  const clearGuidance=create('button','Clear quest guidance');clearGuidance.type='button';clearGuidance.hidden=true;
@@ -308,7 +311,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  // Keep existing Gwanak-derived collection filters and route guidance in sync
  // when another tab earns a stamp. Update the existing rows, not the dialog,
  // so the user's search, scroll and keyboard focus survive a foreground refresh.
- function refreshHome(){
+ function refreshHome(forceFilter=false){
   const before=Object.keys(stamps).length,pending=Object.keys(stamps).filter(id=>!saved[id]).length;
   refreshStamps();
   let changed=before!==Object.keys(stamps).length||pending!==Object.keys(stamps).filter(id=>!saved[id]).length;
@@ -322,7 +325,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   }
   // A hidden-tab storage event may already have reconciled pending saves.
   // Refresh the idempotent guidance on return even if card rows did not change.
-  refreshGuidance();if(changed)applyFilter();
+  refreshGuidance();if(changed||forceFilter)applyFilter();
  }
  function routeList(returnTarget=null){questReturn=null;backToQuest.hidden=true;let returnFocus=null;refreshSpotlight=null;renderedView='routes';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
@@ -333,11 +336,12 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   // filter mounted rows by collection state, without rebuilding the quest list.
   const questSelect=create('select'),questInput=create('input'),questResults=create('p');
   questInput.type='search';questInput.placeholder='Search quests or campus stops';questInput.setAttribute('aria-label','Search campus quests');
-  questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshRoutes?.();};
+  const refreshQuestFilters=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();};
+  questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshQuestFilters();};
   wireSearchKeys(questInput,questInput.oninput);
   questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
   for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
-  questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshRoutes?.();};
+  questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshQuestFilters();};
   body.append(questInput,questSelect,questResults);
   const summary=create('section');summary.setAttribute('aria-label','Quest milestones');
   const milestoneCount=create('p'),milestoneRows=codexMilestones(stamps).map(()=>create('p'));
