@@ -180,7 +180,10 @@ export function planStorefronts(world,batchedIds){
   const trackLane=kind==='track';
   // Mapped stairs are access lanes, not ordinary sidewalk adjacency.
   const stairLane=kind==='steps';
-  const walk=crossing||aisle||cycleLane||trackLane||stairLane||kind==='footway'&&t.footway==='sidewalk';
+  // Ordinary mapped pedestrian ribbons also need clearance when they meet a
+  // storefront across its frontage. Aligned paths keep normal sidewalk
+  // adjacency; filled plazas continue through the separate area policy.
+  const walk=crossing||aisle||cycleLane||trackLane||stairLane||pedestrianKind;
   // Preserve filled, mapped pedestrian access aisles as well as ribbons.
   // Match the shared KAIST-derived appendPedestrianArea input contract.
   // An ordinary plaza can abut a storefront; reserve explicit access aisles and crossings.
