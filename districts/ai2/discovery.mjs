@@ -736,6 +736,15 @@ function withFieldNotes(target) {
           low=Math.min(low,distance);high=Math.max(high,distance);
         }
         notes.push(label+' sampled distance to this same mapped edge: '+low.toFixed(1)+'–'+high.toFixed(1)+' m.');
+        // Compare the two endpoints in walking order. A route can bend or
+        // pass the end of the finite edge, so a range alone cannot tell
+        // whether the player finishes nearer or farther from that edge.
+        const startDistance=segmentDistance(profile[0].xz);
+        const finishDistance=segmentDistance(profile.at(-1).xz);
+        const change=Math.round((finishDistance-startDistance)*10)/10 || 0;
+        notes.push(label+' entry-to-checkpoint distance to this edge: '+
+          (change===0?'unchanged at 0.1 m precision':Math.abs(change).toFixed(1)+' m '+(change<0?'closer':'farther'))+
+          '. This is an endpoint comparison, not continuous movement toward or away from water.');
       }
       notes.push('Field task: compare how the local dry paths approach this fixed edge; distances are not a nearest-shoreline survey or water-access route.');
     }
