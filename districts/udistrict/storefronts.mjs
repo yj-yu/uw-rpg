@@ -837,6 +837,14 @@ function buildStorefrontMesh(T,scene,plans,height,grid){
 const surveyedMounts=new WeakMap();
 export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  const previous=surveyedMounts.get(scene);
+ // A caller can group an existing overlay below this scene. It is no
+ // longer our direct child, but it is still rendered here. Do not build
+ // a duplicate or change the caller-owned mesh; detach/release it first.
+ if(previous?.result.mesh.parent!==scene){
+  for(let parent=previous?.result.mesh.parent;parent;parent=parent.parent){
+   if(parent===scene)return {count:0,mesh:null,ids:[]};
+  }
+ }
  // A rejected revalidation must not leave stale geometry visible. Preserve
  // caller ownership of disposal and restore only the visibility we changed.
  const empty=()=>{
