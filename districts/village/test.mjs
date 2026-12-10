@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageBenchSupport,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1373,4 +1373,28 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const [b]=villageSeatingSites({...base,roads:[road([[cx,z],[cx+8,z]])]},clear,height);
  assert(b);assert.deepEqual({...b,yaw:a.yaw},a);assert.equal(b.yaw,a.yaw+Math.PI);
  console.log('Village bench approach orientation fixtures passed:',cases.length+360,'backrest vertices:',backrest);
+}
+
+// Exact pinned CC0 donor support: preserve horizontal placement and upright pose.
+{
+ const bytes=fs.readFileSync(new URL('./assets/bench_wood.glb',import.meta.url));
+ const n=bytes.readUInt32LE(12),gltf=JSON.parse(bytes.toString('utf8',20,20+n));
+ const p=gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION],v=gltf.bufferViews[p.bufferView];
+ const offset=28+n+(v.byteOffset||0)+(p.byteOffset||0),stride=v.byteStride||12;
+ const vertices=Array.from({length:p.count},(_,i)=>[0,4,8].map(d=>bytes.readFloatLE(offset+i*stride+d)));
+ for(let deg=0;deg<360;deg++){
+  const site={x:20,y:15,z:-30,yaw:deg*Math.PI/180},c=Math.cos(site.yaw),s=Math.sin(site.yaw);
+  for(const height of [()=>15,(x,z)=>15+.11*(x-20)-.09*(z+30),(x,z)=>15+.04*(x-20)*(z+30)]){
+   const y=villageBenchSupport(vertices,site,height);assert(y!==null);
+   const gaps=vertices.map(([a,b,d])=>y+b-height(site.x+c*a+s*d,site.z-s*a+c*d));
+   assert(Math.abs(Math.min(...gaps)-.005)<1e-10);assert(Math.abs(y-site.y)<.45);
+  }
+ }
+ const site={x:0,y:0,z:0,yaw:0};
+ assert.equal(villageBenchSupport(vertices,site,()=>NaN),null);
+ assert.equal(villageBenchSupport(vertices,site,()=>1),null);
+ assert.equal(villageBenchSupport([],site,()=>0),null);
+ assert.equal(villageBenchSupport([[0,NaN,0]],site,()=>0),null);
+ assert(Math.abs(villageBenchSupport(vertices,site,()=>0)-.005)<1e-12);
+ console.log('Village CC0 bench support: 1080 rotated flat/slope/saddle fixtures');
 }
