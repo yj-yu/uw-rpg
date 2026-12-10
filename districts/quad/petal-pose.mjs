@@ -59,7 +59,11 @@ export function posePetal(row,age,height,object) {
   // smoothstep for visual transitions). Keep the same phase, center and
   // terrain-contact limit; only remove the abrupt change in scaling speed.
   const ease=t=>{ t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
-  let fade=Math.min(ease(fall*13),ease((1-fall)*15),Math.max(0,(airborne-floor)/(2.5*row.size)));
+  // Apply the same SNU smoothstep transition to DEM contact. The full
+  // card clearance remains in floor/edgeFloor, so easing cannot expose a
+  // card below those surfaces. Only scale changes, never the flight path.
+  const contactFade=surface=>ease((airborne-surface)/(2.5*row.size));
+  let fade=Math.min(ease(fall*13),ease((1-fall)*15),contactFade(floor));
   // A tilted terrain triangle may rise under the edge of a rotating petal
   // even when its center is above the DEM. Near contact, sample a ring at
   // the full card's bounding radius; shrink the visible card against the
@@ -73,7 +77,7 @@ export function posePetal(row,age,height,object) {
       if(!Number.isFinite(y)){fade=0;break;}
       edgeFloor=Math.max(edgeFloor,y+clearance);
     }
-    fade=Math.min(fade,Math.max(0,(airborne-edgeFloor)/(2.5*row.size)));
+    fade=Math.min(fade,contactFade(edgeFloor));
   }
   const size=row.size*fade;
   object.scale.set(size,size,size);
