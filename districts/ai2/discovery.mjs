@@ -541,12 +541,6 @@ function attachWaterEvidence(target, terrain, world) {
         if(!disjointHoles(lake.holes[i],lake.holes[j]))return;
       }
     }
-    // Port the narrow dry-point evidence guard from UW PR #170. A dry
-    // renderer callback cannot establish a shoreline observation if the
-    // checkpoint is strictly inside the validated mapped water polygon.
-    // Keep exact-boundary observations and valid dry interior holes.
-    const position=[target.x,target.z];
-    if(strictlyInMappedWater(position,lake))return;
     for(const ring of [lake.outer,...lake.holes]){
       const kind=ring===lake.outer?'outer':'hole';
       for(let i=1;i<ring.length;i++){
@@ -613,6 +607,16 @@ function attachWaterEvidence(target, terrain, world) {
     }
     return true;
   }
+  // Evaluate local routes independently of nearest-shore evidence. Even
+  // an ambiguous shoreline or a contradictory checkpoint must not hide
+  // a mapped water crossing. The landmark and its rewards stay unchanged.
+  // Check the mapped segments between the existing samples as well.
+  // This is an NHD evidence guard, not a flood or collision simulation.
+  const conflicts=[];
+  for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
+    if(profile?.length&&!mappedDryProfile(profile.map(s=>s.xz)))conflicts.push(label);
+  }
+  if(conflicts.length)target.waterApproachConflicts=conflicts;
   if(!mappedDryPoints([[target.x,target.z]]))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
@@ -687,13 +691,6 @@ function attachWaterEvidence(target, terrain, world) {
     modelGroundMinusWaterMetres:Math.round((ground-lakes[0].level)*10)/10 || 0,
     source:'Washington Ecology NHD / USACE Seattle District'
   };
-  // Check the mapped segments between the existing samples as well.
-  // This is an NHD evidence guard, not a flood or collision simulation.
-  const conflicts=[];
-  for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
-    if(profile?.length&&!mappedDryProfile(profile.map(s=>s.xz)))conflicts.push(label);
-  }
-  if(conflicts.length)target.waterApproachConflicts=conflicts;
 }
 // Use the existing quest story slot so the journal does not need a second
 // renderer, save schema or reward path. These are virtual field notes, not
@@ -732,6 +729,11 @@ function withFieldNotes(target) {
   // Interpolation density is not DEM resolution. Report the actual grid
   // spacing independently of the local sampling step; the renderer also
   // adjusts the surface near the mapped shoreline.
+  const conflicts=target.waterApproachConflicts||[];
+  for(const label of conflicts)
+    notes.push(label+' waterfront approach comparison unavailable: sampled path conflicts with mapped water or has unresolved local NHD topology.');
+  if(conflicts.length)
+    notes.push('Treat the following route grades and elevations as model samples only, not evidence of a dry or walkable path.');
   const e=target.elevationEvidence;
   if(e)notes.push('Model evidence: terrain grid spacing '+e.gridSpacingMetres[0].toFixed(2)+' × '+e.gridSpacingMetres[1].toFixed(2)+' m; approach samples at most '+e.maxApproachSampleSpacingMetres+' m apart are interpolated from the rendered surface, not independent elevation measurements.');
   // Directional grades use the same samples in walking order, not the
@@ -827,8 +829,6 @@ function withFieldNotes(target) {
   if(target.waterEvidence){
     const w=target.waterEvidence;
     const conflicts=target.waterApproachConflicts||[];
-    for(const label of conflicts)
-      notes.push(label+' waterfront approach comparison unavailable: sampled path conflicts with mapped water or has unresolved local NHD topology.');
     notes.push('Mapped Lake Union boundary: '+w.mappedBoundaryDistanceMetres.toFixed(1)+' m away; model water level '+w.modelWaterLevelMetres+' m NAVD88. Not a walking route or live gauge reading.');
     if(w.boundaryKind==='hole')notes.push('The nearest edge bounds an interior dry area in the mapped water polygon, not necessarily the mainland shoreline.');
     if(w.boundaryBearingDegrees!==null)
