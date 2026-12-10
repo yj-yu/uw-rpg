@@ -1446,3 +1446,50 @@ console.log('The Committee of One: mapped targets, quiz gating, daily rotation a
   }finally{globalThis.document=prevDoc;globalThis.localStorage=prevStorage}
  }
  console.log('Quest state filter preserves mounted rows, focus, guidance and saves');
+
+
+ // Quest search uses the existing mounted rows and combines with status filters.
+ {
+  const priorDoc=globalThis.document,priorStorage=globalThis.localStorage;
+  const records=new Map();let writes=0;const listeners=new Map(),doc={};
+  class QuestSearchEl{
+   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.open=false}
+   setAttribute(k,v){this[k]=v} append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+   showModal(){this.open=true} close(){this.open=false} focus(){doc.activeElement=this}
+   contains(el){return this===el||this.children.some(c=>c.contains(el))}
+  }
+  Object.assign(doc,{body:new QuestSearchEl('body'),createElement:t=>new QuestSearchEl(t),visibilityState:'visible',
+   defaultView:{addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:k=>listeners.delete(k)}});
+  try{
+   globalThis.document=doc;globalThis.localStorage={getItem:k=>records.get(k)??null,setItem:(k,v)=>{writes++;records.set(k,v)}};
+   const view=mountCodex({progress:{state:{visited:[]}},landmarks:[{name:'The Quad'}]});view.open();
+   const walk=e=>[e,...e.children.flatMap(walk)],nodes=()=>walk(doc.body),button=t=>nodes().find(e=>e.tag==='button'&&e.textContent===t),
+    field=label=>nodes().find(e=>e['aria-label']===label),rows=()=>nodes().filter(e=>e.className==='gm-sec'),shown=()=>rows().filter(e=>e.style.display!=='none');
+   const stampInput=field('Search campus facts');stampInput.value='grove';stampInput.oninput();
+   button('Campus quests').onclick();
+   const search=()=>field('Search campus quests'),select=()=>field('Filter campus quests');
+   const query=v=>{search().value=v;search().oninput()},filter=v=>{select().value=v;select().onchange()};
+   assert.ok(search());assert.equal(shown().length,RALLIES.length);
+   const welcome=rows().find(e=>e.children.some(c=>c.textContent==='Welcome Week Walk'));
+   query('  WELCOME WEEK WALK  ');assert.deepEqual(shown(),[welcome]);
+   query('A Grove in Bloom');assert.ok(shown().includes(welcome));
+   query('THE QUAD');assert.ok(shown().includes(welcome));
+   query('no such quest xxyyzz');assert.equal(shown().length,0);
+   assert.ok(nodes().some(e=>e.textContent==='0 / '+RALLIES.length+' quests shown'));
+   query('Welcome Week Walk');filter('completed');assert.equal(shown().length,0);
+   filter('unfinished');assert.deepEqual(shown(),[welcome]);
+   button('Follow Welcome Week Walk').onclick();assert.equal(view.nextTarget.name,'The Quad');
+   filter('following');assert.deepEqual(shown(),[welcome]);query('no such quest xxyyzz');assert.equal(shown().length,0);
+   assert.equal(view.nextTarget.name,'The Quad');assert.equal(writes,1);
+   query('Welcome Week Walk');assert.deepEqual(shown(),[welcome]);
+   const complete=Object.fromEntries(RALLIES.find(r=>r.id==='welcome').stops.map(id=>[id,true]));
+   records.set('uw-campus-codex-v1',JSON.stringify({...complete,'future-stamp':true}));
+   filter('unfinished');listeners.get('storage')({key:'uw-campus-codex-v1'});
+   assert.equal(shown().length,0);filter('completed');assert.deepEqual(shown(),[welcome]);
+   assert.ok(rows().includes(welcome));assert.equal(view.nextTarget,null);assert.equal(writes,1);
+   button('All cards').onclick();assert.equal(stampInput.value,'grove');
+   button('Campus quests').onclick();assert.equal(search().value,'Welcome Week Walk');assert.equal(select().value,'completed');
+   assert.equal(shown().length,1);assert.equal(JSON.parse(records.get('uw-campus-codex-v1'))['future-stamp'],true);assert.equal(writes,1);
+  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
+ }
+ console.log('Quest text search combines with status filters without changing guidance or saves');
