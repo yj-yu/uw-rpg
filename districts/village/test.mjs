@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1243,4 +1243,25 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  }
  g.dispose();
  console.log('Village shrub area-weighted displaced normals verified');
+}
+
+
+// Keep the original ground cover if the KAIST-derived turf clipping loses
+// a material fraction of the parcel. Measure rendered XZ, not DEM slope.
+{
+ const p=new T.Float32BufferAttribute([1000,4,-500,1004,9,-500,1004,1,-494,1000,3,-494,1002,8,-497],3);
+ const full=[0,1,2,0,2,3],split=[0,1,4,1,2,4,2,3,4,3,0,4];
+ const expected=villageTurfProjectedArea(p,full);
+ assert.equal(expected,24);
+ assert.equal(villageTurfProjectedArea(p,split),expected);
+ assert.equal(villageTurfProjectedArea(p,[2,1,0,3,2,0]),expected);
+ assert(villageTurfCoverageOK(expected,villageTurfProjectedArea(p,split)));
+ assert(!villageTurfCoverageOK(expected,villageTurfProjectedArea(p,split.slice(0,-3))));
+ assert(!villageTurfCoverageOK(expected,villageTurfProjectedArea(p,[...full,0,1,2])));
+ assert(Number.isNaN(villageTurfProjectedArea(p,[0,1,5])));
+ assert(Number.isNaN(villageTurfProjectedArea(p,[0,1])));
+ assert(villageTurfCoverageOK(100,99.95));
+ assert(!villageTurfCoverageOK(100,99.8));
+ for(const bad of [0,NaN,Infinity,-1])assert(!villageTurfCoverageOK(expected,bad));
+ console.log('Village turf projected area preservation fixtures passed');
 }
