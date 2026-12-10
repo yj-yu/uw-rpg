@@ -139,10 +139,13 @@ const N22_CROSSING=475752925;
 // Keep the donor makeWay minimum of two points, but preserve all valid UW
 // vertices (including repeats) and reject an entire corrupt way rather than
 // invent a connection across a missing OSM vertex.
+// KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+// rejects paths collapsed by its vertex filter. Reuse UW terrain.js's
+// osmWaterwayLines non-coincident guard without altering any source vertices.
 export function validStreetPath(points){
  if(!Array.isArray(points)||points.length<2)return false;
  for(const p of points)if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return false;
- return true;
+ return points.some(p=>p[0]!==points[0][0]||p[1]!==points[0][1]);
 }
 
 // Adapt KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0).
