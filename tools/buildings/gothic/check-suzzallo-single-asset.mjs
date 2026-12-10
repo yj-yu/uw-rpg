@@ -1,5 +1,6 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {compactNative} from './compact-suzzallo-native.mjs';
 import {compactRoof} from './compact-suzzallo-roof.mjs';
 import {combine,verify} from '../../../assets/buildings/gothic/suzzallo-single-asset.mjs';
 const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
@@ -11,5 +12,10 @@ if(sites.length!==1||entries.length!==1||JSON.stringify(sites[0].rings)!=="[[[-1
 const {out:compact,normalCount,maxAngle,saved}=compactRoof(roof);
 const stored=read('assets/buildings/gothic/suzzallo-single-asset-roof-compact.glb');
 if(!Buffer.from(compact).equals(stored))throw Error('Compact roof is not reproducible');
-const out=combine(native,compact,sites[0],entries[0]);console.log({...verify(native,compact,out,sites[0],entries[0]),normalCount,maxAngle,saved});
-if(process.argv.includes('--write'))writeFileSync(new URL('../../../assets/buildings/gothic/suzzallo-single-asset.glb',import.meta.url),out);
+const optimizeNative=process.argv.includes('--compact-native');
+const packed=optimizeNative?compactNative(native):null;
+const base=packed?.out||native;
+const out=combine(base,compact,sites[0],entries[0]);
+const nativeReport=packed?Object.fromEntries(Object.entries(packed).filter(([key])=>key!=='out')):null;
+console.log({...verify(base,compact,out,sites[0],entries[0]),normalCount,maxAngle,saved,nativeReport});
+if(process.argv.includes('--write'))writeFileSync(new URL('../../../assets/buildings/gothic/'+(optimizeNative?'suzzallo-single-asset-compact.glb':'suzzallo-single-asset.glb'),import.meta.url),out);
