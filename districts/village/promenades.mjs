@@ -879,12 +879,17 @@ export function villageShrubGeometry(T) {
 // Only an explicitly omitted sampler permits the precomputed site-height fixture.
 export function villagePlantSupport(position,matrix,contact,height,siteY){
  if(typeof height!=='function')return Number.isFinite(siteY)?siteY:null;
+ // Extend SNU streetscape.js flatOK's existing 45 cm centre-height guard
+ // to the actual KAIST shrub/blade vertices. Radial site probes alone can
+ // miss a discontinuity between probes; do not suspend a plant over it.
+ const centre=height(matrix.elements[12],matrix.elements[14]);
+ if(!Number.isFinite(centre))return null;
  let support=-Infinity;
  for(let j=0;j<position.count;j++){
   contact.fromBufferAttribute(position,j).applyMatrix4(matrix);
   if(![contact.x,contact.y,contact.z].every(Number.isFinite))return null;
   const ground=height(contact.x,contact.z);
-  if(!Number.isFinite(ground))return null;
+  if(!Number.isFinite(ground)||Math.abs(ground-centre)>=.45)return null;
   support=Math.max(support,ground-contact.y);
  }
  return Number.isFinite(support)?support:null;
