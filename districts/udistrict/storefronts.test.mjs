@@ -866,7 +866,10 @@ for(const plan of plans){
  if(shellMaterial==='brick'){
   const joints=mortarVertices(mesh);
   assert.equal(joints.length%6,0);
-  assert.equal(mesh.positions.length-plain.positions.length,joints.length*6);
+  // A clipped head joint at a bay edge adds only one partition, while an
+  // interior joint adds two. Both retain the same planar envelope.
+  const added=mesh.positions.length-plain.positions.length;
+  assert.ok(added>=joints.length*3&&added<=joints.length*6);
   mappedBrickJoints+=joints.length/6;
  }else{
   assert.deepEqual(mesh.positions,plain.positions);
@@ -2270,4 +2273,31 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  const closed={...road,tags:{...road.tags,area:"yes"},points:[[1,-4],[3,-4],[3,.02],[1,.02],[1,-4]]};
  assert.deepEqual(planStorefronts(input(closed))[0].visibleBays,[2,3]);
  assert.ok(storefrontVertices(partial,()=>0).positions.length<storefrontVertices(full,()=>0).positions.length);
+}
+
+
+// A continuous head joint straddling a bay boundary must be clipped on
+// both sides rather than omitted, with no zero-width masonry rectangles.
+{
+ const plan={id:1,a:[0,0],q:[10.7,0],n:[0,-1],len:10.7,center:[5,5],h:8,shellMaterial:'brick'};
+ const mesh=storefrontVertices([plan],()=>0),joint=mortarVertices(mesh),heads=[];
+ for(let k=0;k<joint.length;k+=6){
+  const ids=joint.slice(k,k+6);
+  const ys=ids.map(i=>mesh.positions[i*3+1]);
+  if(Math.max(...ys)<=3.1)continue;
+  const xs=ids.map(i=>mesh.positions[i*3]);
+  heads.push([Math.min(...xs),Math.max(...xs)]);
+ }
+ const near=(a,b)=>Math.abs(a-b)<1e-8;
+ const seam=heads.filter(([l,r])=>near(l,2.8)||near(r,2.8));
+ assert.equal(seam.length,2);
+ assert.ok(near(seam[0][0],2.794)&&near(seam[0][1],2.8));
+ assert.ok(near(seam[1][0],2.8)&&near(seam[1][1],2.806));
+ assert.ok(heads.every(([l,r])=>r-l>1e-9&&r-l<=.012+1e-9));
+ // All emitted triangles remain nondegenerate, including both seam halves.
+ for(let i=0;i<mesh.positions.length;i+=9){
+  const p=mesh.positions.slice(i,i+3),q=mesh.positions.slice(i+3,i+6),r=mesh.positions.slice(i+6,i+9);
+  const a=q.map((v,j)=>v-p[j]),b=r.map((v,j)=>v-p[j]);
+  assert.ok(Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])>0);
+ }
 }
