@@ -502,6 +502,21 @@ export function researchPlan(b) {
         panels.at(-1).lsbPodiumFrame="transom";
        }
       }
+      // Mission Glass exterior: ordinary ground-floor glazing also has
+      // slim perimeter framing. Reuse the existing metal center profile;
+      // keep the north entry treatment separate and fit rails to clear spans.
+      // Section and exact bay assignment are illustrative, not surveyed.
+      if(podium&&!northPodium&&w>.32){
+       const jamb=.055,rail=.055,center=.055,half=(w-2*jamb-center)/2;
+       for(const side of [-1,1]){
+        add("metal",t+side*(w-jamb)/2,cy,jamb,gh,.16,.14);
+        panels.at(-1).lsbOrdinaryPodiumFrame="jamb";
+        for(const level of [-1,1]){
+         add("metal",t+side*(center/2+half/2),cy+level*(gh-rail)/2,half,rail,.16,.14);
+         panels.at(-1).lsbOrdinaryPodiumFrame=level<0?"sill":"head";
+        }
+       }
+      }
       // The north timber/glazing photo shows dark perimeter framing around
       // the narrow vertical windows. Approximate the casing only on the
       // ordinary upper north bays; leave the point-supported atrium and
