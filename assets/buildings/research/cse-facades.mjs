@@ -1777,23 +1777,6 @@ function lsbTimber(T,material){
  return material;
 }
 
-// Original shallow vertical ceramic fluting, shared by the two grooved
-// finishes. Supplier confirms flat/grooved and matte/gloss terracotta;
-// groove count, section and relief strength are illustrative, not surveyed.
-function gatesClayRelief(T){
- const width=128,height=32,data=new Uint8Array(width*height*4);
- for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-  const phase=x%16,distance=Math.min(phase,16-phase);
-  const value=distance>=4?220:Math.round(90+130*(.5-.5*Math.cos(Math.PI*distance/4)));
-  data.set([value,value,value,255],(y*width+x)*4);
- }
- const bump=new T.DataTexture(data,width,height,T.RGBAFormat);
- bump.colorSpace=T.NoColorSpace;bump.wrapS=bump.wrapT=T.RepeatWrapping;
- bump.magFilter=T.LinearFilter;bump.minFilter=T.LinearMipmapLinearFilter;
- bump.generateMipmaps=true;bump.needsUpdate=true;
- return bump;
-}
-
 // The UW RAIVN / Mortenson aerials show a pale granular main roof field.
 // Original deterministic aggregate texture; grain size and tones are estimates.
 // Reuse the existing mipmapped procedural masonry texture technique.
@@ -1826,12 +1809,20 @@ function gatesRoofAggregate(T,material,membrane=false){
  material.bumpMap=tex(height,T.NoColorSpace);material.bumpScale=membrane?.001:.004;
 }
 
-// Only the outward rainscreen face is fluted. Keep box envelope and normals;
-// constant U on the five other faces prevents stretched grooves on returns.
-function gatesClayGeometry(cube){
- const g=cube.clone(),uv=g.attributes.uv,n=g.attributes.normal;
- for(let i=0;i<uv.count;i++)if(n.getZ(i)<.5)uv.setX(i,.25);
- uv.needsUpdate=true;return g;
+// Eight recessed vertical grooves on the outward ceramic face, with
+// continuous top/bottom caps and an unchanged rear and side envelope.
+// Reuse Three's indexed box geometry and the two existing instance batches.
+// Groove spacing and depth are illustrative; no photo pixels are copied.
+function gatesClayGeometry(T){
+ const g=new T.BoxGeometry(1,1,1,32,1,1),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){
+  if(p.getZ(i)<.49999)continue;
+  const step=Math.round((p.getX(i)+.5)*32);
+  if(step%4===2)p.setZ(i,.475);
+ }
+ p.needsUpdate=true;
+ g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+ return g;
 }
 
 // Laminated facade glass is not the same finish as a rooftop PV module.
@@ -1946,8 +1937,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  if(lsbCap){lsbCap.name="LSB pale roof membrane";lsbCap.roughness=.96;gatesRoofAggregate(T,lsbCap,true);}
  if(profile.kind==="gates"){
   gatesRoofAggregate(T,mat("gatesRoof"));
-  const bump=gatesClayRelief(T);
-  for(const key of ["clay1","clay3"]){const m=mat(key);m.bumpMap=bump;m.bumpScale=.002;}
+  // Grooved finishes use recessed geometry instead of a duplicate bump map.
  }
  const wall=mat(profile.kind==="gates"?"black":profile.kind==="ieb"?"iebBrick":profile.kind==="lsb"?"lsbSilver":"brick");
  const shellWall=profile.kind==="allen"?allenMasonry(T,wall):profile.kind==="ieb"?iebMasonry(T,wall):wall;
@@ -1981,7 +1971,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
    gableGeometry.translate(0,0,-.5);gableGeometry.rotateY(Math.PI/2);
   }
   const grooved=profile.kind==="gates"&&(key==="clay1"||key==="clay3");
-  if(grooved&&!clayGeometry)clayGeometry=gatesClayGeometry(cube);
+  if(grooved&&!clayGeometry)clayGeometry=gatesClayGeometry(T);
   const isFin=key==="pvFin";
   if(isFin&&!finGeometry)finGeometry=lsbFinGeometry(T,cube);
   const grille=key==="allenShadeGrille"?allenShadeGrille(T,cube,mat("shade")):null;
