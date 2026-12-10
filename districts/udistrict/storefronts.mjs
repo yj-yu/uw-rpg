@@ -182,10 +182,14 @@ export function planStorefronts(world,batchedIds){
   const trackLane=kind==='track';
   // Mapped stairs are access lanes, not ordinary sidewalk adjacency.
   const stairLane=kind==='steps';
+  // OSM highway=platform/public_transport=platform ways are mapped boarding access.
+  // UW streets.js renders these as ordinary nonmotor pavement ribbons (including
+  // closed outlines), not filled plazas. Keep their actual rendered width clear.
+  const platformLane=kind==='platform'&&t.public_transport==='platform';
   // Ordinary mapped pedestrian ribbons also need clearance when they meet a
   // storefront across its frontage. Aligned paths keep normal sidewalk
   // adjacency; filled plazas continue through the separate area policy.
-  const walk=crossing||aisle||cycleLane||trackLane||stairLane||pedestrianKind;
+  const walk=crossing||aisle||cycleLane||trackLane||stairLane||platformLane||pedestrianKind;
   // Preserve filled, mapped pedestrian access aisles as well as ribbons.
   // Match the shared KAIST-derived appendPedestrianArea input contract.
   // An ordinary plaza can abut a storefront; reserve explicit access aisles and crossings.
@@ -201,7 +205,7 @@ export function planStorefronts(world,batchedIds){
   }
   // Track and stair areas are still perimeter ribbons in the shared street renderer.
   // Reserve only their actual strip, not the entire polygon interior.
-  if(!motor&&!walk||!validStreetPath(road.points)||(t.area==='yes'&&!trackLane&&!stairLane)||
+  if(!motor&&!walk||!validStreetPath(road.points)||(t.area==='yes'&&!trackLane&&!stairLane&&!platformLane)||
      !surfaceTag(t.bridge)||!surfaceTag(t.tunnel)||!surfaceTag(t.indoor)||!groundLayer(t.layer)||
      ['underground','underwater','roof','rooftop'].includes(t.location))continue;
   const width=streetVisualWidth(t);
@@ -223,7 +227,7 @@ export function planStorefronts(world,batchedIds){
     surfaceStrips.push({p,allAngles,ave:aveWays.has(road),carriageway,ux:dx/len,uz:dz/len,minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
      minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
    };
-   addStrip(left,right,crossing||aisle||cycleLane||trackLane||stairLane||motor&&!sides.length,motor&&!sides.length);
+   addStrip(left,right,crossing||aisle||cycleLane||trackLane||stairLane||platformLane||motor&&!sides.length,motor&&!sides.length);
    // Mirror the shared UW streets.js addRibbonBend outside wedge for
    // carriageways and mapped walking/cycle ribbons. Straight strips alone
    // leave an untested gap at a bend. Use the same angle threshold and tessellation as the actual
@@ -242,7 +246,7 @@ export function planStorefronts(world,batchedIds){
        const arc=angle+turn*j/pieces;
        p.push([b[0]+width/2*Math.cos(arc),b[1]+width/2*Math.sin(arc)]);
       }
-      surfaceStrips.push({p,allAngles:motor||crossing||aisle||cycleLane||trackLane||stairLane,ux:dx/len,uz:dz/len,vx:vx/second,vz:vz/second,
+      surfaceStrips.push({p,allAngles:motor||crossing||aisle||cycleLane||trackLane||stairLane||platformLane,ux:dx/len,uz:dz/len,vx:vx/second,vz:vz/second,
        minX:Math.min(...p.map(v=>v[0])),maxX:Math.max(...p.map(v=>v[0])),
        minZ:Math.min(...p.map(v=>v[1])),maxZ:Math.max(...p.map(v=>v[1]))});
       // Shared streets.js also drapes an outer sidewalk annulus at this
