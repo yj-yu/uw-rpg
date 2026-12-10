@@ -2143,3 +2143,23 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  for(const tags of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'}])
   assert.deepEqual(planStorefronts(input({...road,tags:{...road.tags,...tags}})),full);
 }
+
+
+// Exact collinear OSM footprint stations do not split one continuous facade.
+// Retain the actual support ring and refuse to straighten even a small bend.
+{
+ const source={origin:[-122.308,47.655],roads:[{id:1,tags:{name:'University Way NE',highway:'residential',sidewalk:'no'},points:[[-20,-10],[40,-10]]}],buildings:[{id:1,tags:{building:'retail'},points:[[0,0],[12,0],[12,8],[0,8],[0,0]]}]};
+ const withRing=points=>({...source,buildings:[{...source.buildings[0],points}]});
+ const split=[[0,0],[3,0],[6,0],[9,0],[12,0],[12,8],[0,8],[0,0]];
+ const bent=[[0,0],[3,.01],[6,0],[9,.01],[12,0],[12,8],[0,8],[0,0]];
+ const full=planStorefronts(source),continuous=planStorefronts(withRing(split));
+ assert.equal(continuous.length,1);
+ assert.deepEqual(continuous[0].a,full[0].a);
+ assert.deepEqual(continuous[0].q,full[0].q);
+ assert.deepEqual(continuous[0].visibleBays,[0,1,2,3]);
+ assert.deepEqual(continuous[0].footprint,split.slice(0,-1));
+ assert.deepEqual(planStorefronts(withRing([...split].reverse())),continuous);
+ assert.deepEqual(planStorefronts(withRing(bent)),[]);
+ assert.deepEqual(storefrontVertices(continuous,()=>0),storefrontVertices(full,()=>0));
+ assert.deepEqual(source.buildings[0].points,[[0,0],[12,0],[12,8],[0,8],[0,0]]);
+}
