@@ -1,0 +1,13 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {buildMediumRoof} from './build-suzzallo-medium-roof.mjs';
+const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
+const high=read('assets/buildings/gothic/suzzallo-single-asset-roof-compact.glb'),low=read('assets/buildings/gothic/suzzallo-single-asset-roof-low.glb');
+const blob=b=>createHash('sha1').update(Buffer.from('blob '+b.length+'\0')).update(b).digest('hex');
+if(blob(high)!=='5385aa8daaff5c8b1433fba3be98f5080d7bd0ee'||blob(low)!=='ffbce1e1cc0e588b197f9396dd461bc63071e8cb')throw Error('Pinned source changed');
+const site=JSON.parse(read('data/landmark-sites.json')).buildings.find(x=>x.id==='relation/2955450');
+const {out,...report}=buildMediumRoof(high,low,site);
+const path=new URL('../../../assets/buildings/gothic/suzzallo-single-asset-roof-medium.glb',import.meta.url);
+if(process.argv.includes('--write'))writeFileSync(path,out);
+if(!Buffer.from(out).equals(readFileSync(path)))throw Error('Stored medium roof differs');
+console.log(report);
