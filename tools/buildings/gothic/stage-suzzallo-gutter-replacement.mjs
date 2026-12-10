@@ -5,14 +5,15 @@ import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {atomicReplace} from './stage-suzzallo-replacement.mjs';
 import {prepareGutterReplacement,variants} from './prepare-suzzallo-gutter-replacement.mjs';
+import {restoreWestSlate,extractWestSlateReview} from './restore-suzzallo-west-slate.mjs';
 import {reduceFarEnvelope} from './reduce-suzzallo-far-envelope.mjs';
 import {verifySuzzalloRuntimeFootprint} from './verify-suzzallo-runtime-footprint.mjs';
 import {addLandmarkSites} from '../../../systems/landmark-sites.js';
 const root=new URL('../../../',import.meta.url);
 const read=p=>readFileSync(new URL(p,root));
 const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
-const args=process.argv.slice(2), lod=args.filter(a=>a.startsWith('--roof-lod=')), nearLight=args.includes('--near-light');
-if(lod.length>1||(nearLight&&lod.length)||args.some(a=>!a.startsWith('--roof-lod=')&&a!=='--near-light'&&a!=='--write'&&a!=='--apply')||new Set(args).size!==args.length||(args.includes('--apply')&&args.includes('--write')))throw Error('Usage: stage-suzzallo-gutter-replacement.mjs [--roof-lod=near|medium|far|--near-light] [--write|--apply]');
+const args=process.argv.slice(2), lod=args.filter(a=>a.startsWith('--roof-lod=')), westSlate=args.includes('--west-slate'), nearLight=args.includes('--near-light')||westSlate;
+if(lod.length>1||(nearLight&&lod.length)||(westSlate&&args.includes('--near-light'))||args.some(a=>!a.startsWith('--roof-lod=')&&a!=='--near-light'&&a!=='--west-slate'&&a!=='--write'&&a!=='--apply')||new Set(args).size!==args.length||(args.includes('--apply')&&args.includes('--write')))throw Error('Usage: stage-suzzallo-gutter-replacement.mjs [--roof-lod=near|medium|far|--near-light|--west-slate] [--write|--apply]');
 const level=lod.length ? lod[0].slice(11) : 'near';
 if(!Object.hasOwn(variants,level))throw Error('Unknown roof LOD');
 const dir='assets/buildings/gothic/',target='assets/buildings/campus/suzzallo-library.glb',manifest='assets/buildings/campus/landmarks.json',sites='data/landmark-sites.json';
@@ -31,7 +32,8 @@ function selectNearLight(full, committed, reduce) {
 }
 let {out,report}=full;
 const prebuiltPath=dir+'suzzallo-near-light-envelope.glb';
-let prebuilt;
+let prebuilt,slateReview;
+const slatePath=dir+'suzzallo-west-slate-review.glb';
 if(nearLight){
   prebuilt=read(prebuiltPath);
   if(blob(prebuilt)!=='5f75724b1154ef7f2a4325aff731c93063345767')throw Error('Pinned near-light asset changed');
@@ -39,8 +41,18 @@ if(nearLight){
   out=selected.out;
   report={...full.report,...selected.report,bytes:out.length,level:'near-light'};
 }
+// Rebuild the optional full west slate variant from the already verified near-light envelope.
+// Compare its extracted review-only geometry byte-for-byte with the pinned committed asset.
+if(westSlate){
+  slateReview=read(slatePath);
+  if(blob(slateReview)!=='de5d682e305a556e78a32f9d9b4c4798655448ea')throw Error('Pinned west slate review changed');
+  const restored=restoreWestSlate(native,out),reextracted=extractWestSlateReview(restored.out);
+  if(restored.report.totalTriangles!==80451||restored.report.coarseTriangles!==4104||restored.out.length!==3459660||reextracted.length!==slateReview.length||!reextracted.every((v,i)=>v===slateReview[i]))throw Error('West slate candidate differs from reviewed geometry');
+  out=restored.out;
+  report={...report,...restored.report,bytes:out.length,level:'west-slate'};
+}
 const candidate=dir+'suzzallo-gutter-replacement-'+report.level+'.glb';
-if(!read(worldPath).equals(world)||!read(manifest).equals(entries)||!read(sites).equals(footprint)||!read(target).equals(native)||(nearLight&&!read(prebuiltPath).equals(prebuilt)))throw Error('Source changed during generation');
+if(!read(worldPath).equals(world)||!read(manifest).equals(entries)||!read(sites).equals(footprint)||!read(target).equals(native)||(nearLight&&!read(prebuiltPath).equals(prebuilt))||(westSlate&&!read(slatePath).equals(slateReview)))throw Error('Source changed during generation');
 if(args.includes('--write'))writeFileSync(new URL(candidate,root),out);
 if(args.includes('--apply'))atomicReplace(fileURLToPath(new URL(target,root)),native,Buffer.from(out));
 console.log(JSON.stringify({...report,...runtimeFootprint,sha256:createHash('sha256').update(out).digest('hex'),applied:args.includes('--apply'),written:args.includes('--write'),candidate,target}));
