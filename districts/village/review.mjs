@@ -89,6 +89,16 @@ try{
   assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[s.x,s.z]));
   await page.screenshot({path:'village-review/mapped-garden-tuft.png'});
  }
+ const seating=await page.evaluate(()=>{
+  const group=window.__villagePaving?.parent?.getObjectByName('University Village mapped outdoor seating proxies');
+  return group?{sites:group.userData.sites,instances:group.children.map(m=>m.count)}:null;
+ });
+ if(seating?.sites.length){
+  assert(seating.instances.every(n=>n===seating.sites.length));
+  const s=seating.sites[0];
+  assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,5,.5,.45),[s.x,s.z]));
+  await page.screenshot({path:'village-review/mapped-outdoor-seating.png'});
+ }
  const turf=await page.evaluate(()=>{
   return (window.__villageTurf||[]).map(mesh=>{
    const g=mesh.geometry,p=g.attributes.position,idx=g.index;
@@ -110,7 +120,7 @@ try{
   await page.screenshot({path:'village-review/'+t.file});
  }
  assert.deepEqual(errors,[]);
- fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardens,tufts,turf,errors},null,2));
+ fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardens,tufts,seating,turf,errors},null,2));
  console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices,'rendered garden shrub proxies:',gardens?.count??0,'rendered garden tuft proxies:',tufts?.count??0);
 }finally{
  try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
