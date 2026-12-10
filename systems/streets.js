@@ -250,8 +250,12 @@ function crossingStyle(tags){
  // and SNU tools/build_campus.py (blob f1fb7e958aa456ca32654ac65bac639a36836540).
  // Both exclude these ways from outdoor surfaces; keep the OSM inventory,
  // bridge handling and navigation unchanged. A covered way alone is not buried.
+ // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
+ // also excludes indoor ways. In UW's raw OSM tags, explicit indoor=no
+ // means outdoors; reuse this guard for surfaces and crossing clearance alike.
 export function exteriorStreet(tags={}){
- return !['yes','building_passage'].includes(tags.tunnel);
+ return !['yes','building_passage'].includes(tags.tunnel)&&
+  (!tags.indoor||tags.indoor==='no');
 }
 
 // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
