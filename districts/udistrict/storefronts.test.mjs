@@ -842,21 +842,22 @@ for(const plan of [fixture,reverse]){
  const plain=storefrontVertices([plan],()=>0);
  const brick=storefrontVertices([{...plan,shellMaterial:'brick'}],()=>0);
  assert.deepEqual(brick.ids,plain.ids);
- assert.equal(brick.positions.length,plain.positions.length+36);
- assert.equal(brick.materialIndices[0].length,plain.materialIndices[0].length+12);
+ // Fixture's 2.4 m exposed bay has twelve head joints plus one bed joint.
+ assert.equal(brick.positions.length,plain.positions.length+36*13);
+ assert.equal(brick.materialIndices[0].length,plain.materialIndices[0].length+12*13);
  for(const group of [1,2]){
   const stream=(mesh,g)=>mesh.materialIndices[g].flatMap(i=>mesh.positions.slice(i*3,i*3+3));
   assert.deepEqual(stream(brick,group),stream(plain,group));
  }
  const joint=mortarVertices(brick);
- assert.equal(joint.length,6);
+ assert.equal(joint.length,78);
  for(const i of joint){
   const y=brick.positions[i*3+1];
-  assert.ok(Math.abs(y-3.06)<1e-9||Math.abs(y-3.072)<1e-9);
+  assert.ok([3.06,3.072,3.15].some(h=>Math.abs(y-h)<1e-9));
   assert.ok(Math.abs(Math.abs(brick.positions[i*3+2])-.035)<1e-9);
  }
 }
-let mappedBrickBays=0;
+let mappedBrickJoints=0;
 for(const plan of plans){
  const mesh=storefrontVertices([plan],h,dem.grid);
  const {shellMaterial,...untagged}=plan;
@@ -866,14 +867,14 @@ for(const plan of plans){
   const joints=mortarVertices(mesh);
   assert.equal(joints.length%6,0);
   assert.equal(mesh.positions.length-plain.positions.length,joints.length*6);
-  mappedBrickBays+=joints.length/6;
+  mappedBrickJoints+=joints.length/6;
  }else{
   assert.deepEqual(mesh.positions,plain.positions);
   assert.deepEqual(mesh.materialIndices,plain.materialIndices);
  }
 }
-assert.ok(mappedBrickBays>0);
-console.log(JSON.stringify({mappedBrickBays,brickJointTriangles:mappedBrickBays*2}));
+assert.ok(mappedBrickJoints>0);
+console.log(JSON.stringify({mappedBrickJoints,brickJointTriangles:mappedBrickJoints*2}));
 
  // Preserve group order, empty groups, and the WebGL primitive-restart boundary.
 for(const count of [65535,65536,70000]){
