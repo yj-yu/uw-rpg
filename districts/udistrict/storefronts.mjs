@@ -793,22 +793,30 @@ export function storefrontVertices(plans,height,grid){
    // Partition the existing fascia plane without changing its envelope.
    if(p.shellMaterial==='brick'){
     const lower=band+.23,upper=lower+.012,mortar=[.291,.245,.205];
-    quad(l,r,band,band,lower,lower,header,header.map(v=>v*.88),header);
-    quad(l,r,lower,lower,upper,upper,mortar);
-    // Partition the upper exposed brick course with generic 12 mm head
-    // joints on a continuous 200 mm station grid. Do not restart the bond
-    // at every glazing bay or extend the facade toward the sidewalk.
-    let station=l;
-    // Clip each global joint to this bay, including a joint straddling
-    // a bay boundary. Never emit zero-width masonry at the seam.
-    for(let k=Math.floor(l/.2);k*.2-.006<r;k++){
-     const left=Math.max(l,k*.2-.006),right=Math.min(r,k*.2+.006);
-     if(right-left<=1e-9)continue;
-     if(left-station>1e-9)quad(station,left,upper,upper,top,top,header);
-     quad(left,right,upper,upper,top,top,mortar);
-     station=right;
+    // Extend the existing masonry atlas-inspired joint pattern across the
+    // whole fascia. Stagger alternate courses by half a brick, maintaining
+    // the global wall stations even when a bay is hidden. These dimensions
+    // are generic art, not measurements from Seattle imagery.
+    const shadeAt=y=>header.map(v=>v*(.88+.12*Math.min(1,(y-band)/.23)));
+    function brickCourse(y0,y1,phase){
+     let station=l;
+     const brick=(a,b)=>quad(a,b,y0,y0,y1,y1,header,shadeAt(y0),shadeAt(y1));
+     for(let k=Math.floor((l-phase)/.2);k*.2+phase-.006<r;k++){
+      const center=k*.2+phase;
+      const left=Math.max(l,center-.006),right=Math.min(r,center+.006);
+      if(right-left<=1e-9)continue;
+      if(left-station>1e-9)brick(station,left);
+      quad(left,right,y0,y0,y1,y1,mortar);
+      station=right;
+     }
+     if(r-station>1e-9)brick(station,r);
     }
-    if(r-station>1e-9)quad(station,r,upper,upper,top,top,header);
+    const firstBed=band+.11;
+    brickCourse(band,firstBed,0);
+    quad(l,r,firstBed,firstBed,firstBed+.012,firstBed+.012,mortar);
+    brickCourse(firstBed+.012,lower,.1);
+    quad(l,r,lower,lower,upper,upper,mortar);
+    brickCourse(upper,top,0);
    }else quad(l,r,band,band,top,top,header,header.map(v=>v*.88),header);
    // Close the 35 mm gap between the overlay and its existing support wall.
    // The cap is flush with the facade top and never extends beyond the

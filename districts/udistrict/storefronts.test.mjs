@@ -842,18 +842,18 @@ for(const plan of [fixture,reverse]){
  const plain=storefrontVertices([plan],()=>0);
  const brick=storefrontVertices([{...plan,shellMaterial:'brick'}],()=>0);
  assert.deepEqual(brick.ids,plain.ids);
- // Fixture's 2.4 m exposed bay has twelve head joints plus one bed joint.
- assert.equal(brick.positions.length,plain.positions.length+36*13);
- assert.equal(brick.materialIndices[0].length,plain.materialIndices[0].length+12*13);
+ // Fixture's 2.4 m exposed bay has 36 head joints plus two bed joints.
+ assert.equal(brick.positions.length,plain.positions.length+36*38);
+ assert.equal(brick.materialIndices[0].length,plain.materialIndices[0].length+12*38);
  for(const group of [1,2]){
   const stream=(mesh,g)=>mesh.materialIndices[g].flatMap(i=>mesh.positions.slice(i*3,i*3+3));
   assert.deepEqual(stream(brick,group),stream(plain,group));
  }
  const joint=mortarVertices(brick);
- assert.equal(joint.length,78);
+ assert.equal(joint.length,228);
  for(const i of joint){
   const y=brick.positions[i*3+1];
-  assert.ok([3.06,3.072,3.15].some(h=>Math.abs(y-h)<1e-9));
+  assert.ok([2.83,2.94,2.952,3.06,3.072,3.15].some(h=>Math.abs(y-h)<1e-9));
   assert.ok(Math.abs(Math.abs(brick.positions[i*3+2])-.035)<1e-9);
  }
 }
@@ -2300,4 +2300,25 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
   const a=q.map((v,j)=>v-p[j]),b=r.map((v,j)=>v-p[j]);
   assert.ok(Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])>0);
  }
+}
+
+// Alternate fascia courses are staggered, with continuous global stations.
+{
+ const mesh=storefrontVertices([{...fixture,shellMaterial:'brick'}],()=>0);
+ const joint=mortarVertices(mesh),rows=[[],[],[]],beds=[];
+ const near=(a,b)=>Math.abs(a-b)<1e-8;
+ for(let k=0;k<joint.length;k+=6){
+  const vertices=joint.slice(k,k+6),xs=vertices.map(i=>mesh.positions[i*3]),ys=vertices.map(i=>mesh.positions[i*3+1]);
+  const left=Math.min(...xs),right=Math.max(...xs),low=Math.min(...ys),high=Math.max(...ys);
+  if(near(high-low,.012)){beds.push([left,right]);continue;}
+  const row=[2.83,2.952,3.072].findIndex(v=>near(v,low));
+  assert.ok(row>=0);
+  assert.ok(near(right-left,.012));
+  rows[row].push((left+right)/2);
+ }
+ assert.deepEqual(rows.map(r=>r.length),[12,12,12]);
+ assert.equal(beds.length,2);
+ assert.ok(beds.every(([l,r])=>near(l,.25)&&near(r,2.65)));
+ assert.deepEqual(rows[0],rows[2]);
+ assert.ok(rows[1].every((x,i)=>near(x+.1,rows[0][i])));
 }
