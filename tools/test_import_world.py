@@ -234,7 +234,28 @@ class OverpassTests(unittest.TestCase):
     def test_complete_core_uses_single_query(self):
         with patch.object(world, "run_overpass_query", return_value=[way(), building()]) as query:
             self.assertEqual(world.core_elements(), [way(), building()])
-            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True, blocked=set())
+            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True,
+                                          blocked=set(), require_complete=True)
+
+    def test_incomplete_full_mirror_retries_full_query_before_tiles(self):
+        full = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            {"elements": [way()]}, {"elements": full}
+        ]) as provider:
+            self.assertEqual(world.core_elements(), full)
+            self.assertEqual(provider.call_count, 2)
+            expected = world.urlencode({"data": world.core_query(world.BOUNDS)}).encode()
+            self.assertTrue(all(call.args[1] == expected for call in provider.call_args_list))
+
+    def test_incomplete_full_get_fallback_tries_next_mirror(self):
+        full = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 405"), SystemExit("Provider HTTP 405"),
+            {"elements": [way()]}, {"elements": [way()]}, {"elements": full}
+        ]) as provider:
+            self.assertEqual(world.core_elements(), full)
+            self.assertEqual(provider.call_count, 5)
+            self.assertTrue(all(len(call.args) == 1 for call in provider.call_args_list[3:]))
 
     def test_failed_core_retries_four_tiles_and_deduplicates(self):
         with patch.object(world, "run_overpass_query", side_effect=[
