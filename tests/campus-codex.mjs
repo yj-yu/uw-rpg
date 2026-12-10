@@ -1104,3 +1104,45 @@ console.log('Retry preserves mounted views and skips redundant writes without lo
  }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
 }
 console.log('Foreground live regions remain stable across idle polling and save recovery');
+
+
+// Idle refreshes must not replace existing quest/spotlight text nodes.
+{
+ const values=new Map(),events=new Map();let tick,writes=0;
+ class StableEl{
+  constructor(tag){this.tag=tag;this.children=[];this.style={};this._text='';this.changes=0;}
+  get textContent(){return this._text} set textContent(v){this._text=v;this.changes++}
+  append(...a){this.children.push(...a)} replaceChildren(...a){this.children=a}
+  setAttribute(k,v){this[k]=v} addEventListener(){} showModal(){this.open=true} close(){this.open=false}
+  focus(){doc.activeElement=this}
+ }
+ const doc={body:new StableEl('body'),createElement:t=>new StableEl(t),visibilityState:'visible',
+  defaultView:{addEventListener:(k,f)=>events.set(k,f),removeEventListener:k=>events.delete(k),
+   setInterval:f=>{tick=f;return 1},clearInterval:()=>{tick=null}}};
+ const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
+ try{
+  globalThis.document=doc;globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;values.set(k,v)}};
+  const card=LORE.find(c=>c.id==='quad'),points=[{name:card.place}],progress={state:{visited:[]}};
+  const ui=mountCodex({progress,landmarks:points,dailyNow:()=>new Date('2026-12-10T18:00:00Z')});ui.open();
+  const walk=e=>[e,...e.children.flatMap(walk)],find=(tag,t)=>walk(doc.body).find(e=>e.tag===tag&&e.textContent===t);
+  const changes=()=>walk(doc.body).reduce((n,e)=>n+e.changes,0);
+  const spotlight=walk(doc.body).find(e=>e['aria-label']==='Daily campus spotlight');
+  assert.ok(spotlight);let baseline=changes();tick();events.get('focus')();assert.equal(changes(),baseline,'idle spotlight text mutations');
+  const search=walk(doc.body).find(e=>e.tag==='input');search.value='quad';search.oninput();baseline=changes();search.oninput();assert.equal(changes(),baseline);
+  find('button','Campus quests').onclick();
+  const row=walk(doc.body).find(e=>e.className==='gm-sec'&&e.children[0].textContent==='Welcome Week Walk');
+  const follow=row.children.find(e=>e.tag==='button'&&e.textContent==='Follow Welcome Week Walk');follow.focus();
+  baseline=changes();tick();tick();events.get('focus')();assert.equal(changes(),baseline,'idle quest text mutations');
+  assert.equal(doc.activeElement,follow);assert.equal(writes,0);
+  progress.state.visited.push(card.place);tick();
+  assert.ok(row.children.some(e=>e.textContent.includes('Ready to answer')));
+  assert.equal(doc.activeElement,follow);baseline=changes();tick();assert.equal(changes(),baseline);
+  values.set('uw-campus-codex-v1',JSON.stringify({quad:true}));events.get('storage')({key:'uw-campus-codex-v1'});
+  assert.ok(row.children.some(e=>e.textContent==='1 / 3 stamps'));assert.equal(ui.count,1);
+  assert.ok(row.children.some(e=>e.textContent==='✓ '+card.title));
+  baseline=changes();tick();assert.equal(changes(),baseline);assert.equal(writes,0);
+  find('button','All cards').onclick();baseline=changes();tick();assert.equal(changes(),baseline);
+  find('button','Close').onclick();assert.equal(tick,null);
+ }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
+}
+console.log('Idle quest and spotlight refreshes avoid redundant text mutations');
