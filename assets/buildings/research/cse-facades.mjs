@@ -1471,7 +1471,10 @@ export function researchPlan(b) {
      x:px+ux*a+nx*b,y:h+y,z:pz+uz*a+nz*b,w,ht,d,angle:angle+rot,
      roofFixture:true,roofPavilion:kind});
     part("black",0,0,1.50,pw,3,pd,0,"core");
-    part("black",0,0,ph-.175,rw,.35,rd,0,"roof");
+    // Aerial shows a slate-gray roof field over a dark fascia. Reuse the existing roof material.
+     // Split the same envelope into touching layers; 50 mm finish is an estimate.
+     part("black",0,0,ph-.20,rw,.30,rd,0,"roof");
+     part("roof",0,0,ph-.025,rw,.05,rd,0,"roofMembrane");
     for(const side of [-1,1]){
      // The UW RAIVN and Mortenson aerials show broad orange vertical strips
      // framing dark glass, not thin orange mullions. Width is estimated.
