@@ -511,15 +511,19 @@ function attachWaterEvidence(target, terrain, world) {
   // route guard, but not in the complete shoreline evidence. An open or
   // zero-signed-area exterior with complete finite vertices can still bound
   // an unresolved local part; do not treat its envelope as proven water.
-  const parts=records.filter(p=>p && typeof p==='object' && !Array.isArray(p) &&
-    Array.isArray(p.outer) && p.outer.length>=3 && mappedPoints(p.outer) &&
-    new Set(p.outer.map(q=>q.join(','))).size>=3).map(p=>{
+  // A partially missing exterior is not proof of a dry route either.
+  // Retain the finite-vertex envelope as a local uncertainty guard, never
+  // close a sparse ring or infer a water polygon from its surviving nodes.
+  const parts=records.flatMap(p=>{
+    if(!p || typeof p!=='object' || Array.isArray(p) || !Array.isArray(p.outer))return [];
+    const finite=Array.from(p.outer).filter(point);
+    if(new Set(finite.map(q=>q.join(','))).size<2)return [];
     let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
-    for(const [x,z] of p.outer){
+    for(const [x,z] of finite){
       minX=Math.min(minX,x);maxX=Math.max(maxX,x);
       minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
     }
-    return {p,minX,minZ,maxX,maxZ,valid:null};
+    return [{p,minX,minZ,maxX,maxZ,valid:null}];
   });
   function validPart(part) {
     if(part.valid===null){
