@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageGardenClearance,villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantContactAttribute,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageSeatingClearance,villageGardenClearance,villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantContactAttribute,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -2056,4 +2056,33 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(addVillageGardenTufts(T,new T.Scene(),[site],ground,villageGardenClearance({...world,areas:[garden,scrub]},()=>false)),null);
  tuft.dispose();tuft.geometry.dispose();tuft.material.dispose();
  console.log('Village final mesh contacts respect mapped beds and shared occupancy');
+}
+
+// Mapped seating and the final rotated CC0 contacts use one cached guard.
+// A seating parcel exempts itself, never another mapped dedicated area.
+{
+ const square=(x,z,r)=>[[x-r,z-r],[x+r,z-r],[x+r,z+r],[x-r,z+r],[x-r,z-r]];
+ const site={id:10,x:0,z:0,y:2,yaw:.37};
+ const area={id:10,tags:{leisure:'outdoor_seating'},points:square(0,0,4)};
+ const world={origin:[-122.29892,47.66309],areas:[area],roads:[],trees:[],treeRows:[]};
+ const free=()=>false,height=()=>2;
+ const clear=villageSeatingClearance(world,free);
+ assert.equal(clear(10,0,0,1),false);
+ assert.equal(clear(999,0,0,0),true);
+ assert.equal(villageSeatingClearance({...world,areas:[area,{...area}]},free)(10,0,0,0),true);
+ const vertices=[[-.8,0,-.3],[.8,0,-.3],[.8,0,.3]];
+ const contacts=villageBenchContacts(vertices);
+ const mid=contacts[3],c=Math.cos(site.yaw),s=Math.sin(site.yaw);
+ const x=c*mid[0]+s*mid[2],z=-s*mid[0]+c*mid[2];
+ assert.equal(villageBenchSupport(contacts,site,height,(x,z,r)=>clear(site.id,x,z,r)),2.005);
+ for(const tags of [{amenity:'parking'},{landuse:'flowerbed'},{natural:'water'},{leisure:'outdoor_seating'},{leisure:'playground'}]){
+  const mapped={id:11,tags,points:square(x,z,.005)};
+  const reserve=villageSeatingClearance({...world,areas:[area,mapped]},free);
+  assert.equal(reserve(10,x,z,0),true);
+  assert.equal(villageBenchSupport(vertices,site,height,(x,z,r)=>reserve(10,x,z,r)),2.005);
+  assert.equal(villageBenchSupport(contacts,site,height,(x,z,r)=>reserve(10,x,z,r)),null);
+ }
+ const blocked=villageSeatingClearance(world,(px,pz)=>Math.hypot(px-x,pz-z)<.004);
+ assert.equal(villageBenchSupport(contacts,site,height,(x,z,r)=>blocked(10,x,z,r)),null);
+ assert.equal(villageSeatingSites(world,free,height,clear).length,1);
 }

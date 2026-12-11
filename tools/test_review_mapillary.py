@@ -1,9 +1,12 @@
 """Offline Seattle Mapillary ranking regressions; no network or token."""
 import math
 import unittest
+import io
+import json
+from unittest.mock import patch
 
 from review_mapillary import (candidates, camera_heading, image_coordinates,
-                              review_selection, with_live_landmarks)
+                              review_selection, with_live_landmarks, fetch_metadata, creator_username)
 
 ORIGIN = [-122.308, 47.655]
 SCALE = 111320 * math.cos(math.radians(ORIGIN[1]))
@@ -114,6 +117,39 @@ class RankingTest(unittest.TestCase):
         self.assertEqual(set(chosen), {"shared", "a", "b"})
         self.assertEqual(len(chosen), 3)
         self.assertEqual(review_selection([], 48), [])
+
+
+
+class DetailResponseTest(unittest.TestCase):
+    def test_metadata_must_match_requested_image(self):
+        for payload in (None, [], {}, {"id": "456"}, {"id": True},
+                        {"id": "123", "error": {"message": "private body"}}):
+            with self.subTest(payload=payload):
+                with patch("review_mapillary.urlopen",
+                           return_value=io.BytesIO(json.dumps(payload).encode())):
+                    with self.assertRaisesRegex(ValueError, "^Mapillary detail identity mismatch$"):
+                        fetch_metadata("123", "dummy-token")
+
+    def test_valid_identity_and_header_only_authentication(self):
+        payload = {"id": 123, "creator": {"username": " photographer "}}
+        with patch("review_mapillary.urlopen",
+                   return_value=io.BytesIO(json.dumps(payload).encode())) as provider:
+            self.assertEqual(fetch_metadata("123", "dummy-token"), payload)
+            request = provider.call_args.args[0]
+            self.assertNotIn("dummy-token", request.full_url)
+            self.assertEqual(request.get_header("Authorization"), "OAuth dummy-token")
+        self.assertEqual(creator_username(payload), "photographer")
+
+    def test_invalid_id_never_makes_request(self):
+        for ident in ("0", "１２３", "1/2", 123):
+            with patch("review_mapillary.urlopen") as provider:
+                with self.assertRaisesRegex(ValueError, "^invalid image ID$"):
+                    fetch_metadata(ident, "dummy-token")
+                provider.assert_not_called()
+
+    def test_missing_or_malformed_creator_not_credited(self):
+        for creator in (None, [], {"username": 7}, {"username": "  "}):
+            self.assertIsNone(creator_username({"creator": creator}))
 
 
 if __name__ == "__main__":

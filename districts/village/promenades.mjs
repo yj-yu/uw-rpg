@@ -1213,11 +1213,28 @@ export function villageBenchYaw(roads,x,z,yaw){
 // Mapped outdoor seating is reserved from the generic SNU furniture pass.
 // Reuse the bounded garden sampler's interior search and SNU's rigid grade
 // rule for one CC0 bench proxy per parcel. This is not a surveyed layout.
-export function villageSeatingSites(world,blocked,height){
- const sites=[],radius=1.0,approaches=villageFurnitureRoads(world);
+// Share the SNU/KAIST placement reservations with the loaded CC0 mesh.
+// Cache the other-parcel guard once per seating area. Only the parent
+// seating parcel is exempt; mapped water, beds and approaches stay reserved.
+export function villageSeatingClearance(world,blocked){
  const guards=[villageTreeClearance(world,blocked),villageParkingClearance(world),
   villagePlantingClearance(world),villageCrossingClearance(world),villageStairClearance(world),
   villageRoadFootprintClearance(world),villagePavedFootprintClearance(world)];
+ const parents=new Map(),dedicated=new Map();
+ for(const area of world.areas||[]){
+  if(area?.tags?.leisure!=='outdoor_seating'||!isGroundTagged(area.tags)||
+     !villagePublicFootAccess(area.tags)||!validClosedRing(area.points))continue;
+  // Ambiguous IDs cannot safely exempt a particular polygon.
+  parents.set(area.id,parents.has(area.id)?null:area);
+ }
+ return (id,x,z,r=0)=>{
+  const area=parents.get(id);if(!area)return true;
+  if(!dedicated.has(id))dedicated.set(id,villageDedicatedAreaClearance({...world,areas:world.areas.filter(a=>a!==area)}));
+  return blocked(x,z,r)||guards.some(fn=>fn(x,z,r))||dedicated.get(id)(x,z,r);
+ };
+}
+export function villageSeatingSites(world,blocked,height,clearance=villageSeatingClearance(world,blocked)){
+ const sites=[],radius=1.0,approaches=villageFurnitureRoads(world);
  const center=villageCenter(world);if(!center)return sites;
  for(const area of world.areas||[]){
   if(area?.tags?.leisure!=='outdoor_seating'||!isGroundTagged(area.tags)||
@@ -1226,7 +1243,6 @@ export function villageSeatingSites(world,blocked,height){
   const x0=Math.max(b.minX,center[0]-RADIUS),x1=Math.min(b.maxX,center[0]+RADIUS);
   const z0=Math.max(b.minZ,center[1]-RADIUS),z1=Math.min(b.maxZ,center[1]+RADIUS);
   if(x0>=x1||z0>=z1)continue;
-  const dedicated=villageDedicatedAreaClearance({...world,areas:world.areas.filter(a=>a!==area)});
   let best=null,bestEdge=radius+.15,yaw=0,longest=0;
   for(let i=1;i<area.points.length;i++){
    const a=area.points[i-1],q=area.points[i],dx=q[0]-a[0],dz=q[1]-a[1],len=Math.hypot(dx,dz);
@@ -1238,7 +1254,7 @@ export function villageSeatingSites(world,blocked,height){
    const hit=ringClearance(x,z,b.ring);
    if(!hit.inside||hit.edge<=bestEdge||!inVillage(world,x,z,radius)||
       !villageFurnitureFootprintFree(world,blocked,x,z,radius)||
-      guards.some(fn=>fn(x,z,radius))||dedicated(x,z,radius)||
+      clearance(area.id,x,z,radius)||
       !villageFurnitureFlatOK(height,x,z,radius,true)||
       sites.some(s=>Math.hypot(x-s.x,z-s.z)<2.5))continue;
    best={id:area.id,x,z,y:height(x,z),yaw,radius};bestEdge=hit.edge;
@@ -1294,7 +1310,7 @@ export function villageBenchContacts(vertices,index){
 
 // Same pinned GLTFLoader + InstancedMesh transform as the shared SNU CC0
 // campus-furniture.js loader. Check the existing CC0 manifest before loading.
-export async function addVillageSeating(T,scene,sites,height,blocked){
+export async function addVillageSeating(T,scene,sites,height,blocked,clearance){
  if(!sites.length)return 0;
  try{
   const response=await fetch('./assets/cc0/library.json');if(!response.ok)return 0;
@@ -1325,7 +1341,7 @@ export async function addVillageSeating(T,scene,sites,height,blocked){
    for(const sample of samples)contacts.push(sample);
   });
   if(!validContacts)return 0;
-  sites=sites.map(p=>({...p,renderY:villageBenchSupport(contacts,p,height,blocked)})).filter(p=>p.renderY!==null);
+  sites=sites.map(p=>({...p,renderY:villageBenchSupport(contacts,p,height,clearance?(x,z,r)=>clearance(p.id,x,z,r):blocked)})).filter(p=>p.renderY!==null);
   if(!sites.length)return 0;
   const group=new T.Group();group.name='University Village mapped outdoor seating proxies';group.userData.sites=sites;
   const object=new T.Object3D(),matrix=new T.Matrix4();
@@ -1354,7 +1370,8 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const {shrubs,tufts}=splitVillageGardenSites(villageGardenSites(world,occupied,height,gardenBlocked));
  addVillageGardenShrubs(T,scene,shrubs,undefined,height,gardenBlocked);
  addVillageGardenTufts(T,scene,tufts,height,gardenBlocked);
- const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height),height,blocked);
+ const seatingClearance=villageSeatingClearance(world,blocked);
+ const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height,seatingClearance),height,blocked,seatingClearance);
  const furniture=addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r,true),center,height);
  const [count]=await Promise.all([furniture,seating]);return count;
 }
