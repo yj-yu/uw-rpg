@@ -2086,3 +2086,39 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villageBenchSupport(contacts,site,height,(x,z,r)=>blocked(10,x,z,r)),null);
  assert.equal(villageSeatingSites(world,free,height,clear).length,1);
 }
+
+
+// The KAIST centred 2.2 m lattice fills only spare broad garden interiors,
+// after the existing site passes, and reuses the existing tuft draw batch.
+{
+ const origin=[-122.308,47.655],[cx,cz]=villageCenter({origin});
+ const rect=(w,h)=>[[0,0],[w,0],[w,h],[0,h],[0,0]].map(([x,z])=>[cx+x,cz+z]);
+ const fixture={origin,areas:[{id:904,tags:{leisure:'garden'},points:rect(10,10)}]};
+ const height=(x,z)=>2+.01*(x-cx),clear=()=>false,snapshot=JSON.stringify(fixture);
+ const sites=villageGardenSites(fixture,clear,height),added=sites.filter(s=>s.infill);
+ assert.equal(added.length,2);
+ assert.equal(JSON.stringify(fixture),snapshot);
+ assert.deepEqual(sites,villageGardenSites(fixture,clear,height));
+ assert(sites.length<=96);
+ for(const s of added){
+  assert.equal(s.id,904);assert.equal(s.radius,.48);assert.equal(s.h,.48);
+  assert(s.tone>=.68&&s.tone<=1);assert.equal(s.y,height(s.x,s.z));
+  assert(s.x-cx>=s.radius+.15&&cx+10-s.x>=s.radius+.15);
+  assert(s.z-cz>=s.radius+.15&&cz+10-s.z>=s.radius+.15);
+  assert(inVillage(fixture,s.x,s.z,s.radius));
+  for(const other of sites)if(other!==s)assert(Math.hypot(s.x-other.x,s.z-other.z)>=2.5);
+ }
+ const {tufts}=splitVillageGardenSites(sites);
+ assert(added.every(s=>tufts.includes(s)));
+ const mesh=addVillageGardenTufts(T,new T.Scene(),added,height,clear);
+ assert(mesh&&mesh.count===added.length);
+ mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();
+ assert.equal(villageGardenSites(fixture,()=>true,height).length,0);
+ assert.equal(villageGardenSites(fixture,clear,()=>NaN).length,0);
+ const small={...fixture,areas:[{...fixture.areas[0],points:rect(4.5,5)}]};
+ assert.equal(villageGardenSites(small,clear,height).filter(s=>s.infill).length,0);
+ const blocked=(x,z,r)=>Math.abs(x-cx-5)<1+r;
+ const partial=villageGardenSites(fixture,blocked,height);
+ assert(partial.every(s=>!blocked(s.x,s.z,s.radius)));
+ console.log('Village broad garden KAIST ornamental infill:',added.length,'extra tuft proxies');
+}
