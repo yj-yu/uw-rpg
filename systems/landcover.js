@@ -3,6 +3,7 @@ import {addFloweringCherryGrove} from './flowering-cherry.js';
 import {stemGeometry,crownGeometry,leafMaterial} from './tree-geometry.js';
 import {addBrockmanTreeMeshes} from './brockman-trees.js';
 import {woodlandProxyPoints} from './woodland.js';
+import {bindTerrainCloudShadow} from './seattle-sky.js';
 // OSM-mapped parks, grass, woodland and tree inventory, draped over USGS DEM.
 // Directly adapted from authorized KAIST campus-surface-mesh.js, blob 4c60c67544ac3da492a296d1144c86561896028e.
 // The original grid clipping algorithm is preserved; the ES-module adapter
@@ -231,7 +232,7 @@ export function colorParcelVertices(pos,colors,base,height){
  }
 }
 
-export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,guide=[]){
+export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,guide=[],skyUniforms=null){
  const palette={grass:0x719568,meadow:0x829d68,forest:0x496d50,wood:0x527756,scrub:0x788e5d,heath:0x8c9b66,wetland:0x587d6c,park:0x7d9b69,garden:0x7b9a66,pitch:0x6d9669,recreation_ground:0x77976b,playground:0x9a9a71,orchard:0x6b8d5b,allotments:0x8ba36e,cemetery:0x6b8864};
  // Reconcile UW PR #92 with the current guide-tree and cherry integration.
  // Shared-material pattern: SNU gfx-plus.js (blob ff308c10f4c1d81ab785b457daf4880bcd008552)
@@ -250,7 +251,13 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,g
   const pos=g.attributes.position;if(!pos.count||(g.index&&g.index.count<3)){g.dispose();continue;}const colors=new Float32Array(pos.count*3),base=new T.Color(color);
   colorParcelVertices(pos,colors,base,height);
   g.setAttribute('color',new T.BufferAttribute(colors,3));g.computeVertexNormals();
-  const mesh=new T.Mesh(g,areaMaterial??=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
+  // Share the already ported SNU cloud projection with the underlying DEM and streets.
+  // Bind once per scene, preserving all mapped parcel geometry and vertex colors.
+  if(!areaMaterial){
+   areaMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide});
+   bindTerrainCloudShadow(T,areaMaterial,skyUniforms);
+  }
+  const mesh=new T.Mesh(g,areaMaterial);mesh.name='OSM '+kind+' area';scene.add(mesh);groups.set(kind,(groups.get(kind)||0)+1);
  }
  const unique=selectTreeLocations(data.trees,data.treeRows,blocked,walkLine);
  const treeKinds={evergreen:[],deciduous:[]};
