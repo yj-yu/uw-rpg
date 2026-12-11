@@ -839,7 +839,13 @@ function withFieldNotes(target) {
     notes.push('Local entry comparison unavailable: no second independent six-metre approach was validated.');
   }
   const relief=[...interiorReliefNotes(profile,'Primary'),...interiorReliefNotes(target.alternativeApproachProfile,'Alternative')];
-  if(relief.length)notes.push(...relief,'Field task: compare interior relief with the entry and checkpoint elevations. A sampled crest or depression does not establish drainage, accessibility or flooding.');
+  if(relief.length){
+    notes.push(...relief);
+    if(!conflicts.length)
+      notes.push('Field task: compare interior relief with the entry and checkpoint elevations. A sampled crest or depression does not establish drainage, accessibility or flooding.');
+    else
+      notes.push('Interior relief is a model observation only. Do not investigate a conflicting entry on foot. A sampled crest or depression does not establish drainage, accessibility or flooding.');
+  }
   // Expose the steep interval as a fieldwork cue in the existing story
   // slot. A flat or unavailable interval is not a fabricated slope.
   const steep=steepIntervalNote(target.approachSteepestSection,'Primary steepest sampled interval');
