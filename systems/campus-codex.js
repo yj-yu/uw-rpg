@@ -238,6 +238,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
+ let activeQuestRowVisible=false;
  let questFilter='all',questSearch='',questSearchField=null,questExactMatch=null,questRouteMatch=null,questFirstMatch=null,questFallbackMatch=null;
  let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
@@ -299,7 +300,15 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  const title=create('h2','Husky History Codex'),status=create('p'),body=create('section'),back=create('button','All cards'),close=create('button','Close');close.type=back.type='button';close.onclick=()=>{dialog.close();stopClock()};const routes=create('button','Campus quests');routes.type='button';routes.onclick=()=>routeList();const guidance=create('p');guidance.setAttribute('role','status');guidance.tabIndex=-1;const resume=create('button','Next quest step');resume.type='button';// Recheck durable stamps at interaction time (storage events can be delayed).
  resume.onclick=()=>{refreshStamps();refreshGuidance();const card=next();if(card)detail(card,active.id)};// Gwanak tour.js's active-route toggle, adapted to the UW persistent HUD.
  const clearGuidance=create('button','Clear quest guidance');clearGuidance.type='button';clearGuidance.hidden=true;
- clearGuidance.onclick=()=>{if(!active)return;setActive(null);refreshGuidance();routes.focus?.({preventScroll:true});};
+ // SNU tour.js tabRoutes stop-route control (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+ // UW's filtered quest list can hide that row; retain a reachable stop action.
+ function updateClearGuidance(){
+  const hide=!active||(renderedView==='routes'&&activeQuestRowVisible);
+  const restore=hide&&document.activeElement===clearGuidance;
+  clearGuidance.hidden=hide;
+  if(restore)(renderedView==='routes'?questSearchField:routes)?.focus?.({preventScroll:true});
+ }
+ clearGuidance.onclick=()=>{if(!active)return;setActive(null);refreshGuidance();refreshRoutes?.();(renderedView==='routes'?questSearchField:routes)?.focus?.({preventScroll:true});};
  // Show a retry in every codex view; no new save namespace or repeat quiz required.
  const saveStatus=create('p'),retry=create('button','Retry stamp save');
  saveStatus.setAttribute('role','status');saveStatus.tabIndex=-1;retry.type='button';retry.hidden=true;
@@ -343,7 +352,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(detailState){const current=LORE.find(c=>c.id===detailCardId);if(current){const label=stamps[current.id]?'Stamp collected':instruction(current);if(detailState.textContent!==label)detailState.textContent=label;}}
   setText(status,Object.keys(stamps).length+' / '+LORE.length+' history stamps');
   const card=next(),restoreResumeFocus=!card&&document.activeElement===resume;resume.hidden=!card;
-  clearGuidance.hidden=!active||renderedView==='routes';
+  updateClearGuidance();
   setText(guidance,!active?'':active.name+' · '+(card?(card.place&&!visited(card)?'Visit '+card.place:'Answer '+card.title):routeProg(active,stamps)===active.stops.length?'Quest complete!':'Remaining map stop unavailable in this build'));
   // A foreground refresh may hide the focused next-step control.
   if(restoreResumeFocus)(active?guidance:routes).focus?.({preventScroll:true});
@@ -409,6 +418,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     // card hit from a route-level hit (story or terms spanning multiple stops).
     // A visible route fallback must not shadow a later direct card match.
     if(visible){
+     if(active===route)activeQuestRowVisible=true;
      if(!questFallbackMatch)questFallbackMatch=stops[0]?.[1]||null;
      if(!questExactMatch)questExactMatch=stops.find(([card])=>normalizedTitle(card.title)===query.join(' '))?.[1]||null;
      // Gwanak tour.js nextStop (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
@@ -441,7 +451,9 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    milestones.forEach((m,i)=>{setText(milestoneRows[i],(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal)});
    const query=questSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
    questExactMatch=questRouteMatch=questFirstMatch=questFallbackMatch=null;
+   activeQuestRowVisible=false;
    const visibleCount=updates.reduce((n,update)=>n+Number(update(query)),0);
+   updateClearGuidance();
    setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
   };
   refreshRoutes();(returnTarget?(returnFocus&&returnFocus.row.style.display!=='none'?returnFocus.button:questInput):routeIntro).focus?.({preventScroll:true});
