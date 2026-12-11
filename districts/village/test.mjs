@@ -629,7 +629,11 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert(aggregate.isDataTexture);assert(mesh.material[1].map.isDataTexture);
  const {size,bytes}=roadGrain();
  assert.equal(aggregate.image.width,size);assert.equal(aggregate.image.height,size);
- assert.deepEqual(aggregate.image.data,bytes.map((v,i)=>i%4===3?255:Math.round(195+v*(60/255))));
+ assert.deepEqual(aggregate.image.data,bytes.map((_v,i)=>i%4===3?255:Math.round(195+bytes[i-i%4]*(60/255))));
+ for(let i=0;i<aggregate.image.data.length;i+=4){
+  assert.equal(aggregate.image.data[i],aggregate.image.data[i+1]);
+  assert.equal(aggregate.image.data[i],aggregate.image.data[i+2]);
+ }
  assert(aggregate.image.data.every(v=>v>=195),'Aggregate must not wrap to dark pixels');
  const prior=bytes.map((v,i)=>i%4===3?255:Math.min(255,Math.round(195+v*.32)));
  const bright=Array.from({length:size*size},(_,i)=>i*4).filter(i=>bytes[i]>188);
@@ -2137,7 +2141,8 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const fixture={origin,areas:[{id:904,tags:{leisure:'garden'},points:rect(10,10)}]};
  const height=(x,z)=>2+.01*(x-cx),clear=()=>false,snapshot=JSON.stringify(fixture);
  const sites=villageGardenSites(fixture,clear,height),added=sites.filter(s=>s.infill);
- assert.equal(added.length,2);
+ assert.equal(added.filter(s=>!s.extraInfill).length,2);
+ assert(added.length<=4);
  assert.equal(JSON.stringify(fixture),snapshot);
  assert.deepEqual(sites,villageGardenSites(fixture,clear,height));
  assert(sites.length<=96);
@@ -2162,4 +2167,26 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const partial=villageGardenSites(fixture,blocked,height);
  assert(partial.every(s=>!blocked(s.x,s.z,s.radius)));
  console.log('Village broad garden KAIST ornamental infill:',added.length,'extra tuft proxies');
+}
+
+// Deferred donor-lattice pass fills spare gaps only after original sites.
+{
+ const origin=[-122.308,47.655],[cx,cz]=villageCenter({origin});
+ const rect=(x,z,w,h)=>[[x,z],[x+w,z],[x+w,z+h],[x,z+h],[x,z]].map(([a,b])=>[cx+a,cz+b]);
+ const world={origin,areas:[{id:1,tags:{leisure:'garden'},points:rect(0,0,30,15)},{id:2,tags:{leisure:'garden'},points:rect(38,0,30,15)}],roads:[]};
+ const snapshot=JSON.stringify(world),height=(x,z)=>2+.01*(x-cx),clear=()=>false;
+ const sites=villageGardenSites(world,clear,height),extras=sites.filter(s=>s.extraInfill);
+ assert.equal(extras.length,4);assert.deepEqual(sites.slice(-4),extras);
+ assert.deepEqual(sites,villageGardenSites(world,clear,height));assert.equal(JSON.stringify(world),snapshot);
+ assert(sites.length<=96);assert.equal(sites.length,60);
+ for(const id of [1,2])assert.equal(extras.filter(s=>s.id===id).length,2);
+ for(const s of extras){
+  assert(s.infill&&s.tone>=.68&&s.tone<=1);assert.equal(s.y,height(s.x,s.z));
+  for(const other of sites)if(other!==s)assert(Math.hypot(s.x-other.x,s.z-other.z)>=2.5);
+ }
+ const mesh=addVillageGardenTufts(T,new T.Scene(),extras,height,clear);
+ assert(mesh&&mesh.count===extras.length);mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();
+ const small={...world,areas:[{...world.areas[0],points:rect(0,0,7,7)}]};
+ assert.equal(villageGardenSites(small,clear,height).filter(s=>s.extraInfill).length,0);
+ assert.equal(villageGardenSites(world,()=>true,height).length,0);
 }
