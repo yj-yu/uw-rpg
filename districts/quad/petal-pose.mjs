@@ -102,6 +102,12 @@ export function posePetal(row,age,height,object) {
       if(!Number.isFinite(y)){fade=0;break;}
       edgeFloor=Math.max(edgeFloor,y+clearance);
     }
+    // Include mapped overlay edges between the fixed DEM samples.
+    const overlay=height.overlayContact?.(x,z,clearance);
+    if(overlay!==undefined && overlay!==-Infinity){
+      if(!Number.isFinite(overlay))fade=0;
+      else edgeFloor=Math.max(edgeFloor,overlay+clearance);
+    }
     fade=Math.min(fade,contactFade(edgeFloor));
   }
   const size=row.size*fade;
