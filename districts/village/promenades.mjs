@@ -918,6 +918,7 @@ export function villageGardenSites(world,blocked,height,gardenBlocked=villageGar
    if(free(x,z,radius)){sites.push({id:area.id,x,z,y:height(x,z),radius,h,turn:random(),tone:random()});added++;}
   }
  }
+ const broadInfill=[];
  // KAIST campus-garden-flowers.js (blob 8e2d9a1fe3323e0308bf02567743370986da318c)
  // uses a 2.2 m garden grid with centred jitter. Reuse that sampling for
  // small ornamental grass clumps in gaps of the broader mapped gardens.
@@ -940,12 +941,28 @@ export function villageGardenSites(world,blocked,height,gardenBlocked=villageGar
    if(hit.inside&&hit.edge>=radius+.15)candidates.push({x:px,z:pz,edge:hit.edge});
   }
   candidates.sort((a,b)=>b.edge-a.edge);
+  // Retain the same sampled donor lattice for a deferred second pass in
+  // larger gardens. Do not consume RNG or change the original site prefix.
+  if(villageRingTwiceArea(b.ring)/2>=64)broadInfill.push({area,radius,h,candidates});
   let added=0;
   for(const {x,z} of candidates){
    if(sites.length>=limit||added>=2)break;
    if(!free(x,z,radius))continue;
    // Reuse the existing KAIST blade batch (tone >= .68), not a new asset.
    sites.push({id:area.id,x,z,y:height(x,z),radius,h,turn:random(),tone:.68+random()*.32,infill:true});
+   added++;
+  }
+ }
+ // Finish the original passes first. Fill at most two more gaps in each
+ // broad garden using the already sampled KAIST lattice, same SNU occupancy
+ // and grade guard, and same global instance budget. No new mapped plants.
+ for(const {area,radius,h,candidates} of broadInfill){
+  if(sites.length>=limit)break;
+  let added=0;
+  for(const {x,z} of candidates){
+   if(sites.length>=limit||added>=2)break;
+   if(!free(x,z,radius))continue;
+   sites.push({id:area.id,x,z,y:height(x,z),radius,h,turn:random(),tone:.68+random()*.32,infill:true,extraInfill:true});
    added++;
   }
  }
