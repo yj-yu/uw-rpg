@@ -51,17 +51,27 @@ def geo_query(layer,where,bounds):
 def rings_from_polygon(poly,origin):
     def conv(coords):return [xy(a,b,origin) for a,b,*_ in coords]
     return {'outer':conv(poly.exterior.coords),'holes':[conv(r.coords) for r in poly.interiors]}
-def source_geometry(feature, kind):
+def source_geometry(feature, kind, clip=None):
     """Reject incomplete source geometry before clipping can hide it."""
     geom=shape(feature['geometry'])
     if geom.geom_type not in (kind, 'Multi'+kind) or geom.is_empty:
         raise RuntimeError(f'Invalid NHD source {kind} geometry')
-    if not all(math.isfinite(v) for point in get_coordinates(geom) for v in point):
-        raise RuntimeError(f'Non-finite NHD source {kind} coordinates')
+    # Like the SNU/KAIST campus builders, project only geographic lon/lat.
+    # ArcGIS outSR=4326 is requested, but validate the response before clipping
+    # can conceal swapped axes, projected coordinates or a displaced record.
+    for lon, lat in get_coordinates(geom):
+        if not (math.isfinite(lon) and math.isfinite(lat)):
+            raise RuntimeError(f'Non-finite NHD source {kind} coordinates')
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            raise RuntimeError(f'NHD source {kind} coordinates outside EPSG:4326 ranges')
     if kind == 'Polygon':
         geom=geom.buffer(0)
     if geom.is_empty or not geom.is_valid:
         raise RuntimeError(f'Unusable NHD source {kind} geometry')
+    # The index queried spatial intersections; allow the requested 7-digit
+    # coordinate rounding at the boundary, including boundary-only contact.
+    if clip is not None and not geom.intersects(clip.buffer(1e-7)):
+        raise RuntimeError(f'NHD source {kind} does not intersect Seattle query bounds')
     return geom
 
 def geometry_parts(geom, kind):
@@ -88,14 +98,14 @@ def hydrography(world, level_time):
     flow_features,flow_meta=geo_query(48,'FType IN (460,336)',bounds)
     for feature in water_features:
         if not feature.get('geometry'):continue
-        geom=source_geometry(feature, 'Polygon').intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {};name=props.get('GNIS_Name') or ''
+        geom=source_geometry(feature, 'Polygon', clip).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {};name=props.get('GNIS_Name') or ''
         source=nhd_source(feature, 49, water_meta)
         for poly in geometry_parts(geom, 'Polygon'):
             if poly.area<1e-10:continue
             row=rings_from_polygon(poly,origin);row.update({'name':name,'level':round(project_water_level(name,level_time),3),'ftype':props.get('FType'),'source':source});water.append(row)
     for feature in flow_features:
         if not feature.get('geometry'):continue
-        geom=source_geometry(feature, 'LineString').intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {}
+        geom=source_geometry(feature, 'LineString', clip).intersection(clip).simplify(.000003,preserve_topology=True);props=feature.get('properties') or {}
         source=nhd_source(feature, 48, flow_meta)
         for line in geometry_parts(geom, 'LineString'):
             if line.length<.000015:continue
