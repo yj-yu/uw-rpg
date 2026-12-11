@@ -31,6 +31,10 @@ function runRouteTitle({LORE,RALLIES,mountCodex},assert){
   button('Campus quests').click();
   enter(route.name);assert.equal(doc.activeElement.textContent,cards[1].title);
   assert.equal(ui.count,1);assert.equal(ui.nextTarget,null);assert.equal(writes,0);
+  button('Back to quest list').click();
+  // Story-only query must not reopen the already collected first stop.
+  enter('welcome-week field notebook');assert.equal(doc.activeElement.textContent,cards[1].title);
+  assert.equal(ui.nextTarget,null);assert.equal(writes,0);
   button('Back to quest list').click();landmarks.splice(1,1);
   enter(route.name.toUpperCase());assert.equal(doc.activeElement.textContent,cards[2].title);
   button('Back to quest list').click();
