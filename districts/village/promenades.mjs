@@ -446,13 +446,14 @@ export function pavingGeometry(T,roads,height,groundGeometry){
 // Reuse the shared KAIST-derived Seattle roadGrain and concrete tint bake
 // (systems/streets.js blob 7a4d78618451df307f318694fca2464da8f60d36).
 // The shared renderer repeats at 2 m; Village UVs are in 0.24 m units.
-// Saturate bright grains instead of wrapping Uint8 values back to black.
+// Preserve the donor grayscale aggregate's full tonal range in 195..255.
+// The former .32 scale flattened bright donor grains.
 const villageConcreteByScene=new WeakMap();
 function villageConcreteTexture(T,scene){
  let map=villageConcreteByScene.get(scene);
  if(!map){
   const {size,bytes}=roadGrain();
-  const pixels=bytes.map((value,index)=>index%4===3?255:Math.min(255,Math.round(195+value*.32)));
+  const pixels=bytes.map((value,index)=>index%4===3?255:Math.round(195+value*(60/255)));
   map=new T.DataTexture(pixels,size,size);
   villageSurfaceSampling(T,map);
   map.repeat.set(.24/2,.24/2);map.needsUpdate=true;
@@ -470,11 +471,11 @@ function applyVillageAggregateTone(material){
  material.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
    #ifdef USE_MAP
-    float villageMottle=clamp((texture2D(map,vMapUv*(2.0/59.0)).r-195.0/255.0)/.32-.5,-.5,.5);
+    float villageMottle=clamp((texture2D(map,vMapUv*(2.0/59.0)).r-195.0/255.0)/(60.0/255.0)-.5,-.5,.5);
     diffuseColor.rgb*=1.+villageMottle*.12;
    #endif`);
  };
- material.customProgramCacheKey=()=> 'village-aggregate-tone-v1';
+ material.customProgramCacheKey=()=> 'village-aggregate-tone-v2';
 }
 
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
