@@ -13,6 +13,7 @@ function runSearchShortcut({mountCodex,LORE,RALLIES},assert){
   close(){this.open=false}
   focus(){document.activeElement=this}
   select(){this.selected=true}
+  click(){this.onclick?.()}
   addEventListener(k,f){(this.listeners??=new Map()).set(k,f)}
  }
  const priorDoc=globalThis.document,priorStorage=globalThis.localStorage;
@@ -47,6 +48,23 @@ function runSearchShortcut({mountCodex,LORE,RALLIES},assert){
   const back=button('All cards');back.focus();event=dispatch('/',back);
   assert.equal(doc.activeElement,back);assert.equal(event.stopped,undefined);
   back.onclick();routes.focus();event=dispatch('f',routes);assert.equal(doc.activeElement,home);assert.equal(event.stopped,true);
+  // SNU map search Enter behavior, with UW list visibility and route context.
+  const enter=(input,extras={})=>{const e={key:'Enter',preventDefault(){this.defaultPrevented=true},stopPropagation(){this.stopped=true},...extras};input.onkeydown(e);return e;};
+  const title=LORE[0].title;
+  home.value=title;home.oninput();
+  for(const extras of [{isComposing:true},{keyCode:229},{repeat:true},{ctrlKey:true},{metaKey:true},{altKey:true},{shiftKey:true}]){
+   event=enter(home,extras);assert.equal(event.defaultPrevented,undefined);assert.equal(event.stopped,true);
+   assert.ok(field('Search campus facts'));
+  }
+  home.value='not a real codex result 12345';event=enter(home);assert.equal(event.defaultPrevented,true);assert.equal(button('Back to quest list').hidden,true);
+  home.value=title;event=enter(home);assert.equal(event.defaultPrevented,true);assert.equal(doc.activeElement.textContent,title);
+  back.onclick();home.value=' ';event=enter(home);assert.equal(event.defaultPrevented,undefined);
+  routes.onclick();const q2=field('Search campus quests');
+  q2.value=RALLIES[0].name;event=enter(q2);assert.equal(event.defaultPrevented,true);assert.equal(doc.activeElement.textContent,firstCard.title);
+  assert.equal(button('Back to quest list').hidden,false);button('Back to quest list').onclick();
+  const q3=field('Search campus quests');assert.equal(q3.value,RALLIES[0].name);
+  q3.value='not a real quest 12345';event=enter(q3);assert.equal(event.defaultPrevented,true);assert.equal(button('Back to quest list').hidden,true);
+  back.onclick();
   button('Close').onclick();routes.focus();event=dispatch('/',routes);assert.equal(doc.activeElement,routes);assert.equal(event.stopped,undefined);
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
 }
