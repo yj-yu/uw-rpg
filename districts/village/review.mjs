@@ -91,6 +91,13 @@ try{
   const s=tufts.sites[0];
   assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[s.x,s.z]));
   await page.screenshot({path:'village-review/mapped-garden-tuft.png'});
+  // Review the new OSM garden infill directly, with a steep close camera to
+  // reduce foreground obstruction. Keep the original overview for comparison.
+  const infill=tufts.sites.find(site=>site.infill);
+  if(infill){
+   assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,4,.5,1.6),[infill.x,infill.z]));
+   await page.screenshot({path:'village-review/mapped-garden-infill-detail.png'});
+  }
  }
  const seating=await page.evaluate(()=>{
   const group=window.__villagePaving?.parent?.getObjectByName('University Village mapped outdoor seating proxies');
