@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
-import {planAveWayfinding,addAveWayfinding} from './ave-wayfinding.mjs';
+import {planAveWayfinding,addAveWayfinding,indexAveSegments} from './ave-wayfinding.mjs';
 import {makeTerrain,triangleHeight,verifyWorldTerrainCompatibility} from '../../systems/terrain.js';
 import {insideBuilding} from '../../systems/landmark-sites.js';
 const read=name=>JSON.parse(readFileSync(new URL('../../data/'+name,import.meta.url),'utf8'));
@@ -103,4 +103,35 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
  let checked=0;
  assert.equal(planAveWayfinding(fixture,surface,fixtureDEM,(x,z,r)=>{assert.equal(r,.75);checked++;return true;}).length,0);
  assert.ok(checked>0);
+}
+
+ // Conservative local index: negative cells, cell boundaries and oversized
+ // envelopes must never hide a ribbon that could affect exact clearance.
+{
+ let seed=1;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const segments=Array.from({length:350},()=>{
+  const p=[rand()*200-100,rand()*200-100];
+  return {p,q:[p[0]+rand()*60-30,p[1]+rand()*60-30],radius:rand()*8,walk:rand()<.5};
+ });
+ const wide={p:[-10000,-10000],q:[10000,10000],radius:3,walk:false};
+ segments.push(wide);
+ const lookup=indexAveSegments(segments);
+ const distance=(x,z,s)=>{
+  const dx=s.q[0]-s.p[0],dz=s.q[1]-s.p[1],l=dx*dx+dz*dz;
+  const t=l?Math.max(0,Math.min(1,((x-s.p[0])*dx+(z-s.p[1])*dz)/l)):0;
+  return Math.hypot(x-s.p[0]-t*dx,z-s.p[1]-t*dz);
+ };
+ let visits=0;
+ for(let i=0;i<500;i++){
+  const x=rand()*240-120,z=rand()*240-120,got=lookup(x,z);
+  visits+=got.length;
+  assert.ok(segments.every(s=>distance(x,z,s)>s.radius+1.6||got.includes(s)));
+  assert.equal(new Set(got).size,got.length);
+ }
+ assert.ok(visits<segments.length*500/4);
+ const boundary={p:[-16,-16],q:[0,-16],radius:1,walk:true};
+ const edge=indexAveSegments([boundary,wide]);
+ assert.ok(edge(-16,-16).includes(boundary));
+ assert.ok(edge(0,-16).includes(boundary));
+ assert.ok(edge(16,16).includes(wide));
 }
