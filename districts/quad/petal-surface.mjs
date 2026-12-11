@@ -24,13 +24,24 @@ function contains(x,z,p) {
 // bucket size is only a lookup acceleration; it never changes a boundary.
 export function quadPetalSurface(height,lawns,walks) {
   const buckets=new Map(),cell=8,eps=1e-7;
+  let minI=Infinity,maxI=-Infinity,minJ=Infinity,maxJ=-Infinity;
   const key=(i,j)=>i+','+j;
   for(const [rings,bias] of [[walks,QUAD_WALK_BIAS],[lawns,QUAD_LAWN_BIAS]]){
     for(const ring of rings){
       const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
       const minX=Math.min(...xs)-eps,maxX=Math.max(...xs)+eps;
       const minZ=Math.min(...zs)-eps,maxZ=Math.max(...zs)+eps;
-      const item={ring,bias,minX,maxX,minZ,maxZ};
+      // Cache the authorized KAIST edge projection inputs once per static ring.
+      // The bounding box rejects distant edges without touching the DEM.
+      const edges=ring.map((b,k)=>{
+        const a=ring[(k+ring.length-1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1];
+        return {a,dx,dz,length:Math.hypot(dx,dz),denominator:dx*dx+dz*dz||1,
+          minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),
+          minZ:Math.min(a[1],b[1]),maxZ:Math.max(a[1],b[1])};
+      });
+      const item={ring,edges,bias,minX,maxX,minZ,maxZ};
+      minI=Math.min(minI,Math.floor(minX/cell));maxI=Math.max(maxI,Math.floor(maxX/cell));
+      minJ=Math.min(minJ,Math.floor(minZ/cell));maxJ=Math.max(maxJ,Math.floor(maxZ/cell));
       for(let i=Math.floor(minX/cell);i<=Math.floor(maxX/cell);i++)
         for(let j=Math.floor(minZ/cell);j<=Math.floor(maxZ/cell);j++){
           const k=key(i,j);
@@ -40,8 +51,9 @@ export function quadPetalSurface(height,lawns,walks) {
     }
   }
   const surface=(x,z)=>{
+    if(!Number.isFinite(x)||!Number.isFinite(z))return NaN;
     const base=height(x,z);
-    if(!Number.isFinite(base)||!Number.isFinite(x)||!Number.isFinite(z))return base;
+    if(!Number.isFinite(base))return base;
     const items=buckets.get(key(Math.floor(x/cell),Math.floor(z/cell)));
     if(items)for(const {ring,bias,minX,maxX,minZ,maxZ} of items){
       if(x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ&&contains(x,z,ring))return base+bias;
@@ -57,19 +69,26 @@ export function quadPetalSurface(height,lawns,walks) {
   // (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5), against the actual
   // mapped rings already indexed above. Keep the DEM sampler authoritative.
   surface.overlayContact=(x,z,radius)=>{
+    // A malformed pose must not enter an unbounded bucket loop. Clamp to
+    // the occupied Quad extent even for a finite but enormous radius.
+    if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(radius)||radius<0)return NaN;
     let top=-Infinity;
     const seen=new Set();
-    for(let i=Math.floor((x-radius)/cell);i<=Math.floor((x+radius)/cell);i++)
-      for(let j=Math.floor((z-radius)/cell);j<=Math.floor((z+radius)/cell);j++){
+    const i0=Math.max(minI,Math.floor((x-radius)/cell)),i1=Math.min(maxI,Math.floor((x+radius)/cell));
+    const j0=Math.max(minJ,Math.floor((z-radius)/cell)),j1=Math.min(maxJ,Math.floor((z+radius)/cell));
+    for(let i=i0;i<=i1;i++)
+      for(let j=j0;j<=j1;j++){
         for(const item of buckets.get(key(i,j))??[]){
           if(seen.has(item))continue;
           seen.add(item);
-          const {ring,bias,minX,maxX,minZ,maxZ}=item;
+          const {ring,edges,bias,minX,maxX,minZ,maxZ}=item;
           if(x+radius<minX||x-radius>maxX||z+radius<minZ||z-radius>maxZ)continue;
           if(contains(x,z,ring))top=Math.max(top,height(x,z)+bias);
-          for(let k=0,l=ring.length-1;k<ring.length;l=k++){
-            const a=ring[l],b=ring[k],dx=b[0]-a[0],dz=b[1]-a[1];
-            const u=Math.min(1,Math.max(0,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+          for(const edge of edges){
+            if(x+radius+eps<edge.minX||x-radius-eps>edge.maxX||
+              z+radius+eps<edge.minZ||z-radius-eps>edge.maxZ)continue;
+            const {a,dx,dz,length,denominator}=edge;
+            const u=Math.min(1,Math.max(0,((x-a[0])*dx+(z-a[1])*dz)/denominator));
             const px=a[0]+u*dx,pz=a[1]+u*dz;
             if(Math.hypot(x-px,z-pz)>radius+eps)continue;
             top=Math.max(top,height(px,pz)+bias);
@@ -78,7 +97,6 @@ export function quadPetalSurface(height,lawns,walks) {
             // Sample both ends of the segment portion inside the card radius.
             // The Seattle DEM still supplies every elevation; this is only
             // a visual estimate across a possible terrain-triangle seam.
-            const length=Math.hypot(dx,dz);
             if(length>0){
               const along=((x-a[0])*dx+(z-a[1])*dz)/length;
               const perpendicular=Math.abs((x-a[0])*dz-(z-a[1])*dx)/length;
