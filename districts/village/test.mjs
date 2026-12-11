@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantContactAttribute,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1950,4 +1950,34 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(seen.size,3);
  base.dispose();g.dispose();
  console.log('Village donor canopy phase, dimensions and seam normals verified');
+}
+
+// Reuse the CC0 seating interior samples for the actual KAIST ornamental
+// blade mesh. A terrain hole between vertices must not render a floating tuft.
+{
+ const g=villageGardenTuftGeometry(T),p=g.attributes.position;
+ const contacts=villagePlantContactAttribute(T,g);
+ assert(contacts&&contacts.count>p.count);
+ assert(contacts.array instanceof Float64Array);
+ assert.equal(new Set(Array.from({length:contacts.count},(_,i)=>[contacts.getX(i),contacts.getY(i),contacts.getZ(i)].join(','))).size,contacts.count);
+ const site={id:1,x:20,z:-30,y:2,radius:.65,h:.7,turn:.37,tone:.8};
+ const o=new T.Object3D(),v=new T.Vector3();
+ o.position.set(site.x,0,site.z);o.rotation.y=site.turn*2*Math.PI;
+ o.scale.set(site.radius,site.h*.65,site.radius);o.updateMatrix();
+ const points=a=>Array.from({length:a.count},(_,i)=>v.fromBufferAttribute(a,i).applyMatrix4(o.matrix).clone());
+ const vertices=points(p),samples=points(contacts);
+ const target=samples.find(q=>vertices.every(p=>Math.hypot(q.x-p.x,q.z-p.z)>.005));
+ assert(target,'Donor blade must have a new interior footprint sample');
+ const pocket=(x,z)=>Math.hypot(x-target.x,z-target.z)<.002;
+ assert.equal(villagePlantSupport(p,o.matrix,v,()=>2,2,pocket),2);
+ assert.equal(villagePlantSupport(contacts,o.matrix,v,()=>2,2,pocket),null);
+ assert.equal(villagePlantSupport(contacts,o.matrix,v,(x,z)=>pocket(x,z)?NaN:2,2),null);
+ const empty=new T.Scene();
+ assert.equal(addVillageGardenTufts(T,empty,[site],()=>2,pocket),null);
+ assert.equal(empty.children.length,0);
+ const good=addVillageGardenTufts(T,new T.Scene(),[site],()=>2,()=>false);
+ assert(good&&good.count===1);
+ assert.equal(good.geometry.attributes.position.count,p.count);
+ good.geometry.dispose();good.material.dispose();good.dispose();g.dispose();
+ console.log('Village actual blade interior support and geometry preservation verified');
 }
