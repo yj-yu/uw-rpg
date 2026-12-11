@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantContactAttribute,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageGardenClearance,villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantContactAttribute,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -2023,4 +2023,37 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  }
  good.dispose();good.geometry.dispose();material.dispose();
  console.log('Village normalized canopy interior support and geometry preservation verified');
+}
+
+
+// Use the exact same OSM and shared obstacle guards for the final mesh
+// contact checks, not just for the procedural site's radial probes.
+{
+ const site={id:1,x:20,z:-30,y:2,radius:.65,h:.7,turn:.37,tone:.8};
+ const square=(x,z,r)=>[[x-r,z-r],[x+r,z-r],[x+r,z+r],[x-r,z+r],[x-r,z-r]];
+ const garden={id:1,tags:{leisure:'garden'},points:square(site.x,site.z,3)};
+ const world={areas:[garden],roads:[]};
+ const material=new T.MeshStandardMaterial({vertexColors:true});
+ const ground=()=>2,clear=villageGardenClearance(world,()=>false);
+ assert.equal(clear(site.x,site.z,site.radius),false,'The parent garden is not itself an obstacle');
+ const scene=new T.Scene(),good=addVillageGardenShrubs(T,scene,[site],material,ground,clear);
+ assert(good&&good.count===1);
+ const contact=villagePlantContactAttribute(T,good.geometry),matrix=new T.Matrix4(),v=new T.Vector3();
+ good.getMatrixAt(0,matrix);
+ const target=v.fromBufferAttribute(contact,Math.floor(contact.count/2)).applyMatrix4(matrix);
+ const bed={id:2,tags:{landuse:'flowerbed'},points:square(target.x,target.z,.004)};
+ const mapped=villageGardenClearance({...world,areas:[garden,bed]},()=>false);
+ assert(mapped(target.x,target.z,0));
+ assert.equal(addVillageGardenShrubs(T,new T.Scene(),[site],material,ground,mapped),null);
+ assert.equal(addVillageGardenShrubs(T,new T.Scene(),[site],material,ground,villageGardenClearance(world,(x,z)=>Math.hypot(x-target.x,z-target.z)<.004)),null);
+ good.dispose();good.geometry.dispose();material.dispose();
+ const tuft=addVillageGardenTufts(T,new T.Scene(),[site],ground,clear);
+ assert(tuft&&tuft.count===1);
+ tuft.getMatrixAt(0,matrix);
+ const blade=villagePlantContactAttribute(T,tuft.geometry);
+ v.fromBufferAttribute(blade,Math.floor(blade.count/2)).applyMatrix4(matrix);
+ const scrub={id:3,tags:{natural:'scrub'},points:square(v.x,v.z,.004)};
+ assert.equal(addVillageGardenTufts(T,new T.Scene(),[site],ground,villageGardenClearance({...world,areas:[garden,scrub]},()=>false)),null);
+ tuft.dispose();tuft.geometry.dispose();tuft.material.dispose();
+ console.log('Village final mesh contacts respect mapped beds and shared occupancy');
 }
