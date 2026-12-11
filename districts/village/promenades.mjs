@@ -1240,6 +1240,24 @@ export function villageBenchSupport(vertices,site,height,blocked){
  return Number.isFinite(support)&&Math.abs(support-y)<.45?support+.005:null;
 }
 
+// Reuse the indexed triangle iteration in SNU streetscape.js part/merge
+// and KAIST campus-planting.js stemGeometry. Check triangle interiors as
+// well as vertices of the transformed CC0 model; no collision mesh is added.
+export function villageBenchContacts(vertices,index){
+ if(!vertices.length||vertices.some(p=>!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)))return null;
+ const n=index==null?vertices.length:index.length;
+ if(!n||n%3)return null;
+ const contacts=vertices.slice();
+ const average=(a,b,c)=>a.map((v,i)=>c===undefined?(v+b[i])*.5:(v+b[i]+c[i])/3);
+ for(let i=0;i<n;i+=3){
+  const ids=[i,i+1,i+2].map(j=>index==null?j:index[j]);
+  if(ids.some(j=>!Number.isInteger(j)||j<0||j>=vertices.length))return null;
+  const [a,b,c]=ids.map(j=>vertices[j]);
+  contacts.push(average(a,b),average(b,c),average(c,a),average(a,b,c));
+ }
+ return contacts;
+}
+
 // Same pinned GLTFLoader + InstancedMesh transform as the shared SNU CC0
 // campus-furniture.js loader. Check the existing CC0 manifest before loading.
 export async function addVillageSeating(T,scene,sites,height,blocked){
@@ -1258,16 +1276,22 @@ export async function addVillageSeating(T,scene,sites,height,blocked){
   if(bounds.isEmpty()||![bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.y,bounds.max.z].every(Number.isFinite)||Math.max(...[bounds.min,bounds.max].flatMap(v=>[Math.abs(v.x),Math.abs(v.z)]))>1||
      Math.max(...[bounds.min.x,bounds.max.x].flatMap(x=>[bounds.min.z,bounds.max.z].map(z=>Math.hypot(x,z))))>1)return 0;
   // Evaluate the exact loaded donor positions, including node transforms.
-  const vertices=[],contact=new T.Vector3();
+  const contacts=[],contact=new T.Vector3();
+  let validContacts=true;
   gl.scene.traverse(src=>{
    const p=src.isMesh&&src.geometry?.attributes?.position;
    if(!p)return;
+   const vertices=[];
    for(let i=0;i<p.count;i++){
     contact.fromBufferAttribute(p,i).applyMatrix4(src.matrixWorld);
     vertices.push([contact.x,contact.y,contact.z]);
    }
+   const samples=villageBenchContacts(vertices,src.geometry.index?.array);
+   if(!samples){validContacts=false;return;}
+   for(const sample of samples)contacts.push(sample);
   });
-  sites=sites.map(p=>({...p,renderY:villageBenchSupport(vertices,p,height,blocked)})).filter(p=>p.renderY!==null);
+  if(!validContacts)return 0;
+  sites=sites.map(p=>({...p,renderY:villageBenchSupport(contacts,p,height,blocked)})).filter(p=>p.renderY!==null);
   if(!sites.length)return 0;
   const group=new T.Group();group.name='University Village mapped outdoor seating proxies';group.userData.sites=sites;
   const object=new T.Object3D(),matrix=new T.Matrix4();
