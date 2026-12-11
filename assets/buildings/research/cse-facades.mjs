@@ -283,10 +283,15 @@ export function researchPlan(b) {
        add("iebTrim",t+(left+right)/2,cy-ht*.38,right-left,.05,.075,depth+.065);
        panels.at(-1).iebPopoutTransom=true;
       }
-      add("iebTrim",t,cy+ht/2,w+.13,.10,.55,.29);
+      // Match the front faces of both corner jambs and mullions, keeping
+      // the existing back edge of the cap and fascia at 15 mm from the wall.
+      // Model-derived 17.5 mm extension, not a measured facade dimension.
+      const capBack=.015,capFront=depth+.025+.155/2;
+      const capDepth=capFront-capBack,capOffset=(capFront+capBack)/2;
+      add("iebTrim",t,cy+ht/2,w+.13,.10,capDepth,capOffset);
       // The photographed lower black fascia is deeper than the top rail.
       // Extend downward only; the existing glazing and upper contact stay fixed.
-      add("iebTrim",t,cy-ht/2-.04,w+.13,.18,.55,.29);
+      add("iebTrim",t,cy-ht/2-.04,w+.13,.18,capDepth,capOffset);
      }else if(broad||door){
       // The wide flush glazing receives a dark perimeter as well as a center
       // mullion. Reuse the existing trim batch and keep the pane unchanged.

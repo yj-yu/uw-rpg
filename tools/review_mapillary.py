@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
+from http.client import HTTPException
 from collections import defaultdict
 
 # Directly reused with maintainer authorization from yj-yu/gwanak-rpg,
@@ -71,6 +72,32 @@ def select_candidates(candidates):
     return selected
 
 
+def valid_image_id(ident):
+    """Use the same positive ASCII ID rule as the SNU evidence importer."""
+    return (isinstance(ident, str) and ident.isascii()
+            and ident.isdigit() and bool(ident.strip("0")))
+
+
+def index_images(images):
+    """Keep the first usable observation per ID for both ranking and review.
+
+    Duplicate snapshot rows must not attach a different GPS position or
+    heading to a ranked candidate. Unusable observations cannot shadow a
+    later valid one. This is not a claim of verified facade visibility.
+    """
+    indexed = {}
+    for row in images:
+        if not isinstance(row, dict):
+            continue
+        value = row.get("id")
+        if type(value) not in (str, int):
+            continue
+        ident = str(value)
+        if valid_image_id(ident) and ident not in indexed and image_coordinates(row) is not None:
+            indexed[ident] = row
+    return indexed
+
+
 def pos(row, origin):
     c = image_coordinates(row)
     if c is None:
@@ -88,9 +115,9 @@ def camera_heading(row):
 
 def candidates(world, images):
     bins=defaultdict(list)
-    for row in images:
+    for row in index_images(images).values():
         p=pos(row,world["origin"])
-        if p and str(row.get("id","")).isdigit():
+        if p is not None:
             bins[(math.floor(p[0]/100),math.floor(p[1]/100))].append((row,p))
     result=[]
     for b in world["buildings"]:
@@ -208,9 +235,25 @@ def review_selection(matches, limit):
 
 
 def fetch_metadata(ident,token):
+    # Apply the upstream SNU query response identity check (see provenance
+    # above) to the detail endpoint before associating a JPEG with GPS data.
+    if not valid_image_id(ident):
+        raise ValueError("invalid image ID")
     q=urlencode({"fields":"id,creator,thumb_1024_url,captured_at,camera_type"})
     req=Request("https://graph.mapillary.com/"+ident+"?"+q,headers={"Authorization":"OAuth "+token})
-    with urlopen(req,timeout=20) as f: return json.load(f)
+    with urlopen(req,timeout=20) as f:
+        metadata=json.load(f)
+    value=metadata.get("id") if isinstance(metadata, dict) else None
+    if (not isinstance(metadata, dict) or "error" in metadata
+            or type(value) not in (str, int) or str(value)!=ident):
+        raise ValueError("Mapillary detail identity mismatch")
+    return metadata
+
+
+def creator_username(metadata):
+    creator=metadata.get("creator")
+    name=creator.get("username") if isinstance(creator, dict) else None
+    return name.strip() if isinstance(name, str) and name.strip() else None
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--limit",type=int,default=24);a=p.parse_args()
@@ -220,8 +263,8 @@ def main():
                               json.loads(Path("data/landmark-sites.json").read_text()),
                               json.loads(Path("assets/buildings/campus/landmarks.json").read_text()))
     images=json.loads((root/"mapillary.json").read_text())["images"]
-    image_by_id={str(row.get("id")):row for row in images}
-    matches=candidates(world,images)
+    image_by_id=index_images(images)
+    matches=candidates(world,image_by_id.values())
     (root/"building-candidates.json").write_text(json.dumps({"note":"Unreviewed geometric candidates; not verified facade visibility.","buildings":matches},ensure_ascii=False))
     print("Buildings with nearby photo candidates:",len(matches))
     selected=review_selection(matches,a.limit)
@@ -238,11 +281,10 @@ def main():
         item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","review":"unreviewed","location":point,"heading":camera_heading(source),"camera_type":source.get("camera_type"),"captured_at":source.get("captured_at"),"nearby_buildings":sorted(nearby.get(ident,[]),key=lambda b:(not bool(b["landmark"]),b["distance_to_footprint_m"]))[:8]}
         try:
             m=fetch_metadata(ident,token)
-            creator=m.get("creator") or {}
-            item["creator"]=creator.get("username") if isinstance(creator,dict) else None
-            item["captured_at"]=item.get("captured_at") or m.get("captured_at")
+            item["creator"]=creator_username(m)
+            item["captured_at"]=captured_ms(item.get("captured_at")) or captured_ms(m.get("captured_at"))
             url=m.get("thumb_1024_url")
-            if not url or urlparse(url).scheme!="https":
+            if not isinstance(url, str) or urlparse(url).scheme!="https":
                 item["status"]="thumbnail unavailable"
             elif not item["creator"]:
                 item["status"]="creator attribution unavailable"
@@ -253,7 +295,7 @@ def main():
                 (photos/(ident+".jpg")).write_bytes(data)
                 item["status"]="downloaded";item["file"]="photos/"+ident+".jpg"
         except HTTPError as e: item["status"]="HTTP "+str(e.code)
-        except (URLError,TimeoutError,ValueError,OSError): item["status"]="download or format error"
+        except (URLError,TimeoutError,ValueError,OSError,HTTPException): item["status"]="download or format error"
         report.append(item)
     (root/"photo-review.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
     n=sum(x["status"]=="downloaded" for x in report)
