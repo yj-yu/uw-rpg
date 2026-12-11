@@ -738,6 +738,18 @@ function interiorReliefNotes(profile, label) {
   if(Math.min(first,last)-low.modelElevationMetres>=.1-1e-8)notes.push(describe('depression',low));
   return notes;
 }
+// Select guidance from the existing validated local polylines, not the raw
+// primary observation when it contradicts mapped water. Keep the observations
+// and rewards intact. A consumer may draw only this candidate local entry;
+// null means neither sampled entry should be advertised as a walk.
+function localEntryGuidance(target) {
+  const conflicts=target.waterApproachConflicts||[];
+  for(const [label,approach] of [['Primary',target.approach],['Alternative',target.alternativeApproach]]){
+    if(!conflicts.includes(label)&&approach?.points?.length>=2)
+      return {label,points:approach.points.map(p=>p.slice())};
+  }
+  return null;
+}
 function withFieldNotes(target) {
   const o=target.observation;
   const notes=[target.story,
@@ -748,8 +760,13 @@ function withFieldNotes(target) {
   const conflicts=target.waterApproachConflicts||[];
   for(const label of conflicts)
     notes.push(label+(target.osmId===66775791?' waterfront':' mapped')+' approach comparison unavailable: sampled path conflicts with mapped water or has unresolved local NHD topology.');
-  if(conflicts.length)
+  if(conflicts.length){
+    const guidance=target.localEntryGuidance;
+    notes.push(guidance?
+      'Local entry guidance: use only the '+guidance.label.toLowerCase()+' mapped approach as a local candidate; avoid the conflicting entry. This is not a complete route.':
+      'Local entry guidance withheld for every sampled approach. Record the unresolved evidence rather than following either entry.');
     notes.push('Treat the following route grades and elevations as model samples only, not evidence of a dry or walkable path.');
+  }
   const e=target.elevationEvidence;
   if(e)notes.push('Model evidence: terrain grid spacing '+e.gridSpacingMetres[0].toFixed(2)+' × '+e.gridSpacingMetres[1].toFixed(2)+' m; approach samples at most '+e.maxApproachSampleSpacingMetres+' m apart are interpolated from the rendered surface, not independent elevation measurements.');
   // Directional grades use the same samples in walking order, not the
@@ -863,7 +880,8 @@ function withFieldNotes(target) {
         const delta=((approach.arrivalBearingDegrees-axis)%180+180)%180;
         notes.push(label+' final-leg heading differs from this mapped edge axis by '+Math.min(delta,180-delta)+'°.');
       }
-      notes.push('Field task: compare path and mapped edge orientation, not shoreline access or water flow.');
+      if(target.localEntryGuidance)
+        notes.push('Field task: compare the remaining candidate path headings with the mapped edge orientation, not shoreline access or water flow.');
       // Compare distances to this one verified finite segment, not to an
       // invented shoreline extension or an independently nearest edge.
       const [start,end]=w.mappedBoundarySegmentXZ;
@@ -890,7 +908,8 @@ function withFieldNotes(target) {
           (change===0?'unchanged at 0.1 m precision':Math.abs(change).toFixed(1)+' m '+(change<0?'closer':'farther'))+
           '. This is an endpoint comparison, not continuous movement toward or away from water.');
       }
-      notes.push('Field task: compare how the local dry paths approach this fixed edge; distances are not a nearest-shoreline survey or water-access route.');
+      if(target.localEntryGuidance)
+        notes.push('Field task: examine how the remaining candidate paths approach this fixed edge; distances are not a nearest-shoreline survey or water-access route.');
     }
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
@@ -903,7 +922,9 @@ function withFieldNotes(target) {
       const signed=v=>(Math.round(v*10)/10||0).toFixed(1);
       notes.push(label+' sampled ground minus model water: '+signed(low.modelElevationMetres-w.modelWaterLevelMetres)+' to '+signed(high.modelElevationMetres-w.modelWaterLevelMetres)+' m; lowest sample '+low.distanceMetres.toFixed(1)+' m from its entry.');
     }
-    notes.push('Field task: compare the two elevation references where available. These dry-route samples do not predict flooding or water depth.');
+    notes.push(target.localEntryGuidance?
+      'Field task: compare the two elevation references where available. These model-route samples do not predict flooding or water depth.':
+      'Field task: record the model ground and water elevation references without inferring a dry approach, flooding or water depth.');
   }else if(target.osmId===66775791){
     notes.push('Mapped shoreline observation unavailable; record the missing evidence rather than estimating it.');
   }
@@ -943,6 +964,7 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       fieldTask:'Compare the mapped land and water elevations; they cannot establish runoff direction, treatment performance, or underwater depth.'
     };
     attachWaterEvidence(target,terrain,world);
+    target.localEntryGuidance=localEntryGuidance(target);
     target.story=withFieldNotes(target);
   }
   landmarks.push(...added);
