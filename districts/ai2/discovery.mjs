@@ -694,27 +694,18 @@ function attachWaterEvidence(target, terrain, world) {
     if(!tiedPoints.some(p=>p[0]===candidate[0]&&p[1]===candidate[1]))tiedPoints.push(candidate);
   }
   for(const candidate of tiedPoints){
-    for(const other of terrain.polygons){
+    for(const part of parts){
+      const other=part.p;
       if(other.name==='Lake Union')continue;
+      // Only a part whose exterior envelope contains the nearest point
+      // can affect this observation. Reuse the same cached topology guard
+      // as the local approaches; rejected topology must qualify the
+      // independent NHD evidence even when no walking segment crosses it.
+      if(candidate[0]<part.minX||candidate[0]>part.maxX||
+         candidate[1]<part.minZ||candidate[1]>part.maxZ)continue;
+      if(!validPart(part))return;
       const onBoundary=r=>pointOnMappedBoundary(candidate,r);
       if(onBoundary(other.outer)||other.holes.some(onBoundary))return;
-      // Validate a potentially overlapping water part before trusting its dry
-      // holes. Invalid holes must not turn a submerged seam into a shoreline.
-      // Restrict the topology check to parts whose exterior bounds contain
-      // the candidate; distant parts cannot cover this observation.
-      let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
-      for(const [x,z] of other.outer){
-        minX=Math.min(minX,x);maxX=Math.max(maxX,x);
-        minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
-      }
-      if(candidate[0]>=minX&&candidate[0]<=maxX&&candidate[1]>=minZ&&candidate[1]<=maxZ){
-        if(!simpleBoundary(other.outer))return;
-        for(let i=0;i<other.holes.length;i++){
-          const hole=other.holes[i];
-          if(!simpleBoundary(hole)||!strictlyContainedHole(hole,other.outer))return;
-          for(let j=0;j<i;j++)if(!disjointHoles(hole,other.holes[j]))return;
-        }
-      }
       if(ring(candidate[0],candidate[1],other.outer)&&
          !other.holes.some(h=>ring(candidate[0],candidate[1],h)))return;
     }
