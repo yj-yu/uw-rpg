@@ -480,8 +480,12 @@ function applyVillageAggregateTone(material){
 export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
- const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
- const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
+ // Direct KAIST campus-roads.js pavementMaterial depth bias: keep mapped
+ // paving visible against overlapping shared ground without raising the DEM.
+ const surfaceOptions={vertexColors:true,roughness:.96,side:T.DoubleSide,
+  polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2};
+ const plain=new T.MeshStandardMaterial(surfaceOptions);
+ const units=new T.MeshStandardMaterial(surfaceOptions);
  if(g.groups.some(group=>group.materialIndex===0)){
   plain.map=villageConcreteTexture(T,scene);applyVillageAggregateTone(plain);
   // Reuse the linear KAIST aggregate as a shallow relief map, like the
