@@ -315,3 +315,19 @@ test('grove culling skips malformed anchors and preserves the strict SNU range b
   for(const range of [0,-1,NaN,Infinity])
     assert.equal(petalGroveVisible([valid],{x:0,z:0},range),false);
 });
+
+test('fully occluded petals skip the mapped overlay query but visible petals still check it',()=>{
+  const row={x:0,z:0,anchorY:8.6,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const age=9.8, baseline=pose(row,age,()=>5),[x,,z]=baseline.position;
+  let calls=0;
+  const ridge=(px,pz)=>Math.hypot(px-x-.75*row.size,pz-z)<.005?5.2:5;
+  ridge.maxOverlayRise=.123;
+  ridge.overlayContact=()=>{calls++;return 5.3;};
+  assert.deepEqual(pose(row,age,ridge).scale,[0,0,0]);
+  assert.equal(calls,0);
+  const flat=()=>5;
+  flat.maxOverlayRise=.123;
+  flat.overlayContact=()=>{calls++;return 5.3;};
+  assert.deepEqual(pose(row,age,flat).scale,[0,0,0]);
+  assert.equal(calls,1);
+});
