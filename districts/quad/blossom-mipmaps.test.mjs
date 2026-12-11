@@ -153,7 +153,7 @@ test('live 4x4 Yoshino cutout reduces distant silhouette inflation without erasi
   const coarse=texture.mipmaps.find(m=>m.width===4);
   assert.equal(coverage(coarse.data),4/16);
   assert(Math.abs(coverage(coarse.data)-base)<1/16);
-  assert.equal(coverage(texture.mipmaps.at(-2).data),3/4);
+  assert.equal(coverage(texture.mipmaps.at(-2).data),1/4);
   assert.equal(coverage(texture.mipmaps.at(-1).data),1);
 });
 test('coarse coverage trim cannot erase a tied visible silhouette or boost an empty mip',()=>{
@@ -162,4 +162,24 @@ test('coarse coverage trim cannot erase a tied visible silhouette or boost an em
   assert.equal(coverage(blossomMipmaps(tied,8)[1].data),1);
   const sparse=new Uint8Array(8*8*4);sparse[3]=128;
   assert.equal(coverage(blossomMipmaps(sparse,8)[1].data),0);
+});
+
+test('live 2x2 Yoshino cutout tracks base coverage without losing the last visible texel',()=>{
+  const texture=flowerTexture(T), base=coverage(texture.image.data);
+  const coarse=texture.mipmaps.find(m=>m.width===2);
+  assert.equal(coverage(coarse.data),1/4);
+  assert(Math.abs(coverage(coarse.data)-base)<1/8);
+  // The final mip is the original box average, not a filter of the trimmed mip.
+  const source=texture.image.data;
+  let sum=0;for(let i=3;i<source.length;i+=4)sum+=source[i];
+  assert.equal(texture.mipmaps.at(-1).data[3],Math.round(sum/(source.length/4)));
+});
+test('2x2 trim retains tied coverage and never boosts a fully clear cutout',()=>{
+  const tied=new Uint8Array(4*4*4);
+  for(let y=0;y<4;y+=2)for(let x=0;x<4;x+=2)tied[4*(y*4+x)+3]=255;
+  assert.equal(coverage(blossomMipmaps(tied,4)[1].data),1);
+  const sparse=new Uint8Array(4*4*4);sparse[3]=128;
+  assert.equal(coverage(blossomMipmaps(sparse,4)[1].data),0);
+  const original=new Uint8Array([20,30,40,64,20,30,40,64,20,30,40,64,20,30,40,0]);
+  assert.deepEqual(blossomMipmaps(original,2)[0].data.filter((_,i)=>i%4===3),original.filter((_,i)=>i%4===3));
 });

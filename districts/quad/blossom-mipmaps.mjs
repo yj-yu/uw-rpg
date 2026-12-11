@@ -80,21 +80,22 @@ export function blossomMipmaps(data, size) {
     sums = nextSums;
     raw = next; // Coverage correction is for upload only; never feed it into the filter.
     let mip = next;
-    // At 4x4 only trim excess coverage, and never remove the last visible
-    // texel. The live Yoshino cutout otherwise grows into a solid-looking
-    // distant card. Keep the 2x2 and 1x1 box-filtered fallback unchanged.
+    // At 4x4 and 2x2 only trim excess coverage, and never remove the last
+    // visible texel. The live Yoshino cutout otherwise grows into a solid-
+    // looking distant card at the next mip. Keep the 1x1 box-filtered fallback
+    // unchanged so the final sample still represents the original alpha mass.
     // Reuse the existing coverage histogram; this is a CPU cutout estimate,
     // not a GPU/MSAA coverage measurement or new source imagery.
-    if (n >= 4) {
+    if (n >= 2) {
       const histogram = new Uint32Array(256);
       for (let i = 3; i < next.length; i += 4) histogram[next[i]]++;
-      const target = n === 4 ? Math.max(1, coverage * n * n) : coverage * n * n;
+      const target = n <= 4 ? Math.max(1, coverage * n * n) : coverage * n * n;
       let count = 0, cutoff = threshold, bestError = Infinity;
       for (let k = 256; k >= 1; k--) {
         if (k < 256) count += histogram[k];
         // Coarse levels may only lower coverage, not boost sparse cards or
         // choose a cutoff that makes the remaining silhouette disappear.
-        if (n === 4 && (k < threshold || count === 0)) continue;
+        if (n <= 4 && (k < threshold || count === 0)) continue;
         const error = Math.abs(count-target);
         if (error < bestError || (error === bestError && Math.abs(k-threshold) < Math.abs(cutoff-threshold))) {
           cutoff = k; bestError = error;
