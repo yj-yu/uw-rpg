@@ -50,9 +50,11 @@ test('four mapped paved links get six clipped Quad ribbons without modifying sou
   assert.ok(rings.every(r=>r.map(toQuad).every(inside)&&area(r)>1e-8));
   assert.equal(JSON.stringify(roads),before);
   const stair=roads.find(r=>Number(r.id)===478369103);
+  const steps=world.roads.find(r=>Number(r.id)===478369102);
   const [a,b]=stair.points;
   const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
-  assert.ok(Math.abs(area(walkPolygons([stair])[0])-2.1*length)<1e-7);
+  assert.deepEqual(b,steps.points[0]);
+  assert.ok(Math.abs(area(walkPolygons([stair,steps])[0])-2.1*(length+.55))<1e-7);
 });
 test('additional links never paint mapped stairs, bridges or tunnels', () => {
   const r={id:478369103,tags:{surface:'paving_stones',highway:'footway'},points:[fromQuad([10,10]),fromQuad([20,10])]};
@@ -191,4 +193,36 @@ test('mapped Pierce Lane and King Lane share continuous paving at interior OSM n
     assert.ok(rings.every(r=>r.map(toQuad).every(inside)&&area(r)>1e-8));
     assert.equal(JSON.stringify(r),snapshot);
   }
+});
+
+test('only exact mapped stair endpoints suppress brick caps, independent of way order',()=>{
+  const r=road([20,20],[40,20]);
+  const steps={id:101,tags:{highway:'steps'},points:[fromQuad([40,20]),fromQuad([45,20])]};
+  const near={...steps,points:[fromQuad([19.99,20]),fromQuad([15,20])]};
+  const ring=walkPolygons([near,steps,r])[0].map(toQuad);
+  assert.ok(Math.abs(Math.min(...ring.map(p=>p[0]))-19.45)<1e-8);
+  assert.ok(Math.abs(Math.max(...ring.map(p=>p[0]))-40)<1e-8);
+  assert.deepEqual(walkPolygons([r,steps,near]),walkPolygons([near,steps,r]));
+  const reversed={...r,points:r.points.slice().reverse()};
+  const reverseRing=walkPolygons([reversed,steps])[0].map(toQuad);
+  assert.ok(Math.abs(Math.max(...reverseRing.map(p=>p[0]))-40)<1e-8);
+  const both={...near,points:[r.points[0],fromQuad([15,20])]};
+  assert.ok(Math.abs(area(walkPolygons([r,steps,both])[0])-20*4.8)<1e-7);
+});
+
+test('the live Quad stair approach retains its other footway join without painting the stair',()=>{
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url),'utf8'));
+  const foot=world.roads.find(r=>Number(r.id)===478369103);
+  const step=world.roads.find(r=>Number(r.id)===478369102);
+  const join=world.roads.find(r=>Number(r.id)===30925036);
+  const before=JSON.stringify([foot,step,join]);
+  assert.equal(step.tags.highway,'steps');
+  assert.ok(join.points.some(p=>p[0]===foot.points[0][0]&&p[1]===foot.points[0][1]));
+  assert.deepEqual(foot.points.at(-1),step.points[0]);
+  const [a,b]=foot.points, length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const along=p=>((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/length;
+  const [ring]=walkPolygons([foot,step]);
+  assert.ok(Math.abs(Math.min(...ring.map(along))+.55)<1e-7);
+  assert.ok(Math.abs(Math.max(...ring.map(along))-length)<1e-7);
+  assert.equal(JSON.stringify([foot,step,join]),before);
 });

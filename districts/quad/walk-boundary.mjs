@@ -15,7 +15,8 @@ export const fromQuad = ([u, v]) => [
 export const WALK_EXTENT = [-6, -9, 165, 53];
 // These four additional OSM footways are confirmed paving_stones in world.json.
 // Use the existing UW systems/streets.js default footway width (2.1 m), not a measured width.
-// The short 478369103 link meets mapped steps 478369102; do not extend its caps onto the stairs.
+// A mapped stair endpoint is detected from the live OSM ways below; do not
+// extend a brick ribbon into a stairway.
 const PATH_WIDTHS = new Map([
   // Four mapped paving_stones links entering the Quad's lateral edges.
   // Reuse streets.js's 2.1 m default footway width, not a surveyed dimension.
@@ -158,8 +159,22 @@ function straightJoin(a,b,c,width) {
   return [-(uz+vz)*k,(ux+vx)*k];
 }
 
+// Exact shared projected OSM endpoints, not a proximity guess. The existing
+// KAIST clipper still determines the actual polygon boundary. Do not infer
+// stair heights, widths, connectivity from nearby points, or new geometry.
+function mappedStepEnds(roads) {
+  const ends = new Set();
+  for (const road of roads ?? []) {
+    if (road?.tags?.highway !== 'steps' || !Array.isArray(road.points) || road.points.length < 2) continue;
+    for (const p of [road.points[0], road.points.at(-1)]) {
+      if (Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])) ends.add(p.join(','));
+    }
+  }
+  return ends;
+}
+
 export function walkPolygons(roads) {
-  const polygons = [];
+  const polygons = [], stepEnds = mappedStepEnds(roads);
   for (const road of roads ?? []) {
     if (!isAtGradeQuadWay(road)) continue;
     const width = PATH_WIDTHS.get(Number(road.id));
@@ -178,10 +193,14 @@ export function walkPolygons(roads) {
       const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
       if (length < .08) continue;
       const ux=dx/length, uz=dz/length, px=-uz*width/2, pz=ux*width/2;
-      const extend = Number(road.id) === 478369103 ? 0 : Math.min(.55, length*.12);
+      const extend = Math.min(.55, length*.12);
       const start=joins[i-1], end=joins[i];
       const [sx,sz]=start??[px,pz], [ex,ez]=end??[px,pz];
-      const e0=start?0:extend, e1=end?0:extend;
+      // Suppress only the cap that meets a mapped stair. Interior joins and
+      // the opposite at-grade end keep their ordinary overlap allowance.
+      const stairStart=i===1 && stepEnds.has(points[0].join(','));
+      const stairEnd=i===points.length-1 && stepEnds.has(points.at(-1).join(','));
+      const e0=start||stairStart?0:extend, e1=end||stairEnd?0:extend;
       const ring = [
         [a[0]-ux*e0+sx,a[1]-uz*e0+sz],
         [a[0]-ux*e0-sx,a[1]-uz*e0-sz],
@@ -195,7 +214,7 @@ export function walkPolygons(roads) {
       if (i+1 < points.length && !end) {
         const c=local[i+1];
         const nextLength=Math.hypot(c[0]-b[0],c[1]-b[1]);
-        const nextExtend=Number(road.id)===478369103 ? 0 : Math.min(.55,nextLength*.12);
+        const nextExtend=Math.min(.55,nextLength*.12);
         const gap=bevelGap(a,b,c,width,extend,nextExtend);
         if (gap.length) polygons.push(gap.map(fromQuad));
       }
