@@ -3163,3 +3163,29 @@ assert.equal(researchProfile({id:762382399,tags:{ref:'LSB'}}),null);
  }
  assert.equal(claimed.size,jambs.length);
 }
+
+
+// Ground-level narrow IEB transoms fit between the existing jambs and rails.
+{
+ const p=researchPlan(hits.find(b=>String(b.id)==="1256658649"));
+ const panes=p.panels.filter(q=>q.iebGroundNarrow==="pane"&&q.ht>.30);
+ const bars=p.panels.filter(q=>q.iebGroundTransom);
+ assert(panes.length>0);
+ assert.equal(bars.length,panes.length);
+ const matched=new Set();
+ for(const a of panes){
+  const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+  const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+  const local=bars.filter(q=>q.angle===a.angle&&Math.abs(along(q))<1e-7&&
+   Math.abs(outward(q)-.04)<1e-7&&Math.abs(q.y-a.y+a.ht*.23)<1e-7);
+  assert.equal(local.length,1);
+  const q=local[0];
+  assert(!matched.has(q));matched.add(q);
+  assert.equal(q.mat,"iebTrim");assert.equal(q.ht,.045);assert.equal(q.d,.08);
+  assert(Math.abs(q.w+.09-a.w)<1e-8);
+  assert(q.y-q.ht/2>a.y-a.ht/2+.05);
+  assert(q.y+q.ht/2<a.y+a.ht/2-.05);
+  assert(outward(q)+q.d/2>a.d/2);
+ }
+ assert.equal(matched.size,bars.length);
+}

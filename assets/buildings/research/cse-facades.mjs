@@ -313,6 +313,13 @@ export function researchPlan(b) {
         add("iebTrim",t,cy+side*(ht/2-.025),w-.09,.05,.08,.185);
         panels.at(-1).iebGroundNarrow=side===1?"head":"sill";
        }
+       // Reuse the upper narrow-window horizontal profile inside the ground
+       // perimeter. The ground-level rail location is illustrative, not surveyed.
+       // Keep a clear gap above the bottom rail even for smaller future panes.
+       if(ht>.30){
+        add("iebTrim",t,cy-ht*.23,w-.09,.045,.08,.185);
+        panels.at(-1).iebGroundTransom=true;
+       }
        // Ground glazing is framed by masonry on the documented east elevation.
        // Extend the existing upper narrow-window reveal technique to these
        // ground bays where there is enough side clearance. Section sizes and
