@@ -315,6 +315,36 @@ def osm(output):
     write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"waterways":waterways,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
     print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees, {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")
 
+# Reuse SNU tools/mapillary_evidence.py query's response validation
+# (yj-yu/gwanak-rpg blob deeed76b70fd620705b3e7137da318d110e08d56); retain UW's bbox and request budget.
+MAPILLARY_FIELDS = "id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at,camera_type,sequence,creator"
+
+
+def mapillary_rows(raw):
+    """Validate before publishing; never include provider error bodies."""
+    if not isinstance(raw, dict) or "error" in raw or not isinstance(raw.get("data"), list):
+        raise SystemExit("Mapillary response missing valid data list") from None
+    rows = []
+    for row in raw["data"]:
+        value = row.get("id") if isinstance(row, dict) else None
+        ident = str(value) if type(value) in (str, int) else ""
+        if not ident.isascii() or not ident.isdigit() or not ident.strip("0"):
+            raise SystemExit("Mapillary response contains invalid image ID") from None
+        # Keep only requested metadata, never an unexpected provider URL or
+        # extra response field. Missing creator metadata stays unknown.
+        record = {k: row[k] for k in MAPILLARY_FIELDS.split(",") if k in row}
+        record["id"] = ident
+        creator = record.get("creator")
+        if isinstance(creator, dict):
+            record["creator"] = {k: creator[k] for k in ("id", "username")
+                                 if isinstance(creator.get(k), str) and creator[k]}
+        else:
+            record.pop("creator", None)
+        record.update(url="https://www.mapillary.com/app/?pKey="+ident, review="unreviewed")
+        rows.append(record)
+    return rows
+
+
 def evidence(map_path,output,max_queries):
     token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
     if not token or any(c.isspace() or ord(c)<33 or ord(c)>126 for c in token):
@@ -349,13 +379,10 @@ def evidence(map_path,output,max_queries):
     for x,z in selected:
         lon=ORIGIN[0]+x/(111320*math.cos(math.radians(ORIGIN[1])))
         lat=ORIGIN[1]-z/110574
-        params=urlencode({"bbox":f"{lon-.00065},{lat-.00045},{lon+.00065},{lat+.00045}","limit":100,"fields":"id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at,camera_type,sequence"})
+        params=urlencode({"bbox":f"{lon-.00065},{lat-.00045},{lon+.00065},{lat+.00045}","limit":100,"fields":MAPILLARY_FIELDS})
         raw=request("https://graph.mapillary.com/images?"+params,headers={"Authorization":"OAuth "+token})
-        if "data" not in raw: raise SystemExit("Missing Mapillary data")
-        for row in raw["data"]:
-            ident=str(row.get("id",""))
-            if ident.isdigit():
-                images[ident]={**row,"url":"https://www.mapillary.com/app/?pKey="+ident,"review":"unreviewed"}
+        for row in mapillary_rows(raw):
+            images[row["id"]]=row
     write(output,{"provider":"Mapillary","query_count":len(selected),"images":list(images.values()),"note":"Photo references only; verify visibility and image licensing before use."})
     print(f"Collected {len(images)} image references")
 if __name__=="__main__":
