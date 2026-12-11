@@ -2105,7 +2105,7 @@ test('boundary-only candidates remain explicitly uncertain when neither is conta
   const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[tangent(6.2),tangent(13.7)]});
   assert.equal(p.waterApproachConflicts,undefined);
   assert.deepEqual(p.waterApproachBoundaryContacts,['Primary','Alternative']);
-  assert.equal(p.localEntryGuidance.label,'Primary');
+  assert.equal(p.localEntryGuidance,null);
   assert(p.story.includes('unresolved boundary contact, not verified dry access'));
   assert(!p.story.includes('Follow the mapped path'));
 });
@@ -2342,7 +2342,8 @@ test('all boundary-contact entries use a desk-based objective while preserving m
     const w={...world,roads:[{...road,points:[[0,0],[20,0]]}]};
     const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[tangent(6.2),tangent(13.7)]});
     assert.deepEqual(p.waterApproachBoundaryContacts,['Primary','Alternative']);
-    assert.equal(p.localEntryGuidance.label,'Primary');
+    assert.equal(p.localEntryGuidance,null);
+    assert(p.approachProfile.length>0&&p.alternativeApproachProfile.length>0);
     assert(p.story.startsWith('Desk-based field review: '+p.name));
     assert(p.story.includes('no contact-free local entry was identified'));
   }
@@ -2354,8 +2355,20 @@ test('remaining boundary-contact candidate after a crossing is for model review 
   const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[wet,tangent]});
   assert.deepEqual(p.waterApproachConflicts,['Primary']);
   assert.deepEqual(p.waterApproachBoundaryContacts,['Alternative']);
-  assert.equal(p.localEntryGuidance.label,'Alternative');
+  assert.equal(p.localEntryGuidance,null);
+  assert(p.alternativeApproachProfile.length>0);
   assert(p.story.startsWith('Desk-based field review: '+p.name));
   assert(p.story.includes('retained for model review only'));
   assert(!p.story.includes('use only the alternative mapped approach'));
+});
+
+test('boundary-contact-only entries never expose a polyline for route consumers',()=>{
+  const tangent=x=>({level:5.669,outer:[[x,0],[x+.1,0],[x+.1,1],[x,1],[x,0]],holes:[]});
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  for(const polygons of [[tangent(6.2),tangent(13.7)],[tangent(13.7),tangent(6.2)]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.localEntryGuidance,null);
+    assert(p.approach.points.length>=2&&p.alternativeApproach.points.length>=2);
+    assert(p.story.includes('Local entry guidance withheld: remaining model candidates'));
+  }
 });
