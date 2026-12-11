@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageSeatingClearance,villageGardenClearance,villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantContactAttribute,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {configureVillageSeatLighting,villageSeatingClearance,villageGardenClearance,villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantContactAttribute,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -2321,4 +2321,38 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   }
  }finally{if(prior)Object.defineProperty(globalThis,'document',prior);else delete globalThis.document;}
  console.log('Village shrub instance cloud projection preserves donor foliage and geometry');
+}
+
+// The loaded CC0 bench receives the same live cloud projection as adjacent paving.
+{
+ const sky={uCloud:{value:new T.Vector4(.8,0,0,.6)},sunDir:{value:new T.Vector3(0,1,0)},uCloudShadowStrength:{value:.55}};
+ const geometry=new T.BoxGeometry(1.6,1,.9),material=new T.MeshStandardMaterial({color:0x80654a});
+ const unlit=new T.MeshBasicMaterial(),mesh=new T.InstancedMesh(geometry,[material,unlit],2);
+ const matrix=new T.Matrix4().makeTranslation(11,2,17);mesh.setMatrixAt(0,matrix);
+ const before=mesh.instanceMatrix.array.slice(),positions=geometry.attributes.position.array.slice();
+ const plain=new T.InstancedMesh(geometry,new T.MeshStandardMaterial(),1);
+ const shader=m=>{const s={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};m.onBeforeCompile(s);return s;};
+ assert.equal(configureVillageSeatLighting(T,mesh,sky),mesh);
+ assert(mesh.receiveShadow&&!mesh.castShadow);
+ assert.equal(mesh.geometry,geometry);
+ assert.equal(mesh.material[0],material);
+ assert.equal(mesh.material[1],unlit);
+ assert.deepEqual(mesh.instanceMatrix.array,before);
+ assert.deepEqual(geometry.attributes.position.array,positions);
+ const shaded=shader(material);
+ assert.equal(shaded.uniforms.uwCloud,sky.uCloud);
+ assert.equal(shaded.uniforms.uwCloudSun,sky.sunDir);
+ assert.equal(shaded.uniforms.uwCloudStrength,sky.uCloudShadowStrength);
+ assert(shaded.vertexShader.includes('uwCloudLocal = instanceMatrix * uwCloudLocal'));
+ assert(shaded.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+ const key=material.customProgramCacheKey();
+ configureVillageSeatLighting(T,mesh,sky);
+ assert.equal(material.customProgramCacheKey(),key);
+ assert.equal(shader(material).fragmentShader.split('directLight.color *= uwTerrainCloudShade(uwCloudWorld)').length,2);
+ assert(!shader(unlit).uniforms.uwCloud);
+ configureVillageSeatLighting(T,plain,null);
+ assert(plain.receiveShadow&&!plain.castShadow);
+ assert(!shader(plain.material).uniforms.uwCloud);
+ geometry.dispose();material.dispose();unlit.dispose();plain.material.dispose();mesh.dispose();plain.dispose();
+ console.log('Village CC0 seating cloud and shadow receiver preserves geometry and instance transforms');
 }
