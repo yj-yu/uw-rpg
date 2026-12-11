@@ -104,11 +104,19 @@ export function posePetal(row,age,height,object) {
   const overlayRise=height.maxOverlayRise??0;
   if(fade>0 && airborne-floor<4*row.size+overlayRise){
     let edgeFloor=floor;
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4;
-      const y=height(x+Math.cos(a)*clearance,z+Math.sin(a)*clearance);
-      if(!Number.isFinite(y)){fade=0;break;}
-      edgeFloor=Math.max(edgeFloor,y+clearance);
+    // Reuse the two-radius sampling already used for Yoshino root contact
+    // (root-contact.mjs). A DEM triangle seam may cross the card interior
+    // without touching the center or any of the eight perimeter probes.
+    // Only the existing near-contact gate performs these extra reads.
+    // This is a bounded visual estimate, not exact triangle traversal.
+    for(let i=0;i<8&&fade>0;i++){
+      const a=i*Math.PI/4,dx=Math.cos(a)*clearance,dz=Math.sin(a)*clearance;
+      for(const f of [1,.5]){
+        const y=height(x+dx*f,z+dz*f);
+        if(!Number.isFinite(y)){fade=0;break;}
+        edgeFloor=Math.max(edgeFloor,y+clearance);
+        if(edgeFloor>=airborne){fade=0;break;}
+      }
     }
     // Include mapped overlay edges between the fixed DEM samples.
     const overlay=height.overlayContact?.(x,z,clearance);
