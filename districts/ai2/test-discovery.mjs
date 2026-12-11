@@ -2177,3 +2177,31 @@ test('overlapping distant Lake Union parts qualify the evidence but keep local p
     assert.equal(p.localEntryGuidance.label,'Primary');
   }
 });
+
+test('invalid non-Lake Union topology at the closest edge qualifies the independent water check',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const detached=[[40,40],[42,40],[42,42],[40,42],[40,40]];
+  // The second body reaches the nearest mapped edge but neither local entry.
+  const other={name:'Other water',level:5.669,outer:[[8,19],[12,19],[12,21],[8,21],[8,19]],holes:[detached]};
+  for(const polygons of [[lake,other],[other,lake]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterCheckStatus,'partial');
+    assert.equal(p.waterEvidence,undefined);
+    assert.equal(p.waterApproachConflicts,undefined);
+    assert.equal(p.localEntryGuidance.label,'Primary');
+    assert(p.story.includes('Remaining local entry candidates after partial mapped-water checks: 2; 12 m'));
+  }
+});
+test('invalid topology touching the closest edge is not hidden by the boundary-contact early return',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const outer=[[10,19],[12,19],[12,21],[10,21],[10,19]];
+  const hole=[[10,19.5],[11,19.5],[11,20.5],[10,20.5],[10,19.5]];
+  const other={name:'Other water',level:5.669,outer,holes:[hole]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert.equal(p.waterCheckStatus,'partial');
+  assert.equal(p.waterEvidence,undefined);
+  assert.equal(p.waterApproachConflicts,undefined);
+  assert.equal(p.localEntryGuidance.label,'Primary');
+});
