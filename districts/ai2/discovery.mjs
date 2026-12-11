@@ -900,7 +900,7 @@ function withFieldNotes(target) {
     notes.push(alternativeConflict?
       'Alternative model sample: maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path; entry guidance withheld.':
       boundaryContacts.includes('Alternative')?
-      'Alternative model candidate with unresolved mapped boundary contact: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. This is not verified dry access.':
+      'Alternative model candidate with unresolved mapped boundary contact: maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. This is not verified dry access.':
       'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
     if(!alternativeConflict&&!alternativeContact&&Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
@@ -963,7 +963,9 @@ function withFieldNotes(target) {
   const extent=target.mappedWayExtent;
   if(extent){
     const count=extent.localEntryCount;
-    const candidateCount=count-conflicts.length;
+    // Count only entries eligible for guidance; retain all samples in mappedWayExtent.
+    const excluded=new Set([...conflicts,...boundaryContacts]);
+    const candidateCount=count-excluded.size;
     notes.push('Mapped OSM way fragment: '+extent.lengthMetres.toFixed(1)+' m; '+extent.sampledWayChainageMetres+' m of sampled way chainage across '+count+' local '+(count===1?'entry':'entries')+' ('+extent.validatedApproachMetres+' m each).');
     const checkLabel=target.waterCheckStatus==='unavailable'?'from rendered terrain checks only':
       target.waterCheckStatus==='partial'?'after partial mapped-water checks':'after mapped-water checks';
