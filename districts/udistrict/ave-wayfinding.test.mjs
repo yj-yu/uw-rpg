@@ -166,3 +166,60 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
   }
  }
 }
+
+
+// A real scene rebuild must release only its own old layer and leave the
+// other scene and unrelated props intact. Synthetic intersection, not a survey.
+{
+ const origin=[-122.308,47.655],bounds=[-30,-30,30,30];
+ const dem={origin,bounds,grid:{x:-30,z:-30,dx:4,dz:4,nx:16,nz:16,verticalDatum:'NAVD88',heights:Array(256).fill(20)}};
+ const road=(id,name,points,highway='residential',tags={})=>({id,points,tags:{name,highway,...tags}});
+ const world={origin,bounds,roads:[
+  road(1,'University Way Northeast',[[0,-25],[0,0],[0,25]]),
+  road(2,'Northeast Test Street',[[-25,0],[0,0],[25,0]]),
+  road(3,'',[[6,4],[6,25]],'footway',{footway:'sidewalk'})
+ ],buildings:[]};
+ const terrain={height:(x,z)=>triangleHeight(dem.grid,dem.grid.heights,x,z),wet:()=>false};
+ const scene=new T.Scene(),other=new T.Scene(),unrelated=new T.Group();
+ scene.add(unrelated);
+ const canvas=()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})});
+ const mount=(s=scene,t=terrain,c=canvas)=>addAveWayfinding(T,s,world,t,dem,()=>false,c);
+ const first=mount(),independent=mount(other);
+ assert.equal(first.count,1);
+ assert.equal(independent.count,1);
+ assert.equal(scene.children.length,2);
+ const watched=[first.group.children[0],first.group.children[0].geometry,first.group.children[0].material,
+  first.group.children[1].geometry,first.group.children[1].material,first.group.children[1].material.map];
+ const disposed=watched.map(()=>0);
+ watched.forEach((item,i)=>item.addEventListener('dispose',()=>disposed[i]++));
+ const replacement=mount();
+ assert.equal(replacement.count,1);
+ assert.deepEqual(replacement.sites,first.sites);
+ assert.equal(first.group.parent,null);
+ assert.deepEqual(disposed,[1,1,1,1,1,1]);
+ assert.equal(scene.children.length,2);
+ assert.equal(unrelated.parent,scene);
+ assert.equal(replacement.group.parent,scene);
+ assert.equal(independent.group.parent,other);
+ first.dispose();first.dispose();
+ assert.deepEqual(disposed,[1,1,1,1,1,1]);
+ assert.equal(replacement.group.parent,scene);
+ const empty=mount(scene,{...terrain,wet:()=>true});
+ assert.equal(empty.count,0);
+ assert.equal(empty.group,null);
+ assert.equal(replacement.group.parent,null);
+ assert.deepEqual(scene.children,[unrelated]);
+ empty.dispose();
+ const restored=mount();
+ assert.equal(restored.count,1);
+ const noCanvas=mount(scene,terrain,()=>({getContext:()=>null}));
+ assert.equal(noCanvas.group,null);
+ assert.equal(restored.group.parent,null);
+ assert.deepEqual(scene.children,[unrelated]);
+ const last=mount();last.dispose();last.dispose();
+ assert.equal(last.group.parent,null);
+ assert.deepEqual(scene.children,[unrelated]);
+ assert.equal(independent.group.parent,other);
+ independent.dispose();
+ assert.equal(other.children.length,0);
+}

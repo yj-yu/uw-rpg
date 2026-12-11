@@ -111,11 +111,18 @@ export function planAveWayfinding(world,terrain,dem,blocked){
 }
 
 // Shared instanced-prop and sign-atlas patterns; two mesh draws. Visual-only.
+// One owned layer per scene; world rebuilds must not leave duplicate posts
+// or their GPU buffers behind. Never touch another district's objects.
+const mounts=new WeakMap();
+function emptyMount(scene,sites){
+ mounts.get(scene)?.dispose();
+ return {count:0,sites,group:null,dispose(){}};
+}
 export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()=>document.createElement('canvas')){
  const sites=planAveWayfinding(world,terrain,dem,blocked);
- if(!sites.length)return {count:0,sites,group:null};
+ if(!sites.length)return emptyMount(scene,sites);
  const canvas=makeCanvas();canvas.width=512;canvas.height=128*sites.length;
- const ctx=canvas.getContext('2d');if(!ctx)return {count:0,sites,group:null};
+ const ctx=canvas.getContext('2d');if(!ctx)return emptyMount(scene,sites);
  const labels=sites.flatMap(s=>[s.aveLabel,s.crossLabel]);
  labels.forEach((name,i)=>{
   const y=i*64;ctx.fillStyle='#21654b';ctx.fillRect(0,y,512,64);
@@ -162,6 +169,18 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere();
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
  const signs=new T.Mesh(geo,new T.MeshStandardMaterial({map,roughness:.86}));
- signs.name='Mapped Seattle street-name blades';group.add(signs);scene.add(group);
- return {count:sites.length,sites,group};
+ signs.name='Mapped Seattle street-name blades';group.add(signs);
+ let disposed=false;
+ const result={count:sites.length,sites,group,dispose(){
+  if(disposed)return;
+  disposed=true;
+  group.removeFromParent();
+  pole.dispose();pole.geometry.dispose();pole.material.dispose();
+  signs.geometry.dispose();signs.material.dispose();map.dispose();
+  if(mounts.get(scene)===result)mounts.delete(scene);
+ }};
+ // Build the replacement before releasing the previous valid layer.
+ mounts.get(scene)?.dispose();
+ scene.add(group);mounts.set(scene,result);
+ return result;
 }
