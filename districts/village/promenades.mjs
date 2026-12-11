@@ -1195,8 +1195,9 @@ export function addVillageGardenTufts(T,scene,sites,height,blocked){
  sites.forEach(s=>{
   object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
   // Restore the authorized KAIST riverPlants grass height (not the wooded
-  // crown's shortened vertical scale). Keep the normalized horizontal envelope.
-  object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();
+  // crown's shortened vertical scale). Restore the donor's varying local
+  // depth (69–95% of radius) inside the same conservative OSM reservation.
+  object.scale.set(s.radius,s.h,s.radius*(.69+.26*s.turn));object.updateMatrix();
   villageTuftGrade(object.matrix,height,s.x,s.z,s.radius);
   // Residual support on nonplanar cells, using the actual Seattle DEM.
   const support=villagePlantSupport(p,object.matrix,contact,height,s.y,blocked);
@@ -1205,7 +1206,8 @@ export function addVillageGardenTufts(T,scene,sites,height,blocked){
   // Preserve the shear: updateMatrix() would discard it.
   object.matrix.elements[13]=support-.035;
   mesh.setMatrixAt(i,object.matrix);
-  color.set(s.tone>.84?'#9c9c67':'#78874d');
+  // Restore the donor's olive/straw split, without importing its geography.
+  color.set(s.tone>.72?'#9c9c67':'#78874d');
   mesh.setColorAt(i,color.multiplyScalar(.90+.19*s.tone));
  });
  mesh.count=placed.length;
