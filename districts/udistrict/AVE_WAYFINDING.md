@@ -14,3 +14,6 @@ After successful surveyed DEM startup and building collision setup, import `addA
 
 ## Tests
 With Three.js r160 installed, run `node districts/udistrict/ave-wayfinding.test.mjs`. On the pinned Seattle data, 100 assertions passed in an isolated JavaScript runtime using the actual Three.js geometry, shared terrain and NHD functions, and a canvas drawing stub. Eleven planned poles and 88 sign-face triangles were verified. Native checkout and public browser startup could not be checked due to DNS failure. No new Mapillary JPEG or WebGL capture was inspected.
+
+## Closed blade geometry (2026-12-11)
+Each blade now closes its existing 24 mm thickness with four flat-shaded edge quads. The edges sample the solid green atlas margin; both lettering faces, pole positions, clearance, collision and the two-mesh design remain unchanged. Actual Three.js r160 CPU checks on UW main 576715a0f9d702072574e00807dac1f1dd4d55ba (world 6a0726dd46b19b598af3e472f5a36a8ace9ec683, DEM c0e676c0aaac9f0a76224db3f83c8086f9e646c6) passed 1288 assertions in an isolated JavaScript runtime with a canvas stub. This is not a browser or GPU test. Native Git DNS failed; no fresh JPEG or screenshot was reviewed.
