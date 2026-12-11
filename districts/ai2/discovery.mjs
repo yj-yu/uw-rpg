@@ -752,7 +752,11 @@ function localEntryGuidance(target) {
 }
 function withFieldNotes(target) {
   const o=target.observation;
-  const notes=[target.story,
+  // Keep the research objective, but not an imperative to visit a path
+  // when neither of its local entries survived the NHD evidence guard.
+  const story=target.localEntryGuidance?target.story:
+    'Desk-based field review: '+target.name+'. Review the existing mapped route and record why local entry guidance is unavailable. Do not visit a conflicting entry to collect observations.';
+  const notes=[story,
     'Model field notes (NAVD88): ground '+o.groundElevationMetres.toFixed(1)+' m; maximum sampled grade '+o.maxSampledGradePercent.toFixed(1)+'% along the '+o.approachMetres+' m approach.'];
   // Interpolation density is not DEM resolution. Report the actual grid
   // spacing independently of the local sampling step; the renderer also
