@@ -2372,3 +2372,29 @@ test('boundary-contact-only entries never expose a polyline for route consumers'
     assert(p.story.includes('Local entry guidance withheld: remaining model candidates'));
   }
 });
+
+
+test('boundary contact with a clear alternative preserves observations but withholds walking comparisons',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const tangent={level:5.669,outer:[[6.2,0],[6.3,0],[6.3,1],[6.2,1],[6.2,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(x=>7+x*.1),polygons:[tangent]});
+  assert.equal(p.localEntryGuidance.label,'Alternative');
+  assert(!p.story.includes('Mapped final-leg walking heading:'));
+  assert(p.story.includes('Alternative final-leg walking heading:'));
+  assert(!p.story.includes('Cumulative ascent comparison:'));
+  assert(!p.story.includes('Field task: compare cumulative ascent'));
+  assert(p.story.includes('Compare the sampled grades and ascent in the journal only.'));
+  assert(p.approachProfile.length>0&&p.alternativeApproachProfile.length>0);
+});
+test('contact-only desk review cannot include interior relief walking tasks or arrival headings',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const tangent=x=>({level:5.669,outer:[[x,0],[x+.1,0],[x+.1,1],[x,1],[x,0]],holes:[]});
+  const [p]=append([],w,open,{...terrainStub(x=>7+.2*Math.cos((x-7)*Math.PI/3)),polygons:[tangent(6.2),tangent(13.7)]});
+  assert.equal(p.localEntryGuidance,null);
+  assert(!p.story.includes('Mapped final-leg walking heading:'));
+  assert(!p.story.includes('Alternative final-leg walking heading:'));
+  assert(!p.story.includes('Field task: compare cumulative ascent'));
+  assert(!p.story.includes('Field task: compare interior relief'));
+  assert(p.story.includes('Interior relief is a model observation only.'));
+  assert(p.approachProfile.length>0&&p.alternativeApproachProfile.length>0);
+});
