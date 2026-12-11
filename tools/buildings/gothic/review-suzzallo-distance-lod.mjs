@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {packWestSlate} from './pack-suzzallo-west-slate.mjs';
@@ -15,5 +15,8 @@ for(const bad of [near.subarray(0,24),out]){
  let rejected=false;try{buildSuzzalloDistanceLod(bad)}catch{rejected=true}
  if(!rejected)throw Error('Invalid LOD input accepted');
 }
-if(args[0]==='--write')writeFileSync(resolve(root,'assets/buildings/gothic/suzzallo-distance-review.glb'),out,{flag:'wx'});
-console.log(JSON.stringify({...report,deterministic:true,rejected:2,written:args[0]==='--write'}));
+const target=resolve(root,'assets/buildings/gothic/suzzallo-distance-review.glb');
+const committed=existsSync(target);
+if(committed&&!readFileSync(target).equals(Buffer.from(out)))throw Error('Committed LOD differs from reproducible geometry');
+if(!committed&&args[0]==='--write')writeFileSync(target,out,{flag:'wx'});
+console.log(JSON.stringify({...report,deterministic:true,rejected:2,committedVerified:committed,written:!committed&&args[0]==='--write'}));
