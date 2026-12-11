@@ -164,9 +164,9 @@ export const RALLIES=[
  {"id":"low-waste-field-day","name":"The Low-Waste Field Day","story":"Fictional activity: a student has planned an imaginary campus event with one reusable mug and a wildly optimistic waste budget. Gather three outdoor knowledge stamps to plan waste sorting, a safer bike journey and an event setup. No real event booking, inspection, construction access or participation is implied.","stops":["hub-three-bin-system","burke-trail-safety-upgrade","mary-gates-green-events"]}
 ];
 // Gwanak tour.js nextStop: first unfinished mapped stop; UW also supports knowledge-only cards.
-export function nextRallyCard(route,stamps,landmarks){
+export function nextRallyCard(route,stamps,landmarks,eligible=()=>true){
  if(!route)return null;
- const id=route.stops.find(s=>!stamps[s]&&LORE.some(c=>c.id===s&&(!c.place||landmarks.some(p=>p.name===c.place))));
+ const id=route.stops.find(s=>!stamps[s]&&LORE.some(c=>c.id===s&&(!c.place||landmarks.some(p=>p.name===c.place))&&eligible(c)));
  return LORE.find(c=>c.id===id)||null;
 }
 // Adapted from Gwanak codex-plus.js applyFilter (blob 81ea2d7d01596e0182a604029bf9101e17a6d680):
@@ -417,15 +417,15 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    // SNU tour.js tabRoutes exposes individual stops as buttons (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
    // Make the existing UW suggested-stop label actionable without starting guidance.
    const suggestedNote=create('button'),missingNote=create('p');suggestedNote.type='button';row.append(suggestedNote,missingNote);
-   suggestedNote.onclick=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();const card=suggestedCard();if(card)detail(card,route.id);};
+   suggestedNote.onclick=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();const card=suggestedCard();if(card)detail(card,route.id,questFilter==='ready');};
    const follow=create('button');follow.type='button';
    follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);refreshGuidance();refreshRoutes?.()};row.append(follow);
-   const stops=route.stops.map(id=>{const card=LORE.find(c=>c.id===id),b=create('button'),note=create('p');b.type='button';b.onclick=()=>detail(card,route.id);if(returnTarget?.routeId===route.id&&returnTarget.cardId===card.id)returnFocus={row,button:b};row.append(b,note);return [card,b,note]});
+   const stops=route.stops.map(id=>{const card=LORE.find(c=>c.id===id),b=create('button'),note=create('p');b.type='button';b.onclick=()=>detail(card,route.id,questFilter==='ready');if(returnTarget?.routeId===route.id&&returnTarget.cardId===card.id)returnFocus={row,button:b};row.append(b,note);return [card,b,note]});
    body.append(row);
    // Adapt codex-plus.js applyFilter's live "here" status (Gwanak blob
    // d83f7c6f2dc76a08893538949ec006448d662ffc) to visited, uncollected UW quizzes.
    // Browsing a ready quiz must not change the independently followed route.
-   const readyCard=()=>stops.find(([card])=>!stamps[card.id]&&canEarn(card))?.[0]||null;
+   const readyCard=()=>nextRallyCard(route,stamps,landmarks,canEarn);
    const suggestedCard=()=>questFilter==='ready'?readyCard():nextRallyCard(route,stamps,landmarks);
    // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
    // trim/lowercase query and match the mounted entry text, using UW route data.
@@ -505,7 +505,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   section.append(create('h3','Daily campus spotlight'),label,note,view);body.append(section);refreshSpotlight();
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)));row.append(button,note);body.append(row);cardRows.push([card,row,button,note]);}applyFilter();
  }
- function detail(card,routeId=null){questReturn=routeId?{routeId,cardId:card.id}:null;backToQuest.hidden=!questReturn;refreshRoutes=null;refreshSpotlight=null;renderedView='detail';detailState=null;detailFeedback=null;refreshDetailNext=null;filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;detailCardId=card.id;feedback.setAttribute('role','status');
+ function detail(card,routeId=null,readyOnly=false){questReturn=routeId?{routeId,cardId:card.id}:null;backToQuest.hidden=!questReturn;refreshRoutes=null;refreshSpotlight=null;renderedView='detail';detailState=null;detailFeedback=null;refreshDetailNext=null;filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;detailCardId=card.id;feedback.setAttribute('role','status');
   // Mirror collection-list availability in the mounted quiz, independently
   // of answer feedback, so foreground refreshes do not erase attempts.
   detailState=create('p',stamps[card.id]?'Stamp collected':instruction(card));detailState.setAttribute('role','status');body.append(detailState);
@@ -514,11 +514,13 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   // continue the browsed rally without replacing the separately followed quest.
   const context=RALLIES.find(r=>r.id===routeId);
   if(context){const nextStop=create('button');nextStop.type='button';body.append(nextStop);
-   const target=()=>stamps[card.id]?nextRallyCard(context,stamps,landmarks):null;
+   // Keep SNU codex-plus.js live-state filtering across the quiz continuation.
+   // Only route-list browsing inherits Ready mode; the HUD's followed quest does not.
+   const target=()=>stamps[card.id]?nextRallyCard(context,stamps,landmarks,readyOnly?canEarn:undefined):null;
    refreshDetailNext=()=>{const upcoming=target(),restore=!upcoming&&document.activeElement===nextStop;
-    nextStop.hidden=nextStop.disabled=!upcoming;setText(nextStop,upcoming?'Next rally stop: '+upcoming.title:'');
+    nextStop.hidden=nextStop.disabled=!upcoming;setText(nextStop,upcoming?(readyOnly?'Next ready quiz: ':'Next rally stop: ')+upcoming.title:'');
     if(restore)heading.focus?.({preventScroll:true});};
-   nextStop.onclick=()=>{refreshStamps();refreshGuidance();const upcoming=target();if(upcoming)detail(upcoming,context.id);};
+   nextStop.onclick=()=>{refreshStamps();refreshGuidance();const upcoming=target();if(upcoming)detail(upcoming,context.id,readyOnly);};
    refreshDetailNext();
   }
   heading.focus?.({preventScroll:true});}
