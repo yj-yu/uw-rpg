@@ -1778,7 +1778,7 @@ for(const b of hits){
    }
    const fascia=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.18&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-(box.y-(box.ht-.08)/2-.04))<1e-7);
-   assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.05)<1e-7);
+   assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.101)<1e-7);
    const head=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.10&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-box.y-(box.ht-.08)/2)<1e-7);
    assert.equal(head.length,1);
@@ -1787,6 +1787,8 @@ for(const b of hits){
    assert.equal(front.length,4);
    assert.equal(front.filter(q=>q.iebPopoutMullion).length,2);
    for(const cap of [head[0],fascia[0]]){
+    // The cap and fascia cover the outside of the two 65 mm side rails.
+    for(const g of pair)assert(Math.abs(cap.w/2-Math.abs(along(g))-.065/2)<1e-7);
     assert(Math.abs(normal(cap)-cap.d/2+.245)<1e-7);
     for(const q of front)assert(Math.abs(normal(cap)+cap.d/2-normal(q)-q.d/2)<1e-7);
    }
