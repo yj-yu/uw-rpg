@@ -1121,9 +1121,24 @@ export function villageTuftNormalChunk(chunk){
  return chunk.replace(stock,'transformedNormal = mat3( cross( im[1], im[2] ), cross( im[2], im[0] ), cross( im[0], im[1] ) ) * transformedNormal;');
 }
 
+// Reuse the existing CC0 seating triangle-contact adapter (SNU indexed
+// mesh iteration and KAIST blade geometry); optional foliage stays in place.
+export function villagePlantContactAttribute(T,geometry){
+ const p=geometry.attributes.position;
+ const vertices=Array.from({length:p.count},(_,i)=>[p.getX(i),p.getY(i),p.getZ(i)]);
+ const samples=villageBenchContacts(vertices,geometry.index?.array);
+ if(!samples)return null;
+ // Exact duplicate vertices/edge samples share the same support query.
+ // Float64 is CPU-only: preserve midpoint precision, never upload this attribute.
+ const unique=new Map();
+ for(const sample of samples)unique.set(sample.join(','),sample);
+ return new T.BufferAttribute(new Float64Array(Array.from(unique.values()).flat()),3);
+}
+
 export function addVillageGardenTufts(T,scene,sites,height,blocked){
  if(!sites.length)return null;
- const geometry=villageGardenTuftGeometry(T),p=geometry.attributes.position;
+ const geometry=villageGardenTuftGeometry(T),p=villagePlantContactAttribute(T,geometry);
+ if(!p){geometry.dispose();return null;}
  // Reuse SNU streetscape.js's lit vertex-color Lambert material; the
  // two-sided KAIST blade silhouette remains unchanged. Unlike the donor's
  // unlit grass, this responds to the Seattle day/night scene lighting.
