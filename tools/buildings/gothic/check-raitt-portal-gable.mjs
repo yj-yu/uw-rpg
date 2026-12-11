@@ -25,7 +25,7 @@ const root=new URL('../../../',import.meta.url),read=p=>readFileSync(new URL(p,r
 const original=read('assets/buildings/campus/raitt-hall.glb'),candidate=read('assets/buildings/gothic/raitt-portal-gable-review.glb');
 const world=JSON.parse(read('data/world.json')),manifest=JSON.parse(read('assets/buildings/campus/landmarks.json'));
 const building=world.buildings.find(b=>b.id===26447626),placement=manifest.models.find(b=>b.osm_id===26447626);
-const a=refineRaitt(original,building,placement),b=refineRaitt(original,building,placement);
+const a=refineRaitt(original,building,placement,'portal'),b=refineRaitt(original,building,placement,'portal');
 assert.deepEqual(a.out,b.out);assert.deepEqual(Buffer.from(a.out),candidate);
 assert.throws(()=>refineRaitt(original,{...building,id:0},placement),/identity/);
 assert.throws(()=>refineRaitt(original,building,{...placement,center:[0,0]}),/anchor/);
@@ -34,6 +34,6 @@ console.log(JSON.stringify(verifyRaittAsset(original,candidate)));
 // Alternative roof candidate, not combined with the earlier portal gable.
 const dormers=read('assets/buildings/gothic/raitt-roof-dormers-review.glb');
 const d1=refineRaitt(original,building,placement,'dormers'),d2=refineRaitt(original,building,placement,'dormers');
-assert.deepEqual(d1.out,d2.out);assert.deepEqual(Buffer.from(d1.out),dormers);
+assert.deepEqual(d1.out,d2.out);assert.deepEqual(refineRaitt(original,building,placement).out,d1.out);assert.deepEqual(Buffer.from(d1.out),dormers);
 assert.throws(()=>refineRaitt(original,building,placement,'both'),/Unknown Raitt variant/);
-console.log(JSON.stringify(verifyRaittAsset(original,dormers,432)));
+console.log(JSON.stringify(verifyRaittAsset(original,dormers,592)));

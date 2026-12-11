@@ -4,7 +4,7 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-export function refineRaitt(bytes,building,placement,variant='portal'){
+export function refineRaitt(bytes,building,placement,variant='dormers'){
   if(!['portal','dormers'].includes(variant))throw Error('Unknown Raitt variant');
   const fail=(ok,msg)=>{if(!ok)throw Error(msg)};
   fail(building?.id===26447626&&building.tags?.name==='Raitt Hall'&&placement?.osm_id===26447626&&placement.file==='raitt-hall.glb','Raitt identity changed');
@@ -81,6 +81,10 @@ export function refineRaitt(bytes,building,placement,variant='portal'){
       rect(1,x,15.78,1.28,1.55,.35,.51);
       rect(3,x,15.96,.98,1.18,.29,.36);
       rect(1,x,15.91,.07,1.26,.22,.31);
+      // Historic south view p. 20: small crest ornament and divided glazing.
+      // Sizes are estimates; reuse native stone, with a recessed split transom.
+      prism(1,[[x-.105,18.91],[x+.105,18.91],[x+.105,19.02],[x,19.28],[x-.105,19.02]],.40,.78);
+      for(const sign of [-1,1])rect(1,x+sign*.2625,16.49,.455,.07,.235,.31);
       rect(1,x,15.63,1.40,.15,.25,.50);
     }
     // Check every appended position against the mapped building and original
@@ -138,8 +142,9 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const hash=createHash('sha1').update('blob '+source.length+'\0').update(source).digest('hex');
   if(hash!=='632e0834395152bf6dd4e30b77199233522ca5c3')throw Error('Native Raitt GLB changed; review before rebuilding');
   const world=JSON.parse(read('data/world.json')),manifest=JSON.parse(read('assets/buildings/campus/landmarks.json'));
-  const args=process.argv.slice(2);if(new Set(args).size!==args.length||args.some(a=>!['--write','--dormers'].includes(a)))throw Error('Usage: build-raitt-portal-gable.mjs [--dormers] [--write]');
-  const variant=args.includes('--dormers')?'dormers':'portal';
+  const args=process.argv.slice(2);if(new Set(args).size!==args.length||args.some(a=>!['--write','--dormers','--portal'].includes(a))||(args.includes('--portal')&&args.includes('--dormers')))throw Error('Usage: build-raitt-portal-gable.mjs [--dormers|--portal] [--write]');
+  // The long-side portal is archival only; default to the reviewed dormers.
+  const variant=args.includes('--portal')?'portal':'dormers';
   const result=refineRaitt(source,world.buildings.find(b=>b.id===26447626),manifest.models.find(b=>b.osm_id===26447626),variant);
   if(args.includes('--write'))writeFileSync(new URL(variant==='dormers'?'assets/buildings/gothic/raitt-roof-dormers-review.glb':'assets/buildings/gothic/raitt-portal-gable-review.glb',root),result.out);
   console.log(JSON.stringify(result.report));
