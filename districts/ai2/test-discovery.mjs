@@ -1963,3 +1963,16 @@ test('all conflicting routes withhold guidance and waterfront comparison instruc
   assert(!p.story.includes('remaining candidate path'));
   assert(p.story.includes('without inferring a dry approach'));
 });
+
+test('conflicting route relief stays in the journal as model evidence without a field visit instruction',()=>{
+  const h=x=>x<=10?6+.08*Math.max(0,3-Math.abs(x-7)):6-.12*Math.max(0,3-Math.abs(x-13));
+  const narrow=x=>({level:5.669,outer:[[x,-1],[x+.1,-1],[x+.1,1],[x,1],[x,-1]],holes:[]});
+  for(const polygons of [[narrow(6.2)],[narrow(13.7)],[narrow(6.2),narrow(13.7)]]){
+    const [p]=append([],gradeWorld,open,{...terrainStub(h),polygons});
+    assert(p.waterApproachConflicts.length>0);
+    assert(p.story.includes('Primary sampled crest:'));
+    assert(p.story.includes('Alternative sampled depression:'));
+    assert(!p.story.includes('Field task: compare interior relief'));
+    assert(p.story.includes('Do not investigate a conflicting entry on foot.'));
+  }
+});
