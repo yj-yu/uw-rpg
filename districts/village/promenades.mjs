@@ -1582,8 +1582,8 @@ export function isVillageTurf(world,area){
 // Same replacement contract as addQuadLandscape: return a filtered landcover
 // input only for parcels that produced a usable replacement mesh. Preserve
 // mapped trees, other areas and the original world for collision/minimap.
-export function addVillageTurf(T,scene,world,height,ground){
- return addVillageGroundCover(T,scene,world,height,ground,false);
+export function addVillageTurf(T,scene,world,height,ground,skyUniforms=null){
+ return addVillageGroundCover(T,scene,world,height,ground,false,undefined,skyUniforms);
 }
 // Exact mapped garden rings only; explicit non-vegetated surfaces stay shared.
 export function isVillageGardenGround(world,area){
@@ -1591,10 +1591,10 @@ export function isVillageGardenGround(world,area){
  return villageGardenSurface(t)&&isGroundTagged(t)&&
   validClosedRing(area.points)&&area.points.every(q=>inVillage(world,...q));
 }
-export function addVillageGardenGround(T,scene,world,height,ground,canvas){
- return addVillageGroundCover(T,scene,world,height,ground,true,canvas);
+export function addVillageGardenGround(T,scene,world,height,ground,canvas,skyUniforms=null){
+ return addVillageGroundCover(T,scene,world,height,ground,true,canvas,skyUniforms);
 }
-function addVillageGroundCover(T,scene,world,height,ground,garden,canvas){
+function addVillageGroundCover(T,scene,world,height,ground,garden,canvas,skyUniforms){
  const candidates=(world.areas||[]).filter(a=>(garden?isVillageGardenGround:isVillageTurf)(world,a));
  const replaced=new Set(),meshes=[];
  if(!candidates.length)return {landcoverData:world,meshes};
@@ -1658,6 +1658,9 @@ function addVillageGroundCover(T,scene,world,height,ground,garden,canvas){
    material=new T.MeshStandardMaterial({map:texture,bumpMap,bumpScale:.004,vertexColors:true,roughness:.96,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
   }
+  // Share the live SNU-derived cloud projection with Village pavement.
+  // The adapter ignores repeated bindings of the shared parcel material.
+  bindTerrainCloudShadow(T,material,skyUniforms);
   const mesh=new T.Mesh(g,material);mesh.name=garden?'University Village mapped garden ground':'University Village mapped artificial turf';
   // Like the KAIST pavement receiver, keep shadows on the replacement surface.
   mesh.receiveShadow=true;
