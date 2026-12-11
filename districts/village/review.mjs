@@ -103,10 +103,12 @@ try{
  }
  const seating=await page.evaluate(()=>{
   const group=window.__villagePaving?.parent?.getObjectByName('University Village mapped outdoor seating proxies');
-  return group?{sites:group.userData.sites,instances:group.children.map(m=>m.count)}:null;
+  return group?{sites:group.userData.sites,instances:group.children.map(m=>m.count),receivers:group.children.map(m=>m.receiveShadow&&!m.castShadow),cloudMaterials:group.children.map(m=>(Array.isArray(m.material)?m.material:[m.material]).filter(x=>x?.isMeshStandardMaterial).map(x=>x.customProgramCacheKey().includes('uw-snu-terrain-cloud-v2')))}:null;
  });
  if(seating?.sites.length){
   assert(seating.instances.every(n=>n===seating.sites.length));
+  assert(seating.receivers.every(Boolean));
+  assert(seating.cloudMaterials.every(flags=>flags.every(Boolean)));
   const s=seating.sites[0];
   assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,5,.5,.45),[s.x,s.z]));
   await page.screenshot({path:'village-review/mapped-outdoor-seating.png'});
