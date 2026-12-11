@@ -16,12 +16,15 @@ function parse(bytes){
 }
 const triangles=(j,p)=>j.accessors[p.indices].count/3;
 function primitiveIds(p){return [...Object.values(p.attributes),p.indices]}
-export function buildSuzzalloDistanceLod(input){
+export function buildSuzzalloDistanceLod(input, profile='far'){
+ assert(profile==='far'||profile==='mid','Unknown distance profile');
  const {j,bin}=parse(input),original=JSON.parse(JSON.stringify(j));
  assert(j.nodes[0].name==='Suzzallo Library'&&j.nodes[0].mesh===0&&same(j.scenes[j.scene].nodes,[0,1])&&j.nodes[1].name==='Suzzallo campus Grant Lane roof refinement','Unexpected source roots');
- const names=['Reading-room brick courses','West roof slate courses'];
- const drop=j.meshes[0].primitives.filter(p=>names.includes(j.materials[p.material]?.name));
- assert(drop.length===2&&names.every(n=>drop.filter(p=>j.materials[p.material].name===n).length===1)&&same(drop.map(p=>triangles(j,p)).sort((a,b)=>a-b),[4104,11420]),'Unexpected relief geometry');
+ const allNames=['Reading-room brick courses','West roof slate courses'];
+ const names=profile==='far'?allNames:allNames.slice(0,1);
+ const relief=j.meshes[0].primitives.filter(p=>allNames.includes(j.materials[p.material]?.name));
+ assert(relief.length===2&&allNames.every(n=>relief.filter(p=>j.materials[p.material].name===n).length===1)&&same(allNames.map(n=>triangles(j,relief.find(p=>j.materials[p.material].name===n))),[11420,4104]),'Unexpected relief geometry');
+ const drop=relief.filter(p=>names.includes(j.materials[p.material].name));
  assert(['Buff red-brown masonry','Weathered gray-green roof'].every(n=>j.meshes[0].primitives.some(p=>j.materials[p.material]?.name===n)),'Missing backing wall or roof');
  const seen=new Set(),views=new Set();
  for(const m of j.meshes)for(const p of m.primitives){
@@ -59,6 +62,6 @@ export function buildSuzzalloDistanceLod(input){
    retained+=triangles(fresh.j,b);
   }
  }
- assert(before===80451&&retained===64927,'Unexpected triangle totals');
- return {out,report:{beforeBytes:input.length,afterBytes:out.length,beforeTriangles:before,afterTriangles:retained,removedTriangles:before-retained,verifiedBytes}};
+ assert(before===80451&&retained===(profile==='far'?64927:69031),'Unexpected triangle totals');
+ return {out,report:{profile,beforeBytes:input.length,afterBytes:out.length,beforeTriangles:before,afterTriangles:retained,removedTriangles:before-retained,verifiedBytes}};
 }
