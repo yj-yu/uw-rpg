@@ -502,7 +502,10 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry)
   applyVillageStoneTone(units,grain);
  }
  // At most two batches, regardless of the number of mapped road ways.
- const mesh=new T.Mesh(g,[plain,units]);mesh.name='University Village mapped paved promenades';scene.add(mesh);return mesh;
+ const mesh=new T.Mesh(g,[plain,units]);mesh.name='University Village mapped paved promenades';
+ // KAIST campus-roads.js sets receiveShadow on the pavement mesh.
+ // Receive existing scene shadows without adding a shadow-caster pass.
+ mesh.receiveShadow=true;scene.add(mesh);return mesh;
 }
 // Extracted from Village PR #35; SNU streetscape.js flatOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
 // Same 45 cm support tolerance and existing Seattle height callback; no grading.
@@ -1120,6 +1123,8 @@ export function addVillageGardenShrubs(T,scene,sites,material,height,blocked){
  mesh.count=placed.length;
  if(!mesh.count){mesh.dispose();geometry.dispose();if(!material)mesh.material.dispose();return null;}
  mesh.name='University Village mapped garden shrub proxies';mesh.userData.sites=placed;
+ // SNU streetscape.js and KAIST riverPlants wooded meshes receive shadows.
+ mesh.receiveShadow=true;
  mesh.computeBoundingSphere();scene.add(mesh);return mesh;
 }
 
@@ -1649,6 +1654,8 @@ function addVillageGroundCover(T,scene,world,height,ground,garden,canvas){
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
   }
   const mesh=new T.Mesh(g,material);mesh.name=garden?'University Village mapped garden ground':'University Village mapped artificial turf';
+  // Like the KAIST pavement receiver, keep shadows on the replacement surface.
+  mesh.receiveShadow=true;
   mesh.userData.osmId=area.id;scene.add(mesh);meshes.push(mesh);replaced.add(area);
  }
  return {landcoverData:replaced.size?{...world,areas:world.areas.filter(a=>!replaced.has(a))}:world,meshes};
