@@ -290,3 +290,14 @@ test('uphill or level landing cannot make a blossom petal visibly rise or hover'
   }
   assert(pose(row,4,()=>0).scale[0]>0);
 });
+
+test('interior DEM ridge between center and perimeter hides a near-contact petal without lifting it',()=>{
+  const row={x:0,z:0,anchorY:8.6,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const age=9.8,baseline=pose(row,age,()=>5),[x,,z]=baseline.position;
+  const half=.75*row.size*.5;
+  assert(baseline.scale[0]>0);
+  const ridge=(px,pz)=>Math.hypot(px-x-half,pz-z)<.003?5.2:5;
+  const clipped=pose(row,age,ridge);
+  assert.deepEqual(clipped.position,baseline.position);
+  assert.deepEqual(clipped.scale,[0,0,0]);
+});
