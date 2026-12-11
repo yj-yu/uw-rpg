@@ -24,6 +24,21 @@ function padClearTexels(pixels, sums, n) {
       alpha+=sums[j+3]; red+=sums[j];
       green+=sums[j+1]; blue+=sums[j+2];
     }
+    // A trilinear sample can mix a coarse covered texel with a fine clear
+    // texel two pixels from the nearest source. Keep the immediate-neighbor
+    // color when present; otherwise extend the original premultiplied sums
+    // by one more ring. This is a bounded local dilation, not a recursive
+    // fill, and does not alter any source alpha or visible RGB.
+    if (alpha===0) {
+      for (let dy=-2; dy<=2; dy++) for (let dx=-2; dx<=2; dx++) {
+        if (Math.max(Math.abs(dx),Math.abs(dy))!==2) continue;
+        const xx=x+dx, yy=y+dy;
+        if (xx<0 || xx>=n || yy<0 || yy>=n) continue;
+        const j=(yy*n+xx)*4;
+        alpha+=sums[j+3]; red+=sums[j];
+        green+=sums[j+1]; blue+=sums[j+2];
+      }
+    }
     if (alpha>0) {
       pixels[i]=encodeSRGB(red/alpha);
       pixels[i+1]=encodeSRGB(green/alpha);
@@ -73,8 +88,8 @@ export function blossomMipmaps(data, size) {
     // Hardware bilinear/trilinear sampling mixes RGB even when a neighbour
     // has zero alpha. Extend adjacent blossom colour into fully clear mip
     // texels, using their original linear-light alpha weights. Keep alpha
-    // mass, all covered RGB and the base texture unchanged. One texel is
-    // sufficient for the local bilinear footprint; do not propagate padding
+    // mass, all covered RGB and the base texture unchanged. Use a second ring only where the first is empty, for the
+    // fine side of trilinear sampling; do not propagate padding
     // into the next filter's premultiplied sums.
     padClearTexels(next, nextSums, n);
     sums = nextSums;
