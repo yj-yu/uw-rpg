@@ -85,3 +85,29 @@ test('edge search allowance matches the highest overlay actually supplied',()=>{
   assert.equal(quadPetalSurface(()=>0,[ring],[]).maxOverlayRise,QUAD_LAWN_BIAS);
   assert.equal(quadPetalSurface(()=>0,[ring],[ring]).maxOverlayRise,QUAD_WALK_BIAS);
 });
+
+
+test('a mapped corner between perimeter samples clips a small petal without moving it',()=>{
+  const row={x:0,z:0,phase:0,size:.022,speed:.1,angle:0,reach:5,anchorY:5};
+  const object=()=>{const o={};for(const key of ['position','rotation','scale'])o[key]={set(...v){this.v=v;}};return o;};
+  const age=9.8,bare=object(),paved=object();
+  posePetal(row,age,()=>0,bare);
+  const [x,,z]=bare.position.v,r=.75*row.size;
+  for(const distance of [r*.95,r*.45]){
+    const px=x+Math.cos(Math.PI/8)*distance,pz=z+Math.sin(Math.PI/8)*distance;
+    const walk=square(px-.0007,pz-.0007,.0014);
+    const h=quadPetalSurface(()=>0,[],[walk]);
+    close(h(x,z),0);
+    for(let i=0;i<8;i++)close(h(x+r*Math.cos(i*Math.PI/4),z+r*Math.sin(i*Math.PI/4)),0);
+    posePetal(row,age,h,paved);
+    assert.deepEqual(paved.position.v,bare.position.v);
+    assert.deepEqual(paved.scale.v,[0,0,0]);
+  }
+});
+test('overlay edge lookup respects actual mapped boundaries and the Seattle slope',()=>{
+  const h=quadPetalSurface(height,[],[square(8,0,2)]);
+  close(h.overlayContact(7.95,1,.06),height(8,1)+QUAD_WALK_BIAS);
+  assert.equal(h.overlayContact(7.95,1,.04),-Infinity);
+  // Across the spatial bucket boundary, a raised surface must still be found.
+  close(h.overlayContact(8.01,1,.02),height(8.01,1)+QUAD_WALK_BIAS);
+});
