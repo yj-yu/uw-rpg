@@ -819,6 +819,47 @@ if(process.argv.includes('--three')){
  fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
  assert.deepEqual(fresh.ids,mounted.ids);
  assert.equal(fresh.mesh.visible,true);
+ // A renderer may modify the existing geometry rather than replace it.
+ // A clipped range or changed material group must not be certified as the
+ // complete overlay. Restoring exact state should reuse the original mesh.
+ const leased=fresh.mesh.geometry;
+ const retry=()=>mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
+ const reject=()=>{
+  assert.equal(retry().count,0);
+  assert.equal(fresh.mesh.visible,false);
+  assert.equal(scene.children.length,3);
+ };
+ leased.setDrawRange(0,3);
+ reject();
+ leased.setDrawRange(0,Infinity);
+ assert.equal(retry(),fresh);
+ assert.equal(fresh.mesh.visible,true);
+ const firstGroup=leased.groups[0],originalCount=firstGroup.count;
+ firstGroup.count-=3;
+ reject();
+ firstGroup.count=originalCount;
+ assert.equal(retry(),fresh);
+ assert.equal(fresh.mesh.visible,true);
+ for(const name of ['position','normal','color']){
+  const original=leased.getAttribute(name);
+  leased.setAttribute(name,original.clone());
+  reject();
+  leased.setAttribute(name,original);
+  assert.equal(retry(),fresh);
+  assert.equal(fresh.mesh.visible,true);
+ }
+ const leasedIndex=leased.getIndex();
+ leased.setIndex(leasedIndex.clone());
+ reject();
+ leased.setIndex(leasedIndex);
+ assert.equal(retry(),fresh);
+ assert.equal(fresh.mesh.visible,true);
+ leased.getAttribute('position').needsUpdate=true;
+ reject();
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ fresh=retry();
+ assert.deepEqual(fresh.ids,mounted.ids);
+ assert.equal(fresh.mesh.visible,true);
  // A caller replacing geometry or a material must not reuse the cached
  // surveyed overlay, or have its foreign resources disposed by release.
  const ownedGeometry=fresh.mesh.geometry,ownedMaterials=fresh.mesh.material.slice();
