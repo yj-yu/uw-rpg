@@ -237,8 +237,9 @@ export function researchPlan(b) {
      }else if(pop){
       // The UW exterior photo shows glazed returns on the projecting black window box,
       // with slim front mullions. Keep the opaque shell/collision behind the decorative glazing.
+      const returnOffset=(w+.08)/2+.018,returnTrimDepth=.065;
       for(const side of [-1,1]){
-       const returnT=t+side*((w+.08)/2+.018);
+       const returnT=t+side*returnOffset;
        add("glass",returnT,cy,.40,ht-.08,.035,.275,angle+Math.PI/2);
        // UW Engineering's pop-out close-up shows dark horizontal perimeter
        // rails around the side glazing. Reuse the existing metal trim batch;
@@ -288,10 +289,13 @@ export function researchPlan(b) {
       // Model-derived 17.5 mm extension, not a measured facade dimension.
       const capBack=.015,capFront=depth+.025+.155/2;
       const capDepth=capFront-capBack,capOffset=(capFront+capBack)/2;
-      add("iebTrim",t,cy+ht/2,w+.13,.10,capDepth,capOffset);
+      // Cover both outer side-rail faces; the previous cap ended 25.5 mm
+      // inside each face. Width follows the modeled return frame, not a survey.
+      const capWidth=2*returnOffset+returnTrimDepth;
+      add("iebTrim",t,cy+ht/2,capWidth,.10,capDepth,capOffset);
       // The photographed lower black fascia is deeper than the top rail.
       // Extend downward only; the existing glazing and upper contact stay fixed.
-      add("iebTrim",t,cy-ht/2-.04,w+.13,.18,capDepth,capOffset);
+      add("iebTrim",t,cy-ht/2-.04,capWidth,.18,capDepth,capOffset);
      }else if(broad||door){
       // The wide flush glazing receives a dark perimeter as well as a center
       // mullion. Reuse the existing trim batch and keep the pane unchanged.
