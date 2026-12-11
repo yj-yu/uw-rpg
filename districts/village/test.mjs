@@ -1868,3 +1868,22 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  material.dispose();
  console.log('Village planting exact transformed vertex physical clearance verified');
 }
+
+
+// Reuse the plant exact-point clearance for the loaded CC0 seating envelope.
+// An obstacle between the candidate's radial probes must omit the instance
+// without moving it or modifying the existing terrain/collision callback.
+{
+ const vertices=[[0,0,0],[.31,.04,.42],[-.31,.04,-.42]];
+ for(let degree=0;degree<360;degree++){
+  const site={x:20,y:15,z:-30,yaw:degree*Math.PI/180},c=Math.cos(site.yaw),s=Math.sin(site.yaw);
+  const [vx,,vz]=vertices[1],px=site.x+c*vx+s*vz,pz=site.z-s*vx+c*vz;
+  const blocked=(x,z,r)=>r===0&&Math.hypot(x-px,z-pz)<.01;
+  const snapshot=JSON.stringify(site);
+  assert.equal(villageBenchSupport(vertices,site,()=>15,blocked),null);
+  assert.equal(villageBenchSupport(vertices,site,()=>15,()=>false),15.005);
+  assert.equal(villageBenchSupport(vertices,site,()=>15),15.005);
+  assert.equal(JSON.stringify(site),snapshot);
+ }
+ console.log('Village exact seating clearance: 360 rotated fixtures');
+}
