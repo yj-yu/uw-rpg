@@ -476,14 +476,16 @@ function strictlyInMappedWater(p, polygon) {
 // each sampled segment at actual ring intersections and test the open
 // intervals, not just endpoints. Tangencies and boundary-only travel
 // are ambiguous, not evidence of submergence. No water width is invented.
-function segmentEntersMappedWater(a,b,polygon) {
+function segmentMappedWaterStatus(a,b,polygon) {
   const dx=b[0]-a[0],dz=b[1]-a[1],length2=dx*dx+dz*dz;
-  if(!length2)return false;
+  if(!length2)return 'clear';
   const cuts=[0,1];
+  let contact=false;
   for(const r of [polygon.outer,...polygon.holes]){
     for(let i=1;i<r.length;i++){
       const c=r[i-1],d=r[i];
       if(!boundarySegmentsTouch(a,b,c,d))continue;
+      contact=true;
       const ex=d[0]-c[0],ez=d[1]-c[1],cx=c[0]-a[0],cz=c[1]-a[1];
       const cross=dx*ez-dz*ex;
       if(cross!==0){
@@ -502,9 +504,9 @@ function segmentEntersMappedWater(a,b,polygon) {
   for(let i=1;i<cuts.length;i++){
     if(cuts[i]===cuts[i-1])continue;
     const t=(cuts[i]+cuts[i-1])/2;
-    if(strictlyInMappedWater([a[0]+dx*t,a[1]+dz*t],polygon))return true;
+    if(strictlyInMappedWater([a[0]+dx*t,a[1]+dz*t],polygon))return 'conflict';
   }
-  return false;
+  return contact?'boundary-contact':'clear';
 }
 function attachWaterEvidence(target, terrain, world) {
   // No NHD list or an empty export cannot independently corroborate the
@@ -565,28 +567,36 @@ function attachWaterEvidence(target, terrain, world) {
     }
     return true;
   }
-  function mappedDryProfile(points) {
-    if(!mappedDryPoints(points))return false;
+  function mappedProfileStatus(points) {
+    if(!mappedDryPoints(points))return 'conflict';
+    let contact=false;
     for(let i=1;i<points.length;i++){
       const a=points[i-1],b=points[i];
       for(const part of parts){
         if(Math.max(a[0],b[0])<part.minX||Math.min(a[0],b[0])>part.maxX||
            Math.max(a[1],b[1])<part.minZ||Math.min(a[1],b[1])>part.maxZ)continue;
-        if(!validPart(part)||segmentEntersMappedWater(a,b,part.p))return false;
+        if(!validPart(part))return 'conflict';
+        const status=segmentMappedWaterStatus(a,b,part.p);
+        if(status==='conflict')return status;
+        if(status==='boundary-contact')contact=true;
       }
     }
-    return true;
+    return contact?'boundary-contact':'clear';
   }
   // Evaluate local routes independently of nearest-shore evidence. Even
   // an ambiguous shoreline or a contradictory checkpoint must not hide
   // a mapped water crossing. The landmark and its rewards stay unchanged.
   // Check the mapped segments between the existing samples as well.
   // This is an NHD evidence guard, not a flood or collision simulation.
-  const conflicts=[];
+  const conflicts=[], boundaryContacts=[];
   for(const [label,profile] of [['Primary',target.approachProfile],['Alternative',target.alternativeApproachProfile]]){
-    if(profile?.length&&!mappedDryProfile(profile.map(s=>s.xz)))conflicts.push(label);
+    if(!profile?.length)continue;
+    const status=mappedProfileStatus(profile.map(s=>s.xz));
+    if(status==='conflict')conflicts.push(label);
+    else if(status==='boundary-contact')boundaryContacts.push(label);
   }
   if(conflicts.length)target.waterApproachConflicts=conflicts;
+  if(boundaryContacts.length)target.waterApproachBoundaryContacts=boundaryContacts;
   // Every mapped research walk needs the same local water check, but only
   // Waterway 15 has a site-specific Lake Union shoreline observation.
   if(target.osmId!==66775791)return;
@@ -770,9 +780,15 @@ function interiorReliefNotes(profile, label) {
 // null means neither sampled entry should be advertised as a walk.
 function localEntryGuidance(target) {
   const conflicts=target.waterApproachConflicts||[];
-  for(const [label,approach] of [['Primary',target.approach],['Alternative',target.alternativeApproach]]){
-    if(!conflicts.includes(label)&&approach?.points?.length>=2)
-      return {label,points:approach.points.map(p=>p.slice())};
+  const contacts=target.waterApproachBoundaryContacts||[];
+  const entries=[['Primary',target.approach],['Alternative',target.alternativeApproach]];
+  // Prefer a local candidate without mapped boundary contact. A tangency
+  // is not proof of wet ground, but neither establishes a dry path.
+  for(const allowContact of [false,true]){
+    for(const [label,approach] of entries){
+      if(!conflicts.includes(label)&&(allowContact||!contacts.includes(label))&&approach?.points?.length>=2)
+        return {label,points:approach.points.map(p=>p.slice())};
+    }
   }
   return null;
 }
@@ -797,6 +813,16 @@ function withFieldNotes(target) {
       'Local entry guidance withheld for every sampled approach. Record the unresolved evidence rather than following either entry.');
     notes.push('Treat the following route grades and elevations as model samples only, not evidence of a dry or walkable path.');
   }
+  const boundaryContacts=target.waterApproachBoundaryContacts||[];
+  if(boundaryContacts.length){
+    notes.push('Mapped water boundary contact: '+boundaryContacts.join(', ')+'. Touching a mapped edge does not establish wet or dry ground.');
+    if(target.localEntryGuidance){
+      const label=target.localEntryGuidance.label;
+      notes.push(boundaryContacts.includes(label)?
+        'The remaining local entry guidance is a model candidate with unresolved boundary contact, not verified dry access.':
+        'Local entry preference: '+label.toLowerCase()+' candidate has no detected mapped boundary contact; this is not a complete route or verified dry access.');
+    }
+  }
   if(target.waterCheckStatus==='unavailable')
     notes.push('Independent NHD polygon check unavailable: local candidates use the rendered terrain and collision samples only. Missing mapped water is not evidence of dry ground.');
   else if(target.waterCheckStatus==='partial')
@@ -813,7 +839,7 @@ function withFieldNotes(target) {
   const a=target.approach, entry=a?.points?.[0];
   if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
     const dx=entry[0]-target.x,dz=entry[1]-target.z;
-    const direction=!primaryConflict&&Math.hypot(dx,dz)>=1?
+    const direction=!primaryConflict&&!boundaryContacts.includes('Primary')&&Math.hypot(dx,dz)>=1?
       ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
     const rise=a.netRiseMetres;
     const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
