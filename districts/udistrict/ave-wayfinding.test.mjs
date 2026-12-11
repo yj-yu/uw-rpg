@@ -32,6 +32,12 @@ assert.equal(result.group.children.length,2);
 assert.deepEqual(drawn,sites.flatMap(s=>[s.aveLabel,s.crossLabel]));
 const [pole,signs]=result.group.children;
 assert.equal(pole.count,sites.length);
+const atlas=signs.material.map;
+assert.equal(atlas.image.width,1024);
+assert.equal(atlas.image.height,2**Math.ceil(Math.log2(128*sites.length)));
+assert.equal(atlas.generateMipmaps,true);
+assert.equal(atlas.minFilter,T.LinearMipmapLinearFilter);
+assert.equal(atlas.anisotropy,4);
 assert.equal(signs.geometry.index.count,sites.length*72);
 assert.equal(signs.geometry.attributes.position.count,sites.length*48);
 // Each blade has six independent flat faces. Check outward normals and
@@ -45,14 +51,19 @@ for(let b=0;b<sites.length*2;b++){
   const k=start+f*4,mid=new T.Vector3();
   for(let j=0;j<4;j++)mid.add(new T.Vector3().fromBufferAttribute(pos,k+j));
   mid.multiplyScalar(.25).sub(center);
+  if(f<2)for(let j=0;j<4;j++){
+   const x=(b%2)*512+16,y=Math.floor(b/2)*128+32;
+   const px=uv.getX(k+j)*atlas.image.width,py=(1-uv.getY(k+j))*atlas.image.height;
+   assert.ok(px>=x+.999&&px<=x+479.001&&py>=y+.999&&py<=y+63.001);
+  }
   const normal=new T.Vector3().fromBufferAttribute(norm,k);
   assert.ok(normal.dot(mid)>.009);
   if(f>=2){
    for(let j=0;j<4;j++){
     const v=new T.Vector3().fromBufferAttribute(pos,k+j);
     assert.ok(Array.from({length:8},(_,i)=>v.distanceTo(new T.Vector3().fromBufferAttribute(pos,start+i))).some(d=>d===0));
-    assert.ok(Math.abs(uv.getX(k+j)-1.5/512)<1e-7);
-    assert.ok(Math.abs(uv.getY(k+j)-(1-(b*64+1.5)/(128*sites.length)))<1e-7);
+    assert.ok(Math.abs(uv.getX(k+j)-((b%2)*512+17.5)/1024)<1e-7);
+    assert.ok(Math.abs(uv.getY(k+j)-(1-(Math.floor(b/2)*128+33.5)/signs.material.map.image.height))<1e-7);
    }
   }
  }
