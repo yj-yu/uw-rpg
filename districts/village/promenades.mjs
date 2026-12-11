@@ -448,12 +448,15 @@ export function pavingGeometry(T,roads,height,groundGeometry){
 // The shared renderer repeats at 2 m; Village UVs are in 0.24 m units.
 // Preserve the donor grayscale aggregate's full tonal range in 195..255.
 // The former .32 scale flattened bright donor grains.
+// KAIST pavementMaterial uses roadGrain.r for grayscale aggregate; G/B are
+// independent shader noise, not colour. Replicate R into RGB for neutral
+// albedo and the matching bump signal (upstream blob e8381281cdd71a9f1189dc2b58cec18b389bdc2e).
 const villageConcreteByScene=new WeakMap();
 function villageConcreteTexture(T,scene){
  let map=villageConcreteByScene.get(scene);
  if(!map){
   const {size,bytes}=roadGrain();
-  const pixels=bytes.map((value,index)=>index%4===3?255:Math.round(195+value*(60/255)));
+  const pixels=bytes.map((_value,index)=>index%4===3?255:Math.round(195+bytes[index-index%4]*(60/255)));
   map=new T.DataTexture(pixels,size,size);
   villageSurfaceSampling(T,map);
   map.repeat.set(.24/2,.24/2);map.needsUpdate=true;
