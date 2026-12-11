@@ -1,0 +1,122 @@
+import {exteriorStreet,validStreetPath,streetVisualWidth,sidewalkSigns} from '../../systems/streets.js';
+import {insideBuilding} from '../../systems/landmark-sites.js';
+import {triangleHeight} from '../../systems/terrain.js';
+
+// OSM street names and coincident mapped coordinate stations, not a survey
+// of existing signs. Reuse the common Seattle road widths and DEM sampler.
+const ave=/^University Way (Northeast|NE)$/i;
+const motor=/^(primary|secondary|tertiary|residential|unclassified|service|living_street)(?:_link)?$/;
+const atGrade=t=>exteriorStreet(t)&&(!t.bridge||t.bridge==='no')&&(!t.tunnel||t.tunnel==='no')&&
+ (!t.layer||(/^[+-]?\d+$/.test(String(t.layer))&&Number(t.layer)===0))&&
+ !['underground','underwater','roof','rooftop'].includes(t.location);
+const dist=(x,z,a,b)=>{
+ const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz;
+ const t=l?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l)):0;
+ return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
+};
+const label=name=>name.replace(/^Northeast /,'NE ').replace(/ Northeast$/,' NE').replace(/ Street$/,' St').replace(/ Parkway$/,' Pkwy');
+export function planAveWayfinding(world,terrain,dem,blocked){
+ const g=dem?.grid,o=world?.origin;
+ if(!Array.isArray(o)||o.length!==2||!o.every(Number.isFinite)||Math.abs(o[0]+122.308)>.02||Math.abs(o[1]-47.655)>.02||
+    JSON.stringify(o)!==JSON.stringify(dem?.origin)||JSON.stringify(world.bounds)!==JSON.stringify(dem?.bounds)||
+    g?.verticalDatum!=='NAVD88'||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<2||g.nz<2||
+    ![g.x,g.z,g.dx,g.dz].every(Number.isFinite)||g.dx<=0||g.dz<=0||!Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
+    typeof terrain?.height!=='function'||typeof terrain.wet!=='function'||typeof blocked!=='function')return [];
+ const stations=new Map(),segments=[],areas=[];
+ for(const r of world.roads||[]){
+  const t=r?.tags||{};if(!t.highway||!atGrade(t)||!validStreetPath(r.points))continue;
+  if(t.area==='yes'){areas.push(r.points);continue;}
+  const m=motor.test(t.highway),a=m&&ave.test(t.name||''),w=streetVisualWidth(t);
+  if(!Number.isFinite(w)||w<=0)continue;
+  const radius=w/2+(m&&sidewalkSigns(t,/primary|secondary|tertiary|residential/.test(t.highway)).length?1.7:0);
+  for(let i=1;i<r.points.length;i++){
+   const p=r.points[i-1],q=r.points[i],len=Math.hypot(q[0]-p[0],q[1]-p[1]);if(len<.001)continue;
+   segments.push({p,q,radius,walk:t.highway==='footway'&&t.footway==='sidewalk'});
+   if(!m||typeof t.name!=='string'||!t.name)continue;
+   for(const [v,b] of [[p,q],[q,p]]){
+    const k=v.join(',');if(!stations.has(k))stations.set(k,{p:v,legs:[]});
+    stations.get(k).legs.push({name:t.name,id:r.id,ave:a,dx:(b[0]-v[0])/len,dz:(b[1]-v[1])/len});
+   }
+  }
+ }
+ for(const a of world.areas||[])if(a.tags?.['area:highway']&&atGrade(a.tags)&&validStreetPath(a.points))areas.push(a.points);
+ const buildings=(world.buildings||[]).filter(b=>validStreetPath(b.points)&&b.points.length>=3);
+ const trees=(world.trees||[]).map(t=>t.point).filter(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite));
+ const rows=(world.treeRows||[]).filter(r=>validStreetPath(r.points));
+ const sites=[];
+ const heightAt=(x,z)=>{
+  if(x<g.x||z<g.z||x>g.x+g.dx*(g.nx-1)||z>g.z+g.dz*(g.nz-1)||terrain.wet(x,z))return NaN;
+  const y=terrain.height(x,z);
+  return Number.isFinite(y)&&Math.abs(y-triangleHeight(g,g.heights,x,z))<.001?y:NaN;
+ };
+ const nearRing=(x,z,p,r)=>insideBuilding(x,z,p,[])||p.some((v,i)=>dist(x,z,v,p[(i+1)%p.length])<r);
+ const clear=(x,z)=>{
+  if(sites.some(s=>Math.hypot(x-s.x,z-s.z)<15))return false;
+  let nearWalk=false;
+  for(const s of segments){
+   const d=dist(x,z,s.p,s.q);
+   if(d<s.radius+.4)return false;
+   if(s.walk&&d<=s.radius+1.6)nearWalk=true;
+  }
+  if(!nearWalk||blocked(x,z,.35)||trees.some(p=>Math.hypot(x-p[0],z-p[1])<1.1)||
+     rows.some(r=>r.points.some((p,i)=>i>0&&dist(x,z,r.points[i-1],p)<1.1)))return false;
+  return !buildings.some(b=>nearRing(x,z,b.points,1))&&!areas.some(p=>nearRing(x,z,p,.4));
+ };
+ const junctions=[...stations.values()].sort((a,b)=>a.p[1]-b.p[1]||a.p[0]-b.p[0]);
+ for(const {p,legs} of junctions){
+  const a=legs.filter(l=>l.ave).sort((a,b)=>String(a.id).localeCompare(String(b.id)))[0];if(!a)continue;
+  const cross=legs.filter(l=>!ave.test(l.name)&&Math.abs(a.dx*l.dx+a.dz*l.dz)<.65)
+   .sort((a,b)=>a.name.localeCompare(b.name)||String(a.id).localeCompare(String(b.id)))[0];
+  if(!cross||sites.some(s=>s.crossName===cross.name&&Math.hypot(s.junction[0]-p[0],s.junction[1]-p[1])<35))continue;
+  let found=null;
+  for(let r=7;r<=17&&!found;r+=.5)for(let i=0;i<32&&!found;i++){
+   const angle=i*Math.PI/16,x=p[0]+r*Math.cos(angle),z=p[1]+r*Math.sin(angle);
+   if(!clear(x,z))continue;
+   const y=heightAt(x,z);
+   if(!Number.isFinite(y)||![[.07,0],[-.07,0],[0,.07],[0,-.07]].every(([dx,dz])=>Math.abs(heightAt(x+dx,z+dz)-y)<.12))continue;
+   found={x,z,y,junction:p.slice(),aveId:a.id,crossId:cross.id,aveLabel:label(a.name),crossName:cross.name,
+    crossLabel:label(cross.name),aveYaw:Math.atan2(a.dz,a.dx),crossYaw:Math.atan2(cross.dz,cross.dx)};
+  }
+  if(found)sites.push(found);
+  if(sites.length>=16)break;
+ }
+ return sites;
+}
+
+// Shared instanced-prop and sign-atlas patterns; two mesh draws. Visual-only.
+export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()=>document.createElement('canvas')){
+ const sites=planAveWayfinding(world,terrain,dem,blocked);
+ if(!sites.length)return {count:0,sites,group:null};
+ const canvas=makeCanvas();canvas.width=512;canvas.height=128*sites.length;
+ const ctx=canvas.getContext('2d');if(!ctx)return {count:0,sites,group:null};
+ const labels=sites.flatMap(s=>[s.aveLabel,s.crossLabel]);
+ labels.forEach((name,i)=>{
+  const y=i*64;ctx.fillStyle='#21654b';ctx.fillRect(0,y,512,64);
+  ctx.strokeStyle='#edf3e9';ctx.lineWidth=3;ctx.strokeRect(4,y+4,504,56);
+  ctx.fillStyle='#ffffff';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='bold 34px sans-serif';ctx.fillText(name,256,y+32,490);
+ });
+ const group=new T.Group();group.name='The Ave OSM wayfinding (illustrative poles)';
+ const pole=new T.InstancedMesh(new T.CylinderGeometry(.047,.06,2.8,8),
+  new T.MeshStandardMaterial({color:0x828a8a,roughness:.7,metalness:.2}),sites.length);
+ const matrix=new T.Matrix4();sites.forEach((s,i)=>pole.setMatrixAt(i,matrix.makeTranslation(s.x,s.y+1.4,s.z)));
+ pole.computeBoundingSphere();group.add(pole);
+ const positions=[],uv=[],indices=[];
+ function face(s,y,yaw,row,reverse){
+  const dx=Math.cos(yaw),dz=Math.sin(yaw),w=.62,nx=-dz*.012,nz=dx*.012,k=positions.length/3,side=reverse?-1:1;
+  for(const [u,v] of [[-w,-.105],[w,-.105],[w,.105],[-w,.105]]){
+   positions.push(s.x+dx*u+nx*side,s.y+y+v,s.z+dz*u+nz*side);
+   const u0=(u+w)/(2*w);uv.push(reverse?1-u0:u0,1-(row*64+(v<0?63:1))/canvas.height);
+  }
+  indices.push(...(reverse?[k,k+2,k+1,k,k+3,k+2]:[k,k+1,k+2,k,k+2,k+3]));
+ }
+ sites.forEach((s,i)=>{for(const reverse of [false,true]){
+  face(s,2.68,s.aveYaw,i*2,reverse);face(s,2.42,s.crossYaw,i*2+1,reverse);
+ }});
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere();
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
+ const signs=new T.Mesh(geo,new T.MeshStandardMaterial({map,roughness:.86}));
+ signs.name='Mapped Seattle street-name blades';group.add(signs);scene.add(group);
+ return {count:sites.length,sites,group};
+}
