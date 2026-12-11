@@ -1194,7 +1194,9 @@ export function addVillageGardenTufts(T,scene,sites,height,blocked){
  const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3(),placed=[];
  sites.forEach(s=>{
   object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
-  object.scale.set(s.radius,s.h*.65,s.radius);object.updateMatrix();
+  // Restore the authorized KAIST riverPlants grass height (not the wooded
+  // crown's shortened vertical scale). Keep the normalized horizontal envelope.
+  object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();
   villageTuftGrade(object.matrix,height,s.x,s.z,s.radius);
   // Residual support on nonplanar cells, using the actual Seattle DEM.
   const support=villagePlantSupport(p,object.matrix,contact,height,s.y,blocked);
