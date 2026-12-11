@@ -268,7 +268,7 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
   assert(trunks.length>0);
   const trunk=trunks[0].levels[0].object.material;
   for(const lod of trunks)for(const level of lod.levels)assert.equal(level.object.material,trunk);
-  for(const mat of [a.material,trunk]){
+  for(const mat of [a.material,trunk,cherry.material,branches.material]){
    const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
    mat.onBeforeCompile(shader);
    assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
@@ -278,8 +278,19 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
    assert(mat.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
    if(mat===a.material){assert(shader.uniforms.leafDetail);assert(shader.fragmentShader.includes('texture2D(leafDetail,tile)'));}
   }
-  assert(!cherry.material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
   const plain=new T.Scene();addLandcover(T,plain,{trees},()=>12);
+  for(const lit of [cherry,branches]){
+   const original=plain.getObjectByName(lit.name);
+   assert.equal(lit.count,original.count);
+   assert.deepEqual(lit.instanceMatrix.array,original.instanceMatrix.array);
+   assert.deepEqual(lit.instanceColor.array,original.instanceColor.array);
+   assert(!original.material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+  }
+  assert.equal(cherry.material.alphaTest,.23);
+  assert.equal(cherry.material.alphaToCoverage,true);
+  assert.equal(cherry.material.transparent,false);
+  assert.equal(cherry.material.emissiveMap,cherry.material.map);
+  assert.deepEqual(cherry.material.map.image.data,plain.getObjectByName(cherry.name).material.map.image.data);
   const plainCanopies=plain.children.filter(o=>o.isLOD&&o.levels[0].object.name.includes('canopies'));
   for(let i=0;i<canopies.length;i++)for(let j=0;j<canopies[i].levels.length;j++){
    const lit=canopies[i].levels[j].object,unlit=plainCanopies[i].levels[j].object;
@@ -292,7 +303,7 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  }finally{
   if(previous===undefined)delete globalThis.document;else globalThis.document=previous;
  }
- console.log('KAIST shared foliage material: one texture, independent species colors, cherry exclusion');
+ console.log('KAIST shared foliage material: one texture, independent species colors, separate cherry geometry and shared cloud projection');
 }
 
 // Shared parcel material must preserve independent vertex colours, names, and
