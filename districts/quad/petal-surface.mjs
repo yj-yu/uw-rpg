@@ -112,6 +112,16 @@ export function quadPetalSurface(height,lawns,walks) {
     if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(radius)||radius<0)return NaN;
     let top=-Infinity;
     const seen=new Set();
+    // The same mapped vertex can belong to several clipped walk fragments
+    // (or both ends of a closed lawn ring). Seattle's terrain sampler is
+    // static for the loaded scene. Share exact-coordinate reads only within
+    // this contact query; never quantize coordinates or cache across frames.
+    const samples=new Map();
+    const sample=(px,pz)=>{
+      const k=px+','+pz;
+      if(!samples.has(k))samples.set(k,height(px,pz));
+      return samples.get(k);
+    };
     const i0=Math.max(minI,Math.floor((x-radius)/cell)),i1=Math.min(maxI,Math.floor((x+radius)/cell));
     const j0=Math.max(minJ,Math.floor((z-radius)/cell)),j1=Math.min(maxJ,Math.floor((z+radius)/cell));
     for(const items of occupiedItems(buckets,i0,i1,j0,j1,key)){
@@ -120,7 +130,7 @@ export function quadPetalSurface(height,lawns,walks) {
           seen.add(item);
           const {edges,bias,minX,maxX,minZ,maxZ}=item;
           if(x+radius<minX||x-radius>maxX||z+radius<minZ||z-radius>maxZ)continue;
-          if(contains(x,z,edges))top=Math.max(top,height(x,z)+bias);
+          if(contains(x,z,edges))top=Math.max(top,sample(x,z)+bias);
           for(const edge of edges){
             if(x+radius+eps<edge.minX||x-radius-eps>edge.maxX||
               z+radius+eps<edge.minZ||z-radius-eps>edge.maxZ)continue;
@@ -128,7 +138,7 @@ export function quadPetalSurface(height,lawns,walks) {
             const u=Math.min(1,Math.max(0,((x-a[0])*dx+(z-a[1])*dz)/denominator));
             const px=a[0]+u*dx,pz=a[1]+u*dz;
             if(Math.hypot(x-px,z-pz)>radius+eps)continue;
-            top=Math.max(top,height(px,pz)+bias);
+            top=Math.max(top,sample(px,pz)+bias);
             // KAIST's closest-point projection locates the contacted edge,
             // but on a slope the closest point is not necessarily the highest.
             // Sample both ends of the segment portion inside the card radius.
@@ -146,7 +156,7 @@ export function quadPetalSurface(height,lawns,walks) {
               // a local approximation, not an exact DEM triangle traversal.
               if(start<=end){
                 for(const t of new Set([start,(start+u)*.5,(u+end)*.5,end])){
-                  if(t>=0&&t<=1&&t!==u)top=Math.max(top,height(a[0]+t*dx,a[1]+t*dz)+bias);
+                  if(t>=0&&t<=1&&t!==u)top=Math.max(top,sample(a[0]+t*dx,a[1]+t*dz)+bias);
                 }
               }
             }
