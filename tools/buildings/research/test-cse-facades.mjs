@@ -3216,3 +3216,37 @@ assert.equal(researchProfile({id:762382399,tags:{ref:'LSB'}}),null);
  }
  assert.equal(claimed.size,bars.length);
 }
+
+
+// Projecting IEB windows: low return transoms meet the jambs and
+// align with the existing front transom without adding a material.
+{
+ const p=researchPlan(hits.find(b=>String(b.id)==="1256658649"));
+ const glass=p.panels.filter(q=>q.mat==="glass"&&q.d===.035&&q.w===.40);
+ const bars=p.panels.filter(q=>q.iebReturnTransom);
+ const rails=p.panels.filter(q=>q.iebReturnRail);
+ assert(glass.length>0);
+ assert.equal(bars.length,glass.length);
+ const seen=new Set();
+ for(const a of glass){
+  const angle=a.angle-Math.PI/2;
+  const u=q=>(q.x-a.x)*Math.cos(angle)-(q.z-a.z)*Math.sin(angle);
+  const v=q=>(q.x-a.x)*Math.sin(angle)+(q.z-a.z)*Math.cos(angle);
+  const matching=bars.filter(q=>q.angle===a.angle&&Math.abs(u(q))<1e-7&&Math.abs(v(q)-.00125)<1e-7&&Math.abs(q.y-a.y+(a.ht+.08)*.38)<1e-7);
+  assert.equal(matching.length,1);
+  const q=matching[0];
+  assert(!seen.has(q));seen.add(q);
+  const pair=rails.filter(b=>b.angle===a.angle&&Math.abs(u(b))<1e-7&&Math.abs(v(b)-v(q))<1e-7&&Math.abs(Math.abs(b.y-a.y)-a.ht/2)<1e-7);
+  assert.equal(pair.length,2);
+  assert.equal(q.mat,"iebTrim");assert.equal(q.ht,.05);assert.equal(q.d,.065);
+  assert(q.d>a.d);
+  for(const b of pair){
+   assert(Math.abs(b.w-q.w)<1e-8);
+   assert(Math.abs(b.x-q.x)<1e-7&&Math.abs(b.z-q.z)<1e-7);
+   assert(Math.abs(b.y-q.y)> (b.ht+q.ht)/2);
+  }
+  const front=p.panels.filter(b=>b.iebPopoutTransom&&Math.abs(b.angle-angle)<1e-7&&Math.abs(b.y-q.y)<1e-7&&Math.abs(v(b)-.27)<1e-7&&Math.abs(u(b))<3);
+  assert(front.length>0);
+ }
+ assert.equal(seen.size,bars.length);
+}
