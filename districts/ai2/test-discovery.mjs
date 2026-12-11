@@ -1976,3 +1976,31 @@ test('conflicting route relief stays in the journal as model evidence without a 
     assert(p.story.includes('Do not investigate a conflicting entry on foot.'));
   }
 });
+
+test('every research district switches to a desk-based objective if all entries conflict',()=>{
+  const narrow=x=>({name:'Mapped water',level:5.669,outer:[[x,-1],[x+.1,-1],[x+.1,1],[x,1],[x,-1]],holes:[]});
+  for(const road of [trail,water,sidewalk]){
+    const w={...world,roads:[{...road,points:[[0,0],[20,0]]}]};
+    const t={...terrainStub(()=>7),polygons:[narrow(6.2),narrow(13.7)]};
+    const [p]=append([],w,open,t);
+    assert.deepEqual(p.waterApproachConflicts,['Primary','Alternative']);
+    assert.equal(p.localEntryGuidance,null);
+    assert(p.story.startsWith('Desk-based field review: '+p.name));
+    assert(!p.story.includes('Follow the former railway trail'));
+    assert(!p.story.includes('visit the mapped sidewalk'));
+    assert(!p.story.includes('Collect a virtual shoreline observation'));
+    assert(p.story.includes('Model field notes (NAVD88)'));
+    assert(p.approachProfile.length>0);
+    assert(p.alternativeApproachProfile.length>0);
+  }
+});
+test('a surviving mapped entry preserves the original district objective',()=>{
+  const narrow={level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  for(const [road,objective] of [[trail,'Map a commuting corridor.'],[water,'Collect a virtual shoreline observation.'],[sidewalk,'Practice reproducible research:']]){
+    const w={...world,roads:[{...road,points:[[0,0],[20,0]]}]};
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[narrow]});
+    assert.equal(p.localEntryGuidance?.label,'Alternative');
+    assert(p.story.startsWith(objective));
+    assert(!p.story.includes('Desk-based field review:'));
+  }
+});
