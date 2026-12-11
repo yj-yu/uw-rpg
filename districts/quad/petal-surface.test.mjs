@@ -106,8 +106,18 @@ test('a mapped corner between perimeter samples clips a small petal without movi
 });
 test('overlay edge lookup respects actual mapped boundaries and the Seattle slope',()=>{
   const h=quadPetalSurface(height,[],[square(8,0,2)]);
-  close(h.overlayContact(7.95,1,.06),height(8,1)+QUAD_WALK_BIAS);
+  close(h.overlayContact(7.95,1,.06),height(8,1-Math.sqrt(.06**2-.05**2))+QUAD_WALK_BIAS);
   assert.equal(h.overlayContact(7.95,1,.04),-Infinity);
   // Across the spatial bucket boundary, a raised surface must still be found.
-  close(h.overlayContact(8.01,1,.02),height(8.01,1)+QUAD_WALK_BIAS);
+  close(h.overlayContact(8.01,1,.02),height(8,1-Math.sqrt(.02**2-.01**2))+QUAD_WALK_BIAS);
+});
+
+test('a sloped mapped edge samples the uphill end of its contact interval',()=>{
+  const slope=(x,z)=>4+2*z;
+  const ring=square(8,0,2),h=quadPetalSurface(slope,[],[ring]);
+  const r=.06,dx=.05,dz=Math.sqrt(r*r-dx*dx);
+  close(h.overlayContact(7.95,1,r),slope(8,1+dz)+QUAD_WALK_BIAS);
+  close(quadPetalSurface(slope,[],[[...ring].reverse()]).overlayContact(7.95,1,r),
+    h.overlayContact(7.95,1,r));
+  close(h.overlayContact(7.95,1.99,r),slope(8,2)+QUAD_WALK_BIAS);
 });
