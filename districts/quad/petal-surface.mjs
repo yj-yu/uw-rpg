@@ -39,7 +39,7 @@ export function quadPetalSurface(height,lawns,walks) {
         }
     }
   }
-  return (x,z)=>{
+  const surface=(x,z)=>{
     const base=height(x,z);
     if(!Number.isFinite(base)||!Number.isFinite(x)||!Number.isFinite(z))return base;
     const items=buckets.get(key(Math.floor(x/cell),Math.floor(z/cell)));
@@ -48,4 +48,8 @@ export function quadPetalSurface(height,lawns,walks) {
     }
     return base;
   };
+  // Conservative maximum visual step above the bare DEM. The petal pose
+  // uses this only to decide when its existing radius samples are needed.
+  surface.maxOverlayRise=walks.length?QUAD_WALK_BIAS:lawns.length?QUAD_LAWN_BIAS:0;
+  return surface;
 }

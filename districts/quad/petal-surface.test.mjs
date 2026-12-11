@@ -56,3 +56,32 @@ test('actual Seattle mapped walk polygons select the existing brick offset at th
   }
   close(surface(10000,10000),height(10000,10000));
 });
+
+test('small petals sample a raised brick edge before the bare-DEM center gate',()=>{
+  const row={x:0,z:0,phase:0,size:.022,speed:.1,angle:0,reach:5,anchorY:5};
+  const object=()=>{const o={};for(const key of ['position','rotation','scale'])o[key]={set(...v){this.v=v;}};return o;};
+  const bare=object(),paved=object(),age=9.8;
+  posePetal(row,age,()=>0,bare);
+  const [x,y,z]=bare.position.v,radius=.75*row.size;
+  // A small patch of the existing paved side of a boundary; the petal center
+  // is outside it. The old center-only gate skips this higher edge entirely.
+  const walk=square(x+radius-.004,z-.004,.008);
+  const surface=quadPetalSurface(()=>0,[],[walk]);
+  close(surface(x,z),0);
+  close(surface(x+radius,z),QUAD_WALK_BIAS);
+  assert.ok(y-radius>4*row.size);
+  assert.ok(bare.scale.v[0]>0);
+  posePetal(row,age,surface,paved);
+  assert.deepEqual(paved.position.v,bare.position.v);
+  assert.deepEqual(paved.scale.v,[0,0,0]);
+  posePetal(row,4,()=>0,bare);
+  posePetal(row,4,surface,paved);
+  assert.deepEqual(paved.position.v,bare.position.v);
+  assert.deepEqual(paved.scale.v,bare.scale.v);
+});
+test('edge search allowance matches the highest overlay actually supplied',()=>{
+  const ring=square(0,0,1);
+  assert.equal(quadPetalSurface(()=>0,[],[]).maxOverlayRise,0);
+  assert.equal(quadPetalSurface(()=>0,[ring],[]).maxOverlayRise,QUAD_LAWN_BIAS);
+  assert.equal(quadPetalSurface(()=>0,[ring],[ring]).maxOverlayRise,QUAD_WALK_BIAS);
+});

@@ -90,7 +90,11 @@ export function posePetal(row,age,height,object) {
   // the full card's bounding radius; shrink the visible card against the
   // highest sampled surface. Do not lift its center or alter the trajectory.
   // Limit the extra DEM reads to the last four card widths above ground.
-  if(fade>0 && airborne-floor<4*row.size){
+  // A mapped brick/lawn edge can rise above the center sample by more than
+  // four widths of the smallest live card. Include that visual offset in
+  // the cheap center gate; still use the existing SNU-eased edge contact.
+  const overlayRise=height.maxOverlayRise??0;
+  if(fade>0 && airborne-floor<4*row.size+overlayRise){
     let edgeFloor=floor;
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4;
