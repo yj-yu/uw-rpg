@@ -12,11 +12,15 @@ function hash(x,z){
   return fract((x+d)*(z+d));
 }
 
-function noise(x,z){
+// Optional wrapping adapts the existing SNU noise lattice to a repeating texture.
+// No period is supplied by the existing world-space lawn tint calls.
+export function quadGroundNoise(x,z,period){
   const i=Math.floor(x),j=Math.floor(z);
   let u=fract(x),v=fract(z);
   u=u*u*(3-2*u);v=v*v*(3-2*v);
-  return mix(mix(hash(i,j),hash(i+1,j),u),mix(hash(i,j+1),hash(i+1,j+1),u),v);
+  const wrap=k=>period===undefined?k:((k%period)+period)%period;
+  return mix(mix(hash(wrap(i),wrap(j)),hash(wrap(i+1),wrap(j)),u),
+    mix(hash(wrap(i),wrap(j+1)),hash(wrap(i+1),wrap(j+1)),u),v);
 }
 
 function smoothstep(a,b,x){
@@ -25,9 +29,9 @@ function smoothstep(a,b,x){
 }
 
 export function quadLawnTint(x,z){
-  const n1=noise(x/23,z/23);
-  const n2=noise(x/61+7.3,z/61+7.3);
-  const n3=noise(x/4.2+1.9,z/4.2+1.9);
+  const n1=quadGroundNoise(x/23,z/23);
+  const n2=quadGroundNoise(x/61+7.3,z/61+7.3);
+  const n3=quadGroundNoise(x/4.2+1.9,z/4.2+1.9);
   const brightness=.92*(.88+.24*n2)*(.94+.12*n3);
   const dry=.18*smoothstep(.55,.85,n1*.6+n2*.4);
   return [Math.min(1,brightness*(1+.10*dry)),Math.min(1,brightness),Math.min(1,brightness*(1-.28*dry))];
