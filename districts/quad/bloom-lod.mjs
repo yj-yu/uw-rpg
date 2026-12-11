@@ -77,7 +77,16 @@ function visibleBloomMoments(geometry, material) {
     if(![...a,...b,...c].every(Number.isFinite))return NaN;
     const bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1];
     const det=bx*cy-by*cx;
-    if(Math.abs(det)>1e-12)faces.push({a,b,c,bx,by,cx,cy,det});
+    if(Math.abs(det)>1e-12){
+      // KAIST campus-planting.js uses a static bounds test before its
+      // geometric predicates. Keep triangle order and barycentric tolerance:
+      // a UV sample on a shared edge must still select the first face.
+      const minU=Math.min(a[0],b[0],c[0]),maxU=Math.max(a[0],b[0],c[0]);
+      const minV=Math.min(a[1],b[1],c[1]),maxV=Math.max(a[1],b[1],c[1]);
+      const padU=3e-9*(maxU-minU)+1e-12,padV=3e-9*(maxV-minV)+1e-12;
+      faces.push({a,b,c,bx,by,cx,cy,det,minU:minU-padU,maxU:maxU+padU,
+        minV:minV-padV,maxV:maxV+padV});
+    }
   }
   let sum=0,count=0,sx=0,sy=0,sxx=0,syy=0,sxy=0,sxz=0,syz=0;
   let identityXY=true;
@@ -85,10 +94,16 @@ function visibleBloomMoments(geometry, material) {
     if(Math.abs(p.getX(j)-(uv.getX(j)-.5))>1e-6 ||
        Math.abs(p.getY(j)-(uv.getY(j)-.5))>1e-6) identityXY=false;
   }
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  for(let y=0;y<height;y++){
+    const v=(y+.5)/height;
+    // The same UV scanline is shared by every pixel. Reject unrelated
+    // triangles once per row; the final barycentric test remains exact.
+    const rowFaces=faces.filter(f=>v>=f.minV&&v<=f.maxV);
+    for(let x=0;x<width;x++){
     if(data[4*(y*width+x)+3]/255<cutoff)continue;
-    const u=(x+.5)/width,v=(y+.5)/height;
-    for(const {a,b,c,bx,by,cx,cy,det} of faces){
+    const u=(x+.5)/width;
+    for(const {a,b,c,bx,by,cx,cy,det,minU,maxU} of rowFaces){
+      if(u<minU||u>maxU)continue;
       const dx=u-a[0],dy=v-a[1];
       const s=(dx*cy-dy*cx)/det,t=(bx*dy-by*dx)/det;
       if(s< -1e-9||t< -1e-9||s+t>1+1e-9)continue;
@@ -100,6 +115,7 @@ function visibleBloomMoments(geometry, material) {
       count++;
       break; // Shared triangle edges are counted only once.
     }
+  }
   }
   return count?{count,sum,sx,sy,sxx,syy,sxy,sxz,syz,identityXY}:null;
 }
