@@ -260,3 +260,50 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
  assert.equal(reserve(0,20,-1),true);
  assert.equal(makeAveFurnitureBlocker(base,[])(-10,20,1.4),false);
 }
+
+ // Optional live sky uniforms use the same cloud projection as the streets.
+ // Test actual Three shader source on CPU; this is not a WebGL compile.
+{
+ const origin=[-122.308,47.655],bounds=[-30,-30,30,30];
+ const dem={origin,bounds,grid:{x:-30,z:-30,dx:4,dz:4,nx:16,nz:16,verticalDatum:'NAVD88',heights:Array(256).fill(20)}};
+ const road=(id,name,points,highway='residential',tags={})=>({id,points,tags:{name,highway,...tags}});
+ const world={origin,bounds,roads:[
+  road(1,'University Way Northeast',[[0,-25],[0,0],[0,25]]),
+  road(2,'Northeast Test Street',[[-25,0],[0,0],[25,0]]),
+  road(3,'',[[6,4],[6,25]],'footway',{footway:'sidewalk'})
+ ],buildings:[]};
+ const terrain={height:(x,z)=>triangleHeight(dem.grid,dem.grid.heights,x,z),wet:()=>false};
+ const canvas=()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})});
+ const sky={uCloud:{value:new T.Vector4(.5,.1,.2,0)},sunDir:{value:new T.Vector3(0,1,0)},uCloudShadowStrength:{value:.5}};
+ const plain=addAveWayfinding(T,new T.Scene(),world,terrain,dem,()=>false,canvas);
+ const shaded=addAveWayfinding(T,new T.Scene(),world,terrain,dem,()=>false,canvas,sky);
+ const incomplete=addAveWayfinding(T,new T.Scene(),world,terrain,dem,()=>false,canvas,{uCloud:sky.uCloud});
+ assert.equal(shaded.count,1);
+ assert.deepEqual(shaded.sites,plain.sites);
+ assert.deepEqual(incomplete.sites,plain.sites);
+ assert.equal(shaded.group.children.length,2);
+ const chunk=T.ShaderChunk.lights_fragment_begin;
+ const shaderFor=mat=>{
+  const s={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+  mat.onBeforeCompile(s);return s;
+ };
+ for(let i=0;i<2;i++){
+  const a=plain.group.children[i],b=shaded.group.children[i],c=incomplete.group.children[i];
+  assert.deepEqual(b.geometry.attributes.position.array,a.geometry.attributes.position.array);
+  assert.deepEqual(b.geometry.index.array,a.geometry.index.array);
+  const shader=shaderFor(b.material);
+  assert.equal(shader.uniforms.uwCloud,sky.uCloud);
+  assert.equal(shader.uniforms.uwCloudSun,sky.sunDir);
+  assert.equal(shader.uniforms.uwCloudStrength,sky.uCloudShadowStrength);
+  assert.ok(shader.vertexShader.includes('instanceMatrix * uwCloudLocal'));
+  assert.ok(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+  assert.ok(b.material.customProgramCacheKey().includes('uw-snu-terrain-cloud-v2'));
+  assert.equal(shaderFor(a.material).uniforms.uwCloud,undefined);
+  assert.equal(shaderFor(c.material).uniforms.uwCloud,undefined);
+ }
+ assert.deepEqual(shaded.group.children[0].instanceMatrix.array,plain.group.children[0].instanceMatrix.array);
+ assert.equal(T.ShaderChunk.lights_fragment_begin,chunk);
+ sky.uCloudShadowStrength.value=.2;
+ assert.equal(shaderFor(shaded.group.children[0].material).uniforms.uwCloudStrength.value,.2);
+ plain.dispose();shaded.dispose();incomplete.dispose();
+}
