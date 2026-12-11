@@ -70,7 +70,7 @@ console.log('Codex real-world footprint, stamp persistence, active rally and UI 
 
 // Gwanak codex-plus search and collection-state filter regression.
 const denny=LORE.find(c=>c.id==='denny-hall-history');
-assert.ok(denny);assert.equal(LORE.length,78);
+assert.ok(denny);assert.ok(LORE.length>=84,'Integrated campus cards must not be lost');
 for(const [q,status,stamps,ready,expected] of [
  ['DENNY','all',{},true,true],['  history  ','all',{},true,true],
  ['gates','all',{},true,false],['','collected',{},true,false],
@@ -1474,6 +1474,12 @@ console.log('The Committee of One: mapped targets, quiz gating, daily rotation a
    query('  WELCOME WEEK WALK  ');assert.deepEqual(shown(),[welcome]);
    query('A Grove in Bloom');assert.ok(shown().includes(welcome));
    query('THE QUAD');assert.ok(shown().includes(welcome));
+   query('1962   YOSHINO');assert.ok(shown().includes(welcome));
+   query('Washington Park Arboretum');assert.ok(shown().includes(welcome));
+   query('Yoshino no-such-term');assert.equal(shown().length,0);
+   query('1962 Yoshino');filter('completed');assert.equal(shown().length,0);
+   filter('unfinished');assert.ok(shown().includes(welcome));assert.equal(writes,0);
+   filter('all');
    query('no such quest xxyyzz');assert.equal(shown().length,0);
    assert.ok(nodes().some(e=>e.textContent==='0 / '+RALLIES.length+' quests shown'));
    query('Welcome Week Walk');filter('completed');assert.equal(shown().length,0);
