@@ -219,7 +219,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let questFilter='all',questSearch='',questSearchField=null,questFirstMatch=null;
+ let questFilter='all',questSearch='',questSearchField=null,questFirstMatch=null,questFallbackMatch=null;
  let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
  function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
@@ -354,7 +354,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   questInput.type='search';questInput.placeholder='Search quests, places or facts';questInput.setAttribute('aria-label','Search campus quests');questInput.setAttribute('aria-keyshortcuts','F /');
   const refreshQuestFilters=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();};
   questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshQuestFilters();};
-  wireSearchKeys(questInput,questInput.oninput,()=>questFirstMatch);
+  wireSearchKeys(questInput,questInput.oninput,()=>questFirstMatch||questFallbackMatch);
   questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
   for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
   questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshQuestFilters();};
@@ -380,9 +380,15 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     const n=routeProg(route,stamps),suggested=nextRallyCard(route,stamps,landmarks);
     const matchesStatus=questFilter==='all'||(questFilter==='unfinished'&&n<route.stops.length)||(questFilter==='completed'&&n===route.stops.length)||(questFilter==='following'&&active===route);
     const visible=matchesStatus&&query.every(term=>hay.includes(term));
-    if(visible&&!questFirstMatch){
-     const matched=stops.find(([card])=>query.every(term=>[card.title,card.place,card.category,card.fact].join(' ').toLowerCase().includes(term)));
-     questFirstMatch=(matched||stops[0])?.[1]||null;
+    // Keep SNU ui.js's Enter-to-open behavior, but distinguish a direct
+    // card hit from a route-level hit (story or terms spanning multiple stops).
+    // A visible route fallback must not shadow a later direct card match.
+    if(visible){
+     if(!questFallbackMatch)questFallbackMatch=stops[0]?.[1]||null;
+     if(!questFirstMatch){
+      const matched=stops.find(([card])=>query.every(term=>[card.title,card.place,card.category,card.fact].join(' ').toLowerCase().includes(term)));
+      questFirstMatch=matched?.[1]||null;
+     }
     }
     if(!visible&&row.contains?.(document.activeElement))questSelect.focus?.({preventScroll:true});
     const display=visible?'':'none';if(row.style.display!==display)row.style.display=display;
@@ -403,7 +409,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const milestones=codexMilestones(stamps);setText(milestoneCount,milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned');
    milestones.forEach((m,i)=>{setText(milestoneRows[i],(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal)});
    const query=questSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
-   questFirstMatch=null;
+   questFirstMatch=questFallbackMatch=null;
    const visibleCount=updates.reduce((n,update)=>n+Number(update(query)),0);
    setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
   };
