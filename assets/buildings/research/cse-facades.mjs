@@ -1472,6 +1472,13 @@ export function researchPlan(b) {
     part("shade",0,side*(d/2+toe/2),.02,w+2*toe,.04,toe,0,"baseFlashingLong");
     part("shade",side*(w/2+toe/2),0,.02,d,.04,toe,Math.PI/2,"baseFlashingEnd");
    }
+   // Folded corner covers join the toe flashing to the cap without
+   // coincident outer faces. Estimated construction, not a surveyed detail.
+   const cornerLeg=.09;
+   for(const su of [-1,1])for(const sv of [-1,1]){
+    part("shade",su*(w/2+(toe-cornerLeg)/2),sv*(d/2+toe/2),.76,cornerLeg+toe,1.44,toe,0,"cornerCoverLong");
+    part("shade",su*(w/2+toe/2),sv*(d/2-cornerLeg/2),.76,cornerLeg,1.44,toe,Math.PI/2,"cornerCoverEnd");
+   }
    // Narrow raised standing seams, estimated rhythm, no borrowed photo texture.
    for(const side of [-1,1]){
     const longCount=Math.round(w/.5),shortCount=Math.round(d/.5);
