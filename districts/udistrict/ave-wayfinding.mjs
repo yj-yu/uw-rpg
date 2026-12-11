@@ -4,6 +4,7 @@ import {triangleHeight} from '../../systems/terrain.js';
 
 // OSM street names and coincident mapped coordinate stations, not a survey
 // of existing signs. Reuse the common Seattle road widths and DEM sampler.
+const poleBaseRadius=.06,poleSides=8;
 const ave=/^University Way (Northeast|NE)$/i;
 const motor=/^(primary|secondary|tertiary|residential|unclassified|service|living_street)(?:_link)?$/;
 const atGrade=t=>exteriorStreet(t)&&(!t.bridge||t.bridge==='no')&&(!t.tunnel||t.tunnel==='no')&&
@@ -93,7 +94,13 @@ export function planAveWayfinding(world,terrain,dem,blocked){
    const angle=i*Math.PI/16,x=p[0]+r*Math.cos(angle),z=p[1]+r*Math.sin(angle);
    if(!clear(x,z))continue;
    const y=heightAt(x,z);
+   // Keep the existing cardinal margin and also check every actual
+   // cylinder base vertex (including the previously unchecked diagonals).
    if(!Number.isFinite(y)||![[.07,0],[-.07,0],[0,.07],[0,-.07]].every(([dx,dz])=>Math.abs(heightAt(x+dx,z+dz)-y)<.12))continue;
+   if(!Array.from({length:poleSides},(_,j)=>{
+    const a=j*2*Math.PI/poleSides;
+    return heightAt(x+poleBaseRadius*Math.cos(a),z+poleBaseRadius*Math.sin(a));
+   }).every(h=>Math.abs(h-y)<.12))continue;
    found={x,z,y,junction:p.slice(),aveId:a.id,crossId:cross.id,aveLabel:label(a.name),crossName:cross.name,
     crossLabel:label(cross.name),aveYaw:Math.atan2(a.dz,a.dx),crossYaw:Math.atan2(cross.dz,cross.dx)};
   }
@@ -121,7 +128,7 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
  // leaving the uphill half in contact and the downhill half floating.
  // Keep the existing 2.8 m top and all mapped pole centers unchanged.
  const poleHeight=2.8, embed=.15;
- const pole=new T.InstancedMesh(new T.CylinderGeometry(.047,.06,poleHeight+embed,8),
+ const pole=new T.InstancedMesh(new T.CylinderGeometry(.047,poleBaseRadius,poleHeight+embed,poleSides),
   new T.MeshStandardMaterial({color:0x828a8a,roughness:.7,metalness:.2}),sites.length);
  const matrix=new T.Matrix4();sites.forEach((s,i)=>pole.setMatrixAt(i,matrix.makeTranslation(s.x,s.y+(poleHeight-embed)/2,s.z)));
  pole.computeBoundingSphere();group.add(pole);
