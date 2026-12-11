@@ -250,6 +250,13 @@ export function researchPlan(b) {
         add("iebTrim",returnT,cy+end*(ht-.08)/2,railEnd-railStart,.05,.065,(railStart+railEnd)/2,angle+Math.PI/2);
         panels.at(-1).iebReturnRail=true;
        }
+       // Continue the existing low front transom across the glazed return.
+       // Fit the same 50 mm metal profile between rear and front jambs.
+       // Side rail placement is an illustrative modeling estimate.
+       if(railEnd>railStart&&ht>.50){
+        add("iebTrim",returnT,cy-ht*.38,railEnd-railStart,.05,.065,(railStart+railEnd)/2,angle+Math.PI/2);
+        panels.at(-1).iebReturnTransom=true;
+       }
        // UW Mark Stone exterior: a dark perimeter frames the projecting window.
        // Estimate a slim rear jamb at the wall-side end of each glazed return.
        add("iebTrim",returnT,cy,.05,ht-.08,.065,.10,angle+Math.PI/2);
