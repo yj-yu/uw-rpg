@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {refineRaitt} from './build-raitt-portal-gable.mjs';
 function inspect(bytes){const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),n=d.getUint32(12,true),bin=28+n;let s='';for(let i=20;i<20+n;i+=4096)s+=String.fromCharCode(...bytes.slice(i,Math.min(20+n,i+4096)));return {j:JSON.parse(s),bin:bytes.slice(bin),d,offset:bin}}
-function verifyRaittAsset(original,candidate){
+function verifyRaittAsset(original,candidate,expectedTriangles=240){
  const fail=(v,m)=>{if(!v)throw Error(m)},a=inspect(original),b=inspect(candidate),p0=a.j.meshes[0].primitives,p1=b.j.meshes[0].primitives;
  fail(b.j.scenes[b.j.scene].nodes.length===1&&b.j.nodes.length===1&&b.j.nodes[0].mesh===0,'Duplicate registration root');
  fail(JSON.stringify(p0)===JSON.stringify(p1.slice(0,p0.length)),'Original primitive descriptors changed');
@@ -19,7 +19,7 @@ function verifyRaittAsset(original,candidate){
   }
   maxBoundsError=Math.max(maxBoundsError,...lo.map((x,i)=>Math.abs(x-pos.a.min[i])),...hi.map((x,i)=>Math.abs(x-pos.a.max[i])));fail(maxBoundsError<1e-5,'Bounding box mismatch');
  }
- fail(triangles===240,'Unexpected gable triangle count');return {triangles,retainedBytes:a0,maxNormalError,maxBoundsError};
+ fail(triangles===expectedTriangles,'Unexpected gable triangle count');return {triangles,retainedBytes:a0,maxNormalError,maxBoundsError};
 }
 const root=new URL('../../../',import.meta.url),read=p=>readFileSync(new URL(p,root));
 const original=read('assets/buildings/campus/raitt-hall.glb'),candidate=read('assets/buildings/gothic/raitt-portal-gable-review.glb');
@@ -30,3 +30,10 @@ assert.deepEqual(a.out,b.out);assert.deepEqual(Buffer.from(a.out),candidate);
 assert.throws(()=>refineRaitt(original,{...building,id:0},placement),/identity/);
 assert.throws(()=>refineRaitt(original,building,{...placement,center:[0,0]}),/anchor/);
 console.log(JSON.stringify(verifyRaittAsset(original,candidate)));
+
+// Alternative roof candidate, not combined with the earlier portal gable.
+const dormers=read('assets/buildings/gothic/raitt-roof-dormers-review.glb');
+const d1=refineRaitt(original,building,placement,'dormers'),d2=refineRaitt(original,building,placement,'dormers');
+assert.deepEqual(d1.out,d2.out);assert.deepEqual(Buffer.from(d1.out),dormers);
+assert.throws(()=>refineRaitt(original,building,placement,'both'),/Unknown Raitt variant/);
+console.log(JSON.stringify(verifyRaittAsset(original,dormers,432)));

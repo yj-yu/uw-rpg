@@ -4,7 +4,8 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-export function refineRaitt(bytes,building,placement){
+export function refineRaitt(bytes,building,placement,variant='portal'){
+  if(!['portal','dormers'].includes(variant))throw Error('Unknown Raitt variant');
   const fail=(ok,msg)=>{if(!ok)throw Error(msg)};
   fail(building?.id===26447626&&building.tags?.name==='Raitt Hall'&&placement?.osm_id===26447626&&placement.file==='raitt-hall.glb','Raitt identity changed');
   const ring=building.points,center=placement.center;
@@ -59,6 +60,37 @@ export function refineRaitt(bytes,building,placement){
     for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];tri(mat,[...a,frontD],[...a,backD],[...b,backD]);tri(mat,[...a,frontD],[...b,backD],[...b,frontD])}
   }
   const rect=(mat,x,y,w,h,f,b)=>prism(mat,[[x-w/2,y],[x+w/2,y],[x+w/2,y+h],[x-w/2,y+h]],f,b);
+  if(variant==='dormers'){
+    // UW Facilities historical research, p. 20: four small gabled projections
+    // visible along the long elevation. Spacing and dimensions are estimates.
+    // The entrance gable in the historic view is on the short end; do not add
+    // the previous portal-gable variant to the placeholder long-side doorway.
+    fail(front.len>46&&front.len<47&&front.t[0]>.7&&front.t[1]>.69,'Long roof edge changed');
+    const inside=(x,z)=>{let c=false;for(let i=0,k=local.length-1;i<local.length;k=i++){const [a,b]=[local[i],local[k]];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
+    const roof=j.accessors[mesh.primitives[5].attributes.POSITION];
+    const shifts=[-15,-5,5,15].map(v=>v-entry);
+    for(const x of shifts){
+      const poly=[[x-1.03,15.05],[x+1.03,15.05],[x+1.03,17.35],[x,18.8],[x-1.03,17.35]];
+      prism(0,poly,.50,4.35);
+      // Narrow stone verge, pitched roofing and recessed glazing panels.
+      prism(5,[[x-1.16,17.30],[x,18.99],[x+1.16,17.30],[x+1.03,17.30],[x,18.78],[x-1.03,17.30]],.58,4.45);
+      for(const sign of [-1,1]){
+        const a=[x+sign*1.03,17.35],b=[x,18.8],q=[sign*.12,.12];
+        prism(1,[a,b,[b[0]+q[0],b[1]+q[1]],[a[0]+q[0],a[1]+q[1]]],.37,.58);
+      }
+      rect(1,x,15.78,1.28,1.55,.35,.51);
+      rect(3,x,15.96,.98,1.18,.29,.36);
+      rect(1,x,15.91,.07,1.26,.22,.31);
+      rect(1,x,15.63,1.40,.15,.25,.50);
+    }
+    // Check every appended position against the mapped building and original
+    // roof bounding box. No new ground collision or out-of-footprint geometry.
+    for(const g of groups.values())for(let i=0;i<g.pos.length;i+=3){
+      const p=g.pos.slice(i,i+3);
+      fail(inside(p[0],-p[2]),'Dormer outside OSM footprint');
+      fail(p[0]>=roof.min[0]-.01&&p[0]<=roof.max[0]+.01&&p[2]>=roof.min[2]-.01&&p[2]<=roof.max[2]+.01,'Dormer outside native roof extent');
+    }
+  }else{
   // Observed stepped shoulders, pale stone edging, and small rectangular openings.
   // All dimensions and the roof tie-in are modeled estimates in metres.
   const profile=[[-2.5,14.68],[2.5,14.68],[2.5,15.45],[1.9,15.45],[1.9,16.12],[1.32,16.12],[0,18.55],[-1.32,16.12],[-1.9,16.12],[-1.9,15.45],[-2.5,15.45]];
@@ -74,6 +106,7 @@ export function refineRaitt(bytes,building,placement){
   for(const x of [-.76,0,.76]){
     rect(1,x,15.05,.64,.71,-.31,-.20);
     rect(3,x,15.14,.43,.52,-.345,-.30);
+  }
   }
   const added=[...groups.values()].reduce((s,g)=>s+g.pos.length/9,0);
   const oldTriangles=mesh.primitives.reduce((s,p)=>s+j.accessors[p.indices].count/3,0);
@@ -97,7 +130,7 @@ export function refineRaitt(bytes,building,placement){
   fail(original.every((v,i)=>out[28+jsonLength+i]===v),'Native BIN changed');
   const minY=Math.min(...all.filter((_,i)=>i%3===1)),maxY=Math.max(...all.filter((_,i)=>i%3===1));
   fail(minY>=14.6&&maxY<22.8&&added>0,'Gable height exceeds existing silhouette');
-  return {out,report:{osmId:26447626,center,portal:world(0,0,0),originalBytes:bytes.length,retainedBinBytes:original.length,bytes:out.length,oldTriangles,addedTriangles:added,totalTriangles:oldTriangles+added,addedPrimitives:groups.size,minY,maxY}};
+  return {out,report:{osmId:26447626,variant,center,portal:world(0,0,0),originalBytes:bytes.length,retainedBinBytes:original.length,bytes:out.length,oldTriangles,addedTriangles:added,totalTriangles:oldTriangles+added,addedPrimitives:groups.size,minY,maxY}};
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const root=new URL('../../../',import.meta.url),read=p=>readFileSync(new URL(p,root));
@@ -105,8 +138,9 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const hash=createHash('sha1').update('blob '+source.length+'\0').update(source).digest('hex');
   if(hash!=='632e0834395152bf6dd4e30b77199233522ca5c3')throw Error('Native Raitt GLB changed; review before rebuilding');
   const world=JSON.parse(read('data/world.json')),manifest=JSON.parse(read('assets/buildings/campus/landmarks.json'));
-  const args=process.argv.slice(2);if(args.length>1||(args.length===1&&args[0]!=='--write'))throw Error('Usage: build-raitt-portal-gable.mjs [--write]');
-  const result=refineRaitt(source,world.buildings.find(b=>b.id===26447626),manifest.models.find(b=>b.osm_id===26447626));
-  if(args[0]==='--write')writeFileSync(new URL('assets/buildings/gothic/raitt-portal-gable-review.glb',root),result.out);
+  const args=process.argv.slice(2);if(new Set(args).size!==args.length||args.some(a=>!['--write','--dormers'].includes(a)))throw Error('Usage: build-raitt-portal-gable.mjs [--dormers] [--write]');
+  const variant=args.includes('--dormers')?'dormers':'portal';
+  const result=refineRaitt(source,world.buildings.find(b=>b.id===26447626),manifest.models.find(b=>b.osm_id===26447626),variant);
+  if(args.includes('--write'))writeFileSync(new URL(variant==='dormers'?'assets/buildings/gothic/raitt-roof-dormers-review.glb':'assets/buildings/gothic/raitt-portal-gable-review.glb',root),result.out);
   console.log(JSON.stringify(result.report));
 }
