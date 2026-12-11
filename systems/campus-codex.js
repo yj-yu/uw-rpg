@@ -441,7 +441,9 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     // A visible route fallback must not shadow a later direct card match.
     if(visible){
      if(active===route)activeQuestRowVisible=true;
-     if(!questFallbackMatch)questFallbackMatch=stops[0]?.[1]||null;
+     // Gwanak tour.js nextStop: a story/partial-route search should resume an unfinished mapped stop.
+     // Exact card hits still win; completed routes remain readable via their first card.
+     if(!questFallbackMatch)questFallbackMatch=stops.find(([card])=>card===suggested)?.[1]||stops[0]?.[1]||null;
      if(!questExactMatch)questExactMatch=stops.find(([card])=>normalizedTitle(card.title)===query.join(' '))?.[1]||null;
      // Gwanak tour.js nextStop (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
      // an exact rally title opens its next unfinished mapped stop, without auto-following.
