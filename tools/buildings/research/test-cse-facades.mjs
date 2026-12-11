@@ -2351,7 +2351,8 @@ for(const b of hits){
    }
   }
   const roof=p.panels.filter(a=>a.roofFixture),modules=roof.filter(a=>a.mat==='pv');
-  assert.equal(modules.length,286);assert.equal(roof.length,286*7);
+  assert.equal(modules.length,286);assert.equal(roof.length,286*9);
+  assert.equal(roof.filter(q=>q.lsbPVBallast).length,572);
   const clearance=(x,z)=>{
    let inside=false,min=Infinity;
    for(let i=0,j=p.ring.length-1;i<p.ring.length;j=i++){
@@ -2381,10 +2382,22 @@ for(const b of hits){
     const v=(q.x-a.x)*nx+(q.z-a.z)*nz,dy=q.y-a.y;
     assert(Math.abs(v*Math.sin(a.pitch)+dy*Math.cos(a.pitch)-.036)<1e-8);
    }
+   const feet=nearby.filter(q=>q.lsbPVBallast);
+   assert.equal(feet.length,2);
    for(const q of supports){
     const v=(q.x-a.x)*nx+(q.z-a.z)*nz;
-    assert(Math.abs(q.y-q.ht/2-p.h)<1e-8);
+    assert(Math.abs(q.y-q.ht/2-p.h-.035)<1e-8);
     assert(Math.abs(q.y+q.ht/2-(a.y-v*Math.tan(a.pitch)-a.ht/2/Math.cos(a.pitch)))<1e-8);
+    const pads=feet.filter(z=>Math.hypot(z.x-q.x,z.z-q.z)<1e-8);
+    assert.equal(pads.length,1);
+    const pad=pads[0];
+    assert.equal(pad.mat,'plinth');assert.equal(pad.angle,q.angle);
+    assert.equal(pad.w,.95);assert.equal(pad.d,.20);assert.equal(pad.ht,.035);
+    assert(Math.abs(pad.y-pad.ht/2-p.h)<1e-8);
+    assert(Math.abs(pad.y+pad.ht/2-(q.y-q.ht/2))<1e-8);
+    assert(pad.w>=q.w&&pad.d>=q.d);
+    for(const u of [-pad.w/2,pad.w/2])for(const v of [-pad.d/2,pad.d/2])
+     assert(clearance(pad.x+ux*u+nx*v,pad.z+uz*u+nz*v));
    }
   }
   const custom=p.panels.filter(a=>a.mat==='metal'&&a.w===.105&&a.d===.22);
