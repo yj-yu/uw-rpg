@@ -2356,3 +2356,40 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  geometry.dispose();material.dispose();unlit.dispose();plain.material.dispose();mesh.dispose();plain.dispose();
  console.log('Village CC0 seating cloud and shadow receiver preserves geometry and instance transforms');
 }
+
+
+// SNU grass receivers and cloud projection compose with the KAIST blade
+// geometry's sheared-instance normal correction on the actual r160 Lambert shader.
+{
+ const sky={uCloud:{value:new T.Vector4(.8,0,0,.6)},sunDir:{value:new T.Vector3(0,1,0)},uCloudShadowStrength:{value:.55}};
+ const sites=[{x:0,z:0,y:2,radius:.45,h:.6,turn:.3,tone:.8},{x:3,z:2,y:2,radius:.48,h:.72,turn:.8,tone:.7}];
+ const height=(x,z)=>2+.06*x-.03*z,clear=()=>false;
+ const bare=addVillageGardenTufts(T,new T.Scene(),sites,height,clear);
+ const shaded=addVillageGardenTufts(T,new T.Scene(),sites,height,clear,sky);
+ assert(bare&&shaded);
+ assert.equal(shaded.count,sites.length);
+ assert.equal(shaded.count,bare.count);
+ assert(shaded.receiveShadow&&!shaded.castShadow);
+ assert(bare.receiveShadow&&!bare.castShadow);
+ assert(shaded.material.isMeshLambertMaterial);
+ assert.equal(shaded.material.side,T.DoubleSide);
+ assert.deepEqual(shaded.instanceMatrix.array,bare.instanceMatrix.array);
+ assert.deepEqual(shaded.instanceColor.array,bare.instanceColor.array);
+ assert.deepEqual(shaded.userData.sites,bare.userData.sites);
+ for(const key of Object.keys(bare.geometry.attributes))assert.deepEqual(shaded.geometry.attributes[key].array,bare.geometry.attributes[key].array);
+ const compile=mesh=>{const s={uniforms:{},vertexShader:T.ShaderLib.lambert.vertexShader,fragmentShader:T.ShaderLib.lambert.fragmentShader};mesh.material.onBeforeCompile(s);return s;};
+ const a=compile(bare),b=compile(shaded);
+ for(const s of [a,b])assert(s.vertexShader.includes('cross( im[1], im[2] )'));
+ assert(!a.uniforms.uwCloud);
+ assert.equal(b.uniforms.uwCloud,sky.uCloud);
+ assert.equal(b.uniforms.uwCloudSun,sky.sunDir);
+ assert.equal(b.uniforms.uwCloudStrength,sky.uCloudShadowStrength);
+ assert(b.vertexShader.includes('uwCloudLocal = instanceMatrix * uwCloudLocal'));
+ assert(b.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+ assert(shaded.material.customProgramCacheKey().includes('village-tuft-cofactor-normal-r160'));
+ assert(shaded.material.customProgramCacheKey().includes('uw-snu-terrain-cloud-v2'));
+ sky.uCloudShadowStrength.value=.2;
+ assert.equal(b.uniforms.uwCloudStrength.value,.2);
+ for(const mesh of [bare,shaded]){mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();}
+ console.log('Village ornamental blade cloud and normal hooks preserve the exact donor geometry');
+}
