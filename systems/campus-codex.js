@@ -451,7 +451,9 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
       questRouteMatch=stops.find(([card])=>card===suggested)?.[1]||stops[0]?.[1]||null;
      }
      if(!questFirstMatch){
-      const matched=stops.find(([card])=>query.every(term=>[card.title,card.place,card.category,card.fact].join(' ').toLowerCase().includes(term)));
+      // Gwanak codex-plus.js applyFilter: keep broad search aligned with the live ready state.
+      // Exact card titles remain readable; partial matches in Ready mode must not open a locked or collected quiz.
+      const matched=stops.find(([card])=>(questFilter!=='ready'||(!stamps[card.id]&&canEarn(card)))&&query.every(term=>[card.title,card.place,card.category,card.fact].join(' ').toLowerCase().includes(term)));
       questFirstMatch=matched?.[1]||null;
      }
     }
