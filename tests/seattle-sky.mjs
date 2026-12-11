@@ -388,3 +388,36 @@ import {cloudShadowStrength,bindTerrainCloudShadow} from '../systems/seattle-sky
  material.dispose();
  console.log('SNU cloud shade: instance placement and dynamic street material cache verified');
 }
+
+import {createBuildingBatches} from '../systems/building-batches.js';
+
+// Batched OSM facades and roofs share the existing SNU projection without
+// changing their DEM foundations, geometry, or material batching.
+{
+ const originalDocument=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+ try{
+  const scene=new T.Scene(),plainScene=new T.Scene();
+  const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{now});
+  const height=(x,z)=>x*.03+z*.02;
+  const building={id:7,points:[[0,0],[10,0],[10,10],[0,10],[0,0]],tags:{}};
+  const other={...building,id:8,points:building.points.map(([x,z])=>[x+250,z])};
+  const plain=createBuildingBatches(T,plainScene,height),lit=createBuildingBatches(T,scene,height,sky.uniforms);
+  for(const b of [building,other]){plain.add(b,12);lit.add(b,12);}
+  assert.equal(lit.finish(),2);assert.equal(plain.finish(),2);
+  assert.equal(scene.children.length,4);
+  assert.equal(new Set(scene.children.map(m=>m.material)).size,2);
+  for(let i=0;i<scene.children.length;i++){
+   const m=scene.children[i],p=plainScene.children[i];
+   assert.deepEqual(m.geometry.attributes.position.array,p.geometry.attributes.position.array);
+   assert.deepEqual(m.geometry.attributes.color.array,p.geometry.attributes.color.array);
+   assert(m.material.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
+   assert(!p.material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+   const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+   m.material.onBeforeCompile(shader);
+   assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+   assert.equal(shader.uniforms.uwCloudStrength,sky.uniforms.uCloudShadowStrength);
+  }
+  console.log('SNU batched building shade: shared wall/roof materials, live uniforms and unchanged DEM geometry passed');
+ }finally{if(originalDocument===undefined)delete globalThis.document;else globalThis.document=originalDocument;}
+}
