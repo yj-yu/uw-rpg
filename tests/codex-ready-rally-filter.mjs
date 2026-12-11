@@ -35,6 +35,16 @@ function run({LORE,RALLIES,mountCodex},assert){
   assert.equal(row().style.display,'');
   assert.ok(all(row()).some(e=>e.textContent==='Ready quiz: '+cards[1].title));
   assert.equal(ui.nextTarget.name,cards[0].place);
+  // A partial fact hit on an unvisited stop must still open a ready quiz.
+  const broad=find('INPUT','Search campus quests');broad.value='yoshino';broad.oninput();
+  broad.onkeydown({key:'Enter',preventDefault(){},stopPropagation(){}});
+  assert.equal(doc.activeElement.textContent,cards[1].title);
+  button('Back to quest list').onclick();
+  // An exact title is an explicit request to read that card, even if locked.
+  const exact=find('INPUT','Search campus quests');exact.value=cards[0].title;exact.oninput();
+  exact.onkeydown({key:'Enter',preventDefault(){},stopPropagation(){}});
+  assert.equal(doc.activeElement.textContent,cards[0].title);
+  button('Back to quest list').onclick();
   const query=find('INPUT','Search campus quests');query.value=route.name;query.oninput();
   query.onkeydown({key:'Enter',preventDefault(){},stopPropagation(){}});
   assert.ok(all(root).some(e=>e.tagName==='H3'&&e.textContent===cards[1].title));
