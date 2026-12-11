@@ -507,8 +507,15 @@ export function researchPlan(b) {
        }
        for(const level of [-1,1]){
         // Seat the estimated point fitting on the glass face while retaining cable contact.
-        add("metal",t+side*w*.35,cy+level*gh*.39,.09,.09,.05,.15);
+        const clipT=t+side*w*.35,clipY=cy+level*gh*.39;
+        // Illustrative spider fitting: preserve its 90 mm envelope and
+        // contact planes; narrower stem and two fitted arms replace the block.
+        add("metal",clipT,clipY,.036,.09,.05,.15);
         panels.at(-1).pointAtrium="clip";
+        for(const arm of [-1,1]){
+         add("metal",clipT+arm*.0315,clipY,.027,.036,.05,.15);
+         panels.at(-1).pointAtrium="clipArm";
+        }
        }
       }
      }else if(copper){
@@ -620,9 +627,17 @@ export function researchPlan(b) {
         add("black",(first+last)*bay/2,(low+high)/2,(last-first)*bay-.024,high-low,.04,.04);
         panels.at(-1).pointAtrium="backing";
        }
-       add("black",(first+last)*bay/2,y+fh-(f===profile.floors-1?.012:0),
-        (last-first)*bay-.024,.024,.06,.09);
+       const top=f===profile.floors-1;
+       // Internal joints span 24 mm; the roof and sill terminate in
+       // 12 mm half-joints so neither overlaps the adjacent glass.
+       add("black",(first+last)*bay/2,y+fh-(top?.006:0),
+        (last-first)*bay-.024,top?.012:.024,.06,.09);
        panels.at(-1).pointAtrium="rail";
+       if(f===1){
+        add("black",(first+last)*bay/2,fh+.006,
+         (last-first)*bay-.024,.012,.06,.09);
+        panels.at(-1).pointAtrium="sillSeal";
+       }
       }
      }else if(solar&&f>=2){
       // The south elevation has continuous pale metal bands across the
