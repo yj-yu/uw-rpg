@@ -1925,3 +1925,29 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villageBenchContacts([[0,NaN,0],tri[1],tri[2]]),null);
  console.log('Village CC0 bench interior clearance: 360 rotated real-asset fixtures');
 }
+
+
+// KAIST's pinned crownGeometry radial phase differs for each lobe.
+// Check actual donor vertex order and adapted dimensions, not a second shape.
+{
+ const g=villageShrubGeometry(T),p=g.attributes.position,normal=g.attributes.normal;
+ const base=new T.IcosahedronGeometry(1,1),q=base.attributes.position;
+ const lobes=[[0,.44,0,1.05,.57,.88],[-.47,.35,.02,.67,.4,.71],[.378,.3488,.2464,.6825,.3819,.6072]];
+ const v=new T.Vector3(),seen=new Set();
+ assert.equal(p.count,3*q.count);
+ for(let l=0;l<lobes.length;l++){
+  const [cx,cy,cz,rx,ry,rz]=lobes[l];
+  for(let i=0;i<q.count;i++){
+   v.fromBufferAttribute(q,i);
+   const ripple=Math.sin(v.x*12+v.y*7+cx*21)*Math.cos(v.z*8-v.y*6+cz*13),factor=1+.085*ripple,j=l*q.count+i;
+   assert(Math.abs(p.getX(j)-(cx+v.x*factor*rx))<2e-7);
+   assert(Math.abs(p.getY(j)-(cy+v.y*factor*ry))<2e-7);
+   assert(Math.abs(p.getZ(j)-(cz+v.z*factor*rz))<2e-7);
+   assert(Math.abs(v.fromBufferAttribute(normal,j).length()-1)<1e-6);
+   if(i===0)seen.add(factor.toFixed(7));
+  }
+ }
+ assert.equal(seen.size,3);
+ base.dispose();g.dispose();
+ console.log('Village donor canopy phase, dimensions and seam normals verified');
+}
