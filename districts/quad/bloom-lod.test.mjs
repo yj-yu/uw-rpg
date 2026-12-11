@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createQuadBloomLOD,copyBloomCornerNormals} from './bloom-lod.mjs';
+import {createQuadBloomLOD,copyBloomCornerNormals,visibleBloomPlane} from './bloom-lod.mjs';
 import {treeSectorLOD} from '../../systems/landcover.js';
 
 // Headless adapter contract. Real Three.js/WebGL rendering is a separate check.
@@ -172,4 +172,37 @@ test('empty or unsupported cutout retains the projected geometry mean',()=>{
   material.map.image.data[3]=255;
   material.map.flipY=true;
   assert.equal(depth(),.5);
+});
+
+test('visible bloom plane follows asymmetric depth without moving XY or changing triangle count',()=>{
+  const points=[[-.5,-.5,-.1],[.5,-.5,.1],[-.5,.5,-.05],[.5,.5,.15]];
+  const p=attribute(points), uv=attribute(points.map(([x,y])=>[x+.5,y+.5]));
+  const ids=[0,1,2,1,3,2];
+  const geometry={getAttribute:key=>key==='position'?p:key==='uv'?uv:null,
+    getIndex:()=>({count:6,getX:i=>ids[i]})};
+  const data=new Uint8Array(16*4);data.fill(255);
+  const material={alphaTest:.23,map:{flipY:false,image:{data,width:4,height:4}}};
+  class Far extends PlaneGeometry {
+    constructor(...args){super(...args);this.p=attribute(points.map(([x,y])=>[x,y,0]));
+      this.p.setZ=(i,z)=>{this.p.rows[i][2]=z;};}
+    getAttribute(key){return key==='position'?this.p:null;}
+    computeBoundingSphere(){this.bounded=true;}
+  }
+  const far=createQuadBloomLOD({...T,PlaneGeometry:Far},{geometry,material},(_T,_mesh,far)=>far);
+  for(let i=0;i<4;i++) {
+    assert.equal(far.p.getX(i),points[i][0]);assert.equal(far.p.getY(i),points[i][1]);
+    assert.ok(Math.abs(far.p.getZ(i)-points[i][2])<1e-12);
+  }
+  assert.equal(far.bounded,true);
+});
+test('one-row cutout uses the constant-depth fallback rather than an unstable plane',()=>{
+  const p=attribute([[-.5,-.5,0],[.5,-.5,.2],[-.5,.5,0],[.5,.5,.2]]);
+  const uv=attribute([[0,0],[1,0],[0,1],[1,1]]);
+  const ids=[0,1,2,1,3,2];
+  const geometry={getAttribute:key=>key==='position'?p:key==='uv'?uv:null,
+    getIndex:()=>({count:6,getX:i=>ids[i]})};
+  const data=new Uint8Array(16*4);for(let x=0;x<4;x++)data[4*x+3]=255;
+  const material={alphaTest:.23,map:{image:{data,width:4,height:4}}};
+  const fit=visibleBloomPlane(geometry,material);
+  assert.equal(fit.dx,0);assert.equal(fit.dy,0);assert.ok(Math.abs(fit.depth-.1)<1e-12);
 });
