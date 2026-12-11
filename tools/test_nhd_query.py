@@ -2,7 +2,7 @@ import unittest
 from nhd_query import query_features
 from import_terrain import geometry_parts, source_geometry, hydrography, nhd_source
 from datetime import datetime, timezone
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 from shapely.geometry import box, Polygon, LineString, MultiLineString, GeometryCollection, Point, mapping, MultiPolygon
 
 
@@ -36,7 +36,8 @@ class NHDQueryTest(unittest.TestCase):
         (rows, meta), calls = self.run_query([])
         self.assertEqual((rows, meta['matchedFeatures'], len(calls)), ([], 0, 1))
 
-    def test_duplicate_index(self):
+    @patch('nhd_query.sleep')
+    def test_duplicate_index(self, sleep):
         with self.assertRaisesRegex(RuntimeError, 'index'):
             self.run_query([1, 1])
 
@@ -82,6 +83,47 @@ class NHDQueryTest(unittest.TestCase):
     def test_invalid_properties(self):
         with self.assertRaisesRegex(RuntimeError, 'feature properties'):
             self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'properties': [], 'id': 1}]})
+
+
+class IndexTest(unittest.TestCase):
+    def query(self, request):
+        return query_features(request, 'FType IN (390,493)', (47.64, -122.33, 47.67, -122.29))
+
+    @patch('nhd_query.sleep')
+    def test_recovers(self, sleep):
+        valid = {'objectIds': [17], 'objectIdFieldName': 'OID'}
+        row = {'type': 'Feature', 'properties': {'OID': 17}, 'geometry': {'type': 'Point', 'coordinates': [-122.3, 47.65]}}
+        request = Mock(side_effect=[{'objectIds': None}, valid, {'type': 'FeatureCollection', 'features': [row]}])
+        rows, meta = self.query(request)
+        self.assertEqual(rows, [row])
+        self.assertEqual(meta['matchedFeatures'], 1)
+        self.assertEqual(request.call_args_list[0], request.call_args_list[1])
+        self.assertEqual(request.call_args_list[2].args[0]['objectIds'], '17')
+        sleep.assert_called_once_with(1)
+
+    @patch('nhd_query.sleep')
+    def test_rejects_persistent_bad_indexes(self, sleep):
+        for bad, reason in [(None, 'not an object'), ({'objectIds': None}, 'non-list'),
+                            ({'objectIds': [], 'objectIdFieldName': ' '}, 'field name'),
+                            ({'objectIds': [True], 'objectIdFieldName': 'OID'}, 'non-integer'),
+                            ({'objectIds': [1, 1], 'objectIdFieldName': 'OID'}, 'duplicate'),
+                            ({'objectIds': [1], 'objectIdFieldName': 'OID', 'exceededTransferLimit': True}, 'transfer limit')]:
+            with self.subTest(reason=reason):
+                request = Mock(return_value=bad)
+                sleep.reset_mock()
+                with self.assertRaisesRegex(RuntimeError, 'after 3 attempts: .*' + reason):
+                    self.query(request)
+                self.assertEqual(request.call_count, 3)
+                self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
+                self.assertTrue(all(c.args[0].get('returnIdsOnly') == 'true' for c in request.call_args_list))
+
+    @patch('nhd_query.sleep')
+    def test_valid_empty_index_is_not_retried(self, sleep):
+        request = Mock(return_value={'objectIds': [], 'objectIdFieldName': 'OID'})
+        rows, meta = self.query(request)
+        self.assertEqual((rows, meta['matchedFeatures']), ([], 0))
+        self.assertEqual(request.call_count, 1)
+        sleep.assert_not_called()
 
 
 class NHDGeometryPartsTest(unittest.TestCase):
