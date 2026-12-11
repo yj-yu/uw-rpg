@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
-import {planAveWayfinding,addAveWayfinding,indexAveSegments} from './ave-wayfinding.mjs';
+import {planAveWayfinding,addAveWayfinding,indexAveSegments,makeAveFurnitureBlocker} from './ave-wayfinding.mjs';
 import {makeTerrain,triangleHeight,verifyWorldTerrainCompatibility} from '../../systems/terrain.js';
 import {insideBuilding} from '../../systems/landmark-sites.js';
 const read=name=>JSON.parse(readFileSync(new URL('../../data/'+name,import.meta.url),'utf8'));
@@ -206,6 +206,11 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
  const replacement=mount();
  assert.equal(replacement.count,1);
  assert.deepEqual(replacement.sites,first.sites);
+ const reservedSite=replacement.sites[0];
+ assert.equal(replacement.furnitureBlocked(reservedSite.x,reservedSite.z,1.4),true);
+ assert.equal(replacement.furnitureBlocked(reservedSite.x+2.14,reservedSite.z,1.4),true);
+ assert.equal(replacement.furnitureBlocked(reservedSite.x+2.16,reservedSite.z,1.4),false);
+ assert.equal(first.furnitureBlocked(reservedSite.x,reservedSite.z,1.4),false);
  assert.equal(first.group.parent,null);
  assert.deepEqual(disposed,[1,1,1,1,1,1]);
  assert.equal(scene.children.length,2);
@@ -226,6 +231,8 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
  const noCanvas=mount(scene,terrain,()=>({getContext:()=>null}));
  assert.equal(noCanvas.group,null);
  assert.equal(restored.group.parent,null);
+ assert.equal(noCanvas.furnitureBlocked(reservedSite.x,reservedSite.z,1.4),false);
+ assert.equal(restored.furnitureBlocked(reservedSite.x,reservedSite.z,1.4),false);
  assert.deepEqual(scene.children,[unrelated]);
  const last=mount();last.dispose();last.dispose();
  assert.equal(last.group.parent,null);
@@ -233,4 +240,23 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
  assert.equal(independent.group.parent,other);
  independent.dispose();
  assert.equal(other.children.length,0);
+}
+
+// The campus-furniture module calls its existing blocker with radius 1.4 m.
+// Preserve that radius, the original callback and immutable sign centers.
+{
+ const calls=[],sites=[{x:-10,z:20}];
+ const base=(x,z,r)=>{calls.push([x,z,r]);return x===99;};
+ const reserve=makeAveFurnitureBlocker(base,sites);
+ sites[0].x=100;
+ assert.equal(reserve(-10,20,1.4),true);
+ assert.equal(reserve(-7.86,20,1.4),true);
+ assert.equal(reserve(-7.84,20,1.4),false);
+ assert.equal(reserve(99,20,1.4),true);
+ assert.deepEqual(calls.at(-1),[99,20,1.4]);
+ assert.equal(reserve(-9,20),true);
+ assert.deepEqual(calls.at(-1),[-9,20,.4]);
+ assert.equal(reserve(NaN,20,1.4),true);
+ assert.equal(reserve(0,20,-1),true);
+ assert.equal(makeAveFurnitureBlocker(base,[])(-10,20,1.4),false);
 }
