@@ -232,7 +232,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let questFilter='all',questSearch='',questSearchField=null,questFirstMatch=null,questFallbackMatch=null;
+ let questFilter='all',questSearch='',questSearchField=null,questExactMatch=null,questFirstMatch=null,questFallbackMatch=null;
  let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
  function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
@@ -271,7 +271,13 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   };
   input.onkeyup=e=>e.stopPropagation();
  };
- wireSearchKeys(search,refreshCardFilters,()=>cardRows.find(([,row])=>row.style.display!=='none')?.[2]);
+ // Preserve SNU ui.js's first-visible-result behavior for broad queries,
+ // but prefer an exact UW card title over an earlier fact containing the same terms.
+ const normalizedTitle=value=>value.trim().toLowerCase().replace(/\s+/g,' ');
+ wireSearchKeys(search,refreshCardFilters,()=>{
+  const visible=cardRows.filter(([,row])=>row.style.display!=='none');
+  return (visible.find(([card])=>normalizedTitle(card.title)===normalizedTitle(search.value))||visible[0])?.[2];
+ });
  // Directly adapt Gwanak codex-plus.js's F / search shortcut (blob d83f7c6f2dc76a08893538949ec006448d662ffc).
  // Scope it to the open UW dialog and the currently visible list.
  search.setAttribute('aria-keyshortcuts','F /');
@@ -367,7 +373,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   questInput.type='search';questInput.placeholder='Search quests, places or facts';questInput.setAttribute('aria-label','Search campus quests');questInput.setAttribute('aria-keyshortcuts','F /');
   const refreshQuestFilters=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();};
   questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshQuestFilters();};
-  wireSearchKeys(questInput,questInput.oninput,()=>questFirstMatch||questFallbackMatch);
+  wireSearchKeys(questInput,questInput.oninput,()=>questExactMatch||questFirstMatch||questFallbackMatch);
   questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
   for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
   questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshQuestFilters();};
@@ -398,6 +404,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     // A visible route fallback must not shadow a later direct card match.
     if(visible){
      if(!questFallbackMatch)questFallbackMatch=stops[0]?.[1]||null;
+     if(!questExactMatch)questExactMatch=stops.find(([card])=>normalizedTitle(card.title)===query.join(' '))?.[1]||null;
      if(!questFirstMatch){
       const matched=stops.find(([card])=>query.every(term=>[card.title,card.place,card.category,card.fact].join(' ').toLowerCase().includes(term)));
       questFirstMatch=matched?.[1]||null;
@@ -422,7 +429,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const milestones=codexMilestones(stamps);setText(milestoneCount,milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned');
    milestones.forEach((m,i)=>{setText(milestoneRows[i],(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal)});
    const query=questSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
-   questFirstMatch=questFallbackMatch=null;
+   questExactMatch=questFirstMatch=questFallbackMatch=null;
    const visibleCount=updates.reduce((n,update)=>n+Number(update(query)),0);
    setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
   };
