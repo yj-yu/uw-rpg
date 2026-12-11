@@ -1363,7 +1363,14 @@ export function researchPlan(b) {
    for(const s of [-1,1]){rail(s*(lsb?.488:.513),0,.024,depth);rail(0,s*(lsb?.968:.838),lsb?.952:1.002,.024);}
    for(const s of [-.55,.55]){
     const ht=.15-s*Math.tan(pitch)-.03/Math.cos(pitch);
-    panels.push({mat:lsb?"black":"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:lsb?.91:.96,ht,d:.12,angle,roofFixture:true});
+    if(lsb){
+     // UW-Solar documents penetrationless ballasted racks, not their dimensions.
+     // A shallow concrete foot fits under the existing dark support; keep its
+     // original upper contact plane and module layout, using the plinth batch.
+     const foot=.035;
+     panels.push({mat:"plinth",x:x+nx*s,y:h+foot/2,z:z+nz*s,w:.95,ht:foot,d:.20,angle,roofFixture:true,lsbPVBallast:true});
+     panels.push({mat:"black",x:x+nx*s,y:h+(ht+foot)/2,z:z+nz*s,w:.91,ht:ht-foot,d:.12,angle,roofFixture:true});
+    }else panels.push({mat:"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:.96,ht,d:.12,angle,roofFixture:true});
    }
   }
  }
