@@ -1,8 +1,9 @@
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
+import {bindLandmarkCloudShadow} from './seattle-sky.js';
 
 // Reuse the pinned, CC0-licensed SNU Online assets shipped by Pages.
 // Placement is procedural scenery, not a claim about surveyed furniture.
-export async function addCampusFurniture(T,scene,world,blocked,origin,height=()=>0){
+export async function addCampusFurniture(T,scene,world,blocked,origin,height=()=>0,skyUniforms=null){
  const response=await fetch('./assets/cc0/library.json');if(!response.ok)return 0;
  const {items}=await response.json();
  const loader=new GLTFLoader(),group=new T.Group();group.name='SNU CC0 campus furniture';scene.add(group);
@@ -29,5 +30,8 @@ export async function addCampusFurniture(T,scene,world,blocked,origin,height=()=
     sites.forEach((p,i)=>{o.position.set(p.x,height(p.x,p.z)+.05,p.z);o.rotation.y=p.yaw;o.updateMatrix();m.multiplyMatrices(o.matrix,src.matrixWorld);inst.setMatrixAt(i,m)});inst.computeBoundingSphere();group.add(inst);renderedMeshes++;});if(renderedMeshes)count+=sites.length;
   }catch(e){console.warn('Optional CC0 model unavailable:',id);}
  }));
+ // Reuse SNU's existing projected cloud shade on the actual CC0 instances.
+ // Keep unlit, blended and transmissive materials unchanged, as with landmarks.
+ if(skyUniforms)bindLandmarkCloudShadow(T,group,skyUniforms);
  return count;
 }

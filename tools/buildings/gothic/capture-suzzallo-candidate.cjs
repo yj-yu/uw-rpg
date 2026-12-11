@@ -11,12 +11,12 @@ const root=path.resolve(__dirname,'../../..');
 const sha=b=>createHash('sha256').update(b).digest('hex');
 async function run(){
   const flags=process.argv.slice(2);
-  if(flags.length>1||(flags.length===1&&flags[0]!=='--batched'))throw Error('Usage: capture-suzzallo-candidate.cjs [--batched]');
-  const profile=flags.length?'batched':'near';
+  if(flags.length>1||(flags.length===1&&!['--batched','--tracery'].includes(flags[0])))throw Error('Usage: capture-suzzallo-candidate.cjs [--batched|--tracery]');
+  const profile=flags[0]==='--tracery'?'tracery':flags.length?'batched':'near';
   const {chromium}=require('playwright');
   const staged=execFileSync(process.execPath,[path.join(__dirname,'stage-suzzallo-release.mjs'),...flags],{cwd:root,encoding:'utf8'});
   const report=JSON.parse(staged.trim().split('\n').at(-1));
-  const asset=profile==='batched'?'suzzallo-flashing-batched-review.glb':'suzzallo-near-neutral-review.glb';
+  const asset=profile==='tracery'?'suzzallo-tracery-winding-review.glb':profile==='batched'?'suzzallo-flashing-batched-review.glb':'suzzallo-near-neutral-review.glb';
   const candidate=fs.readFileSync(path.join(root,'assets/buildings/gothic',asset));
   if(report.profile!==profile||!/^[0-9a-f]{64}$/.test(report.sha256)||sha(candidate)!==report.sha256||report.applied||report.written)
     throw Error('Candidate differs from read-only geometry stage');

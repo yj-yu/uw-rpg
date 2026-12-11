@@ -1,4 +1,5 @@
 import {terrainClip} from './landcover.js';
+import {bindTerrainCloudShadow} from './seattle-sky.js';
 import {appendStreetTriangles,mappedRoadWidth} from './streets.js';
 // Shared USGS DEM sampler and Washington Ecology NHD hydrography renderer.
 // The NW/NE/SW and NE/SW/SE split follows Three.js PlaneGeometry and
@@ -477,7 +478,7 @@ export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
   // particle update (blob afb560a86fe8133c54b4bc217871c47309a678e9).
   const k=i*3;colors[k]=c.r*shade*noise;colors[k+1]=c.g*shade*noise;colors[k+2]=c.b*shade*noise;
  }
- geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeBoundingSphere();const ground=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.name='USGS 3DEP bare-earth terrain';scene.add(ground);
+ geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeBoundingSphere();const groundMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:1});bindTerrainCloudShadow(T,groundMaterial,skyUniforms);const ground=new T.Mesh(geo,groundMaterial);ground.name='USGS 3DEP bare-earth terrain';scene.add(ground);
  const waterMat=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide});
  bindWaterSky(waterMat,skyUniforms);
  const makePath=(points,shape)=>{points.forEach(([a,b],i)=>i?shape.lineTo(a,-b):shape.moveTo(a,-b));shape.closePath();return shape};

@@ -3,6 +3,7 @@
 // reuse its clipped polygon fan and reversed map-coordinate winding.
 // The Seattle adapter shares the existing KAIST DEM triangle clipper.
 import {terrainClip,validParcelRing} from './landcover.js';
+import {bindTerrainCloudShadow} from './seattle-sky.js';
 export function appendStreetTriangles(dest,poly,height,offset,drape){
  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
  const emit=ring=>{
@@ -607,7 +608,7 @@ export function trailDashIntervals(distance,length,paintStart=0,paintEnd=length)
  return intervals;
 }
 
-export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null){
+export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null,bridgeDecks=new Map(),raisedCrossing=null,skyUniforms=null){
  // Shared filter protects both crossing clearances and the actual mesh builder.
  // Leave the source inventory and routing untouched.
  roads=(Array.isArray(roads)?roads:[]).filter(r=>r&&validStreetPath(r.points));
@@ -822,7 +823,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  }
  }
  const colors={asphalt:0x81848a,concrete:0xb6b3aa,pavers:0xb1a192,brick:0x9e6250,gravel:0xa3977f,earth:0x877257,wood:0x947b5d,grass:0x768954,grassPaver:0xffffff,curb:0xc6c2b8,walk:0xaaa79e,joint:0x89877e,yellow:0xf3c44e,white:0xf1f0e9,rail:0x6c7379,railLower:0x6c7379,railUpper:0x6c7379,railPost:0x6c7379};
- for(const [kind,list] of Object.entries(bins)){if(!list.length)continue;const mat=new T.MeshStandardMaterial({color:kind==='grassPaver'?0x878c78:colors[kind],roughness:.95,map:kind==='grassPaver'?null:textures[kind]??null});wetness?.register(kind,mat);const mesh=new T.InstancedMesh(new T.BoxGeometry(1,({rail:1.05,railLower:.055,railUpper:.085,railPost:1.11}[kind]??.04),1),mat,list.length),o=new T.Object3D();list.forEach(([x,y,z,yaw,w,l,pitch],i)=>{o.position.set(x,y,z);o.rotation.set(pitch,yaw,0,'YXZ');o.scale.set(w,1,l);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();mesh.name='Street '+kind;scene.add(mesh)}
+ for(const [kind,list] of Object.entries(bins)){if(!list.length)continue;const mat=new T.MeshStandardMaterial({color:kind==='grassPaver'?0x878c78:colors[kind],roughness:.95,map:kind==='grassPaver'?null:textures[kind]??null});wetness?.register(kind,mat);bindTerrainCloudShadow(T,mat,skyUniforms);const mesh=new T.InstancedMesh(new T.BoxGeometry(1,({rail:1.05,railLower:.055,railUpper:.085,railPost:1.11}[kind]??.04),1),mat,list.length),o=new T.Object3D();list.forEach(([x,y,z,yaw,w,l,pitch],i)=>{o.position.set(x,y,z);o.rotation.set(pitch,yaw,0,'YXZ');o.scale.set(w,1,l);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)});mesh.computeBoundingSphere();mesh.name='Street '+kind;scene.add(mesh)}
  for(const [kind,s] of Object.entries(surfaces)){
   if(!s.index.length)continue;
   const geo=new T.BufferGeometry();
@@ -830,7 +831,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
   geo.setAttribute('uv',new T.Float32BufferAttribute(s.uv,2));
   geo.setIndex(s.index);geo.computeVertexNormals();geo.computeBoundingSphere();
   const mat=new T.MeshStandardMaterial({color:colors[kind],roughness:.95,map:textures[kind]??null,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
-  wetness?.register(kind,mat);const mesh=new T.Mesh(geo,mat);mesh.name='DEM-draped street '+kind;scene.add(mesh);
+  wetness?.register(kind,mat);bindTerrainCloudShadow(T,mat,skyUniforms);const mesh=new T.Mesh(geo,mat);mesh.name='DEM-draped street '+kind;scene.add(mesh);
  }
  addCrossingSigns(T,scene,crossingSigns,height);
  addN22Surface(T,scene,raisedCrossing,height,drape,wetness,concreteTexture);
