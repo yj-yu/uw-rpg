@@ -2608,6 +2608,34 @@ for(const b of hits){
    object.scale.set(a.w,a.ht,a.d);object.updateMatrix();glazing.getMatrixAt(i,matrix);
    assert(matrix.elements.every((v,j)=>Math.abs(v-object.matrix.elements[j])<1e-3));
   });
+
+  // Entrance leaves and transom use the existing opaque two-sided glazing
+  // technique, with a distinct palette and the original metric box geometry.
+  const entryGlazing=m.children.find(c=>c.name==='IEB entrance glazing');
+  const entryPanes=p.panels.filter(a=>a.mat==='lobby');
+  assert(entryGlazing?.isInstancedMesh);
+  assert.equal(entryGlazing.count,entryPanes.length);
+  assert(entryPanes.length>0);
+  assert(entryPanes.every(a=>a.iebEntryLeaf||a.iebEntryTransom));
+  assert.equal(entryGlazing.material.vertexColors,true);
+  assert.equal(entryGlazing.material.transparent,false);
+  assert.equal(entryGlazing.material.color.getHex(),0xffffff);
+  assert.equal(entryGlazing.material.roughness,.30);
+  assert.equal(entryGlazing.material.metalness,.16);
+  const entranceAttrs=entryGlazing.geometry.attributes;
+  for(const key of ['position','normal','uv'])assert.deepEqual([...entranceAttrs[key].array],[...cube.attributes[key].array]);
+  const entryUpper=new T.Color(0x657b78),entryLower=new T.Color(0x3b4742),entryEdge=new T.Color(0x29383a);
+  for(let i=0;i<entranceAttrs.color.count;i++){
+   const expected=Math.abs(entranceAttrs.normal.getZ(i))>.5?(entranceAttrs.position.getY(i)>0?entryUpper:entryLower):entryEdge;
+   assert(Math.abs(entranceAttrs.color.getX(i)-expected.r)<1e-6);
+   assert(Math.abs(entranceAttrs.color.getY(i)-expected.g)<1e-6);
+   assert(Math.abs(entranceAttrs.color.getZ(i)-expected.b)<1e-6);
+  }
+  for(const [i,a] of entryPanes.entries()){
+   object.position.set(a.x,a.y,a.z);object.rotation.set(a.pitch||0,a.angle,a.roll||0,'YXZ');
+   object.scale.set(a.w,a.ht,a.d);object.updateMatrix();entryGlazing.getMatrixAt(i,matrix);
+   assert(matrix.elements.every((v,j)=>Math.abs(v-object.matrix.elements[j])<1e-3));
+  }
   const keys=new Set(p.panels.map(a=>a.mat));
   assert.equal(m.children.filter(c=>c.isInstancedMesh).length,keys.size);
   cube.dispose();
