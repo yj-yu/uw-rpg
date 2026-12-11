@@ -25,6 +25,25 @@ for(const b of hits){
    assert.equal(q.d,.12);
    assert(Math.abs((q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle))<1e-7);
    assert(Math.abs((q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle)-.015)<1e-7);
+   const along=v=>(v.x-q.x)*Math.cos(q.angle)-(v.z-q.z)*Math.sin(q.angle);
+   const normal=v=>(v.x-q.x)*Math.sin(q.angle)+(v.z-q.z)*Math.cos(q.angle);
+   const faces=p.panels.filter(v=>v.gatesSpandrelFace&&v.edge===q.edge&&
+    Math.abs(v.y-q.y)<1e-7&&Math.abs(along(v))<q.w/2).sort((u,v)=>along(u)-along(v));
+   assert.equal(faces.length,2);
+   const [left,right]=faces;
+   const gap=along(right)-right.w/2-along(left)-left.w/2;
+   const scale=q.y+q.ht/2<=p.splitY+1e-8?
+    Math.hypot(p.lowerRing[(q.edge+1)%p.ring.length][0]-p.lowerRing[q.edge][0],p.lowerRing[(q.edge+1)%p.ring.length][1]-p.lowerRing[q.edge][1])/
+    Math.hypot(p.ring[(q.edge+1)%p.ring.length][0]-p.ring[q.edge][0],p.ring[(q.edge+1)%p.ring.length][1]-p.ring[q.edge][1]):1;
+   assert(Math.abs(gap-.018*scale)<1e-7);
+   assert(Math.abs(along(left)-left.w/2+q.w/2)<1e-7);
+   assert(Math.abs(along(right)+right.w/2-q.w/2)<1e-7);
+   assert(Math.abs(along(left)+left.w/2+gap/2)<1e-7);
+   for(const v of faces){
+    assert.equal(v.mat,'black');assert.equal(v.angle,q.angle);
+    assert.equal(v.y,q.y);assert.equal(v.ht,q.ht);assert.equal(v.d,.025);
+    assert(Math.abs(normal(v)-v.d/2-q.d/2)<1e-7);
+   }
   }
  }
 
@@ -63,7 +82,19 @@ for(const b of hits){
    assert(Math.abs(q.y+q.ht/2-(rails[1].y-rails[1].ht/2))<1e-8);
    assert(Math.abs((q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle))<1e-7);
    assert(Math.abs((q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle)-.055)<1e-7);
+   const vents=p.panels.filter(v=>v.gatesPlainUpperVentRail&&v.edge===q.edge&&
+    local(v)>0&&local(v)<a.w/2&&Math.abs(v.y-(a.y-a.ht*.28))<1e-7);
+   assert(vents.length<=1);
+   for(const v of vents){
+    assert.equal(v.mat,'black');assert.equal(v.d,q.d);assert.equal(v.angle,q.angle);
+    assert(Math.abs(local(v)-v.w/2-q.w/2)<1e-7);
+    assert(Math.abs(local(v)+v.w/2-(a.w/2-jambs[1].w))<1e-7);
+    assert(Math.abs((v.x-q.x)*Math.sin(a.angle)+(v.z-q.z)*Math.cos(a.angle))<1e-7);
+    assert(v.y-v.ht/2>rails[0].y+rails[0].ht/2);
+    assert(v.y+v.ht/2<rails[1].y-rails[1].ht/2);
+   }
   }
+  assert(p.panels.some(v=>v.gatesPlainUpperVentRail));
  }
 
  // Ordinary ground curtain-wall jambs and rails meet at the pane edges.
