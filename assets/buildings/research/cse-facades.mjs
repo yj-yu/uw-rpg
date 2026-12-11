@@ -302,6 +302,18 @@ export function researchPlan(b) {
       }
      }
      else {
+      // Reuse the upper narrow-window trim at ground level, without adding
+      // masonry reveals or widening the existing glass or collision.
+      // Section sizes are illustrative, not a surveyed ground-floor schedule.
+      if(f===0&&w>.09&&ht>.10){
+       panels.at(-1).iebGroundNarrow="pane";
+       for(const side of [-1,1]){
+        add("iebTrim",t+side*(w/2-.0225),cy,.045,ht,.08,.185);
+        panels.at(-1).iebGroundNarrow="jamb";
+        add("iebTrim",t,cy+side*(ht/2-.025),w-.09,.05,.08,.185);
+        panels.at(-1).iebGroundNarrow=side===1?"head":"sill";
+       }
+      }
       // Mark Stone/UW exterior: narrow vertical windows have dark projecting sills.
       // Estimated 70 mm sill height, 210 mm depth; keep the existing dark trim batch.
       add("iebTrim",t,cy-ht/2-.035,Math.min(bay-.08,w+.14),.07,.21,.115);
