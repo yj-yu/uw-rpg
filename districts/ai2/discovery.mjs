@@ -494,7 +494,7 @@ function segmentEntersMappedWater(a,b,polygon) {
   return false;
 }
 function attachWaterEvidence(target, terrain, world) {
-  if(target.osmId!==66775791 || !Array.isArray(terrain.polygons))return;
+  if(!Array.isArray(terrain.polygons))return;
   // A missing record prevents a complete nearest-shore observation but must
   // not hide a known crossing of another usable mapped polygon.
   const records=Array.from(terrain.polygons);
@@ -561,6 +561,9 @@ function attachWaterEvidence(target, terrain, world) {
     if(profile?.length&&!mappedDryProfile(profile.map(s=>s.xz)))conflicts.push(label);
   }
   if(conflicts.length)target.waterApproachConflicts=conflicts;
+  // Every mapped research walk needs the same local water check, but only
+  // Waterway 15 has a site-specific Lake Union shoreline observation.
+  if(target.osmId!==66775791)return;
   if(polygons.length!==records.length)return;
   const lakes=polygons.filter(p=>p.name==='Lake Union');
   // Multiple NHD parts may contain duplicate or intersecting exterior
@@ -744,7 +747,7 @@ function withFieldNotes(target) {
   // adjusts the surface near the mapped shoreline.
   const conflicts=target.waterApproachConflicts||[];
   for(const label of conflicts)
-    notes.push(label+' waterfront approach comparison unavailable: sampled path conflicts with mapped water or has unresolved local NHD topology.');
+    notes.push(label+(target.osmId===66775791?' waterfront':' mapped')+' approach comparison unavailable: sampled path conflicts with mapped water or has unresolved local NHD topology.');
   if(conflicts.length)
     notes.push('Treat the following route grades and elevations as model samples only, not evidence of a dry or walkable path.');
   const e=target.elevationEvidence;
