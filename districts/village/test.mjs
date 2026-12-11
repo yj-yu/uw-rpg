@@ -893,7 +893,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
 // Direct KAIST roadside shrub with a rescaled off-axis donor crown lobe.
 {
  const g=villageShrubGeometry(T),p=g.attributes.position;
- assert.equal(p.count,720);
+ assert.equal(p.count,780);
  assert.equal(g.attributes.normal.count,p.count);
  assert.equal(g.attributes.color.count,p.count);
  assert([...g.attributes.color.array].every(Number.isFinite));
@@ -1231,10 +1231,10 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.deepEqual(n.slice(6,9),[0,0,1]);
  assert.deepEqual(n.slice(12,15),[0,1,0]);
  const g=villageShrubGeometry(T),pos=g.attributes.position,normal=g.attributes.normal;
- assert.equal(pos.count,720);assert.equal(normal.count,pos.count);
- for(let lobe=0;lobe<3;lobe++){
+ assert.equal(pos.count,780);assert.equal(normal.count,pos.count);
+ for(let lobe=0;lobe<4;lobe++){
   const seen=new Map();
-  for(let i=lobe*240;i<(lobe+1)*240;i++){
+  for(let i=lobe*240;i<Math.min((lobe+1)*240,pos.count);i++){
    const a=new T.Vector3().fromBufferAttribute(normal,i);
    assert(Math.abs(a.length()-1)<1e-6);
    const key=[pos.getX(i),pos.getY(i),pos.getZ(i)].map(x=>Math.round(x*1e5)).join(',');
@@ -1819,6 +1819,8 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   const g=villageShrubGeometry(T),p=g.attributes.position;
   const mean=(start)=>{const v=new T.Vector3();for(let j=start;j<start+240;j++)v.add(new T.Vector3().fromBufferAttribute(p,j));return v.multiplyScalar(1/240);};
   const a=mean(0),b=mean(240),c=mean(480);
+  const rear=new T.Vector3();for(let j=720;j<780;j++)rear.add(new T.Vector3().fromBufferAttribute(p,j));rear.multiplyScalar(1/60);
+  assert(rear.z<a.z-.25&&rear.z<c.z-.45);
   assert(c.x>a.x&&c.x>b.x&&c.z>a.z&&c.z>b.z);
   assert(c.distanceTo(a)>.3&&c.distanceTo(b)>.5);
   const material=new T.MeshStandardMaterial({vertexColors:true});
@@ -1931,15 +1933,15 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
 // Check actual donor vertex order and adapted dimensions, not a second shape.
 {
  const g=villageShrubGeometry(T),p=g.attributes.position,normal=g.attributes.normal;
- const base=new T.IcosahedronGeometry(1,1),q=base.attributes.position;
- const lobes=[[0,.44,0,1.05,.57,.88],[-.47,.35,.02,.67,.4,.71],[.378,.3488,.2464,.6825,.3819,.6072]];
+ const base=new T.IcosahedronGeometry(1,1),coarse=new T.IcosahedronGeometry(1,0);
+ const lobes=[[0,.44,0,1.05,.57,.88],[-.47,.35,.02,.67,.4,.71],[.378,.3488,.2464,.6825,.3819,.6072],[.0945,.3431,-.352,.6825,.3477,.5632]];
  const v=new T.Vector3(),seen=new Set();
- assert.equal(p.count,3*q.count);
+ assert.equal(p.count,3*base.attributes.position.count+coarse.attributes.position.count);
  for(let l=0;l<lobes.length;l++){
-  const [cx,cy,cz,rx,ry,rz]=lobes[l];
+  const [cx,cy,cz,rx,ry,rz]=lobes[l],q=(l===3?coarse:base).attributes.position;
   for(let i=0;i<q.count;i++){
    v.fromBufferAttribute(q,i);
-   const ripple=Math.sin(v.x*12+v.y*7+cx*21)*Math.cos(v.z*8-v.y*6+cz*13),factor=1+.085*ripple,j=l*q.count+i;
+   const ripple=Math.sin(v.x*12+v.y*7+cx*21)*Math.cos(v.z*8-v.y*6+cz*13),factor=1+.085*ripple,j=l*base.attributes.position.count+i;
    assert(Math.abs(p.getX(j)-(cx+v.x*factor*rx))<2e-7);
    assert(Math.abs(p.getY(j)-(cy+v.y*factor*ry))<2e-7);
    assert(Math.abs(p.getZ(j)-(cz+v.z*factor*rz))<2e-7);
@@ -1947,8 +1949,8 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
    if(i===0)seen.add(factor.toFixed(7));
   }
  }
- assert.equal(seen.size,3);
- base.dispose();g.dispose();
+ assert.equal(seen.size,4);
+ base.dispose();coarse.dispose();g.dispose();
  console.log('Village donor canopy phase, dimensions and seam normals verified');
 }
 
@@ -1992,7 +1994,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const good=addVillageGardenShrubs(T,scene,[site],material,()=>2);
  assert(good&&good.count===1);
  const p=good.geometry.attributes.position,contacts=villagePlantContactAttribute(T,good.geometry);
- assert.equal(p.count,720);
+ assert.equal(p.count,780);
  assert(contacts&&contacts.count>p.count);
  assert.equal(Object.keys(good.geometry.attributes).sort().join(','),'color,normal,position');
  const o=new T.Object3D(),v=new T.Vector3();
@@ -2016,7 +2018,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert(accepted&&accepted.count===1);
   const m=new T.Matrix4();accepted.getMatrixAt(0,m);
   assert(Math.abs(m.elements[12]-s.x)<1e-6&&Math.abs(m.elements[14]-s.z)<1e-6&&Math.abs(m.elements[13]-1.965)<1e-6);
-  assert.equal(accepted.geometry.attributes.position.count,720);
+  assert.equal(accepted.geometry.attributes.position.count,780);
   accepted.dispose();accepted.geometry.dispose();
  }
  good.dispose();good.geometry.dispose();material.dispose();

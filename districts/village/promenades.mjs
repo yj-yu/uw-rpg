@@ -971,9 +971,9 @@ export function villageShrubGeometry(T) {
         }
         geo.dispose();
       }
-      function lobe(x, y, z, rx, ry, rz, col) {
+      function lobe(x, y, z, rx, ry, rz, col, detail=1) {
         m.compose(new T.Vector3(x, y, z), new T.Quaternion(), new T.Vector3(rx, ry, rz));
-        add(new T.IcosahedronGeometry(1, 1), m, col, true);
+        add(new T.IcosahedronGeometry(1, detail), m, col, true);
       }
       lobe(0, 0.44, 0, 1.05, 0.57, 0.88, "#637743");
       lobe(-0.47, 0.35, 0.02, 0.67, 0.4, 0.71, "#566e40");
@@ -982,6 +982,9 @@ export function villageShrubGeometry(T) {
       // roadside shrub's central lobe. The existing instance normalization
       // retains the mapped site's full horizontal radius and height.
       lobe(0.378, 0.3488, 0.2464, 0.6825, 0.3819, 0.6072, "#637743");
+      // KAIST crownGeometry's non-low fourth lobe fills the rear canopy.
+      // Keep the donor's detail-zero tessellation for this secondary volume.
+      lobe(0.0945, 0.3431, -0.352, 0.6825, 0.3477, 0.5632, "#566e40", 0);
       const geo = new T.BufferGeometry();
       for (const [name, list] of [
         ["position", positions],
