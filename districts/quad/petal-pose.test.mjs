@@ -273,3 +273,20 @@ test('Float32-overflow DEM samples hide only the affected petal and allow recove
   valid=true;
   assert.deepEqual(pose(row,4,h),pose({...row},4,()=>5));
 });
+
+test('uphill or level landing cannot make a blossom petal visibly rise or hover',()=>{
+  const row={x:0,z:0,anchorY:.5,phase:0,speed:.1,angle:0,reach:2,size:.04};
+  const a=8+10*.81;
+  const ex=1.12+Math.sin(a)*.31,ez=(Math.cos(a*.77)-1)*.35-.74;
+  for(const rise of [row.anchorY-.75*row.size,3]){
+    const h=(x,z)=>Math.hypot(x-ex,z-ez)<.02?rise:0;
+    for(const age of [2,4,6,8]){
+      const p=pose(row,age,h);
+      assert(p.position.every(Number.isFinite));
+      assert.deepEqual(p.scale,[0,0,0]);
+    }
+    // The next cycle lands elsewhere and must not inherit the hidden state.
+    assert(pose(row,14,h).scale[0]>0);
+  }
+  assert(pose(row,4,()=>0).scale[0]>0);
+});
