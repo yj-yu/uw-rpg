@@ -861,6 +861,8 @@ function withFieldNotes(target) {
   if(alt){
     notes.push(alternativeConflict?
       'Alternative model sample: maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path; entry guidance withheld.':
+      boundaryContacts.includes('Alternative')?
+      'Alternative model candidate with unresolved mapped boundary contact: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. This is not verified dry access.':
       'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
     if(!alternativeConflict&&Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
@@ -913,7 +915,9 @@ function withFieldNotes(target) {
   const alternateSteep=steepIntervalNote(target.alternativeApproachSteepestSection,'Alternative steepest sampled interval');
   if(steep)notes.push(steep);
   if(alt&&alternateSteep)notes.push(alternateSteep);
-  if(alt&&!conflicts.length&&(steep||alternateSteep))notes.push('Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
+  if(alt&&!conflicts.length&&(steep||alternateSteep))notes.push(boundaryContacts.length?
+    'Field task: compare the two sampled profiles in the journal; mapped boundary contact remains unresolved, so do not treat both as verified dry entries.':
+    'Field task: compare the two validated local entries in walking order; neither is a surveyed accessibility assessment.');
   // Reuse the mapped-way extent from UW PR #250. The water guard can
   // disqualify an entry without erasing its sampled research evidence.
   const extent=target.mappedWayExtent;
