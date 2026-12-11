@@ -110,10 +110,24 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
    const u0=(u+w)/(2*w);uv.push(reverse?1-u0:u0,1-(row*64+(v<0?63:1))/canvas.height);
   }
   indices.push(...(reverse?[k,k+2,k+1,k,k+3,k+2]:[k,k+1,k+2,k,k+2,k+3]));
+  return k;
  }
- sites.forEach((s,i)=>{for(const reverse of [false,true]){
-  face(s,2.68,s.aveYaw,i*2,reverse);face(s,2.42,s.crossYaw,i*2+1,reverse);
- }});
+ function blade(s,y,yaw,row){
+  const front=face(s,y,yaw,row,false),back=face(s,y,yaw,row,true);
+  // Close the 24 mm gap with four flat-shaded edges, sharing the atlas and
+  // material. Sample the plain green margin rather than stretching lettering.
+  const edgeU=1.5/canvas.width,edgeV=1-(row*64+1.5)/canvas.height;
+  for(let i=0;i<4;i++){
+   const next=(i+1)%4,k=positions.length/3;
+   for(const vertex of [front+next,front+i,back+i,back+next]){
+    positions.push(...positions.slice(vertex*3,vertex*3+3));uv.push(edgeU,edgeV);
+   }
+   indices.push(k,k+1,k+2,k,k+2,k+3);
+  }
+ }
+ sites.forEach((s,i)=>{
+  blade(s,2.68,s.aveYaw,i*2);blade(s,2.42,s.crossYaw,i*2+1);
+ });
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere();
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
