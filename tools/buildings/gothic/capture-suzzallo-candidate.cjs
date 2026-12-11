@@ -10,11 +10,15 @@ const {isCandidateURL,assertRuntimeModel}=require('./suzzallo-review-contract.cj
 const root=path.resolve(__dirname,'../../..');
 const sha=b=>createHash('sha256').update(b).digest('hex');
 async function run(){
+  const flags=process.argv.slice(2);
+  if(flags.length>1||(flags.length===1&&flags[0]!=='--batched'))throw Error('Usage: capture-suzzallo-candidate.cjs [--batched]');
+  const profile=flags.length?'batched':'near';
   const {chromium}=require('playwright');
-  const staged=execFileSync(process.execPath,[path.join(__dirname,'stage-suzzallo-release.mjs')],{cwd:root,encoding:'utf8'});
+  const staged=execFileSync(process.execPath,[path.join(__dirname,'stage-suzzallo-release.mjs'),...flags],{cwd:root,encoding:'utf8'});
   const report=JSON.parse(staged.trim().split('\n').at(-1));
-  const candidate=fs.readFileSync(path.join(root,'assets/buildings/gothic/suzzallo-near-neutral-review.glb'));
-  if(!/^[0-9a-f]{64}$/.test(report.sha256)||sha(candidate)!==report.sha256||report.applied||report.written)
+  const asset=profile==='batched'?'suzzallo-flashing-batched-review.glb':'suzzallo-near-neutral-review.glb';
+  const candidate=fs.readFileSync(path.join(root,'assets/buildings/gothic',asset));
+  if(report.profile!==profile||!/^[0-9a-f]{64}$/.test(report.sha256)||sha(candidate)!==report.sha256||report.applied||report.written)
     throw Error('Candidate differs from read-only geometry stage');
   const out=path.join(root,'review-screenshots','gothic-suzzallo-'+report.sha256.slice(0,12));
   fs.mkdirSync(path.dirname(out),{recursive:true});
@@ -53,7 +57,7 @@ async function run(){
       await shot('Suzzallo-'+name);
     }
     if(errors.length)throw Error('Browser or shader errors: '+errors.length);
-    fs.writeFileSync(path.join(out,'review.json'),JSON.stringify({sha256:report.sha256,bytes:candidate.length,requests,library,allen:models.find(m=>String(m.id)==='222831554'),images:['Suzzallo-overview.png','Suzzallo-west.png','Suzzallo-south.png','Suzzallo-roof.png'],visualApproval:false},null,2));
+    fs.writeFileSync(path.join(out,'review.json'),JSON.stringify({profile,sha256:report.sha256,bytes:candidate.length,requests,library,allen:models.find(m=>String(m.id)==='222831554'),images:['Suzzallo-overview.png','Suzzallo-west.png','Suzzallo-south.png','Suzzallo-roof.png'],visualApproval:false},null,2));
     console.log('Captured exact candidate; visual approval remains manual: '+out);
   }finally{await browser.close();}
 }
