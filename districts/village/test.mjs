@@ -830,7 +830,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(addVillageGardenShrubs(T,scene,[],material),null);
  // Ground the actual KAIST roadside shrub's rotated support envelope,
  // retaining the 35 mm visual embed on the uphill side.
- const steep=(x,z)=>2+.25*(x-cx)-.18*(z-cz);
+ const steep=(x,z)=>2+.20*(x-cx)-.18*(z-cz); // keep the full 1.5 m footprint within the 45 cm support budget
  const slopeSites=sites.map(s=>({...s,y:steep(s.x,s.z)}));
  const slopeMesh=addVillageGardenShrubs(T,new T.Scene(),slopeSites,material,steep);
  const fallbackMesh=addVillageGardenShrubs(T,new T.Scene(),sites,material);
@@ -1457,6 +1457,11 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert.equal(villagePlantSupport(p,m,v,(x,z)=>local(x,z)<-.15?1:2,2),null);
   assert.equal(villagePlantSupport(p,m,v,()=>2,2),2);
   assert.notEqual(villagePlantSupport(p,m,v,x=>2+.1*(x-1000),2),null);
+  // Both edges can individually pass the centre check yet span 60 cm.
+  const wide=(x,z)=>2+(local(x,z)>.15?.3:local(x,z)<-.15?-.3:0);
+  const mild=(x,z)=>2+(local(x,z)>.15?.15:local(x,z)<-.15?-.15:0);
+  assert.equal(villagePlantSupport(p,m,v,wide,2),null);
+  assert.notEqual(villagePlantSupport(p,m,v,mild,2),null);
  }
  const sites=[0,10,20].map((x,id)=>({id,x,z:0,y:2,radius:.65,h:.7,turn:.37,tone:.5}));
  const material=new T.MeshStandardMaterial({vertexColors:true});
