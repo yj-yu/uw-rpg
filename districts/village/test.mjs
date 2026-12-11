@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantSupport,villageBenchSupport,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -1886,4 +1886,37 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert.equal(JSON.stringify(site),snapshot);
  }
  console.log('Village exact seating clearance: 360 rotated fixtures');
+}
+
+ 
+// The pinned CC0 bench has indexed triangles whose interior can intersect a
+// narrow obstacle or DEM hole without touching any source vertex.
+{
+ const bytes=fs.readFileSync(new URL('./assets/bench_wood.glb',import.meta.url));
+ const n=bytes.readUInt32LE(12),gltf=JSON.parse(bytes.toString('utf8',20,20+n));
+ const primitive=gltf.meshes[0].primitives[0],p=gltf.accessors[primitive.attributes.POSITION],v=gltf.bufferViews[p.bufferView];
+ const offset=28+n+(v.byteOffset||0)+(p.byteOffset||0),stride=v.byteStride||12;
+ const vertices=Array.from({length:p.count},(_,i)=>[0,4,8].map(d=>bytes.readFloatLE(offset+i*stride+d)));
+ const ix=gltf.accessors[primitive.indices],iv=gltf.bufferViews[ix.bufferView],io=28+n+(iv.byteOffset||0)+(ix.byteOffset||0);
+ assert.equal(ix.componentType,5123);
+ const indices=Array.from({length:ix.count},(_,i)=>bytes.readUInt16LE(io+i*2));
+ const contacts=villageBenchContacts(vertices,indices);
+ assert.equal(contacts.length,vertices.length+indices.length/3*4);
+ const target=contacts.slice(vertices.length).find(q=>vertices.every(p=>Math.hypot(q[0]-p[0],q[2]-p[2])>.025));
+ assert(target,'Pinned model contains a genuinely new interior footprint probe');
+ for(let degree=0;degree<360;degree++){
+  const site={x:20,y:15,z:-30,yaw:degree*Math.PI/180},c=Math.cos(site.yaw),s=Math.sin(site.yaw);
+  const px=site.x+c*target[0]+s*target[2],pz=site.z-s*target[0]+c*target[2];
+  const pocket=(x,z)=>Math.hypot(x-px,z-pz)<.01;
+  assert.equal(villageBenchSupport(vertices,site,()=>15,pocket),15.005);
+  assert.equal(villageBenchSupport(contacts,site,()=>15,pocket),null);
+  assert.equal(villageBenchSupport(contacts,site,(x,z)=>pocket(x,z)?NaN:15),null);
+  assert.equal(villageBenchSupport(contacts,site,()=>15),15.005);
+ }
+ const tri=[[0,0,0],[1,0,0],[0,0,1]];
+ assert.deepEqual(villageBenchContacts(tri),villageBenchContacts(tri,[0,1,2]));
+ assert.equal(villageBenchContacts(tri,[0,1,3]),null);
+ assert.equal(villageBenchContacts(tri,[0,1]),null);
+ assert.equal(villageBenchContacts([[0,NaN,0],tri[1],tri[2]]),null);
+ console.log('Village CC0 bench interior clearance: 360 rotated real-asset fixtures');
 }
