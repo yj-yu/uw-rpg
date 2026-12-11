@@ -248,7 +248,9 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  let canvases=0;
  globalThis.document={createElement(){canvases++;return {getContext:()=>({fillRect(){},beginPath(){},ellipse(){},fill(){}})}}};
  try{
-  const scene=new T.Scene(),stats=addLandcover(T,scene,{trees},()=>12);
+  const {createSeattleSky}=await import('../systems/seattle-sky.js');
+  const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{review:true});
+  const scene=new T.Scene(),stats=addLandcover(T,scene,{trees},()=>12,()=>false,null,[],sky.uniforms);
   const canopies=scene.children.filter(o=>o.isLOD&&o.levels[0].object.name.includes('canopies'));
   assert.equal(stats.trees,3);assert.equal(canvases,1);assert.equal(canopies.length,2);
   const [a,b]=canopies.map(o=>o.levels[0].object);
@@ -262,6 +264,29 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
   assert(cherry?.isInstancedMesh&&cherry.count>50&&cherry.material.map?.isDataTexture);
   assert(branches?.isInstancedMesh&&branches.count>5);
   assert.notEqual(cherry.material,a.material);
+  const trunks=scene.children.filter(o=>o.isLOD&&o.levels[0].object.name.includes('trunk'));
+  assert(trunks.length>0);
+  const trunk=trunks[0].levels[0].object.material;
+  for(const lod of trunks)for(const level of lod.levels)assert.equal(level.object.material,trunk);
+  for(const mat of [a.material,trunk]){
+   const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+   mat.onBeforeCompile(shader);
+   assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+   assert.equal(shader.uniforms.uwCloudStrength,sky.uniforms.uCloudShadowStrength);
+   assert(shader.vertexShader.includes('instanceMatrix * uwCloudLocal'));
+   assert(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+   assert(mat.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
+   if(mat===a.material){assert(shader.uniforms.leafDetail);assert(shader.fragmentShader.includes('texture2D(leafDetail,tile)'));}
+  }
+  assert(!cherry.material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+  const plain=new T.Scene();addLandcover(T,plain,{trees},()=>12);
+  const plainCanopies=plain.children.filter(o=>o.isLOD&&o.levels[0].object.name.includes('canopies'));
+  for(let i=0;i<canopies.length;i++)for(let j=0;j<canopies[i].levels.length;j++){
+   const lit=canopies[i].levels[j].object,unlit=plainCanopies[i].levels[j].object;
+   assert.deepEqual(lit.instanceMatrix.array,unlit.instanceMatrix.array);
+   assert.deepEqual(lit.instanceColor.array,unlit.instanceColor.array);
+   assert(!unlit.material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+  }
   canvases=0;addLandcover(T,new T.Scene(),{trees:[trees[2]]},()=>12);assert.equal(canvases,0);
   addLandcover(T,new T.Scene(),{trees:[]},()=>12);assert.equal(canvases,0);
  }finally{
