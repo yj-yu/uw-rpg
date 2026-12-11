@@ -1222,7 +1222,7 @@ export function villagePlantContactAttribute(T,geometry){
  return new T.BufferAttribute(new Float64Array(Array.from(unique.values()).flat()),3);
 }
 
-export function addVillageGardenTufts(T,scene,sites,height,blocked){
+export function addVillageGardenTufts(T,scene,sites,height,blocked,skyUniforms=null){
  if(!sites.length)return null;
  const geometry=villageGardenTuftGeometry(T),p=villagePlantContactAttribute(T,geometry);
  if(!p){geometry.dispose();return null;}
@@ -1234,6 +1234,9 @@ export function addVillageGardenTufts(T,scene,sites,height,blocked){
   shader.vertexShader=shader.vertexShader.replace('#include <defaultnormal_vertex>',villageTuftNormalChunk(T.ShaderChunk.defaultnormal_vertex));
  };
  material.customProgramCacheKey=()=> 'village-tuft-cofactor-normal-r160';
+ // Reuse the shared SNU cloud projection on the existing Lambert blade
+ // material. Chain after the grade-normal hook; keep the exact donor mesh.
+ if(skyUniforms)bindTerrainCloudShadow(T,material,skyUniforms);
  const mesh=new T.InstancedMesh(geometry,material,sites.length);
  const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3(),placed=[];
  sites.forEach(s=>{
@@ -1257,6 +1260,8 @@ export function addVillageGardenTufts(T,scene,sites,height,blocked){
  mesh.count=placed.length;
  if(!mesh.count){mesh.dispose();geometry.dispose();material.dispose();return null;}
  mesh.name='University Village mapped garden tuft proxies';mesh.userData.sites=placed;
+ // SNU render.js GR.mesh receives scene shadows without casting them.
+ mesh.receiveShadow=true;
  // Three's maximum-axis-scale sphere transform can underestimate a shear.
  // Use the transformed instance AABB for conservative view culling.
  mesh.computeBoundingBox();mesh.boundingSphere=mesh.boundingBox.getBoundingSphere(new T.Sphere());
@@ -1459,7 +1464,7 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,sky
  const gardenBlocked=villageGardenClearance(world,occupied);
  const {shrubs,tufts}=splitVillageGardenSites(villageGardenSites(world,occupied,height,gardenBlocked));
  addVillageGardenShrubs(T,scene,shrubs,undefined,height,gardenBlocked,skyUniforms);
- addVillageGardenTufts(T,scene,tufts,height,gardenBlocked);
+ addVillageGardenTufts(T,scene,tufts,height,gardenBlocked,skyUniforms);
  const seatingClearance=villageSeatingClearance(world,blocked);
  const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height,seatingClearance),height,blocked,seatingClearance,skyUniforms);
  const furniture=addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r,true),center,height);
