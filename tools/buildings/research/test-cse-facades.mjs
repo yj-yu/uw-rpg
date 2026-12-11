@@ -1922,7 +1922,8 @@ for(const b of hits){
   const atrium=p.panels.filter(a=>a.pointAtrium);
   const ap=atrium.filter(a=>a.pointAtrium==='pane'),ac=atrium.filter(a=>a.pointAtrium==='cable');
   const clips=atrium.filter(a=>a.pointAtrium==='clip'),rails=atrium.filter(a=>a.pointAtrium==='rail');
-  assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(rails.length,5);
+  const arms=atrium.filter(a=>a.pointAtrium==='clipArm');
+  assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(arms.length,240);assert.equal(rails.length,5);
   // One recessed backing covers all internal vertical seams without moving panes.
   const backings=atrium.filter(a=>a.pointAtrium==='backing');
   assert.equal(backings.length,1);
@@ -1974,9 +1975,18 @@ for(const b of hits){
     assert.equal(matching.length,2);
     assert(matching.every(q=>Math.abs(Math.abs(q.y-a.y)-a.ht*.39)<1e-8));
     for(const q of matching){
-     assert.equal(q.w,.09);assert.equal(q.ht,.09);assert.equal(q.d,.05);
+     assert.equal(q.w,.036);assert.equal(q.ht,.09);assert.equal(q.d,.05);
      assert(Math.abs(outward(q)-q.d/2-a.d/2)<1e-8);
      assert(outward(q)-q.d/2<outward(c)+c.d/2);
+     const wings=arms.filter(z=>nearby(z,.08)&&Math.abs(z.y-q.y)<1e-8&&Math.abs(Math.abs(along(z)-along(q))-.0315)<1e-8);
+     assert.equal(wings.length,2);
+     for(const wing of wings){
+      assert.equal(wing.mat,q.mat);assert.equal(wing.w,.027);assert.equal(wing.ht,.036);assert.equal(wing.d,q.d);
+      assert(Math.abs(Math.abs(along(wing)-along(q))-wing.w/2-q.w/2)<1e-8);
+      assert(Math.abs(Math.abs(along(wing)-along(q))+wing.w/2-.045)<1e-8);
+      assert(Math.abs(along(wing))+wing.w/2<=a.w/2+1e-8);
+      assert(Math.abs(wing.y-a.y)+wing.ht/2<=a.ht/2+1e-8);
+     }
     }
    }
   }
