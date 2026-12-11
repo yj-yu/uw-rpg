@@ -1,5 +1,6 @@
 """Offline regressions for the Seattle OSM provider failover."""
 import io
+import hashlib
 import json
 import pathlib
 import tempfile
@@ -504,7 +505,7 @@ class MapillaryResponseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "world.json"
             output = pathlib.Path(tmp) / "evidence.json"
-            path.write_text(json.dumps({"roads": [{"tags": {"highway": "footway"},
+            path.write_text(json.dumps({"origin": list(world.ORIGIN), "roads": [{"tags": {"highway": "footway"},
                                                    "points": [[0, 0], [10, 10]]}]}))
             output.write_text("previous evidence")
             with patch.dict(world.os.environ, {"MAPILLARY_TOKEN": "test-token"}):
@@ -518,8 +519,33 @@ class MapillaryResponseTests(unittest.TestCase):
                 with patch.object(world, "request", return_value={"data": [{"id": "123",
                          "creator": {"username": "photographer"}}]}):
                     world.evidence(path, output, 1)
-                    self.assertEqual(json.loads(output.read_text())["images"][0]["creator"]["username"],
-                                     "photographer")
+                    result = json.loads(output.read_text())
+                    self.assertEqual(result["images"][0]["creator"]["username"], "photographer")
+                    self.assertEqual(result["world_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+                    self.assertEqual(result["query_count"], len(result["query_bboxes_lonlat"]))
+
+    def test_photo_query_bounds_clip_and_reject_outside_centers(self):
+        south, west, north, east = world.BOUNDS
+        x, z = world.xy(west+.0001, south+.0001)
+        bbox = world.photo_query_bbox(x, z)
+        self.assertEqual(bbox[:2], [west, south])
+        self.assertLessEqual(bbox[2], east)
+        self.assertLessEqual(bbox[3], north)
+        x, z = world.xy(west-.001, south)
+        self.assertIsNone(world.photo_query_bbox(x,z))
+
+    def test_foreign_projection_rejected_before_network_or_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "world.json"
+            output = pathlib.Path(tmp) / "evidence.json"
+            path.write_text(json.dumps({"origin": [0,0], "roads": []}))
+            output.write_text("previous evidence")
+            with patch.dict(world.os.environ, {"MAPILLARY_TOKEN": "test-token"}), \
+                 patch.object(world, "request") as request:
+                with self.assertRaisesRegex(SystemExit, "map origin does not match Seattle"):
+                    world.evidence(path, output, 1)
+                request.assert_not_called()
+            self.assertEqual(output.read_text(), "previous evidence")
 
 
 if __name__ == "__main__":
