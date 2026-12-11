@@ -560,29 +560,33 @@ function attachWaterEvidence(target, terrain, world) {
     return part.valid;
   }
   function mappedDryPoints(points) {
+    let dry=true;
     for(const part of parts){
       const {p,minX,minZ,maxX,maxZ}=part;
       const local=points.filter(([x,z])=>x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ);
       if(!local.length)continue;
-      if(!validPart(part)||local.some(q=>strictlyInMappedWater(q,p)))return false;
+      // A known crossing must not hide another locally invalid record.
+      // Keep the topology diagnostic independent of the route verdict.
+      if(!validPart(part)||local.some(q=>strictlyInMappedWater(q,p)))dry=false;
     }
-    return true;
+    return dry;
   }
   function mappedProfileStatus(points) {
-    if(!mappedDryPoints(points))return 'conflict';
-    let contact=false;
+    let conflict=!mappedDryPoints(points), contact=false;
     for(let i=1;i<points.length;i++){
       const a=points[i-1],b=points[i];
       for(const part of parts){
         if(Math.max(a[0],b[0])<part.minX||Math.min(a[0],b[0])>part.maxX||
            Math.max(a[1],b[1])<part.minZ||Math.min(a[1],b[1])>part.maxZ)continue;
-        if(!validPart(part))return 'conflict';
+        if(!validPart(part)){conflict=true;continue;}
+        // Once blocked, only topology diagnostics are still needed.
+        if(conflict)continue;
         const status=segmentMappedWaterStatus(a,b,part.p);
-        if(status==='conflict')return status;
+        if(status==='conflict')conflict=true;
         if(status==='boundary-contact')contact=true;
       }
     }
-    return contact?'boundary-contact':'clear';
+    return conflict?'conflict':contact?'boundary-contact':'clear';
   }
   // Evaluate local routes independently of nearest-shore evidence. Even
   // an ambiguous shoreline or a contradictory checkpoint must not hide
