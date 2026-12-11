@@ -74,6 +74,14 @@ export function posePetal(row,age,height,object) {
     return;
   }
   object.position.set(x,Math.max(floor,airborne),z);
+  // A low blossom anchor or an uphill landing can invert the existing
+  // release-to-DEM interpolation. Never display a petal climbing uphill
+  // or hovering through a zero-height fall. Retain the same clock, center,
+  // seed and terrain callback; a subsequent valid cycle becomes visible.
+  if(landing>=release){
+    object.scale.set(0,0,0);
+    return;
+  }
   // Fade at a terrain intersection as well as at the ordinary cycle ends.
   // This is a visual-only contact guard: no terrain or collision mutation.
   // Ease the existing release and landing windows (SNU textures.js uses
