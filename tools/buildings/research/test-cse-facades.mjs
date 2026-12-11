@@ -3010,3 +3010,40 @@ for(const b of hits){
 }
 assert.equal(createResearchBuilding(T,{id:222719074,tags:{ref:'LAW'},points:hits[0].points},12),null);
 assert.equal(researchProfile({id:762382399,tags:{ref:'LSB'}}),null);
+
+
+// Ground-level narrow IEB glazing reuses the dark perimeter profile.
+{
+ const plan=researchPlan(hits.find(b=>String(b.id)==="1256658649"));
+ const panes=plan.panels.filter(q=>q.iebGroundNarrow==="pane");
+ const trim=plan.panels.filter(q=>q.iebGroundNarrow&&q.iebGroundNarrow!=="pane");
+ assert(panes.length>0);
+ assert.equal(trim.length,panes.length*4);
+ for(const a of panes){
+  assert.equal(a.mat,"glass");
+  assert(a.y+a.ht/2<plan.h/plan.profile.floors);
+  const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+  const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+  const local=trim.filter(q=>q.angle===a.angle&&Math.abs(along(q))<=a.w/2+1e-7&&Math.abs(q.y-a.y)<=a.ht/2+1e-7&&Math.abs(outward(q)-.04)<1e-7);
+  assert.equal(local.length,4);
+  const jambs=local.filter(q=>q.iebGroundNarrow==="jamb").sort((u,v)=>along(u)-along(v));
+  assert.equal(jambs.length,2);
+  for(const [i,q] of jambs.entries()){
+   assert.equal(q.ht,a.ht);assert.equal(q.w,.045);
+   assert(Math.abs(along(q)-(i===0?-1:1)*(a.w/2-.0225))<1e-7);
+  }
+  for(const [kind,sign] of [["head",1],["sill",-1]]){
+   const rails=local.filter(q=>q.iebGroundNarrow===kind);
+   assert.equal(rails.length,1);
+   const q=rails[0];
+   assert(Math.abs(q.w-(a.w-.09))<1e-8);
+   assert(Math.abs(along(q))<1e-7);
+   assert(Math.abs(q.y-a.y-sign*(a.ht/2-.025))<1e-8);
+   assert.equal(q.ht,.05);
+  }
+  for(const q of local){
+   assert.equal(q.mat,"iebTrim");assert.equal(q.d,.08);
+   assert(outward(q)+q.d/2>a.d/2);
+  }
+ }
+}
