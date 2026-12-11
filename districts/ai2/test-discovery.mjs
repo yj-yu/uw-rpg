@@ -2335,3 +2335,27 @@ test('fixed shoreline edge uses the same numerical near-contact guard as walking
     }
   }
 });
+
+test('all boundary-contact entries use a desk-based objective while preserving model candidates',()=>{
+  const tangent=x=>({level:5.669,outer:[[x,0],[x+.1,0],[x+.1,1],[x,1],[x,0]],holes:[]});
+  for(const road of [trail,water,sidewalk]){
+    const w={...world,roads:[{...road,points:[[0,0],[20,0]]}]};
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[tangent(6.2),tangent(13.7)]});
+    assert.deepEqual(p.waterApproachBoundaryContacts,['Primary','Alternative']);
+    assert.equal(p.localEntryGuidance.label,'Primary');
+    assert(p.story.startsWith('Desk-based field review: '+p.name));
+    assert(p.story.includes('no contact-free local entry was identified'));
+  }
+});
+test('remaining boundary-contact candidate after a crossing is for model review only',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const wet={level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  const tangent={level:5.669,outer:[[13.7,0],[13.8,0],[13.8,1],[13.7,1],[13.7,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[wet,tangent]});
+  assert.deepEqual(p.waterApproachConflicts,['Primary']);
+  assert.deepEqual(p.waterApproachBoundaryContacts,['Alternative']);
+  assert.equal(p.localEntryGuidance.label,'Alternative');
+  assert(p.story.startsWith('Desk-based field review: '+p.name));
+  assert(p.story.includes('retained for model review only'));
+  assert(!p.story.includes('use only the alternative mapped approach'));
+});
