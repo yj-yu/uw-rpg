@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {buildDoubleSlope} from './build-suzzallo-double-slope.mjs';
+import {buildRearSlate} from './build-suzzallo-rear-slate-review.mjs';
+import {addLandmarkSites} from '../../../systems/landmark-sites.js';
+const read=p=>readFileSync(fileURLToPath(new URL('../../../'+p,import.meta.url)));
+const json=p=>JSON.parse(read(p)),root='assets/buildings/gothic/';
+const inputs=["suzzallo-near-neutral-review.glb","suzzallo-rear-slate-review.glb","suzzallo-west-slate-review.glb","suzzallo-double-slope-review.glb"].map(f=>read(root+f)),[near,rear,west,actual]=inputs;
+const pins=["748a47cabfe985376c1a8dd315447d08aa2863bf","8047483938c565b6d339039c080461fe9c15c8b3","de5d682e305a556e78a32f9d9b4c4798655448ea","c3f4bd5a43be198b1ca5a066549598a3d1ba431e"];
+const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+inputs.forEach((b,i)=>assert.equal(blob(b),pins[i]));
+const id='relation/2955450',world=addLandmarkSites(json('data/world.json'),json('data/landmark-sites.json')),manifest=json('assets/buildings/campus/landmarks.json');
+const buildings=world.buildings.filter(x=>String(x.id)===id),models=manifest.models.filter(x=>String(x.osm_id)===id);
+assert.equal(buildings.length,1);assert.equal(models.length,1);assert.equal(world.buildings.filter(x=>String(x.id)==='222831554').length,1);
+assert.deepEqual(Buffer.from(buildRearSlate(west,buildings[0],models[0].center).out),rear);
+const r=buildDoubleSlope(near,rear);
+assert.deepEqual(r.out,buildDoubleSlope(near,rear).out);
+assert.equal(r.report.triangles,84535);assert.equal(r.report.slateTriangles,8188);assert.equal(r.report.primitiveCount,20);
+assert.deepEqual(Buffer.from(r.out),actual);
+for(const [a,b] of [[near.subarray(0,100),rear],[near,rear.subarray(0,100)],[near,west],[rear,near]])assert.throws(()=>buildDoubleSlope(a,b));
+if(process.argv.length>2){assert.deepEqual(process.argv.slice(2),['--write']);writeFileSync(fileURLToPath(new URL('../../../assets/buildings/gothic/suzzallo-double-slope-local.glb',import.meta.url)),r.out,{flag:'wx'});}
+console.log(JSON.stringify({...r.report,sha256:createHash('sha256').update(r.out).digest('hex')}));
