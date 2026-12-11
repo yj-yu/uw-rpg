@@ -2130,3 +2130,25 @@ test('locally encountered invalid NHD topology qualifies the surviving candidate
   assert.equal(p.localEntryGuidance.label,'Alternative');
   assert(p.story.includes('Remaining local entry candidates after partial mapped-water checks: 1; 6 m'));
 });
+
+test('alternative boundary-only contact stays a model candidate rather than a validated entry',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const tangent={level:5.669,outer:[[13.7,0],[13.8,0],[13.8,1],[13.7,1],[13.7,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(x=>7+x*.1),polygons:[tangent]});
+  assert.deepEqual(p.waterApproachBoundaryContacts,['Alternative']);
+  assert.equal(p.localEntryGuidance.label,'Primary');
+  assert(p.story.includes('Alternative model candidate with unresolved mapped boundary contact'));
+  assert(!p.story.includes('Alternative validated local entry:'));
+  assert(p.story.includes('compare the two sampled profiles in the journal'));
+  assert(!p.story.includes('compare the two validated local entries in walking order'));
+});
+test('both boundary-contact entries retain model profiles without a validated walking comparison',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const tangent=x=>({level:5.669,outer:[[x,0],[x+.1,0],[x+.1,1],[x,1],[x,0]],holes:[]});
+  const [p]=append([],w,open,{...terrainStub(x=>7+x*.1),polygons:[tangent(6.2),tangent(13.7)]});
+  assert.deepEqual(p.waterApproachBoundaryContacts,['Primary','Alternative']);
+  assert(p.approachProfile.length>0&&p.alternativeApproachProfile.length>0);
+  assert(!p.story.includes('Alternative validated local entry:'));
+  assert(p.story.includes('compare the two sampled profiles in the journal'));
+  assert(!p.story.includes('compare the two validated local entries in walking order'));
+});
