@@ -78,7 +78,7 @@ for(const p of [...plans,fixture,reverse]){
   // The solid sill has upward, downward and lateral faces tested below.
   const [x0,y0,z0,x1,y1,z1,x2,y2,z2]=a.positions.slice(i,i+9);
   if(y0===y1&&y1===y2&&(z1-z0)*(x2-x0)-(x1-x0)*(z2-z0)>0)continue;
-  if(a.colors[i]===.195||a.colors[i]===.225||a.colors[i]===.215||a.colors[i]===.205||a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.22*.78||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
+  if(a.colors[i]===.194||a.colors[i]===.195||a.colors[i]===.225||a.colors[i]===.215||a.colors[i]===.205||a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.22*.78||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
@@ -2388,7 +2388,8 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  assert.ok(!red(mesh,.24)&&red(retail,.24));
  assert.ok(!mesh.colors.some((v,i)=>i%9===0&&v===.19));
  assert.ok(mesh.colors.some((v,i)=>i%9===0&&v===.225));
- assert.ok(mesh.positions.length<retail.positions.length);
+ // The opaque head has separate metal geometry; compare glazing, not total triangles.
+ assert.ok(mesh.materialIndices[2].length<retail.materialIndices[2].length);
  for(const index of mesh.materialIndices[2]){
   assert.ok(mesh.positions[index*3+1]>=1.22-1e-8&&mesh.positions[index*3+1]<=2.76+1e-8);
  }
@@ -2534,5 +2535,35 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
    assert.ok(Math.abs(Math.max(...vertices.map(i=>mesh.positions[i*3+1]))-(plan.residential?2.745:2.815))<1e-8);
    assert.ok(Math.abs(Math.min(...vertices.map(i=>mesh.positions[i*3+2]))+depth)<1e-8);
   }
+ }
+}
+
+
+// The raised residential head partitions the hardware from the opaque
+// fascia. Both wall windings keep it inside the existing 55 mm envelope.
+{
+ const p={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+ const head=m=>m.materialIndices[1].filter(i=>m.colors[i*3]===.194&&m.colors[i*3+1]===.214&&m.colors[i*3+2]===.224);
+ const close=(a,b)=>Math.abs(a-b)<1e-8;
+ for(const plan of [p,{...p,a:p.q,q:p.a}]){
+  const m=storefrontVertices([plan],()=>0),indices=head(m);
+  assert.equal(indices.length,42);
+  const xs=indices.map(i=>m.positions[i*3]),ys=indices.map(i=>m.positions[i*3+1]),zs=indices.map(i=>m.positions[i*3+2]);
+  assert.ok(close(Math.min(...xs),.556)&&close(Math.max(...xs),2.344));
+  assert.ok(close(Math.min(...ys),2.766)&&close(Math.max(...ys),2.824));
+  assert.ok(close(Math.min(...zs),-.055)&&close(Math.max(...zs),-.035));
+  for(let j=0;j<indices.length;j+=3){
+   const [a,b,c]=indices.slice(j,j+3).map(i=>m.positions.slice(i*3,i*3+3));
+   const u=b.map((v,i)=>v-a[i]),v=c.map((q,i)=>q-a[i]);
+   const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+   const center=a.map((q,i)=>(q+b[i]+c[i])/3);
+   assert.ok(n[0]*(center[0]-1.45)+n[1]*(center[1]-2.795)+n[2]*(center[2]+.035)>0);
+  }
+ }
+ assert.equal(head(storefrontVertices([{...p,residential:false}],()=>0)).length,0);
+ for(const p of plans.filter(p=>p.residential)){
+  const m=storefrontVertices([p],h,dem.grid);
+  assert.ok(head(m).length>0);
+  assert.equal(head(m).length%42,0);
  }
 }

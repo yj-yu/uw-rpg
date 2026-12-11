@@ -769,6 +769,10 @@ export function storefrontVertices(plans,height,grid){
     // Generic 4 mm corners remain inside the original frame envelope.
     metalProjection(left,right,glassBottom+.015,hardwareTop-.015,.055,palette.jambDepth,1,0,0,.004);
    }
+   // Give the opaque residential head its own raised horizontal frame.
+   // Reuse the existing metal extrusion and stay clear of vertical jambs,
+   // the glazing stops and the fascia flashing. Generic art, not a survey.
+   if(p.residential)metalProjection(windowL+.006,windowR-.006,openingTop+.006,band-.006,.055,[.194,.214,.224],1,0,.004);
    // Split wide glazing into two panes with a continuous central metal stile.
    // Partition rather than overlay the original rectangles: no z-fighting,
    // no new depth or collision and the transom aligns with the lower glass.
