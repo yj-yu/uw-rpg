@@ -780,6 +780,15 @@ if(process.argv.includes('--three')){
  ground.geometry.setAttribute('position',groundPos);
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
  assert.equal(mounted.mesh.visible,true);
+ // An index-buffer replacement can change the rendered terrain topology
+ // independently of the position buffer. Match the existing position lease.
+ const replacementIndex=groundIndex.clone();
+ ground.geometry.setIndex(replacementIndex);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(mounted.mesh.visible,false);
+ ground.geometry.setIndex(groundIndex);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ assert.equal(mounted.mesh.visible,true);
  groundPos.needsUpdate=true;
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
  assert.equal(scene.children.length,2);
@@ -796,10 +805,20 @@ if(process.argv.includes('--three')){
  assert.deepEqual(scene.children,[ground,sentinel]);
  assert.equal(releaseSurveyedStorefronts(scene),false);
  assert.equal(disposed,4);
- const fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
+ let fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
  assert.ok(fresh.mesh!==mounted.mesh);
  assert.deepEqual(fresh.ids,mounted.ids);
  assert.equal(scene.children.length,3);
+ // A terrain index re-upload must require an explicit rebuild, even if the
+ // sampled CPU indices still agree. Do not silently retain a stale mount.
+ groundIndex.needsUpdate=true;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(fresh.mesh.visible,false);
+ assert.equal(scene.children.length,3);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
+ assert.deepEqual(fresh.ids,mounted.ids);
+ assert.equal(fresh.mesh.visible,true);
  // A grouped or nested overlay is still rendered in this scene, even
  // though it is no longer a direct child. Retrying must not duplicate it.
  const group=new T.Group(),nested=new T.Group();scene.add(group);group.add(nested);

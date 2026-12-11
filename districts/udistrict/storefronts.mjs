@@ -1034,7 +1034,8 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  const mounted=previous?.result.mesh.parent===scene;
  if(mounted&&!(previous.world===world&&previous.terrain===terrain&&previous.dem===dem&&
     previous.height===terrain.height&&previous.wet===terrain.wet&&previous.ground===terrain.ground&&
-    previous.position===pos&&previous.positionVersion===pos.version))return empty();
+    previous.position===pos&&previous.positionVersion===pos.version&&
+    previous.index===index&&previous.indexVersion===index.version))return empty();
  // Even unchanged references can have invalid in-place terrain edits. Recheck
  // the touched cells before returning a cached overlay; never add a second mesh.
  // Verify every DEM cell touched by the supporting wall and its shallow
@@ -1122,7 +1123,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  }
  const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
  if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
-  position:pos,positionVersion:pos.version,planKey,surveyKey,result});
+  position:pos,positionVersion:pos.version,index,indexVersion:index.version,planKey,surveyKey,result});
  return result;
 }
 
