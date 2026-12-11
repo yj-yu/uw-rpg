@@ -1052,7 +1052,23 @@ function withFieldNotes(target) {
       // This is a reproducibility exercise, not a flood or depth estimate.
       const lo=Number(signed(low.modelElevationMetres-w.modelWaterLevelMetres));
       const hi=Number(signed(high.modelElevationMetres-w.modelWaterLevelMetres));
-      if(lo<0&&hi>0)notes.push(label+' '+(boundaryContacts.includes(label)?'desk-only ':'')+'sampled elevations straddle the model water datum at 0.1 m precision; this does not establish inundation or water access.');
+      if(lo<0&&hi>0){
+        const prefix=label+' '+(boundaryContacts.includes(label)?'desk-only ':'');
+        notes.push(prefix+'sampled elevations straddle the model water datum at 0.1 m precision; this does not establish inundation or water access.');
+        // Bracket the first observed sign change in walking order. Samples
+        // that round to zero do not prove an exact crossing; retain the
+        // entire interval between the nonzero observations on either side.
+        let previous=null;
+        for(const sample of profile){
+          const side=Math.sign(Number(signed(sample.modelElevationMetres-w.modelWaterLevelMetres)));
+          if(!side)continue;
+          if(previous&&previous.side!==side){
+            notes.push(prefix+'first sampled datum-transition bracket: '+previous.distance.toFixed(1)+'–'+sample.distanceMetres.toFixed(1)+' m from its entry. The exact transition location is unresolved; this is not a shoreline position.');
+            break;
+          }
+          previous={side,distance:sample.distanceMetres};
+        }
+      }
 
     }
     notes.push(target.localEntryGuidance?
