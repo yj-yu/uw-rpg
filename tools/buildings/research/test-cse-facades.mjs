@@ -1922,7 +1922,25 @@ for(const b of hits){
   const atrium=p.panels.filter(a=>a.pointAtrium);
   const ap=atrium.filter(a=>a.pointAtrium==='pane'),ac=atrium.filter(a=>a.pointAtrium==='cable');
   const clips=atrium.filter(a=>a.pointAtrium==='clip'),rails=atrium.filter(a=>a.pointAtrium==='rail');
-  assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(rails.length,5);
+  const arms=atrium.filter(a=>a.pointAtrium==='clipArm');
+  const seals=atrium.filter(a=>a.pointAtrium==='sillSeal');
+  assert.equal(seals.length,1);
+  const seal=seals[0],fh=p.h/6;
+  assert.equal(seal.mat,'black');assert.equal(seal.ht,.012);assert.equal(seal.d,.06);
+  assert(Math.abs(seal.y-seal.ht/2-fh)<1e-8);
+  assert(Math.abs(seal.y+seal.ht/2-(fh+.012))<1e-8);
+  const firstRow=ap.filter(a=>Math.abs(a.y-1.5*fh)<1e-8);
+  assert.equal(firstRow.length,6);
+  const su=a=>(a.x-seal.x)*Math.cos(seal.angle)-(a.z-seal.z)*Math.sin(seal.angle);
+  const sv=a=>(a.x-seal.x)*Math.sin(seal.angle)+(a.z-seal.z)*Math.cos(seal.angle);
+  assert(Math.abs(Math.min(...firstRow.map(a=>su(a)-a.w/2))+seal.w/2)<1e-8);
+  assert(Math.abs(Math.max(...firstRow.map(a=>su(a)+a.w/2))-seal.w/2)<1e-8);
+  for(const a of firstRow){
+   assert.equal(a.angle,seal.angle);
+   assert(Math.abs(a.y-a.ht/2-(seal.y+seal.ht/2))<1e-8);
+   assert(Math.abs(sv(a)+.02)<1e-8);
+  }
+  assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(arms.length,240);assert.equal(rails.length,5);
   // One recessed backing covers all internal vertical seams without moving panes.
   const backings=atrium.filter(a=>a.pointAtrium==='backing');
   assert.equal(backings.length,1);
@@ -1942,7 +1960,7 @@ for(const b of hits){
   for(const q of rails)assert(back.d/2<bv(q)+q.d/2);
   // Each continuous dark joint covers exactly the six panes of its own row.
   for(const q of rails){
-   const row=ap.filter(a=>a.angle===q.angle&&Math.abs(q.y-a.y-p.h/12+(a.y+a.ht/2>p.h-.02?.012:0))<1e-8);
+   const row=ap.filter(a=>a.angle===q.angle&&Math.abs(q.y-a.y-p.h/12+(a.y+a.ht/2>p.h-.02?.006:0))<1e-8);
    assert.equal(row.length,6);
    const u=a=>(a.x-q.x)*Math.cos(q.angle)-(a.z-q.z)*Math.sin(q.angle);
    const left=Math.min(...row.map(a=>u(a)-a.w/2)),right=Math.max(...row.map(a=>u(a)+a.w/2));
@@ -1957,8 +1975,8 @@ for(const b of hits){
    const pair=ac.filter(q=>nearby(q,.05)&&q.y-q.ht/2<=a.y-a.ht/2+1e-8&&q.y+q.ht/2>=a.y+a.ht/2-1e-8);
    const fasteners=clips.filter(q=>nearby(q,.08)&&Math.abs(q.y-a.y)<a.ht/2);
    const roofPane=a.y+a.ht/2>p.h-.02;
-   const rail=rails.filter(q=>q.angle===a.angle&&Math.abs(outward(q)-.02)<1e-8&&Math.abs(along(q))+a.w/2<=q.w/2+1e-8&&Math.abs(q.y-a.y-p.h/12+(roofPane?.012:0))<1e-8);
-   assert(rail.every(q=>q.mat==='black'&&q.ht===.024&&q.d===.06&&q.y+q.ht/2<=p.h+1e-8&&outward(q)+q.d/2<a.d/2));
+   const rail=rails.filter(q=>q.angle===a.angle&&Math.abs(outward(q)-.02)<1e-8&&Math.abs(along(q))+a.w/2<=q.w/2+1e-8&&Math.abs(q.y-a.y-p.h/12+(roofPane?.006:0))<1e-8);
+   assert(rail.every(q=>q.mat==='black'&&q.ht===(roofPane?.012:.024)&&q.d===.06&&q.y+q.ht/2<=p.h+1e-8&&outward(q)+q.d/2<a.d/2&&Math.abs(q.y-q.ht/2-(a.y+a.ht/2))<1e-8));
    assert.equal(pair.length,2);assert.equal(fasteners.length,4);assert.equal(rail.length,1);
    for(const c of pair){
     const neighbors=ap.filter(q=>q!==a&&Math.abs(q.y-a.y)<1e-8);
@@ -1974,9 +1992,18 @@ for(const b of hits){
     assert.equal(matching.length,2);
     assert(matching.every(q=>Math.abs(Math.abs(q.y-a.y)-a.ht*.39)<1e-8));
     for(const q of matching){
-     assert.equal(q.w,.09);assert.equal(q.ht,.09);assert.equal(q.d,.05);
+     assert.equal(q.w,.036);assert.equal(q.ht,.09);assert.equal(q.d,.05);
      assert(Math.abs(outward(q)-q.d/2-a.d/2)<1e-8);
      assert(outward(q)-q.d/2<outward(c)+c.d/2);
+     const wings=arms.filter(z=>nearby(z,.08)&&Math.abs(z.y-q.y)<1e-8&&Math.abs(Math.abs(along(z)-along(q))-.0315)<1e-8);
+     assert.equal(wings.length,2);
+     for(const wing of wings){
+      assert.equal(wing.mat,q.mat);assert.equal(wing.w,.027);assert.equal(wing.ht,.036);assert.equal(wing.d,q.d);
+      assert(Math.abs(Math.abs(along(wing)-along(q))-wing.w/2-q.w/2)<1e-8);
+      assert(Math.abs(Math.abs(along(wing)-along(q))+wing.w/2-.045)<1e-8);
+      assert(Math.abs(along(wing))+wing.w/2<=a.w/2+1e-8);
+      assert(Math.abs(wing.y-a.y)+wing.ht/2<=a.ht/2+1e-8);
+     }
     }
    }
   }
