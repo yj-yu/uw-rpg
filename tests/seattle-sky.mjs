@@ -320,3 +320,135 @@ import {bindWaterSky} from '../systems/terrain.js';
  for(const m of [material,a,b,c])m.dispose();
  console.log('SNU water shader cache: dynamic variants and original Three callback keys retained');
 }
+
+import {cloudShadowStrength,bindTerrainCloudShadow} from '../systems/seattle-sky.js';
+
+// SNU projected cloud shade uses live Seattle sky uniforms on explicit DEM
+// ground/street materials. The donor's global shader chunks remain untouched.
+{
+ assert.equal(cloudShadowStrength('high',45,0,.5),.55);
+ assert.equal(cloudShadowStrength('mid',45,0,.5),.5);
+ assert.equal(cloudShadowStrength('low',45,0,.5),0);
+ assert.equal(cloudShadowStrength('ultralow',45,0,.5),0);
+ assert.equal(cloudShadowStrength('high',0,0,.5),0);
+ assert.equal(cloudShadowStrength('high',45,1,.5),0);
+ assert.equal(cloudShadowStrength('high',45,0,0),0);
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera();
+ const sky=createSeattleSky(T,scene,cam,new T.DirectionalLight(),new T.HemisphereLight(),{now,quality:'high'});
+ const u=sky.uniforms,chunk=T.ShaderChunk.lights_fragment_begin;
+ const material=new T.MeshStandardMaterial(),plain=new T.MeshStandardMaterial();
+ const plainKey=plain.customProgramCacheKey();
+ assert(bindTerrainCloudShadow(T,material,u));
+ assert(!bindTerrainCloudShadow(T,material,u));
+ assert(!bindTerrainCloudShadow(T,plain,{}));
+ assert.equal(plain.customProgramCacheKey(),plainKey);
+ assert(material.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
+ const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ material.onBeforeCompile(shader);
+ assert.equal(T.ShaderChunk.lights_fragment_begin,chunk);
+ assert(shader.vertexShader.includes('modelMatrix * uwCloudLocal'));
+ assert(shader.vertexShader.includes('#ifdef USE_INSTANCING\nuwCloudLocal = instanceMatrix * uwCloudLocal;\n#endif'));
+ assert(shader.vertexShader.includes('varying vec3 uwCloudWorld;\n'));
+ assert(!shader.vertexShader.includes('\\n'));
+ assert(!shader.fragmentShader.includes('\\n'));
+ assert(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+ assert(shader.fragmentShader.includes('uwCloudSun.xz / uwCloudSun.y'));
+ assert.equal(shader.uniforms.uwCloud,u.uCloud);
+ assert.equal(shader.uniforms.uwCloudSun,u.sunDir);
+ assert.equal(shader.uniforms.uwCloudStrength,u.uCloudShadowStrength);
+ const dry=u.uCloudShadowStrength.value,offset=u.uCloud.value.y;
+ assert(dry>0);sky.update(1);
+ assert(u.uCloud.value.y>offset);
+ sky.setOvercast(true);
+ assert(u.uCloudShadowStrength.value<dry);
+ sky.setOvercast(false);
+ assert.equal(u.uCloudShadowStrength.value,dry);
+ sky.update(12*150);
+ assert.equal(u.uCloudShadowStrength.value,0,'no projected sunlight shadow at midnight');
+ console.log('SNU terrain cloud shade: live uniforms, weather, night, quality and isolated shader contract passed');
+}
+
+// Regression: wet/dry material variants retain their original program keys.
+{
+ const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{now});
+ const material=new T.MeshStandardMaterial();
+ material.userData.variant='dry';
+ material.customProgramCacheKey=function(){return this.userData.variant;};
+ material.onBeforeCompile=function(shader){shader.fragmentShader='// '+this.userData.variant+'\n'+shader.fragmentShader;};
+ assert(bindTerrainCloudShadow(T,material,sky.uniforms));
+ const dry=material.customProgramCacheKey();
+ material.userData.variant='wet';
+ assert.notEqual(material.customProgramCacheKey(),dry);
+ const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ material.onBeforeCompile(shader);
+ assert(shader.fragmentShader.includes('// wet\n'));
+ assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+ material.userData.variant='dry';
+ assert.equal(material.customProgramCacheKey(),dry);
+ material.dispose();
+ console.log('SNU cloud shade: instance placement and dynamic street material cache verified');
+}
+
+import {createBuildingBatches} from '../systems/building-batches.js';
+
+// Batched OSM facades and roofs share the existing SNU projection without
+// changing their DEM foundations, geometry, or material batching.
+{
+ const originalDocument=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+ try{
+  const scene=new T.Scene(),plainScene=new T.Scene();
+  const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{now});
+  const height=(x,z)=>x*.03+z*.02;
+  const building={id:7,points:[[0,0],[10,0],[10,10],[0,10],[0,0]],tags:{}};
+  const other={...building,id:8,points:building.points.map(([x,z])=>[x+250,z])};
+  const plain=createBuildingBatches(T,plainScene,height),lit=createBuildingBatches(T,scene,height,sky.uniforms);
+  for(const b of [building,other]){plain.add(b,12);lit.add(b,12);}
+  assert.equal(lit.finish(),2);assert.equal(plain.finish(),2);
+  assert.equal(scene.children.length,4);
+  assert.equal(new Set(scene.children.map(m=>m.material)).size,2);
+  for(let i=0;i<scene.children.length;i++){
+   const m=scene.children[i],p=plainScene.children[i];
+   assert.deepEqual(m.geometry.attributes.position.array,p.geometry.attributes.position.array);
+   assert.deepEqual(m.geometry.attributes.color.array,p.geometry.attributes.color.array);
+   assert(m.material.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
+   assert(!p.material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+   const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+   m.material.onBeforeCompile(shader);
+   assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+   assert.equal(shader.uniforms.uwCloudStrength,sky.uniforms.uCloudShadowStrength);
+  }
+  console.log('SNU batched building shade: shared wall/roof materials, live uniforms and unchanged DEM geometry passed');
+ }finally{if(originalDocument===undefined)delete globalThis.document;else globalThis.document=originalDocument;}
+}
+
+import {bindLandmarkCloudShadow} from '../systems/seattle-sky.js';
+
+// GLTF-style nested groups and multi-material meshes must share the same cloud
+// field, without altering the authored model, its texture, or its glazing.
+{
+ const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{now});
+ const root=new T.Group(),nested=new T.Group(),geometry=new T.BoxGeometry(3,4,5);
+ root.position.set(123,17,-456);root.add(nested);
+ const tex=new T.Texture(),wall=new T.MeshStandardMaterial({map:tex}),roof=new T.MeshStandardMaterial();
+ const unlit=new T.MeshBasicMaterial(),glass=new T.MeshPhysicalMaterial({transmission:1}),blend=new T.MeshStandardMaterial({transparent:true,opacity:.4});
+ const facade=new T.Mesh(geometry,[wall,roof,unlit,glass,blend,wall]),repeat=new T.Mesh(geometry,wall);
+ nested.add(facade,repeat);
+ const before=root.position.toArray(),original=geometry.attributes.position.array.slice(),materials=facade.material.slice();
+ assert.equal(bindLandmarkCloudShadow(T,root,null),0);
+ assert.equal(bindLandmarkCloudShadow(T,root,sky.uniforms),2);
+ assert.equal(bindLandmarkCloudShadow(T,root,sky.uniforms),0);
+ assert.deepEqual(root.position.toArray(),before);
+ assert.deepEqual(geometry.attributes.position.array,original);
+ assert.deepEqual(facade.material,materials);
+ assert.equal(wall.map,tex);
+ for(const mat of [wall,roof]){
+  const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+  mat.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+  assert.equal(shader.uniforms.uwCloudStrength,sky.uniforms.uCloudShadowStrength);
+  assert(mat.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
+ }
+ for(const mat of [unlit,glass,blend])assert(!mat.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+ console.log('SNU landmark GLB shade: nested/shared opaque materials, unlit/glass exclusions and unchanged model geometry passed');
+}

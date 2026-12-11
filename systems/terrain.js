@@ -1,4 +1,5 @@
 import {terrainClip} from './landcover.js';
+import {bindTerrainCloudShadow} from './seattle-sky.js';
 import {appendStreetTriangles,mappedRoadWidth} from './streets.js';
 // Shared USGS DEM sampler and Washington Ecology NHD hydrography renderer.
 // The NW/NE/SW and NE/SW/SE split follows Three.js PlaneGeometry and
@@ -29,10 +30,19 @@ export function validateGrid(g){
 // Shared publication/runtime contract for the real Seattle world. Keep the
 // low-level KAIST-derived mesh usable with small synthetic test grids.
 export function verifyWorldTerrainCompatibility(world,terrain){
- for(const field of ['origin','bounds']){
-  if(JSON.stringify(world?.[field])!==JSON.stringify(terrain?.[field]))
+ // Compare actual finite coordinates rather than JSON serialization, which
+ // collapses NaN, Infinity and sparse array slots to null. Both snapshots
+ // must contain an explicit georeference before sharing the terrain mesh.
+ for(const [field,length] of [['origin',2],['bounds',4]]){
+  const a=world?.[field],b=terrain?.[field];
+  if(a?.length!==length||b?.length!==length||
+     !denseEvery(a,Number.isFinite)||!denseEvery(b,Number.isFinite)||
+     a.some((value,i)=>value!==b[i]))
    throw Error('Seattle world/terrain '+field+' mismatch');
  }
+ const [lon,lat]=world.origin,[south,west,north,east]=world.bounds;
+ if(!(south<lat&&lat<north&&west<lon&&lon<east&&south>=-90&&north<=90&&west>=-180&&east<=180))
+  throw Error('Invalid Seattle terrain bounds');
  const g=terrain?.grid;
  if(!g||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<500||g.nz<500||
     !Number.isFinite(g.dx)||!Number.isFinite(g.dz)||g.dx<=0||g.dz<=0||g.dx>4.01||g.dz>4.01)
@@ -468,7 +478,7 @@ export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
   // particle update (blob afb560a86fe8133c54b4bc217871c47309a678e9).
   const k=i*3;colors[k]=c.r*shade*noise;colors[k+1]=c.g*shade*noise;colors[k+2]=c.b*shade*noise;
  }
- geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeBoundingSphere();const ground=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.name='USGS 3DEP bare-earth terrain';scene.add(ground);
+ geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeBoundingSphere();const groundMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:1});bindTerrainCloudShadow(T,groundMaterial,skyUniforms);const ground=new T.Mesh(geo,groundMaterial);ground.name='USGS 3DEP bare-earth terrain';scene.add(ground);
  const waterMat=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide});
  bindWaterSky(waterMat,skyUniforms);
  const makePath=(points,shape)=>{points.forEach(([a,b],i)=>i?shape.lineTo(a,-b):shape.moveTo(a,-b));shape.closePath();return shape};

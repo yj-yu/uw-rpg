@@ -17,7 +17,8 @@ export function footprintFoundation(points,height){
  }
  return low-.3;
 }
-export function createBuildingBatches(T,scene,height=()=>0){
+import {bindTerrainCloudShadow} from './seattle-sky.js';
+export function createBuildingBatches(T,scene,height=()=>0,skyUniforms=null){
  const wallTex=document.createElement('canvas');wallTex.width=wallTex.height=128;
  const c=wallTex.getContext('2d');c.fillStyle='#e7e0d5';c.fillRect(0,0,128,128);
  c.fillStyle='#c1b8aa';c.fillRect(0,0,128,5);c.fillRect(0,113,128,15);
@@ -27,6 +28,9 @@ export function createBuildingBatches(T,scene,height=()=>0){
  c.fillStyle='#d5cec2';c.fillRect(62,27,4,68);c.fillRect(15,96,98,6);
  const tex=new T.CanvasTexture(wallTex);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
  const mats=[new T.MeshStandardMaterial({map:tex,vertexColors:true,roughness:.84,side:T.DoubleSide}),new T.MeshStandardMaterial({vertexColors:true,roughness:.9,side:T.DoubleSide})];
+ // SNU render.js e0679459056295355aa10351d13bae1f41f12089 projects the same cloud field onto lit surfaces.
+ // Bind once per shared KAIST-style material, not once per building or cell.
+ for(const mat of mats)bindTerrainCloudShadow(T,mat,skyUniforms);
  const cells=new Map();
  const palette=[0xb89c85,0xd1c4b1,0x9d8273,0xb7b9b3,0xc7ac8d];
  const roofPalette=[0x5c6266,0x75756d,0x787f82,0x635b58];
