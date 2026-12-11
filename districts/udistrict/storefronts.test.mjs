@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {planStorefronts,storefrontVertices,addStorefronts,mountSurveyedStorefronts,releaseSurveyedStorefronts,groupedStorefrontIndices} from './storefronts.mjs';
+import {planStorefronts,storefrontVertices,addStorefronts,mountSurveyedStorefronts,releaseSurveyedStorefronts,groupedStorefrontIndices,supportsSolidTerrainMaterial} from './storefronts.mjs';
 // Use Node 22's ESM syntax detection and the real relative module path;
 // terrain.js now imports landcover.js and streets.js, so data URLs cannot resolve it.
 import {triangleHeight,validateGrid} from '../../systems/terrain.js';
@@ -2767,5 +2767,43 @@ if(process.argv.includes('--three')){
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
  ground.material=material;
  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,overlay.count);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+}
+
+
+// A wireframe or fully transparent blended ground no longer supports a
+// filled frontage visually. Preserve ordinary opaque and translucent ground.
+{
+ const cases=[
+  [{},true],[{visible:true,colorWrite:true,wireframe:false,transparent:false,opacity:1},true],
+  [null,false],[[],false],[{visible:false},false],[{colorWrite:false},false],
+  [{wireframe:true},false],[{transparent:true,opacity:0},false],
+  [{transparent:true,opacity:.5},true],[{transparent:false,opacity:0},true],
+  [{transparent:true,opacity:-.1},false],[{transparent:true,opacity:1},true]
+ ];
+ for(const [material,expected] of cases)assert.equal(supportsSolidTerrainMaterial(material),expected);
+}
+if(process.argv.includes('--three')){
+ const T=await import('three'),{makeTerrain,verifyWorldTerrainCompatibility}=await import('../../systems/terrain.js');
+ verifyWorldTerrainCompatibility(world,dem);
+ const scene=new T.Scene(),terrain=makeTerrain(T,scene,dem,undefined,world.waterways);
+ const ids=new Set(planStorefronts(world).map(p=>p.id)),material=terrain.ground.material;
+ const overlay=mountSurveyedStorefronts(T,scene,world,terrain,dem,ids);
+ assert.ok(overlay.count>0);
+ const children=scene.children.length;
+ material.wireframe=true;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+ assert.equal(overlay.mesh.visible,false);
+ material.wireframe=false;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).mesh,overlay.mesh);
+ assert.equal(overlay.mesh.visible,true);
+ material.transparent=true;material.opacity=0;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+ assert.equal(overlay.mesh.visible,false);
+ material.opacity=.5;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).mesh,overlay.mesh);
+ assert.equal(overlay.mesh.visible,true);
+ material.opacity=1;material.transparent=false;
+ assert.equal(scene.children.length,children);
  assert.equal(releaseSurveyedStorefronts(scene),true);
 }
