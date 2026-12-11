@@ -997,7 +997,7 @@ export function villagePlantSupport(position,matrix,contact,height,siteY,blocked
  // miss a discontinuity between probes; do not suspend a plant over it.
  const centre=height(matrix.elements[12],matrix.elements[14]);
  if(!Number.isFinite(centre))return null;
- let support=-Infinity;
+ let support=-Infinity,minGround=centre,maxGround=centre;
  for(let j=0;j<position.count;j++){
   contact.fromBufferAttribute(position,j).applyMatrix4(matrix);
   if(![contact.x,contact.y,contact.z].every(Number.isFinite))return null;
@@ -1007,6 +1007,9 @@ export function villagePlantSupport(position,matrix,contact,height,siteY,blocked
   if(blocked?.(contact.x,contact.z,0))return null;
   const ground=height(contact.x,contact.z);
   if(!Number.isFinite(ground)||Math.abs(ground-centre)>=.45)return null;
+  minGround=Math.min(minGround,ground);maxGround=Math.max(maxGround,ground);
+  // Same full-footprint grade budget as the CC0 bench support loop.
+  if(maxGround-minGround>=.45)return null;
   support=Math.max(support,ground-contact.y);
  }
  return Number.isFinite(support)?support:null;
