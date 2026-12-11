@@ -98,9 +98,13 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
   ctx.font='bold 34px sans-serif';ctx.fillText(name,256,y+32,490);
  });
  const group=new T.Group();group.name='The Ave OSM wayfinding (illustrative poles)';
- const pole=new T.InstancedMesh(new T.CylinderGeometry(.047,.06,2.8,8),
+ // Bury the lower end beneath the accepted local DEM slope instead of
+ // leaving the uphill half in contact and the downhill half floating.
+ // Keep the existing 2.8 m top and all mapped pole centers unchanged.
+ const poleHeight=2.8, embed=.15;
+ const pole=new T.InstancedMesh(new T.CylinderGeometry(.047,.06,poleHeight+embed,8),
   new T.MeshStandardMaterial({color:0x828a8a,roughness:.7,metalness:.2}),sites.length);
- const matrix=new T.Matrix4();sites.forEach((s,i)=>pole.setMatrixAt(i,matrix.makeTranslation(s.x,s.y+1.4,s.z)));
+ const matrix=new T.Matrix4();sites.forEach((s,i)=>pole.setMatrixAt(i,matrix.makeTranslation(s.x,s.y+(poleHeight-embed)/2,s.z)));
  pole.computeBoundingSphere();group.add(pole);
  const positions=[],uv=[],indices=[];
  function face(s,y,yaw,row,reverse){
