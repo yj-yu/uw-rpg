@@ -41,12 +41,18 @@ export function planAveWayfinding(world,terrain,dem,blocked){
     g?.verticalDatum!=='NAVD88'||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<2||g.nz<2||
     ![g.x,g.z,g.dx,g.dz].every(Number.isFinite)||g.dx<=0||g.dz<=0||!Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
     typeof terrain?.height!=='function'||typeof terrain.wet!=='function'||typeof blocked!=='function')return [];
- const stations=new Map(),segments=[],areas=[];
+ const stations=new Map(),segments=[],areas=[],crossingEnds=[];
  for(const r of world.roads||[]){
   const t=r?.tags||{};if(!t.highway||!atGrade(t)||!validStreetPath(r.points))continue;
   if(t.area==='yes'){areas.push(r.points);continue;}
   const m=motor.test(t.highway),a=m&&ave.test(t.name||''),w=streetVisualWidth(t);
   if(!Number.isFinite(w)||w<=0)continue;
+  // SNU streetscape keeps props away from crosswalk approaches. Reserve
+  // mapped crossing ends in addition to the shared travel ribbon; a sign
+  // blade must not extend into the curb-ramp waiting space.
+  if(t.footway==='crossing'||t.highway==='cycleway'&&t.cycleway==='crossing'){
+   crossingEnds.push({p:r.points[0],radius:w/2+1.5},{p:r.points.at(-1),radius:w/2+1.5});
+  }
   const radius=w/2+(m&&sidewalkSigns(t,/primary|secondary|tertiary|residential/.test(t.highway)).length?1.7:0);
   for(let i=1;i<r.points.length;i++){
    const p=r.points[i-1],q=r.points[i],len=Math.hypot(q[0]-p[0],q[1]-p[1]);if(len<.001)continue;
@@ -71,7 +77,8 @@ export function planAveWayfinding(world,terrain,dem,blocked){
  };
  const nearRing=(x,z,p,r)=>insideBuilding(x,z,p,[])||p.some((v,i)=>dist(x,z,v,p[(i+1)%p.length])<r);
  const clear=(x,z)=>{
-  if(sites.some(s=>Math.hypot(x-s.x,z-s.z)<15))return false;
+  if(sites.some(s=>Math.hypot(x-s.x,z-s.z)<15)||
+     crossingEnds.some(({p,radius})=>Math.hypot(x-p[0],z-p[1])<radius+signClearance))return false;
   let nearWalk=false;
   for(const s of nearbySegments(x,z)){
    const d=dist(x,z,s.p,s.q);
