@@ -986,6 +986,14 @@ function sameOverlayRenderState(geometry,previous){
   current.groups.length===previous.groups.length&&current.groups.every((g,i)=>same(g,previous.groups[i]))&&
   current.buffers.every((b,i)=>same(b,previous.buffers[i]));
 }
+// The shared DEM must draw a filled visible surface, not just triangle
+// edges or fully transparent fragments. Match Three.js material semantics:
+// opacity affects visibility in this check only when blending is enabled.
+export function supportsSolidTerrainMaterial(material){
+ return !!material&&!Array.isArray(material)&&material.visible!==false&&
+  material.colorWrite!==false&&material.wireframe!==true&&
+  !(material.transparent===true&&material.opacity<=0);
+}
 const surveyedMounts=new WeakMap();
 export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  const previous=surveyedMounts.get(scene);
@@ -1039,9 +1047,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  // must suspend the frontage too, even if its CPU buffers still agree.
  // A material array uses geometry groups, while the shared ground has none.
 // A missing or depth-only material also cannot draw its visible support.
- if(!identityInScene(ground)||ground.visible===false||!ground.material||
-    Array.isArray(ground.material)||ground.material.visible===false||
-    ground.material.colorWrite===false)return empty();
+ if(!identityInScene(ground)||ground.visible===false||!supportsSolidTerrainMaterial(ground.material))return empty();
  // Match camera visibility to the supporting terrain. Three.js layers are
  // bit masks, including signed bit 31; a zero mask renders in no camera.
  const groundMask=ground.layers?.mask;
