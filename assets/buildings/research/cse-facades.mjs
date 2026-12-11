@@ -1149,7 +1149,9 @@ export function researchPlan(b) {
    const w=len-.14, bottom=fh*.93, top=fh*.98;
    add("iebBrick",len/2,(bottom+top)/2,w,top-bottom,.18,.09);
    panels.at(-1).workshopHeader="masonry";
-   add("metal",len/2,fh-.025,w,.025,.20,.10);
+   // Seat the thin flashing on the projecting masonry, not above an open gap.
+   // Keep its width, depth and 25 mm section; section is an estimated detail.
+   add("metal",len/2,top+.025/2,w,.025,.20,.10);
    panels.at(-1).workshopHeader="flashing";
   }
   if(e===entry){
