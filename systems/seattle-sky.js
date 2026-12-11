@@ -95,7 +95,7 @@ export function cloudShadowStrength(quality,deg,k,cover){
 }
 const cloudShadowMaterials=new WeakSet();
 export function bindTerrainCloudShadow(T,material,sky){
- // Scope the donor shader patch to the USGS ground material instead of
+ // Scope the donor shader patch to explicitly selected ground/street materials instead of
  // modifying Three's global ShaderChunk (which would affect other workers).
  const chunk=T.ShaderChunk?.lights_fragment_begin;
  const directional='getDirectionalLightInfo( directionalLight, directLight );';
@@ -103,13 +103,13 @@ export function bindTerrainCloudShadow(T,material,sky){
  if(!chunk?.includes(directional)||!sky||!Object.values(keys).every(k=>sky[k]&&Object.hasOwn(sky[k],'value')))return false;
  if(cloudShadowMaterials.has(material))return false;
  const bound=Object.fromEntries(Object.entries(keys).map(([name,key])=>[name,sky[key]]));
- const previous=material.onBeforeCompile,oldKey=material.customProgramCacheKey.call(material);
+ const previous=material.onBeforeCompile,previousKey=material.customProgramCacheKey,oldKey=previousKey.call(material);
  material.onBeforeCompile=function(shader,renderer){
   previous?.call(this,shader,renderer);
   const vm='#include <worldpos_vertex>',fm='#include <lights_fragment_begin>';
   if(!shader.vertexShader.includes(vm)||!shader.fragmentShader.includes(fm))return;
   Object.assign(shader.uniforms,bound);
-  shader.vertexShader='varying vec3 uwCloudWorld;\n'+shader.vertexShader.replace(vm,vm+'\nuwCloudWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  shader.vertexShader='varying vec3 uwCloudWorld;\n'+shader.vertexShader.replace(vm,vm+'\nvec4 uwCloudLocal = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nuwCloudLocal = instanceMatrix * uwCloudLocal;\n#endif\nuwCloudWorld = (modelMatrix * uwCloudLocal).xyz;');
   shader.fragmentShader=`varying vec3 uwCloudWorld;
 uniform vec4 uwCloud;
 uniform vec3 uwCloudSun;
@@ -125,7 +125,12 @@ float uwTerrainCloudShade(vec3 wp) {
 }
 `+shader.fragmentShader.replace(fm,chunk.replace(directional,directional+'\ndirectLight.color *= uwTerrainCloudShade(uwCloudWorld);'));
  };
- material.customProgramCacheKey=()=>oldKey+'|uw-snu-terrain-cloud-v1';
+ // Preserve dynamic material variants as in the existing SNU water adapter.
+ material.customProgramCacheKey=function(){
+  const liveKey=previousKey.call(this);
+  const key=liveKey===this.onBeforeCompile.toString()?oldKey:JSON.stringify([oldKey,liveKey]);
+  return key+'|uw-snu-terrain-cloud-v2';
+ };
  cloudShadowMaterials.add(material);
  material.needsUpdate=true;
  return true;

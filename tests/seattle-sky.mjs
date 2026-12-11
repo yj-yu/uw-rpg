@@ -323,8 +323,8 @@ import {bindWaterSky} from '../systems/terrain.js';
 
 import {cloudShadowStrength,bindTerrainCloudShadow} from '../systems/seattle-sky.js';
 
-// SNU projected cloud shade uses live Seattle sky uniforms and only the DEM
-// ground material. The donor's global shader chunks remain untouched.
+// SNU projected cloud shade uses live Seattle sky uniforms on explicit DEM
+// ground/street materials. The donor's global shader chunks remain untouched.
 {
  assert.equal(cloudShadowStrength('high',45,0,.5),.55);
  assert.equal(cloudShadowStrength('mid',45,0,.5),.5);
@@ -342,11 +342,12 @@ import {cloudShadowStrength,bindTerrainCloudShadow} from '../systems/seattle-sky
  assert(!bindTerrainCloudShadow(T,material,u));
  assert(!bindTerrainCloudShadow(T,plain,{}));
  assert.equal(plain.customProgramCacheKey(),plainKey);
- assert(material.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v1'));
+ assert(material.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
  const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
  material.onBeforeCompile(shader);
  assert.equal(T.ShaderChunk.lights_fragment_begin,chunk);
- assert(shader.vertexShader.includes('modelMatrix * vec4(transformed, 1.0)'));
+ assert(shader.vertexShader.includes('modelMatrix * uwCloudLocal'));
+ assert(shader.vertexShader.includes('#ifdef USE_INSTANCING\nuwCloudLocal = instanceMatrix * uwCloudLocal;\n#endif'));
  assert(shader.vertexShader.includes('varying vec3 uwCloudWorld;\n'));
  assert(!shader.vertexShader.includes('\\n'));
  assert(!shader.fragmentShader.includes('\\n'));
@@ -365,4 +366,25 @@ import {cloudShadowStrength,bindTerrainCloudShadow} from '../systems/seattle-sky
  sky.update(12*150);
  assert.equal(u.uCloudShadowStrength.value,0,'no projected sunlight shadow at midnight');
  console.log('SNU terrain cloud shade: live uniforms, weather, night, quality and isolated shader contract passed');
+}
+
+// Regression: wet/dry material variants retain their original program keys.
+{
+ const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{now});
+ const material=new T.MeshStandardMaterial();
+ material.userData.variant='dry';
+ material.customProgramCacheKey=function(){return this.userData.variant;};
+ material.onBeforeCompile=function(shader){shader.fragmentShader='// '+this.userData.variant+'\n'+shader.fragmentShader;};
+ assert(bindTerrainCloudShadow(T,material,sky.uniforms));
+ const dry=material.customProgramCacheKey();
+ material.userData.variant='wet';
+ assert.notEqual(material.customProgramCacheKey(),dry);
+ const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ material.onBeforeCompile(shader);
+ assert(shader.fragmentShader.includes('// wet\n'));
+ assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+ material.userData.variant='dry';
+ assert.equal(material.customProgramCacheKey(),dry);
+ material.dispose();
+ console.log('SNU cloud shade: instance placement and dynamic street material cache verified');
 }
