@@ -1647,15 +1647,17 @@ for(const b of hits){
   }
   // Narrow glazing receives one projecting sill; it must meet the pane bottom
   // and extend beyond the glass without covering it or changing the roof.
-  const sills=p.panels.filter(a=>a.mat==='iebTrim'&&a.ht===.07&&a.d===.21);
+  const sills=p.panels.filter(a=>a.mat==='iebTrim'&&a.ht===.07&&(a.d===.21||a.iebGroundRevealSill||a.iebUpperRevealSill));
   assert(sills.length>0);
   for(const a of sills){
+   const fitted=a.iebGroundRevealSill||a.iebUpperRevealSill;
+   const offset=fitted?-.005:.03;
    const panes=p.panels.filter(g=>g.mat==='glass'&&g.d===.055&&g.angle===a.angle&&
-    Math.abs(g.x-a.x-.03*Math.sin(a.angle))<1e-7&&Math.abs(g.z-a.z-.03*Math.cos(a.angle))<1e-7&&
+    Math.abs(g.x-a.x-offset*Math.sin(a.angle))<1e-7&&Math.abs(g.z-a.z-offset*Math.cos(a.angle))<1e-7&&
     Math.abs(g.y-g.ht/2-a.y-a.ht/2)<1e-7);
    assert.equal(panes.length,1);
-   assert(a.w>=panes[0].w&&a.w<=panes[0].w+.14+1e-8);
-   assert(a.d/2>panes[0].d/2+.03);
+   assert(a.w>=panes[0].w&&a.w<=panes[0].w+(fitted?.20:.14)+1e-8);
+   assert(a.d/2>panes[0].d/2+offset);
   }
     // Each upper narrow recess has two masonry jambs and a head outside the pane.
   const upperReveals=p.panels.filter(a=>a.upperNarrowReveal);
@@ -3121,6 +3123,39 @@ assert.equal(researchProfile({id:762382399,tags:{ref:'LSB'}}),null);
    assert(Math.abs(a.d/2-(outward(q)+q.d/2)-.02)<1e-7);
   }
   const panes=p.panels.filter(q=>q.iebGroundNarrow==="pane"&&q.angle===a.angle&&
+   Math.abs(along(q))<1e-7&&Math.abs(outward(q)+.005)<1e-7&&
+   Math.abs(q.y-q.ht/2-a.y-a.ht/2)<1e-7);
+  assert.equal(panes.length,1);
+  assert(Math.abs(a.w-panes[0].w-.20)<1e-7);
+ }
+ assert.equal(claimed.size,jambs.length);
+}
+
+
+// Upper IEB narrow openings use the existing ground drip-sill profile.
+// Match each sill with both masonry returns and its original pane.
+{
+ const p=researchPlan(hits.find(b=>String(b.id)==="1256658649"));
+ const sills=p.panels.filter(q=>q.iebUpperRevealSill);
+ const jambs=p.panels.filter(q=>q.upperNarrowReveal==="jamb");
+ assert(sills.length>0);
+ assert.equal(sills.length*2,jambs.length);
+ const claimed=new Set();
+ for(const a of sills){
+  const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+  const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+  const local=jambs.filter(q=>q.angle===a.angle&&Math.abs(along(q))<=a.w/2+1e-7&&
+   Math.abs(q.y-q.ht/2-a.y-a.ht/2)<1e-7&&Math.abs(outward(q)+.01)<1e-7);
+  assert.equal(local.length,2);
+  assert.equal(a.mat,"iebTrim");assert.equal(a.ht,.07);assert.equal(a.d,.30);
+  assert(a.y-a.ht/2>p.h/p.profile.floors);
+  assert(along(local[0])*along(local[1])<0);
+  for(const q of local){
+   assert(!claimed.has(q));claimed.add(q);
+   assert(Math.abs(Math.abs(along(q))+q.w/2-a.w/2)<1e-7);
+   assert(Math.abs(a.d/2-(outward(q)+q.d/2)-.02)<1e-7);
+  }
+  const panes=p.panels.filter(q=>q.mat==="glass"&&q.d===.055&&q.angle===a.angle&&
    Math.abs(along(q))<1e-7&&Math.abs(outward(q)+.005)<1e-7&&
    Math.abs(q.y-q.ht/2-a.y-a.ht/2)<1e-7);
   assert.equal(panes.length,1);

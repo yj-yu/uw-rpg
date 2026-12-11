@@ -339,6 +339,20 @@ export function verifyDemRasterProvenance(terrain,{fresh=false}={}){
       raster[field][0]!==g.nx||raster[field][1]!==g.nz)
     throw Error('DEM raster '+field+' disagrees with grid');
   }
+  // The Seattle importer decodes the raw band into metres before sampling.
+  // SNU/KAIST tools/build_campus.py decode Terrarium samples to physical
+  // heights too; keep their invariant, but retain the USGS GeoTIFF metadata.
+  // Old published snapshots predate these three fields. New imports and
+  // any snapshot declaring one field must supply a consistent complete set.
+  const bandFields=['sourceBandScale','sourceBandOffset','sourceBandUnit'];
+  if(fresh||bandFields.some(field=>Object.hasOwn(raster,field))){
+   const scale=raster.sourceBandScale,offset=raster.sourceBandOffset,unit=raster.sourceBandUnit;
+   if(!bandFields.every(field=>Object.hasOwn(raster,field))||
+      !Number.isFinite(scale)||scale<=0||!Number.isFinite(offset)||
+      !(unit===null||unit===''||(typeof unit==='string'&&
+        ['m','meter','meters','metre','metres'].includes(unit.trim().toLowerCase()))))
+    throw Error('Invalid DEM raster elevation band provenance');
+  }
   // Recheck the producer's raw GeoTIFF provenance after serialization and
   // before Pages. The upstream campus builders likewise use a fixed
   // north-to-south grid; UW keeps its own USGS affine and coverage policy.
