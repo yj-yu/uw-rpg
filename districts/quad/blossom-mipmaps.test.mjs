@@ -147,3 +147,19 @@ test('boosting sparse cutout coverage does not saturate distinct dense cores',()
   assert.ok(mip[4*30+3]<mip[4*31+3] && mip[4*31+3]<255);
   assert.equal(mip[4*32+3],255);
 });
+
+test('live 4x4 Yoshino cutout reduces distant silhouette inflation without erasing it',()=>{
+  const texture=flowerTexture(T), base=coverage(texture.image.data);
+  const coarse=texture.mipmaps.find(m=>m.width===4);
+  assert.equal(coverage(coarse.data),4/16);
+  assert(Math.abs(coverage(coarse.data)-base)<1/16);
+  assert.equal(coverage(texture.mipmaps.at(-2).data),3/4);
+  assert.equal(coverage(texture.mipmaps.at(-1).data),1);
+});
+test('coarse coverage trim cannot erase a tied visible silhouette or boost an empty mip',()=>{
+  const tied=new Uint8Array(8*8*4);
+  for(let y=0;y<8;y+=2)for(let x=0;x<8;x+=2)tied[4*(y*8+x)+3]=255;
+  assert.equal(coverage(blossomMipmaps(tied,8)[1].data),1);
+  const sparse=new Uint8Array(8*8*4);sparse[3]=128;
+  assert.equal(coverage(blossomMipmaps(sparse,8)[1].data),0);
+});
