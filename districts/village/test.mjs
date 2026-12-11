@@ -2231,3 +2231,59 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  for(const m of [...old.material,...shaded.material])m.dispose();
  console.log('Village SNU cloud shader composition and unchanged geometry verified');
 }
+
+
+// Both mapped ground replacements must use the same live sky uniforms as paving.
+{
+ const [cx,cz]=villageCenter(world);
+ const ground=new T.PlaneGeometry(480,480,120,120).rotateX(-Math.PI/2).translate(cx,0,cz);
+ const p=ground.attributes.position;
+ for(let i=0;i<p.count;i++)p.setY(i,2+Math.sin(p.getX(i)*.17)*Math.cos(p.getZ(i)*.12));
+ ground.computeVertexNormals();
+ const sky={uCloud:{value:new T.Vector4(.8,0,0,.6)},sunDir:{value:new T.Vector3(0,1,0)},uCloudShadowStrength:{value:.55}};
+ const canvas=()=>({getContext:()=>({fillRect(){},beginPath(){},ellipse(){},fill(){}})});
+ const build=(garden,uniforms)=>garden?addVillageGardenGround(T,new T.Scene(),world,()=>-999,ground,canvas(),uniforms):
+  addVillageTurf(T,new T.Scene(),world,()=>-999,ground,uniforms);
+ const snapshot=JSON.stringify(world);
+ for(const garden of [false,true]){
+  const bare=build(garden,null),shaded=build(garden,sky);
+  assert(bare.meshes.length>0);
+  assert.equal(shaded.meshes.length,bare.meshes.length);
+  assert.deepEqual(shaded.landcoverData.areas,bare.landcoverData.areas);
+  assert.equal(shaded.landcoverData.trees,world.trees);
+  for(let i=0;i<bare.meshes.length;i++){
+   const a=bare.meshes[i],b=shaded.meshes[i];
+   assert.equal(a.userData.osmId,b.userData.osmId);
+   assert.deepEqual(a.geometry.index.array,b.geometry.index.array);
+   assert.deepEqual(Object.keys(a.geometry.attributes),Object.keys(b.geometry.attributes));
+   for(const key of Object.keys(a.geometry.attributes))assert.deepEqual(a.geometry.attributes[key].array,b.geometry.attributes[key].array);
+   assert.equal(b.material,shaded.meshes[0].material);
+   assert(b.receiveShadow&&!b.castShadow);
+   a.geometry.dispose();b.geometry.dispose();
+  }
+  for(const [result,enabled] of [[bare,false],[shaded,true]]){
+   const material=result.meshes[0].material;
+   const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+   material.onBeforeCompile(shader);
+   if(enabled){
+    assert.equal(shader.uniforms.uwCloud,sky.uCloud);
+    assert.equal(shader.uniforms.uwCloudSun,sky.sunDir);
+    assert.equal(shader.uniforms.uwCloudStrength,sky.uCloudShadowStrength);
+    assert.equal(shader.fragmentShader.split('directLight.color *= uwTerrainCloudShade(uwCloudWorld)').length,2);
+    assert(material.customProgramCacheKey().includes('uw-snu-terrain-cloud-v2'));
+   }else assert(!shader.uniforms.uwCloud);
+   if(garden){
+    assert(shader.uniforms.leafDetail.value.isTexture);
+    assert(shader.fragmentShader.includes('texture2D(leafDetail'));
+    shader.uniforms.leafDetail.value.dispose();
+   }else{
+    assert(material.map&&material.bumpMap);
+    material.map.dispose();material.bumpMap.dispose();
+   }
+   material.dispose();
+  }
+ }
+ assert.equal(JSON.stringify(world),snapshot);
+ ground.dispose();
+ console.log('Village garden and turf live cloud uniforms and preserved OSM geometry verified');
+}
