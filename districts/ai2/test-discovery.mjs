@@ -2082,3 +2082,30 @@ test('unlocated NHD records qualify guidance but do not hide a known conflict',(
     assert.equal(p.waterEvidence,undefined);
   }
 });
+
+test('boundary-only contact prefers a non-contact alternative without erasing model evidence',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const tangent={level:5.669,outer:[[6.2,0],[6.3,0],[6.3,1],[6.2,1],[6.2,0]],holes:[]};
+  for(const outer of [tangent.outer,tangent.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{...tangent,outer}]});
+    assert.equal(p.waterApproachConflicts,undefined);
+    assert.deepEqual(p.waterApproachBoundaryContacts,['Primary']);
+    assert.equal(p.localEntryGuidance.label,'Alternative');
+    assert(p.story.includes('Mapped water boundary contact: Primary'));
+    assert(p.story.includes('Local entry preference: alternative'));
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(p.approachProfile.length>0);
+    const [q]=append([],{...w,roads:[{...w.roads[0],points:w.roads[0].points.slice().reverse()}]},open,{...terrainStub(()=>7),polygons:[{...tangent,outer}]});
+    assert.deepEqual(q.localEntryGuidance,p.localEntryGuidance);
+  }
+});
+test('boundary-only candidates remain explicitly uncertain when neither is contact-free',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const tangent=x=>({level:5.669,outer:[[x,0],[x+.1,0],[x+.1,1],[x,1],[x,0]],holes:[]});
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[tangent(6.2),tangent(13.7)]});
+  assert.equal(p.waterApproachConflicts,undefined);
+  assert.deepEqual(p.waterApproachBoundaryContacts,['Primary','Alternative']);
+  assert.equal(p.localEntryGuidance.label,'Primary');
+  assert(p.story.includes('unresolved boundary contact, not verified dry access'));
+  assert(!p.story.includes('Follow the mapped path'));
+});
