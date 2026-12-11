@@ -100,6 +100,26 @@ function runSearchShortcut({mountCodex,LORE,RALLIES},assert){
   event=enter(home);assert.equal(doc.activeElement.textContent,target.title);
   back.onclick();home.value='watermarks impossible-token';home.oninput();
   assert.equal(all(dialog).filter(e=>e.className==='gm-sec'&&e.style.display!=='none').length,0);
+  // Exact titles outrank earlier broad fact matches in both visible lists.
+  for(const id of ['wday','meany-studio','suzzallo-map-collection']){
+   const card=LORE.find(c=>c.id===id);
+   home.value='  '+card.title.toUpperCase().replaceAll(' ','   ')+'  ';
+   event=enter(home);assert.equal(event.defaultPrevented,true);
+   assert.equal(doc.activeElement.textContent,card.title);back.onclick();
+  }
+  const mapCard=LORE.find(c=>c.id==='suzzallo-map-collection');
+  categoryFilter.value='Campus life';categoryFilter.onchange();home.value=mapCard.title;
+  event=enter(home);assert.equal(doc.activeElement.textContent,'A Map for a New Husky');back.onclick();
+  categoryFilter.value='all';categoryFilter.onchange();
+  routes.onclick();
+  for(const id of ['meany-studio','suzzallo-map-collection']){
+   const card=LORE.find(c=>c.id===id),input=field('Search campus quests');
+   input.value=' '+card.title.toUpperCase().replaceAll(' ','  ')+' ';
+   event=enter(input);assert.equal(event.defaultPrevented,true);
+   assert.equal(doc.activeElement.textContent,card.title);
+   button('Back to quest list').onclick();
+  }
+  back.onclick();
   button('Close').onclick();routes.focus();event=dispatch('/',routes);assert.equal(doc.activeElement,routes);assert.equal(event.stopped,undefined);
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
 }
