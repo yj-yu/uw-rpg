@@ -1051,6 +1051,12 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  const pos=terrain.ground?.geometry?.getAttribute('position');
  const index=terrain.ground?.geometry?.getIndex();
  if(!pos||pos.count!==g.nx*g.nz||!index||index.count!==6*(g.nx-1)*(g.nz-1))return empty();
+ // The indexed terrain can be clipped by Three.js without changing either
+ // buffer. Only mount where all supporting DEM triangles will be drawn.
+ const range=ground.geometry.drawRange;
+ if(!range||!Number.isSafeInteger(range.start)||range.start<0||range.start%3!==0||
+    !(range.count===Infinity||(Number.isSafeInteger(range.count)&&range.count>=0)))return empty();
+ const drawEnd=Math.min(index.count,range.start+range.count);
  const matches=(i,x,z)=>Math.abs(pos.getX(i)-x)<.001&&Math.abs(pos.getZ(i)-z)<.001;
  if(!matches(0,g.x,g.z)||!matches(g.nx-1,g.x+g.dx*(g.nx-1),g.z)||
     !matches(g.nx*(g.nz-1),g.x,g.z+g.dz*(g.nz-1))||
@@ -1085,6 +1091,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
   // A flipped cell diagonal can render a different height from triangleHeight
   // even when the position buffer and CPU sampler agree perfectly.
   const nw=iz*g.nx+ix,ne=nw+1,sw=nw+g.nx,se=sw+1,offset=k*6;
+  if(offset<range.start||offset+6>drawEnd)return false;
   const expectedIndices=[nw,sw,ne,sw,se,ne];
   for(let i=0;i<6;i++)if(index.getX(offset+i)!==expectedIndices[i])return false;
   // Node values alone cannot distinguish bilinear interpolation or the

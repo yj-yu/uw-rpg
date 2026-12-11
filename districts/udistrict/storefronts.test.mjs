@@ -643,7 +643,27 @@ if(process.argv.includes('--three')){
   assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
   assert.equal(scene.children.length,1);
  }
+ // Same DEM and buffers, but no rendered supporting terrain.
+ ground.geometry.setDrawRange(0,0);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(scene.children.length,1);
+ ground.geometry.setDrawRange(0,Infinity);
  const mounted=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
+ for(const [start,count] of [[0,cellOffset+3],[cellOffset+3,Infinity],[1,Infinity],[0,NaN],[0,-1],[0,0]]){
+  ground.geometry.setDrawRange(start,count);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+  assert.equal(mounted.mesh.visible,false);
+  assert.equal(scene.children.length,2);
+  ground.geometry.setDrawRange(0,Infinity);
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+  assert.equal(mounted.mesh.visible,true);
+ }
+ ground.geometry.setDrawRange(0,groundIndex.count);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ // A remote clipped triangle outside the touched cells does not invalidate the overlay.
+ ground.geometry.setDrawRange(3,groundIndex.count-3);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),mounted);
+ ground.geometry.setDrawRange(0,Infinity);
  for(const ids of [undefined,null,[],new Set()]){
   assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
   assert.equal(mounted.mesh.visible,false);
