@@ -59,7 +59,8 @@ export function planAveWayfinding(world,terrain,dem,blocked){
    if(d<s.radius+.75)return false;
    if(s.walk&&d<=s.radius+1.6)nearWalk=true;
   }
-  if(!nearWalk||blocked(x,z,.35)||trees.some(p=>Math.hypot(x-p[0],z-p[1])<1.1)||
+  // Reserve the full 0.62 m blade half-span plus margin against existing props.
+  if(!nearWalk||blocked(x,z,.75)||trees.some(p=>Math.hypot(x-p[0],z-p[1])<1.1)||
      rows.some(r=>r.points.some((p,i)=>i>0&&dist(x,z,r.points[i-1],p)<1.1)))return false;
   return !buildings.some(b=>nearRing(x,z,b.points,1))&&!areas.some(p=>nearRing(x,z,p,.75));
  };

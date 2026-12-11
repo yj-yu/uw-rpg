@@ -18,7 +18,7 @@ for(const s of sites){
  assert.ok(Math.abs(terrain.height(s.x,s.z)-s.y)<1e-6);
  assert.ok(Math.abs(triangleHeight(dem.grid,dem.grid.heights,s.x,s.z)-s.y)<.001);
  assert.equal(terrain.wet(s.x,s.z),false);
- assert.equal(blocked(s.x,s.z,.35),false);
+ assert.equal(blocked(s.x,s.z,.75),false);
 }
 assert.equal(planAveWayfinding(world,terrain,{...dem,grid:{...dem.grid,verticalDatum:'unknown'}},blocked).length,0);
 assert.equal(planAveWayfinding(world,terrain,dem,()=>true).length,0);
@@ -77,3 +77,30 @@ for(let i=0;i<sites.length;i++){
 }
 assert.equal(addAveWayfinding(T,scene,world,terrain,dem,blocked,()=>({getContext:()=>null})).group,null);
 console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3,'closed blade triangles');
+
+// A neighboring reserved prop can overlap a blade without touching its pole.
+// Isolated synthetic Seattle-shaped intersection; not a surveyed location.
+{
+ const origin=[-122.308,47.655],bounds=[-30,-30,30,30];
+ const fixtureDEM={origin,bounds,grid:{x:-30,z:-30,dx:4,dz:4,nx:16,nz:16,verticalDatum:'NAVD88',heights:Array(256).fill(20)}};
+ const road=(id,name,points,highway='residential',tags={})=>({id,points,tags:{name,highway,...tags}});
+ const fixture={origin,bounds,roads:[
+  road(1,'University Way Northeast',[[0,-25],[0,0],[0,25]]),
+  road(2,'Northeast Test Street',[[-25,0],[0,0],[25,0]]),
+  road(3,'',[[6,4],[6,25]],'footway',{footway:'sidewalk'})
+ ],buildings:[]};
+ const surface={height:(x,z)=>triangleHeight(fixtureDEM.grid,fixtureDEM.grid.heights,x,z),wet:()=>false};
+ const clear=planAveWayfinding(fixture,surface,fixtureDEM,()=>false);
+ assert.equal(clear.length,1);
+ const first=clear[0],obstacle=[first.x+.60*Math.cos(first.aveYaw),first.z+.60*Math.sin(first.aveYaw)];
+ const reserved=(x,z,r)=>Math.hypot(x-obstacle[0],z-obstacle[1])<r;
+ assert.equal(reserved(first.x,first.z,.35),false);
+ assert.equal(reserved(first.x,first.z,.75),true);
+ const alternate=planAveWayfinding(fixture,surface,fixtureDEM,reserved);
+ assert.equal(alternate.length,1);
+ assert.ok(!alternate.some(s=>s.x===first.x&&s.z===first.z));
+ assert.ok(alternate.every(s=>!reserved(s.x,s.z,.75)));
+ let checked=0;
+ assert.equal(planAveWayfinding(fixture,surface,fixtureDEM,(x,z,r)=>{assert.equal(r,.75);checked++;return true;}).length,0);
+ assert.ok(checked>0);
+}
