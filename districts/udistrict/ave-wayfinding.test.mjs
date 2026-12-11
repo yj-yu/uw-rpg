@@ -61,7 +61,19 @@ const matrix=new T.Matrix4(),position=new T.Vector3();
 for(let i=0;i<sites.length;i++){
  pole.getMatrixAt(i,matrix);position.setFromMatrixPosition(matrix);
  assert.ok(Math.abs(position.x-sites[i].x)<.001&&Math.abs(position.z-sites[i].z)<.001);
- assert.ok(Math.abs(position.y-1.4-sites[i].y)<.001);
+ const s=sites[i];
+ pole.geometry.computeBoundingBox();
+ const base=position.y+pole.geometry.boundingBox.min.y;
+ const top=position.y+pole.geometry.boundingBox.max.y;
+ assert.ok(Math.abs(top-s.y-2.8)<.001);
+ assert.ok(Math.abs(base-s.y+.15)<.001);
+ // Every sampled perimeter point of the actual 8-sided pole is buried.
+ for(let j=0;j<8;j++){
+  const angle=j*Math.PI/4;
+  const x=s.x+.06*Math.cos(angle),z=s.z+.06*Math.sin(angle);
+  assert.equal(terrain.wet(x,z),false);
+  assert.ok(base<terrain.height(x,z)-.005);
+ }
 }
 assert.equal(addAveWayfinding(T,scene,world,terrain,dem,blocked,()=>({getContext:()=>null})).group,null);
 console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3,'closed blade triangles');
