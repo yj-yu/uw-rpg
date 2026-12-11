@@ -1,0 +1,112 @@
+// Raitt Hall, OSM way 26447626. Reference-only photographs; no copied pixels.
+// Reuses the existing UW building shell, material palette and Quad-edge algorithm
+// from tools/buildings/build_smith_hall.py (blob 0b8e30fc60e7ba3a4debba7946b78fd985dfaa9f).
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+export function refineRaitt(bytes,building,placement){
+  const fail=(ok,msg)=>{if(!ok)throw Error(msg)};
+  fail(building?.id===26447626&&building.tags?.name==='Raitt Hall'&&placement?.osm_id===26447626&&placement.file==='raitt-hall.glb','Raitt identity changed');
+  const ring=building.points,center=placement.center;
+  fail(ring.length===18&&ring[0].every((x,i)=>x===ring.at(-1)[i])&&center[0]===49.359&&center[1]===-325.875,'Raitt ring/anchor changed');
+  const local=ring.slice(0,-1).map(([x,z])=>[x-center[0],center[1]-z]);
+  const edges=local.map((p,i)=>[p,local[(i+1)%local.length]]);
+  if(edges.reduce((sum,[a,b])=>sum+a[0]*b[1]-a[1]*b[0],0)<0)edges.forEach(e=>e.reverse());
+  const lawn=[38-center[0],center[1]+225];
+  const front=edges.map(([a,b])=>{
+    const delta=b.map((x,i)=>x-a[i]),len=Math.hypot(...delta),t=delta.map(x=>x/len),mid=a.map((x,i)=>(x+b[i])/2),v=lawn.map((x,i)=>x-mid[i]);
+    return {len,t,mid,score:Math.max(0,(t[1]*v[0]-t[0]*v[1])/Math.hypot(...v))*len};
+  }).sort((a,b)=>b.score-a.score)[0];
+  const bays=Math.round(front.len/3.4),bay=front.len/bays,entry=(Math.floor(bays/2)+.5)*bay-front.len/2;
+  const portal=front.mid.map((x,i)=>x+front.t[i]*entry),t=front.t,inward=[-t[1],t[0]];
+  // Preserve the existing authored entry alignment rather than claim a surveyed facade.
+  const world=(u,y,d)=>[portal[0]+u*t[0]+d*inward[0],y,-(portal[1]+u*t[1]+d*inward[1])];
+  const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  fail(dv.getUint32(0,true)===0x46546c67&&dv.getUint32(4,true)===2&&dv.getUint32(8,true)===bytes.length,'Bad source GLB');
+  const n=dv.getUint32(12,true),binStart=28+n;
+  fail(dv.getUint32(16,true)===0x4e4f534a&&dv.getUint32(24+n,true)===0x004e4942&&binStart+dv.getUint32(20+n,true)===bytes.length,'Bad source GLB chunks');
+  let s='';for(let i=20;i<20+n;i+=4096)s+=String.fromCharCode(...bytes.slice(i,Math.min(i+4096,20+n)));
+  const j=JSON.parse(s),mesh=j.meshes[0],original=bytes.slice(binStart);
+  fail(j.scenes[j.scene].nodes.length===1&&j.nodes.length===1&&j.nodes[0].mesh===0&&!j.nodes[0].matrix&&!j.nodes[0].translation&&!j.nodes[0].rotation&&!j.nodes[0].scale&&mesh.primitives.length===6,'Unexpected native scene');
+  fail(j.materials.map(x=>x.name).join('|')==='Red brick|Buff cast stone|Recessed brick spandrels|Dark leaded glazing|Door panels|Green-gray roofing','Native materials changed');
+  const door=j.accessors[mesh.primitives[4].attributes.POSITION];
+  const p=world(0,2,-.49);
+  fail([0,2].every(k=>p[k]>=door.min[k]&&p[k]<=door.max[k]),'Authored portal no longer aligns');
+  const groups=new Map(),cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  function tri(mat,a,b,c){
+    const q=[a,b,c].map(v=>world(...v)),u=q[1].map((x,i)=>x-q[0][i]),v=q[2].map((x,i)=>x-q[0][i]),normal=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...normal);
+    fail(l>1e-8&&q.flat().every(Number.isFinite),'Degenerate gable triangle');
+    const g=groups.get(mat)??{pos:[],nor:[]};groups.set(mat,g);
+    for(const x of q){g.pos.push(...x);g.nor.push(...normal.map(n=>n/l))}
+  }
+  function prism(mat,poly,frontD,backD){
+    fail(backD>frontD,'Invalid depth');
+    // Counterclockwise profile; ear clipping keeps the stepped shoulders watertight.
+    if(poly.reduce((s,a,i)=>s+a[0]*poly[(i+1)%poly.length][1]-a[1]*poly[(i+1)%poly.length][0],0)<0)poly=[...poly].reverse();
+    const ids=poly.map((_,i)=>i),tris=[];
+    while(ids.length>3){
+      let ear=false;
+      for(let k=0;k<ids.length;k++){
+        const ia=ids[(k+ids.length-1)%ids.length],ib=ids[k],ic=ids[(k+1)%ids.length],a=poly[ia],b=poly[ib],c=poly[ic];
+        if(cross(a,b,c)<=1e-9)continue;
+        if(ids.some(i=>i!==ia&&i!==ib&&i!==ic&&cross(a,b,poly[i])>=-1e-9&&cross(b,c,poly[i])>=-1e-9&&cross(c,a,poly[i])>=-1e-9))continue;
+        tris.push([ia,ib,ic]);ids.splice(k,1);ear=true;break;
+      }
+      fail(ear,'Cannot triangulate gable profile');
+    }
+    tris.push(ids);
+    for(const [a,b,c] of tris){tri(mat,[...poly[a],frontD],[...poly[b],frontD],[...poly[c],frontD]);tri(mat,[...poly[c],backD],[...poly[b],backD],[...poly[a],backD])}
+    for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];tri(mat,[...a,frontD],[...a,backD],[...b,backD]);tri(mat,[...a,frontD],[...b,backD],[...b,frontD])}
+  }
+  const rect=(mat,x,y,w,h,f,b)=>prism(mat,[[x-w/2,y],[x+w/2,y],[x+w/2,y+h],[x-w/2,y+h]],f,b);
+  // Observed stepped shoulders, pale stone edging, and small rectangular openings.
+  // All dimensions and the roof tie-in are modeled estimates in metres.
+  const profile=[[-2.5,14.68],[2.5,14.68],[2.5,15.45],[1.9,15.45],[1.9,16.12],[1.32,16.12],[0,18.55],[-1.32,16.12],[-1.9,16.12],[-1.9,15.45],[-2.5,15.45]];
+  prism(0,profile,-.23,.42);
+  // Closed green-gray cross-gable volume, recessed behind the front stonework.
+  prism(5,[[-1.32,16.12],[1.32,16.12],[0,18.55]],.38,4.4);
+  for(let i=2;i<profile.length-1;i++){
+    const a=profile[i],b=profile[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy),q=[dy/l*.16,-dx/l*.16];
+    prism(1,[a,b,[b[0]+q[0],b[1]+q[1]],[a[0]+q[0],a[1]+q[1]]],-.36,.5);
+  }
+  rect(1,0,18.49,.22,.32,-.37,.28);
+  rect(1,0,14.78,5.06,.18,-.38,-.18);
+  for(const x of [-.76,0,.76]){
+    rect(1,x,15.05,.64,.71,-.31,-.20);
+    rect(3,x,15.14,.43,.52,-.345,-.30);
+  }
+  const added=[...groups.values()].reduce((s,g)=>s+g.pos.length/9,0);
+  const oldTriangles=mesh.primitives.reduce((s,p)=>s+j.accessors[p.indices].count/3,0);
+  let offset=original.length;const chunks=[original],all=[];
+  function floatAccessor(values,isPosition){
+    const data=new Uint8Array(values.length*4),dv=new DataView(data.buffer);values.forEach((v,i)=>dv.setFloat32(i*4,v,true));
+    const view=j.bufferViews.push({buffer:0,byteOffset:offset,byteLength:data.length,target:34962})-1;
+    chunks.push(data);offset+=data.length;
+    const a={bufferView:view,componentType:5126,count:values.length/3,type:'VEC3'};
+    if(isPosition){a.min=[0,1,2].map(k=>Math.min(...values.filter((_,i)=>i%3===k)));a.max=[0,1,2].map(k=>Math.max(...values.filter((_,i)=>i%3===k)));all.push(...values)}
+    return j.accessors.push(a)-1;
+  }
+  for(const [material,g] of groups)mesh.primitives.push({attributes:{POSITION:floatAccessor(g.pos,true),NORMAL:floatAccessor(g.nor,false)},material,mode:4});
+  j.buffers[0].byteLength=offset;
+  const js=JSON.stringify(j),jsonLength=(js.length+3)&~3;
+  fail([...js].every(c=>c.charCodeAt(0)<128),'Non-ASCII source JSON');
+  const out=new Uint8Array(28+jsonLength+offset),view=new DataView(out.buffer);
+  for(const [i,v] of [[0,0x46546c67],[4,2],[8,out.length],[12,jsonLength],[16,0x4e4f534a],[20+jsonLength,offset],[24+jsonLength,0x004e4942]])view.setUint32(i,v,true);
+  out.fill(32,20,20+jsonLength);for(let i=0;i<js.length;i++)out[20+i]=js.charCodeAt(i);
+  let p0=28+jsonLength;for(const chunk of chunks){out.set(chunk,p0);p0+=chunk.length}
+  fail(original.every((v,i)=>out[28+jsonLength+i]===v),'Native BIN changed');
+  const minY=Math.min(...all.filter((_,i)=>i%3===1)),maxY=Math.max(...all.filter((_,i)=>i%3===1));
+  fail(minY>=14.6&&maxY<22.8&&added>0,'Gable height exceeds existing silhouette');
+  return {out,report:{osmId:26447626,center,portal:world(0,0,0),originalBytes:bytes.length,retainedBinBytes:original.length,bytes:out.length,oldTriangles,addedTriangles:added,totalTriangles:oldTriangles+added,addedPrimitives:groups.size,minY,maxY}};
+}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
+  const root=new URL('../../../',import.meta.url),read=p=>readFileSync(new URL(p,root));
+  const source=read('assets/buildings/campus/raitt-hall.glb');
+  const hash=createHash('sha1').update('blob '+source.length+'\0').update(source).digest('hex');
+  if(hash!=='632e0834395152bf6dd4e30b77199233522ca5c3')throw Error('Native Raitt GLB changed; review before rebuilding');
+  const world=JSON.parse(read('data/world.json')),manifest=JSON.parse(read('assets/buildings/campus/landmarks.json'));
+  const args=process.argv.slice(2);if(args.length>1||(args.length===1&&args[0]!=='--write'))throw Error('Usage: build-raitt-portal-gable.mjs [--write]');
+  const result=refineRaitt(source,world.buildings.find(b=>b.id===26447626),manifest.models.find(b=>b.osm_id===26447626));
+  if(args[0]==='--write')writeFileSync(new URL('assets/buildings/gothic/raitt-portal-gable-review.glb',root),result.out);
+  console.log(JSON.stringify(result.report));
+}
