@@ -248,7 +248,9 @@ export function researchPlan(b) {
        // Avoid intersecting coplanar trim faces; glass remains unchanged.
        const railStart=.10+.05/2,railEnd=depth+.025-.155/2;
        for(const end of [-1,1]){
-        add("iebTrim",returnT,cy+end*(ht-.08)/2,railEnd-railStart,.05,.065,(railStart+railEnd)/2,angle+Math.PI/2);
+        // Seat the return rails against the underside of the head and top of the fascia.
+        // Matching outer faces must not overlap coplanarly with the widened caps.
+        add("iebTrim",returnT,cy+end*(ht/2-.075),railEnd-railStart,.05,.065,(railStart+railEnd)/2,angle+Math.PI/2);
         panels.at(-1).iebReturnRail=true;
        }
        // Continue the existing low front transom across the glazed return.
@@ -260,10 +262,9 @@ export function researchPlan(b) {
        }
        // UW Mark Stone exterior: a dark perimeter frames the projecting window.
        // Estimate a slim rear jamb at the wall-side end of each glazed return.
-       // Extend the rear post to the outer edges of both side rails.
-       // Its former height stopped at the rail centerlines, leaving a
-       // 25 mm notch at each outer corner. Retain the existing section.
-       add("iebTrim",returnT,cy,.05,ht-.03,.065,.10,angle+Math.PI/2);
+       // Fit the rear post between the enlarged head and fascia, flush with
+       // both return rails. Retain its section and wall-side position.
+       add("iebTrim",returnT,cy,.05,ht-.10,.065,.10,angle+Math.PI/2);
        panels.at(-1).iebReturnRearJamb=true;
        // Close the front/side glazing corner with a single deeper metal
        // jamb. The former narrow bar missed the return pane at its outer end.
