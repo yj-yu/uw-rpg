@@ -2308,3 +2308,30 @@ test('a separate mapped boundary two millimetres away remains contact-free',()=>
   assert.equal(p.waterApproachConflicts,undefined);
   assert.equal(p.localEntryGuidance.label,'Primary');
 });
+
+
+test('nearest shoreline numerical near-seam is not reported as a dry edge',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const z=20-5e-8;
+  const other={name:'Other water',level:5.669,outer:[[8,18],[12,18],[12,z],[8,z],[8,18]],holes:[]};
+  for(const polygons of [[lake,other],[other,lake]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterEvidence,undefined);
+    assert.equal(p.waterApproachConflicts,undefined);
+  }
+});
+test('fixed shoreline edge uses the same numerical near-contact guard as walking profiles',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  for(const gap of [5e-8,.002]){
+    const z=20-gap;
+    const other={name:'Other water',level:5.669,outer:[[24,18],[26,18],[26,z],[24,z],[24,18]],holes:[]};
+    for(const polygons of [[lake,other],[other,lake]]){
+      const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+      assert.equal(p.waterEvidence.mappedBoundaryDistanceMetres,20);
+      assert.equal(p.waterEvidence.mappedBoundaryAxisDegrees,gap<1e-7?undefined:90);
+      assert.equal(p.waterApproachConflicts,undefined);
+    }
+  }
+});
