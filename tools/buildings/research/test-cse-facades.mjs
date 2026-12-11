@@ -1732,7 +1732,7 @@ for(const b of hits){
    const sides=pair.map(a=>(a.x-box.x)*ux+(a.z-box.z)*uz);
    assert(sides[0]*sides[1]<0);
    for(const g of pair){
-    const jamb=p.panels.filter(q=>q.iebReturnRearJamb&&q.mat==='iebTrim'&&q.w===.05&&q.d===.065&&Math.abs(q.ht-g.ht-.05)<1e-7&&q.angle===g.angle&&q.y===g.y&&
+    const jamb=p.panels.filter(q=>q.iebReturnRearJamb&&q.mat==='iebTrim'&&q.w===.05&&q.d===.065&&Math.abs(q.ht-g.ht+.02)<1e-7&&q.angle===g.angle&&q.y===g.y&&
      Math.abs(q.x-g.x+.175*Math.sin(box.angle))<1e-7&&Math.abs(q.z-g.z+.175*Math.cos(box.angle))<1e-7);
     assert.equal(jamb.length,1);
     // The front corner jamb overlaps both glass planes; no unframed seam.
@@ -1751,7 +1751,7 @@ for(const b of hits){
     assert(normal(corner)-corner.d/2<.245+.055/2);
     assert(normal(corner)+corner.d/2>.245-.055/2);
     const rails=p.panels.filter(q=>q.iebReturnRail&&q.angle===g.angle&&
-     Math.abs(along(q)-along(g))<1e-7&&Math.abs(normal(q)-normal(g))<.01&&Math.abs(Math.abs(q.y-g.y)-g.ht/2)<1e-7);
+     Math.abs(along(q)-along(g))<1e-7&&Math.abs(normal(q)-normal(g))<.01&&Math.abs(Math.abs(q.y-g.y)-(g.ht/2-.035))<1e-7);
     assert.equal(rails.length,2);
     assert((rails[0].y-g.y)*(rails[1].y-g.y)<0);
     for(const q of rails){
@@ -1778,7 +1778,7 @@ for(const b of hits){
    }
    const fascia=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.18&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-(box.y-(box.ht-.08)/2-.04))<1e-7);
-   assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.05)<1e-7);
+   assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.101)<1e-7);
    const head=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.10&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-box.y-(box.ht-.08)/2)<1e-7);
    assert.equal(head.length,1);
@@ -1787,8 +1787,18 @@ for(const b of hits){
    assert.equal(front.length,4);
    assert.equal(front.filter(q=>q.iebPopoutMullion).length,2);
    for(const cap of [head[0],fascia[0]]){
+    // The cap and fascia cover the outside of the two 65 mm side rails.
+    for(const g of pair)assert(Math.abs(cap.w/2-Math.abs(along(g))-.065/2)<1e-7);
     assert(Math.abs(normal(cap)-cap.d/2+.245)<1e-7);
     for(const q of front)assert(Math.abs(normal(cap)+cap.d/2-normal(q)-q.d/2)<1e-7);
+   }
+   const sideTrim=p.panels.filter(q=>(q.iebReturnRail||q.iebReturnRearJamb)&&Math.abs(q.angle-box.angle-Math.PI/2)<1e-8&&pair.some(g=>Math.abs(along(q)-along(g))<1e-7)&&Math.abs(q.y-box.y)<box.ht/2&&Math.abs(normal(q))<.4);
+   assert.equal(sideTrim.length,6);
+   const upper=head[0].y-head[0].ht/2,lower=fascia[0].y+fascia[0].ht/2;
+   for(const q of sideTrim){
+    assert(q.y+q.ht/2<=upper+1e-7&&q.y-q.ht/2>=lower-1e-7);
+    if(q.iebReturnRearJamb||q.y>box.y)assert(Math.abs(q.y+q.ht/2-upper)<1e-7);
+    if(q.iebReturnRearJamb||q.y<box.y)assert(Math.abs(q.y-q.ht/2-lower)<1e-7);
    }
    for(const q of front){
     assert(Math.abs(q.y+q.ht/2-(head[0].y-head[0].ht/2))<1e-7);
@@ -3240,7 +3250,7 @@ assert.equal(researchProfile({id:762382399,tags:{ref:'LSB'}}),null);
   assert.equal(matching.length,1);
   const q=matching[0];
   assert(!seen.has(q));seen.add(q);
-  const pair=rails.filter(b=>b.angle===a.angle&&Math.abs(u(b))<1e-7&&Math.abs(v(b)-v(q))<1e-7&&Math.abs(Math.abs(b.y-a.y)-a.ht/2)<1e-7);
+  const pair=rails.filter(b=>b.angle===a.angle&&Math.abs(u(b))<1e-7&&Math.abs(v(b)-v(q))<1e-7&&Math.abs(Math.abs(b.y-a.y)-(a.ht/2-.035))<1e-7);
   assert.equal(pair.length,2);
   assert.equal(q.mat,"iebTrim");assert.equal(q.ht,.05);assert.equal(q.d,.065);
   assert(q.d>a.d);

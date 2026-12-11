@@ -29,10 +29,19 @@ export function validateGrid(g){
 // Shared publication/runtime contract for the real Seattle world. Keep the
 // low-level KAIST-derived mesh usable with small synthetic test grids.
 export function verifyWorldTerrainCompatibility(world,terrain){
- for(const field of ['origin','bounds']){
-  if(JSON.stringify(world?.[field])!==JSON.stringify(terrain?.[field]))
+ // Compare actual finite coordinates rather than JSON serialization, which
+ // collapses NaN, Infinity and sparse array slots to null. Both snapshots
+ // must contain an explicit georeference before sharing the terrain mesh.
+ for(const [field,length] of [['origin',2],['bounds',4]]){
+  const a=world?.[field],b=terrain?.[field];
+  if(a?.length!==length||b?.length!==length||
+     !denseEvery(a,Number.isFinite)||!denseEvery(b,Number.isFinite)||
+     a.some((value,i)=>value!==b[i]))
    throw Error('Seattle world/terrain '+field+' mismatch');
  }
+ const [lon,lat]=world.origin,[south,west,north,east]=world.bounds;
+ if(!(south<lat&&lat<north&&west<lon&&lon<east&&south>=-90&&north<=90&&west>=-180&&east<=180))
+  throw Error('Invalid Seattle terrain bounds');
  const g=terrain?.grid;
  if(!g||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<500||g.nz<500||
     !Number.isFinite(g.dx)||!Number.isFinite(g.dz)||g.dx<=0||g.dz<=0||g.dx>4.01||g.dz>4.01)

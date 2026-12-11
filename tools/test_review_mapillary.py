@@ -1,12 +1,14 @@
 """Offline Seattle Mapillary ranking regressions; no network or token."""
 import math
+import hashlib
 import unittest
 import io
 import json
 from unittest.mock import patch
 
 from review_mapillary import (candidates, camera_heading, image_coordinates,
-                              review_selection, with_live_landmarks, fetch_metadata, creator_username, index_images)
+                              review_selection, with_live_landmarks, fetch_metadata, creator_username, index_images,
+                              verify_world_snapshot, jpeg_sha256)
 
 ORIGIN = [-122.308, 47.655]
 SCALE = 111320 * math.cos(math.radians(ORIGIN[1]))
@@ -169,6 +171,40 @@ class DetailResponseTest(unittest.TestCase):
     def test_missing_or_malformed_creator_not_credited(self):
         for creator in (None, [], {"username": 7}, {"username": "  "}):
             self.assertIsNone(creator_username({"creator": creator}))
+
+
+class SnapshotTest(unittest.TestCase):
+    def test_matching_snapshot(self):
+        world = b'{"origin": [-122.308, 47.655]}'
+        digest = hashlib.sha256(world).hexdigest()
+        self.assertEqual(verify_world_snapshot(world, {"world_sha256": digest, "images": []}), digest)
+
+    def test_changed_or_unpinned_snapshot_is_rejected(self):
+        world = b'{"origin": [-122.308, 47.655]}'
+        digest = hashlib.sha256(world).hexdigest()
+        for inventory in ({"images": []}, {"world_sha256": digest, "images": []}, None):
+            with self.subTest(inventory=inventory):
+                with self.assertRaisesRegex(ValueError, "world snapshot mismatch"):
+                    verify_world_snapshot(world + b'\n', inventory)
+
+    def test_invalid_images_rejected(self):
+        world = b'{}'
+        with self.assertRaisesRegex(ValueError, "missing image list"):
+            verify_world_snapshot(world, {"world_sha256": hashlib.sha256(world).hexdigest(), "images": {}})
+
+
+class JpegIntegrityTest(unittest.TestCase):
+    def test_complete_framing_records_exact_bytes(self):
+        payload = b"\xff\xd8\xfffixture\xff\xd9"
+        self.assertEqual(jpeg_sha256(payload), hashlib.sha256(payload).hexdigest())
+        self.assertNotEqual(jpeg_sha256(payload), jpeg_sha256(payload.replace(b"fixture", b"changed")))
+
+    def test_truncated_or_oversized_payload_is_rejected(self):
+        for payload in (b"", b"not an image", b"\xff\xd8\xff", b"\xff\xd8\xffpartial",
+                        b"\xff\xd8\xff" + b"x" * (8 * 1024 * 1024) + b"\xff\xd9"):
+            with self.subTest(length=len(payload)):
+                with self.assertRaisesRegex(ValueError, "invalid or incomplete JPEG"):
+                    jpeg_sha256(payload)
 
 
 if __name__ == "__main__":

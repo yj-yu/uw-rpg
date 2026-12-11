@@ -451,8 +451,9 @@ function simpleBoundary(r) {
 // orientation test can miss a shared diagonal edge by roundoff alone.
 // This tolerance is numerical only (0.1 micrometre, far below the
 // imported millimetre coordinates), not an expansion of water geometry.
+const mappedBoundaryEpsilon=1e-7;
 function pointOnMappedBoundary(p,r) {
-  const epsilon=1e-7;
+  const epsilon=mappedBoundaryEpsilon;
   for(let i=1;i<r.length;i++){
     const a=r[i-1],b=r[i],dx=b[0]-a[0],dz=b[1]-a[1];
     const length=Math.hypot(dx,dz);
@@ -484,7 +485,18 @@ function segmentMappedWaterStatus(a,b,polygon) {
   for(const r of [polygon.outer,...polygon.holes]){
     for(let i=1;i<r.length;i++){
       const c=r[i-1],d=r[i];
-      if(!boundarySegmentsTouch(a,b,c,d))continue;
+      if(!boundarySegmentsTouch(a,b,c,d)){
+        // The sampled entry is interpolated. Apply the existing numerical
+        // boundary tolerance to near contacts at either segment's endpoints,
+        // including a short mapped edge wholly between approach samples.
+        // Do not create crossing cuts or infer wet ground from proximity.
+        const e=mappedBoundaryEpsilon;
+        if(Math.max(a[0],b[0])+e>=Math.min(c[0],d[0])&&Math.min(a[0],b[0])-e<=Math.max(c[0],d[0])&&
+           Math.max(a[1],b[1])+e>=Math.min(c[1],d[1])&&Math.min(a[1],b[1])-e<=Math.max(c[1],d[1])&&
+           (pointOnMappedBoundary(a,[c,d])||pointOnMappedBoundary(b,[c,d])||
+            pointOnMappedBoundary(c,[a,b])||pointOnMappedBoundary(d,[a,b])))contact=true;
+        continue;
+      }
       contact=true;
       const ex=d[0]-c[0],ez=d[1]-c[1],cx=c[0]-a[0],cz=c[1]-a[1];
       const cross=dx*ez-dz*ex;
@@ -576,8 +588,9 @@ function attachWaterEvidence(target, terrain, world) {
     for(let i=1;i<points.length;i++){
       const a=points[i-1],b=points[i];
       for(const part of parts){
-        if(Math.max(a[0],b[0])<part.minX||Math.min(a[0],b[0])>part.maxX||
-           Math.max(a[1],b[1])<part.minZ||Math.min(a[1],b[1])>part.maxZ)continue;
+        const e=mappedBoundaryEpsilon;
+        if(Math.max(a[0],b[0])+e<part.minX||Math.min(a[0],b[0])-e>part.maxX||
+           Math.max(a[1],b[1])+e<part.minZ||Math.min(a[1],b[1])-e>part.maxZ)continue;
         if(!validPart(part)){conflict=true;continue;}
         // Once blocked, only topology diagnostics are still needed.
         if(conflict)continue;

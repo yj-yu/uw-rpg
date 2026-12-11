@@ -2284,3 +2284,27 @@ test('a seam at one equally near point cannot mask invalid topology at another',
     assert.equal(p.waterApproachConflicts,undefined);
   }
 });
+
+
+test('numerical near-contact between DEM samples qualifies the mapped entry without inventing wet ground',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  // Synthetic numerical stress: the 0.05 micrometre offset is far below
+  // the imported NHD millimetre scale, not a new real-world water width.
+  const z=5e-8;
+  const edge={name:'Other water',level:5.669,outer:[[6.2,z],[6.3,z],[6.3,1],[6.2,1],[6.2,z]],holes:[]};
+  for(const outer of [edge.outer,edge.outer.slice().reverse()]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{...edge,outer}]});
+    assert.deepEqual(p.waterApproachBoundaryContacts,['Primary']);
+    assert.equal(p.waterApproachConflicts,undefined);
+    assert.equal(p.localEntryGuidance.label,'Alternative');
+  }
+});
+test('a separate mapped boundary two millimetres away remains contact-free',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const z=.002;
+  const edge={name:'Other water',level:5.669,outer:[[6.2,z],[6.3,z],[6.3,1],[6.2,1],[6.2,z]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[edge]});
+  assert.equal(p.waterApproachBoundaryContacts,undefined);
+  assert.equal(p.waterApproachConflicts,undefined);
+  assert.equal(p.localEntryGuidance.label,'Primary');
+});
