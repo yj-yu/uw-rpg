@@ -259,7 +259,11 @@ export function researchPlan(b) {
        }
        // UW Mark Stone exterior: a dark perimeter frames the projecting window.
        // Estimate a slim rear jamb at the wall-side end of each glazed return.
-       add("iebTrim",returnT,cy,.05,ht-.08,.065,.10,angle+Math.PI/2);
+       // Extend the rear post to the outer edges of both side rails.
+       // Its former height stopped at the rail centerlines, leaving a
+       // 25 mm notch at each outer corner. Retain the existing section.
+       add("iebTrim",returnT,cy,.05,ht-.03,.065,.10,angle+Math.PI/2);
+       panels.at(-1).iebReturnRearJamb=true;
        // Close the front/side glazing corner with a single deeper metal
        // jamb. The former narrow bar missed the return pane at its outer end.
        // UW Mark Stone photo shows continuous dark perimeter framing;
