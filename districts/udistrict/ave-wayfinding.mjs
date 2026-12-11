@@ -121,14 +121,18 @@ function emptyMount(scene,sites){
 export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()=>document.createElement('canvas')){
  const sites=planAveWayfinding(world,terrain,dem,blocked);
  if(!sites.length)return emptyMount(scene,sites);
- const canvas=makeCanvas();canvas.width=512;canvas.height=128*sites.length;
+ const canvas=makeCanvas();canvas.width=1024;canvas.height=2**Math.ceil(Math.log2(128*sites.length));
  const ctx=canvas.getContext('2d');if(!ctx)return emptyMount(scene,sites);
+ // Two blades per power-of-two atlas row, separated by green gutters.
+ const cell=i=>({x:(i%2)*512+16,y:Math.floor(i/2)*128+32});
+ const artWidth=480,artHeight=64;
+ ctx.fillStyle='#21654b';ctx.fillRect(0,0,canvas.width,canvas.height);
  const labels=sites.flatMap(s=>[s.aveLabel,s.crossLabel]);
  labels.forEach((name,i)=>{
-  const y=i*64;ctx.fillStyle='#21654b';ctx.fillRect(0,y,512,64);
-  ctx.strokeStyle='#edf3e9';ctx.lineWidth=3;ctx.strokeRect(4,y+4,504,56);
+  const {x,y}=cell(i);
+  ctx.strokeStyle='#edf3e9';ctx.lineWidth=3;ctx.strokeRect(x+4,y+4,artWidth-8,artHeight-8);
   ctx.fillStyle='#ffffff';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font='bold 34px sans-serif';ctx.fillText(name,256,y+32,490);
+  ctx.font='bold 34px sans-serif';ctx.fillText(name,x+artWidth/2,y+artHeight/2,artWidth-22);
  });
  const group=new T.Group();group.name='The Ave OSM wayfinding (illustrative poles)';
  // Bury the lower end beneath the accepted local DEM slope instead of
@@ -144,7 +148,8 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
   const dx=Math.cos(yaw),dz=Math.sin(yaw),w=.62,nx=-dz*.012,nz=dx*.012,k=positions.length/3,side=reverse?-1:1;
   for(const [u,v] of [[-w,-.105],[w,-.105],[w,.105],[-w,.105]]){
    positions.push(s.x+dx*u+nx*side,s.y+y+v,s.z+dz*u+nz*side);
-   const u0=(u+w)/(2*w);uv.push(reverse?1-u0:u0,1-(row*64+(v<0?63:1))/canvas.height);
+   const {x:atlasX,y:atlasY}=cell(row),u0=(u+w)/(2*w);
+   uv.push((atlasX+1+(reverse?1-u0:u0)*(artWidth-2))/canvas.width,1-(atlasY+(v<0?artHeight-1:1))/canvas.height);
   }
   indices.push(...(reverse?[k,k+2,k+1,k,k+3,k+2]:[k,k+1,k+2,k,k+2,k+3]));
   return k;
@@ -153,7 +158,8 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
   const front=face(s,y,yaw,row,false),back=face(s,y,yaw,row,true);
   // Close the 24 mm gap with four flat-shaded edges, sharing the atlas and
   // material. Sample the plain green margin rather than stretching lettering.
-  const edgeU=1.5/canvas.width,edgeV=1-(row*64+1.5)/canvas.height;
+  const {x,y:atlasY}=cell(row);
+  const edgeU=(x+1.5)/canvas.width,edgeV=1-(atlasY+1.5)/canvas.height;
   for(let i=0;i<4;i++){
    const next=(i+1)%4,k=positions.length/3;
    for(const vertex of [front+next,front+i,back+i,back+next]){
@@ -167,7 +173,7 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
  });
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere();
- const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.anisotropy=4;
  const signs=new T.Mesh(geo,new T.MeshStandardMaterial({map,roughness:.86}));
  signs.name='Mapped Seattle street-name blades';group.add(signs);
  let disposed=false;
