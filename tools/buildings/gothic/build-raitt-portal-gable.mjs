@@ -128,6 +128,11 @@ export function refineRaitt(bytes,building,placement,variant='dormers'){
       prism(1,[[x-.105,18.91],[x+.105,18.91],[x+.105,19.02],[x,19.28],[x-.105,19.02]],.40,.78);
       for(const sign of [-1,1])rect(1,x+sign*.2625,16.49,.455,.07,.235,.31);
       rect(1,x,15.63,1.40,.15,.25,.50);
+      // Historic south photograph (1958, p. 20) shows pale raised window
+      // surrounds. These shallow terracotta jambs and drip hood approximate
+      // that relief; sizes are estimates and the native palette is retained.
+      for(const sign of [-1,1])rect(1,x+sign*.615,15.78,.10,1.39,.25,.39);
+      rect(1,x,17.17,1.42,.105,.19,.39);
       // Apron plus two side strips end where the native roof meets the dormer eaves.
       flashing(x-1.23,x+1.23,.20,.50);
       flashing(x-1.23,x-1.04,.50,2.48);
