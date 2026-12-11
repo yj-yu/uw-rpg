@@ -967,6 +967,25 @@ function buildStorefrontMesh(T,scene,plans,height,grid){
 // Safe integration adapter: use the full validated NAVD88 grid, not
 // makeTerrain().grid (which intentionally omits its origin). The runtime
 // height callback remains authoritative for terrain and wall placement.
+// Three.js can replace BufferAttributes or change draw ranges/groups without
+// replacing the BufferGeometry object. Retain a lightweight render lease so
+// integration cannot mistake a clipped or re-uploaded overlay for the original.
+function overlayRenderState(geometry){
+ const buffers=['position','normal','color'].map(name=>geometry.getAttribute(name));
+ buffers.push(geometry.getIndex());
+ return {
+  buffers:buffers.map(attribute=>[attribute,attribute?.array,attribute?.version,attribute?.count,attribute?.itemSize,attribute?.normalized]),
+  groups:geometry.groups.map(({start,count,materialIndex})=>[start,count,materialIndex]),
+  range:[geometry.drawRange.start,geometry.drawRange.count]
+ };
+}
+function sameOverlayRenderState(geometry,previous){
+ const current=overlayRenderState(geometry);
+ const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+ return same(current.range,previous.range)&&
+  current.groups.length===previous.groups.length&&current.groups.every((g,i)=>same(g,previous.groups[i]))&&
+  current.buffers.every((b,i)=>same(b,previous.buffers[i]));
+}
 const surveyedMounts=new WeakMap();
 export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  const previous=surveyedMounts.get(scene);
@@ -1025,6 +1044,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
   // The integration caller can replace render resources on the same mesh.
   // Do not certify foreign geometry/materials as the surveyed overlay.
   if(!identityInScene(mesh)||mesh.geometry!==previous.geometry||
+     !sameOverlayRenderState(mesh.geometry,previous.renderState)||
      !Array.isArray(mesh.material)||mesh.material.length!==previous.materials.length||
      previous.materials.some((material,i)=>mesh.material[i]!==material))return empty();
  }
@@ -1131,7 +1151,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
  if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
   position:pos,positionVersion:pos.version,index,indexVersion:index.version,planKey,surveyKey,result,
-  geometry:result.mesh.geometry,materials:result.mesh.material.slice()});
+  geometry:result.mesh.geometry,renderState:overlayRenderState(result.mesh.geometry),materials:result.mesh.material.slice()});
  return result;
 }
 
