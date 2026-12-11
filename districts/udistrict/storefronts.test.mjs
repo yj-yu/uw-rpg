@@ -2520,3 +2520,19 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  }
  assert.ok(!storefrontVertices([{...p,residential:false}],()=>0).colors.some((v,i)=>i%9===0&&v===.195));
 }
+
+
+// Raised apartment jambs and the central stile stop below the opaque head.
+// The backing frame, mapped footprint and full-height retail transom remain.
+{
+ const p={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+ for(const plan of [p,{...p,a:p.q,q:p.a},{...p,residential:false}]){
+  const mesh=storefrontVertices([plan],()=>0);
+  for(const [color,depth] of [[.17,.055],[.18,.060]]){
+   const vertices=mesh.materialIndices[1].filter(i=>mesh.colors[i*3]===color);
+   assert.ok(vertices.length>0);
+   assert.ok(Math.abs(Math.max(...vertices.map(i=>mesh.positions[i*3+1]))-(plan.residential?2.745:2.815))<1e-8);
+   assert.ok(Math.abs(Math.min(...vertices.map(i=>mesh.positions[i*3+2]))+depth)<1e-8);
+  }
+ }
+}

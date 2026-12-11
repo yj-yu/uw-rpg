@@ -754,6 +754,9 @@ export function storefrontVertices(plans,height,grid){
    // not continuous commercial display glazing. Reuse the common shell
    // tint and quad emitter; 1.8 m is a generic art width, not a survey.
    const windowL=l+inset,windowR=r-inset;
+   // Keep raised residential jambs and center stile below the solid head frame.
+   // The existing retail transom and its full-height metalwork are unchanged.
+   const hardwareTop=p.residential?openingTop:band;
    if(inset>1e-9){
     quad(l,windowL,glassBottom,glassBottom,band,band,header);
     quad(windowR,r,glassBottom,glassBottom,band,band,header);
@@ -764,7 +767,7 @@ export function storefrontVertices(plans,height,grid){
    for(const [left,right] of [[windowL+.006,windowL+f-.006],[windowR-f+.006,windowR-.006]]){
     // Reuse the center stile's existing chamfer profile on the outer jambs.
     // Generic 4 mm corners remain inside the original frame envelope.
-    metalProjection(left,right,glassBottom+.015,band-.015,.055,palette.jambDepth,1,0,0,.004);
+    metalProjection(left,right,glassBottom+.015,hardwareTop-.015,.055,palette.jambDepth,1,0,0,.004);
    }
    // Split wide glazing into two panes with a continuous central metal stile.
    // Partition rather than overlay the original rectangles: no z-fighting,
@@ -831,7 +834,7 @@ export function storefrontVertices(plans,height,grid){
    // inside the mapped bay and clear of the sill/header; no new collision.
    // Soften the full-height exposed corners with a 4 mm chamfer. This is
    // generic hardware, not a measured Seattle frame profile.
-   metalProjection(mid-half+.003,mid+half-.003,glassBottom+.015,band-.015,.060,palette.stileDepth,1,0,0,.004);
+   metalProjection(mid-half+.003,mid+half-.003,glassBottom+.015,hardwareTop-.015,.060,palette.stileDepth,1,0,0,.004);
    // Reuse the existing vertex-color gradient for a restrained shadow
    // under the upper trim, keeping the top flush with the common shell tint.
    // KAIST district-buildings.js uses masonry atlas mortar gaps.

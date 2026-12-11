@@ -120,6 +120,27 @@ class NHDSourceGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Non-finite'):
             source_geometry({'geometry': {'type': 'LineString', 'coordinates': [[0, 0], [1, float('nan')], [2, 2]]}}, 'LineString')
 
+    def test_non_geographic_coordinates(self):
+        for coords in ([(-122.31, 47.65), (47.65, -122.31)],
+                       [(-122.31, 47.65), (550000, 5280000)]):
+            with self.subTest(coords=coords), self.assertRaisesRegex(RuntimeError, 'EPSG:4326'):
+                source_geometry({'geometry': mapping(LineString(coords))}, 'LineString')
+
+    def test_displaced_source_record(self):
+        clip=box(-122.33,47.64,-122.29,47.67)
+        for geom, kind in [(box(-123,47.64,-122.9,47.67), 'Polygon'),
+                           (LineString([(-122.5,47.6),(-122.4,47.7)]), 'LineString')]:
+            with self.subTest(kind=kind), self.assertRaisesRegex(RuntimeError, 'query bounds'):
+                source_geometry({'geometry':mapping(geom)}, kind, clip)
+
+    def test_boundary_and_crossing_records(self):
+        clip=box(-122.33,47.64,-122.29,47.67)
+        for geom, kind in [(box(-122.34,47.65,-122.32,47.66), 'Polygon'),
+                           (LineString([(-122.34,47.65),(-122.28,47.65)]), 'LineString'),
+                           (LineString([(-122.34,47.65),(-122.33000005,47.65)]), 'LineString')]:
+            with self.subTest(kind=kind):
+                self.assertTrue(source_geometry({'geometry':mapping(geom)}, kind, clip).equals(geom))
+
     def test_degenerate_line(self):
         with self.assertRaisesRegex(RuntimeError, 'Unusable'):
             source_geometry({'geometry': mapping(LineString([(0, 0), (0, 0)]))}, 'LineString')
