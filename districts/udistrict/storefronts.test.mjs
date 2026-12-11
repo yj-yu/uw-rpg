@@ -2735,3 +2735,37 @@ if(process.argv.includes('--three')){
  assert.equal(high.mesh.layers.mask,terrain.ground.layers.mask);
  assert.equal(releaseSurveyedStorefronts(scene),true);
 }
+
+
+// Shared DEM uses one visible color-writing material and no material groups.
+// Three.js skips an ungrouped mesh when a material array is assigned.
+if(process.argv.includes('--three')){
+ const T=await import('three'),{makeTerrain,verifyWorldTerrainCompatibility}=await import('../../systems/terrain.js');
+ verifyWorldTerrainCompatibility(world,dem);
+ const scene=new T.Scene(),terrain=makeTerrain(T,scene,dem,undefined,world.waterways);
+ const ids=new Set(planStorefronts(world).map(p=>p.id));
+ const ground=terrain.ground,material=ground.material;
+ assert.equal(ground.geometry.groups.length,0);
+ const overlay=mountSurveyedStorefronts(T,scene,world,terrain,dem,ids);
+ assert.ok(overlay.count>0);
+ for(const invalid of [[material],[],null]){
+  ground.material=invalid;
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+  assert.equal(overlay.mesh.visible,false);
+  ground.material=material;
+  assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).mesh,overlay.mesh);
+  assert.equal(overlay.mesh.visible,true);
+ }
+ material.colorWrite=false;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+ assert.equal(overlay.mesh.visible,false);
+ material.colorWrite=true;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).mesh,overlay.mesh);
+ assert.equal(overlay.mesh.visible,true);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ ground.material=[material];
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+ ground.material=material;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,overlay.count);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+}

@@ -1037,7 +1037,11 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  const ground=terrain.ground;
  // The shared DEM is a single-material mesh. A hidden mesh or material
  // must suspend the frontage too, even if its CPU buffers still agree.
- if(!identityInScene(ground)||ground.visible===false||ground.material?.visible===false)return empty();
+ // A material array uses geometry groups, while the shared ground has none.
+// A missing or depth-only material also cannot draw its visible support.
+ if(!identityInScene(ground)||ground.visible===false||!ground.material||
+    Array.isArray(ground.material)||ground.material.visible===false||
+    ground.material.colorWrite===false)return empty();
  // Match camera visibility to the supporting terrain. Three.js layers are
  // bit masks, including signed bit 31; a zero mask renders in no camera.
  const groundMask=ground.layers?.mask;
