@@ -612,6 +612,17 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  const mesh=addVillagePaving(T,scene,roads,()=>0),g=mesh.geometry,uv=g.attributes.uv,p=g.attributes.position;
  assert.equal(g.groups.length,2);assert.equal(g.groups[0].materialIndex,0);assert.equal(g.groups[1].materialIndex,1);
  assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),p.count);
+ // KAIST road-material depth bias affects rasterization, never DEM or UVs.
+ for(const material of mesh.material){
+  assert.equal(material.polygonOffset,true);
+  assert.equal(material.polygonOffsetFactor,-1);
+  assert.equal(material.polygonOffsetUnits,-2);
+ }
+ const baseline=pavingGeometry(T,roads,()=>0);
+ for(const name of ['position','normal','color','uv'])
+  assert.deepEqual(g.attributes[name].array,baseline.attributes[name].array);
+ assert.deepEqual(g.groups,baseline.groups);
+ baseline.dispose();
  const aggregate=mesh.material[0].map;
  assert.equal(mesh.material[0].bumpMap,aggregate);
  assert.equal(mesh.material[0].bumpScale,.004);
