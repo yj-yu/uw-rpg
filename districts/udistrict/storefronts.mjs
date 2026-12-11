@@ -1038,6 +1038,10 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  // The shared DEM is a single-material mesh. A hidden mesh or material
  // must suspend the frontage too, even if its CPU buffers still agree.
  if(!identityInScene(ground)||ground.visible===false||ground.material?.visible===false)return empty();
+ // Match camera visibility to the supporting terrain. Three.js layers are
+ // bit masks, including signed bit 31; a zero mask renders in no camera.
+ const groundMask=ground.layers?.mask;
+ if(!Number.isInteger(groundMask)||groundMask===0)return empty();
  // The overlay also uses baked Seattle coordinates. A caller may move it
  // independently of the validated terrain between integration retries.
  // Never return a displaced overlay as an aligned surveyed mount.
@@ -1045,7 +1049,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
   const mesh=previous.result.mesh;
   // The integration caller can replace render resources on the same mesh.
   // Do not certify foreign geometry/materials as the surveyed overlay.
-  if(!identityInScene(mesh)||mesh.geometry!==previous.geometry||
+  if(!identityInScene(mesh)||mesh.layers.mask!==groundMask||mesh.geometry!==previous.geometry||
      !sameOverlayRenderState(mesh.geometry,previous.renderState)||
      !Array.isArray(mesh.material)||mesh.material.length!==previous.materials.length||
      previous.materials.some((material,i)=>mesh.material[i]!==material))return empty();
@@ -1158,6 +1162,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
   return previous.result;
  }
  const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
+ if(result.mesh)result.mesh.layers.mask=groundMask;
  if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
   position:pos,positionVersion:pos.version,index,indexVersion:index.version,planKey,surveyKey,result,
   geometry:result.mesh.geometry,renderState:overlayRenderState(result.mesh.geometry),materials:result.mesh.material.slice()});

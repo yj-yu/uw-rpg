@@ -2695,3 +2695,43 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
   assert.equal(head(m).length%42,0);
  }
 }
+
+
+// Actual shared Seattle terrain (including NHD wetness), not a synthetic
+// PlaneGeometry fixture. Camera layers must not show a floating overlay.
+if(process.argv.includes('--three')){
+ const T=await import('three'),{makeTerrain,verifyWorldTerrainCompatibility}=await import('../../systems/terrain.js');
+ verifyWorldTerrainCompatibility(world,dem);
+ const scene=new T.Scene(),terrain=makeTerrain(T,scene,dem,undefined,world.waterways);
+ const ids=new Set(planStorefronts(world).map(p=>p.id));
+ terrain.ground.layers.set(4);
+ const overlay=mountSurveyedStorefronts(T,scene,world,terrain,dem,ids);
+ assert.deepEqual(overlay.ids,storefrontVertices(planStorefronts(world,ids),terrain.height,dem.grid).ids);
+ assert.ok(overlay.count>0);
+ assert.equal(overlay.mesh.layers.mask,terrain.ground.layers.mask);
+ const camera=new T.PerspectiveCamera();
+ camera.layers.set(0);
+ assert.equal(camera.layers.test(overlay.mesh.layers),false);
+ assert.equal(camera.layers.test(terrain.ground.layers),false);
+ camera.layers.set(4);
+ assert.equal(camera.layers.test(overlay.mesh.layers),true);
+ assert.equal(camera.layers.test(terrain.ground.layers),true);
+ terrain.ground.layers.set(6);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+ assert.equal(overlay.mesh.visible,false);
+ terrain.ground.layers.set(4);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).mesh,overlay.mesh);
+ assert.equal(overlay.mesh.visible,true);
+ overlay.mesh.layers.set(2);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+ overlay.mesh.layers.set(4);
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).mesh,overlay.mesh);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ terrain.ground.layers.disableAll();
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,ids).count,0);
+ terrain.ground.layers.set(31);
+ const high=mountSurveyedStorefronts(T,scene,world,terrain,dem,ids);
+ assert.equal(high.count,overlay.count);
+ assert.equal(high.mesh.layers.mask,terrain.ground.layers.mask);
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+}

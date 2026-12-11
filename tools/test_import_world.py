@@ -470,5 +470,57 @@ class OverpassTests(unittest.TestCase):
             self.assertEqual(provider.call_count, 5)
 
 
+class MapillaryResponseTests(unittest.TestCase):
+    def test_valid_rows_preserve_public_creator_and_review_status(self):
+        rows = world.mapillary_rows({"data": [
+            {"id": "123", "creator": {"id": "7", "username": "photographer",
+                                      "unexpected": "not for publication"},
+             "computed_geometry": {"type": "Point", "coordinates": [-122.308, 47.655]},
+             "computed_compass_angle": 90, "unexpected": "not for publication"},
+            {"id": "456"}]})
+        self.assertEqual(rows[0]["creator"], {"id": "7", "username": "photographer"})
+        self.assertEqual(rows[0]["computed_compass_angle"], 90)
+        self.assertNotIn("unexpected", rows[0])
+        self.assertEqual(rows[0]["url"], "https://www.mapillary.com/app/?pKey=123")
+        self.assertEqual(rows[0]["review"], "unreviewed")
+        self.assertNotIn("creator", rows[1])
+        self.assertEqual(world.mapillary_rows({"data": []}), [])
+
+    def test_error_envelope_and_invalid_data_fail_without_response_body(self):
+        for payload in (None, [], {}, {"data": {}},
+                        {"data": [], "error": {"message": "private body"}}):
+            with self.subTest(payload=type(payload).__name__):
+                with self.assertRaisesRegex(SystemExit, "^Mapillary response missing valid data list$"):
+                    world.mapillary_rows(payload)
+
+    def test_invalid_ids_reject_entire_response(self):
+        for row in (None, {}, {"id": True}, {"id": "0"}, {"id": "１２３"}, {"id": "1a"}):
+            with self.subTest(row=row):
+                with self.assertRaisesRegex(SystemExit, "^Mapillary response contains invalid image ID$"):
+                    world.mapillary_rows({"data": [{"id": "123"}, row]})
+
+    def test_evidence_requests_creator_and_does_not_overwrite_on_error(self):
+        from urllib.parse import parse_qs, urlsplit
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "world.json"
+            output = pathlib.Path(tmp) / "evidence.json"
+            path.write_text(json.dumps({"roads": [{"tags": {"highway": "footway"},
+                                                   "points": [[0, 0], [10, 10]]}]}))
+            output.write_text("previous evidence")
+            with patch.dict(world.os.environ, {"MAPILLARY_TOKEN": "test-token"}):
+                with patch.object(world, "request", return_value={"data": [], "error": {}}) as request:
+                    with self.assertRaises(SystemExit):
+                        world.evidence(path, output, 1)
+                    params = parse_qs(urlsplit(request.call_args.args[0]).query)
+                    self.assertIn("creator", params["fields"][0].split(","))
+                    self.assertNotIn("access_token", params)
+                    self.assertEqual(output.read_text(), "previous evidence")
+                with patch.object(world, "request", return_value={"data": [{"id": "123",
+                         "creator": {"username": "photographer"}}]}):
+                    world.evidence(path, output, 1)
+                    self.assertEqual(json.loads(output.read_text())["images"][0]["creator"]["username"],
+                                     "photographer")
+
+
 if __name__ == "__main__":
     unittest.main()
