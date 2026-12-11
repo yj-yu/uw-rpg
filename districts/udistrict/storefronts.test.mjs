@@ -1297,7 +1297,30 @@ if(process.argv.includes('--three')){
  assert.equal(mounted.mesh.visible,false);
  assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset).mesh,mounted.mesh);
  assert.equal(mounted.mesh.visible,true);
+ // The actual ground mesh or its material can be hidden without changing
+ // the surveyed CPU buffers. Suspend the overlay and restore it in place.
+ for(const object of [ground,ground.material]){
+  object.visible=false;
+  assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset).count,0);
+  assert.equal(mounted.mesh.visible,false);
+  assert.equal(scene.children.length,2);
+  object.visible=true;
+  assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset).mesh,mounted.mesh);
+  assert.equal(mounted.mesh.visible,true);
+ }
+ mounted.mesh.visible=false;
+ ground.visible=false;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset).count,0);
+ ground.visible=true;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset).mesh,mounted.mesh);
+ assert.equal(mounted.mesh.visible,false);
  assert.equal(releaseSurveyedStorefronts(scene),true);
+ for(const object of [ground,ground.material]){
+  object.visible=false;
+  assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,batchSubset).count,0);
+  assert.equal(scene.children.length,1);
+  object.visible=true;
+ }
  assert.equal(scene.children.length,1);
  assert.equal(mountSurveyedStorefronts(T,scene,world,runtime,dem,new Set()).count,0);
  assert.equal(scene.children.length,1);
