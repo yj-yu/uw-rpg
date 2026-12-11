@@ -188,3 +188,21 @@ test('an interior DEM ridge along a contacted brick edge is sampled without movi
   close(quadPetalSurface(ridge,[],[[...ring].reverse()]).overlayContact(7.95,1,r),h.overlayContact(7.95,1,r));
   assert.equal(h.overlayContact(7.95,1,.04),-Infinity);
 });
+
+test('shared mapped contact coordinates sample the DEM once per query, not once per ring',()=>{
+  const ring=square(8,0,2), nextRing=square(10,0,2);
+  let base=3, reads=0;
+  const seen=new Set();
+  const h=quadPetalSurface((x,z)=>{
+    const key=x+','+z;
+    assert.ok(!seen.has(key),'duplicate terrain read at '+key);
+    seen.add(key);reads++;
+    return base+x*.01+z*.02;
+  },[ring],[ring,nextRing]);
+  close(h.overlayContact(10,0,.03),base+10*.01+.03*.02+QUAD_WALK_BIAS);
+  assert.ok(reads>1);
+  const first=reads;
+  seen.clear();base=4;
+  close(h.overlayContact(10,0,.03),base+10*.01+.03*.02+QUAD_WALK_BIAS);
+  assert.equal(reads,first*2);
+});
