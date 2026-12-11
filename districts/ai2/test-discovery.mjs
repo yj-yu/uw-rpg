@@ -2429,3 +2429,28 @@ test('desk-only shoreline review withholds both entries from directional compari
   assert(p.story.includes('Model ground minus water elevation:'));
   assert(p.approachProfile.length>0&&p.alternativeApproachProfile.length>0);
 });
+
+
+test('mapped-way sample coverage is distinct from guideable chainage after boundary contact',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const tangent=x=>({level:5.669,outer:[[x,0],[x+.1,0],[x+.1,1],[x,1],[x,0]],holes:[]});
+  const crossing={level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  for(const [polygons,count,label] of [[[tangent(6.2)],1,'Alternative'],[[tangent(13.7)],1,'Primary'],[[tangent(6.2),tangent(13.7)],0,null],[[crossing,tangent(13.7)],0,null]]){
+    for(const ordered of [polygons,polygons.slice().reverse()]){
+      const [p]=append([],w,open,{...terrainStub(()=>7),polygons:ordered});
+      assert.equal(p.localEntryGuidance?.label??null,label);
+      assert.equal(p.mappedWayExtent.localEntryCount,2);
+      assert.equal(p.mappedWayExtent.sampledWayChainageMetres,12);
+      assert(p.story.includes('Remaining local entry candidates after mapped-water checks: '+count+'; '+count*6+' m'));
+    }
+  }
+});
+test('alternative boundary-contact desk sample does not publish a compass direction',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const tangent={level:5.669,outer:[[13.7,0],[13.8,0],[13.8,1],[13.7,1],[13.7,0]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[tangent]});
+  assert.equal(p.localEntryGuidance.label,'Primary');
+  assert(Number.isInteger(p.alternativeApproach.entryBearingDegrees));
+  assert(p.story.includes('Alternative model candidate with unresolved mapped boundary contact: maximum sampled grade'));
+  assert(!p.story.includes('Alternative final-leg walking heading:'));
+});
