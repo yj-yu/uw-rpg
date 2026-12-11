@@ -15,6 +15,23 @@ const dist=(x,z,a,b)=>{
  return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
 };
 const label=name=>name.replace(/^Northeast /,'NE ').replace(/ Northeast$/,' NE').replace(/ Street$/,' St').replace(/ Parkway$/,' Pkwy');
+// SNU streetscape.js uses local occupancy cells to avoid scanning every prop.
+// This district-only broad phase indexes the existing exact ribbon distances;
+// large envelopes retain a linear fallback. It never snaps map coordinates.
+export function indexAveSegments(segments){
+ const size=16,cells=new Map(),wide=[];
+ const key=(x,z)=>x+','+z;
+ for(const s of segments){
+  const pad=s.radius+1.6;
+  const minX=Math.floor((Math.min(s.p[0],s.q[0])-pad)/size),maxX=Math.floor((Math.max(s.p[0],s.q[0])+pad)/size);
+  const minZ=Math.floor((Math.min(s.p[1],s.q[1])-pad)/size),maxZ=Math.floor((Math.max(s.p[1],s.q[1])+pad)/size);
+  if(![minX,maxX,minZ,maxZ].every(Number.isSafeInteger)||(maxX-minX+1)*(maxZ-minZ+1)>256){wide.push(s);continue;}
+  for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
+   const k=key(x,z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(s);
+  }
+ }
+ return (x,z)=>[...(cells.get(key(Math.floor(x/size),Math.floor(z/size)))||[]),...wide];
+}
 export function planAveWayfinding(world,terrain,dem,blocked){
  const g=dem?.grid,o=world?.origin;
  if(!Array.isArray(o)||o.length!==2||!o.every(Number.isFinite)||Math.abs(o[0]+122.308)>.02||Math.abs(o[1]-47.655)>.02||
@@ -40,6 +57,7 @@ export function planAveWayfinding(world,terrain,dem,blocked){
   }
  }
  for(const a of world.areas||[])if(a.tags?.['area:highway']&&atGrade(a.tags)&&validStreetPath(a.points))areas.push(a.points);
+ const nearbySegments=indexAveSegments(segments);
  const buildings=(world.buildings||[]).filter(b=>validStreetPath(b.points)&&b.points.length>=3);
  const trees=(world.trees||[]).map(t=>t.point).filter(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite));
  const rows=(world.treeRows||[]).filter(r=>validStreetPath(r.points));
@@ -53,7 +71,7 @@ export function planAveWayfinding(world,terrain,dem,blocked){
  const clear=(x,z)=>{
   if(sites.some(s=>Math.hypot(x-s.x,z-s.z)<15))return false;
   let nearWalk=false;
-  for(const s of segments){
+  for(const s of nearbySegments(x,z)){
    const d=dist(x,z,s.p,s.q);
    // Reserve the whole 0.62 m blade overhang, not only the pole base.
    if(d<s.radius+.75)return false;
