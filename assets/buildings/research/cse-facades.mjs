@@ -1464,6 +1464,14 @@ export function researchPlan(b) {
    const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,x:(u+a)*ux+(v+b)*nx,y:h+y,z:(u+a)*uz+(v+b)*nz,w,ht,d,angle:angle+rot,roofFixture:true,allenPenthouse:kind});
    part("metal",0,0,.74,w,1.48,d,0,"core");
    part("metal",0,0,1.54,w+.24,.12,d+.24,0,"cap");
+   // Continuous folded base flashing closes the 40 mm gap beneath the
+   // raised standing seams. Estimated detail; reuse the dark metal batch.
+   // Long strips span the corners; end strips meet them without overlap.
+   const toe=.036;
+   for(const side of [-1,1]){
+    part("shade",0,side*(d/2+toe/2),.02,w+2*toe,.04,toe,0,"baseFlashingLong");
+    part("shade",side*(w/2+toe/2),0,.02,d,.04,toe,Math.PI/2,"baseFlashingEnd");
+   }
    // Narrow raised standing seams, estimated rhythm, no borrowed photo texture.
    for(const side of [-1,1]){
     const longCount=Math.round(w/.5),shortCount=Math.round(d/.5);
