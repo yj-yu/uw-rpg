@@ -63,7 +63,19 @@ for(const b of hits){
    assert(Math.abs(q.y+q.ht/2-(rails[1].y-rails[1].ht/2))<1e-8);
    assert(Math.abs((q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle))<1e-7);
    assert(Math.abs((q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle)-.055)<1e-7);
+   const vents=p.panels.filter(v=>v.gatesPlainUpperVentRail&&v.edge===q.edge&&
+    local(v)>0&&local(v)<a.w/2&&Math.abs(v.y-(a.y-a.ht*.28))<1e-7);
+   assert(vents.length<=1);
+   for(const v of vents){
+    assert.equal(v.mat,'black');assert.equal(v.d,q.d);assert.equal(v.angle,q.angle);
+    assert(Math.abs(local(v)-v.w/2-q.w/2)<1e-7);
+    assert(Math.abs(local(v)+v.w/2-(a.w/2-jambs[1].w))<1e-7);
+    assert(Math.abs((v.x-q.x)*Math.sin(a.angle)+(v.z-q.z)*Math.cos(a.angle))<1e-7);
+    assert(v.y-v.ht/2>rails[0].y+rails[0].ht/2);
+    assert(v.y+v.ht/2<rails[1].y-rails[1].ht/2);
+   }
   }
+  assert(p.panels.some(v=>v.gatesPlainUpperVentRail));
  }
 
  // Ordinary ground curtain-wall jambs and rails meet at the pane edges.
