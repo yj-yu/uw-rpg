@@ -1029,6 +1029,10 @@ export function addVillageGardenShrubs(T,scene,sites,material,height,blocked){
  geometry.computeBoundingBox();
  const {min,max}=geometry.boundingBox,span=max.y-min.y;
  geometry.translate(0,-min.y,0);geometry.scale(1/radius,1/span,1/radius);
+ // Reuse the CC0 seating / KAIST blade triangle probes after normalization.
+ // Keep the support attribute CPU-only, outside the rendered canopy geometry.
+ const samples=villagePlantContactAttribute(T,geometry);
+ if(!samples){geometry.dispose();return null;}
  const mesh=new T.InstancedMesh(geometry,material??villageLeafMaterial(T),sites.length);
  const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3(),placed=[];
  sites.forEach(s=>{
@@ -1036,7 +1040,7 @@ export function addVillageGardenShrubs(T,scene,sites,material,height,blocked){
   object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();
   // SNU local-surface grounding: use the support envelope of the rotated
   // donor mesh, so its uphill lobe does not sink into the Seattle DEM.
-  const support=villagePlantSupport(p,object.matrix,contact,height,s.y,blocked);
+  const support=villagePlantSupport(samples,object.matrix,contact,height,s.y,blocked);
   if(support===null)return;
   const i=placed.length;placed.push(s);
   object.position.y=support-.035;
