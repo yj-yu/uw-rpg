@@ -1389,7 +1389,18 @@ export function villageBenchContacts(vertices,index){
 
 // Same pinned GLTFLoader + InstancedMesh transform as the shared SNU CC0
 // campus-furniture.js loader. Check the existing CC0 manifest before loading.
-export async function addVillageSeating(T,scene,sites,height,blocked,clearance){
+// SNU streetscape.js receivers and the shared SNU cloud adapter. These
+// materials belong to the locally loaded CC0 bench, not the shared loader.
+export function configureVillageSeatLighting(T,mesh,skyUniforms=null){
+ mesh.receiveShadow=true;
+ const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+ for(const material of materials){
+  if(material?.isMeshStandardMaterial)bindTerrainCloudShadow(T,material,skyUniforms);
+ }
+ return mesh;
+}
+
+export async function addVillageSeating(T,scene,sites,height,blocked,clearance,skyUniforms=null){
  if(!sites.length)return 0;
  try{
   const response=await fetch('./assets/cc0/library.json');if(!response.ok)return 0;
@@ -1431,7 +1442,7 @@ export async function addVillageSeating(T,scene,sites,height,blocked,clearance){
     object.position.set(p.x,p.renderY,p.z);object.rotation.y=p.yaw;object.updateMatrix();
     matrix.multiplyMatrices(object.matrix,src.matrixWorld);inst.setMatrixAt(i,matrix);
    });
-   inst.computeBoundingSphere();group.add(inst);
+   inst.computeBoundingSphere();configureVillageSeatLighting(T,inst,skyUniforms);group.add(inst);
   });
   if(!group.children.length)return 0;
   scene.add(group);return sites.length;
@@ -1450,7 +1461,7 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,sky
  addVillageGardenShrubs(T,scene,shrubs,undefined,height,gardenBlocked,skyUniforms);
  addVillageGardenTufts(T,scene,tufts,height,gardenBlocked);
  const seatingClearance=villageSeatingClearance(world,blocked);
- const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height,seatingClearance),height,blocked,seatingClearance);
+ const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height,seatingClearance),height,blocked,seatingClearance,skyUniforms);
  const furniture=addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r,true),center,height);
  const [count]=await Promise.all([furniture,seating]);return count;
 }
