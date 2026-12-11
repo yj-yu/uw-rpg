@@ -1581,6 +1581,18 @@ export function researchPlan(b) {
    // Avoid coplanar overlap at all 28 intersections; same 65 mm profile.
    for(let j=0;j<=3;j++)for(let i=0;i<6;i++)
     box("metal",(i-2.5)*cw,(j-1.5)*cd,.46,cw-.065,.10,.065);
+   // Close the exposed curb shoulder around the glazed grid with stepped
+   // dark perimeter flashing. Model-derived dimensions, not surveyed.
+   // The long strips stop outside the longitudinal rails; the end strips
+   // meet them without sharing horizontal top-face area.
+   const sideDepth=(depth-(depth-.12))/2;
+   const endWidth=(width-(width-.24)-.065)/2;
+   for(const s of [-1,1]){
+    box("black",0,s*(depth-sideDepth)/2,.42,width,.08,sideDepth);
+    panels.at(-1).rooflightFlashing="long";
+    box("black",s*(width-endWidth)/2,0,.42,endWidth,.08,depth-2*sideDepth);
+    panels.at(-1).rooflightFlashing="end";
+   }
    // Cladding Corp's aerial view shows four small equipment housings in a
    // row beside the glazed rooflight. Scale, exact alignment and finish
    // are estimated. Keep the complete row clear of the roof edge and glass.
