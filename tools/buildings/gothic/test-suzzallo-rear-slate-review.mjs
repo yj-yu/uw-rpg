@@ -1,0 +1,28 @@
+// Rebuild the non-registered rear slate review from existing UW assets and live OSM.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {buildRearSlate} from './build-suzzallo-rear-slate-review.mjs';
+import {addLandmarkSites} from '../../../systems/landmark-sites.js';
+const read=p=>readFileSync(fileURLToPath(new URL('../../../'+p,import.meta.url)));
+const json=p=>JSON.parse(read(p));
+const input=read('assets/buildings/gothic/suzzallo-west-slate-review.glb');
+const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+assert.equal(blob(input),'de5d682e305a556e78a32f9d9b4c4798655448ea');
+const world=addLandmarkSites(json('data/world.json'),json('data/landmark-sites.json'));
+const models=json('assets/buildings/campus/landmarks.json').models;
+const id='relation/2955450';
+assert.equal(world.buildings.filter(b=>String(b.id)===id).length,1);
+assert.equal(world.buildings.filter(b=>String(b.id)==='222831554').length,1);
+assert.equal(models.filter(m=>String(m.osm_id)===id).length,1);
+const building=world.buildings.find(b=>String(b.id)===id),center=models.find(m=>String(m.osm_id)===id).center;
+const r=buildRearSlate(input,building,center);
+assert.equal(r.vertices,8168);assert.equal(r.triangles,4084);assert.equal(r.discardedTiles,10);
+assert.deepEqual(Buffer.from(r.out),read('assets/buildings/gothic/suzzallo-rear-slate-review.glb'));
+assert.deepEqual(buildRearSlate(input,building,center).out,r.out);
+assert.throws(()=>buildRearSlate(input.subarray(0,100),building,center));
+assert.throws(()=>buildRearSlate(new Uint8Array(input.length),building,center));
+assert.throws(()=>buildRearSlate(input,{...building,holes:[]},center));
+assert.throws(()=>buildRearSlate(input,{...building,id:'222831554'},center));
+console.log(JSON.stringify({vertices:r.vertices,triangles:r.triangles,discardedTiles:r.discardedTiles,bytes:r.out.length,sha256:createHash('sha256').update(r.out).digest('hex')}));
