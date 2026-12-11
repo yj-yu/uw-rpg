@@ -245,7 +245,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
  let activeQuestRowVisible=false;
  let questFilter='all',questSearch='',questSearchField=null,questExactMatch=null,questRouteMatch=null,questFirstMatch=null,questFallbackMatch=null;
- let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
+ let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshDetailNext=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
  function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
   if(renderedView==='home')refreshHome();
@@ -355,6 +355,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    detailFeedback.textContent='History stamp progress saved.';
   }
   if(detailState){const current=LORE.find(c=>c.id===detailCardId);if(current){const label=stamps[current.id]?'Stamp collected':instruction(current);if(detailState.textContent!==label)detailState.textContent=label;}}
+  refreshDetailNext?.();
   setText(status,Object.keys(stamps).length+' / '+LORE.length+' history stamps');
   const card=next(),restoreResumeFocus=!card&&document.activeElement===resume;resume.hidden=!card;
   updateClearGuidance();
@@ -381,7 +382,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   // Refresh the idempotent guidance on return even if card rows did not change.
   refreshGuidance();if(changed||forceFilter)applyFilter();
  }
- function routeList(returnTarget=null){questReturn=null;backToQuest.hidden=true;let returnFocus=null;refreshSpotlight=null;renderedView='routes';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
+ function routeList(returnTarget=null){questReturn=null;backToQuest.hidden=true;let returnFocus=null;refreshSpotlight=null;renderedView='routes';detailFeedback=null;detailState=null;refreshDetailNext=null;refreshStamps();filters.hidden=true;cardRows=[];refreshGuidance();body.replaceChildren();back.hidden=false;
   // Gwanak tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
   // completion meter, collected-stop marks and optional route guidance.
   // Update the existing UW nodes when another tab earns stamps; preserve focus.
@@ -468,7 +469,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   };
   refreshRoutes();(returnTarget?(returnFocus&&returnFocus.row.style.display!=='none'?returnFocus.button:questInput):routeIntro).focus?.({preventScroll:true});
  }
- function home(){questReturn=null;backToQuest.hidden=true;refreshRoutes=null;refreshSpotlight=null;renderedView='home';detailFeedback=null;detailState=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
+ function home(){questReturn=null;backToQuest.hidden=true;refreshRoutes=null;refreshSpotlight=null;renderedView='home';detailFeedback=null;detailState=null;refreshDetailNext=null;refreshStamps();filters.hidden=false;cardRows=[];refreshGuidance();body.replaceChildren();status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';back.hidden=true;
   // Keep a single spotlight node even if map targets load late or disappear.
   // Gwanak tour.js dailyDef: offer only currently mapped, sourced destinations.
   let featured=null;
@@ -487,11 +488,23 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   section.append(create('h3','Daily campus spotlight'),label,note,view);body.append(section);refreshSpotlight();
   for(const card of LORE){const row=create('div');row.className='gm-sec';const button=create('button',(stamps[card.id]?'✓ ':'')+card.title);button.type='button';button.onclick=()=>detail(card);const note=create('p',card.category+' · '+(stamps[card.id]?'Collected':instruction(card)));row.append(button,note);body.append(row);cardRows.push([card,row,button,note]);}applyFilter();
  }
- function detail(card,routeId=null){questReturn=routeId?{routeId,cardId:card.id}:null;backToQuest.hidden=!questReturn;refreshRoutes=null;refreshSpotlight=null;renderedView='detail';detailState=null;detailFeedback=null;filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;detailCardId=card.id;feedback.setAttribute('role','status');
+ function detail(card,routeId=null){questReturn=routeId?{routeId,cardId:card.id}:null;backToQuest.hidden=!questReturn;refreshRoutes=null;refreshSpotlight=null;renderedView='detail';detailState=null;detailFeedback=null;refreshDetailNext=null;filters.hidden=true;cardRows=[];refreshStamps();refreshGuidance();body.replaceChildren();back.hidden=false;const heading=create('h3',card.title);heading.tabIndex=-1;body.append(heading,create('p','Real campus fact: '+card.fact));const a=create('a','Source: '+new URL(card.source).hostname);a.href=card.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a,create('h4',card.question));const feedback=create('p');detailFeedback=feedback;detailCardId=card.id;feedback.setAttribute('role','status');
   // Mirror collection-list availability in the mounted quiz, independently
   // of answer feedback, so foreground refreshes do not erase attempts.
   detailState=create('p',stamps[card.id]?'Stamp collected':instruction(card));detailState.setAttribute('role','status');body.append(detailState);
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{const latest=refreshStamps();refreshGuidance();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=latest?.[card.id]===true||save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);heading.focus?.({preventScroll:true});}
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{const latest=refreshStamps();refreshGuidance();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=latest?.[card.id]===true||save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);
+  // Gwanak tour.js nextStop (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
+  // continue the browsed rally without replacing the separately followed quest.
+  const context=RALLIES.find(r=>r.id===routeId);
+  if(context){const nextStop=create('button');nextStop.type='button';body.append(nextStop);
+   const target=()=>stamps[card.id]?nextRallyCard(context,stamps,landmarks):null;
+   refreshDetailNext=()=>{const upcoming=target(),restore=!upcoming&&document.activeElement===nextStop;
+    nextStop.hidden=nextStop.disabled=!upcoming;setText(nextStop,upcoming?'Next rally stop: '+upcoming.title:'');
+    if(restore)heading.focus?.({preventScroll:true});};
+   nextStop.onclick=()=>{refreshStamps();refreshGuidance();const upcoming=target();if(upcoming)detail(upcoming,context.id);};
+   refreshDetailNext();
+  }
+  heading.focus?.({preventScroll:true});}
  back.onclick=()=>{home();search.focus?.({preventScroll:true});};
  return {open(){if(dialog.open){startClock();refreshDaily();return;}home();dialog.showModal();startClock();search.focus?.({preventScroll:true})},get count(){return Object.keys(stamps).length},get nextTarget(){const card=next();return card?.place&&!visited(card)?landmarks.find(p=>p.name===card.place)||null:null}};
 }
