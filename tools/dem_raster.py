@@ -55,11 +55,15 @@ def read_dem(ds, bounds, origin, expected_size):
                          max_search_distance=32, smoothing_iterations=1)
     if not np.isfinite(arr).all() or np.any((arr < -100) | (arr > 300)):
         raise RuntimeError('3DEP has unresolved noData or implausible Seattle elevation')
+    # SNU/KAIST tools/build_campus.py serialize rounded Python floats.
+    # Preserve UW's existing centimetre quantization, but remove float32
+    # representation tails before JSON encoding (e.g. 20.1200008392334).
+    heights = np.round(np.round(arr, 2).astype('float64'), 2).ravel().tolist()
     grid = {'x': round((tr.c+tr.a*.5-lon0)*sx, 3),
             'z': round((lat0-(tr.f+tr.e*.5))*sz, 3),
             'dx': round(tr.a*sx, 4), 'dz': round(-tr.e*sz, 4),
             'nx': ds.width, 'nz': ds.height,
-            'heights': np.round(arr, 2).ravel().tolist(),
+            'heights': heights,
             'resolution': 'USGS 3DEP source, ~4 m output grid', 'verticalDatum': 'NAVD88'}
     # Check the serialized pixel centers too, not just the raw affine.
     edges = [grid['x']-grid['dx']/2-(west-lon0)*sx,
