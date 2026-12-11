@@ -2480,3 +2480,25 @@ test('datum exercise labels boundary-contact profile as desk-only and excludes a
   assert(!q.story.includes('Primary desk-only sampled elevations straddle'));
   assert(q.story.includes('Alternative sampled elevations straddle'));
 });
+test('datum transition brackets retain near-zero samples without inventing an exact crossing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const h=x=>5.669+Math.max(-.2,Math.min(.2,(Math.abs(x-10)-3)*.08));
+  const [p]=append([],w,open,{...terrainStub(h),polygons:[lake]});
+  for(const label of ['Primary','Alternative'])assert(p.story.includes(label+' first sampled datum-transition bracket: 2.0–4.0 m from its entry. The exact transition location is unresolved; this is not a shoreline position.'),p.story.match(/[^.]*first sampled datum-transition bracket:[^.]*\.[0-9]–[0-9.]+ m from its entry/g)?.join('; '));
+});
+test('datum transition bracket is desk-only on contact, absent for a conflicting or one-sided profile',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const tangent={level:5.669,outer:[[6.2,0],[6.3,0],[6.3,1],[6.2,1],[6.2,0]],holes:[]};
+  const crossing={level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  const h=x=>5.4+Math.abs(x-10)*.1;
+  const [a]=append([],w,open,{...terrainStub(h),polygons:[lake,tangent]});
+  assert(a.story.includes('Primary desk-only first sampled datum-transition bracket:'));
+  assert(a.story.includes('Alternative first sampled datum-transition bracket:'));
+  const [b]=append([],w,open,{...terrainStub(h),polygons:[lake,crossing]});
+  assert(!/Primary (desk-only )?first sampled datum-transition bracket:/.test(b.story));
+  assert(b.story.includes('Alternative first sampled datum-transition bracket:'));
+  const [c]=append([],w,open,{...terrainStub(()=>6),polygons:[lake]});
+  assert(!c.story.includes('first sampled datum-transition bracket:'));
+});
