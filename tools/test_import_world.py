@@ -5,6 +5,7 @@ import pathlib
 import tempfile
 import unittest
 from unittest.mock import patch
+from http.client import IncompleteRead, RemoteDisconnected
 
 import import_world as world
 
@@ -33,6 +34,27 @@ class OverpassTests(unittest.TestCase):
         with patch.object(world, "urlopen", return_value=io.BytesIO(b"\xff")):
             with self.assertRaisesRegex(SystemExit, "^Provider returned invalid JSON$"):
                 world.request("https://example.invalid/")
+
+    def test_interrupted_response_is_sanitized(self):
+        for error in (IncompleteRead(b"private body", 12),
+                      RemoteDisconnected("private URL"),
+                      ConnectionResetError("private URL")):
+            with self.subTest(error=type(error).__name__):
+                with patch.object(world, "urlopen", side_effect=error):
+                    with self.assertRaisesRegex(SystemExit, "^Provider network error$"):
+                        world.request("https://example.invalid/?private=1")
+
+    def test_interrupted_body_fails_over_to_next_mirror(self):
+        class BrokenBody(io.BytesIO):
+            def read(self, *args, **kwargs):
+                raise IncompleteRead(b"partial response", 12)
+
+        good = [way()]
+        with patch.object(world, "urlopen", side_effect=[
+            BrokenBody(), io.BytesIO(json.dumps({"elements": good}).encode())
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("query", "core", True), good)
+            self.assertEqual(provider.call_count, 2)
 
     def test_invalid_json_fails_over(self):
         good = [way()]
@@ -94,6 +116,7 @@ class OverpassTests(unittest.TestCase):
                                       [(layer, b) for b in bounds]])
                     self.assertTrue(all(c.kwargs["blocked"] is blocked
                                         for c in query.call_args_list))
+                    self.assertEqual([c.kwargs["bounds"] for c in query.call_args_list[1:]], bounds)
 
     def test_optional_tiles_reject_conflicting_identity(self):
         original = dict(way(), tags={"waterway": "stream"})
@@ -233,7 +256,28 @@ class OverpassTests(unittest.TestCase):
     def test_complete_core_uses_single_query(self):
         with patch.object(world, "run_overpass_query", return_value=[way(), building()]) as query:
             self.assertEqual(world.core_elements(), [way(), building()])
-            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True, blocked=set())
+            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True,
+                                          blocked=set(), require_complete=True)
+
+    def test_incomplete_full_mirror_retries_full_query_before_tiles(self):
+        full = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            {"elements": [way()]}, {"elements": full}
+        ]) as provider:
+            self.assertEqual(world.core_elements(), full)
+            self.assertEqual(provider.call_count, 2)
+            expected = world.urlencode({"data": world.core_query(world.BOUNDS)}).encode()
+            self.assertTrue(all(call.args[1] == expected for call in provider.call_args_list))
+
+    def test_incomplete_full_get_fallback_tries_next_mirror(self):
+        full = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 405"), SystemExit("Provider HTTP 405"),
+            {"elements": [way()]}, {"elements": [way()]}, {"elements": full}
+        ]) as provider:
+            self.assertEqual(world.core_elements(), full)
+            self.assertEqual(provider.call_count, 5)
+            self.assertTrue(all(len(call.args) == 1 for call in provider.call_args_list[3:]))
 
     def test_failed_core_retries_four_tiles_and_deduplicates(self):
         with patch.object(world, "run_overpass_query", side_effect=[
@@ -248,6 +292,7 @@ class OverpassTests(unittest.TestCase):
                              [(world.core_query(b), "core tile") for b in expected])
             self.assertTrue(all(call.kwargs["blocked"] is query.call_args_list[0].kwargs["blocked"]
                                 for call in query.call_args_list))
+            self.assertEqual([call.kwargs["bounds"] for call in query.call_args_list[1:]], expected)
 
     def test_missing_building_layer_uses_tiles(self):
         with patch.object(world, "run_overpass_query", side_effect=[
@@ -379,6 +424,51 @@ class OverpassTests(unittest.TestCase):
         ]) as provider:
             self.assertEqual(world.run_overpass_query("q", "core", True), [way()])
             self.assertEqual(provider.call_count, 2)
+
+    def test_wrong_quarter_triggers_mirror_failover(self):
+        # Both ways are inside Seattle, but only one belongs to this tile.
+        sw = next(world.quarter_bounds(world.BOUNDS))
+        good = dict(way(), geometry=[{"lon": -122.325, "lat": 47.650},
+                                     {"lon": -122.324, "lat": 47.651}])
+        wrong = dict(way(2), geometry=[{"lon": -122.295, "lat": 47.665},
+                                        {"lon": -122.294, "lat": 47.666}])
+        self.assertEqual(world.checked_elements([wrong], "core"), [wrong])
+        with patch.object(world, "request", side_effect=[
+            {"elements": [wrong]}, {"elements": [good]}
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query(
+                world.core_query(sw), "core tile", bounds=sw), [good])
+            self.assertEqual(provider.call_count, 2)
+
+    def test_tile_keeps_crossing_ways_and_boundary_nodes(self):
+        sw = next(world.quarter_bounds(world.BOUNDS))
+        s, w, n, e = sw
+        crossing = dict(way(), geometry=[
+            {"lon": w-.001, "lat": (s+n)/2},
+            {"lon": e+.001, "lat": (s+n)/2}])
+        self.assertEqual(world.checked_elements(
+            [crossing], "core tile", bounds=sw), [crossing])
+        node = {"type": "node", "id": 7, "lat": n, "lon": e,
+                "tags": {"natural": "tree"}}
+        self.assertEqual(world.checked_elements(
+            [node], "vegetation", bounds=sw), [node])
+        self.assertIsNone(world.checked_elements(
+            [dict(node, lat=n+.001)], "vegetation", bounds=sw))
+        self.assertEqual(world.checked_elements([], "vegetation", bounds=sw), [])
+
+    def test_tile_get_fallback_rejects_wrong_quarter(self):
+        sw = next(world.quarter_bounds(world.BOUNDS))
+        wrong = {"type": "node", "id": 1, "lat": 47.665, "lon": -122.295,
+                 "tags": {"natural": "tree"}}
+        good = dict(wrong, id=2, lat=47.650, lon=-122.325)
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 405"), SystemExit("Provider HTTP 405"),
+            SystemExit("offline"), {"elements": [wrong]}, {"elements": [good]}
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query(
+                world.optional_query("vegetation", sw), "vegetation", bounds=sw), [good])
+            self.assertEqual(provider.call_count, 5)
+
 
 if __name__ == "__main__":
     unittest.main()

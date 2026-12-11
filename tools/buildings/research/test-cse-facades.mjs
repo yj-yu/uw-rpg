@@ -3047,3 +3047,51 @@ assert.equal(researchProfile({id:762382399,tags:{ref:'LSB'}}),null);
   }
  }
 }
+
+
+// Ground-level narrow IEB openings reuse the upper masonry reveal profile.
+// Derive eligible bays from the actual mapped edge rather than fixing a count.
+{
+ const p=researchPlan(hits.find(b=>String(b.id)==="1256658649"));
+ const panes=p.panels.filter(q=>q.iebGroundNarrow==="pane");
+ const reveals=p.panels.filter(q=>q.iebGroundReveal);
+ assert(reveals.length>0);
+ let expected=0;
+ for(const a of panes){
+  const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+  const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+  const edges=p.ring.map((v,i)=>{
+   const end=p.ring[(i+1)%p.ring.length],dx=end[0]-v[0],dz=end[1]-v[1],len=Math.hypot(dx,dz);
+   if(len<1.4)return null;
+   const ux=dx/len,uz=dz/len,nx=uz,nz=-ux;
+   const distance=(a.x-v[0])*nx+(a.z-v[1])*nz;
+   const at=(a.x-v[0])*ux+(a.z-v[1])*uz;
+   return Math.abs(distance-.145)<1e-7&&at>=0&&at<=len&&Math.abs(Math.atan2(nx,nz)-a.angle)<1e-7?len:null;
+  }).filter(v=>v!==null);
+  assert(edges.length>0);
+  const eligible=edges.some(len=>len/Math.max(1,Math.round(len/3.25))-a.w>=.42);
+  const local=reveals.filter(q=>q.angle===a.angle&&Math.abs(along(q))<=a.w/2+.11&&Math.abs(q.y-a.y)<=a.ht/2+.04&&Math.abs(outward(q)+.005)<1e-7);
+  assert.equal(local.length,eligible?3:0);
+  if(!eligible)continue;
+  expected+=3;
+  const jambs=local.filter(q=>q.iebGroundReveal==="jamb").sort((u,v)=>along(u)-along(v));
+  const heads=local.filter(q=>q.iebGroundReveal==="head");
+  assert.equal(jambs.length,2);assert.equal(heads.length,1);
+  const head=heads[0];
+  assert(Math.abs(head.y-head.ht/2-(a.y+a.ht/2))<1e-7);
+  assert(Math.abs(head.w-(a.w+.20))<1e-7);
+  assert(Math.abs(along(head))<1e-7);
+  assert.equal(head.ht,.06);
+  for(const [i,q] of jambs.entries()){
+   assert.equal(q.ht,a.ht);assert.equal(q.w,.06);
+   assert(Math.abs(along(q)-(i===0?-1:1)*(a.w/2+.07))<1e-7);
+   assert(Math.abs(q.y-a.y)<1e-7);
+  }
+  for(const q of local){
+   assert.equal(q.mat,"iebBrick");assert.equal(q.d,.28);
+   // Reveal front is ahead of the glass and metal frame, without covering the opening.
+   assert(outward(q)+q.d/2>.04+.08/2);
+  }
+ }
+ assert.equal(reveals.length,expected);
+}

@@ -313,6 +313,18 @@ export function researchPlan(b) {
         add("iebTrim",t,cy+side*(ht/2-.025),w-.09,.05,.08,.185);
         panels.at(-1).iebGroundNarrow=side===1?"head":"sill";
        }
+       // Ground glazing is framed by masonry on the documented east elevation.
+       // Extend the existing upper narrow-window reveal technique to these
+       // ground bays where there is enough side clearance. Section sizes and
+       // exact bay assignments are estimates; preserve the solid OSM shell.
+       if(bay-w>=.42){
+        for(const side of [-1,1]){
+         add("iebBrick",t+side*(w/2+.07),cy,.06,ht,.28,.14);
+         panels.at(-1).iebGroundReveal="jamb";
+        }
+        add("iebBrick",t,cy+ht/2+.03,w+.20,.06,.28,.14);
+        panels.at(-1).iebGroundReveal="head";
+       }
       }
       // Mark Stone/UW exterior: narrow vertical windows have dark projecting sills.
       // Estimated 70 mm sill height, 210 mm depth; keep the existing dark trim batch.

@@ -120,6 +120,27 @@ class NHDSourceGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Non-finite'):
             source_geometry({'geometry': {'type': 'LineString', 'coordinates': [[0, 0], [1, float('nan')], [2, 2]]}}, 'LineString')
 
+    def test_non_geographic_coordinates(self):
+        for coords in ([(-122.31, 47.65), (47.65, -122.31)],
+                       [(-122.31, 47.65), (550000, 5280000)]):
+            with self.subTest(coords=coords), self.assertRaisesRegex(RuntimeError, 'EPSG:4326'):
+                source_geometry({'geometry': mapping(LineString(coords))}, 'LineString')
+
+    def test_displaced_source_record(self):
+        clip=box(-122.33,47.64,-122.29,47.67)
+        for geom, kind in [(box(-123,47.64,-122.9,47.67), 'Polygon'),
+                           (LineString([(-122.5,47.6),(-122.4,47.7)]), 'LineString')]:
+            with self.subTest(kind=kind), self.assertRaisesRegex(RuntimeError, 'query bounds'):
+                source_geometry({'geometry':mapping(geom)}, kind, clip)
+
+    def test_boundary_and_crossing_records(self):
+        clip=box(-122.33,47.64,-122.29,47.67)
+        for geom, kind in [(box(-122.34,47.65,-122.32,47.66), 'Polygon'),
+                           (LineString([(-122.34,47.65),(-122.28,47.65)]), 'LineString'),
+                           (LineString([(-122.34,47.65),(-122.33000005,47.65)]), 'LineString')]:
+            with self.subTest(kind=kind):
+                self.assertTrue(source_geometry({'geometry':mapping(geom)}, kind, clip).equals(geom))
+
     def test_degenerate_line(self):
         with self.assertRaisesRegex(RuntimeError, 'Unusable'):
             source_geometry({'geometry': mapping(LineString([(0, 0), (0, 0)]))}, 'LineString')
@@ -153,6 +174,35 @@ class NHDProvenanceTest(unittest.TestCase):
         for layer in ('49','48'):
             self.assertEqual(provenance[layer]['matchedFeatures'],1)
             self.assertEqual(provenance[layer]['renderedParts'],2)
+
+    def test_hydrography_rejects_wrong_or_missing_feature_types(self):
+        world={'bounds': [47.64,-122.33,47.67,-122.29], 'origin': [-122.31,47.655]}
+        water={'geometry':mapping(box(-122.329,47.641,-122.325,47.645)),
+               'properties':{'OID':17,'FType':390}}
+        flow={'geometry':mapping(LineString([(-122.32,47.65),(-122.30,47.65)])),
+              'properties':{'OID':23,'FType':460}}
+        meta={'objectIdField':'OID','matchedFeatures':1,'retrievedFeatures':1,'batchSize':200}
+        for layer, bad in [(49,460),(49,None),(49,'390'),(48,390),(48,None),(48,True)]:
+            with self.subTest(layer=layer,bad=bad):
+                rows=[dict(water),dict(flow)]
+                index=0 if layer==49 else 1
+                rows[index]['properties']={**rows[index]['properties'],'FType':bad}
+                with patch('import_terrain.geo_query', side_effect=[([r],meta) for r in rows]):
+                    with self.assertRaisesRegex(RuntimeError, f'NHD layer {layer}.*FType'):
+                        hydrography(world, datetime(2026,12,9,tzinfo=timezone.utc))
+
+    def test_hydrography_preserves_allowed_feature_types(self):
+        world={'bounds': [47.64,-122.33,47.67,-122.29], 'origin': [-122.31,47.655]}
+        meta={'objectIdField':'OID','matchedFeatures':2,'retrievedFeatures':2,'batchSize':200}
+        water=[{'geometry':mapping(box(-122.329,47.641,-122.325,47.645)),
+                'properties':{'OID':i,'FType':t}} for i,t in enumerate((390,493),1)]
+        flow=[{'geometry':mapping(LineString([(-122.32,47.65),(-122.30,47.65)])),
+               'properties':{'OID':i,'FType':t}} for i,t in enumerate((460,336),3)]
+        with patch('import_terrain.geo_query', side_effect=[(water,meta),(flow,meta)]):
+            polygons, lines, _=hydrography(world, datetime(2026,12,9,tzinfo=timezone.utc))
+        self.assertEqual([p['ftype'] for p in polygons],[390,493])
+        self.assertEqual([p['ftype'] for p in lines],[460,336])
+        self.assertEqual([p['name'] for p in lines],['Stream','Canal'])
 
     def test_missing_verified_identity(self):
         with self.assertRaisesRegex(RuntimeError, 'verified NHD object ID'):
