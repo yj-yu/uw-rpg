@@ -1,21 +1,46 @@
 """Fetch complete ArcGIS NHD feature sets, without trusting a single capped page."""
 
 
+from time import sleep
+
+
+def _index_problem(index):
+    if not isinstance(index, dict):
+        return 'not an object'
+    if index.get('exceededTransferLimit'):
+        return 'transfer limit exceeded'
+    ids = index.get('objectIds')
+    field = index.get('objectIdFieldName')
+    if not isinstance(ids, list):
+        return 'missing or non-list objectIds'
+    if not isinstance(field, str) or not field.strip():
+        return 'missing object ID field name'
+    if any(type(i) is not int for i in ids):
+        return 'non-integer object ID'
+    if len(set(ids)) != len(ids):
+        return 'duplicate object IDs'
+    return None
+
+
 def query_features(request, where, bounds, batch_size=200):
     south, west, north, east = bounds
     filters = {'where': where, 'geometry': f'{west},{south},{east},{north}',
                'geometryType': 'esriGeometryEnvelope', 'inSR': 4326,
                'spatialRel': 'esriSpatialRelIntersects'}
-    index = request({**filters, 'f': 'json', 'returnIdsOnly': 'true'})
-    ids = index.get('objectIds')
-    field = index.get('objectIdFieldName')
-    if (index.get('exceededTransferLimit') or not isinstance(ids, list)
-            or not isinstance(field, str) or not field
-            or any(type(i) is not int for i in ids) or len(set(ids)) != len(ids)):
-        raise RuntimeError('Invalid NHD object ID index')
     if not 1 <= batch_size <= 200:
         raise ValueError('NHD batch size must be 1..200')
-    ids.sort()
+    # Like KAIST tools/fetch_osm.py, retry before accepting source data.
+    # ArcGIS-specific: never substitute an empty index for a malformed response.
+    for attempt in range(3):
+        index = request({**filters, 'f': 'json', 'returnIdsOnly': 'true'})
+        problem = _index_problem(index)
+        if problem is None:
+            break
+        if attempt == 2:
+            raise RuntimeError(f'Invalid NHD object ID index after 3 attempts: {problem}')
+        sleep(attempt + 1)
+    ids = sorted(index['objectIds'])
+    field = index['objectIdFieldName']
     features = []
     for start in range(0, len(ids), batch_size):
         batch = ids[start:start + batch_size]
