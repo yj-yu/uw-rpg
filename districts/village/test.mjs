@@ -613,6 +613,8 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert.equal(g.groups.length,2);assert.equal(g.groups[0].materialIndex,0);assert.equal(g.groups[1].materialIndex,1);
  assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),p.count);
  const aggregate=mesh.material[0].map;
+ assert.equal(mesh.material[0].bumpMap,aggregate);
+ assert.equal(mesh.material[0].bumpScale,.004);
  assert(aggregate.isDataTexture);assert(mesh.material[1].map.isDataTexture);
  const {size,bytes}=roadGrain();
  assert.equal(aggregate.image.width,size);assert.equal(aggregate.image.height,size);
@@ -660,6 +662,9 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert.equal(concrete.geometry.groups.length,1);
  assert.equal(concrete.geometry.groups[0].materialIndex,0);assert.equal(concrete.material[1].map,null);
  assert.equal(concrete.material[0].map,aggregate);
+ assert.equal(concrete.material[0].bumpMap,aggregate);
+ assert.equal(again.material[0].bumpMap,null);
+ assert.equal(concrete.material[1].bumpMap,null);
  // The concrete macro tone reuses its linear aggregate and existing world UV.
  const aggregateShader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
  mesh.material[0].onBeforeCompile(aggregateShader);
