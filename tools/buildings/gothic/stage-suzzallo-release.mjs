@@ -1,0 +1,34 @@
+// Integration-only CLI. Default is a read-only deterministic check.
+// --write emits a review asset; --apply is reserved for the integration owner.
+import {readFileSync,writeFileSync,renameSync,unlinkSync,statSync} from 'node:fs';
+import {createHash,randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+import {buildGothicRelease} from './build-suzzallo-release.mjs';
+import {addLandmarkSites} from '../../../systems/landmark-sites.js';
+const root=fileURLToPath(new URL('../../../',import.meta.url));
+const paths={native:'assets/buildings/campus/suzzallo-library.glb',welded:'assets/buildings/gothic/suzzallo-near-light-welded.glb',slate:'assets/buildings/gothic/suzzallo-west-slate-review.glb',world:'data/world.json',sites:'data/landmark-sites.json',manifest:'assets/buildings/campus/landmarks.json'};
+const pins={native:'08c9a1a1e7bb5275657f40b7fdb53ddb5483a543',welded:'f4a94fbd1c67c5594055e74b40cf4d114320990a',slate:'de5d682e305a556e78a32f9d9b4c4798655448ea'};
+const read=p=>readFileSync(resolve(root,p));
+const args=process.argv.slice(2);
+if(args.length>1||args.some(x=>!['--write','--apply'].includes(x)))throw Error('Usage: stage-suzzallo-release.mjs [--write|--apply]');
+const raw=Object.fromEntries(Object.entries(paths).map(([k,p])=>[k,read(p)]));
+for(const [k,pin] of Object.entries(pins)){
+ const b=raw[k],actual=createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+ if(actual!==pin)throw Error('Pinned source changed: '+k);
+}
+const inputs={...raw,world:JSON.parse(raw.world),sites:JSON.parse(raw.sites),manifest:JSON.parse(raw.manifest),assemble:addLandmarkSites};
+const {out,report}=buildGothicRelease(inputs),again=buildGothicRelease(inputs);
+if(!Buffer.from(out).equals(Buffer.from(again.out)))throw Error('Non-deterministic build');
+const unchanged=()=>{for(const [k,p] of Object.entries(paths))if(!read(p).equals(raw[k]))throw Error('Source changed during staging: '+k)};
+unchanged();
+const candidate='assets/buildings/gothic/suzzallo-welded-west-slate.glb';
+if(args[0]==='--write')writeFileSync(resolve(root,candidate),out,{flag:'wx'});
+if(args[0]==='--apply'){
+ const target=resolve(root,paths.native),temp=target+'.gothic-'+randomUUID()+'.tmp';
+ try{
+  writeFileSync(temp,out,{flag:'wx',mode:statSync(target).mode&0o777});
+  unchanged();renameSync(temp,target);
+ }finally{try{unlinkSync(temp)}catch(e){if(e.code!=='ENOENT')throw e}}
+}
+console.log(JSON.stringify({...report,sha256:createHash('sha256').update(out).digest('hex'),candidate,applied:args[0]==='--apply',written:args[0]==='--write'}));
