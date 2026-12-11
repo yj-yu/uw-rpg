@@ -2,11 +2,19 @@ import unittest
 from nhd_query import query_features
 from import_terrain import geometry_parts, source_geometry, hydrography, nhd_source
 from datetime import datetime, timezone
-from unittest.mock import patch
+from unittest.mock import patch, Mock
+from urllib.error import HTTPError, URLError
+from http.client import IncompleteRead
+from json import JSONDecodeError
 from shapely.geometry import box, Polygon, LineString, MultiLineString, GeometryCollection, Point, mapping, MultiPolygon
 
 
 class NHDQueryTest(unittest.TestCase):
+    def setUp(self):
+        sleeper = patch('nhd_query.sleep')
+        sleeper.start()
+        self.addCleanup(sleeper.stop)
+
     def run_query(self, ids, mutate=lambda p: p, batch_size=2):
         calls = []
 
@@ -36,7 +44,8 @@ class NHDQueryTest(unittest.TestCase):
         (rows, meta), calls = self.run_query([])
         self.assertEqual((rows, meta['matchedFeatures'], len(calls)), ([], 0, 1))
 
-    def test_duplicate_index(self):
+    @patch('nhd_query.sleep')
+    def test_duplicate_index(self, sleep):
         with self.assertRaisesRegex(RuntimeError, 'index'):
             self.run_query([1, 1])
 
@@ -84,6 +93,94 @@ class NHDQueryTest(unittest.TestCase):
             self.run_query([1], lambda p: {**p, 'features': [{**p['features'][0], 'properties': [], 'id': 1}]})
 
 
+class PageRetryTest(unittest.TestCase):
+    def setUp(self):
+        self.index = {'objectIds': [3, 2, 1], 'objectIdFieldName': 'OID'}
+
+    def page(self, *ids):
+        return {'type': 'FeatureCollection', 'features': [
+            {'type': 'Feature', 'properties': {'OID': i},
+             'geometry': {'type': 'Point', 'coordinates': [-122.3, 47.65]}}
+            for i in ids]}
+
+    def query(self, request):
+        return query_features(request, 'FType IN (390,493)',
+                              (47.64, -122.33, 47.67, -122.29), batch_size=2)
+
+    @patch('nhd_query.sleep')
+    def test_retry_exact_batch_without_partial_rows(self, sleep):
+        request = Mock(side_effect=[self.index, self.page(1), None,
+                                    self.page(2, 1), self.page(3)])
+        rows, meta = self.query(request)
+        self.assertEqual([r['properties']['OID'] for r in rows], [1, 2, 3])
+        self.assertEqual(meta['retrievedFeatures'], 3)
+        self.assertEqual(meta['matchedFeatures'], 3)
+        calls = [c.args[0] for c in request.call_args_list]
+        self.assertEqual(calls[1], calls[2])
+        self.assertEqual(calls[2], calls[3])
+        self.assertEqual(calls[4]['objectIds'], '3')
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
+
+    @patch('nhd_query.sleep')
+    def test_persistent_partial_batch_fails_closed(self, sleep):
+        request = Mock(side_effect=[self.index, self.page(2, 1),
+                                    self.page(), self.page(), self.page()])
+        with self.assertRaisesRegex(RuntimeError, 'Incomplete'):
+            self.query(request)
+        self.assertEqual(request.call_count, 5)
+        self.assertEqual([c.args[0]['objectIds'] for c in request.call_args_list[2:]],
+                         ['3', '3', '3'])
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch('nhd_query.sleep')
+    def test_valid_pages_do_not_sleep(self, sleep):
+        request = Mock(side_effect=[self.index, self.page(2, 1), self.page(3)])
+        rows, _ = self.query(request)
+        self.assertEqual(len(rows), 3)
+        sleep.assert_not_called()
+
+
+class IndexTest(unittest.TestCase):
+    def query(self, request):
+        return query_features(request, 'FType IN (390,493)', (47.64, -122.33, 47.67, -122.29))
+
+    @patch('nhd_query.sleep')
+    def test_recovers(self, sleep):
+        valid = {'objectIds': [17], 'objectIdFieldName': 'OID'}
+        row = {'type': 'Feature', 'properties': {'OID': 17}, 'geometry': {'type': 'Point', 'coordinates': [-122.3, 47.65]}}
+        request = Mock(side_effect=[{'objectIds': None}, valid, {'type': 'FeatureCollection', 'features': [row]}])
+        rows, meta = self.query(request)
+        self.assertEqual(rows, [row])
+        self.assertEqual(meta['matchedFeatures'], 1)
+        self.assertEqual(request.call_args_list[0], request.call_args_list[1])
+        self.assertEqual(request.call_args_list[2].args[0]['objectIds'], '17')
+        sleep.assert_called_once_with(1)
+
+    @patch('nhd_query.sleep')
+    def test_rejects_persistent_bad_indexes(self, sleep):
+        for bad, reason in [(None, 'not an object'), ({'objectIds': None}, 'non-list'),
+                            ({'objectIds': [], 'objectIdFieldName': ' '}, 'field name'),
+                            ({'objectIds': [True], 'objectIdFieldName': 'OID'}, 'non-integer'),
+                            ({'objectIds': [1, 1], 'objectIdFieldName': 'OID'}, 'duplicate'),
+                            ({'objectIds': [1], 'objectIdFieldName': 'OID', 'exceededTransferLimit': True}, 'transfer limit')]:
+            with self.subTest(reason=reason):
+                request = Mock(return_value=bad)
+                sleep.reset_mock()
+                with self.assertRaisesRegex(RuntimeError, 'after 3 attempts: .*' + reason):
+                    self.query(request)
+                self.assertEqual(request.call_count, 3)
+                self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
+                self.assertTrue(all(c.args[0].get('returnIdsOnly') == 'true' for c in request.call_args_list))
+
+    @patch('nhd_query.sleep')
+    def test_valid_empty_index_is_not_retried(self, sleep):
+        request = Mock(return_value={'objectIds': [], 'objectIdFieldName': 'OID'})
+        rows, meta = self.query(request)
+        self.assertEqual((rows, meta['matchedFeatures']), ([], 0))
+        self.assertEqual(request.call_count, 1)
+        sleep.assert_not_called()
+
+
 class NHDGeometryPartsTest(unittest.TestCase):
     def test_polygon_clip(self):
         from shapely.geometry import MultiPolygon
@@ -120,6 +217,27 @@ class NHDSourceGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Non-finite'):
             source_geometry({'geometry': {'type': 'LineString', 'coordinates': [[0, 0], [1, float('nan')], [2, 2]]}}, 'LineString')
 
+    def test_non_geographic_coordinates(self):
+        for coords in ([(-122.31, 47.65), (47.65, -122.31)],
+                       [(-122.31, 47.65), (550000, 5280000)]):
+            with self.subTest(coords=coords), self.assertRaisesRegex(RuntimeError, 'EPSG:4326'):
+                source_geometry({'geometry': mapping(LineString(coords))}, 'LineString')
+
+    def test_displaced_source_record(self):
+        clip=box(-122.33,47.64,-122.29,47.67)
+        for geom, kind in [(box(-123,47.64,-122.9,47.67), 'Polygon'),
+                           (LineString([(-122.5,47.6),(-122.4,47.7)]), 'LineString')]:
+            with self.subTest(kind=kind), self.assertRaisesRegex(RuntimeError, 'query bounds'):
+                source_geometry({'geometry':mapping(geom)}, kind, clip)
+
+    def test_boundary_and_crossing_records(self):
+        clip=box(-122.33,47.64,-122.29,47.67)
+        for geom, kind in [(box(-122.34,47.65,-122.32,47.66), 'Polygon'),
+                           (LineString([(-122.34,47.65),(-122.28,47.65)]), 'LineString'),
+                           (LineString([(-122.34,47.65),(-122.33000005,47.65)]), 'LineString')]:
+            with self.subTest(kind=kind):
+                self.assertTrue(source_geometry({'geometry':mapping(geom)}, kind, clip).equals(geom))
+
     def test_degenerate_line(self):
         with self.assertRaisesRegex(RuntimeError, 'Unusable'):
             source_geometry({'geometry': mapping(LineString([(0, 0), (0, 0)]))}, 'LineString')
@@ -154,9 +272,94 @@ class NHDProvenanceTest(unittest.TestCase):
             self.assertEqual(provenance[layer]['matchedFeatures'],1)
             self.assertEqual(provenance[layer]['renderedParts'],2)
 
+    def test_hydrography_rejects_wrong_or_missing_feature_types(self):
+        world={'bounds': [47.64,-122.33,47.67,-122.29], 'origin': [-122.31,47.655]}
+        water={'geometry':mapping(box(-122.329,47.641,-122.325,47.645)),
+               'properties':{'OID':17,'FType':390}}
+        flow={'geometry':mapping(LineString([(-122.32,47.65),(-122.30,47.65)])),
+              'properties':{'OID':23,'FType':460}}
+        meta={'objectIdField':'OID','matchedFeatures':1,'retrievedFeatures':1,'batchSize':200}
+        for layer, bad in [(49,460),(49,None),(49,'390'),(48,390),(48,None),(48,True)]:
+            with self.subTest(layer=layer,bad=bad):
+                rows=[dict(water),dict(flow)]
+                index=0 if layer==49 else 1
+                rows[index]['properties']={**rows[index]['properties'],'FType':bad}
+                with patch('import_terrain.geo_query', side_effect=[([r],meta) for r in rows]):
+                    with self.assertRaisesRegex(RuntimeError, f'NHD layer {layer}.*FType'):
+                        hydrography(world, datetime(2026,12,9,tzinfo=timezone.utc))
+
+    def test_hydrography_preserves_allowed_feature_types(self):
+        world={'bounds': [47.64,-122.33,47.67,-122.29], 'origin': [-122.31,47.655]}
+        meta={'objectIdField':'OID','matchedFeatures':2,'retrievedFeatures':2,'batchSize':200}
+        water=[{'geometry':mapping(box(-122.329,47.641,-122.325,47.645)),
+                'properties':{'OID':i,'FType':t}} for i,t in enumerate((390,493),1)]
+        flow=[{'geometry':mapping(LineString([(-122.32,47.65),(-122.30,47.65)])),
+               'properties':{'OID':i,'FType':t}} for i,t in enumerate((460,336),3)]
+        with patch('import_terrain.geo_query', side_effect=[(water,meta),(flow,meta)]):
+            polygons, lines, _=hydrography(world, datetime(2026,12,9,tzinfo=timezone.utc))
+        self.assertEqual([p['ftype'] for p in polygons],[390,493])
+        self.assertEqual([p['ftype'] for p in lines],[460,336])
+        self.assertEqual([p['name'] for p in lines],['Stream','Canal'])
+
     def test_missing_verified_identity(self):
         with self.assertRaisesRegex(RuntimeError, 'verified NHD object ID'):
             nhd_source({'properties':{}}, 49, {'objectIdField':'OID'})
+
+
+class TransportRetryTest(unittest.TestCase):
+    index = {'objectIds': [1, 2], 'objectIdFieldName': 'OID'}
+    page = {'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'properties': {'OID': i},
+         'geometry': {'type': 'Point', 'coordinates': [-122.3, 47.65]}}
+        for i in (1, 2)]}
+
+    def query(self, request):
+        return query_features(request, 'FType IN (390,493)',
+                              (47.64, -122.33, 47.67, -122.29))
+
+    @patch('nhd_query.sleep')
+    def test_index_and_page_transport_recovery(self, sleep):
+        request = Mock(side_effect=[URLError('private detail'), self.index,
+                                    IncompleteRead(b'partial'),
+                                    JSONDecodeError('bad JSON', 'private body', 0), self.page])
+        rows, meta = self.query(request)
+        self.assertEqual(rows, self.page['features'])
+        self.assertEqual(meta['retrievedFeatures'], 2)
+        calls = [c.args[0] for c in request.call_args_list]
+        self.assertEqual(calls[0], calls[1])
+        self.assertEqual(calls[2], calls[3])
+        self.assertEqual(calls[3], calls[4])
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 1, 2])
+
+    @patch('nhd_query.sleep')
+    def test_mixed_failures_share_budget(self, sleep):
+        error = HTTPError('https://example.invalid/private', 502, 'private detail', {}, None)
+        request = Mock(side_effect=[self.index, error,
+                                    {'type': 'FeatureCollection', 'features': []},
+                                    TimeoutError('private detail')])
+        with self.assertRaisesRegex(RuntimeError, '^NHD feature page request failed: TimeoutError$'):
+            self.query(request)
+        self.assertEqual(request.call_count, 4)
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch('nhd_query.sleep')
+    def test_permanent_http_failure_is_not_retried(self, sleep):
+        for status in (403, 429):
+            with self.subTest(status=status):
+                request = Mock(side_effect=HTTPError('https://example.invalid/private', status,
+                                                     'private detail', {}, None))
+                with self.assertRaisesRegex(RuntimeError, f'^NHD request rejected \\(HTTP {status}\\)$'):
+                    self.query(request)
+                request.assert_called_once()
+                sleep.assert_not_called()
+
+    @patch('nhd_query.sleep')
+    def test_persistent_index_transport_failure(self, sleep):
+        request = Mock(side_effect=ConnectionResetError('private detail'))
+        with self.assertRaisesRegex(RuntimeError, '^Invalid NHD object ID index after 3 attempts: ConnectionResetError$'):
+            self.query(request)
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
 
 
 if __name__ == '__main__':
