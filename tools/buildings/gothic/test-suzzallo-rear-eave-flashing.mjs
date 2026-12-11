@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {buildRearEaveFlashing} from './build-suzzallo-rear-eave-flashing.mjs';
+import {addLandmarkSites} from '../../../systems/landmark-sites.js';
+const read=p=>readFileSync(new URL('../../../'+p,import.meta.url));
+const input=read('assets/buildings/gothic/suzzallo-double-slope-review.glb'),world=JSON.parse(read('data/world.json')),sites=JSON.parse(read('data/landmark-sites.json')),manifest=JSON.parse(read('assets/buildings/campus/landmarks.json'));
+const live=addLandmarkSites(world,sites),matches=live.buildings.filter(b=>String(b.id)==='relation/2955450');assert.equal(matches.length,1);assert.equal(live.buildings.filter(b=>String(b.id)==='222831554').length,1);
+const center=manifest.models.find(b=>b.osm_id==='relation/2955450').center,a=buildRearEaveFlashing(input,matches[0],center),b=buildRearEaveFlashing(input,matches[0],center);assert.deepEqual(a.out,b.out);assert.equal(a.report.addedTriangles,24);assert.deepEqual(Buffer.from(a.component),read('assets/buildings/gothic/suzzallo-rear-eave-flashing-review.glb'));
+for(const args of [[input.subarray(0,-4),matches[0],center],[input,{...matches[0],id:'wrong'},center],[input,matches[0],[center[0]+1000,center[1]]]])assert.throws(()=>buildRearEaveFlashing(...args));
+if(process.argv.includes('--write'))writeFileSync(new URL('../../../assets/buildings/gothic/suzzallo-double-slope-flashing-staged.glb',import.meta.url),a.out,{flag:'wx'});console.log(a.report);
