@@ -719,8 +719,9 @@ function attachWaterEvidence(target, terrain, world) {
       // can affect this observation. Reuse the same cached topology guard
       // as the local approaches; rejected topology must qualify the
       // independent NHD evidence even when no walking segment crosses it.
-      if(candidate[0]<part.minX||candidate[0]>part.maxX||
-         candidate[1]<part.minZ||candidate[1]>part.maxZ)continue;
+      const e=mappedBoundaryEpsilon;
+      if(candidate[0]<part.minX-e||candidate[0]>part.maxX+e||
+         candidate[1]<part.minZ-e||candidate[1]>part.maxZ+e)continue;
       // A known seam must not hide unresolved topology at another tied
       // point or in a later overlapping record. Finish local diagnostics.
       if(!validPart(part)){unresolvedShoreline=true;continue;}
@@ -744,14 +745,14 @@ function attachWaterEvidence(target, terrain, world) {
   let segmentUnambiguous=true;
   for(const part of parts){
     const other=part.p;
+    const e=mappedBoundaryEpsilon;
     if(other.name==='Lake Union' ||
-       Math.max(start[0],end[0])<part.minX || Math.min(start[0],end[0])>part.maxX ||
-       Math.max(start[1],end[1])<part.minZ || Math.min(start[1],end[1])>part.maxZ)continue;
+       Math.max(start[0],end[0])+e<part.minX || Math.min(start[0],end[0])-e>part.maxX ||
+       Math.max(start[1],end[1])+e<part.minZ || Math.min(start[1],end[1])-e>part.maxZ)continue;
     // The nearest point may be clear even when the rest of this finite
     // segment meets an unresolved water part. Reuse the topology guard;
     // inspect all relevant parts so a known seam cannot hide invalid data.
-    if(!validPart(part) || [other.outer,...other.holes].some(r=>
-      r.slice(1).some((b,i)=>boundarySegmentsTouch(start,end,r[i],b))))
+    if(!validPart(part) || segmentMappedWaterStatus(start,end,other)!=='clear')
       segmentUnambiguous=false;
   }
   const interior=segmentUnambiguous && nearEdges.length===1 && distance>1e-6 && [start,end].every(p=>Math.hypot(nearest[0]-p[0],nearest[1]-p[1])>.002);
