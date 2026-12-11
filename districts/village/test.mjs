@@ -1981,3 +1981,44 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  good.geometry.dispose();good.material.dispose();good.dispose();g.dispose();
  console.log('Village actual blade interior support and geometry preservation verified');
 }
+
+
+// Reuse the ornamental blade interior sampler on the normalized shrub mesh.
+// The canopy can cross a small terrain gap between its rendered vertices.
+{
+ const material=new T.MeshStandardMaterial({vertexColors:true});
+ const scene=new T.Scene();
+ const site={id:1,x:20,z:-30,y:2,radius:.65,h:.7,turn:0,tone:.5};
+ const good=addVillageGardenShrubs(T,scene,[site],material,()=>2);
+ assert(good&&good.count===1);
+ const p=good.geometry.attributes.position,contacts=villagePlantContactAttribute(T,good.geometry);
+ assert.equal(p.count,720);
+ assert(contacts&&contacts.count>p.count);
+ assert.equal(Object.keys(good.geometry.attributes).sort().join(','),'color,normal,position');
+ const o=new T.Object3D(),v=new T.Vector3();
+ const vertices=Array.from({length:p.count},(_,i)=>v.fromBufferAttribute(p,i).clone());
+ const local=Array.from({length:contacts.count},(_,i)=>v.fromBufferAttribute(contacts,i).clone())
+   .find(q=>vertices.every(p=>Math.hypot((q.x-p.x)*site.radius,(q.z-p.z)*site.radius)>.003));
+ assert(local,'Normalized canopy must have a distinct interior sample');
+ for(let degree=0;degree<360;degree+=15){
+  const s={...site,turn:degree/360};
+  o.position.set(s.x,0,s.z);o.rotation.y=s.turn*2*Math.PI;
+  o.scale.set(s.radius,s.h,s.radius);o.updateMatrix();
+  const target=local.clone().applyMatrix4(o.matrix);
+  const pocket=(x,z)=>Math.hypot(x-target.x,z-target.z)<.001;
+  assert.equal(villagePlantSupport(p,o.matrix,v,()=>2,2,pocket),2);
+  assert.equal(villagePlantSupport(contacts,o.matrix,v,()=>2,2,pocket),null);
+  const empty=new T.Scene();
+  assert.equal(addVillageGardenShrubs(T,empty,[s],material,()=>2,pocket),null);
+  assert.equal(addVillageGardenShrubs(T,empty,[s],material,(x,z)=>pocket(x,z)?NaN:2),null);
+  assert.equal(empty.children.length,0);
+  const accepted=addVillageGardenShrubs(T,new T.Scene(),[s],material,()=>2,()=>false);
+  assert(accepted&&accepted.count===1);
+  const m=new T.Matrix4();accepted.getMatrixAt(0,m);
+  assert(Math.abs(m.elements[12]-s.x)<1e-6&&Math.abs(m.elements[14]-s.z)<1e-6&&Math.abs(m.elements[13]-1.965)<1e-6);
+  assert.equal(accepted.geometry.attributes.position.count,720);
+  accepted.dispose();accepted.geometry.dispose();
+ }
+ good.dispose();good.geometry.dispose();material.dispose();
+ console.log('Village normalized canopy interior support and geometry preservation verified');
+}
