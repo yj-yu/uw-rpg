@@ -819,6 +819,31 @@ if(process.argv.includes('--three')){
  fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
  assert.deepEqual(fresh.ids,mounted.ids);
  assert.equal(fresh.mesh.visible,true);
+ // A caller replacing geometry or a material must not reuse the cached
+ // surveyed overlay, or have its foreign resources disposed by release.
+ const ownedGeometry=fresh.mesh.geometry,ownedMaterials=fresh.mesh.material.slice();
+ const foreignGeometry=new T.BufferGeometry(),foreignMaterial=new T.MeshStandardMaterial();
+ let ownedDisposals=0,foreignDisposals=0;
+ ownedGeometry.addEventListener('dispose',()=>ownedDisposals++);
+ for(const m of ownedMaterials)m.addEventListener('dispose',()=>ownedDisposals++);
+ foreignGeometry.addEventListener('dispose',()=>foreignDisposals++);
+ foreignMaterial.addEventListener('dispose',()=>foreignDisposals++);
+ fresh.mesh.geometry=foreignGeometry;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(fresh.mesh.visible,false);
+ fresh.mesh.geometry=ownedGeometry;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches),fresh);
+ assert.equal(fresh.mesh.visible,true);
+ fresh.mesh.material[0]=foreignMaterial;
+ assert.equal(mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches).count,0);
+ assert.equal(fresh.mesh.visible,false);
+ fresh.mesh.geometry=foreignGeometry;
+ assert.equal(releaseSurveyedStorefronts(scene),true);
+ assert.equal(ownedDisposals,4);
+ assert.equal(foreignDisposals,0);
+ foreignGeometry.dispose();foreignMaterial.dispose();
+ fresh=mountSurveyedStorefronts(T,scene,world,terrain,dem,allBatches);
+ assert.deepEqual(fresh.ids,mounted.ids);
  // A grouped or nested overlay is still rendered in this scene, even
  // though it is no longer a direct child. Retrying must not duplicate it.
  const group=new T.Group(),nested=new T.Group();scene.add(group);group.add(nested);

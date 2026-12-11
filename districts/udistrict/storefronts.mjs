@@ -1020,7 +1020,14 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  // The overlay also uses baked Seattle coordinates. A caller may move it
  // independently of the validated terrain between integration retries.
  // Never return a displaced overlay as an aligned surveyed mount.
- if(previous?.result.mesh.parent===scene&&!identityInScene(previous.result.mesh))return empty();
+ if(previous?.result.mesh.parent===scene){
+  const mesh=previous.result.mesh;
+  // The integration caller can replace render resources on the same mesh.
+  // Do not certify foreign geometry/materials as the surveyed overlay.
+  if(!identityInScene(mesh)||mesh.geometry!==previous.geometry||
+     !Array.isArray(mesh.material)||mesh.material.length!==previous.materials.length||
+     previous.materials.some((material,i)=>mesh.material[i]!==material))return empty();
+ }
  const pos=terrain.ground?.geometry?.getAttribute('position');
  const index=terrain.ground?.geometry?.getIndex();
  if(!pos||pos.count!==g.nx*g.nz||!index||index.count!==6*(g.nx-1)*(g.nz-1))return empty();
@@ -1123,7 +1130,8 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  }
  const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
  if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
-  position:pos,positionVersion:pos.version,index,indexVersion:index.version,planKey,surveyKey,result});
+  position:pos,positionVersion:pos.version,index,indexVersion:index.version,planKey,surveyKey,result,
+  geometry:result.mesh.geometry,materials:result.mesh.material.slice()});
  return result;
 }
 
@@ -1144,7 +1152,8 @@ export function releaseSurveyedStorefronts(scene){
  }
  surveyedMounts.delete(scene);
  scene.remove(mesh);
- mesh.geometry.dispose();
- for(const material of mesh.material)material.dispose();
+ // Dispose the resources we created, not replacements attached by a caller.
+ previous.geometry.dispose();
+ for(const material of previous.materials)material.dispose();
  return true;
 }

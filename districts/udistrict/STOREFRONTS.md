@@ -590,3 +590,7 @@ Reuse the existing chamfered metal projection across the opaque upper residentia
 
 ### Terrain index-buffer lease (2026-12-11)
 The surveyed frontage mount now snapshots the terrain index attribute and its version alongside the existing position attribute lease. Replacing or re-uploading the index buffer invalidates the cached overlay; the integration owner must release and remount it. This is a conservative rendering consistency guard, not a change to OSM coordinates, terrain, collision or facade dimensions. Tests cover index replacement, restoration and re-upload. Both upstream root LICENSE lookups returned 404; no new donor files were imported. Existing UW shared terrain and building functions are reused.
+
+
+### Overlay resource ownership (2026-12-11)
+A cached surveyed overlay now rejects caller-replaced geometry or material slots on the same mesh. Release disposes only the original district-owned resources, never the caller's replacements. The existing shared terrain and shell interfaces, OSM geometry, collision and facade dimensions are unchanged. An isolated JavaScript harness executing the actual mount/release adapter passed 14 assertions with mock Three.js objects; the real Three.js regression was added but native execution was blocked by checkout DNS. SNU and KAIST HANDOFF and relevant building modules reviewed read-only; root LICENSE paths returned 404, so no new upstream source copied. Fresh Mapillary JPEG and WebGL capture not verified.
