@@ -822,14 +822,19 @@ export function villagePavedFootprintClearance(world){
 // Explicit paving, artificial turf, and other non-grass surfaces are not
 // evidence for a planted bed. Untagged OSM gardens retain their old proxies.
 function villageGardenSurface(t){return t?.leisure==='garden'&&(!t.surface||t.surface==='grass');}
-export function villageGardenSites(world,blocked,height){
+// Reuse the existing mapped occupancy and KAIST bed reservation for both
+// site selection and the final transformed shrub/blade mesh contact probes.
+export function villageGardenClearance(world,occupied){
+ const planting=villagePlantingClearance(world,false);
+ return (x,z,r=0)=>occupied(x,z,r)||planting(x,z,r);
+}
+export function villageGardenSites(world,blocked,height,gardenBlocked=villageGardenClearance(world,blocked)){
  const center=villageCenter(world);if(!center)return [];
  const sites=[],step=3.2,limit=96,empty=[],narrow=[],sparse=[];
  // Reuse the mapped planting reservation, excluding the garden parent itself.
  // More specific OSM beds, scrub and artificial turf retain their own landcover.
- const nearPlanting=villagePlantingClearance(world,false);
  // Use the same KAIST parcel and SNU occupancy guards in both passes.
- const free=(px,pz,radius)=>inVillage(world,px,pz,radius)&&!nearPlanting(px,pz,radius)&&villageFurnitureFootprintFree(world,blocked,px,pz,radius)&&
+ const free=(px,pz,radius)=>inVillage(world,px,pz,radius)&&villageFurnitureFootprintFree(world,gardenBlocked,px,pz,radius)&&
   villageFurnitureFlatOK(height,px,pz,radius)&&!sites.some(s=>Math.hypot(px-s.x,pz-s.z)<2.5);
  let seed=346911;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -1345,9 +1350,10 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
  const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world),nearRoad=villageRoadFootprintClearance(world),nearPaving=villagePavedFootprintClearance(world);
  const occupied=(x,z,r)=>blocked(x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||nearPaving(x,z,r);
- const {shrubs,tufts}=splitVillageGardenSites(villageGardenSites(world,occupied,height));
- addVillageGardenShrubs(T,scene,shrubs,undefined,height,blocked);
- addVillageGardenTufts(T,scene,tufts,height,blocked);
+ const gardenBlocked=villageGardenClearance(world,occupied);
+ const {shrubs,tufts}=splitVillageGardenSites(villageGardenSites(world,occupied,height,gardenBlocked));
+ addVillageGardenShrubs(T,scene,shrubs,undefined,height,gardenBlocked);
+ addVillageGardenTufts(T,scene,tufts,height,gardenBlocked);
  const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height),height,blocked);
  const furniture=addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r,true),center,height);
  const [count]=await Promise.all([furniture,seating]);return count;
