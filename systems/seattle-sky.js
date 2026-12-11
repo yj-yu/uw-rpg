@@ -86,6 +86,50 @@ const KEYS=[
 const lerp=(a,b,t)=>a+(b-a)*t;
 // SNU render.js blob 7edacae90832876e0f3bc5d11e8c11bf7f62ae1e: clamped twilight interpolation.
 const sstep=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+// Maintainer-authorized SNU render.js, blob e0679459056295355aa10351d13bae1f41f12089.
+// Reuse its projected cloud noise, solar fade and quality budget. This is
+// artistic moving shade, not observed Seattle cloud cover or measured lighting.
+export function cloudShadowStrength(quality,deg,k,cover){
+ const budget=quality==='high'?.55:quality==='mid'?.5:0;
+ return budget*sstep(2,12,deg)*(1-k)*sstep(.05,.25,cover);
+}
+const cloudShadowMaterials=new WeakSet();
+export function bindTerrainCloudShadow(T,material,sky){
+ // Scope the donor shader patch to the USGS ground material instead of
+ // modifying Three's global ShaderChunk (which would affect other workers).
+ const chunk=T.ShaderChunk?.lights_fragment_begin;
+ const directional='getDirectionalLightInfo( directionalLight, directLight );';
+ const keys={uwCloud:'uCloud',uwCloudSun:'sunDir',uwCloudStrength:'uCloudShadowStrength'};
+ if(!chunk?.includes(directional)||!sky||!Object.values(keys).every(k=>sky[k]&&Object.hasOwn(sky[k],'value')))return false;
+ if(cloudShadowMaterials.has(material))return false;
+ const bound=Object.fromEntries(Object.entries(keys).map(([name,key])=>[name,sky[key]]));
+ const previous=material.onBeforeCompile,oldKey=material.customProgramCacheKey.call(material);
+ material.onBeforeCompile=function(shader,renderer){
+  previous?.call(this,shader,renderer);
+  const vm='#include <worldpos_vertex>',fm='#include <lights_fragment_begin>';
+  if(!shader.vertexShader.includes(vm)||!shader.fragmentShader.includes(fm))return;
+  Object.assign(shader.uniforms,bound);
+  shader.vertexShader='varying vec3 uwCloudWorld;\n'+shader.vertexShader.replace(vm,vm+'\nuwCloudWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  shader.fragmentShader=`varying vec3 uwCloudWorld;
+uniform vec4 uwCloud;
+uniform vec3 uwCloudSun;
+uniform float uwCloudStrength;
+float uwCloudH21(vec2 p) { p = fract(p * vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+float uwCloudVN(vec2 p) { vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(uwCloudH21(i),uwCloudH21(i+vec2(1,0)),f.x),mix(uwCloudH21(i+vec2(0,1)),uwCloudH21(i+vec2(1,1)),f.x),f.y); }
+float uwTerrainCloudShade(vec3 wp) {
+ if (uwCloudStrength < 0.01 || uwCloudSun.y < 0.05) return 1.0;
+ vec2 uv = (wp.xz + uwCloudSun.xz / uwCloudSun.y * (1200.0 - wp.y)) * 0.002 + uwCloud.yz;
+ vec2 p1=uv*2.03+vec2(1.7,9.2); vec2 p2=p1*2.03+vec2(1.7,9.2);
+ float n=0.5*uwCloudVN(uv)+0.25*uwCloudVN(p1)+0.125*uwCloudVN(p2)+0.03;
+ return 1.0-uwCloudStrength*smoothstep(1.0-uwCloud.x-0.12,1.0-uwCloud.x+0.28,n);
+}
+`+shader.fragmentShader.replace(fm,chunk.replace(directional,directional+'\ndirectLight.color *= uwTerrainCloudShade(uwCloudWorld);'));
+ };
+ material.customProgramCacheKey=()=>oldKey+'|uw-snu-terrain-cloud-v1';
+ cloudShadowMaterials.add(material);
+ material.needsUpdate=true;
+ return true;
+}
 // SNU render.js daily cloud cover, wind drift and rain fog interpolation.
 // Clear fog range retains UW's compact map; overcast is a simulated preset.
 export function weatherProfile(doy,k=0){
@@ -120,7 +164,7 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
  const U={top:color(),hor:color(),sunDir:{value:new T.Vector3()},sunCol:color(),uSunHaze:color(),
    uMoonDir:{value:new T.Vector3(0,-1,0)},uCloudLit:color(),uCloudDark:color(),uMoonCol:{value:new T.Color('#dfe6ff')},
    uCloud:{value:new T.Vector4(overcast?.85:.34,0,0,.6)},uScat:{value:.5},uNight:{value:0},
-   uTime:{value:0},uMoonPhase:{value:0},uMoonHalo:{value:0},uTwilightNight:{value:0},uOct:{value:oct},uSunSize:{value:.00008}};
+   uTime:{value:0},uMoonPhase:{value:0},uMoonHalo:{value:0},uTwilightNight:{value:0},uOct:{value:oct},uSunSize:{value:.00008},uCloudShadowStrength:{value:0}};
  const sky=new T.Mesh(new T.SphereGeometry(2200,32,16),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,fog:false,uniforms:U,vertexShader:SKY_VS,fragmentShader:SKY_FS}));
  sky.frustumCulled=false;sky.renderOrder=-1000;sky.name='SNU Seattle procedural sky';scene.add(sky);
@@ -140,6 +184,7 @@ export function createSeattleSky(T,scene,camera,sun,hemi,{review=false,overcast=
   const {doy,hour,clock,day}=clockParts(ms),S=sunAt(doy,hour),deg=S.el*180/Math.PI;
   const daylight=Math.max(0,Math.min(1,(deg+6)/12)),weather=weatherProfile(doy,k);
   U.uCloud.value.x=weather.cover;U.uCloud.value.w=weather.thickness;
+  U.uCloudShadowStrength.value=cloudShadowStrength(oct===4?'high':oct===3?'mid':'low',deg,k,weather.cover);
   sample(KC,deg,1,U.top.value);sample(KC,deg,2,U.hor.value);sample(KC,deg,3,U.uSunHaze.value);
   sample(KC,deg,4,sun.color);sample(KC,deg,6,hemi.color);sample(KC,deg,7,hemi.groundColor);
   let sunI=sample(KC,deg,5),hemiI=sample(KC,deg,8),scat=sample(KC,deg,10);

@@ -320,3 +320,49 @@ import {bindWaterSky} from '../systems/terrain.js';
  for(const m of [material,a,b,c])m.dispose();
  console.log('SNU water shader cache: dynamic variants and original Three callback keys retained');
 }
+
+import {cloudShadowStrength,bindTerrainCloudShadow} from '../systems/seattle-sky.js';
+
+// SNU projected cloud shade uses live Seattle sky uniforms and only the DEM
+// ground material. The donor's global shader chunks remain untouched.
+{
+ assert.equal(cloudShadowStrength('high',45,0,.5),.55);
+ assert.equal(cloudShadowStrength('mid',45,0,.5),.5);
+ assert.equal(cloudShadowStrength('low',45,0,.5),0);
+ assert.equal(cloudShadowStrength('ultralow',45,0,.5),0);
+ assert.equal(cloudShadowStrength('high',0,0,.5),0);
+ assert.equal(cloudShadowStrength('high',45,1,.5),0);
+ assert.equal(cloudShadowStrength('high',45,0,0),0);
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera();
+ const sky=createSeattleSky(T,scene,cam,new T.DirectionalLight(),new T.HemisphereLight(),{now,quality:'high'});
+ const u=sky.uniforms,chunk=T.ShaderChunk.lights_fragment_begin;
+ const material=new T.MeshStandardMaterial(),plain=new T.MeshStandardMaterial();
+ const plainKey=plain.customProgramCacheKey();
+ assert(bindTerrainCloudShadow(T,material,u));
+ assert(!bindTerrainCloudShadow(T,material,u));
+ assert(!bindTerrainCloudShadow(T,plain,{}));
+ assert.equal(plain.customProgramCacheKey(),plainKey);
+ assert(material.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v1'));
+ const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ material.onBeforeCompile(shader);
+ assert.equal(T.ShaderChunk.lights_fragment_begin,chunk);
+ assert(shader.vertexShader.includes('modelMatrix * vec4(transformed, 1.0)'));
+ assert(shader.vertexShader.includes('varying vec3 uwCloudWorld;\n'));
+ assert(!shader.vertexShader.includes('\\n'));
+ assert(!shader.fragmentShader.includes('\\n'));
+ assert(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+ assert(shader.fragmentShader.includes('uwCloudSun.xz / uwCloudSun.y'));
+ assert.equal(shader.uniforms.uwCloud,u.uCloud);
+ assert.equal(shader.uniforms.uwCloudSun,u.sunDir);
+ assert.equal(shader.uniforms.uwCloudStrength,u.uCloudShadowStrength);
+ const dry=u.uCloudShadowStrength.value,offset=u.uCloud.value.y;
+ assert(dry>0);sky.update(1);
+ assert(u.uCloud.value.y>offset);
+ sky.setOvercast(true);
+ assert(u.uCloudShadowStrength.value<dry);
+ sky.setOvercast(false);
+ assert.equal(u.uCloudShadowStrength.value,dry);
+ sky.update(12*150);
+ assert.equal(u.uCloudShadowStrength.value,0,'no projected sunlight shadow at midnight');
+ console.log('SNU terrain cloud shade: live uniforms, weather, night, quality and isolated shader contract passed');
+}
