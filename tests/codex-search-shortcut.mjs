@@ -64,6 +64,21 @@ function runSearchShortcut({mountCodex,LORE,RALLIES},assert){
   assert.equal(button('Back to quest list').hidden,false);button('Back to quest list').onclick();
   const q3=field('Search campus quests');assert.equal(q3.value,RALLIES[0].name);
   q3.value='not a real quest 12345';event=enter(q3);assert.equal(event.defaultPrevented,true);assert.equal(button('Back to quest list').hidden,true);
+  // A route story mentioning "study break" comes before the actual card.
+  // Enter should open the direct card hit, not that earlier route's first stop.
+  q3.value='The Study Break';event=enter(q3);
+  assert.equal(event.defaultPrevented,true);
+  assert.equal(doc.activeElement.textContent,'The Study Break');
+  button('Back to quest list').onclick();
+  const q4=field('Search campus quests'),questFilter=field('Filter campus quests');
+  assert.equal(q4.value,'The Study Break');
+  // A hidden direct hit must never be opened, and clearing the filter must
+  // restore the direct result without keeping a stale button from a prior list.
+  questFilter.value='completed';questFilter.onchange();q4.focus();event=enter(q4);
+  assert.equal(doc.activeElement,q4);
+  assert.equal(button('Back to quest list').hidden,true);
+  questFilter.value='all';questFilter.onchange();event=enter(q4);
+  assert.equal(doc.activeElement.textContent,'The Study Break');
   back.onclick();
   button('Close').onclick();routes.focus();event=dispatch('/',routes);assert.equal(doc.activeElement,routes);assert.equal(event.stopped,undefined);
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
