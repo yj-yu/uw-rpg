@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Select geographically distributed Mapillary references for human/AI review."""
-import argparse, json, math, os
+import argparse, hashlib, json, math, os
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -72,6 +72,32 @@ def select_candidates(candidates):
     return selected
 
 
+def valid_image_id(ident):
+    """Use the same positive ASCII ID rule as the SNU evidence importer."""
+    return (isinstance(ident, str) and ident.isascii()
+            and ident.isdigit() and bool(ident.strip("0")))
+
+
+def index_images(images):
+    """Keep the first usable observation per ID for both ranking and review.
+
+    Duplicate snapshot rows must not attach a different GPS position or
+    heading to a ranked candidate. Unusable observations cannot shadow a
+    later valid one. This is not a claim of verified facade visibility.
+    """
+    indexed = {}
+    for row in images:
+        if not isinstance(row, dict):
+            continue
+        value = row.get("id")
+        if type(value) not in (str, int):
+            continue
+        ident = str(value)
+        if valid_image_id(ident) and ident not in indexed and image_coordinates(row) is not None:
+            indexed[ident] = row
+    return indexed
+
+
 def pos(row, origin):
     c = image_coordinates(row)
     if c is None:
@@ -89,9 +115,9 @@ def camera_heading(row):
 
 def candidates(world, images):
     bins=defaultdict(list)
-    for row in images:
+    for row in index_images(images).values():
         p=pos(row,world["origin"])
-        if p and str(row.get("id","")).isdigit():
+        if p is not None:
             bins[(math.floor(p[0]/100),math.floor(p[1]/100))].append((row,p))
     result=[]
     for b in world["buildings"]:
@@ -211,7 +237,7 @@ def review_selection(matches, limit):
 def fetch_metadata(ident,token):
     # Apply the upstream SNU query response identity check (see provenance
     # above) to the detail endpoint before associating a JPEG with GPS data.
-    if not isinstance(ident, str) or not ident.isascii() or not ident.isdigit() or not ident.strip("0"):
+    if not valid_image_id(ident):
         raise ValueError("invalid image ID")
     q=urlencode({"fields":"id,creator,thumb_1024_url,captured_at,camera_type"})
     req=Request("https://graph.mapillary.com/"+ident+"?"+q,headers={"Authorization":"OAuth "+token})
@@ -229,17 +255,48 @@ def creator_username(metadata):
     name=creator.get("username") if isinstance(creator, dict) else None
     return name.strip() if isinstance(name, str) and name.strip() else None
 
+def verify_world_snapshot(world_bytes, inventory):
+    """Require the exact Seattle world snapshot used by the evidence importer."""
+    digest = hashlib.sha256(world_bytes).hexdigest()
+    if not isinstance(inventory, dict) or inventory.get("world_sha256") != digest:
+        raise ValueError("Mapillary evidence world snapshot mismatch; recollect against the current world")
+    if not isinstance(inventory.get("images"), list):
+        raise ValueError("Mapillary evidence missing image list")
+    return digest
+
+
+def jpeg_sha256(data):
+    """Reject incomplete JPEG framing and fingerprint the exact review bytes.
+
+    This is not a JPEG decoder or proof that the target facade is visible.
+    """
+    if (len(data) > 8 * 1024 * 1024 or len(data) < 6
+            or not data.startswith(b"\xff\xd8\xff")
+            or not data.endswith(b"\xff\xd9")):
+        raise ValueError("invalid or incomplete JPEG")
+    return hashlib.sha256(data).hexdigest()
+
+
 def main():
     p=argparse.ArgumentParser();p.add_argument("--limit",type=int,default=24);a=p.parse_args()
     if not 1<=a.limit<=60: p.error("limit must be 1..60")
     root=Path("evidence");root.mkdir(exist_ok=True)
-    world=with_live_landmarks(json.loads(Path("data/world.json").read_text()),
-                              json.loads(Path("data/landmark-sites.json").read_text()),
-                              json.loads(Path("assets/buildings/campus/landmarks.json").read_text()))
-    images=json.loads((root/"mapillary.json").read_text())["images"]
-    image_by_id={str(row.get("id")):row for row in images}
-    matches=candidates(world,images)
-    (root/"building-candidates.json").write_text(json.dumps({"note":"Unreviewed geometric candidates; not verified facade visibility.","buildings":matches},ensure_ascii=False))
+    # The importer already ports SNU's pinned SHA-256 provenance. Enforce
+    # it before ranking, writing reports, or contacting the detail endpoint.
+    world_bytes = Path("data/world.json").read_bytes()
+    inventory = json.loads((root/"mapillary.json").read_text())
+    world_sha256 = verify_world_snapshot(world_bytes, inventory)
+    sites_bytes = Path("data/landmark-sites.json").read_bytes()
+    manifest_bytes = Path("assets/buildings/campus/landmarks.json").read_bytes()
+    provenance = {"world_sha256": world_sha256,
+                  "landmark_sites_sha256": hashlib.sha256(sites_bytes).hexdigest(),
+                  "landmark_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest()}
+    world=with_live_landmarks(json.loads(world_bytes), json.loads(sites_bytes),
+                              json.loads(manifest_bytes))
+    images=inventory["images"]
+    image_by_id=index_images(images)
+    matches=candidates(world,image_by_id.values())
+    (root/"building-candidates.json").write_text(json.dumps({"note":"Unreviewed geometric candidates; not verified facade visibility.","source":provenance,"buildings":matches},ensure_ascii=False))
     print("Buildings with nearby photo candidates:",len(matches))
     selected=review_selection(matches,a.limit)
     nearby=defaultdict(list)
@@ -253,6 +310,7 @@ def main():
         source=image_by_id.get(ident,{})
         point=image_coordinates(source)
         item={"id":ident,"url":"https://www.mapillary.com/app/?pKey="+ident,"license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","review":"unreviewed","location":point,"heading":camera_heading(source),"camera_type":source.get("camera_type"),"captured_at":source.get("captured_at"),"nearby_buildings":sorted(nearby.get(ident,[]),key=lambda b:(not bool(b["landmark"]),b["distance_to_footprint_m"]))[:8]}
+        item["source"] = provenance
         try:
             m=fetch_metadata(ident,token)
             item["creator"]=creator_username(m)
@@ -265,8 +323,10 @@ def main():
             else:
                 with urlopen(Request(url,headers={"User-Agent":"UW-RPG evidence review"}),timeout=25) as f:
                     data=f.read(8*1024*1024+1)
-                if len(data)>8*1024*1024 or not data.startswith(b"\xff\xd8\xff"): raise ValueError("invalid JPEG")
+                digest = jpeg_sha256(data)
                 (photos/(ident+".jpg")).write_bytes(data)
+                item["sha256"] = digest
+                item["bytes"] = len(data)
                 item["status"]="downloaded";item["file"]="photos/"+ident+".jpg"
         except HTTPError as e: item["status"]="HTTP "+str(e.code)
         except (URLError,TimeoutError,ValueError,OSError,HTTPException): item["status"]="download or format error"
