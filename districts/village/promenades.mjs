@@ -950,8 +950,12 @@ export function villageShrubGeometry(T) {
           const i = attribute ? attribute.getX(j) : j;
           v.fromBufferAttribute(pos, i);
           keys.push([v.x,v.y,v.z].map(a=>Math.round(a*1e6)).join(','));
-          const rough = Math.sin(v.x * 12 + v.y * 4) * Math.cos(v.z * 9 - v.y * 8);
-          if (leaves) v.multiplyScalar(1 + 0.091 * rough);
+          // KAIST crownGeometry's lobe-dependent phase prevents repeated
+          // identical bumps across adjacent canopy volumes. Preserve its
+          // radial amplitude and the existing seam-normal reconstruction.
+          const cx=tr.elements[12],cz=tr.elements[14];
+          const rough = Math.sin(v.x * 12 + v.y * 7 + cx * 21) * Math.cos(v.z * 8 - v.y * 6 + cz * 13);
+          if (leaves) v.multiplyScalar(1 + 0.085 * rough);
           v.applyMatrix4(tr);
           positions.push(v.x, v.y, v.z);
           const tintFactor = leaves
