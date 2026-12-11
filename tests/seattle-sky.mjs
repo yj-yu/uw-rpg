@@ -347,6 +347,9 @@ import {cloudShadowStrength,bindTerrainCloudShadow} from '../systems/seattle-sky
  material.onBeforeCompile(shader);
  assert.equal(T.ShaderChunk.lights_fragment_begin,chunk);
  assert(shader.vertexShader.includes('modelMatrix * vec4(transformed, 1.0)'));
+ assert(shader.vertexShader.includes('varying vec3 uwCloudWorld;\n'));
+ assert(!shader.vertexShader.includes('\\n'));
+ assert(!shader.fragmentShader.includes('\\n'));
  assert(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
  assert(shader.fragmentShader.includes('uwCloudSun.xz / uwCloudSun.y'));
  assert.equal(shader.uniforms.uwCloud,u.uCloud);

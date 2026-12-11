@@ -109,7 +109,7 @@ export function bindTerrainCloudShadow(T,material,sky){
   const vm='#include <worldpos_vertex>',fm='#include <lights_fragment_begin>';
   if(!shader.vertexShader.includes(vm)||!shader.fragmentShader.includes(fm))return;
   Object.assign(shader.uniforms,bound);
-  shader.vertexShader='varying vec3 uwCloudWorld;\\n'+shader.vertexShader.replace(vm,vm+'\\nuwCloudWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  shader.vertexShader='varying vec3 uwCloudWorld;\n'+shader.vertexShader.replace(vm,vm+'\nuwCloudWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   shader.fragmentShader=`varying vec3 uwCloudWorld;
 uniform vec4 uwCloud;
 uniform vec3 uwCloudSun;
@@ -123,7 +123,7 @@ float uwTerrainCloudShade(vec3 wp) {
  float n=0.5*uwCloudVN(uv)+0.25*uwCloudVN(p1)+0.125*uwCloudVN(p2)+0.03;
  return 1.0-uwCloudStrength*smoothstep(1.0-uwCloud.x-0.12,1.0-uwCloud.x+0.28,n);
 }
-`+shader.fragmentShader.replace(fm,chunk.replace(directional,directional+'\\ndirectLight.color *= uwTerrainCloudShade(uwCloudWorld);'));
+`+shader.fragmentShader.replace(fm,chunk.replace(directional,directional+'\ndirectLight.color *= uwTerrainCloudShade(uwCloudWorld);'));
  };
  material.customProgramCacheKey=()=>oldKey+'|uw-snu-terrain-cloud-v1';
  cloudShadowMaterials.add(material);
