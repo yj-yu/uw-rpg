@@ -657,7 +657,7 @@ for(const b of hits){
  if(p.profile.kind==='gates'){
   // Glazed atrium rooflight: roof-based curb, bounded placement, shared batches.
   const rooflight=p.panels.filter(a=>a.rooflight),curb=rooflight.find(a=>a.mat==='black');
-  assert.equal(rooflight.length,50);assert(curb);
+  assert.equal(rooflight.length,126);assert.equal(rooflight.filter(a=>a.rooflightGasket).length,72);assert(curb);
   assert.equal(rooflight.filter(a=>a.mat==='glass').length,18);
   assert.equal(rooflight.filter(a=>a.mat==='metal').length,31);
    // The two rail directions must meet without sharing top-face area.
@@ -676,13 +676,54 @@ for(const b of hits){
     for(const b of longitudinal)assert(Math.abs(local(b)[0]-u)>=a.w/2+b.w/2-1e-8);
     for(const b of neighbors)assert(Math.abs(Math.abs(local(b)[0]-u)-a.w/2-b.w/2)<1e-8);
    }
+  // Folded curb flashing sits on the base, below the raised grid,
+  // and meets the existing perimeter without overlapping its top faces.
+  const flashing=rooflight.filter(a=>a.rooflightFlashing);
+  assert.equal(flashing.length,4);
+  assert.equal(flashing.filter(a=>a.rooflightFlashing==='long').length,2);
+  assert.equal(flashing.filter(a=>a.rooflightFlashing==='end').length,2);
+  for(const a of flashing){
+   const [u,v]=local(a);
+   assert.equal(a.mat,'black');assert.equal(a.ht,.08);
+   assert(Math.abs(a.y-a.ht/2-p.h-.38)<1e-8);
+   assert(Math.abs(a.y+a.ht/2-p.h-.46)<1e-8);
+   if(a.rooflightFlashing==='long'){
+    assert(Math.abs(a.w-curb.w)<1e-8&&Math.abs(a.d-.06)<1e-8);
+    assert(Math.abs(u)<1e-8&&Math.abs(Math.abs(v)+a.d/2-curb.d/2)<1e-8);
+   }else{
+    assert(Math.abs(a.w-.0875)<1e-8&&Math.abs(a.d-curb.d+.12)<1e-8);
+    assert(Math.abs(v)<1e-8&&Math.abs(Math.abs(u)+a.w/2-curb.w/2)<1e-8);
+   }
+   for(const q of [...rails,...flashing.filter(b=>b!==a)]){
+    const [x,z]=local(q);
+    assert(Math.abs(u-x)>=(a.w+q.w)/2-1e-8||Math.abs(v-z)>=(a.d+q.d)/2-1e-8);
+   }
+  }
   assert(Math.abs(curb.y-curb.ht/2-p.h)<1e-8);
   assert.equal(curb.w,16);assert.equal(curb.d,6.4);
   const panes=rooflight.filter(a=>a.mat==='glass');
   assert(panes.reduce((sum,a)=>sum+a.w*a.d,0)>90);
   for(const a of panes){
    const [u,v]=local(a),cw=(curb.w-.24)/6,cd=(curb.d-.24)/3;
-   assert(Math.abs(a.w-cw+.045)<1e-8);assert(Math.abs(a.d-cd+.045)<1e-8);
+   assert(Math.abs(a.w-cw+.081)<1e-8);assert(Math.abs(a.d-cd+.081)<1e-8);
+   const seals=rooflight.filter(q=>q.rooflightGasket&&Math.abs(local(q)[0]-u)<cw/2&&Math.abs(local(q)[1]-v)<cd/2);
+   assert.equal(seals.length,4);
+   for(const q of seals){
+    const [x,z]=local(q);
+    assert.equal(q.mat,'black');assert.equal(q.ht,.07);
+    assert(Math.abs(q.y+q.ht/2-p.h-.45)<1e-8);
+    if(q.rooflightGasket==='side'){
+     assert.equal(q.w,.008);assert(Math.abs(q.d-a.d-.016)<1e-8);
+     assert(Math.abs(Math.abs(x-u)-(a.w+.008)/2)<1e-8&&Math.abs(z-v)<1e-8);
+    }else{
+     assert.equal(q.d,.008);assert(Math.abs(q.w-a.w)<1e-8);
+     assert(Math.abs(Math.abs(z-v)-(a.d+.008)/2)<1e-8&&Math.abs(x-u)<1e-8);
+    }
+    for(const rail of rails){
+     const [rx,rz]=local(rail);
+     assert(Math.abs(x-rx)>=(q.w+rail.w)/2-1e-8||Math.abs(z-rz)>=(q.d+rail.d)/2-1e-8);
+    }
+   }
    assert(Math.abs(u/cw+2.5-Math.round(u/cw+2.5))<1e-8);
    assert(Math.abs(v/cd+1-Math.round(v/cd+1))<1e-8);
   }
