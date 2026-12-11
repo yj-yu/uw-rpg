@@ -401,7 +401,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshQuestFilters();};
   wireSearchKeys(questInput,questInput.oninput,()=>questExactMatch||questRouteMatch||questFirstMatch||questFallbackMatch);
   questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
-  for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
+  for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['ready','Quests with ready quizzes'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
   questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshQuestFilters();};
   body.append(questInput,questSelect,questResults);
   const summary=create('section');summary.setAttribute('aria-label','Quest milestones');
@@ -414,19 +414,24 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    // SNU tour.js tabRoutes exposes individual stops as buttons (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
    // Make the existing UW suggested-stop label actionable without starting guidance.
    const suggestedNote=create('button'),missingNote=create('p');suggestedNote.type='button';row.append(suggestedNote,missingNote);
-   suggestedNote.onclick=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();const card=nextRallyCard(route,stamps,landmarks);if(card)detail(card,route.id);};
+   suggestedNote.onclick=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();const card=suggestedCard();if(card)detail(card,route.id);};
    const follow=create('button');follow.type='button';
    follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);refreshGuidance();refreshRoutes?.()};row.append(follow);
    const stops=route.stops.map(id=>{const card=LORE.find(c=>c.id===id),b=create('button'),note=create('p');b.type='button';b.onclick=()=>detail(card,route.id);if(returnTarget?.routeId===route.id&&returnTarget.cardId===card.id)returnFocus={row,button:b};row.append(b,note);return [card,b,note]});
    body.append(row);
+   // Adapt codex-plus.js applyFilter's live "here" status (Gwanak blob
+   // d83f7c6f2dc76a08893538949ec006448d662ffc) to visited, uncollected UW quizzes.
+   // Browsing a ready quiz must not change the independently followed route.
+   const readyCard=()=>stops.find(([card])=>!stamps[card.id]&&canEarn(card))?.[0]||null;
+   const suggestedCard=()=>questFilter==='ready'?readyCard():nextRallyCard(route,stamps,landmarks);
    // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
    // trim/lowercase query and match the mounted entry text, using UW route data.
    // Gwanak codex-plus.js applyFilter includes descriptive clues alongside names.
    // UW searches the existing sourced facts too; no answer options or new save state.
    const hay=[route.name,route.story,...stops.flatMap(([card])=>[card.title,card.place,card.category,card.fact])].join(' ').toLowerCase();
    return query=>{
-    const n=routeProg(route,stamps),suggested=nextRallyCard(route,stamps,landmarks);
-    const matchesStatus=questFilter==='all'||(questFilter==='unfinished'&&n<route.stops.length)||(questFilter==='completed'&&n===route.stops.length)||(questFilter==='following'&&active===route);
+    const n=routeProg(route,stamps),suggested=suggestedCard();
+    const matchesStatus=questFilter==='all'||(questFilter==='unfinished'&&n<route.stops.length)||(questFilter==='ready'&&!!suggested)||(questFilter==='completed'&&n===route.stops.length)||(questFilter==='following'&&active===route);
     const visible=matchesStatus&&query.every(term=>hay.includes(term));
     // Keep SNU ui.js's Enter-to-open behavior, but distinguish a direct
     // card hit from a route-level hit (story or terms spanning multiple stops).
@@ -450,7 +455,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     const missing=stops.filter(([card])=>!stamps[card.id]&&!available(card)).length;
     setText(count,n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':''));if(meter.value!==n)meter.value=n;
     const restoreSuggestedFocus=!suggested&&document.activeElement===suggestedNote;
-    suggestedNote.hidden=suggestedNote.disabled=!suggested;setText(suggestedNote,suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'');
+    suggestedNote.hidden=suggestedNote.disabled=!suggested;setText(suggestedNote,suggested?(questFilter==='ready'?'Ready quiz: '+suggested.title:'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title)):'');
     if(restoreSuggestedFocus)stops[0]?.[1].focus?.({preventScroll:true});
     missingNote.hidden=!missing;setText(missingNote,missing?missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.':'');
     const isActive=active===route;setText(follow,isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name);
