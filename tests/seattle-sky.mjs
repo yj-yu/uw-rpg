@@ -421,3 +421,34 @@ import {createBuildingBatches} from '../systems/building-batches.js';
   console.log('SNU batched building shade: shared wall/roof materials, live uniforms and unchanged DEM geometry passed');
  }finally{if(originalDocument===undefined)delete globalThis.document;else globalThis.document=originalDocument;}
 }
+
+import {bindLandmarkCloudShadow} from '../systems/seattle-sky.js';
+
+// GLTF-style nested groups and multi-material meshes must share the same cloud
+// field, without altering the authored model, its texture, or its glazing.
+{
+ const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{now});
+ const root=new T.Group(),nested=new T.Group(),geometry=new T.BoxGeometry(3,4,5);
+ root.position.set(123,17,-456);root.add(nested);
+ const tex=new T.Texture(),wall=new T.MeshStandardMaterial({map:tex}),roof=new T.MeshStandardMaterial();
+ const unlit=new T.MeshBasicMaterial(),glass=new T.MeshPhysicalMaterial({transmission:1}),blend=new T.MeshStandardMaterial({transparent:true,opacity:.4});
+ const facade=new T.Mesh(geometry,[wall,roof,unlit,glass,blend,wall]),repeat=new T.Mesh(geometry,wall);
+ nested.add(facade,repeat);
+ const before=root.position.toArray(),original=geometry.attributes.position.array.slice(),materials=facade.material.slice();
+ assert.equal(bindLandmarkCloudShadow(T,root,null),0);
+ assert.equal(bindLandmarkCloudShadow(T,root,sky.uniforms),2);
+ assert.equal(bindLandmarkCloudShadow(T,root,sky.uniforms),0);
+ assert.deepEqual(root.position.toArray(),before);
+ assert.deepEqual(geometry.attributes.position.array,original);
+ assert.deepEqual(facade.material,materials);
+ assert.equal(wall.map,tex);
+ for(const mat of [wall,roof]){
+  const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+  mat.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+  assert.equal(shader.uniforms.uwCloudStrength,sky.uniforms.uCloudShadowStrength);
+  assert(mat.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
+ }
+ for(const mat of [unlit,glass,blend])assert(!mat.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+ console.log('SNU landmark GLB shade: nested/shared opaque materials, unlit/glass exclusions and unchanged model geometry passed');
+}
