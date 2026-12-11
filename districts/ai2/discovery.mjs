@@ -548,13 +548,14 @@ function attachWaterEvidence(target, terrain, world) {
   });
   // A record without enough finite vertices has no local envelope to test.
   // Keep checking the other records, but never imply full NHD coverage.
-  target.waterCheckStatus=parts.length!==records.length?'partial':'mapped-records';
+  target.waterCheckStatus=parts.length!==records.length||polygons.length!==records.length?'partial':'mapped-records';
   function validPart(part) {
     if(part.valid===null){
       const p=part.p;
       part.valid=usablePolygon(p)&&simpleBoundary(p.outer)&&p.holes.every((hole,i)=>
         simpleBoundary(hole)&&strictlyContainedHole(hole,p.outer)&&
         p.holes.slice(0,i).every(previous=>disjointHoles(hole,previous)));
+      if(!part.valid)target.waterCheckStatus='partial';
     }
     return part.valid;
   }
@@ -826,7 +827,7 @@ function withFieldNotes(target) {
   if(target.waterCheckStatus==='unavailable')
     notes.push('Independent NHD polygon check unavailable: local candidates use the rendered terrain and collision samples only. Missing mapped water is not evidence of dry ground.');
   else if(target.waterCheckStatus==='partial')
-    notes.push('Independent NHD polygon check incomplete: some records have no usable local envelope. Remaining candidates are not confirmed dry; known mapped conflicts are still excluded.');
+    notes.push('Independent NHD polygon check incomplete: some records lack a usable local envelope or have unresolved polygon topology. Remaining candidates are not confirmed dry; known mapped conflicts are still excluded.');
   const e=target.elevationEvidence;
   if(e)notes.push('Model evidence: terrain grid spacing '+e.gridSpacingMetres[0].toFixed(2)+' × '+e.gridSpacingMetres[1].toFixed(2)+' m; approach samples at most '+e.maxApproachSampleSpacingMetres+' m apart are interpolated from the rendered surface, not independent elevation measurements.');
   // Directional grades use the same samples in walking order, not the
