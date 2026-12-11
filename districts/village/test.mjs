@@ -629,8 +629,16 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  assert(aggregate.isDataTexture);assert(mesh.material[1].map.isDataTexture);
  const {size,bytes}=roadGrain();
  assert.equal(aggregate.image.width,size);assert.equal(aggregate.image.height,size);
- assert.deepEqual(aggregate.image.data,bytes.map((v,i)=>i%4===3?255:Math.min(255,Math.round(195+v*.32))));
+ assert.deepEqual(aggregate.image.data,bytes.map((v,i)=>i%4===3?255:Math.round(195+v*(60/255))));
  assert(aggregate.image.data.every(v=>v>=195),'Aggregate must not wrap to dark pixels');
+ const prior=bytes.map((v,i)=>i%4===3?255:Math.min(255,Math.round(195+v*.32)));
+ const bright=Array.from({length:size*size},(_,i)=>i*4).filter(i=>bytes[i]>188);
+ assert(bright.length>0,'Donor has bright aggregate grains');
+ assert(bright.some(i=>prior[i]===255&&aggregate.image.data[i]<255),'Bright donor grains must not all clip');
+ for(let i=0;i<bytes.length;i+=4){
+  const recovered=(aggregate.image.data[i]-195)*255/60;
+  assert(Math.abs(recovered-bytes[i])<=255/120+1e-9);
+ }
  assert.equal(aggregate.wrapS,T.RepeatWrapping);assert.equal(aggregate.wrapT,T.RepeatWrapping);
  assert.equal(aggregate.colorSpace,T.NoColorSpace);
  assert.equal(aggregate.minFilter,T.LinearMipmapLinearFilter);assert(aggregate.generateMipmaps);
@@ -681,6 +689,8 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  mesh.material[0].onBeforeCompile(aggregateShader);
  assert(aggregateShader.fragmentShader.includes('texture2D(map,vMapUv*(2.0/59.0))'));
  assert(aggregateShader.fragmentShader.includes('diffuseColor.rgb*=1.+villageMottle*.12'));
+ assert(aggregateShader.fragmentShader.includes('/(60.0/255.0)-.5'));
+ assert.equal(mesh.material[0].customProgramCacheKey(),'village-aggregate-tone-v2');
  assert(aggregateShader.fragmentShader.includes('#ifdef USE_MAP'));
  assert.equal(Object.keys(aggregateShader.uniforms).length,0);
  assert.equal(concrete.material[0].customProgramCacheKey(),mesh.material[0].customProgramCacheKey());
@@ -689,10 +699,10 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
   assert(Math.abs(x/.24*aggregate.repeat.x*(2/59)-x/59)<1e-12);
  }
  for(let v=0;v<256;v++){
-  const baked=Math.min(255,Math.round(195+v*.32));
-  const tone=1+.12*Math.max(-.5,Math.min(.5,(baked/255-195/255)/.32-.5));
+  const baked=Math.round(195+v*(60/255));
+  const tone=1+.12*Math.max(-.5,Math.min(.5,(baked/255-195/255)/(60/255)-.5));
   assert(tone>=.94&&tone<=1.06);
-  if(baked<255)assert(Math.abs(tone-(1+.12*(v/255-.5)))<=.12*.5/(255*.32)+1e-12);
+  assert(Math.abs(tone-(1+.12*(v/255-.5)))<=.12*.5/60+1e-12);
  }
  const pixels=mesh.material[1].bumpMap.image.data;
  assert.equal(pixels[0],0);assert.equal(pixels[(16*64+16)*4],255);
