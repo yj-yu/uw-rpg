@@ -177,7 +177,7 @@ for(const b of hits){
    }
   }
   const pent=p.panels.filter(a=>a.allenPenthouse),core=pent.find(a=>a.allenPenthouse==='core'),cap=pent.find(a=>a.allenPenthouse==='cap');
-  assert.equal(pent.length,134);assert(core&&cap);
+  assert.equal(pent.length,142);assert(core&&cap);
   assert.equal(core.w,24);assert.equal(core.d,8);assert.equal(cap.w,24.24);assert.equal(cap.d,8.24);
   assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
   assert(Math.abs(cap.y+cap.ht/2-p.h-1.6)<1e-8);
@@ -199,6 +199,27 @@ for(const b of hits){
    }
    for(const a of pent.filter(q=>q.allenPenthouse==='seam'))
     assert(q.y+q.ht/2<=a.y-a.ht/2+1e-8);
+  }
+  const covers=pent.filter(q=>q.allenPenthouse.startsWith('cornerCover'));
+  assert.equal(covers.length,8);
+  assert.equal(covers.filter(q=>q.allenPenthouse==='cornerCoverLong').length,4);
+  assert.equal(covers.filter(q=>q.allenPenthouse==='cornerCoverEnd').length,4);
+  const cornerBounds=q=>{
+   const u=(q.x-core.x)*pu[0]+(q.z-core.z)*pu[1],v=(q.x-core.x)*pv[0]+(q.z-core.z)*pv[1];
+   const end=Math.abs(q.angle-core.angle)>1;
+   const a=(end?q.d:q.w)/2,b=(end?q.w:q.d)/2;
+   return [u-a,u+a,v-b,v+b,q.y-q.ht/2,q.y+q.ht/2];
+  };
+  for(const q of covers){
+   const c=cornerBounds(q);
+   assert.equal(q.mat,'shade');assert.equal(q.ht,1.44);
+   assert(Math.abs(c[4]-p.h-.04)<1e-8);
+   assert(Math.abs(c[5]-(cap.y-cap.ht/2))<1e-8);
+   assert(c[0]>=-12.036-1e-8&&c[1]<=12.036+1e-8&&c[2]>=-4.036-1e-8&&c[3]<=4.036+1e-8);
+   for(const a of pent.filter(a=>a!==q)){
+    const b=cornerBounds(a);
+    assert(![0,2,4].every(i=>Math.min(c[i+1],b[i+1])-Math.max(c[i],b[i])>1e-8));
+   }
   }
   for(const a of pent.filter(q=>q.allenPenthouse==='seam')){
    const u=(a.x-core.x)*pu[0]+(a.z-core.z)*pu[1],v=(a.x-core.x)*pv[0]+(a.z-core.z)*pv[1];
