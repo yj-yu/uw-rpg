@@ -1104,6 +1104,12 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   const s=slope[i];mesh.getMatrixAt(i,m);let gap=Infinity;
   // KAIST's grass instance uses the complete site height, even on a slope.
   assert(Math.abs(m.elements[5]-s.h)<1e-6);
+  // Horizontal local axes retain the KAIST depth variation through the Y shear.
+  assert(Math.abs(Math.hypot(m.elements[0],m.elements[2])-s.radius)<1e-6);
+  assert(Math.abs(Math.hypot(m.elements[8],m.elements[10])-s.radius*(.69+.26*s.turn))<1e-6);
+  const tint=new T.Color(),expectedTint=new T.Color(s.tone>.72?'#9c9c67':'#78874d').multiplyScalar(.90+.19*s.tone);
+  mesh.getColorAt(i,tint);
+  assert(Math.abs(tint.r-expectedTint.r)<1e-6&&Math.abs(tint.g-expectedTint.g)<1e-6&&Math.abs(tint.b-expectedTint.b)<1e-6);
   let maximumRelativeHeight=-Infinity;
   for(let j=0;j<mesh.geometry.attributes.position.count;j++){
    v.fromBufferAttribute(mesh.geometry.attributes.position,j).applyMatrix4(m);
@@ -1970,7 +1976,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const site={id:1,x:20,z:-30,y:2,radius:.65,h:.7,turn:.37,tone:.8};
  const o=new T.Object3D(),v=new T.Vector3();
  o.position.set(site.x,0,site.z);o.rotation.y=site.turn*2*Math.PI;
- o.scale.set(site.radius,site.h,site.radius);o.updateMatrix();
+ o.scale.set(site.radius,site.h,site.radius*(.69+.26*site.turn));o.updateMatrix();
  const points=a=>Array.from({length:a.count},(_,i)=>v.fromBufferAttribute(a,i).applyMatrix4(o.matrix).clone());
  const vertices=points(p),samples=points(contacts);
  const target=samples.find(q=>vertices.every(p=>Math.hypot(q.x-p.x,q.z-p.z)>.005));
