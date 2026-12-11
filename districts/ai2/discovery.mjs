@@ -814,13 +814,11 @@ function localEntryGuidance(target) {
   const conflicts=target.waterApproachConflicts||[];
   const contacts=target.waterApproachBoundaryContacts||[];
   const entries=[['Primary',target.approach],['Alternative',target.alternativeApproach]];
-  // Prefer a local candidate without mapped boundary contact. A tangency
-  // is not proof of wet ground, but neither establishes a dry path.
-  for(const allowContact of [false,true]){
-    for(const [label,approach] of entries){
-      if(!conflicts.includes(label)&&(allowContact||!contacts.includes(label))&&approach?.points?.length>=2)
-        return {label,points:approach.points.map(p=>p.slice())};
-    }
+  // A boundary-contact profile is retained for desk research, never
+  // published through the route guidance interface (including map consumers).
+  for(const [label,approach] of entries){
+    if(!conflicts.includes(label)&&!contacts.includes(label)&&approach?.points?.length>=2)
+      return {label,points:approach.points.map(p=>p.slice())};
   }
   return null;
 }
@@ -828,7 +826,8 @@ function withFieldNotes(target) {
   const o=target.observation;
   // Keep the research objective, but not an imperative to visit a path
   // when neither of its local entries survived the NHD evidence guard.
-  const selectedContact=(target.waterApproachBoundaryContacts||[]).includes(target.localEntryGuidance?.label);
+  const selectedContact=!target.localEntryGuidance&&(target.waterApproachBoundaryContacts||[]).some(
+    label=>!(target.waterApproachConflicts||[]).includes(label));
   const story=selectedContact?
     'Desk-based field review: '+target.name+'. Compare the sampled profiles in the journal; no contact-free local entry was identified. Do not follow the unresolved boundary-contact candidate to collect observations.':
     target.localEntryGuidance?target.story:
@@ -843,7 +842,7 @@ function withFieldNotes(target) {
     notes.push(label+(target.osmId===66775791?' waterfront':' mapped')+' approach comparison unavailable: sampled path conflicts with mapped water or has unresolved local NHD topology.');
   if(conflicts.length){
     const guidance=target.localEntryGuidance;
-    notes.push(guidance&&selectedContact?
+    notes.push(selectedContact?
       'Local entry candidate retained for model review only; avoid the conflicting entry and do not follow the unresolved boundary-contact candidate.':
       guidance?
       'Local entry guidance: use only the '+guidance.label.toLowerCase()+' mapped approach as a local candidate; avoid the conflicting entry. This is not a complete route.':
@@ -855,9 +854,9 @@ function withFieldNotes(target) {
     notes.push('Mapped water boundary contact: '+boundaryContacts.join(', ')+'. Touching a mapped edge does not establish wet or dry ground.');
     if(target.localEntryGuidance){
       const label=target.localEntryGuidance.label;
-      notes.push(boundaryContacts.includes(label)?
-        'The remaining local entry guidance is a model candidate with unresolved boundary contact, not verified dry access.':
-        'Local entry preference: '+label.toLowerCase()+' candidate has no detected mapped boundary contact; this is not a complete route or verified dry access.');
+      notes.push('Local entry preference: '+label.toLowerCase()+' candidate has no detected mapped boundary contact; this is not a complete route or verified dry access.');
+    }else if(selectedContact){
+      notes.push('Local entry guidance withheld: remaining model candidates have unresolved boundary contact, not verified dry access.');
     }
   }
   if(target.waterCheckStatus==='unavailable')
