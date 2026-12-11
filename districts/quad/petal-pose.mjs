@@ -132,7 +132,10 @@ export function posePetal(row,age,height,object) {
       }
     }
     // Include mapped overlay edges between the fixed DEM samples.
-    const overlay=height.overlayContact?.(x,z,clearance);
+    // SNU details.js skips hidden instances before further scene work.
+    // Once the DEM already fully occludes this card, querying mapped brick
+    // and lawn edges cannot make it visible again. Preserve its exact pose.
+    const overlay=fade>0?height.overlayContact?.(x,z,clearance):undefined;
     if(overlay!==undefined && overlay!==-Infinity){
       if(!Number.isFinite(overlay))fade=0;
       else edgeFloor=Math.max(edgeFloor,overlay+clearance);
