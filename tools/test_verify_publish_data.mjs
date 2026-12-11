@@ -20,6 +20,7 @@ function fixture(){
   waterways:[{points:[[0,0],[1,1]],source:{layer:48,objectIdField:'OBJECTID',objectId:7}}],
   demRaster:{horizontalCRS:'EPSG:4326',rowOrder:'north-to-south, west-to-east',requestedSize:[n,n],actualSize:[n,n],
    affine:[d/sx,0,bounds[1],0,-d/sz,bounds[2]],bounds:[bounds[1],bounds[0],bounds[3],bounds[2]],
+   sourceBandScale:1,sourceBandOffset:0,sourceBandUnit:null,
    originalValidFraction:1,interpolatedCells:0,interpolationSearchPixels:32},
   nhdQuery:{49:{matchedFeatures:2,retrievedFeatures:2,objectIdField:'OBJECTID',renderedParts:2},48:{matchedFeatures:1,retrievedFeatures:1,objectIdField:'OBJECTID',renderedParts:1}}};
  return {world,terrain};
@@ -348,4 +349,27 @@ test('water raster row cache preserves point lookup at shores, holes, overlaps a
    }
   }
  }
+});
+
+test('runtime and publication validate decoded DEM band provenance without reapplying scale',()=>{
+ const {world,terrain}=fixture(),r=terrain.demRaster;
+ const values=[['sourceBandScale',0],['sourceBandScale',-1],['sourceBandScale','1'],
+  ['sourceBandScale',null],['sourceBandScale',Infinity],['sourceBandOffset',null],
+  ['sourceBandOffset',NaN],['sourceBandOffset','0'],['sourceBandUnit','ft'],
+  ['sourceBandUnit',' '],['sourceBandUnit',0],['sourceBandUnit',false]];
+ for(const [key,value] of values){
+  const saved=r[key];r[key]=value;
+  assert.throws(()=>verifyPublishData(world,terrain),/elevation band provenance/);
+  assert.throws(()=>makeTerrain(null,null,terrain),/elevation band provenance/);
+  r[key]=saved;
+ }
+ for(const unit of [null,'','m',' Metres ','METER']){
+  r.sourceBandScale=.1;r.sourceBandOffset=10;r.sourceBandUnit=unit;
+  assert.equal(verifyPublishData(world,terrain,{fresh:true}).min,12);
+ }
+ delete r.sourceBandUnit;
+ assert.throws(()=>verifyPublishData(world,terrain),/elevation band provenance/);
+ delete r.sourceBandScale;delete r.sourceBandOffset;
+ assert.equal(verifyPublishData(world,terrain).nx,501);
+ assert.throws(()=>verifyPublishData(world,terrain,{fresh:true}),/elevation band provenance/);
 });
