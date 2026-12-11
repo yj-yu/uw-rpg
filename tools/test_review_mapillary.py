@@ -6,7 +6,7 @@ import json
 from unittest.mock import patch
 
 from review_mapillary import (candidates, camera_heading, image_coordinates,
-                              review_selection, with_live_landmarks, fetch_metadata, creator_username)
+                              review_selection, with_live_landmarks, fetch_metadata, creator_username, index_images)
 
 ORIGIN = [-122.308, 47.655]
 SCALE = 111320 * math.cos(math.radians(ORIGIN[1]))
@@ -60,6 +60,25 @@ class RankingTest(unittest.TestCase):
         self.assertEqual({r["id"] for r in rows}, {"4", "5", "6", "7", "8"})
         self.assertEqual(len(rows), 5)
 
+
+    def test_duplicate_observations_use_same_position_and_heading(self):
+        w = world([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])
+        first = photo(1, 5, 25, compass_angle=0)
+        duplicate = photo(1, 5, 50, compass_angle=180)
+        rows = [first, duplicate]
+        self.assertEqual(index_images(rows), {"1": first})
+        match, = candidates(w, rows)
+        row, = match["candidates"]
+        self.assertEqual(row["distance_to_footprint_m"], 15)
+        self.assertEqual(row["heading_error_deg"], 0)
+
+    def test_invalid_observations_do_not_shadow_valid_ids(self):
+        good = photo(2, 5, 25)
+        malformed = {"id": "2", "geometry": {"coordinates": [181, 0]}}
+        rows = [None, malformed, good, photo("１２３", 5, 25),
+                photo("0", 5, 25), {"id": True, "geometry": good["geometry"]}]
+        self.assertEqual(index_images(rows), {"2": good})
+        self.assertEqual(index_images([dict(good, id=2), good]), {"2": dict(good, id=2)})
 
     def test_live_relation_and_model_identity(self):
         base = world([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])
