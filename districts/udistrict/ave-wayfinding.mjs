@@ -4,7 +4,7 @@ import {triangleHeight} from '../../systems/terrain.js';
 
 // OSM street names and coincident mapped coordinate stations, not a survey
 // of existing signs. Reuse the common Seattle road widths and DEM sampler.
-const poleBaseRadius=.06,poleSides=8;
+const poleBaseRadius=.06,poleSides=8,signClearance=.75;
 const ave=/^University Way (Northeast|NE)$/i;
 const motor=/^(primary|secondary|tertiary|residential|unclassified|service|living_street)(?:_link)?$/;
 const atGrade=t=>exteriorStreet(t)&&(!t.bridge||t.bridge==='no')&&(!t.tunnel||t.tunnel==='no')&&
@@ -79,7 +79,7 @@ export function planAveWayfinding(world,terrain,dem,blocked){
    if(s.walk&&d<=s.radius+1.6)nearWalk=true;
   }
   // Reserve the full 0.62 m blade half-span plus margin against existing props.
-  if(!nearWalk||blocked(x,z,.75)||trees.some(p=>Math.hypot(x-p[0],z-p[1])<1.1)||
+  if(!nearWalk||blocked(x,z,signClearance)||trees.some(p=>Math.hypot(x-p[0],z-p[1])<1.1)||
      rows.some(r=>r.points.some((p,i)=>i>0&&dist(x,z,r.points[i-1],p)<1.1)))return false;
   return !buildings.some(b=>nearRing(x,z,b.points,1))&&!areas.some(p=>nearRing(x,z,p,.75));
  };
@@ -114,15 +114,24 @@ export function planAveWayfinding(world,terrain,dem,blocked){
 // One owned layer per scene; world rebuilds must not leave duplicate posts
 // or their GPU buffers behind. Never touch another district's objects.
 const mounts=new WeakMap();
-function emptyMount(scene,sites){
+// Preserve the existing campus-furniture placement API. Reserve the blade
+// envelope plus each candidate's own clearance, only for scenery placement.
+export function makeAveFurnitureBlocker(blocked,sites){
+ const centers=sites.map(({x,z})=>[x,z]);
+ return (x,z,r=.4)=>{
+  if(![x,z,r].every(Number.isFinite)||r<0||typeof blocked!=='function')return true;
+  return blocked(x,z,r)||centers.some(([px,pz])=>Math.hypot(x-px,z-pz)<=r+signClearance);
+ };
+}
+function emptyMount(scene,sites,blocked){
  mounts.get(scene)?.dispose();
- return {count:0,sites,group:null,dispose(){}};
+ return {count:0,sites,group:null,furnitureBlocked:makeAveFurnitureBlocker(blocked,[]),dispose(){}};
 }
 export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()=>document.createElement('canvas')){
  const sites=planAveWayfinding(world,terrain,dem,blocked);
- if(!sites.length)return emptyMount(scene,sites);
+ if(!sites.length)return emptyMount(scene,sites,blocked);
  const canvas=makeCanvas();canvas.width=1024;canvas.height=2**Math.ceil(Math.log2(128*sites.length));
- const ctx=canvas.getContext('2d');if(!ctx)return emptyMount(scene,sites);
+ const ctx=canvas.getContext('2d');if(!ctx)return emptyMount(scene,sites,blocked);
  // Two blades per power-of-two atlas row, separated by green gutters.
  const cell=i=>({x:(i%2)*512+16,y:Math.floor(i/2)*128+32});
  const artWidth=480,artHeight=64;
@@ -177,7 +186,11 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
  const signs=new T.Mesh(geo,new T.MeshStandardMaterial({map,roughness:.86}));
  signs.name='Mapped Seattle street-name blades';group.add(signs);
  let disposed=false;
- const result={count:sites.length,sites,group,dispose(){
+ const reserveFurniture=makeAveFurnitureBlocker(blocked,sites);
+ const unreserved=makeAveFurnitureBlocker(blocked,[]);
+ const result={count:sites.length,sites,group,
+  furnitureBlocked(x,z,r){return (disposed?unreserved:reserveFurniture)(x,z,r);},
+  dispose(){
   if(disposed)return;
   disposed=true;
   group.removeFromParent();
