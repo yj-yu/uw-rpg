@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
 from rasterio.io import MemoryFile
-from dem_raster import read_dem
+from dem_raster import read_dem, validate_georeference
 from nhd_query import query_features
 from shapely import get_coordinates
 from shapely.geometry import shape, box
@@ -34,6 +34,7 @@ def project_water_level(name,when):
     if day<draw0:return summer
     return summer-(summer-winter)*(day-draw0)/(draw1-draw0)
 def raster_dem(world):
+    validate_georeference(world.get('bounds'), world.get('origin'))
     south,west,north,east=world['bounds'];lon0,lat0=world['origin']
     mx=(east-west)*111320*math.cos(math.radians(lat0));mz=(north-south)*110574;spacing=4.0
     width=max(2,math.ceil(mx/spacing)+1);height=max(2,math.ceil(mz/spacing)+1)
@@ -100,6 +101,7 @@ def nhd_feature_type(feature, layer, allowed):
     return value
 
 def hydrography(world, level_time):
+    validate_georeference(world.get('bounds'), world.get('origin'))
     bounds=world['bounds'];origin=world['origin'];clip=box(bounds[1],bounds[0],bounds[3],bounds[2]);water=[];lines=[]
     water_features,water_meta=geo_query(49,'FType IN (390,493)',bounds)
     flow_features,flow_meta=geo_query(48,'FType IN (460,336)',bounds)
