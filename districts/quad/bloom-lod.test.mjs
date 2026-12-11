@@ -143,3 +143,33 @@ test('invalid indexed spray leaves the distant plane at its default depth',()=>{
   const far=createQuadBloomLOD(T,{geometry:source},(_T,_mesh,geometry)=>geometry);
   assert.equal(far.depth,0);
 });
+
+test('distant Yoshino depth matches visible cutout texels rather than transparent corners',()=>{
+  const p=attribute([[0,0,0],[1,0,1],[0,1,0],[1,1,1]]);
+  const uv=attribute([[0,0],[1,0],[0,1],[1,1]]);
+  const ids=[0,1,2,1,3,2];
+  const geometry={getAttribute:key=>key==='position'?p:key==='uv'?uv:null,
+    getIndex:()=>({count:6,getX:i=>ids[i]})};
+  const data=new Uint8Array(4*4*4);
+  for(const [x,y,alpha] of [[3,0,255],[3,2,128],[0,0,30]])data[4*(4*y+x)+3]=alpha;
+  const material={alphaTest:.23,map:{flipY:false,image:{data,width:4,height:4}}};
+  const before=data.slice();
+  const far=createQuadBloomLOD(T,{geometry,material},(_T,_mesh,far)=>far);
+  assert.ok(Math.abs(far.depth-.875)<1e-12);
+  assert.deepEqual(data,before);
+  assert.equal(p.getZ(0),0);
+  assert.equal(p.getZ(3),1);
+});
+test('empty or unsupported cutout retains the projected geometry mean',()=>{
+  const p=attribute([[0,0,0],[1,0,1],[0,1,0],[1,1,1]]);
+  const uv=attribute([[0,0],[1,0],[0,1],[1,1]]);
+  const ids=[0,1,2,1,3,2];
+  const geometry={getAttribute:key=>key==='position'?p:key==='uv'?uv:null,
+    getIndex:()=>({count:6,getX:i=>ids[i]})};
+  const material={alphaTest:.23,map:{flipY:false,image:{data:new Uint8Array(16),width:2,height:2}}};
+  const depth=()=>createQuadBloomLOD(T,{geometry,material},(_T,_mesh,far)=>far).depth;
+  assert.equal(depth(),.5);
+  material.map.image.data[3]=255;
+  material.map.flipY=true;
+  assert.equal(depth(),.5);
+});
