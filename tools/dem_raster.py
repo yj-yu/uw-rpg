@@ -4,7 +4,20 @@ import numpy as np
 from rasterio.fill import fillnodata
 
 
+def validate_georeference(bounds, origin):
+    """Match the browser terrain contract before requesting or decoding a DEM."""
+    for values, count in ((bounds, 4), (origin, 2)):
+        if (not isinstance(values, (list, tuple)) or len(values) != count
+                or any(type(v) not in (int, float) or not -180 <= v <= 180 for v in values)):
+            raise RuntimeError('Invalid Seattle terrain georeference')
+    south, west, north, east = bounds
+    lon, lat = origin
+    if not (-90 <= south < lat < north <= 90 and -180 <= west < lon < east <= 180):
+        raise RuntimeError('Invalid Seattle terrain bounds')
+
+
 def read_dem(ds, bounds, origin, expected_size):
+    validate_georeference(bounds, origin)
     south, west, north, east = bounds
     lon0, lat0 = origin
     sx = 111320 * math.cos(math.radians(lat0))

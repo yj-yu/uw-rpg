@@ -2194,3 +2194,40 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villageGardenSites(small,clear,height).filter(s=>s.extraInfill).length,0);
  assert.equal(villageGardenSites(world,()=>true,height).length,0);
 }
+
+
+// The shared SNU cloud shader must compose with both KAIST texture hooks,
+// never change the mapped geometry or bind a different clock/uniform set.
+{
+ const roads=[{tags:{highway:'footway',surface:'concrete'},points:[[0,0],[0,8]]},
+  {tags:{highway:'footway',surface:'paving_stones'},points:[[6,0],[6,8]]}];
+ const height=(x,z)=>.03*x-.02*z;
+ const sky={uCloud:{value:new T.Vector4(.8,0,0,.6)},sunDir:{value:new T.Vector3(0,1,0)},uCloudShadowStrength:{value:.55}};
+ const old=addVillagePaving(T,new T.Scene(),roads,height);
+ const shaded=addVillagePaving(T,new T.Scene(),roads,height,undefined,sky);
+ assert(old&&shaded);
+ assert.deepEqual(shaded.geometry.groups,old.geometry.groups);
+ for(const key of ['position','normal','color','uv'])assert.deepEqual(shaded.geometry.attributes[key].array,old.geometry.attributes[key].array);
+ for(const [i,material] of shaded.material.entries()){
+  const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.uwCloud,sky.uCloud);
+  assert.equal(shader.uniforms.uwCloudSun,sky.sunDir);
+  assert.equal(shader.uniforms.uwCloudStrength,sky.uCloudShadowStrength);
+  assert(shader.vertexShader.includes('uwCloudWorld = (modelMatrix * uwCloudLocal).xyz'));
+  assert(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+  assert(shader.fragmentShader.includes(i===0?'villageMottle':'villageStoneGrain'));
+  assert.equal(shader.fragmentShader.split('directLight.color *= uwTerrainCloudShade(uwCloudWorld)').length,2);
+  assert(material.customProgramCacheKey().includes('uw-snu-terrain-cloud-v2'));
+  assert(material.customProgramCacheKey().includes(i===0?'village-aggregate-tone-v2':'village-stone-tone-v1'));
+  assert.notEqual(material.customProgramCacheKey(),old.material[i].customProgramCacheKey());
+  const bare={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+  old.material[i].onBeforeCompile(bare);
+  assert(!bare.uniforms.uwCloud);
+ }
+ assert.notEqual(shaded.material[0].customProgramCacheKey(),shaded.material[1].customProgramCacheKey());
+ assert(shaded.receiveShadow);
+ old.geometry.dispose();shaded.geometry.dispose();
+ for(const m of [...old.material,...shaded.material])m.dispose();
+ console.log('Village SNU cloud shader composition and unchanged geometry verified');
+}

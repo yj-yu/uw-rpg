@@ -106,6 +106,7 @@ function villagePaverTextures(T,scene){
 }
 
 import {flowlineSides,triangleHeight} from '../../systems/terrain.js';
+import {bindTerrainCloudShadow} from '../../systems/seattle-sky.js';
 import {streetVisualWidth,appendPedestrianArea,roadGrain} from '../../systems/streets.js';
 import {selectTreeLocations} from '../../systems/tree-placement.js';
 import {leafMaterial} from '../../systems/tree-geometry.js';
@@ -481,7 +482,7 @@ function applyVillageAggregateTone(material){
  material.customProgramCacheKey=()=> 'village-aggregate-tone-v2';
 }
 
-export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry){
+export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,skyUniforms=null){
  if(!promenades.length)return null;
  const g=pavingGeometry(T,promenades,height,groundGeometry);if(!g.attributes.position.count){g.dispose();return null}
  // Direct KAIST campus-roads.js pavementMaterial depth bias: keep mapped
@@ -501,6 +502,10 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry)
   units.map=map;units.bumpMap=bumpMap;units.bumpScale=.004;
   applyVillageStoneTone(units,grain);
  }
+ // Reuse the shared SNU cloud shade adapter AFTER both existing texture hooks.
+ // Only populated material groups need the directional-light shader patch.
+ if(g.groups.some(group=>group.materialIndex===0))bindTerrainCloudShadow(T,plain,skyUniforms);
+ if(g.groups.some(group=>group.materialIndex===1))bindTerrainCloudShadow(T,units,skyUniforms);
  // At most two batches, regardless of the number of mapped road ways.
  const mesh=new T.Mesh(g,[plain,units]);mesh.name='University Village mapped paved promenades';
  // KAIST campus-roads.js sets receiveShadow on the pavement mesh.
