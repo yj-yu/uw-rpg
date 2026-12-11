@@ -293,11 +293,12 @@ export function researchPlan(b) {
       // tall upper flush glazing. Fit two segments between the jambs and
       // center mullion; do not alter the entrance or projecting window boxes.
       // Section and elevation are estimated rather than measured.
-      if(f>0&&w>.135){
+      // Extend the existing split rail to ordinary ground broad glazing, not doors.
+      if(w>.135&&(f>0||(!door&&ht>.30))){
        const span=(w-.135)/2;
        for(const side of [-1,1]){
         add("iebTrim",t+side*(.045/2+span/2),cy-ht*.12,span,.05,.07,depth+.065);
-        panels.at(-1).iebBroadTransom=true;
+        panels.at(-1)[f>0?"iebBroadTransom":"iebGroundBroadTransom"]=true;
        }
       }
      }

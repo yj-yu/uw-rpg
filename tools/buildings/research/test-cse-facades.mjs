@@ -3189,3 +3189,30 @@ assert.equal(researchProfile({id:762382399,tags:{ref:'LSB'}}),null);
  }
  assert.equal(matched.size,bars.length);
 }
+
+ 
+// Ground broad-window transoms reuse the upper metal profile, stopping at
+// the center mullion and jambs. The workshop and entry are not modified.
+{
+ const p=researchPlan(hits.find(b=>String(b.id)==="1256658649"));
+ const panes=p.panels.filter(a=>a.iebBroadFrame==="pane"&&a.y<p.h/p.profile.floors&&a.w>.135&&a.ht>.30);
+ const bars=p.panels.filter(q=>q.iebGroundBroadTransom);
+ assert(panes.length>0);
+ assert.equal(bars.length,panes.length*2);
+ const claimed=new Set();
+ for(const a of panes){
+  const u=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+  const v=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+  const pair=bars.filter(q=>q.angle===a.angle&&Math.abs(v(q)-.04)<1e-7&&Math.abs(u(q))<a.w/2&&Math.abs(q.y-a.y+a.ht*.12)<1e-7);
+  assert.equal(pair.length,2);
+  assert(u(pair[0])*u(pair[1])<0);
+  for(const q of pair){
+   assert(!claimed.has(q));claimed.add(q);
+   assert(q.mat==="iebTrim"&&q.ht===.05&&q.d===.07);
+   assert(Math.abs(Math.abs(u(q))-q.w/2-.0225)<1e-7);
+   assert(Math.abs(Math.abs(u(q))+q.w/2-(a.w/2-.045))<1e-7);
+   assert(Math.abs(q.y-a.y)+q.ht/2<a.ht/2-.05);
+  }
+ }
+ assert.equal(claimed.size,bars.length);
+}
