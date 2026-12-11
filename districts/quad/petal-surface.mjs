@@ -71,7 +71,22 @@ export function quadPetalSurface(height,lawns,walks) {
             const a=ring[l],b=ring[k],dx=b[0]-a[0],dz=b[1]-a[1];
             const u=Math.min(1,Math.max(0,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
             const px=a[0]+u*dx,pz=a[1]+u*dz;
-            if(Math.hypot(x-px,z-pz)<=radius+eps)top=Math.max(top,height(px,pz)+bias);
+            if(Math.hypot(x-px,z-pz)>radius+eps)continue;
+            top=Math.max(top,height(px,pz)+bias);
+            // KAIST's closest-point projection locates the contacted edge,
+            // but on a slope the closest point is not necessarily the highest.
+            // Sample both ends of the segment portion inside the card radius.
+            // The Seattle DEM still supplies every elevation; this is only
+            // a visual estimate across a possible terrain-triangle seam.
+            const length=Math.hypot(dx,dz);
+            if(length>0){
+              const along=((x-a[0])*dx+(z-a[1])*dz)/length;
+              const perpendicular=Math.abs((x-a[0])*dz-(z-a[1])*dx)/length;
+              const half=Math.sqrt(Math.max(0,radius*radius-perpendicular*perpendicular));
+              for(const t of [Math.max(0,(along-half)/length),Math.min(1,(along+half)/length)]){
+                if(t>=0&&t<=1)top=Math.max(top,height(a[0]+t*dx,a[1]+t*dz)+bias);
+              }
+            }
           }
         }
       }
