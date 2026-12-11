@@ -911,6 +911,15 @@ export function researchPlan(b) {
         panels.at(-1).gatesPlainUpperFrame="rail";
        }
       }
+      // Cladding Corp's Terra5 case study close-up shows a short horizontal
+      // subdivision in side glazing next to the dark spandrel.
+      // Reuse the ordinary upper frame plane for an illustrative vent rail
+      // on selected bays, not a measured operable-window schedule.
+      if(plainUpper&&upperFrame>0&&w>2*upperFrame+.055+.36&&(column+f)%3===0){
+       const span=(w-2*upperFrame-.055)/2;
+       add("black",t-(.055/2+span/2),cy-gh*.28,span,Math.min(.045,upperFrame),.13,.12);
+       panels.at(-1).gatesPlainUpperVentRail=true;
+      }
       // UW Engineering exterior: slim dark perimeter profiles around ordinary
       // ground-level curtain wall bays. Reuse the east-base frame technique;
       // section dimensions are estimated, not measured. Leave entrances intact.
