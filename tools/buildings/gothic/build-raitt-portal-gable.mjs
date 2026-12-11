@@ -68,6 +68,29 @@ export function refineRaitt(bytes,building,placement,variant='dormers'){
     fail(front.len>46&&front.len<47&&front.t[0]>.7&&front.t[1]>.69,'Long roof edge changed');
     const inside=(x,z)=>{let c=false;for(let i=0,k=local.length-1;i<local.length;k=i++){const [a,b]=[local[i],local[k]];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
     const roof=j.accessors[mesh.primitives[5].attributes.POSITION];
+    // The roof junction is an inferred construction detail, not a surveyed feature.
+    // Sample the actual native roof triangles instead of assuming a pitch.
+    const rp=mesh.primitives[5],ri=j.accessors[rp.indices],rv=j.bufferViews[roof.bufferView],iv=j.bufferViews[ri.bufferView];
+    fail(roof.componentType===5126&&roof.type==='VEC3'&&ri.componentType===5123&&ri.count%3===0&&!rv.byteStride&&!iv.byteStride,'Unsupported native roof layout');
+    const roofPoint=i=>[0,1,2].map(k=>dv.getFloat32(binStart+(rv.byteOffset??0)+(roof.byteOffset??0)+i*12+k*4,true));
+    const rt=Array.from({length:ri.count/3},(_,i)=>[0,1,2].map(k=>roofPoint(dv.getUint16(binStart+(iv.byteOffset??0)+(ri.byteOffset??0)+(i*3+k)*2,true))));
+    function roofY(u,d){
+      const [x,,z]=world(u,0,d),ys=[];
+      for(const [a,b,c] of rt){
+        const det=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);
+        if(Math.abs(det)<1e-8)continue;
+        const s=((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/det,t=((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/det;
+        if(s>=-1e-6&&t>=-1e-6&&s+t<=1+1e-6)ys.push(s*a[1]+t*b[1]+(1-s-t)*c[1]);
+      }
+      fail(ys.length>0,'Dormer flashing has no native roof support');
+      return Math.max(...ys);
+    }
+    function flashing(u0,u1,d0,d1){
+      const ring=[[u0,d0],[u1,d0],[u1,d1],[u0,d1]],top=ring.map(([u,d])=>[u,roofY(u,d)+.045,d]),bottom=ring.map(([u,d])=>[u,roofY(u,d)+.015,d]);
+      // A thin closed raised strip, consistently wound; original roof is untouched.
+      for(const [a,b,c] of [[0,1,2],[0,2,3]]){tri(5,top[a],top[b],top[c]);tri(5,bottom[c],bottom[b],bottom[a]);}
+      for(let i=0;i<4;i++){const k=(i+1)%4;tri(5,top[k],top[i],bottom[i]);tri(5,top[k],bottom[i],bottom[k]);}
+    }
     const shifts=[-15,-5,5,15].map(v=>v-entry);
     for(const x of shifts){
       const poly=[[x-1.03,15.05],[x+1.03,15.05],[x+1.03,17.35],[x,18.8],[x-1.03,17.35]];
@@ -86,6 +109,10 @@ export function refineRaitt(bytes,building,placement,variant='dormers'){
       prism(1,[[x-.105,18.91],[x+.105,18.91],[x+.105,19.02],[x,19.28],[x-.105,19.02]],.40,.78);
       for(const sign of [-1,1])rect(1,x+sign*.2625,16.49,.455,.07,.235,.31);
       rect(1,x,15.63,1.40,.15,.25,.50);
+      // Apron plus two side strips end where the native roof meets the dormer eaves.
+      flashing(x-1.23,x+1.23,.20,.50);
+      flashing(x-1.23,x-1.04,.50,2.48);
+      flashing(x+1.04,x+1.23,.50,2.48);
     }
     // Check every appended position against the mapped building and original
     // roof bounding box. No new ground collision or out-of-footprint geometry.

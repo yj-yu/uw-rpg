@@ -36,4 +36,4 @@ const dormers=read('assets/buildings/gothic/raitt-roof-dormers-review.glb');
 const d1=refineRaitt(original,building,placement,'dormers'),d2=refineRaitt(original,building,placement,'dormers');
 assert.deepEqual(d1.out,d2.out);assert.deepEqual(refineRaitt(original,building,placement).out,d1.out);assert.deepEqual(Buffer.from(d1.out),dormers);
 assert.throws(()=>refineRaitt(original,building,placement,'both'),/Unknown Raitt variant/);
-console.log(JSON.stringify(verifyRaittAsset(original,dormers,592)));
+console.log(JSON.stringify(verifyRaittAsset(original,dormers,736)));
