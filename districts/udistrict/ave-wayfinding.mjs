@@ -55,12 +55,13 @@ export function planAveWayfinding(world,terrain,dem,blocked){
   let nearWalk=false;
   for(const s of segments){
    const d=dist(x,z,s.p,s.q);
-   if(d<s.radius+.4)return false;
+   // Reserve the whole 0.62 m blade overhang, not only the pole base.
+   if(d<s.radius+.75)return false;
    if(s.walk&&d<=s.radius+1.6)nearWalk=true;
   }
   if(!nearWalk||blocked(x,z,.35)||trees.some(p=>Math.hypot(x-p[0],z-p[1])<1.1)||
      rows.some(r=>r.points.some((p,i)=>i>0&&dist(x,z,r.points[i-1],p)<1.1)))return false;
-  return !buildings.some(b=>nearRing(x,z,b.points,1))&&!areas.some(p=>nearRing(x,z,p,.4));
+  return !buildings.some(b=>nearRing(x,z,b.points,1))&&!areas.some(p=>nearRing(x,z,p,.75));
  };
  const junctions=[...stations.values()].sort((a,b)=>a.p[1]-b.p[1]||a.p[0]-b.p[0]);
  for(const {p,legs} of junctions){
