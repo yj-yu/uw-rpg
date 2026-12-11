@@ -121,3 +121,13 @@ test('a sloped mapped edge samples the uphill end of its contact interval',()=>{
     h.overlayContact(7.95,1,r));
   close(h.overlayContact(7.95,1.99,r),slope(8,2)+QUAD_WALK_BIAS);
 });
+
+
+test('malformed petal queries do not enter the static Quad bucket grid',()=>{
+  const h=quadPetalSurface((x,z)=>{assert.ok(Number.isFinite(x)&&Number.isFinite(z));return 3;},[],[square(0,0,2)]);
+  assert.ok(Number.isNaN(h(NaN,0)));
+  for(const args of [[NaN,0,1],[0,Infinity,1],[0,0,Infinity],[0,0,-1]])assert.ok(Number.isNaN(h.overlayContact(...args)));
+  assert.equal(h.overlayContact(1e30,1e30,1),-Infinity);
+  close(h.overlayContact(0,0,1e30),3+QUAD_WALK_BIAS);
+  assert.equal(quadPetalSurface(()=>3,[],[]).overlayContact(0,0,1e30),-Infinity);
+});
