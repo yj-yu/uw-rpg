@@ -697,6 +697,7 @@ function attachWaterEvidence(target, terrain, world) {
     const candidate=[edge.x,edge.z];
     if(!tiedPoints.some(p=>p[0]===candidate[0]&&p[1]===candidate[1]))tiedPoints.push(candidate);
   }
+  let unresolvedShoreline=false;
   for(const candidate of tiedPoints){
     for(const part of parts){
       const other=part.p;
@@ -707,13 +708,16 @@ function attachWaterEvidence(target, terrain, world) {
       // independent NHD evidence even when no walking segment crosses it.
       if(candidate[0]<part.minX||candidate[0]>part.maxX||
          candidate[1]<part.minZ||candidate[1]>part.maxZ)continue;
-      if(!validPart(part))return;
+      // A known seam must not hide unresolved topology at another tied
+      // point or in a later overlapping record. Finish local diagnostics.
+      if(!validPart(part)){unresolvedShoreline=true;continue;}
       const onBoundary=r=>pointOnMappedBoundary(candidate,r);
-      if(onBoundary(other.outer)||other.holes.some(onBoundary))return;
-      if(ring(candidate[0],candidate[1],other.outer)&&
-         !other.holes.some(h=>ring(candidate[0],candidate[1],h)))return;
+      if(onBoundary(other.outer)||other.holes.some(onBoundary)||
+         (ring(candidate[0],candidate[1],other.outer)&&
+          !other.holes.some(h=>ring(candidate[0],candidate[1],h))))unresolvedShoreline=true;
     }
   }
+  if(unresolvedShoreline)return;
   const ground=terrain.height(target.x,target.z);
   if(!Number.isFinite(ground))return;
   // A projected interior point has one local mapped edge axis. At a
