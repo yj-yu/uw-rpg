@@ -180,7 +180,7 @@ if(fountain)addObstacle(fountain.ring);
 const quad=addQuadLandscape(THREE,scene,data,height,blocked,groundGeometry);
 outdoorEffects=[quad.update,fountain?.update].filter(Boolean);
 const treeGuide=data.origin?brockmanTrees(local,blocked):[];
-landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide);
+landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide,sky.uniforms);
 landcoverStats.trees+=quad.stats.trees;
 landcoverStats.treeNodeInventory+=quad.stats.replacedTreeNodes;
 if(quad.stats.lawns)landcoverStats.areas.grass=(landcoverStats.areas.grass||0)+quad.stats.lawns;
