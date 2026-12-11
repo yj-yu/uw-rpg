@@ -1836,3 +1836,35 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   material.dispose();g.dispose();
   console.log('Village off-axis shrub lobe and bounded terrain support verified');
  }
+
+
+// KAIST footprint / SNU clearance: actual rotated mesh vertices must also
+// avoid narrow physical obstacles between the earlier radial probes.
+{
+ const p=new T.Float32BufferAttribute([0,0,0,.3,.1,.4,-.3,.2,-.4],3);
+ const m=new T.Matrix4(),v=new T.Vector3(),q=new T.Vector3();
+ for(let i=0;i<360;i++){
+  m.makeRotationY(i*Math.PI/180).setPosition(1000,0,-800);
+  q.fromBufferAttribute(p,1).applyMatrix4(m);
+  const blocked=(x,z,r)=>r===0&&Math.hypot(x-q.x,z-q.z)<.01;
+  assert.equal(villagePlantSupport(p,m,v,()=>2,2,blocked),null);
+  assert.equal(villagePlantSupport(p,m,v,()=>2,2,()=>false),2);
+  assert.equal(villagePlantSupport(p,m,v,()=>2,2,(x,z)=>Math.hypot(x-q.x-.1,z-q.z)<.01),2);
+ }
+ const sites=[0,10,20].map((x,id)=>({id,x,z:0,y:2,radius:.65,h:.7,turn:.37,tone:.5}));
+ const material=new T.MeshStandardMaterial({vertexColors:true});
+ for(const build of [
+  (scene,sites,height,blocked)=>addVillageGardenShrubs(T,scene,sites,material,height,blocked),
+  (scene,sites,height,blocked)=>addVillageGardenTufts(T,scene,sites,height,blocked)
+ ]){
+  const scene=new T.Scene(),mesh=build(scene,sites,()=>2,(x,z,r)=>r===0&&Math.abs(x-10)<1);
+  assert(mesh);assert.equal(mesh.count,2);
+  assert.deepEqual(mesh.userData.sites,[sites[0],sites[2]]);
+  const empty=new T.Scene();
+  assert.equal(build(empty,sites,()=>2,()=>true),null);
+  assert.equal(empty.children.length,0);
+  mesh.dispose();mesh.geometry.dispose();if(mesh.material!==material)mesh.material.dispose();
+ }
+ material.dispose();
+ console.log('Village planting exact transformed vertex physical clearance verified');
+}
