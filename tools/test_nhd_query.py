@@ -337,9 +337,7 @@ class TransportRetryTest(unittest.TestCase):
         request = Mock(side_effect=[self.index, error,
                                     {'type': 'FeatureCollection', 'features': []},
                                     TimeoutError('private detail')])
-        with self.assertRaisesRegex(RuntimeError, '^NHD feature page request failed: TimeoutError
-    unittest.main()
-):
+        with self.assertRaisesRegex(RuntimeError, '^NHD feature page request failed: TimeoutError$'):
             self.query(request)
         self.assertEqual(request.call_count, 4)
         self.assertEqual(sleep.call_count, 2)
@@ -350,9 +348,7 @@ class TransportRetryTest(unittest.TestCase):
             with self.subTest(status=status):
                 request = Mock(side_effect=HTTPError('https://example.invalid/private', status,
                                                      'private detail', {}, None))
-                with self.assertRaisesRegex(RuntimeError, f'^NHD request rejected \\(HTTP {status}\\)
-    unittest.main()
-):
+                with self.assertRaisesRegex(RuntimeError, f'^NHD request rejected \\(HTTP {status}\\)$'):
                     self.query(request)
                 request.assert_called_once()
                 sleep.assert_not_called()
@@ -360,9 +356,7 @@ class TransportRetryTest(unittest.TestCase):
     @patch('nhd_query.sleep')
     def test_persistent_index_transport_failure(self, sleep):
         request = Mock(side_effect=ConnectionResetError('private detail'))
-        with self.assertRaisesRegex(RuntimeError, '^Invalid NHD object ID index after 3 attempts: ConnectionResetError
-    unittest.main()
-):
+        with self.assertRaisesRegex(RuntimeError, '^Invalid NHD object ID index after 3 attempts: ConnectionResetError$'):
             self.query(request)
         self.assertEqual(request.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
