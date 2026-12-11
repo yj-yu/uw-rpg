@@ -507,7 +507,13 @@ function segmentEntersMappedWater(a,b,polygon) {
   return false;
 }
 function attachWaterEvidence(target, terrain, world) {
-  if(!Array.isArray(terrain.polygons))return;
+  // No NHD list or an empty export cannot independently corroborate the
+  // live terrain/collision samples. Preserve local candidates, but expose
+  // the missing evidence to the journal rather than claiming a water check.
+  if(!Array.isArray(terrain.polygons)||!terrain.polygons.length){
+    target.waterCheckStatus='unavailable';
+    return;
+  }
   // A missing record prevents a complete nearest-shore observation but must
   // not hide a known crossing of another usable mapped polygon.
   const records=Array.from(terrain.polygons);
@@ -538,6 +544,9 @@ function attachWaterEvidence(target, terrain, world) {
     }
     return [{p,minX,minZ,maxX,maxZ,valid:null}];
   });
+  // A record without enough finite vertices has no local envelope to test.
+  // Keep checking the other records, but never imply full NHD coverage.
+  target.waterCheckStatus=parts.length!==records.length?'partial':'mapped-records';
   function validPart(part) {
     if(part.valid===null){
       const p=part.p;
@@ -788,6 +797,10 @@ function withFieldNotes(target) {
       'Local entry guidance withheld for every sampled approach. Record the unresolved evidence rather than following either entry.');
     notes.push('Treat the following route grades and elevations as model samples only, not evidence of a dry or walkable path.');
   }
+  if(target.waterCheckStatus==='unavailable')
+    notes.push('Independent NHD polygon check unavailable: local candidates use the rendered terrain and collision samples only. Missing mapped water is not evidence of dry ground.');
+  else if(target.waterCheckStatus==='partial')
+    notes.push('Independent NHD polygon check incomplete: some records have no usable local envelope. Remaining candidates are not confirmed dry; known mapped conflicts are still excluded.');
   const e=target.elevationEvidence;
   if(e)notes.push('Model evidence: terrain grid spacing '+e.gridSpacingMetres[0].toFixed(2)+' × '+e.gridSpacingMetres[1].toFixed(2)+' m; approach samples at most '+e.maxApproachSampleSpacingMetres+' m apart are interpolated from the rendered surface, not independent elevation measurements.');
   // Directional grades use the same samples in walking order, not the
@@ -881,7 +894,9 @@ function withFieldNotes(target) {
     const count=extent.localEntryCount;
     const candidateCount=count-conflicts.length;
     notes.push('Mapped OSM way fragment: '+extent.lengthMetres.toFixed(1)+' m; '+extent.sampledWayChainageMetres+' m of sampled way chainage across '+count+' local '+(count===1?'entry':'entries')+' ('+extent.validatedApproachMetres+' m each).');
-    notes.push('Remaining local entry candidates after mapped-water checks: '+candidateCount+'; '+(candidateCount*extent.validatedApproachMetres)+' m of sampled chainage. Chainage counts distance along the mapped node sequence, not unique ground coverage. These samples do not establish continuous clearance of the whole way, the length of the entire named trail, or a verified route.');
+    const checkLabel=target.waterCheckStatus==='unavailable'?'from rendered terrain checks only':
+      target.waterCheckStatus==='partial'?'after partial mapped-water checks':'after mapped-water checks';
+    notes.push('Remaining local entry candidates '+checkLabel+': '+candidateCount+'; '+(candidateCount*extent.validatedApproachMetres)+' m of sampled chainage. Chainage counts distance along the mapped node sequence, not unique ground coverage. These samples do not establish continuous clearance of the whole way, the length of the entire named trail, or a verified route.');
   }
   // Way tags are mapper-supplied, not measurements of the DEM approach.
   // Accept only plain, unambiguous display values; raw evidence remains intact.
