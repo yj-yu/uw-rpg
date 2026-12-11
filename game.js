@@ -274,7 +274,7 @@ async function initializeWorld(){
       const spots=[origin];
       for(let r=4;r<=64;r+=4)for(let i=0;i<16;i++){const a=i*Math.PI/8;spots.push([origin[0]+Math.cos(a)*r,origin[1]+Math.sin(a)*r]);}
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
-      const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
+      const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height,sky.uniforms)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
       // Review must include the same CC0 geometry as Pages; normal play remains nonblocking.
       if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);
       // Use mapped road segments for parked starter vehicles, not the dummy grid.
