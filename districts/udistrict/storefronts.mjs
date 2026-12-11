@@ -1035,7 +1035,9 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
   return true;
  };
  const ground=terrain.ground;
- if(!identityInScene(ground))return empty();
+ // The shared DEM is a single-material mesh. A hidden mesh or material
+ // must suspend the frontage too, even if its CPU buffers still agree.
+ if(!identityInScene(ground)||ground.visible===false||ground.material?.visible===false)return empty();
  // The overlay also uses baked Seattle coordinates. A caller may move it
  // independently of the validated terrain between integration retries.
  // Never return a displaced overlay as an aligned surveyed mount.
