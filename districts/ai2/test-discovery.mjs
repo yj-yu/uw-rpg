@@ -2109,3 +2109,24 @@ test('boundary-only candidates remain explicitly uncertain when neither is conta
   assert(p.story.includes('unresolved boundary contact, not verified dry access'));
   assert(!p.story.includes('Follow the mapped path'));
 });
+
+test('located malformed NHD records cannot imply a complete independent polygon check',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[6.2,10],[6.3,10],[6.3,12],[6.2,12],[6.2,10]];
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{outer,level:5.669}]});
+  assert.equal(p.waterCheckStatus,'partial');
+  assert.equal(p.localEntryGuidance.label,'Primary');
+  assert.equal(p.waterApproachConflicts,undefined);
+  assert(p.story.includes('Independent NHD polygon check incomplete'));
+  assert(p.story.includes('Remaining local entry candidates after partial mapped-water checks: 2; 12 m'));
+});
+test('locally encountered invalid NHD topology qualifies the surviving candidate',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]];
+  const detached=[[7,-.5],[8,-.5],[8,.5],[7,.5],[7,-.5]];
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{outer,holes:[detached],level:5.669}]});
+  assert.equal(p.waterCheckStatus,'partial');
+  assert.deepEqual(p.waterApproachConflicts,['Primary']);
+  assert.equal(p.localEntryGuidance.label,'Alternative');
+  assert(p.story.includes('Remaining local entry candidates after partial mapped-water checks: 1; 6 m'));
+});
