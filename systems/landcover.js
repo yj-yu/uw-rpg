@@ -275,18 +275,27 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,g
  addFloweringCherryGrove(T,scene,cherries,height,()=>.58);
  const branchTrunk=stemGeometry(T,false),farTrunk=stemGeometry(T,true,true);
  const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
+ // SNU render.js cloud projection (blob e0679459056295355aa10351d13bae1f41f12089)
+ // composes with the KAIST-derived foliage hook. Keep scene-local sharing across LODs.
+ bindTerrainCloudShadow(T,trunkMat,skyUniforms);
  // Like the KAIST canopy batch (campus-planting.js, blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5),
  // share one foliage material and procedural texture. Species differences are
  // already carried by the per-instance color and transform.
  let sharedCanopyMat=null,treeSectors=0;
+ function canopyMaterial(){
+  if(!sharedCanopyMat){
+   sharedCanopyMat=leafMaterial(T,0xffffff);
+   bindTerrainCloudShadow(T,sharedCanopyMat,skyUniforms);
+  }
+  return sharedCanopyMat;
+ }
  if(guide.length){
-  sharedCanopyMat=leafMaterial(T,0xffffff);
-  addBrockmanTreeMeshes(T,scene,guide,height,trunkMat,sharedCanopyMat);
+  addBrockmanTreeMeshes(T,scene,guide,height,trunkMat,canopyMaterial());
  }
  for(const [kind,pts] of Object.entries(treeKinds)){if(!pts.length)continue;
   // Per-instance colors are already linearized by Three.Color. A white base
   // avoids multiplying the Seattle palette by a second dark green tint.
-  const canopyMat=sharedCanopyMat??=leafMaterial(T,0xffffff);
+  const canopyMat=canopyMaterial();
   const conifer=kind==='evergreen';
   const crown=crownGeometry(T,false,false,conifer);
   const distant={trunk:farTrunk,crown:crownGeometry(T,true,true,conifer)};
