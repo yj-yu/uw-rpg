@@ -507,8 +507,15 @@ export function researchPlan(b) {
        }
        for(const level of [-1,1]){
         // Seat the estimated point fitting on the glass face while retaining cable contact.
-        add("metal",t+side*w*.35,cy+level*gh*.39,.09,.09,.05,.15);
+        const clipT=t+side*w*.35,clipY=cy+level*gh*.39;
+        // Illustrative spider fitting: preserve its 90 mm envelope and
+        // contact planes; narrower stem and two fitted arms replace the block.
+        add("metal",clipT,clipY,.036,.09,.05,.15);
         panels.at(-1).pointAtrium="clip";
+        for(const arm of [-1,1]){
+         add("metal",clipT+arm*.0315,clipY,.027,.036,.05,.15);
+         panels.at(-1).pointAtrium="clipArm";
+        }
        }
       }
      }else if(copper){
