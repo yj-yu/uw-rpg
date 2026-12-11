@@ -1076,7 +1076,9 @@ export function addVillageGardenShrubs(T,scene,sites,material,height,blocked){
  const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3(),placed=[];
  sites.forEach(s=>{
   object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
-  object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();
+  // KAIST riverPlants uses a varying local crown depth for wooded plants too.
+  // Retain the conservative circular site reservation and full proxy height.
+  object.scale.set(s.radius,s.h,s.radius*(.69+.26*s.turn));object.updateMatrix();
   // SNU local-surface grounding: use the support envelope of the rotated
   // donor mesh, so its uphill lobe does not sink into the Seattle DEM.
   const support=villagePlantSupport(samples,object.matrix,contact,height,s.y,blocked);

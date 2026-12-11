@@ -1846,7 +1846,11 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
     maxRadius=Math.max(maxRadius,Math.hypot(v.x-s.x,v.z-s.z));
     minGap=Math.min(minGap,v.y-height(v.x,v.z));
    }
-   assert(Math.abs(maxRadius-s.radius)<.0002);
+   assert(maxRadius<=s.radius+.0002&&maxRadius>=s.radius*(.69+.26*s.turn)-.0002);
+   const scale=new T.Vector3().setFromMatrixScale(m);
+   assert(Math.abs(scale.x-s.radius)<.0002);
+   assert(Math.abs(scale.y-s.h)<.0002);
+   assert(Math.abs(scale.z-s.radius*(.69+.26*s.turn))<.0002);
    assert(Math.abs(minGap+.035)<.0002);
    assert(Math.abs(mesh.geometry.boundingBox.max.y-1)<.0002);
    mesh.geometry.dispose();mesh.dispose();
@@ -2016,7 +2020,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  for(let degree=0;degree<360;degree+=15){
   const s={...site,turn:degree/360};
   o.position.set(s.x,0,s.z);o.rotation.y=s.turn*2*Math.PI;
-  o.scale.set(s.radius,s.h,s.radius);o.updateMatrix();
+  o.scale.set(s.radius,s.h,s.radius*(.69+.26*s.turn));o.updateMatrix();
   const target=local.clone().applyMatrix4(o.matrix);
   const pocket=(x,z)=>Math.hypot(x-target.x,z-target.z)<.001;
   assert.equal(villagePlantSupport(p,o.matrix,v,()=>2,2,pocket),2);
