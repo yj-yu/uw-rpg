@@ -332,6 +332,20 @@ test('browser and publication reject incompatible world/DEM pairing and coarse s
  assert.doesNotThrow(()=>verifyWorldTerrainCompatibility(world,terrain));
 });
 
+test('world/DEM compatibility rejects identical malformed georeferences',()=>{
+ const {world,terrain}=fixture();
+ for(const [field,length] of [['origin',2],['bounds',4]]){
+  const bad=[undefined,null,[],Array(length),Array(length).fill(null),
+   Array(length).fill(NaN),Array(length).fill(Infinity),Array(length).fill('1')];
+  for(const value of bad)
+   assert.throws(()=>verifyWorldTerrainCompatibility({...world,[field]:value},{...terrain,[field]:value}),new RegExp(field+' mismatch'));
+ }
+ for(const bounds of [[48,-123,47,-122],[47,-122,48,-123],[47,-123,48,-122.5]]){
+  assert.throws(()=>verifyWorldTerrainCompatibility({...world,bounds},{...terrain,bounds}),/Invalid Seattle terrain bounds/);
+ }
+ assert.doesNotThrow(()=>verifyWorldTerrainCompatibility(world,terrain));
+});
+
 test('water raster row cache preserves point lookup at shores, holes, overlaps and fallback',()=>{
  const ring=(x,z,w,h)=>[[x,z],[x+w,z],[x+w,z+h],[x,z+h],[x,z]];
  const polygons=[
