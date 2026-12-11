@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 def _request_attempt(request, params):
     """Share the existing attempt budget with transient transport failures."""
     try:
-        return request(params), None
+        response = request(params)
     except HTTPError as exc:
         if exc.code != 408 and not 500 <= exc.code < 600:
             raise RuntimeError(f'NHD request rejected (HTTP {exc.code})') from None
@@ -18,6 +18,17 @@ def _request_attempt(request, params):
     except (URLError, TimeoutError, ConnectionError, IncompleteRead, JSONDecodeError) as exc:
         # Do not log URLs, bodies or exception messages.
         return None, type(exc).__name__
+    # ArcGIS can return an error envelope with HTTP 200. Use the same
+    # retry budget, and never propagate server messages or details.
+    if isinstance(response, dict) and 'error' in response:
+        error = response['error']
+        code = error.get('code') if isinstance(error, dict) else None
+        if type(code) is not int or not 100 <= code <= 599:
+            raise RuntimeError('NHD service returned an unclassified error')
+        if code == 408 or 500 <= code < 600:
+            return None, f'ArcGIS {code}'
+        raise RuntimeError(f'NHD request rejected (ArcGIS {code})')
+    return response, None
 
 
 def _index_problem(index):
