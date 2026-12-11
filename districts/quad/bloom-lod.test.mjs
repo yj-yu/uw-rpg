@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createQuadBloomLOD,copyBloomCornerNormals,visibleBloomPlane} from './bloom-lod.mjs';
+import {createQuadBloomLOD,copyBloomCornerNormals,visibleBloomPlane,visibleBloomDepth} from './bloom-lod.mjs';
 import {treeSectorLOD} from '../../systems/landcover.js';
 
 // Headless adapter contract. Real Three.js/WebGL rendering is a separate check.
@@ -205,4 +205,17 @@ test('one-row cutout uses the constant-depth fallback rather than an unstable pl
   const material={alphaTest:.23,map:{image:{data,width:4,height:4}}};
   const fit=visibleBloomPlane(geometry,material);
   assert.equal(fit.dx,0);assert.equal(fit.dy,0);assert.ok(Math.abs(fit.depth-.1)<1e-12);
+});
+
+
+test('UV scanline broad phase retains shared-edge priority on rectangular cutouts',()=>{
+  const points=[[-.5,-.5,0],[.5,-.5,0],[-.5,.5,0],[.5,-.5,.2],[.5,.5,.2],[-.5,.5,.2]];
+  const p=attribute(points),uv=attribute(points.map(([x,y])=>[x+.5,y+.5]));
+  const geometry={getAttribute:key=>key==='position'?p:key==='uv'?uv:null,
+    getIndex:()=>({count:6,getX:i=>i})};
+  const data=new Uint8Array(3*5*4);data.fill(255);
+  const material={alphaTest:.23,map:{image:{data,width:3,height:5}}};
+  // The center pixel lies exactly on the diagonal. Preserve the first
+  // triangle's depth; only seven of the fifteen samples use the second.
+  assert.ok(Math.abs(visibleBloomDepth(geometry,material)-.2*7/15)<1e-12);
 });
