@@ -12,10 +12,13 @@ function verifyRaittAsset(original,candidate,expectedTriangles=240){
  const view=(id)=>{let a=b.j.accessors[id],v=b.j.bufferViews[a.bufferView];fail(a.componentType===5126&&a.type==='VEC3'&&v.buffer===0&&v.byteLength===a.count*12,'Unexpected appended accessor');let start=b.offset+(v.byteOffset??0)+(a.byteOffset??0);fail(start>=b.offset+a0&&start+v.byteLength<=candidate.length,'Appended buffer range invalid');return {a,get:i=>[0,1,2].map(k=>b.d.getFloat32(start+12*i+4*k,true))}};
  const a0=a.bin.length;
  for(const p of p1.slice(p0.length)){
-  fail(p.mode===4&&p.indices===undefined,'Expected triangle list');const pos=view(p.attributes.POSITION),nor=view(p.attributes.NORMAL);fail(pos.a.count===nor.a.count&&pos.a.count%3===0,'Triangle count invalid');
+  fail(p.mode===4,'Expected triangle list');const pos=view(p.attributes.POSITION),nor=view(p.attributes.NORMAL);fail(pos.a.count===nor.a.count,'Attribute count mismatch');
+  let count=pos.a.count,index=i=>i;
+  if(p.indices!==undefined){const ac=b.j.accessors[p.indices],bv=b.j.bufferViews[ac.bufferView],start=b.offset+(bv.byteOffset??0)+(ac.byteOffset??0);fail(ac.componentType===5123&&ac.type==='SCALAR'&&bv.target===34963&&bv.byteLength===ac.count*2&&start>=b.offset+a0&&start+ac.count*2<=candidate.length&&start%4===0,'Invalid index accessor');count=ac.count;index=i=>{const v=b.d.getUint16(start+i*2,true);fail(v<pos.a.count,'Index out of range');return v;};}
+  fail(count%3===0,'Triangle count invalid');
   let lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
-  for(let i=0;i<pos.a.count;i+=3){
-   const [x,y,z]=[pos.get(i),pos.get(i+1),pos.get(i+2)],u=y.map((v,k)=>v-x[k]),v=z.map((v,k)=>v-x[k]),c=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...c);fail(len>1e-7,'Degenerate triangle');for(let k=0;k<3;k++){const q=nor.get(i+k),error=Math.hypot(...q.map((x,j)=>x-c[j]/len));fail(error<1e-4,'Normal/winding mismatch');maxNormalError=Math.max(maxNormalError,error);const point=pos.get(i+k);point.forEach((x,j)=>{lo[j]=Math.min(lo[j],x);hi[j]=Math.max(hi[j],x)})}triangles++;
+  for(let i=0;i<count;i+=3){
+   const [x,y,z]=[pos.get(index(i)),pos.get(index(i+1)),pos.get(index(i+2))],u=y.map((v,k)=>v-x[k]),v=z.map((v,k)=>v-x[k]),c=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...c);fail(len>1e-7,'Degenerate triangle');for(let k=0;k<3;k++){const q=nor.get(index(i+k)),error=Math.hypot(...q.map((x,j)=>x-c[j]/len));fail(error<1e-4,'Normal/winding mismatch');maxNormalError=Math.max(maxNormalError,error);const point=pos.get(index(i+k));point.forEach((x,j)=>{lo[j]=Math.min(lo[j],x);hi[j]=Math.max(hi[j],x)})}triangles++;
   }
   maxBoundsError=Math.max(maxBoundsError,...lo.map((x,i)=>Math.abs(x-pos.a.min[i])),...hi.map((x,i)=>Math.abs(x-pos.a.max[i])));fail(maxBoundsError<1e-5,'Bounding box mismatch');
  }
@@ -38,3 +41,10 @@ assert.equal(d1.report.totalTriangles,17753);assert.equal(d1.report.retainedBinB
 assert.deepEqual(d1.out,d2.out);assert.deepEqual(refineRaitt(original,building,placement).out,d1.out);assert.deepEqual(Buffer.from(d1.out),dormers);
 assert.throws(()=>refineRaitt(original,building,placement,'both'),/Unknown Raitt variant/);
 console.log(JSON.stringify(verifyRaittAsset(original,dormers,1296)));
+
+// All preferred overlay primitives are indexed; the archival variant is unchanged.
+const optimized=inspect(dormers),added=optimized.j.meshes[0].primitives.slice(6);
+assert.ok(added.every(p=>p.indices!==undefined));
+assert.equal(added.reduce((sum,p)=>sum+optimized.j.accessors[p.indices].count,0),3888);
+assert.equal(added.reduce((sum,p)=>sum+optimized.j.accessors[p.attributes.POSITION].count,0),2467);
+assert.equal(dormers.length,962028);

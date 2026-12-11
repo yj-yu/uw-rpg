@@ -174,7 +174,34 @@ export function refineRaitt(bytes,building,placement,variant='dormers'){
     if(isPosition){a.min=[0,1,2].map(k=>Math.min(...values.filter((_,i)=>i%3===k)));a.max=[0,1,2].map(k=>Math.max(...values.filter((_,i)=>i%3===k)));all.push(...values)}
     return j.accessors.push(a)-1;
   }
-  for(const [material,g] of groups)mesh.primitives.push({attributes:{POSITION:floatAccessor(g.pos,true),NORMAL:floatAccessor(g.nor,false)},material,mode:4});
+  // Index only the preferred dormer overlay. Key exact float32 bit patterns,
+  // including normals, to preserve hard edges and all triangle corners.
+  // The archival portal stays byte-identical; material boundaries stay separate.
+  function indexed(g){
+    const map=new Map(),pos=[],nor=[],ids=[],bits=new DataView(new ArrayBuffer(24));
+    for(let i=0;i<g.pos.length;i+=3){
+      for(let k=0;k<3;k++){bits.setFloat32(k*4,g.pos[i+k],true);bits.setFloat32((k+3)*4,g.nor[i+k],true);}
+      const key=Array.from({length:6},(_,k)=>bits.getUint32(k*4,true)).join(',');
+      let id=map.get(key);
+      if(id===undefined){id=pos.length/3;map.set(key,id);pos.push(...g.pos.slice(i,i+3));nor.push(...g.nor.slice(i,i+3));}
+      ids.push(id);
+    }
+    fail(pos.length/3<=65535,'Dormer vertex index overflow');
+    return {pos,nor,ids};
+  }
+  function indexAccessor(ids){
+    const size=ids.length*2,padded=(size+3)&~3,data=new Uint8Array(padded),dv=new DataView(data.buffer);
+    ids.forEach((v,i)=>dv.setUint16(i*2,v,true));
+    const view=j.bufferViews.push({buffer:0,byteOffset:offset,byteLength:size,target:34963})-1;
+    chunks.push(data);offset+=padded;
+    return j.accessors.push({bufferView:view,componentType:5123,count:ids.length,type:'SCALAR'})-1;
+  }
+  for(const [material,g] of groups){
+    const v=variant==='dormers'?indexed(g):g;
+    const primitive={attributes:{POSITION:floatAccessor(v.pos,true),NORMAL:floatAccessor(v.nor,false)},material,mode:4};
+    if(v.ids)primitive.indices=indexAccessor(v.ids);
+    mesh.primitives.push(primitive);
+  }
   j.buffers[0].byteLength=offset;
   const js=JSON.stringify(j),jsonLength=(js.length+3)&~3;
   fail([...js].every(c=>c.charCodeAt(0)<128),'Non-ASCII source JSON');
