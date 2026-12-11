@@ -11,9 +11,16 @@ export function buriedBranchStart(height,x,z,radius){
  const cap=radius*1.06;
  let low=center;
  for(let i=0;i<16;i++){
-  const a=i*Math.PI/8,y=height(x+Math.cos(a)*cap,z+Math.sin(a)*cap);
-  if(!Number.isFinite(y))return NaN;
-  low=Math.min(low,y);
+  const a=i*Math.PI/8,dx=Math.cos(a)*cap,dz=Math.sin(a)*cap;
+  // Keep the existing radial samples and also probe the interior of the
+  // cap footprint: a Seattle DEM triangle seam can form a trough between
+  // the center and rim. This is a bounded visual sampling approximation,
+  // not an exact minimum over terrain triangles or a physics change.
+  for(const f of [1,.5]){
+   const y=height(x+dx*f,z+dz*f);
+   if(!Number.isFinite(y))return NaN;
+   low=Math.min(low,y);
+  }
  }
  return low-cap-.02;
 }
