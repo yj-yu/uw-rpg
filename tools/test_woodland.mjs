@@ -283,7 +283,9 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  const h=(x,z)=>10+.1*x+.2*z;
  const ground=new T.PlaneGeometry(8,8,4,4).rotateX(-Math.PI/2).translate(4,0,4);
  const scene=new T.Scene(),other=new T.Scene();
- const stats=addLandcover(T,scene,{areas},h,()=>true,ground);
+ const {createSeattleSky}=await import('../systems/seattle-sky.js');
+ const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{review:true});
+ const stats=addLandcover(T,scene,{areas},h,()=>true,ground,[],sky.uniforms);
  addLandcover(T,other,{areas},h,()=>true,ground);
  const meshes=scene.children.filter(m=>m.name.startsWith('OSM '));
  assert.deepEqual(stats.areas,{grass:1,park:1,wood:1});
@@ -292,7 +294,21 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  assert.equal(new Set(meshes.map(m=>m.geometry)).size,3);
  assert(meshes[0].material.vertexColors);
  assert.equal(meshes[0].material.side,T.DoubleSide);
- assert.notEqual(meshes[0].material,other.children.find(m=>m.name.startsWith('OSM ')).material);
+ const plainMeshes=other.children.filter(m=>m.name.startsWith('OSM '));
+ const mat=meshes[0].material;
+ assert.notEqual(mat,plainMeshes[0].material);
+ assert(mat.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
+ assert(!plainMeshes[0].material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+ const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ mat.onBeforeCompile(shader);
+ assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+ assert.equal(shader.uniforms.uwCloudStrength,sky.uniforms.uCloudShadowStrength);
+ assert(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+ for(let i=0;i<meshes.length;i++){
+  assert.deepEqual(meshes[i].geometry.attributes.position.array,plainMeshes[i].geometry.attributes.position.array);
+  assert.deepEqual(meshes[i].geometry.attributes.color.array,plainMeshes[i].geometry.attributes.color.array);
+  assert.deepEqual(meshes[i].geometry.index?.array,plainMeshes[i].geometry.index?.array);
+ }
  assert.notDeepEqual([...meshes[0].geometry.attributes.color.array],[...meshes[1].geometry.attributes.color.array]);
  for(const mesh of meshes){
   const p=mesh.geometry.attributes.position;
