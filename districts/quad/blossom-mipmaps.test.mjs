@@ -183,3 +183,16 @@ test('2x2 trim retains tied coverage and never boosts a fully clear cutout',()=>
   const original=new Uint8Array([20,30,40,64,20,30,40,64,20,30,40,64,20,30,40,0]);
   assert.deepEqual(blossomMipmaps(original,2)[0].data.filter((_,i)=>i%4===3),original.filter((_,i)=>i%4===3));
 });
+
+test('trilinear fine-level clear texels inherit color two pixels away without changing coverage',()=>{
+  const rgba=new Uint8Array(16*16*4);
+  for(let i=0;i<rgba.length;i+=4)rgba.set([0,255,0,0],i);
+  for(let y=0;y<2;y++)for(let x=0;x<2;x++)rgba.set([255,0,0,255],4*(y*16+x));
+  const before=rgba.slice(), chain=blossomMipmaps(rgba,16);
+  const pixel=(m,x,y)=>Array.from(m.data.slice(4*(y*m.width+x),4*(y*m.width+x)+4));
+  assert.deepEqual(pixel(chain[0],3,0),[255,0,0,0]);
+  assert.deepEqual(pixel(chain[0],4,0),[0,255,0,0]);
+  assert.deepEqual(pixel(chain[1],2,0),[255,0,0,0]);
+  assert.deepEqual(pixel(chain[1],3,0),[0,255,0,0]);
+  assert.deepEqual(Array.from(rgba),Array.from(before));
+});
