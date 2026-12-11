@@ -1,6 +1,7 @@
 import {exteriorStreet,validStreetPath,streetVisualWidth,sidewalkSigns} from '../../systems/streets.js';
 import {insideBuilding} from '../../systems/landmark-sites.js';
 import {triangleHeight} from '../../systems/terrain.js';
+import {bindTerrainCloudShadow} from '../../systems/seattle-sky.js';
 
 // OSM street names and coincident mapped coordinate stations, not a survey
 // of existing signs. Reuse the common Seattle road widths and DEM sampler.
@@ -127,7 +128,7 @@ function emptyMount(scene,sites,blocked){
  mounts.get(scene)?.dispose();
  return {count:0,sites,group:null,furnitureBlocked:makeAveFurnitureBlocker(blocked,[]),dispose(){}};
 }
-export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()=>document.createElement('canvas')){
+export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()=>document.createElement('canvas'),skyUniforms=null){
  const sites=planAveWayfinding(world,terrain,dem,blocked);
  if(!sites.length)return emptyMount(scene,sites,blocked);
  const canvas=makeCanvas();canvas.width=1024;canvas.height=2**Math.ceil(Math.log2(128*sites.length));
@@ -185,6 +186,10 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.anisotropy=4;
  const signs=new T.Mesh(geo,new T.MeshStandardMaterial({map,roughness:.86}));
  signs.name='Mapped Seattle street-name blades';group.add(signs);
+ // Reuse the shared SNU-derived street shader on both opaque materials.
+ // Optional live uniforms keep the existing seven-argument API compatible.
+ bindTerrainCloudShadow(T,pole.material,skyUniforms);
+ bindTerrainCloudShadow(T,signs.material,skyUniforms);
  let disposed=false;
  const reserveFurniture=makeAveFurnitureBlocker(blocked,sites);
  const unreserved=makeAveFurnitureBlocker(blocked,[]);
