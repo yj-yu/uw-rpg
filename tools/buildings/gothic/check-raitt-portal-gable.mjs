@@ -34,6 +34,7 @@ console.log(JSON.stringify(verifyRaittAsset(original,candidate)));
 // Alternative roof candidate, not combined with the earlier portal gable.
 const dormers=read('assets/buildings/gothic/raitt-roof-dormers-review.glb');
 const d1=refineRaitt(original,building,placement,'dormers'),d2=refineRaitt(original,building,placement,'dormers');
+assert.equal(d1.report.totalTriangles,17609);assert.equal(d1.report.retainedBinBytes,887648);
 assert.deepEqual(d1.out,d2.out);assert.deepEqual(refineRaitt(original,building,placement).out,d1.out);assert.deepEqual(Buffer.from(d1.out),dormers);
 assert.throws(()=>refineRaitt(original,building,placement,'both'),/Unknown Raitt variant/);
-console.log(JSON.stringify(verifyRaittAsset(original,dormers,736)));
+console.log(JSON.stringify(verifyRaittAsset(original,dormers,1152)));

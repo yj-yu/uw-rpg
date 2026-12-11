@@ -86,10 +86,29 @@ export function refineRaitt(bytes,building,placement,variant='dormers'){
       return Math.max(...ys);
     }
     function flashing(u0,u1,d0,d1){
-      const ring=[[u0,d0],[u1,d0],[u1,d1],[u0,d1]],top=ring.map(([u,d])=>[u,roofY(u,d)+.045,d]),bottom=ring.map(([u,d])=>[u,roofY(u,d)+.015,d]);
-      // A thin closed raised strip, consistently wound; original roof is untouched.
-      for(const [a,b,c] of [[0,1,2],[0,2,3]]){tri(5,top[a],top[b],top[c]);tri(5,bottom[c],bottom[b],bottom[a]);}
-      for(let i=0;i<4;i++){const k=(i+1)%4;tri(5,top[k],top[i],bottom[i]);tri(5,top[k],bottom[i],bottom[k]);}
+      // Follow the actual roof at a maximum 0.45 m spacing. Sink the lower
+      // face 15 mm into the roof rather than leave a visibly floating strip.
+      // Dimensions are inferred; the underlying native mesh stays unchanged.
+      const nu=Math.ceil((u1-u0)/.45),nd=Math.ceil((d1-d0)/.45);
+      const grid=Array.from({length:nu+1},(_,i)=>Array.from({length:nd+1},(_,k)=>{
+        const u=u0+(u1-u0)*i/nu,d=d0+(d1-d0)*k/nd,y=roofY(u,d);
+        return {u,d,y,top:[u,y+.045,d],bottom:[u,y-.015,d]};
+      }));
+      const wall=(a,b)=>{tri(5,b.top,a.top,a.bottom);tri(5,b.top,a.bottom,b.bottom);};
+      for(let i=0;i<nu;i++)for(let k=0;k<nd;k++){
+        const a=grid[i][k],b=grid[i+1][k],c=grid[i+1][k+1],d=grid[i][k+1];
+        // A crease through a tile would invalidate a linear roof fit. Reject
+        // a source change rather than silently bridge across the roof.
+        for(const [v,w,x] of [[a,b,c],[a,c,d]]){
+          const u=(v.u+w.u+x.u)/3,depth=(v.d+w.d+x.d)/3;
+          fail(Math.abs(roofY(u,depth)-(v.y+w.y+x.y)/3)<.012,'Flashing crosses a native roof crease');
+          tri(5,v.top,w.top,x.top);tri(5,x.bottom,w.bottom,v.bottom);
+        }
+        if(k===0)wall(a,b);
+        if(i===nu-1)wall(b,c);
+        if(k===nd-1)wall(c,d);
+        if(i===0)wall(d,a);
+      }
     }
     const shifts=[-15,-5,5,15].map(v=>v-entry);
     for(const x of shifts){
