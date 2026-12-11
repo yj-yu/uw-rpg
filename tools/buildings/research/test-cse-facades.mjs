@@ -3095,3 +3095,36 @@ assert.equal(researchProfile({id:762382399,tags:{ref:'LSB'}}),null);
  }
  assert.equal(reveals.length,expected);
 }
+
+
+// Ground masonry returns meet their fitted dark drip sill without crossing
+// the glazing or the plinth; no new panel or material batch is needed.
+{
+ const p=researchPlan(hits.find(b=>String(b.id)==="1256658649"));
+ const sills=p.panels.filter(q=>q.iebGroundRevealSill);
+ const jambs=p.panels.filter(q=>q.iebGroundReveal==="jamb");
+ assert(sills.length>0);
+ assert.equal(sills.length*2,jambs.length);
+ const claimed=new Set();
+ for(const a of sills){
+  const along=q=>(q.x-a.x)*Math.cos(a.angle)-(q.z-a.z)*Math.sin(a.angle);
+  const outward=q=>(q.x-a.x)*Math.sin(a.angle)+(q.z-a.z)*Math.cos(a.angle);
+  const local=jambs.filter(q=>q.angle===a.angle&&Math.abs(along(q))<=a.w/2&&
+   Math.abs(q.y-q.ht/2-a.y-a.ht/2)<1e-7&&Math.abs(outward(q)+.01)<1e-7);
+  assert.equal(local.length,2);
+  assert.equal(a.mat,"iebTrim");assert.equal(a.ht,.07);assert.equal(a.d,.30);
+  assert(a.y-a.ht/2>=.56);
+  assert(along(local[0])*along(local[1])<0);
+  for(const q of local){
+   assert(!claimed.has(q));claimed.add(q);
+   assert(Math.abs(Math.abs(along(q))+q.w/2-a.w/2)<1e-7);
+   assert(Math.abs(a.d/2-(outward(q)+q.d/2)-.02)<1e-7);
+  }
+  const panes=p.panels.filter(q=>q.iebGroundNarrow==="pane"&&q.angle===a.angle&&
+   Math.abs(along(q))<1e-7&&Math.abs(outward(q)+.005)<1e-7&&
+   Math.abs(q.y-q.ht/2-a.y-a.ht/2)<1e-7);
+  assert.equal(panes.length,1);
+  assert(Math.abs(a.w-panes[0].w-.20)<1e-7);
+ }
+ assert.equal(claimed.size,jambs.length);
+}
