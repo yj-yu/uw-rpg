@@ -610,6 +610,7 @@ console.log('Ribbon geometry fixtures passed:',ribbonPaths.length,'faces:',ribbo
  const road=(surface,z)=>({tags:{highway:'footway',surface},points:[[0,z],[8,z]]});
  const roads=[road('paving_stones',0),road('concrete',6),road('sett',12),road('paved',18)];
  const mesh=addVillagePaving(T,scene,roads,()=>0),g=mesh.geometry,uv=g.attributes.uv,p=g.attributes.position;
+ assert.equal(mesh.receiveShadow,true);assert.equal(mesh.castShadow,false);
  assert.equal(g.groups.length,2);assert.equal(g.groups[0].materialIndex,0);assert.equal(g.groups[1].materialIndex,1);
  assert.equal(g.groups.reduce((sum,group)=>sum+group.count,0),p.count);
  // KAIST road-material depth bias affects rasterization, never DEM or UVs.
@@ -848,6 +849,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  }
  const scene=new T.Scene(),material=new T.MeshStandardMaterial({vertexColors:true});
  const mesh=addVillageGardenShrubs(T,scene,sites,material),matrix=new T.Matrix4(),v=new T.Vector3();
+ assert.equal(mesh.receiveShadow,true);assert.equal(mesh.castShadow,false);
  assert.equal(mesh.count,sites.length);assert.equal(scene.children.length,1);
  for(let i=0;i<sites.length;i++){
   const s=sites[i];mesh.getMatrixAt(i,matrix);
@@ -981,6 +983,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(result.landcoverData.trees,world.trees);
  assert.equal(JSON.stringify(world),before);
  for(const m of result.meshes){
+  assert.equal(m.receiveShadow,true);assert.equal(m.castShadow,false);
   const g=m.geometry,p=g.attributes.position;
   assert(g.index.count>0);
   assert.deepEqual(villageTurfFaceIndices(p,g.index),Array.from(g.index.array));
@@ -1785,6 +1788,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(result.landcoverData.trees,world.trees);
  assert.equal(JSON.stringify(world),before);
  for(const m of result.meshes){
+  assert.equal(m.receiveShadow,true);assert.equal(m.castShadow,false);
   assert.equal(m.material,result.meshes[0].material);
   assert.equal(m.material.userData.uwLeafDetail,true);
   assert.equal(m.material.side,T.DoubleSide);
