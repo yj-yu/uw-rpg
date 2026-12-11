@@ -2287,3 +2287,38 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  ground.dispose();
  console.log('Village garden and turf live cloud uniforms and preserved OSM geometry verified');
 }
+
+// Cloud projection must follow instance transforms without replacing KAIST foliage.
+{
+ const sky={uCloud:{value:new T.Vector4(.8,0,0,.6)},sunDir:{value:new T.Vector3(0,1,0)},uCloudShadowStrength:{value:.55}};
+ const prior=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>({fillRect(){},beginPath(){},ellipse(){},fill(){}})})}});
+ try{
+  const sites=[{x:0,z:0,y:2,radius:.45,h:.6,turn:.3,tone:.4}],height=()=>2,clear=()=>false;
+  const bare=addVillageGardenShrubs(T,new T.Scene(),sites,undefined,height,clear);
+  const shaded=addVillageGardenShrubs(T,new T.Scene(),sites,undefined,height,clear,sky);
+  const external=new T.MeshStandardMaterial({vertexColors:true});
+  const shared=addVillageGardenShrubs(T,new T.Scene(),sites,external,height,clear,sky);
+  assert(bare&&shaded&&shared);
+  assert.equal(shaded.count,bare.count);
+  assert.deepEqual(shaded.instanceMatrix.array,bare.instanceMatrix.array);
+  assert.deepEqual(shaded.instanceColor.array,bare.instanceColor.array);
+  for(const key of Object.keys(bare.geometry.attributes))assert.deepEqual(shaded.geometry.attributes[key].array,bare.geometry.attributes[key].array);
+  assert.equal(shared.material,external);
+  for(const [mesh,enabled,leaf] of [[bare,false,true],[shaded,true,true],[shared,false,false]]){
+   const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+   mesh.material.onBeforeCompile(shader);
+   if(enabled){
+    assert.equal(shader.uniforms.uwCloud,sky.uCloud);
+    assert.equal(shader.uniforms.uwCloudSun,sky.sunDir);
+    assert.equal(shader.uniforms.uwCloudStrength,sky.uCloudShadowStrength);
+    assert(shader.vertexShader.includes('uwCloudLocal = instanceMatrix * uwCloudLocal'));
+    assert(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+    assert(mesh.material.customProgramCacheKey().includes('uw-snu-terrain-cloud-v2'));
+   }else assert(!shader.uniforms.uwCloud);
+   if(leaf){assert(shader.uniforms.leafDetail.value.isTexture);shader.uniforms.leafDetail.value.dispose();}
+   mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();
+  }
+ }finally{if(prior)Object.defineProperty(globalThis,'document',prior);else delete globalThis.document;}
+ console.log('Village shrub instance cloud projection preserves donor foliage and geometry');
+}
