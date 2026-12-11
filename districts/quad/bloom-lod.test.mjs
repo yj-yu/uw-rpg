@@ -219,3 +219,30 @@ test('UV scanline broad phase retains shared-edge priority on rectangular cutout
   // triangle's depth; only seven of the fifteen samples use the second.
   assert.ok(Math.abs(visibleBloomDepth(geometry,material)-.2*7/15)<1e-12);
 });
+
+test('partial bloom cutouts cannot extrapolate beyond the near spray depth envelope',()=>{
+  // Same 3x3 authored curved spray as flowering-cherry.js; expose only
+  // a small off-center patch so the unbounded fit extrapolates at corners.
+  const points=[];
+  for(const y of [-.5,0,.5])for(const x of [-.5,0,.5])
+    points.push([x,y,.14-.58*(x*x+y*y)+.11*x*y]);
+  const p=attribute(points),uv=attribute(points.map(([x,y])=>[x+.5,y+.5]));
+  const ids=[];
+  for(let y=0;y<2;y++)for(let x=0;x<2;x++){
+    const a=y*3+x;ids.push(a,a+1,a+3,a+1,a+4,a+3);
+  }
+  const geometry={getAttribute:key=>key==='position'?p:key==='uv'?uv:null,
+    getIndex:()=>({count:ids.length,getX:i=>ids[i]})};
+  const data=new Uint8Array(8*8*4);
+  for(let y=3;y<5;y++)for(let x=6;x<8;x++)data[4*(8*y+x)+3]=255;
+  const material={alphaTest:.23,map:{image:{data,width:8,height:8}}};
+  const fit=visibleBloomPlane(geometry,material);
+  const lo=Math.min(...points.map(p=>p[2])),hi=Math.max(...points.map(p=>p[2]));
+  for(const x of [-.5,.5])for(const y of [-.5,.5]){
+    const z=fit.depth+fit.dx*x+fit.dy*y;
+    assert.ok(z>=lo-1e-12&&z<=hi+1e-12,'far corner outside near depth envelope');
+  }
+  // Preserve mean visible depth at the exposed patch centroid.
+  assert.ok(Math.abs(fit.depth+.375*fit.dx-visibleBloomDepth(geometry,material))<1e-12,'visible mean');
+  assert.ok(Math.hypot(fit.dx,fit.dy)>0,'nonzero tilt');
+});

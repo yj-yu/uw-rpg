@@ -145,7 +145,26 @@ export function visibleBloomPlane(geometry,material) {
   // Reject pathological extrapolation from tiny isolated cutouts. The live
   // curved spray is shallow; steep slopes would enlarge the far silhouette.
   if(![depth,dx,dy].every(Number.isFinite)||Math.hypot(dx,dy)>.35)return fallback;
-  return {depth,dx,dy};
+  // A fit over a partial alpha cutout may extrapolate beyond the actual
+  // near spray at transparent corners. Keep the same KAIST sector LOD
+  // and visible-depth centroid, but limit the tilt to the authored near
+  // mesh depth envelope. This keeps distant geometry from protruding.
+  const p=geometry.getAttribute('position');
+  let lo=Infinity,hi=-Infinity;
+  for(let i=0;i<p.count;i++){
+    const z=p.getZ(i);
+    if(!Number.isFinite(z))return fallback;
+    lo=Math.min(lo,z);hi=Math.max(hi,z);
+  }
+  const cx=sx/count,cy=sy/count;
+  let scale=1;
+  for(const x of [-.5,.5])for(const y of [-.5,.5]){
+    const offset=dx*(x-cx)+dy*(y-cy);
+    if(offset>0)scale=Math.min(scale,(hi-mean)/offset);
+    else if(offset<0)scale=Math.min(scale,(lo-mean)/offset);
+  }
+  scale=Math.max(0,Math.min(1,scale));
+  return {depth:mean-scale*(dx*cx+dy*cy),dx:dx*scale,dy:dy*scale};
 }
 
 export function createQuadBloomLOD(T, mesh, treeSectorLOD) {
