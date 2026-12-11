@@ -2233,3 +2233,28 @@ test('known seam ordering cannot mask invalid topology on the same fixed edge',(
     assert.equal(p.waterApproachConflicts,undefined);
   }
 });
+
+test('known sampled water crossing cannot hide another locally invalid polygon',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const wet={name:'Other water',level:5.669,outer:[[5.5,-1],[7.5,-1],[7.5,1],[5.5,1],[5.5,-1]],holes:[]};
+  const invalid={...wet,holes:[[[40,40],[42,40],[42,42],[40,42],[40,40]]]};
+  for(const polygons of [[wet,invalid],[invalid,wet]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterCheckStatus,'partial');
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert.equal(p.localEntryGuidance.label,'Alternative');
+    assert(p.story.includes('after partial mapped-water checks'));
+  }
+});
+test('between-sample water crossing cannot mask later unresolved local topology',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const wet={name:'Other water',level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  const invalid={...wet,outer:[[8.2,-1],[8.3,-1],[8.3,1],[8.2,1],[8.2,-1]],
+    holes:[[[40,40],[42,40],[42,42],[40,42],[40,40]]]};
+  for(const polygons of [[wet,invalid],[invalid,wet]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterCheckStatus,'partial');
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert.equal(p.localEntryGuidance.label,'Alternative');
+  }
+});
