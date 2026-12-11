@@ -1102,6 +1102,9 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const v=new T.Vector3(),m=new T.Matrix4();
  for(let i=0;i<slope.length;i++){
   const s=slope[i];mesh.getMatrixAt(i,m);let gap=Infinity;
+  // KAIST's grass instance uses the complete site height, even on a slope.
+  assert(Math.abs(m.elements[5]-s.h)<1e-6);
+  let maximumRelativeHeight=-Infinity;
   for(let j=0;j<mesh.geometry.attributes.position.count;j++){
    v.fromBufferAttribute(mesh.geometry.attributes.position,j).applyMatrix4(m);
    assert(Math.hypot(v.x-s.x,v.z-s.z)<=s.radius+.0002);
@@ -1109,8 +1112,10 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
    if(mesh.geometry.attributes.position.getY(j)===0)
     assert(Math.abs(v.y-height(v.x,v.z)+.035)<.0002,'Every root follows the planar slope');
    gap=Math.min(gap,v.y-height(v.x,v.z));
+   maximumRelativeHeight=Math.max(maximumRelativeHeight,v.y-height(v.x,v.z));
   }
   assert(Math.abs(gap+.035)<.0002);
+  assert(Math.abs(maximumRelativeHeight-(s.h-.035))<.0002,'Full donor blade height follows the DEM plane');
  }
  assert.equal(addVillageGardenTufts(T,scene,[],height),null);
  mesh.geometry.dispose();mesh.material.dispose();
@@ -1965,7 +1970,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  const site={id:1,x:20,z:-30,y:2,radius:.65,h:.7,turn:.37,tone:.8};
  const o=new T.Object3D(),v=new T.Vector3();
  o.position.set(site.x,0,site.z);o.rotation.y=site.turn*2*Math.PI;
- o.scale.set(site.radius,site.h*.65,site.radius);o.updateMatrix();
+ o.scale.set(site.radius,site.h,site.radius);o.updateMatrix();
  const points=a=>Array.from({length:a.count},(_,i)=>v.fromBufferAttribute(a,i).applyMatrix4(o.matrix).clone());
  const vertices=points(p),samples=points(contacts);
  const target=samples.find(q=>vertices.every(p=>Math.hypot(q.x-p.x,q.z-p.z)>.005));
