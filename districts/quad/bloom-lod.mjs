@@ -56,9 +56,49 @@ export function projectedBloomDepth(geometry) {
   return depth/p.count;
 }
 
+// Match the depth of visible Yoshino cutout texels, rather than the full
+// square including transparent corners. Reuse the existing alphaTest and
+// KAIST-derived sector LOD. The near mesh, texture and instances stay intact.
+// flowering-cherry.js uses an unflipped RGBA DataTexture with identity UVs.
+// Pixel-center coverage approximates the GPU's filtered alpha.
+export function visibleBloomDepth(geometry, material) {
+  const p=geometry?.getAttribute?.('position'), uv=geometry?.getAttribute?.('uv');
+  const index=geometry?.getIndex?.(), map=material?.map;
+  const {data,width,height}=map?.image??{}, cutoff=material?.alphaTest;
+  if(!p || !uv || uv.count!==p.count || !index?.count || index.count%3 ||
+     map?.flipY===true || !Number.isInteger(width) || !Number.isInteger(height) ||
+     width<1 || height<1 || width*height>262144 || data?.length!==width*height*4 ||
+     !Number.isFinite(cutoff) || cutoff<=0 || cutoff>1)return NaN;
+  const faces=[];
+  for(let i=0;i<index.count;i+=3){
+    const ids=[index.getX(i),index.getX(i+1),index.getX(i+2)];
+    if(ids.some(j=>!Number.isInteger(j)||j<0||j>=p.count))return NaN;
+    const [a,b,c]=ids.map(j=>[uv.getX(j),uv.getY(j),p.getZ(j)]);
+    if(![...a,...b,...c].every(Number.isFinite))return NaN;
+    const bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1];
+    const det=bx*cy-by*cx;
+    if(Math.abs(det)>1e-12)faces.push({a,b,c,bx,by,cx,cy,det});
+  }
+  let sum=0,count=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    if(data[4*(y*width+x)+3]/255<cutoff)continue;
+    const u=(x+.5)/width,v=(y+.5)/height;
+    for(const {a,b,c,bx,by,cx,cy,det} of faces){
+      const dx=u-a[0],dy=v-a[1];
+      const s=(dx*cy-dy*cx)/det,t=(bx*dy-by*dx)/det;
+      if(s< -1e-9||t< -1e-9||s+t>1+1e-9)continue;
+      sum+=a[2]*(1-s-t)+b[2]*s+c[2]*t;
+      count++;
+      break; // Shared triangle edges are counted only once.
+    }
+  }
+  return count?sum/count:NaN;
+}
+
 export function createQuadBloomLOD(T, mesh, treeSectorLOD) {
   const far = new T.PlaneGeometry(1, 1);
-  const depth = projectedBloomDepth(mesh.geometry);
+  const visibleDepth = visibleBloomDepth(mesh.geometry, mesh.material);
+  const depth = Number.isFinite(visibleDepth) ? visibleDepth : projectedBloomDepth(mesh.geometry);
   if (Number.isFinite(depth)) far.translate(0, 0, depth);
   copyBloomCornerNormals(mesh.geometry, far);
   return treeSectorLOD(T, mesh, far);
