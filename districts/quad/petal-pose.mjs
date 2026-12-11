@@ -2,10 +2,23 @@
 // (blob 18878be89057a1e58ecc8138b5e87dc9ea537457).
 // Use the existing Seattle terrain callback; no new planting locations.
 export function petalGroveVisible(trees, view, range=220) {
-  if(!trees.length)return false;
-  // SNU details.js uses !cam || distance < range for scenic effects.
-  if(!view || !Number.isFinite(view.x) || !Number.isFinite(view.z))return true;
-  return trees.some(({point:[x,z]})=>Math.hypot(view.x-x,view.z-z)<range);
+  if(!Array.isArray(trees)||!trees.length||!Number.isFinite(range)||range<=0)return false;
+  // SNU details.js (18878be89057a1e58ecc8138b5e87dc9ea537457)
+  // uses !cam || distance < range. Retain the strict distance boundary.
+  // KAIST campus-planting.js (5d69dc1e42a431b5d8ba34b53b29396334097ca5)
+  // rejects distant bounds before geometric predicates. Apply that same
+  // cheap check to mapped trees; an invalid OSM node must not stop petals
+  // for the rest of the grove or activate effects without a valid anchor.
+  const hasView=view&&Number.isFinite(view.x)&&Number.isFinite(view.z);
+  for(const tree of trees){
+    const point=tree?.point;
+    if(!Array.isArray(point)||point.length!==2||!Number.isFinite(point[0])||!Number.isFinite(point[1]))continue;
+    if(!hasView)return true;
+    const dx=view.x-point[0],dz=view.z-point[1];
+    if(Math.abs(dx)>=range||Math.abs(dz)>=range)continue;
+    if(Math.hypot(dx,dz)<range)return true;
+  }
+  return false;
 }
 // Keep the existing seeded drift; sample the Seattle DEM at release and
 // landing rather than attaching the airborne petal to the ground each frame.
