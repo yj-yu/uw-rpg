@@ -2039,7 +2039,7 @@ test('mapped OSM fragment length stays distinct from candidate chainage after wa
     const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
     assert.deepEqual(p.mappedWayExtent,{lengthMetres:35,validatedApproachMetres:6,localEntryCount:2,sampledWayChainageMetres:12});
     assert(p.story.includes('Mapped OSM way fragment: 35.0 m; 12 m of sampled way chainage'));
-    assert(p.story.includes('Remaining local entry candidates after mapped-water checks: '+count+'; '+count*6+' m'));
+    assert(p.story.includes('Remaining local entry candidates '+(polygons.length?'after mapped-water checks':'from rendered terrain checks only')+': '+count+'; '+count*6+' m'));
     assert(p.story.includes('not unique ground coverage'));
     assert(p.story.includes('do not establish continuous clearance'));
     const [q]=append([],{...w,roads:[{...w.roads[0],points:w.roads[0].points.slice().reverse()}]},open,{...terrainStub(()=>7),polygons});
@@ -2051,5 +2051,34 @@ test('mapped fragment chainage counts only existing entries and excludes duplica
   const w={...world,roads:[{...water,points:[[0,0],[0,0],[20,0]]}]};
   const [p]=append([],w,x=>x>12,terrainStub(()=>7));
   assert.deepEqual(p.mappedWayExtent,{lengthMetres:20,validatedApproachMetres:6,localEntryCount:1,sampledWayChainageMetres:6});
-  assert(p.story.includes('Remaining local entry candidates after mapped-water checks: 1; 6 m'));
+  assert(p.story.includes('Remaining local entry candidates from rendered terrain checks only: 1; 6 m'));
+});
+
+
+test('absent or empty NHD records do not masquerade as independent water checks',()=>{
+  for(const road of [trail,water,sidewalk]){
+    const w={...world,roads:[{...road,points:[[0,0],[20,0]]}]};
+    for(const polygons of [undefined,null,{},[]]){
+      const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+      assert.equal(p.waterCheckStatus,'unavailable');
+      assert.equal(p.localEntryGuidance?.label,'Primary');
+      assert.equal(p.waterEvidence,undefined);
+      assert(p.story.includes('Independent NHD polygon check unavailable'));
+      assert(p.story.includes('Remaining local entry candidates from rendered terrain checks only: 2; 12 m'));
+      assert(!p.story.includes('after mapped-water checks'));
+    }
+  }
+});
+test('unlocated NHD records qualify guidance but do not hide a known conflict',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const narrow={level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  for(const missing of [null,{outer:[]},{outer:[[6,0],null]}]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[missing,narrow]});
+    assert.equal(p.waterCheckStatus,'partial');
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert.equal(p.localEntryGuidance?.label,'Alternative');
+    assert(p.story.includes('Independent NHD polygon check incomplete'));
+    assert(p.story.includes('Remaining local entry candidates after partial mapped-water checks: 1; 6 m'));
+    assert.equal(p.waterEvidence,undefined);
+  }
 });
