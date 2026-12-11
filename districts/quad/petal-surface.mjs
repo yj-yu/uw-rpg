@@ -19,17 +19,56 @@ function contains(x,z,edges) {
   return yes;
 }
 
+// Reuse the translated signed-area check in the KAIST-derived Quad walk
+// clipper (campus-surface-mesh.js, blob 3586ccb62d9d28436bc0ba0078d309ef1946ca07).
+// The cell ceiling guards the visual index, not the Seattle map or DEM.
+function contactRingBounds(ring,cell,eps) {
+  if(!Array.isArray(ring)||ring.length<3)return null;
+  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+  for(const p of ring){
+    if(!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return null;
+    minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);
+    minZ=Math.min(minZ,p[1]);maxZ=Math.max(maxZ,p[1]);
+  }
+  minX-=eps;maxX+=eps;minZ-=eps;maxZ+=eps;
+  const i0=Math.floor(minX/cell),i1=Math.floor(maxX/cell);
+  const j0=Math.floor(minZ/cell),j1=Math.floor(maxZ/cell);
+  if(![i0,i1,j0,j1].every(Number.isSafeInteger)||
+    (i1-i0+1)*(j1-j0+1)>4096)return null;
+  const a=ring[0];
+  let twiceArea=0;
+  for(let i=1;i+1<ring.length;i++)
+    twiceArea+=(ring[i][0]-a[0])*(ring[i+1][1]-a[1])-
+      (ring[i][1]-a[1])*(ring[i+1][0]-a[0]);
+  if(!Number.isFinite(twiceArea)||Math.abs(twiceArea)<=1e-10)return null;
+  return {minX,maxX,minZ,maxZ,i0,i1,j0,j1};
+}
+
+// Avoid scanning empty cells between distant rings for an oversized query.
+function* occupiedItems(buckets,i0,i1,j0,j1,key){
+  if((i1-i0+1)*(j1-j0+1)>buckets.size){
+    for(const [k,items] of buckets){
+      const [i,j]=k.split(',').map(Number);
+      if(i>=i0&&i<=i1&&j>=j0&&j<=j1)yield items;
+    }
+  }else{
+    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++)
+      yield buckets.get(key(i,j))??[];
+  }
+}
+
 // Index existing mapped rings once, not on every petal frame. The 8 m
 // bucket size is only a lookup acceleration; it never changes a boundary.
 export function quadPetalSurface(height,lawns,walks) {
   const buckets=new Map(),cell=8,eps=1e-7;
-  let minI=Infinity,maxI=-Infinity,minJ=Infinity,maxJ=-Infinity;
+  let minI=Infinity,maxI=-Infinity,minJ=Infinity,maxJ=-Infinity,maxOverlayRise=0;
   const key=(i,j)=>i+','+j;
   for(const [rings,bias] of [[walks,QUAD_WALK_BIAS],[lawns,QUAD_LAWN_BIAS]]){
     for(const ring of rings){
-      const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
-      const minX=Math.min(...xs)-eps,maxX=Math.max(...xs)+eps;
-      const minZ=Math.min(...zs)-eps,maxZ=Math.max(...zs)+eps;
+      const bounds=contactRingBounds(ring,cell,eps);
+      if(!bounds)continue;
+      const {minX,maxX,minZ,maxZ,i0,i1,j0,j1}=bounds;
+      maxOverlayRise=Math.max(maxOverlayRise,bias);
       // Cache the authorized KAIST edge projection inputs once per static ring.
       // The bounding box rejects distant edges without touching the DEM.
       const edges=ring.map((b,k)=>{
@@ -39,10 +78,10 @@ export function quadPetalSurface(height,lawns,walks) {
           minZ:Math.min(a[1],b[1]),maxZ:Math.max(a[1],b[1])};
       });
       const item={edges,bias,minX,maxX,minZ,maxZ};
-      minI=Math.min(minI,Math.floor(minX/cell));maxI=Math.max(maxI,Math.floor(maxX/cell));
-      minJ=Math.min(minJ,Math.floor(minZ/cell));maxJ=Math.max(maxJ,Math.floor(maxZ/cell));
-      for(let i=Math.floor(minX/cell);i<=Math.floor(maxX/cell);i++)
-        for(let j=Math.floor(minZ/cell);j<=Math.floor(maxZ/cell);j++){
+      minI=Math.min(minI,i0);maxI=Math.max(maxI,i1);
+      minJ=Math.min(minJ,j0);maxJ=Math.max(maxJ,j1);
+      for(let i=i0;i<=i1;i++)
+        for(let j=j0;j<=j1;j++){
           const k=key(i,j);
           if(!buckets.has(k))buckets.set(k,[]);
           buckets.get(k).push(item);
@@ -61,7 +100,7 @@ export function quadPetalSurface(height,lawns,walks) {
   };
   // Conservative maximum visual step above the bare DEM. The petal pose
   // uses this only to decide when its existing radius samples are needed.
-  surface.maxOverlayRise=walks.length?QUAD_WALK_BIAS:lawns.length?QUAD_LAWN_BIAS:0;
+  surface.maxOverlayRise=maxOverlayRise;
   // A narrow corner or small paved island may lie inside the card radius
   // without covering any of the eight fixed perimeter samples. Use the
   // same clamped segment projection as KAIST campus-planting.js
@@ -75,9 +114,8 @@ export function quadPetalSurface(height,lawns,walks) {
     const seen=new Set();
     const i0=Math.max(minI,Math.floor((x-radius)/cell)),i1=Math.min(maxI,Math.floor((x+radius)/cell));
     const j0=Math.max(minJ,Math.floor((z-radius)/cell)),j1=Math.min(maxJ,Math.floor((z+radius)/cell));
-    for(let i=i0;i<=i1;i++)
-      for(let j=j0;j<=j1;j++){
-        for(const item of buckets.get(key(i,j))??[]){
+    for(const items of occupiedItems(buckets,i0,i1,j0,j1,key)){
+        for(const item of items){
           if(seen.has(item))continue;
           seen.add(item);
           const {edges,bias,minX,maxX,minZ,maxZ}=item;
