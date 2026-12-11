@@ -1,0 +1,18 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {buildSuzzalloDistanceLod} from './build-suzzallo-distance-lod.mjs';
+const dir=new URL('../../../assets/buildings/gothic/',import.meta.url);
+const read=name=>readFileSync(new URL(name,dir));
+const source=read('suzzallo-flashing-batched-review.glb');
+assert.equal(createHash('sha1').update('blob '+source.length+'\0').update(source).digest('hex'),'948a22cade9eeacc8eb396dc87da068fa403586e');
+const a=buildSuzzalloDistanceLod(source,'mid-batched');
+assert.equal(a.report.afterTriangles,73139);
+assert.equal(a.report.removedTriangles,11420);
+assert.deepEqual(a.out,buildSuzzalloDistanceLod(source,'mid-batched').out);
+const near=read('suzzallo-near-neutral-review.glb');
+assert.equal(buildSuzzalloDistanceLod(near,'mid').report.afterTriangles,69031);
+for(const [bytes,profile] of [[near,'mid-batched'],[source,'mid'],[source.subarray(0,-4),'mid-batched'],[a.out,'mid-batched']])assert.throws(()=>buildSuzzalloDistanceLod(bytes,profile));
+if(process.argv.includes('--write'))writeFileSync(new URL('suzzallo-batched-mid-review.glb',dir),a.out,{flag:'wx'});
+else assert.deepEqual(Buffer.from(a.out),read('suzzallo-batched-mid-review.glb'));
+console.log(JSON.stringify(a.report));
