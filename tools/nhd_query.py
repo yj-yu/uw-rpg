@@ -1,7 +1,23 @@
 """Fetch complete ArcGIS NHD feature sets, without trusting a single capped page."""
 
 
+from http.client import IncompleteRead
+from json import JSONDecodeError
 from time import sleep
+from urllib.error import HTTPError, URLError
+
+
+def _request_attempt(request, params):
+    """Share the existing attempt budget with transient transport failures."""
+    try:
+        return request(params), None
+    except HTTPError as exc:
+        if exc.code != 408 and not 500 <= exc.code < 600:
+            raise RuntimeError(f'NHD request rejected (HTTP {exc.code})') from None
+        return None, f'HTTP {exc.code}'
+    except (URLError, TimeoutError, ConnectionError, IncompleteRead, JSONDecodeError) as exc:
+        # Do not log URLs, bodies or exception messages.
+        return None, type(exc).__name__
 
 
 def _index_problem(index):
@@ -61,8 +77,8 @@ def query_features(request, where, bounds, batch_size=200):
     # Like KAIST tools/fetch_osm.py, retry before accepting source data.
     # ArcGIS-specific: never substitute an empty index for a malformed response.
     for attempt in range(3):
-        index = request({**filters, 'f': 'json', 'returnIdsOnly': 'true'})
-        problem = _index_problem(index)
+        index, problem = _request_attempt(request, {**filters, 'f': 'json', 'returnIdsOnly': 'true'})
+        problem = problem or _index_problem(index)
         if problem is None:
             break
         if attempt == 2:
@@ -80,8 +96,10 @@ def query_features(request, where, bounds, batch_size=200):
         # Retry the exact batch; only append a fully validated response once.
         # Same bounded retry principle as SNU/KAIST tools/fetch_osm.py.
         for attempt in range(3):
-            page = request(params)
+            page, problem = _request_attempt(request, params)
             try:
+                if problem:
+                    raise RuntimeError(f'NHD feature page request failed: {problem}')
                 validated = _validated_page(page, batch, field)
             except RuntimeError:
                 if attempt == 2:
