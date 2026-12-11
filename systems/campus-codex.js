@@ -231,15 +231,18 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Invalid stamp save');
   for(const [id,value] of Object.entries(raw))if(value===true&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))out[id]=true;
   return out;};
- let saved=Object.create(null);const stamps=Object.create(null);
+ let saved=Object.create(null),durableSnapshot=null;const stamps=Object.create(null);
+ // Keep the accumulated union (including future-build IDs), but distinguish it
+ // from the last actual storage read. A stale tab can overwrite a saved ID.
+ const missingFrom=latest=>[...new Set([...Object.keys(saved),...Object.keys(stamps)])].filter(id=>latest?.[id]!==true);
  const syncKnown=()=>{for(const card of LORE)if(saved[card.id]===true)stamps[card.id]=true;};
- const refreshStamps=()=>{try{const latest=readStamps();saved=Object.assign(Object.create(null),saved,latest);syncKnown();return latest;}catch{return null;}};
+ const refreshStamps=()=>{try{const latest=readStamps();durableSnapshot=latest;saved=Object.assign(Object.create(null),saved,latest);syncKnown();return latest;}catch{durableSnapshot=null;return null;}};
  refreshStamps();
  let active=null;try{active=RALLIES.find(r=>r.id===localStorage.getItem(ACTIVE))||null;}catch{}
  const setActive=route=>{active=route;try{localStorage.setItem(ACTIVE,route?.id||'')}catch{}};
  const next=()=>nextRallyCard(active,stamps,landmarks);
  const save=()=>{try{const latest=readStamps();
-  const merged=Object.assign(Object.create(null),saved,latest,stamps);localStorage.setItem(KEY,JSON.stringify(merged));saved=merged;syncKnown();return true;
+  const merged=Object.assign(Object.create(null),saved,latest,stamps);localStorage.setItem(KEY,JSON.stringify(merged));saved=merged;durableSnapshot=merged;syncKnown();return true;
  }catch{return false}};
  const dialog=create('dialog');dialog.id='campus-codex';dialog.setAttribute('aria-label','Husky History Codex');dialog.style.width='min(620px,94vw)';
  const filters=create('div'),search=create('input'),filter=create('select'),category=create('select'),results=create('p');
@@ -324,7 +327,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  saveStatus.setAttribute('role','status');saveStatus.tabIndex=-1;retry.type='button';retry.hidden=true;
  // Avoid re-announcing unchanged live regions on every foreground poll.
  const setText=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
- const updateSaveControl=()=>{const n=Object.keys(stamps).filter(id=>!saved[id]).length;
+ const updateSaveControl=()=>{const n=missingFrom(durableSnapshot).length;
   const restoreRetryFocus=!n&&document.activeElement===retry;
   retry.hidden=!n;setText(saveStatus,n?n+' stamp(s) not saved yet. Retry before leaving the game.':restoreRetryFocus||saveStatus.textContent==='History stamps saved.'?'History stamps saved.':'');
   if(restoreRetryFocus)saveStatus.focus?.({preventScroll:true});};
@@ -333,7 +336,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   const latest=refreshStamps();
   // A different tab may already have committed every known and pending ID.
   // Check the durable record, not just the in-memory union; never skip repairs.
-  const durable=latest&&Object.keys(saved).every(id=>latest[id]===true)&&Object.keys(stamps).every(id=>latest[id]===true);
+  const durable=latest&&missingFrom(latest).length===0;
   const ok=durable||save();
   // Keep the Gwanak-derived filters and quest rows mounted, including scroll
   // and focus on failure. Refresh even when only the pending-save count changes.
@@ -356,7 +359,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   updateSaveControl();
   // A second tab can persist this exact pending stamp without a retry here.
   // Keep the existing quiz and focus; do not clear another stamp's warning.
-  if(detailFeedback&&saved[detailCardId]===true&&detailFeedback.textContent.includes('Save unavailable')){
+  if(detailFeedback&&durableSnapshot?.[detailCardId]===true&&missingFrom(durableSnapshot).length===0&&detailFeedback.textContent.includes('Save unavailable')){
    detailFeedback.textContent='History stamp progress saved.';
   }
   if(detailState){const current=LORE.find(c=>c.id===detailCardId);if(current){const label=stamps[current.id]?'Stamp collected':instruction(current);if(detailState.textContent!==label)detailState.textContent=label;}}
@@ -502,7 +505,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   // Mirror collection-list availability in the mounted quiz, independently
   // of answer feedback, so foreground refreshes do not erase attempts.
   detailState=create('p',stamps[card.id]?'Stamp collected':instruction(card));detailState.setAttribute('role','status');body.append(detailState);
-  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{const latest=refreshStamps();refreshGuidance();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=latest?.[card.id]===true||save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);
+  for(const [i,opt] of card.options.entries()){const b=create('button',opt);b.type='button';b.style.display='block';b.style.margin='6px 0';b.onclick=()=>{const latest=refreshStamps();refreshGuidance();if(i!==card.answer){feedback.textContent='Not quite. Read the story and try again.';return;}if(!stamps[card.id]&&!canEarn(card)){feedback.textContent='Correct! '+instruction(card)+'.';return;}const earned=!stamps[card.id];stamps[card.id]=true;const persisted=(latest&&missingFrom(latest).length===0)||save();refreshGuidance();feedback.textContent=!persisted?'Correct! History stamp collected for this session. Save unavailable — answer again to retry.':earned?'Correct! History stamp collected.':'Correct! Stamp already collected; progress saved.';status.textContent=Object.keys(stamps).length+' / '+LORE.length+' history stamps';};body.append(b);}body.append(feedback);
   // Gwanak tour.js nextStop (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
   // continue the browsed rally without replacing the separately followed quest.
   const context=RALLIES.find(r=>r.id===routeId);
