@@ -177,11 +177,29 @@ for(const b of hits){
    }
   }
   const pent=p.panels.filter(a=>a.allenPenthouse),core=pent.find(a=>a.allenPenthouse==='core'),cap=pent.find(a=>a.allenPenthouse==='cap');
-  assert.equal(pent.length,130);assert(core&&cap);
+  assert.equal(pent.length,134);assert(core&&cap);
   assert.equal(core.w,24);assert.equal(core.d,8);assert.equal(cap.w,24.24);assert.equal(cap.d,8.24);
   assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
   assert(Math.abs(cap.y+cap.ht/2-p.h-1.6)<1e-8);
   const pu=[Math.cos(core.angle),-Math.sin(core.angle)],pv=[Math.sin(core.angle),Math.cos(core.angle)];
+  const flash=pent.filter(q=>q.allenPenthouse.startsWith('baseFlashing'));
+  assert.equal(flash.length,4);
+  assert.equal(flash.filter(q=>q.allenPenthouse==='baseFlashingLong').length,2);
+  assert.equal(flash.filter(q=>q.allenPenthouse==='baseFlashingEnd').length,2);
+  for(const q of flash){
+   const u=(q.x-core.x)*pu[0]+(q.z-core.z)*pu[1],v=(q.x-core.x)*pv[0]+(q.z-core.z)*pv[1];
+   assert.equal(q.mat,'shade');assert.equal(q.ht,.04);assert.equal(q.d,.036);
+   assert(Math.abs(q.y-q.ht/2-p.h)<1e-8);
+   if(q.allenPenthouse==='baseFlashingLong'){
+    assert.equal(q.angle,core.angle);assert(Math.abs(q.w-core.w-.072)<1e-8);
+    assert(Math.abs(u)<1e-8&&Math.abs(Math.abs(v)-4.018)<1e-8);
+   }else{
+    assert(Math.abs(q.angle-core.angle-Math.PI/2)<1e-8);assert.equal(q.w,core.d);
+    assert(Math.abs(v)<1e-8&&Math.abs(Math.abs(u)-12.018)<1e-8);
+   }
+   for(const a of pent.filter(q=>q.allenPenthouse==='seam'))
+    assert(q.y+q.ht/2<=a.y-a.ht/2+1e-8);
+  }
   for(const a of pent.filter(q=>q.allenPenthouse==='seam')){
    const u=(a.x-core.x)*pu[0]+(a.z-core.z)*pu[1],v=(a.x-core.x)*pv[0]+(a.z-core.z)*pv[1];
    assert(Math.abs(Math.abs(u)-12.018)<1e-7||Math.abs(Math.abs(v)-4.018)<1e-7);
