@@ -17,9 +17,9 @@ HYDRO='https://gis.ecology.wa.gov/serverext/rest/services/TCP/EDAT/MapServer'
 def fetch(url,timeout=180):
     with urlopen(Request(url,headers={'User-Agent':'UW-RPG geographic terrain builder/1.0'}),timeout=timeout) as r:return r.read()
 def json_url(url,params):
-    data=json.loads(fetch(url+'?'+urlencode(params),90))
-    if 'error' in data:raise RuntimeError(str(data['error']))
-    return data
+    # Leave ArcGIS error envelopes to the NHD retry/classification layer.
+    # It reports only status codes, never arbitrary service messages.
+    return json.loads(fetch(url+'?'+urlencode(params),90))
 def xy(lon,lat,origin):
     lon0,lat0=origin
     return [round((lon-lon0)*111320*math.cos(math.radians(lat0)),3),round((lat0-lat)*110574,3)]
