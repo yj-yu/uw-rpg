@@ -135,3 +135,34 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
  assert.ok(edge(0,-16).includes(boundary));
  assert.ok(edge(16,16).includes(wide));
 }
+
+// The old cardinal-only clearance could miss a wet or incompatible diagonal
+// at an actual cylinder base vertex. This is a synthetic intersection.
+{
+ const origin=[-122.308,47.655],bounds=[-30,-30,30,30];
+ const dem={origin,bounds,grid:{x:-30,z:-30,dx:4,dz:4,nx:16,nz:16,verticalDatum:'NAVD88',heights:Array(256).fill(20)}};
+ const road=(id,name,points,highway='residential',tags={})=>({id,points,tags:{name,highway,...tags}});
+ const world={origin,bounds,roads:[
+  road(1,'University Way Northeast',[[0,-25],[0,0],[0,25]]),
+  road(2,'Northeast Test Street',[[-25,0],[0,0],[25,0]]),
+  road(3,'',[[6,4],[6,25]],'footway',{footway:'sidewalk'})
+ ],buildings:[]};
+ const ground=(x,z)=>triangleHeight(dem.grid,dem.grid.heights,x,z);
+ const dry={height:ground,wet:()=>false};
+ const clear=planAveWayfinding(world,dry,dem,()=>false);
+ assert.equal(clear.length,1);
+ const first=clear[0],d=.06/Math.sqrt(2),px=first.x+d,pz=first.z+d;
+ const patch=(x,z)=>Math.hypot(x-px,z-pz)<.006;
+ assert.equal(patch(first.x,first.z),false);
+ assert.ok([[.07,0],[-.07,0],[0,.07],[0,-.07]].every(([x,z])=>!patch(first.x+x,first.z+z)));
+ for(const surface of [{height:ground,wet:patch},{height:(x,z)=>ground(x,z)+(patch(x,z)?.25:0),wet:()=>false}]){
+  const sites=planAveWayfinding(world,surface,dem,()=>false);
+  assert.equal(sites.length,1);
+  assert.ok(sites.every(s=>s.x!==first.x||s.z!==first.z));
+  for(const s of sites)for(let j=0;j<8;j++){
+   const a=j*Math.PI/4,x=s.x+.06*Math.cos(a),z=s.z+.06*Math.sin(a);
+   assert.equal(surface.wet(x,z),false);
+   assert.ok(Math.abs(surface.height(x,z)-ground(x,z))<.001);
+  }
+ }
+}
