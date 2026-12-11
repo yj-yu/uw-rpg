@@ -3250,3 +3250,24 @@ assert.equal(researchProfile({id:762382399,tags:{ref:'LSB'}}),null);
  }
  assert.equal(seen.size,bars.length);
 }
+
+// Projecting IEB windows: rear posts close the outer side-rail corners.
+{
+ const p=researchPlan(hits.find(b=>String(b.id)==="1256658649"));
+ const rails=p.panels.filter(q=>q.iebReturnRail);
+ const posts=p.panels.filter(q=>q.iebReturnRearJamb);
+ assert(posts.length>0);
+ assert.equal(rails.length,posts.length*2);
+ const seen=new Set();
+ for(const q of posts){
+  const u=a=>(a.x-q.x)*Math.cos(q.angle)-(a.z-q.z)*Math.sin(q.angle);
+  const v=a=>(a.x-q.x)*Math.sin(q.angle)+(a.z-q.z)*Math.cos(q.angle);
+  const pair=rails.filter(a=>a.angle===q.angle&&Math.abs(v(a))<1e-7&&
+   Math.abs(Math.abs(u(a))-(a.w+q.w)/2)<1e-7&&Math.abs(Math.abs(a.y-q.y)+a.ht/2-q.ht/2)<1e-7);
+  assert.equal(pair.length,2);
+  assert(pair[0].y<q.y&&pair[1].y>q.y);
+  assert.equal(q.mat,"iebTrim");assert.equal(q.w,.05);assert.equal(q.d,.065);
+  for(const a of pair){assert(!seen.has(a));seen.add(a);assert.equal(a.d,q.d);}
+ }
+ assert.equal(seen.size,rails.length);
+}
