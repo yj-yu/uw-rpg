@@ -1493,6 +1493,7 @@ for(const b of hits){
    assert(Math.abs(m.y+m.ht/2-fh*.98)<1e-7);
    assert(m.y-m.ht/2>fh*.91+.04);
    assert(f.y+f.ht/2<fh);assert(f.y+f.ht/2>m.y+m.ht/2);
+   assert(Math.abs(f.y-f.ht/2-(m.y+m.ht/2))<1e-8,'workshop flashing must seat on masonry');
    assert(Math.abs(Math.sin(m.angle)-e.nx)<1e-7);
    assert(Math.abs(Math.cos(m.angle)-e.nz)<1e-7);
    assert.equal(m.angle,f.angle);assert.equal(m.d,.18);assert.equal(f.d,.20);
