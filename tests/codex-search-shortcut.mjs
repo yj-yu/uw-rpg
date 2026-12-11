@@ -80,6 +80,26 @@ function runSearchShortcut({mountCodex,LORE,RALLIES},assert){
   questFilter.value='all';questFilter.onchange();event=enter(q4);
   assert.equal(doc.activeElement.textContent,'The Study Break');
   back.onclick();
+  // The home codex and quest list must accept the same separated search terms.
+  // Use a real existing UW card, with place and fact terms in reverse order.
+  const target=LORE.find(c=>c.id==='suzzallo-window-watermarks');
+  home.value='  WATERMARKS    suzzallo  ';home.oninput();
+  assert.equal(field('Filter history stamps').value,'all');
+  assert.equal(field('Filter campus fact categories').value,'all');
+  const visibleRows=all(dialog).filter(e=>e.className==='gm-sec'&&e.style.display!=='none');
+  assert.equal(visibleRows.length,1);
+  assert.equal(visibleRows[0].children[0].textContent,target.title);
+  event=enter(home);assert.equal(event.defaultPrevented,true);
+  assert.equal(doc.activeElement.textContent,target.title);
+  back.onclick();assert.equal(home.value,'  WATERMARKS    suzzallo  ');
+  const categoryFilter=field('Filter campus fact categories');
+  categoryFilter.value='Nature';categoryFilter.onchange();home.focus();event=enter(home);
+  assert.equal(doc.activeElement,home);
+  assert.equal(all(dialog).filter(e=>e.className==='gm-sec'&&e.style.display!=='none').length,0);
+  categoryFilter.value='all';categoryFilter.onchange();
+  event=enter(home);assert.equal(doc.activeElement.textContent,target.title);
+  back.onclick();home.value='watermarks impossible-token';home.oninput();
+  assert.equal(all(dialog).filter(e=>e.className==='gm-sec'&&e.style.display!=='none').length,0);
   button('Close').onclick();routes.focus();event=dispatch('/',routes);assert.equal(doc.activeElement,routes);assert.equal(event.stopped,undefined);
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
 }
