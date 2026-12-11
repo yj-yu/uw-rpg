@@ -22,7 +22,7 @@ import {mountTouchStick,readMovement} from './systems/touch-stick.js';
 import {makeTerrain,verifyWorldTerrainCompatibility} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
 import {brockmanTrees} from './systems/brockman-trees.js';
-import {createSeattleSky} from './systems/seattle-sky.js';
+import {createSeattleSky,bindLandmarkCloudShadow} from './systems/seattle-sky.js';
 import {createSeattleRain} from './systems/seattle-rain.js';
 import {createSeattleSnow} from './systems/seattle-snow.js';
 import {createStreetWetness} from './systems/street-wetness.js';
@@ -129,6 +129,7 @@ async function loadLandmarkAssets(){
       plinth.name='Mapped footprint foundation (visual approximation)';
       plinth.position.set(-model.position.x,foundationBottom-datum,-model.position.z);model.add(plinth);
     }
+    bindLandmarkCloudShadow(THREE,model,sky.uniforms);
     scene.remove(entry.mesh);entry.mesh=model;entry.glbFile=item.file;scene.add(model);
     if(passage)entry.obstacle.holes=[...(holes??[]),passage];
     const label=buildingLabels.find(b=>b.name===entry.name);if(label)label.sprite.position.y=datum+item.height+2;
