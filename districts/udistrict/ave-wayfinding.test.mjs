@@ -32,8 +32,31 @@ assert.equal(result.group.children.length,2);
 assert.deepEqual(drawn,sites.flatMap(s=>[s.aveLabel,s.crossLabel]));
 const [pole,signs]=result.group.children;
 assert.equal(pole.count,sites.length);
-assert.equal(signs.geometry.index.count,sites.length*24);
-assert.equal(signs.geometry.attributes.position.count,sites.length*16);
+assert.equal(signs.geometry.index.count,sites.length*72);
+assert.equal(signs.geometry.attributes.position.count,sites.length*48);
+// Each blade has six independent flat faces. Check outward normals and
+// exact shared corners so the side view cannot expose a gap.
+const pos=signs.geometry.attributes.position,norm=signs.geometry.attributes.normal,uv=signs.geometry.attributes.uv;
+for(let b=0;b<sites.length*2;b++){
+ const start=b*24,center=new T.Vector3();
+ for(let j=0;j<8;j++)center.add(new T.Vector3().fromBufferAttribute(pos,start+j));
+ center.multiplyScalar(1/8);
+ for(let f=0;f<6;f++){
+  const k=start+f*4,mid=new T.Vector3();
+  for(let j=0;j<4;j++)mid.add(new T.Vector3().fromBufferAttribute(pos,k+j));
+  mid.multiplyScalar(.25).sub(center);
+  const normal=new T.Vector3().fromBufferAttribute(norm,k);
+  assert.ok(normal.dot(mid)>.009);
+  if(f>=2){
+   for(let j=0;j<4;j++){
+    const v=new T.Vector3().fromBufferAttribute(pos,k+j);
+    assert.ok(Array.from({length:8},(_,i)=>v.distanceTo(new T.Vector3().fromBufferAttribute(pos,start+i))).some(d=>d===0));
+    assert.ok(Math.abs(uv.getX(k+j)-1.5/512)<1e-7);
+    assert.ok(Math.abs(uv.getY(k+j)-(1-(b*64+1.5)/(128*sites.length)))<1e-7);
+   }
+  }
+ }
+}
 const matrix=new T.Matrix4(),position=new T.Vector3();
 for(let i=0;i<sites.length;i++){
  pole.getMatrixAt(i,matrix);position.setFromMatrixPosition(matrix);
@@ -41,4 +64,4 @@ for(let i=0;i<sites.length;i++){
  assert.ok(Math.abs(position.y-1.4-sites[i].y)<.001);
 }
 assert.equal(addAveWayfinding(T,scene,world,terrain,dem,blocked,()=>({getContext:()=>null})).group,null);
-console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3,'sign-face triangles');
+console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3,'closed blade triangles');
