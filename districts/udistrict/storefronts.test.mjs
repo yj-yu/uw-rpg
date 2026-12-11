@@ -78,7 +78,7 @@ for(const p of [...plans,fixture,reverse]){
   // The solid sill has upward, downward and lateral faces tested below.
   const [x0,y0,z0,x1,y1,z1,x2,y2,z2]=a.positions.slice(i,i+9);
   if(y0===y1&&y1===y2&&(z1-z0)*(x2-x0)-(x1-x0)*(z2-z0)>0)continue;
-  if(a.colors[i]===.225||a.colors[i]===.215||a.colors[i]===.205||a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.22*.78||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
+  if(a.colors[i]===.195||a.colors[i]===.225||a.colors[i]===.215||a.colors[i]===.205||a.colors[i]===.21||a.colors[i]===.18||a.colors[i]===.19||a.colors[i]===.17||a.colors[i]===.22||a.colors[i]===.22*.78||a.colors[i]===.26||a.colors[i]===.25||a.colors[i]===.28)continue;
   const [x,y,z,X,Y,Z,U,V,W]=a.positions.slice(i,i+9);
   const nx=(Y-y)*(W-z)-(Z-z)*(V-y),nz=(X-x)*(V-y)-(Y-y)*(U-x);
   assert.ok((nx*p.n[0]+nz*p.n[1])/Math.hypot(nx,nz)>.999999);
@@ -501,7 +501,36 @@ for(const p of [fixture,reverse]){
 }
 assert.equal(baseReturns(storefrontVertices([fixture],()=>NaN)).length,0);
 const mappedBottomFaces=baseReturns(exact).length;
-assert.equal(mappedBottomFaces,exact.colors.filter((v,i)=>i%9===0&&v===.29).length);
+// Retail uses a fixed plinth color; apartments use a shaded shell swatch.
+// Match each residential underside vertex to its actual front plinth edge.
+const retailExact=storefrontVertices(plans.filter(p=>!p.residential),h,dem.grid);
+assert.equal(baseReturns(retailExact).length,retailExact.colors.filter((v,i)=>i%9===0&&v===.29).length);
+let residentialReturns=0;
+for(const p of plans.filter(p=>p.residential)){
+ const mesh=storefrontVertices([p],h,dem.grid),returns=baseReturns(mesh);
+ assert.ok(returns.length>0);
+ const palette=[0xb89c85,0xd1c4b1,0x9d8273,0xb7b9b3,0xc7ac8d];
+ const hex=p.shellMaterial==='brick'?0xa77864:p.shellMaterial==='concrete'?0xc5c1ba:palette[p.shellTint];
+ const linear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+ const low=(hex===undefined?[.37,.31,.27]:[hex>>16&255,hex>>8&255,hex&255].map(linear)).map(v=>v*.70);
+ const front=[];let triangles=0;
+ const offset=v=>(v[0]-p.a[0])*p.n[0]+(v[2]-p.a[1])*p.n[1];
+ for(let i=0;i<mesh.positions.length;i+=9){
+  if(!low.every((v,j)=>v===mesh.colors[i+j]))continue;
+  const verts=[0,3,6].map(j=>mesh.positions.slice(i+j,i+j+3));
+  if(!verts.every(v=>Math.abs(offset(v)-.035)<1e-8))continue;
+  triangles++;
+  for(let j=0;j<3;j++)if(low.every((v,k)=>v===mesh.colors[i+j*3+k]))front.push(verts[j]);
+ }
+ assert.equal(returns.length,triangles);
+ for(const face of returns)for(const v of face){
+  const shift=.035-offset(v);
+  const target=[v[0]+p.n[0]*shift,v[1],v[2]+p.n[1]*shift];
+  assert.ok(front.some(a=>a.every((x,i)=>Math.abs(x-target[i])<1e-8)));
+ }
+ residentialReturns+=returns.length;
+}
+assert.equal(mappedBottomFaces,baseReturns(retailExact).length+residentialReturns);
 console.log(JSON.stringify({baseReturnTriangles:mappedBottomFaces,baseReturnSegments:mappedBottomFaces/2}));
 
  
@@ -999,7 +1028,7 @@ let tintVertices=0;
 const masonryTint=new Set(exact.materialIndices[0]);
 for(let i=0;i<exact.colors.length;i+=3){
  if(exact.colors.slice(i,i+3).every((c,j)=>c===untinted.colors[i+j]))continue;
- assert.ok([[.37,.31,.27],[.37,.31,.27].map(v=>v*.88),[.26,.23,.21]].some(c=>c.every((v,j)=>v===untinted.colors[i+j])));
+ assert.ok([[.37,.31,.27],[.37,.31,.27].map(v=>v*.88),[.37,.31,.27].map(v=>v*.70),[.26,.23,.21]].some(c=>c.every((v,j)=>v===untinted.colors[i+j])));
  assert.ok(masonryTint.has(i/3));tintVertices++;
 }
 assert.ok(tintVertices>0);
@@ -1096,7 +1125,7 @@ assert.equal(trimY.length,42);
 assert.ok(Math.min(...trimY)>1.2);
 assert.ok(Math.max(...trimY)<Math.min(...raisedSill));
 const trimTriangles=exact.colors.filter((v,i)=>i%9===0&&v===.205).length;
-assert.equal(trimTriangles,sillTriangles);
+assert.equal(trimTriangles,retailExact.colors.filter((v,i)=>i%9===0&&v===.21).length);
 console.log(JSON.stringify({plinthTrimTriangles:trimTriangles,trimBays:trimTriangles/14}));
 
 
@@ -2475,4 +2504,19 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
  const retail=storefrontVertices([{...p,residential:false}],()=>0);
  assert.ok(trim(retail).length>0);
  assert.ok(retail.materialIndices[0].some(i=>retail.colors[i*3]===.29));
+}
+
+// Residential sash rails are solid metal and partition the glazing.
+{
+ const p={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+ for(const plan of [p,{...p,a:p.q,q:p.a}]){
+  const m=storefrontVertices([plan],()=>0),rail=m.materialIndices[1].filter(i=>m.colors[i*3]===.195);
+  assert.equal(rail.length,84);
+  const ys=rail.map(i=>m.positions[i*3+1]);
+  assert.ok(Math.abs(Math.max(...ys)-Math.min(...ys)-.038)<1e-8);
+  const glass=m.materialIndices[2].map(i=>m.positions[i*3+1]);
+  assert.ok(glass.every(y=>y<Math.min(...ys)||y>Math.max(...ys)));
+  assert.ok(rail.every(i=>m.positions[i*3+2]>=-.055-1e-8&&m.positions[i*3+2]<=-.035+1e-8));
+ }
+ assert.ok(!storefrontVertices([{...p,residential:false}],()=>0).colors.some((v,i)=>i%9===0&&v===.195));
 }

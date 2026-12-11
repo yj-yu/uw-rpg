@@ -791,7 +791,14 @@ export function storefrontVertices(plans,height,grid){
    const low=tint(glassLow),middle=tint(palette.glass),highTint=tint(glassHigh);
    const transomBottom=tint(transomLow),transomTop=tint(transomHigh);
    for(const [left,right] of [[windowL+f,mid-half],[mid+half,windowR-f]]){
-    quad(left,right,glassBottom,glassBottom,paneMid,paneMid,palette.glass,low,middle);
+    // Residential sash rails partition glazing rather than overlaying it.
+    // Reuse the existing metal profile; 50 mm is a generic art dimension.
+    const railHalf=p.residential?.025:0;
+    quad(left,right,glassBottom,glassBottom,paneMid-railHalf,paneMid-railHalf,palette.glass,low,middle);
+    if(p.residential){
+     quad(left,right,paneMid-railHalf,paneMid-railHalf,paneMid+railHalf,paneMid+railHalf,palette.frame);
+     metalProjection(left+.006,right-.006,paneMid-railHalf+.006,paneMid+railHalf-.006,.055,[.195,.215,.225],1,0,.004);
+    }
     // A shallow glazing shoe closes the lower pane's visual edge above the
     // sill. Use the existing five-face metal profile, not a new texture or
     // mesh; keep clear of jambs and center stile. The backing stays opaque.
@@ -799,7 +806,7 @@ export function storefrontVertices(plans,height,grid){
     // glazing shoe now has a sloped top and chamfered exposed corner.
     // Its original back, base, depth and clearance remain unchanged.
     metalProjection(left+.006,right-.006,glassBottom+.006,glassBottom+.055,.055,palette.bottomRail,1,.004,.004);
-    quad(left,right,paneMid,paneMid,paneTop,paneTop,palette.glass,middle,highTint);
+    quad(left,right,paneMid+railHalf,paneMid+railHalf,paneTop,paneTop,palette.glass,middle,highTint);
     if(p.residential){
      quad(left,right,paneTop,paneTop,band,band,palette.frame);
     }else{
