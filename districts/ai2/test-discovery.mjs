@@ -1930,3 +1930,36 @@ test('Northlake sidewalk checks the alternate route without adding waterfront-on
   assert.equal(q.waterApproachConflicts,undefined);
   assert(q.story.includes('Alternative validated local entry:'));
 });
+
+test('local entry guidance uses the existing non-conflicting polyline and keeps raw samples',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const narrow=x=>({name:'Mapped water',level:5.669,outer:[[x,-1],[x+.1,-1],[x+.1,1],[x,1],[x,-1]],holes:[]});
+  for(const [polygons,label] of [[[], 'Primary'],[[narrow(6.2)],'Alternative'],[[narrow(13.7)],'Primary']]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.localEntryGuidance?.label,label);
+    const expected=label==='Primary'?p.approach.points:p.alternativeApproach.points;
+    assert.deepEqual(p.localEntryGuidance.points,expected);
+    assert.notEqual(p.localEntryGuidance.points,expected);
+    assert(p.approachProfile.length>0);
+    assert(p.alternativeApproachProfile.length>0);
+    if(polygons.length)assert(p.story.includes('Local entry guidance: use only the '+label.toLowerCase()+' mapped approach'));
+    const [q]=append([],{...w,roads:[{...w.roads[0],points:w.roads[0].points.slice().reverse()}]},open,{...terrainStub(()=>7),polygons});
+    assert.deepEqual(q.localEntryGuidance,p.localEntryGuidance);
+  }
+});
+test('all conflicting routes withhold guidance and waterfront comparison instructions but keep landmark',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[30,18],[30,30],[-20,30],[-20,18]],holes:[]};
+  const narrow=x=>({name:'Mapped water',level:5.669,outer:[[x,-1],[x+.1,-1],[x+.1,1],[x,1],[x,-1]],holes:[]});
+  const landmarks=[];
+  const [p]=append(landmarks,w,open,{...terrainStub(()=>7),polygons:[lake,narrow(6.2),narrow(13.7)]});
+  assert.deepEqual(p.waterApproachConflicts,['Primary','Alternative']);
+  assert.equal(p.localEntryGuidance,null);
+  assert.equal(landmarks[0],p);
+  assert(p.waterEvidence);
+  assert(p.story.includes('Local entry guidance withheld for every sampled approach'));
+  assert(!p.story.includes('Field task: compare path and mapped edge orientation'));
+  assert(!p.story.includes('Field task: compare how the local dry paths'));
+  assert(!p.story.includes('remaining candidate path'));
+  assert(p.story.includes('without inferring a dry approach'));
+});
