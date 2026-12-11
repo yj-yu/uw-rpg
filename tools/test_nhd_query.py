@@ -3,6 +3,9 @@ from nhd_query import query_features
 from import_terrain import geometry_parts, source_geometry, hydrography, nhd_source
 from datetime import datetime, timezone
 from unittest.mock import patch, Mock
+from urllib.error import HTTPError, URLError
+from http.client import IncompleteRead
+from json import JSONDecodeError
 from shapely.geometry import box, Polygon, LineString, MultiLineString, GeometryCollection, Point, mapping, MultiPolygon
 
 
@@ -301,6 +304,68 @@ class NHDProvenanceTest(unittest.TestCase):
     def test_missing_verified_identity(self):
         with self.assertRaisesRegex(RuntimeError, 'verified NHD object ID'):
             nhd_source({'properties':{}}, 49, {'objectIdField':'OID'})
+
+
+class TransportRetryTest(unittest.TestCase):
+    index = {'objectIds': [1, 2], 'objectIdFieldName': 'OID'}
+    page = {'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'properties': {'OID': i},
+         'geometry': {'type': 'Point', 'coordinates': [-122.3, 47.65]}}
+        for i in (1, 2)]}
+
+    def query(self, request):
+        return query_features(request, 'FType IN (390,493)',
+                              (47.64, -122.33, 47.67, -122.29))
+
+    @patch('nhd_query.sleep')
+    def test_index_and_page_transport_recovery(self, sleep):
+        request = Mock(side_effect=[URLError('private detail'), self.index,
+                                    IncompleteRead(b'partial'),
+                                    JSONDecodeError('bad JSON', 'private body', 0), self.page])
+        rows, meta = self.query(request)
+        self.assertEqual(rows, self.page['features'])
+        self.assertEqual(meta['retrievedFeatures'], 2)
+        calls = [c.args[0] for c in request.call_args_list]
+        self.assertEqual(calls[0], calls[1])
+        self.assertEqual(calls[2], calls[3])
+        self.assertEqual(calls[3], calls[4])
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 1, 2])
+
+    @patch('nhd_query.sleep')
+    def test_mixed_failures_share_budget(self, sleep):
+        error = HTTPError('https://example.invalid/private', 502, 'private detail', {}, None)
+        request = Mock(side_effect=[self.index, error,
+                                    {'type': 'FeatureCollection', 'features': []},
+                                    TimeoutError('private detail')])
+        with self.assertRaisesRegex(RuntimeError, '^NHD feature page request failed: TimeoutError
+    unittest.main()
+):
+            self.query(request)
+        self.assertEqual(request.call_count, 4)
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch('nhd_query.sleep')
+    def test_permanent_http_failure_is_not_retried(self, sleep):
+        for status in (403, 429):
+            with self.subTest(status=status):
+                request = Mock(side_effect=HTTPError('https://example.invalid/private', status,
+                                                     'private detail', {}, None))
+                with self.assertRaisesRegex(RuntimeError, f'^NHD request rejected \\(HTTP {status}\\)
+    unittest.main()
+):
+                    self.query(request)
+                request.assert_called_once()
+                sleep.assert_not_called()
+
+    @patch('nhd_query.sleep')
+    def test_persistent_index_transport_failure(self, sleep):
+        request = Mock(side_effect=ConnectionResetError('private detail'))
+        with self.assertRaisesRegex(RuntimeError, '^Invalid NHD object ID index after 3 attempts: ConnectionResetError
+    unittest.main()
+):
+            self.query(request)
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
 
 
 if __name__ == '__main__':
