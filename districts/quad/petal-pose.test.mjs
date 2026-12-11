@@ -301,3 +301,17 @@ test('interior DEM ridge between center and perimeter hides a near-contact petal
   assert.deepEqual(clipped.position,baseline.position);
   assert.deepEqual(clipped.scale,[0,0,0]);
 });
+
+test('grove culling skips malformed anchors and preserves the strict SNU range boundary',()=>{
+  const valid={point:[0,0]};
+  const broken=[null,{}, {point:null},{point:[NaN,0]},{point:[0,Infinity]},{point:[1]},{point:[0,0,0]}];
+  assert.equal(petalGroveVisible([...broken,valid],{x:219.999,z:0}),true);
+  assert.equal(petalGroveVisible([...broken,valid],{x:220,z:0}),false);
+  assert.equal(petalGroveVisible([...broken,valid],{x:132,z:176}),false);
+  assert.equal(petalGroveVisible([...broken,valid],{x:131.999,z:176}),true);
+  assert.equal(petalGroveVisible(broken,undefined),false);
+  assert.equal(petalGroveVisible([...broken,valid],undefined),true);
+  assert.equal(petalGroveVisible(null,{x:0,z:0}),false);
+  for(const range of [0,-1,NaN,Infinity])
+    assert.equal(petalGroveVisible([valid],{x:0,z:0},range),false);
+});
