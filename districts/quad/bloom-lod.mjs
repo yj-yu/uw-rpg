@@ -61,7 +61,7 @@ export function projectedBloomDepth(geometry) {
 // KAIST-derived sector LOD. The near mesh, texture and instances stay intact.
 // flowering-cherry.js uses an unflipped RGBA DataTexture with identity UVs.
 // Pixel-center coverage approximates the GPU's filtered alpha.
-export function visibleBloomDepth(geometry, material) {
+function visibleBloomMoments(geometry, material) {
   const p=geometry?.getAttribute?.('position'), uv=geometry?.getAttribute?.('uv');
   const index=geometry?.getIndex?.(), map=material?.map;
   const {data,width,height}=map?.image??{}, cutoff=material?.alphaTest;
@@ -79,7 +79,12 @@ export function visibleBloomDepth(geometry, material) {
     const det=bx*cy-by*cx;
     if(Math.abs(det)>1e-12)faces.push({a,b,c,bx,by,cx,cy,det});
   }
-  let sum=0,count=0;
+  let sum=0,count=0,sx=0,sy=0,sxx=0,syy=0,sxy=0,sxz=0,syz=0;
+  let identityXY=true;
+  for(let j=0;j<p.count;j++) {
+    if(Math.abs(p.getX(j)-(uv.getX(j)-.5))>1e-6 ||
+       Math.abs(p.getY(j)-(uv.getY(j)-.5))>1e-6) identityXY=false;
+  }
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     if(data[4*(y*width+x)+3]/255<cutoff)continue;
     const u=(x+.5)/width,v=(y+.5)/height;
@@ -87,19 +92,57 @@ export function visibleBloomDepth(geometry, material) {
       const dx=u-a[0],dy=v-a[1];
       const s=(dx*cy-dy*cx)/det,t=(bx*dy-by*dx)/det;
       if(s< -1e-9||t< -1e-9||s+t>1+1e-9)continue;
-      sum+=a[2]*(1-s-t)+b[2]*s+c[2]*t;
+      const depth=a[2]*(1-s-t)+b[2]*s+c[2]*t;
+      const px=u-.5,py=v-.5;
+      sum+=depth; sx+=px; sy+=py;
+      sxx+=px*px; syy+=py*py; sxy+=px*py;
+      sxz+=px*depth; syz+=py*depth;
       count++;
       break; // Shared triangle edges are counted only once.
     }
   }
-  return count?sum/count:NaN;
+  return count?{count,sum,sx,sy,sxx,syy,sxy,sxz,syz,identityXY}:null;
+}
+
+export function visibleBloomDepth(geometry,material) {
+  const m=visibleBloomMoments(geometry,material);
+  return m ? m.sum/m.count : NaN;
+}
+
+// Fit the same two-triangle distant card to the visible near-spray depth.
+// A tilted plane reduces the local depth jump of asymmetric flower clusters
+// without adding vertices or changing the shared KAIST instance transforms.
+// This is an original UW visual approximation; only the live identity XY/UV
+// contract supports it. Degenerate coverage retains the constant-depth card.
+export function visibleBloomPlane(geometry,material) {
+  const m=visibleBloomMoments(geometry,material);
+  if(!m)return null;
+  const {count,sum,sx,sy,sxx,syy,sxy,sxz,syz,identityXY}=m;
+  const mean=sum/count;
+  const fallback={depth:mean,dx:0,dy:0};
+  if(!identityXY || count<3)return fallback;
+  const xx=sxx-sx*sx/count,yy=syy-sy*sy/count,xy=sxy-sx*sy/count;
+  const xz=sxz-sx*mean,yz=syz-sy*mean,det=xx*yy-xy*xy;
+  if(!(det>1e-12*count*count))return fallback;
+  const dx=(xz*yy-yz*xy)/det,dy=(yz*xx-xz*xy)/det;
+  const depth=mean-(dx*sx+dy*sy)/count;
+  // Reject pathological extrapolation from tiny isolated cutouts. The live
+  // curved spray is shallow; steep slopes would enlarge the far silhouette.
+  if(![depth,dx,dy].every(Number.isFinite)||Math.hypot(dx,dy)>.35)return fallback;
+  return {depth,dx,dy};
 }
 
 export function createQuadBloomLOD(T, mesh, treeSectorLOD) {
   const far = new T.PlaneGeometry(1, 1);
-  const visibleDepth = visibleBloomDepth(mesh.geometry, mesh.material);
-  const depth = Number.isFinite(visibleDepth) ? visibleDepth : projectedBloomDepth(mesh.geometry);
-  if (Number.isFinite(depth)) far.translate(0, 0, depth);
+  const plane = visibleBloomPlane(mesh.geometry, mesh.material);
+  const depth = plane?.depth ?? projectedBloomDepth(mesh.geometry);
+  const p=far.getAttribute?.('position');
+  if (plane && p?.count===4 && (plane.dx!==0 || plane.dy!==0)) {
+    for(let i=0;i<p.count;i++)p.setZ(i,depth+plane.dx*p.getX(i)+plane.dy*p.getY(i));
+    p.needsUpdate=true;
+    far.computeBoundingBox?.();
+    far.computeBoundingSphere?.();
+  } else if (Number.isFinite(depth)) far.translate(0, 0, depth);
   copyBloomCornerNormals(mesh.geometry, far);
   return treeSectorLOD(T, mesh, far);
 }
