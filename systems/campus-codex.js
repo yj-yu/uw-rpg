@@ -150,13 +150,14 @@ export function nextRallyCard(route,stamps,landmarks){
 // Adapted from Gwanak codex-plus.js applyFilter (blob 81ea2d7d01596e0182a604029bf9101e17a6d680):
 // normalized substring matching and collection-state filters, without upstream Wild/PlayKit globals.
 export function matchesCodexCard(card,stamps,ready,searchQ='',statusFilter='all',categoryFilter='all'){
- const q=searchQ.trim().toLowerCase();
+ // Use the same term matching as the Gwanak-derived campus quest list below.
+ const terms=searchQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
  const reg=!!stamps[card.id];let ok=true;
  if(statusFilter==='collected')ok=reg;
  else if(statusFilter==='missing')ok=!reg;
  else if(statusFilter==='ready')ok=!reg&&ready;
  if(ok&&categoryFilter!=='all')ok=card.category===categoryFilter;
- if(ok&&q){const hay=card.title+' '+card.category+' '+(card.place||'')+' '+card.fact;ok=hay.toLowerCase().includes(q);}
+ if(ok&&terms.length){const hay=[card.title,card.category,card.place||'',card.fact].join(' ').toLowerCase();ok=terms.every(term=>hay.includes(term));}
  return ok;
 }
 // Adapted from Gwanak tour.js achList/tabAch (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
