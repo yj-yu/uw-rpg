@@ -893,6 +893,16 @@ export function researchPlan(b) {
        const bottom=y+fh*.01,top=cy-gh/2;
        add("black",t,(bottom+top)/2,w,top-bottom,.12,.08);
        panels.at(-1).gatesUpperSpandrel=true;
+       // Terra5 close-up: a narrow vertical joint divides the dark spandrel.
+       // Add two thin ACM faces on the original backing, leaving a recessed
+       // 18 mm nominal seam. This section is illustrative, not surveyed.
+       if(w>.42){
+        const seam=.018,face=(w-seam)/2;
+        for(const side of [-1,1]){
+         add("black",t+side*(seam+face)/2,(bottom+top)/2,face,top-bottom,.025,.1525);
+         panels.at(-1).gatesSpandrelFace=true;
+        }
+       }
       }
       // Fit the center mullion inside the curved-end upper perimeter rails.
       // It previously extended into the opaque spandrel and above the glass.
@@ -910,6 +920,15 @@ export function researchPlan(b) {
         add("black",t,cy+side*(gh-upperFrame)/2,w-2*upperFrame,upperFrame,.13,.12);
         panels.at(-1).gatesPlainUpperFrame="rail";
        }
+      }
+      // Cladding Corp's Terra5 case study close-up shows a short horizontal
+      // subdivision in side glazing next to the dark spandrel.
+      // Reuse the ordinary upper frame plane for an illustrative vent rail
+      // on selected bays, not a measured operable-window schedule.
+      if(plainUpper&&upperFrame>0&&w>2*upperFrame+.055+.36&&(column+f)%3===0){
+       const span=(w-2*upperFrame-.055)/2;
+       add("black",t-(.055/2+span/2),cy-gh*.28,span,Math.min(.045,upperFrame),.13,.12);
+       panels.at(-1).gatesPlainUpperVentRail=true;
       }
       // UW Engineering exterior: slim dark perimeter profiles around ordinary
       // ground-level curtain wall bays. Reuse the east-base frame technique;
