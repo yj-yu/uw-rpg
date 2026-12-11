@@ -159,3 +159,23 @@ test('cached ring edges preserve mapped walk and lawn seams',()=>{
     }
   }
 });
+
+test('invalid render rings never contribute phantom surface height or a bucket loop',()=>{
+  const invalid=[null,[],[[0,0],[2,0],[4,0]],[[0,0],,[2,2]],[[0,0],[NaN,1],[1,2]],
+    [[0,0],[1,Infinity],[1,2]],square(1e20,1e20,1e10),square(0,0,1e8)];
+  const h=quadPetalSurface(()=>3,[],invalid);
+  assert.equal(h.maxOverlayRise,0);
+  assert.equal(h(0,0),3);
+  assert.equal(h.overlayContact(0,0,1),-Infinity);
+  const lawn=square(-2,-2,4),walk=square(8,0,2);
+  const mixed=quadPetalSurface(()=>3,[lawn],[...invalid,walk]);
+  close(mixed(0,0),3+QUAD_LAWN_BIAS);
+  close(mixed(9,1),3+QUAD_WALK_BIAS);
+  assert.equal(mixed.maxOverlayRise,QUAD_WALK_BIAS);
+  assert.equal(quadPetalSurface(()=>3,[lawn],invalid).maxOverlayRise,QUAD_LAWN_BIAS);
+});
+test('large radius skips the empty index between distant valid rings',()=>{
+  const h=quadPetalSurface(()=>3,[square(-1e9,0,2)],[square(1e9,0,2)]);
+  close(h.overlayContact(0,0,2e9),3+QUAD_WALK_BIAS);
+  assert.equal(h.overlayContact(0,0,1),-Infinity);
+});
