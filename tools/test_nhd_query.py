@@ -1,6 +1,7 @@
+import json
 import unittest
 from nhd_query import query_features
-from import_terrain import geometry_parts, source_geometry, hydrography, nhd_source
+from import_terrain import geometry_parts, source_geometry, hydrography, nhd_source, geo_query
 from datetime import datetime, timezone
 from unittest.mock import patch, Mock
 from urllib.error import HTTPError, URLError
@@ -359,6 +360,63 @@ class TransportRetryTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, '^Invalid NHD object ID index after 3 attempts: ConnectionResetError$'):
             self.query(request)
         self.assertEqual(request.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+
+
+class ArcGISEnvelopeTest(unittest.TestCase):
+    index = {'objectIds': [1], 'objectIdFieldName': 'OID'}
+    page = {'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'properties': {'OID': 1},
+         'geometry': {'type': 'Point', 'coordinates': [-122.3, 47.65]}}]}
+
+    def query(self):
+        return geo_query(49, 'FType IN (390,493)',
+                         (47.64, -122.33, 47.67, -122.29))
+
+    @staticmethod
+    def encoded(*responses):
+        return [json.dumps(response).encode('utf-8') for response in responses]
+
+    @patch('nhd_query.sleep')
+    @patch('import_terrain.fetch')
+    def test_retry_real_adapter_error_envelopes(self, fetch, sleep):
+        fetch.side_effect = self.encoded(
+            {'error': {'code': 503, 'message': 'private detail'}}, self.index,
+            {'error': {'code': 408, 'details': ['private detail']}}, self.page)
+        rows, meta = self.query()
+        self.assertEqual(rows, self.page['features'])
+        self.assertEqual(meta['retrievedFeatures'], 1)
+        self.assertEqual(fetch.call_args_list[0], fetch.call_args_list[1])
+        self.assertEqual(fetch.call_args_list[2], fetch.call_args_list[3])
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch('nhd_query.sleep')
+    @patch('import_terrain.fetch')
+    def test_rejected_and_unclassified_errors_do_not_retry(self, fetch, sleep):
+        for error, expected in [
+                ({'code': 429}, 'NHD request rejected (ArcGIS 429)'),
+                ({'code': 403}, 'NHD request rejected (ArcGIS 403)'),
+                ({'code': '503'}, 'NHD service returned an unclassified error'),
+                ('private detail', 'NHD service returned an unclassified error')]:
+            with self.subTest(error=error):
+                fetch.reset_mock()
+                fetch.side_effect = self.encoded({'error': error})
+                with self.assertRaises(RuntimeError) as raised:
+                    self.query()
+                self.assertEqual(str(raised.exception), expected)
+                fetch.assert_called_once()
+                sleep.assert_not_called()
+
+    @patch('nhd_query.sleep')
+    @patch('import_terrain.fetch')
+    def test_retry_budget_and_sanitized_error(self, fetch, sleep):
+        error = {'error': {'code': 500, 'details': ['private detail']}}
+        fetch.side_effect = self.encoded(self.index, error, [], error)
+        with self.assertRaises(RuntimeError) as raised:
+            self.query()
+        self.assertEqual(str(raised.exception),
+                         'NHD feature page request failed: ArcGIS 500')
+        self.assertEqual(fetch.call_count, 4)
         self.assertEqual(sleep.call_count, 2)
 
 
