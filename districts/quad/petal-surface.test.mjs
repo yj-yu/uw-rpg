@@ -131,3 +131,31 @@ test('malformed petal queries do not enter the static Quad bucket grid',()=>{
   close(h.overlayContact(0,0,1e30),3+QUAD_WALK_BIAS);
   assert.equal(quadPetalSurface(()=>3,[],[]).overlayContact(0,0,1e30),-Infinity);
 });
+
+test('cached ring edges preserve mapped walk and lawn seams',()=>{
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url),'utf8'));
+  const walks=visibleWalkPolygons(world.roads);
+  const lawnIds=new Set([835345013,835345014,835345015,835345016,835345017,835345018,835345019,835345020,835345021,835345022,835345023,835345024,835345025,835345026,835345030,835345031,835345032,835345033,835345034,835345035,835345036,835345037,835345040,835345041,835345045,835345049,835345050,835345054]);
+  const lawns=world.areas.filter(a=>lawnIds.has(Number(a.id))&&a.tags?.landuse==='grass').map(a=>a.points);
+  const surface=quadPetalSurface(height,lawns,walks);
+  // Independent reference: original inclusive KAIST-derived point-in-ring.
+  const contains=(x,z,p)=>{
+    let yes=false;
+    for(let i=0,j=p.length-1;i<p.length;j=i++){
+      const a=p[j],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len>0&&Math.abs(dx*(z-a[1])-dz*(x-a[0]))<=1e-7*len&&
+        x>=Math.min(a[0],b[0])-1e-7&&x<=Math.max(a[0],b[0])+1e-7&&
+        z>=Math.min(a[1],b[1])-1e-7&&z<=Math.max(a[1],b[1])+1e-7)return true;
+      if(a[1]>z!==b[1]>z&&x<((b[0]-a[0])*(z-a[1]))/(b[1]-a[1])+a[0])yes=!yes;
+    }
+    return yes;
+  };
+  for(const ring of [...walks,...lawns])for(let i=0;i<ring.length;i++){
+    const a=ring[i],b=ring[(i+1)%ring.length];
+    for(const [x,z] of [a,[(a[0]+b[0])/2,(a[1]+b[1])/2]]){
+      const expected=walks.some(p=>contains(x,z,p))?QUAD_WALK_BIAS:
+        lawns.some(p=>contains(x,z,p))?QUAD_LAWN_BIAS:0;
+      close(surface(x,z),height(x,z)+expected);
+    }
+  }
+});
