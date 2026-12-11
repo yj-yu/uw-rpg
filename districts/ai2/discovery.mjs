@@ -872,6 +872,9 @@ function withFieldNotes(target) {
   // The compass points from the checkpoint toward its entry, not along a
   // straight-line shortcut or a complete route from the player's position.
   const primaryConflict=conflicts.includes('Primary'), alternativeConflict=conflicts.includes('Alternative');
+  const primaryContact=boundaryContacts.includes('Primary'), alternativeContact=boundaryContacts.includes('Alternative');
+  // A numerical comparison of model samples is not a validated walking task.
+  const bothEntriesClear=!conflicts.length&&!boundaryContacts.length;
   const a=target.approach, entry=a?.points?.[0];
   if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
     const dx=entry[0]-target.x,dz=entry[1]-target.z;
@@ -880,7 +883,7 @@ function withFieldNotes(target) {
     const rise=a.netRiseMetres;
     const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
-    if(!primaryConflict&&Number.isInteger(a.arrivalBearingDegrees))
+    if(!primaryConflict&&!primaryContact&&Number.isInteger(a.arrivalBearingDegrees))
       notes.push('Mapped final-leg walking heading: '+a.arrivalBearingDegrees+'° (north = 0°).');
     if(Number.isFinite(a.entryChordMetres)&&a.entryChordMetres<o.approachMetres-.1)
       notes.push('The mapped approach bends or doubles back: '+a.entryChordMetres.toFixed(1)+' m straight-line separation versus '+o.approachMetres+' m along the path.');
@@ -899,7 +902,7 @@ function withFieldNotes(target) {
       boundaryContacts.includes('Alternative')?
       'Alternative model candidate with unresolved mapped boundary contact: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. This is not verified dry access.':
       'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
-    if(!alternativeConflict&&Number.isInteger(alt.arrivalBearingDegrees))
+    if(!alternativeConflict&&!alternativeContact&&Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
     // Compare cumulative effort using the same independently validated samples.
@@ -908,26 +911,28 @@ function withFieldNotes(target) {
     // Turn the existing measurements into a reproducible comparison, not
     // an accessibility recommendation. Compare at the displayed precision.
     const difference=Math.round((alt.maxSampledGradePercent-o.maxSampledGradePercent)*10)/10;
-    if(!conflicts.length&&difference>0)
+    if(bothEntriesClear&&difference>0)
       notes.push('Local entry comparison: primary maximum sampled grade is '+difference.toFixed(1)+' percentage points lower.');
-    else if(!conflicts.length&&difference===0)
+    else if(bothEntriesClear&&difference===0)
       notes.push('Local entry comparison: maximum sampled grades match at the displayed precision.');
     // The gentler maximum absolute grade can still conceal a steeper climb.
     // Use walking-order uphill magnitudes, not signed OSM way directions.
     const uphillDifference=Math.round((o.maxSampledUphillGradePercent-alt.maxSampledUphillGradePercent)*10)/10;
-    if(!conflicts.length&&difference>=0 && uphillDifference>0)
+    if(bothEntriesClear&&difference>=0 && uphillDifference>0)
       notes.push('Directional comparison: the alternative has a '+uphillDifference.toFixed(1)+' percentage point lower maximum sampled uphill grade, even though the primary has no greater maximum absolute grade. Compare descent as well; this is not an accessibility recommendation.');
     // Compare cumulative effort at the displayed precision. A single
     // maximum grade cannot tell which entry requires more total climbing.
     const climbDifference=Math.round((a.sampledAscentMetres-alt.sampledAscentMetres)*10)/10;
-    if(!conflicts.length&&climbDifference!==0){
+    if(bothEntriesClear&&climbDifference!==0){
       const easier=climbDifference>0?'Alternative':'Primary';
       notes.push('Cumulative ascent comparison: '+easier+' entry has '+Math.abs(climbDifference).toFixed(1)+' m less sampled climbing over the same 6 m path length.');
-    }else if(!conflicts.length){
+    }else if(bothEntriesClear){
       notes.push('Cumulative ascent comparison: both entries match at 0.1 m precision.');
     }
-    if(!conflicts.length)notes.push('Field task: compare cumulative ascent as well as maximum grade; neither determines accessibility.');
-    else notes.push('Local entry comparison withheld because at least one approach conflicts with mapped water or unresolved NHD topology.');
+    if(bothEntriesClear)notes.push('Field task: compare cumulative ascent as well as maximum grade; neither determines accessibility.');
+    else notes.push(conflicts.length?
+      'Local entry comparison withheld because at least one approach conflicts with mapped water or unresolved NHD topology.':
+      'Local entry comparison withheld because at least one approach touches a mapped water boundary. Compare the sampled grades and ascent in the journal only.');
     const alternativeProfile=target.alternativeApproachProfile;
     if(alternativeProfile?.length){
       const elevations=alternativeProfile.map(s=>s.modelElevationMetres);
@@ -939,10 +944,10 @@ function withFieldNotes(target) {
   const relief=[...interiorReliefNotes(profile,'Primary'),...interiorReliefNotes(target.alternativeApproachProfile,'Alternative')];
   if(relief.length){
     notes.push(...relief);
-    if(!conflicts.length)
+    if(bothEntriesClear)
       notes.push('Field task: compare interior relief with the entry and checkpoint elevations. A sampled crest or depression does not establish drainage, accessibility or flooding.');
     else
-      notes.push('Interior relief is a model observation only. Do not investigate a conflicting entry on foot. A sampled crest or depression does not establish drainage, accessibility or flooding.');
+      notes.push('Interior relief is a model observation only. '+(conflicts.length?'Do not investigate a conflicting entry on foot. ':'')+(boundaryContacts.length?'Do not investigate a boundary-contact entry on foot. ':'')+'A sampled crest or depression does not establish drainage, accessibility or flooding.');
   }
   // Expose the steep interval as a fieldwork cue in the existing story
   // slot. A flat or unavailable interval is not a fabricated slope.
