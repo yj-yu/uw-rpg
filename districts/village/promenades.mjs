@@ -484,6 +484,9 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry)
  const units=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:T.DoubleSide});
  if(g.groups.some(group=>group.materialIndex===0)){
   plain.map=villageConcreteTexture(T,scene);applyVillageAggregateTone(plain);
+  // Reuse the linear KAIST aggregate as a shallow relief map, like the
+  // existing unit-paver bump path. No new texture, draw batch or DEM change.
+  plain.bumpMap=plain.map;plain.bumpScale=.004;
  }
  if(g.groups.some(group=>group.materialIndex===1)){
   const {map,bumpMap,grain}=villagePaverTextures(T,scene);
