@@ -5,6 +5,7 @@ import pathlib
 import tempfile
 import unittest
 from unittest.mock import patch
+from http.client import IncompleteRead, RemoteDisconnected
 
 import import_world as world
 
@@ -33,6 +34,27 @@ class OverpassTests(unittest.TestCase):
         with patch.object(world, "urlopen", return_value=io.BytesIO(b"\xff")):
             with self.assertRaisesRegex(SystemExit, "^Provider returned invalid JSON$"):
                 world.request("https://example.invalid/")
+
+    def test_interrupted_response_is_sanitized(self):
+        for error in (IncompleteRead(b"private body", 12),
+                      RemoteDisconnected("private URL"),
+                      ConnectionResetError("private URL")):
+            with self.subTest(error=type(error).__name__):
+                with patch.object(world, "urlopen", side_effect=error):
+                    with self.assertRaisesRegex(SystemExit, "^Provider network error$"):
+                        world.request("https://example.invalid/?private=1")
+
+    def test_interrupted_body_fails_over_to_next_mirror(self):
+        class BrokenBody(io.BytesIO):
+            def read(self, *args, **kwargs):
+                raise IncompleteRead(b"partial response", 12)
+
+        good = [way()]
+        with patch.object(world, "urlopen", side_effect=[
+            BrokenBody(), io.BytesIO(json.dumps({"elements": good}).encode())
+        ]) as provider:
+            self.assertEqual(world.run_overpass_query("query", "core", True), good)
+            self.assertEqual(provider.call_count, 2)
 
     def test_invalid_json_fails_over(self):
         good = [way()]
@@ -234,7 +256,28 @@ class OverpassTests(unittest.TestCase):
     def test_complete_core_uses_single_query(self):
         with patch.object(world, "run_overpass_query", return_value=[way(), building()]) as query:
             self.assertEqual(world.core_elements(), [way(), building()])
-            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True, blocked=set())
+            query.assert_called_once_with(world.core_query(world.BOUNDS), "core", True,
+                                          blocked=set(), require_complete=True)
+
+    def test_incomplete_full_mirror_retries_full_query_before_tiles(self):
+        full = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            {"elements": [way()]}, {"elements": full}
+        ]) as provider:
+            self.assertEqual(world.core_elements(), full)
+            self.assertEqual(provider.call_count, 2)
+            expected = world.urlencode({"data": world.core_query(world.BOUNDS)}).encode()
+            self.assertTrue(all(call.args[1] == expected for call in provider.call_args_list))
+
+    def test_incomplete_full_get_fallback_tries_next_mirror(self):
+        full = [way(), building()]
+        with patch.object(world, "request", side_effect=[
+            SystemExit("Provider HTTP 405"), SystemExit("Provider HTTP 405"),
+            {"elements": [way()]}, {"elements": [way()]}, {"elements": full}
+        ]) as provider:
+            self.assertEqual(world.core_elements(), full)
+            self.assertEqual(provider.call_count, 5)
+            self.assertTrue(all(len(call.args) == 1 for call in provider.call_args_list[3:]))
 
     def test_failed_core_retries_four_tiles_and_deduplicates(self):
         with patch.object(world, "run_overpass_query", side_effect=[
@@ -425,6 +468,58 @@ class OverpassTests(unittest.TestCase):
             self.assertEqual(world.run_overpass_query(
                 world.optional_query("vegetation", sw), "vegetation", bounds=sw), [good])
             self.assertEqual(provider.call_count, 5)
+
+
+class MapillaryResponseTests(unittest.TestCase):
+    def test_valid_rows_preserve_public_creator_and_review_status(self):
+        rows = world.mapillary_rows({"data": [
+            {"id": "123", "creator": {"id": "7", "username": "photographer",
+                                      "unexpected": "not for publication"},
+             "computed_geometry": {"type": "Point", "coordinates": [-122.308, 47.655]},
+             "computed_compass_angle": 90, "unexpected": "not for publication"},
+            {"id": "456"}]})
+        self.assertEqual(rows[0]["creator"], {"id": "7", "username": "photographer"})
+        self.assertEqual(rows[0]["computed_compass_angle"], 90)
+        self.assertNotIn("unexpected", rows[0])
+        self.assertEqual(rows[0]["url"], "https://www.mapillary.com/app/?pKey=123")
+        self.assertEqual(rows[0]["review"], "unreviewed")
+        self.assertNotIn("creator", rows[1])
+        self.assertEqual(world.mapillary_rows({"data": []}), [])
+
+    def test_error_envelope_and_invalid_data_fail_without_response_body(self):
+        for payload in (None, [], {}, {"data": {}},
+                        {"data": [], "error": {"message": "private body"}}):
+            with self.subTest(payload=type(payload).__name__):
+                with self.assertRaisesRegex(SystemExit, "^Mapillary response missing valid data list$"):
+                    world.mapillary_rows(payload)
+
+    def test_invalid_ids_reject_entire_response(self):
+        for row in (None, {}, {"id": True}, {"id": "0"}, {"id": "１２３"}, {"id": "1a"}):
+            with self.subTest(row=row):
+                with self.assertRaisesRegex(SystemExit, "^Mapillary response contains invalid image ID$"):
+                    world.mapillary_rows({"data": [{"id": "123"}, row]})
+
+    def test_evidence_requests_creator_and_does_not_overwrite_on_error(self):
+        from urllib.parse import parse_qs, urlsplit
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "world.json"
+            output = pathlib.Path(tmp) / "evidence.json"
+            path.write_text(json.dumps({"roads": [{"tags": {"highway": "footway"},
+                                                   "points": [[0, 0], [10, 10]]}]}))
+            output.write_text("previous evidence")
+            with patch.dict(world.os.environ, {"MAPILLARY_TOKEN": "test-token"}):
+                with patch.object(world, "request", return_value={"data": [], "error": {}}) as request:
+                    with self.assertRaises(SystemExit):
+                        world.evidence(path, output, 1)
+                    params = parse_qs(urlsplit(request.call_args.args[0]).query)
+                    self.assertIn("creator", params["fields"][0].split(","))
+                    self.assertNotIn("access_token", params)
+                    self.assertEqual(output.read_text(), "previous evidence")
+                with patch.object(world, "request", return_value={"data": [{"id": "123",
+                         "creator": {"username": "photographer"}}]}):
+                    world.evidence(path, output, 1)
+                    self.assertEqual(json.loads(output.read_text())["images"][0]["creator"]["username"],
+                                     "photographer")
 
 
 if __name__ == "__main__":

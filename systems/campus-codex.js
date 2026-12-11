@@ -238,7 +238,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  category.setAttribute('aria-label','Filter campus fact categories');
  for(const [value,label] of [['all','All categories'],...[...new Set(LORE.map(c=>c.category))].sort().map(c=>[c,c])]){const opt=create('option',label);opt.value=value;category.append(opt)}
  category.value='all';filter.value='all';search.value='';results.setAttribute('role','status');filters.append(search,filter,category,results);
- let questFilter='all',questSearch='',questSearchField=null,questExactMatch=null,questFirstMatch=null,questFallbackMatch=null;
+ let questFilter='all',questSearch='',questSearchField=null,questExactMatch=null,questRouteMatch=null,questFirstMatch=null,questFallbackMatch=null;
  let cardRows=[],renderedView='home',detailFeedback=null,detailCardId=null,detailState=null,refreshSpotlight=null,refreshRoutes=null,spotlightTimer=null,clockRunning=false;
  const clockWindow=document.defaultView;
  function refreshDaily(){if(dialog.open&&document.visibilityState!=='hidden'){
@@ -379,7 +379,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   questInput.type='search';questInput.placeholder='Search quests, places or facts';questInput.setAttribute('aria-label','Search campus quests');questInput.setAttribute('aria-keyshortcuts','F /');
   const refreshQuestFilters=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();};
   questInput.value=questSearch;questInput.oninput=()=>{questSearch=questInput.value;refreshQuestFilters();};
-  wireSearchKeys(questInput,questInput.oninput,()=>questExactMatch||questFirstMatch||questFallbackMatch);
+  wireSearchKeys(questInput,questInput.oninput,()=>questExactMatch||questRouteMatch||questFirstMatch||questFallbackMatch);
   questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
   for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
   questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshQuestFilters();};
@@ -411,6 +411,11 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     if(visible){
      if(!questFallbackMatch)questFallbackMatch=stops[0]?.[1]||null;
      if(!questExactMatch)questExactMatch=stops.find(([card])=>normalizedTitle(card.title)===query.join(' '))?.[1]||null;
+     // Gwanak tour.js nextStop (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
+     // an exact rally title opens its next unfinished mapped stop, without auto-following.
+     if(!questRouteMatch&&normalizedTitle(route.name)===query.join(' ')){
+      questRouteMatch=stops.find(([card])=>card===suggested)?.[1]||stops[0]?.[1]||null;
+     }
      if(!questFirstMatch){
       const matched=stops.find(([card])=>query.every(term=>[card.title,card.place,card.category,card.fact].join(' ').toLowerCase().includes(term)));
       questFirstMatch=matched?.[1]||null;
@@ -435,7 +440,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const milestones=codexMilestones(stamps);setText(milestoneCount,milestones.filter(m=>m.complete).length+' / '+milestones.length+' milestones earned');
    milestones.forEach((m,i)=>{setText(milestoneRows[i],(m.complete?'✓ ':'')+m.name+' · '+Math.min(m.value,m.goal)+' / '+m.goal)});
    const query=questSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
-   questExactMatch=questFirstMatch=questFallbackMatch=null;
+   questExactMatch=questRouteMatch=questFirstMatch=questFallbackMatch=null;
    const visibleCount=updates.reduce((n,update)=>n+Number(update(query)),0);
    setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
   };

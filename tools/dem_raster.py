@@ -27,10 +27,23 @@ def read_dem(ds, bounds, origin, expected_size):
     # Leave room for the existing runtime's 0.3 m tolerance after rounding.
     if max(map(abs, offsets)) >= .20:
         raise RuntimeError('3DEP export extent does not match requested Seattle bounds')
-    arr = ds.read(1).astype('float32')
-    valid = (ds.read_masks(1) != 0) & np.isfinite(arr) & (arr > -1000) & (arr < 10000)
+    # Like the SNU/KAIST Terrarium decoders (tools/build_campus.py),
+    # convert stored samples to physical metres before terrain validation.
+    # Unlike Terrarium, GeoTIFF may declare a band scale and offset.
+    scale, offset = ds.scales[0], ds.offsets[0]
+    unit = ds.units[0]
+    if not math.isfinite(scale) or scale <= 0 or not math.isfinite(offset):
+        raise RuntimeError('Invalid 3DEP elevation band scale or offset')
+    if unit and unit.strip().lower() not in ('m', 'meter', 'meters', 'metre', 'metres'):
+        raise RuntimeError('3DEP elevation band must use metres')
+    raw = ds.read(1)
+    valid = (ds.read_masks(1) != 0) & np.isfinite(raw)
     if ds.nodata is not None:
-        valid &= arr != ds.nodata
+        valid &= raw != ds.nodata
+    with np.errstate(over='ignore', invalid='ignore'):
+        decoded = raw.astype('float64') * scale + offset
+    valid &= np.isfinite(decoded) & (decoded > -1000) & (decoded < 10000)
+    arr = np.where(valid, decoded, np.nan).astype('float32')
     coverage = float(valid.mean())
     if coverage < .90:
         raise RuntimeError(f'3DEP valid coverage too low: {coverage:.1%}')
@@ -42,11 +55,15 @@ def read_dem(ds, bounds, origin, expected_size):
                          max_search_distance=32, smoothing_iterations=1)
     if not np.isfinite(arr).all() or np.any((arr < -100) | (arr > 300)):
         raise RuntimeError('3DEP has unresolved noData or implausible Seattle elevation')
+    # SNU/KAIST tools/build_campus.py serialize rounded Python floats.
+    # Preserve UW's existing centimetre quantization, but remove float32
+    # representation tails before JSON encoding (e.g. 20.1200008392334).
+    heights = np.round(np.round(arr, 2).astype('float64'), 2).ravel().tolist()
     grid = {'x': round((tr.c+tr.a*.5-lon0)*sx, 3),
             'z': round((lat0-(tr.f+tr.e*.5))*sz, 3),
             'dx': round(tr.a*sx, 4), 'dz': round(-tr.e*sz, 4),
             'nx': ds.width, 'nz': ds.height,
-            'heights': np.round(arr, 2).ravel().tolist(),
+            'heights': heights,
             'resolution': 'USGS 3DEP source, ~4 m output grid', 'verticalDatum': 'NAVD88'}
     # Check the serialized pixel centers too, not just the raw affine.
     edges = [grid['x']-grid['dx']/2-(west-lon0)*sx,
@@ -59,6 +76,7 @@ def read_dem(ds, bounds, origin, expected_size):
                   'bounds': list(actual), 'requestedSize': list(expected_size),
                   'actualSize': [ds.width, ds.height], 'rowOrder': 'north-to-south, west-to-east',
                   'sourceNoData': str(ds.nodata) if ds.nodata is not None else None,
+                  'sourceBandScale': scale, 'sourceBandOffset': offset, 'sourceBandUnit': unit,
                   'originalValidFraction': coverage, 'interpolatedCells': missing,
                   'interpolationSearchPixels': 32}
     return {'grid': grid, 'demRaster': provenance}, float(arr.min()), float(arr.max()), coverage

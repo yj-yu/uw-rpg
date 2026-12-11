@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
 from urllib.error import HTTPError, URLError
+from http.client import HTTPException
 
 # Initial rectangular coverage, not an official district boundary.
 BOUNDS=(47.647, -122.330, 47.669, -122.291)
@@ -15,7 +16,11 @@ def request(url, data=None, headers=None):
             return json.load(f)
     except HTTPError as e:
         raise SystemExit("Provider HTTP "+str(e.code)) from None
-    except (URLError, TimeoutError):
+    except (URLError, OSError, HTTPException):
+        # As in the upstream SNU/KAIST tools/fetch_osm.py download retry,
+        # a transport failure while reading the body must allow failover.
+        # IncompleteRead and connection resets can occur after HTTP 200.
+        # Never include the raw exception: it may contain a credential or body.
         raise SystemExit("Provider network error") from None
     except (json.JSONDecodeError, UnicodeDecodeError):
         # A mirror can return an HTML error page with HTTP 200. Do not log
@@ -111,7 +116,8 @@ def checked_elements(elements, layer, *, bounds=BOUNDS):
     return list(seen.values())
 
 
-def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None, bounds=BOUNDS):
+def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None, bounds=BOUNDS,
+                       require_complete=False):
     # Keep the normal POST mirror sequence. Some gateways reject POST or
     # return an HTML error page; try the equivalent short, read-only GET
     # query only after POST failover is exhausted. Do not retry rate limits
@@ -128,7 +134,8 @@ def run_overpass_query(query, layer, require_nonempty=False, *, blocked=None, bo
         elements = checked_elements(candidate.get("elements"), layer, bounds=bounds) if isinstance(candidate, dict) else None
         if (isinstance(candidate, dict) and not candidate.get("remark")
                 and elements is not None
-                and (elements or not require_nonempty)):
+                and (elements or not require_nonempty)
+                and (not require_complete or core_complete(elements))):
             return elements
         return None
 
@@ -212,7 +219,11 @@ def core_elements(blocked=None):
     if blocked is None:
         blocked = set()
     try:
-        elements = run_overpass_query(core_query(BOUNDS), "core", True, blocked=blocked)
+        # Reuse the full-core completeness predicate at the mirror boundary.
+        # Like upstream fetch_osm.py's retry-before-tiling workflow, exhaust
+        # equivalent full responses before increasing the query count.
+        elements = run_overpass_query(core_query(BOUNDS), "core", True,
+                                      blocked=blocked, require_complete=True)
         if core_complete(elements):
             return elements
     except SystemExit:
@@ -229,8 +240,10 @@ def core_elements(blocked=None):
         combined.extend(run_overpass_query(core_query(bounds), "core tile",
                                            blocked=blocked, bounds=bounds))
     elements = checked_elements(combined, "core")
-    if elements is None or not core_complete(elements):
-        raise SystemExit("Incomplete or conflicting OSM core tiles")
+    if elements is None:
+        raise SystemExit("Incomplete or conflicting OSM core tiles: invalid or conflicting records")
+    if not core_complete(elements):
+        raise SystemExit("Incomplete or conflicting OSM core tiles: missing roads or valid buildings")
     return elements
 
 
@@ -302,6 +315,36 @@ def osm(output):
     write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"waterways":waterways,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
     print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees, {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")
 
+# Reuse SNU tools/mapillary_evidence.py query's response validation
+# (yj-yu/gwanak-rpg blob deeed76b70fd620705b3e7137da318d110e08d56); retain UW's bbox and request budget.
+MAPILLARY_FIELDS = "id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at,camera_type,sequence,creator"
+
+
+def mapillary_rows(raw):
+    """Validate before publishing; never include provider error bodies."""
+    if not isinstance(raw, dict) or "error" in raw or not isinstance(raw.get("data"), list):
+        raise SystemExit("Mapillary response missing valid data list") from None
+    rows = []
+    for row in raw["data"]:
+        value = row.get("id") if isinstance(row, dict) else None
+        ident = str(value) if type(value) in (str, int) else ""
+        if not ident.isascii() or not ident.isdigit() or not ident.strip("0"):
+            raise SystemExit("Mapillary response contains invalid image ID") from None
+        # Keep only requested metadata, never an unexpected provider URL or
+        # extra response field. Missing creator metadata stays unknown.
+        record = {k: row[k] for k in MAPILLARY_FIELDS.split(",") if k in row}
+        record["id"] = ident
+        creator = record.get("creator")
+        if isinstance(creator, dict):
+            record["creator"] = {k: creator[k] for k in ("id", "username")
+                                 if isinstance(creator.get(k), str) and creator[k]}
+        else:
+            record.pop("creator", None)
+        record.update(url="https://www.mapillary.com/app/?pKey="+ident, review="unreviewed")
+        rows.append(record)
+    return rows
+
+
 def evidence(map_path,output,max_queries):
     token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
     if not token or any(c.isspace() or ord(c)<33 or ord(c)>126 for c in token):
@@ -336,13 +379,10 @@ def evidence(map_path,output,max_queries):
     for x,z in selected:
         lon=ORIGIN[0]+x/(111320*math.cos(math.radians(ORIGIN[1])))
         lat=ORIGIN[1]-z/110574
-        params=urlencode({"bbox":f"{lon-.00065},{lat-.00045},{lon+.00065},{lat+.00045}","limit":100,"fields":"id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at,camera_type,sequence"})
+        params=urlencode({"bbox":f"{lon-.00065},{lat-.00045},{lon+.00065},{lat+.00045}","limit":100,"fields":MAPILLARY_FIELDS})
         raw=request("https://graph.mapillary.com/images?"+params,headers={"Authorization":"OAuth "+token})
-        if "data" not in raw: raise SystemExit("Missing Mapillary data")
-        for row in raw["data"]:
-            ident=str(row.get("id",""))
-            if ident.isdigit():
-                images[ident]={**row,"url":"https://www.mapillary.com/app/?pKey="+ident,"review":"unreviewed"}
+        for row in mapillary_rows(raw):
+            images[row["id"]]=row
     write(output,{"provider":"Mapillary","query_count":len(selected),"images":list(images.values()),"note":"Photo references only; verify visibility and image licensing before use."})
     print(f"Collected {len(images)} image references")
 if __name__=="__main__":
