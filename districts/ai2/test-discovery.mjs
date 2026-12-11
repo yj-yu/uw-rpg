@@ -1902,3 +1902,31 @@ test('distant malformed finite exterior does not suppress unrelated local guidan
   assert(p.story.includes('Follow the mapped path'));
   assert(p.story.includes('Alternative validated local entry:'));
 });
+
+
+test('Burke-Gilman research route also withholds a contradictory mapped water entry',()=>{
+  const w={...world,roads:[{...trail,points:[[0,0],[20,0]]}]};
+  const narrow={name:'Lake Union',level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[narrow]});
+  assert.deepEqual(p.waterApproachConflicts,['Primary']);
+  assert(p.story.includes('Primary mapped approach comparison unavailable'));
+  assert(!p.story.includes('Follow the mapped path'));
+  assert(p.story.includes('Alternative validated local entry:'));
+  assert.equal(p.waterEvidence,undefined);
+  assert(!p.story.includes('Mapped Lake Union boundary:'));
+});
+test('Northlake sidewalk checks the alternate route without adding waterfront-only observations',()=>{
+  const w={...world,roads:[{...sidewalk,points:[[0,0],[20,0]]}]};
+  const narrow={level:5.669,outer:[[13.7,-1],[13.8,-1],[13.8,1],[13.7,1],[13.7,-1]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[narrow]});
+  assert.deepEqual(p.waterApproachConflicts,['Alternative']);
+  assert(p.story.includes('Follow the mapped path'));
+  assert(!p.story.includes('Alternative validated local entry:'));
+  assert(p.story.includes('Alternative mapped approach comparison unavailable'));
+  assert.equal(p.waterEvidence,undefined);
+  assert.equal(p.siteContext,undefined);
+  const far={...narrow,outer:narrow.outer.map(([x,z])=>[x,z+20])};
+  const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[far]});
+  assert.equal(q.waterApproachConflicts,undefined);
+  assert(q.story.includes('Alternative validated local entry:'));
+});
