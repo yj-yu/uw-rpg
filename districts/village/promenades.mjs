@@ -990,7 +990,7 @@ export function villageShrubGeometry(T) {
 // Same KAIST garden donor and SNU local-surface support envelope used below.
 // A partial DEM hole is not evidence for the remaining portion of the plant.
 // Only an explicitly omitted sampler permits the precomputed site-height fixture.
-export function villagePlantSupport(position,matrix,contact,height,siteY){
+export function villagePlantSupport(position,matrix,contact,height,siteY,blocked){
  if(typeof height!=='function')return Number.isFinite(siteY)?siteY:null;
  // Extend SNU streetscape.js flatOK's existing 45 cm centre-height guard
  // to the actual KAIST shrub/blade vertices. Radial site probes alone can
@@ -1001,6 +1001,10 @@ export function villagePlantSupport(position,matrix,contact,height,siteY){
  for(let j=0;j<position.count;j++){
   contact.fromBufferAttribute(position,j).applyMatrix4(matrix);
   if(![contact.x,contact.y,contact.z].every(Number.isFinite))return null;
+  // Reuse the KAIST hedge footprint probe and SNU notRoad clearance at
+  // the actual transformed vertices. A narrow wet/building pocket can
+  // lie between the eight earlier candidate probes. No new collision.
+  if(blocked?.(contact.x,contact.z,0))return null;
   const ground=height(contact.x,contact.z);
   if(!Number.isFinite(ground)||Math.abs(ground-centre)>=.45)return null;
   support=Math.max(support,ground-contact.y);
@@ -1008,7 +1012,7 @@ export function villagePlantSupport(position,matrix,contact,height,siteY){
  return Number.isFinite(support)?support:null;
 }
 
-export function addVillageGardenShrubs(T,scene,sites,material,height){
+export function addVillageGardenShrubs(T,scene,sites,material,height,blocked){
  if(!sites.length)return null;
  const geometry=villageShrubGeometry(T),p=geometry.attributes.position;
  let radius=0;
@@ -1025,7 +1029,7 @@ export function addVillageGardenShrubs(T,scene,sites,material,height){
   object.scale.set(s.radius,s.h,s.radius);object.updateMatrix();
   // SNU local-surface grounding: use the support envelope of the rotated
   // donor mesh, so its uphill lobe does not sink into the Seattle DEM.
-  const support=villagePlantSupport(p,object.matrix,contact,height,s.y);
+  const support=villagePlantSupport(p,object.matrix,contact,height,s.y,blocked);
   if(support===null)return;
   const i=placed.length;placed.push(s);
   object.position.y=support-.035;
@@ -1110,7 +1114,7 @@ export function villageTuftNormalChunk(chunk){
  return chunk.replace(stock,'transformedNormal = mat3( cross( im[1], im[2] ), cross( im[2], im[0] ), cross( im[0], im[1] ) ) * transformedNormal;');
 }
 
-export function addVillageGardenTufts(T,scene,sites,height){
+export function addVillageGardenTufts(T,scene,sites,height,blocked){
  if(!sites.length)return null;
  const geometry=villageGardenTuftGeometry(T),p=geometry.attributes.position;
  // Reuse SNU streetscape.js's lit vertex-color Lambert material; the
@@ -1128,7 +1132,7 @@ export function addVillageGardenTufts(T,scene,sites,height){
   object.scale.set(s.radius,s.h*.65,s.radius);object.updateMatrix();
   villageTuftGrade(object.matrix,height,s.x,s.z,s.radius);
   // Residual support on nonplanar cells, using the actual Seattle DEM.
-  const support=villagePlantSupport(p,object.matrix,contact,height,s.y);
+  const support=villagePlantSupport(p,object.matrix,contact,height,s.y,blocked);
   if(support===null)return;
   const i=placed.length;placed.push(s);
   // Preserve the shear: updateMatrix() would discard it.
@@ -1285,8 +1289,8 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const nearTree=villageTreeClearance(world,blocked),nearParking=villageParkingClearance(world),nearDedicated=villageDedicatedAreaClearance(world),nearPlanting=villagePlantingClearance(world),nearCrossing=villageCrossingClearance(world),nearStair=villageStairClearance(world),nearRoad=villageRoadFootprintClearance(world),nearPaving=villagePavedFootprintClearance(world);
  const occupied=(x,z,r)=>blocked(x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||nearPaving(x,z,r);
  const {shrubs,tufts}=splitVillageGardenSites(villageGardenSites(world,occupied,height));
- addVillageGardenShrubs(T,scene,shrubs,undefined,height);
- addVillageGardenTufts(T,scene,tufts,height);
+ addVillageGardenShrubs(T,scene,shrubs,undefined,height,blocked);
+ addVillageGardenTufts(T,scene,tufts,height,blocked);
  const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height),height);
  const furniture=addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r,true),center,height);
  const [count]=await Promise.all([furniture,seating]);return count;
