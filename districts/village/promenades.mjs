@@ -1094,7 +1094,7 @@ export function villagePlantSupport(position,matrix,contact,height,siteY,blocked
  return Number.isFinite(support)?support:null;
 }
 
-export function addVillageGardenShrubs(T,scene,sites,material,height,blocked){
+export function addVillageGardenShrubs(T,scene,sites,material,height,blocked,skyUniforms=null){
  if(!sites.length)return null;
  const geometry=villageShrubGeometry(T),p=geometry.attributes.position;
  let radius=0;
@@ -1108,7 +1108,11 @@ export function addVillageGardenShrubs(T,scene,sites,material,height,blocked){
  // Keep the support attribute CPU-only, outside the rendered canopy geometry.
  const samples=villagePlantContactAttribute(T,geometry);
  if(!samples){geometry.dispose();return null;}
- const mesh=new T.InstancedMesh(geometry,material??villageLeafMaterial(T),sites.length);
+ const foliage=material??villageLeafMaterial(T);
+ // SNU render.js cloud projection, via the existing instance-aware UW adapter.
+ // Do not mutate a caller-owned material shared by another district.
+ if(!material&&skyUniforms)bindTerrainCloudShadow(T,foliage,skyUniforms);
+ const mesh=new T.InstancedMesh(geometry,foliage,sites.length);
  const object=new T.Object3D(),color=new T.Color(),contact=new T.Vector3(),placed=[];
  sites.forEach(s=>{
   object.position.set(s.x,0,s.z);object.rotation.y=s.turn*2*Math.PI;
@@ -1435,7 +1439,7 @@ export async function addVillageSeating(T,scene,sites,height,blocked,clearance){
 }
 
 // Reuse the existing SNU CC0 loader and placement algorithm without copying assets or code.
-export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
+export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,skyUniforms=null){
  const center=villageCenter(world);if(!center)return 0;
  const nearby={...world,roads:villageFurnitureInputRoads(world)};
  const {addCampusFurniture}=await import('../../systems/campus-furniture.js');
@@ -1443,7 +1447,7 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0){
  const occupied=(x,z,r)=>blocked(x,z,r)||nearTree(x,z,r)||nearParking(x,z,r)||nearDedicated(x,z,r)||nearCrossing(x,z,r)||nearStair(x,z,r)||nearRoad(x,z,r)||nearPaving(x,z,r);
  const gardenBlocked=villageGardenClearance(world,occupied);
  const {shrubs,tufts}=splitVillageGardenSites(villageGardenSites(world,occupied,height,gardenBlocked));
- addVillageGardenShrubs(T,scene,shrubs,undefined,height,gardenBlocked);
+ addVillageGardenShrubs(T,scene,shrubs,undefined,height,gardenBlocked,skyUniforms);
  addVillageGardenTufts(T,scene,tufts,height,gardenBlocked);
  const seatingClearance=villageSeatingClearance(world,blocked);
  const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height,seatingClearance),height,blocked,seatingClearance);
