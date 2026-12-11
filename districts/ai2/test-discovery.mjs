@@ -2004,3 +2004,30 @@ test('a surviving mapped entry preserves the original district objective',()=>{
     assert(!p.story.includes('Desk-based field review:'));
   }
 });
+
+
+test('sparse NHD exterior retains local uncertainty without fabricating water geometry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]];
+  for(const invalid of [undefined,null,[NaN,1]]){
+    const sparse=outer.slice();sparse[2]=invalid;
+    if(invalid===undefined)delete sparse[2];
+    const record={name:'Unresolved water',level:5.669,outer:sparse,holes:[]};
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[record]});
+    assert.equal(p.waterEvidence,undefined);
+    assert.deepEqual(p.waterApproachConflicts,['Primary']);
+    assert.equal(p.localEntryGuidance?.label,'Alternative');
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(p.story.includes('unresolved local NHD topology'));
+  }
+});
+test('remote sparse NHD exterior does not suppress unrelated candidate routes',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const outer=[[6.2,10],[6.3,10],[6.3,12],[6.2,12],[6.2,10]];
+  delete outer[2];
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{outer,holes:[],level:5.669}]});
+  assert.equal(p.waterEvidence,undefined);
+  assert.equal(p.waterApproachConflicts,undefined);
+  assert.equal(p.localEntryGuidance?.label,'Primary');
+  assert(p.story.includes('Follow the mapped path'));
+});
