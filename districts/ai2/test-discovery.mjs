@@ -2258,3 +2258,29 @@ test('between-sample water crossing cannot mask later unresolved local topology'
     assert.equal(p.localEntryGuidance.label,'Alternative');
   }
 });
+
+test('known nearest shoreline seam cannot mask later invalid topology at the same point',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const seam={name:'Other water',level:5.669,outer:[[8,19],[12,19],[12,21],[8,21],[8,19]],holes:[]};
+  const bad={...seam,holes:[[[40,40],[42,40],[42,42],[40,42],[40,40]]]};
+  for(const polygons of [[lake,seam,bad],[lake,bad,seam]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterCheckStatus,'partial');
+    assert.equal(p.waterEvidence,undefined);
+    assert.equal(p.waterApproachConflicts,undefined);
+  }
+});
+test('a seam at one equally near point cannot mask invalid topology at another',()=>{
+  const w={...world,roads:[{...water,points:[[-10,0],[10,0]]}]};
+  const north={name:'Lake Union',level:5.669,outer:[[-4,-18],[4,-18],[4,-8],[-4,-8],[-4,-18]],holes:[]};
+  const east={name:'Lake Union',level:5.669,outer:[[8,-4],[18,-4],[18,4],[8,4],[8,-4]],holes:[]};
+  const seam={name:'Other water',level:5.669,outer:[[-2,-9],[2,-9],[2,-7],[-2,-7],[-2,-9]],holes:[]};
+  const bad={name:'Other water',level:5.669,outer:[[7.9,-2],[9,-2],[9,2],[7.9,2],[7.9,-2]],holes:[[[40,40],[42,40],[42,42],[40,42],[40,40]]]};
+  for(const polygons of [[north,east,seam,bad],[east,north,bad,seam]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterCheckStatus,'partial');
+    assert.equal(p.waterEvidence,undefined);
+    assert.equal(p.waterApproachConflicts,undefined);
+  }
+});
