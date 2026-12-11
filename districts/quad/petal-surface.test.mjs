@@ -179,3 +179,12 @@ test('large radius skips the empty index between distant valid rings',()=>{
   close(h.overlayContact(0,0,2e9),3+QUAD_WALK_BIAS);
   assert.equal(h.overlayContact(0,0,1),-Infinity);
 });
+
+test('an interior DEM ridge along a contacted brick edge is sampled without moving the path',()=>{
+  const r=.06,dx=.05,dz=Math.sqrt(r*r-dx*dx),peak=1+dz/2;
+  const ridge=(x,z)=>4+Math.max(0,.04-3*Math.abs(z-peak));
+  const ring=square(8,0,2),h=quadPetalSurface(ridge,[],[ring]);
+  close(h.overlayContact(7.95,1,r),ridge(8,peak)+QUAD_WALK_BIAS);
+  close(quadPetalSurface(ridge,[],[[...ring].reverse()]).overlayContact(7.95,1,r),h.overlayContact(7.95,1,r));
+  assert.equal(h.overlayContact(7.95,1,.04),-Infinity);
+});

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Import OSM geometry and inventory Mapillary street-photo evidence."""
-import argparse, json, math, os
+import argparse, hashlib, json, math, os
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
@@ -315,11 +315,58 @@ def osm(output):
     write(output,{"origin":ORIGIN,"bounds":BOUNDS,"roads":roads,"buildings":buildings,"areas":areas,"trees":trees,"treeRows":tree_rows,"waterways":waterways,"attribution":"© OpenStreetMap contributors, ODbL","source":"https://www.openstreetmap.org/copyright"})
     print(f"Imported {len(roads)} roads, {len(buildings)} buildings, {len(areas)} landcover polygons, {len(trees)} mapped trees, {len(tree_rows)} tree rows and {len(waterways)} mapped waterways")
 
+# Reuse SNU tools/mapillary_evidence.py query's response validation
+# (yj-yu/gwanak-rpg blob deeed76b70fd620705b3e7137da318d110e08d56); retain UW's bbox and request budget.
+MAPILLARY_FIELDS = "id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at,camera_type,sequence,creator"
+
+
+def mapillary_rows(raw):
+    """Validate before publishing; never include provider error bodies."""
+    if not isinstance(raw, dict) or "error" in raw or not isinstance(raw.get("data"), list):
+        raise SystemExit("Mapillary response missing valid data list") from None
+    rows = []
+    for row in raw["data"]:
+        value = row.get("id") if isinstance(row, dict) else None
+        ident = str(value) if type(value) in (str, int) else ""
+        if not ident.isascii() or not ident.isdigit() or not ident.strip("0"):
+            raise SystemExit("Mapillary response contains invalid image ID") from None
+        # Keep only requested metadata, never an unexpected provider URL or
+        # extra response field. Missing creator metadata stays unknown.
+        record = {k: row[k] for k in MAPILLARY_FIELDS.split(",") if k in row}
+        record["id"] = ident
+        creator = record.get("creator")
+        if isinstance(creator, dict):
+            record["creator"] = {k: creator[k] for k in ("id", "username")
+                                 if isinstance(creator.get(k), str) and creator[k]}
+        else:
+            record.pop("creator", None)
+        record.update(url="https://www.mapillary.com/app/?pKey="+ident, review="unreviewed")
+        rows.append(record)
+    return rows
+
+
+def photo_query_bbox(x, z):
+    """Return the existing search window clipped to the Seattle map extent."""
+    lon = ORIGIN[0] + x / (111320 * math.cos(math.radians(ORIGIN[1])))
+    lat = ORIGIN[1] - z / 110574
+    south, west, north, east = BOUNDS
+    if not (west <= lon <= east and south <= lat <= north):
+        return None
+    return [max(west, lon-.00065), max(south, lat-.00045),
+            min(east, lon+.00065), min(north, lat+.00045)]
+
+
 def evidence(map_path,output,max_queries):
     token=os.environ.get("MAPILLARY_TOKEN","").strip() or os.environ.get("MAPILLARY_ACCESS_TOKEN","").strip()
     if not token or any(c.isspace() or ord(c)<33 or ord(c)>126 for c in token):
         raise SystemExit("Missing or malformed Mapillary secret (MAPILLARY_TOKEN or MAPILLARY_ACCESS_TOKEN)")
-    world=json.loads(Path(map_path).read_text())
+    # Reuse the SNU evidence inventory's input SHA-256 provenance
+    # (tools/mapillary_evidence.py, blob deeed76b70fd620705b3e7137da318d110e08d56).
+    # UW keeps its own metric projection and geographic bounds.
+    map_bytes = Path(map_path).read_bytes()
+    world = json.loads(map_bytes)
+    if world.get("origin") != list(ORIGIN):
+        raise SystemExit("Mapillary map origin does not match Seattle projection")
     samples={}
     for road in world["roads"]:
         if road["tags"].get("highway") not in {"primary","secondary","tertiary","residential","service","footway","pedestrian","cycleway","unclassified"}: continue
@@ -327,7 +374,8 @@ def evidence(map_path,output,max_queries):
             n=max(1,math.ceil(math.dist(a,b)/60))
             for i in range(n+1):
                 x,z=[a[j]+(b[j]-a[j])*i/n for j in range(2)]
-                samples.setdefault((round(x/80),round(z/80)),(x,z))
+                if photo_query_bbox(x,z) is not None:
+                    samples.setdefault((round(x/80),round(z/80)),(x,z))
     # Guarantee dedicated photo searches around the two priority landmarks.
     priority=[]
     targets=[('Suzzallo Library',-122.3081,47.6557),('Ai2 Northlake Commons',-122.325460,47.654030)]
@@ -340,23 +388,21 @@ def evidence(map_path,output,max_queries):
     selected=[];seen=set()
     for p in priority:
         k=(round(p[0]/40),round(p[1]/40))
-        if k not in seen and len(selected)<max_queries:seen.add(k);selected.append(p)
+        if k not in seen and len(selected)<max_queries and photo_query_bbox(*p) is not None:seen.add(k);selected.append(p)
     remaining=[p for p in ordered if (round(p[0]/40),round(p[1]/40)) not in seen]
     count=min(max(0,max_queries-len(selected)),len(remaining))
     if count:selected.extend(remaining[i*len(remaining)//count] for i in range(count))
     print('Priority photo query points:',len(priority),'selected:',min(len(priority),len(selected)))
     images={}
-    for x,z in selected:
-        lon=ORIGIN[0]+x/(111320*math.cos(math.radians(ORIGIN[1])))
-        lat=ORIGIN[1]-z/110574
-        params=urlencode({"bbox":f"{lon-.00065},{lat-.00045},{lon+.00065},{lat+.00045}","limit":100,"fields":"id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at,camera_type,sequence"})
+    query_bboxes = [photo_query_bbox(*p) for p in selected]
+    for bbox in query_bboxes:
+        params=urlencode({"bbox":",".join(map(str,bbox)),"limit":100,"fields":MAPILLARY_FIELDS})
         raw=request("https://graph.mapillary.com/images?"+params,headers={"Authorization":"OAuth "+token})
-        if "data" not in raw: raise SystemExit("Missing Mapillary data")
-        for row in raw["data"]:
-            ident=str(row.get("id",""))
-            if ident.isdigit():
-                images[ident]={**row,"url":"https://www.mapillary.com/app/?pKey="+ident,"review":"unreviewed"}
-    write(output,{"provider":"Mapillary","query_count":len(selected),"images":list(images.values()),"note":"Photo references only; verify visibility and image licensing before use."})
+        for row in mapillary_rows(raw):
+            images[row["id"]]=row
+    write(output,{"provider":"Mapillary","query_count":len(query_bboxes),
+                  "world_sha256":hashlib.sha256(map_bytes).hexdigest(),
+                  "query_bboxes_lonlat":query_bboxes,"images":list(images.values()),"note":"Photo references only; verify visibility and image licensing before use."})
     print(f"Collected {len(images)} image references")
 if __name__=="__main__":
     p=argparse.ArgumentParser(); p.add_argument("mode",choices=["osm","mapillary"]); p.add_argument("--map",default="data/world.json"); p.add_argument("--output"); p.add_argument("--max-queries",type=int,default=30); a=p.parse_args()

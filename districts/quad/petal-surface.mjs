@@ -138,8 +138,16 @@ export function quadPetalSurface(height,lawns,walks) {
               const along=((x-a[0])*dx+(z-a[1])*dz)/length;
               const perpendicular=Math.abs((x-a[0])*dz-(z-a[1])*dx)/length;
               const half=Math.sqrt(Math.max(0,radius*radius-perpendicular*perpendicular));
-              for(const t of [Math.max(0,(along-half)/length),Math.min(1,(along+half)/length)]){
-                if(t>=0&&t<=1)top=Math.max(top,height(a[0]+t*dx,a[1]+t*dz)+bias);
+              const start=Math.max(0,(along-half)/length),end=Math.min(1,(along+half)/length);
+              // A contact interval can cross a Seattle DEM triangle seam.
+              // Retain the KAIST projection and endpoint checks; sample
+              // between the projection and each endpoint to catch an
+              // interior ridge missed by endpoint-only sampling. This is
+              // a local approximation, not an exact DEM triangle traversal.
+              if(start<=end){
+                for(const t of new Set([start,(start+u)*.5,(u+end)*.5,end])){
+                  if(t>=0&&t<=1&&t!==u)top=Math.max(top,height(a[0]+t*dx,a[1]+t*dz)+bias);
+                }
               }
             }
           }
