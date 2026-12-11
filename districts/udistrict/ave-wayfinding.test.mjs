@@ -307,3 +307,31 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
  assert.equal(shaderFor(shaded.group.children[0].material).uniforms.uwCloudStrength.value,.2);
  plain.dispose();shaded.dispose();incomplete.dispose();
 }
+
+ // Keep the sign envelope clear of mapped pedestrian and bicycle crossing
+ // approaches even outside the narrow travel ribbon. Synthetic fixture.
+{
+ const origin=[-122.308,47.655],bounds=[-30,-30,30,30];
+ const dem={origin,bounds,grid:{x:-30,z:-30,dx:4,dz:4,nx:16,nz:16,verticalDatum:'NAVD88',heights:Array(256).fill(20)}};
+ const road=(id,name,points,highway='residential',tags={})=>({id,points,tags:{name,highway,...tags}});
+ const world={origin,bounds,roads:[
+  road(1,'University Way Northeast',[[0,-25],[0,0],[0,25]]),
+  road(2,'Northeast Test Street',[[-25,0],[0,0],[25,0]]),
+  road(3,'',[[6,4],[6,25]],'footway',{footway:'sidewalk'})
+ ],buildings:[]};
+ const surface={height:(x,z)=>triangleHeight(dem.grid,dem.grid.heights,x,z),wet:()=>false};
+ const plan=w=>planAveWayfinding(w,surface,dem,()=>false);
+ const base=plan(world);
+ assert.equal(base.length,1);
+ const s=base[0],p=[s.x+1.6,s.z],q=[s.x+2.6,s.z];
+ for(const [kind,tags] of [['footway',{footway:'crossing',width:'0.6'}],['cycleway',{cycleway:'crossing',width:'0.6'}]]){
+  const crossing=road(4,'',[p,q],kind,tags);
+  const alternate=plan({...world,roads:[...world.roads,crossing]});
+  assert.equal(alternate.length,1);
+  assert.ok(alternate[0].x!==s.x||alternate[0].z!==s.z);
+  assert.ok([p,q].every(v=>Math.hypot(alternate[0].x-v[0],alternate[0].z-v[1])>=.3+1.5+.75));
+  for(const grade of [{bridge:'yes'},{tunnel:'yes'},{layer:'1'}]){
+   assert.deepEqual(plan({...world,roads:[...world.roads,{...crossing,tags:{...crossing.tags,...grade}}]}),base);
+  }
+ }
+}
