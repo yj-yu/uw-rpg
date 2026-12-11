@@ -51,5 +51,31 @@ export function quadPetalSurface(height,lawns,walks) {
   // Conservative maximum visual step above the bare DEM. The petal pose
   // uses this only to decide when its existing radius samples are needed.
   surface.maxOverlayRise=walks.length?QUAD_WALK_BIAS:lawns.length?QUAD_LAWN_BIAS:0;
+  // A narrow corner or small paved island may lie inside the card radius
+  // without covering any of the eight fixed perimeter samples. Use the
+  // same clamped segment projection as KAIST campus-planting.js
+  // (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5), against the actual
+  // mapped rings already indexed above. Keep the DEM sampler authoritative.
+  surface.overlayContact=(x,z,radius)=>{
+    let top=-Infinity;
+    const seen=new Set();
+    for(let i=Math.floor((x-radius)/cell);i<=Math.floor((x+radius)/cell);i++)
+      for(let j=Math.floor((z-radius)/cell);j<=Math.floor((z+radius)/cell);j++){
+        for(const item of buckets.get(key(i,j))??[]){
+          if(seen.has(item))continue;
+          seen.add(item);
+          const {ring,bias,minX,maxX,minZ,maxZ}=item;
+          if(x+radius<minX||x-radius>maxX||z+radius<minZ||z-radius>maxZ)continue;
+          if(contains(x,z,ring))top=Math.max(top,height(x,z)+bias);
+          for(let k=0,l=ring.length-1;k<ring.length;l=k++){
+            const a=ring[l],b=ring[k],dx=b[0]-a[0],dz=b[1]-a[1];
+            const u=Math.min(1,Math.max(0,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+            const px=a[0]+u*dx,pz=a[1]+u*dz;
+            if(Math.hypot(x-px,z-pz)<=radius+eps)top=Math.max(top,height(px,pz)+bias);
+          }
+        }
+      }
+    return top;
+  };
   return surface;
 }
