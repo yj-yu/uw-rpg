@@ -907,6 +907,37 @@ export function villageGardenSites(world,blocked,height,gardenBlocked=villageGar
    if(free(x,z,radius)){sites.push({id:area.id,x,z,y:height(x,z),radius,h,turn:random(),tone:random()});added++;}
   }
  }
+ // KAIST campus-garden-flowers.js (blob 8e2d9a1fe3323e0308bf02567743370986da318c)
+ // uses a 2.2 m garden grid with centred jitter. Reuse that sampling for
+ // small ornamental grass clumps in gaps of the broader mapped gardens.
+ // Keep every existing plant and its random sequence; retain the 2.5 m
+ // spacing, exact parcel/occupancy checks and existing global instance cap.
+ for(const area of areas){
+  if(sites.length>=limit)break;
+  const b=ringBounds(area.points),radius=.48,h=.48,grid=2.2;
+  if(villageRingTwiceArea(b.ring)/2<4*step*step)continue;
+  const x0=Math.max(b.minX,center[0]-RADIUS),x1=Math.min(b.maxX,center[0]+RADIUS);
+  const z0=Math.max(b.minZ,center[1]-RADIUS),z1=Math.min(b.maxZ,center[1]+RADIUS);
+  if(x0>=x1||z0>=z1)continue;
+  // Cap the lattice to the same 33-by-33 work budget as the earlier infill.
+  const dx=Math.max(grid,(x1-x0)/33),dz=Math.max(grid,(z1-z0)/33),candidates=[];
+  for(let iz=0;iz<33;iz++)for(let ix=0;ix<33;ix++){
+   const x=x0+(ix+.5)*dx,z=z0+(iz+.5)*dz;
+   if(x>=x1||z>=z1)continue;
+   const px=x+(random()-.5)*dx*.5,pz=z+(random()-.5)*dz*.5;
+   const hit=ringClearance(px,pz,b.ring);
+   if(hit.inside&&hit.edge>=radius+.15)candidates.push({x:px,z:pz,edge:hit.edge});
+  }
+  candidates.sort((a,b)=>b.edge-a.edge);
+  let added=0;
+  for(const {x,z} of candidates){
+   if(sites.length>=limit||added>=2)break;
+   if(!free(x,z,radius))continue;
+   // Reuse the existing KAIST blade batch (tone >= .68), not a new asset.
+   sites.push({id:area.id,x,z,y:height(x,z),radius,h,turn:random(),tone:.68+random()*.32,infill:true});
+   added++;
+  }
+ }
  return sites;
 }
 // Direct shrub-only extraction of KAIST campus-planting.js foliage(false),
