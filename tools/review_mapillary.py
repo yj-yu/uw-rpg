@@ -72,6 +72,32 @@ def select_candidates(candidates):
     return selected
 
 
+def valid_image_id(ident):
+    """Use the same positive ASCII ID rule as the SNU evidence importer."""
+    return (isinstance(ident, str) and ident.isascii()
+            and ident.isdigit() and bool(ident.strip("0")))
+
+
+def index_images(images):
+    """Keep the first usable observation per ID for both ranking and review.
+
+    Duplicate snapshot rows must not attach a different GPS position or
+    heading to a ranked candidate. Unusable observations cannot shadow a
+    later valid one. This is not a claim of verified facade visibility.
+    """
+    indexed = {}
+    for row in images:
+        if not isinstance(row, dict):
+            continue
+        value = row.get("id")
+        if type(value) not in (str, int):
+            continue
+        ident = str(value)
+        if valid_image_id(ident) and ident not in indexed and image_coordinates(row) is not None:
+            indexed[ident] = row
+    return indexed
+
+
 def pos(row, origin):
     c = image_coordinates(row)
     if c is None:
@@ -89,9 +115,9 @@ def camera_heading(row):
 
 def candidates(world, images):
     bins=defaultdict(list)
-    for row in images:
+    for row in index_images(images).values():
         p=pos(row,world["origin"])
-        if p and str(row.get("id","")).isdigit():
+        if p is not None:
             bins[(math.floor(p[0]/100),math.floor(p[1]/100))].append((row,p))
     result=[]
     for b in world["buildings"]:
@@ -211,7 +237,7 @@ def review_selection(matches, limit):
 def fetch_metadata(ident,token):
     # Apply the upstream SNU query response identity check (see provenance
     # above) to the detail endpoint before associating a JPEG with GPS data.
-    if not isinstance(ident, str) or not ident.isascii() or not ident.isdigit() or not ident.strip("0"):
+    if not valid_image_id(ident):
         raise ValueError("invalid image ID")
     q=urlencode({"fields":"id,creator,thumb_1024_url,captured_at,camera_type"})
     req=Request("https://graph.mapillary.com/"+ident+"?"+q,headers={"Authorization":"OAuth "+token})
@@ -237,8 +263,8 @@ def main():
                               json.loads(Path("data/landmark-sites.json").read_text()),
                               json.loads(Path("assets/buildings/campus/landmarks.json").read_text()))
     images=json.loads((root/"mapillary.json").read_text())["images"]
-    image_by_id={str(row.get("id")):row for row in images}
-    matches=candidates(world,images)
+    image_by_id=index_images(images)
+    matches=candidates(world,image_by_id.values())
     (root/"building-candidates.json").write_text(json.dumps({"note":"Unreviewed geometric candidates; not verified facade visibility.","buildings":matches},ensure_ascii=False))
     print("Buildings with nearby photo candidates:",len(matches))
     selected=review_selection(matches,a.limit)

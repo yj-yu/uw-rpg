@@ -400,7 +400,10 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const row=create('div');row.className='gm-sec';const count=create('p');
    row.append(create('h3',route.name),create('p',route.story),count);
    const meter=create('progress');meter.max=route.stops.length;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');row.append(meter);
-   const suggestedNote=create('p'),missingNote=create('p');row.append(suggestedNote,missingNote);
+   // SNU tour.js tabRoutes exposes individual stops as buttons (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
+   // Make the existing UW suggested-stop label actionable without starting guidance.
+   const suggestedNote=create('button'),missingNote=create('p');suggestedNote.type='button';row.append(suggestedNote,missingNote);
+   suggestedNote.onclick=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();const card=nextRallyCard(route,stamps,landmarks);if(card)detail(card,route.id);};
    const follow=create('button');follow.type='button';
    follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);refreshGuidance();refreshRoutes?.()};row.append(follow);
    const stops=route.stops.map(id=>{const card=LORE.find(c=>c.id===id),b=create('button'),note=create('p');b.type='button';b.onclick=()=>detail(card,route.id);if(returnTarget?.routeId===route.id&&returnTarget.cardId===card.id)returnFocus={row,button:b};row.append(b,note);return [card,b,note]});
@@ -435,7 +438,9 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     const display=visible?'':'none';if(row.style.display!==display)row.style.display=display;
     const missing=stops.filter(([card])=>!stamps[card.id]&&!available(card)).length;
     setText(count,n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':''));if(meter.value!==n)meter.value=n;
-    suggestedNote.hidden=!suggested;setText(suggestedNote,suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'');
+    const restoreSuggestedFocus=!suggested&&document.activeElement===suggestedNote;
+    suggestedNote.hidden=suggestedNote.disabled=!suggested;setText(suggestedNote,suggested?'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title):'');
+    if(restoreSuggestedFocus)stops[0]?.[1].focus?.({preventScroll:true});
     missingNote.hidden=!missing;setText(missingNote,missing?missing+' remaining map '+(missing===1?'stop is':'stops are')+' unavailable in this build.':'');
     const isActive=active===route;setText(follow,isActive?'Stop following':n===route.stops.length?'Completed: '+route.name:!suggested?'Unavailable: '+route.name:'Follow '+route.name);
     const disabled=!isActive&&!suggested,restoreFollowFocus=disabled&&document.activeElement===follow;
