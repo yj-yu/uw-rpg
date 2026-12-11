@@ -8,6 +8,7 @@ import {resolve} from 'node:path';
 import {packWestSlate} from './pack-suzzallo-west-slate.mjs';
 import {weldSuzzallo,verifyWeld} from './weld-suzzallo-vertices.mjs';
 import {verifySuzzalloRuntimeFootprint} from './verify-suzzallo-runtime-footprint.mjs';
+import {verifyWestSlateFit} from './verify-suzzallo-west-slate-fit.mjs';
 import {verifyRoofCollisionFit} from './verify-suzzallo-live-roof.mjs';
 import {atomicReplace} from './stage-suzzallo-replacement.mjs';
 import {addLandmarkSites} from '../../../systems/landmark-sites.js';
@@ -54,7 +55,8 @@ export function buildPrebuiltSlate({native,base,welded,slate,world,sites,manifes
  const live=addLandmarkSites(world,sites).buildings.find(b=>String(b.id)==='relation/2955450');
  const fit=verifyRoofCollisionFit(packed.out,live,placement.center);
  fail(fit.liveRoofVertices===6145&&fit.liveRoofTriangles===4719,'Unexpected south roof geometry');
- return {out:packed.out,report:{...p,...fit,...runtime,checkedCorners:checked.report.checkedCorners,storedVertices:checked.report.afterVertices}};
+ const west=verifyWestSlateFit(packed.out,live,placement.center);
+ return {out:packed.out,report:{...p,...fit,...west,...runtime,checkedCorners:checked.report.checkedCorners,storedVertices:checked.report.afterVertices}};
 }
 export function readPrebuiltInputs(read){
  const raw=Object.fromEntries(Object.entries(paths).map(([key,path])=>[key,read(path)]));
