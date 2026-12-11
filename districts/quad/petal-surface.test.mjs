@@ -1,0 +1,58 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {quadPetalSurface,QUAD_LAWN_BIAS,QUAD_WALK_BIAS} from './petal-surface.mjs';
+import {visibleWalkPolygons} from './walk-boundary.mjs';
+import {posePetal} from './petal-pose.mjs';
+
+const square=(x,z,w)=>[[x,z],[x+w,z],[x+w,z+w],[x,z+w],[x,z]];
+const height=(x,z)=>3+x*.01-z*.02;
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9);
+test('visible Quad contact follows the DEM plus only the actual top overlay',()=>{
+  const lawn=square(-8,-8,16),walk=square(-2,-2,4);
+  const before=JSON.stringify([lawn,walk]);
+  const surface=quadPetalSurface(height,[lawn],[walk]);
+  close(surface(0,0),height(0,0)+QUAD_WALK_BIAS);
+  close(surface(7,0),height(7,0)+QUAD_LAWN_BIAS);
+  close(surface(9,0),height(9,0));
+  close(surface(-8,-8),height(-8,-8)+QUAD_LAWN_BIAS);
+  close(surface(2,0),height(2,0)+QUAD_WALK_BIAS);
+  close(surface(2.00001,0),height(2.00001,0)+QUAD_LAWN_BIAS);
+  assert.equal(JSON.stringify([lawn,walk]),before);
+});
+test('concave lawns, open walk rings, bucket boundaries and missing DEM retain their semantics',()=>{
+  const lawn=[[0,0],[16,0],[16,4],[4,4],[4,16],[0,16],[0,0]];
+  const walk=[[-8,-4],[0,-4],[0,4],[-8,4]];
+  const surface=quadPetalSurface((x,z)=>x===99?NaN:height(x,z),[lawn],[walk]);
+  close(surface(8,8),height(8,8));
+  close(surface(8,2),height(8,2)+QUAD_LAWN_BIAS);
+  close(surface(-8,0),height(-8,0)+QUAD_WALK_BIAS);
+  close(surface(0,2),height(0,2)+QUAD_WALK_BIAS);
+  assert.ok(Number.isNaN(surface(99,0)));
+});
+test('a falling petal clears the drawn brick instead of fading under it',()=>{
+  const surface=quadPetalSurface(()=>0,[],[square(-8,-8,16)]);
+  const row={x:0,z:0,phase:0,size:.04,speed:.1,angle:0,reach:2,anchorY:2};
+  const object=()=>{const o={};for(const key of ['position','rotation','scale'])o[key]={set(...v){this.v=v;}};return o;};
+  const bare=object(),paved=object();
+  posePetal(row,9.8,()=>0,bare);
+  posePetal(row,9.8,surface,paved);
+  assert.ok(paved.position.v[1]-bare.position.v[1]>.12);
+  assert.ok(paved.position.v[1]>=QUAD_WALK_BIAS+.75*row.size);
+  assert.ok(paved.scale.v[0]>0);
+  // The anchored release remains exactly at the original blossom center.
+  posePetal(row,0,surface,paved);
+  close(paved.position.v[1],row.anchorY);
+});
+test('actual Seattle mapped walk polygons select the existing brick offset at their interiors',()=>{
+  const world=JSON.parse(readFileSync(new URL('../../data/world.json',import.meta.url),'utf8'));
+  const walks=visibleWalkPolygons(world.roads);
+  const surface=quadPetalSurface(height,[],walks);
+  assert.ok(walks.length>=71);
+  for(const ring of walks){
+    const x=ring.reduce((s,p)=>s+p[0],0)/ring.length;
+    const z=ring.reduce((s,p)=>s+p[1],0)/ring.length;
+    close(surface(x,z),height(x,z)+QUAD_WALK_BIAS);
+  }
+  close(surface(10000,10000),height(10000,10000));
+});

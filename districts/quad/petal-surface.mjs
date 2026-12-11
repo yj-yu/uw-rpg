@@ -1,0 +1,51 @@
+// Visual-only contact with the existing Quad overlays, never a physics height.
+// The point-in-ring test is directly adapted from maintainer-authorized
+// KAIST campus-planting.js (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5); no donor geography.
+// Keep these offsets in sync with the actual Quad ground mesh; they are
+// rendering depth biases, not surveyed Seattle curb heights.
+export const QUAD_LAWN_BIAS=.075;
+export const QUAD_WALK_BIAS=.123;
+
+function contains(x,z,p) {
+  let yes=false;
+  for(let i=0,j=p.length-1;i<p.length;j=i++){
+    const a=p[j],b=p[i];
+    // Include a shared edge in the higher overlay, even at a polygon seam.
+    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    if(len>0 && Math.abs(dx*(z-a[1])-dz*(x-a[0]))<=1e-7*len &&
+      x>=Math.min(a[0],b[0])-1e-7 && x<=Math.max(a[0],b[0])+1e-7 &&
+      z>=Math.min(a[1],b[1])-1e-7 && z<=Math.max(a[1],b[1])+1e-7)return true;
+    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) yes = !yes;
+  }
+  return yes;
+}
+
+// Index existing mapped rings once, not on every petal frame. The 8 m
+// bucket size is only a lookup acceleration; it never changes a boundary.
+export function quadPetalSurface(height,lawns,walks) {
+  const buckets=new Map(),cell=8,eps=1e-7;
+  const key=(i,j)=>i+','+j;
+  for(const [rings,bias] of [[walks,QUAD_WALK_BIAS],[lawns,QUAD_LAWN_BIAS]]){
+    for(const ring of rings){
+      const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+      const minX=Math.min(...xs)-eps,maxX=Math.max(...xs)+eps;
+      const minZ=Math.min(...zs)-eps,maxZ=Math.max(...zs)+eps;
+      const item={ring,bias,minX,maxX,minZ,maxZ};
+      for(let i=Math.floor(minX/cell);i<=Math.floor(maxX/cell);i++)
+        for(let j=Math.floor(minZ/cell);j<=Math.floor(maxZ/cell);j++){
+          const k=key(i,j);
+          if(!buckets.has(k))buckets.set(k,[]);
+          buckets.get(k).push(item);
+        }
+    }
+  }
+  return (x,z)=>{
+    const base=height(x,z);
+    if(!Number.isFinite(base)||!Number.isFinite(x)||!Number.isFinite(z))return base;
+    const items=buckets.get(key(Math.floor(x/cell),Math.floor(z/cell)));
+    if(items)for(const {ring,bias,minX,maxX,minZ,maxZ} of items){
+      if(x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ&&contains(x,z,ring))return base+bias;
+    }
+    return base;
+  };
+}

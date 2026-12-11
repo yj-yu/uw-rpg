@@ -9,6 +9,7 @@ import {brickMortarAt,brickTintIndex,brickReliefTexture} from '../districts/quad
 import {turfBlade} from '../districts/quad/turf-detail.mjs';
 import {quadLawnTint} from '../districts/quad/lawn-tint.mjs';
 import {applyQuadGroundNormals} from '../districts/quad/ground-normals.mjs';
+import {quadPetalSurface,QUAD_LAWN_BIAS,QUAD_WALK_BIAS} from '../districts/quad/petal-surface.mjs';
 
 const LAWN_IDS = new Set([
   835345013,835345014,835345015,835345016,835345017,835345018,835345019,835345020,
@@ -77,7 +78,7 @@ function groundCover(T, group, rings, height, ground, paved) {
   if (!p.count || (draped.index && draped.index.count < 3)) { draped.dispose(); return; }
   // The park polygon covers the same DEM triangles below these individual lawns.
   // Separate their depth from the broader park mesh and the ordinary path strips.
-  const bias = paved ? .123 : .075;
+  const bias = paved ? QUAD_WALK_BIAS : QUAD_LAWN_BIAS;
   for (let i = 0; i < p.count; i++) {
     const x=p.getX(i), z=p.getZ(i), [u,v]=toQuad([x,z]);
     p.setY(i,height(x,z)+bias);
@@ -99,6 +100,7 @@ function groundCover(T, group, rings, height, ground, paved) {
   const mesh=new T.Mesh(draped,material);
   mesh.name=paved ? 'Liberal Arts Quad brick walks' : 'Liberal Arts Quad mapped lawns';
   group.add(mesh);
+  return true;
 }
 
 function yoshinoTree(node) {
@@ -136,13 +138,16 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
   const walks=visibleWalkPolygons(data.roads);
   const group=new T.Group();
   group.name='Liberal Arts Quad landscape';
-  groundCover(T,group,lawns,height,ground,false);
-  groundCover(T,group,walks,height,ground,true);
+  const lawnDrawn=groundCover(T,group,lawns,height,ground,false);
+  const walkDrawn=groundCover(T,group,walks,height,ground,true);
   const petalAnchors=addFloweringCherryGrove(T,group,grove,height,point=>{
     const [u,v]=toQuad(point);return v>0 && v<41 && u<49 ? .69 : .95;
   }, mesh=>createQuadBloomLOD(T,mesh,treeSectorLOD),addCherryTwigs);
   applyQuadBarkDetail(T,group,diffuseTexture,randomSource);
-  const petals=cherryPetals(T,group,grove,height,petalAnchors);
+  // Only falling petals contact the visible overlays; trunks, paths and
+  // every collision/terrain consumer continue using the original DEM.
+  const petalHeight=quadPetalSurface(height,lawnDrawn?lawns:[],walkDrawn?walks:[]);
+  const petals=cherryPetals(T,group,grove,petalHeight,petalAnchors);
   if (group.children.length) scene.add(group);
   stats.trees=grove.length;
   stats.lawns=lawns.length;
