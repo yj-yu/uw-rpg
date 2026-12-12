@@ -2421,3 +2421,32 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  baseline.dispose();baseline.geometry.dispose();baseline.material.dispose();
  console.log('Village blade batches reject failed cardinal DEM probes without moving valid instances');
 }
+
+
+// Final blade grade uses the existing eight-direction SNU support guard,
+// including diagonal DEM holes beyond the narrower donor mesh footprint.
+{
+ const sites=[0,4,8].map(x=>({x,z:0,y:2,radius:.48,h:.6,turn:.3,tone:.8}));
+ const d=.5*Math.SQRT1_2,flat=()=>2,clear=()=>false;
+ const baseline=addVillageGardenTufts(T,new T.Scene(),sites,flat,clear);
+ assert(baseline&&baseline.count===3);
+ for(const height of [
+  (x,z)=>x===4+d&&z===d?NaN:2,
+  (x,z)=>x===4-d&&z===-d?Infinity:2,
+  (x,z)=>x===4.5&&z===0?2.3:x===3.5&&z===0?1.7:2,
+  (x,z)=>x===4+d&&z===d?2.3:x===4-d&&z===-d?1.7:2
+ ]){
+  const scene=new T.Scene(),mesh=addVillageGardenTufts(T,scene,sites,height,clear);
+  assert(mesh&&mesh.count===2);
+  assert.deepEqual(mesh.userData.sites,[sites[0],sites[2]]);
+  assert.equal(scene.children.length,1);
+  const a=new T.Matrix4(),b=new T.Matrix4();
+  for(const [i,j] of [[0,0],[1,2]]){
+   mesh.getMatrixAt(i,a);baseline.getMatrixAt(j,b);
+   assert.deepEqual(a.elements,b.elements);
+  }
+  mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();
+ }
+ baseline.dispose();baseline.geometry.dispose();baseline.material.dispose();
+ console.log('Village blade final support rejects diagonal DEM holes and excessive opposite-edge relief');
+}
