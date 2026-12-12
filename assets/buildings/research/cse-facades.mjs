@@ -1510,7 +1510,15 @@ export function researchPlan(b) {
    const {u,v}=chosen;
    const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,x:(u+a)*ux+(v+b)*nx,y:h+y,z:(u+a)*uz+(v+b)*nz,w,ht,d,angle:angle+rot,roofFixture:true,allenPenthouse:kind});
    part("metal",0,0,.74,w,1.48,d,0,"core");
-   part("metal",0,0,1.54,w+.24,.12,d+.24,0,"cap");
+   // A shallow shadow line under the folded crown, inspired by the dark
+   // reveal beneath Allen's photographed metal cladding. The roof detail
+   // itself is estimated. Preserve the original 24.24 x 8.24 x .12 m envelope.
+   part("metal",0,0,1.56,w+.24,.08,d+.24,0,"cap");
+   part("metal",0,0,1.50,w,.04,d,0,"capUnderCore");
+   for(const side of [-1,1]){
+    part("black",0,side*(d/2+.06),1.50,w+.24,.04,.12,0,"capUnderLong");
+    part("black",side*(w/2+.06),0,1.50,d,.04,.12,Math.PI/2,"capUnderEnd");
+   }
    // Continuous folded base flashing closes the 40 mm gap beneath the
    // raised standing seams. Estimated detail; reuse the dark metal batch.
    // Long strips span the corners; end strips meet them without overlap.
