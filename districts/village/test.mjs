@@ -1392,6 +1392,13 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   [[road([[-5,-5],[5,-5]],{highway:'service'})],0,0]
  ];
  for(const [roads,yaw,expected] of cases)assert(Math.abs(villageBenchYaw(roads,0,0,yaw)-expected)<1e-10);
+ // Three nearly equidistant segments: the closest rear/front tie must
+ // preserve the original facing independent of OSM iteration order.
+ const a=road([[-5,-4],[5,-4]]),b=road([[-5,4.0000008],[5,4.0000008]]),c=road([[-5,-4.0000016],[5,-4.0000016]]);
+ for(const order of [[a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a]])
+  assert.equal(villageBenchYaw(order,0,0,0),0);
+ assert.equal(villageBenchYaw([a,road([[-5,4.000003],[5,4.000003]])],0,0,0),Math.PI);
+
  for(let i=0;i<360;i++){
   const theta=i*Math.PI/180,fx=Math.sin(theta),fz=Math.cos(theta),sx=Math.cos(theta),sz=-Math.sin(theta);
   const back=road([[-fx*4-sx*2,-fz*4-sz*2],[-fx*4+sx*2,-fz*4+sz*2]]);
