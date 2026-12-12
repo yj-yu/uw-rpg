@@ -2592,3 +2592,27 @@ test('bioswale research remains desk-only when both local entries touch mapped w
   assert(p.story.includes('Desk research: compare the mapped land and water elevations in the journal only'));
   assert(!p.story.includes('Compare the mapped land and water elevations;'));
 });
+
+
+test('bioswale task stays desk-only when a partial NHD check preserves a valid point observation',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const other={name:'Other water',level:5.669,outer:[[25,19],[27,19],[27,21],[25,21],[25,19]],
+    holes:[[[40,40],[42,40],[42,42],[40,42],[40,40]]]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert(p.waterEvidence);assert(p.localEntryGuidance);
+  assert.equal(p.waterCheckStatus,'partial');
+  assert(p.story.includes('Desk research: the independent NHD polygon check is incomplete.'));
+  assert(!p.story.includes('Compare the mapped land and water elevations;'));
+});
+test('bioswale task stays desk-only on incomplete local topology with an alternative entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const other={name:'Other water',level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],
+    holes:[[[40,40],[42,40],[42,42],[40,42],[40,40]]]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert(p.waterEvidence);assert.equal(p.localEntryGuidance.label,'Alternative');
+  assert.equal(p.waterCheckStatus,'partial');
+  assert(p.story.includes('Desk research: the independent NHD polygon check is incomplete.'));
+  assert(!p.story.includes('Compare the mapped land and water elevations;'));
+});
