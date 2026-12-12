@@ -1848,7 +1848,9 @@ test('overlapping Lake Union parts cannot hide an independently mapped route cro
     const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
     assert.equal(p.waterEvidence,undefined);
     assert.deepEqual(p.waterApproachConflicts,['Alternative']);
-    assert(p.story.includes('Follow the mapped path'));
+    assert.equal(p.localEntryGuidance?.label,'Primary');
+    assert(p.story.includes('Model orientation only; not field directions.'));
+    assert(!p.story.includes('Follow the mapped path'));
     assert(!p.story.includes('Alternative validated local entry:'));
   }
 });
@@ -1873,7 +1875,9 @@ test('distant unresolved water holes do not suppress local dry route guidance',(
   const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[distant]});
   assert.equal(p.waterEvidence,undefined);
   assert.equal(p.waterApproachConflicts,undefined);
-  assert(p.story.includes('Follow the mapped path'));
+  assert.equal(p.localEntryGuidance?.label,'Primary');
+  assert(p.story.includes('Model orientation only; not field directions.'));
+  assert(!p.story.includes('Follow the mapped path'));
   assert(p.story.includes('Alternative validated local entry:'));
 });
 
@@ -1899,7 +1903,9 @@ test('distant malformed finite exterior does not suppress unrelated local guidan
   const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{outer,holes:[],level:5.669}]});
   assert.equal(p.waterEvidence,undefined);
   assert.equal(p.waterApproachConflicts,undefined);
-  assert(p.story.includes('Follow the mapped path'));
+  assert.equal(p.localEntryGuidance?.label,'Primary');
+  assert(p.story.includes('Model orientation only; not field directions.'));
+  assert(!p.story.includes('Follow the mapped path'));
   assert(p.story.includes('Alternative validated local entry:'));
 });
 
@@ -2029,7 +2035,9 @@ test('remote sparse NHD exterior does not suppress unrelated candidate routes',(
   assert.equal(p.waterEvidence,undefined);
   assert.equal(p.waterApproachConflicts,undefined);
   assert.equal(p.localEntryGuidance?.label,'Primary');
-  assert(p.story.includes('Follow the mapped path'));
+  assert.equal(p.localEntryGuidance?.label,'Primary');
+  assert(p.story.includes('Model orientation only; not field directions.'));
+  assert(!p.story.includes('Follow the mapped path'));
 });
 
 test('mapped OSM fragment length stays distinct from candidate chainage after water conflicts',()=>{
@@ -2674,4 +2682,32 @@ test('water elevation exercise is desk-only when all local entries touch the bou
   assert(p.waterEvidence);assert.equal(p.localEntryGuidance,null);
   assert(p.story.includes('Desk research: record the model ground and water elevation references in the journal only'));
   assert(!p.story.includes('Field task:'));
+});
+
+test('incomplete waterfront evidence replaces the original visit objective even with a surviving model entry',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const unresolved={name:'Other water',level:5.669,outer:[[25,19],[27,19],[27,21],[25,21],[25,19]],holes:[[[40,40],[42,40],[42,42],[40,42],[40,40]]]};
+  for(const terrain of [terrainStub(()=>7),{...terrainStub(()=>7),polygons:[lake,unresolved]}]){
+    const [p]=append([],w,open,terrain);
+    assert(p.localEntryGuidance);
+    assert(p.story.startsWith('Desk-based waterfront review: '+p.name));
+    assert(!p.story.includes('Collect a virtual shoreline observation'));
+    assert(!p.story.includes('Follow the mapped path'));
+    assert(p.story.includes('Model field notes (NAVD88)'));
+  }
+  const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert(q.story.startsWith('Collect a virtual shoreline observation'));
+  assert(q.story.includes('Follow the mapped path'));
+});
+test('partial water check with a conflicting primary retains the alternative for model review without instructing a visit',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const unresolved={name:'Other water',level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[[[40,40],[42,40],[42,42],[40,42],[40,40]]]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,unresolved]});
+  assert.equal(p.waterCheckStatus,'partial');
+  assert.equal(p.localEntryGuidance.label,'Alternative');
+  assert(p.story.includes('Alternative local candidate retained for model review only'));
+  assert(!p.story.includes('Local entry guidance: use only'));
+  assert(p.approachProfile.length&&p.alternativeApproachProfile.length);
 });
