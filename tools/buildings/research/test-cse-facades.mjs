@@ -1925,11 +1925,11 @@ for(const b of hits){
   const arms=atrium.filter(a=>a.pointAtrium==='clipArm');
   const seals=atrium.filter(a=>a.pointAtrium==='sillSeal');
   assert.equal(seals.length,1);
-  const seal=seals[0],fh=p.h/6;
+  const seal=seals[0],atriumFH=p.h/6;
   assert.equal(seal.mat,'black');assert.equal(seal.ht,.012);assert.equal(seal.d,.06);
-  assert(Math.abs(seal.y-seal.ht/2-fh)<1e-8);
-  assert(Math.abs(seal.y+seal.ht/2-(fh+.012))<1e-8);
-  const firstRow=ap.filter(a=>Math.abs(a.y-1.5*fh)<1e-8);
+  assert(Math.abs(seal.y-seal.ht/2-atriumFH)<1e-8);
+  assert(Math.abs(seal.y+seal.ht/2-(atriumFH+.012))<1e-8);
+  const firstRow=ap.filter(a=>Math.abs(a.y-1.5*atriumFH)<1e-8);
   assert.equal(firstRow.length,6);
   const su=a=>(a.x-seal.x)*Math.cos(seal.angle)-(a.z-seal.z)*Math.sin(seal.angle);
   const sv=a=>(a.x-seal.x)*Math.sin(seal.angle)+(a.z-seal.z)*Math.cos(seal.angle);
@@ -1939,6 +1939,25 @@ for(const b of hits){
    assert.equal(a.angle,seal.angle);
    assert(Math.abs(a.y-a.ht/2-(seal.y+seal.ht/2))<1e-8);
    assert(Math.abs(sv(a)+.02)<1e-8);
+  }
+  const sideSeals=atrium.filter(a=>a.pointAtrium==='sideSeal');
+  assert.equal(sideSeals.length,2);
+  const sideOrder=sideSeals.slice().sort((a,b)=>su(a)-su(b));
+  for(let i=0;i<2;i++){
+   const q=sideOrder[i],side=i===0?-1:1;
+   assert.equal(q.mat,'black');assert.equal(q.angle,seal.angle);
+   assert.equal(q.w,.012);assert.equal(q.d,seal.d);
+   assert(Math.abs(su(q)-side*(seal.w/2+q.w/2))<1e-8);
+   assert(Math.abs(sv(q))<1e-8);
+   assert(Math.abs(q.y-q.ht/2-atriumFH)<1e-8);
+   assert(Math.abs(q.y+q.ht/2-(p.h-.36))<1e-8);
+   // Same-plane existing panels must not interpenetrate the new seal.
+   for(const a of p.panels){
+    if(a===q||a.angle!==q.angle)continue;
+    assert(Math.abs(su(a)-su(q))+1e-7>=(a.w+q.w)/2||
+     Math.abs(sv(a)-sv(q))+1e-7>=(a.d+q.d)/2||
+     Math.abs(a.y-q.y)+1e-7>=(a.ht+q.ht)/2);
+   }
   }
   assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(arms.length,240);assert.equal(rails.length,5);
   // One recessed backing covers all internal vertical seams without moving panes.

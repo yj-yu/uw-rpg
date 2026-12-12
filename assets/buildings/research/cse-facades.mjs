@@ -626,6 +626,14 @@ export function researchPlan(b) {
         const low=fh+.012,high=h-.012;
         add("black",(first+last)*bay/2,(low+high)/2,(last-first)*bay-.024,high-low,.04,.04);
         panels.at(-1).pointAtrium="backing";
+        // Recessed half-joints at the two outer bay boundaries. Stop at
+        // the existing 360 mm roof edge cap, rather than intersecting it.
+        const sealTop=h-.36;
+        for(const side of [-1,1]){
+         const edgeT=side<0?first*bay+.006:last*bay-.006;
+         add("black",edgeT,(fh+sealTop)/2,.012,sealTop-fh,.06,.09);
+         panels.at(-1).pointAtrium="sideSeal";
+        }
        }
        const top=f===profile.floors-1;
        // Internal joints span 24 mm; the roof and sill terminate in

@@ -272,7 +272,7 @@ export function addLandcover(T,scene,data,height,blocked=()=>false,ground=null,g
  // Keep the source counts separate: proxy trees must never be reported as mapped nodes.
  const proxies=woodlandProxyPoints(areas,data.roads,blocked,[...unique,...guide].map(t=>t.point));
  for(const p of proxies)treeKinds[p.kind].push(p.point);
- addFloweringCherryGrove(T,scene,cherries,height,()=>.58);
+ addFloweringCherryGrove(T,scene,cherries,height,()=>.58,skyUniforms);
  const branchTrunk=stemGeometry(T,false),farTrunk=stemGeometry(T,true,true);
  const trunkMat=new T.MeshStandardMaterial({color:0x655044,roughness:1});
  // SNU render.js cloud projection (blob e0679459056295355aa10351d13bae1f41f12089)
