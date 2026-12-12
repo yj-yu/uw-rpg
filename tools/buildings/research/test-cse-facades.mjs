@@ -177,10 +177,16 @@ for(const b of hits){
    }
   }
   const pent=p.panels.filter(a=>a.allenPenthouse),core=pent.find(a=>a.allenPenthouse==='core'),cap=pent.find(a=>a.allenPenthouse==='cap');
-  assert.equal(pent.length,142);assert(core&&cap);
+  assert.equal(pent.length,147);assert(core&&cap);
   assert.equal(core.w,24);assert.equal(core.d,8);assert.equal(cap.w,24.24);assert.equal(cap.d,8.24);
   assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
   assert(Math.abs(cap.y+cap.ht/2-p.h-1.6)<1e-8);
+  const under=pent.filter(q=>q.allenPenthouse.startsWith('capUnder'));
+  const underCore=under.find(q=>q.allenPenthouse==='capUnderCore');
+  assert.equal(under.length,5);assert(underCore);
+  assert.equal(underCore.w,core.w);assert.equal(underCore.d,core.d);
+  assert(Math.abs(underCore.y-underCore.ht/2-p.h-1.48)<1e-8);
+  assert(Math.abs(underCore.y+underCore.ht/2-(cap.y-cap.ht/2))<1e-8);
   const pu=[Math.cos(core.angle),-Math.sin(core.angle)],pv=[Math.sin(core.angle),Math.cos(core.angle)];
   const flash=pent.filter(q=>q.allenPenthouse.startsWith('baseFlashing'));
   assert.equal(flash.length,4);
@@ -210,11 +216,25 @@ for(const b of hits){
    const a=(end?q.d:q.w)/2,b=(end?q.w:q.d)/2;
    return [u-a,u+a,v-b,v+b,q.y-q.ht/2,q.y+q.ht/2];
   };
+  for(const q of under){
+   const c=cornerBounds(q);
+   assert(Math.abs(c[4]-p.h-1.48)<1e-8);
+   assert(Math.abs(c[5]-(cap.y-cap.ht/2))<1e-8);
+   assert(c[0]>=-12.12-1e-8&&c[1]<=12.12+1e-8&&c[2]>=-4.12-1e-8&&c[3]<=4.12+1e-8);
+   if(q!==underCore)assert.equal(q.mat,'black');
+   for(const a of pent.filter(a=>a!==q)){
+    const b=cornerBounds(a);
+    assert(![0,2,4].every(i=>Math.min(c[i+1],b[i+1])-Math.max(c[i],b[i])>1e-8));
+   }
+  }
+  assert.equal(under.filter(q=>q.allenPenthouse==='capUnderLong').length,2);
+  assert.equal(under.filter(q=>q.allenPenthouse==='capUnderEnd').length,2);
+  assert(Math.abs(under.reduce((s,q)=>s+q.w*q.d,0)-cap.w*cap.d)<1e-8);
   for(const q of covers){
    const c=cornerBounds(q);
    assert.equal(q.mat,'shade');assert.equal(q.ht,1.44);
    assert(Math.abs(c[4]-p.h-.04)<1e-8);
-   assert(Math.abs(c[5]-(cap.y-cap.ht/2))<1e-8);
+   assert(Math.abs(c[5]-(underCore.y-underCore.ht/2))<1e-8);
    assert(c[0]>=-12.036-1e-8&&c[1]<=12.036+1e-8&&c[2]>=-4.036-1e-8&&c[3]<=4.036+1e-8);
    for(const a of pent.filter(a=>a!==q)){
     const b=cornerBounds(a);
@@ -226,7 +246,7 @@ for(const b of hits){
    assert(Math.abs(Math.abs(u)-12.018)<1e-7||Math.abs(Math.abs(v)-4.018)<1e-7);
    if(Math.abs(Math.abs(u)-12.018)<1e-7)assert(Math.abs(v/.5-Math.round(v/.5-.5)-.5)<1e-7);
    else assert(Math.abs(u/.5-Math.round(u/.5-.5)-.5)<1e-7);
-   assert(a.y+a.ht/2<=cap.y-cap.ht/2+1e-8);
+   assert(a.y+a.ht/2<=underCore.y-underCore.ht/2+1e-8);
   }
   for(let i=0;i<=97;i++)for(let j=0;j<=33;j++){
    const u=-12.12+24.24*i/97,v=-4.12+8.24*j/33;
