@@ -43,9 +43,21 @@ export function brickReliefPixels(size=128) {
   return pixels;
 }
 
+// Use the same Three.js r160 packed red bump / green roughness convention
+// as bark-detail.mjs. Mortar is matte; the exposed clay has subtle variation.
+// These are artistic roughness values, not measured Seattle material data.
+export function brickSurfacePixels(size=128) {
+  const pixels=brickReliefPixels(size);
+  for(let i=0;i<pixels.length;i+=4) {
+    const h=pixels[i];
+    pixels[i+1]=h===48?255:h===156?244:Math.round(226-(h-210)*.75);
+  }
+  return pixels;
+}
+
 export function brickReliefTexture(T) {
   const size=128;
-  const texture=new T.DataTexture(brickReliefPixels(size),size,size);
+  const texture=new T.DataTexture(brickSurfacePixels(size),size,size);
   texture.colorSpace=T.NoColorSpace;
   texture.wrapS=texture.wrapT=T.RepeatWrapping;
   texture.magFilter=T.LinearFilter;

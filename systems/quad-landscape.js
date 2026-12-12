@@ -90,10 +90,11 @@ function groundCover(T, group, rings, height, ground, paved, skyUniforms) {
   draped.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   draped.setAttribute('color',new T.Float32BufferAttribute(shade,3));
   draped.computeVertexNormals();
+  const brickSurface=paved?brickReliefTexture(T):null;
   const material = new T.MeshStandardMaterial({
     map:groundTexture(T,paved), roughness:.96, vertexColors:true, side:T.DoubleSide,
     // Visual-only shallow joint relief; no vertex displacement or collision changes.
-    ...(paved ? {bumpMap:brickReliefTexture(T),bumpScale:.012} : {}),
+    ...(brickSurface ? {bumpMap:brickSurface,roughnessMap:brickSurface,bumpScale:.012} : {}),
     polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:paved?-8:-4,
   });
   // Keep the same continuous DEM normal field as the surrounding terrain.

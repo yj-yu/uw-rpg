@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {quadGroundNoise} from './lawn-tint.mjs';
-import {brickMortarAt,brickJointDistance,brickTintIndex,brickReliefPixels,brickReliefTexture} from './brick-relief.mjs';
+import {brickMortarAt,brickJointDistance,brickTintIndex,brickReliefPixels,brickSurfacePixels,brickReliefTexture} from './brick-relief.mjs';
 
 function assertLattice(assert) {
   const pixels=brickReliefPixels();
@@ -104,4 +104,20 @@ test('herringbone joints and tint slots agree across both tile seams, including 
     assert.equal(brickTintIndex(x,y),brickTintIndex(x+128,y-128));
   }
   assert.throws(()=>brickReliefPixels(16),RangeError);
+});
+
+test('packed brick surface preserves every bump sample and separates clay from matte mortar',()=>{
+  const relief=brickReliefPixels(),packed=brickSurfacePixels();
+  const clay=new Set();
+  for(let i=0;i<relief.length;i+=4){
+    assert.equal(packed[i],relief[i]);
+    assert.equal(packed[i+2],relief[i+2]);
+    assert.equal(packed[i+3],255);
+    if(relief[i]===48)assert.equal(packed[i+1],255);
+    else if(relief[i]===156)assert.equal(packed[i+1],244);
+    else {assert.ok(packed[i+1]>=220&&packed[i+1]<=232);clay.add(packed[i+1]);}
+  }
+  assert.ok(clay.size>=5);
+  const T={DataTexture:class{constructor(data){this.data=data;}}};
+  assert.deepEqual(brickReliefTexture(T).data,packed);
 });
