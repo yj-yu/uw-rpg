@@ -2824,3 +2824,38 @@ test('inconsistent Lake Union model levels retain evidence but withhold field gu
   const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
   assert.equal(q.researchMode,'field');assert(q.waterEvidence);
 });
+
+
+test('missing level in a geometrically valid unrelated water record makes waterfront guidance journal-only',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const other={name:'Other water',outer:[[40,40],[42,40],[42,42],[40,42],[40,40]],holes:[]};
+  for(const level of [undefined,null,NaN,Infinity,'7']){
+    for(const polygons of [[lake,{...other,level}],[{...other,level},lake]]){
+      const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+      assert.equal(p.waterCheckStatus,'partial');
+      assert.equal(p.waterDatumIssue,'invalid-other-water-level');
+      assert.equal(p.researchMode,'journal');
+      assert.equal(p.localEntryGuidance,null);
+      assert(p.localEntryCandidate.points.length>=2);
+      assert(p.approachProfile.length);
+      assert.equal(p.waterEvidence,undefined);
+      assert(p.story.includes('another mapped water record lacks a finite model water level'));
+      assert(!p.story.includes('Follow the mapped path'));
+    }
+  }
+  const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,{...other,level:7}]});
+  assert.equal(q.researchMode,'field');assert(q.waterEvidence);
+});
+test('missing unrelated datum does not conceal its mapped crossing',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const crossing={name:'Other water',outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,crossing]});
+  assert.deepEqual(p.waterApproachConflicts,['Primary']);
+  assert.equal(p.waterCheckStatus,'partial');
+  assert.equal(p.localEntryCandidate.label,'Alternative');
+  assert.equal(p.localEntryGuidance,null);
+  assert.equal(p.researchMode,'journal');
+  assert(p.approachProfile.length&&p.alternativeApproachProfile.length);
+});
