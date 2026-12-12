@@ -14,9 +14,21 @@ export function applyQuadGroundNormals(T, geometry, ground) {
   if (!(dx > 0 && dz > 0 && Number.isFinite(dx) && Number.isFinite(dz))) return false;
   const out = new Float32Array(pos.count*3);
   const stride = nx+1;
+  // KAIST campus-surface-mesh emits separate clipped faces, so their
+  // shared vertices can repeat in the overlay buffer. Reuse the exact
+  // XZ sample within this call, without snapping or welding geometry.
+  const samples = new Map();
   for (let i=0; i<pos.count; i++) {
-    const u=Math.max(0,Math.min(nx,(pos.getX(i)-x0)/dx));
-    const v=Math.max(0,Math.min(nz,(pos.getZ(i)-z0)/dz));
+    const px=pos.getX(i), pz=pos.getZ(i);
+    // Infinity would otherwise clamp to an edge and silently receive an
+    // unrelated normal. Preserve the caller's fallback normal buffer.
+    if (!Number.isFinite(px) || !Number.isFinite(pz)) return false;
+    let column=samples.get(px);
+    if (!column) samples.set(px,column=new Map());
+    const cached=column.get(pz);
+    if (cached) { out.set(cached,3*i); continue; }
+    const u=Math.max(0,Math.min(nx,(px-x0)/dx));
+    const v=Math.max(0,Math.min(nz,(pz-z0)/dz));
     const col=Math.min(nx-1,Math.floor(u)), row=Math.min(nz-1,Math.floor(v));
     const a=u-col, b=v-row, nw=row*stride+col;
     const ne=nw+1, sw=nw+stride, se=sw+1;
@@ -27,7 +39,9 @@ export function applyQuadGroundNormals(T, geometry, ground) {
     const x=sample(k=>n.getX(k)), y=sample(k=>n.getY(k)), z=sample(k=>n.getZ(k));
     const length=Math.hypot(x,y,z);
     if (!(length>0 && Number.isFinite(length))) return false;
-    out[3*i]=x/length; out[3*i+1]=y/length; out[3*i+2]=z/length;
+    const normal=[x/length,y/length,z/length];
+    column.set(pz,normal);
+    out.set(normal,3*i);
   }
   geometry.setAttribute('normal',new T.BufferAttribute(out,3));
   return true;
