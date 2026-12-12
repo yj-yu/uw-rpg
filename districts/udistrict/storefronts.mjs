@@ -2,6 +2,9 @@ import {triangleHeight} from '../../systems/terrain.js';
 import {streetVisualWidth,sidewalkSigns,validStreetPath,streetRibbonPoints,markedCycleCrossing} from '../../systems/streets.js';
 import {validParcelRing} from '../../systems/landcover.js';
 import {footprintFoundation} from '../../systems/building-batches.js';
+// The older storefront candidate predates the shared UW cloud adapter.
+// A namespace import keeps that branch usable until integration onto main.
+import * as SeattleSky from '../../systems/seattle-sky.js';
 // District-only enhancement of the existing UW building batches. OSM mapped retail footprints, not photo-reconstructed facades.
 // Keep the planner and mesh generator on identical bay boundaries.
 function bayLayout(len){
@@ -920,10 +923,10 @@ export function groupedStorefrontIndices(groups,remap,vertexCount){
  return indices;
 }
 
-export function addStorefronts(T,scene,world,height,grid,batchedIds){
- return buildStorefrontMesh(T,scene,planStorefronts(world,batchedIds),height,grid);
+export function addStorefronts(T,scene,world,height,grid,batchedIds,skyUniforms=null){
+ return buildStorefrontMesh(T,scene,planStorefronts(world,batchedIds),height,grid,skyUniforms);
 }
-function buildStorefrontMesh(T,scene,plans,height,grid){
+function buildStorefrontMesh(T,scene,plans,height,grid,skyUniforms){
  const data=storefrontVertices(plans,height,grid);
  if(!data.ids.length)return {count:0,mesh:null,ids:[]};
  const g=new T.BufferGeometry();
@@ -959,6 +962,10 @@ function buildStorefrontMesh(T,scene,plans,height,grid){
  data.materialIndices.forEach((indices,i)=>{if(indices.length)g.addGroup(start,indices.length,i);start+=indices.length;});
  const materials=[{roughness:.85,metalness:0},{roughness:.36,metalness:.45},{roughness:.22,metalness:0}]
   .map(p=>new T.MeshStandardMaterial({...p,vertexColors:true,side:T.DoubleSide}));
+ // Share the exact live sky uniform objects with the existing UW building
+ // batches. All three groups are opaque MeshStandardMaterials, including
+ // the illustrative glass; no new shader or light is introduced.
+ for(const material of materials)SeattleSky.bindTerrainCloudShadow?.(T,material,skyUniforms);
  const mesh=new T.Mesh(g,materials);
  mesh.name='The Ave OSM street-facing frontage detail';scene.add(mesh);
  return {count:data.ids.length,mesh,ids:data.ids};
@@ -995,7 +1002,7 @@ export function supportsSolidTerrainMaterial(material){
   !(material.transparent===true&&material.opacity<=0);
 }
 const surveyedMounts=new WeakMap();
-export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
+export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds,skyUniforms=null){
  const previous=surveyedMounts.get(scene);
  // A caller can group an existing overlay below this scene. It is no
  // longer our direct child, but it is still rendered here. Do not build
@@ -1083,6 +1090,7 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
  const mounted=previous?.result.mesh.parent===scene;
  if(mounted&&!(previous.world===world&&previous.terrain===terrain&&previous.dem===dem&&
     previous.height===terrain.height&&previous.wet===terrain.wet&&previous.ground===terrain.ground&&
+    previous.skyUniforms===skyUniforms&&
     previous.position===pos&&previous.positionVersion===pos.version&&
     previous.index===index&&previous.indexVersion===index.version))return empty();
  // Even unchanged references can have invalid in-place terrain edits. Recheck
@@ -1171,9 +1179,9 @@ export function mountSurveyedStorefronts(T,scene,world,terrain,dem,batchedIds){
   }
   return previous.result;
  }
- const result=buildStorefrontMesh(T,scene,plans,terrain.height,g);
+ const result=buildStorefrontMesh(T,scene,plans,terrain.height,g,skyUniforms);
  if(result.mesh)result.mesh.layers.mask=groundMask;
- if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
+ if(result.mesh)surveyedMounts.set(scene,{world,terrain,dem,skyUniforms,height:terrain.height,wet:terrain.wet,ground:terrain.ground,
   position:pos,positionVersion:pos.version,index,indexVersion:index.version,planKey,surveyKey,result,
   geometry:result.mesh.geometry,renderState:overlayRenderState(result.mesh.geometry),materials:result.mesh.material.slice()});
  return result;
