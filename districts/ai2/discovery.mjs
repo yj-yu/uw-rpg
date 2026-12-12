@@ -999,6 +999,8 @@ function withFieldNotes(target) {
       // local NHD evidence. Keep the exercise in the existing journal.
       if(!target.waterEvidence)
         notes.push('Desk research: record the missing mapped water elevation reference; the available model evidence cannot establish runoff direction, treatment performance, or underwater depth.');
+      else if(target.waterCheckStatus!=='mapped-records')
+        notes.push('Desk research: the independent NHD polygon check is incomplete. Compare the available land and water elevations in the journal only; they cannot establish runoff direction, treatment performance, or underwater depth.');
       else if(!target.localEntryGuidance)
         notes.push('Desk research: compare the mapped land and water elevations in the journal only; they cannot establish runoff direction, treatment performance, or underwater depth.');
       else notes.push(context.fieldTask);
