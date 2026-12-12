@@ -1160,8 +1160,11 @@ export function addVillageGardenShrubs(T,scene,sites,material,height,blocked,sky
  mesh.count=placed.length;
  if(!mesh.count){mesh.dispose();geometry.dispose();if(!material)mesh.material.dispose();return null;}
  mesh.name='University Village mapped garden shrub proxies';mesh.userData.sites=placed;
- // SNU streetscape.js and KAIST riverPlants wooded meshes receive shadows.
- mesh.receiveShadow=true;
+ // Restore the authorized KAIST campus-planting.js batch(points, tree)
+ // roadside-shrub shadow flag (blob 5d69dc1e42a431b5d8ba34b53b29396334097ca5).
+ // The shared renderer still owns shadow-map quality/enablement. One existing
+ // shrub batch casts onto adjacent paving; grass blades remain receiver-only.
+ mesh.castShadow=mesh.receiveShadow=true;
  mesh.computeBoundingSphere();scene.add(mesh);return mesh;
 }
 
