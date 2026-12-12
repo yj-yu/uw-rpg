@@ -75,3 +75,15 @@ export function brickTintIndex(x,y,size=128) {
   const row=mod(b,n),relative=mod(a-b,n);
   return row*(n/2)+Math.floor(relative/4)*2+(relative%4===3?1:0);
 }
+
+// Mortar is a continuous material, not part of an individual fired brick.
+// Reuse the authorized SNU noise already adapted in lawn-tint.mjs.
+// Preserve the existing seeded per-pixel jitter and every clay-face tint.
+// The joint color variation is an artistic estimate, not surveyed imagery.
+export function brickColorTint(x,y,size,bricks,jitter) {
+  if (brickMortarAt(x,y)) {
+    const grain=quadGroundNoise(x/4,y/4,size/4);
+    return (grain-.5)*8+jitter*.5;
+  }
+  return bricks[brickTintIndex(x,y,size)]+jitter;
+}
