@@ -432,7 +432,10 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   const routeIntro=create('p','Collect stamps in any order. Follow a quest to guide you to the next available stop.');routeIntro.tabIndex=-1;body.append(routeIntro);
   // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
   // filter mounted rows by collection state, without rebuilding the quest list.
-  const questSelect=create('select'),questInput=create('input'),questResults=create('p');
+  const questSelect=create('select'),questInput=create('input'),questResults=create('p'),readySummary=create('p');
+  // SNU tour.js tabRoutes progress and codex-plus.js live availability, adapted to UW's shared stamps.
+  // Count a quiz only once across visible quests, even when several rallies reuse the same stamp.
+  readySummary.setAttribute('aria-label','Ready quizzes across shown quests');
   questSearchField=questInput;
   questInput.type='search';questInput.placeholder='Search quests, places or facts';questInput.setAttribute('aria-label','Search campus quests');questInput.setAttribute('aria-keyshortcuts','F /');
   const refreshQuestFilters=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();};
@@ -441,7 +444,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
   for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['ready','Quests with ready quizzes'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
   questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshQuestFilters();};
-  body.append(questInput,questSelect,questResults);
+  body.append(questInput,questSelect,questResults,readySummary);
   const summary=create('section');summary.setAttribute('aria-label','Quest milestones');
   const milestoneCount=create('p'),milestoneRows=codexMilestones(stamps).map(()=>create('p'));
   summary.append(create('h3','Quest milestones'),milestoneCount,...milestoneRows);body.append(summary);
@@ -451,7 +454,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const meter=create('progress');meter.max=route.stops.length;meter.style.width='100%';meter.setAttribute('aria-label',route.name+' stamp progress');row.append(meter);
    // SNU tour.js tabRoutes exposes individual stops as buttons (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1).
    // Make the existing UW suggested-stop label actionable without starting guidance.
-   const suggestedNote=create('button'),missingNote=create('p');suggestedNote.type='button';row.append(suggestedNote,missingNote);
+   const suggestedNote=create('button'),missingNote=create('p'),readyNote=create('p');suggestedNote.type='button';readyNote.setAttribute('aria-label','Ready quizzes in '+route.name);row.append(readyNote,suggestedNote,missingNote);
    suggestedNote.onclick=()=>{refreshStamps();refreshGuidance();refreshRoutes?.();const card=suggestedCard();if(card)detail(card,route.id,questFilter==='ready');};
    const follow=create('button');follow.type='button';
    follow.onclick=()=>{refreshStamps();if(active===route)setActive(null);else if(nextRallyCard(route,stamps,landmarks))setActive(route);refreshGuidance();refreshRoutes?.()};row.append(follow);
@@ -467,14 +470,16 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    // Gwanak codex-plus.js applyFilter includes descriptive clues alongside names.
    // UW searches the existing sourced facts too; no answer options or new save state.
    const hay=[route.name,route.story,...stops.flatMap(([card])=>[card.title,card.place,card.category,card.fact])].join(' ').toLowerCase();
-   return query=>{
+   return (query,visibleReady)=>{
     const n=routeProg(route,stamps),suggested=suggestedCard();
+    const readyCards=stops.filter(([card])=>!stamps[card.id]&&canEarn(card));
     const matchesStatus=questFilter==='all'||(questFilter==='unfinished'&&n<route.stops.length)||(questFilter==='ready'&&!!suggested)||(questFilter==='completed'&&n===route.stops.length)||(questFilter==='following'&&active===route);
     const visible=matchesStatus&&query.every(term=>hay.includes(term));
     // Keep SNU ui.js's Enter-to-open behavior, but distinguish a direct
     // card hit from a route-level hit (story or terms spanning multiple stops).
     // A visible route fallback must not shadow a later direct card match.
     if(visible){
+     for(const [card] of readyCards)visibleReady.add(card.id);
      if(active===route)activeQuestRowVisible=true;
      // Gwanak tour.js nextStop: a story/partial-route search should resume an unfinished mapped stop.
      // Exact card hits still win; completed routes remain readable via their first card.
@@ -496,6 +501,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     const display=visible?'':'none';if(row.style.display!==display)row.style.display=display;
     const missing=stops.filter(([card])=>!stamps[card.id]&&!available(card)).length;
     setText(count,n+' / '+route.stops.length+' stamps'+(n===route.stops.length?' · Quest complete!':''));if(meter.value!==n)meter.value=n;
+    setText(readyNote,readyCards.length+' ready '+(readyCards.length===1?'quiz':'quizzes'));
     const restoreSuggestedFocus=!suggested&&document.activeElement===suggestedNote;
     suggestedNote.hidden=suggestedNote.disabled=!suggested;setText(suggestedNote,suggested?(questFilter==='ready'?'Ready quiz: '+suggested.title:'Next suggested stop: '+(suggested.place&&!visited(suggested)?suggested.place:suggested.title)):'');
     if(restoreSuggestedFocus)stops[0]?.[1].focus?.({preventScroll:true});
@@ -515,7 +521,9 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const query=questSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
    questExactMatch=questRouteMatch=questFirstMatch=questFallbackMatch=null;
    activeQuestRowVisible=false;
-   const visibleCount=updates.reduce((n,update)=>n+Number(update(query)),0);
+   const visibleReady=new Set();
+   const visibleCount=updates.reduce((n,update)=>n+Number(update(query,visibleReady)),0);
+   setText(readySummary,visibleReady.size+' unique ready '+(visibleReady.size===1?'quiz':'quizzes')+' across shown quests');
    updateClearGuidance();
    setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
   };
