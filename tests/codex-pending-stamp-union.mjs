@@ -22,6 +22,8 @@ function test({LORE,mountCodex},assert){
   btn('All cards').click();open(b);
   answer(b);
   assert.ok(feedback().includes('Save unavailable'),'must not claim success while another stamp remains unsaved');
+  assert.ok(feedback().includes('Stamp already collected.'),'a durable stamp is not session-only just because other progress is pending');
+  assert.ok(!feedback().includes('collected for this session'),'do not mislabel a durable stamp');
   assert.equal(writes,2,'a repeated answer must attempt repair');
   assert.equal(btn('Retry stamp save').hidden,false);
   fail=false;answer(b);
