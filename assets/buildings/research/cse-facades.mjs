@@ -297,6 +297,10 @@ export function researchPlan(b) {
       // The photographed lower black fascia is deeper than the top rail.
       // Extend downward only; the existing glazing and upper contact stay fixed.
       add("iebTrim",t,cy-ht/2-.04,capWidth,.18,capDepth,capOffset);
+      // Estimated recessed drip edge under the projecting metal fascia.
+      // Keep its front and side edges inside the existing cap envelope.
+      add("iebTrim",t,cy-ht/2-.145,capWidth-.04,.03,.07,capFront-.055);
+      panels.at(-1).iebPopoutDrip=true;
      }else if(broad||door){
       // The wide flush glazing receives a dark perimeter as well as a center
       // mullion. Reuse the existing trim batch and keep the pane unchanged.
@@ -2182,6 +2186,15 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
     o.rotation.set(p.pitch||0,p.angle+(soffit?Math.PI/2:0),p.roll||0,'YXZ');
     o.scale.set(soffit?p.d:p.w,p.ht,soffit?p.w:p.d);
     o.updateMatrix();m.setMatrixAt(i,o.matrix);
+    // Vitro documents low-iron point-supported glass in the northeast atrium.
+    // Keep its lighter existing palette; gently vary the ordinary upper glazing
+    // in linear colour space using the existing instanced timber tint technique.
+    // This is an opaque artistic cue, not measured transmission or reflection.
+    if(profile.kind==="lsb"&&key==="lsbGlass"){
+     const hash=(Math.imul(Math.round(p.x*100),0x45d9f3b)^Math.imul(Math.round(p.z*100),0x119de1f3))>>>0;
+     const tone=p.pointAtrium==="pane"?1:.88+(hash%5)*.02;
+     m.setColorAt(i,new T.Color(tone,tone,tone));
+    }
     // Natural timber panels vary slightly in tone. Stable metric-coordinate
     // hashing avoids flicker or changing existing panels when a bay is added.
     // Keep canopy boards in the same batch and preserve their grain direction.
