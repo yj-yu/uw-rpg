@@ -1879,10 +1879,16 @@ function iebMasonry(T,wall){
   const noise=(u,v)=>{let h=Math.imul(u+1,0x45d9f3b)^Math.imul(v+1,0x119de1f3);h=Math.imul(h^(h>>>16),0x45d9f3b);return ((h^(h>>>16))>>>0)%17-8;};
   const grain=Math.round(noise(x,y)*.5+noise(x>>2,y>>2)*.5);
   const fine=Math.round(grain*.25);
-  const rgb=joint?[103,91,83]:honed?[83+tone+fine,65+tone+fine,59+tone+fine]:[126+tone+grain,95+tone+grain,79+tone+grain];
   const edge=Math.min(y%32-3,31-y%32,u%64-2,63-u%64);
-  const value=joint?45:edge===0?148:honed?211+fine:216+grain*3;
-  const rough=joint?240:honed?133+fine:230+grain;
+  // The architect's courtyard photo shows narrow, lighter mortar lines.
+  // Keep the metric bond and use a two-texel recessed shoulder rather than
+  // a single abrupt step. Values are illustrative, not measured samples.
+  const shade=edge===0?5:edge===1?2:0;
+  const face=honed?[83+tone+fine,65+tone+fine,59+tone+fine]:[126+tone+grain,95+tone+grain,79+tone+grain];
+  const rgb=joint?[132+fine,123+fine,112+fine]:face.map(v=>v-shade);
+  const value=joint?45:edge===0?116:edge===1?174:honed?211+fine:216+grain*3;
+  const faceRough=honed?133+fine:230+grain;
+  const rough=joint?240:edge<2?Math.round(faceRough+(240-faceRough)*(edge===0?.5:.25)):faceRough;
   const i=(y*width+x)*4;
   colors.set([...rgb,255],i);heights.set([value,value,value,255],i);roughness.set([rough,rough,rough,255],i);
  }

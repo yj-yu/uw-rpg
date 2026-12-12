@@ -2795,6 +2795,21 @@ for(const b of hits){
   assert(value(mat.roughnessMap,80,16)<value(mat.roughnessMap,16,16));
   assert(value(mat.bumpMap,16,0)<value(mat.bumpMap,16,16));
   assert.equal(value(mat.bumpMap,32,48),45);
+  // The mortar is lighter than both clay finishes, yet remains recessed.
+  // Top/bottom and side shoulders rise monotonically into the brick face.
+  for(const x of [16,80]){
+   assert(value(mat.map,x,1)>value(mat.map,x,3));
+   for(const ys of [[2,3,4,5],[32,31,30,29]]){
+    const relief=ys.map(y=>value(mat.bumpMap,x,y));
+    assert(relief.every((v,i)=>i===0||v>relief[i-1]));
+   }
+  }
+  for(const xs of [[1,2,3,4],[64,63,62,61],[65,66,67,68]]){
+   const relief=xs.map(x=>value(mat.bumpMap,x,16));
+   assert(relief.every((v,i)=>i===0||v>relief[i-1]));
+  }
+  assert(value(mat.roughnessMap,80,3)>value(mat.roughnessMap,80,4));
+  assert(value(mat.roughnessMap,80,4)>value(mat.roughnessMap,80,5));
   const sample=(t,x0)=>{const a=[];for(let y=6;y<26;y++)for(let x=x0+6;x<x0+58;x++)a.push(value(t,x,y));return a;};
   const span=a=>Math.max(...a)-Math.min(...a);
   assert(span(sample(mat.bumpMap,0))>span(sample(mat.bumpMap,64)));
