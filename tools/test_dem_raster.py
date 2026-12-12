@@ -108,6 +108,29 @@ class DEMTest(unittest.TestCase):
         self.assertEqual((meta['sourceBandScale'], meta['sourceBandOffset'], meta['sourceBandUnit']), (.1, 10, 'm'))
         self.assertEqual(meta['interpolatedCells'], 1)
 
+    def test_scaled_samples_survive_fill(self):
+        a = np.full((10, 10), 100, dtype='float32')
+        a[5, 5] = -9999
+        data, lo, hi, coverage = sample(a, scale=.123450001)
+        self.assertEqual(data['grid']['heights'][0], 12.35)
+        self.assertEqual(data['grid']['heights'][99], 12.35)
+        self.assertAlmostEqual(lo, 12.3450001, places=8)
+        self.assertAlmostEqual(coverage, .99)
+        self.assertEqual(data['demRaster']['interpolatedCells'], 1)
+        self.assertTrue(np.isfinite(data['grid']['heights']).all())
+
+    def test_scaled_samples_without_fill(self):
+        a = np.full((10, 10), 100, dtype='float32')
+        data, lo, hi, coverage = sample(a, scale=.123450001)
+        self.assertEqual(data['grid']['heights'], [12.35] * 100)
+        self.assertAlmostEqual(lo, 12.3450001, places=8)
+        self.assertEqual(coverage, 1)
+
+    def test_range_check_before_downcast(self):
+        a = np.full((10, 10), 100, dtype='float32')
+        with self.assertRaisesRegex(RuntimeError, 'implausible'):
+            sample(a, scale=3.00000001)
+
     def test_scaled_elevation_checks_physical_range(self):
         a = np.full((10, 10), 50, dtype='float32')
         with self.assertRaisesRegex(RuntimeError, 'implausible'):
