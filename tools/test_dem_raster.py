@@ -139,6 +139,33 @@ class DEMTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'implausible'):
                     sample(a)
 
+    def test_unmarked_nonfinite_samples_are_not_holes(self):
+        for value, nodata in ((np.nan, -9999), (np.inf, -9999),
+                              (-np.inf, -9999), (np.inf, np.nan)):
+            with self.subTest(value=value, nodata=nodata):
+                a = np.full((10, 10), 20, dtype='float32')
+                a[5, 5] = value
+                # Explicit all-valid mask reproduces a source that failed
+                # to flag the corrupt sample.
+                with self.assertRaisesRegex(RuntimeError, 'implausible'):
+                    sample(a, nodata=nodata, mask=np.ones_like(a))
+
+    def test_declared_nan_and_masked_nonfinite_samples_are_fillable(self):
+        for value, nodata, masked in ((np.nan, np.nan, False),
+                                      (np.inf, -9999, True),
+                                      (-9999, -9999, False)):
+            with self.subTest(value=value, nodata=nodata, masked=masked):
+                a = np.full((10, 10), 20, dtype='float32')
+                a[5, 5] = value
+                mask = np.ones_like(a)
+                if masked:
+                    mask[5, 5] = 0
+                data, lo, hi, coverage = sample(a, nodata=nodata, mask=mask)
+                self.assertEqual((lo, hi), (20, 20))
+                self.assertAlmostEqual(coverage, .99)
+                self.assertEqual(data['demRaster']['interpolatedCells'], 1)
+                self.assertEqual(data['grid']['heights'], [20] * 100)
+
     def test_decoding_overflow_is_not_a_hole(self):
         a = np.zeros((10, 10), dtype='float32')
         a[5, 5] = 2
