@@ -46,3 +46,25 @@ export function applyQuadGroundNormals(T, geometry, ground) {
   geometry.setAttribute('normal',new T.BufferAttribute(out,3));
   return true;
 }
+
+// Stage all heights before publishing a Quad overlay. Reuse the exact XZ
+// cache pattern in applyQuadGroundNormals and the existing Seattle sampler;
+// do not quantize, flatten or replace the shared KAIST-derived DEM.
+// Float32 validation matters because Three's position buffer uses Float32.
+export function stageQuadGroundHeights(pos,height,bias) {
+  const out=new Float32Array(pos.count);
+  const samples=new Map();
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=pos.getZ(i);
+    if(!Number.isFinite(x)||!Number.isFinite(z))return null;
+    let column=samples.get(x);
+    if(!column)samples.set(x,column=new Map());
+    if(!column.has(z)){
+      const y=Math.fround(height(x,z)+bias);
+      if(!Number.isFinite(y))return null;
+      column.set(z,y);
+    }
+    out[i]=column.get(z);
+  }
+  return out;
+}

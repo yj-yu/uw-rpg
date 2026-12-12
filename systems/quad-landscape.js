@@ -9,7 +9,7 @@ import {toQuad,visibleWalkPolygons} from '../districts/quad/walk-boundary.mjs';
 import {brickMortarAt,brickColorTint,brickReliefTexture} from '../districts/quad/brick-relief.mjs';
 import {turfBlade} from '../districts/quad/turf-detail.mjs';
 import {quadLawnTint} from '../districts/quad/lawn-tint.mjs';
-import {applyQuadGroundNormals} from '../districts/quad/ground-normals.mjs';
+import {applyQuadGroundNormals,stageQuadGroundHeights} from '../districts/quad/ground-normals.mjs';
 import {quadPetalSurface,QUAD_LAWN_BIAS,QUAD_WALK_BIAS} from '../districts/quad/petal-surface.mjs';
 
 const LAWN_IDS = new Set([
@@ -80,9 +80,13 @@ function groundCover(T, group, rings, height, ground, paved, skyUniforms) {
   // The park polygon covers the same DEM triangles below these individual lawns.
   // Separate their depth from the broader park mesh and the ordinary path strips.
   const bias = paved ? QUAD_WALK_BIAS : QUAD_LAWN_BIAS;
+  const heights=stageQuadGroundHeights(p,height,bias);
+  // Fail closed for this visual layer. Do not publish a partly invalid
+  // vertex buffer or advertise an invisible layer to falling petals.
+  if(!heights){draped.dispose();return;}
   for (let i = 0; i < p.count; i++) {
     const x=p.getX(i), z=p.getZ(i), [u,v]=toQuad([x,z]);
-    p.setY(i,height(x,z)+bias);
+    p.setY(i,heights[i]);
     uv.push(u/(paved?1.63:4.3),v/(paved?1.44:4.3));
     if (paved) shade.push(1,1,1);
     else shade.push(...quadLawnTint(x,z));
@@ -155,8 +159,8 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
   const petals=cherryPetals(T,group,grove,petalHeight,petalAnchors);
   if (group.children.length) scene.add(group);
   stats.trees=grove.length;
-  stats.lawns=lawns.length;
-  stats.walkSegments=walks.length;
+  stats.lawns=lawnDrawn?lawns.length:0;
+  stats.walkSegments=walkDrawn?walks.length:0;
   stats.petals=petals?.count??0;
   return {landcoverData,stats,update:petals?.update};
 }

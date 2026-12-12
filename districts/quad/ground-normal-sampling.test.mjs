@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applyQuadGroundNormals} from './ground-normals.mjs';
+import {applyQuadGroundNormals,stageQuadGroundHeights} from './ground-normals.mjs';
 
 // Minimal BufferAttribute adapter, with a counter on the DEM normal reads.
 const attribute=(array,read=()=>{})=>({count:array.length/3,
@@ -47,4 +47,27 @@ test('nearby coordinates stay separate and each invocation reads fresh terrain n
   assert.equal(reads(),36);
   assert.notEqual(first,geometry.attributes.normal);
   assert.deepEqual(first.array,geometry.attributes.normal.array);
+});
+
+test('Quad overlay elevations reuse exact shared coordinates and preserve Float32 output',()=>{
+  const points=[1,0,2,3,0,4,1,0,2,1.0001,0,2];
+  const pos=attribute(points);
+  let reads=0;
+  const h=(x,z)=>{reads++;return .42*x-.17*z;};
+  for(const bias of [.075,.123]){
+    reads=0;
+    const actual=stageQuadGroundHeights(pos,h,bias);
+    assert.equal(reads,3);
+    assert.deepEqual(actual,Float32Array.from([1,3,1,1.0001].map((x,i)=>.42*x-.17*[2,4,2,2][i]+bias)));
+    assert.deepEqual(points,[1,0,2,3,0,4,1,0,2,1.0001,0,2]);
+  }
+});
+test('invalid or Float32-overflow heights reject the staged overlay without changing positions',()=>{
+  const points=[1,0,2,3,0,4,1,0,2],pos=attribute(points);
+  for(const invalid of [NaN,Infinity,-Infinity,1e39]){
+    assert.equal(stageQuadGroundHeights(pos,x=>x===3?invalid:5,.075),null);
+    assert.deepEqual(points,[1,0,2,3,0,4,1,0,2]);
+  }
+  assert.equal(stageQuadGroundHeights(attribute([NaN,0,2]),()=>5,.123),null);
+  assert.deepEqual(stageQuadGroundHeights(pos,()=>5,.075),new Float32Array(3).fill(5.075));
 });

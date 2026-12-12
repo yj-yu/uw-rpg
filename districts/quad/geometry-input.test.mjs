@@ -87,3 +87,12 @@ test('an invalid DEM tree anchor cannot contaminate the remaining mapped grove',
   assert.ok(!result.landcoverData.trees.includes(tree));
   scene.traverse(o=>{if(o.isInstancedMesh)assert.ok(o.instanceMatrix.array.every(Number.isFinite));});
 });
+
+test('a nonfinite lawn elevation does not publish a broken overlay or count it as rendered',()=>{
+  const scene=new T.Scene();
+  const result=addQuadLandscape(T,scene,{origin:world.origin,areas:[good],roads:[],trees:[]},
+    ()=>NaN,()=>false,ground);
+  assert.equal(scene.children.length,0);
+  assert.equal(result.stats.lawns,0);
+  assert.equal(result.stats.walkSegments,0);
+});
