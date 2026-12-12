@@ -1071,24 +1071,29 @@ export function villageShrubGeometry(T) {
 // Only an explicitly omitted sampler permits the precomputed site-height fixture.
 export function villagePlantSupport(position,matrix,contact,height,siteY,blocked){
  if(typeof height!=='function')return Number.isFinite(siteY)?siteY:null;
- // Extend SNU streetscape.js flatOK's existing 45 cm centre-height guard
- // to the actual KAIST shrub/blade vertices. Radial site probes alone can
- // miss a discontinuity between probes; do not suspend a plant over it.
- const centre=height(matrix.elements[12],matrix.elements[14]);
+ // Same SNU streetscape.js full-footprint support rule as before, with
+ // exact per-call XZ memoization already used by villageBenchSupport.
+ const cx=matrix.elements[12],cz=matrix.elements[14];
+ if(!Number.isFinite(cx)||!Number.isFinite(cz))return null;
+ const centre=height(cx,cz);
  if(!Number.isFinite(centre))return null;
  let support=-Infinity,minGround=centre,maxGround=centre;
+ const groundAt=new Map();
  for(let j=0;j<position.count;j++){
   contact.fromBufferAttribute(position,j).applyMatrix4(matrix);
   if(![contact.x,contact.y,contact.z].every(Number.isFinite))return null;
-  // Reuse the KAIST hedge footprint probe and SNU notRoad clearance at
-  // the actual transformed vertices. A narrow wet/building pocket can
-  // lie between the eight earlier candidate probes. No new collision.
-  if(blocked?.(contact.x,contact.z,0))return null;
-  const ground=height(contact.x,contact.z);
-  if(!Number.isFinite(ground)||Math.abs(ground-centre)>=.45)return null;
+  const key=`${contact.x},${contact.z}`;
+  let ground;
+  if(groundAt.has(key))ground=groundAt.get(key);
+  else{
+   if(blocked?.(contact.x,contact.z,0))return null;
+   ground=height(contact.x,contact.z);
+   if(!Number.isFinite(ground)||Math.abs(ground-centre)>=.45)return null;
+   groundAt.set(key,ground);
+  }
   minGround=Math.min(minGround,ground);maxGround=Math.max(maxGround,ground);
-  // Same full-footprint grade budget as the CC0 bench support loop.
   if(maxGround-minGround>=.45)return null;
+  // Each local Y still participates, even if its projected XZ is shared.
   support=Math.max(support,ground-contact.y);
  }
  return Number.isFinite(support)?support:null;
