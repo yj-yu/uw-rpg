@@ -2450,3 +2450,28 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  baseline.dispose();baseline.geometry.dispose();baseline.material.dispose();
  console.log('Village blade final support rejects diagonal DEM holes and excessive opposite-edge relief');
 }
+
+
+// Repeated exact projected coordinates (e.g. vertical bench legs and
+// duplicate GLTF vertices) need only one DEM and occupancy query per site.
+// Retain the lowest local Y contact, not just the first vertex at that XZ.
+{
+ const vertices=[[-.5,0,-.2],[-.5,.45,-.2],[-.5,.9,-.2],
+  [.5,0,-.2],[.5,.5,-.2],[.5,.8,-.2],[.5,0,.2],[.5,.7,.2],[-.5,0,.2],[-.5,.7,.2]];
+ for(let i=0;i<360;i++){
+  const site={x:4,z:8,y:2,yaw:i*Math.PI/180};
+  const h=(x,z)=>2+.07*(x-4)-.04*(z-8);
+  let probes=0,clearances=0;
+  const c=Math.cos(site.yaw),s=Math.sin(site.yaw);
+  const expected=Math.max(...vertices.map(([x,y,z])=>h(site.x+c*x+s*z,site.z-s*x+c*z)-y))+.005;
+  assert.equal(villageBenchSupport(vertices,site,(x,z)=>{probes++;return h(x,z)},()=>{clearances++;return false}),expected);
+  assert.equal(probes,4);assert.equal(clearances,4);
+  const x=site.x+c*.5+s*.2,z=site.z-s*.5+c*.2;
+  assert.equal(villageBenchSupport(vertices,site,h,(px,pz)=>px===x&&pz===z),null);
+  assert.equal(villageBenchSupport(vertices,site,(px,pz)=>px===x&&pz===z?NaN:h(px,pz)),null);
+ }
+ const site={x:0,y:2,z:0,yaw:0};
+ assert.equal(villageBenchSupport([[0,.2,0],[0,0,0],[0,.9,0]],site,()=>2),2.005);
+ assert.equal(villageBenchSupport([[0,0,0],[0,NaN,0]],site,()=>2),null);
+ console.log('Village seating reuses exact XZ terrain and occupancy probes without dropping vertical contacts');
+}
