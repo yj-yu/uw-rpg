@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {quadGroundNoise} from './lawn-tint.mjs';
-import {brickMortarAt,brickJointDistance,brickTintIndex,brickReliefPixels,brickSurfacePixels,brickReliefTexture} from './brick-relief.mjs';
+import {brickMortarAt,brickJointDistance,brickTintIndex,brickReliefPixels,brickSurfacePixels,brickReliefTexture,brickColorTint} from './brick-relief.mjs';
 
 function assertLattice(assert) {
   const pixels=brickReliefPixels();
@@ -120,4 +120,23 @@ test('packed brick surface preserves every bump sample and separates clay from m
   assert.ok(clay.size>=5);
   const T={DataTexture:class{constructor(data){this.data=data;}}};
   assert.deepEqual(brickReliefTexture(T).data,packed);
+});
+
+test('continuous mortar ignores individual clay tints and retains every clay sample',()=>{
+  const size=128,a=Array.from({length:128},(_,i)=>i%41-20),b=a.map(v=>-v);
+  let joints=0,faces=0;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const jitter=((x*17+y*13)%15)-7;
+    const value=brickColorTint(x,y,size,a,jitter);
+    if(brickMortarAt(x,y)){
+      joints++;
+      assert.equal(value,brickColorTint(x,y,size,b,jitter));
+      assert.ok(Math.abs(value)<=7.5);
+    }else{
+      faces++;
+      assert.equal(value,a[brickTintIndex(x,y,size)]+jitter);
+    }
+    assert.ok(Math.abs(value-brickColorTint(x+size,y-size,size,a,jitter))<1e-10);
+  }
+  assert.ok(joints>0&&faces>0);
 });
