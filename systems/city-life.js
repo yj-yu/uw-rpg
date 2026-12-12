@@ -35,10 +35,10 @@ export function createCityLife(T,scene,blocked){
    if(!stop){v.d=next;v.obj.position.set(p.x,0,p.z);v.obj.rotation.y=p.yaw;}v.obj.userData.animate?.(dt,stop?0:v.speed,0);
   }
   for(const p of people){
-   p.d+=p.dir*p.speed*dt;if(p.d<0||p.d>p.len){p.d=Math.max(0,Math.min(p.len,p.d));p.dir*=-1}
+   const oldD=p.d;p.d+=p.dir*p.speed*dt;if(p.d<0||p.d>p.len){p.d=Math.max(0,Math.min(p.len,p.d));p.dir*=-1}
    const x=p.a[0]+(p.b[0]-p.a[0])*p.d/p.len,z=p.a[1]+(p.b[1]-p.a[1])*p.d/p.len;
    p.obj.visible=Math.hypot(x-target.x,z-target.z)<230&&!blocked(x,z,.25);
-   p.obj.position.set(x,0,z);p.obj.rotation.y=Math.atan2((p.a[0]-p.b[0])*p.dir,(p.a[1]-p.b[1])*p.dir);p.phase+=dt*7;p.obj.userData.animate(p.phase,.7);
+   p.obj.position.set(x,0,z);p.obj.rotation.y=Math.atan2((p.a[0]-p.b[0])*p.dir,(p.a[1]-p.b[1])*p.dir);p.phase+=Math.abs(p.d-oldD)*Math.PI*2/1.36;p.obj.userData.animate(p.phase,.7);
   }
  }
  return {update,traffic,people};

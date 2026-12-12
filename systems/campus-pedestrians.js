@@ -129,6 +129,37 @@ function sharedCorridor(a,b){
   }));
 }
 
+// Adapted from yj-yu/koreaworld-rpg public/npc/npc.js. Notice someone once
+// per approach. Give a short nod at close range, then look back to the path.
+// The outer radius keeps someone hovering near the inner edge from retriggering.
+function pedestrianAttention(r,dt,dx,dz,yaw,seed,known,talking){
+ const d2=dx*dx+dz*dz,reach=known?7:4.5+(seed%5)*.4;
+ if(!(d2<81))r.noticed=false;
+ let target=0;
+ if(d2>.09&&d2<(talking?64:reach*reach)){
+  const delta=Math.atan2(dx,dz)-yaw,a=Math.atan2(Math.sin(delta),Math.cos(delta));
+  if(Math.abs(a)<1.75){
+   if(!r.noticed){r.noticed=true;r.noticeTime=0;}
+   if(r.noticeTime<1.25+(seed%7)*.14||talking){
+    target=Math.max(-.86,Math.min(.86,a));
+    if(d2<9&&r.nodTime==null&&(known||talking||seed%3===0))r.nodTime=0;
+   }
+  }
+ }
+ if(r.noticed)r.noticeTime+=dt;
+ r.gaze=(r.gaze||0)+(target-(r.gaze||0))*(-Math.expm1(-dt*7));
+ if(Math.abs(r.gaze)<.0005&&!target)r.gaze=0;
+ if(r.nodTime!=null)r.nodTime+=dt;
+ r.nod=r.nodTime!=null&&r.nodTime<.62 ? .14*Math.sin(Math.PI*r.nodTime/.62)**2 : 0;
+ if(!r.noticed&&!r.nod)r.nodTime=null;
+}
+// Keep collision headings exact. Smooth only the model, along the shortest arc.
+function pedestrianFacing(r,yaw,dt){
+ if(r.facing==null)r.facing=yaw;
+ const a=yaw-r.facing;
+ return r.facing+=Math.atan2(Math.sin(a),Math.cos(a))*(-Math.expm1(-dt*12));
+}
+
 export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=null) {
   const group = new T.Group();
   group.name = 'UW campus pedestrians';
@@ -199,10 +230,11 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       });
       if(persona)walker.userData.persona={name:persona.name,role:persona.role};
       walker.name = place + ' pedestrian ' + (selected + 1);
-      walker.scale.setScalar(.9 + (index * 13 % 19) * .01);
+      const stature=.9 + (index * 13 % 19) * .01;
+      walker.scale.setScalar(stature);
       group.add(walker);
       used.add(route.way.id);
-      people.push({walker, route, place, index, persona, routine, idle:false, ready:false, yielding:false,
+      people.push({walker, route, place, index, persona, routine, stature, idle:false, ready:false, yielding:false,
         seconds:route.distance * (.18 + (index * 19 % 7)*.10),
         speed:persona?.speed??(1.04 + (index * 13 % 17)*.023), phase:index * 1.32});
       if (++selected === (Object.hasOwn(chatter,place)?2:4)) break;
@@ -216,14 +248,17 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
   function sample(person, seconds) {
     const {route,speed,routine}=person;
     const duration=route.distance/speed, wait=routine?.wait??0;
-    const t=seconds%(duration*2+wait*1.5);
+    const period=duration*2+wait*1.5, t=seconds%period;
     const direction=t<duration+wait?1:-1;
     const idle=(t>=duration&&t<duration+wait)||t>=duration*2+wait;
     const at=direction===1?Math.min(route.distance,t*speed):
       Math.max(0,route.distance-(t-duration-wait)*speed);
     const segment=route.segments.find(s=>at<=s.distance+s.length)??route.segments.at(-1);
     const offset=at-segment.distance;
-    return {x:segment.ax+segment.dx*offset,z:segment.az+segment.dz*offset,
+    // Unwrapped arc length follows bends and turnarounds. Endpoint rest
+    // contributes zero even though the routine clock continues to run.
+    const travel=2*route.distance*Math.floor(seconds/period)+(direction===1?at:2*route.distance-at);
+    return {travel,x:segment.ax+segment.dx*offset,z:segment.az+segment.dz*offset,
       yaw:Math.atan2(-segment.dx*direction,-segment.dz*direction),idle};
   }
   function update(dt, camera, target=null, inVehicle=false) {
@@ -231,9 +266,11 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
     dialogueClock+=step;
     const hasTarget=Number.isFinite(target?.x)&&Number.isFinite(target?.z);
     for (const person of people) {
-      const {walker, speed, phase, persona}=person;
-      const current=sample(person,person.seconds);
-      const proposed=sample(person,person.seconds+step);
+      const {walker,persona}=person;
+      // Cache each walker's accepted location. The separation check retains
+      // roster priority without resampling every other route for each person.
+      const current=person.point??=sample(person,person.seconds);
+      const proposed=step?sample(person,person.seconds+step):current;
       walker.visible=Math.hypot(current.x-camera.x,current.z-camera.z)<160;
       const radius=inVehicle?3.5:persona?.yieldRadius??1.25;
       // Only stop if approaching the player; a walker already moving away
@@ -249,7 +286,7 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       // Never push a walker off its mapped path. Sample hidden walkers too.
       const crowdStop=step>0&&moving&&people.some(other=>{
         if(other===person)return false;
-        const p=sample(other,other.seconds);
+        const p=other.point??=sample(other,other.seconds);
         const gap=Math.hypot(current.x-p.x,current.z-p.z);
         const nextGap=Math.hypot(proposed.x-p.x,proposed.z-p.z);
         if(nextGap>=gap-1e-8)return false;
@@ -259,15 +296,24 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       const stop=yielding||crowdStop||(step>0&&blocked(proposed.x,proposed.z,.36));
       const point=stop?current:proposed;
       const y=height(point.x,point.z);
-      if(!Number.isFinite(y)){walker.visible=false;continue;}
-      if(!stop)person.seconds+=step;
+      if(!Number.isFinite(y)){walker.visible=false;person.ready=false;continue;}
+      if(!stop){
+        person.seconds+=step;person.point=point;
+        person.phase+=Math.max(0,point.travel-current.travel)*(2*Math.PI)/(1.36*person.stature);
+      }
       // Camera culling must not change the simulation: hidden walkers still
       // yield and respect the same mapped clearance, but skip mesh updates.
       if(!walker.visible){person.ready=false;continue;}
+      if(person.ready&&!step)continue;
+      if(!person.ready){person.facing=point.yaw;person.gaze=0;person.nodTime=null;}
       walker.position.set(point.x,y+.05,point.z);person.ready=true;person.idle=point.idle;
-      walker.rotation.y=point.yaw;
-      // Keep stopped pedestrians planted instead of walking in place.
-      if(step>0||!person.yielding)walker.userData.animate(phase+person.seconds*speed*5.9,stop||person.yielding||point.idle?0:.61,!stop&&!person.yielding&&point.idle?person.routine?.gesture:null);
+      walker.rotation.y=pedestrianFacing(person,point.yaw,step);
+      const gesture=!stop&&!person.yielding&&point.idle?person.routine?.gesture:null;
+      const nearby=hasTarget&&!inVehicle&&gap<9&&!gesture&&(!Number.isFinite(target.y)||Math.abs(target.y-y)<2.4);
+      // UW faces -Z. Keep role gestures independent of the walking cycle.
+      pedestrianAttention(person,step,nearby?point.x-target.x:Infinity,nearby?point.z-target.z:0,walker.rotation.y,
+        person.index,false,person.yielding);
+      walker.userData.animate(gesture?dialogueClock*5.9:person.phase,stop||person.yielding||point.idle?0:.61,gesture,person.gaze,-person.nod);
     }
   }
   // Reuse the existing HUD notice slot; no overlay or extra persistent state.

@@ -28,6 +28,8 @@ function checkPedestrians(addCampusPedestrians){
   check(maya&&eli&&nora&&casey,'four stable fictional identities');
   check(maya.userData.persona.role==='Barista'&&casey.userData.persona.role==='Trail runner','distinct roles');
   check(maya.children[0].children[0].material.color!==eli.children[0].children[0].material.color,'distinct jacket material');
+  const gait=[],animate=maya.userData.animate;
+  maya.userData.animate=(...args)=>{gait.push(args);animate(...args);};
   const camera={x:800,z:120};
   crowd.update(0,camera);
   check(maya.visible&&!casey.visible,'distance culling');
@@ -37,6 +39,8 @@ function checkPedestrians(addCampusPedestrians){
   check(Math.abs(maya.position.z-m0-.048)<1e-9,'barista walking pace');
   check(Math.abs(eli.position.z-e0-.0675)<1e-9,'student walking pace');
   const before=maya.position.z;
+  const walkPhase=gait.at(-1)[0];
+  check(Math.abs(walkPhase-gait[0][0]-.048*2*Math.PI/(1.36*maya.scale.value))<1e-9,'stride length follows measured distance and stature');
   const approach={x:800,z:before+.9};
   crowd.update(.05,camera,approach);
   check(maya.position.z===before,'yield to approaching player');
@@ -44,6 +48,14 @@ function checkPedestrians(addCampusPedestrians){
   check(maya.children[0].position.y===0,'no walking in place');
   crowd.update(0,camera,approach);
   check(maya.position.z===before,'paused walker');
+  const calls=gait.length;crowd.update(0,camera,approach);
+  check(gait.length===calls,'paused pose is frozen');
+  for(let i=0;i<5;i++)crowd.update(.05,camera,{...approach,x:800.35});
+  const [phase,amount,gesture,yaw,pitch]=gait.at(-1);
+  check(phase===walkPhase&&amount===0&&!gesture,'yielding never advances a footstep');
+  check(yaw>0&&yaw<.86&&pitch<-.1,'nearby walker looks and nods at player');
+  for(let i=0;i<25;i++)crowd.update(.05,camera,approach,true);
+  check(Math.abs(gait.at(-1)[3])<.001&&!gait.at(-1)[4],'vehicle clears social pose');
   crowd.update(.05,camera,{x:800,z:before-0.5});
   check(maya.position.z>before,'clear path when walking away');
   const v=maya.position.z;
@@ -72,7 +84,7 @@ function checkPedestrians(addCampusPedestrians){
   const runner=roster.find(w=>w.userData.persona?.name==='Casey');
   const other=roster.find(w=>w.userData.persona?.name==='Eli');
   check(barista.children[0].children.some(m=>m.name==='role apron'),'barista apron');
-  check(runner.children[0].children.some(m=>m.name==='role cap brim'),'runner cap');
+  check(runner.children[0].children.some(m=>m.children.some(child=>child.name==='role cap brim')),'runner cap');
   check(!other.children[0].children.some(m=>m.name?.startsWith('role ')),'no extra default role mesh');
   const near={x:800,z:150};
   routineCrowd.update(0,near);
