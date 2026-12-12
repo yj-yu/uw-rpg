@@ -26,3 +26,17 @@ test('import or mount failure preserves the original furniture blocker',async()=
     assert.equal(m.count,0);assert.equal(m.furnitureBlocked,blocked);assert.equal(warnings.length,1);
   }
 });
+test('invalid district return is isolated and disposes any partial layer',async()=>{
+  let disposed=0;
+  for(const mount of [undefined,null,{count:NaN,furnitureBlocked:blocked},{count:1,dispose(){disposed++;}}]){
+    const warnings=[];
+    const m=await mountOptionalWayfinding({...context,load:async()=>({addAveWayfinding:()=>mount}),warn:(...args)=>warnings.push(args)});
+    assert.equal(m.count,0);assert.equal(m.furnitureBlocked,blocked);assert.equal(warnings.length,1);
+  }
+  assert.equal(disposed,1);
+});
+test('null import rejection cannot suppress CC0 fallback',async()=>{
+  const warnings=[];
+  const m=await mountOptionalWayfinding({...context,load:async()=>{throw null;},warn:(...args)=>warnings.push(args)});
+  assert.equal(m.count,0);assert.equal(m.furnitureBlocked,blocked);assert.equal(warnings.length,1);
+});
