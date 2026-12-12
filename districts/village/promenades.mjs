@@ -1643,6 +1643,19 @@ export function isVillageGardenGround(world,area){
 export function addVillageGardenGround(T,scene,world,height,ground,canvas,skyUniforms=null){
  return addVillageGroundCover(T,scene,world,height,ground,true,canvas,skyUniforms);
 }
+// Same rendered-coordinate DEM guard as villagePavingFace. The shared
+// KAIST landcover clipper can emit a rounded boundary coordinate; do not
+// let triangleHeight's edge clamp substitute terrain outside the grid.
+// Reject the whole optional replacement and retain the original OSM parcel.
+export function villageGroundCoverValid(position,drape){
+ if(!position?.count||!drape)return false;
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+  if(![x,y,z].every(Number.isFinite)||!drape.contains(x,z))return false;
+ }
+ return true;
+}
+
 function addVillageGroundCover(T,scene,world,height,ground,garden,canvas,skyUniforms){
  const candidates=(world.areas||[]).filter(a=>(garden?isVillageGardenGround:isVillageTurf)(world,a));
  const replaced=new Set(),meshes=[];
@@ -1668,6 +1681,7 @@ function addVillageGroundCover(T,scene,world,height,ground,garden,canvas,skyUnif
   g.setIndex(compact.indices);
   g.boundingBox=null;g.boundingSphere=null;
   const p=g.attributes.position;
+  if(!villageGroundCoverValid(p,drape)){g.dispose();continue;}
   if(garden){
    // Reuse the shared KAIST-derived landcover tint and its 45 mm lift.
    // The existing leaf shader uses world XZ, so no new UV projection.
@@ -1686,6 +1700,9 @@ function addVillageGroundCover(T,scene,world,height,ground,garden,canvas,skyUnif
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   }
+  // Both donor material paths re-sample the rendered Float32 coordinates.
+  // Validate the resulting positions before normals, bounds or scene insertion.
+  if(!villageGroundCoverValid(p,drape)){g.dispose();continue;}
   g.computeVertexNormals();
   if(drape.normal){
    const n=g.attributes.normal;
