@@ -849,7 +849,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  }
  const scene=new T.Scene(),material=new T.MeshStandardMaterial({vertexColors:true});
  const mesh=addVillageGardenShrubs(T,scene,sites,material),matrix=new T.Matrix4(),v=new T.Vector3();
- assert.equal(mesh.receiveShadow,true);assert.equal(mesh.castShadow,false);
+ assert.equal(mesh.receiveShadow,true);assert.equal(mesh.castShadow,true);
  assert.equal(mesh.count,sites.length);assert.equal(scene.children.length,1);
  for(let i=0;i<sites.length;i++){
   const s=sites[i];mesh.getMatrixAt(i,matrix);
