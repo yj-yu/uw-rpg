@@ -1661,8 +1661,12 @@ function addVillageGroundCover(T,scene,world,height,ground,garden,canvas,skyUnif
   const faces=villageTurfFaceIndices(g.attributes.position,g.index);
   if(!faces.length||!villageTurfCoverageOK(expected,villageTurfProjectedArea(g.attributes.position,faces))){g.dispose();continue;}
   const compact=compactVillageTurf(g.attributes.position,faces);
+  // The shared draper may supply attributes for the pre-weld vertex list.
+  // Rebuild normals and material attributes against the compact index buffer.
+  for(const name of Object.keys(g.attributes))if(name!=='position')g.deleteAttribute(name);
   g.setAttribute('position',new T.Float32BufferAttribute(compact.vertices,3));
   g.setIndex(compact.indices);
+  g.boundingBox=null;g.boundingSphere=null;
   const p=g.attributes.position;
   if(garden){
    // Reuse the shared KAIST-derived landcover tint and its 45 mm lift.
