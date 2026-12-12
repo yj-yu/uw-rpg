@@ -6,7 +6,7 @@ import {applyQuadBarkDetail} from '../districts/quad/bark-detail.mjs';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
 
 import {toQuad,visibleWalkPolygons} from '../districts/quad/walk-boundary.mjs';
-import {brickMortarAt,brickTintIndex,brickReliefTexture} from '../districts/quad/brick-relief.mjs';
+import {brickMortarAt,brickColorTint,brickReliefTexture} from '../districts/quad/brick-relief.mjs';
 import {turfBlade} from '../districts/quad/turf-detail.mjs';
 import {quadLawnTint} from '../districts/quad/lawn-tint.mjs';
 import {applyQuadGroundNormals} from '../districts/quad/ground-normals.mjs';
@@ -47,7 +47,7 @@ function groundTexture(T, paved) {
       const mortar = brickMortarAt(x,y);
       const blade = paved ? 0 : turfBlade(x, y, size);
       const tint = paved
-        ? bricks[brickTintIndex(x,y,size)] + (random() - .5) * 14
+        ? brickColorTint(x,y,size,bricks,(random() - .5) * 14)
         : blade * 11 + (random() - .5) * 30;
       const base = paved && mortar ? [115, 103, 91] : common;
       pixels.set([base[0]+tint, base[1]+tint, base[2]+tint, 255], 4 * (y * size + x));
