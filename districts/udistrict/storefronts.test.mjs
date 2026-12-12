@@ -2979,3 +2979,21 @@ for(const meta of [{},{shellMaterial:'brick'},{shellMaterial:'concrete'},...Arra
   }
  }
 }
+
+
+ // Residential metal heads and sash rails drain toward the street.
+ // Reuse the existing projection profile; preserve attachment and depth.
+ {
+  const p={id:1,a:[0,0],q:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true};
+  for(const plan of [p,{...p,a:p.q,q:p.a}]){
+   const m=storefrontVertices([plan],()=>0);
+   for(const tint of [.194,.195]){
+    const vertices=m.materialIndices[1].filter(i=>m.colors[i*3]===tint).map(i=>m.positions.slice(i*3,i*3+3));
+    const top=z=>Math.max(...vertices.filter(v=>Math.abs(v[2]-z)<1e-8).map(v=>v[1]));
+    assert.ok(vertices.length>0);
+    assert.ok(Math.abs(top(-.035)-top(-.051)-.004)<1e-8);
+    assert.ok(Math.abs(top(-.051)-top(-.055)-.004)<1e-8);
+    assert.ok(vertices.every(v=>v[2]>=-.055-1e-8&&v[2]<=-.035+1e-8));
+   }
+  }
+ }
