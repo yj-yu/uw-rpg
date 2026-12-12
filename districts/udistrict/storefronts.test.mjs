@@ -1139,7 +1139,7 @@ let tintVertices=0;
 const masonryTint=new Set(exact.materialIndices[0]);
 for(let i=0;i<exact.colors.length;i+=3){
  if(exact.colors.slice(i,i+3).every((c,j)=>c===untinted.colors[i+j]))continue;
- assert.ok([[.37,.31,.27],[.37,.31,.27].map(v=>v*.88),[.37,.31,.27].map(v=>v*.70),[.26,.23,.21]].some(c=>c.every((v,j)=>v===untinted.colors[i+j])));
+ assert.ok([[.37,.31,.27],[.37,.31,.27].map(v=>v*.88),[.37,.31,.27].map(v=>v*.70),[.37,.31,.27].map(v=>v*.70*.85),[.26,.23,.21]].some(c=>c.every((v,j)=>v===untinted.colors[i+j])));
  assert.ok(masonryTint.has(i/3));tintVertices++;
 }
 assert.ok(tintVertices>0);
@@ -2615,7 +2615,7 @@ for(const j of variedGlass.materialIndices[2])for(let k=0;k<3;k++)
   assert.ok(close(Math.min(...xs),plan.residential?.55:.25));
   assert.ok(close(Math.max(...xs),plan.residential?2.35:2.65));
   if(plan.residential){
-   const side=mesh.materialIndices[0].filter(i=>mesh.colors[i*3]===.37&&mesh.colors[i*3+1]===.31&&mesh.colors[i*3+2]===.27&&
+   const side=mesh.materialIndices[0].filter(i=>mesh.colors[i*3]===.37*.88&&mesh.colors[i*3+1]===.31*.88&&mesh.colors[i*3+2]===.27*.88&&
     (close(mesh.positions[i*3+1],1.12)||close(mesh.positions[i*3+1],1.22)));
    assert.ok(side.some(i=>close(mesh.positions[i*3],.25)&&close(mesh.positions[i*3+1],1.12)));
    assert.ok(side.some(i=>close(mesh.positions[i*3],2.65)&&close(mesh.positions[i*3+1],1.12)));
@@ -2923,5 +2923,36 @@ for(const meta of [{},{shellMaterial:'brick'},{shellMaterial:'concrete'},...Arra
   const expected=residentialBaseReturn(p);
   assert.ok(baseReturns(mesh,[expected]).length>0);
   assert.equal(baseReturns(mesh).length,0);
+ }
+}
+
+// Apartment sill sides and piers share the adjacent plinth/fascia tint at
+// their boundaries. Keep each generic opaque opening and material group.
+{
+ const linear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+ const close=(a,b)=>Math.abs(a-b)<1e-8;
+ for(const [meta,rgb] of [
+  [{},[.37,.31,.27]],
+  [{shellMaterial:'brick'},[0xa7,0x78,0x64].map(linear)],
+  [{shellMaterial:'concrete'},[0xc5,0xc1,0xba].map(linear)],
+  ...[0xb89c85,0xd1c4b1,0x9d8273,0xb7b9b3,0xc7ac8d].map((hex,shellTint)=>[{shellTint},[hex>>16&255,hex>>8&255,hex&255].map(linear)])
+ ])for(const flip of [false,true]){
+  const p={id:1,a:flip?[2.9,0]:[0,0],q:flip?[0,0]:[2.9,0],n:[0,-1],len:2.9,center:[1.45,5],h:8,residential:true,...meta};
+  const mesh=storefrontVertices([p],()=>0);
+  let faces=0;
+  for(let i=0;i<mesh.positions.length;i+=9){
+   const v=[0,3,6].map(j=>mesh.positions.slice(i+j,i+j+3));
+   if(!v.every(([,y,z])=>close(z,-.035))||!(v.every(([x])=>x<=.55+1e-8)||v.every(([x])=>x>=2.35-1e-8)))continue;
+   const lo=Math.min(...v.map(a=>a[1])),hi=Math.max(...v.map(a=>a[1]));
+   const sill=close(lo,1.12)&&close(hi,1.22),pier=close(lo,1.22)&&close(hi,2.83);
+   if(!sill&&!pier)continue;
+   faces++;
+   for(let j=0;j<3;j++){
+    const y=v[j][1],shaded=sill?close(y,lo):close(y,hi);
+    assert.deepEqual(mesh.colors.slice(i+j*3,i+j*3+3),shaded?rgb.map(v=>v*.88):rgb);
+    assert.ok(mesh.materialIndices[0].includes(i/3+j));
+   }
+  }
+  assert.equal(faces,8);
  }
 }
