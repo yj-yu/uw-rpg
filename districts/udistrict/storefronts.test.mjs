@@ -467,10 +467,16 @@ console.log(JSON.stringify({sideReturnTriangles:mappedSideFaces,sideReturns:mapp
  
 // The underside of every base segment meets its supporting wall and follows
 // the same sampled grade. Both footprint windings must face downwards.
-const baseReturns=mesh=>{
+const residentialBaseReturn=p=>{
+ const palette=[0xb89c85,0xd1c4b1,0x9d8273,0xb7b9b3,0xc7ac8d];
+ const hex=p.shellMaterial==='brick'?0xa77864:p.shellMaterial==='concrete'?0xc5c1ba:palette[p.shellTint];
+ const linear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+ return (hex===undefined?[.37,.31,.27]:[hex>>16&255,hex>>8&255,hex&255].map(linear)).map(v=>v*.70*.85);
+};
+const baseReturns=(mesh,swatches=[[.28,.24,.21]])=>{
  const out=[];
  for(let i=0;i<mesh.positions.length;i+=9){
-  if(mesh.colors[i]!==.28)continue;
+  if(!swatches.some(c=>mesh.colors.slice(i,i+9).every((v,j)=>v===c[j%3])))continue;
   const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
   assert.ok((Z-z)*(U-x)-(X-x)*(W-z)<0);
   assert.ok(mesh.materialIndices[0].includes(i/3));
@@ -500,14 +506,14 @@ for(const p of [fixture,reverse]){
  }
 }
 assert.equal(baseReturns(storefrontVertices([fixture],()=>NaN)).length,0);
-const mappedBottomFaces=baseReturns(exact).length;
+const mappedBottomFaces=baseReturns(exact,[[.28,.24,.21],...plans.filter(p=>p.residential).map(residentialBaseReturn)]).length;
 // Retail uses a fixed plinth color; apartments use a shaded shell swatch.
 // Match each residential underside vertex to its actual front plinth edge.
 const retailExact=storefrontVertices(plans.filter(p=>!p.residential),h,dem.grid);
 assert.equal(baseReturns(retailExact).length,retailExact.colors.filter((v,i)=>i%9===0&&v===.29).length);
 let residentialReturns=0;
 for(const p of plans.filter(p=>p.residential)){
- const mesh=storefrontVertices([p],h,dem.grid),returns=baseReturns(mesh);
+ const mesh=storefrontVertices([p],h,dem.grid),returns=baseReturns(mesh,[residentialBaseReturn(p)]);
  assert.ok(returns.length>0);
  const palette=[0xb89c85,0xd1c4b1,0x9d8273,0xb7b9b3,0xc7ac8d];
  const hex=p.shellMaterial==='brick'?0xa77864:p.shellMaterial==='concrete'?0xc5c1ba:palette[p.shellTint];
@@ -2907,4 +2913,15 @@ if(process.argv.includes('--three')){
  for(const extra of [{shop:'convenience'},{amenity:'cafe'},{office:'company'},{craft:'tailor'}])
   assert.deepEqual(planStorefronts(input({...tags,...extra})),[]);
  assert.deepEqual(planStorefronts(input({building:'commercial','addr:street':'University Way NE','building:levels':'1',shop:'no'})),[]);
+}
+
+// All residential shell swatches continue onto the sheltered base return.
+for(const meta of [{},{shellMaterial:'brick'},{shellMaterial:'concrete'},...Array.from({length:5},(_,shellTint)=>({shellTint}))]){
+ for(const orientation of [fixture,reverse]){
+  const p={...orientation,...meta,residential:true};
+  const mesh=storefrontVertices([p],()=>0);
+  const expected=residentialBaseReturn(p);
+  assert.ok(baseReturns(mesh,[expected]).length>0);
+  assert.equal(baseReturns(mesh).length,0);
+ }
 }
