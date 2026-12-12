@@ -2853,3 +2853,38 @@ if(process.argv.includes('--three')){
  assert.equal(releaseSurveyedStorefronts(surveyScene),true);
  for(const result of [plain,lit]){result.mesh.geometry.dispose();for(const mat of result.mesh.material)mat.dispose();}
 }
+
+// Residential return colors reuse the masonry plinth, including exposed
+// ends beside a blocked middle bay. Identify faces geometrically rather
+// than by their old retail-only color.
+{
+ const fixture={id:1,a:[0,0],q:[8,0],n:[0,-1],len:8,center:[4,5],h:8,visibleBays:[0,2]};
+ const linear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+ const close=(a,b)=>Math.abs(a-b)<1e-9;
+ for(const [shellMaterial,shellTint,rgb] of [
+  ['brick',undefined,[0xa7,0x78,0x64]],
+  ['concrete',undefined,[0xc5,0xc1,0xba]],
+  [undefined,0,[0xb8,0x9c,0x85]]
+ ])for(const reversed of [false,true])for(const residential of [false,true]){
+  const p={...fixture,shellMaterial,shellTint,residential};
+  if(reversed)[p.a,p.q]=[p.q,p.a];
+  const mesh=storefrontVertices([p],()=>0);
+  const lower=residential?rgb.map(v=>linear(v)*.70):[.25,.22,.20];
+  const upper=rgb.map(v=>linear(v)*.70);
+  let faces=0,low=0,high=0;
+  for(let i=0;i<mesh.positions.length;i+=9){
+   const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+   if(!close(x,X)||!close(x,U)||![z,Z,W].some(v=>close(v,0))||
+      ![z,Z,W].some(v=>close(v,-.035))||![y,Y,V].some(v=>close(v,3.15))||
+      ![y,Y,V].some(v=>close(v,.12)))continue;
+   faces++;
+   for(let j=i;j<i+9;j+=3){
+    const isTop=close(mesh.positions[j+1],3.15);
+    assert.deepEqual(mesh.colors.slice(j,j+3),isTop?upper:lower);
+    assert.ok(mesh.materialIndices[0].includes(j/3));
+    if(isTop)high++;else low++;
+   }
+  }
+  assert.equal(faces,8);assert.equal(low,12);assert.equal(high,12);
+ }
+}
