@@ -697,7 +697,13 @@ function attachWaterEvidence(target, terrain, world) {
     target.waterDatumIssue=!lakes.length?'missing-lake-union':'invalid-lake-union-level';
     return;
   }
-  if(terrain.polygons.some(p=>!Number.isFinite(p.level)))return;
+  if(terrain.polygons.some(p=>!Number.isFinite(p.level))){
+    // A missing level in another mapped record also makes the independent
+    // waterfront evidence incomplete. Retain known geometric conflicts.
+    target.waterCheckStatus='partial';
+    target.waterDatumIssue='invalid-other-water-level';
+    return;
+  }
   if(!mappedDryPoints([[target.x,target.z]]))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
@@ -874,7 +880,7 @@ function withFieldNotes(target) {
     notes.push('Independent NHD polygon check unavailable: local candidates use the rendered terrain and collision samples only. Missing mapped water is not evidence of dry ground.');
   else if(target.waterCheckStatus==='partial'){
     if(target.waterDatumIssue)
-      notes.push('Independent NHD waterfront check incomplete: '+(target.waterDatumIssue==='missing-lake-union'?'no named Lake Union polygon is available.':'Lake Union model water levels are missing or inconsistent.')+' Remaining candidates are not confirmed dry; known mapped conflicts are still excluded.');
+      notes.push('Independent NHD waterfront check incomplete: '+(target.waterDatumIssue==='missing-lake-union'?'no named Lake Union polygon is available.':target.waterDatumIssue==='invalid-other-water-level'?'another mapped water record lacks a finite model water level.':'Lake Union model water levels are missing or inconsistent.')+' Remaining candidates are not confirmed dry; known mapped conflicts are still excluded.');
     else notes.push('Independent NHD polygon check incomplete: some records lack a usable local envelope or have unresolved polygon topology. Remaining candidates are not confirmed dry; known mapped conflicts are still excluded.');
   }
   const e=target.elevationEvidence;
