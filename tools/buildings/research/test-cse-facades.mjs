@@ -2677,6 +2677,24 @@ for(const b of hits){
    assert(Math.abs(attrs.color.getY(i)-c.g)<1e-6);
    assert(Math.abs(attrs.color.getZ(i)-c.b)<1e-6);
   }
+  assert.equal(glazing.instanceColor?.count,panes.length);
+  const allenTints=new Set(),allenTint=new T.Color();
+  let officeTintCount=0,untintedSpecialCount=0;
+  panes.forEach((a,i)=>{
+   glazing.getColorAt(i,allenTint);
+   assert(Math.abs(allenTint.r-allenTint.g)<1e-6&&Math.abs(allenTint.g-allenTint.b)<1e-6);
+   if(a.roofFixture||a.allenTerraceRail){
+    assert(Math.abs(allenTint.r-1)<1e-6);untintedSpecialCount++;
+   }else{
+    const level=Math.round((allenTint.r-.90)/.04);
+    assert(level>=0&&level<5);
+    assert(Math.abs(allenTint.r-(.90+level*.04))<1e-6);
+    allenTints.add(level);officeTintCount++;
+   }
+  });
+  assert.equal(officeTintCount,335);assert.equal(untintedSpecialCount,18);
+  assert.equal(allenTints.size,5);
+  assert.equal(ends[0].instanceColor,null);
   const paneTransform=new T.Object3D(),paneMatrix=new T.Matrix4();
   panes.forEach((a,i)=>{
    paneTransform.position.set(a.x,a.y,a.z);
@@ -2732,6 +2750,19 @@ for(const b of hits){
   assert.equal(grille.count,grillePanels.length);assert.equal(plain.count,shadePanels.length);
   assert.notEqual(grille.material,plain.material);assert(!plain.material.bumpMap);
   assert.equal(grille.material.color.getHex(),plain.material.color.getHex());
+  assert.equal(grille.material.vertexColors,true);
+  assert.equal(grille.material.roughness,.46);
+  assert.equal(grille.material.metalness,.36);
+  assert.equal(plain.material.roughness,.58);
+  assert.equal(plain.material.metalness,.23);
+  assert.equal(plain.material.vertexColors,false);
+  const shadeNormal=grille.geometry.attributes.normal,shadeColor=grille.geometry.attributes.color;
+  assert.equal(shadeColor.count,shadeNormal.count);
+  for(let i=0;i<shadeNormal.count;i++){
+   const ny=shadeNormal.getY(i),tone=ny<-.5?.84:ny>.5?1:.96;
+   for(const channel of [shadeColor.getX(i),shadeColor.getY(i),shadeColor.getZ(i)])
+    assert(Math.abs(channel-tone)<1e-6);
+  }
   const bump=grille.material.bumpMap;
   assert(bump?.isDataTexture);assert.equal(bump.image.width,128);assert.equal(bump.image.height,64);
   assert.equal(bump.colorSpace,T.NoColorSpace);assert.equal(bump.generateMipmaps,true);
