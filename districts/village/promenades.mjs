@@ -514,23 +514,29 @@ export function addVillagePaving(T,scene,promenades,height=()=>0,groundGeometry,
 }
 // Extracted from Village PR #35; SNU streetscape.js flatOK (blob 80517567255ec4601968c7afa8a3262a38ec5b4f).
 // Same 45 cm support tolerance and existing Seattle height callback; no grading.
-export function villageFurnitureFlatOK(gnd,x,z,r,rigid=false){
+// Shared SNU flatOK support probes. Return the accepted cardinal samples
+// to the KAIST-derived blade grade adapter; never read the same DEM twice.
+function villageFurnitureGradeSamples(gnd,x,z,r,rigid=false){
+ if(typeof gnd!=='function'||![x,z,r].every(Number.isFinite)||r<0)return null;
  const h=gnd(x,z);
- if(!Number.isFinite(h)||!Number.isFinite(r)||r<0)return false;
+ if(!Number.isFinite(h))return null;
  r=Math.max(.5,r);
- // Cardinal checks from SNU flatOK; diagonal checks cover DEM saddle cells.
  const d=r*Math.SQRT1_2;
  let min=h,max=h;
+ const samples=[];
  for(const [dx,dz] of [[r,0],[-r,0],[0,r],[0,-r],[d,d],[d,-d],[-d,d],[-d,-d]]){
   const y=gnd(x+dx,z+dz);
-  if(!Number.isFinite(y)||Math.abs(y-h)>=.45)return false;
+  if(!Number.isFinite(y)||Math.abs(y-h)>=.45)return null;
   min=Math.min(min,y);max=Math.max(max,y);
+  samples.push(y);
  }
- // The SNU CC0 loader places rigid models upright at one ground height.
- // Opposite edges can pass the donor's centre test yet differ by nearly
- // 90 cm. Reuse its 45 cm support tolerance across the whole rigid site.
- // Flexible garden proxies keep their existing support transforms.
- return !rigid||max-min<.45;
+ // Keep the SNU 45 cm full-span tolerance for rigid support.
+ if(rigid&&max-min>=.45)return null;
+ return {r,east:samples[0],west:samples[1],south:samples[2],north:samples[3]};
+}
+
+export function villageFurnitureFlatOK(gnd,x,z,r,rigid=false){
+ return villageFurnitureGradeSamples(gnd,x,z,r,rigid)!==null;
 }
 
 // Reuse the exact spatial clearance helpers from Village PR #35
@@ -1193,17 +1199,18 @@ export function splitVillageGardenSites(sites){
 // the donor's vertical blade height. Invalid or steep samples reject the
 // optional instance without mutating its transform.
 export function villageTuftGrade(matrix,height,x,z,radius){
- if(typeof height!=='function'||!Number.isFinite(radius)||radius<=0)return false;
- // Reuse the Village/SNU eight-direction support guard. Opposite probes
- // must also satisfy the same full-footprint 45 cm budget as plant support.
- if(!villageFurnitureFlatOK(height,x,z,radius,true))return false;
- const d=Math.max(.5,radius),h=height(x,z);
- const east=height(x+d,z),west=height(x-d,z),south=height(x,z+d),north=height(x,z-d);
- if(![h,east,west,south,north].every(Number.isFinite)||
-    [east,west,south,north].some(y=>Math.abs(y-h)>=.45))return false;
- const dx=(east-west)/(2*d),dz=(south-north)/(2*d),e=matrix.elements;
- e[1]+=dx*e[0]+dz*e[2];
- e[9]+=dx*e[8]+dz*e[10];
+ if(!Number.isFinite(radius)||radius<=0)return false;
+ const e=matrix?.elements;
+ if(!e||e.length!==16||!Array.from(e).every(Number.isFinite))return false;
+ // Use the very same accepted DEM samples for both the SNU support
+ // envelope and the KAIST blade shear. Missing or steep cells still fail.
+ const grade=villageFurnitureGradeSamples(height,x,z,radius,true);
+ if(!grade)return false;
+ const {r:d,east,west,south,north}=grade;
+ const dx=(east-west)/(2*d),dz=(south-north)/(2*d);
+ const yx=e[1]+dx*e[0]+dz*e[2],yz=e[9]+dx*e[8]+dz*e[10];
+ if(!Number.isFinite(yx)||!Number.isFinite(yz))return false;
+ e[1]=yx;e[9]=yz;
  return true;
 }
 
