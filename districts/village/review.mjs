@@ -88,9 +88,10 @@ try{
  assert(gardenGround.every(g=>g.vertices>0&&g.leafDetail));
  const gardens=await page.evaluate(()=>{
   const mesh=window.__villagePaving?.parent?.getObjectByName('University Village mapped garden shrub proxies');
-  return mesh?{count:mesh.count,sites:mesh.userData.sites}:null;
+  return mesh?{count:mesh.count,sites:mesh.userData.sites,castsShadow:mesh.castShadow,receivesShadow:mesh.receiveShadow}:null;
  });
  if(gardens?.count){
+  assert(gardens.castsShadow&&gardens.receivesShadow,'Village shrub batch must cast and receive shadows');
   const s=gardens.sites[0];
   assert(await page.evaluate(([x,z])=>window.__uwReview.focusGround(x,z,12,.5,.45),[s.x,s.z]));
   await page.screenshot({path:'village-review/mapped-garden.png'});
