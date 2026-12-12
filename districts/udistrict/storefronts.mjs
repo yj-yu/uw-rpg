@@ -741,11 +741,13 @@ export function storefrontVertices(plans,height,grid){
    // into the sidewalk or overlapping the existing glazing.
    // Keep the backing sill within each residential opening. Continue the
    // existing shell tint across the adjacent masonry instead of a shop-wide
-   // metal stripe. The projected drip edge, grade and envelope stay fixed.
+   // metal stripe. Blend the opaque sill sides from the plinth's upper tint
+   // to the shell color, then fade the piers to the fascia's lower tint.
+   // The projected drip edge, grade and envelope stay fixed.
    const inset=p.residential?Math.max(0,(w-1.8)/2):0;
    if(inset>1e-9){
-    quad(l,l+inset,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,header);
-    quad(r-inset,r,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,header);
+    quad(l,l+inset,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,header,plinthHigh,header);
+    quad(r-inset,r,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,header,plinthHigh,header);
    }
    quad(l+inset,r-inset,glassBottom-.10,glassBottom-.10,glassBottom,glassBottom,palette.sill);
    // Slope the exposed drip edge 6 mm down towards the street so the
@@ -765,8 +767,8 @@ export function storefrontVertices(plans,height,grid){
    // The existing retail transom and its full-height metalwork are unchanged.
    const hardwareTop=p.residential?openingTop:band;
    if(inset>1e-9){
-    quad(l,windowL,glassBottom,glassBottom,band,band,header);
-    quad(windowR,r,glassBottom,glassBottom,band,band,header);
+    quad(l,windowL,glassBottom,glassBottom,band,band,header,header,plinthHigh);
+    quad(windowR,r,glassBottom,glassBottom,band,band,header,header,plinthHigh);
    }
    quad(windowL,windowL+f,glassBottom,glassBottom,band,band,palette.frame);
    quad(windowR-f,windowR,glassBottom,glassBottom,band,band,palette.frame);
