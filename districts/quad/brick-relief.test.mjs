@@ -106,18 +106,26 @@ test('herringbone joints and tint slots agree across both tile seams, including 
   assert.throws(()=>brickReliefPixels(16),RangeError);
 });
 
-test('packed brick surface preserves every bump sample and separates clay from matte mortar',()=>{
+test('packed brick surface adds mortar aggregate without changing clay or bevels',()=>{
   const relief=brickReliefPixels(),packed=brickSurfacePixels();
-  const clay=new Set();
+  const clay=new Set(),jointBump=new Set(),jointRoughness=new Set();
+  assert.deepEqual(packed,brickSurfacePixels());
   for(let i=0;i<relief.length;i+=4){
-    assert.equal(packed[i],relief[i]);
-    assert.equal(packed[i+2],relief[i+2]);
     assert.equal(packed[i+3],255);
-    if(relief[i]===48)assert.equal(packed[i+1],255);
-    else if(relief[i]===156)assert.equal(packed[i+1],244);
-    else {assert.ok(packed[i+1]>=220&&packed[i+1]<=232);clay.add(packed[i+1]);}
+    if(relief[i]===48){
+      assert.ok(packed[i]>=44&&packed[i]<=52);
+      assert.equal(packed[i+2],packed[i]);
+      assert.ok(packed[i+1]>=249&&packed[i+1]<=255);
+      jointBump.add(packed[i]);jointRoughness.add(packed[i+1]);
+    } else {
+      assert.equal(packed[i],relief[i]);
+      assert.equal(packed[i+2],relief[i+2]);
+      if(relief[i]===156)assert.equal(packed[i+1],244);
+      else {assert.ok(packed[i+1]>=220&&packed[i+1]<=232);clay.add(packed[i+1]);}
+    }
   }
   assert.ok(clay.size>=5);
+  assert.ok(jointBump.size>=5 && jointRoughness.size>=4);
   const T={DataTexture:class{constructor(data){this.data=data;}}};
   assert.deepEqual(brickReliefTexture(T).data,packed);
 });
