@@ -1050,17 +1050,20 @@ function withFieldNotes(target) {
       // At the same display precision, distinguish samples on both sides
       // of the model datum from values that merely round to the datum.
       // This is a reproducibility exercise, not a flood or depth estimate.
-      const lo=Number(signed(low.modelElevationMetres-w.modelWaterLevelMetres));
-      const hi=Number(signed(high.modelElevationMetres-w.modelWaterLevelMetres));
-      if(lo<0&&hi>0){
-        const prefix=label+' '+(boundaryContacts.includes(label)?'desk-only ':'');
+      const prefix=label+' '+(boundaryContacts.includes(label)?'desk-only ':'');
+      // A sample tally describes observations, not path length or flooded area.
+      // Use the same display classification as the transition brackets.
+      const sides=profile.map(s=>Math.sign(Number(signed(s.modelElevationMetres-w.modelWaterLevelMetres))));
+      const below=sides.filter(side=>side<0).length, above=sides.filter(side=>side>0).length;
+      notes.push(prefix+'datum sample tally: '+below+' below, '+(sides.length-below-above)+' indistinguishable at 0.1 m precision, '+above+' above the model water level. Counts are interpolated observations, not distances or evidence of inundation.');
+      if(below&&above){
         notes.push(prefix+'sampled elevations straddle the model water datum at 0.1 m precision; this does not establish inundation or water access.');
         // Bracket the first observed sign change in walking order. Samples
         // that round to zero do not prove an exact crossing; retain the
         // entire interval between the nonzero observations on either side.
         let previous=null,transitions=0;
-        for(const sample of profile){
-          const side=Math.sign(Number(signed(sample.modelElevationMetres-w.modelWaterLevelMetres)));
+        for(const [i,sample] of profile.entries()){
+          const side=sides[i];
           if(!side)continue;
           if(previous&&previous.side!==side){
             transitions++;
