@@ -115,7 +115,8 @@ export function buildSmithRoofCourses(input,world,manifest){
    const local=sign>0?[0,1,2,0,2,3]:[0,2,1,0,3,2];
    for(let i=0;i<6;i+=3){const f=cross(sub(pts[local[i+1]],pts[local[i]]),sub(pts[local[i+2]],pts[local[i]]));fail(dot(f,nn)>1e-5&&dot(mul(f,1/Math.hypot(...f)),nn)>.99999,'Invalid ridge face')}
    const tint=231+(k%5)*4;
-   for(const q of pts){positions.push(...q);normals.push(...nn);colors.push(tint,tint,tint,255)}
+   // The reference shows a greener ridge against blue-gray courses. RGB values are estimates.
+   for(const q of pts){positions.push(...q);normals.push(...nn);colors.push(Math.round(tint*.63),tint,Math.round(tint*.91),255)}
    indices.push(...local.map(i=>i+offset));caps++;
   }
   ridgeCounts.push(caps);eaveCounts.push(eaves);
@@ -137,6 +138,7 @@ export function buildSmithRoofCourses(input,world,manifest){
  // Fit narrow cast-stone bands to the two actual triangular end planes.
  // All measurements are model-derived estimates, not surveyed coping.
  const stoneP=[],stoneN=[],stoneI=[];
+ let copingReturns=0;
  for(const [left,peak,right,other] of [[e0,r0,f0,e1],[e1,r1,f1,e0]]){
   const outward=mul(sub(left,other),1/dist(left,other));
   for(const [toe,opposite] of [[left,right],[right,left]]){
@@ -152,6 +154,26 @@ export function buildSmithRoofCourses(input,world,manifest){
    for(let k=0;k<6;k+=3){const face=cross(sub(pts[order[k+1]],pts[order[k]]),sub(pts[order[k+2]],pts[order[k]]));fail(dot(face,normal)>1e-5,'Degenerate gable coping');}
    for(const q of pts){stoneP.push(...q);stoneN.push(...normal)}
    stoneI.push(...order.map(i=>i+start));
+   // Close the visible 18 mm relief on all four edges, stopping 1 mm
+   // ahead of the native gable plane. This is estimated, not surveyed.
+   const back=pts.map(q=>sub(q,mul(outward,.017)).map(Math.fround));
+   const centerOfBand=mul(pts.reduce(add,[0,0,0]),.25);
+   for(let edge=0;edge<4;edge++){
+    const next=(edge+1)%4,quad=[pts[edge],pts[next],back[next],back[edge]];
+    fail(within(quad)&&quad.every(q=>q.every(Number.isFinite)&&q[1]>15.4&&q[1]<22),'Gable return outside native footprint');
+    const away=sub(lerp(pts[edge],pts[next],.5),centerOfBand);
+    const face=cross(sub(quad[1],quad[0]),sub(quad[2],quad[0]));
+    const sign=dot(face,away)>0?1:-1;
+    const nn=mul(face,sign/Math.hypot(...face)).map(Math.fround);
+    fail(Math.abs(dot(nn,outward))<1e-4&&dot(nn,away)>0,'Gable return normal');
+    const winding=sign>0?[0,1,2,0,2,3]:[0,2,1,0,3,2],base=stoneP.length/3;
+    for(let k=0;k<6;k+=3){
+     const f=cross(sub(quad[winding[k+1]],quad[winding[k]]),sub(quad[winding[k+2]],quad[winding[k]]));
+     fail(dot(f,nn)>1e-6&&dot(mul(f,1/Math.hypot(...f)),nn)>.9999,'Invalid gable return');
+    }
+    for(const q of quad){stoneP.push(...q);stoneN.push(...nn);}
+    stoneI.push(...winding.map(i=>i+base));copingReturns++;
+   }
   }
  }
  function append(raw,target,accessor){
@@ -185,5 +207,5 @@ export function buildSmithRoofCourses(input,world,manifest){
  const fresh=parse(out);
  fail(bin.every((v,i)=>v===fresh.bin[i])&&same(original.nodes,fresh.j.nodes)&&same(original.scenes,fresh.j.scenes)&&same(original.materials,fresh.j.materials)&&same(original.meshes[0].primitives.slice(0,5),fresh.j.meshes[0].primitives.slice(0,5))&&same({...original.meshes[0].primitives[5],indices:roof.indices},fresh.j.meshes[0].primitives[5])&&fresh.j.accessors[roof.indices].count===18&&fresh.j.accessors[fresh.j.meshes[0].primitives[6].indices].count===6&&same(original.accessors,fresh.j.accessors.slice(0,18))&&same(original.bufferViews,fresh.j.bufferViews.slice(0,18)),'Native mesh or placement changed');
  const baseTriangles=original.meshes[0].primitives.reduce((s,p)=>s+original.accessors[p.indices].count/3,0);
- return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,eaveFaces:eaveCounts,discardedOutside:skips,addedTriangles:(indices.length+stoneI.length)/3,totalTriangles:baseTriangles+(indices.length+stoneI.length)/3,vertices:count+stoneCount,nativeBytes:bin.length,bytes:out.length,addedPrimitive:3,gableBrickTriangles:2,gableCopingFaces:stoneI.length/6,reliefMeters:[.006,.045],estimated:true}};
+ return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,eaveFaces:eaveCounts,discardedOutside:skips,addedTriangles:(indices.length+stoneI.length)/3,totalTriangles:baseTriangles+(indices.length+stoneI.length)/3,vertices:count+stoneCount,nativeBytes:bin.length,bytes:out.length,addedPrimitive:3,gableBrickTriangles:2,gableCopingFaces:stoneI.length/6,gableCopingReturnFaces:copingReturns,reliefMeters:[.006,.045],estimated:true}};
 }
