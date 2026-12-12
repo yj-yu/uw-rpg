@@ -2956,3 +2956,26 @@ for(const meta of [{},{shellMaterial:'brick'},{shellMaterial:'concrete'},...Arra
   assert.equal(faces,8);
  }
 }
+
+
+// Both panes must have room for side frames, the center mullion and
+// glazing-stop insets. Reject narrow synthetic shells without emitting
+// inverted glass triangles. Test residential and retail in both windings.
+{
+ for(const residential of [true,false])for(const reverse of [true,false])for(const width of [.15,.19,.2,.218,.22,.3,2.4]){
+  const len=width+.5;
+  const plan={id:1,a:reverse?[len,0]:[0,0],q:reverse?[0,0]:[len,0],n:[0,-1],len,center:[len/2,5],h:8,residential};
+  const mesh=storefrontVertices([plan],()=>0);
+  if(width<.219){
+   assert.equal(mesh.positions.length,0);
+   assert.equal(mesh.ids.length,0);
+  }else{
+   assert.ok(mesh.positions.length>0);
+   for(let i=0;i<mesh.positions.length;i+=9){
+    const [x,y,z,X,Y,Z,U,V,W]=mesh.positions.slice(i,i+9);
+    const a=[X-x,Y-y,Z-z],b=[U-x,V-y,W-z];
+    assert.ok(Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])>1e-12);
+   }
+  }
+ }
+}
