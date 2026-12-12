@@ -70,3 +70,20 @@ test('a surface fully outside the DEM does not publish an empty mesh',()=>{
   addQuadLandscape(T,scene,{origin:world.origin,areas:[{...good,points:points.map(([x,z])=>[x+10000,z+10000])}],roads:[],trees:[]},height,()=>false,ground);
   assert.equal(scene.children.length,0);
 });
+
+test('an invalid DEM tree anchor cannot contaminate the remaining mapped grove',()=>{
+  const data={origin:world.origin,trees:world.trees,areas:[],roads:[]};
+  const baseline=new T.Scene();
+  const expected=addQuadLandscape(T,baseline,data,height,()=>false,ground);
+  assert.equal(expected.stats.trees,28);
+  const tree=data.trees.find(t=>!expected.landcoverData.trees.includes(t));
+  const [x,z]=tree.point;
+  const missing=(px,pz)=>px===x&&pz===z?NaN:height(px,pz);
+  const scene=new T.Scene();
+  const result=addQuadLandscape(T,scene,data,missing,()=>false,ground);
+  assert.equal(result.stats.trees,27);
+  assert.equal(result.stats.replacedTreeNodes,expected.stats.replacedTreeNodes);
+  assert.equal(result.stats.petals,27*11);
+  assert.ok(!result.landcoverData.trees.includes(tree));
+  scene.traverse(o=>{if(o.isInstancedMesh)assert.ok(o.instanceMatrix.array.every(Number.isFinite));});
+});
