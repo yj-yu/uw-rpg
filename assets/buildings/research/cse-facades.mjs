@@ -1837,15 +1837,18 @@ export function researchPlan(b) {
 }
 
 // Original procedural running-bond brick, no photo pixels. The repeating tile
-// spans 0.46 x 0.152 metres; dimensions and colors are illustrative.
+// spans 0.92 x 0.304 metres (four courses by four units); the original
+// metric brick module and texel density are retained. Color is illustrative.
 function allenMasonry(T,wall){
- const width=128,height=64,pixels=new Uint8Array(width*height*4),relief=new Uint8Array(width*height*4);
+ const width=256,height=128,pixels=new Uint8Array(width*height*4),relief=new Uint8Array(width*height*4);
+ // Reuse the IEB approach: deterministic grain and unit-to-unit variation.
+ const hash=(x,y)=>{let n=Math.imul(x+1,0x45d9f3b)^Math.imul(y+1,0x119de1f3);n=Math.imul(n^(n>>>16),0x45d9f3b);return (n^(n>>>16))>>>0;};
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-  const row=Math.floor(y/32),shifted=(x+row*32)%128;
+  const row=Math.floor(y/32),shifted=(x+(row%2)*32)%width;
   const joint=y%32<4||shifted%64<3;
-  const tone=((Math.floor(shifted/64)+row*2)*7)%19-8;
-  const grain=((x*13+y*17+x*y*3)%9)-4;
-  const rgb=joint?[230,224,214]:[193+tone+grain,155+tone+grain,126+tone+grain];
+  const tone=hash(Math.floor(shifted/64),row)%25-12;
+  const grain=hash(x,y)%9-4;
+  const rgb=joint?[207,195,179]:[184+tone+grain,135+tone+grain,102+tone+grain];
   const i=(y*width+x)*4;
   pixels.set([...rgb,255],i);
   // Original scalar height field: recessed joints and a one-texel softened edge.
@@ -1857,7 +1860,7 @@ function allenMasonry(T,wall){
  const map=new T.DataTexture(pixels,width,height,T.RGBAFormat);
  map.colorSpace=T.SRGBColorSpace;
  map.wrapS=map.wrapT=T.RepeatWrapping;
- map.repeat.set(1/.46,1/.152);
+ map.repeat.set(1/.92,1/.304);
  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
  map.generateMipmaps=true;map.needsUpdate=true;
  const bump=new T.DataTexture(relief,width,height,T.RGBAFormat);
