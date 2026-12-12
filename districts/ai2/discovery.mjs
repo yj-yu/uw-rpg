@@ -1058,16 +1058,17 @@ function withFieldNotes(target) {
         // Bracket the first observed sign change in walking order. Samples
         // that round to zero do not prove an exact crossing; retain the
         // entire interval between the nonzero observations on either side.
-        let previous=null;
+        let previous=null,transitions=0;
         for(const sample of profile){
           const side=Math.sign(Number(signed(sample.modelElevationMetres-w.modelWaterLevelMetres)));
           if(!side)continue;
           if(previous&&previous.side!==side){
-            notes.push(prefix+'first sampled datum-transition bracket: '+previous.distance.toFixed(1)+'–'+sample.distanceMetres.toFixed(1)+' m from its entry. The exact transition location is unresolved; this is not a shoreline position.');
-            break;
+            transitions++;
+            if(transitions===1)notes.push(prefix+'first sampled datum-transition bracket: '+previous.distance.toFixed(1)+'–'+sample.distanceMetres.toFixed(1)+' m from its entry. The exact transition location is unresolved; this is not a shoreline position.');
           }
           previous={side,distance:sample.distanceMetres};
         }
+        if(transitions>1)notes.push(prefix+'sampled datum reversals: '+transitions+'. Compare the alternating nonzero observations in the journal; these are observed sign changes, not a count of actual shoreline crossings.');
       }
 
     }
