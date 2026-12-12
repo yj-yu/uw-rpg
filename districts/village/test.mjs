@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import {roadGrain} from '../../systems/streets.js';
-import {configureVillageSeatLighting,villageSeatingClearance,villageGardenClearance,villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantContactAttribute,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
+import {villageGroundCoverValid,configureVillageSeatLighting,villageSeatingClearance,villageGardenClearance,villageLeafMaterial,isVillageGardenGround,addVillageGardenGround,villageRibbonFaces,villagePlantContactAttribute,villagePlantSupport,villageBenchSupport,villageBenchContacts,villageBenchYaw,villageSeatingSites,villageTurfProjectedArea,villageTurfCoverageOK,villageShrubNormals,villagePavingFace,compactVillageTurf,villageTurfFaceIndices,villageTuftNormalChunk,villageTuftGrade,villageGardenTuftGeometry,splitVillageGardenSites,addVillageGardenTufts,paverPixels,paverReliefPixels,isVillageTurf,addVillageTurf,villageTurfPixels,villageTurfReliefPixels,villageTurfBrightness,villageShrubGeometry,villageGardenSites,addVillageGardenShrubs,isVillageUnitPaver,villageCenter,inVillage,partitionVillageRoads,promenadeWidth,promenadeDrape,pavingGeometry,addVillagePaving,villageFurnitureFlatOK,villageTreeClearance,villageParkingClearance,villageFurnitureFootprintFree,villageDedicatedAreaClearance,villagePlantingClearance,villageFurnitureRoads,villageCrossingClearance,villageFurnitureInputRoads,villageStairClearance,villageRoadFootprintClearance,villageFurnitureRoadWidth,villagePavedFootprintClearance} from './promenades.mjs';
 // Match shared Seattle widths, including explicit OSM imperial units.
 for(const [highway,width,expected] of [["footway","6 ft",1.8288],["pedestrian","8' 6\"",2.5908],["path","2.5 m",2.5],["footway","0",2.1],["pedestrian","50 m",4],["path","1;2",1.4],["footway",null,2.1],["pedestrian","4",4],["footway","0x10",2.1],["path","1e1",1.4]]){
  const r={tags:{highway,width,surface:'concrete'},points:[[0,0],[0,8]]};
@@ -2528,4 +2528,19 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.deepEqual(invalid.elements,invalidSnapshot);
  assert.equal(villageFurnitureFlatOK(()=>2,NaN,12,.6,true),false);
  console.log('Village tuft grade: exactly nine unique DEM probes, invalid diagonal and matrix rejected');
+}
+
+// Optional ground cover must never replace the mapped parcel with a mesh
+// using clamped off-grid samples or non-finite rendered elevations.
+{
+ const ground=new T.PlaneGeometry(4,4,1,1).rotateX(-Math.PI/2).translate(2,0,2);
+ const drape=promenadeDrape(ground);
+ assert(drape);
+ const attr=points=>new T.Float32BufferAttribute(points.flat(),3);
+ assert(villageGroundCoverValid(attr([[0,.045,0],[4,.075,4],[1,0,3]]),drape));
+ for(const point of [[4.00001,2,4],[-.00001,0,1],[1,NaN,1],[1,Infinity,1],[NaN,2,2],[1,2,Infinity]])
+  assert(!villageGroundCoverValid(attr([[1,.045,1],point]),drape));
+ assert(!villageGroundCoverValid(attr([]),drape));
+ assert(!villageGroundCoverValid(attr([[1,1,1]]),null));
+ ground.dispose();
 }
