@@ -37,6 +37,13 @@ export function planCampusFurniture(world,blocked,origin){
   const nx=-s.dz/s.l*side,nz=s.dx/s.l*side;
   const yaw=['bench_wood','bench_park','bike_rack'].includes(type)
    ?Math.atan2(-nx,-nz):Math.atan2(s.dx,s.dz);
+  // KAIST checks both bench ends (campus-street-furniture.js, blob
+  // 73bd31ded6ddd02f4a7ed6dd06ce2417f2ce19b0). Adapt its along-path
+  // probes to the pinned SNU CC0 model lengths in assets/cc0/library.json.
+  // Reuse clear() so the ends respect the same building, district and
+  // modeled road/sidewalk reservations as the center.
+  const halfLength={bench_wood:.8,bench_park:.9,bike_rack:1.85,bicycle:.86}[type];
+  if(halfLength&&[-1,1].some(sign=>!clear(x+sign*s.dx/s.l*halfLength,z+sign*s.dz/s.l*halfLength)))continue;
   slots.push({x,z,yaw,type});}}
  return slots;
 }
