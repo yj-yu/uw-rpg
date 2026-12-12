@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
+import {streetVisualWidth} from '../../systems/streets.js';
 import {planAveWayfinding,addAveWayfinding,indexAveSegments,makeAveFurnitureBlocker} from './ave-wayfinding.mjs';
 import {makeTerrain,triangleHeight,verifyWorldTerrainCompatibility} from '../../systems/terrain.js';
 import {insideBuilding} from '../../systems/landmark-sites.js';
@@ -363,4 +364,35 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
  }
  assert.equal(plan({...world,bounds:undefined},{...dem,bounds:undefined}).length,0);
  assert.equal(plan({...world,bounds:[-30,-30,30]},{...dem,bounds:[-30,-30,30]}).length,0);
+}
+
+
+// Explicit OSM attached sidewalks already rendered by buildStreets are
+// eligible anchors even without a separate footway. Synthetic fixture only.
+{
+ const origin=[-122.308,47.655],bounds=[-30,-30,30,30];
+ const grid={x:-30,z:-30,dx:4,dz:4,nx:16,nz:16,verticalDatum:'NAVD88',heights:Array(256).fill(20)},dem={origin,bounds,grid};
+ const road=(id,name,points,highway='residential',tags={})=>({id,points,tags:{name,highway,...tags}});
+ const cross=road(2,'Northeast Test Street',[[-25,0],[0,0],[25,0]],'residential',{sidewalk:'no'});
+ const surface={height:(x,z)=>triangleHeight(grid,grid.heights,x,z),wet:()=>false};
+ const worldFor=(tags,reverse=false)=>({origin,bounds,roads:[
+  road(1,'University Way Northeast',reverse?[[0,25],[0,0],[0,-25]]:[[0,-25],[0,0],[0,25]],'residential',tags),cross
+ ],buildings:[]});
+ const plan=w=>planAveWayfinding(w,surface,dem,()=>false);
+ for(const [tags,reverse,sign] of [[{sidewalk:'right'},false,-1],[{sidewalk:'left'},false,1],[{'sidewalk:right':'yes','sidewalk:left':'no'},true,1],[{sidewalk:'left'},true,-1]]){
+  const w=worldFor(tags,reverse),sites=plan(w),half=streetVisualWidth(w.roads[0].tags)/2;
+  assert.equal(sites.length,1);
+  const s=sites[0];
+  assert.ok(s.x*sign>0);
+  assert.ok(Math.abs(s.x)>=half+1.7+.75-1e-9);
+  assert.ok(Math.abs(s.x)<=half+1.7+1.6+1e-9);
+  assert.equal(s.y,20);
+ }
+ for(const tags of [{},{sidewalk:'no'},{sidewalk:'separate'},{'sidewalk:both':'separate'},{'sidewalk:right':'no','sidewalk:left':'no'}])assert.deepEqual(plan(worldFor(tags)),[]);
+ const both=worldFor({sidewalk:'both'});
+ assert.equal(plan(both).length,1);
+ const separate=worldFor({sidewalk:'no'});
+ separate.roads.push(road(3,'',[[6,4],[6,25]],'footway',{footway:'sidewalk'}));
+ assert.equal(plan(separate).length,1);
+ assert.deepEqual(planAveWayfinding(both,surface,dem,()=>true),[]);
 }
