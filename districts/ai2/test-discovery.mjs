@@ -2616,3 +2616,29 @@ test('bioswale task stays desk-only on incomplete local topology with an alterna
   assert(p.story.includes('Desk research: the independent NHD polygon check is incomplete.'));
   assert(!p.story.includes('Compare the mapped land and water elevations;'));
 });
+
+test('partial NHD evidence keeps fixed-edge research tasks in the journal',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const other={name:'Other water',level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],
+    holes:[[[40,40],[42,40],[42,42],[40,42],[40,40]]]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,other]});
+  assert(p.waterEvidence);assert(Number.isInteger(p.waterEvidence.mappedBoundaryAxisDegrees));
+  assert.equal(p.localEntryGuidance.label,'Alternative');
+  assert.equal(p.waterCheckStatus,'partial');
+  assert(p.story.includes('Desk research: compare the sampled path headings'));
+  assert(p.story.includes('Desk research: examine the sampled distances'));
+  assert(p.story.includes('Desk research: compare the model ground and water elevation references'));
+  assert(!p.story.includes('Field task: compare contact-free candidate path headings'));
+  assert(!p.story.includes('Field task: examine how contact-free candidate paths'));
+  assert(!p.story.includes('Field task: compare the two elevation references'));
+});
+test('complete NHD evidence preserves the fixed-edge field tasks',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(p.waterCheckStatus,'mapped-records');
+  assert(p.story.includes('Field task: compare contact-free candidate path headings'));
+  assert(p.story.includes('Field task: examine how contact-free candidate paths'));
+  assert(p.story.includes('Field task: compare the two elevation references'));
+});
