@@ -1890,6 +1890,13 @@ for(const b of hits){
    const fascia=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.18&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-(box.y-(box.ht-.08)/2-.04))<1e-7);
    assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.101)<1e-7);
+   const drip=p.panels.filter(q=>q.iebPopoutDrip&&q.angle===box.angle&&
+    Math.abs(along(q))<1e-7&&Math.abs(q.y+q.ht/2-fascia[0].y+fascia[0].ht/2)<1e-7);
+   assert.equal(drip.length,1);
+   const lip=drip[0],f=fascia[0];
+   assert.equal(lip.mat,'iebTrim');assert.equal(lip.ht,.03);assert.equal(lip.d,.07);
+   assert(Math.abs(lip.w-f.w+.04)<1e-7);
+   assert(Math.abs(normal(lip)+lip.d/2-normal(f)-f.d/2+.02)<1e-7);
    const head=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.10&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-box.y-(box.ht-.08)/2)<1e-7);
    assert.equal(head.length,1);
@@ -2990,6 +2997,21 @@ for(const b of hits){
    assert(Math.abs(glassAttributes.color.getY(i)-expected.g)<1e-6);
    assert(Math.abs(glassAttributes.color.getZ(i)-expected.b)<1e-6);
   }
+  // Atrium keeps its full base colour; ordinary upper glazing has five
+  // bounded neutral tones, stable along a vertical bay. No extra draw batch.
+  assert.equal(glazing.instanceColor?.count,glassPlan.length);
+  const glassTint=new T.Color(),glassLevels=new Set();
+  let atriumTintCount=0;
+  glassPlan.forEach((a,i)=>{
+   const hash=(Math.imul(Math.round(a.x*100),0x45d9f3b)^Math.imul(Math.round(a.z*100),0x119de1f3))>>>0;
+   const expected=a.pointAtrium==='pane'?1:.88+(hash%5)*.02;
+   glazing.getColorAt(i,glassTint);
+   assert(Math.abs(glassTint.r-expected)<1e-6);
+   assert.equal(glassTint.r,glassTint.g);assert.equal(glassTint.g,glassTint.b);
+   if(a.pointAtrium==='pane')atriumTintCount++;
+   else glassLevels.add(glassTint.r);
+  });
+  assert.equal(atriumTintCount,30);assert.equal(glassLevels.size,5);
   const glassMatrix=new T.Matrix4(),glassObject=new T.Object3D();
   for(let i=0;i<glassPlan.length;i++){
    const a=glassPlan[i];glassObject.position.set(a.x,a.y,a.z);
