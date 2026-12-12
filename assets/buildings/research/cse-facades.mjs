@@ -1510,7 +1510,15 @@ export function researchPlan(b) {
    const {u,v}=chosen;
    const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,x:(u+a)*ux+(v+b)*nx,y:h+y,z:(u+a)*uz+(v+b)*nz,w,ht,d,angle:angle+rot,roofFixture:true,allenPenthouse:kind});
    part("metal",0,0,.74,w,1.48,d,0,"core");
-   part("metal",0,0,1.54,w+.24,.12,d+.24,0,"cap");
+   // A shallow shadow line under the folded crown, inspired by the dark
+   // reveal beneath Allen's photographed metal cladding. The roof detail
+   // itself is estimated. Preserve the original 24.24 x 8.24 x .12 m envelope.
+   part("metal",0,0,1.56,w+.24,.08,d+.24,0,"cap");
+   part("metal",0,0,1.50,w,.04,d,0,"capUnderCore");
+   for(const side of [-1,1]){
+    part("black",0,side*(d/2+.06),1.50,w+.24,.04,.12,0,"capUnderLong");
+    part("black",side*(w/2+.06),0,1.50,d,.04,.12,Math.PI/2,"capUnderEnd");
+   }
    // Continuous folded base flashing closes the 40 mm gap beneath the
    // raised standing seams. Estimated detail; reuse the dark metal batch.
    // Long strips span the corners; end strips meet them without overlap.
@@ -1829,15 +1837,18 @@ export function researchPlan(b) {
 }
 
 // Original procedural running-bond brick, no photo pixels. The repeating tile
-// spans 0.46 x 0.152 metres; dimensions and colors are illustrative.
+// spans 0.92 x 0.304 metres (four courses by four units); the original
+// metric brick module and texel density are retained. Color is illustrative.
 function allenMasonry(T,wall){
- const width=128,height=64,pixels=new Uint8Array(width*height*4),relief=new Uint8Array(width*height*4);
+ const width=256,height=128,pixels=new Uint8Array(width*height*4),relief=new Uint8Array(width*height*4);
+ // Reuse the IEB approach: deterministic grain and unit-to-unit variation.
+ const hash=(x,y)=>{let n=Math.imul(x+1,0x45d9f3b)^Math.imul(y+1,0x119de1f3);n=Math.imul(n^(n>>>16),0x45d9f3b);return (n^(n>>>16))>>>0;};
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-  const row=Math.floor(y/32),shifted=(x+row*32)%128;
+  const row=Math.floor(y/32),shifted=(x+(row%2)*32)%width;
   const joint=y%32<4||shifted%64<3;
-  const tone=((Math.floor(shifted/64)+row*2)*7)%19-8;
-  const grain=((x*13+y*17+x*y*3)%9)-4;
-  const rgb=joint?[230,224,214]:[193+tone+grain,155+tone+grain,126+tone+grain];
+  const tone=hash(Math.floor(shifted/64),row)%25-12;
+  const grain=hash(x,y)%9-4;
+  const rgb=joint?[207,195,179]:[184+tone+grain,135+tone+grain,102+tone+grain];
   const i=(y*width+x)*4;
   pixels.set([...rgb,255],i);
   // Original scalar height field: recessed joints and a one-texel softened edge.
@@ -1849,7 +1860,7 @@ function allenMasonry(T,wall){
  const map=new T.DataTexture(pixels,width,height,T.RGBAFormat);
  map.colorSpace=T.SRGBColorSpace;
  map.wrapS=map.wrapT=T.RepeatWrapping;
- map.repeat.set(1/.46,1/.152);
+ map.repeat.set(1/.92,1/.304);
  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
  map.generateMipmaps=true;map.needsUpdate=true;
  const bump=new T.DataTexture(relief,width,height,T.RGBAFormat);
@@ -1967,8 +1978,11 @@ function gatesRoofAggregate(T,material,membrane=false){
   // Use a low-contrast original membrane approximation, not copied pixels.
   // The periodic lap seam (2.56 m repeat) is an illustrative material cue.
   if(membrane){
-   const seam=Math.min(x,size-x)<=1, tone=196+Math.round(grain/5)-(seam?8:0);
-   colors.set([tone,tone,tone-2,255],i);
+   const seam=Math.min(x,size-x)<=1, dark=membrane==="dark";
+   const grainTone=Math.round(grain/5)-(seam?8:0);
+   // Preserve Allen’s prior dark blue-grey roof palette; seams are estimated.
+   const tone=(dark?82:196)+grainTone;
+   colors.set(dark?[tone,tone+7,tone+11,255]:[tone,tone,tone-2,255],i);
    const h=seam?140:128+Math.round(grain/4);height.set([h,h,h,255],i);
   }else{
    colors.set([v,v-4,v-11,255],i);
@@ -2126,6 +2140,8 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  // Keep roof finish separate from the existing dark roof fixtures.
  const lsbCap=profile.kind==="lsb"?mat("roof").clone():null;
  if(lsbCap){lsbCap.name="LSB pale roof membrane";lsbCap.roughness=.96;gatesRoofAggregate(T,lsbCap,true);}
+ const allenCap=profile.kind==="allen"?mat("roof").clone():null;
+ if(allenCap){allenCap.name="Allen dark roof membrane";gatesRoofAggregate(T,allenCap,"dark");}
  if(profile.kind==="gates"){
   gatesRoofAggregate(T,mat("gatesRoof"));
   // Grooved finishes use recessed geometry instead of a duplicate bump map.
@@ -2136,9 +2152,9 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
   if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell,base);
-  // Gates aggregate and LSB membrane caps use metric X/Z projection.
+  // Gates aggregate, Allen and LSB membrane caps use metric X/Z projection.
   // Keep the same tile scale across roof triangles.
-  if((profile.kind==="gates"&&cap===mat("gatesRoof"))||cap===lsbCap){
+  if((profile.kind==="gates"&&cap===mat("gatesRoof"))||cap===lsbCap||cap===allenCap){
    const {position,normal,uv}=shell.attributes;
    for(let i=0;i<position.count;i++)if(Math.abs(normal.getY(i))>.999)
     uv.setXY(i,position.getX(i),position.getZ(i));
@@ -2149,7 +2165,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  if(plan.lowerRing){
   addShell(plan.lowerRing,-footing,plan.splitY+footing,wall);
   addShell(ring,plan.splitY,h-plan.splitY,mat("gatesRoof"));
- }else addShell(ring,-footing,h+footing,lsbCap||mat("roof"));
+ }else addShell(ring,-footing,h+footing,lsbCap||allenCap||mat("roof"));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
  for(const p of panels){const key=p.allenShadeGrille?"allenShadeGrille":profile.kind==="lsb"&&p.mat==="pv"&&!p.roofFixture?"pvFin":p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();

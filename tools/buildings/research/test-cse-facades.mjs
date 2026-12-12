@@ -177,10 +177,16 @@ for(const b of hits){
    }
   }
   const pent=p.panels.filter(a=>a.allenPenthouse),core=pent.find(a=>a.allenPenthouse==='core'),cap=pent.find(a=>a.allenPenthouse==='cap');
-  assert.equal(pent.length,142);assert(core&&cap);
+  assert.equal(pent.length,147);assert(core&&cap);
   assert.equal(core.w,24);assert.equal(core.d,8);assert.equal(cap.w,24.24);assert.equal(cap.d,8.24);
   assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
   assert(Math.abs(cap.y+cap.ht/2-p.h-1.6)<1e-8);
+  const under=pent.filter(q=>q.allenPenthouse.startsWith('capUnder'));
+  const underCore=under.find(q=>q.allenPenthouse==='capUnderCore');
+  assert.equal(under.length,5);assert(underCore);
+  assert.equal(underCore.w,core.w);assert.equal(underCore.d,core.d);
+  assert(Math.abs(underCore.y-underCore.ht/2-p.h-1.48)<1e-8);
+  assert(Math.abs(underCore.y+underCore.ht/2-(cap.y-cap.ht/2))<1e-8);
   const pu=[Math.cos(core.angle),-Math.sin(core.angle)],pv=[Math.sin(core.angle),Math.cos(core.angle)];
   const flash=pent.filter(q=>q.allenPenthouse.startsWith('baseFlashing'));
   assert.equal(flash.length,4);
@@ -210,11 +216,25 @@ for(const b of hits){
    const a=(end?q.d:q.w)/2,b=(end?q.w:q.d)/2;
    return [u-a,u+a,v-b,v+b,q.y-q.ht/2,q.y+q.ht/2];
   };
+  for(const q of under){
+   const c=cornerBounds(q);
+   assert(Math.abs(c[4]-p.h-1.48)<1e-8);
+   assert(Math.abs(c[5]-(cap.y-cap.ht/2))<1e-8);
+   assert(c[0]>=-12.12-1e-8&&c[1]<=12.12+1e-8&&c[2]>=-4.12-1e-8&&c[3]<=4.12+1e-8);
+   if(q!==underCore)assert.equal(q.mat,'black');
+   for(const a of pent.filter(a=>a!==q)){
+    const b=cornerBounds(a);
+    assert(![0,2,4].every(i=>Math.min(c[i+1],b[i+1])-Math.max(c[i],b[i])>1e-8));
+   }
+  }
+  assert.equal(under.filter(q=>q.allenPenthouse==='capUnderLong').length,2);
+  assert.equal(under.filter(q=>q.allenPenthouse==='capUnderEnd').length,2);
+  assert(Math.abs(under.reduce((s,q)=>s+q.w*q.d,0)-cap.w*cap.d)<1e-8);
   for(const q of covers){
    const c=cornerBounds(q);
    assert.equal(q.mat,'shade');assert.equal(q.ht,1.44);
    assert(Math.abs(c[4]-p.h-.04)<1e-8);
-   assert(Math.abs(c[5]-(cap.y-cap.ht/2))<1e-8);
+   assert(Math.abs(c[5]-(underCore.y-underCore.ht/2))<1e-8);
    assert(c[0]>=-12.036-1e-8&&c[1]<=12.036+1e-8&&c[2]>=-4.036-1e-8&&c[3]<=4.036+1e-8);
    for(const a of pent.filter(a=>a!==q)){
     const b=cornerBounds(a);
@@ -226,7 +246,7 @@ for(const b of hits){
    assert(Math.abs(Math.abs(u)-12.018)<1e-7||Math.abs(Math.abs(v)-4.018)<1e-7);
    if(Math.abs(Math.abs(u)-12.018)<1e-7)assert(Math.abs(v/.5-Math.round(v/.5-.5)-.5)<1e-7);
    else assert(Math.abs(u/.5-Math.round(u/.5-.5)-.5)<1e-7);
-   assert(a.y+a.ht/2<=cap.y-cap.ht/2+1e-8);
+   assert(a.y+a.ht/2<=underCore.y-underCore.ht/2+1e-8);
   }
   for(let i=0;i<=97;i++)for(let j=0;j<=33;j++){
    const u=-12.12+24.24*i/97,v=-4.12+8.24*j/33;
@@ -2752,24 +2772,62 @@ for(const b of hits){
  }
  if(p.profile.kind==='allen'){
   const shell=m.children.find(c=>!c.isInstancedMesh),map=shell.material[1].map;
-  assert(map&&map.isDataTexture);assert.equal(map.image.width,128);assert.equal(map.image.height,64);
+  assert(map&&map.isDataTexture);assert.equal(map.image.width,256);assert.equal(map.image.height,128);
   assert.equal(shell.material[1].color.getHex(),0xffffff);
-  assert.equal(shell.material[0].color.getHex(),0x52595d);
+  const cap=shell.material[0];
+  assert.equal(cap.name,'Allen dark roof membrane');
+  assert.equal(cap.color.getHex(),0xffffff);
+  assert.equal(cap.roughness,.9);assert.equal(cap.bumpScale,.001);
+  assert(cap.map.isDataTexture&&cap.bumpMap.isDataTexture);
+  for(const t of [cap.map,cap.bumpMap]){
+   assert.equal(t.image.width,128);assert.equal(t.image.height,128);
+   assert.equal(t.repeat.x,1/2.56);assert.equal(t.repeat.y,1/2.56);
+   assert.equal(t.wrapS,T.RepeatWrapping);assert.equal(t.wrapT,T.RepeatWrapping);
+   assert(t.generateMipmaps);
+  }
+  assert.equal(cap.map.colorSpace,T.SRGBColorSpace);
+  assert.equal(cap.bumpMap.colorSpace,T.NoColorSpace);
+  for(let i=0;i<cap.map.image.data.length;i+=4){
+   const a=cap.map.image.data;
+   assert(a[i]>=69&&a[i]<=87);
+   assert.equal(a[i+1],a[i]+7);assert.equal(a[i+2],a[i]+11);assert.equal(a[i+3],255);
+  }
+  const {position:roofPos,normal:roofNormal,uv:roofUV}=shell.geometry.attributes;
+  let roofUVs=0;
+  for(let i=0;i<roofPos.count;i++)if(Math.abs(roofNormal.getY(i))>.999){
+   assert(Math.abs(roofUV.getX(i)-roofPos.getX(i))<1e-6);
+   assert(Math.abs(roofUV.getY(i)-roofPos.getZ(i))<1e-6);roofUVs++;
+  }
+  assert(roofUVs>0);
+  assert(m.children.filter(c=>c.isInstancedMesh).every(c=>c.material!==cap));
   assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
   assert.equal(map.colorSpace,T.SRGBColorSpace);assert.equal(map.generateMipmaps,true);
-  assert(Math.abs(map.repeat.x-1/.46)<1e-8);assert(Math.abs(map.repeat.y-1/.152)<1e-8);
+  assert(Math.abs(map.repeat.x-1/.92)<1e-8);assert(Math.abs(map.repeat.y-1/.304)<1e-8);
   const bump=shell.material[1].bumpMap;
   assert(bump&&bump.isDataTexture);
   assert(bump!==map);assert.equal(bump.image.width,map.image.width);assert.equal(bump.image.height,map.image.height);
   assert.equal(bump.colorSpace,T.NoColorSpace);assert.equal(bump.wrapS,map.wrapS);assert.equal(bump.wrapT,map.wrapT);
   assert.equal(bump.magFilter,map.magFilter);assert.equal(bump.minFilter,map.minFilter);assert.equal(bump.generateMipmaps,true);
   assert.equal(bump.repeat.x,map.repeat.x);assert.equal(bump.repeat.y,map.repeat.y);assert.equal(shell.material[1].bumpScale,.006);
-  const relief=bump.image.data,level=(x,y)=>relief[(y*128+x)*4];
+  const relief=bump.image.data,level=(x,y)=>relief[(y*256+x)*4];
   assert.equal(level(0,16),36);assert.equal(level(32,48),36);assert.equal(level(32,0),36);
   assert.equal(level(3,16),144);assert(level(10,16)>level(3,16));assert(level(0,48)>level(32,48));
   for(let i=0;i<relief.length;i+=4){assert.equal(relief[i],relief[i+1]);assert.equal(relief[i],relief[i+2]);assert.equal(relief[i+3],255);}
-  const pixels=map.image.data,red=(x,y)=>pixels[(y*128+x)*4];
+  const pixels=map.image.data,red=(x,y)=>pixels[(y*256+x)*4];
   assert(red(0,16)>red(32,16));assert(red(32,48)>red(0,48));
+  const unitColors=new Set();
+  for(let row=0;row<4;row++)for(let unit=0;unit<4;unit++){
+   const x=(unit*64+16-(row%2)*32+256)%256,y=row*32+16;
+   unitColors.add(red(x,y));
+   assert(level(x,y)>level(x,row*32));
+  }
+  assert(unitColors.size>=6);
+  for(let y=0;y<128;y++)for(let x=0;x<256;x++){
+   const joint=y%32<4||(x+(Math.floor(y/32)%2)*32)%64<3,i=(y*256+x)*4;
+   assert.equal(pixels[i+3],255);
+   if(joint){assert.equal(red(x,y),207);assert.equal(level(x,y),36);}
+   else{assert(red(x,y)>=168&&red(x,y)<=200);assert.equal(pixels[i]-pixels[i+1],49);assert.equal(pixels[i+1]-pixels[i+2],33);}
+  }
   const {position:pos,normal,uv}=shell.geometry.attributes;
   let sideCount=0;
   for(let i=0;i<pos.count;i++)if(Math.abs(normal.getY(i))<=.001){
