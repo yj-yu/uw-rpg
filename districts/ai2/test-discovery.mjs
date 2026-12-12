@@ -1834,7 +1834,10 @@ test('missing Lake Union level cannot conceal another mapped route crossing',()=
     const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
     assert.equal(p.waterEvidence,undefined);
     assert.deepEqual(p.waterApproachConflicts,['Alternative']);
-    assert(p.story.includes('Follow the mapped path'));
+    assert.equal(p.researchMode,'journal');
+    assert.equal(p.localEntryGuidance,null);
+    assert.equal(p.localEntryCandidate.label,'Primary');
+    assert(!p.story.includes('Follow the mapped path'));
     assert(!p.story.includes('Alternative validated local entry:'));
   }
 });
@@ -1951,8 +1954,9 @@ test('Northlake sidewalk checks the alternate route without adding waterfront-on
 
 test('local entry guidance uses the existing non-conflicting polyline and keeps raw samples',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[40,18],[40,30],[-20,30],[-20,18]],holes:[]};
   const narrow=x=>({name:'Mapped water',level:5.669,outer:[[x,-1],[x+.1,-1],[x+.1,1],[x,1],[x,-1]],holes:[]});
-  for(const [polygons,label] of [[[], 'Primary'],[[narrow(6.2)],'Alternative'],[[narrow(13.7)],'Primary']]){
+  for(const [polygons,label] of [[[], 'Primary'],[[lake,narrow(6.2)],'Alternative'],[[lake,narrow(13.7)],'Primary']]){
     const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
     assert.equal(modelEntry(p)?.label,label);
     const expected=label==='Primary'?p.approach.points:p.alternativeApproach.points;
@@ -2013,10 +2017,11 @@ test('every research district switches to a desk-based objective if all entries 
   }
 });
 test('a surviving mapped entry preserves the original district objective',()=>{
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[40,18],[40,30],[-20,30],[-20,18]],holes:[]};
   const narrow={level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
   for(const [road,objective] of [[trail,'Map a commuting corridor.'],[water,'Collect a virtual shoreline observation.'],[sidewalk,'Practice reproducible research:']]){
     const w={...world,roads:[{...road,points:[[0,0],[20,0]]}]};
-    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[narrow]});
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,narrow]});
     assert.equal(modelEntry(p)?.label,'Alternative');
     assert(p.story.startsWith(objective));
     assert(!p.story.includes('Desk-based field review:'));
@@ -2054,8 +2059,9 @@ test('remote sparse NHD exterior does not suppress unrelated candidate routes',(
 
 test('mapped OSM fragment length stays distinct from candidate chainage after water conflicts',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[20,0],[20,15]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[40,18],[40,30],[-20,30],[-20,18]],holes:[]};
   const narrow=x=>({level:5.669,outer:[[x,-1],[x+.1,-1],[x+.1,1],[x,1],[x,-1]],holes:[]});
-  for(const [polygons,count] of [[[],2],[[narrow(6.2)],1],[[narrow(6.2),narrow(13.7)],0]]){
+  for(const [polygons,count] of [[[],2],[[lake,narrow(6.2)],1],[[lake,narrow(6.2),narrow(13.7)],0]]){
     const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
     assert.deepEqual(p.mappedWayExtent,{lengthMetres:35,validatedApproachMetres:6,localEntryCount:2,sampledWayChainageMetres:12});
     assert(p.story.includes('Mapped OSM way fragment: 35.0 m; 12 m of sampled way chainage'));
@@ -2105,9 +2111,10 @@ test('unlocated NHD records qualify guidance but do not hide a known conflict',(
 
 test('boundary-only contact prefers a non-contact alternative without erasing model evidence',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[40,18],[40,30],[-20,30],[-20,18]],holes:[]};
   const tangent={level:5.669,outer:[[6.2,0],[6.3,0],[6.3,1],[6.2,1],[6.2,0]],holes:[]};
   for(const outer of [tangent.outer,tangent.outer.slice().reverse()]){
-    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[{...tangent,outer}]});
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,{...tangent,outer}]});
     assert.equal(p.waterApproachConflicts,undefined);
     assert.deepEqual(p.waterApproachBoundaryContacts,['Primary']);
     assert.equal(modelEntry(p).label,'Alternative');
@@ -2115,7 +2122,7 @@ test('boundary-only contact prefers a non-contact alternative without erasing mo
     assert(p.story.includes('Local entry preference: alternative'));
     assert(!p.story.includes('Follow the mapped path'));
     assert(p.approachProfile.length>0);
-    const [q]=append([],{...w,roads:[{...w.roads[0],points:w.roads[0].points.slice().reverse()}]},open,{...terrainStub(()=>7),polygons:[{...tangent,outer}]});
+    const [q]=append([],{...w,roads:[{...w.roads[0],points:w.roads[0].points.slice().reverse()}]},open,{...terrainStub(()=>7),polygons:[lake,{...tangent,outer}]});
     assert.deepEqual(modelEntry(q),modelEntry(p));
   }
 });
@@ -2453,11 +2460,12 @@ test('desk-only shoreline review withholds both entries from directional compari
 
 test('mapped-way sample coverage is distinct from guideable chainage after boundary contact',()=>{
   const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[-20,18],[40,18],[40,30],[-20,30],[-20,18]],holes:[]};
   const tangent=x=>({level:5.669,outer:[[x,0],[x+.1,0],[x+.1,1],[x,1],[x,0]],holes:[]});
   const crossing={level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
   for(const [polygons,count,label] of [[[tangent(6.2)],1,'Alternative'],[[tangent(13.7)],1,'Primary'],[[tangent(6.2),tangent(13.7)],0,null],[[crossing,tangent(13.7)],0,null]]){
     for(const ordered of [polygons,polygons.slice().reverse()]){
-      const [p]=append([],w,open,{...terrainStub(()=>7),polygons:ordered});
+      const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,...ordered]});
       assert.equal(modelEntry(p)?.label??null,label);
       assert.equal(p.mappedWayExtent.localEntryCount,2);
       assert.equal(p.mappedWayExtent.sampledWayChainageMetres,12);
@@ -2784,4 +2792,35 @@ test('partial NHD with boundary contact labels the remaining entry as journal ev
   assert.equal(field.waterCheckStatus,'mapped-records');
   assert.equal(field.localEntryGuidance.label,'Alternative');
   assert(field.story.includes('Local entry preference: alternative'));
+});
+
+test('Waterway 15 requires a named Lake Union polygon for field guidance',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const other={name:'Other water',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(()=>7),polygons:[other]});
+  assert.equal(p.waterCheckStatus,'partial');
+  assert.equal(p.waterDatumIssue,'missing-lake-union');
+  assert.equal(p.researchMode,'journal');
+  assert.equal(p.localEntryGuidance,null);
+  assert(p.localEntryCandidate.points.length>=2);
+  assert(!p.waterEvidence);
+  assert(p.story.includes('no named Lake Union polygon is available'));
+  assert(!p.story.includes('Follow the mapped path'));
+});
+test('inconsistent Lake Union model levels retain evidence but withhold field guidance',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const other={...lake,level:6,outer:lake.outer.map(([x,z])=>[x+50,z])};
+  for(const polygons of [[lake,other],[{...lake,level:NaN}]]){
+    const [p]=append([],w,open,{...terrainStub(()=>7),polygons});
+    assert.equal(p.waterCheckStatus,'partial');
+    assert.equal(p.waterDatumIssue,'invalid-lake-union-level');
+    assert.equal(p.researchMode,'journal');
+    assert.equal(p.localEntryGuidance,null);
+    assert(p.localEntryCandidate.points.length>=2);
+    assert(p.story.includes('model water levels are missing or inconsistent'));
+    assert(!p.waterEvidence);
+  }
+  const [q]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(q.researchMode,'field');assert(q.waterEvidence);
 });
