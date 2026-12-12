@@ -33,14 +33,17 @@ export function copyBloomCornerNormals(source, far) {
 // The flat card represents the projected XY footprint of the live spray.
 // Integrate depth over its actual indexed triangles, not over the vertex
 // list: the latter overweights boundary vertices and changes with tessellation.
-// Keep the previous vertex mean as a fallback for non-indexed legacy cards.
+// Non-indexed Three.js triangle lists use the same area weighting. Keep the
+// vertex mean only for legacy adapters without a complete triangle list.
 export function projectedBloomDepth(geometry) {
   const p = geometry?.getAttribute?.('position'), index = geometry?.getIndex?.();
   if (!p?.count) return NaN;
   let total = 0, weighted = 0;
-  if (index?.count > 0 && index.count % 3 === 0) {
-    for (let i = 0; i < index.count; i += 3) {
-      const a = index.getX(i), b = index.getX(i+1), c = index.getX(i+2);
+  const triangleCount = index?.count ?? (p.getX && p.getY ? p.count : 0);
+  const vertexAt = i => index ? index.getX(i) : i;
+  if (triangleCount > 0 && triangleCount % 3 === 0) {
+    for (let i = 0; i < triangleCount; i += 3) {
+      const a = vertexAt(i), b = vertexAt(i+1), c = vertexAt(i+2);
       if (![a,b,c].every(j=>Number.isInteger(j) && j>=0 && j<p.count)) return NaN;
       const ax=p.getX(a), ay=p.getY(a);
       const area = Math.abs((p.getX(b)-ax)*(p.getY(c)-ay) -
@@ -178,6 +181,11 @@ export function createQuadBloomLOD(T, mesh, treeSectorLOD) {
     far.computeBoundingBox?.();
     far.computeBoundingSphere?.();
   } else if (Number.isFinite(depth)) far.translate(0, 0, depth);
-  copyBloomCornerNormals(mesh.geometry, far);
+  // A tilted fallback card with missing source corner normals must not keep
+  // the original flat plane's +Z normals. Reuse Three.js geometry normals
+  // only when the curved source's lighting cannot be transferred atomically.
+  // Valid live corner normals and the shared KAIST LOD remain unchanged.
+  if (!copyBloomCornerNormals(mesh.geometry, far) && plane && p?.count===4 &&
+      (plane.dx!==0 || plane.dy!==0)) far.computeVertexNormals?.();
   return treeSectorLOD(T, mesh, far);
 }
