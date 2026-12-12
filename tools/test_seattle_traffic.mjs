@@ -104,9 +104,9 @@ appendSeattleCultureTargets(positiveCulture,{roads:[validStop]},()=>false,[0,0])
 assert.equal(positive[0].roadId,42);assert.equal(positiveCulture[0].roadId,42);
 const actualStops=[];
 appendCodexTargets(actualStops,world,()=>false);
-assert.deepEqual(actualStops.map(s=>[s.name,s.roadId]),[["Odegaard Undergraduate Library",446019015],["Husky Union Building",475716379],["Paul G. Allen Center",459456117],["Bill & Melinda Gates Center",438077626],["Allen Library",430666192],["Mary Gates Hall",436978998],["Meany Hall",447083067]]);
+assert.deepEqual(actualStops.map(s=>[s.name,s.roadId]),[["Odegaard Undergraduate Library",446019015],["Husky Union Building",475716379],["Paul G. Allen Center",459456117],["Bill & Melinda Gates Center",438077626],["Allen Library",430666192],["Mary Gates Hall",436978998],["Meany Hall",447083067],["Art Building",445392913],["Life Sciences Building",1164290736],["Hitchcock Hall",490999797],["IMA Building",1375121683],["Conibear Shellhouse",1159782808]]);
 assert.deepEqual(village.map(s=>s.roadId),[335690397,537610611,861227964]);
-console.log('Public ground-level codex and district stops: 28 negative assertions, two positive fixtures and ten pinned Seattle OSM way IDs passed');
+console.log('Public ground-level codex and district stops: 28 negative assertions, two positive fixtures and fifteen pinned Seattle OSM way IDs passed');
 
 // The real pedestrian module rotates local jokes on simulation time, retains
 // hysteresis, and never changes walking paths, crowd size or persistence.
@@ -129,9 +129,11 @@ console.log('Public ground-level codex and district stops: 28 negative assertion
  advance(6);assert.equal(crowd.banter(pos()),first);
  const p=pos();assert.equal(crowd.banter({x:p.x,z:p.z+9}),first);
  assert.equal(crowd.banter({x:p.x,z:p.z+11}),'');
- assert.equal(crowd.banter(pos()),second);
+ // Leaving the radius or culling the walker must not bypass their cooldown.
+ assert.equal(crowd.banter(pos()),first);
  crowd.update(0,{x:0,z:0});assert.equal(crowd.banter(pos()),'');
- crowd.update(0,camera);assert.equal(crowd.banter(pos()),third);
+ crowd.update(0,camera);assert.equal(crowd.banter(pos()),first);
+ advance(6);assert.equal(crowd.banter(pos()),second);
  const quadScene=new GroupStub();
  const quad=addCampusPedestrians({Group:GroupStub},quadScene,[walk(102,[[41,-264],[71,-264]])],()=>2,clear);
  quad.update(0,{x:41,z:-264});const q=quadScene.children[0].children[0].position;

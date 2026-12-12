@@ -76,6 +76,8 @@ function publicPath(tags) {
   const {highway, footway, access, foot, bridge, tunnel, layer, indoor, level}=tags;
   return (['footway','pedestrian','path'].includes(highway) ||
     highway==='cycleway' && ['yes','designated','permissive'].includes(foot)) &&
+    // A bicycle-designated path needs an explicit pedestrian permission (#38).
+    !(highway==='path' && tags.bicycle==='designated' && foot==null) &&
     footway !== 'crossing' && tags.crossing==null &&
     [access,foot].every(v=>v==null||['yes','designated','permissive','public'].includes(v)) &&
     (!bridge || bridge === 'no') && (!tunnel || tunnel === 'no') &&
@@ -91,6 +93,8 @@ function publicPath(tags) {
 }
 // Verified OSM Northlake sidewalk identity also used by Ai2 discovery PR #50.
 // No copied discovery/terrain logic; this is an ambient NPC anchor only.
+const validPathPoints=points=>Array.isArray(points)&&points.length>=2&&
+  points.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
 export function districtPedestrianPlaces(roads, anchors, blocked) {
   const names=['The Ave','University Village Promenade','Burke-Gilman Trail'];
   const result=[];
@@ -99,7 +103,7 @@ export function districtPedestrianPlaces(roads, anchors, blocked) {
     if(p&&!blocked(p.x,p.z,.36))result.push([name,p.x,p.z]);
   }
   const ways=roads.filter(r=>String(r.id)==='607520191'&&r.tags?.highway==='footway'&&r.tags.footway==='sidewalk'&&publicPath(r.tags));
-  if(ways.length===1){
+  if(ways.length===1&&validPathPoints(ways[0].points)){
     const pts=ways[0].points;
     const segments=pts.slice(1).map((b,i)=>{
       const a=pts[i];return {x:(a[0]+b[0])/2,z:(a[1]+b[1])/2,length:Math.hypot(b[0]-a[0],b[1]-a[1])};
@@ -160,6 +164,21 @@ function pedestrianFacing(r,yaw,dt){
  return r.facing+=Math.atan2(Math.sin(a),Math.cos(a))*(-Math.expm1(-dt*12));
 }
 
+// Adapt the existing Gwanak npc-mind.js chatter cooldown (blob
+// 5ca0a0d08314183742e986576ba40bccf73b9a94) to UW's persistent speaker identities.
+// Re-entering listening range or switching speakers cannot skip a line's cooldown.
+export function createChatterRotation(interval=6){
+  const heard=new WeakMap();
+  return {index(person,count,clock){
+    if(!Number.isInteger(count)||count<1)return -1;
+    let entry=heard.get(person);
+    if(!entry)entry={index:person.index%count,next:clock+interval};
+    else if(clock>=entry.next)entry={index:(entry.index+1)%count,next:clock+interval};
+    heard.set(person,entry);
+    return entry.index%count;
+  }};
+}
+
 export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=null) {
   const group = new T.Group();
   group.name = 'UW campus pedestrians';
@@ -174,8 +193,7 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       // Split long OSM ways into continuous local walks rather than dropping
       // them. Adapt the mapped-people PR #38 (6058753) and KAIST vehicles.js
       // cumulative-distance route approach. No synthetic links or coordinates.
-      if(!Array.isArray(way.points)||way.points.length<2||
-         way.points.some(p=>!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1])))continue;
+      if(!validPathPoints(way.points))continue;
       let nearest=Infinity,distance=0,segments=[];
       const flush=()=>{
         if(nearest<68&&distance>=19)paths.push({way,segments,distance,nearest});
@@ -234,7 +252,7 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       walker.scale.setScalar(stature);
       group.add(walker);
       used.add(route.way.id);
-      people.push({walker, route, place, index, persona, routine, stature, idle:false, ready:false, yielding:false,
+      people.push({walker, route, place, index, persona, routine, stature, idle:false, ready:false, stopped:false, yielding:false,
         seconds:route.distance * (.18 + (index * 19 % 7)*.10),
         speed:persona?.speed??(1.04 + (index * 13 % 17)*.023), phase:index * 1.32});
       if (++selected === (Object.hasOwn(chatter,place)?2:4)) break;
@@ -243,8 +261,8 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
 
   // Gwanak npc-mind.js uses a chatter cooldown and dialogue pools. Adapt
   // the timing to UW's simulation clock and existing proximity HUD, no net state.
-  let dialogueClock=0, nextLineAt=0;
-  const heard=new Map();
+  let dialogueClock=0;
+  const rotation=createChatterRotation();
   function sample(person, seconds) {
     const {route,speed,routine}=person;
     const duration=route.distance/speed, wait=routine?.wait??0;
@@ -271,7 +289,7 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
       // roster priority without resampling every other route for each person.
       const current=person.point??=sample(person,person.seconds);
       const proposed=step?sample(person,person.seconds+step):current;
-      walker.visible=Math.hypot(current.x-camera.x,current.z-camera.z)<160;
+
       const radius=inVehicle?3.5:persona?.yieldRadius??1.25;
       // Only stop if approaching the player; a walker already moving away
       // may clear the path. No lateral teleport or synthetic route.
@@ -293,8 +311,10 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
         const margin=other.index<person.index?1.6:.8;
         return nextGap<margin;
       });
-      const stop=yielding||crowdStop||(step>0&&blocked(proposed.x,proposed.z,.36));
+      const stop=step>0?(yielding||crowdStop||blocked(proposed.x,proposed.z,.36)):person.stopped;
+      if(step>0)person.stopped=stop;
       const point=stop?current:proposed;
+      walker.visible=Math.hypot(point.x-camera.x,point.z-camera.z)<160;
       const y=height(point.x,point.z);
       if(!Number.isFinite(y)){walker.visible=false;person.ready=false;continue;}
       if(!stop){
@@ -323,22 +343,16 @@ export function addCampusPedestrians(T, scene, roads, height, blocked, anchors=n
     if(!Number.isFinite(position?.x)||!Number.isFinite(position?.z)){speaker=null;return '';}
     const gap=p=>Math.hypot(position.x-p.walker.position.x,position.z-p.walker.position.z);
     const eligible=p=>p.ready&&p.walker.visible;
-    let fresh=false;
     if(!speaker||!eligible(speaker)||gap(speaker)>10){
       speaker=null;let nearest=7;
       for(const p of people){if(!eligible(p))continue;const d=gap(p);if(d<=nearest){nearest=d;speaker=p;}}
-      fresh=!!speaker;
     }
     if(!speaker)return '';
     const lines=chatter[speaker.place]??campusChatter[speaker.place]??chatter.campus;
-    if(fresh||dialogueClock>=nextLineAt){
-      const previous=heard.get(speaker);
-      heard.set(speaker,previous===undefined?speaker.index%lines.length:(previous+1)%lines.length);
-      nextLineAt=dialogueClock+6;
-    }
+    const lineIndex=rotation.index(speaker,lines.length,dialogueClock);
     const label=speaker.persona?speaker.persona.name+' ('+speaker.persona.role+')':speaker.place+' NPC';
     const line=speaker.yielding&&speaker.persona?speaker.persona.yieldLine:
-      speaker.idle&&speaker.routine?speaker.routine.line:lines[heard.get(speaker)];
+      speaker.idle&&speaker.routine?speaker.routine.line:lines[lineIndex];
     return label+': “'+line+'”';
   }
   return {count:people.length, update, banter};

@@ -1,5 +1,9 @@
 /* Port of POSTECH touch-stick.js at 59d165a52bf3b4d014f13a91122eb7d9b52acca9. Interaction dimensions and response curve follow
-   yj-yu/gwanak-rpg index.html. Cardinal buttons retain independent contacts. */
+   yj-yu/gwanak-rpg index.html. Cardinal buttons retain independent contacts.
+   Capture-before-ownership and focus/orientation cleanup adapted from KAIST player.js
+   (blob ca357e0e3305fcd5db7a52fac3d65383fd8ed74a, maintainer-authorized);
+   owner-specific cancel/lost-capture follows SNU ui-phone.js
+   (blob b49924e649dcdc4987b3600eadb317de8e3a1be2). */
 export function mountTouchStick(canvas, isPaused = () => false) {
   const pad = document.getElementById("touch");
   const knob = document.getElementById("knob");
@@ -46,19 +50,24 @@ export function mountTouchStick(canvas, isPaused = () => false) {
     if (!rect.width || !rect.height) return;
     if (fromCanvas && (event.pointerType === "mouse" || event.clientX >= innerWidth * .46 ||
         event.clientY <= innerHeight * .36 || event.clientY >= innerHeight - 62)) return;
-    contact = {id:event.pointerId, x:event.clientX, y:event.clientY,
-               baseX:rect.left+rect.width/2, baseY:rect.top+rect.height/2};
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // An inactive pointer can throw during capture. Do not retain its ownership.
+    // This is the movement zone; do not forward a failed capture to orbit controls.
     event.stopImmediatePropagation();
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch (_) { return; }
+    contact = {id:event.pointerId, target:event.currentTarget, x:event.clientX, y:event.clientY,
+               baseX:rect.left+rect.width/2, baseY:rect.top+rect.height/2};
     move(event);
   }
 
   function end(event) {
     if (!contact || (event?.pointerId != null && event.pointerId !== contact.id)) return;
+    const {id, target} = contact;
     contact = null;
     pad.style.transform = "";
     knob.style.transform = "";
     publish(0, 0);
+    // Release only our own capture; never steal the orbit/other finger's capture.
+    try { if (target.hasPointerCapture(id)) target.releasePointerCapture(id); } catch (_) {}
   }
 
   for (const target of [pad, canvas]) {
@@ -68,7 +77,17 @@ export function mountTouchStick(canvas, isPaused = () => false) {
   window.addEventListener("pointermove", move, {passive:false});
   for (const type of ["pointerup", "pointercancel", "blur", "pagehide"]) window.addEventListener(type, end);
   document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
-  document.addEventListener("focusin", () => { if (document.querySelector("dialog[open]")) end(); });
+  document.addEventListener("focusin", event => {
+    if (document.querySelector("dialog[open]") ||
+        event.target?.closest?.("input, textarea, select, [contenteditable=true]")) end();
+  }, true);
+  // Rotation relocates the floating pad without necessarily cancelling a touch.
+  // Do not use viewport resize: opening the mobile keyboard can also resize it.
+  if (typeof screen !== "undefined" && screen.orientation?.addEventListener) {
+    screen.orientation.addEventListener("change", () => end());
+  } else {
+    window.addEventListener("orientationchange", () => end());
+  }
   return {axes, reset: () => end()};
 }
 

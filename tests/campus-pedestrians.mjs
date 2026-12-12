@@ -16,6 +16,11 @@ function checkPedestrians(addCampusPedestrians){
   const T={Group,Mesh,MeshStandardMaterial:Material,SphereGeometry:Geometry,CapsuleGeometry:Geometry,BoxGeometry:Geometry};
   const scene=new Group(), road=(id,x,z)=>({id,points:[[x,z],[x,z+50]],tags:{highway:'footway'}});
   const roads=[road(1,800,100),road(2,810,100),road(3,41,-280),road(4,1000,100)];
+  const bikePath = road(30,41,-280);
+  bikePath.tags = {highway:'path',bicycle:'designated'};
+  check(addCampusPedestrians(T,new Group(),[bikePath],()=>0,()=>false).count===0,'bike path without pedestrian permission');
+  bikePath.tags.foot='designated';
+  check(addCampusPedestrians(T,new Group(),[bikePath],()=>0,()=>false).count===1,'shared designated path');
   let obstruct=false;
   const height=(x,z)=>z*.1;
   const blocked=(x,z)=>obstruct&&x===800;
