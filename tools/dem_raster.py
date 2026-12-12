@@ -50,6 +50,11 @@ def read_dem(ds, bounds, origin, expected_size):
     if unit and unit.strip().lower() not in ('m', 'meter', 'meters', 'metre', 'metres'):
         raise RuntimeError('3DEP elevation band must use metres')
     raw = ds.read(1)
+    # Like the upstream Terrarium decoders, accept only real scalar heights.
+    # NumPy would otherwise silently discard the imaginary component of a
+    # malformed complex GeoTIFF when converting it to physical metres.
+    if raw.dtype.kind not in ('i', 'u', 'f'):
+        raise RuntimeError('3DEP elevation band must contain real numeric samples')
     # Only an explicit source mask or declared noData sentinel marks a hole.
     # Unmarked NaN/Inf must reach the physical range check below.
     valid = ds.read_masks(1) != 0
