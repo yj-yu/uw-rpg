@@ -904,8 +904,9 @@ export function storefrontVertices(plans,height,grid){
     const flip=(nx*dx+nz*dz)*side<0;
     for(const j of flip?[0,2,1,0,3,2]:[0,1,2,0,2,3]){
      materialIndices[0].push(positions.length/3);// Match the adjacent fascia cap at the top; preserve the darker plinth edge.
-     // The existing vertex-color interpolation keeps this narrow return in one material batch.
-     positions.push(...corners[j]);colors.push(...(j<2?palette.sideReturn:headerReturn));
+     // Apartment returns inherit their masonry plinth tint rather than a retail kickplate.
+     // Keep the existing vertex-color interpolation and material batch.
+     positions.push(...corners[j]);colors.push(...(j<2?(p.residential?plinthLow:palette.sideReturn):headerReturn));
     }
    }
   }
