@@ -147,7 +147,18 @@ export function avePoleGeometry(T){
    [.073,y+.020],[radiusAt(y+.027),y+.027]);
  }
  profile.push([.047,top],[0,top]);
- return new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y-center)),poleSides);
+ const geometry=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y-center)),poleSides);
+ // Each closed end meets the rotation axis. LatheGeometry emits one
+ // collapsed triangle per side at each end; omit those index triplets
+ // without changing the existing positions, normals or UVs.
+ const p=geometry.getAttribute('position'),source=geometry.getIndex().array,indices=[];
+ const same=(a,b)=>p.getX(a)===p.getX(b)&&p.getY(a)===p.getY(b)&&p.getZ(a)===p.getZ(b);
+ for(let i=0;i<source.length;i+=3){
+  const a=source[i],b=source[i+1],c=source[i+2];
+  if(!same(a,b)&&!same(b,c)&&!same(c,a))indices.push(a,b,c);
+ }
+ geometry.setIndex(indices);
+ return geometry;
 }
 
 // Preserve the existing campus-furniture placement API. Reserve the blade
