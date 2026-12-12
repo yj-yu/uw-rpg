@@ -1363,12 +1363,23 @@ export function villageBenchSupport(vertices,site,height,blocked){
  if(!vertices.length||![x,y,z,yaw].every(Number.isFinite)||typeof height!=='function')return null;
  const c=Math.cos(yaw),s=Math.sin(yaw);
  let support=-Infinity,minGround=y,maxGround=y;
+ // The existing exact triangle contacts often share XZ (vertical legs,
+ // backs and duplicated GLTF vertices). Reuse the same immutable Seattle
+ // height/clearance result per projected point, but retain every Y contact.
+ const groundAt=new Map();
  for(const [vx,vy,vz] of vertices){
   if(![vx,vy,vz].every(Number.isFinite))return null;
   const px=x+c*vx+s*vz,pz=z-s*vx+c*vz;
-  if(!Number.isFinite(px)||!Number.isFinite(pz)||blocked?.(px,pz,0))return null;
-  const g=height(px,pz);
-  if(!Number.isFinite(g))return null;
+  if(!Number.isFinite(px)||!Number.isFinite(pz))return null;
+  const key=`${px},${pz}`;
+  let g;
+  if(groundAt.has(key))g=groundAt.get(key);
+  else{
+   if(blocked?.(px,pz,0))return null;
+   g=height(px,pz);
+   if(!Number.isFinite(g))return null;
+   groundAt.set(key,g);
+  }
   support=Math.max(support,g-vy);
   minGround=Math.min(minGround,g);maxGround=Math.max(maxGround,g);
  }
