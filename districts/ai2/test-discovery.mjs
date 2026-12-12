@@ -2549,3 +2549,23 @@ test('one-sided or datum-equal profiles retain tally; contact is desk-only and c
   assert(!/Primary (desk-only )?datum sample tally:/.test(b.story));
   assert(b.story.includes('Alternative datum sample tally: 0 below, 0 indistinguishable at 0.1 m precision, '+b.alternativeApproachProfile.length+' above'));
 });
+
+
+test('journal compares descending grades separately from uphill and absolute grades',()=>{
+  const [p]=append([],gradeWorld,open,terrainStub(x=>6+(x-10)*(x<=10?.05:.15)));
+  assert(p.story.includes('Downhill comparison: Primary entry has a 15.0 percentage point lower maximum sampled downhill grade.'));
+  const [q]=append([],gradeWorld,open,terrainStub(x=>6-(x-10)*(x<=10?.05:.15)));
+  assert(q.story.includes('Downhill comparison: Alternative entry has a 5.0 percentage point lower maximum sampled downhill grade.'));
+  const [tie]=append([],gradeWorld,open,terrainStub(()=>7));
+  assert(tie.story.includes('Downhill comparison: maximum sampled downhill grades match at the displayed precision.'));
+});
+test('downhill comparison is withheld without two contact-free entries',()=>{
+  const [one]=append([],gradeWorld,x=>x>11.5,terrainStub(()=>7));
+  assert(one);assert(!one.story.includes('Downhill comparison:'));
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const tangent={level:5.669,outer:[[6.2,0],[6.3,0],[6.3,1],[6.2,1],[6.2,0]],holes:[]};
+  const [contact]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,tangent]});
+  assert(contact.waterApproachBoundaryContacts?.length);
+  assert(!contact.story.includes('Downhill comparison:'));
+});
