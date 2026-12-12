@@ -9,12 +9,19 @@ function inside(x,z,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){
 const blocked=(x,z,r)=>rings.some(b=>x+r>=b.x0&&x-r<=b.x1&&z+r>=b.z0&&z-r<=b.z1&&[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>inside(...p,b.p)));
 const landmarks=[{name:'The Quad',x:0,z:0},{name:'Paul G. Allen Center',x:99999,z:99999}];
 const got=appendCodexTargets(landmarks,world,blocked);
-assert.equal(got.length,CODEX_SITES.length);assert.equal(landmarks.length,8);
+assert.equal(got.length,CODEX_SITES.length);assert.equal(CODEX_SITES.length,12);assert.equal(landmarks.length,CODEX_SITES.length+1);
 for(const v of got){assert.ok(!blocked(v.x,v.z,1));assert.ok(world.roads.some(r=>r.id===v.roadId))}
 assert.equal(appendCodexTargets(landmarks,{...world,origin:null},blocked).length,0);
 assert.equal(appendCodexTargets([],world,()=>true).length,0);
 assert.equal(new Set(LORE.map(x=>x.id)).size,LORE.length);
-for(const card of LORE)assert.ok(card.options[card.answer]&&card.source.startsWith('https://'));
+for(const card of LORE){
+ if(card.exercise){
+  assert.equal(card.fiction,true);
+  assert.equal(card.exercise.length,3);
+  for(const q of card.exercise)assert.ok(q.options[q.answer]&&q.question&&q.explain);
+ }else assert.ok(card.options[card.answer]&&card.question);
+ if(!card.fiction)assert.ok(card.source.startsWith('https://'));
+}
 for(const route of RALLIES){assert.ok(route.stops.every(s=>LORE.some(c=>c.id===s)));assert.equal(routeProg(route,{}),0);assert.equal(routeProg(route,Object.fromEntries(route.stops.map(s=>[s,true]))),route.stops.length)}
 class El{
  constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';}
@@ -102,7 +109,10 @@ console.log('Codex live search and collection filters passed');
 const category=all(root).find(e=>e['aria-label']==='Filter campus fact categories');
 input.value='';filter.value='all';category.value='Campus events';category.onchange();
 assert.equal(visibleRows().length,LORE.filter(c=>c.category==='Campus events').length);
-input.value='club';input.oninput();assert.equal(visibleRows().length,1);
+input.value='club';input.oninput();
+assert.deepEqual(visibleRows().map(r=>r.children[0].textContent),[
+ 'Meet the Campus Clubs','Plan a Club Game Night','Design a Low-Waste Club Event'
+]);
 button('Meet the Campus Clubs');button('Meeting student organizations');
 assert.ok(has('History stamp collected'));
 const otherTab=JSON.parse(store.get('uw-campus-codex-v1'));otherTab['future-feature']=true;otherTab['research-opportunities']=true;store.set('uw-campus-codex-v1',JSON.stringify(otherTab));
@@ -1672,3 +1682,6 @@ console.log('Codex second-read durable reconciliation passed');
  }
  communityRouteAudit({LORE,RALLIES,routeProg,nextRallyCard,mountCodex},assert);
  console.log('Community route audit stamps passed');
+
+// Run all staged exercises in the existing campus codex CI step.
+await import('./campus-pattern-lab.mjs');

@@ -7,7 +7,12 @@ export const CODEX_SITES=[
  {id:1491155067,name:'Bill & Melinda Gates Center'},
  {"id":222831554,"name":"Allen Library"},
  {"id":1491155057,"name":"Mary Gates Hall"},
- {"id":26447608,"name":"Meany Hall"}
+ {"id":26447608,"name":"Meany Hall"},
+ {id:26447635,name:'Art Building'},
+ {id:522343055,name:'Life Sciences Building'},
+ {id:37119927,name:'Hitchcock Hall'},
+ {id:160546421,name:'IMA Building'},
+ {id:54457682,name:'Conibear Shellhouse'}
 ];
 // Reuse the existing UW campus-pedestrians.js publicPath access/surface
 // guards (blob 09ce929ef69163b52ee1a194cc1efd6dde2464ca), without its
