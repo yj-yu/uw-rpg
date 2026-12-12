@@ -859,7 +859,9 @@ function withFieldNotes(target) {
     notes.push('Mapped water boundary contact: '+boundaryContacts.join(', ')+'. Touching a mapped edge does not establish wet or dry ground.');
     if(target.localEntryGuidance){
       const label=target.localEntryGuidance.label;
-      notes.push('Local entry preference: '+label.toLowerCase()+' candidate has no detected mapped boundary contact; this is not a complete route or verified dry access.');
+      notes.push(waterfrontDeskOnly?
+        'Local candidate for journal review: '+label.toLowerCase()+' has no detected mapped boundary contact, but independent water checks are incomplete. Do not use it as field directions.':
+        'Local entry preference: '+label.toLowerCase()+' candidate has no detected mapped boundary contact; this is not a complete route or verified dry access.');
     }else if(selectedContact){
       notes.push('Local entry guidance withheld: remaining model candidates have unresolved boundary contact, not verified dry access.');
     }
@@ -1161,6 +1163,10 @@ export function appendAi2DiscoveryTargets(landmarks, world, blocked, terrain) {
       target.localEntryCandidate=target.localEntryGuidance;
       target.localEntryGuidance=null;
     }
+    // Publish an explicit mode for shared journal, map and dispatch consumers.
+    // The landmark and its sampled evidence remain available in both modes.
+    // A journal-only target is not a waypoint, even if it has coordinates.
+    target.researchMode=target.localEntryGuidance?'field':'journal';
   }
   landmarks.push(...added);
   return added;
