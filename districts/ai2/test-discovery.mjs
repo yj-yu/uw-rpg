@@ -2525,3 +2525,27 @@ test('datum reversals preserve desk-only status and exclude conflicting entries'
   assert(!/Primary (desk-only )?sampled datum reversals:/.test(q.story));
   assert(q.story.includes('Alternative sampled datum reversals: 3.'));
 });
+
+test('datum tally accounts for every interpolated observation at display precision',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const [p]=append([],w,open,{...terrainStub(x=>5.669+(Math.abs(x-10)-3)*.04),polygons:[lake]});
+  for(const [label,profile] of [['Primary',p.approachProfile],['Alternative',p.alternativeApproachProfile]]){
+    const m=p.story.match(new RegExp(label+' datum sample tally: (\\d+) below, (\\d+) indistinguishable at 0.1 m precision, (\\d+) above'));
+    assert(m,p.story);
+    assert.equal(Number(m[1])+Number(m[2])+Number(m[3]),profile.length);
+    assert(Number(m[1])>0&&Number(m[2])>0&&Number(m[3])>0);
+  }
+});
+test('one-sided or datum-equal profiles retain tally; contact is desk-only and crossing excluded',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,8],[20,8],[20,20],[0,20],[0,8]],holes:[]};
+  const tangent={level:5.669,outer:[[6.2,0],[6.3,0],[6.3,1],[6.2,1],[6.2,0]],holes:[]};
+  const crossing={level:5.669,outer:[[6.2,-1],[6.3,-1],[6.3,1],[6.2,1],[6.2,-1]],holes:[]};
+  const [a]=append([],w,open,{...terrainStub(()=>5.669),polygons:[lake,tangent]});
+  assert(a.story.includes('Primary desk-only datum sample tally: 0 below, '+a.approachProfile.length+' indistinguishable at 0.1 m precision, 0 above'));
+  assert(a.story.includes('Alternative datum sample tally: 0 below, '+a.alternativeApproachProfile.length+' indistinguishable at 0.1 m precision, 0 above'));
+  const [b]=append([],w,open,{...terrainStub(()=>6),polygons:[lake,crossing]});
+  assert(!/Primary (desk-only )?datum sample tally:/.test(b.story));
+  assert(b.story.includes('Alternative datum sample tally: 0 below, 0 indistinguishable at 0.1 m precision, '+b.alternativeApproachProfile.length+' above'));
+});
