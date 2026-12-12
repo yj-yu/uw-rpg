@@ -84,7 +84,12 @@ const filter=all(root).find(e=>e.tag==='select');
 const filters=all(root).find(e=>e.children.includes(input));
 const visibleRows=()=>all(root).filter(e=>e.className==='gm-sec'&&e.style.display!=='none');
 assert.equal(visibleRows().length,LORE.length);
-input.value='denny';input.oninput();assert.equal(visibleRows().length,1);
+input.value='denny';input.oninput();
+assert.ok(visibleRows().some(row=>row.children[0].textContent===denny.title));
+// The Ave bookstore fact also mentions Denny; broad searches must retain both.
+assert.ok(visibleRows().some(row=>row.children[0].textContent==='A Bookshop in a Cloakroom'));
+// Use the full card title for single-result collection-state assertions.
+input.value=denny.title;input.oninput();assert.equal(visibleRows().length,1);
 filter.value='collected';filter.onchange();assert.equal(visibleRows().length,0);
 filter.value='ready';filter.onchange();assert.equal(visibleRows().length,1);
 button(denny.title);assert.equal(filters.hidden,true);button('Denny Hall');
@@ -935,7 +940,7 @@ console.log('Retry preserves mounted views and skips redundant writes without lo
    find('button','Campus quests').onclick();
    const follow=find('button','Follow '+other.name);
    const row=walk(doc.body).find(e=>e.className==='gm-sec'&&e.children[0].textContent===other.name);
-   const first=row.children.find(e=>e.tag==='button'&&e!==follow);
+   const first=row.children.find(e=>e.tag==='button'&&e.textContent===LORE.find(c=>c.id===other.stops[0]).title);assert.ok(first);
    follow.focus();points.length=0;tick();
    assert.equal(follow.disabled,true);assert.equal(doc.activeElement,first);assert.equal(writes,0);
    assert.equal(find('button','Unavailable: '+other.name),follow);
