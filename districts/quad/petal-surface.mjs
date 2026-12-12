@@ -91,7 +91,7 @@ export function quadPetalSurface(height,lawns,walks) {
   const surface=(x,z)=>{
     if(!Number.isFinite(x)||!Number.isFinite(z))return NaN;
     const base=height(x,z);
-    if(!Number.isFinite(base))return base;
+    if(!Number.isFinite(base))return NaN;
     const items=buckets.get(key(Math.floor(x/cell),Math.floor(z/cell)));
     if(items)for(const {edges,bias,minX,maxX,minZ,maxZ} of items){
       if(x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ&&contains(x,z,edges))return base+bias;
@@ -119,7 +119,10 @@ export function quadPetalSurface(height,lawns,walks) {
     const samples=new Map();
     const sample=(px,pz)=>{
       const k=px+','+pz;
-      if(!samples.has(k))samples.set(k,height(px,pz));
+      if(!samples.has(k)){
+        const value=height(px,pz);
+        samples.set(k,Number.isFinite(value)?value:NaN);
+      }
       return samples.get(k);
     };
     const i0=Math.max(minI,Math.floor((x-radius)/cell)),i1=Math.min(maxI,Math.floor((x+radius)/cell));

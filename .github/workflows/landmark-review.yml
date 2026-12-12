@@ -6,6 +6,10 @@ on:
     paths:
       - '.github/workflows/landmark-review.yml'
       - 'tools/capture_landmarks.cjs'
+      - 'systems/optional-wayfinding.js'
+      - 'tests/optional-wayfinding.mjs'
+      - 'tests/campus-furniture-layout.mjs'
+      - 'districts/udistrict/ave-wayfinding*'
       - 'tools/test_terrain.mjs'
       - 'tools/test_seattle_traffic.mjs'
       - 'tests/campus-pedestrians.mjs'
@@ -42,6 +46,10 @@ on:
     paths:
       - '.github/workflows/landmark-review.yml'
       - 'tools/capture_landmarks.cjs'
+      - 'systems/optional-wayfinding.js'
+      - 'tests/optional-wayfinding.mjs'
+      - 'tests/campus-furniture-layout.mjs'
+      - 'districts/udistrict/ave-wayfinding*'
       - 'tools/build_assets.py'
       - 'tools/blender_bootstrap.py'
       - 'assets/generated/**'
@@ -80,6 +88,10 @@ jobs:
         run: |
           node tools/test_seattle_traffic.mjs
           node tests/campus-pedestrians.mjs
+      - name: Verify integrated Ave wayfinding and its mapped geometry
+        run: |
+          node --experimental-default-type=module --test tests/optional-wayfinding.mjs tests/campus-furniture-layout.mjs
+          node --experimental-default-type=module districts/udistrict/ave-wayfinding.test.mjs
       - name: Verify SNU cloud tint in Seattle weather presets
         run: node tests/seattle-sky.mjs
       - name: Verify DEM grid orientation and triangle sampling

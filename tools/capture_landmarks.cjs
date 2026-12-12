@@ -127,13 +127,29 @@ const path = require('node:path');
     fs.writeFileSync(out+'/water-shader.json',JSON.stringify(waterShader,null,2));
     if(!(waterShader.red[0]>waterShader.red[2]&&waterShader.blue[2]>waterShader.blue[0]&&waterShader.dayHorizon[2]-waterShader.nightHorizon[2]>=2&&waterShader.orthoCenter[0]>waterShader.orthoCenter[2]&&waterShader.orthoEdge[0]>waterShader.orthoEdge[2]&&waterShader.orthoDelta<=1&&waterShader.programs===1))throw Error('Water reflection shader or live uniform update failed: '+JSON.stringify(waterShader));
 
-    const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landscapes:window.__uwReview.landscapes,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels}));
+    const diagnostics=await page.evaluate(()=>({terrain:window.__uwReview.terrain,landcover:window.__uwReview.landcover,landscapes:window.__uwReview.landscapes,landmarkGlbs:window.__uwReview.landmarkGlbs,furniturePlacements:window.__uwReview.furniturePlacements,buildingLabels:window.__uwReview.buildingLabels,aveWayfindingCount:window.__uwReview.aveWayfindingCount}));
     if(!diagnostics.terrain||diagnostics.terrain.nx<500||diagnostics.terrain.nz<500)throw Error('High-resolution DEM did not load in browser');
     if(!diagnostics.terrain.water?.some(n=>/Lake Union/i.test(n||''))||!diagnostics.terrain.water?.some(n=>/Lake Washington/i.test(n||'')))throw Error('Real lake surfaces missing in browser');
     fs.writeFileSync(out+'/terrain-landcover.json',JSON.stringify(diagnostics,null,2));
     if(!diagnostics.landcover||!diagnostics.landcover.areas||diagnostics.buildingLabels<1)throw Error('OSM landcover or building nameplates did not load');
     if(!Number.isInteger(diagnostics.furniturePlacements)||diagnostics.furniturePlacements<1)throw Error('No licensed campus furniture rendered; inspect CC0 staging and placement');
     const map=JSON.parse(fs.readFileSync('data/world.json','utf8'));
+    // Inspect the mounted layer, not a separately reconstructed sign scene.
+    const aveSites=await page.evaluate(()=>window.__uwReview.aveWayfindingSites);
+    if(!Array.isArray(aveSites)||!aveSites.length||aveSites.length!==diagnostics.aveWayfindingCount)throw Error('OSM Ave wayfinding not mounted');
+    const roadsById=new Map(map.roads.map(r=>[String(r.id),r]));
+    for(const site of aveSites){
+      const ave=roadsById.get(String(site.aveId)),cross=roadsById.get(String(site.crossId));
+      const shares=road=>road?.points?.some(p=>p[0]===site.junction?.[0]&&p[1]===site.junction?.[1]);
+      if(![site.x,site.y,site.z,site.aveYaw].every(Number.isFinite)||!shares(ave)||!shares(cross)||cross.tags?.name!==site.crossName)throw Error('Wayfinding site lost its mapped junction');
+    }
+    fs.writeFileSync(out+'/ave-wayfinding.json',JSON.stringify({count:aveSites.length,sites:aveSites},null,2));
+    // Capture two actual game views at a mapped pole, facing its Ave blade.
+    const site=aveSites[Math.floor(aveSites.length/2)];
+    for(const [file,r,elevation] of [['ave-wayfinding-detail.png',5,.35],['ave-wayfinding-street.png',15,.35]]){
+      if(!await page.evaluate(view=>window.__uwReview.focusGround(...view),[site.x,site.z,r,-site.aveYaw,elevation]))throw Error('Ave review camera unavailable');
+      await screenshot(file);
+    }
     if(map.trees?.length){
       if(diagnostics.landcover.treeNodeInventory!==map.trees.length||diagnostics.landcover.treeRowInventory!==(map.treeRows||[]).length||diagnostics.landcover.trees<1)throw Error('Actual OSM vegetation inventory did not render');
     }

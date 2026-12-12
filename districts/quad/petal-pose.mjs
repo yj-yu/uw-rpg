@@ -48,6 +48,12 @@ const cycleEnds=new WeakMap();
 // row or clock from poisoning it (the valid seeded Quad trajectories stay
 // exactly as before). This extends the existing finite DEM guard.
 const finiteFloat=value=>Number.isFinite(value)&&Number.isFinite(Math.fround(value));
+// Match stageQuadGroundHeights: validate raw DEM values before arithmetic.
+// null, false and numeric strings are not measured elevations.
+const sampleHeight=(height,x,z)=>{
+  const value=height(x,z);
+  return Number.isFinite(value)?value:NaN;
+};
 function hideInvalidPetal(object) {
   object.position.set(0,0,0);
   object.rotation.set(0,0,0,'YXZ');
@@ -79,12 +85,12 @@ export function posePetal(row,age,height,object) {
     const cycleStart=(cycle-row.phase)/row.speed, cycleEnd=cycleStart+1/row.speed;
     const [sx,sz]=petalXZ(row,0,cycleStart), [ex,ez]=petalXZ(row,1,cycleEnd);
     ends={cycle,height,x:row.x,z:row.z,angle:row.angle,phase:row.phase,speed:row.speed,reach:row.reach,size:row.size,
-      anchorY:row.anchorY,release:Number.isFinite(row.anchorY)?row.anchorY:height(sx,sz)+clearance+row.reach, landing:height(ex,ez)+clearance};
+      anchorY:row.anchorY,release:Number.isFinite(row.anchorY)?row.anchorY:sampleHeight(height,sx,sz)+clearance+row.reach, landing:sampleHeight(height,ex,ez)+clearance};
     if(finiteFloat(ends.release)&&finiteFloat(ends.landing))cycleEnds.set(row,ends);
   }
   const {release,landing}=ends;
   const airborne=release+(landing-release)*fall;
-  const floor=height(x,z)+clearance;
+  const floor=sampleHeight(height,x,z)+clearance;
   object.rotation.set(flutter,flutter*.7,-flutter*.51,'YXZ');
   // A missing DEM sample must never publish a NaN instance matrix. Hide
   // only this card for the frame; invalid endpoints are not cached, and a

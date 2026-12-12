@@ -131,6 +131,77 @@ class DEMTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'implausible'):
             sample(a, scale=3.00000001)
 
+    def test_unmasked_extreme_elevations_are_not_holes(self):
+        for extreme in (-1000, 10000, 1e20):
+            with self.subTest(extreme=extreme):
+                a = np.full((10, 10), 20, dtype='float32')
+                a[5, 5] = extreme
+                with self.assertRaisesRegex(RuntimeError, 'implausible'):
+                    sample(a)
+
+    def test_unmarked_nonfinite_samples_are_not_holes(self):
+        for value, nodata in ((np.nan, -9999), (np.inf, -9999),
+                              (-np.inf, -9999), (np.inf, np.nan)):
+            with self.subTest(value=value, nodata=nodata):
+                a = np.full((10, 10), 20, dtype='float32')
+                a[5, 5] = value
+                # Explicit all-valid mask reproduces a source that failed
+                # to flag the corrupt sample.
+                with self.assertRaisesRegex(RuntimeError, 'implausible'):
+                    sample(a, nodata=nodata, mask=np.ones_like(a))
+
+    def test_declared_nan_and_masked_nonfinite_samples_are_fillable(self):
+        for value, nodata, masked in ((np.nan, np.nan, False),
+                                      (np.inf, -9999, True),
+                                      (-9999, -9999, False)):
+            with self.subTest(value=value, nodata=nodata, masked=masked):
+                a = np.full((10, 10), 20, dtype='float32')
+                a[5, 5] = value
+                mask = np.ones_like(a)
+                if masked:
+                    mask[5, 5] = 0
+                data, lo, hi, coverage = sample(a, nodata=nodata, mask=mask)
+                self.assertEqual((lo, hi), (20, 20))
+                self.assertAlmostEqual(coverage, .99)
+                self.assertEqual(data['demRaster']['interpolatedCells'], 1)
+                self.assertEqual(data['grid']['heights'], [20] * 100)
+
+    def test_real_numeric_band_types(self):
+        # Exercise real GDAL/Rasterio bands, including a complex response
+        # whose real component alone would pass the Seattle physical range.
+        for dtype in ('int16', 'uint16', 'float32', 'float64', 'complex64', 'complex128'):
+            with self.subTest(dtype=dtype), MemoryFile() as mem:
+                complex_band = dtype.startswith('complex')
+                value = 20 + 3j if complex_band else 20
+                with mem.open(driver='GTiff', width=10, height=10, count=1,
+                              dtype=dtype, crs='EPSG:4326', transform=self.tr) as ds:
+                    ds.write(np.full((10, 10), value, dtype=dtype), 1)
+                    if complex_band:
+                        with self.assertRaisesRegex(RuntimeError, 'real numeric samples'):
+                            read_dem(ds, BOUNDS, ORIGIN, (10, 10))
+                    else:
+                        data, lo, hi, coverage = read_dem(ds, BOUNDS, ORIGIN, (10, 10))
+                        self.assertEqual((lo, hi, coverage), (20, 20, 1))
+                        self.assertEqual(data['grid']['heights'], [20] * 100)
+
+    def test_decoding_overflow_is_not_a_hole(self):
+        a = np.zeros((10, 10), dtype='float32')
+        a[5, 5] = 2
+        with self.assertRaisesRegex(RuntimeError, 'implausible'):
+            sample(a, scale=1e308, offset=20)
+
+    def test_masked_extreme_elevations_remain_fillable(self):
+        a = np.full((10, 10), 20, dtype='float32')
+        mask = np.ones_like(a)
+        mask[4, 5] = 0
+        a[4, 5] = 1e20
+        a[6, 5] = -9999
+        data, lo, hi, coverage = sample(a, mask=mask)
+        self.assertEqual((lo, hi), (20, 20))
+        self.assertAlmostEqual(coverage, .98)
+        self.assertEqual(data['demRaster']['interpolatedCells'], 2)
+        self.assertEqual(data['grid']['heights'], [20] * 100)
+
     def test_scaled_elevation_checks_physical_range(self):
         a = np.full((10, 10), 50, dtype='float32')
         with self.assertRaisesRegex(RuntimeError, 'implausible'):
