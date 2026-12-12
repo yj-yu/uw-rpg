@@ -2500,3 +2500,30 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villagePlantSupport(p,invalid,v,()=>2,2),null);
  console.log('Village plant support reuses exact XZ probes while retaining all Y contacts');
 }
+
+// Reuse one validated SNU terrain envelope for the KAIST-derived grade shear.
+// A finite, stable height sampler must be queried at exactly nine positions;
+// no failed probe or malformed matrix may produce a partial transformation.
+{
+ const base=new T.Matrix4().compose(new T.Vector3(8,0,12),
+  new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),.71),new T.Vector3(.6,.52,.6));
+ const probes=new Set();
+ const h=(x,z)=>{
+  const key=x+','+z;
+  assert(!probes.has(key),'DEM support must not be sampled twice');
+  probes.add(key);return 2+.17*(x-8)-.13*(z-12);
+ };
+ const m=base.clone();
+ assert(villageTuftGrade(m,h,8,12,.6));
+ assert.equal(probes.size,9);
+ const d=.6*Math.SQRT1_2;
+ const missing=base.clone();
+ assert.equal(villageTuftGrade(missing,(x,z)=>Math.abs(x-8-d)<1e-8&&Math.abs(z-12-d)<1e-8?NaN:2,8,12,.6),false);
+ assert.deepEqual(missing.elements,base.elements);
+ const invalid=base.clone();invalid.elements[0]=NaN;
+ const invalidSnapshot=invalid.elements.slice();
+ assert.equal(villageTuftGrade(invalid,()=>2,8,12,.6),false);
+ assert.deepEqual(invalid.elements,invalidSnapshot);
+ assert.equal(villageFurnitureFlatOK(()=>2,NaN,12,.6,true),false);
+ console.log('Village tuft grade: exactly nine unique DEM probes, invalid diagonal and matrix rejected');
+}
