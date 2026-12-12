@@ -2677,6 +2677,24 @@ for(const b of hits){
    assert(Math.abs(attrs.color.getY(i)-c.g)<1e-6);
    assert(Math.abs(attrs.color.getZ(i)-c.b)<1e-6);
   }
+  assert.equal(glazing.instanceColor?.count,panes.length);
+  const allenTints=new Set(),allenTint=new T.Color();
+  let officeTintCount=0,untintedSpecialCount=0;
+  panes.forEach((a,i)=>{
+   glazing.getColorAt(i,allenTint);
+   assert(Math.abs(allenTint.r-allenTint.g)<1e-6&&Math.abs(allenTint.g-allenTint.b)<1e-6);
+   if(a.roofFixture||a.allenTerraceRail){
+    assert(Math.abs(allenTint.r-1)<1e-6);untintedSpecialCount++;
+   }else{
+    const level=Math.round((allenTint.r-.90)/.04);
+    assert(level>=0&&level<5);
+    assert(Math.abs(allenTint.r-(.90+level*.04))<1e-6);
+    allenTints.add(level);officeTintCount++;
+   }
+  });
+  assert.equal(officeTintCount,335);assert.equal(untintedSpecialCount,18);
+  assert.equal(allenTints.size,5);
+  assert.equal(ends[0].instanceColor,null);
   const paneTransform=new T.Object3D(),paneMatrix=new T.Matrix4();
   panes.forEach((a,i)=>{
    paneTransform.position.set(a.x,a.y,a.z);
