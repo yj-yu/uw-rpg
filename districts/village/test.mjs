@@ -988,6 +988,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert(g.index.count>0);
   assert.deepEqual(villageTurfFaceIndices(p,g.index),Array.from(g.index.array));
   assert.equal(new Set(g.index.array).size,p.count,'Every turf vertex belongs to a rendered triangle');
+  for(const attr of Object.values(g.attributes))assert.equal(attr.count,p.count,'Compacted turf attributes must match positions');
   assert.equal(m.material,result.meshes[0].material);
   assert.equal(m.material.map.colorSpace,T.SRGBColorSpace);
   assert.equal(m.material.map.anisotropy,8);
@@ -1798,6 +1799,7 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
   assert.equal(m.name,'University Village mapped garden ground');
   const a=targets.find(t=>t.id===m.userData.osmId),g=m.geometry,v=g.attributes.position,c=g.attributes.color;
   assert(a&&g.index.count>0);
+  for(const attr of Object.values(g.attributes))assert.equal(attr.count,v.count,'Compacted garden attributes must match positions');
   assert.deepEqual(villageTurfFaceIndices(v,g.index),Array.from(g.index.array));
   const expected=new T.Color(0x7b9a66);
   for(let i=0;i<v.count;i++){
