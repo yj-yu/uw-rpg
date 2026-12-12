@@ -136,6 +136,20 @@ export function planAveWayfinding(world,terrain,dem,blocked){
 // One owned layer per scene; world rebuilds must not leave duplicate posts
 // or their GPU buffers behind. Never touch another district's objects.
 const mounts=new WeakMap();
+// Illustrative galvanized mounting collars on the existing pole. One lathed
+// profile retains the instanced draw, original taper and buried foot.
+export function avePoleGeometry(T){
+ const bottom=-.15,top=2.8,center=(top+bottom)/2;
+ const radiusAt=y=>poleBaseRadius+(.047-poleBaseRadius)*(y-bottom)/(top-bottom);
+ const profile=[[0,bottom],[poleBaseRadius,bottom]];
+ for(const y of [2.42,2.68]){
+  profile.push([radiusAt(y-.027),y-.027],[.073,y-.020],
+   [.073,y+.020],[radiusAt(y+.027),y+.027]);
+ }
+ profile.push([.047,top],[0,top]);
+ return new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y-center)),poleSides);
+}
+
 // Preserve the existing campus-furniture placement API. Reserve the blade
 // envelope plus each candidate's own clearance, only for scenery placement.
 export function makeAveFurnitureBlocker(blocked,sites){
@@ -170,7 +184,7 @@ export function addAveWayfinding(T,scene,world,terrain,dem,blocked,makeCanvas=()
  // leaving the uphill half in contact and the downhill half floating.
  // Keep the existing 2.8 m top and all mapped pole centers unchanged.
  const poleHeight=2.8, embed=.15;
- const pole=new T.InstancedMesh(new T.CylinderGeometry(.047,poleBaseRadius,poleHeight+embed,poleSides),
+ const pole=new T.InstancedMesh(avePoleGeometry(T),
   new T.MeshStandardMaterial({color:0x828a8a,roughness:.7,metalness:.2}),sites.length);
  const matrix=new T.Matrix4();sites.forEach((s,i)=>pole.setMatrixAt(i,matrix.makeTranslation(s.x,s.y+(poleHeight-embed)/2,s.z)));
  pole.computeBoundingSphere();group.add(pole);
