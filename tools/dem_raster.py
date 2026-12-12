@@ -50,9 +50,14 @@ def read_dem(ds, bounds, origin, expected_size):
     if unit and unit.strip().lower() not in ('m', 'meter', 'meters', 'metre', 'metres'):
         raise RuntimeError('3DEP elevation band must use metres')
     raw = ds.read(1)
-    valid = (ds.read_masks(1) != 0) & np.isfinite(raw)
+    # Only an explicit source mask or declared noData sentinel marks a hole.
+    # Unmarked NaN/Inf must reach the physical range check below.
+    valid = ds.read_masks(1) != 0
     if ds.nodata is not None:
-        valid &= raw != ds.nodata
+        if np.isnan(ds.nodata):
+            valid &= ~np.isnan(raw)
+        else:
+            valid &= raw != ds.nodata
     with np.errstate(over='ignore', invalid='ignore'):
         decoded = raw.astype('float64') * scale + offset
     # A source-valid sample is not a noData hole just because decoding
