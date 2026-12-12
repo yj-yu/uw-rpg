@@ -452,3 +452,24 @@ import {bindLandmarkCloudShadow} from '../systems/seattle-sky.js';
  for(const mat of [unlit,glass,blend])assert(!mat.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
  console.log('SNU landmark GLB shade: nested/shared opaque materials, unlit/glass exclusions and unchanged model geometry passed');
 }
+
+// The CC0 loader uses InstancedMesh with shared donor materials. The same
+// SNU projection must preserve individual transforms and skip transparent props.
+{
+ const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{now});
+ const root=new T.Group(),geo=new T.BoxGeometry(),mat=new T.MeshStandardMaterial(),glass=new T.MeshStandardMaterial({transparent:true});
+ const props=new T.InstancedMesh(geo,mat,2),other=new T.InstancedMesh(geo,glass,2);
+ props.setMatrixAt(0,new T.Matrix4().makeTranslation(10,12,20));
+ props.setMatrixAt(1,new T.Matrix4().makeTranslation(30,15,40));
+ root.add(props,other);const before=props.instanceMatrix.array.slice();
+ assert.equal(bindLandmarkCloudShadow(T,root,sky.uniforms),1);
+ assert.equal(bindLandmarkCloudShadow(T,root,sky.uniforms),0);
+ assert.deepEqual(props.instanceMatrix.array,before);
+ assert(!glass.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+ const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ mat.onBeforeCompile(shader);
+ assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+ assert(shader.vertexShader.includes('instanceMatrix * uwCloudLocal'));
+ geo.dispose();mat.dispose();glass.dispose();
+ console.log('SNU CC0 furniture: shared projection, instance transforms and transparent exclusions passed');
+}

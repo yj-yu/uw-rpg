@@ -1,25 +1,47 @@
-import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js';
+import {bindLandmarkCloudShadow} from './seattle-sky.js';
+import {exteriorStreet,validStreetPath,streetVisualWidth,sidewalkSigns} from './streets.js';
+
+// Preserve SNU-style procedural spacing; share the existing SNU/KAIST-derived
+// rendered road widths instead of maintaining a divergent width table.
+export function planCampusFurniture(world,blocked,origin){
+ const slots=[],segments=[],grid=new Map(),cell=20;
+ // Match the integrated Ave wayfinding and buildStreets sidewalk envelope.
+ const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
+ const key=(x,z)=>Math.floor(x/cell)+','+Math.floor(z/cell);
+ for(const r of world.roads){const t=r.tags||{};
+  // Same at-grade eligibility as the integrated Ave wayfinding layer.
+  if(!t.highway||!exteriorStreet(t)||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||
+     t.layer!=null&&(!/^[+-]?\d+$/.test(String(t.layer))||Number(t.layer)!==0)||
+     ['underground','underwater','roof','rooftop'].includes(t.location)||!validStreetPath(r.points))continue;
+  const w=streetVisualWidth(t);
+  // SNU streetscape reserves travel space; reuse UW's existing sidewalkSigns.
+  // As in Ave wayfinding, conservatively reserve both sides when either is
+  // rendered, including joins. These are modeled, not surveyed, widths.
+  const clearance=w/2+1.1+(motor.test(t.highway)&&sidewalkSigns(t,/primary|secondary|tertiary|residential/.test(t.highway)).length?1.7:0);
+  for(let i=1;i<r.points.length;i++){
+  const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.1)continue;
+  const s={a,b,dx,dz,l,w,clearance,type:t.highway,anchor:t.area!=='yes'&&t.footway!=='crossing'};
+  segments.push(s);
+  const pad=clearance;
+  for(let x=Math.floor((Math.min(a[0],b[0])-pad)/cell);x<=Math.floor((Math.max(a[0],b[0])+pad)/cell);x++)for(let z=Math.floor((Math.min(a[1],b[1])-pad)/cell);z<=Math.floor((Math.max(a[1],b[1])+pad)/cell);z++){const k=x+','+z;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(s)}
+ }}
+ function clear(x,z){if(blocked(x,z,1.4))return false;return !(grid.get(key(x,z))||[]).some(s=>{const f=Math.max(0,Math.min(1,((x-s.a[0])*s.dx+(z-s.a[1])*s.dz)/(s.l*s.l)));return Math.hypot(x-s.a[0]-f*s.dx,z-s.a[1]-f*s.dz)<s.clearance;});}
+ const types=['bench_wood','trash_bin','planter','bike_rack','bicycle','bench_park','flower_stand','bush'];
+ const paths=segments.filter(s=>s.anchor&&['footway','pedestrian','path'].includes(s.type)&&s.l>=12).sort((a,b)=>Math.hypot(a.a[0]-origin[0],a.a[1]-origin[1])-Math.hypot(b.a[0]-origin[0],b.a[1]-origin[1]));
+ // Limit scenery and spread it across the walkable map.
+ for(const s of paths){if(slots.length>=96)break;for(const side of [-1,1]){if(slots.length>=96)break;const off=s.w/2+2.2,x=(s.a[0]+s.b[0])/2-s.dz/s.l*off*side,z=(s.a[1]+s.b[1])/2+s.dx/s.l*off*side;if(!clear(x,z)||slots.some(p=>Math.hypot(x-p.x,z-p.z)<12))continue;slots.push({x,z,yaw:Math.atan2(s.dx,s.dz),type:types[slots.length%types.length]});}}
+ return slots;
+}
 
 // Reuse the pinned, CC0-licensed SNU Online assets shipped by Pages.
 // Placement is procedural scenery, not a claim about surveyed furniture.
-export async function addCampusFurniture(T,scene,world,blocked,origin,height=()=>0){
+export async function addCampusFurniture(T,scene,world,blocked,origin,height=()=>0,skyUniforms=null){
  const response=await fetch('./assets/cc0/library.json');if(!response.ok)return 0;
  const {items}=await response.json();
+ const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js');
  const loader=new GLTFLoader(),group=new T.Group();group.name='SNU CC0 campus furniture';scene.add(group);
- const slots=[],segments=[],grid=new Map(),cell=20;
- const key=(x,z)=>Math.floor(x/cell)+','+Math.floor(z/cell);
- const width={primary:11,secondary:9,tertiary:7,residential:6,service:4.2,unclassified:6,footway:2.1,pedestrian:4,path:1.4,cycleway:2.8};
- for(const r of world.roads){const t=r.tags||{};if(t.tunnel==='yes'||t.bridge==='yes')continue;const w=Number(t.width)||width[t.highway]||3;for(let i=1;i<r.points.length;i++){
-  const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.1)continue;
-  const s={a,b,dx,dz,l,w:Math.min(20,w),type:t.highway};
-  segments.push(s);
-  for(let x=Math.floor((Math.min(a[0],b[0])-14)/cell);x<=Math.floor((Math.max(a[0],b[0])+14)/cell);x++)for(let z=Math.floor((Math.min(a[1],b[1])-14)/cell);z<=Math.floor((Math.max(a[1],b[1])+14)/cell);z++){const k=x+','+z;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(s)}
- }}
- function clear(x,z){if(blocked(x,z,1.4))return false;return !(grid.get(key(x,z))||[]).some(s=>{const f=Math.max(0,Math.min(1,((x-s.a[0])*s.dx+(z-s.a[1])*s.dz)/(s.l*s.l)));return Math.hypot(x-s.a[0]-f*s.dx,z-s.a[1]-f*s.dz)<s.w/2+1.1;});}
- const types=['bench_wood','trash_bin','planter','bike_rack','bicycle','bench_park','flower_stand','bush'];
- const paths=segments.filter(s=>['footway','pedestrian','path'].includes(s.type)&&s.l>=12).sort((a,b)=>Math.hypot(a.a[0]-origin[0],a.a[1]-origin[1])-Math.hypot(b.a[0]-origin[0],b.a[1]-origin[1]));
- // Limit scenery and spread it across the walkable map.
- for(const s of paths){if(slots.length>=96)break;for(const side of [-1,1]){const off=s.w/2+2.2,x=(s.a[0]+s.b[0])/2-s.dz/s.l*off*side,z=(s.a[1]+s.b[1])/2+s.dx/s.l*off*side;if(!clear(x,z)||slots.some(p=>Math.hypot(x-p.x,z-p.z)<12))continue;slots.push({x,z,yaw:Math.atan2(s.dx,s.dz),type:types[slots.length%types.length]});}}
+ const slots=planCampusFurniture(world,blocked,origin);
+ const types=[...new Set(slots.map(p=>p.type))];
  let count=0;
  await Promise.all(types.map(async id=>{
   const entry=items[id],sites=slots.filter(p=>p.type===id);if(!entry||entry.license!=='CC0-1.0'||!sites.length)return;
@@ -29,5 +51,8 @@ export async function addCampusFurniture(T,scene,world,blocked,origin,height=()=
     sites.forEach((p,i)=>{o.position.set(p.x,height(p.x,p.z)+.05,p.z);o.rotation.y=p.yaw;o.updateMatrix();m.multiplyMatrices(o.matrix,src.matrixWorld);inst.setMatrixAt(i,m)});inst.computeBoundingSphere();group.add(inst);renderedMeshes++;});if(renderedMeshes)count+=sites.length;
   }catch(e){console.warn('Optional CC0 model unavailable:',id);}
  }));
+ // Reuse SNU's existing projected cloud shade on the actual CC0 instances.
+ // Keep unlit, blended and transmissive materials unchanged, as with landmarks.
+ if(skyUniforms)bindLandmarkCloudShadow(T,group,skyUniforms);
  return count;
 }
