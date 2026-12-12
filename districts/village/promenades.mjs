@@ -980,6 +980,20 @@ export function villageGardenSites(world,blocked,height,gardenBlocked=villageGar
    added++;
   }
  }
+ // A final bounded pass reuses the same KAIST garden lattice for the largest
+ // mapped beds. Preserve every earlier site's position and RNG sequence.
+ // No new mesh/material batch, inferred parcel or surveyed plant claim.
+ for(const {area,radius,h,candidates} of broadInfill){
+  if(sites.length>=limit)break;
+  if(villageRingTwiceArea(area.points)/2<120)continue;
+  let added=0;
+  for(const {x,z} of candidates){
+   if(sites.length>=limit||added>=2)break;
+   if(!free(x,z,radius))continue;
+   sites.push({id:area.id,x,z,y:height(x,z),radius,h,turn:random(),tone:.68+random()*.32,infill:true,denseInfill:true});
+   added++;
+  }
+ }
  return sites;
 }
 // Direct shrub-only extraction of KAIST campus-planting.js foliage(false),
