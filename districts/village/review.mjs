@@ -11,7 +11,9 @@ let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inV
 const replace=(a,b)=>{assert.equal(game.split(a).length,2,'Integration hook changed: '+a);game=game.replace(a,b)};
 const streetHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing,sky.uniforms);';
 replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry,sky.uniforms);');
-replace('addCampusFurniture(THREE,scene,data,blocked,spawn,height)','addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),spawn,height)');
+const furnitureHooks=['addCampusFurniture(THREE,scene,data,blocked,spawn,height,sky.uniforms)','addCampusFurniture(THREE,scene,data,blocked,spawn,height)'].filter(h=>game.includes(h));
+assert.equal(furnitureHooks.length,1,'Expected exactly one supported campus furniture hook');
+replace(furnitureHooks[0],furnitureHooks[0].replace('data,blocked,','data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),'));
 replace('if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height,sky.uniforms);\n      if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen,window.__villageFurniture]);');
 const landcoverHook='landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide';
 const landcoverSkyArg=game.includes(landcoverHook+',sky.uniforms);')?',sky.uniforms':'';
