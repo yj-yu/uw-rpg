@@ -131,6 +131,32 @@ class DEMTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'implausible'):
             sample(a, scale=3.00000001)
 
+    def test_unmasked_extreme_elevations_are_not_holes(self):
+        for extreme in (-1000, 10000, 1e20):
+            with self.subTest(extreme=extreme):
+                a = np.full((10, 10), 20, dtype='float32')
+                a[5, 5] = extreme
+                with self.assertRaisesRegex(RuntimeError, 'implausible'):
+                    sample(a)
+
+    def test_decoding_overflow_is_not_a_hole(self):
+        a = np.zeros((10, 10), dtype='float32')
+        a[5, 5] = 2
+        with self.assertRaisesRegex(RuntimeError, 'implausible'):
+            sample(a, scale=1e308, offset=20)
+
+    def test_masked_extreme_elevations_remain_fillable(self):
+        a = np.full((10, 10), 20, dtype='float32')
+        mask = np.ones_like(a)
+        mask[4, 5] = 0
+        a[4, 5] = 1e20
+        a[6, 5] = -9999
+        data, lo, hi, coverage = sample(a, mask=mask)
+        self.assertEqual((lo, hi), (20, 20))
+        self.assertAlmostEqual(coverage, .98)
+        self.assertEqual(data['demRaster']['interpolatedCells'], 2)
+        self.assertEqual(data['grid']['heights'], [20] * 100)
+
     def test_scaled_elevation_checks_physical_range(self):
         a = np.full((10, 10), 50, dtype='float32')
         with self.assertRaisesRegex(RuntimeError, 'implausible'):
