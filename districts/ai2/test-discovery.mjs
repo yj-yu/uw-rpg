@@ -2745,3 +2745,43 @@ test('non-waterfront discoveries retain their existing navigation interface',()=
   assert(p.localEntryGuidance?.points.length>=2);
   assert.equal(p.localEntryCandidate,undefined);
 });
+
+
+test('research mode distinguishes a journal landmark from a navigable field candidate',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const [desk]=append([],w,open,terrainStub(()=>7));
+  assert.equal(desk.researchMode,'journal');
+  assert.equal(desk.localEntryGuidance,null);
+  assert(desk.localEntryCandidate.points.length>=2);
+  assert(desk.approachProfile.length);
+  const [field]=append([],w,open,{...terrainStub(()=>7),polygons:[lake]});
+  assert.equal(field.researchMode,'field');
+  assert(field.localEntryGuidance.points.length>=2);
+  const [trailField]=append([],{...world,roads:[trail]},open,terrainStub());
+  assert.equal(trailField.researchMode,'field');
+  assert(trailField.localEntryGuidance);
+  const tangent=x=>({level:5.669,outer:[[x,0],[x+.1,0],[x+.1,1],[x,1],[x,0]],holes:[]});
+  const [contact]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,tangent(6.2),tangent(13.7)]});
+  assert.equal(contact.researchMode,'journal');
+  assert.equal(contact.localEntryGuidance,null);
+  assert(contact.approachProfile.length&&contact.alternativeApproachProfile.length);
+});
+
+test('partial NHD with boundary contact labels the remaining entry as journal evidence only',()=>{
+  const w={...world,roads:[{...water,points:[[0,0],[20,0]]}]};
+  const lake={name:'Lake Union',level:5.669,outer:[[0,20],[30,20],[30,30],[0,30],[0,20]],holes:[]};
+  const tangent={level:5.669,outer:[[6.2,0],[6.3,0],[6.3,1],[6.2,1],[6.2,0]],holes:[]};
+  const unresolved={level:5.669,outer:[[40,40],[42,40],[42,42],[40,42],[40,40]],holes:null};
+  const [desk]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,tangent,unresolved]});
+  assert.equal(desk.waterCheckStatus,'partial');
+  assert.deepEqual(desk.waterApproachBoundaryContacts,['Primary']);
+  assert.equal(desk.localEntryCandidate.label,'Alternative');
+  assert.equal(desk.localEntryGuidance,null);
+  assert(desk.story.includes('Local candidate for journal review: alternative'));
+  assert(!desk.story.includes('Local entry preference:'));
+  const [field]=append([],w,open,{...terrainStub(()=>7),polygons:[lake,tangent]});
+  assert.equal(field.waterCheckStatus,'mapped-records');
+  assert.equal(field.localEntryGuidance.label,'Alternative');
+  assert(field.story.includes('Local entry preference: alternative'));
+});
