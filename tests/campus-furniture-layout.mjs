@@ -91,3 +91,18 @@ test('checks both ends of the longer SNU rack instead of its center alone',()=>{
   assert.ok(!plan(roads,blocked).some(p=>p.x===rack.x&&p.z===rack.z));
  }
 });
+
+test('reserves the interior of a mapped at-grade pedestrian plaza, not just its edges',()=>{
+ const path=way({});
+ const ring=[[-20,-20],[40,-20],[40,20],[-20,20],[-20,-20]];
+ for(const highway of ['pedestrian','footway']){
+  const plaza=way({highway,area:'yes'},ring);
+  assert.equal(plan([path,plaza]).length,0);
+  assert.equal(plan([path,way({highway,area:'yes',bridge:'yes'},ring)]).length,1);
+ }
+});
+test('does not reserve a plaza bounding box outside a concave mapped outline',()=>{
+ const path=way({});
+ const ring=[[-20,-20],[40,-20],[40,20],[30,20],[30,-10],[-10,-10],[-10,20],[-20,20],[-20,-20]];
+ assert.equal(plan([path,way({highway:'pedestrian',area:'yes'},ring)]).length,1);
+});
