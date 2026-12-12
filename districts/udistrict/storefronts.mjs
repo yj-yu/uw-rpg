@@ -713,7 +713,10 @@ export function storefrontVertices(plans,height,grid){
    // Apartment windows use an opaque head frame, not the retail display transom.
    const band=top-.32,f=.07,mullion=.055,glassTop=band-.42,glassBottom=high+(p.residential?1.10:.38);
    const openingTop=p.residential?band-f:glassTop;
-   if(openingTop<=glassBottom+.25||w<=2*f)continue;
+   // Each half-pane needs positive width after the central mullion and
+   // both side frames. Keep clearance for the 6 mm glazing-stop insets.
+   // Otherwise narrow bays emit inverted or degenerate triangles.
+   if(openingTop<=glassBottom+.25||Math.min(w,p.residential?1.8:w)<=2*f+mullion+.024)continue;
    for(let j=0;j<steps;j++){
     const a=samples[j],b=samples[j+1];
     // A subtle masonry plinth gradient reuses the glazing's vertex-color path.
