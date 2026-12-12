@@ -433,6 +433,11 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   // Gwanak codex-plus.js applyFilter (blob d83f7c6f2dc76a08893538949ec006448d662ffc):
   // filter mounted rows by collection state, without rebuilding the quest list.
   const questSelect=create('select'),questInput=create('input'),questResults=create('p'),readySummary=create('p');
+  // SNU codex-plus.js enhanceDex live action (blob d83f7c6f2dc76a08893538949ec006448d662ffc)
+  // and tour.js tabRoutes (blob f1f9ae881551dce21410b9e34aba93e9acadbcb1):
+  // offer one action for currently available entries, using the existing UW quiz UI.
+  const openReady=create('button','Open first ready quiz');openReady.type='button';openReady.disabled=true;
+  let firstReady=null;
   // SNU tour.js tabRoutes progress and codex-plus.js live availability, adapted to UW's shared stamps.
   // Count a quiz only once across visible quests, even when several rallies reuse the same stamp.
   readySummary.setAttribute('aria-label','Ready quizzes across shown quests');
@@ -444,7 +449,8 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   questSelect.setAttribute('aria-label','Filter campus quests');questResults.setAttribute('role','status');
   for(const [value,label] of [['all','All quests'],['unfinished','Unfinished quests'],['ready','Quests with ready quizzes'],['completed','Completed quests'],['following','Followed quest']]){const opt=create('option',label);opt.value=value;questSelect.append(opt);}
   questSelect.value=questFilter;questSelect.onchange=()=>{questFilter=questSelect.value;refreshQuestFilters();};
-  body.append(questInput,questSelect,questResults,readySummary);
+  openReady.onclick=()=>{refreshQuestFilters();if(firstReady)detail(firstReady.card,firstReady.route.id,true);};
+  body.append(questInput,questSelect,questResults,readySummary,openReady);
   const summary=create('section');summary.setAttribute('aria-label','Quest milestones');
   const milestoneCount=create('p'),milestoneRows=codexMilestones(stamps).map(()=>create('p'));
   summary.append(create('h3','Quest milestones'),milestoneCount,...milestoneRows);body.append(summary);
@@ -479,7 +485,7 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
     // card hit from a route-level hit (story or terms spanning multiple stops).
     // A visible route fallback must not shadow a later direct card match.
     if(visible){
-     for(const [card] of readyCards)visibleReady.add(card.id);
+     for(const [card] of readyCards){visibleReady.add(card.id);if(!firstReady)firstReady={card,route};}
      if(active===route)activeQuestRowVisible=true;
      // Gwanak tour.js nextStop: a story/partial-route search should resume an unfinished mapped stop.
      // Exact card hits still win; completed routes remain readable via their first card.
@@ -521,9 +527,12 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
    const query=questSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
    questExactMatch=questRouteMatch=questFirstMatch=questFallbackMatch=null;
    activeQuestRowVisible=false;
-   const visibleReady=new Set();
+   const visibleReady=new Set();firstReady=null;
    const visibleCount=updates.reduce((n,update)=>n+Number(update(query,visibleReady)),0);
    setText(readySummary,visibleReady.size+' unique ready '+(visibleReady.size===1?'quiz':'quizzes')+' across shown quests');
+   const restoreReadyFocus=!firstReady&&document.activeElement===openReady;
+   openReady.disabled=!firstReady;
+   if(restoreReadyFocus)questInput.focus?.({preventScroll:true});
    updateClearGuidance();
    setText(questResults,visibleCount+' / '+RALLIES.length+' quests shown');
   };
