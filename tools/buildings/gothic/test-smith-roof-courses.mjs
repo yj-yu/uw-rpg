@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {buildSmithRoofCourses} from './build-smith-roof-courses.mjs';
+const root=new URL('../../../',import.meta.url),read=p=>readFileSync(new URL(p,root));
+const native=read('assets/buildings/campus/smith-hall.glb');
+const candidate=read('assets/buildings/gothic/smith-hall-roof-courses-review.glb');
+const world=JSON.parse(read('data/world.json')),manifest=JSON.parse(read('assets/buildings/campus/landmarks.json'));
+const gitBlob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+assert.equal(gitBlob(native),'9cdd684825b4c71d782c3b5ff9d791b7fb269a4e');
+assert.equal(gitBlob(candidate),'a695a2e3a5b7107fdc59df9f5febb7bc70cf9e1e');
+const a=buildSmithRoofCourses(native,world,manifest);
+assert.deepEqual(Buffer.from(a.out),candidate);
+assert.deepEqual(a.out,buildSmithRoofCourses(native,world,manifest).out);
+assert.equal(a.report.baseTriangles,14897);
+assert.equal(a.report.totalTriangles,23729);
+assert.deepEqual(a.report.perSlope,[2208,2208]);
+assert.deepEqual(a.report.discardedOutside,[0,0]);
+assert.equal(a.report.addedPrimitive,1);
+assert.equal(a.report.vertices,17664);
+assert.equal(a.report.nativeBytes,803216);
+assert.throws(()=>buildSmithRoofCourses(native.subarray(0,-1),world,manifest));
+assert.throws(()=>buildSmithRoofCourses(candidate,world,manifest));
+assert.throws(()=>buildSmithRoofCourses(native,world,{...manifest,models:[...manifest.models,manifest.models.find(m=>String(m.osm_id)==='118781383')]}));
+assert.throws(()=>buildSmithRoofCourses(native,{...world,buildings:world.buildings.map(m=>String(m.id)==='118781383'?{...m,points:m.points.slice(1)}:m)},manifest));
+const out=process.argv[2];
+if(out){assert.ok(out.startsWith('--out='),'Use --out=/path/to/review.glb');writeFileSync(out.slice(6),a.out,{flag:'wx'});}
+console.log(JSON.stringify({...a.report,sha256:createHash('sha256').update(a.out).digest('hex')}));
