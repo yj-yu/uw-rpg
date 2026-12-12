@@ -55,7 +55,10 @@ def read_dem(ds, bounds, origin, expected_size):
         valid &= raw != ds.nodata
     with np.errstate(over='ignore', invalid='ignore'):
         decoded = raw.astype('float64') * scale + offset
-    valid &= np.isfinite(decoded) & (decoded > -1000) & (decoded < 10000)
+    # A source-valid sample is not a noData hole just because decoding
+    # produces an implausible height. Reject it before interpolation.
+    if np.any(valid & (~np.isfinite(decoded) | (decoded < -100) | (decoded > 300))):
+        raise RuntimeError('3DEP has implausible Seattle elevation in source-valid cells')
     arr = decoded
     arr[~valid] = np.nan
     coverage = float(valid.mean())
