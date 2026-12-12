@@ -2792,11 +2792,11 @@ for(const b of hits){
    assert(a[i]>=69&&a[i]<=87);
    assert.equal(a[i+1],a[i]+7);assert.equal(a[i+2],a[i]+11);assert.equal(a[i+3],255);
   }
-  const {position,normal,uv}=shell.geometry.attributes;
+  const {position:roofPos,normal:roofNormal,uv:roofUV}=shell.geometry.attributes;
   let roofUVs=0;
-  for(let i=0;i<position.count;i++)if(Math.abs(normal.getY(i))>.999){
-   assert(Math.abs(uv.getX(i)-position.getX(i))<1e-6);
-   assert(Math.abs(uv.getY(i)-position.getZ(i))<1e-6);roofUVs++;
+  for(let i=0;i<roofPos.count;i++)if(Math.abs(roofNormal.getY(i))>.999){
+   assert(Math.abs(roofUV.getX(i)-roofPos.getX(i))<1e-6);
+   assert(Math.abs(roofUV.getY(i)-roofPos.getZ(i))<1e-6);roofUVs++;
   }
   assert(roofUVs>0);
   assert(m.children.filter(c=>c.isInstancedMesh).every(c=>c.material!==cap));
