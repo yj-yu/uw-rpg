@@ -276,7 +276,11 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
  let active=null;try{active=RALLIES.find(r=>r.id===localStorage.getItem(ACTIVE))||null;}catch{}
  const setActive=route=>{active=route;try{localStorage.setItem(ACTIVE,route?.id||'')}catch{}};
  const next=()=>nextRallyCard(active,stamps,landmarks);
- const save=()=>{try{const latest=readStamps();
+ const save=()=>{try{
+  // Another tab may have persisted the quiz between the answer and repair reads.
+  // Reconcile that durable snapshot even if the subsequent write fails.
+  const latest=refreshStamps();if(!latest)return false;
+  if(missingFrom(latest).length===0)return true;
   const merged=Object.assign(Object.create(null),saved,latest,stamps);localStorage.setItem(KEY,JSON.stringify(merged));saved=merged;durableSnapshot=merged;syncKnown();return true;
  }catch{return false}};
  const dialog=create('dialog');dialog.id='campus-codex';dialog.setAttribute('aria-label','Husky History Codex');dialog.style.width='min(620px,94vw)';
