@@ -824,12 +824,15 @@ function localEntryGuidance(target) {
 }
 function withFieldNotes(target) {
   const o=target.observation;
+  const waterfrontDeskOnly=target.osmId===66775791 && target.waterCheckStatus!=='mapped-records';
   // Keep the research objective, but not an imperative to visit a path
   // when neither of its local entries survived the NHD evidence guard.
   const selectedContact=!target.localEntryGuidance&&(target.waterApproachBoundaryContacts||[]).some(
     label=>!(target.waterApproachConflicts||[]).includes(label));
   const story=selectedContact?
     'Desk-based field review: '+target.name+'. Compare the sampled profiles in the journal; no contact-free local entry was identified. Do not follow the unresolved boundary-contact candidate to collect observations.':
+    target.localEntryGuidance&&waterfrontDeskOnly?
+    'Desk-based waterfront review: '+target.name+'. Compare the existing model samples in the journal; independent mapped-water checks are incomplete. Do not use these candidates as field directions.':
     target.localEntryGuidance?target.story:
     'Desk-based field review: '+target.name+'. Review the existing mapped route and record why local entry guidance is unavailable. Do not visit a conflicting entry to collect observations.';
   const notes=[story,
@@ -844,6 +847,8 @@ function withFieldNotes(target) {
     const guidance=target.localEntryGuidance;
     notes.push(selectedContact?
       'Local entry candidate retained for model review only; avoid the conflicting entry and do not follow the unresolved boundary-contact candidate.':
+      guidance&&waterfrontDeskOnly?
+      guidance.label+' local candidate retained for model review only; independent mapped-water checks are incomplete. Avoid the conflicting entry.':
       guidance?
       'Local entry guidance: use only the '+guidance.label.toLowerCase()+' mapped approach as a local candidate; avoid the conflicting entry. This is not a complete route.':
       'Local entry guidance withheld for every sampled approach. Record the unresolved evidence rather than following either entry.');
@@ -875,12 +880,11 @@ function withFieldNotes(target) {
   const primaryContact=boundaryContacts.includes('Primary'), alternativeContact=boundaryContacts.includes('Alternative');
   // A numerical comparison of model samples is not a validated walking task.
   const bothEntriesClear=!conflicts.length&&!boundaryContacts.length;
-  const waterfrontDeskOnly=target.osmId===66775791 && target.waterCheckStatus!=='mapped-records';
   const a=target.approach, entry=a?.points?.[0];
   if(point(entry)&&Number.isFinite(a.entryElevationMetres)&&Number.isFinite(a.netRiseMetres)){
     const dx=entry[0]-target.x,dz=entry[1]-target.z;
     const direction=!primaryConflict&&!boundaryContacts.includes('Primary')&&Math.hypot(dx,dz)>=1?
-      ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°). Follow the mapped path, not a straight-line shortcut.':'';
+      ' Entry bearing from the checkpoint: '+((Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360)+'° (north = 0°).'+(waterfrontDeskOnly?' Model orientation only; not field directions.':' Follow the mapped path, not a straight-line shortcut.'):'';
     const rise=a.netRiseMetres;
     const change=rise===0?'no net elevation change':(rise>0?'net rise ':'net descent ')+Math.abs(rise).toFixed(1)+' m';
     notes.push('Local model approach: entry elevation '+a.entryElevationMetres.toFixed(1)+' m NAVD88; '+change+' toward the checkpoint.'+direction);
@@ -902,7 +906,7 @@ function withFieldNotes(target) {
       'Alternative model sample: maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path; entry guidance withheld.':
       boundaryContacts.includes('Alternative')?
       'Alternative model candidate with unresolved mapped boundary contact: maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. This is not verified dry access.':
-      'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.');
+      'Alternative validated local entry: '+alt.entryBearingDegrees+'° from the checkpoint; maximum sampled grade '+alt.maxSampledGradePercent.toFixed(1)+'% along the 6 m mapped path. Neither entry is a complete route.'+(waterfrontDeskOnly?' Independent water checks incomplete; model orientation only.':''));
     if(!alternativeConflict&&!alternativeContact&&Number.isInteger(alt.arrivalBearingDegrees))
       notes.push('Alternative final-leg walking heading: '+alt.arrivalBearingDegrees+'° (north = 0°).');
     notes.push('Alternative sampled walking grades: uphill '+alt.maxSampledUphillGradePercent.toFixed(1)+'%; downhill '+alt.maxSampledDownhillGradePercent.toFixed(1)+'%.');
