@@ -1185,10 +1185,13 @@ export function splitVillageGardenSites(sites){
 // Adapt SNU streetscape.js flatOK's cardinal ground probes (blob
 // 02175f35784402704a5ab03b97f4edd552cc7161) to the KAIST blade instance.
 // Shear only world Y, preserving the horizontal OSM site envelope and
-// the donor's vertical blade height. Invalid or steep samples keep the
-// previous upright support transform.
+// the donor's vertical blade height. Invalid or steep samples reject the
+// optional instance without mutating its transform.
 export function villageTuftGrade(matrix,height,x,z,radius){
  if(typeof height!=='function'||!Number.isFinite(radius)||radius<=0)return false;
+ // Reuse the Village/SNU eight-direction support guard. Opposite probes
+ // must also satisfy the same full-footprint 45 cm budget as plant support.
+ if(!villageFurnitureFlatOK(height,x,z,radius,true))return false;
  const d=Math.max(.5,radius),h=height(x,z);
  const east=height(x+d,z),west=height(x-d,z),south=height(x,z+d),north=height(x,z-d);
  if(![h,east,west,south,north].every(Number.isFinite)||
