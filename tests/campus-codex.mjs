@@ -1636,3 +1636,39 @@ function secondReadRace({LORE,mountCodex},assert){
 }
 secondReadRace({LORE,mountCodex},assert);
 console.log('Codex second-read durable reconciliation passed');
+
+ // Community route audit: mapped stops, shared stamps, visit gating and save compatibility.
+ function communityRouteAudit({LORE,RALLIES,routeProg,nextRallyCard,mountCodex},assert){
+  const route=RALLIES.find(r=>r.id==='community-route-audit');assert.ok(route);
+  const cards=route.stops.map(id=>LORE.find(c=>c.id===id));assert.deepEqual(cards.map(c=>c.place),['Bill & Melinda Gates Center','Mary Gates Hall','Husky Union Building']);
+  assert.equal(new Set(LORE.map(c=>c.id)).size,LORE.length);
+  assert.equal(new Set(RALLIES.map(r=>r.id)).size,RALLIES.length);
+  assert.ok(route.story.startsWith('Fictional activity:'));
+  assert.ok(RALLIES.some(r=>r!==route&&r.stops.includes(cards[2].id)));
+  for(const c of cards){assert.ok(c.source.startsWith('https://'));assert.ok(c.options[c.answer]);}
+  const landmarks=cards.map((c,i)=>({name:c.place,x:i*20,z:0}));
+  assert.equal(nextRallyCard(route,{},landmarks.slice(1)).id,cards[1].id);
+  assert.equal(nextRallyCard(route,{},[]),null);
+  const key='uw-campus-codex-v1',active='uw-campus-codex-active-v1';
+  const durable={founding:true,'future-build-id':true,[cards[2].id]:true};
+  assert.equal(routeProg(route,durable),1);
+  class AuditEl{constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.style={};this.textContent=''}setAttribute(k,v){this[k]=v}append(...els){this.children.push(...els)}replaceChildren(...els){this.children=els}showModal(){this.open=true}close(){this.open=false}focus(){document.activeElement=this}click(){if(!this.disabled)this.onclick?.()}contains(el){return this===el||this.children.some(c=>c.contains(el))}}
+  const priorDoc=globalThis.document,priorStorage=globalThis.localStorage;
+  try{
+   const doc={body:new AuditEl('body'),createElement:t=>new AuditEl(t)};globalThis.document=doc;
+   const records=new Map([[key,JSON.stringify(durable)]]);globalThis.localStorage={getItem:k=>records.get(k)??null,setItem:(k,v)=>records.set(k,v)};
+   const progress={state:{visited:[]}},ui=mountCodex({progress,landmarks});ui.open();
+   const all=e=>[e,...e.children.flatMap(all)],btn=t=>all(doc.body).find(e=>e.tagName==='BUTTON'&&e.textContent===t);
+   btn('Campus quests').click();btn('Follow '+route.name).click();assert.equal(records.get(active),route.id);
+   assert.equal(ui.nextTarget.name,cards[0].place);
+   btn('Next quest step').click();btn(cards[0].options[cards[0].answer]).click();assert.equal(ui.count,2);assert.ok(!JSON.parse(records.get(key))[cards[0].id]);
+   for(const c of cards.slice(0,2)){
+    progress.state.visited.push(c.place);btn('Next quest step').click();assert.equal(doc.activeElement.textContent,c.title);
+    btn(c.options[(c.answer+1)%c.options.length]).click();assert.ok(!JSON.parse(records.get(key))[c.id]);
+    btn(c.options[c.answer]).click();assert.equal(JSON.parse(records.get(key))[c.id],true);
+   }
+   const final=JSON.parse(records.get(key));assert.equal(routeProg(route,final),3);assert.equal(ui.count,4);assert.equal(ui.nextTarget,null);assert.equal(final.founding,true);assert.equal(final['future-build-id'],true);assert.equal(final[cards[2].id],true);assert.ok(btn('Next quest step').hidden);
+  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
+ }
+ communityRouteAudit({LORE,RALLIES,routeProg,nextRallyCard,mountCodex},assert);
+ console.log('Community route audit stamps passed');
