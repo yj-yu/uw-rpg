@@ -1890,6 +1890,21 @@ for(const b of hits){
    const fascia=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.18&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-(box.y-(box.ht-.08)/2-.04))<1e-7);
    assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.101)<1e-7);
+   const drip=p.panels.filter(q=>q.iebPopoutDrip&&q.angle===box.angle&&
+    Math.abs(along(q))<1e-7&&Math.abs(q.y+q.ht/2-fascia[0].y+fascia[0].ht/2)<1e-7);
+   assert.equal(drip.length,1);
+   const lip=drip[0],f=fascia[0];
+   assert.equal(lip.mat,'iebTrim');assert.equal(lip.ht,.03);assert.equal(lip.d,.07);
+   assert(Math.abs(lip.w-f.w+.04)<1e-7);
+   assert(Math.abs(normal(lip)+lip.d/2-normal(f)-f.d/2+.02)<1e-7);
+   const dripReturns=p.panels.filter(q=>q.iebPopoutDripReturn&&q.angle===box.angle&&Math.abs(q.y-lip.y)<1e-7&&Math.abs(along(q))<f.w/2&&Math.abs(normal(q)+q.d/2-(normal(lip)-lip.d/2))<1e-7).sort((a,b)=>along(a)-along(b));
+   assert.equal(dripReturns.length,2);
+   for(const [i,q] of dripReturns.entries()){
+    assert.equal(q.mat,"iebTrim");assert.equal(q.w,.03);assert.equal(q.ht,.03);
+    assert(Math.abs(along(q)-(i?1:-1)*(f.w/2-.035))<1e-7);
+    assert(Math.abs(normal(q)-q.d/2-(normal(f)-f.d/2+.02))<1e-7);
+    assert(Math.abs(normal(q)+q.d/2-(normal(lip)-lip.d/2))<1e-7);
+   }
    const head=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.10&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-box.y-(box.ht-.08)/2)<1e-7);
    assert.equal(head.length,1);
@@ -2780,6 +2795,11 @@ for(const b of hits){
   assert(value(mat.roughnessMap,80,16)<value(mat.roughnessMap,16,16));
   assert(value(mat.bumpMap,16,0)<value(mat.bumpMap,16,16));
   assert.equal(value(mat.bumpMap,32,48),45);
+  const sample=(t,x0)=>{const a=[];for(let y=6;y<26;y++)for(let x=x0+6;x<x0+58;x++)a.push(value(t,x,y));return a;};
+  const span=a=>Math.max(...a)-Math.min(...a);
+  assert(span(sample(mat.bumpMap,0))>span(sample(mat.bumpMap,64)));
+  assert(span(sample(mat.roughnessMap,0))>span(sample(mat.roughnessMap,64)));
+  assert(new Set(sample(mat.bumpMap,0)).size>8);
   const {position:pos,normal,uv}=shell.geometry.attributes;
   let sides=0;
   for(let i=0;i<pos.count;i++)if(Math.abs(normal.getY(i))<=.001){
@@ -2990,6 +3010,21 @@ for(const b of hits){
    assert(Math.abs(glassAttributes.color.getY(i)-expected.g)<1e-6);
    assert(Math.abs(glassAttributes.color.getZ(i)-expected.b)<1e-6);
   }
+  // Atrium keeps its full base colour; ordinary upper glazing has five
+  // bounded neutral tones, stable along a vertical bay. No extra draw batch.
+  assert.equal(glazing.instanceColor?.count,glassPlan.length);
+  const glassTint=new T.Color(),glassLevels=new Set();
+  let atriumTintCount=0;
+  glassPlan.forEach((a,i)=>{
+   const hash=(Math.imul(Math.round(a.x*100),0x45d9f3b)^Math.imul(Math.round(a.z*100),0x119de1f3))>>>0;
+   const expected=a.pointAtrium==='pane'?1:.88+(hash%5)*.02;
+   glazing.getColorAt(i,glassTint);
+   assert(Math.abs(glassTint.r-expected)<1e-6);
+   assert.equal(glassTint.r,glassTint.g);assert.equal(glassTint.g,glassTint.b);
+   if(a.pointAtrium==='pane')atriumTintCount++;
+   else glassLevels.add(glassTint.r);
+  });
+  assert.equal(atriumTintCount,30);assert.equal(glassLevels.size,5);
   const glassMatrix=new T.Matrix4(),glassObject=new T.Object3D();
   for(let i=0;i<glassPlan.length;i++){
    const a=glassPlan[i];glassObject.position.set(a.x,a.y,a.z);
