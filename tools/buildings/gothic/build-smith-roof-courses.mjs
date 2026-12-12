@@ -122,8 +122,38 @@ export function buildSmithRoofCourses(input,world,manifest){
   counts.push(made);skips.push(discarded);
  }
  fail(counts.every(n=>n>100)&&positions.length/3<65536,'Unexpected tile count');
- // Keep every original BIN byte, node, scene, material, and original primitive unchanged.
+ // Keep every original BIN byte, node, scene and material; split only the roof end face assignment.
  const chunks=[bin],views=j.bufferViews;let len=bin.length;
+ // The native roof primitive also contains two vertical gable-end triangles.
+ // Retain its original vertex data and split just those faces into the existing brick material.
+ // The photograph shows brick and stone gables; these exact terminal elevations are estimated.
+ const oldIndex=j.accessors[17];
+ const subset=(first,count)=>{const v=ix.slice(first,first+count);
+  j.accessors.push({...oldIndex,byteOffset:first*2,count,min:[Math.min(...v)],max:[Math.max(...v)]});
+  return j.accessors.length-1;
+ };
+ roof.indices=subset(0,18);
+ j.meshes[0].primitives.push({attributes:{...roof.attributes},indices:subset(18,6),material:0});
+ // Fit narrow cast-stone bands to the two actual triangular end planes.
+ // All measurements are model-derived estimates, not surveyed coping.
+ const stoneP=[],stoneN=[],stoneI=[];
+ for(const [left,peak,right,other] of [[e0,r0,f0,e1],[e1,r1,f1,e0]]){
+  const outward=mul(sub(left,other),1/dist(left,other));
+  for(const [toe,opposite] of [[left,right],[right,left]]){
+   const length=dist(toe,peak),inward=mul(sub(opposite,toe),1/dist(opposite,toe));
+   const a=lerp(toe,peak,.18/length),b=lerp(toe,peak,1-.28/length);
+   const front=q=>add(q,mul(outward,.018)).map(Math.fround);
+   const pts=[front(a),front(b),front(add(b,mul(inward,.16))),front(add(a,mul(inward,.16)))];
+   fail(within(pts)&&pts.every(q=>q.every(Number.isFinite)&&q[1]>15.4&&q[1]<22),'Gable coping outside native footprint');
+   const n=cross(sub(pts[1],pts[0]),sub(pts[2],pts[0])),sign=dot(n,outward)>0?1:-1;
+   const normal=mul(n,sign/Math.hypot(...n)).map(Math.fround);
+   fail(dot(normal,outward)>.99999,'Incorrect gable coping normal');
+   const order=sign>0?[0,1,2,0,2,3]:[0,2,1,0,3,2],start=stoneP.length/3;
+   for(let k=0;k<6;k+=3){const face=cross(sub(pts[order[k+1]],pts[order[k]]),sub(pts[order[k+2]],pts[order[k]]));fail(dot(face,normal)>1e-5,'Degenerate gable coping');}
+   for(const q of pts){stoneP.push(...q);stoneN.push(...normal)}
+   stoneI.push(...order.map(i=>i+start));
+  }
+ }
  function append(raw,target,accessor){
   const offset=(len+3)&~3;if(offset!==len)chunks.push(new Uint8Array(offset-len));
   views.push({buffer:0,byteOffset:offset,byteLength:raw.length,target});chunks.push(raw);len=offset+raw.length;
@@ -138,6 +168,13 @@ export function buildSmithRoofCourses(input,world,manifest){
  const ib=new Uint8Array(indices.length*2),id=new DataView(ib.buffer);indices.forEach((v,i)=>id.setUint16(2*i,v,true));
  const idx=append(ib,34963,{componentType:5123,count:indices.length,type:'SCALAR',min:[0],max:[count-1]});
  j.meshes[0].primitives.push({attributes:{POSITION:pos,NORMAL:nor,COLOR_0:col},indices:idx,material:5});
+ const stoneCount=stoneP.length/3,stoneMin=[Infinity,Infinity,Infinity],stoneMax=[-Infinity,-Infinity,-Infinity];
+ stoneP.forEach((v,i)=>{stoneMin[i%3]=Math.min(stoneMin[i%3],v);stoneMax[i%3]=Math.max(stoneMax[i%3],v)});
+ const sp=append(floats(stoneP),34962,{componentType:5126,count:stoneCount,type:'VEC3',min:stoneMin,max:stoneMax});
+ const sn=append(floats(stoneN),34962,{componentType:5126,count:stoneCount,type:'VEC3'});
+ const sb=new Uint8Array(stoneI.length*2),sd=new DataView(sb.buffer);stoneI.forEach((v,i)=>sd.setUint16(i*2,v,true));
+ const si=append(sb,34963,{componentType:5123,count:stoneI.length,type:'SCALAR',min:[0],max:[stoneCount-1]});
+ j.meshes[0].primitives.push({attributes:{POSITION:sp,NORMAL:sn},indices:si,material:1});
  const aligned=(len+3)&~3;if(aligned!==len)chunks.push(new Uint8Array(aligned-len));j.buffers[0].byteLength=aligned;
  const s=JSON.stringify(j),n=(s.length+3)&~3;
  fail([...s].every(c=>c.charCodeAt(0)<128),'Non-ASCII metadata');
@@ -146,7 +183,7 @@ export function buildSmithRoofCourses(input,world,manifest){
  out.fill(32,20,20+n);for(let i=0;i<s.length;i++)out[20+i]=s.charCodeAt(i);
  let offset=28+n;for(const c of chunks){out.set(c,offset);offset+=c.length}
  const fresh=parse(out);
- fail(bin.every((v,i)=>v===fresh.bin[i])&&same(original.nodes,fresh.j.nodes)&&same(original.scenes,fresh.j.scenes)&&same(original.materials,fresh.j.materials)&&same(original.meshes[0].primitives,fresh.j.meshes[0].primitives.slice(0,6))&&same(original.accessors,fresh.j.accessors.slice(0,18))&&same(original.bufferViews,fresh.j.bufferViews.slice(0,18)),'Native mesh or placement changed');
+ fail(bin.every((v,i)=>v===fresh.bin[i])&&same(original.nodes,fresh.j.nodes)&&same(original.scenes,fresh.j.scenes)&&same(original.materials,fresh.j.materials)&&same(original.meshes[0].primitives.slice(0,5),fresh.j.meshes[0].primitives.slice(0,5))&&same({...original.meshes[0].primitives[5],indices:roof.indices},fresh.j.meshes[0].primitives[5])&&fresh.j.accessors[roof.indices].count===18&&fresh.j.accessors[fresh.j.meshes[0].primitives[6].indices].count===6&&same(original.accessors,fresh.j.accessors.slice(0,18))&&same(original.bufferViews,fresh.j.bufferViews.slice(0,18)),'Native mesh or placement changed');
  const baseTriangles=original.meshes[0].primitives.reduce((s,p)=>s+original.accessors[p.indices].count/3,0);
- return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,eaveFaces:eaveCounts,discardedOutside:skips,addedTriangles:indices.length/3,totalTriangles:baseTriangles+indices.length/3,vertices:count,nativeBytes:bin.length,bytes:out.length,addedPrimitive:1,reliefMeters:[.006,.045],estimated:true}};
+ return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,eaveFaces:eaveCounts,discardedOutside:skips,addedTriangles:(indices.length+stoneI.length)/3,totalTriangles:baseTriangles+(indices.length+stoneI.length)/3,vertices:count+stoneCount,nativeBytes:bin.length,bytes:out.length,addedPrimitive:3,gableBrickTriangles:2,gableCopingFaces:stoneI.length/6,reliefMeters:[.006,.045],estimated:true}};
 }
