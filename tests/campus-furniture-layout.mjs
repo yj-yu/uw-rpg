@@ -39,3 +39,19 @@ test('retains district reservation and existing slot type rotation',()=>{
  assert.deepEqual(slots.map(p=>p.type),['bench_wood','trash_bin','planter']);
  assert.ok(!slots.some(p=>p.x===10&&p.z<0));
 });
+
+test('reserves the rendered sidewalk in addition to the road ribbon',()=>{
+ const path=way({},[[0,0],[20,0]]);
+ const road=tags=>way({highway:'primary',width:'10 m',...tags},[[0,10],[20,10]]);
+ const onlyNorth=(x,z)=>z<0;
+ assert.equal(plan([path,road({})],onlyNorth).length,0);
+ assert.equal(plan([path,road({sidewalk:'no'})],onlyNorth).length,1);
+ assert.equal(plan([path,road({sidewalk:'no','sidewalk:right':'yes'})],onlyNorth).length,0);
+ assert.equal(plan([path,road({highway:'trunk',sidewalk:'both'})],onlyNorth).length,0);
+ assert.equal(plan([path,road({highway:'trunk'})],onlyNorth).length,1);
+});
+test('sidewalk reservation reaches the adjacent spatial-hash cell',()=>{
+ const path=way({},[[0,16.9],[20,16.9]]);
+ const road=way({highway:'primary',width:'10 m'},[[0,27],[20,27]]);
+ assert.equal(plan([path,road],(x,z)=>z<16.9).length,0);
+});

@@ -1,24 +1,31 @@
 import {bindLandmarkCloudShadow} from './seattle-sky.js';
-import {exteriorStreet,validStreetPath,streetVisualWidth} from './streets.js';
+import {exteriorStreet,validStreetPath,streetVisualWidth,sidewalkSigns} from './streets.js';
 
 // Preserve SNU-style procedural spacing; share the existing SNU/KAIST-derived
 // rendered road widths instead of maintaining a divergent width table.
 export function planCampusFurniture(world,blocked,origin){
  const slots=[],segments=[],grid=new Map(),cell=20;
+ // Match the integrated Ave wayfinding and buildStreets sidewalk envelope.
+ const motor=/^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(?:_link)?$/;
  const key=(x,z)=>Math.floor(x/cell)+','+Math.floor(z/cell);
  for(const r of world.roads){const t=r.tags||{};
   // Same at-grade eligibility as the integrated Ave wayfinding layer.
   if(!t.highway||!exteriorStreet(t)||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||
      t.layer!=null&&(!/^[+-]?\d+$/.test(String(t.layer))||Number(t.layer)!==0)||
      ['underground','underwater','roof','rooftop'].includes(t.location)||!validStreetPath(r.points))continue;
-  const w=streetVisualWidth(t);for(let i=1;i<r.points.length;i++){
+  const w=streetVisualWidth(t);
+  // SNU streetscape reserves travel space; reuse UW's existing sidewalkSigns.
+  // As in Ave wayfinding, conservatively reserve both sides when either is
+  // rendered, including joins. These are modeled, not surveyed, widths.
+  const clearance=w/2+1.1+(motor.test(t.highway)&&sidewalkSigns(t,/primary|secondary|tertiary|residential/.test(t.highway)).length?1.7:0);
+  for(let i=1;i<r.points.length;i++){
   const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.1)continue;
-  const s={a,b,dx,dz,l,w,type:t.highway,anchor:t.area!=='yes'&&t.footway!=='crossing'};
+  const s={a,b,dx,dz,l,w,clearance,type:t.highway,anchor:t.area!=='yes'&&t.footway!=='crossing'};
   segments.push(s);
-  const pad=w/2+1.1;
+  const pad=clearance;
   for(let x=Math.floor((Math.min(a[0],b[0])-pad)/cell);x<=Math.floor((Math.max(a[0],b[0])+pad)/cell);x++)for(let z=Math.floor((Math.min(a[1],b[1])-pad)/cell);z<=Math.floor((Math.max(a[1],b[1])+pad)/cell);z++){const k=x+','+z;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(s)}
  }}
- function clear(x,z){if(blocked(x,z,1.4))return false;return !(grid.get(key(x,z))||[]).some(s=>{const f=Math.max(0,Math.min(1,((x-s.a[0])*s.dx+(z-s.a[1])*s.dz)/(s.l*s.l)));return Math.hypot(x-s.a[0]-f*s.dx,z-s.a[1]-f*s.dz)<s.w/2+1.1;});}
+ function clear(x,z){if(blocked(x,z,1.4))return false;return !(grid.get(key(x,z))||[]).some(s=>{const f=Math.max(0,Math.min(1,((x-s.a[0])*s.dx+(z-s.a[1])*s.dz)/(s.l*s.l)));return Math.hypot(x-s.a[0]-f*s.dx,z-s.a[1]-f*s.dz)<s.clearance;});}
  const types=['bench_wood','trash_bin','planter','bike_rack','bicycle','bench_park','flower_stand','bush'];
  const paths=segments.filter(s=>s.anchor&&['footway','pedestrian','path'].includes(s.type)&&s.l>=12).sort((a,b)=>Math.hypot(a.a[0]-origin[0],a.a[1]-origin[1])-Math.hypot(b.a[0]-origin[0],b.a[1]-origin[1]));
  // Limit scenery and spread it across the walkable map.
