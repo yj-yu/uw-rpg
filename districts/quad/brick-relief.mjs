@@ -50,7 +50,16 @@ export function brickSurfacePixels(size=128) {
   const pixels=brickReliefPixels(size);
   for(let i=0;i<pixels.length;i+=4) {
     const h=pixels[i];
-    pixels[i+1]=h===48?255:h===156?244:Math.round(226-(h-210)*.75);
+    if(h===48) {
+      // Reuse the SNU-derived periodic noise for fine aggregate in the
+      // recessed mortar. The joint mask and its nominal depth stay intact;
+      // only the live bump/roughness texture gets this restrained variation.
+      // Clay, bevels, albedo, UVs, DEM and collision are not changed.
+      const x=(i/4)%size,y=Math.floor(i/(4*size));
+      const grain=quadGroundNoise(x/2+3.7,y/2+8.1,size/2);
+      pixels[i]=pixels[i+2]=48+Math.round(8*(grain-.5));
+      pixels[i+1]=255-Math.round(6*grain);
+    } else pixels[i+1]=h===156?244:Math.round(226-(h-210)*.75);
   }
   return pixels;
 }
