@@ -2085,6 +2085,15 @@ function lsbSilverGeometry(T,cube){
 // Original subtle glazing tone across the outward pane face.
 // Not an environment reflection or measured transmission; opaque to preserve batching.
 // Gates has darker black-blue glass alongside terracotta; LSB retains its prior palette.
+// Allen's photographed office panes show varying reflected sky and interior
+// brightness. Original neutral tint, not measured reflectance. Keep skylights
+// and the terrace balustrade consistent; no new geometry or material batch.
+function allenPaneTone(p){
+ if(p.roofFixture||p.allenTerraceRail)return 1;
+ let hash=Math.imul(Math.round(p.x*100),0x45d9f3b)^Math.imul(Math.round(p.y*100),0x27d4eb2d)^Math.imul(Math.round(p.z*100),0x119de1f3);
+ hash=Math.imul(hash^(hash>>>16),0x45d9f3b);
+ return .90+(((hash^(hash>>>16))>>>0)%5)*.04;
+}
 function facadeGlazingGeometry(T,cube,kind){
  const g=cube.clone(),n=g.attributes.normal,p=g.attributes.position,colors=new Float32Array(n.count*3);
  const [top,bottom,side]=kind==="iebLobby"?[0x657b78,0x3b4742,0x29383a]:kind==="lsbLobby"?[0x607774,0x394b41,0x293b37]:kind==="gatesLobby"?[0x617985,0x3b4540,0x303f40]:kind==="gates"?[0x36536a,0x1d303b,0x283944]:kind==="ieb"?[0x526b78,0x263d49,0x28363e]:kind==="allen"||kind==="allenGable"?[0x536d7a,0x293f4b,0x344752]:kind==="allenLobby"?[0x67858b,0x39545a,0x344752]:[0x5b7784,0x48636f,0x405760];
@@ -2125,7 +2134,17 @@ function allenShadeGrille(T,cube,baseMaterial){
  // Flat top and returns: no UV derivative means no artificial relief.
  for(let i=0;i<uv.count;i++)if(n.getY(i)>-.5)uv.setXY(i,.5,.5);
  uv.needsUpdate=true;
+ // UW describes brushed-metal sun shades. Preserve the original grid relief,
+ // but distinguish the darker underside and folded returns from the top face.
+ // Neutral linear multipliers and material values are illustrative, not measured.
+ const colors=new Float32Array(n.count*3);
+ for(let i=0;i<n.count;i++){
+  const tone=n.getY(i)<-.5?.84:n.getY(i)>.5?1:.96;
+  colors.set([tone,tone,tone],i*3);
+ }
+ geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
  const material=baseMaterial.clone();material.bumpMap=bump;material.bumpScale=.0025;
+ material.vertexColors=true;material.roughness=.46;material.metalness=.36;
  return {geometry,material};
 }
 export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
@@ -2219,6 +2238,11 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
     o.rotation.set(p.pitch||0,p.angle+(soffit?Math.PI/2:0),p.roll||0,'YXZ');
     o.scale.set(soffit?p.d:p.w,p.ht,soffit?p.w:p.d);
     o.updateMatrix();m.setMatrixAt(i,o.matrix);
+    // Reuse the LSB instanced tint technique for Allen office glazing only.
+    if(profile.kind==="allen"&&key==="glass"){
+     const tone=allenPaneTone(p);
+     m.setColorAt(i,new T.Color(tone,tone,tone));
+    }
     // Vitro documents low-iron point-supported glass in the northeast atrium.
     // Keep its lighter existing palette; gently vary the ordinary upper glazing
     // in linear colour space using the existing instanced timber tint technique.
