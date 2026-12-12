@@ -57,7 +57,8 @@ export function buildSmithRoofCourses(input,world,manifest){
  for(const [side,[a,b,c,e]] of [[e0,e1,r0,r1],[f0,f1,r0,r1]].entries()){
   const length=dist(a,b),slope=dist(a,c),v=sub(b,a),w=sub(c,a);
   let normal=cross(v,w);normal=mul(normal,(normal[1]>0?1:-1)/Math.hypot(...normal));
-  const point=(x,y)=>add(lerp(lerp(a,b,x/length),lerp(c,e,x/length),y/slope),mul(normal,.018)).map(Math.fround);
+  // Estimated tapered tile relief; not measured thickness.
+  const point=(x,y,relief)=>add(lerp(lerp(a,b,x/length),lerp(c,e,x/length),y/slope),mul(normal,relief)).map(Math.fround);
   let made=0,discarded=0;
   // Reference photograph shows staggered small rectangular courses, not surveyed dimensions.
   for(let row=0;row<Math.floor((slope-.25)/.43);row++){
@@ -65,15 +66,18 @@ export function buildSmithRoofCourses(input,world,manifest){
    for(let col=-1;col<Math.ceil(length/.67);col++){
     const x0=Math.max(.07,(col+(row%2)*.5)*.67+.009),x1=Math.min(length-.07,(col+1+(row%2)*.5)*.67-.009);
     if(x1-x0<.09)continue;
-    const pts=[point(x0,low),point(x1,low),point(x1,high),point(x0,high)];
+    const pts=[point(x0,low,.045),point(x1,low,.045),point(x1,high,.006),point(x0,high,.006)];
     if(!within(pts)){discarded++;continue}
-    fail(pts.every(q=>q.every(Number.isFinite)&&q[1]>15.4&&q[1]<22&&Math.abs(dot(sub(q,a),normal)-.018)<1e-4),'Tile outside native slope');
+    fail(pts.every((q,i)=>q.every(Number.isFinite)&&q[1]>15.4&&q[1]<22&&Math.abs(dot(sub(q,a),normal)-(i<2?.045:.006))<1e-4),'Tile outside native slope');
     const offset=positions.length/3,up=dot(cross(sub(pts[1],pts[0]),sub(pts[2],pts[0])),normal)>0;
     const local=up?[0,1,2,0,2,3]:[0,2,1,0,3,2];
-    for(let i=0;i<6;i+=3){const u=pts[local[i]],v=pts[local[i+1]],w=pts[local[i+2]];fail(dot(cross(sub(v,u),sub(w,u)),normal)>1e-5,'Degenerate or reversed tile')}
+    const face=cross(sub(pts[local[1]],pts[local[0]]),sub(pts[local[2]],pts[local[0]]));
+    const tileNormal=mul(face,1/Math.hypot(...face)).map(Math.fround);
+    fail(dot(tileNormal,normal)>.98&&dot(tileNormal,normal)<.9999,'Unexpected tile relief normal');
+    for(let i=0;i<6;i+=3){const u=pts[local[i]],v=pts[local[i+1]],w=pts[local[i+2]],face=cross(sub(v,u),sub(w,u));fail(dot(face,normal)>1e-5&&dot(mul(face,1/Math.hypot(...face)),tileNormal)>.999999,'Degenerate or reversed tile')}
     // Mild deterministic color variation; existing native roof material still supplies the color.
     const tint=218+((row*37+(col+1)*19+side*13)%38);
-    for(const q of pts){positions.push(...q);normals.push(...normal.map(Math.fround));colors.push(tint,tint,tint,255)}
+    for(const [i,q] of pts.entries()){positions.push(...q);normals.push(...tileNormal);const edgeTint=i<2?tint-12:tint;colors.push(edgeTint,edgeTint,edgeTint,255)}
     indices.push(...local.map(i=>i+offset));made++;
    }
   }
@@ -106,5 +110,5 @@ export function buildSmithRoofCourses(input,world,manifest){
  const fresh=parse(out);
  fail(bin.every((v,i)=>v===fresh.bin[i])&&same(original.nodes,fresh.j.nodes)&&same(original.scenes,fresh.j.scenes)&&same(original.materials,fresh.j.materials)&&same(original.meshes[0].primitives,fresh.j.meshes[0].primitives.slice(0,6))&&same(original.accessors,fresh.j.accessors.slice(0,18))&&same(original.bufferViews,fresh.j.bufferViews.slice(0,18)),'Native mesh or placement changed');
  const baseTriangles=original.meshes[0].primitives.reduce((s,p)=>s+original.accessors[p.indices].count/3,0);
- return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,discardedOutside:skips,addedTriangles:indices.length/3,totalTriangles:baseTriangles+indices.length/3,vertices:count,nativeBytes:bin.length,bytes:out.length,addedPrimitive:1,estimated:true}};
+ return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,discardedOutside:skips,addedTriangles:indices.length/3,totalTriangles:baseTriangles+indices.length/3,vertices:count,nativeBytes:bin.length,bytes:out.length,addedPrimitive:1,reliefMeters:[.006,.045],estimated:true}};
 }

@@ -8,7 +8,7 @@ const candidate=read('assets/buildings/gothic/smith-hall-roof-courses-review.glb
 const world=JSON.parse(read('data/world.json')),manifest=JSON.parse(read('assets/buildings/campus/landmarks.json'));
 const gitBlob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
 assert.equal(gitBlob(native),'9cdd684825b4c71d782c3b5ff9d791b7fb269a4e');
-assert.equal(gitBlob(candidate),'a695a2e3a5b7107fdc59df9f5febb7bc70cf9e1e');
+assert.equal(gitBlob(candidate),'9833beceea93340825baca79bdd56a216f216c74');
 const a=buildSmithRoofCourses(native,world,manifest);
 assert.deepEqual(Buffer.from(a.out),candidate);
 assert.deepEqual(a.out,buildSmithRoofCourses(native,world,manifest).out);
@@ -18,6 +18,7 @@ assert.deepEqual(a.report.perSlope,[2208,2208]);
 assert.deepEqual(a.report.discardedOutside,[0,0]);
 assert.equal(a.report.addedPrimitive,1);
 assert.equal(a.report.vertices,17664);
+assert.deepEqual(a.report.reliefMeters,[.006,.045]);
 assert.equal(a.report.nativeBytes,803216);
 assert.throws(()=>buildSmithRoofCourses(native.subarray(0,-1),world,manifest));
 assert.throws(()=>buildSmithRoofCourses(candidate,world,manifest));
