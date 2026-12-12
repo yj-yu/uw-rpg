@@ -83,11 +83,12 @@ jobs:
       - name: Install review dependencies
         run: |
           npm install --no-save --no-package-lock three@0.160.1 playwright@1.51.1
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
       - name: Verify mapped traffic and fictional pedestrian behavior before merge
         run: |
           node tools/test_seattle_traffic.mjs
           node tests/campus-pedestrians.mjs
+          node tests/student-motion.mjs
       - name: Verify integrated Ave wayfinding and its mapped geometry
         run: |
           node --experimental-default-type=module --test tests/optional-wayfinding.mjs tests/campus-furniture-layout.mjs
