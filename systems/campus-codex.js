@@ -394,8 +394,8 @@ export function mountCodex({progress,landmarks=[],dailyNow=()=>new Date()}){
   updateSaveControl();
   // A second tab can persist this exact pending stamp without a retry here.
   // Keep the existing quiz and focus; do not clear another stamp's warning.
-  if(detailFeedback&&durableSnapshot?.[detailCardId]===true&&missingFrom(durableSnapshot).length===0&&detailFeedback.textContent.includes('Save unavailable')){
-   detailFeedback.textContent='History stamp progress saved.';
+  if(detailFeedback&&durableSnapshot?.[detailCardId]===true&&detailFeedback.textContent.includes('Save unavailable')){
+   setText(detailFeedback,missingFrom(durableSnapshot).length===0?'History stamp progress saved.':'Correct! Stamp already collected. Save unavailable for other progress — answer again to retry.');
   }
   if(detailState){const current=LORE.find(c=>c.id===detailCardId);if(current){const label=stamps[current.id]?'Stamp collected':instruction(current);if(detailState.textContent!==label)detailState.textContent=label;}}
   refreshDetailNext?.();
