@@ -155,7 +155,7 @@ export function buildSmithRoofCourses(input,world,manifest){
  // Fit narrow cast-stone bands to the two actual triangular end planes.
  // All measurements are model-derived estimates, not surveyed coping.
  const stoneP=[],stoneN=[],stoneI=[];
- let copingReturns=0;
+ let copingReturns=0,apexFaces=0;
  for(const [left,peak,right,other] of [[e0,r0,f0,e1],[e1,r1,f1,e0]]){
   const outward=mul(sub(left,other),1/dist(left,other));
   for(const [toe,opposite] of [[left,right],[right,left]]){
@@ -192,6 +192,32 @@ export function buildSmithRoofCourses(input,world,manifest){
     stoneI.push(...winding.map(i=>i+base));copingReturns++;
    }
   }
+  // Bridge the deliberate upper coping gap with a small stone apex panel.
+  // Dimensions are derived from the existing gable planes, not a survey.
+  const edgePoint=(toe,fromPeak)=>lerp(peak,toe,fromPeak/dist(peak,toe));
+  const facePoint=q=>add(q,mul(outward,.018)).map(Math.fround);
+  const pts=[facePoint(edgePoint(left,.28)),facePoint(edgePoint(right,.28)),facePoint(edgePoint(right,.06)),facePoint(edgePoint(left,.06))];
+  const back=pts.map(q=>sub(q,mul(outward,.017)).map(Math.fround));
+  const panelCenter=mul(pts.reduce(add,[0,0,0]),.25);
+  const emit=(quad,away)=>{
+   fail(within(quad)&&quad.every(q=>q.every(Number.isFinite)&&q[1]>15.4&&q[1]<22),'Apex panel outside native footprint');
+   const face=cross(sub(quad[1],quad[0]),sub(quad[2],quad[0])),sign=dot(face,away)>0?1:-1;
+   const nn=mul(face,sign/Math.hypot(...face)).map(Math.fround);
+   fail(dot(nn,away)>0,'Apex panel normal');
+   const order=sign>0?[0,1,2,0,2,3]:[0,2,1,0,3,2],start=stoneP.length/3;
+   for(let k=0;k<6;k+=3){
+    const f=cross(sub(quad[order[k+1]],quad[order[k]]),sub(quad[order[k+2]],quad[order[k]]));
+    fail(dot(f,nn)>1e-7&&dot(mul(f,1/Math.hypot(...f)),nn)>.9999,'Invalid apex panel face');
+   }
+   for(const q of quad){stoneP.push(...q);stoneN.push(...nn);}
+   stoneI.push(...order.map(i=>i+start));apexFaces++;
+  };
+  emit(pts,outward);
+  // Bottom edge meets the existing coping; avoid an overlapping return.
+  for(const edge of [1,2,3]){
+   const next=(edge+1)%4;
+   emit([pts[edge],pts[next],back[next],back[edge]],sub(lerp(pts[edge],pts[next],.5),panelCenter));
+  }
  }
  function append(raw,target,accessor){
   const offset=(len+3)&~3;if(offset!==len)chunks.push(new Uint8Array(offset-len));
@@ -224,5 +250,5 @@ export function buildSmithRoofCourses(input,world,manifest){
  const fresh=parse(out);
  fail(bin.every((v,i)=>v===fresh.bin[i])&&same(original.nodes,fresh.j.nodes)&&same(original.scenes,fresh.j.scenes)&&same(original.materials,fresh.j.materials)&&same(original.meshes[0].primitives.slice(0,5),fresh.j.meshes[0].primitives.slice(0,5))&&same({...original.meshes[0].primitives[5],indices:roof.indices},fresh.j.meshes[0].primitives[5])&&fresh.j.accessors[roof.indices].count===18&&fresh.j.accessors[fresh.j.meshes[0].primitives[6].indices].count===6&&same(original.accessors,fresh.j.accessors.slice(0,18))&&same(original.bufferViews,fresh.j.bufferViews.slice(0,18)),'Native mesh or placement changed');
  const baseTriangles=original.meshes[0].primitives.reduce((s,p)=>s+original.accessors[p.indices].count/3,0);
- return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,eaveFaces:eaveCounts,vergeFaces:vergeCounts,discardedOutside:skips,addedTriangles:(indices.length+stoneI.length)/3,totalTriangles:baseTriangles+(indices.length+stoneI.length)/3,vertices:count+stoneCount,nativeBytes:bin.length,bytes:out.length,addedPrimitive:3,gableBrickTriangles:2,gableCopingFaces:stoneI.length/6,gableCopingReturnFaces:copingReturns,reliefMeters:[.006,.045],estimated:true}};
+ return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,eaveFaces:eaveCounts,vergeFaces:vergeCounts,discardedOutside:skips,addedTriangles:(indices.length+stoneI.length)/3,totalTriangles:baseTriangles+(indices.length+stoneI.length)/3,vertices:count+stoneCount,nativeBytes:bin.length,bytes:out.length,addedPrimitive:3,gableBrickTriangles:2,gableCopingFaces:stoneI.length/6,gableCopingReturnFaces:copingReturns,gableApexFaces:apexFaces,reliefMeters:[.006,.045],estimated:true}};
 }
