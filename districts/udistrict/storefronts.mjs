@@ -783,8 +783,9 @@ export function storefrontVertices(plans,height,grid){
    }
    // Give the opaque residential head its own raised horizontal frame.
    // Reuse the existing metal extrusion and stay clear of vertical jambs,
-   // the glazing stops and the fascia flashing. Generic art, not a survey.
-   if(p.residential)metalProjection(windowL+.006,windowR-.006,openingTop+.006,band-.006,.055,[.194,.214,.224],1,0,.004);
+   // the glazing stops and the fascia flashing. Pitch its exposed top 4 mm
+    // toward the street, like the existing sill. Generic art, not a survey.
+   if(p.residential)metalProjection(windowL+.006,windowR-.006,openingTop+.006,band-.006,.055,[.194,.214,.224],1,.004,.004);
    // Split wide glazing into two panes with a continuous central metal stile.
    // Partition rather than overlay the original rectangles: no z-fighting,
    // no new depth or collision and the transom aligns with the lower glass.
@@ -811,12 +812,13 @@ export function storefrontVertices(plans,height,grid){
    const transomBottom=tint(transomLow),transomTop=tint(transomHigh);
    for(const [left,right] of [[windowL+f,mid-half],[mid+half,windowR-f]]){
     // Residential sash rails partition glazing rather than overlaying it.
-    // Reuse the existing metal profile; 50 mm is a generic art dimension.
+    // Reuse the existing metal profile with the same 4 mm outward pitch;
+     // 50 mm is a generic art dimension.
     const railHalf=p.residential?.025:0;
     quad(left,right,glassBottom,glassBottom,paneMid-railHalf,paneMid-railHalf,palette.glass,low,middle);
     if(p.residential){
      quad(left,right,paneMid-railHalf,paneMid-railHalf,paneMid+railHalf,paneMid+railHalf,palette.frame);
-     metalProjection(left+.006,right-.006,paneMid-railHalf+.006,paneMid+railHalf-.006,.055,[.195,.215,.225],1,0,.004);
+     metalProjection(left+.006,right-.006,paneMid-railHalf+.006,paneMid+railHalf-.006,.055,[.195,.215,.225],1,.004,.004);
     }
     // A shallow glazing shoe closes the lower pane's visual edge above the
     // sill. Use the existing five-face metal profile, not a new texture or
