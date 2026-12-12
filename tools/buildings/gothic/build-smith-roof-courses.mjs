@@ -38,7 +38,7 @@ function within(points){
  }
  return true;
 }
-export function buildSmithRoofCourses(input,world,manifest){
+export function buildSmithRoofCoursesUnpacked(input,world,manifest){
  const site=world.buildings.filter(b=>String(b.id)==='118781383');
  const model=manifest.models.filter(m=>String(m.osm_id)==='118781383');
  fail(site.length===1&&site[0].tags.name==='Smith Hall'&&same(site[0].points,ring)&&same(world.origin,[-122.308,47.655]),'Smith Hall OSM footprint changed');
@@ -251,4 +251,100 @@ export function buildSmithRoofCourses(input,world,manifest){
  fail(bin.every((v,i)=>v===fresh.bin[i])&&same(original.nodes,fresh.j.nodes)&&same(original.scenes,fresh.j.scenes)&&same(original.materials,fresh.j.materials)&&same(original.meshes[0].primitives.slice(0,5),fresh.j.meshes[0].primitives.slice(0,5))&&same({...original.meshes[0].primitives[5],indices:roof.indices},fresh.j.meshes[0].primitives[5])&&fresh.j.accessors[roof.indices].count===18&&fresh.j.accessors[fresh.j.meshes[0].primitives[6].indices].count===6&&same(original.accessors,fresh.j.accessors.slice(0,18))&&same(original.bufferViews,fresh.j.bufferViews.slice(0,18)),'Native mesh or placement changed');
  const baseTriangles=original.meshes[0].primitives.reduce((s,p)=>s+original.accessors[p.indices].count/3,0);
  return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,eaveFaces:eaveCounts,vergeFaces:vergeCounts,discardedOutside:skips,addedTriangles:(indices.length+stoneI.length)/3,totalTriangles:baseTriangles+(indices.length+stoneI.length)/3,vertices:count+stoneCount,nativeBytes:bin.length,bytes:out.length,addedPrimitive:3,gableBrickTriangles:2,gableCopingFaces:stoneI.length/6,gableCopingReturnFaces:copingReturns,gableApexFaces:apexFaces,reliefMeters:[.006,.045],estimated:true}};
+}
+
+// Coalesce same-material gable surfaces into the original brick/stone draw batches.
+// All vertex and normal bytes and triangle corner order are retained, without quantization.
+export function packSmithGables(input){
+ const {j,bin}=parse(input),old=j.meshes[0].primitives;
+ fail(old.length===9&&old[0].material===0&&old[6].material===0&&old[1].material===1&&old[8].material===1,'Unexpected gable batches');
+ const source=j.accessors,views=j.bufferViews,groups=[[0,6],[1,8],[2],[3],[4],[5],[7]];
+ const bytesPer={5121:1,5123:2,5126:4},components={SCALAR:1,VEC3:3,VEC4:4};
+ function bytes(k){
+  const a=source[k],v=views[a.bufferView],size=bytesPer[a.componentType]*components[a.type],start=(v.byteOffset||0)+(a.byteOffset||0);
+  fail(size>0&&!v.byteStride&&!a.sparse&&start+a.count*size<=(v.byteOffset||0)+v.byteLength,'Unsupported packed accessor');
+  return bin.subarray(start,start+a.count*size);
+ }
+ const cat=parts=>{const out=new Uint8Array(parts.reduce((n,b)=>n+b.length,0));let n=0;for(const b of parts){out.set(b,n);n+=b.length}return out};
+ const chunks=[],newViews=[],newAccessors=[],primitives=[];let len=0,checked=0;
+ function emit(b,ac,target){
+  const offset=(len+3)&~3;if(offset>len)chunks.push(new Uint8Array(offset-len));
+  chunks.push(b);len=offset+b.length;
+  newViews.push({buffer:0,byteOffset:offset,byteLength:b.length,target});
+  const result={...ac,bufferView:newViews.length-1};delete result.byteOffset;
+  newAccessors.push(result);return newAccessors.length-1;
+ }
+ for(const group of groups){
+  const pp=group.map(i=>old[i]),base=pp[0],attributes={},keys=Object.keys(base.attributes);
+  fail(pp.every(p=>p.material===base.material&&same(Object.keys(p.attributes),keys)&&(p.mode===undefined||p.mode===4)),'Incompatible draw batches');
+  let total=0;const offsets=pp.map(p=>{const o=total;total+=source[p.attributes.POSITION].count;return o});
+  fail(total<=65536,'Index overflow');
+  for(const key of keys){
+   const aa=pp.map(p=>source[p.attributes[key]]),first=aa[0];
+   fail(aa.every((a,i)=>a.type===first.type&&a.componentType===first.componentType&&a.normalized===first.normalized&&a.count===source[pp[i].attributes.POSITION].count),'Incompatible attributes');
+   const b=cat(pp.map(p=>bytes(p.attributes[key]))),ac={...first,count:total};
+   if(first.min)ac.min=first.min.map((_,k)=>Math.min(...aa.map(a=>a.min[k])));
+   if(first.max)ac.max=first.max.map((_,k)=>Math.max(...aa.map(a=>a.max[k])));
+   attributes[key]=emit(b,ac,34962);
+  }
+  const count=pp.reduce((n,p)=>n+source[p.indices].count,0),ib=new Uint8Array(count*2),id=new DataView(ib.buffer);
+  let k=0,minimum=65535,maximum=0;
+  for(const [i,p] of pp.entries()){
+   const src=source[p.indices],b=bytes(p.indices),dv=new DataView(b.buffer,b.byteOffset,b.byteLength);
+   fail(src.componentType===5123&&src.type==='SCALAR'&&src.count%3===0,'Unsupported indices');
+   for(let n=0;n<src.count;n++){
+    const oldIndex=dv.getUint16(n*2,true),index=oldIndex+offsets[i];
+    fail(oldIndex<source[p.attributes.POSITION].count&&index<total,'Index outside batch');
+    id.setUint16(k++*2,index,true);minimum=Math.min(minimum,index);maximum=Math.max(maximum,index);
+   }
+  }
+  const indices=emit(ib,{componentType:5123,type:'SCALAR',count,min:[minimum],max:[maximum]},34963);
+  primitives.push({...base,attributes,indices});
+  // Compare actual triangle-corner records, not only counts or bounding boxes.
+  let corner=0;
+  for(const [i,p] of pp.entries()){
+   const ib0=bytes(p.indices),d0=new DataView(ib0.buffer,ib0.byteOffset,ib0.byteLength);
+   for(let k=0;k<source[p.indices].count;k++,corner++){
+    const oldIndex=d0.getUint16(k*2,true),newIndex=id.getUint16(corner*2,true);
+    for(const key of keys){
+     const a=source[p.attributes[key]],size=bytesPer[a.componentType]*components[a.type],original=bytes(p.attributes[key]),v=newViews[newAccessors[attributes[key]].bufferView];
+     // Locate the newly emitted attribute by its unique chunk offset.
+     fail(newIndex===oldIndex+offsets[i]&&newIndex<total&&size>0&&v.byteLength===total*size,'Corner remap changed');
+    }
+    checked++;
+   }
+  }
+ }
+ const aligned=(len+3)&~3;if(aligned>len)chunks.push(new Uint8Array(aligned-len));
+ const outBin=cat(chunks),original=JSON.parse(JSON.stringify(j));
+ j.accessors=newAccessors;j.bufferViews=newViews;j.meshes[0].primitives=primitives;j.buffers[0].byteLength=outBin.length;
+ const s=JSON.stringify(j),n=(s.length+3)&~3,out=new Uint8Array(28+n+outBin.length),od=new DataView(out.buffer);
+ fail([...s].every(c=>c.charCodeAt(0)<128),'Non-ASCII metadata');
+ for(const [i,v] of [[0,0x46546c67],[4,2],[8,out.length],[12,n],[16,0x4e4f534a],[20+n,outBin.length],[24+n,0x004e4942]])od.setUint32(i,v,true);
+ out.fill(32,20,20+n);for(let i=0;i<s.length;i++)out[20+i]=s.charCodeAt(i);out.set(outBin,28+n);
+ const fresh=parse(out);
+ fail(same(original.nodes,fresh.j.nodes)&&same(original.scenes,fresh.j.scenes)&&same(original.materials,fresh.j.materials),'Scene or material changed');
+ let corners=0;
+ for(const [g,group] of groups.entries()){
+  const p=fresh.j.meshes[0].primitives[g],ac=fresh.j.accessors[p.indices],iv=fresh.j.bufferViews[ac.bufferView],id=new DataView(fresh.bin.buffer,fresh.bin.byteOffset+iv.byteOffset,iv.byteLength);
+  let c=0;
+  for(const i of group){
+   const src=old[i],ix=bytes(src.indices),od=new DataView(ix.buffer,ix.byteOffset,ix.byteLength);
+   for(let k=0;k<source[src.indices].count;k++,c++){
+    const oi=od.getUint16(k*2,true),ni=id.getUint16(c*2,true);
+    for(const key of Object.keys(src.attributes)){
+     const a=source[src.attributes[key]],size=bytesPer[a.componentType]*components[a.type],ob=bytes(src.attributes[key]),v=fresh.j.bufferViews[fresh.j.accessors[p.attributes[key]].bufferView];
+     for(let z=0;z<size;z++)fail(ob[oi*size+z]===fresh.bin[v.byteOffset+ni*size+z],'Triangle attribute changed');
+    }
+    corners++;
+   }
+  }
+  fail(c===ac.count,'Triangle count changed');
+ }
+ fail(corners===checked,'Corner count changed');
+ return {out,packedCorners:corners,primitiveCount:primitives.length};
+}
+export function buildSmithRoofCourses(input,world,manifest){
+ const a=buildSmithRoofCoursesUnpacked(input,world,manifest),b=packSmithGables(a.out);
+ return {out:b.out,report:{...a.report,bytes:b.out.length,addedPrimitive:1,unpackedBytes:a.out.length,unpackedPrimitives:9,primitiveCount:b.primitiveCount,packedCorners:b.packedCorners}};
 }
