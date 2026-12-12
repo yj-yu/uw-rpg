@@ -77,3 +77,17 @@ test('X-axis rack is parallel to the mapped path; Z-axis bicycle remains paralle
  assert.ok(Math.abs(crossPathHalfExtent-.344)<1e-10);
  assert.ok(Math.abs(Math.sin(bike.yaw))>1-1e-10);
 });
+
+test('rejects a bench whose end intersects an existing reservation',()=>{
+ const road=way({});
+ assert.equal(plan([road],(x,z)=>z>0||x>10.5).length,0);
+});
+test('checks both ends of the longer SNU rack instead of its center alone',()=>{
+ const roads=Array.from({length:8},(_,i)=>way({},[[i*40,0],[i*40+20,0]]));
+ const rack=plan(roads).find(p=>p.type==='bike_rack');
+ assert.ok(rack);
+ for(const sign of [-1,1]){
+  const blocked=(x,z)=>Math.abs(x-rack.x-sign*1.85)<.05&&Math.abs(z-rack.z)<.05;
+  assert.ok(!plan(roads,blocked).some(p=>p.x===rack.x&&p.z===rack.z));
+ }
+});
