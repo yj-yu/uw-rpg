@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {parseReleaseAction,assertReviewedCandidate} from './suzzallo-release-action.mjs';
+const digest='a'.repeat(64), other='b'.repeat(64);
+assert.deepEqual(parseReleaseAction([]),{mode:'check'});
+assert.deepEqual(parseReleaseAction(['--write']),{mode:'write'});
+const action=parseReleaseAction(['--apply='+digest]);
+assert.deepEqual(action,{mode:'apply',reviewedSha256:digest});
+assert.doesNotThrow(()=>assertReviewedCandidate(action,digest));
+assert.throws(()=>assertReviewedCandidate(action,other),/differs/);
+for(const args of [['--apply'],['--apply=abc'],['--apply='+digest,'--write'],['--apply='+digest.toUpperCase()]])assert.throws(()=>parseReleaseAction(args),/Usage/);
+console.log('Suzzallo review digest guard passed');

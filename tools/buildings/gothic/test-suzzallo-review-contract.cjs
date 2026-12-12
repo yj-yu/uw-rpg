@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {isCandidateURL,assertRuntimeModel}=require('./suzzallo-review-contract.cjs');
+const origin='http://127.0.0.1:8000', target='/assets/buildings/campus/suzzallo-library.glb';
+assert.equal(isCandidateURL(new URL(origin+target+'?v=2')),true);
+for(const url of ['https://example.org'+target,origin+'/assets/buildings/campus/allen-library.glb',origin+'/assets/buildings/gothic/suzzallo-near-neutral-review.glb'])assert.equal(isCandidateURL(new URL(url)),false);
+const a={id:'relation/2955450',glbFile:'suzzallo-library.glb'},b={id:222831554,glbFile:'allen-library.glb'};
+assert.equal(assertRuntimeModel([a,b]),a);
+for(const bad of [[a],[a,b,a],[{...a,glbFile:undefined},b],[a,b,{id:123,glbFile:a.glbFile}]])assert.throws(()=>assertRuntimeModel(bad));
+console.log('9 focused candidate review contract checks passed');

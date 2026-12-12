@@ -1,0 +1,18 @@
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+import {packWestSlate} from './pack-suzzallo-west-slate.mjs';
+import {buildSuzzalloDistanceLod} from './build-suzzallo-distance-lod.mjs';
+const root=fileURLToPath(new URL('../../../',import.meta.url));
+const read=p=>readFileSync(resolve(root,'assets/buildings/gothic',p));
+const near=packWestSlate(read('suzzallo-near-light-welded.glb'),read('suzzallo-west-slate-review.glb')).out;
+const mid=buildSuzzalloDistanceLod(near,'mid'),far=buildSuzzalloDistanceLod(near);
+assert.equal(mid.report.afterTriangles,69031);
+assert.equal(mid.report.removedTriangles,11420);
+assert.equal(far.report.afterTriangles,64927);
+assert.deepEqual(Buffer.from(mid.out),Buffer.from(buildSuzzalloDistanceLod(near,'mid').out));
+assert.deepEqual(Buffer.from(far.out),read('suzzallo-distance-review.glb'));
+assert.deepEqual(Buffer.from(mid.out),read('suzzallo-mid-distance-review.glb'));
+for(const [b,p] of [[near,'invalid'],[near.subarray(0,24),'mid'],[far.out,'mid'],[mid.out,'far']])assert.throws(()=>buildSuzzalloDistanceLod(b,p));
+console.log(JSON.stringify(mid.report));
