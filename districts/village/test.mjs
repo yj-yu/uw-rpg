@@ -2475,3 +2475,28 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert.equal(villageBenchSupport([[0,0,0],[0,NaN,0]],site,()=>2),null);
  console.log('Village seating reuses exact XZ terrain and occupancy probes without dropping vertical contacts');
 }
+
+
+// The same exact XZ cache as rigid seating must retain every vertical
+// contact in the actual Three.js shrub/blade transform (including shear).
+{
+ const rows=[[-.5,.8,-.2],[-.5,0,-.2],[-.5,.9,-.2],
+  [.5,.5,-.2],[.5,0,-.2],[.5,.7,.2],[.5,0,.2],[-.5,.7,.2],[-.5,0,.2]];
+ const p=new T.Float32BufferAttribute(rows.flat(),3),v=new T.Vector3();
+ for(let i=0;i<360;i++){
+  const a=i*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  const m=new T.Matrix4().set(c,0,s,4,.03,1,-.04,0,-s,0,c,8,0,0,0,1);
+  const h=(x,z)=>2+.07*(x-4)-.04*(z-8);
+  const transformed=rows.map((_,j)=>new T.Vector3().fromBufferAttribute(p,j).applyMatrix4(m));
+  const expected=Math.max(...transformed.map(q=>h(q.x,q.z)-q.y));
+  let probes=0,clearances=0;
+  assert.equal(villagePlantSupport(p,m,v,(x,z)=>{probes++;return h(x,z)},2,()=>{clearances++;return false}),expected);
+  assert.equal(probes,5);assert.equal(clearances,4);
+  const q=transformed[6],pocket=(x,z)=>x===q.x&&z===q.z;
+  assert.equal(villagePlantSupport(p,m,v,h,2,pocket),null);
+  assert.equal(villagePlantSupport(p,m,v,(x,z)=>pocket(x,z)?NaN:h(x,z),2),null);
+ }
+ const invalid=new T.Matrix4().makeTranslation(NaN,0,0);
+ assert.equal(villagePlantSupport(p,invalid,v,()=>2,2),null);
+ console.log('Village plant support reuses exact XZ probes while retaining all Y contacts');
+}
