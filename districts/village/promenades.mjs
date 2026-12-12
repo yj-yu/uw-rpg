@@ -1467,7 +1467,7 @@ export async function addVillageFurniture(T,scene,world,blocked,height=()=>0,sky
  addVillageGardenTufts(T,scene,tufts,height,gardenBlocked,skyUniforms);
  const seatingClearance=villageSeatingClearance(world,blocked);
  const seating=addVillageSeating(T,scene,villageSeatingSites(world,blocked,height,seatingClearance),height,blocked,seatingClearance,skyUniforms);
- const furniture=addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r,true),center,height);
+ const furniture=addCampusFurniture(T,scene,nearby,(x,z,r)=>!villageFurnitureFootprintFree(world,blocked,x,z,r)||occupied(x,z,r)||nearPlanting(x,z,r)||!villageFurnitureFlatOK(height,x,z,r,true),center,height,skyUniforms);
  const [count]=await Promise.all([furniture,seating]);return count;
 }
 
