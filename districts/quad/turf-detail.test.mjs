@@ -33,3 +33,26 @@ test('Quad grass variation retains the original detail energy', () => {
   }
   assert.ok(Math.abs(after / before - 1) < .02);
 });
+
+test('Quad grass breaks uniform blade bands while preserving the tile energy', () => {
+  let varied = 0, mean = 0;
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+    const step = 2 * Math.PI / 128;
+    const uniform = Math.sin(step*(12*x+43*y))*Math.sin(step*(3*x+14*y));
+    const value = turfBlade(x,y);
+    if (Math.abs(value-uniform) > .05) varied++;
+    mean += value;
+  }
+  assert.ok(varied > 8192);
+  assert.ok(Math.abs(mean / 16384) < .01);
+});
+
+test('phase variation wraps at fractional coordinates and alternate tile sizes', () => {
+  for (const size of [64,128,256]) for (let i = -16; i < 32; i++) {
+    const x = i*size/19+.125, y = i*size/13-.25;
+    const value = turfBlade(x,y,size);
+    assert.ok(Math.abs(value) <= 1);
+    assert.ok(Math.abs(value-turfBlade(x+size,y,size)) < 1e-11);
+    assert.ok(Math.abs(value-turfBlade(x,y-size,size)) < 1e-11);
+  }
+});
