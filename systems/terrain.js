@@ -461,7 +461,13 @@ export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
   }
  }
  const height=(px,pz)=>triangleHeight(g,surface,px,pz);
- const geo=new T.PlaneGeometry(dx*(nx-1),dz*(nz-1),nx-1,nz-1);geo.rotateX(-Math.PI/2);geo.translate(x+dx*(nx-1)/2,0,z+dz*(nz-1)/2);
+ // Keep the existing flat preview intact until all DEM and water meshes are
+ // ready. Follow SNU render.js's build-before-publish/dispose-old pattern
+ // (blob e0679459056295355aa10351d13bae1f41f12089), retaining UW's geometry.
+ const meshes=[],resources=new Set();
+ const own=resource=>{resources.add(resource);return resource;};
+ try{
+ const geo=own(new T.PlaneGeometry(dx*(nx-1),dz*(nz-1),nx-1,nz-1));geo.rotateX(-Math.PI/2);geo.translate(x+dx*(nx-1)/2,0,z+dz*(nz-1)/2);
  const pos=geo.attributes.position,colors=new Float32Array(pos.count*3);
  for(let i=0;i<pos.count;i++)pos.setY(i,surface[i]);
  geo.computeVertexNormals();
@@ -478,20 +484,27 @@ export function makeTerrain(T,scene,data,skyUniforms,osmWays=[]){
   // particle update (blob afb560a86fe8133c54b4bc217871c47309a678e9).
   const k=i*3;colors[k]=c.r*shade*noise;colors[k+1]=c.g*shade*noise;colors[k+2]=c.b*shade*noise;
  }
- geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeBoundingSphere();const groundMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:1});bindTerrainCloudShadow(T,groundMaterial,skyUniforms);const ground=new T.Mesh(geo,groundMaterial);ground.name='USGS 3DEP bare-earth terrain';scene.add(ground);
- const waterMat=new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide});
+ geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeBoundingSphere();const groundMaterial=own(new T.MeshStandardMaterial({vertexColors:true,roughness:1}));bindTerrainCloudShadow(T,groundMaterial,skyUniforms);const ground=new T.Mesh(geo,groundMaterial);ground.name='USGS 3DEP bare-earth terrain';meshes.push(ground);
+ const waterMat=own(new T.MeshStandardMaterial({color:0x396c80,roughness:.32,metalness:.08,side:T.DoubleSide}));
  bindWaterSky(waterMat,skyUniforms);
  const makePath=(points,shape)=>{points.forEach(([a,b],i)=>i?shape.lineTo(a,-b):shape.moveTo(a,-b));shape.closePath();return shape};
- for(const p of polygons){const s=makePath(p.outer,new T.Shape());for(const h of p.holes)s.holes.push(makePath(h,new T.Path()));const g=new T.ShapeGeometry(s);g.rotateX(-Math.PI/2);const m=new T.Mesh(g,waterMat);m.position.y=p.level;m.name=p.name||'NHD waterbody';scene.add(m)}
+ for(const p of polygons){const s=makePath(p.outer,new T.Shape());for(const h of p.holes)s.holes.push(makePath(h,new T.Path()));const g=own(new T.ShapeGeometry(s));g.rotateX(-Math.PI/2);const m=new T.Mesh(g,waterMat);m.position.y=p.level;m.name=p.name||'NHD waterbody';meshes.push(m)}
  // Flowline widths are cartographic approximations; centreline geometry is from WA Ecology NHD.
  const drape=terrainClip([x,z,x+dx*(nx-1),z+dz*(nz-1)],geo);
  const {stream,channel}=waterwayOverlays(lines,height,waterAt,drape);
  const addOverlay=(bin,material,name)=>{
   if(!bin.index.length)return;
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(bin.position,3));g.setIndex(bin.index);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name=name;scene.add(mesh);
+  const g=own(new T.BufferGeometry());g.setAttribute('position',new T.Float32BufferAttribute(bin.position,3));g.setIndex(bin.index);g.computeVertexNormals();g.computeBoundingSphere();const mesh=new T.Mesh(g,material);mesh.name=name;meshes.push(mesh);
  };
  addOverlay(stream,waterMat,'Washington Ecology NHD and OSM centerline surfaces (estimated widths)');
- if(channel.index.length)addOverlay(channel,new T.MeshStandardMaterial({color:0x77745b,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),'OSM intermittent/seasonal channel (schematic, flow unverified)');
+ if(channel.index.length)addOverlay(channel,own(new T.MeshStandardMaterial({color:0x77745b,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})),'OSM intermittent/seasonal channel (schematic, flow unverified)');
  const defaultLevel=polygons.find(p=>/lake washington/i.test(p.name))?.level??5.1;
+ for(const mesh of meshes)scene.add(mesh);
  return {height,wet,waterAt,waterLevel:defaultLevel,polygons,ground,grid:{nx,nz,dx,dz},flowlines:lines.length};
+ }catch(error){
+  // Remove only this attempt's meshes; shared water material is disposed once.
+  for(const mesh of meshes)if(mesh.parent===scene)scene.remove(mesh);
+  for(const resource of resources)resource.dispose();
+  throw error;
+ }
 }

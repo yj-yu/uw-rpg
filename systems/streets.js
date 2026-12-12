@@ -285,6 +285,29 @@ function renderableStreet(tags){
  return !!tags.highway&&exteriorStreet(tags)&&
   !['proposed','construction','raceway','corridor','elevator'].includes(tags.highway);
 }
+// Reuse the existing SNU-derived layer guard for DEM-only decorations.
+function groundDecorationStreet(tags,deck){
+ return !deck&&renderableStreet(tags)&&crossingLayerKey([0,0],tags)==='0|0,0'&&
+  (!tags.indoor||tags.indoor==='no')&&(!tags.area||tags.area==='no')&&
+  (!tags.tunnel||tags.tunnel==='no');
+}
+
+// Preserve the reviewed Rainier Vista sign layout only on its mapped
+// at-grade footway. The signs use terrain height, not a bridge deck.
+export function rainierCrossingSignPoses(road,deck=null){
+ const {id,points,tags={}}=road;
+ if(!RAINIER_CROSSINGS.has(Number(id))||!groundDecorationStreet(tags,deck)||
+    tags.highway!=='footway'||tags.footway!=='crossing'||points?.length!==3||
+    !points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return [];
+ const [a,[x,z],b]=points,length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ if(length<=.1||Math.hypot(x-a[0],z-a[1])<=.1||Math.hypot(b[0]-x,b[1]-z)<=.1)return [];
+ const dx=(b[1]-a[1])/length,dz=(a[0]-b[0])/length;
+ // A middle node beyond either endpoint is not a valid crossing anchor.
+ const along=((x-a[0])*(b[0]-a[0])+(z-a[1])*(b[1]-a[1]))/length;
+ if(along<=0||along>=length)return [];
+ return [-1,1].map(sign=>({x:x+dx*sign*2.65,z:z+dz*sign*2.65,yaw:Math.atan2(dx,dz)}));
+}
+
 function streetSegmentMinimum(drape,deck,tags){
  return drape&&!deck&&(!tags.bridge||tags.bridge==='no')?.001:.05;
 }
@@ -664,9 +687,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  // SNU roads.js (blob 28f85758013625e041b5ce5da5a14b522f88b880)
  // keeps bridge and layer surfaces separate. Sharrows use the ground-only
  // DEM clipper, unlike ordinary lane paint which can follow a deck.
- const campusSharrow=drape&&motor&&!deck&&sharrowSigns.length&&campusStreet&&
-  crossingLayerKey([0,0],t)==='0|0,0'&&(!t.indoor||t.indoor==='no')&&
-  (!t.area||t.area==='no')&&(!t.tunnel||t.tunnel==='no');
+ const campusSharrow=drape&&motor&&sharrowSigns.length&&campusStreet&&groundDecorationStreet(t,deck);
  const trailPaint=BGT_PICTURED_BIKE_WAYS.has(Number(r.id))&&kind==='cycleway'&&t.surface==='asphalt'&&t.segregated==='yes';
  const paintMargins=(motor||trailPaint)&&!deck&&crossingGaps.size?
   crossingPaintMargins(points,p=>crossingGaps.get(crossingLayerKey(p,t)),streetSegmentMinimum(drape,deck,t)):null;
@@ -681,13 +702,7 @@ export function buildStreets(T,scene,roads,height=()=>0,ground=null,wetness=null
  const zebra=/^(zebra|ladder)(:|$)/.test(marking??'');
  const edgeLines=/^(lines|ladder)(:|$)/.test(marking??'');
  let sharrowDistance=0,trailDistance=0,wayDistance=0;
- if(RAINIER_CROSSINGS.has(Number(r.id))&&t.footway==='crossing'&&points.length===3){
-  const [a,[x,z],b]=points,length=Math.hypot(b[0]-a[0],b[1]-a[1]);
-  if(length>.1)for(const sign of [-1,1]){
-   const dx=(b[1]-a[1])/length,dz=(a[0]-b[0])/length;
-   crossingSigns.push({x:x+dx*sign*2.65,z:z+dz*sign*2.65,yaw:Math.atan2(dx,dz)});
-  }
- }
+ crossingSigns.push(...rainierCrossingSignPoses(r,deck));
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<streetSegmentMinimum(drape,deck,t))continue;
   // KAIST campus-roads.js makeWay (blob 5cb227c85e1e7312c2d4a200917fa165273721f0)
   // closes terminal road wedges with a fan. Reuse UW's narrower bend fan

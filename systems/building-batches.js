@@ -17,6 +17,7 @@ export function footprintFoundation(points,height){
  }
  return low-.3;
 }
+import {addJacobsenDome} from './jacobsen-dome.js';
 import {bindTerrainCloudShadow} from './seattle-sky.js';
 export function createBuildingBatches(T,scene,height=()=>0,skyUniforms=null){
  const wallTex=document.createElement('canvas');wallTex.width=wallTex.height=128;
@@ -50,6 +51,7 @@ export function createBuildingBatches(T,scene,height=()=>0,skyUniforms=null){
    for(const [x,y,z,u,w] of [[a[0],0,a[1],u0,0],[q[0],h,q[1],u1,top],[q[0],0,q[1],u1,0],[a[0],0,a[1],u0,0],[a[0],h,a[1],u0,top],[q[0],h,q[1],u1,top]]){v.wall.push(x,y===0?foundation:base+y,z);v.uv.push(simple?.02:u,simple?.05:w);v.wc.push(col.r,col.g,col.b)}
   }
   const tri=T.ShapeUtils.triangulateShape(p.map(q=>new T.Vector2(q[0],q[1])),[]);
+  if(tri.length && String(b.id)==='54029691')addJacobsenDome(T,scene,b,base+h,skyUniforms);
   for(const t of tri)for(const i of [t[0],t[2],t[1]]){v.roof.push(p[i][0],base+h,p[i][1]);v.rc.push(rc.r,rc.g,rc.b)}
  }
  function mesh(pos,colors,uv,mat){

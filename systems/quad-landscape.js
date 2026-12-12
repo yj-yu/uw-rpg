@@ -1,41 +1,17 @@
-import {drapeTriangles} from './landcover.js';
+import {bindTerrainCloudShadow} from './seattle-sky.js';
+import {drapeTriangles,validParcelRing,treeSectorLOD} from './landcover.js';
+import {addCherryTwigs} from '../districts/quad/twig-detail.mjs';
+import {createQuadBloomLOD} from '../districts/quad/bloom-lod.mjs';
+import {applyQuadBarkDetail} from '../districts/quad/bark-detail.mjs';
 import {addFloweringCherryGrove,cherryPetals} from './flowering-cherry.js';
 
-// A right-handed local frame follows the historic NE–SW axis of the Quad.
-const FRAME_ORIGIN = [-16, -207];
-const toQuad = ([x, z]) => [
-  (x - FRAME_ORIGIN[0] - z + FRAME_ORIGIN[1]) * Math.SQRT1_2,
-  (x - FRAME_ORIGIN[0] + z - FRAME_ORIGIN[1]) * Math.SQRT1_2,
-];
-const fromQuad = ([u, v]) => [
-  FRAME_ORIGIN[0] + (u + v) * Math.SQRT1_2,
-  FRAME_ORIGIN[1] + (v - u) * Math.SQRT1_2,
-];
-const WALK_EXTENT = [-6, -9, 165, 53];
-const PATH_WIDTHS = new Map([
-  [343612258, 4.8], // The central spine.
-  [343381955, 6.8], // King Lane cross-axis.
-  [30925083, 2.6],
-  [293139631, 2.6],
-  [293139632, 4.2],
-  [30925025, 4.7],
-  [30922542, 2.65],
-  [30925357, 2.5],
-  [30925079, 2.2],
-  [30925036, 2.2],
-  [30925041, 2.2],
-  [30925056, 2.2],
-  [30925074, 2.2],
-  [30925078, 2.2],
-  [30925129, 2.2],
-  [445396683, 2.2],
-  [835345010, 2.3],
-  [835345011, 2.6],
-  [835345012, 2.1],
-  [835345027, 2.1],
-  [835345028, 2.6],
-  [835345029, 2.5],
-]);
+import {toQuad,visibleWalkPolygons} from '../districts/quad/walk-boundary.mjs';
+import {brickMortarAt,brickColorTint,brickReliefTexture} from '../districts/quad/brick-relief.mjs';
+import {turfBlade} from '../districts/quad/turf-detail.mjs';
+import {quadLawnTint} from '../districts/quad/lawn-tint.mjs';
+import {applyQuadGroundNormals,stageQuadGroundHeights} from '../districts/quad/ground-normals.mjs';
+import {quadPetalSurface,QUAD_LAWN_BIAS,QUAD_WALK_BIAS} from '../districts/quad/petal-surface.mjs';
+
 const LAWN_IDS = new Set([
   835345013,835345014,835345015,835345016,835345017,835345018,835345019,835345020,
   835345021,835345022,835345023,835345024,835345025,835345026,835345030,835345031,
@@ -54,6 +30,8 @@ function diffuseTexture(T, size, rgba) {
   texture.magFilter = T.LinearFilter;
   texture.minFilter = T.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
+  // KAIST world.js ground sampler (blob 2b63a75dbffd15c2d2af0101f857a861bf1af4d7).
+  texture.anisotropy = 4;
   texture.needsUpdate = true;
   return texture;
 }
@@ -62,14 +40,14 @@ function groundTexture(T, paved) {
   const size = 128, pixels = new Uint8Array(size * size * 4);
   const random = randomSource(paved ? 1809 : 8402);
   const common = paved ? [153, 116, 102] : [103, 137, 70];
-  const bricks = Array.from({length: 96}, () => random() * 41 - 20);
+  // Preserve the original grass seed stream; the 128 brick slots affect paving only.
+  const bricks = Array.from({length: paved ? (size/8)*(size/16) : 96}, () => random() * 41 - 20);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const dx = (((y >> 3) % 2) * 8 + x) % size;
-      const mortar = dx % 16 < 1 || y % 8 < 1;
-      const blade = Math.sin(x * .58 + y * 2.1) * Math.sin(y * .7 + x * .16);
+      const mortar = brickMortarAt(x,y);
+      const blade = paved ? 0 : turfBlade(x, y, size);
       const tint = paved
-        ? bricks[((y >> 3) * 8 + (dx >> 4)) % bricks.length] + (random() - .5) * 14
+        ? brickColorTint(x,y,size,bricks,(random() - .5) * 14)
         : blade * 11 + (random() - .5) * 30;
       const base = paved && mortar ? [115, 103, 91] : common;
       pixels.set([base[0]+tint, base[1]+tint, base[2]+tint, 255], 4 * (y * size + x));
@@ -78,47 +56,7 @@ function groundTexture(T, paved) {
   return diffuseTexture(T, size, pixels);
 }
 
-// Clip the authored material to the Quad when an OSM path continues into another district.
-function clipSegment(a, b, [u0, v0, u1, v1]) {
-  let from = 0, to = 1;
-  for (const [i, low, high] of [[0,u0,u1],[1,v0,v1]]) {
-    const span = b[i] - a[i];
-    if (Math.abs(span) < 1e-7) {
-      if (a[i] < low || a[i] > high) return null;
-      continue;
-    }
-    const p = (low - a[i]) / span, q = (high - a[i]) / span;
-    from = Math.max(from, Math.min(p,q));
-    to = Math.min(to, Math.max(p,q));
-  }
-  if (to - from < 1e-6) return null;
-  return [from,to].map(t=>[a[0] + (b[0]-a[0])*t,a[1] + (b[1]-a[1])*t]);
-}
-
-function walkPolygons(roads) {
-  const polygons = [];
-  for (const road of roads ?? []) {
-    const width = PATH_WIDTHS.get(Number(road.id));
-    if (!width || road.tags?.surface !== 'paving_stones') continue;
-    for (let i = 1; i < road.points.length; i++) {
-      const segment = clipSegment(toQuad(road.points[i-1]), toQuad(road.points[i]), WALK_EXTENT);
-      if (!segment) continue;
-      const [a,b] = segment, dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
-      if (length < .08) continue;
-      const ux=dx/length, uz=dz/length, px=-uz*width/2, pz=ux*width/2;
-      const extend = Math.min(.55, length*.12);
-      polygons.push([
-        [a[0]-ux*extend+px,a[1]-uz*extend+pz],
-        [a[0]-ux*extend-px,a[1]-uz*extend-pz],
-        [b[0]+ux*extend-px,b[1]+uz*extend-pz],
-        [b[0]+ux*extend+px,b[1]+uz*extend+pz],
-      ].map(fromQuad));
-    }
-  }
-  return polygons;
-}
-
-function groundCover(T, group, rings, height, ground, paved) {
+function groundCover(T, group, rings, height, ground, paved, skyUniforms) {
   if (!rings.length) return;
   const vertices = [], indices = [];
   for (const ring of rings) {
@@ -131,36 +69,49 @@ function groundCover(T, group, rings, height, ground, paved) {
     for (const i of part.index.array) indices.push(i + offset);
     part.dispose();
   }
+  if (indices.length < 3) return;
   const source = new T.BufferGeometry();
   source.setAttribute('position', new T.Float32BufferAttribute(vertices,3));
   source.setIndex(indices);
   const draped = ground ? drapeTriangles(T,source,ground,height) : source;
   if (ground) source.dispose();
   const p = draped.attributes.position, uv = [], shade = [];
+  if (!p.count || (draped.index && draped.index.count < 3)) { draped.dispose(); return; }
   // The park polygon covers the same DEM triangles below these individual lawns.
   // Separate their depth from the broader park mesh and the ordinary path strips.
-  const bias = paved ? .123 : .075;
+  const bias = paved ? QUAD_WALK_BIAS : QUAD_LAWN_BIAS;
+  const heights=stageQuadGroundHeights(p,height,bias);
+  // Fail closed for this visual layer. Do not publish a partly invalid
+  // vertex buffer or advertise an invisible layer to falling petals.
+  if(!heights){draped.dispose();return;}
   for (let i = 0; i < p.count; i++) {
     const x=p.getX(i), z=p.getZ(i), [u,v]=toQuad([x,z]);
-    p.setY(i,height(x,z)+bias);
+    p.setY(i,heights[i]);
     uv.push(u/(paved?1.63:4.3),v/(paved?1.44:4.3));
-    const tone = paved ? 1 : .92 + .08 * Math.sin(u*.19+v*.07)*Math.cos(v*.13);
-    shade.push(tone,tone,tone);
+    if (paved) shade.push(1,1,1);
+    else shade.push(...quadLawnTint(x,z));
   }
   draped.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   draped.setAttribute('color',new T.Float32BufferAttribute(shade,3));
   draped.computeVertexNormals();
+  const brickSurface=paved?brickReliefTexture(T):null;
   const material = new T.MeshStandardMaterial({
     map:groundTexture(T,paved), roughness:.96, vertexColors:true, side:T.DoubleSide,
+    // Visual-only shallow joint relief; no vertex displacement or collision changes.
+    ...(brickSurface ? {bumpMap:brickSurface,roughnessMap:brickSurface,bumpScale:.012} : {}),
     polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:paved?-8:-4,
   });
+  // Keep the same continuous DEM normal field as the surrounding terrain.
+  applyQuadGroundNormals(T,draped,ground);
+  bindTerrainCloudShadow(T,material,skyUniforms);
   const mesh=new T.Mesh(draped,material);
   mesh.name=paved ? 'Liberal Arts Quad brick walks' : 'Liberal Arts Quad mapped lawns';
   group.add(mesh);
+  return true;
 }
 
 function yoshinoTree(node) {
-  if (!Array.isArray(node?.point) || node.point.length !== 2 || !node.point.every(Number.isFinite)) return false;
+  if (!Array.isArray(node?.point) || node.point.length !== 2 || !Number.isFinite(node.point[0]) || !Number.isFinite(node.point[1])) return false;
   const [u,v]=toQuad(node.point);
   const species=[node.tags?.species,node.tags?.['species:en']].filter(Boolean).join(' ');
   return u>17 && u<160 && v>-7 && v<50 && /yoshino|yedoensis/i.test(species);
@@ -170,7 +121,7 @@ function yoshinoTree(node) {
  * Author the Quad at its OSM position and give the stock landcover renderer
  * only the tree/lawn records it still needs to draw.
  */
-export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=null) {
+export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=null,skyUniforms=null) {
   const stats={trees:0,replacedTreeNodes:0,lawns:0,walkSegments:0,petals:0};
   if (!data.origin) return {landcoverData:data,stats};
   const landcoverData={...data};
@@ -179,7 +130,9 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
     if (!yoshinoTree(node)) return true;
     stats.replacedTreeNodes++;
     const [x,z]=node.point, key=x+','+z;
-    if (!points.has(key) && !blocked(x,z,.8)) {
+    // Keep invalid DEM samples out of the entire instanced Yoshino batch.
+    // Retain the mapped inventory and blocked-site policy; no new coordinates.
+    if (!points.has(key) && !blocked(x,z,.8) && Number.isFinite(height(x,z))) {
       points.add(key);
       grove.push(node);
     }
@@ -187,23 +140,27 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
   });
   const lawns=[];
   landcoverData.areas=(data.areas ?? []).filter(area=>{
-    if (!LAWN_IDS.has(Number(area.id)) || area.tags?.landuse!=='grass' || area.points?.length<4) return true;
+    if (!LAWN_IDS.has(Number(area.id)) || area.tags?.landuse!=='grass' || !validParcelRing(area.points)) return true;
     lawns.push(area.points);
     return false;
   });
-  const walks=walkPolygons(data.roads);
+  const walks=visibleWalkPolygons(data.roads);
   const group=new T.Group();
   group.name='Liberal Arts Quad landscape';
-  groundCover(T,group,lawns,height,ground,false);
-  groundCover(T,group,walks,height,ground,true);
-  addFloweringCherryGrove(T,group,grove,height,point=>{
+  const lawnDrawn=groundCover(T,group,lawns,height,ground,false,skyUniforms);
+  const walkDrawn=groundCover(T,group,walks,height,ground,true,skyUniforms);
+  const petalAnchors=addFloweringCherryGrove(T,group,grove,height,point=>{
     const [u,v]=toQuad(point);return v>0 && v<41 && u<49 ? .69 : .95;
-  });
-  const petals=cherryPetals(T,group,grove,height);
+  }, skyUniforms, mesh=>createQuadBloomLOD(T,mesh,treeSectorLOD),addCherryTwigs);
+  applyQuadBarkDetail(T,group,diffuseTexture,randomSource);
+  // Only falling petals contact the visible overlays; trunks, paths and
+  // every collision/terrain consumer continue using the original DEM.
+  const petalHeight=quadPetalSurface(height,lawnDrawn?lawns:[],walkDrawn?walks:[]);
+  const petals=cherryPetals(T,group,grove,petalHeight,petalAnchors);
   if (group.children.length) scene.add(group);
   stats.trees=grove.length;
-  stats.lawns=lawns.length;
-  stats.walkSegments=walks.length;
+  stats.lawns=lawnDrawn?lawns.length:0;
+  stats.walkSegments=walkDrawn?walks.length:0;
   stats.petals=petals?.count??0;
   return {landcoverData,stats,update:petals?.update};
 }
