@@ -441,3 +441,19 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
  for(let i=0;i<p.count;i++)assert.ok([p.getX(i),p.getY(i),p.getZ(i),n.getX(i),n.getY(i),n.getZ(i)].every(Number.isFinite));
  g.dispose();old.dispose();
 }
+
+// Lathe axis caps must not submit collapsed triangles. All real triangles
+// remain present, including the top and buried bottom fans.
+{
+ const g=avePoleGeometry(T),p=g.attributes.position,idx=g.index;
+ assert.equal(idx.count,160*3);
+ let bottom=0,top=0;
+ for(let i=0;i<idx.count;i+=3){
+  const [a,b,c]=[0,1,2].map(j=>new T.Vector3().fromBufferAttribute(p,idx.getX(i+j)));
+  assert.ok(b.clone().sub(a).cross(c.clone().sub(a)).lengthSq()>0);
+  if([a,b,c].every(v=>Math.abs(v.y+1.475)<1e-6))bottom++;
+  if([a,b,c].every(v=>Math.abs(v.y-1.475)<1e-6))top++;
+ }
+ assert.equal(bottom,8);assert.equal(top,8);
+ g.dispose();
+}
