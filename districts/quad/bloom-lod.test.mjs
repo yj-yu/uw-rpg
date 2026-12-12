@@ -246,3 +246,29 @@ test('partial bloom cutouts cannot extrapolate beyond the near spray depth envel
   assert.ok(Math.abs(fit.depth+.375*fit.dx-visibleBloomDepth(geometry,material))<1e-12,'visible mean');
   assert.ok(Math.hypot(fit.dx,fit.dy)>0,'nonzero tilt');
 });
+
+test('non-indexed bloom triangle lists retain the same projected depth as indexed geometry',()=>{
+  const points=[[0,0,0],[1,0,0],[0,1,0],[0,0,3],[2,0,3],[0,2,3]];
+  const make=index=>({getAttribute:key=>key==='position'?attribute(points):null,getIndex:()=>index});
+  const depth=geometry=>createQuadBloomLOD(T,{geometry},(_T,_mesh,far)=>far).depth;
+  assert.equal(depth(make(null)),depth(make({count:6,getX:i=>i})));
+  assert.ok(Math.abs(depth(make(null))-2.4)<1e-12);
+});
+test('a tilted cutout without source normals recomputes the far plane lighting',()=>{
+  const xy=[[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]];
+  const p=attribute(xy.map(([x,y])=>[x,y,.2*x+.1*y]));
+  const uv=attribute(xy.map(([x,y])=>[x+.5,y+.5]));
+  const ids=[0,1,2,1,3,2];
+  const geometry={getAttribute:k=>k==='position'?p:k==='uv'?uv:null,
+    getIndex:()=>({count:6,getX:i=>ids[i]})};
+  const material={alphaTest:.23,map:{flipY:false,image:{data:new Uint8Array(4*4*4).fill(255),width:4,height:4}}};
+  class Far extends PlaneGeometry {
+    constructor(...args){super(...args);this.p=attribute(xy.map(([x,y])=>[x,y,0]));
+      this.p.setZ=(i,z)=>{this.p.rows[i][2]=z;};}
+    getAttribute(k){return k==='position'?this.p:null;}
+    computeVertexNormals(){this.normalUpdates=(this.normalUpdates??0)+1;}
+  }
+  const far=createQuadBloomLOD({...T,PlaneGeometry:Far},{geometry,material},(_T,_mesh,g)=>g);
+  assert.equal(far.normalUpdates,1);
+  assert.ok(Math.abs(far.p.getZ(3)-far.p.getZ(0)-.3)<1e-12);
+});
