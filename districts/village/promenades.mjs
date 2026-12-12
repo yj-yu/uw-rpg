@@ -1245,7 +1245,10 @@ export function addVillageGardenTufts(T,scene,sites,height,blocked,skyUniforms=n
   // crown's shortened vertical scale). Restore the donor's varying local
   // depth (69–95% of radius) inside the same conservative OSM reservation.
   object.scale.set(s.radius,s.h,s.radius*(.69+.26*s.turn));object.updateMatrix();
-  villageTuftGrade(object.matrix,height,s.x,s.z,s.radius);
+  // The SNU flatOK cardinal samples must succeed before using the grade
+  // shear. A failed probe must not silently render an unsheared blade over
+  // a missing or steep DEM cell; retain the explicit no-sampler fixture path.
+  if(typeof height==='function'&&!villageTuftGrade(object.matrix,height,s.x,s.z,s.radius))return;
   // Residual support on nonplanar cells, using the actual Seattle DEM.
   const support=villagePlantSupport(p,object.matrix,contact,height,s.y,blocked);
   if(support===null)return;
