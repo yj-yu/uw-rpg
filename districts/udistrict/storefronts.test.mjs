@@ -2807,3 +2807,49 @@ if(process.argv.includes('--three')){
  assert.equal(scene.children.length,children);
  assert.equal(releaseSurveyedStorefronts(scene),true);
 }
+
+ 
+// Existing SNU-derived Seattle cloud projection must shade the opaque
+// frontage and its supporting building batches from the same live field.
+// The older candidate's sky module predates the adapter; keep its fallback.
+if(process.argv.includes('--three')){
+ const T=await import('three'),sky=await import('../../systems/seattle-sky.js');
+ const scene=new T.Scene(),ids=new Set(plans.map(p=>p.id));
+ const uniforms={uCloud:{value:new T.Vector4(.5,0,0,.5)},sunDir:{value:new T.Vector3(0,1,0)},uCloudShadowStrength:{value:.4}};
+ const plain=addStorefronts(T,new T.Scene(),world,h,dem.grid,ids);
+ const lit=addStorefronts(T,scene,world,h,dem.grid,ids,uniforms);
+ assert.deepEqual(lit.ids,plain.ids);
+ for(const name of ['position','normal','color'])assert.deepEqual(lit.mesh.geometry.getAttribute(name).array,plain.mesh.geometry.getAttribute(name).array);
+ assert.deepEqual(lit.mesh.geometry.index.array,plain.mesh.geometry.index.array);
+ const compile=mat=>{
+  const shader={uniforms:{},vertexShader:'#include <worldpos_vertex>',fragmentShader:'#include <lights_fragment_begin>'};
+  mat.onBeforeCompile(shader);
+  return shader;
+ };
+ const supported=typeof sky.bindTerrainCloudShadow==='function';
+ for(let i=0;i<3;i++){
+  const shader=compile(lit.mesh.material[i]);
+  assert.equal(compile(plain.mesh.material[i]).uniforms.uwCloud,undefined);
+  if(supported){
+   assert.equal(shader.uniforms.uwCloud,uniforms.uCloud);
+   assert.equal(shader.uniforms.uwCloudSun,uniforms.sunDir);
+   assert.equal(shader.uniforms.uwCloudStrength,uniforms.uCloudShadowStrength);
+   assert.ok(shader.vertexShader.includes('uwCloudWorld'));
+   assert.ok(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade'));
+   assert.ok(lit.mesh.material[i].customProgramCacheKey().includes('uw-snu-terrain-cloud-v2'));
+  }else assert.equal(shader.uniforms.uwCloud,undefined);
+ }
+ uniforms.uCloudShadowStrength.value=.1;
+ if(supported)assert.equal(compile(lit.mesh.material[0]).uniforms.uwCloudStrength.value,.1);
+ const {makeTerrain}=await import('../../systems/terrain.js'),surveyScene=new T.Scene();
+ const terrain=makeTerrain(T,surveyScene,dem,undefined,world.waterways);
+ const mounted=mountSurveyedStorefronts(T,surveyScene,world,terrain,dem,ids,uniforms);
+ assert.ok(mounted.count>0);
+ assert.equal(mountSurveyedStorefronts(T,surveyScene,world,terrain,dem,ids,uniforms).mesh,mounted.mesh);
+ assert.equal(mountSurveyedStorefronts(T,surveyScene,world,terrain,dem,ids,{...uniforms}).count,0);
+ assert.equal(mounted.mesh.visible,false);
+ assert.equal(mountSurveyedStorefronts(T,surveyScene,world,terrain,dem,ids,uniforms).mesh,mounted.mesh);
+ assert.equal(mounted.mesh.visible,true);
+ assert.equal(releaseSurveyedStorefronts(surveyScene),true);
+ for(const result of [plain,lit]){result.mesh.geometry.dispose();for(const mat of result.mesh.material)mat.dispose();}
+}
