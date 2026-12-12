@@ -50,13 +50,27 @@ def read_dem(ds, bounds, origin, expected_size):
     if unit and unit.strip().lower() not in ('m', 'meter', 'meters', 'metre', 'metres'):
         raise RuntimeError('3DEP elevation band must use metres')
     raw = ds.read(1)
-    valid = (ds.read_masks(1) != 0) & np.isfinite(raw)
+    # Like the upstream Terrarium decoders, accept only real scalar heights.
+    # NumPy would otherwise silently discard the imaginary component of a
+    # malformed complex GeoTIFF when converting it to physical metres.
+    if raw.dtype.kind not in ('i', 'u', 'f'):
+        raise RuntimeError('3DEP elevation band must contain real numeric samples')
+    # Only an explicit source mask or declared noData sentinel marks a hole.
+    # Unmarked NaN/Inf must reach the physical range check below.
+    valid = ds.read_masks(1) != 0
     if ds.nodata is not None:
-        valid &= raw != ds.nodata
+        if np.isnan(ds.nodata):
+            valid &= ~np.isnan(raw)
+        else:
+            valid &= raw != ds.nodata
     with np.errstate(over='ignore', invalid='ignore'):
         decoded = raw.astype('float64') * scale + offset
-    valid &= np.isfinite(decoded) & (decoded > -1000) & (decoded < 10000)
-    arr = np.where(valid, decoded, np.nan).astype('float32')
+    # A source-valid sample is not a noData hole just because decoding
+    # produces an implausible height. Reject it before interpolation.
+    if np.any(valid & (~np.isfinite(decoded) | (decoded < -100) | (decoded > 300))):
+        raise RuntimeError('3DEP has implausible Seattle elevation in source-valid cells')
+    arr = decoded
+    arr[~valid] = np.nan
     coverage = float(valid.mean())
     if coverage < .90:
         raise RuntimeError(f'3DEP valid coverage too low: {coverage:.1%}')
@@ -64,14 +78,17 @@ def read_dem(ds, bounds, origin, expected_size):
     if missing:
         # Mark every invalid cell explicitly, even masked plausible values, so
         # a hole beyond the interpolation radius cannot silently survive.
-        arr = fillnodata(np.where(valid, arr, np.nan), mask=valid.astype('uint8'),
-                         max_search_distance=32, smoothing_iterations=1)
+        # GDAL's fill operates in float32. Use it only for missing cells;
+        # retain original decoded samples at float64 precision.
+        filled = fillnodata(arr.astype('float32'), mask=valid.astype('uint8'),
+                            max_search_distance=32, smoothing_iterations=1)
+        arr[~valid] = filled[~valid]
     if not np.isfinite(arr).all() or np.any((arr < -100) | (arr > 300)):
         raise RuntimeError('3DEP has unresolved noData or implausible Seattle elevation')
     # SNU/KAIST tools/build_campus.py serialize rounded Python floats.
-    # Preserve UW's existing centimetre quantization, but remove float32
-    # representation tails before JSON encoding (e.g. 20.1200008392334).
-    heights = np.round(np.round(arr, 2).astype('float64'), 2).ravel().tolist()
+    # Round once in float64 after decoding; avoid float32 half-centimetre
+    # boundary errors and representation tails in the JSON output.
+    heights = np.round(arr, 2).ravel().tolist()
     grid = {'x': round((tr.c+tr.a*.5-lon0)*sx, 3),
             'z': round((lat0-(tr.f+tr.e*.5))*sz, 3),
             'dx': round(tr.a*sx, 4), 'dz': round(-tr.e*sz, 4),
