@@ -2556,3 +2556,25 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  assert(!villageGroundCoverValid(attr([[1,1,1]]),null));
  ground.dispose();
 }
+
+
+// The shared KAIST triangleHeight clamps for player queries, but Village
+// surface generation must not treat the edge elevation as off-grid evidence.
+{
+ const ground=new T.PlaneGeometry(4,4,1,1).rotateX(-Math.PI/2).translate(2,0,2);
+ const p=ground.attributes.position;
+ [0,2,3,10].forEach((h,i)=>p.setY(i,h));
+ const drape=promenadeDrape(ground);
+ assert(drape);
+ assert.equal(drape.height(0,0),0);
+ assert.equal(drape.height(4,4),10);
+ assert.equal(drape.height(2,2),2.5);
+ for(const [x,z] of [[-1e-8,2],[4+1e-8,2],[2,-1e-8],[2,4+1e-8],[Infinity,2],[2,-Infinity],[NaN,2],[2,NaN]]){
+  assert(!drape.contains(x,z));
+  assert(Number.isNaN(drape.height(x,z)));
+ }
+ // An invalid sample must reject the entire emitted face, not invent a Y.
+ assert.equal(villagePavingFace([3,2],[5,2],[3,3],drape.height,.065),null);
+ assert(villagePavingFace([3,2],[4,2],[3,3],drape.height,.065));
+ ground.dispose();
+}
