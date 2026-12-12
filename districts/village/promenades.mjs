@@ -285,8 +285,11 @@ export function promenadeDrape(geometry){
   values[k]=y;
  }
  const subdivide=clipToTerrain([x0,z0,x1,z1],geometry);
- const height=(x,z)=>triangleHeight(grid,values,x,z);
  const contains=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&x>=x0&&x<=x1&&z>=z0&&z<=z1;
+ // The shared KAIST sampler clamps at the grid boundary for player queries.
+ // Optional pavement and planting geometry must never use that extrapolation.
+ // Apply the same rendered-coordinate guard as the compact ground cover.
+ const height=(x,z)=>contains(x,z)?triangleHeight(grid,values,x,z):NaN;
  // Directly adapt Quad #253 (18cd7f2e, blob d2cbb6bbd2ab06dc14f46b934f920fafcf9c08f5)
  // to the already validated KAIST-diagonal grid. Do not clamp off-grid vertices.
  const n=geometry.attributes.normal;
