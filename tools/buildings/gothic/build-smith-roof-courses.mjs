@@ -53,13 +53,13 @@ export function buildSmithRoofCourses(input,world,manifest){
  const p=i=>[0,1,2].map(k=>d.getFloat32(pv.byteOffset+12*i+4*k,true));
  const [e0,r0,f0,e1,r1,f1]=[0,3,6,9,12,15].map(p);
  fail([e0,f0,e1,f1].every(v=>Math.abs(v[1]-15.4)<1e-5)&&r0[1]===22&&r1[1]===22&&dist(sub(e1,e0),sub(r1,r0))<1e-5&&dist(sub(f1,f0),sub(r1,r0))<1e-5,'Native roof plane changed');
- const positions=[],normals=[],colors=[],indices=[],counts=[],skips=[],ridgeCounts=[],eaveCounts=[];
+ const positions=[],normals=[],colors=[],indices=[],counts=[],skips=[],ridgeCounts=[],eaveCounts=[],vergeCounts=[];
  for(const [side,[a,b,c,e]] of [[e0,e1,r0,r1],[f0,f1,r0,r1]].entries()){
   const length=dist(a,b),slope=dist(a,c),v=sub(b,a),w=sub(c,a);
   let normal=cross(v,w);normal=mul(normal,(normal[1]>0?1:-1)/Math.hypot(...normal));
   // Estimated tapered tile relief; not measured thickness.
   const point=(x,y,relief)=>add(lerp(lerp(a,b,x/length),lerp(c,e,x/length),y/slope),mul(normal,relief)).map(Math.fround);
-  let made=0,discarded=0,eaves=0;
+  let made=0,discarded=0,eaves=0,verges=0;
   // Reference photograph shows staggered small rectangular courses, not surveyed dimensions.
   for(let row=0;row<Math.floor((slope-.25)/.43);row++){
    const low=.09+row*.43,high=Math.min(low+.41,slope-.13);
@@ -79,6 +79,23 @@ export function buildSmithRoofCourses(input,world,manifest){
     const tint=218+((row*37+(col+1)*19+side*13)%38);
     for(const [i,q] of pts.entries()){positions.push(...q);normals.push(...tileNormal);const edgeTint=i<2?tint-12:tint;colors.push(edgeTint,edgeTint,edgeTint,255)}
     indices.push(...local.map(i=>i+offset));made++;
+    // Close exposed verge edges only; avoid the cost of closing every interior tile.
+    // The 4 mm backing clearance is a model estimate, not a measured roof section.
+    for(const [isEdge,edgeX,top0,top1,signX] of [[x0<=.071,x0,pts[0],pts[3],-1],[x1>=length-.071,x1,pts[1],pts[2],1]]){
+     if(!isEdge)continue;
+     const quad=[top0,top1,point(edgeX,high,.004),point(edgeX,low,.004)];
+     fail(within(quad)&&quad.every(q=>q.every(Number.isFinite)&&q[1]>15.4&&q[1]<22),'Verge outside roof');
+     const outward=mul(v,signX/Math.hypot(...v)),face=cross(sub(quad[1],quad[0]),sub(quad[2],quad[0]));
+     const sign=dot(face,outward)>0?1:-1,nn=mul(face,sign/Math.hypot(...face)).map(Math.fround);
+     fail(dot(nn,outward)>.9999,'Incorrect verge normal');
+     const winding=sign>0?[0,1,2,0,2,3]:[0,2,1,0,3,2],start=positions.length/3;
+     for(let k=0;k<6;k+=3){
+      const f=cross(sub(quad[winding[k+1]],quad[winding[k]]),sub(quad[winding[k+2]],quad[winding[k]]));
+      fail(dot(f,nn)>1e-7&&dot(mul(f,1/Math.hypot(...f)),nn)>.9999,'Invalid verge face');
+     }
+     for(const q of quad){positions.push(...q);normals.push(...nn);colors.push(tint-26,tint-26,tint-26,255);}
+     indices.push(...winding.map(i=>i+start));verges++;
+    }
     // Close the exposed lower edge of the first tile course. The backing
     // roof remains intact; the 4 mm bottom clearance is an estimate.
     if(row===0){
@@ -119,7 +136,7 @@ export function buildSmithRoofCourses(input,world,manifest){
    for(const q of pts){positions.push(...q);normals.push(...nn);colors.push(Math.round(tint*.63),tint,Math.round(tint*.91),255)}
    indices.push(...local.map(i=>i+offset));caps++;
   }
-  ridgeCounts.push(caps);eaveCounts.push(eaves);
+  ridgeCounts.push(caps);eaveCounts.push(eaves);vergeCounts.push(verges);
   counts.push(made);skips.push(discarded);
  }
  fail(counts.every(n=>n>100)&&positions.length/3<65536,'Unexpected tile count');
@@ -207,5 +224,5 @@ export function buildSmithRoofCourses(input,world,manifest){
  const fresh=parse(out);
  fail(bin.every((v,i)=>v===fresh.bin[i])&&same(original.nodes,fresh.j.nodes)&&same(original.scenes,fresh.j.scenes)&&same(original.materials,fresh.j.materials)&&same(original.meshes[0].primitives.slice(0,5),fresh.j.meshes[0].primitives.slice(0,5))&&same({...original.meshes[0].primitives[5],indices:roof.indices},fresh.j.meshes[0].primitives[5])&&fresh.j.accessors[roof.indices].count===18&&fresh.j.accessors[fresh.j.meshes[0].primitives[6].indices].count===6&&same(original.accessors,fresh.j.accessors.slice(0,18))&&same(original.bufferViews,fresh.j.bufferViews.slice(0,18)),'Native mesh or placement changed');
  const baseTriangles=original.meshes[0].primitives.reduce((s,p)=>s+original.accessors[p.indices].count/3,0);
- return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,eaveFaces:eaveCounts,discardedOutside:skips,addedTriangles:(indices.length+stoneI.length)/3,totalTriangles:baseTriangles+(indices.length+stoneI.length)/3,vertices:count+stoneCount,nativeBytes:bin.length,bytes:out.length,addedPrimitive:3,gableBrickTriangles:2,gableCopingFaces:stoneI.length/6,gableCopingReturnFaces:copingReturns,reliefMeters:[.006,.045],estimated:true}};
+ return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,eaveFaces:eaveCounts,vergeFaces:vergeCounts,discardedOutside:skips,addedTriangles:(indices.length+stoneI.length)/3,totalTriangles:baseTriangles+(indices.length+stoneI.length)/3,vertices:count+stoneCount,nativeBytes:bin.length,bytes:out.length,addedPrimitive:3,gableBrickTriangles:2,gableCopingFaces:stoneI.length/6,gableCopingReturnFaces:copingReturns,reliefMeters:[.006,.045],estimated:true}};
 }
