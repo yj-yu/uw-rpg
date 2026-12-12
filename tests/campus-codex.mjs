@@ -762,8 +762,8 @@ console.log('Ready filter follows visit and map availability without rebuilding 
 console.log('External stamp recovery reconciles only the pending open quiz');
 
 
- // A previously persisted stamp does not need another storage write on a correct
- // answer. Leave unrelated pending stamps to the explicit retry control.
+ // A correct answer retries the entire pending union, including unrelated stamps.
+ // Distinguish an already durable quiz from other pending progress.
  {
   const previousDoc=globalThis.document,previousStorage=globalThis.localStorage;
   const key='uw-campus-codex-v1',values=new Map([[key,'{"founding":true,"life":true,"unknown-stamp":true}']]);
@@ -784,21 +784,21 @@ console.log('External stamp recovery reconciles only the pending open quiz');
    assert.equal(writes,1);assert.ok(has('Save unavailable'));assert.equal(ui.count,3);
    find('All cards').onclick();find('✓ Four Columns, Four Values').onclick();
    const answer=find('Efficiency');answer.focus();answer.onclick();
-   assert.equal(writes,1);assert.ok(!has('Save unavailable'));assert.ok(has('Stamp already collected'));
+   assert.equal(writes,2);assert.ok(has('Save unavailable for other progress'));assert.ok(has('Stamp already collected'));
    assert.equal(doc.activeElement,answer);assert.equal(ui.count,3);
    assert.ok(has('1 stamp(s) not saved yet'));assert.equal(find('Retry stamp save').hidden,false);
    assert.equal(JSON.parse(values.get(key)).rainier,undefined);
    deny=false;find('Retry stamp save').onclick();
-   assert.equal(writes,2);assert.equal(find('Retry stamp save').hidden,true);
+   assert.equal(writes,3);assert.equal(find('Retry stamp save').hidden,true);
    assert.equal(JSON.parse(values.get(key)).rainier,true);assert.equal(JSON.parse(values.get(key))['unknown-stamp'],true);
    // If the durable record no longer includes this known stamp, answering must
    // restore it, not rely solely on the in-memory union from prior reads.
    values.set(key,'{"founding":true,"rainier":true,"unknown-stamp":true}');
-   answer.onclick();assert.equal(writes,3);assert.equal(JSON.parse(values.get(key)).life,true);
+   answer.onclick();assert.equal(writes,4);assert.equal(JSON.parse(values.get(key)).life,true);
    find('Close').onclick();
   }finally{globalThis.document=previousDoc;globalThis.localStorage=previousStorage;}
  }
- console.log('Revisited saved quizzes avoid writes, retain other pending stamps and restore missing durable records');
+ console.log('Revisited saved quizzes retry pending union and restore missing durable records');
 
 
 // The Missing Field Notebook uses existing map targets, SNU-derived quiz and
@@ -1609,3 +1609,30 @@ console.log('Quest-stop return restores search, filter and visible keyboard focu
  }finally{globalThis.document=priorDoc;globalThis.localStorage=priorStorage}
 }
 console.log('Next quest step retains active quest list return context');
+
+// Regression: another tab commits during the repair read, before a quota failure.
+
+function secondReadRace({LORE,mountCodex},assert){
+ class El{constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.style={};this.textContent=''}setAttribute(k,v){this[k]=v}append(...els){this.children.push(...els)}replaceChildren(...els){this.children=els}showModal(){this.open=true}close(){this.open=false}focus(){document.activeElement=this}click(){if(!this.disabled)this.onclick?.()}}
+ const d=globalThis.document,s=globalThis.localStorage;
+ try{
+  const doc={body:new El('body'),createElement:t=>new El(t)};globalThis.document=doc;
+  const key='uw-campus-codex-v1',[a,b]=LORE.filter(c=>!c.place);
+  let durable='{}',writes=0,reads=0,inject=null;
+  globalThis.localStorage={getItem:k=>{if(k!==key)return null;if(inject&&++reads===2){durable=JSON.stringify(inject);inject=null}return durable},setItem:()=>{writes++;throw Error('quota')}};
+  const ui=mountCodex({progress:{state:{visited:[]}},landmarks:[]});ui.open();
+  const all=e=>[e,...e.children.flatMap(all)],btn=t=>all(doc.body).find(e=>e.tagName==='BUTTON'&&e.textContent===t);
+  const feedback=()=>all(doc.body).find(e=>e.role==='status'&&e.textContent.startsWith('Correct!'))?.textContent;
+  btn(a.title).click();btn(a.options[a.answer]).click();
+  assert.equal(writes,1);assert.ok(feedback().includes('for this session'));
+  btn('All cards').click();btn(b.title).click();
+  reads=0;inject={[b.id]:true,'future-build-id':true};btn(b.options[b.answer]).click();
+  assert.equal(writes,2);assert.ok(feedback().includes('Stamp already collected.'));assert.ok(feedback().includes('Save unavailable for other progress'));assert.ok(!feedback().includes('for this session'));
+  assert.ok(all(doc.body).some(e=>e.textContent.startsWith('1 stamp(s) not saved yet')));
+  reads=0;inject={[a.id]:true,[b.id]:true,'future-build-id':true};btn(b.options[b.answer]).click();
+  assert.equal(writes,2,'second read already contains the full union');
+  assert.equal(btn('Retry stamp save').hidden,true);assert.ok(!feedback().includes('Save unavailable'));assert.equal(JSON.parse(durable)['future-build-id'],true);
+ }finally{globalThis.document=d;globalThis.localStorage=s}
+}
+secondReadRace({LORE,mountCodex},assert);
+console.log('Codex second-read durable reconciliation passed');
