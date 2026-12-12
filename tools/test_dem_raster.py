@@ -166,6 +166,24 @@ class DEMTest(unittest.TestCase):
                 self.assertEqual(data['demRaster']['interpolatedCells'], 1)
                 self.assertEqual(data['grid']['heights'], [20] * 100)
 
+    def test_real_numeric_band_types(self):
+        # Exercise real GDAL/Rasterio bands, including a complex response
+        # whose real component alone would pass the Seattle physical range.
+        for dtype in ('int16', 'uint16', 'float32', 'float64', 'complex64', 'complex128'):
+            with self.subTest(dtype=dtype), MemoryFile() as mem:
+                complex_band = dtype.startswith('complex')
+                value = 20 + 3j if complex_band else 20
+                with mem.open(driver='GTiff', width=10, height=10, count=1,
+                              dtype=dtype, crs='EPSG:4326', transform=self.tr) as ds:
+                    ds.write(np.full((10, 10), value, dtype=dtype), 1)
+                    if complex_band:
+                        with self.assertRaisesRegex(RuntimeError, 'real numeric samples'):
+                            read_dem(ds, BOUNDS, ORIGIN, (10, 10))
+                    else:
+                        data, lo, hi, coverage = read_dem(ds, BOUNDS, ORIGIN, (10, 10))
+                        self.assertEqual((lo, hi, coverage), (20, 20, 1))
+                        self.assertEqual(data['grid']['heights'], [20] * 100)
+
     def test_decoding_overflow_is_not_a_hole(self):
         a = np.zeros((10, 10), dtype='float32')
         a[5, 5] = 2
