@@ -1,3 +1,4 @@
+import {bindTerrainCloudShadow} from './seattle-sky.js';
 import {drapeTriangles,validParcelRing,treeSectorLOD} from './landcover.js';
 import {addCherryTwigs} from '../districts/quad/twig-detail.mjs';
 import {createQuadBloomLOD} from '../districts/quad/bloom-lod.mjs';
@@ -55,7 +56,7 @@ function groundTexture(T, paved) {
   return diffuseTexture(T, size, pixels);
 }
 
-function groundCover(T, group, rings, height, ground, paved) {
+function groundCover(T, group, rings, height, ground, paved, skyUniforms) {
   if (!rings.length) return;
   const vertices = [], indices = [];
   for (const ring of rings) {
@@ -97,6 +98,7 @@ function groundCover(T, group, rings, height, ground, paved) {
   });
   // Keep the same continuous DEM normal field as the surrounding terrain.
   applyQuadGroundNormals(T,draped,ground);
+  bindTerrainCloudShadow(T,material,skyUniforms);
   const mesh=new T.Mesh(draped,material);
   mesh.name=paved ? 'Liberal Arts Quad brick walks' : 'Liberal Arts Quad mapped lawns';
   group.add(mesh);
@@ -114,7 +116,7 @@ function yoshinoTree(node) {
  * Author the Quad at its OSM position and give the stock landcover renderer
  * only the tree/lawn records it still needs to draw.
  */
-export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=null) {
+export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=null,skyUniforms=null) {
   const stats={trees:0,replacedTreeNodes:0,lawns:0,walkSegments:0,petals:0};
   if (!data.origin) return {landcoverData:data,stats};
   const landcoverData={...data};
@@ -138,11 +140,11 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
   const walks=visibleWalkPolygons(data.roads);
   const group=new T.Group();
   group.name='Liberal Arts Quad landscape';
-  const lawnDrawn=groundCover(T,group,lawns,height,ground,false);
-  const walkDrawn=groundCover(T,group,walks,height,ground,true);
+  const lawnDrawn=groundCover(T,group,lawns,height,ground,false,skyUniforms);
+  const walkDrawn=groundCover(T,group,walks,height,ground,true,skyUniforms);
   const petalAnchors=addFloweringCherryGrove(T,group,grove,height,point=>{
     const [u,v]=toQuad(point);return v>0 && v<41 && u<49 ? .69 : .95;
-  }, mesh=>createQuadBloomLOD(T,mesh,treeSectorLOD),addCherryTwigs);
+  }, skyUniforms, mesh=>createQuadBloomLOD(T,mesh,treeSectorLOD),addCherryTwigs);
   applyQuadBarkDetail(T,group,diffuseTexture,randomSource);
   // Only falling petals contact the visible overlays; trunks, paths and
   // every collision/terrain consumer continue using the original DEM.

@@ -1,3 +1,4 @@
+import {bindTerrainCloudShadow} from './seattle-sky.js';
 import {BLOSSOM_ALPHA_TEST, blossomMipmaps} from '../districts/quad/blossom-mipmaps.mjs';
 import {posePetal,petalGroveVisible} from '../districts/quad/petal-pose.mjs';
 import {taperBranchRings} from '../districts/quad/branch-ring.mjs';
@@ -89,7 +90,7 @@ function blossomSpray(T) {
   return geometry;
 }
 
-export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,bloomLOD=null,twigBuilder=null) {
+export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,skyUniforms=null,bloomLOD=null,twigBuilder=null) {
   if (!trees.length) return;
   const tubes = [], blossoms = [], twigs = [], petalAnchors = new Map();
   for (const [index,node] of trees.entries()) {
@@ -160,6 +161,8 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,blo
   const fixture=new T.Object3D(), tint=new T.Color();
   const wood=new T.InstancedMesh(branchShape(T),
     new T.MeshStandardMaterial({color:0x4b3a34,roughness:1}),tubes.length);
+  // Preserve main's SNU cloud projection on the material shared by twigs.
+  bindTerrainCloudShadow(T,wood.material,skyUniforms);
   const vertical=new T.Vector3(0,1,0);
   tubes.forEach(({a,b,r,tone},i)=>{
     fixture.position.copy(a).lerp(b,.5);
@@ -180,6 +183,8 @@ export function addFloweringCherryGrove(T,group,trees,height,treeScale=()=>1,blo
     new T.MeshStandardMaterial({map:flowers,emissiveMap:flowers,emissive:0x584651,
       alphaTest:BLOSSOM_ALPHA_TEST,alphaToCoverage:true,side:T.DoubleSide,roughness:1}),
     blossoms.length*3);
+  // Near/far bloom cards share this material and the live sky uniforms.
+  bindTerrainCloudShadow(T,blooming.material,skyUniforms);
   blossoms.forEach(({x,y,z,k,a,t},i)=>{
     for(let plane=0;plane<3;plane++) {
       const azimuth = a + plane * 2.39996;

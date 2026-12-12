@@ -10,7 +10,7 @@ import {addCherryTwigs,createTwigGeometry} from './twig-detail.mjs';
 export function verifyTwigDetail(T,addFloweringCherryGrove,addCherryTwigs,trees,height,toQuad,assert){
   const old=new T.Group(),next=new T.Group(),scale=p=>{const [u,v]=toQuad(p);return v>0&&v<41&&u<49?.69:.95;};
   const a=addFloweringCherryGrove(T,old,trees,height,scale);
-  const b=addFloweringCherryGrove(T,next,trees,height,scale,null,addCherryTwigs);
+  const b=addFloweringCherryGrove(T,next,trees,height,scale,null,null,addCherryTwigs);
   for(const name of ['Yoshino cherry trunks, roots and branches','Yoshino cherry bloom clusters']){
     const m=old.getObjectByName(name),n=next.getObjectByName(name);
     assert.deepEqual(n.instanceMatrix.array,m.instanceMatrix.array);

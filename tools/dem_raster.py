@@ -4,7 +4,20 @@ import numpy as np
 from rasterio.fill import fillnodata
 
 
+def validate_georeference(bounds, origin):
+    """Match the browser terrain contract before requesting or decoding a DEM."""
+    for values, count in ((bounds, 4), (origin, 2)):
+        if (not isinstance(values, (list, tuple)) or len(values) != count
+                or any(type(v) not in (int, float) or not -180 <= v <= 180 for v in values)):
+            raise RuntimeError('Invalid Seattle terrain georeference')
+    south, west, north, east = bounds
+    lon, lat = origin
+    if not (-90 <= south < lat < north <= 90 and -180 <= west < lon < east <= 180):
+        raise RuntimeError('Invalid Seattle terrain bounds')
+
+
 def read_dem(ds, bounds, origin, expected_size):
+    validate_georeference(bounds, origin)
     south, west, north, east = bounds
     lon0, lat0 = origin
     sx = 111320 * math.cos(math.radians(lat0))
@@ -43,7 +56,8 @@ def read_dem(ds, bounds, origin, expected_size):
     with np.errstate(over='ignore', invalid='ignore'):
         decoded = raw.astype('float64') * scale + offset
     valid &= np.isfinite(decoded) & (decoded > -1000) & (decoded < 10000)
-    arr = np.where(valid, decoded, np.nan).astype('float32')
+    arr = decoded
+    arr[~valid] = np.nan
     coverage = float(valid.mean())
     if coverage < .90:
         raise RuntimeError(f'3DEP valid coverage too low: {coverage:.1%}')
@@ -51,14 +65,17 @@ def read_dem(ds, bounds, origin, expected_size):
     if missing:
         # Mark every invalid cell explicitly, even masked plausible values, so
         # a hole beyond the interpolation radius cannot silently survive.
-        arr = fillnodata(np.where(valid, arr, np.nan), mask=valid.astype('uint8'),
-                         max_search_distance=32, smoothing_iterations=1)
+        # GDAL's fill operates in float32. Use it only for missing cells;
+        # retain original decoded samples at float64 precision.
+        filled = fillnodata(arr.astype('float32'), mask=valid.astype('uint8'),
+                            max_search_distance=32, smoothing_iterations=1)
+        arr[~valid] = filled[~valid]
     if not np.isfinite(arr).all() or np.any((arr < -100) | (arr > 300)):
         raise RuntimeError('3DEP has unresolved noData or implausible Seattle elevation')
     # SNU/KAIST tools/build_campus.py serialize rounded Python floats.
-    # Preserve UW's existing centimetre quantization, but remove float32
-    # representation tails before JSON encoding (e.g. 20.1200008392334).
-    heights = np.round(np.round(arr, 2).astype('float64'), 2).ravel().tolist()
+    # Round once in float64 after decoding; avoid float32 half-centimetre
+    # boundary errors and representation tails in the JSON output.
+    heights = np.round(arr, 2).ravel().tolist()
     grid = {'x': round((tr.c+tr.a*.5-lon0)*sx, 3),
             'z': round((lat0-(tr.f+tr.e*.5))*sz, 3),
             'dx': round(tr.a*sx, 4), 'dz': round(-tr.e*sz, 4),

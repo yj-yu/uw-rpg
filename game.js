@@ -22,7 +22,7 @@ import {mountTouchStick,readMovement} from './systems/touch-stick.js';
 import {makeTerrain,verifyWorldTerrainCompatibility} from './systems/terrain.js';
 import {addLandcover} from './systems/landcover.js';
 import {brockmanTrees} from './systems/brockman-trees.js';
-import {createSeattleSky} from './systems/seattle-sky.js';
+import {createSeattleSky,bindLandmarkCloudShadow} from './systems/seattle-sky.js';
 import {createSeattleRain} from './systems/seattle-rain.js';
 import {createSeattleSnow} from './systems/seattle-snow.js';
 import {createStreetWetness} from './systems/street-wetness.js';
@@ -129,6 +129,7 @@ async function loadLandmarkAssets(){
       plinth.name='Mapped footprint foundation (visual approximation)';
       plinth.position.set(-model.position.x,foundationBottom-datum,-model.position.z);model.add(plinth);
     }
+    bindLandmarkCloudShadow(THREE,model,sky.uniforms);
     scene.remove(entry.mesh);entry.mesh=model;entry.glbFile=item.file;scene.add(model);
     if(passage)entry.obstacle.holes=[...(holes??[]),passage];
     const label=buildingLabels.find(b=>b.name===entry.name);if(label)label.sprite.position.y=datum+item.height+2;
@@ -166,8 +167,8 @@ function build(data){
  data={...data,buildings:data.buildings.map(b=>rejectedLandmarkAlias(b.id)?{...b,landmark:null}:b)};
  worldData=data;if(data.bounds&&data.origin){const [south,west,north,east]=data.bounds;const a=local(west,north),b=local(east,south);mapBounds=[a[0],a[1],b[0],b[1]];}bridgeDecks=terrain?createBridgeDecks(data.roads,height):new Map();
  raisedCrossing=terrain?n22CrossingProfile(data.roads):null;
- buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing);
-const batches=createBuildingBatches(THREE,scene,height);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const cx=p.reduce((a,q)=>a+q[0]/p.length,0),cz=p.reduce((a,q)=>a+q[1]/p.length,0);const base=height(cx,cz);let foundation=0;
+ buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing,sky.uniforms);
+const batches=createBuildingBatches(THREE,scene,height,sky.uniforms);for(const b of data.buildings){const p=b.points;if(p.length<4)continue;const h=parseFloat(b.tags.height)||((parseFloat(b.tags['building:levels'])||3)*3.2);const cx=p.reduce((a,q)=>a+q[0]/p.length,0),cz=p.reduce((a,q)=>a+q[1]/p.length,0);const base=height(cx,cz);let foundation=0;
 // Follow the original footprint: extend the shell down to its lowest sampled edge.
 // This is a visual plinth, not a surveyed foundation or a collision expansion.
 if(data.origin)for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length],n=Math.max(1,Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/4));for(let j=0;j<n;j++){const t=j/n;foundation=Math.max(foundation,base-height(a[0]+t*(q[0]-a[0]),a[1]+t*(q[1]-a[1])));}}
@@ -179,7 +180,7 @@ if(fountain)addObstacle(fountain.ring);
 const quad=addQuadLandscape(THREE,scene,data,height,blocked,groundGeometry);
 outdoorEffects=[quad.update,fountain?.update].filter(Boolean);
 const treeGuide=data.origin?brockmanTrees(local,blocked):[];
-landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide);
+landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide,sky.uniforms);
 landcoverStats.trees+=quad.stats.trees;
 landcoverStats.treeNodeInventory+=quad.stats.replacedTreeNodes;
 if(quad.stats.lawns)landcoverStats.areas.grass=(landcoverStats.areas.grass||0)+quad.stats.lawns;
@@ -273,7 +274,7 @@ async function initializeWorld(){
       const spots=[origin];
       for(let r=4;r<=64;r+=4)for(let i=0;i<16;i++){const a=i*Math.PI/8;spots.push([origin[0]+Math.cos(a)*r,origin[1]+Math.sin(a)*r]);}
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
-      const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
+      const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height,sky.uniforms)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
       // Review must include the same CC0 geometry as Pages; normal play remains nonblocking.
       if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);
       // Use mapped road segments for parked starter vehicles, not the dummy grid.

@@ -893,6 +893,16 @@ export function researchPlan(b) {
        const bottom=y+fh*.01,top=cy-gh/2;
        add("black",t,(bottom+top)/2,w,top-bottom,.12,.08);
        panels.at(-1).gatesUpperSpandrel=true;
+       // Terra5 close-up: a narrow vertical joint divides the dark spandrel.
+       // Add two thin ACM faces on the original backing, leaving a recessed
+       // 18 mm nominal seam. This section is illustrative, not surveyed.
+       if(w>.42){
+        const seam=.018,face=(w-seam)/2;
+        for(const side of [-1,1]){
+         add("black",t+side*(seam+face)/2,(bottom+top)/2,face,top-bottom,.025,.1525);
+         panels.at(-1).gatesSpandrelFace=true;
+        }
+       }
       }
       // Fit the center mullion inside the curved-end upper perimeter rails.
       // It previously extended into the opaque spandrel and above the glass.
@@ -910,6 +920,15 @@ export function researchPlan(b) {
         add("black",t,cy+side*(gh-upperFrame)/2,w-2*upperFrame,upperFrame,.13,.12);
         panels.at(-1).gatesPlainUpperFrame="rail";
        }
+      }
+      // Cladding Corp's Terra5 case study close-up shows a short horizontal
+      // subdivision in side glazing next to the dark spandrel.
+      // Reuse the ordinary upper frame plane for an illustrative vent rail
+      // on selected bays, not a measured operable-window schedule.
+      if(plainUpper&&upperFrame>0&&w>2*upperFrame+.055+.36&&(column+f)%3===0){
+       const span=(w-2*upperFrame-.055)/2;
+       add("black",t-(.055/2+span/2),cy-gh*.28,span,Math.min(.045,upperFrame),.13,.12);
+       panels.at(-1).gatesPlainUpperVentRail=true;
       }
       // UW Engineering exterior: slim dark perimeter profiles around ordinary
       // ground-level curtain wall bays. Reuse the east-base frame technique;
@@ -1344,7 +1363,14 @@ export function researchPlan(b) {
    for(const s of [-1,1]){rail(s*(lsb?.488:.513),0,.024,depth);rail(0,s*(lsb?.968:.838),lsb?.952:1.002,.024);}
    for(const s of [-.55,.55]){
     const ht=.15-s*Math.tan(pitch)-.03/Math.cos(pitch);
-    panels.push({mat:lsb?"black":"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:lsb?.91:.96,ht,d:.12,angle,roofFixture:true});
+    if(lsb){
+     // UW-Solar documents penetrationless ballasted racks, not their dimensions.
+     // A shallow concrete foot fits under the existing dark support; keep its
+     // original upper contact plane and module layout, using the plinth batch.
+     const foot=.035;
+     panels.push({mat:"plinth",x:x+nx*s,y:h+foot/2,z:z+nz*s,w:.95,ht:foot,d:.20,angle,roofFixture:true,lsbPVBallast:true});
+     panels.push({mat:"black",x:x+nx*s,y:h+(ht+foot)/2,z:z+nz*s,w:.91,ht:ht-foot,d:.12,angle,roofFixture:true});
+    }else panels.push({mat:"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:.96,ht,d:.12,angle,roofFixture:true});
    }
   }
  }
@@ -1445,6 +1471,21 @@ export function researchPlan(b) {
    const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,x:(u+a)*ux+(v+b)*nx,y:h+y,z:(u+a)*uz+(v+b)*nz,w,ht,d,angle:angle+rot,roofFixture:true,allenPenthouse:kind});
    part("metal",0,0,.74,w,1.48,d,0,"core");
    part("metal",0,0,1.54,w+.24,.12,d+.24,0,"cap");
+   // Continuous folded base flashing closes the 40 mm gap beneath the
+   // raised standing seams. Estimated detail; reuse the dark metal batch.
+   // Long strips span the corners; end strips meet them without overlap.
+   const toe=.036;
+   for(const side of [-1,1]){
+    part("shade",0,side*(d/2+toe/2),.02,w+2*toe,.04,toe,0,"baseFlashingLong");
+    part("shade",side*(w/2+toe/2),0,.02,d,.04,toe,Math.PI/2,"baseFlashingEnd");
+   }
+   // Folded corner covers join the toe flashing to the cap without
+   // coincident outer faces. Estimated construction, not a surveyed detail.
+   const cornerLeg=.09;
+   for(const su of [-1,1])for(const sv of [-1,1]){
+    part("shade",su*(w/2+(toe-cornerLeg)/2),sv*(d/2+toe/2),.76,cornerLeg+toe,1.44,toe,0,"cornerCoverLong");
+    part("shade",su*(w/2+toe/2),sv*(d/2-cornerLeg/2),.76,cornerLeg,1.44,toe,Math.PI/2,"cornerCoverEnd");
+   }
    // Narrow raised standing seams, estimated rhythm, no borrowed photo texture.
    for(const side of [-1,1]){
     const longCount=Math.round(w/.5),shortCount=Math.round(d/.5);
@@ -1555,13 +1596,36 @@ export function researchPlan(b) {
    const box=(mat,i,j,y,w,ht,d)=>panels.push({mat,x:(u+i)*ux+(v+j)*nx,y:h+y,z:(u+i)*uz+(v+j)*nz,w,ht,d,angle,roofFixture:true,rooflight:true});
    box("black",0,0,.19,width,.38,depth);
    const cw=(width-.24)/6,cd=(depth-.24)/3;
-   for(let i=0;i<6;i++)for(let j=0;j<3;j++)
-    box("glass",(i-2.5)*cw,(j-1)*cd,.42,cw-.045,.08,cd-.045);
+   // Seat each pane within the 65 mm metal grid, with an 8 mm dark
+   // gasket on each edge. Gaskets are illustrative, not surveyed.
+   const railWidth=.065,gasket=.008,glassW=cw-railWidth-2*gasket,glassD=cd-railWidth-2*gasket;
+   for(let i=0;i<6;i++)for(let j=0;j<3;j++){
+    const a=(i-2.5)*cw,b=(j-1)*cd;
+    box("glass",a,b,.42,glassW,.08,glassD);
+    for(const s of [-1,1]){
+     box("black",a+s*(glassW+gasket)/2,b,.415,gasket,.07,glassD+2*gasket);
+     panels.at(-1).rooflightGasket="side";
+     box("black",a,b+s*(glassD+gasket)/2,.415,glassW,.07,gasket);
+     panels.at(-1).rooflightGasket="end";
+    }
+   }
    for(let i=0;i<=6;i++)box("metal",(i-3)*cw,0,.46,.065,.10,depth-.12);
    // Fit transverse bars between the uninterrupted longitudinal bars.
    // Avoid coplanar overlap at all 28 intersections; same 65 mm profile.
    for(let j=0;j<=3;j++)for(let i=0;i<6;i++)
     box("metal",(i-2.5)*cw,(j-1.5)*cd,.46,cw-.065,.10,.065);
+   // Close the exposed curb shoulder around the glazed grid with stepped
+   // dark perimeter flashing. Model-derived dimensions, not surveyed.
+   // The long strips stop outside the longitudinal rails; the end strips
+   // meet them without sharing horizontal top-face area.
+   const sideDepth=(depth-(depth-.12))/2;
+   const endWidth=(width-(width-.24)-.065)/2;
+   for(const s of [-1,1]){
+    box("black",0,s*(depth-sideDepth)/2,.42,width,.08,sideDepth);
+    panels.at(-1).rooflightFlashing="long";
+    box("black",s*(width-endWidth)/2,0,.42,endWidth,.08,depth-2*sideDepth);
+    panels.at(-1).rooflightFlashing="end";
+   }
    // Cladding Corp's aerial view shows four small equipment housings in a
    // row beside the glazed rooflight. Scale, exact alignment and finish
    // are estimated. Keep the complete row clear of the roof edge and glass.

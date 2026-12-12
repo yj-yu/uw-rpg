@@ -4,7 +4,7 @@ import json
 import numpy as np
 from rasterio.io import MemoryFile
 from rasterio.transform import from_bounds, Affine
-from dem_raster import read_dem
+from dem_raster import read_dem, validate_georeference
 
 BOUNDS = (47.64, -122.33, 47.67, -122.29)
 ORIGIN = (-122.31, 47.655)
@@ -108,6 +108,29 @@ class DEMTest(unittest.TestCase):
         self.assertEqual((meta['sourceBandScale'], meta['sourceBandOffset'], meta['sourceBandUnit']), (.1, 10, 'm'))
         self.assertEqual(meta['interpolatedCells'], 1)
 
+    def test_scaled_samples_survive_fill(self):
+        a = np.full((10, 10), 100, dtype='float32')
+        a[5, 5] = -9999
+        data, lo, hi, coverage = sample(a, scale=.123450001)
+        self.assertEqual(data['grid']['heights'][0], 12.35)
+        self.assertEqual(data['grid']['heights'][99], 12.35)
+        self.assertAlmostEqual(lo, 12.3450001, places=8)
+        self.assertAlmostEqual(coverage, .99)
+        self.assertEqual(data['demRaster']['interpolatedCells'], 1)
+        self.assertTrue(np.isfinite(data['grid']['heights']).all())
+
+    def test_scaled_samples_without_fill(self):
+        a = np.full((10, 10), 100, dtype='float32')
+        data, lo, hi, coverage = sample(a, scale=.123450001)
+        self.assertEqual(data['grid']['heights'], [12.35] * 100)
+        self.assertAlmostEqual(lo, 12.3450001, places=8)
+        self.assertEqual(coverage, 1)
+
+    def test_range_check_before_downcast(self):
+        a = np.full((10, 10), 100, dtype='float32')
+        with self.assertRaisesRegex(RuntimeError, 'implausible'):
+            sample(a, scale=3.00000001)
+
     def test_scaled_elevation_checks_physical_range(self):
         a = np.full((10, 10), 50, dtype='float32')
         with self.assertRaisesRegex(RuntimeError, 'implausible'):
@@ -140,6 +163,34 @@ class DEMTest(unittest.TestCase):
         a[0, 0] = 500
         with self.assertRaisesRegex(RuntimeError, 'implausible'):
             sample(a)
+
+
+class GeoRefTest(unittest.TestCase):
+    def test_invalid_georeferences(self):
+        for bad in (None, [], [1, 2, 3], [True, -122, 48, -121], [47, -122, float('nan'), -121], [47, -122, float('inf'), -121], ['47', -122, 48, -121]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, 'georeference'):
+                validate_georeference(bad, ORIGIN)
+        for bad in (None, [], [False, 47], [-122, '47'], [float('nan'), 47]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, 'georeference'):
+                validate_georeference(BOUNDS, bad)
+
+    def test_invalid_bounds(self):
+        s, w, n, e = BOUNDS
+        for bounds, origin in (((n,w,s,e),ORIGIN), ((s,e,n,w),ORIGIN), (BOUNDS,(w,ORIGIN[1])), (BOUNDS,(-122.4,47.655)), ((-91,w,n,e),ORIGIN)):
+            with self.subTest(bounds=bounds, origin=origin), self.assertRaisesRegex(RuntimeError, 'bounds'):
+                validate_georeference(bounds, origin)
+
+    def test_valid_georeference_and_decode(self):
+        validate_georeference(list(BOUNDS), list(ORIGIN))
+        s,w,n,e = BOUNDS
+        with MemoryFile() as mem:
+            with mem.open(driver='GTiff',width=10,height=10,count=1,dtype='float32',crs='EPSG:4326',transform=from_bounds(w,s,e,n,10,10)) as ds:
+                ds.write(np.full((10,10),20,dtype='float32'),1)
+                with self.assertRaisesRegex(RuntimeError, 'georeference'):
+                    read_dem(ds, BOUNDS, (float('nan'),47.655), (10,10))
+                data,lo,hi,coverage = read_dem(ds,BOUNDS,ORIGIN,(10,10))
+                self.assertEqual(data['grid']['heights'],[20]*100)
+                self.assertEqual((lo,hi,coverage),(20,20,1))
 
 
 if __name__ == '__main__':
