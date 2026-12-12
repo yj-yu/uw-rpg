@@ -1940,6 +1940,26 @@ for(const b of hits){
    assert(Math.abs(a.y-a.ht/2-(seal.y+seal.ht/2))<1e-8);
    assert(Math.abs(sv(a)+.02)<1e-8);
   }
+  const verticalSeals=atrium.filter(a=>a.pointAtrium==='verticalSeal');
+  assert.equal(verticalSeals.length,25);
+  for(const j of verticalSeals){
+   assert.equal(j.mat,'black');assert.equal(j.w,.024);assert.equal(j.d,.06);
+   const u=x=>(x.x-j.x)*Math.cos(j.angle)-(x.z-j.z)*Math.sin(j.angle);
+   const v=x=>(x.x-j.x)*Math.sin(j.angle)+(x.z-j.z)*Math.cos(j.angle);
+   const neighbors=ap.filter(x=>x.angle===j.angle&&Math.abs(u(x))<x.w/2+.013&&Math.abs(x.y-j.y)<.2);
+   assert.equal(neighbors.length,2);
+   for(const x of neighbors){
+    assert(Math.abs(Math.abs(u(x))-x.w/2-j.w/2)<1e-7);
+    assert(Math.abs(j.y-j.ht/2-(x.y-x.ht/2))<1e-7);
+    assert(Math.abs(j.y+j.ht/2-Math.min(x.y+x.ht/2,p.h-.36))<1e-7);
+   }
+   for(const x of p.panels){
+    if(x===j||x.angle!==j.angle)continue;
+    assert(Math.abs(u(x))+1e-7>=(x.w+j.w)/2||
+     Math.abs(v(x))+1e-7>=(x.d+j.d)/2||
+     Math.abs(x.y-j.y)+1e-7>=(x.ht+j.ht)/2);
+   }
+  }
   const sideSeals=atrium.filter(a=>a.pointAtrium==='sideSeal');
   assert.equal(sideSeals.length,2);
   const sideOrder=sideSeals.slice().sort((a,b)=>su(a)-su(b));

@@ -635,6 +635,13 @@ export function researchPlan(b) {
          panels.at(-1).pointAtrium="sideSeal";
         }
        }
+       // Fit the five internal vertical silicone joints between adjacent
+       // panes. The last row stops beneath the existing roof cap.
+       const jointLow=y+.012,jointHigh=Math.min(y+fh-.012,h-.36);
+       for(let k=first+1;k<last;k++){
+        add("black",k*bay,(jointLow+jointHigh)/2,.024,jointHigh-jointLow,.06,.09);
+        panels.at(-1).pointAtrium="verticalSeal";
+       }
        const top=f===profile.floors-1;
        // Internal joints span 24 mm; the roof and sill terminate in
        // 12 mm half-joints so neither overlaps the adjacent glass.
