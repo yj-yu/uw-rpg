@@ -126,7 +126,9 @@ export function addQuadLandscape(T,scene,data,height,blocked=()=>false,ground=nu
     if (!yoshinoTree(node)) return true;
     stats.replacedTreeNodes++;
     const [x,z]=node.point, key=x+','+z;
-    if (!points.has(key) && !blocked(x,z,.8)) {
+    // Keep invalid DEM samples out of the entire instanced Yoshino batch.
+    // Retain the mapped inventory and blocked-site policy; no new coordinates.
+    if (!points.has(key) && !blocked(x,z,.8) && Number.isFinite(height(x,z))) {
       points.add(key);
       grove.push(node);
     }
