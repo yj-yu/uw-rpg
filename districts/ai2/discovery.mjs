@@ -920,6 +920,14 @@ function withFieldNotes(target) {
     const uphillDifference=Math.round((o.maxSampledUphillGradePercent-alt.maxSampledUphillGradePercent)*10)/10;
     if(bothEntriesClear&&difference>=0 && uphillDifference>0)
       notes.push('Directional comparison: the alternative has a '+uphillDifference.toFixed(1)+' percentage point lower maximum sampled uphill grade, even though the primary has no greater maximum absolute grade. Compare descent as well; this is not an accessibility recommendation.');
+    // Descending steep terrain is a separate observation from climbing.
+    const descentDifference=Math.round((o.maxSampledDownhillGradePercent-alt.maxSampledDownhillGradePercent)*10)/10;
+    if(bothEntriesClear&&descentDifference!==0){
+      const gentler=descentDifference>0?'Alternative':'Primary';
+      notes.push('Downhill comparison: '+gentler+' entry has a '+Math.abs(descentDifference).toFixed(1)+' percentage point lower maximum sampled downhill grade. This does not establish accessibility.');
+    }else if(bothEntriesClear){
+      notes.push('Downhill comparison: maximum sampled downhill grades match at the displayed precision.');
+    }
     // Compare cumulative effort at the displayed precision. A single
     // maximum grade cannot tell which entry requires more total climbing.
     const climbDifference=Math.round((a.sampledAscentMetres-alt.sampledAscentMetres)*10)/10;
