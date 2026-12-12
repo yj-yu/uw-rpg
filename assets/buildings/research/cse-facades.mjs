@@ -297,6 +297,16 @@ export function researchPlan(b) {
       // The photographed lower black fascia is deeper than the top rail.
       // Extend downward only; the existing glazing and upper contact stay fixed.
       add("iebTrim",t,cy-ht/2-.04,capWidth,.18,capDepth,capOffset);
+      // Estimated recessed drip edge under the projecting metal fascia.
+      // Keep its front and side edges inside the existing cap envelope.
+      add("iebTrim",t,cy-ht/2-.145,capWidth-.04,.03,.07,capFront-.055);
+      panels.at(-1).iebPopoutDrip=true;
+      // Estimated side returns meet the front drip without overlapping it.
+      const dripBack=capBack+.02,dripEnd=capFront-.09;
+      for(const side of [-1,1]){
+       add("iebTrim",t+side*(capWidth/2-.035),cy-ht/2-.145,.03,.03,dripEnd-dripBack,(dripBack+dripEnd)/2);
+       panels.at(-1).iebPopoutDripReturn=true;
+      }
      }else if(broad||door){
       // The wide flush glazing receives a dark perimeter as well as a center
       // mullion. Reuse the existing trim batch and keep the pane unchanged.
@@ -1863,11 +1873,22 @@ function iebMasonry(T,wall){
   const row=Math.floor(y/32),u=(x+(row%2)*32)%width,col=Math.floor(u/64);
   const joint=y%32<3||u%64<2;
   const honed=(col+row*3)%5===1;
-  const tone=((col*11+row*7)%17)-8,grain=((x*13+y*17+x*y*3)%9)-4;
-  const rgb=joint?[103,91,83]:honed?[83+tone,65+tone,59+tone]:[126+tone+grain,95+tone+grain,79+tone+grain];
+  const tone=((col*11+row*7)%17)-8;
+  // Independent pixel and coarse-cell hashes avoid the former repeating modulo
+  // lattice. Rug field brick has more relief than the honed dark units.
+  const noise=(u,v)=>{let h=Math.imul(u+1,0x45d9f3b)^Math.imul(v+1,0x119de1f3);h=Math.imul(h^(h>>>16),0x45d9f3b);return ((h^(h>>>16))>>>0)%17-8;};
+  const grain=Math.round(noise(x,y)*.5+noise(x>>2,y>>2)*.5);
+  const fine=Math.round(grain*.25);
   const edge=Math.min(y%32-3,31-y%32,u%64-2,63-u%64);
-  const value=joint?45:edge===0?148:honed?211:216+grain*3;
-  const rough=joint?240:honed?133:230;
+  // The architect's courtyard photo shows narrow, lighter mortar lines.
+  // Keep the metric bond and use a two-texel recessed shoulder rather than
+  // a single abrupt step. Values are illustrative, not measured samples.
+  const shade=edge===0?5:edge===1?2:0;
+  const face=honed?[83+tone+fine,65+tone+fine,59+tone+fine]:[126+tone+grain,95+tone+grain,79+tone+grain];
+  const rgb=joint?[132+fine,123+fine,112+fine]:face.map(v=>v-shade);
+  const value=joint?45:edge===0?116:edge===1?174:honed?211+fine:216+grain*3;
+  const faceRough=honed?133+fine:230+grain;
+  const rough=joint?240:edge<2?Math.round(faceRough+(240-faceRough)*(edge===0?.5:.25)):faceRough;
   const i=(y*width+x)*4;
   colors.set([...rgb,255],i);heights.set([value,value,value,255],i);roughness.set([rough,rough,rough,255],i);
  }
@@ -2182,6 +2203,15 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
     o.rotation.set(p.pitch||0,p.angle+(soffit?Math.PI/2:0),p.roll||0,'YXZ');
     o.scale.set(soffit?p.d:p.w,p.ht,soffit?p.w:p.d);
     o.updateMatrix();m.setMatrixAt(i,o.matrix);
+    // Vitro documents low-iron point-supported glass in the northeast atrium.
+    // Keep its lighter existing palette; gently vary the ordinary upper glazing
+    // in linear colour space using the existing instanced timber tint technique.
+    // This is an opaque artistic cue, not measured transmission or reflection.
+    if(profile.kind==="lsb"&&key==="lsbGlass"){
+     const hash=(Math.imul(Math.round(p.x*100),0x45d9f3b)^Math.imul(Math.round(p.z*100),0x119de1f3))>>>0;
+     const tone=p.pointAtrium==="pane"?1:.88+(hash%5)*.02;
+     m.setColorAt(i,new T.Color(tone,tone,tone));
+    }
     // Natural timber panels vary slightly in tone. Stable metric-coordinate
     // hashing avoids flicker or changing existing panels when a bay is added.
     // Keep canopy boards in the same batch and preserve their grain direction.

@@ -33,8 +33,9 @@ import {addNorthlakeLandscape} from './systems/northlake-landscape.js';
 import {addMemorialWay} from './systems/memorial-way.js';
 import {addSylvanGrove} from './systems/sylvan-grove.js';
 import {addFloweringCherryGrove} from './systems/flowering-cherry.js';
+import {mountOptionalWayfinding} from './systems/optional-wayfinding.js';
 const streetWetness=createStreetWetness();
-let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0,furniturePlacements=0,landscapeStats=null;
+let campusUI=null,worldData=null,terrain=null,landcoverStats=null,landmarkGlbCount=0,furniturePlacements=0,aveWayfindingCount=0,landscapeStats=null;
 let outdoorEffects=[];
 let campusShuttle=null,seattleTraffic=null,campusPedestrians=null;
 const height=(x,z)=>terrain?terrain.height(x,z):0;
@@ -57,6 +58,7 @@ const snowFX=createSeattleSnow(THREE,scene,{mobile:matchMedia('(pointer: coarse)
 const sky=createSeattleSky(THREE,scene,camera,sun,hemi,{review:reviewMode,overcast:weatherPreset!=='clear',quality:new URLSearchParams(location.search).get('skyQuality')||'mid',onClock:(clock,day)=>{document.querySelector('#clock').textContent=clock;document.querySelector('#day').textContent=day;}});
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:0x728d61}));ground.rotation.x=-Math.PI/2;scene.add(ground);
 const player=new THREE.Group();const student=createStudent(THREE);student.position.y=-.85;player.add(student);scene.add(player);let gait=0;
+let aveWayfindingSites=[];
 const keys=new Set();let yaw=0,drag=false,loaded=false;const obstacles=[];const reviewBuildings=[];const buildingLabels=[];let reviewTarget=null;
 function addObstacle(ring,holes){
  const obstacle={ring,holes,minX:Math.min(...ring.map(v=>v[0])),maxX:Math.max(...ring.map(v=>v[0])),minZ:Math.min(...ring.map(v=>v[1])),maxZ:Math.max(...ring.map(v=>v[1]))};
@@ -247,7 +249,7 @@ async function initializeWorld(){
   if(real){
     spawn=local(-122.3078,47.6572);reset();
     loading?.progress(35,'Fetching OpenStreetMap geometry');
-    let data;
+    let data,validatedDem=null;
     try{
       const response=await fetch('./data/world.json',{signal:AbortSignal.timeout(30000)});
       if(!response.ok)throw Error('Map unavailable');
@@ -262,7 +264,7 @@ async function initializeWorld(){
       const sites=fetch('./data/landmark-sites.json',{signal:AbortSignal.timeout(8000)})
         .then(response=>response.ok?response.json():null).catch(()=>null);
       try{const res=await fetch('./data/terrain.json',{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Terrain unavailable');const dem=await res.json();verifyWorldTerrainCompatibility(data,dem);
-      terrain=makeTerrain(THREE,scene,dem,sky.uniforms,data.waterways);ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
+      terrain=makeTerrain(THREE,scene,dem,sky.uniforms,data.waterways);validatedDem=dem;ground.visible=false;}catch(e){console.warn('DEM fallback:',e.message);}
       try{const supplements=await sites;if(supplements)data=addLandmarkSites(data,supplements);}catch(e){console.warn('Supplemental landmarks unavailable:',e.message);}
       build(data);
       await loadLandmarkAssets();
@@ -274,7 +276,14 @@ async function initializeWorld(){
       const spots=[origin];
       for(let r=4;r<=64;r+=4)for(let i=0;i<16;i++){const a=i*Math.PI/8;spots.push([origin[0]+Math.cos(a)*r,origin[1]+Math.sin(a)*r]);}
       spawn=spots.find(p=>!blocked(p[0],p[1],1))||origin;reset();
-      const furniture=import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,blocked,spawn,height,sky.uniforms)).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
+      // Reuse the district worker's OSM sign layer before allocating optional CC0 furniture.
+      // Keep its reservation out of player/vehicle collision and skip it on DEM fallback.
+      const furniture=mountOptionalWayfinding({T:THREE,scene,world:data,terrain,dem:validatedDem,blocked,skyUniforms:sky.uniforms}).then(mount=>{
+        aveWayfindingCount=mount.count;
+        if(reviewMode)aveWayfindingSites=(mount.sites||[]).map(({x,y,z,aveId,crossId,junction,aveLabel,crossName,crossLabel,aveYaw})=>({x,y,z,aveId,crossId,junction:[...junction],aveLabel,crossName,crossLabel,aveYaw}));
+        console.info('Ave wayfinding signs:',mount.count);
+        return import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,mount.furnitureBlocked,spawn,height,sky.uniforms));
+      }).then(n=>{furniturePlacements=n;console.info('CC0 campus furniture placements:',n)}).catch(()=>console.warn('Optional campus assets unavailable'));
       // Review must include the same CC0 geometry as Pages; normal play remains nonblocking.
       if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);
       // Use mapped road segments for parked starter vehicles, not the dummy grid.
@@ -299,7 +308,7 @@ async function initializeWorld(){
   loading?.progress(90,'Rendering the first frame');
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   if(reviewMode){
-    window.__uwReview={ai2Discoveries:()=>landmarks.filter(p=>p.observation&&p.elevationEvidence).map(p=>({name:p.name,x:p.x,z:p.z,osmId:p.osmId,observation:p.observation})),vehiclePoses:()=>cars.map(c=>({type:c.userData.type,position:c.position.toArray(),pitch:c.rotation.x,yaw:c.rotation.y,roll:c.rotation.z,order:c.rotation.order,ground:height(c.position.x,c.position.z)})),focusSlopeVehicle(){const c=cars.reduce((best,c)=>!best||Math.abs(c.rotation.x)+Math.abs(c.rotation.z)>Math.abs(best.rotation.x)+Math.abs(best.rotation.z)?c:best,null);if(!c)return false;reviewTarget={center:c.position.clone().add(new THREE.Vector3(0,.65,0)),r:9};frame(true);return true;},bridges:()=>[...bridgeDecks.values()].map(d=>({id:d.id,name:d.name,length:d.length,start:d.start,end:d.end,width:d.width})),focusBridge(id){const d=bridgeDecks.get(String(id));if(!d)return false;const x=(d.first[0]+d.last[0])/2,z=(d.first[1]+d.last[1])/2;reviewTarget={center:new THREE.Vector3(x,d.deck(x,z),z),r:d.length*.9};frame(true);return true;},streetWetness:()=>streetWetness.stats(),advanceWetness(seconds){if(!reviewMode||!Number.isFinite(seconds)||seconds<0||seconds>120)return false;streetWetness.update(seconds,weatherPreset==='rain'?.65:0);frame(true);return true;},weather(preset){if(!['clear','overcast','rain','snow'].includes(preset))return false;weatherPreset=preset;sky.setOvercast(preset!=='clear');frame(true);return true;},snow:()=>({visible:snowFX.mesh.visible,opacity:snowFX.mesh.material.opacity,flakes:snowFX.mesh.geometry.attributes.position.count,anchor:snowFX.mesh.position.toArray(),camera:camera.position.toArray()}),rain:()=>({visible:rainFX.mesh.visible,opacity:rainFX.mesh.material.opacity,streaks:rainFX.mesh.geometry.attributes.position.count/2,anchor:rainFX.mesh.position.toArray(),camera:camera.position.toArray()}),sky:()=>({name:sky.sky.name,shader:sky.sky.material.isShaderMaterial,centered:sky.sky.position.distanceTo(camera.position)<.001,solar:sky.uniforms.sunDir.value.toArray(),lunar:sky.uniforms.uMoonDir.value.toArray(),cloud:sky.uniforms.uCloud.value.toArray(),fog:[scene.fog.near,scene.fog.far],clock:document.querySelector('#clock').textContent}),models:()=>reviewBuildings.map(({id,name,source,glbFile})=>({id,name,source,glbFile})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,landscapes:landscapeStats,buildingLabels:buildingLabels.length,landmarkGlbs:landmarkGlbCount,furniturePlacements,focusGround(x,z,r,azimuth,elevation){
+    window.__uwReview={ai2Discoveries:()=>landmarks.filter(p=>p.observation&&p.elevationEvidence).map(p=>({name:p.name,x:p.x,z:p.z,osmId:p.osmId,observation:p.observation})),vehiclePoses:()=>cars.map(c=>({type:c.userData.type,position:c.position.toArray(),pitch:c.rotation.x,yaw:c.rotation.y,roll:c.rotation.z,order:c.rotation.order,ground:height(c.position.x,c.position.z)})),focusSlopeVehicle(){const c=cars.reduce((best,c)=>!best||Math.abs(c.rotation.x)+Math.abs(c.rotation.z)>Math.abs(best.rotation.x)+Math.abs(best.rotation.z)?c:best,null);if(!c)return false;reviewTarget={center:c.position.clone().add(new THREE.Vector3(0,.65,0)),r:9};frame(true);return true;},bridges:()=>[...bridgeDecks.values()].map(d=>({id:d.id,name:d.name,length:d.length,start:d.start,end:d.end,width:d.width})),focusBridge(id){const d=bridgeDecks.get(String(id));if(!d)return false;const x=(d.first[0]+d.last[0])/2,z=(d.first[1]+d.last[1])/2;reviewTarget={center:new THREE.Vector3(x,d.deck(x,z),z),r:d.length*.9};frame(true);return true;},streetWetness:()=>streetWetness.stats(),advanceWetness(seconds){if(!reviewMode||!Number.isFinite(seconds)||seconds<0||seconds>120)return false;streetWetness.update(seconds,weatherPreset==='rain'?.65:0);frame(true);return true;},weather(preset){if(!['clear','overcast','rain','snow'].includes(preset))return false;weatherPreset=preset;sky.setOvercast(preset!=='clear');frame(true);return true;},snow:()=>({visible:snowFX.mesh.visible,opacity:snowFX.mesh.material.opacity,flakes:snowFX.mesh.geometry.attributes.position.count,anchor:snowFX.mesh.position.toArray(),camera:camera.position.toArray()}),rain:()=>({visible:rainFX.mesh.visible,opacity:rainFX.mesh.material.opacity,streaks:rainFX.mesh.geometry.attributes.position.count/2,anchor:rainFX.mesh.position.toArray(),camera:camera.position.toArray()}),sky:()=>({name:sky.sky.name,shader:sky.sky.material.isShaderMaterial,centered:sky.sky.position.distanceTo(camera.position)<.001,solar:sky.uniforms.sunDir.value.toArray(),lunar:sky.uniforms.uMoonDir.value.toArray(),cloud:sky.uniforms.uCloud.value.toArray(),fog:[scene.fog.near,scene.fog.far],clock:document.querySelector('#clock').textContent}),models:()=>reviewBuildings.map(({id,name,source,glbFile})=>({id,name,source,glbFile})),terrain:terrain?{nx:terrain.grid?.nx,nz:terrain.grid?.nz,water:terrain.polygons?.map(p=>p.name),flowlines:terrain.flowlines}:null,landcover:landcoverStats,landscapes:landscapeStats,buildingLabels:buildingLabels.length,landmarkGlbs:landmarkGlbCount,furniturePlacements,aveWayfindingCount,aveWayfindingSites,focusGround(x,z,r,azimuth,elevation){
       if(![x,z,r,azimuth,elevation].every(Number.isFinite)||r<=0)return false;
       reviewTarget={center:new THREE.Vector3(x,height(x,z)+1,z),r,offset:[Math.sin(azimuth),elevation,Math.cos(azimuth)]};frame(true);return true;
     },focus(id){
