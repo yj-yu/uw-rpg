@@ -60,6 +60,14 @@ export function planAveWayfinding(world,terrain,dem,blocked){
   for(let i=1;i<r.points.length;i++){
    const p=r.points[i-1],q=r.points[i],len=Math.hypot(q[0]-p[0],q[1]-p[1]);if(len<.001)continue;
    segments.push({p,q,radius,walk:t.highway==='footway'&&t.footway==='sidewalk'});
+   // A sidewalk explicitly tagged on a motor way is rendered by buildStreets
+   // even without a separate footway. Match its 1.7 m strip and signed
+   // offset; never create a walking anchor from a fallback or sidewalk=separate.
+   // Keep the conservative full road envelope above, including bend joins.
+   if(m)for(const side of sidewalkSigns(t,false)){
+    const offset=side*(w/2+.85),dx=-(q[1]-p[1])/len*offset,dz=(q[0]-p[0])/len*offset;
+    segments.push({p:[p[0]+dx,p[1]+dz],q:[q[0]+dx,q[1]+dz],radius:.85,walk:true});
+   }
    if(!m||typeof t.name!=='string'||!t.name)continue;
    for(const [v,b] of [[p,q],[q,p]]){
     const k=v.join(',');if(!stations.has(k))stations.set(k,{p:v,legs:[]});
