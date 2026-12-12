@@ -1024,7 +1024,9 @@ function withFieldNotes(target) {
         notes.push(label+' final-leg heading differs from this mapped edge axis by '+Math.min(delta,180-delta)+'°.');
       }
       if(target.localEntryGuidance)
-        notes.push('Field task: compare contact-free candidate path headings with the mapped edge orientation, not shoreline access or water flow.');
+        notes.push(target.waterCheckStatus==='mapped-records'?
+          'Field task: compare contact-free candidate path headings with the mapped edge orientation, not shoreline access or water flow.':
+          'Desk research: compare the sampled path headings with the mapped edge orientation in the journal only; independent water checks are incomplete.');
       if(boundaryContacts.length)
         notes.push('Shoreline heading and distance comparisons withheld for boundary-contact entries; sampled elevations remain available for desk review.');
       // Compare distances to this one verified finite segment, not to an
@@ -1054,7 +1056,9 @@ function withFieldNotes(target) {
           '. This is an endpoint comparison, not continuous movement toward or away from water.');
       }
       if(target.localEntryGuidance)
-        notes.push('Field task: examine how contact-free candidate paths approach this fixed edge; distances are not a nearest-shoreline survey or water-access route.');
+        notes.push(target.waterCheckStatus==='mapped-records'?
+          'Field task: examine how contact-free candidate paths approach this fixed edge; distances are not a nearest-shoreline survey or water-access route.':
+          'Desk research: examine the sampled distances to this fixed edge in the journal only; independent water checks are incomplete.');
     }
     const difference=w.modelGroundMinusWaterMetres;
     notes.push('Model ground minus water elevation: '+difference.toFixed(1)+' m. This is not water depth.');
@@ -1094,7 +1098,9 @@ function withFieldNotes(target) {
       }
 
     }
-    notes.push(target.localEntryGuidance?
+    notes.push(target.localEntryGuidance && target.waterCheckStatus!=='mapped-records'?
+      'Desk research: compare the model ground and water elevation references in the journal only; independent water checks are incomplete. These samples do not predict flooding or water depth.':
+      target.localEntryGuidance?
       'Field task: compare the two elevation references where available. These model-route samples do not predict flooding or water depth.':
       'Field task: record the model ground and water elevation references without inferring a dry approach, flooding or water depth.');
   }else if(target.osmId===66775791){
