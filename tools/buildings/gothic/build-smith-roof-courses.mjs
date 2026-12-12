@@ -53,7 +53,7 @@ export function buildSmithRoofCourses(input,world,manifest){
  const p=i=>[0,1,2].map(k=>d.getFloat32(pv.byteOffset+12*i+4*k,true));
  const [e0,r0,f0,e1,r1,f1]=[0,3,6,9,12,15].map(p);
  fail([e0,f0,e1,f1].every(v=>Math.abs(v[1]-15.4)<1e-5)&&r0[1]===22&&r1[1]===22&&dist(sub(e1,e0),sub(r1,r0))<1e-5&&dist(sub(f1,f0),sub(r1,r0))<1e-5,'Native roof plane changed');
- const positions=[],normals=[],colors=[],indices=[],counts=[],skips=[];
+ const positions=[],normals=[],colors=[],indices=[],counts=[],skips=[],ridgeCounts=[];
  for(const [side,[a,b,c,e]] of [[e0,e1,r0,r1],[f0,f1,r0,r1]].entries()){
   const length=dist(a,b),slope=dist(a,c),v=sub(b,a),w=sub(c,a);
   let normal=cross(v,w);normal=mul(normal,(normal[1]>0?1:-1)/Math.hypot(...normal));
@@ -81,6 +81,25 @@ export function buildSmithRoofCourses(input,world,manifest){
     indices.push(...local.map(i=>i+offset));made++;
    }
   }
+  // Estimated ridge flashing in the untiled 130 mm ridge margin. Reuse roof material.
+  // Keep the apex at the native 22 m, and use an independent normal per cap face.
+  let caps=0;
+  const ridgeSegments=Math.ceil((length-.16)/.8);
+  for(let k=0;k<ridgeSegments;k++){
+   const x0=.08+(length-.16)*k/ridgeSegments+.003;
+   const x1=.08+(length-.16)*(k+1)/ridgeSegments-.003;
+   const pts=[point(x0,slope-.115,.025),point(x1,slope-.115,.025),point(x1,slope,0),point(x0,slope,0)];
+   fail(within(pts)&&pts.every(q=>q.every(Number.isFinite)&&q[1]<=22&&q[1]>21.8),'Ridge cap exceeds mapped roof');
+   const offset=positions.length/3,face=cross(sub(pts[1],pts[0]),sub(pts[2],pts[0]));
+   const sign=dot(face,normal)>0?1:-1;
+   const nn=mul(face,sign/Math.hypot(...face)).map(Math.fround);
+   const local=sign>0?[0,1,2,0,2,3]:[0,2,1,0,3,2];
+   for(let i=0;i<6;i+=3){const f=cross(sub(pts[local[i+1]],pts[local[i]]),sub(pts[local[i+2]],pts[local[i]]));fail(dot(f,nn)>1e-5&&dot(mul(f,1/Math.hypot(...f)),nn)>.99999,'Invalid ridge face')}
+   const tint=231+(k%5)*4;
+   for(const q of pts){positions.push(...q);normals.push(...nn);colors.push(tint,tint,tint,255)}
+   indices.push(...local.map(i=>i+offset));caps++;
+  }
+  ridgeCounts.push(caps);
   counts.push(made);skips.push(discarded);
  }
  fail(counts.every(n=>n>100)&&positions.length/3<65536,'Unexpected tile count');
@@ -110,5 +129,5 @@ export function buildSmithRoofCourses(input,world,manifest){
  const fresh=parse(out);
  fail(bin.every((v,i)=>v===fresh.bin[i])&&same(original.nodes,fresh.j.nodes)&&same(original.scenes,fresh.j.scenes)&&same(original.materials,fresh.j.materials)&&same(original.meshes[0].primitives,fresh.j.meshes[0].primitives.slice(0,6))&&same(original.accessors,fresh.j.accessors.slice(0,18))&&same(original.bufferViews,fresh.j.bufferViews.slice(0,18)),'Native mesh or placement changed');
  const baseTriangles=original.meshes[0].primitives.reduce((s,p)=>s+original.accessors[p.indices].count/3,0);
- return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,discardedOutside:skips,addedTriangles:indices.length/3,totalTriangles:baseTriangles+indices.length/3,vertices:count,nativeBytes:bin.length,bytes:out.length,addedPrimitive:1,reliefMeters:[.006,.045],estimated:true}};
+ return {out,report:{osmWay:118781383,center,ringPoints:ring.length-1,baseTriangles,tiles:counts.reduce((a,b)=>a+b,0),perSlope:counts,ridgeFaces:ridgeCounts,discardedOutside:skips,addedTriangles:indices.length/3,totalTriangles:baseTriangles+indices.length/3,vertices:count,nativeBytes:bin.length,bytes:out.length,addedPrimitive:1,reliefMeters:[.006,.045],estimated:true}};
 }
