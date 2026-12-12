@@ -594,6 +594,9 @@ export function storefrontVertices(plans,height,grid){
   // its gradient, with no change to the supporting wall or collision.
   const plinthLow=p.residential?header.map(v=>v*.70):palette.base;
   const plinthHigh=p.residential?header.map(v=>v*.88):palette.baseUpper;
+  // Continue the residential shell swatch beneath the raised masonry base.
+  // The sheltered underside is slightly darker than its exposed lower edge.
+  const baseReturn=p.residential?plinthLow.map(v=>v*.85):palette.baseReturn;
   const base=height(...p.center),top=base+Math.min(3.15,p.h-.15),margin=.25;
   if(!Number.isFinite(base)||!Number.isFinite(top)||p.len<=margin*2)continue;
   const dx=(p.q[0]-p.a[0])/p.len,dz=(p.q[1]-p.a[1])/p.len;
@@ -724,7 +727,7 @@ export function storefrontVertices(plans,height,grid){
       [frontB[0],b.y,frontB[1]],[frontA[0],a.y,frontA[1]]];
     for(const k of reverse?[0,2,1,0,3,2]:[0,1,2,0,2,3]){
      materialIndices[0].push(positions.length/3);
-     positions.push(...bottom[k]);colors.push(...palette.baseReturn);
+     positions.push(...bottom[k]);colors.push(...baseReturn);
     }
    }
    // A shallow level plinth trim uses the existing five-face metal profile.
