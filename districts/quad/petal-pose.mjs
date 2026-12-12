@@ -35,6 +35,14 @@ function petalXZ(row,fall,age) {
 // Scale its center clearance with its actual rendered size instead of
 // floating centimeter-scale petals 13 cm above the Seattle DEM.
 const contactClearance = size => .75 * size;
+// The root-contact module uses fixed radial directions. Precompute the
+// same eight angles once, not for every rotating petal near the ground.
+// Preserve multiplication order and exact Seattle DEM sample coordinates.
+const contactDirections=Array.from({length:8},(_,i)=>{
+  const a=i*Math.PI/4;
+  return [Math.cos(a),Math.sin(a)];
+});
+const contactRadii=[1,.5];
 const cycleEnds=new WeakMap();
 // The shared Three.js instance matrix stores Float32 values. Keep a bad
 // row or clock from poisoning it (the valid seeded Quad trajectories stay
@@ -123,8 +131,8 @@ export function posePetal(row,age,height,object) {
     // Only the existing near-contact gate performs these extra reads.
     // This is a bounded visual estimate, not exact triangle traversal.
     for(let i=0;i<8&&fade>0;i++){
-      const a=i*Math.PI/4,dx=Math.cos(a)*clearance,dz=Math.sin(a)*clearance;
-      for(const f of [1,.5]){
+      const [cx,cz]=contactDirections[i],dx=cx*clearance,dz=cz*clearance;
+      for(const f of contactRadii){
         const y=height(x+dx*f,z+dz*f);
         if(!Number.isFinite(y)){fade=0;break;}
         edgeFloor=Math.max(edgeFloor,y+clearance);
