@@ -331,3 +331,18 @@ test('fully occluded petals skip the mapped overlay query but visible petals sti
   assert.deepEqual(pose(row,age,flat).scale,[0,0,0]);
   assert.equal(calls,1);
 });
+
+test('fixed near-contact directions retain the exact ordered DEM probes',()=>{
+  const row={x:0,z:0,anchorY:8.6,phase:0,speed:.1,angle:.2,reach:3.6,size:.062};
+  const age=9.8,baseline=pose(row,age,()=>5),[x,,z]=baseline.position;
+  assert(baseline.scale[0]>0);
+  const probes=[];
+  const flat=(px,pz)=>{probes.push([px,pz]);return 5;};
+  assert.deepEqual(pose(row,age,flat),baseline);
+  const expected=[],clearance=.75*row.size;
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,dx=Math.cos(a)*clearance,dz=Math.sin(a)*clearance;
+    for(const f of [1,.5])expected.push([x+dx*f,z+dz*f]);
+  }
+  assert.deepEqual(probes.slice(-16),expected);
+});
