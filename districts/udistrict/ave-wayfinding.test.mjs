@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {streetVisualWidth} from '../../systems/streets.js';
-import {planAveWayfinding,addAveWayfinding,indexAveSegments,makeAveFurnitureBlocker} from './ave-wayfinding.mjs';
+import {planAveWayfinding,addAveWayfinding,indexAveSegments,makeAveFurnitureBlocker,avePoleGeometry} from './ave-wayfinding.mjs';
 import {makeTerrain,triangleHeight,verifyWorldTerrainCompatibility} from '../../systems/terrain.js';
 import {insideBuilding} from '../../systems/landmark-sites.js';
 const read=name=>JSON.parse(readFileSync(new URL('../../data/'+name,import.meta.url),'utf8'));
@@ -421,4 +421,23 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
   assert.deepEqual(plan({...world,roads:[...world.roads,bare]}),base);
   assert.deepEqual(plan({...world,roads:[...world.roads.slice(0,2),extra]}),[]);
  }
+}
+
+ // Both illustrative mounting collars are part of the same instanced pole.
+ // Test the actual geometry, not an extra scene object or collision shape.
+{
+ const g=avePoleGeometry(T),old=new T.CylinderGeometry(.047,.06,2.95,8);
+ g.computeBoundingBox();old.computeBoundingBox();
+ const near=(a,b)=>Math.abs(a-b)<1e-6;
+ assert.ok(near(g.boundingBox.min.y,old.boundingBox.min.y));
+ assert.ok(near(g.boundingBox.max.y,old.boundingBox.max.y));
+ const p=g.attributes.position,n=g.attributes.normal;
+ const radiusAt=y=>Math.max(...Array.from({length:p.count},(_,i)=>i)
+  .filter(i=>near(p.getY(i),y)).map(i=>Math.hypot(p.getX(i),p.getZ(i))));
+ for(const y of [2.42,2.68])for(const d of [-.02,.02])assert.ok(near(radiusAt(y+d-1.325),.073));
+ assert.ok(near(radiusAt(-1.475),.06));
+ assert.ok(near(radiusAt(1.475),.047));
+ assert.ok(near(g.boundingBox.max.x,.073)&&near(g.boundingBox.max.z,.073));
+ for(let i=0;i<p.count;i++)assert.ok([p.getX(i),p.getY(i),p.getZ(i),n.getX(i),n.getY(i),n.getZ(i)].every(Number.isFinite));
+ g.dispose();old.dispose();
 }
