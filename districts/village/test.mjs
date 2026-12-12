@@ -2393,3 +2393,31 @@ console.log('Full-width two-edge ribbon material fixtures: 7');
  for(const mesh of [bare,shaded]){mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();}
  console.log('Village ornamental blade cloud and normal hooks preserve the exact donor geometry');
 }
+
+// The cardinal grade probes extend to at least 0.5 m, beyond a .48 m
+// donor blade's footprint. An invalid probe must not become an upright
+// fallback just because the interior mesh contacts happen to be valid.
+{
+ const sites=[0,4,8].map(x=>({x,z:0,y:2,radius:.48,h:.6,turn:.3,tone:.8}));
+ const flat=()=>2,clear=()=>false;
+ const baseline=addVillageGardenTufts(T,new T.Scene(),sites,flat,clear);
+ assert(baseline&&baseline.count===3);
+ for(const bad of [NaN,Infinity,2.46,1.54]){
+  const height=(x,z)=>x===4.5&&z===0?bad:2;
+  const scene=new T.Scene(),mesh=addVillageGardenTufts(T,scene,sites,height,clear);
+  assert(mesh&&mesh.count===2);
+  assert.deepEqual(mesh.userData.sites,[sites[0],sites[2]]);
+  assert.equal(scene.children.length,1);
+  const actual=new T.Matrix4(),expected=new T.Matrix4();
+  for(const [i,j] of [[0,0],[1,2]]){
+   mesh.getMatrixAt(i,actual);baseline.getMatrixAt(j,expected);
+   assert.deepEqual(actual.elements,expected.elements);
+  }
+  mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();
+ }
+ const empty=new T.Scene();
+ assert.equal(addVillageGardenTufts(T,empty,[sites[1]],(x,z)=>x===4.5&&z===0?NaN:2,clear),null);
+ assert.equal(empty.children.length,0);
+ baseline.dispose();baseline.geometry.dispose();baseline.material.dispose();
+ console.log('Village blade batches reject failed cardinal DEM probes without moving valid instances');
+}
