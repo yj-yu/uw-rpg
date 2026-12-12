@@ -177,11 +177,50 @@ for(const b of hits){
    }
   }
   const pent=p.panels.filter(a=>a.allenPenthouse),core=pent.find(a=>a.allenPenthouse==='core'),cap=pent.find(a=>a.allenPenthouse==='cap');
-  assert.equal(pent.length,130);assert(core&&cap);
+  assert.equal(pent.length,142);assert(core&&cap);
   assert.equal(core.w,24);assert.equal(core.d,8);assert.equal(cap.w,24.24);assert.equal(cap.d,8.24);
   assert(Math.abs(core.y-core.ht/2-p.h)<1e-8);
   assert(Math.abs(cap.y+cap.ht/2-p.h-1.6)<1e-8);
   const pu=[Math.cos(core.angle),-Math.sin(core.angle)],pv=[Math.sin(core.angle),Math.cos(core.angle)];
+  const flash=pent.filter(q=>q.allenPenthouse.startsWith('baseFlashing'));
+  assert.equal(flash.length,4);
+  assert.equal(flash.filter(q=>q.allenPenthouse==='baseFlashingLong').length,2);
+  assert.equal(flash.filter(q=>q.allenPenthouse==='baseFlashingEnd').length,2);
+  for(const q of flash){
+   const u=(q.x-core.x)*pu[0]+(q.z-core.z)*pu[1],v=(q.x-core.x)*pv[0]+(q.z-core.z)*pv[1];
+   assert.equal(q.mat,'shade');assert.equal(q.ht,.04);assert.equal(q.d,.036);
+   assert(Math.abs(q.y-q.ht/2-p.h)<1e-8);
+   if(q.allenPenthouse==='baseFlashingLong'){
+    assert.equal(q.angle,core.angle);assert(Math.abs(q.w-core.w-.072)<1e-8);
+    assert(Math.abs(u)<1e-8&&Math.abs(Math.abs(v)-4.018)<1e-8);
+   }else{
+    assert(Math.abs(q.angle-core.angle-Math.PI/2)<1e-8);assert.equal(q.w,core.d);
+    assert(Math.abs(v)<1e-8&&Math.abs(Math.abs(u)-12.018)<1e-8);
+   }
+   for(const a of pent.filter(q=>q.allenPenthouse==='seam'))
+    assert(q.y+q.ht/2<=a.y-a.ht/2+1e-8);
+  }
+  const covers=pent.filter(q=>q.allenPenthouse.startsWith('cornerCover'));
+  assert.equal(covers.length,8);
+  assert.equal(covers.filter(q=>q.allenPenthouse==='cornerCoverLong').length,4);
+  assert.equal(covers.filter(q=>q.allenPenthouse==='cornerCoverEnd').length,4);
+  const cornerBounds=q=>{
+   const u=(q.x-core.x)*pu[0]+(q.z-core.z)*pu[1],v=(q.x-core.x)*pv[0]+(q.z-core.z)*pv[1];
+   const end=Math.abs(q.angle-core.angle)>1;
+   const a=(end?q.d:q.w)/2,b=(end?q.w:q.d)/2;
+   return [u-a,u+a,v-b,v+b,q.y-q.ht/2,q.y+q.ht/2];
+  };
+  for(const q of covers){
+   const c=cornerBounds(q);
+   assert.equal(q.mat,'shade');assert.equal(q.ht,1.44);
+   assert(Math.abs(c[4]-p.h-.04)<1e-8);
+   assert(Math.abs(c[5]-(cap.y-cap.ht/2))<1e-8);
+   assert(c[0]>=-12.036-1e-8&&c[1]<=12.036+1e-8&&c[2]>=-4.036-1e-8&&c[3]<=4.036+1e-8);
+   for(const a of pent.filter(a=>a!==q)){
+    const b=cornerBounds(a);
+    assert(![0,2,4].every(i=>Math.min(c[i+1],b[i+1])-Math.max(c[i],b[i])>1e-8));
+   }
+  }
   for(const a of pent.filter(q=>q.allenPenthouse==='seam')){
    const u=(a.x-core.x)*pu[0]+(a.z-core.z)*pu[1],v=(a.x-core.x)*pv[0]+(a.z-core.z)*pv[1];
    assert(Math.abs(Math.abs(u)-12.018)<1e-7||Math.abs(Math.abs(v)-4.018)<1e-7);
@@ -1851,6 +1890,21 @@ for(const b of hits){
    const fascia=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.18&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-(box.y-(box.ht-.08)/2-.04))<1e-7);
    assert.equal(fascia.length,1);assert(Math.abs(fascia[0].w-box.w-.101)<1e-7);
+   const drip=p.panels.filter(q=>q.iebPopoutDrip&&q.angle===box.angle&&
+    Math.abs(along(q))<1e-7&&Math.abs(q.y+q.ht/2-fascia[0].y+fascia[0].ht/2)<1e-7);
+   assert.equal(drip.length,1);
+   const lip=drip[0],f=fascia[0];
+   assert.equal(lip.mat,'iebTrim');assert.equal(lip.ht,.03);assert.equal(lip.d,.07);
+   assert(Math.abs(lip.w-f.w+.04)<1e-7);
+   assert(Math.abs(normal(lip)+lip.d/2-normal(f)-f.d/2+.02)<1e-7);
+   const dripReturns=p.panels.filter(q=>q.iebPopoutDripReturn&&q.angle===box.angle&&Math.abs(q.y-lip.y)<1e-7&&Math.abs(along(q))<f.w/2&&Math.abs(normal(q)+q.d/2-(normal(lip)-lip.d/2))<1e-7).sort((a,b)=>along(a)-along(b));
+   assert.equal(dripReturns.length,2);
+   for(const [i,q] of dripReturns.entries()){
+    assert.equal(q.mat,"iebTrim");assert.equal(q.w,.03);assert.equal(q.ht,.03);
+    assert(Math.abs(along(q)-(i?1:-1)*(f.w/2-.035))<1e-7);
+    assert(Math.abs(normal(q)-q.d/2-(normal(f)-f.d/2+.02))<1e-7);
+    assert(Math.abs(normal(q)+q.d/2-(normal(lip)-lip.d/2))<1e-7);
+   }
    const head=p.panels.filter(q=>q.mat==='iebTrim'&&q.ht===.10&&Math.abs(q.d-.5675)<1e-7&&q.angle===box.angle&&
     Math.abs(along(q))<1e-7&&Math.abs(normal(q)-.03875)<1e-7&&Math.abs(q.y-box.y-(box.ht-.08)/2)<1e-7);
    assert.equal(head.length,1);
@@ -1883,7 +1937,64 @@ for(const b of hits){
   const atrium=p.panels.filter(a=>a.pointAtrium);
   const ap=atrium.filter(a=>a.pointAtrium==='pane'),ac=atrium.filter(a=>a.pointAtrium==='cable');
   const clips=atrium.filter(a=>a.pointAtrium==='clip'),rails=atrium.filter(a=>a.pointAtrium==='rail');
-  assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(rails.length,5);
+  const arms=atrium.filter(a=>a.pointAtrium==='clipArm');
+  const seals=atrium.filter(a=>a.pointAtrium==='sillSeal');
+  assert.equal(seals.length,1);
+  const seal=seals[0],atriumFH=p.h/6;
+  assert.equal(seal.mat,'black');assert.equal(seal.ht,.012);assert.equal(seal.d,.06);
+  assert(Math.abs(seal.y-seal.ht/2-atriumFH)<1e-8);
+  assert(Math.abs(seal.y+seal.ht/2-(atriumFH+.012))<1e-8);
+  const firstRow=ap.filter(a=>Math.abs(a.y-1.5*atriumFH)<1e-8);
+  assert.equal(firstRow.length,6);
+  const su=a=>(a.x-seal.x)*Math.cos(seal.angle)-(a.z-seal.z)*Math.sin(seal.angle);
+  const sv=a=>(a.x-seal.x)*Math.sin(seal.angle)+(a.z-seal.z)*Math.cos(seal.angle);
+  assert(Math.abs(Math.min(...firstRow.map(a=>su(a)-a.w/2))+seal.w/2)<1e-8);
+  assert(Math.abs(Math.max(...firstRow.map(a=>su(a)+a.w/2))-seal.w/2)<1e-8);
+  for(const a of firstRow){
+   assert.equal(a.angle,seal.angle);
+   assert(Math.abs(a.y-a.ht/2-(seal.y+seal.ht/2))<1e-8);
+   assert(Math.abs(sv(a)+.02)<1e-8);
+  }
+  const verticalSeals=atrium.filter(a=>a.pointAtrium==='verticalSeal');
+  assert.equal(verticalSeals.length,25);
+  for(const j of verticalSeals){
+   assert.equal(j.mat,'black');assert.equal(j.w,.024);assert.equal(j.d,.06);
+   const u=x=>(x.x-j.x)*Math.cos(j.angle)-(x.z-j.z)*Math.sin(j.angle);
+   const v=x=>(x.x-j.x)*Math.sin(j.angle)+(x.z-j.z)*Math.cos(j.angle);
+   const neighbors=ap.filter(x=>x.angle===j.angle&&Math.abs(u(x))<x.w/2+.013&&Math.abs(x.y-j.y)<.2);
+   assert.equal(neighbors.length,2);
+   for(const x of neighbors){
+    assert(Math.abs(Math.abs(u(x))-x.w/2-j.w/2)<1e-7);
+    assert(Math.abs(j.y-j.ht/2-(x.y-x.ht/2))<1e-7);
+    assert(Math.abs(j.y+j.ht/2-Math.min(x.y+x.ht/2,p.h-.36))<1e-7);
+   }
+   for(const x of p.panels){
+    if(x===j||x.angle!==j.angle)continue;
+    assert(Math.abs(u(x))+1e-7>=(x.w+j.w)/2||
+     Math.abs(v(x))+1e-7>=(x.d+j.d)/2||
+     Math.abs(x.y-j.y)+1e-7>=(x.ht+j.ht)/2);
+   }
+  }
+  const sideSeals=atrium.filter(a=>a.pointAtrium==='sideSeal');
+  assert.equal(sideSeals.length,2);
+  const sideOrder=sideSeals.slice().sort((a,b)=>su(a)-su(b));
+  for(let i=0;i<2;i++){
+   const q=sideOrder[i],side=i===0?-1:1;
+   assert.equal(q.mat,'black');assert.equal(q.angle,seal.angle);
+   assert.equal(q.w,.012);assert.equal(q.d,seal.d);
+   assert(Math.abs(su(q)-side*(seal.w/2+q.w/2))<1e-8);
+   assert(Math.abs(sv(q))<1e-8);
+   assert(Math.abs(q.y-q.ht/2-atriumFH)<1e-8);
+   assert(Math.abs(q.y+q.ht/2-(p.h-.36))<1e-8);
+   // Same-plane existing panels must not interpenetrate the new seal.
+   for(const a of p.panels){
+    if(a===q||a.angle!==q.angle)continue;
+    assert(Math.abs(su(a)-su(q))+1e-7>=(a.w+q.w)/2||
+     Math.abs(sv(a)-sv(q))+1e-7>=(a.d+q.d)/2||
+     Math.abs(a.y-q.y)+1e-7>=(a.ht+q.ht)/2);
+   }
+  }
+  assert.equal(ap.length,30);assert.equal(ac.length,12);assert.equal(clips.length,120);assert.equal(arms.length,240);assert.equal(rails.length,5);
   // One recessed backing covers all internal vertical seams without moving panes.
   const backings=atrium.filter(a=>a.pointAtrium==='backing');
   assert.equal(backings.length,1);
@@ -1903,7 +2014,7 @@ for(const b of hits){
   for(const q of rails)assert(back.d/2<bv(q)+q.d/2);
   // Each continuous dark joint covers exactly the six panes of its own row.
   for(const q of rails){
-   const row=ap.filter(a=>a.angle===q.angle&&Math.abs(q.y-a.y-p.h/12+(a.y+a.ht/2>p.h-.02?.012:0))<1e-8);
+   const row=ap.filter(a=>a.angle===q.angle&&Math.abs(q.y-a.y-p.h/12+(a.y+a.ht/2>p.h-.02?.006:0))<1e-8);
    assert.equal(row.length,6);
    const u=a=>(a.x-q.x)*Math.cos(q.angle)-(a.z-q.z)*Math.sin(q.angle);
    const left=Math.min(...row.map(a=>u(a)-a.w/2)),right=Math.max(...row.map(a=>u(a)+a.w/2));
@@ -1918,8 +2029,8 @@ for(const b of hits){
    const pair=ac.filter(q=>nearby(q,.05)&&q.y-q.ht/2<=a.y-a.ht/2+1e-8&&q.y+q.ht/2>=a.y+a.ht/2-1e-8);
    const fasteners=clips.filter(q=>nearby(q,.08)&&Math.abs(q.y-a.y)<a.ht/2);
    const roofPane=a.y+a.ht/2>p.h-.02;
-   const rail=rails.filter(q=>q.angle===a.angle&&Math.abs(outward(q)-.02)<1e-8&&Math.abs(along(q))+a.w/2<=q.w/2+1e-8&&Math.abs(q.y-a.y-p.h/12+(roofPane?.012:0))<1e-8);
-   assert(rail.every(q=>q.mat==='black'&&q.ht===.024&&q.d===.06&&q.y+q.ht/2<=p.h+1e-8&&outward(q)+q.d/2<a.d/2));
+   const rail=rails.filter(q=>q.angle===a.angle&&Math.abs(outward(q)-.02)<1e-8&&Math.abs(along(q))+a.w/2<=q.w/2+1e-8&&Math.abs(q.y-a.y-p.h/12+(roofPane?.006:0))<1e-8);
+   assert(rail.every(q=>q.mat==='black'&&q.ht===(roofPane?.012:.024)&&q.d===.06&&q.y+q.ht/2<=p.h+1e-8&&outward(q)+q.d/2<a.d/2&&Math.abs(q.y-q.ht/2-(a.y+a.ht/2))<1e-8));
    assert.equal(pair.length,2);assert.equal(fasteners.length,4);assert.equal(rail.length,1);
    for(const c of pair){
     const neighbors=ap.filter(q=>q!==a&&Math.abs(q.y-a.y)<1e-8);
@@ -1935,9 +2046,18 @@ for(const b of hits){
     assert.equal(matching.length,2);
     assert(matching.every(q=>Math.abs(Math.abs(q.y-a.y)-a.ht*.39)<1e-8));
     for(const q of matching){
-     assert.equal(q.w,.09);assert.equal(q.ht,.09);assert.equal(q.d,.05);
+     assert.equal(q.w,.036);assert.equal(q.ht,.09);assert.equal(q.d,.05);
      assert(Math.abs(outward(q)-q.d/2-a.d/2)<1e-8);
      assert(outward(q)-q.d/2<outward(c)+c.d/2);
+     const wings=arms.filter(z=>nearby(z,.08)&&Math.abs(z.y-q.y)<1e-8&&Math.abs(Math.abs(along(z)-along(q))-.0315)<1e-8);
+     assert.equal(wings.length,2);
+     for(const wing of wings){
+      assert.equal(wing.mat,q.mat);assert.equal(wing.w,.027);assert.equal(wing.ht,.036);assert.equal(wing.d,q.d);
+      assert(Math.abs(Math.abs(along(wing)-along(q))-wing.w/2-q.w/2)<1e-8);
+      assert(Math.abs(Math.abs(along(wing)-along(q))+wing.w/2-.045)<1e-8);
+      assert(Math.abs(along(wing))+wing.w/2<=a.w/2+1e-8);
+      assert(Math.abs(wing.y-a.y)+wing.ht/2<=a.ht/2+1e-8);
+     }
     }
    }
   }
@@ -2312,7 +2432,8 @@ for(const b of hits){
    }
   }
   const roof=p.panels.filter(a=>a.roofFixture),modules=roof.filter(a=>a.mat==='pv');
-  assert.equal(modules.length,286);assert.equal(roof.length,286*7);
+  assert.equal(modules.length,286);assert.equal(roof.length,286*9);
+  assert.equal(roof.filter(q=>q.lsbPVBallast).length,572);
   const clearance=(x,z)=>{
    let inside=false,min=Infinity;
    for(let i=0,j=p.ring.length-1;i<p.ring.length;j=i++){
@@ -2342,10 +2463,22 @@ for(const b of hits){
     const v=(q.x-a.x)*nx+(q.z-a.z)*nz,dy=q.y-a.y;
     assert(Math.abs(v*Math.sin(a.pitch)+dy*Math.cos(a.pitch)-.036)<1e-8);
    }
+   const feet=nearby.filter(q=>q.lsbPVBallast);
+   assert.equal(feet.length,2);
    for(const q of supports){
     const v=(q.x-a.x)*nx+(q.z-a.z)*nz;
-    assert(Math.abs(q.y-q.ht/2-p.h)<1e-8);
+    assert(Math.abs(q.y-q.ht/2-p.h-.035)<1e-8);
     assert(Math.abs(q.y+q.ht/2-(a.y-v*Math.tan(a.pitch)-a.ht/2/Math.cos(a.pitch)))<1e-8);
+    const pads=feet.filter(z=>Math.hypot(z.x-q.x,z.z-q.z)<1e-8);
+    assert.equal(pads.length,1);
+    const pad=pads[0];
+    assert.equal(pad.mat,'plinth');assert.equal(pad.angle,q.angle);
+    assert.equal(pad.w,.95);assert.equal(pad.d,.20);assert.equal(pad.ht,.035);
+    assert(Math.abs(pad.y-pad.ht/2-p.h)<1e-8);
+    assert(Math.abs(pad.y+pad.ht/2-(q.y-q.ht/2))<1e-8);
+    assert(pad.w>=q.w&&pad.d>=q.d);
+    for(const u of [-pad.w/2,pad.w/2])for(const v of [-pad.d/2,pad.d/2])
+     assert(clearance(pad.x+ux*u+nx*v,pad.z+uz*u+nz*v));
    }
   }
   const custom=p.panels.filter(a=>a.mat==='metal'&&a.w===.105&&a.d===.22);
@@ -2662,6 +2795,11 @@ for(const b of hits){
   assert(value(mat.roughnessMap,80,16)<value(mat.roughnessMap,16,16));
   assert(value(mat.bumpMap,16,0)<value(mat.bumpMap,16,16));
   assert.equal(value(mat.bumpMap,32,48),45);
+  const sample=(t,x0)=>{const a=[];for(let y=6;y<26;y++)for(let x=x0+6;x<x0+58;x++)a.push(value(t,x,y));return a;};
+  const span=a=>Math.max(...a)-Math.min(...a);
+  assert(span(sample(mat.bumpMap,0))>span(sample(mat.bumpMap,64)));
+  assert(span(sample(mat.roughnessMap,0))>span(sample(mat.roughnessMap,64)));
+  assert(new Set(sample(mat.bumpMap,0)).size>8);
   const {position:pos,normal,uv}=shell.geometry.attributes;
   let sides=0;
   for(let i=0;i<pos.count;i++)if(Math.abs(normal.getY(i))<=.001){
@@ -2872,6 +3010,21 @@ for(const b of hits){
    assert(Math.abs(glassAttributes.color.getY(i)-expected.g)<1e-6);
    assert(Math.abs(glassAttributes.color.getZ(i)-expected.b)<1e-6);
   }
+  // Atrium keeps its full base colour; ordinary upper glazing has five
+  // bounded neutral tones, stable along a vertical bay. No extra draw batch.
+  assert.equal(glazing.instanceColor?.count,glassPlan.length);
+  const glassTint=new T.Color(),glassLevels=new Set();
+  let atriumTintCount=0;
+  glassPlan.forEach((a,i)=>{
+   const hash=(Math.imul(Math.round(a.x*100),0x45d9f3b)^Math.imul(Math.round(a.z*100),0x119de1f3))>>>0;
+   const expected=a.pointAtrium==='pane'?1:.88+(hash%5)*.02;
+   glazing.getColorAt(i,glassTint);
+   assert(Math.abs(glassTint.r-expected)<1e-6);
+   assert.equal(glassTint.r,glassTint.g);assert.equal(glassTint.g,glassTint.b);
+   if(a.pointAtrium==='pane')atriumTintCount++;
+   else glassLevels.add(glassTint.r);
+  });
+  assert.equal(atriumTintCount,30);assert.equal(glassLevels.size,5);
   const glassMatrix=new T.Matrix4(),glassObject=new T.Object3D();
   for(let i=0;i<glassPlan.length;i++){
    const a=glassPlan[i];glassObject.position.set(a.x,a.y,a.z);

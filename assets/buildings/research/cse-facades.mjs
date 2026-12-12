@@ -297,6 +297,16 @@ export function researchPlan(b) {
       // The photographed lower black fascia is deeper than the top rail.
       // Extend downward only; the existing glazing and upper contact stay fixed.
       add("iebTrim",t,cy-ht/2-.04,capWidth,.18,capDepth,capOffset);
+      // Estimated recessed drip edge under the projecting metal fascia.
+      // Keep its front and side edges inside the existing cap envelope.
+      add("iebTrim",t,cy-ht/2-.145,capWidth-.04,.03,.07,capFront-.055);
+      panels.at(-1).iebPopoutDrip=true;
+      // Estimated side returns meet the front drip without overlapping it.
+      const dripBack=capBack+.02,dripEnd=capFront-.09;
+      for(const side of [-1,1]){
+       add("iebTrim",t+side*(capWidth/2-.035),cy-ht/2-.145,.03,.03,dripEnd-dripBack,(dripBack+dripEnd)/2);
+       panels.at(-1).iebPopoutDripReturn=true;
+      }
      }else if(broad||door){
       // The wide flush glazing receives a dark perimeter as well as a center
       // mullion. Reuse the existing trim batch and keep the pane unchanged.
@@ -507,8 +517,15 @@ export function researchPlan(b) {
        }
        for(const level of [-1,1]){
         // Seat the estimated point fitting on the glass face while retaining cable contact.
-        add("metal",t+side*w*.35,cy+level*gh*.39,.09,.09,.05,.15);
+        const clipT=t+side*w*.35,clipY=cy+level*gh*.39;
+        // Illustrative spider fitting: preserve its 90 mm envelope and
+        // contact planes; narrower stem and two fitted arms replace the block.
+        add("metal",clipT,clipY,.036,.09,.05,.15);
         panels.at(-1).pointAtrium="clip";
+        for(const arm of [-1,1]){
+         add("metal",clipT+arm*.0315,clipY,.027,.036,.05,.15);
+         panels.at(-1).pointAtrium="clipArm";
+        }
        }
       }
      }else if(copper){
@@ -619,10 +636,33 @@ export function researchPlan(b) {
         const low=fh+.012,high=h-.012;
         add("black",(first+last)*bay/2,(low+high)/2,(last-first)*bay-.024,high-low,.04,.04);
         panels.at(-1).pointAtrium="backing";
+        // Recessed half-joints at the two outer bay boundaries. Stop at
+        // the existing 360 mm roof edge cap, rather than intersecting it.
+        const sealTop=h-.36;
+        for(const side of [-1,1]){
+         const edgeT=side<0?first*bay+.006:last*bay-.006;
+         add("black",edgeT,(fh+sealTop)/2,.012,sealTop-fh,.06,.09);
+         panels.at(-1).pointAtrium="sideSeal";
+        }
        }
-       add("black",(first+last)*bay/2,y+fh-(f===profile.floors-1?.012:0),
-        (last-first)*bay-.024,.024,.06,.09);
+       // Fit the five internal vertical silicone joints between adjacent
+       // panes. The last row stops beneath the existing roof cap.
+       const jointLow=y+.012,jointHigh=Math.min(y+fh-.012,h-.36);
+       for(let k=first+1;k<last;k++){
+        add("black",k*bay,(jointLow+jointHigh)/2,.024,jointHigh-jointLow,.06,.09);
+        panels.at(-1).pointAtrium="verticalSeal";
+       }
+       const top=f===profile.floors-1;
+       // Internal joints span 24 mm; the roof and sill terminate in
+       // 12 mm half-joints so neither overlaps the adjacent glass.
+       add("black",(first+last)*bay/2,y+fh-(top?.006:0),
+        (last-first)*bay-.024,top?.012:.024,.06,.09);
        panels.at(-1).pointAtrium="rail";
+       if(f===1){
+        add("black",(first+last)*bay/2,fh+.006,
+         (last-first)*bay-.024,.012,.06,.09);
+        panels.at(-1).pointAtrium="sillSeal";
+       }
       }
      }else if(solar&&f>=2){
       // The south elevation has continuous pale metal bands across the
@@ -1363,7 +1403,14 @@ export function researchPlan(b) {
    for(const s of [-1,1]){rail(s*(lsb?.488:.513),0,.024,depth);rail(0,s*(lsb?.968:.838),lsb?.952:1.002,.024);}
    for(const s of [-.55,.55]){
     const ht=.15-s*Math.tan(pitch)-.03/Math.cos(pitch);
-    panels.push({mat:lsb?"black":"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:lsb?.91:.96,ht,d:.12,angle,roofFixture:true});
+    if(lsb){
+     // UW-Solar documents penetrationless ballasted racks, not their dimensions.
+     // A shallow concrete foot fits under the existing dark support; keep its
+     // original upper contact plane and module layout, using the plinth batch.
+     const foot=.035;
+     panels.push({mat:"plinth",x:x+nx*s,y:h+foot/2,z:z+nz*s,w:.95,ht:foot,d:.20,angle,roofFixture:true,lsbPVBallast:true});
+     panels.push({mat:"black",x:x+nx*s,y:h+(ht+foot)/2,z:z+nz*s,w:.91,ht:ht-foot,d:.12,angle,roofFixture:true});
+    }else panels.push({mat:"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:.96,ht,d:.12,angle,roofFixture:true});
    }
   }
  }
@@ -1464,6 +1511,21 @@ export function researchPlan(b) {
    const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,x:(u+a)*ux+(v+b)*nx,y:h+y,z:(u+a)*uz+(v+b)*nz,w,ht,d,angle:angle+rot,roofFixture:true,allenPenthouse:kind});
    part("metal",0,0,.74,w,1.48,d,0,"core");
    part("metal",0,0,1.54,w+.24,.12,d+.24,0,"cap");
+   // Continuous folded base flashing closes the 40 mm gap beneath the
+   // raised standing seams. Estimated detail; reuse the dark metal batch.
+   // Long strips span the corners; end strips meet them without overlap.
+   const toe=.036;
+   for(const side of [-1,1]){
+    part("shade",0,side*(d/2+toe/2),.02,w+2*toe,.04,toe,0,"baseFlashingLong");
+    part("shade",side*(w/2+toe/2),0,.02,d,.04,toe,Math.PI/2,"baseFlashingEnd");
+   }
+   // Folded corner covers join the toe flashing to the cap without
+   // coincident outer faces. Estimated construction, not a surveyed detail.
+   const cornerLeg=.09;
+   for(const su of [-1,1])for(const sv of [-1,1]){
+    part("shade",su*(w/2+(toe-cornerLeg)/2),sv*(d/2+toe/2),.76,cornerLeg+toe,1.44,toe,0,"cornerCoverLong");
+    part("shade",su*(w/2+toe/2),sv*(d/2-cornerLeg/2),.76,cornerLeg,1.44,toe,Math.PI/2,"cornerCoverEnd");
+   }
    // Narrow raised standing seams, estimated rhythm, no borrowed photo texture.
    for(const side of [-1,1]){
     const longCount=Math.round(w/.5),shortCount=Math.round(d/.5);
@@ -1811,11 +1873,16 @@ function iebMasonry(T,wall){
   const row=Math.floor(y/32),u=(x+(row%2)*32)%width,col=Math.floor(u/64);
   const joint=y%32<3||u%64<2;
   const honed=(col+row*3)%5===1;
-  const tone=((col*11+row*7)%17)-8,grain=((x*13+y*17+x*y*3)%9)-4;
-  const rgb=joint?[103,91,83]:honed?[83+tone,65+tone,59+tone]:[126+tone+grain,95+tone+grain,79+tone+grain];
+  const tone=((col*11+row*7)%17)-8;
+  // Independent pixel and coarse-cell hashes avoid the former repeating modulo
+  // lattice. Rug field brick has more relief than the honed dark units.
+  const noise=(u,v)=>{let h=Math.imul(u+1,0x45d9f3b)^Math.imul(v+1,0x119de1f3);h=Math.imul(h^(h>>>16),0x45d9f3b);return ((h^(h>>>16))>>>0)%17-8;};
+  const grain=Math.round(noise(x,y)*.5+noise(x>>2,y>>2)*.5);
+  const fine=Math.round(grain*.25);
+  const rgb=joint?[103,91,83]:honed?[83+tone+fine,65+tone+fine,59+tone+fine]:[126+tone+grain,95+tone+grain,79+tone+grain];
   const edge=Math.min(y%32-3,31-y%32,u%64-2,63-u%64);
-  const value=joint?45:edge===0?148:honed?211:216+grain*3;
-  const rough=joint?240:honed?133:230;
+  const value=joint?45:edge===0?148:honed?211+fine:216+grain*3;
+  const rough=joint?240:honed?133+fine:230+grain;
   const i=(y*width+x)*4;
   colors.set([...rgb,255],i);heights.set([value,value,value,255],i);roughness.set([rough,rough,rough,255],i);
  }
@@ -2130,6 +2197,15 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
     o.rotation.set(p.pitch||0,p.angle+(soffit?Math.PI/2:0),p.roll||0,'YXZ');
     o.scale.set(soffit?p.d:p.w,p.ht,soffit?p.w:p.d);
     o.updateMatrix();m.setMatrixAt(i,o.matrix);
+    // Vitro documents low-iron point-supported glass in the northeast atrium.
+    // Keep its lighter existing palette; gently vary the ordinary upper glazing
+    // in linear colour space using the existing instanced timber tint technique.
+    // This is an opaque artistic cue, not measured transmission or reflection.
+    if(profile.kind==="lsb"&&key==="lsbGlass"){
+     const hash=(Math.imul(Math.round(p.x*100),0x45d9f3b)^Math.imul(Math.round(p.z*100),0x119de1f3))>>>0;
+     const tone=p.pointAtrium==="pane"?1:.88+(hash%5)*.02;
+     m.setColorAt(i,new T.Color(tone,tone,tone));
+    }
     // Natural timber panels vary slightly in tone. Stable metric-coordinate
     // hashing avoids flicker or changing existing panels when a bay is added.
     // Keep canopy boards in the same batch and preserve their grain direction.
