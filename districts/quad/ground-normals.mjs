@@ -52,6 +52,7 @@ export function applyQuadGroundNormals(T, geometry, ground) {
 // do not quantize, flatten or replace the shared KAIST-derived DEM.
 // Float32 validation matters because Three's position buffer uses Float32.
 export function stageQuadGroundHeights(pos,height,bias) {
+  if(!Number.isFinite(bias))return null;
   const out=new Float32Array(pos.count);
   const samples=new Map();
   for(let i=0;i<pos.count;i++){
@@ -60,7 +61,10 @@ export function stageQuadGroundHeights(pos,height,bias) {
     let column=samples.get(x);
     if(!column)samples.set(x,column=new Map());
     if(!column.has(z)){
-      const y=Math.fround(height(x,z)+bias);
+      // Reject missing/non-numeric DEM samples before JS addition can coerce them.
+      const elevation=height(x,z);
+      if(!Number.isFinite(elevation))return null;
+      const y=Math.fround(elevation+bias);
       if(!Number.isFinite(y))return null;
       column.set(z,y);
     }
