@@ -2774,7 +2774,32 @@ for(const b of hits){
   const shell=m.children.find(c=>!c.isInstancedMesh),map=shell.material[1].map;
   assert(map&&map.isDataTexture);assert.equal(map.image.width,256);assert.equal(map.image.height,128);
   assert.equal(shell.material[1].color.getHex(),0xffffff);
-  assert.equal(shell.material[0].color.getHex(),0x52595d);
+  const cap=shell.material[0];
+  assert.equal(cap.name,'Allen dark roof membrane');
+  assert.equal(cap.color.getHex(),0xffffff);
+  assert.equal(cap.roughness,.9);assert.equal(cap.bumpScale,.001);
+  assert(cap.map.isDataTexture&&cap.bumpMap.isDataTexture);
+  for(const t of [cap.map,cap.bumpMap]){
+   assert.equal(t.image.width,128);assert.equal(t.image.height,128);
+   assert.equal(t.repeat.x,1/2.56);assert.equal(t.repeat.y,1/2.56);
+   assert.equal(t.wrapS,T.RepeatWrapping);assert.equal(t.wrapT,T.RepeatWrapping);
+   assert(t.generateMipmaps);
+  }
+  assert.equal(cap.map.colorSpace,T.SRGBColorSpace);
+  assert.equal(cap.bumpMap.colorSpace,T.NoColorSpace);
+  for(let i=0;i<cap.map.image.data.length;i+=4){
+   const a=cap.map.image.data;
+   assert(a[i]>=69&&a[i]<=87);
+   assert.equal(a[i+1],a[i]+7);assert.equal(a[i+2],a[i]+11);assert.equal(a[i+3],255);
+  }
+  const {position,normal,uv}=shell.geometry.attributes;
+  let roofUVs=0;
+  for(let i=0;i<position.count;i++)if(Math.abs(normal.getY(i))>.999){
+   assert(Math.abs(uv.getX(i)-position.getX(i))<1e-6);
+   assert(Math.abs(uv.getY(i)-position.getZ(i))<1e-6);roofUVs++;
+  }
+  assert(roofUVs>0);
+  assert(m.children.filter(c=>c.isInstancedMesh).every(c=>c.material!==cap));
   assert.equal(map.wrapS,T.RepeatWrapping);assert.equal(map.wrapT,T.RepeatWrapping);
   assert.equal(map.colorSpace,T.SRGBColorSpace);assert.equal(map.generateMipmaps,true);
   assert(Math.abs(map.repeat.x-1/.92)<1e-8);assert(Math.abs(map.repeat.y-1/.304)<1e-8);

@@ -1978,8 +1978,11 @@ function gatesRoofAggregate(T,material,membrane=false){
   // Use a low-contrast original membrane approximation, not copied pixels.
   // The periodic lap seam (2.56 m repeat) is an illustrative material cue.
   if(membrane){
-   const seam=Math.min(x,size-x)<=1, tone=196+Math.round(grain/5)-(seam?8:0);
-   colors.set([tone,tone,tone-2,255],i);
+   const seam=Math.min(x,size-x)<=1, dark=membrane==="dark";
+   const grainTone=Math.round(grain/5)-(seam?8:0);
+   // Preserve Allen’s prior dark blue-grey roof palette; seams are estimated.
+   const tone=(dark?82:196)+grainTone;
+   colors.set(dark?[tone,tone+7,tone+11,255]:[tone,tone,tone-2,255],i);
    const h=seam?140:128+Math.round(grain/4);height.set([h,h,h,255],i);
   }else{
    colors.set([v,v-4,v-11,255],i);
@@ -2137,6 +2140,8 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  // Keep roof finish separate from the existing dark roof fixtures.
  const lsbCap=profile.kind==="lsb"?mat("roof").clone():null;
  if(lsbCap){lsbCap.name="LSB pale roof membrane";lsbCap.roughness=.96;gatesRoofAggregate(T,lsbCap,true);}
+ const allenCap=profile.kind==="allen"?mat("roof").clone():null;
+ if(allenCap){allenCap.name="Allen dark roof membrane";gatesRoofAggregate(T,allenCap,"dark");}
  if(profile.kind==="gates"){
   gatesRoofAggregate(T,mat("gatesRoof"));
   // Grooved finishes use recessed geometry instead of a duplicate bump map.
@@ -2147,9 +2152,9 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
   const shape=new T.Shape();outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const shell=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});shell.rotateX(-Math.PI/2);
   if(profile.kind==="allen"||profile.kind==="ieb")metricMasonryUV(shell,base);
-  // Gates aggregate and LSB membrane caps use metric X/Z projection.
+  // Gates aggregate, Allen and LSB membrane caps use metric X/Z projection.
   // Keep the same tile scale across roof triangles.
-  if((profile.kind==="gates"&&cap===mat("gatesRoof"))||cap===lsbCap){
+  if((profile.kind==="gates"&&cap===mat("gatesRoof"))||cap===lsbCap||cap===allenCap){
    const {position,normal,uv}=shell.attributes;
    for(let i=0;i<position.count;i++)if(Math.abs(normal.getY(i))>.999)
     uv.setXY(i,position.getX(i),position.getZ(i));
@@ -2160,7 +2165,7 @@ export function createResearchBuilding(T,b,baseHeight,foundationDepth=0) {
  if(plan.lowerRing){
   addShell(plan.lowerRing,-footing,plan.splitY+footing,wall);
   addShell(ring,plan.splitY,h-plan.splitY,mat("gatesRoof"));
- }else addShell(ring,-footing,h+footing,lsbCap||mat("roof"));
+ }else addShell(ring,-footing,h+footing,lsbCap||allenCap||mat("roof"));
  const cube=new T.BoxGeometry(1,1,1),rows=new Map();
  for(const p of panels){const key=p.allenShadeGrille?"allenShadeGrille":profile.kind==="lsb"&&p.mat==="pv"&&!p.roofFixture?"pvFin":p.shape==="gable"?"gable:"+p.mat:p.mat;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(p);}
  const o=new T.Object3D();
