@@ -1,0 +1,97 @@
+{
+  "id": 26447626,
+  "points": [
+    [
+      85.86,
+      -335.21
+    ],
+    [
+      74.92,
+      -324.48
+    ],
+    [
+      41.68,
+      -291.9
+    ],
+    [
+      33.62,
+      -300.02
+    ],
+    [
+      25.9,
+      -307.79
+    ],
+    [
+      35.89,
+      -317.59
+    ],
+    [
+      34.06,
+      -319.43
+    ],
+    [
+      35.87,
+      -321.17
+    ],
+    [
+      38.15,
+      -323.45
+    ],
+    [
+      40.23,
+      -321.36
+    ],
+    [
+      47.64,
+      -328.61
+    ],
+    [
+      43.58,
+      -332.71
+    ],
+    [
+      53.14,
+      -342.07
+    ],
+    [
+      56.11,
+      -339.09
+    ],
+    [
+      60.13,
+      -343.02
+    ],
+    [
+      61.61,
+      -341.53
+    ],
+    [
+      70.72,
+      -350.45
+    ],
+    [
+      85.86,
+      -335.21
+    ]
+  ],
+  "tags": {
+    "addr:city": "Seattle",
+    "addr:housenumber": "1901",
+    "addr:postcode": "98106",
+    "addr:street": "Northeast Chelan Lane",
+    "building": "university",
+    "building:levels": "4",
+    "name": "Raitt Hall",
+    "name:etymology": "Effie Isobel Raitt",
+    "old_name:-1946": "Home Economics Hall #2",
+    "operator": "University of Washington",
+    "operator:abbr": "UW",
+    "operator:type": "public",
+    "operator:wikidata": "Q219563",
+    "operator:wikipedia": "en:University of Washington",
+    "ref": "RAI",
+    "source": "King County GIS;data.seattle.gov",
+    "start_date": "1917-04",
+    "wikidata": "Q98429924"
+  }
+}
