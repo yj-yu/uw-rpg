@@ -135,6 +135,23 @@ float uwTerrainCloudShade(vec3 wp) {
  material.needsUpdate=true;
  return true;
 }
+// Apply the existing SNU projection to static, opaque landmark GLB surfaces.
+// GLTFLoader's unlit, blended and transmissive materials keep their own lighting.
+// Reuse material objects (including multi-material meshes); do not touch geometry,
+// textures, transforms, collision, or the procedural fallback.
+export function bindLandmarkCloudShadow(T,root,sky){
+ const seen=new Set();
+ let bound=0;
+ root.traverse(node=>{
+  if(!node.isMesh)return;
+  for(const mat of (Array.isArray(node.material)?node.material:[node.material])){
+   if(!mat?.isMeshStandardMaterial||mat.transparent||mat.transmission>0||seen.has(mat))continue;
+   seen.add(mat);
+   if(bindTerrainCloudShadow(T,mat,sky))bound++;
+  }
+ });
+ return bound;
+}
 // SNU render.js daily cloud cover, wind drift and rain fog interpolation.
 // Clear fog range retains UW's compact map; overcast is a simulated preset.
 export function weatherProfile(doy,k=0){

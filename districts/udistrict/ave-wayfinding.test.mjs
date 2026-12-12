@@ -335,3 +335,32 @@ console.log('Ave wayfinding:',sites.length,'posts,',signs.geometry.index.count/3
   }
  }
 }
+
+
+// Fail closed on malformed georeference or remote DEM samples before placing
+// any optional sign. Synthetic fixture only; actual Seattle data is unchanged.
+{
+ const origin=[-122.308,47.655],bounds=[-30,-30,30,30];
+ const grid={x:-30,z:-30,dx:4,dz:4,nx:16,nz:16,verticalDatum:'NAVD88',heights:Array(256).fill(20)};
+ const dem={origin,bounds,grid};
+ const road=(id,name,points,highway='residential',tags={})=>({id,points,tags:{name,highway,...tags}});
+ const world={origin,bounds,roads:[
+  road(1,'University Way Northeast',[[0,-25],[0,0],[0,25]]),
+  road(2,'Northeast Test Street',[[-25,0],[0,0],[25,0]]),
+  road(3,'',[[6,4],[6,25]],'footway',{footway:'sidewalk'})
+ ],buildings:[]};
+ const surface={height:(x,z)=>triangleHeight(grid,grid.heights,x,z),wet:()=>false};
+ const plan=(w,d)=>planAveWayfinding(w,surface,d,()=>false);
+ assert.equal(plan(world,dem).length,1);
+ for(const bad of [null,NaN,Infinity,301,-101,undefined]){
+  const heights=grid.heights.slice();heights[0]=bad;
+  assert.equal(plan(world,{...dem,grid:{...grid,heights}}).length,0);
+ }
+ const sparse=grid.heights.slice();delete sparse[0];
+ assert.equal(plan(world,{...dem,grid:{...grid,heights:sparse}}).length,0);
+ for(const bad of [null,NaN,Infinity,undefined]){
+  assert.equal(plan({...world,bounds:[bad,...bounds.slice(1)]},{...dem,bounds:[null,...bounds.slice(1)]}).length,0);
+ }
+ assert.equal(plan({...world,bounds:undefined},{...dem,bounds:undefined}).length,0);
+ assert.equal(plan({...world,bounds:[-30,-30,30]},{...dem,bounds:[-30,-30,30]}).length,0);
+}

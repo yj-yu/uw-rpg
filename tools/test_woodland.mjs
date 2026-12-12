@@ -248,7 +248,9 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  let canvases=0;
  globalThis.document={createElement(){canvases++;return {getContext:()=>({fillRect(){},beginPath(){},ellipse(){},fill(){}})}}};
  try{
-  const scene=new T.Scene(),stats=addLandcover(T,scene,{trees},()=>12);
+  const {createSeattleSky}=await import('../systems/seattle-sky.js');
+  const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{review:true});
+  const scene=new T.Scene(),stats=addLandcover(T,scene,{trees},()=>12,()=>false,null,[],sky.uniforms);
   const canopies=scene.children.filter(o=>o.isLOD&&o.levels[0].object.name.includes('canopies'));
   assert.equal(stats.trees,3);assert.equal(canvases,1);assert.equal(canopies.length,2);
   const [a,b]=canopies.map(o=>o.levels[0].object);
@@ -262,12 +264,46 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
   assert(cherry?.isInstancedMesh&&cherry.count>50&&cherry.material.map?.isDataTexture);
   assert(branches?.isInstancedMesh&&branches.count>5);
   assert.notEqual(cherry.material,a.material);
+  const trunks=scene.children.filter(o=>o.isLOD&&o.levels[0].object.name.includes('trunk'));
+  assert(trunks.length>0);
+  const trunk=trunks[0].levels[0].object.material;
+  for(const lod of trunks)for(const level of lod.levels)assert.equal(level.object.material,trunk);
+  for(const mat of [a.material,trunk,cherry.material,branches.material]){
+   const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+   mat.onBeforeCompile(shader);
+   assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+   assert.equal(shader.uniforms.uwCloudStrength,sky.uniforms.uCloudShadowStrength);
+   assert(shader.vertexShader.includes('instanceMatrix * uwCloudLocal'));
+   assert(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+   assert(mat.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
+   if(mat===a.material){assert(shader.uniforms.leafDetail);assert(shader.fragmentShader.includes('texture2D(leafDetail,tile)'));}
+  }
+  const plain=new T.Scene();addLandcover(T,plain,{trees},()=>12);
+  for(const lit of [cherry,branches]){
+   const original=plain.getObjectByName(lit.name);
+   assert.equal(lit.count,original.count);
+   assert.deepEqual(lit.instanceMatrix.array,original.instanceMatrix.array);
+   assert.deepEqual(lit.instanceColor.array,original.instanceColor.array);
+   assert(!original.material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+  }
+  assert.equal(cherry.material.alphaTest,.23);
+  assert.equal(cherry.material.alphaToCoverage,true);
+  assert.equal(cherry.material.transparent,false);
+  assert.equal(cherry.material.emissiveMap,cherry.material.map);
+  assert.deepEqual(cherry.material.map.image.data,plain.getObjectByName(cherry.name).material.map.image.data);
+  const plainCanopies=plain.children.filter(o=>o.isLOD&&o.levels[0].object.name.includes('canopies'));
+  for(let i=0;i<canopies.length;i++)for(let j=0;j<canopies[i].levels.length;j++){
+   const lit=canopies[i].levels[j].object,unlit=plainCanopies[i].levels[j].object;
+   assert.deepEqual(lit.instanceMatrix.array,unlit.instanceMatrix.array);
+   assert.deepEqual(lit.instanceColor.array,unlit.instanceColor.array);
+   assert(!unlit.material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+  }
   canvases=0;addLandcover(T,new T.Scene(),{trees:[trees[2]]},()=>12);assert.equal(canvases,0);
   addLandcover(T,new T.Scene(),{trees:[]},()=>12);assert.equal(canvases,0);
  }finally{
   if(previous===undefined)delete globalThis.document;else globalThis.document=previous;
  }
- console.log('KAIST shared foliage material: one texture, independent species colors, cherry exclusion');
+ console.log('KAIST shared foliage material: one texture, independent species colors, separate cherry geometry and shared cloud projection');
 }
 
 // Shared parcel material must preserve independent vertex colours, names, and
@@ -283,7 +319,9 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  const h=(x,z)=>10+.1*x+.2*z;
  const ground=new T.PlaneGeometry(8,8,4,4).rotateX(-Math.PI/2).translate(4,0,4);
  const scene=new T.Scene(),other=new T.Scene();
- const stats=addLandcover(T,scene,{areas},h,()=>true,ground);
+ const {createSeattleSky}=await import('../systems/seattle-sky.js');
+ const sky=createSeattleSky(T,new T.Scene(),new T.PerspectiveCamera(),new T.DirectionalLight(),new T.HemisphereLight(),{review:true});
+ const stats=addLandcover(T,scene,{areas},h,()=>true,ground,[],sky.uniforms);
  addLandcover(T,other,{areas},h,()=>true,ground);
  const meshes=scene.children.filter(m=>m.name.startsWith('OSM '));
  assert.deepEqual(stats.areas,{grass:1,park:1,wood:1});
@@ -292,7 +330,21 @@ console.log('KAIST procedural foliage texture and shader adapter checks passed')
  assert.equal(new Set(meshes.map(m=>m.geometry)).size,3);
  assert(meshes[0].material.vertexColors);
  assert.equal(meshes[0].material.side,T.DoubleSide);
- assert.notEqual(meshes[0].material,other.children.find(m=>m.name.startsWith('OSM ')).material);
+ const plainMeshes=other.children.filter(m=>m.name.startsWith('OSM '));
+ const mat=meshes[0].material;
+ assert.notEqual(mat,plainMeshes[0].material);
+ assert(mat.customProgramCacheKey().endsWith('|uw-snu-terrain-cloud-v2'));
+ assert(!plainMeshes[0].material.customProgramCacheKey().includes('uw-snu-terrain-cloud'));
+ const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ mat.onBeforeCompile(shader);
+ assert.equal(shader.uniforms.uwCloud,sky.uniforms.uCloud);
+ assert.equal(shader.uniforms.uwCloudStrength,sky.uniforms.uCloudShadowStrength);
+ assert(shader.fragmentShader.includes('directLight.color *= uwTerrainCloudShade(uwCloudWorld)'));
+ for(let i=0;i<meshes.length;i++){
+  assert.deepEqual(meshes[i].geometry.attributes.position.array,plainMeshes[i].geometry.attributes.position.array);
+  assert.deepEqual(meshes[i].geometry.attributes.color.array,plainMeshes[i].geometry.attributes.color.array);
+  assert.deepEqual(meshes[i].geometry.index?.array,plainMeshes[i].geometry.index?.array);
+ }
  assert.notDeepEqual([...meshes[0].geometry.attributes.color.array],[...meshes[1].geometry.attributes.color.array]);
  for(const mesh of meshes){
   const p=mesh.geometry.attributes.position;

@@ -1363,7 +1363,14 @@ export function researchPlan(b) {
    for(const s of [-1,1]){rail(s*(lsb?.488:.513),0,.024,depth);rail(0,s*(lsb?.968:.838),lsb?.952:1.002,.024);}
    for(const s of [-.55,.55]){
     const ht=.15-s*Math.tan(pitch)-.03/Math.cos(pitch);
-    panels.push({mat:lsb?"black":"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:lsb?.91:.96,ht,d:.12,angle,roofFixture:true});
+    if(lsb){
+     // UW-Solar documents penetrationless ballasted racks, not their dimensions.
+     // A shallow concrete foot fits under the existing dark support; keep its
+     // original upper contact plane and module layout, using the plinth batch.
+     const foot=.035;
+     panels.push({mat:"plinth",x:x+nx*s,y:h+foot/2,z:z+nz*s,w:.95,ht:foot,d:.20,angle,roofFixture:true,lsbPVBallast:true});
+     panels.push({mat:"black",x:x+nx*s,y:h+(ht+foot)/2,z:z+nz*s,w:.91,ht:ht-foot,d:.12,angle,roofFixture:true});
+    }else panels.push({mat:"iebTrim",x:x+nx*s,y:h+ht/2,z:z+nz*s,w:.96,ht,d:.12,angle,roofFixture:true});
    }
   }
  }
@@ -1464,6 +1471,21 @@ export function researchPlan(b) {
    const part=(mat,a,b,y,w,ht,d,rot,kind)=>panels.push({mat,x:(u+a)*ux+(v+b)*nx,y:h+y,z:(u+a)*uz+(v+b)*nz,w,ht,d,angle:angle+rot,roofFixture:true,allenPenthouse:kind});
    part("metal",0,0,.74,w,1.48,d,0,"core");
    part("metal",0,0,1.54,w+.24,.12,d+.24,0,"cap");
+   // Continuous folded base flashing closes the 40 mm gap beneath the
+   // raised standing seams. Estimated detail; reuse the dark metal batch.
+   // Long strips span the corners; end strips meet them without overlap.
+   const toe=.036;
+   for(const side of [-1,1]){
+    part("shade",0,side*(d/2+toe/2),.02,w+2*toe,.04,toe,0,"baseFlashingLong");
+    part("shade",side*(w/2+toe/2),0,.02,d,.04,toe,Math.PI/2,"baseFlashingEnd");
+   }
+   // Folded corner covers join the toe flashing to the cap without
+   // coincident outer faces. Estimated construction, not a surveyed detail.
+   const cornerLeg=.09;
+   for(const su of [-1,1])for(const sv of [-1,1]){
+    part("shade",su*(w/2+(toe-cornerLeg)/2),sv*(d/2+toe/2),.76,cornerLeg+toe,1.44,toe,0,"cornerCoverLong");
+    part("shade",su*(w/2+toe/2),sv*(d/2-cornerLeg/2),.76,cornerLeg,1.44,toe,Math.PI/2,"cornerCoverEnd");
+   }
    // Narrow raised standing seams, estimated rhythm, no borrowed photo texture.
    for(const side of [-1,1]){
     const longCount=Math.round(w/.5),shortCount=Math.round(d/.5);

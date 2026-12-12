@@ -1,6 +1,6 @@
 import {exteriorStreet,validStreetPath,streetVisualWidth,sidewalkSigns} from '../../systems/streets.js';
 import {insideBuilding} from '../../systems/landmark-sites.js';
-import {triangleHeight} from '../../systems/terrain.js';
+import {triangleHeight,validateGrid} from '../../systems/terrain.js';
 import {bindTerrainCloudShadow} from '../../systems/seattle-sky.js';
 
 // OSM street names and coincident mapped coordinate stations, not a survey
@@ -36,11 +36,14 @@ export function indexAveSegments(segments){
 }
 export function planAveWayfinding(world,terrain,dem,blocked){
  const g=dem?.grid,o=world?.origin;
- if(!Array.isArray(o)||o.length!==2||!o.every(Number.isFinite)||Math.abs(o[0]+122.308)>.02||Math.abs(o[1]-47.655)>.02||
-    JSON.stringify(o)!==JSON.stringify(dem?.origin)||JSON.stringify(world.bounds)!==JSON.stringify(dem?.bounds)||
-    g?.verticalDatum!=='NAVD88'||!Number.isInteger(g.nx)||!Number.isInteger(g.nz)||g.nx<2||g.nz<2||
-    ![g.x,g.z,g.dx,g.dz].every(Number.isFinite)||g.dx<=0||g.dz<=0||!Array.isArray(g.heights)||g.heights.length!==g.nx*g.nz||
+ // Match finite, dense coordinate tuples; JSON serialization aliases null,
+ // NaN and sparse slots. Reuse the actual shared terrain grid validator.
+ const matches=(a,b,n)=>Array.isArray(a)&&Array.isArray(b)&&a.length===n&&b.length===n&&
+  Array.from(a).every((v,i)=>Number.isFinite(v)&&v===b[i]);
+ if(!matches(o,dem?.origin,2)||Math.abs(o[0]+122.308)>.02||Math.abs(o[1]-47.655)>.02||
+    !matches(world.bounds,dem?.bounds,4)||g?.verticalDatum!=='NAVD88'||
     typeof terrain?.height!=='function'||typeof terrain.wet!=='function'||typeof blocked!=='function')return [];
+ try{validateGrid(g);}catch{return [];}
  const stations=new Map(),segments=[],areas=[],crossingEnds=[];
  for(const r of world.roads||[]){
   const t=r?.tags||{};if(!t.highway||!atGrade(t)||!validStreetPath(r.points))continue;
