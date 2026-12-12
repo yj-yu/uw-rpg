@@ -1307,7 +1307,9 @@ export function addVillageGardenTufts(T,scene,sites,height,blocked,skyUniforms=n
 // original footprint, edge alignment and all placement clearances.
 export function villageBenchYaw(roads,x,z,yaw){
  const fx=Math.sin(yaw),fz=Math.cos(yaw);
- let best=20,side=0,found=false;
+ // Keep the closest distance on each side. A streaming tie against the
+ // previous best was order-dependent for nearly equidistant OSM segments.
+ const nearest=[Infinity,Infinity,Infinity];
  for(const road of roads){
   const t=road?.tags||{},p=road?.points;
   if(!pedestrian.has(t.highway)||t.area==='yes'||!isGroundTagged(t)||
@@ -1319,11 +1321,12 @@ export function villageBenchYaw(roads,x,z,yaw){
    const px=a[0]+u*dx-x,pz=a[1]+u*dz-z,d=Math.hypot(px,pz);
    if(d>20)continue;
    const dot=fx*px+fz*pz,sign=Math.abs(dot)<1e-6?0:Math.sign(dot);
-   if(!found||d<best-1e-6){best=d;side=sign;found=true;}
-   else if(Math.abs(d-best)<=1e-6&&side!==sign)side=0;
+   nearest[sign+1]=Math.min(nearest[sign+1],d);
   }
  }
- return side<0?yaw+Math.PI:yaw;
+ // Flip only if a rear approach is unambiguously nearest. Keep the
+ // donor parcel axis and original facing when the approaches tie.
+ return nearest[0]+1e-6<Math.min(nearest[1],nearest[2])?yaw+Math.PI:yaw;
 }
 
 // Mapped outdoor seating is reserved from the generic SNU furniture pass.
