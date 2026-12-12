@@ -29,7 +29,15 @@ export function planCampusFurniture(world,blocked,origin){
  const types=['bench_wood','trash_bin','planter','bike_rack','bicycle','bench_park','flower_stand','bush'];
  const paths=segments.filter(s=>s.anchor&&['footway','pedestrian','path'].includes(s.type)&&s.l>=12).sort((a,b)=>Math.hypot(a.a[0]-origin[0],a.a[1]-origin[1])-Math.hypot(b.a[0]-origin[0],b.a[1]-origin[1]));
  // Limit scenery and spread it across the walkable map.
- for(const s of paths){if(slots.length>=96)break;for(const side of [-1,1]){if(slots.length>=96)break;const off=s.w/2+2.2,x=(s.a[0]+s.b[0])/2-s.dz/s.l*off*side,z=(s.a[1]+s.b[1])/2+s.dx/s.l*off*side;if(!clear(x,z)||slots.some(p=>Math.hypot(x-p.x,z-p.z)<12))continue;slots.push({x,z,yaw:Math.atan2(s.dx,s.dz),type:types[slots.length%types.length]});}}
+ for(const s of paths){if(slots.length>=96)break;for(const side of [-1,1]){if(slots.length>=96)break;const off=s.w/2+2.2,x=(s.a[0]+s.b[0])/2-s.dz/s.l*off*side,z=(s.a[1]+s.b[1])/2+s.dx/s.l*off*side;if(!clear(x,z)||slots.some(p=>Math.hypot(x-p.x,z-p.z)<12))continue;const type=types[slots.length%types.length];
+  // KAIST campus-street-furniture.js (blob 73bd31ded6ddd02f4a7ed6dd06ce2417f2ce19b0):
+  // its bench yaw is atan2(-nx,-nz), facing the path. SNU CC0 library.json
+  // stores both benches and the 3.7 m bike rack along local X; keep X
+  // parallel to the path, rather than projecting the rack into it.
+  const nx=-s.dz/s.l*side,nz=s.dx/s.l*side;
+  const yaw=['bench_wood','bench_park','bike_rack'].includes(type)
+   ?Math.atan2(-nx,-nz):Math.atan2(s.dx,s.dz);
+  slots.push({x,z,yaw,type});}}
  return slots;
 }
 

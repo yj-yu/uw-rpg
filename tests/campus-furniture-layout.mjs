@@ -55,3 +55,25 @@ test('sidewalk reservation reaches the adjacent spatial-hash cell',()=>{
  const road=way({highway:'primary',width:'10 m'},[[0,27],[20,27]]);
  assert.equal(plan([path,road],(x,z)=>z<16.9).length,0);
 });
+
+test('both bench models face the path on either side and either axis',()=>{
+ for(const [points,side] of [[[[0,0],[20,0]],-1],[[[0,0],[20,0]],1],[[[0,0],[0,20]],-1],[[[0,0],[0,20]],1]]){
+  const [a,b]=points,dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),nx=-dz/len*side,nz=dx/len*side;
+  const slots=plan(Array.from({length:6},(_,i)=>way({},points.map(([x,z])=>[x+dx*2*i/len*20,z+dz*2*i/len*20]))),(x,z)=>x*nx+z*nz<0);
+  for(const type of ['bench_wood','bench_park']){
+   const p=slots.find(p=>p.type===type);
+   assert.ok(p);
+   assert.ok(Math.abs(Math.sin(p.yaw)+nx)<1e-10);
+   assert.ok(Math.abs(Math.cos(p.yaw)+nz)<1e-10);
+  }
+ }
+});
+test('X-axis rack is parallel to the mapped path; Z-axis bicycle remains parallel',()=>{
+ const slots=plan(Array.from({length:8},(_,i)=>way({},[[i*40,0],[i*40+20,0]])));
+ const rack=slots.find(p=>p.type==='bike_rack'),bike=slots.find(p=>p.type==='bicycle');
+ assert.ok(rack&&bike);
+ // SNU library.json dimensions: rack X=3.7m, Z=.688m.
+ const crossPathHalfExtent=(3.7*Math.abs(Math.sin(rack.yaw))+.688*Math.abs(Math.cos(rack.yaw)))/2;
+ assert.ok(Math.abs(crossPathHalfExtent-.344)<1e-10);
+ assert.ok(Math.abs(Math.sin(bike.yaw))>1-1e-10);
+});
