@@ -692,8 +692,12 @@ function attachWaterEvidence(target, terrain, world) {
   // for the named shoreline and elevation comparison.
   // Missing or invalid levels cannot establish a named shoreline datum,
   // but do not erase crossings of otherwise valid mapped polygons.
-  if(terrain.polygons.some(p=>!Number.isFinite(p.level)) ||
-     !lakes.length || !lakes.every(p=>p.level===lakes[0].level))return;
+  if(!lakes.length || !lakes.every(p=>Number.isFinite(p.level)&&p.level===lakes[0].level)){
+    target.waterCheckStatus='partial';
+    target.waterDatumIssue=!lakes.length?'missing-lake-union':'invalid-lake-union-level';
+    return;
+  }
+  if(terrain.polygons.some(p=>!Number.isFinite(p.level)))return;
   if(!mappedDryPoints([[target.x,target.z]]))return;
   const coverage=distanceToCoverageEdge(target,world);
   if(!nearest || !Number.isFinite(distance) || !Number.isFinite(coverage) || distance+.002>=coverage)return;
@@ -868,8 +872,11 @@ function withFieldNotes(target) {
   }
   if(target.waterCheckStatus==='unavailable')
     notes.push('Independent NHD polygon check unavailable: local candidates use the rendered terrain and collision samples only. Missing mapped water is not evidence of dry ground.');
-  else if(target.waterCheckStatus==='partial')
-    notes.push('Independent NHD polygon check incomplete: some records lack a usable local envelope or have unresolved polygon topology. Remaining candidates are not confirmed dry; known mapped conflicts are still excluded.');
+  else if(target.waterCheckStatus==='partial'){
+    if(target.waterDatumIssue)
+      notes.push('Independent NHD waterfront check incomplete: '+(target.waterDatumIssue==='missing-lake-union'?'no named Lake Union polygon is available.':'Lake Union model water levels are missing or inconsistent.')+' Remaining candidates are not confirmed dry; known mapped conflicts are still excluded.');
+    else notes.push('Independent NHD polygon check incomplete: some records lack a usable local envelope or have unresolved polygon topology. Remaining candidates are not confirmed dry; known mapped conflicts are still excluded.');
+  }
   const e=target.elevationEvidence;
   if(e)notes.push('Model evidence: terrain grid spacing '+e.gridSpacingMetres[0].toFixed(2)+' × '+e.gridSpacingMetres[1].toFixed(2)+' m; approach samples at most '+e.maxApproachSampleSpacingMetres+' m apart are interpolated from the rendered surface, not independent elevation measurements.');
   // Directional grades use the same samples in walking order, not the
