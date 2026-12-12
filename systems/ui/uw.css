@@ -17,3 +17,6 @@ body{background:#22313d;color:var(--ink);font:13px var(--body)}
 dialog{background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:20px;width:min(440px,94vw);max-height:85vh;overflow:auto}dialog::backdrop{background:#101b27aa}dialog label{display:block;margin:10px 0}dialog select,dialog input{max-width:100%}dialog form{margin:12px 0 0}
 body:has(#gm-title) #hud,body:has(#gm-title) #pn-mini,body:has(#gm-title) #hx-bar,body:has(#gm-title) #net-box,body:has(#gm-title) #qn-tracker,body:has(#gm-title) #hx-move,body:has(#gm-title) #hx-sug{visibility:hidden}
 @media(max-width:760px){#hud{width:150px;right:auto;padding:6px}#net-box{bottom:72px;width:175px}#hud>.note{display:none}}
+#pn-mini .mz button:disabled{opacity:.55;cursor:default}
+#pn-mini .mtag[hidden]{display:none!important}
+#pn-mini .mtag{max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

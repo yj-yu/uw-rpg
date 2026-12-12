@@ -1,0 +1,41 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as api from '../systems/ui/gwanak-mobile-brake.mjs';
+function runBrakeChecks({mountMobileBrake,brakeSpeed},assert){
+ const checks=[];const check=(name,fn)=>{fn();checks.push(name)};
+ const near=(a,b)=>assert(Math.abs(a-b)<1e-9);
+ check("forward deceleration",()=>near(brakeSpeed(10,.1),8.5));
+ check("reverse deceleration",()=>near(brakeSpeed(-10,.1),-8.5));
+ check("no sign reversal forward",()=>near(brakeSpeed(.1,.1),0));
+ check("no sign reversal reverse",()=>near(brakeSpeed(-.1,.1),0));
+ check("stationary remains stationary",()=>near(brakeSpeed(0,.1),0));
+ check("zero dt",()=>near(brakeSpeed(10,0),10));
+ check("custom rate",()=>near(brakeSpeed(10,.1,12),8.8));
+ check("frame rate invariant",()=>near(Array.from({length:20}).reduce(v=>brakeSpeed(v,.05),20),5));
+ const classes=()=>{const s=new Set();return {add:x=>s.add(x),remove:x=>s.delete(x),contains:x=>s.has(x),toggle:(x,v)=>v?s.add(x):s.delete(x)}};
+ const target=()=>{const events={};return {addEventListener:(n,fn)=>(events[n]??=[]).push(fn),emit:(n,e)=>{for(const f of events[n]||[])f(e)}}};
+ const body={classList:classes(),appendChild(e){this.btn=e}};
+ const doc={...target(),hidden:false,head:{appendChild(){}},body,createElement(){return {...target(),classList:classes(),setAttribute(){},setPointerCapture(id){this.cap=id},hasPointerCapture(id){return this.cap===id},releasePointerCapture(){this.cap=null}}}};
+ const host=target(),coarse={matches:false},ctrl=mountMobileBrake({doc,host,coarse});
+ const press=(id=1,button=0)=>{const e={pointerId:id,button,preventDefault(){this.prevented=true}};body.btn.emit("pointerdown",e);return e};
+ const event=(n,id=1)=>body.btn.emit(n,{pointerId:id});
+ check("desktop unchanged",()=>{ctrl.update(true,false);assert(!body.btn&&!ctrl.held)});
+ coarse.matches=true;
+ check("walking unchanged",()=>{ctrl.update(false,false);assert(!body.btn)});
+ check("driving enables brake",()=>{ctrl.update(true,false);assert(body.btn&&!body.btn.hidden)});
+ check("right click ignored",()=>{press(1,2);assert(!ctrl.held)});
+ check("press holds",()=>{assert(press().prevented&&ctrl.held)});
+ check("other pointer ignored",()=>{press(2);event("pointerup",2);assert(ctrl.held)});
+ check("release stops",()=>{event("pointerup");assert(!ctrl.held)});
+ check("cancel stops",()=>{press();event("pointercancel");assert(!ctrl.held)});
+ check("lost capture stops",()=>{press();event("lostpointercapture");assert(!ctrl.held)});
+ check("blur stops",()=>{press();host.emit("blur");assert(!ctrl.held)});
+ check("pause releases and hides",()=>{press();ctrl.update(true,true);assert(!ctrl.held&&body.btn.hidden)});
+ check("resume does not retain brake",()=>{ctrl.update(true,false);assert(!ctrl.held&&!body.btn.hidden)});
+ check("exit releases",()=>{press();ctrl.update(false,false);assert(!ctrl.held&&body.btn.hidden)});
+ check("visibility loss releases",()=>{ctrl.update(true,false);press();doc.hidden=true;doc.emit("visibilitychange");assert(!ctrl.held);ctrl.update(true,false);assert(body.btn.hidden)});
+ check("touch capability loss hides",()=>{doc.hidden=false;ctrl.update(true,false);press();coarse.matches=false;ctrl.update(true,false);assert(!ctrl.held&&body.btn.hidden)});
+ return checks;
+}
+
+test('SNU mobile brake and KAIST deceleration',()=>{const checks=runBrakeChecks(api,assert.ok);assert.equal(checks.length,23);});

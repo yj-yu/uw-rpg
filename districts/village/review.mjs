@@ -3,32 +3,10 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import * as T from 'three';
 import {villageCenter,partitionVillageRoads,isVillageUnitPaver,isVillagePlaza,pavingGeometry} from './promenades.mjs';
-// Reuse the passing Village #193 review harness (e9ac23f0).
-// Preserve shared production entrypoint. Patch only the disposable CI checkout.
-// Match the current integration signature without dropping DEM/wetness/bridge/crossing arguments.
-const file='game.js', original=fs.readFileSync(file,'utf8');
-let game="import {partitionVillageRoads,addVillagePaving,addVillageFurniture,inVillage,addVillageTurf,addVillageGardenGround} from './districts/village/promenades.mjs';\n"+original;
-const replace=(a,b)=>{assert.equal(game.split(a).length,2,'Integration hook changed: '+a);game=game.replace(a,b)};
-const streetHook='buildStreets(THREE,scene,data.roads,height,terrain?.ground.geometry,streetWetness,bridgeDecks,raisedCrossing,sky.uniforms);';
-replace(streetHook,'const village=partitionVillageRoads(data);'+streetHook.replace('data.roads','village.remaining')+'window.__villagePaving=addVillagePaving(THREE,scene,village.promenades,height,terrain?.ground.geometry,sky.uniforms);');
-// Current main mounts the optional Ave wayfinding layer first. Pass its
-// furniture-only reservation to both district passes, not player collision.
-// Await the Village promise as part of the existing review furniture promise.
-const mountedHook='return import(\'./systems/campus-furniture.js\').then(m=>m.addCampusFurniture(THREE,scene,data,mount.furnitureBlocked,spawn,height,sky.uniforms));';
-if(game.includes(mountedHook)){
- replace(mountedHook,"window.__villageFurniture=addVillageFurniture(THREE,scene,data,mount.furnitureBlocked,height,sky.uniforms);return Promise.all([import('./systems/campus-furniture.js').then(m=>m.addCampusFurniture(THREE,scene,data,(x,z,r)=>inVillage(data,x,z)||mount.furnitureBlocked(x,z,r),spawn,height,sky.uniforms)),window.__villageFurniture]).then(([count])=>count);");
-}else{
- const furnitureHooks=['addCampusFurniture(THREE,scene,data,blocked,spawn,height,sky.uniforms)','addCampusFurniture(THREE,scene,data,blocked,spawn,height)'].filter(h=>game.includes(h));
- assert.equal(furnitureHooks.length,1,'Expected exactly one supported campus furniture hook');
- replace(furnitureHooks[0],furnitureHooks[0].replace('data,blocked,','data,(x,z,r)=>inVillage(data,x,z)||blocked(x,z,r),'));
- replace('if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen]);','window.__villageFurniture=addVillageFurniture(THREE,scene,data,blocked,height,sky.uniforms);\n      if(reviewMode)await Promise.all([furniture,transitKiosk,shuttleBody,dennyPewen,window.__villageFurniture]);');
-}
-const landcoverHook='landcoverStats=addLandcover(THREE,scene,quad.landcoverData,height,blocked,groundGeometry,treeGuide';
-const landcoverSkyArg=game.includes(landcoverHook+',sky.uniforms);')?',sky.uniforms':'';
-replace(landcoverHook+landcoverSkyArg+');','const turf=addVillageTurf(THREE,scene,quad.landcoverData,height,groundGeometry,sky.uniforms);window.__villageTurf=turf.meshes;const gardenGround=addVillageGardenGround(THREE,scene,turf.landcoverData,height,groundGeometry,undefined,sky.uniforms);window.__villageGardenGround=gardenGround.meshes;landcoverStats=addLandcover(THREE,scene,gardenGround.landcoverData,height,blocked,groundGeometry,treeGuide'+landcoverSkyArg+');if(gardenGround.meshes.length)landcoverStats.areas.garden=(landcoverStats.areas.garden||0)+gardenGround.meshes.length;');
+// Exercise production integration directly, without rewriting the entrypoint.
 let browser;
 try{
- fs.writeFileSync(file,game);
+
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -159,5 +137,5 @@ try{
  fs.writeFileSync('village-review/browser.json',JSON.stringify({furniture,vertices,paverVertices,positions,plazas,gardenGround,gardenGroundDetail:detail,gardens,tufts,seating,turf,errors},null,2));
  console.log('SNU CC0 furniture placements:',furniture,'promenade vertices:',vertices,'rendered garden shrub proxies:',gardens?.count??0,'rendered garden tuft proxies:',tufts?.count??0);
 }finally{
- try{if(browser)await browser.close()}finally{fs.writeFileSync(file,original)}
+ if(browser)await browser.close();
 }

@@ -13,7 +13,9 @@ export const DISTRICT_JOBS=[
  {id:'village-receipts',district:'University Village',title:'Return of the Receipts',stops:['University Village Promenade','Burke-Gilman Trail','University Village Promenade'],seconds:600,cash:80,xp:110,banter:'A fictional shopper has lost a receipt long enough to qualify as a dissertation. Collect the trail checkpoint and return to the promenade. Keep it on public paths.',source:'https://uvillage.com/about/'},
  {"id":"ai2-field-notes","district":"Ai2 Northlake","title":"Peer Review, Peer Pressure","stops":["Ai2 Research Walk — Burke-Gilman Trail","Ai2 Research Walk — Northlake Sidewalk","Ai2 Research Walk — Waterway 15","Ai2 Research Walk — Burke-Gilman Trail"],"seconds":600,"cash":65,"xp":100,"banter":"A fictional researcher has three field notes, two reviewers and one missing clipboard. Collect the public-path checkpoints and return to the trail. Yield to others; no building access is required.","source":"https://allenai.org/about"},
  {id:'citation-needed',district:'UW Campus',title:'Citation Needed',stops:['Odegaard Undergraduate Library','The Quad','Husky Union Building','Odegaard Undergraduate Library'],seconds:300,cash:60,xp:95,banter:'A fictional study group has a bibliography with three authors, zero page numbers and one suspiciously confident footnote. Collect exterior checkpoint notes and return to the library. No building entry is required.',source:'https://lib.uw.edu/location/odegaard-undergraduate-library/'},
- {"id":"bag-to-the-future","district":"University Village","title":"Bag to the Future","stops":["University Village Promenade","Husky Union Building","The Ave","University Village Promenade"],"seconds":720,"cash":90,"xp":120,"banter":"A fictional shopper bought a reusable bag to carry the other reusable bags. Take the imaginary campus order to the HUB, collect the receipt on the Ave, and return to the promenade. Keep to public paths; no shop entry required.","source":"https://www.washington.edu/visit/exploring-seattle/"}
+ {"id":"bag-to-the-future","district":"University Village","title":"Bag to the Future","stops":["University Village Promenade","Husky Union Building","The Ave","University Village Promenade"],"seconds":720,"cash":90,"xp":120,"banter":"A fictional shopper bought a reusable bag to carry the other reusable bags. Take the imaginary campus order to the HUB, collect the receipt on the Ave, and return to the promenade. Keep to public paths; no shop entry required.","source":"https://www.washington.edu/visit/exploring-seattle/"},
+ // Original UW fiction; real service locations verified in the UW Student Guide.
+ {id:'orientation-overload',district:'UW Campus',title:'Orientation Overload',stops:['Mary Gates Hall','Odegaard Undergraduate Library','Husky Union Building'],seconds:240,cash:50,xp:85,banter:'A fictional orientation volunteer has three checklists and only two hands. Collect the imaginary advising note at Mary Gates Hall, the visitor map at Odegaard, and deliver the welcome packet at the HUB. The real UW Student Guide lists undergraduate advising at Mary Gates Hall, the Visitor Center at Odegaard and the Student Activities Office at the HUB. Exterior checkpoints only; no real appointment or campus event is implied.',source:'https://www.washington.edu/students/servicesforstudents/'}
 ];
 // Best times already persist in v1 saves. Derive medals and reputation rather than
 // maintaining a second counter that can be duplicated by replay or save migration.
@@ -29,9 +31,58 @@ export function districtReputation(records,district){
  },0);
 }
 const KEY='uw-rpg-exploration-v1';
+// SNU rpg-deep.js save/read/load/del slot pattern, adapted to UW exploration only.
+function validateExploration(s){
+ if(!s||!Array.isArray(s.visited)||s.visited.some(x=>typeof x!=='string'||!x.trim()))return null;
+ if(!Number.isSafeInteger(s.xp)||s.xp<0||!Number.isSafeInteger(s.cash)||s.cash<0)return null;
+ const dispatch={};
+ if(s.dispatch!==undefined){
+  if(!s.dispatch||typeof s.dispatch!=='object'||Array.isArray(s.dispatch))return null;
+  for(const j of DISTRICT_JOBS){
+   if(!Object.hasOwn(s.dispatch,j.id))continue;
+   const t=s.dispatch[j.id];if(!Number.isFinite(t)||t<0||t>j.seconds)return null;
+   dispatch[j.id]=t;
+  }
+ }
+ const result={visited:[...new Set(s.visited)],xp:s.xp,cash:s.cash,dispatch};
+ if(s.bloomNote==='sampled'||s.bloomNote==='filed')result.bloomNote=s.bloomNote;
+ return result;
+}
+function createExplorationSlots(progress,storage=()=>globalThis.localStorage,now=()=>new Date()){
+ const FORMAT='uw-rpg-exploration-slot',VERSION=1,SLOTS=['1','2','3'];
+ const KEY=slot=>'uw.exploration.slot.v1.'+slot;
+ function validate(o){return !!o&&o.format===FORMAT&&o.version===VERSION&&typeof o.savedAt==='string'&&Number.isFinite(Date.parse(o.savedAt))&&!!validateExploration(o.progress);}
+ function read(slot){
+  if(!SLOTS.includes(slot))return {slot,status:'invalid'};
+  try{const raw=storage().getItem(KEY(slot));if(raw===null)return {slot,status:'empty'};
+   let j;try{j=JSON.parse(raw)}catch{return {slot,status:'invalid'}}
+   return validate(j)?{slot,status:'ready',savedAt:j.savedAt,progress:validateExploration(j.progress)}:{slot,status:'invalid'};
+  }catch{return {slot,status:'unavailable'}}
+ }
+ function save(slot){if(!SLOTS.includes(slot))return false;try{
+  const snapshot=validateExploration(progress.state);if(!snapshot)return false;
+  storage().setItem(KEY(slot),JSON.stringify({format:FORMAT,version:VERSION,savedAt:now().toISOString(),progress:snapshot}));return true;
+ }catch{return false}}
+ function load(slot){const j=read(slot);return j.status==='ready'&&progress.restore(j.progress);}
+ function del(slot){if(!SLOTS.includes(slot))return false;try{storage().removeItem(KEY(slot));return true}catch{return false}}
+ return {slots:['auto',...SLOTS],read,save,load,del,list(){return [{slot:'auto',status:'live',progress:validateExploration(progress.state)},...SLOTS.map(read)]}};
+}
 export function createProgress(landmarks){
  let state={visited:[],cash:0,xp:0,dispatch:{}};
- try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.visited)){state.visited=s.visited.filter(x=>typeof x==='string');state.cash=Number.isFinite(s.cash)?Math.max(0,s.cash):0;state.xp=Number.isFinite(s.xp)?Math.max(0,s.xp):0;for(const j of DISTRICT_JOBS){const t=s.dispatch?.[j.id];if(Number.isFinite(t)&&t>=0&&t<=j.seconds)state.dispatch[j.id]=t}}}catch{}
+ // Recover fields independently, following KAIST rpg.js (blob f38de051d61dbac604c752e4193b2b70d366bca4).
+ // A damaged discovery list must not erase the one-time dispatch reward ledger.
+ try{
+  const s=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(s&&typeof s==='object'&&!Array.isArray(s)){
+   if(s.bloomNote==='sampled'||s.bloomNote==='filed')state.bloomNote=s.bloomNote;
+   if(Array.isArray(s.visited))state.visited=[...new Set(s.visited.filter(x=>typeof x==='string'))];
+   state.cash=Number.isFinite(s.cash)?Math.max(0,s.cash):0;
+   state.xp=Number.isFinite(s.xp)?Math.max(0,s.xp):0;
+   if(s.dispatch&&typeof s.dispatch==='object'&&!Array.isArray(s.dispatch)){
+    for(const j of DISTRICT_JOBS){const t=s.dispatch[j.id];if(Number.isFinite(t)&&t>=0&&t<=j.seconds)state.dispatch[j.id]=t}
+   }
+  }
+ }catch{}
  let notice='',ttl=0,job=null,lastPosition=null;
  function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}}
  function say(message){notice=message;ttl=5;}
@@ -74,7 +125,27 @@ export function createProgress(landmarks){
   for(const p of landmarks){if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||state.visited.includes(p.name)||Math.hypot(pos.x-p.x,pos.z-p.z)>24)continue;state.visited.push(p.name);state.cash+=25;state.xp+=100;say('Discovered '+p.name+' · +100 XP · +$25');save()}
   updateJob(dt,pos);
  }
- return {update,startJob,cancelJob,available,get state(){return state},get position(){return lastPosition},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){if(job){const count=(job.index+1)+'/'+job.def.stops.length;const split=job.split&&job.elapsed<job.split.until?(job.split.index===1?' · Package collected':' · Split '+job.split.elapsed.toFixed(1)+'s'):'';const best=state.dispatch[job.def.id],pb=Number.isFinite(best)?' · PB '+best.toFixed(1)+'s':'';return (job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+count+' · '+job.def.stops[job.index]+split+pb;}return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
+ // Restore exploration and the corresponding best times together so that
+ // first-dispatch rewards cannot be granted twice on a loaded save.
+ function restore(snapshot){
+  const next=validateExploration(snapshot);if(!next||job)return false;
+  if(snapshot.dispatch===undefined)next.dispatch={...state.dispatch};
+  try{localStorage.setItem(KEY,JSON.stringify(next))}catch{return false}
+  state=next;notice='';ttl=0;return true;
+ }
+ // Branch sampling and filing use the same location and reward ledger as discoveries.
+ const near=name=>{const p=point(name);return !!p&&!!lastPosition&&Math.hypot(lastPosition.x-p.x,lastPosition.z-p.z)<=24;};
+ function recordBloomSample(){
+  if(state.bloomNote||!near('The Quad'))return false;
+  state.bloomNote='sampled';save();return true;
+ }
+ function fileBloomNote(){
+  if(state.bloomNote!=='sampled'||!near('Red Square'))return false;
+  state.bloomNote='filed';state.xp+=50;save();say('Quad field note filed · +50 XP');return true;
+ }
+ const progress={recordBloomSample,fileBloomNote,restore,update,startJob,cancelJob,available,get state(){return state},get position(){return lastPosition},get job(){return job?{id:job.def.id,title:job.def.title,next:job.def.stops[job.index],pickedUp:job.index>0,remaining:Math.max(0,job.def.seconds-job.elapsed)}:null},get jobTarget(){return job?point(job.def.stops[job.index]):null},get notice(){if(job){const count=(job.index+1)+'/'+job.def.stops.length;const split=job.split&&job.elapsed<job.split.until?(job.split.index===1?' · Package collected':' · Split '+job.split.elapsed.toFixed(1)+'s'):'';const best=state.dispatch[job.def.id],pb=Number.isFinite(best)?' · PB '+best.toFixed(1)+'s':'';return (job.index?'Dispatch · '+Math.ceil(Math.max(0,job.def.seconds-job.elapsed))+'s · ':'Dispatch pickup · ')+count+' · '+job.def.stops[job.index]+split+pb;}return ttl>0?notice:''},get rank(){return Math.floor(state.xp/200)+1}};
+ progress.slots=createExplorationSlots(progress);
+ return progress;
 }
 // Fictional campus-security heat. KAIST wanted.js (blob 84938a7dd05625a994eef93e5a49f20666cb691b)
 // resets its search clock on a report and clears all state at zero heat. UW has

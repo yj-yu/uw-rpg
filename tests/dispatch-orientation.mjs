@@ -1,0 +1,35 @@
+// Run: node tests/dispatch-orientation.mjs
+// Exercise the actual progression module with synthetic positions, not a surveyed route.
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const src=await readFile(new URL('../systems/progression.js',import.meta.url),'utf8');
+const {DISTRICT_JOBS,createProgress,dispatchMedal,districtReputation}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const store=new Map();
+globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+const j=DISTRICT_JOBS.find(j=>j.id==='orientation-overload');
+assert.ok(j);
+assert.equal(new Set(DISTRICT_JOBS.map(j=>j.id)).size,DISTRICT_JOBS.length);
+assert.deepEqual(j.stops,['Mary Gates Hall','Odegaard Undergraduate Library','Husky Union Building']);
+assert.equal(j.source,'https://www.washington.edu/students/servicesforstudents/');
+const points=j.stops.map((name,i)=>({name,x:i*30,z:0}));
+assert.equal(createProgress(points.slice(0,2)).startJob(j.id),false);
+assert.equal(createProgress(points.map(p=>({...p,x:0}))).startJob(j.id),false);
+let p=createProgress(points);
+assert.equal(p.startJob(j.id),true);
+p.update(1,points[2]);assert.equal(p.job.pickedUp,false);
+p.update(1,points[0]);assert.equal(p.job.next,points[1].name);
+const rem=p.job.remaining;
+p.update(0,points[1]);assert.equal(p.job.remaining,rem);assert.equal(p.job.next,points[1].name);
+p.update(10,points[1]);assert.equal(p.job.next,points[2].name);
+p.update(10,points[2]);assert.equal(p.job,null);assert.equal(p.state.dispatch[j.id],20);
+assert.equal(p.state.xp,300+j.xp);assert.equal(p.state.cash,75+j.cash);
+let q=createProgress(points);
+assert.equal(q.state.dispatch[j.id],20);assert.equal(q.state.xp,p.state.xp);
+assert.equal(q.startJob(j.id),true);
+q.update(1,points[0]);q.update(4,points[1]);q.update(4,points[2]);
+assert.equal(q.state.dispatch[j.id],8);assert.equal(q.state.xp,p.state.xp);assert.equal(q.state.cash,p.state.cash);
+assert.equal(dispatchMedal(j,q.state.dispatch[j.id]),'Gold');
+assert.equal(districtReputation(q.state.dispatch,j.district),3);
+assert.equal(q.startJob(j.id),true);q.update(1,points[0]);q.update(j.seconds+1,points[0]);assert.equal(q.job,null);
+assert.equal(q.state.dispatch[j.id],8);
+console.log('Orientation dispatch regression checks passed.');
